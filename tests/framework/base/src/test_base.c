@@ -4,9 +4,10 @@
  * the framework comes from the Zephyr module of this repository and the Kconfig symbol
  * CONFIG_CRUX_CONTROLLER_FRAMEWORK, the test calls the start function of
  * <controller/framework.h>, and the CMake file of this scenario names no source or include
- * directory of the framework (only the shared HTTPS test client). It runs the real Crux services,
- * Zephyr's HTTP server with Mbed TLS and the SNTP library over the loopback interface, and the Crux
- * serial console on an emulated UART, into which the test types as a person types at a terminal.
+ * directory of the framework (only the shared HTTPS test client and the test-only include of Crux
+ * Access's adapter header, for the read-only account). It runs the real Crux services, Zephyr's
+ * HTTP server with Mbed TLS and the SNTP library over the loopback interface, and the Crux serial
+ * console on an emulated UART, into which the test types as a person types at a terminal.
  *
  * One image runs the cases in order, because the start function runs once per program.
  *
@@ -780,10 +781,12 @@ ZTEST(base, test_16_a_read_only_session_cannot_save_the_configuration)
     token[length] = '\0';
     (void)snprintf(headers, sizeof headers,
                    "%sOrigin: https://" HTTPS_HOST "\r\nX-XSRF-TOKEN: %s\r\n"
-                   "X-Crux-Request: 1\r\nContent-Type: application/json\r\n",
+                   "X-Crux-Request: 1\r\n",
                    cookie, token);
+    /* The route takes no body (its limit is 0), and the web core answers 413 to any declared body
+     * before it looks at the session (Crux web_core.c at the pin), so the request has none. */
     zassert_equal(
-        https_request("POST", "/api/v1/config/save", headers, "{}", response, sizeof response), 403,
+        https_request("POST", "/api/v1/config/save", headers, NULL, response, sizeof response), 403,
         "%s", response);
     zassert_not_null(strstr(response, "permission_denied"), "%s", response);
 }
