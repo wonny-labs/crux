@@ -889,7 +889,7 @@ class JenkinsTest(unittest.TestCase):
         self.fail(f"run-job.sh has no tools line for {job}")
 
     def test_every_job_has_a_stage_that_runs_it(self):
-        stages = re.findall(r"stage\('([\w-]+)'\) \{\n\s+agent .*\n\s+steps \{ script \{ runJob\('([\w-]+)'\) \} \}",
+        stages = re.findall(r"stage\('([\w-]+)'\) \{\n\s+agent .*\n\s+steps \{ script \{ runJob\('([\w-]+)'(?:, '[^']+', '[^']+')?\) \} \}",
                             self.jenkinsfile)
         self.assertEqual(sorted((job, job) for job in self.manifest.jobs), sorted(stages))
 
@@ -908,6 +908,10 @@ class JenkinsTest(unittest.TestCase):
     def test_the_stages_call_only_the_repository_scripts(self):
         commands = re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile)
         self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}"], commands)
+        # The Checkout and Prepare CI Image stages pass one script each to runScript, which runs `sh script`.
+        self.assertEqual(["sh script"], re.findall(r"^\s+(sh (?!\")\S+)", self.jenkinsfile, re.MULTILINE))
+        scripts = re.findall(r"runScript\('[^']+', '([^']+)'\)", self.jenkinsfile)
+        self.assertEqual(["scripts/ci/jenkins/pre-check.sh", "scripts/ci/jenkins/prepare-image.sh"], scripts)
         self.assertIn('exec scripts/ci/run-tier.sh "$tier" --job "$job"', self.run_job)
 
     @unittest.skipUnless(WORKFLOWS.is_dir(), NO_GITHUB)

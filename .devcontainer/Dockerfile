@@ -2,6 +2,7 @@ FROM mcr.microsoft.com/devcontainers/base:ubuntu-24.04@sha256:d94c97dd9cacf183d0
 
 ARG DEBIAN_FRONTEND=noninteractive
 
+# llvm-18 brings llvm-cov-18, which reads the Host coverage data (scripts/coverage-host.sh).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         bash-completion \
@@ -11,6 +12,7 @@ RUN apt-get update \
         clangd-18=1:18.1.3-1ubuntu1 \
         clang-tidy-18=1:18.1.3-1ubuntu1 \
         libclang-rt-18-dev=1:18.1.3-1ubuntu1 \
+        llvm-18=1:18.1.3-1ubuntu1 \
         ccache \
         device-tree-compiler \
         file \
