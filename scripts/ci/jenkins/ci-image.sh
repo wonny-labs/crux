@@ -7,10 +7,11 @@
 #   scripts/ci/jenkins/ci-image.sh prepare   as ensure, push a new image when allowed, check its tools,
 #                                            record it
 #
+# The image is the ci stage of .devcontainer/Dockerfile (--target ci), built with CRUX_JLINK=0.
 # The tag is ci-<20 hex digits of a SHA-256> over the image inputs: the Git blob ids of the tracked
-# files under .devcontainer/ except devcontainer.json and *.md, the build argument CRUX_JLINK=0 and
-# the SHA-256 of the organisation CA when one is given. Only stdout carries the reference; Docker's
-# output goes to stderr.
+# files under .devcontainer/ except devcontainer.json and *.md, the build argument CRUX_JLINK=0, the
+# target and the SHA-256 of the organisation CA when one is given. Only stdout carries the
+# reference; Docker's output goes to stderr.
 #
 # Settings (environment variables):
 #   CRUX_CI_REGISTRY          registry host and path, such as registry.example.com/team; empty: no
@@ -41,7 +42,7 @@ ca_file=${CRUX_CI_ORG_CA_FILE:-}
 push=${CRUX_CI_IMAGE_PUSH:-0}
 record=${CRUX_CI_IMAGE_RECORD:-build/ci/ci-image.txt}
 ca_copy=.devcontainer/certs/ci-org-ca.crt
-build_args=(--build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile)
+build_args=(--build-arg CRUX_JLINK=0 --target ci -f .devcontainer/Dockerfile)
 
 if [[ "$registry" == *://* || "$registry" == */ ]]; then
     printf 'error: CRUX_CI_REGISTRY is %s; give the host and path without a scheme or trailing slash, such as registry.example.com/team. See %s.\n' "$registry" "$doc" >&2
@@ -70,6 +71,7 @@ inputs_hash() {
     {
         printf 'crux-ci-image 1\n%s\n' "$files"
         printf 'build-arg CRUX_JLINK=0\n'
+        printf 'target ci\n'
         if [[ -n "$ca_file" ]]; then
             printf 'organisation-ca %s\n' "$(sha256 <"$ca_file")"
         fi
@@ -99,7 +101,7 @@ build() {
         printf 'Building the CI image with the organisation CA from the credential.\n' >&2
     fi
     if ! docker build "$@" "${build_args[@]}" -t "$tag" . >&2; then
-        printf 'error: the CI image did not build. Read the docker build output above; scripts/ci/jenkins/pre-check.sh checks the base image registry, PyPI, GitHub and the CA. See docs/ci.md#common-errors.\n' >&2
+        printf 'error: the CI image did not build. Read the docker build output above; scripts/ci/jenkins/pre-check.sh checks the base image registry, PyPI, GitHub, binaries.sonarsource.com and the CA. See docs/ci.md#common-errors.\n' >&2
         exit 1
     fi
     if [[ -n "$ca_file" ]]; then

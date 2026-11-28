@@ -12,15 +12,18 @@ The rules held here:
 - a pull request build passes the pull request parameters, a branch build the branch name,
 - gate mode scanner records OK on exit status 0, or NOT_PASSED when the analysis was sent and the
   scanner then failed (gate failed or its wait timed out); a failure before the upload fails,
-- the scanner comes from the CI image: version and SHA-256 pinned per architecture in the
-  Dockerfile and checked there; a missing scanner fails before the analysis,
+- the scanner comes from the CI image: version and SHA-256 pinned per architecture in the ci stage
+  of the Dockerfile and checked there; the developer stage, the default, has no scanner; the
+  download prints its errors; a missing scanner fails before the analysis,
 - failures name what failed, one action and the doc link.
 
 The script runs in a temporary copy of the files it needs, with stubbed coverage, gcovr and
 scanner commands; no build, network or SonarCloud is used.
 """
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -30,6 +33,7 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts/ci/jenkins/sonar.sh"
 DOCKERFILE = REPO / ".devcontainer/Dockerfile"
+DEVCONTAINER_JSON = REPO / ".devcontainer/devcontainer.json"
 PROPERTIES = REPO / "sonar-project.properties"
 TOKEN = "squ_test_token_value"
 
@@ -258,6 +262,35 @@ class ScannerInImageTest(unittest.TestCase):
         self.assertIn("https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/", text)
         self.assertIn("sha256sum -c -", text)
         self.assertIn("/usr/local/bin/sonar-scanner", text)
+
+    def test_only_the_ci_stage_has_the_scanner_and_the_developer_stage_is_the_default(self):
+        stages = dockerfile_stages(DOCKERFILE.read_text())
+        self.assertEqual(["base", "ci", "dev"], [name for name, _, _ in stages])
+        self.assertEqual(["base", "base"], [parent for _, parent, _ in stages[1:]])
+        # Docker builds the last stage when no --target is given: the Dev Container gets no scanner.
+        for name, _, body in stages:
+            self.assertEqual(name == "ci", "sonar-scanner" in body, name)
+        self.assertEqual("dev", json.loads(DEVCONTAINER_JSON.read_text())["build"]["target"])
+
+    def test_the_scanner_download_prints_its_errors(self):
+        # wget -q also hides the error message of a failed download; -nv keeps it (GNU Wget manual).
+        ci = dict((name, body) for name, _, body in dockerfile_stages(DOCKERFILE.read_text()))["ci"]
+        self.assertIn("wget -nv -O /tmp/sonar-scanner.zip", ci)
+        self.assertNotRegex(ci, r"wget\s+(-\w+\s+)*-q\b")
+
+
+def dockerfile_stages(text):
+    """Return (name, parent, body) for each FROM ... AS name stage of a Dockerfile."""
+    stages = []
+    for line in text.splitlines():
+        match = re.match(r"FROM\s+(\S+)\s+AS\s+(\S+)\s*$", line, re.IGNORECASE)
+        if match:
+            stages.append([match.group(2), match.group(1), ""])
+        elif line.startswith("FROM "):
+            raise AssertionError(f"unnamed stage: {line}")
+        elif stages:
+            stages[-1][2] += line + "\n"
+    return [tuple(stage) for stage in stages]
 
 
 if __name__ == "__main__":

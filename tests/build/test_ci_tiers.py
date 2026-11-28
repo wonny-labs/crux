@@ -904,12 +904,12 @@ class JenkinsTest(unittest.TestCase):
 
     def test_every_container_stage_uses_the_image_without_j_link(self):
         # Only the web stages run on their agent; every other job runs in the CI image, which
-        # scripts/ci/jenkins/ci-image.sh builds without J-Link.
+        # scripts/ci/jenkins/ci-image.sh builds from the ci stage without J-Link.
         web = re.findall(r"runWebJob\('([\w-]+)'\)", self.jenkinsfile)
         self.assertEqual(sorted(job for job in self.manifest.jobs if job.startswith("web-")), sorted(web))
         self.assertEqual(len(web), self.jenkinsfile.count("label 'crux-web'"))
         image = (REPO / "scripts/ci/jenkins/ci-image.sh").read_text()
-        self.assertIn("build_args=(--build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile)", image)
+        self.assertIn("build_args=(--build-arg CRUX_JLINK=0 --target ci -f .devcontainer/Dockerfile)", image)
 
     def test_the_stages_call_only_the_repository_scripts(self):
         commands = re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile)

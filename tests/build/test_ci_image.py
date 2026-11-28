@@ -3,8 +3,9 @@
 
 The rules held here:
 
+- the image is the ci stage of the Dockerfile (--target ci), built without J-Link,
 - the tag is a hash of the image inputs: the tracked files under .devcontainer/ that the build
-  reads, the build argument and the organisation CA; a README or devcontainer.json edit keeps it,
+  reads, the build argument, the target and the organisation CA; a README or devcontainer.json edit keeps it,
 - with no registry the image is built on the agent once and reused; nothing is pushed,
 - with a registry, prepare pulls the tag or builds it, pushes it only when CRUX_CI_IMAGE_PUSH is 1
   (the Jenkinsfile allows it on the default branch only), records the digest and prints the
@@ -185,7 +186,7 @@ class LocalImageTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(tag, result.stdout.strip())
         builds = [c for c in self.box.docker_calls() if c.startswith("docker build")]
-        self.assertEqual([f"docker build --build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile -t {tag} ."], builds)
+        self.assertEqual([f"docker build --build-arg CRUX_JLINK=0 --target ci -f .devcontainer/Dockerfile -t {tag} ."], builds)
         self.assertFalse([c for c in self.box.docker_calls() if c.startswith(("docker push", "docker pull"))])
         for tool in ["clang-18", "clang-tidy-18", "llvm-cov-18", "python3", "git", "sonar-scanner"]:
             self.assertIn(f"command -v {tool}", self.box.log.read_text())
@@ -214,7 +215,8 @@ class LocalImageTest(unittest.TestCase):
         result = self.box.run("prepare", STUB_BUILD="1")
         self.assertEqual(1, result.returncode)
         self.assertIn("error: the CI image did not build", result.stderr)
-        self.assertIn("scripts/ci/jenkins/pre-check.sh checks the base image registry, PyPI, GitHub and the CA",
+        self.assertIn("scripts/ci/jenkins/pre-check.sh checks the base image registry, PyPI, GitHub, "
+                      "binaries.sonarsource.com and the CA",
                       result.stderr)
         self.assertIn("docs/ci.md#common-errors", result.stderr)
 
@@ -251,7 +253,7 @@ class RegistryTest(unittest.TestCase):
         result = self.run_with_registry("prepare", STUB_PULL="1")
         self.assertEqual(0, result.returncode, result.stderr)
         calls = self.box.docker_calls()
-        self.assertIn(f"docker build --build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile -t {self.tag} .", calls)
+        self.assertIn(f"docker build --build-arg CRUX_JLINK=0 --target ci -f .devcontainer/Dockerfile -t {self.tag} .", calls)
         self.assertIn(f"docker push {self.tag}", calls)
         self.assertEqual(self.DIGEST, result.stdout.strip())
 
@@ -276,7 +278,7 @@ class RegistryTest(unittest.TestCase):
         result = self.run_with_registry("prepare", STUB_PULL="0", CRUX_CI_IMAGE_REBUILD="1")
         self.assertEqual(0, result.returncode, result.stderr)
         calls = self.box.docker_calls()
-        self.assertIn(f"docker build --pull --no-cache --build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile -t {self.tag} .",
+        self.assertIn(f"docker build --pull --no-cache --build-arg CRUX_JLINK=0 --target ci -f .devcontainer/Dockerfile -t {self.tag} .",
                       calls)
         self.assertNotIn(f"docker pull {self.tag}", calls)
         self.assertIn(f"docker push {self.tag}", calls)

@@ -227,6 +227,7 @@ scripts/ci/jenkins/pre-check.sh
 | `bitbucket` | `https://bitbucket.org` | HTTPS answer | No |
 | `pypi` | `https://pypi.org/simple/` | HTTPS answer. The jobs install pinned Python tools | Yes |
 | `registry` | `https://mcr.microsoft.com/v2/` | HTTPS answer of the base image registry | Yes |
+| `scanner` | `https://binaries.sonarsource.com/` | HTTPS answer. The CI image build downloads the SonarScanner CLI from it | Yes |
 | `sonarcloud` | `https://sonarcloud.io` | HTTPS answer | No |
 | `docker` | — | The Docker daemon answers the agent's user, with BuildKit (`docker buildx`); the Dockerfile uses `RUN --mount` | Yes |
 | `disk` | 50 GiB in the current folder | Free space | Yes |
@@ -238,8 +239,8 @@ The output shows host names only: no user name, password, path or proxy setting.
 
 | Setting | Effect |
 | --- | --- |
-| `CRUX_PRECHECK_GITHUB_URL`, `CRUX_PRECHECK_BITBUCKET_URL`, `CRUX_PRECHECK_PYPI_URL`, `CRUX_PRECHECK_REGISTRY_URL`, `CRUX_PRECHECK_SONAR_URL` | The URL to check, such as your mirror or `https://registry.example.com/v2/`; empty skips the target |
-| `CRUX_PRECHECK_REQUIRED` | The targets that fail the script, separated by spaces; default `github pypi registry docker disk ca` |
+| `CRUX_PRECHECK_GITHUB_URL`, `CRUX_PRECHECK_BITBUCKET_URL`, `CRUX_PRECHECK_PYPI_URL`, `CRUX_PRECHECK_REGISTRY_URL`, `CRUX_PRECHECK_SCANNER_URL`, `CRUX_PRECHECK_SONAR_URL` | The URL to check, such as your mirror or `https://registry.example.com/v2/`; empty skips the target |
+| `CRUX_PRECHECK_REQUIRED` | The targets that fail the script, separated by spaces; default `github pypi registry scanner docker disk ca` |
 | `CRUX_PRECHECK_CA_FILE` | Your organisation's root CA as PEM, checked when set |
 | `CRUX_PRECHECK_DISK_PATH`, `CRUX_PRECHECK_MIN_DISK_GIB` | The folder whose free space is checked, and the minimum in GiB |
 | `CRUX_PRECHECK_TIMEOUT` | Seconds per host, default 15 |
@@ -269,10 +270,11 @@ Replace every `example` value with your own. This repository holds no host name,
 
 ### CI image
 
-[`scripts/ci/jenkins/ci-image.sh`](../scripts/ci/jenkins/ci-image.sh) gives every job stage the same image, built from `.devcontainer/Dockerfile` with `--build-arg CRUX_JLINK=0`.
+[`scripts/ci/jenkins/ci-image.sh`](../scripts/ci/jenkins/ci-image.sh) gives every job stage the same image: the `ci` stage of `.devcontainer/Dockerfile`, built with `--target ci --build-arg CRUX_JLINK=0`.
+The `ci` stage adds the tools that only CI uses (the SonarScanner CLI) to the shared `base` stage. The Dev Container builds the `dev` stage, the last one and so the default, which has no scanner; BuildKit skips the `ci` stage there.
 The image is rebuilt only when its inputs change.
 
-- **Tag.** `ci-` and 20 hexadecimal digits of a SHA-256 over the inputs: the Git blob ids of the tracked files under `.devcontainer/` except `devcontainer.json` and `*.md`, the build argument, and the SHA-256 of the organisation CA when one is set. A README edit keeps the tag; a Dockerfile edit changes it.
+- **Tag.** `ci-` and 20 hexadecimal digits of a SHA-256 over the inputs: the Git blob ids of the tracked files under `.devcontainer/` except `devcontainer.json` and `*.md`, the build argument, the target, and the SHA-256 of the organisation CA when one is set. A README edit keeps the tag; a Dockerfile edit changes it.
 - **With a registry.** Prepare CI Image pulls the tag, or builds it when it is missing. Only a build of the default branch pushes it (`CRUX_CI_IMAGE_PUSH`); a change request or another branch with new image inputs builds on its agents and pushes nothing. Prepare CI Image records the reference, the registry digest, the image ID and whether it pushed in `build/ci/ci-image.txt`, archived with the build, and the job stages pull that reference. A job stage builds on its agent only when the pull fails.
 - **Without a registry.** Each agent builds the tag once and reuses it; nothing is pushed.
 
@@ -301,7 +303,7 @@ The `sonar` stage of Code Analysis runs [`scripts/ci/jenkins/sonar.sh`](../scrip
 1. It runs the `coverage-host` job with the tier `nightly`, because the map file marks its checks nightly-only. The token is removed from that job's environment.
 2. It converts the gcovr report to SonarQube's generic coverage format (`build/ci/sonar/coverage.xml`).
 3. Without the settings below, it fails here: Host coverage ran and no analysis was sent. The stage is then never green.
-4. It runs `sonar-scanner` from the CI image with [`sonar-project.properties`](../sonar-project.properties) and the compilation database of the coverage build, `build/coverage/host/compile_commands.json`. The Dockerfile installs the scanner with its version and the published SHA-256 of each platform's archive pinned and checked.
+4. It runs `sonar-scanner` from the CI image with [`sonar-project.properties`](../sonar-project.properties) and the compilation database of the coverage build, `build/coverage/host/compile_commands.json`. The `ci` stage of the Dockerfile installs the scanner with its version and the published SHA-256 of each platform's archive pinned and checked; it downloads from `binaries.sonarsource.com`.
 
 Scope: the C code under `components/` as main code; the C and C++ tests under `tests/` as test code, which is analysed with test rules and does not count towards coverage. SonarCloud analyses the files that are both in the compilation database and in this scope, so files the build fetched, such as GoogleTest, are not analysed. Samples, templates, Python and TypeScript are out of this first scope; change `sonar-project.properties` to widen it.
 
@@ -401,7 +403,8 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | Push from the default branch only; other builds build without pushing | Documented but optional: Docker's examples build pull requests without pushing ([Manage tags and labels](https://docs.docker.com/build/ci/github-actions/manage-tags-labels/)) |
 | Job stages pull the recorded digest; regular rebuild with `--no-cache` | Standard: [Docker build best practices](https://docs.docker.com/build/building/best-practices/) (pin by digest, rebuild often with `--no-cache`). The monthly interval and the manual trigger are this project's choice |
 | CA copied into `.devcontainer/certs/` for the build | Project-specific workaround. The Dockerfile reads organisation CAs from that folder for developers and CI alike, so CI uses the same single path. Rejected: a BuildKit secret mount ([Build secrets](https://docs.docker.com/build/building/secrets/)) would add a second CA path to the Dockerfile; a CA certificate is public data, not a secret |
-| SonarScanner CLI installed in the CI image from the vendor's archive, version and SHA-256 pinned | Standard: [SonarScanner CLI](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/ci-based-analysis/sonarscanner-cli/) (expand the archive, put `bin` on the PATH). The scanner's Docker image cannot run compilation database analysis ([C/C++ prerequisites](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/languages/c-family/prerequisites/)) |
+| SonarScanner CLI installed in the CI image from the vendor's archive, version and SHA-256 pinned | Standard: [SonarScanner CLI](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/ci-based-analysis/sonarscanner-cli/) (expand the archive, put `bin` on the PATH). The scanner's Docker image cannot run compilation database analysis ([C/C++ prerequisites](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/languages/c-family/prerequisites/)). Downloaded with `wget -nv`, which still prints error messages; `-q` hides them ([GNU Wget manual](https://www.gnu.org/software/wget/manual/wget.html)) |
+| CI-only tools in a `ci` stage built with `--target ci`; the Dev Container builds the last stage, `dev` | Standard: [Multi-stage builds](https://docs.docker.com/build/building/multi-stage/) (stop at a target stage; BuildKit builds only the stages the target needs). Rejected: a build argument that switches the step on, like `CRUX_JLINK`; it works, but a target is Docker's documented way to build variants of one Dockerfile, and the CI image reuses every layer of the shared `base` stage |
 | The CMake compilation database passed as it is | Documented: the analysed files are those both in the database and in the analysis scope ([Understanding the analysis](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/languages/c-family/understanding-the-analysis/)) |
 | Compilation database from CMake (`CMAKE_EXPORT_COMPILE_COMMANDS`), analysis in the build container | Documented but optional: [SonarQube Cloud C/C++ prerequisites](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/languages/c-family/prerequisites/) lists CMake and says the scanner's Docker image does not support this mode; `sonar.cfamily.compile-commands` from [Running the analysis](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/languages/c-family/running-the-analysis/) |
 | Coverage through gcovr `--sonarqube` and `sonar.coverageReportPaths` | Standard: [gcovr SonarQube output](https://gcovr.com/en/stable/output/sonarqube.html), [Generic test data](https://docs.sonarsource.com/sonarqube-cloud/enriching/test-coverage/generic-test-data/) |

@@ -88,7 +88,8 @@ class BoardContainerConfigTest(unittest.TestCase):
     def test_dockerfile_keeps_the_base_image_and_leaves_downloads_to_the_script(self):
         text = DOCKERFILE.read_text()
         from_lines = [line for line in text.splitlines() if line.startswith("FROM ")]
-        self.assertEqual(from_lines, [f"FROM {BASE_IMAGE}"])
+        # One base image; the ci and dev stages start from it (multi-stage build).
+        self.assertEqual(from_lines, [f"FROM {BASE_IMAGE} AS base", "FROM base AS ci", "FROM base AS dev"])
         lowered = text.lower()
         self.assertNotIn("segger.com", lowered)
         self.assertNotIn("--no-check-certificate", lowered)
