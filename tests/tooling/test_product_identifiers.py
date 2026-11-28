@@ -3,7 +3,7 @@
 
 The platform's product code standard keeps product identifiers out of the ``crux_`` and ``CRUX_``
 namespace, which is the platform's. These tests scan the tracked C and header files of the product
-(``app/`` and ``workload/``) for definitions of such identifiers: a function, variable, type, tag,
+(``app/``, ``framework/`` and ``include/``) for definitions of such identifiers: a function, variable, type, tag,
 enumerator or macro that the file introduces. A call of a Crux function, the use of a Crux type and
 the include of a Crux header are not definitions and are not reported.
 
@@ -38,7 +38,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 CRUX_PREFIX = re.compile(r"^(?:crux_|CRUX_)")
-CRUX_TREES = ("app", "workload", "framework", "include")
+CRUX_TREES = ("app", "framework", "include")
 CONFIG_PREFIX = re.compile(r"^CONFIG_")
 
 TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9][A-Za-z0-9_.]*|\S")
@@ -402,23 +402,23 @@ class TrackedFiles(unittest.TestCase):
 class ProductTree(unittest.TestCase):
     def test_the_scan_covers_the_product_sources(self):
         files = [str(f.relative_to(ROOT)) for f in tracked(ROOT, CRUX_TREES)]
-        self.assertIn("app/src/health.c", files)
+        self.assertIn("app/src/composition.c", files)
         self.assertIn("framework/src/time_sync.c", files)
-        self.assertIn("workload/include/workload.h", files)
+        self.assertIn("include/controller/framework.h", files)
 
     def test_the_product_defines_nothing_in_the_crux_namespace(self):
         self.assertEqual([], offenders(tracked(ROOT, CRUX_TREES), ROOT, CRUX_PREFIX))
 
     def test_a_crux_definition_in_a_copy_of_a_product_file_is_found(self):
-        original = (ROOT / "app/src/health.c").read_text()
-        mutated = original + "\nstatic crux_log_level_t crux_added(health_log_level_t level)\n{\n    return 0;\n}\n"
+        original = (ROOT / "app/src/composition.c").read_text()
+        mutated = original + "\nstatic crux_status_t crux_added(int level)\n{\n    return 0;\n}\n"
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            path = root / "app/src/health.c"
+            path = root / "app/src/composition.c"
             path.parent.mkdir(parents=True)
             path.write_text(mutated)
             found = offenders([path], root, CRUX_PREFIX)
-        self.assertIn("app/src/health.c:%d: defines crux_added" % (original.count("\n") + 2), found)
+        self.assertIn("app/src/composition.c:%d: defines crux_added" % (original.count("\n") + 2), found)
 
 
 class ConfigDefinitions(unittest.TestCase):
@@ -467,25 +467,25 @@ class ConfigDefinitions(unittest.TestCase):
 class ConfigNamespace(unittest.TestCase):
     def test_the_scan_covers_headers_sources_and_tests(self):
         files = [str(f.relative_to(ROOT)) for f in tracked(ROOT, (".",))]
-        for expected in ("app/src/config_store.h", "app/src/config_store.c",
-                         "tests/host/test_net_client.c", "tests/native_sim/file/src/test_file.c"):
+        for expected in ("app/src/composition.h", "app/src/composition.c",
+                         "tests/host/test_startup.c", "tests/framework/storage/src/test_storage.c"):
             self.assertIn(expected, files)
 
     def test_no_tracked_c_or_header_file_defines_a_config_identifier(self):
         self.assertEqual([], offenders(tracked(ROOT, (".",)), ROOT, CONFIG_PREFIX))
 
     def test_a_config_definition_in_a_copy_of_a_header_is_found(self):
-        original = (ROOT / "app/src/net_client.h").read_text()
-        mutated = original.replace("#define NET_CLIENT_H", "#define CONFIG_NET_CLIENT_H").replace(
-            "#ifndef NET_CLIENT_H", "#ifndef CONFIG_NET_CLIENT_H")
+        original = (ROOT / "app/src/composition.h").read_text()
+        mutated = original.replace("#define COMPOSITION_H", "#define CONFIG_COMPOSITION_H").replace(
+            "#ifndef COMPOSITION_H", "#ifndef CONFIG_COMPOSITION_H")
         self.assertNotEqual(original, mutated)
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            path = root / "app/src/net_client.h"
+            path = root / "app/src/composition.h"
             path.parent.mkdir(parents=True)
             path.write_text(mutated)
             found = offenders([path], root, CONFIG_PREFIX)
-        self.assertEqual(["app/src/net_client.h:3: defines CONFIG_NET_CLIENT_H"], found)
+        self.assertEqual(["app/src/composition.h:3: defines CONFIG_COMPOSITION_H"], found)
 
 
 if __name__ == "__main__":

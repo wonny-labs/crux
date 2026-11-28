@@ -43,8 +43,9 @@ class HostCoverageGate(unittest.TestCase):
         self.assertLessEqual(value, 100)
 
     def test_the_check_still_measures_the_same_sources(self):
+        # The filter of workload/ left with the workload library (approved removal, decision M4).
         for part in ("-DCRUX_HOST_COVERAGE=ON", "gcovr==8.3", "--filter 'framework/src/'",
-                     "--filter 'app/src/'", "--filter 'workload/'", "--exclude 'tests/'",
+                     "--filter 'app/src/'", "--exclude 'tests/'",
                      "--txt-summary", "--print-summary"):
             self.assertIn(part, self.run_text)
 

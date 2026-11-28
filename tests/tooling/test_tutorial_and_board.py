@@ -167,7 +167,7 @@ class Tutorial(Common, unittest.TestCase):
     @ci_map.needs_tomllib
     def test_the_host_tool_and_boundary_commands_are_those_of_ci(self):
         body = norm("\n".join(code_blocks(read(TUTORIAL))))
-        for command in ("cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF",
+        for command in ("cmake -S tests/host -B build/host -G Ninja -DCRUX_HOST_SANITIZE=OFF",
                         "ctest --test-dir build/host --output-on-failure",
                         "python -m unittest discover -s tests/tooling",
                         "python scripts/check_boundary.py --crux-root ../crux"):

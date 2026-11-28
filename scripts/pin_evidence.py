@@ -77,7 +77,7 @@ def budget_tables(text):
 
 
 # The rows of the budget.yml matrix, in its order (test_pin_update.py compares the two).
-CONFIG_ORDER = ("minimal", "workload", "net", "file", "system", "sntp", "management", "base")
+CONFIG_ORDER = ("minimal", "base")
 
 
 def config_order(tables):

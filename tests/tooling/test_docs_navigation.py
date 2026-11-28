@@ -493,23 +493,18 @@ class StaticAnalysisLimits(unittest.TestCase):
         self.assertIn("no linting of Python, shell, YAML and CMake", part)
 
     def test_the_untested_glue_statement_does_not_claim_all_glue(self):
-        # system compiles health.c and sntp compiles the product's own glue, so only parts are untested.
+        # The scenarios of tests/framework build the framework's glue, so only parts are untested.
         part = self.part()
         self.assertIn("Parts of the Zephyr-side glue are not run by any test", part)
         self.assertNotIn("**Zephyr-side glue is not run", read("CONTRIBUTING.md"))
-        self.assertIn("health.c", read("tests/native_sim/system/CMakeLists.txt"))
+        self.assertIn("controller_framework_start", read("tests/framework/base/src/test_base.c"))
 
     def test_the_untested_glue_statements_are_true(self):
         part = self.part()
-        scenarios = " ".join(p.read_text() for pattern in ("tests/native_sim/**/CMakeLists.txt",
-                             "tests/native_sim_mbed/**/CMakeLists.txt")
-                             for p in ROOT.glob(pattern))
+        scenarios = " ".join(p.read_text() for p in ROOT.glob("tests/framework/**/CMakeLists.txt"))
         self.assertNotIn("composition.c", scenarios)
         self.assertIn("composition.c", part)
-        self.assertIn("watchdog feed path", part)
         self.assertIn("web page script", part)
-        system = read("tests/native_sim/system/src/test_system.c")
-        self.assertIn("a feed cycle and a missed feed cannot be shown here", " ".join(system.split()))
         self.assertEqual([], [p for p in (ROOT / "tests").rglob("*.js")])
 
     def test_the_board_status_has_one_home_the_roadmap(self):

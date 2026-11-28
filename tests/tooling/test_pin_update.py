@@ -93,15 +93,14 @@ class ReleaseValues(unittest.TestCase):
 
 class BudgetTables(unittest.TestCase):
     def test_the_tables_of_each_configuration_are_read(self):
-        tables = pin_evidence.budget_tables(budget_log("minimal") + budget_log("net"))
-        self.assertEqual(["minimal", "net"], sorted(tables))
+        tables = pin_evidence.budget_tables(budget_log("minimal") + budget_log("base"))
+        self.assertEqual(["base", "minimal"], sorted(tables))
         self.assertEqual([("FLASH", 123456, 8388608, "98.5"), ("RAM", 65536, 524288, "87.5")],
-                         tables["net"])
+                         tables["base"])
 
     def test_configurations_follow_the_budget_matrix_and_an_unknown_one_goes_last(self):
-        tables = pin_evidence.budget_tables(budget_log("zz-new") + budget_log("base") + budget_log("net")
-                                            + budget_log("minimal"))
-        self.assertEqual(["minimal", "net", "base", "zz-new"], pin_evidence.config_order(tables))
+        tables = pin_evidence.budget_tables(budget_log("zz-new") + budget_log("base") + budget_log("minimal"))
+        self.assertEqual(["minimal", "base", "zz-new"], pin_evidence.config_order(tables))
 
     def test_the_order_is_the_matrix_of_budget_yml(self):
         matrix = yaml.safe_load((WORKFLOWS / "budget.yml").read_text())["jobs"]["budget"]["strategy"]["matrix"]
@@ -112,8 +111,8 @@ class BudgetTables(unittest.TestCase):
         self.assertEqual([("FLASH", 123456, 8388608, "98.5")], pin_evidence.budget_tables(log)["file"])
 
     def test_the_last_table_of_a_configuration_wins(self):
-        tables = pin_evidence.budget_tables(budget_log("net", "1") + budget_log("net", "2"))
-        self.assertEqual(2, tables["net"][0][1])
+        tables = pin_evidence.budget_tables(budget_log("base", "1") + budget_log("base", "2"))
+        self.assertEqual(2, tables["base"][0][1])
 
     def test_the_table_that_budgets_check_prints_is_read_back(self):
         sys.path.insert(0, str(ROOT / "budgets"))
@@ -149,11 +148,11 @@ class Body(unittest.TestCase):
 
 class Evidence(unittest.TestCase):
     def test_the_section_holds_the_hash_the_identity_the_tables_and_the_commit(self):
-        section = pin_evidence.section(HEAD, RELEASE_LOG, budget_log("minimal") + budget_log("net"))
+        section = pin_evidence.section(HEAD, RELEASE_LOG, budget_log("minimal") + budget_log("base"))
         self.assertIn(f"`{HEAD}`", section)
         self.assertIn(f"`{IMAGE}`", section)
         self.assertIn(f"`{IDENTITY}`", section)
-        self.assertIn("| net region | Used (B) | Size (B) | Free (%) |", section)
+        self.assertIn("| base region | Used (B) | Size (B) | Free (%) |", section)
         self.assertIn("| `base` image | Value |", section)
         self.assertNotIn("S2", section)
         self.assertIn("| FLASH | 123456 | 8388608 | 98.5 |", section)
@@ -164,7 +163,7 @@ class Evidence(unittest.TestCase):
         section = pin_evidence.section(HEAD, None, None)
         self.assertIn("not available", section)
         self.assertIn("`base` hash and `firmware_identity`: not available", section)
-        self.assertNotIn("| net region", section)
+        self.assertNotIn("| base region", section)
 
     def test_the_section_replaces_the_old_one_and_keeps_the_rest(self):
         body = f"intro\n\n{pin_evidence.START}\nold evidence\n{pin_evidence.END}\n\nend\n"
@@ -180,7 +179,7 @@ class Evidence(unittest.TestCase):
         self.assertIn(pin_evidence.START, new)
 
     def test_splicing_twice_gives_the_same_body(self):
-        section = pin_evidence.section(HEAD, RELEASE_LOG, budget_log("net"))
+        section = pin_evidence.section(HEAD, RELEASE_LOG, budget_log("base"))
         once = pin_evidence.splice("intro\n", section)
         self.assertEqual(once, pin_evidence.splice(once, section))
 
@@ -197,7 +196,7 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(0, body.returncode, body.stderr)
             (work / "body.md").write_text(body.stdout)
             (work / "release.log").write_text(RELEASE_LOG)
-            (work / "budget.log").write_text(budget_log("net"))
+            (work / "budget.log").write_text(budget_log("base"))
             done = self.run_script("evidence", "--body", str(work / "body.md"), "--head", HEAD,
                                    "--release-log", str(work / "release.log"),
                                    "--budget-log", str(work / "budget.log"))

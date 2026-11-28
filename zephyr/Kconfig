@@ -13,8 +13,7 @@ menuconfig CRUX_CONTROLLER_FRAMEWORK
 	  <controller/framework.h>, which a product's main() calls once to start the Crux
 	  services of a networked controller in a defined order, logging each phase through Crux
 	  Logging, and the application interface of specification section 3, which needs health
-	  supervision. The configurations of app/ that build on the workload
-	  (CRUX_CONTROLLER_WORKLOAD) do not combine with it.
+	  supervision.
 
 if CRUX_CONTROLLER_FRAMEWORK
 
@@ -53,9 +52,17 @@ config CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
 	depends on SNTP && NET_UDP && NET_IPV4
 	help
 	  Query one SNTP server at a fixed interval from a low-priority thread and set the Crux Time
-	  realtime clock through the Crux Time authority, with the policy of
-	  framework/src/time_sync_policy.h. SNTP is unauthenticated. The server and the limits are the
-	  options below.
+	  realtime clock (source EXTERNAL, synchronised) through the Crux Time authority, with the
+	  policy of framework/src/time_sync_policy.h. Any in-range answer sets a clock that is not
+	  valid or not synchronised. A synchronised clock leaves a small difference alone, sets a
+	  difference up to the maximum step, and refuses a larger one and marks synchronisation lost.
+	  A failed, timed-out or kiss-o'-death answer, or one outside 2000-01-01 to 2100-01-01, never
+	  sets, and a clock that nothing confirms for the stale age is marked not synchronised. The
+	  step is a jump of the realtime clock, not a slew. SNTP is unauthenticated: a server, or
+	  anything on the path, that answers with a time in range can move the clock. The time is not
+	  persisted, and after a reset it is not valid until the first answer. The server is an IPv4
+	  address, because the image has no DNS resolver. The server and the limits are the options
+	  below.
 
 config CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
 	bool "Health supervision: watchdog, boot counter and safe mode"
@@ -314,8 +321,7 @@ endif # CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
 configdefault TASK_WDT_CHANNELS
 	default 12 if CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
 
-# The options of time synchronisation. The configuration sntp of app/ defines the same symbols in
-# app/Kconfig for its own option; the values and ranges are the same.
+# The options of time synchronisation.
 
 config CRUX_CONTROLLER_TIME_SERVER
 	string "IPv4 address of the SNTP server"
@@ -323,13 +329,16 @@ config CRUX_CONTROLLER_TIME_SERVER
 	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
 	help
 	  An IPv4 address in dotted form, optionally followed by a colon and a port (123
-	  otherwise). The image has no DNS resolver.
+	  otherwise). The image has no DNS resolver, so a host name does not resolve.
 
 config CRUX_CONTROLLER_TIME_INTERVAL_S
 	int "Seconds between two queries"
 	default 600
 	range 16 86400
 	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
+	help
+	  The thread queries once, shortly after start, and then waits this long after each query. The
+	  lower bound keeps clear of RFC 4330, which asks for no more than one query in 15 seconds.
 
 config CRUX_CONTROLLER_TIME_TIMEOUT_MS
 	int "Milliseconds to wait for the answer to one query"
@@ -337,7 +346,12 @@ config CRUX_CONTROLLER_TIME_TIMEOUT_MS
 	range 100 30000
 	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
 	help
-	  It must be shorter than the interval.
+	  The Zephyr library resends the request with a growing wait (100, 200, 400, 800, then
+	  1600 ms) and checks this time only between two rounds, so a query can run past it: by up
+	  to the wait of one round (1600 ms at most), or longer while it skips answers to earlier
+	  requests. A query that gets no answer at all takes at least this long. It must be shorter
+	  than the interval. The stale age is judged when a failed round ends, so the moment a clock
+	  is marked not synchronised depends on how long each query ran, as well as on the interval.
 
 config CRUX_CONTROLLER_TIME_STALE_AGE_S
 	int "Seconds after which an unconfirmed synchronised clock is marked not synchronised"
@@ -345,7 +359,8 @@ config CRUX_CONTROLLER_TIME_STALE_AGE_S
 	range 60 604800
 	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
 	help
-	  It must be longer than the interval.
+	  Counted from the last answer that set the clock or agreed with it, strictly: an age equal
+	  to this value is not stale yet. It must be longer than the interval.
 
 config CRUX_CONTROLLER_TIME_THRESHOLD_MS
 	int "Milliseconds below which a difference from a synchronised clock is left alone"
@@ -353,13 +368,17 @@ config CRUX_CONTROLLER_TIME_THRESHOLD_MS
 	range 1 10000
 	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
 	help
-	  It must not exceed the maximum step.
+	  A difference of exactly this size is corrected. It must not exceed the maximum step.
 
 config CRUX_CONTROLLER_TIME_MAX_STEP_MS
 	int "Milliseconds above which a difference from a synchronised clock is refused"
 	default 1000
 	range 1 3600000
 	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
+	help
+	  A difference of exactly this size is still corrected. A larger one is refused once and marks
+	  synchronisation lost, so that the next in-range answer sets the clock whatever it says. The
+	  limit therefore guards against one wrong answer, not against a server that keeps giving one.
 
 config CRUX_CONTROLLER_TIME_STACK
 	int "Stack bytes of the time synchronisation thread"

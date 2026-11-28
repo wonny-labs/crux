@@ -79,12 +79,12 @@ longer than `system`.
 without the sanitizers, as CI does:
 
 ```bash
-cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=ON
+cmake -S tests/host -B build/host -G Ninja -DCRUX_HOST_SANITIZE=ON
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
 
-Use `-DWORKLOAD_SANITIZE=OFF` for the other half. Skip this part if the capability has no logic of its own. `net`'s
+Use `-DCRUX_HOST_SANITIZE=OFF` for the other half. Skip this part if the capability has no logic of its own. `net`'s
 `net_client.c` is the other example of host-tested application code.
 
 ### 2.3 Glue, option, fragment, overlay, build, start

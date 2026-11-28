@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The base image starts the controller framework with no application. The configurations built on
- * the workload start their own services through composition.c. */
+/* The base image starts the controller framework with no application. The minimal image checks the
+ * Crux Time clock through composition.c. */
 
 #ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK
 #include <controller/framework.h>

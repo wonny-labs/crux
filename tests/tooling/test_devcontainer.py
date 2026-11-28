@@ -95,16 +95,19 @@ class Dockerfile(unittest.TestCase):
         self.assertEqual(1, len(re.findall(r"^FROM ", self.text, re.MULTILINE)))
 
     def test_the_zephyr_sdk_version_is_the_one_of_the_ci_jobs(self):
-        sdk = ci_job("workload")["env"]["SDK_VERSION"]
+        sdk = ci_job("base")["env"]["SDK_VERSION"]
         self.assertRegex(self.text, rf"(?m)^ENV ZEPHYR_SDK_VERSION={re.escape(sdk)}\b")
 
     def test_every_ci_job_that_uses_the_sdk_uses_the_same_version_as_the_image(self):
-        versions = {ci_job(name)["env"]["SDK_VERSION"] for name in ("workload", "net", "file", "system", "sntp", "management")}
+        versions = {ci_job(name)["env"]["SDK_VERSION"] for name in ("base", "minimal")}
         self.assertEqual(1, len(versions), versions)
 
-    def test_the_host_packages_of_the_workload_job_are_installed(self):
-        run = ci_step("workload", "Install host packages")["run"]
+    def test_the_host_packages_of_the_base_job_are_installed(self):
+        run = ci_step("base", "Install host packages")["run"]
         wanted = set(run.split("--no-install-recommends", 1)[1].replace("\\", " ").split())
+        # clang-tidy-18 serves the check static-analysis-zephyr of the base job, which the container
+        # does not run; the container's static analysis has its own pinned clang-tidy.
+        wanted = {package for package in wanted if not package.startswith("clang-tidy-18")}
         self.assertTrue({"build-essential", "gcc-multilib", "device-tree-compiler", "gperf",
                          "libmagic1", "libsdl2-dev", "python3-dev", "xz-utils"} <= wanted, wanted)
         for package in wanted:
@@ -377,7 +380,7 @@ class Requirements(unittest.TestCase):
     def test_the_tool_pins_are_those_of_the_ci_jobs(self):
         pins = requirement_pins(read(DEVCONTAINER / "requirements-tools.txt"))
         ci_tools = requirement_pins("\n".join(
-            re.findall(r"(?:cmake|ninja|west)==\S+", ci_step("workload", "Install pinned build tools")["run"])
+            re.findall(r"(?:cmake|ninja|west)==\S+", ci_step("base", "Install pinned build tools")["run"])
         ).replace(" ", "\n"))
         self.assertEqual({"cmake", "ninja", "west"}, set(ci_tools))
         for name, version in ci_tools.items():
@@ -502,21 +505,17 @@ class SetupScript(unittest.TestCase):
     def test_the_setup_does_not_read_the_standard_input_of_the_caller(self):
         self.assertIn("</dev/null", read(ROOT / "scripts" / "dev-shell.sh"))
 
-    def test_it_runs_the_sdk_install_of_the_workload_job_with_the_same_toolchain(self):
-        # The workload job installs the SDK with scripts/ci/install-sdk.sh (scripts/ci/prepare-job.sh).
+    def test_it_runs_the_sdk_install_of_the_base_job_with_the_same_toolchain(self):
+        # The base job installs the SDK with scripts/ci/install-sdk.sh (its check base-sdk).
         run = (ROOT / "scripts" / "ci" / "install-sdk.sh").read_text()
         self.assertIn("--gnu-toolchains arm-zephyr-eabi", run)
         self.assertIn("--gnu-toolchains arm-zephyr-eabi", self.text)
         self.assertIn('sdk_version="${ZEPHYR_SDK_VERSION:?', self.text)
         self.assertIn('west sdk install --version "$sdk_version"', self.text)
 
-    def test_it_installs_the_three_zephyr_requirement_files_of_the_workload_job(self):
-        # scripts/ci/prepare-job.sh fetches the workload workspace: its fetch_workspace function
-        # installs the base file, and the workload branch adds the two others.
-        prepare = ci_map.PREPARE.read_text()
-        function = prepare[prepare.index("fetch_workspace() {"):prepare.index("\n}\n", prepare.index("fetch_workspace() {"))]
-        run = function + "\n" + ci_map.prepare_branch("workload")
-        self.assertIn("fetch_workspace", ci_map.prepare_branch("workload"))
+    def test_it_installs_the_three_zephyr_requirement_files_of_the_base_job(self):
+        # The base job installs the three files after it fetched the Mbed TLS modules (base-mbed-fetch).
+        run = ci_map.run("base-mbed-fetch")
         for name in ("requirements-base.txt", "requirements-build-test.txt", "requirements-run-test.txt"):
             self.assertIn(name, run)
             self.assertIn(name, self.text)
@@ -743,7 +742,7 @@ class SetupRuns(unittest.TestCase):
         self.ok(CI="true")
         self.assertEqual(["west update --narrow"], self.fixture.calls("west update"))
 
-    def test_a_fresh_workspace_is_set_up_in_the_order_of_the_workload_job(self):
+    def test_a_fresh_workspace_is_set_up_in_the_order_of_the_base_job(self):
         self.ok()
         calls = self.fixture.calls()
         steps = ["west init -l crux-controller", "west update", "west sdk install"]
@@ -1220,7 +1219,7 @@ class DevcontainerWorkflow(unittest.TestCase):
         matrix = ci_job("host")["strategy"]["matrix"]["sanitize"]
         self.assertEqual(["OFF", "ON"], matrix)
         for value in matrix:
-            self.assertIn(f"-DWORKLOAD_SANITIZE={value}", self.commands)
+            self.assertIn(f"-DCRUX_HOST_SANITIZE={value}", self.commands)
 
     def test_the_job_has_a_time_limit_and_the_ubuntu_runner_of_ci(self):
         self.assertEqual("ubuntu-24.04", self.job["runs-on"])

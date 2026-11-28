@@ -2,51 +2,40 @@
 # SPDX-License-Identifier: Apache-2.0
 """Fail when product source includes a header outside the public boundary.
 
-Ten trees are checked: the four trees of the configurations built on the workload, the four trees
-of the controller framework module and its interface header, the fixture application of the
-scenarios and the application template.
+Seven trees are checked: the sources of the image of ``app``, the four trees of the controller
+framework module and its interface header, the fixture application of the scenarios and the
+application template.
 
-* ``app/src`` may include ISO C headers, the standard headers of the Crux Sockets
-  profile, public ``<crux/NAME.h>`` headers, and headers of its own tree.
-* ``workload/`` is portable code. It may include ISO C headers and headers of its
-  own tree, and nothing else.
-* ``app/compose/`` is the composition zone of the configurations of ``app/``, which mounts a file
-  system and binds it to Crux. It holds no source; ``framework/compose`` has the same rule and holds the sources. It may include ISO C headers, public ``<crux/NAME.h>`` headers, the
-  composition interfaces ``<crux/file_zephyr.h>``, ``<crux/web_zephyr.h>``, ``<crux/cli_zephyr.h>``, ``<crux/service_priority_zephyr.h>`` and ``<crux/credential_store_zephyr.h>`` (``COMPOSITION_CRUX_HEADERS``),
-  the explicit allow-list of Zephyr headers in ``COMPOSITION_ZEPHYR_HEADERS``, headers of its own tree and the headers of ``app/src``
-  (header files only: the product-owned header that ``app/src`` declares and the zone
-  implements). Such a header is scanned under the ``app/src`` rules, so a Sockets profile header
-  or a ``workload`` header that it includes reaches the zone indirectly; the zone's own
-  includes are what the rule restricts. It may not
-  include the Sockets profile, a Crux private or port header, any other Zephyr header or a
-  vendor or third-party header. ``app/src`` has no way into the zone: the composition
-  interfaces and the allow-listed Zephyr headers fail there, and so does a quoted include of a
-  zone header. See ``docs/composition-zone.md``.
-* ``app/os/`` is the adapter zone, where OS facilities (threads, queues, sleeping) use Zephyr
-  directly. It may include ISO C headers, public ``<crux/NAME.h>`` headers, headers of its own
-  tree, the headers of ``app/src`` (header files only: the product-owned port that ``app/src``
-  declares and the zone implements) and exactly two Zephyr headers, ``zephyr/kernel.h`` and
-  ``zephyr/net/sntp.h`` (``OS_ADAPTER_ZEPHYR_HEADERS``). The SNTP header is allowed for the
-  library's string-based query, so the zone includes no socket header itself. It may not
-  include the Sockets profile or other POSIX headers, the composition interface
-  ``<crux/file_zephyr.h>`` or any other composition interface, any other Zephyr header (the
-  Zephyr socket headers included), or a vendor or third-party header. ``app/src``, ``app/compose``
-  and ``workload`` keep failing on both Zephyr headers, and a quoted include of an adapter header
-  fails in all three. The composition zone's list gains neither header. See
-  ``docs/composition-zone.md``.
-
+* ``app/src`` holds ``main()`` of the base image and of minimal. It may include ISO C headers, public
+  ``<crux/NAME.h>`` headers except the frozen ones, the interface headers of the framework and
+  headers of its own tree, and nothing else: no Zephyr header, no Sockets profile, no composition
+  interface and no header of ``framework/src``.
 * ``include/`` holds the interface header of the framework, ``<controller/NAME.h>``, that a
   product includes. It may include ISO C headers, public ``<crux/NAME.h>`` headers and the
   interface headers of its own tree.
-* ``framework/src`` is the portable core of the framework. It has the rules of ``app/src``
-  without the Sockets profile and without the workload: ISO C headers, public ``<crux/NAME.h>``
-  headers, the interface headers and headers of its own tree, and no Zephyr header.
-* ``framework/compose`` and ``framework/os`` are the composition and adapter zones of the module.
-  They have the allow-lists of ``app/compose`` and ``app/os`` and reach the core through its header
-  files only. Neither reaches ``app/src``, the workload or the other zone. ``framework/os`` also
-  has the headers of the framework's health supervision (``FRAMEWORK_OS_ZEPHYR_HEADERS``):
-  ``zephyr/task_wdt/task_wdt.h``, ``zephyr/retention/retention.h``, ``zephyr/fatal.h``,
-  ``zephyr/device.h`` and ``zephyr/devicetree.h``.
+* ``framework/src`` is the portable core of the framework: ISO C headers, public ``<crux/NAME.h>``
+  headers, the interface headers and headers of its own tree, and no Zephyr header and no Sockets
+  profile.
+* ``framework/compose`` is the composition zone of the module, which mounts a file system, binds it
+  to Crux and starts the web server and the console. It may include ISO C headers, public
+  ``<crux/NAME.h>`` headers, the composition interfaces ``<crux/file_zephyr.h>``,
+  ``<crux/web_zephyr.h>``, ``<crux/cli_zephyr.h>``, ``<crux/service_priority_zephyr.h>`` and
+  ``<crux/credential_store_zephyr.h>`` (``COMPOSITION_CRUX_HEADERS``), the explicit allow-list of
+  Zephyr headers in ``COMPOSITION_ZEPHYR_HEADERS``, headers of its own tree and the header files
+  (``.h``) of ``framework/src``: the port headers that the core declares and the zone implements.
+  Such a header is scanned under the ``framework/src`` rules, so the zone's own includes are what the
+  rule restricts. It may not include the Sockets profile, a Crux private or port header, any other
+  Zephyr header or a vendor or third-party header. See ``docs/composition-zone.md``.
+* ``framework/os`` is the adapter zone of the module, where OS facilities use Zephyr directly. It may
+  include ISO C headers, public ``<crux/NAME.h>`` headers except the frozen ones, headers of its own
+  tree, the header files of ``framework/src`` and the Zephyr headers of
+  ``FRAMEWORK_OS_ZEPHYR_HEADERS``: ``zephyr/kernel.h``, ``zephyr/net/sntp.h`` (for the library's
+  string-based query, so the zone includes no socket header itself) and the headers of the
+  framework's health supervision, ``zephyr/task_wdt/task_wdt.h``, ``zephyr/retention/retention.h``,
+  ``zephyr/fatal.h``, ``zephyr/device.h`` and ``zephyr/devicetree.h``. It may not include the Sockets
+  profile or other POSIX headers, any composition interface, any other Zephyr header, or a vendor or
+  third-party header. Neither zone reaches ``app/src`` or the other zone. See
+  ``docs/composition-zone.md``.
 
 * ``tests/framework/fixture`` is the fixture application of the scenarios. It may include ISO C
   headers, the interface headers, public ``<crux/NAME.h>`` headers and ``zephyr/kernel.h``.
@@ -57,21 +46,16 @@ scenarios and the application template.
   by its name (``COMPOSITION_NAME``), listed in ``COMPOSITION_CRUX_HEADERS`` or not, so the rule
   holds without ``--crux-root``. ``scripts/check_template.py`` checks the template's build files.
 
-``app/src`` may include the interface headers and the headers of ``framework/src``, because
-the configurations built on the workload compose the framework services that moved into the
-module. The other trees of ``app`` and the workload may include neither.
-
 A C or C++ source or header file under ``app``, ``framework``, ``include``, ``zephyr``, the fixture
 application or the template that no rule covers
 fails, so a source of the module cannot escape the check by its place (``MODULE_TREES``).
 
-``app/src`` and ``app/os`` also fail on the three frozen Crux headers, ``crux/thread.h``,
+Every tree but ``framework/compose`` also fails on the three frozen Crux headers, ``crux/thread.h``,
 ``crux/sync.h`` and ``crux/serial.h`` (``FROZEN_CRUX_HEADERS``), although they are public headers.
-The product uses Zephyr directly for threads and queues, in ``app/os`` behind a port header of
-``app/src``, so the check keeps a later change from bringing the Crux contracts back. The rule is a
-field of the tree's ``Rule`` and does not apply to ``workload`` (which has no Crux header at all) or
-to ``app/compose``; the trees of the module carry it except the composition zone. Crux no longer publishes ``crux/queue.h``, so it is not on the list: with
-``--crux-root`` it fails in every tree as a name that is not a public Crux header.
+The framework uses Zephyr directly for threads, in ``framework/os`` behind a port header of
+``framework/src``, so the check keeps a later change from bringing the Crux contracts back. Crux no
+longer publishes ``crux/queue.h``, so it is not on the list: with ``--crux-root`` it fails in every
+tree as a name that is not a public Crux header.
 
 Anything else fails: Zephyr, vendor and POSIX headers outside the profile, nested
 or unknown ``<crux/...>`` paths, and quoted headers that do not resolve inside the
@@ -98,8 +82,8 @@ ISO_C = frozenset(
     "time.h uchar.h wchar.h wctype.h".split()
 )
 
-# The headers that docs/networking-contract.md of Crux lists for the profile,
-# besides ISO C.
+# The headers that docs/networking-contract.md of Crux lists for the profile, besides ISO C. No
+# tree may include them; the list names them so that the message says why one fails.
 SOCKET_PROFILE = frozenset(
     "sys/socket.h netinet/in.h arpa/inet.h poll.h fcntl.h unistd.h errno.h time.h".split()
 )
@@ -111,18 +95,16 @@ COMPOSITION_ZEPHYR_HEADERS = frozenset(
     {"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"}
 )
 
-# The adapter zone's exact allow-list of Zephyr headers (docs/composition-zone.md justifies it).
-# There are no wildcards: a name is a header or it is not. Adding a name is a reviewed change of
-# this file, of tests/tooling/test_boundary.py and of that document.
-OS_ADAPTER_ZEPHYR_HEADERS = frozenset({"zephyr/kernel.h", "zephyr/net/sntp.h"})
-
-# The adapter zone of the framework module, framework/os, has the list of app/os plus the headers
-# of the framework's health supervision: the task watchdog, the retention API over the retained
-# region, the fatal error handler, and the devicetree lookup of the retained region (docs/composition-zone.md justifies each one). app/os keeps its own list.
-# Adding a name is a reviewed change of this file, of tests/tooling/test_boundary.py and of that
-# document.
-FRAMEWORK_OS_ZEPHYR_HEADERS = OS_ADAPTER_ZEPHYR_HEADERS | frozenset(
+# The exact allow-list of Zephyr headers of the adapter zone of the framework module, framework/os
+# (docs/composition-zone.md justifies each one): the kernel, the SNTP library, and the headers of the
+# framework's health supervision: the task watchdog, the retention API over the retained region, the
+# fatal error handler, and the devicetree lookup of the retained region. There are no wildcards: a
+# name is a header or it is not. Adding a name is a reviewed change of this file, of
+# tests/tooling/test_boundary.py and of that document.
+FRAMEWORK_OS_ZEPHYR_HEADERS = frozenset(
     {
+        "zephyr/kernel.h",
+        "zephyr/net/sntp.h",
         "zephyr/task_wdt/task_wdt.h",
         "zephyr/retention/retention.h",
         "zephyr/fatal.h",
@@ -131,9 +113,9 @@ FRAMEWORK_OS_ZEPHYR_HEADERS = OS_ADAPTER_ZEPHYR_HEADERS | frozenset(
     }
 )
 
-# The public Crux headers that the product no longer uses. Threads and queues come from Zephyr
-# directly, in app/os behind a port header of app/src (ADR-0002 of Crux), so app/src and
-# app/os fail on these headers and the migration cannot be undone silently. Crux removed
+# The public Crux headers that the product no longer uses. Threads come from Zephyr directly, in
+# framework/os behind a port header of framework/src (ADR-0002 of Crux), so every tree but the
+# composition zone fails on these headers and the migration cannot be undone silently. Crux removed
 # crux/queue.h, so it is not listed: --crux-root refuses it as a name that Crux does not publish.
 # Adding or removing a name is a reviewed change of this file and of tests/tooling/test_boundary.py.
 FROZEN_CRUX_HEADERS = frozenset({"crux/thread.h", "crux/sync.h", "crux/serial.h"})
@@ -141,7 +123,7 @@ FROZEN_CRUX_HEADERS = frozenset({"crux/thread.h", "crux/sync.h", "crux/serial.h"
 # The composition interfaces of Crux that the zone may include. A composition header is
 # <crux/NAME.h> that names a provider; Crux publishes it under components/*/ports/*/include/crux,
 # beside the public headers under components/*/include/crux. Any header of that kind is out of
-# reach of app/src and of the workload, whether or not it is listed here. A name listed here is
+# reach of every tree but the composition zone, whether or not it is listed here. A name listed here is
 # denied outside the zone by name even without --crux-root, when the check cannot see which
 # headers Crux publishes as composition interfaces: file_zephyr.h binds the File root,
 # web_zephyr.h binds the Web server for the HTTPS management composition, cli_zephyr.h starts
@@ -169,7 +151,7 @@ FRAMEWORK_API_ROOT = "include"
 FRAMEWORK_API = re.compile(r"^controller/[A-Za-z0-9_]+\.h$")
 
 # The top-level trees whose C and C++ sources and headers must each sit in a checked tree. A
-# source of the module, the base image or the configurations of app that no rule covers fails.
+# source of the module or of the image of app that no rule covers fails.
 # The fixture application of the scenarios (tests/framework/fixture) and the one Zephyr header that
 # it may include for its threads.
 FIXTURE_ROOT = "tests/framework/fixture"
@@ -207,44 +189,16 @@ class Rule:
 
 
 RULES = (
-    # The application binds the workload, so its public headers are in reach. It also binds the
-    # framework services that its configurations compose, through the header files of the core
-    # and the interface header of the framework.
+    # main() of the base image and of minimal (specification section 7.3, the app/ tree): ISO C,
+    # public Crux headers (minimal reads the Crux Time clock) and the interface headers of the
+    # framework; no Sockets profile, no header of framework/src and no composition interface.
     Rule(
         "app/src",
-        allow_sockets=True,
+        allow_sockets=False,
         allow_crux=True,
-        extra_roots=("workload/include", "framework/src"),
         deny_crux=FROZEN_CRUX_HEADERS,
         framework_api=True,
-    ),
-    Rule("workload", allow_sockets=False, allow_crux=False),
-    # The composition zone. Its headers of its own tree are scanned like the rest. app/src
-    # is an extra root so that the zone can implement the product-owned header that app/src
-    # declares; that header is scanned under the rules of app/src, so it cannot carry a
-    # Zephyr or composition include back into the application.
-    Rule(
-        "app/compose",
-        allow_sockets=False,
-        allow_crux=True,
-        extra_roots=("app/src",),
-        extra_roots_headers_only=True,
-        zephyr_allow=COMPOSITION_ZEPHYR_HEADERS,
-        composition_crux=COMPOSITION_CRUX_HEADERS,
-    ),
-    # The adapter zone. Threads, queues and sleeping use Zephyr directly here, while product
-    # behaviour stays plain C in app/src. app/src is an extra root, headers only, so that the zone
-    # can implement the product-owned port that app/src declares; that header is scanned under the
-    # rules of app/src, so it cannot carry a Zephyr include back into the application. No
-    # composition interface and no Sockets profile.
-    Rule(
-        "app/os",
-        allow_sockets=False,
-        allow_crux=True,
-        extra_roots=("app/src",),
-        extra_roots_headers_only=True,
-        zephyr_allow=OS_ADAPTER_ZEPHYR_HEADERS,
-        deny_crux=FROZEN_CRUX_HEADERS,
+        deny_composition_names=True,
     ),
     # The interface header of the framework, which a product includes: ISO C and public Crux
     # headers, and no Zephyr, Sockets profile or framework source header.
@@ -255,8 +209,8 @@ RULES = (
         deny_crux=FROZEN_CRUX_HEADERS,
         framework_api=True,
     ),
-    # The portable core of the framework: the rules of app/src without the Sockets profile and
-    # without the workload. It implements the interface header.
+    # The portable core of the framework: ISO C, public Crux headers and the interface headers,
+    # with no Sockets profile. It implements the interface header.
     Rule(
         "framework/src",
         allow_sockets=False,
@@ -264,8 +218,9 @@ RULES = (
         deny_crux=FROZEN_CRUX_HEADERS,
         framework_api=True,
     ),
-    # The composition zone of the module: the allow-lists of app/compose, and the header files of
-    # the core in place of those of app/src.
+    # The composition zone of the module. framework/src is an extra root, headers only, so that the
+    # zone can implement the port headers that the core declares; such a header is scanned under the
+    # rules of framework/src, so it cannot carry a Zephyr or composition include back into the core.
     Rule(
         "framework/compose",
         allow_sockets=False,
@@ -275,8 +230,9 @@ RULES = (
         zephyr_allow=COMPOSITION_ZEPHYR_HEADERS,
         composition_crux=COMPOSITION_CRUX_HEADERS,
     ),
-    # The adapter zone of the module: the allow-list of app/os with the supervision headers, and
-    # the header files of the core in place of those of app/src.
+    # The adapter zone of the module: threads, the task watchdog, the retained region and the SNTP
+    # query use Zephyr directly here, behind the port headers of the core (header files only). No
+    # composition interface and no Sockets profile.
     Rule(
         "framework/os",
         allow_sockets=False,
@@ -435,7 +391,7 @@ def classify(
         if include in rule.deny_crux:
             return (
                 "frozen Crux header (Thread, Sync and Serial are not used by the product): "
-                "use Zephyr directly in app/os behind a port header of app/src"
+                "use Zephyr directly in framework/os behind a port header of framework/src"
             )
         if rule.deny_composition_names and COMPOSITION_NAME.match(include):
             return "Crux composition interface (<crux/NAME_zephyr.h> or <crux/NAME_linux.h>), not for this tree"

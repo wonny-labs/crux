@@ -167,9 +167,9 @@ class ScheduledBuild(unittest.TestCase):
         self.assertEqual(ci_map.run("base-outputs"), ci_map.run("scheduled-outputs"))
 
     def test_tool_versions_and_sdk_cache_key_match_ci(self):
-        ci = load(WORKFLOWS / "ci.yml")["jobs"]["net"]
+        ci = load(WORKFLOWS / "ci.yml")["jobs"]["base"]
         self.assertEqual(ci["env"]["SDK_VERSION"], self.job["env"]["SDK_VERSION"])
-        self.assertEqual(ci_map.job_env("net")["BOARD"], ci_map.job_env("scheduled-main")["BOARD"])
+        self.assertEqual(ci_map.job_env("base")["BOARD"], ci_map.job_env("scheduled-main")["BOARD"])
         self.assertIn("cmake==3.28.4 ninja==1.11.1 west==1.4.0", self.commands)
         keys = [s["with"]["key"] for s in self.job["steps"] if "actions/cache" in s.get("uses", "")]
         ci_keys = [s["with"]["key"] for s in ci["steps"] if "actions/cache" in s.get("uses", "")]

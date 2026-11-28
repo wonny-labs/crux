@@ -107,7 +107,7 @@ class Collect(unittest.TestCase):
             collect.collect(self.build, "base")
 
 
-def measurement(regions, step="net"):
+def measurement(regions, step="base"):
     return {"config": step, "regions": regions}
 
 
@@ -118,26 +118,26 @@ def limits(per_step):
 class Check(unittest.TestCase):
     def test_check_passes_under_limit(self):
         m = measurement({"FLASH": {"used": 700, "size": 1000}})
-        self.assertEqual([], check.check(m, limits({"net": {"FLASH": 25}})))
+        self.assertEqual([], check.check(m, limits({"base": {"FLASH": 25}})))
 
     def test_check_passes_exactly_at_the_limit(self):
         m = measurement({"FLASH": {"used": 750, "size": 1000}})
-        self.assertEqual([], check.check(m, limits({"net": {"FLASH": 25}})))
+        self.assertEqual([], check.check(m, limits({"base": {"FLASH": 25}})))
 
     def test_check_fails_over_limit(self):
         m = measurement({"FLASH": {"used": 751, "size": 1000}})
-        messages = check.check(m, limits({"net": {"FLASH": 25}}))
+        messages = check.check(m, limits({"base": {"FLASH": 25}}))
         self.assertEqual(1, len(messages))
         self.assertIn("FLASH", messages[0])
         self.assertIn("25", messages[0])
 
     def test_check_fails_when_a_region_is_full_or_overfull(self):
         m = measurement({"FLASH": {"used": 1200, "size": 1000}})
-        self.assertEqual(1, len(check.check(m, limits({"net": {"FLASH": 0}}))))
+        self.assertEqual(1, len(check.check(m, limits({"base": {"FLASH": 0}}))))
 
     def test_check_fails_when_a_limited_region_is_not_measured(self):
         m = measurement({"FLASH": {"used": 1, "size": 1000}})
-        messages = check.check(m, limits({"net": {"FLASH": 25, "OCRAM": 25}}))
+        messages = check.check(m, limits({"base": {"FLASH": 25, "OCRAM": 25}}))
         self.assertEqual(1, len(messages))
         self.assertIn("OCRAM", messages[0])
         self.assertIn("not measured", messages[0])
@@ -146,14 +146,14 @@ class Check(unittest.TestCase):
         m = measurement(
             {"FLASH": {"used": 1, "size": 1000}, "OCRAM": {"used": 1, "size": 1000}}
         )
-        messages = check.check(m, limits({"net": {"FLASH": 25}}))
+        messages = check.check(m, limits({"base": {"FLASH": 25}}))
         self.assertEqual(1, len(messages))
         self.assertIn("OCRAM", messages[0])
         self.assertIn("no limit", messages[0])
 
     def test_check_fails_on_unknown_step(self):
         m = measurement({"FLASH": {"used": 1, "size": 1000}}, step="S9")
-        messages = check.check(m, limits({"net": {"FLASH": 25}}))
+        messages = check.check(m, limits({"base": {"FLASH": 25}}))
         self.assertEqual(1, len(messages))
         self.assertIn("S9", messages[0])
 
@@ -161,11 +161,11 @@ class Check(unittest.TestCase):
         m = measurement(
             {"FLASH": {"used": 900, "size": 1000}, "RAM": {"used": 900, "size": 1000}}
         )
-        self.assertEqual(2, len(check.check(m, limits({"net": {"FLASH": 25, "RAM": 25}}))))
+        self.assertEqual(2, len(check.check(m, limits({"base": {"FLASH": 25, "RAM": 25}}))))
 
     def test_a_region_of_size_zero_fails(self):
         m = measurement({"FLASH": {"used": 0, "size": 0}})
-        self.assertEqual(1, len(check.check(m, limits({"net": {"FLASH": 25}}))))
+        self.assertEqual(1, len(check.check(m, limits({"base": {"FLASH": 25}}))))
 
     def test_table_lists_every_region_with_its_free_percentage(self):
         m = measurement({"FLASH": {"used": 250, "size": 1000}})
@@ -175,9 +175,10 @@ class Check(unittest.TestCase):
 
 
 class DeclaredLimits(unittest.TestCase):
-    def test_limits_file_declares_base_to_net_with_placeholder_margins(self):
+    def test_limits_file_declares_minimal_and_base_with_placeholder_margins(self):
         data = json.loads((ROOT / "budgets" / "limits.json").read_text())
-        for step in ("base", "workload", "net"):
+        self.assertEqual(["minimal", "base"], list(data["min_free_percent"]))
+        for step in ("minimal", "base"):
             self.assertEqual(
                 {"FLASH", "RAM", "ITCM", "DTCM", "OCRAM", "OCRAM2", "IDT_LIST"},
                 set(data["min_free_percent"][step]),
@@ -251,7 +252,7 @@ class CommandLine(unittest.TestCase):
         measurement_path.write_text(
             json.dumps(measurement({"FLASH": {"used": 999, "size": 1000}}))
         )
-        limits_path.write_text(json.dumps(limits({"net": {"FLASH": 25}})))
+        limits_path.write_text(json.dumps(limits({"base": {"FLASH": 25}})))
         result = subprocess.run(
             [sys.executable, str(ROOT / "budgets" / "check.py"), "--measurement",
              str(measurement_path), "--limits", str(limits_path)],

@@ -30,22 +30,7 @@ class ScriptsRow(unittest.TestCase):
 
 
 class ModuleSwitchComment(unittest.TestCase):
-    """app/conf/file.conf says why it does not repeat CONFIG_CRUX_MODULE."""
-
-    def test_the_comment_does_not_claim_that_prj_conf_sets_it(self):
-        text = (ROOT / "app" / "conf" / "file.conf").read_text()
-        self.assertNotIn("prj.conf keeps it on", text)
-        self.assertTrue((ROOT / "app" / "prj.conf").is_file())
-        prj = (ROOT / "app" / "prj.conf").read_text()
-        self.assertNotIn("CONFIG_CRUX_MODULE", prj)
-
-    def test_the_comment_gives_the_real_reason(self):
-        header = "\n".join(
-            line for line in (ROOT / "app" / "conf" / "file.conf").read_text().splitlines()
-            if line.startswith("#")
-        )
-        flat = " ".join(header.replace("# ", " ").split())
-        self.assertRegex(flat, r"CONFIG_CRUX_MODULE is not repeated \(it defaults to y")
+    """No file of the application sets CONFIG_CRUX_MODULE: it defaults to y when the module is present."""
 
     def test_no_file_of_the_application_sets_it(self):
         # The comment says that no file of this repository sets the switch. Comments do not count.

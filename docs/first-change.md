@@ -55,7 +55,7 @@ Now watch the test fail, so that you know it can. The validator already rejects 
 Make it fail on purpose: write `WORKLOAD_OK` where it says `WORKLOAD_ERR_RANGE`, and run the host tests:
 
 ```bash
-cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
+cmake -S tests/host -B build/host -G Ninja -DCRUX_HOST_SANITIZE=OFF
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
@@ -80,7 +80,7 @@ CI runs the host tests twice, with the address and undefined-behaviour sanitizer
 directory for the second run:
 
 ```bash
-cmake -S tests/host -B build/host-asan -G Ninja -DWORKLOAD_SANITIZE=ON
+cmake -S tests/host -B build/host-asan -G Ninja -DCRUX_HOST_SANITIZE=ON
 cmake --build build/host-asan
 ctest --test-dir build/host-asan --output-on-failure
 ```

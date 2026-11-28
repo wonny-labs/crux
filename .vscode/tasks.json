@@ -56,8 +56,8 @@
       "id": "configuration",
       "type": "pickString",
       "description": "Build configuration of app/ to build",
-      "options": ["minimal", "workload", "net", "file", "system", "sntp", "management", "base"],
-      "default": "net"
+      "options": ["minimal", "base"],
+      "default": "base"
     }
   ]
 }

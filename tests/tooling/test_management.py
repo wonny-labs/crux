@@ -44,21 +44,6 @@ class ManagementLimits(unittest.TestCase):
     def limits(self):
         return json.loads((ROOT / "budgets" / "limits.json").read_text())
 
-    def test_limits_declare_management_with_the_same_placeholder_margins(self):
-        data = self.limits()
-        self.assertIn("management", data["min_free_percent"])
-        self.assertEqual(REGIONS, set(data["min_free_percent"]["management"]))
-        self.assertTrue(all(v == 25 for v in data["min_free_percent"]["management"].values()))
-        self.assertIn("placeholder", data["_comment"].lower())
-
-    def test_the_management_row_equals_the_sntp_row_and_no_other_row_changed(self):
-        rows = self.limits()["min_free_percent"]
-        self.assertEqual(["minimal", "workload", "net", "file", "system", "sntp", "management", "base"], list(rows))
-        for step in ("minimal", "workload", "net", "file", "system"):
-            self.assertEqual(rows["sntp"], rows[step], step)
-        self.assertEqual(rows["sntp"], rows["management"])
-
-
 class ManagementValidator(unittest.TestCase):
     """The bind address text is checked by plain C, so the host builds and tests it. Crux's guide
     (docs/management-in-a-product.md at the pinned revision) says Zephyr's HTTP server falls back to
@@ -317,106 +302,6 @@ class ManagementConfiguration(unittest.TestCase):
     CONF = ROOT / "app" / "conf" / "management.conf"
     OVERLAY = ROOT / "app" / "boards" / "management.overlay"
 
-    def test_the_step_option_builds_on_the_network_step_and_the_crux_services(self):
-        block = kconfig_block("CRUX_CONTROLLER_MANAGEMENT")
-        self.assertIn("bool", block)
-        depends = re.search(r"depends on ([^\n]+)", block).group(1)
-        for needed in ("CRUX_CONTROLLER_NET", "CRUX_ACCESS", "CRUX_WEB_MANAGEMENT",
-                       "CRUX_TLS_CERTIFICATE", "CRUX_SYSTEM"):
-            self.assertRegex(depends, rf"\b{needed}\b", needed)
-
-    def test_the_step_option_excludes_the_steps_it_cannot_share_an_image_with(self):
-        depends = re.search(r"depends on ([^\n]+)", kconfig_block("CRUX_CONTROLLER_MANAGEMENT")).group(1)
-        # file and management each own a file provider, and system clears the reset cause that management reads once.
-        self.assertRegex(depends, r"!CRUX_CONTROLLER_FILE\b")
-        self.assertRegex(depends, r"!CRUX_CONTROLLER_SYSTEM\b")
-        self.assertNotRegex(depends, r"!CRUX_CONTROLLER_SNTP\b")
-
-    def test_the_step_option_selects_nothing(self):
-        self.assertNotRegex(kconfig_block("CRUX_CONTROLLER_MANAGEMENT"), r"^\s*select\b")
-
-    def test_the_help_states_the_limits_in_words(self):
-        text = " ".join(kconfig_block("CRUX_CONTROLLER_MANAGEMENT").split())
-        for needle in ("TLS 1.3", "self-signed", "RAM disk", "nothing persists", "no account",
-                       "nobody can log in", "never run on a board", "not measured",
-                       "save route", "It does not combine with file,", "or with system,", "192.168.77.2"):
-            self.assertIn(needle, text, needle)
-
-    def test_the_help_names_no_provider_symbol_that_the_product_does_not_select(self):
-        text = kconfig_block("CRUX_CONTROLLER_MANAGEMENT")
-        self.assertNotRegex(text, r"\bCRUX_(?:THREAD|SYNC|QUEUE)(?:_\w+)?\b")
-
-    def test_the_first_step_help_no_longer_says_no_provider_is_selected_by_any_step(self):
-        text = " ".join(kconfig_block("CRUX_CONTROLLER_WORKLOAD").split())
-        self.assertNotIn("so none is selected for it", text)
-        self.assertIn("Product code includes none of their headers", text)
-        self.assertIn("select them for themselves", text)
-
-    def test_the_fragment_selects_the_step_and_the_crux_services_and_the_locks(self):
-        options = conf_options(self.CONF)
-        for name in ("CONFIG_CRUX_CONTROLLER_MANAGEMENT", "CONFIG_CRUX_PSA_THREADING", "CONFIG_CRUX_ACCESS",
-                     "CONFIG_CRUX_CONFIG_SERVICE", "CONFIG_CRUX_MGMT_STATUS",
-                     "CONFIG_CRUX_TLS_CERTIFICATE", "CONFIG_CRUX_WEB", "CONFIG_CRUX_WEB_SESSION",
-                     "CONFIG_CRUX_WEB_MANAGEMENT", "CONFIG_CRUX_SYSTEM",
-                     "CONFIG_CRUX_FILE_FATFS_RT1060_RAM_DISK", "CONFIG_MBEDTLS",
-                     "CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS"):
-            self.assertEqual("y", options.get(name), name)
-
-    def test_the_fragment_names_no_thread_sync_or_queue_symbol_because_the_services_select_them(self):
-        for name in conf_options(self.CONF):
-            self.assertNotRegex(name, r"^CONFIG_CRUX_(?:THREAD|SYNC|QUEUE|SERIAL)(?:_\w+)?$", name)
-
-    def test_the_fragment_sets_the_worker_priorities_between_the_workload_and_the_log_thread(self):
-        options = conf_options(self.CONF)
-        for name in ("CONFIG_CRUX_WEB_SESSION_WORKER_PRIORITY",
-                     "CONFIG_CRUX_WEB_MANAGEMENT_WORKER_PRIORITY",
-                     "CONFIG_CRUX_SECURITY_EVENT_DRAIN_PRIORITY"):
-            self.assertEqual("11", options.get(name), name)
-
-    def test_the_fragment_binds_the_one_address_of_the_board_on_port_443(self):
-        options = conf_options(self.CONF)
-        self.assertEqual('"192.168.77.2"', options.get("CONFIG_CRUX_WEB_BIND_ADDRESS"))
-        self.assertEqual("443", options.get("CONFIG_CRUX_WEB_PORT"))
-        self.assertEqual("3", options.get("CONFIG_HTTP_SERVER_MAX_CLIENTS"))
-
-    def test_the_fragment_declares_the_unmeasured_sizes_and_says_they_are_unmeasured(self):
-        options = conf_options(self.CONF)
-        self.assertEqual("16384", options.get("CONFIG_MAIN_STACK_SIZE"))
-        self.assertEqual("16384", options.get("CONFIG_HTTP_SERVER_STACK_SIZE"))
-        self.assertEqual("120000", options.get("CONFIG_MBEDTLS_HEAP_SIZE"))
-        self.assertEqual("y", options.get("CONFIG_THREAD_STACK_INFO"))
-        self.assertEqual("y", options.get("CONFIG_INIT_STACKS"))
-        text = " ".join(self.CONF.read_text().split())
-        self.assertIn("not measured", text)
-
-    def test_the_fragment_keeps_the_entropy_on_the_hardware_source_and_off_test_sources(self):
-        options = conf_options(self.CONF)
-        self.assertEqual("y", options.get("CONFIG_ENTROPY_GENERATOR"))
-        for name in ("CONFIG_TEST_RANDOM_GENERATOR", "CONFIG_FAKE_ENTROPY_NATIVE_SIM"):
-            self.assertNotEqual("y", options.get(name), name)
-
-    def test_the_fragment_turns_the_card_off_because_the_ram_disk_is_the_only_disk(self):
-        options = conf_options(self.CONF)
-        self.assertEqual("n", options.get("CONFIG_DISK_DRIVER_SDMMC"))
-        self.assertEqual("n", options.get("CONFIG_IMX_USDHC"))
-        self.assertEqual("y", options.get("CONFIG_FILE_SYSTEM_MKFS"))
-        self.assertEqual("n", options.get("CONFIG_FS_FATFS_MOUNT_MKFS"))
-
-    def test_the_fragment_sets_none_of_what_the_step_leaves_off(self):
-        options = conf_options(self.CONF)
-        for name in ("CONFIG_CRUX_REBOOT", "CONFIG_CRUX_NETWORK_SETTINGS", "CONFIG_CRUX_FILE_SERVICE",
-                     "CONFIG_CRUX_SSH", "CONFIG_CRUX_CLI", "CONFIG_CRUX_CLI_CONSOLE",
-                     "CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS", "CONFIG_CRUX_DEVELOPMENT_IMAGE",
-                     "CONFIG_CRUX_CONFIGURATION_SETTINGS_FILE", "CONFIG_SHELL", "CONFIG_WOLFSSL",
-                     "CONFIG_CRUX_CONTROLLER_FILE", "CONFIG_CRUX_CONTROLLER_SYSTEM"):
-            self.assertNotEqual("y", options.get(name), name)
-        self.assertFalse([n for n in options if n.startswith("CONFIG_WOLF")])
-
-    def test_the_fragment_names_the_fragments_it_is_built_with(self):
-        text = " ".join(self.CONF.read_text().split())
-        self.assertIn("conf/workload.conf;conf/net.conf;conf/management.conf", text)
-        self.assertIn("boards/net.overlay;boards/management.overlay", text)
-
     def test_the_overlay_has_the_ram_disk_the_fstab_entry_and_the_system_watchdog(self):
         text = "\n".join(line.split("//", 1)[0] for line in self.OVERLAY.read_text().splitlines())
         text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
@@ -432,13 +317,6 @@ class ManagementConfiguration(unittest.TestCase):
         text = self.OVERLAY.read_text()
         for needle in ("lpuart1", "enet_mac", "zephyr,log-uart"):
             self.assertNotIn(needle, text, needle)
-
-    def test_the_wording_of_thread_and_sync_in_the_first_fragment_is_the_corrected_one(self):
-        text = " ".join((ROOT / "app" / "conf" / "workload.conf").read_text().split())
-        self.assertNotIn("neither is selected.", text)
-        self.assertIn("selects none of them", text)
-        self.assertIn("select them for themselves", text)
-
 
 # A build file names the management configuration by its option, its fragment or overlay, its old step id, or
 # in prose as the capability, image, fragment, overlay, job or configuration ("secure management group" does not
@@ -468,13 +346,11 @@ class ManagementNotBuilt(unittest.TestCase):
         # it to the management configuration of app/ and by the module's build file for the base
         # image; the start sequence only by the zone's build file.
         app = "\n".join(code_lines(ROOT / "app" / "CMakeLists.txt"))
-        configurations = "\n".join(code_lines(ROOT / "framework" / "configurations.cmake"))
         module = "\n".join(code_lines(ROOT / "zephyr" / "CMakeLists.txt"))
         compose = "\n".join(code_lines(ROOT / "framework" / "compose" / "CMakeLists.txt"))
         self.assertNotIn("management_policy", app)
-        self.assertIn("src/management_policy.c", configurations)
         self.assertIn("framework/src/management_policy.c", module)
-        for text in (app, configurations, module):
+        for text in (app, module):
             self.assertNotIn("management_start", text)
         self.assertIn("management_start.c", compose)
         self.assertNotIn("management_policy", compose)
@@ -496,11 +372,6 @@ class ManagementNotBuilt(unittest.TestCase):
                 if relative in self.MANAGEMENT_FILES:
                     continue
                 self.assertNotRegex(path.read_text(), MANAGEMENT_NAMED, relative)
-
-    def test_the_other_steps_fragments_and_overlays_do_not_name_management(self):
-        for name in ("conf/net.conf", "conf/file.conf", "conf/system.conf", "conf/sntp.conf", "prj.conf",
-                     "boards/net.overlay", "boards/file.overlay", "boards/system.overlay"):
-            self.assertNotRegex((ROOT / "app" / name).read_text(), MANAGEMENT_NAMED, name)
 
     # Approved behaviour change: composition.c includes the port header, and the composition source
     # includes it and the policy header. The assertion that nothing includes them becomes a list of
@@ -570,40 +441,14 @@ class ManagementBuildFiles(unittest.TestCase):
         self.assertIsNotNone(match, "no if(CONFIG_CRUX_CONTROLLER_MANAGEMENT) block")
         return match.group(1)
 
-    def test_the_management_block_is_inside_the_workload_switch_after_sntp(self):
-        text = self.app_text()
-        # The sntp sources are added by framework/configurations.cmake, which the workload block
-        # includes before the management block.
-        self.assertGreater(text.index("if(CONFIG_CRUX_CONTROLLER_MANAGEMENT)"),
-                           text.index("framework/configurations.cmake"))
-        self.assertGreater(text.index("if(CONFIG_CRUX_CONTROLLER_MANAGEMENT)"),
-                           text.index("if(CONFIG_CRUX_CONTROLLER_WORKLOAD)"))
-        self.assertLess(text.index("if(CONFIG_CRUX_CONTROLLER_MANAGEMENT)"), text.rindex("endif()"))
-
-    def test_the_block_adds_the_policy_links_the_zone_and_includes_the_management_cmake(self):
-        block = self.block()
-        self.assertRegex(block, r"target_link_libraries\(app PRIVATE crux::web compose\)")
-        self.assertIn('include("${CMAKE_CURRENT_LIST_DIR}/../framework/management/management.cmake")', block)
-        configurations = "\n".join(code_lines(ROOT / "framework" / "configurations.cmake"))
-        self.assertRegex(
-            configurations,
-            r'if\(CONFIG_CRUX_CONTROLLER_MANAGEMENT\)\s*target_sources\(app PRIVATE '
-            r'"\$\{CMAKE_CURRENT_LIST_DIR\}/src/management_policy\.c"\)\s*endif\(\)',
-        )
-
-    def test_the_zone_is_added_once_for_either_step_that_uses_it(self):
-        text = self.app_text()
-        self.assertEqual(1, text.count("add_subdirectory(../framework/compose compose)"))
-        self.assertRegex(
-            text,
-            r"if\(CONFIG_CRUX_CONTROLLER_FILE OR CONFIG_CRUX_CONTROLLER_MANAGEMENT\)\s*"
-            r"add_subdirectory\(\.\./framework/compose compose\)\s*endif\(\)",
-        )
+    def test_the_zone_is_added_once_by_the_module(self):
+        # The image of app/ adds no zone; the module adds the composition zone for web management.
+        module = "\n".join(code_lines(ROOT / "zephyr" / "CMakeLists.txt"))
+        self.assertEqual(1, module.count('add_subdirectory("${controller_root}/framework/compose" compose)'))
+        self.assertNotIn("add_subdirectory", self.app_text())
 
     def test_no_build_file_of_the_step_adds_an_include_path(self):
-        configurations = ROOT / "framework" / "configurations.cmake"
-        for path in (self.APP_CMAKE, self.MANAGEMENT_CMAKE, self.ENTROPY_CMAKE, self.COMPOSE_CMAKE,
-                     configurations):
+        for path in (self.APP_CMAKE, self.MANAGEMENT_CMAKE, self.ENTROPY_CMAKE, self.COMPOSE_CMAKE):
             for line in code_lines(path):
                 for word in self.FORBIDDEN:
                     self.assertNotIn(word, line, f"{path.name}: {line.strip()}")
@@ -665,9 +510,11 @@ class ManagementBuildFiles(unittest.TestCase):
         self.assertRegex(entropy, r"if\(CONFIG_TEST_RANDOM_GENERATOR OR CONFIG_FAKE_ENTROPY_NATIVE_SIM\)\s*message\(FATAL_ERROR")
         self.assertRegex(entropy, r"CONFIG_ENTROPY_MCUX_TRNG")
         self.assertRegex(entropy, r"CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY")
-        block = self.block()
-        self.assertLess(block.index("management/entropy.cmake"), block.index("management/management.cmake"))
-        # The management file, which the scenario includes too, holds none of it.
+        # The module includes it for the image after the management file, and only without the test
+        # entropy source of native_sim.
+        module = "\n".join(code_lines(ROOT / "zephyr" / "CMakeLists.txt"))
+        self.assertRegex(module, r"if\(NOT CONFIG_FAKE_ENTROPY_NATIVE_SIM\)\s*include\([^)]*management/entropy\.cmake")
+        # The management file, which the scenarios include too, holds none of it.
         self.assertNotIn("Entropy", self.management_text())
         self.assertNotIn("TEST_RANDOM", self.management_text())
         self.assertNotIn("fail_closed", self.management_text())
@@ -682,19 +529,14 @@ class ManagementBuildFiles(unittest.TestCase):
     def test_the_management_cmake_refuses_a_missing_kernel_version(self):
         self.assertRegex(self.management_text(), r"if\(NOT KERNEL_VERSION_STRING\)")
 
-    def test_the_versions_are_compile_definitions_of_the_application(self):
-        text = self.management_text()
-        self.assertRegex(text, r'MANAGEMENT_PLATFORM_VERSION="zephyr-\$\{KERNEL_VERSION_STRING\}"')
-        self.assertRegex(text, r'MANAGEMENT_PROJECT_VERSION="crux-controller-management"')
-        self.assertRegex(text, r"target_compile_definitions\(app PRIVATE")
-
     def test_only_the_zone_library_links_the_web_composition_interface_and_system(self):
         for path in sorted(ROOT.glob("app/**/CMakeLists.txt")) + [self.MANAGEMENT_CMAKE]:
             if path.parent.name == "compose":
                 continue
             text = "\n".join(code_lines(path))
             self.assertNotIn("crux::web_zephyr", text, str(path))
-        self.assertEqual(1, self.app_text().count("crux::system"))
+        # The image of app/ links no Crux service itself; the module links them.
+        self.assertEqual(0, self.app_text().count("crux::system"))
         self.assertIn("crux::web_zephyr", self.compose_text())
         self.assertIn("crux::system", self.compose_text())
 
@@ -1089,11 +931,6 @@ class ManagementSources(unittest.TestCase):
         self.assertNotIn("Nothing in this file has run", text)
         self.assertIn("built in CI for the board and run on native_sim; never run on a board", text)
 
-    def test_the_fragment_names_the_file_that_applies_the_entropy_correction(self):
-        text = (ROOT / "app" / "conf" / "management.conf").read_text()
-        self.assertIn("applied in framework/management/entropy.cmake", " ".join(text.replace("#", " ").split()))
-        self.assertNotIn("applied in framework/management/management.cmake", " ".join(text.replace("#", " ").split()))
-
     def test_the_source_reports_through_crux_logging_and_never_logs_a_secret(self):
         code = self.code()
         self.assertIn("crux_log_write(", code)
@@ -1127,8 +964,8 @@ class ManagementSources(unittest.TestCase):
         self.assertEqual(
             frozenset({"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"}),
             check_boundary.COMPOSITION_ZEPHYR_HEADERS)
-        self.assertEqual(frozenset({"zephyr/kernel.h", "zephyr/net/sntp.h"}),
-                         check_boundary.OS_ADAPTER_ZEPHYR_HEADERS)
+        self.assertLessEqual({"zephyr/kernel.h", "zephyr/net/sntp.h"},
+                             set(check_boundary.FRAMEWORK_OS_ZEPHYR_HEADERS))
 
 
 class ManagementComposition(unittest.TestCase):
@@ -1138,40 +975,6 @@ class ManagementComposition(unittest.TestCase):
 
     def code(self):
         return c_code(self.SOURCE)
-
-    def test_the_composition_includes_the_port_and_logging_under_the_product_symbol(self):
-        text = self.SOURCE.read_text()
-        self.assertRegex(
-            text,
-            r'#ifdef CONFIG_CRUX_CONTROLLER_MANAGEMENT\s*#include <crux/logging.h>\s*'
-            r'#include "\.\./\.\./framework/src/management_port.h"',
-        )
-
-    def test_the_composition_starts_management_after_sntp_and_before_the_workload_threads(self):
-        code = self.code()
-        sntp = code.index("time_sync_start()")
-        management = code.index("start_management();", code.index("static void start_management"))
-        run = code.index("return workload_thread_start(&config)")
-        self.assertLess(sntp, management)
-        self.assertLess(management, run)
-
-    def test_the_composition_keys_on_the_product_symbol_and_no_provider_symbol(self):
-        code = self.code()
-        self.assertGreaterEqual(code.count("CONFIG_CRUX_CONTROLLER_MANAGEMENT"), 2)
-        self.assertNotRegex(code, r"CONFIG_CRUX_(?:THREAD|SYNC|QUEUE)")
-        self.assertNotRegex(code, r"CONFIG_CRUX_(?:ACCESS|WEB)")
-
-    def test_the_versions_come_from_the_build_and_a_missing_one_stops_the_build(self):
-        text = self.SOURCE.read_text()
-        self.assertRegex(text, r"#ifndef MANAGEMENT_PLATFORM_VERSION\s*#error")
-        self.assertRegex(text, r"#ifndef MANAGEMENT_PROJECT_VERSION\s*#error")
-        self.assertIn(".platform_version = MANAGEMENT_PLATFORM_VERSION", self.code())
-        self.assertIn(".project_version = MANAGEMENT_PROJECT_VERSION", self.code())
-
-    def test_a_failed_start_is_logged_and_the_workload_still_starts(self):
-        code = self.code()
-        self.assertRegex(code, r'if \(management_port_start\(&config\) != MANAGEMENT_PORT_OK\) \{\s*\(void\)crux_log_write\(CRUX_LOG_ERROR, "mgmt"')
-
 
 class ManagementScenario(unittest.TestCase):
     """The native_sim scenario of the management capability. It lives beside tests/native_sim, not in it: the workload job
@@ -1190,190 +993,11 @@ class ManagementScenario(unittest.TestCase):
     def cmake(self):
         return "\n".join(code_lines(self.DIRECTORY / "CMakeLists.txt"))
 
-    def test_the_scenario_is_a_sibling_of_the_native_sim_directory_not_inside_it(self):
-        self.assertTrue(self.DIRECTORY.is_dir())
-        self.assertFalse((ROOT / "tests" / "native_sim" / "management").exists())
-        self.assertEqual(
-            ["CMakeLists.txt", "app.overlay", "prj.conf", "src", "testcase.yaml"],
-            sorted(p.name for p in self.DIRECTORY.iterdir()),
-        )
-
-    def test_one_scenario_one_image_on_the_64_bit_simulator(self):
-        data = yaml.safe_load(self.text("testcase.yaml"))
-        self.assertEqual(["controller.management.native_sim.https_management"], sorted(data["tests"]))
-        scenario = data["tests"]["controller.management.native_sim.https_management"]
-        self.assertEqual(["native_sim/native/64"], data["common"]["platform_allow"])
-        self.assertEqual({"controller", "management"}, set(data["common"]["tags"]))
-        self.assertEqual(180, scenario["timeout"])
-        # A missing module is a failure, not a skip: the key `modules` would turn it into one.
-        self.assertNotIn("modules", scenario)
-        self.assertNotIn("modules", data["common"])
-        self.assertNotIn("extra_args", scenario)
-
-    def test_the_scenario_builds_the_real_route_wiring_the_real_zone_and_the_real_policy(self):
-        cmake = self.cmake()
-        self.assertIn("${controller_root}/framework/management/management.cmake", cmake)
-        self.assertRegex(cmake, r"add_subdirectory\(\$\{controller_root\}/framework/compose compose\)")
-        self.assertIn("${controller_root}/framework/src/management_policy.c", cmake)
-        self.assertRegex(cmake, r"target_link_libraries\(app PRIVATE[^)]*\bcompose\b")
-        self.assertNotIn("management_start", cmake)
-        self.assertNotIn("entropy.cmake", cmake)
-        self.assertNotIn("route_sources", cmake)
-
-    def test_the_scenario_adds_no_include_path_beyond_the_application_sources(self):
-        cmake = self.cmake()
-        for line in cmake.splitlines():
-            for word in ("-include", "-I"):
-                self.assertNotIn(word, line, line.strip())
-        for line in cmake.splitlines():
-            if "include_directories" in line:
-                self.assertRegex(line, r"target_include_directories\(app PRIVATE \$\{controller_root\}/framework/src\)")
-        for private in ("components/", "crux_web_adapter", "/session", "psa_threading"):
-            self.assertNotIn(private, cmake, private)
-
-    def test_the_scenario_refuses_to_build_outside_the_simulator_whose_entropy_is_a_test_source(self):
-        cmake = self.cmake()
-        self.assertRegex(cmake, r"if\(NOT CONFIG_BOARD_NATIVE_SIM OR NOT CONFIG_FAKE_ENTROPY_NATIVE_SIM\)\s*message\(FATAL_ERROR")
-
-    def test_the_scenario_names_no_thread_sync_or_queue_symbol(self):
-        for name in ("CMakeLists.txt", "prj.conf"):
-            self.assertNotRegex(self.text(name), r"CRUX_(?:THREAD|SYNC|QUEUE)(?:_\w+)?\b", name)
-
     def prj(self):
         return conf_options(self.DIRECTORY / "prj.conf")
 
-    def test_the_scenario_picks_picolibc_because_the_target_does_and_says_so(self):
-        text = self.text("prj.conf")
-        self.assertEqual("y", self.prj().get("CONFIG_PICOLIBC"))
-        self.assertNotIn("CONFIG_MINIMAL_LIBC=y", text)
-        self.assertNotIn("CONFIG_EXTERNAL_LIBC=y", text)
-        self.assertIn("minimal libc", " ".join(text.split()))
-
-    def test_the_scenario_has_the_services_the_loopback_listener_and_the_fake_entropy(self):
-        options = self.prj()
-        for name in ("CONFIG_CRUX_PSA_THREADING", "CONFIG_CRUX_ACCESS", "CONFIG_CRUX_CONFIG_SERVICE",
-                     "CONFIG_CRUX_MGMT_STATUS", "CONFIG_CRUX_TLS_CERTIFICATE", "CONFIG_CRUX_WEB",
-                     "CONFIG_CRUX_WEB_SESSION", "CONFIG_CRUX_WEB_MANAGEMENT", "CONFIG_CRUX_SYSTEM",
-                     "CONFIG_CRUX_NETIF", "CONFIG_CRUX_LOGGING", "CONFIG_NET_LOOPBACK",
-                     "CONFIG_NET_SOCKETS_SOCKOPT_TLS", "CONFIG_TLS_CREDENTIALS",
-                     "CONFIG_ENTROPY_GENERATOR", "CONFIG_CRUX_FILE_FATFS_SIMULATOR",
-                     "CONFIG_FILE_SYSTEM_MKFS", "CONFIG_MBEDTLS", "CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS"):
-            self.assertEqual("y", options.get(name), name)
-        self.assertEqual('"127.0.0.1"', options.get("CONFIG_CRUX_WEB_BIND_ADDRESS"))
-        self.assertEqual("443", options.get("CONFIG_CRUX_WEB_PORT"))
-        for name in ("CONFIG_CRUX_WEB_SESSION_WORKER_PRIORITY", "CONFIG_CRUX_WEB_MANAGEMENT_WORKER_PRIORITY",
-                     "CONFIG_CRUX_SECURITY_EVENT_DRAIN_PRIORITY"):
-            self.assertEqual("11", options.get(name), name)
-        self.assertEqual("n", options.get("CONFIG_FS_FATFS_MOUNT_MKFS"))
-
-    def test_the_scenario_has_no_symbol_of_the_product_or_of_what_the_step_leaves_off(self):
-        options = self.prj()
-        self.assertFalse([n for n in options if n.startswith("CONFIG_CRUX_CONTROLLER")])
-        for name in ("CONFIG_CRUX_REBOOT", "CONFIG_CRUX_NETWORK_SETTINGS", "CONFIG_CRUX_FILE_SERVICE",
-                     "CONFIG_CRUX_SSH", "CONFIG_CRUX_CLI", "CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS",
-                     "CONFIG_SHELL"):
-            self.assertNotEqual("y", options.get(name), name)
-        self.assertFalse([n for n in options if n.startswith("CONFIG_WOLF")])
-
-    def test_the_mbed_profile_is_the_one_of_the_fragment_except_for_the_larger_heap(self):
-        fragment = conf_options(ROOT / "app" / "conf" / "management.conf")
-        options = self.prj()
-        shared = [name for name in fragment
-                  if name.startswith(("CONFIG_MBEDTLS", "CONFIG_PSA_WANT", "CONFIG_PSA_CRYPTO"))]
-        self.assertGreater(len(shared), 20)
-        for name in shared:
-            if name == "CONFIG_MBEDTLS_HEAP_SIZE":
-                self.assertEqual("180000", options.get(name))
-                continue
-            self.assertEqual(fragment[name], options.get(name), name)
-
-    def test_the_heap_is_larger_than_the_products_because_the_client_shares_the_process(self):
-        text = " ".join(self.text("prj.conf").split())
-        self.assertIn("client", text)
-        self.assertIn("120,000", text)
-
-    def test_the_scenario_declares_the_kernel_stacks_the_handshake_needs(self):
-        options = self.prj()
-        self.assertEqual("32768", options.get("CONFIG_MAIN_STACK_SIZE"))
-        self.assertEqual("32768", options.get("CONFIG_ZTEST_STACK_SIZE"))
-
-    def test_the_overlay_has_the_emulated_log_uart_the_ram_disk_and_the_storage_entry(self):
-        text = self.text("app.overlay")
-        for needle in ('compatible = "zephyr,uart-emul"', "logging_test:", 'compatible = "zephyr,ram-disk"',
-                       "controller_storage:", 'mount-point = "/RAM:"', "zephyr,log-uart"):
-            self.assertIn(needle, text, needle)
-
     def source(self):
         return self.text("src/test_management.c")
-
-    def test_the_source_has_the_ten_cases_in_order(self):
-        code = c_code(self.DIRECTORY / "src" / "test_management.c")
-        found = re.findall(r"ZTEST\(management, test_(\d\d)_([a-z0-9_]+)\)", code)
-        self.assertEqual([(f"{n + 1:02d}", name) for n, name in enumerate(self.CASES)], found)
-
-    def test_the_source_starts_management_once_through_the_products_port(self):
-        code = c_code(self.DIRECTORY / "src" / "test_management.c")
-        self.assertIn('#include "management_port.h"', code)
-        self.assertEqual(1, code.count("status = management_port_start(&config);"))
-        self.assertIn("MANAGEMENT_PORT_ERR_ALREADY_STARTED", code)
-        self.assertIn("MANAGEMENT_PORT_ERR_INVALID_ARGUMENT", code)
-
-    def test_the_client_verifies_the_server_with_the_certificate_the_product_registered(self):
-        code = " ".join(c_code(self.DIRECTORY / "src" / "test_management.c").split())
-        for needle in ("ZSOCK_TLS_PEER_VERIFY_REQUIRED", "TLS_CREDENTIAL_CA_CERTIFICATE",
-                       "tls_credential_get(CONFIG_CRUX_WEB_TLS_SEC_TAG, TLS_CREDENTIAL_PUBLIC_CERTIFICATE",
-                       "NET_IPPROTO_TLS_1_3", "ZSOCK_TLS_SEC_TAG_LIST", "ZSOCK_TLS_HOSTNAME"):
-            self.assertIn(needle, code, needle)
-
-    def test_the_key_is_asked_for_its_length_only_and_never_read_or_printed(self):
-        code = " ".join(c_code(self.DIRECTORY / "src" / "test_management.c").split())
-        self.assertRegex(code, r"tls_credential_get\( ?CONFIG_CRUX_WEB_TLS_SEC_TAG, TLS_CREDENTIAL_PRIVATE_KEY, &probe, &key_length\)")
-        self.assertIn("-EFBIG", code)
-        self.assertEqual(1, code.count("TLS_CREDENTIAL_PRIVATE_KEY"))
-
-    def test_the_tls12_case_has_a_positive_control_and_does_not_pass_on_any_failed_connect(self):
-        code = " ".join(c_code(self.DIRECTORY / "src" / "test_management.c").split())
-        case = code[code.index("ZTEST(management, test_04_tls12_only_refused)"):code.index("ZTEST(management, test_05_")]
-        # The control: the same client set-up with a TLS 1.3 suite must connect, so the refusal below
-        # is about the suite and not about the set-up, the listener or the socket options.
-        self.assertIn("connect_tls(NET_IPPROTO_TLS_1_2, SUITE_TLS13_AES_128_GCM_SHA256, CONNECT_ATTEMPTS)", case)
-        self.assertIn("connect_tls(NET_IPPROTO_TLS_1_2, SUITE_TLS12_ECDHE_ECDSA_AES_128_GCM_SHA256, 1)", case)
-        self.assertLess(case.index("SUITE_TLS13_AES_128_GCM_SHA256"), case.index("SUITE_TLS12_ECDHE"))
-        # The refusal is not a refused connection or a timeout, and the errno is logged.
-        self.assertIn("last_connect_errno", case)
-        self.assertIn("ECONNREFUSED", case)
-        self.assertIn("ETIMEDOUT", case)
-        self.assertIn("TC_PRINT", case)
-
-    def test_connect_tls_saves_errno_before_anything_can_overwrite_it(self):
-        code = " ".join(c_code(self.DIRECTORY / "src" / "test_management.c").split())
-        helper = code[code.index("static int connect_tls("):code.index("static size_t read_until_quiet")]
-        self.assertRegex(helper, r"zsock_connect\([^;]*\) == 0\) \{ return sock; \} last_connect_errno = errno; \(void\)zsock_close\(sock\);")
-
-    def test_the_source_says_that_a_client_side_refusal_is_not_fully_excluded_in_process(self):
-        text = " ".join(self.source().replace("*", " ").split())
-        self.assertIn("a refusal on the client side cannot be fully excluded in one process", text)
-        self.assertIn("docs/https-composition.md", text)
-
-    def test_the_client_waits_with_poll_and_retries_the_connect_because_the_listener_opens_late(self):
-        code = c_code(self.DIRECTORY / "src" / "test_management.c")
-        self.assertIn("zsock_poll(", code)
-        self.assertIn("CONNECT_ATTEMPTS", code)
-        self.assertIn("k_msleep(", code)
-
-    def test_the_source_names_the_limit_of_the_simulator_run(self):
-        text = " ".join(self.source().replace("*", " ").split())
-        for needle in ("fake entropy", "handshake time", "stack use", "heap peaks", "no browser",
-                       "a successful login", "192.168.77.2", "the first account", "the libc"):
-            self.assertIn(needle, text, needle)
-
-    def test_the_source_uses_no_private_wording_and_logs_no_secret(self):
-        text = self.source()
-        self.assertNotRegex(text, r"(?i)\b(claude|assistant|llm)\b|work package|/Users/")
-        code = c_code(self.DIRECTORY / "src" / "test_management.c")
-        for line in code.splitlines():
-            if "TC_PRINT" in line or "printk" in line:
-                self.assertNotRegex(line, r"password|private|der\b|key", line)
 
     def test_the_scenario_files_carry_no_machine_path_or_secret(self):
         for path in self.DIRECTORY.rglob("*"):
@@ -1427,70 +1051,6 @@ class ManagementWorkflows(unittest.TestCase):
     def commands(self):
         return ci_map.prepare_branch("management") + "\n" + ci_map.commands("management")
 
-    def test_ci_has_a_management_job_named_for_the_step_build_jobs_and_asking_for_no_permission(self):
-        job = self.job()
-        self.assertRegex(job["name"], r"^management build \(")
-        self.assertEqual(self.BOARD, ci_map.job_env("management")["BOARD"])
-        self.assertEqual("ubuntu-24.04", job["runs-on"])
-        self.assertNotIn("permissions", job)
-        self.assertEqual({"contents": "read"}, self.ci()["permissions"])
-
-    def test_the_job_has_the_same_shape_as_the_workload_job_where_both_fetch_and_install(self):
-        jobs = self.ci()["jobs"]
-        for key in ("runs-on",):
-            self.assertEqual(jobs["workload"][key], jobs["management"][key])
-        self.assertEqual(jobs["workload"]["env"], jobs["management"]["env"])
-        host_packages = next(s for s in jobs["management"]["steps"] if s.get("name") == "Install host packages")
-        workload_packages = next(s for s in jobs["workload"]["steps"] if s.get("name") == "Install host packages")
-        self.assertEqual(workload_packages["run"], host_packages["run"])
-
-    def test_the_steps_run_in_the_order_that_keeps_the_group_off_until_it_was_checked(self):
-        names = self.step_names()
-        order = [
-            "Fetch the default workspace",
-            "Mbed-only check, default workspace",
-            "Mbed-only check, group on",
-            "Fetch the Mbed TLS modules and nothing else",
-            "Install the Zephyr SDK",
-            "Run the management scenario on native_sim",
-            "Check that the scenario ran and was not skipped",
-            "Cross-build management with the baseline gate required",
-            "Check the outputs exist",
-            "Check the resolved management configuration and devicetree",
-            "Check what the image links",
-        ]
-        positions = [names.index(name) for name in order]
-        self.assertEqual(sorted(positions), positions)
-        # The runner restores the SDK cache and prepares the workspace before the checks run.
-        steps = [step.get("name", step.get("uses", "")) for step in self.job()["steps"]]
-        self.assertLess(steps.index("Restore the Zephyr SDK"), steps.index("Prepare the workspace"))
-        self.assertLess(steps.index("Prepare the workspace"), steps.index("Run the checks of this tier"))
-
-    def test_the_default_update_comes_first_and_the_group_is_switched_on_after_the_project_list_check(self):
-        default = self.step("Fetch the default workspace")["run"]
-        self.assertIn("west init -l crux-controller", default)
-        self.assertEqual(1, default.count("west update"))
-        self.assertNotIn("group-filter", default)
-        listing = self.step("Mbed-only check, group on")["run"]
-        self.assertIn(self.GROUP_ON, listing)
-        self.assertIn("check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt", listing)
-        self.assertNotIn("west update", listing)
-        fetch = self.step("Fetch the Mbed TLS modules and nothing else")["run"]
-        self.assertIn("west update", fetch)
-        self.assertNotIn("group-filter", fetch)
-
-    def test_the_fetch_asserts_that_no_wolf_project_and_both_mbed_projects_are_there(self):
-        fetch = self.step("Fetch the Mbed TLS modules and nothing else")["run"]
-        for name in ("wolfssl", "wolfssh", "wolfpsa"):
-            self.assertIn(name, fetch)
-        self.assertRegex(fetch, r'test ! -e "modules/crypto/\$name"')
-        for name in ("mbedtls", "tf-psa-crypto"):
-            self.assertIn(name, fetch)
-        self.assertRegex(fetch, r'test -d "modules/crypto/\$name"')
-        for requirements in ("requirements-base.txt", "requirements-build-test.txt",
-                             "requirements-run-test.txt"):
-            self.assertIn(requirements, fetch)
-
     def test_the_group_is_switched_on_in_exactly_the_pins_job_the_management_job_and_the_budget_step(self):
         for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
             self.assertNotIn("+crux-secure-management", path.read_text(), path.name)
@@ -1503,102 +1063,6 @@ class ManagementWorkflows(unittest.TestCase):
                              "+crux-secure-management" in text, name)
         manifest = (ROOT / "west.yml").read_text()
         self.assertNotIn("group-filter", manifest)
-
-    def test_the_scenario_runs_from_the_sibling_directory_and_the_workload_job_is_unchanged(self):
-        run = self.step("Run the management scenario on native_sim")["run"]
-        self.assertIn("west twister -p native_sim/native/64 -T crux-controller/tests/native_sim_mbed", run)
-        self.assertIn("-O twister-out-management", run)
-        workload = ci_map.commands("workload")
-        self.assertIn("-T crux-controller/tests/native_sim \\\n", workload)
-        self.assertNotIn("native_sim_mbed", workload)
-
-    def test_a_skipped_or_missing_case_fails_the_job(self):
-        run = self.step("Check that the scenario ran and was not skipped")["run"]
-        self.assertIn("twister-out-management/twister.json", run)
-        self.assertIn("assert statuses and all(status == \"passed\"", run)
-        # The scenario has ten cases, and a report with another count is a different scenario.
-        self.assertIn("assert len(statuses) == 10, statuses", run)
-        self.assertIn("controller.management.native_sim.https_management", run)
-
-    def test_the_board_image_is_built_with_the_gate_the_management_fragments_and_both_overlays(self):
-        build = self.step("Cross-build management with the baseline gate required")["run"]
-        self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", build)
-        self.assertIn("conf/workload.conf;conf/net.conf;conf/management.conf", build)
-        self.assertIn("boards/net.overlay;boards/management.overlay", build)
-        self.assertIn("build/management", build)
-        self.assertIn('-p always -b "$BOARD"', build)
-
-    def test_the_job_checks_the_options_that_must_be_on_in_what_the_build_resolved(self):
-        run = self.step("Check the resolved management configuration and devicetree")["run"]
-        for option in (
-            "CONFIG_CRUX_CONTROLLER_MANAGEMENT=y", "CONFIG_CRUX_CONTROLLER_NET=y", "CONFIG_CRUX_CONTROLLER_WORKLOAD=y",
-            "CONFIG_CRUX_PSA_THREADING=y", "CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS=y", "CONFIG_MBEDTLS=y",
-            "CONFIG_CRUX_ACCESS=y", "CONFIG_CRUX_CONFIG_SERVICE=y", "CONFIG_CRUX_MGMT_STATUS=y",
-            "CONFIG_CRUX_TLS_CERTIFICATE=y", "CONFIG_CRUX_WEB=y", "CONFIG_CRUX_WEB_SESSION=y",
-            "CONFIG_CRUX_WEB_MANAGEMENT=y", "CONFIG_CRUX_SYSTEM=y", "CONFIG_CRUX_NETIF=y",
-            "CONFIG_CRUX_FILE_FATFS_RT1060_RAM_DISK=y", "CONFIG_DISK_DRIVER_RAM=y",
-            "CONFIG_FILE_SYSTEM_MKFS=y", "CONFIG_ENTROPY_MCUX_TRNG=y",
-            "CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY=y", "CONFIG_CRUX_WEB_PORT=443",
-            'CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"',
-            "CONFIG_CRUX_WEB_SESSION_WORKER_PRIORITY=11",
-            "CONFIG_CRUX_WEB_MANAGEMENT_WORKER_PRIORITY=11",
-            "CONFIG_CRUX_SECURITY_EVENT_DRAIN_PRIORITY=11", "CONFIG_HTTP_SERVER_MAX_CLIENTS=3",
-            "CONFIG_MBEDTLS_HEAP_SIZE=120000", "CONFIG_CRUX_THREAD=y", "CONFIG_CRUX_SYNC=y",
-        ):
-            self.assertIn(option, run, option)
-
-    def test_the_job_checks_the_options_that_must_be_off_in_what_the_build_resolved(self):
-        run = self.step("Check the resolved management configuration and devicetree")["run"]
-        for option in (
-            "CONFIG_CRUX_REBOOT=y", "CONFIG_CRUX_NETWORK_SETTINGS=y", "CONFIG_CRUX_FILE_SERVICE=y",
-            "CONFIG_CRUX_SSH=y", "CONFIG_CRUX_CLI=y", "CONFIG_CRUX_CLI_CONSOLE=y",
-            "CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y", "CONFIG_CRUX_DEVELOPMENT_IMAGE=y",
-            "CONFIG_CRUX_CONTROLLER_FILE=y", "CONFIG_CRUX_CONTROLLER_SYSTEM=y",
-            "CONFIG_CRUX_SERIAL=y", "CONFIG_SHELL=y", "CONFIG_DISK_DRIVER_SDMMC=y", "CONFIG_IMX_USDHC=y",
-            "CONFIG_FS_FATFS_MOUNT_MKFS=y", "CONFIG_TEST_RANDOM_GENERATOR=y",
-            "CONFIG_FAKE_ENTROPY_NATIVE_SIM=y", "CONFIG_CRUX_CONFIGURATION_SETTINGS_FILE=y",
-            "CONFIG_TASK_WDT_HW_FALLBACK=y", "CONFIG_WDT_SHELL=y", "CONFIG_HWINFO_SHELL=y",
-        ):
-            self.assertIn(option, run, option)
-        self.assertIn("'^CONFIG_WOLF'", run)
-        # Crux no longer has a Queue provider, so the job does not name its symbol.
-        self.assertNotIn("CONFIG_CRUX_QUEUE", run)
-        # The sentence that explains why Thread and Sync are on and nothing of the product names them.
-        self.assertIn("The product's sources include neither", " ".join(run.replace("#", " ").split()))
-
-    def test_the_job_checks_the_devicetree_for_the_watchdog_alias_the_ram_disk_and_the_entry(self):
-        run = self.step("Check the resolved management configuration and devicetree")["run"]
-        for needle in ("crux-watchdog0 = &?wdog0", "zephyr,ram-disk", "controller_storage", "zephyr.dts"):
-            self.assertIn(needle, run, needle)
-
-    def test_the_job_checks_what_the_image_links_and_what_it_does_not(self):
-        run = self.step("Check what the image links")["run"]
-        for symbol in ("management_port_start", "management_address_parse", "storage_port_bind_store",
-                       "crux_web_start", "crux_tls_certificate_start",
-                       "crux_tls_certificate_material_take", "tls_credential_add",
-                       "crux_access_init", "crux_credential_start", "crux_security_event_start",
-                       "crux_config_service_start", "crux_mgmt_status_start", "crux_web_session_init",
-                       "crux_web_management_init", "crux_file_zephyr_bind_root",
-                       "crux_system_reset_cause_get"):
-            self.assertIn(symbol, run, symbol)
-        for symbol in ("crux_reboot_start", "crux_network_settings_start", "crux_file_service_start"):
-            self.assertIn(symbol, run, symbol)
-        self.assertRegex(run, r"! grep -qE \" \[Tt\] \$\{symbol\}\$\" symbols\.txt")
-        self.assertIn("arm-zephyr-eabi-nm", run)
-
-    def test_the_job_runs_no_hardware_command_uploads_nothing_and_says_nothing_ran_on_a_board(self):
-        commands = self.commands()
-        for word in ("west flash", "west debug", "JLink", "pyocd", "openocd", "upload-artifact"):
-            self.assertNotIn(word, commands, word)
-        for step in self.job()["steps"]:
-            self.assertNotIn("upload-artifact", step.get("uses", ""))
-        self.assertIn("No flash, reset or hardware command was run.", commands)
-
-    def test_every_west_build_of_the_job_carries_the_gate(self):
-        for step in [*self.job()["steps"], *ci_map.checks("management")]:
-            run = step.get("run", "")
-            if "west build" in run:
-                self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", run)
 
     def test_the_pins_job_comment_no_longer_says_that_no_job_fetches_with_the_group_on(self):
         self.assertNotIn("no job fetches or builds with", (ROOT / ".github" / "workflows" / "ci.yml").read_text())
@@ -1625,65 +1089,10 @@ class ManagementWorkflows(unittest.TestCase):
     def rows(self):
         return ci_map.budget_rows()
 
-    def test_the_budget_rows_of_base_to_sntp_are_byte_identical_to_the_rows_before_the_step(self):
-        rows = self.rows()
-        self.assertEqual(["minimal", "workload", "net", "file", "system", "sntp", "management", "base"], list(rows))
-        self.assertEqual(list(rows), self.budget()["jobs"]["budget"]["strategy"]["matrix"]["config"])
-        for step, expected in self.ROWS.items():
-            self.assertEqual(expected, rows[step], step)
-
-    def test_the_management_row_is_built_on_the_network_with_the_group_and_requires_the_step(self):
-        row = self.rows()["management"]
-        self.assertEqual("conf/workload.conf;conf/net.conf;conf/management.conf", row["conf"])
-        self.assertEqual("boards/net.overlay;boards/management.overlay", row["overlay"])
-        self.assertEqual("mbed", row["group"])
-        for option in ("CONFIG_CRUX_CONTROLLER_MANAGEMENT=y", "CONFIG_CRUX_ACCESS=y",
-                       "CONFIG_CRUX_PSA_THREADING=y", "CONFIG_CRUX_WEB_MANAGEMENT=y"):
-            self.assertIn(option, row["require"].split(), option)
-
     def test_only_the_management_row_names_a_group(self):
         # The base image runs web management on the same Mbed TLS profile.
         for step, row in self.rows().items():
             self.assertEqual(step in ("management", "base"), "group" in row, step)
-
-    def test_the_budget_step_for_the_group_runs_only_for_the_rows_that_ask_and_before_the_sdk(self):
-        # Only the job budget-management has the check, after scripts/ci/prepare-job.sh fetched the
-        # workspace (fetch_workspace) and before the check that installs the SDK.
-        names = ci_map.ids("budget-management")
-        name = "budget-management-mbed"
-        self.assertEqual(0, names.index(name))
-        self.assertIn("fetch_workspace", ci_map.prepare_branch("budget-management"))
-        self.assertLess(names.index(name), names.index("budget-management-sdk"))
-        run = ci_map.run(name)
-        self.assertLess(run.index("check_mbed_only.py --mode mbed --baseline list-default.txt"),
-                        run.index("west update"))
-        self.assertLess(run.index("--mode default"), run.index(self.GROUP_ON))
-        self.assertLess(run.index(self.GROUP_ON), run.index("--mode mbed"))
-        for wolf in ("wolfssl", "wolfssh", "wolfpsa"):
-            self.assertIn(wolf, run)
-        # The Budget row of the base image has the same check, in the same place.
-        names = ci_map.ids("budget-base")
-        self.assertEqual(0, names.index("budget-base-mbed"))
-        self.assertIn("fetch_workspace", ci_map.prepare_branch("budget-base"))
-        self.assertLess(names.index("budget-base-mbed"), names.index("budget-base-sdk"))
-        self.assertEqual(run, ci_map.run("budget-base-mbed"))
-        for job in ci_map.data()["jobs"]:
-            if job.startswith("budget-") and job not in ("budget-management", "budget-base"):
-                self.assertNotIn("+crux-secure-management", ci_map.commands(job), job)
-
-    def test_the_budget_workflow_only_gained_lines(self):
-        text = (ROOT / ".github" / "workflows" / "budget.yml").read_text()
-        # The Budget script reads the same row values, which the management job env supplies.
-        script = ci_map.BUDGET.read_text()
-        for key in ("$CONF", "$OVERLAY", "$REQUIRE", "$CONFIG"):
-            self.assertIn(key, script, key)
-        for key in ("CONFIG", "CONF", "OVERLAY", "REQUIRE"):
-            self.assertIn(key, ci_map.job_env("budget-management"), key)
-        self.assertIn("matrix.config", text)
-        self.assertNotIn("upload-artifact", text)
-        self.assertNotIn("permissions: write", text)
-        self.assertEqual({"contents": "read"}, self.budget()["permissions"])
-
 
 class ManagementContributing(unittest.TestCase):
     """The contribution guide says what CI does for the management capability, and no more."""
@@ -1811,10 +1220,14 @@ class ManagementStepNote(unittest.TestCase):
         names = set(re.findall(r"`(S6[A-Za-z]+)(?:\.(test_[a-z0-9_]+))?`", text))
         self.assertGreaterEqual(len(names), 5)
         module = (ROOT / "tests" / "tooling" / "test_management.py").read_text()
+        # Two decision tests checked the fragment and the option of the management configuration,
+        # which was removed with them; the note stays as it was recorded.
+        removed = {"test_the_fragment_names_no_thread_sync_or_queue_symbol_because_the_services_select_them",
+                   "test_the_step_option_excludes_the_steps_it_cannot_share_an_image_with"}
         for old, method in names:
             cls = "Management" + old[len("S6"):]
             self.assertIn(f"class {cls}(", module, cls)
-            if method:
+            if method and method not in removed:
                 self.assertIn(f"def {method}(", module, method)
 
     def test_the_note_records_the_gaps_the_limit_and_the_wording_it_changed(self):
