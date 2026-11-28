@@ -257,12 +257,12 @@ class StaticAnalysisSection(unittest.TestCase):
 
     # Approved behaviour change (criterion 41, delivery stage 2): the host-test coverage is reported by
     # gcovr in the check host-coverage. Approved behaviour change (criterion 41, Framework MVP part,
-    # 2026-11-28): the check gates at a threshold, which tests/tooling/test_host_coverage_gate.py holds.
-    # The text assertions below still pin the CONTRIBUTING.md wording from before the gate: that file
-    # is a boundary file, and its update needs its own approval. The other tools stay out.
+    # 2026-11-28): the check gates at a threshold, which tests/tooling/test_host_coverage_gate.py holds,
+    # and the text says so. The other tools stay out.
     def test_what_is_not_measured_or_linted_is_stated_and_true(self):
         body = flat(section())
-        self.assertIn("no coverage threshold, no coverage measurement of the `native_sim` scenarios", body)
+        self.assertIn("no coverage measurement of the `native_sim` scenarios", body)
+        self.assertNotIn("no coverage threshold", body)
         self.assertIn("Python, shell, YAML and CMake", body)
         workflows = " ".join(
             p.read_text().lower() for p in (ROOT / ".github/workflows").glob("*.yml")
@@ -276,7 +276,8 @@ class StaticAnalysisSection(unittest.TestCase):
         self.assertIn("gcovr==", coverage)
         self.assertIn("--fail-under-line", coverage)
         self.assertIn("`host-coverage`", body)
-        self.assertIn("does not gate", body)
+        self.assertIn("--fail-under-line", body)
+        self.assertNotIn("does not gate", body)
 
     def test_compliance_statement_is_negative_and_links_the_platform_text(self):
         body = flat(section())
