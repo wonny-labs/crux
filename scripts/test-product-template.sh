@@ -40,6 +40,13 @@ for output in zephyr.bin zephyr.meta; do
     fi
 done
 
+# The SBOM of that build, in the two forms of the release guide: SPDX 2.3, the default and the
+# input of the release gates, in spdx/; SPDX 3.0 (spec 3.0.1, JSON-LD) in its own folder spdx3/,
+# so that no *.jsonld file lands among the *.spdx files. The check compares the two.
+(cd "$workspace" && west spdx -d "$build" \
+    && west spdx -d "$build" --spdx-version 3.0 -s "$build/spdx3")
+"$python" "$repo/scripts/check-spdx-output.py" --spdx2 "$build/spdx" --spdx3 "$build/spdx3"
+
 # The template is also a Zephyr module: an example driver with its emulator, an example board and
 # tests. Twister finds the module through ZEPHYR_EXTRA_MODULES, here and when it lists boards.
 template="$repo/templates/product"

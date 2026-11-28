@@ -101,7 +101,7 @@ The steps in order, with the one command that each is known by. Tick each step w
 5. [ ] With mirror rewrites off, capture the build inputs with `crux/scripts/record-build-provenance.py --capture-inputs` before the build. Leave `.west/config` as it is until step 7.
 6. [ ] Build with `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`, or record here why another Zephyr release is used on purpose.
 7. [ ] Write the build record with `crux/scripts/record-build-provenance.py`, using the captured inputs.
-8. [ ] Write the SBOM with `west spdx`, and reduce it before it goes outward.
+8. [ ] Write the SBOM with `west spdx` (SPDX 2.3, the input of the release gates) and again with `west spdx --spdx-version 3.0 -s <build>/spdx3` (SPDX 3.0, in its own folder). Check the pair with `crux/scripts/check-spdx-output.py --spdx2 <build>/spdx --spdx3 <build>/spdx3`. Reduce the SPDX 3.0 set before it goes outward.
 9. [ ] Assemble the release bundle and check it with `crux/scripts/check-release-bundle.py`, as described under Bundle contents.
 10. [ ] Fill in the revision and the checks below.
 
@@ -117,13 +117,13 @@ Mark each item as in this bundle, as a hash only, or as not in it.
 | --- | --- | --- |
 | Firmware image | Outward to customers through a private delivery channel only. In a public product repository, its SHA-256 only | `<yes, hash only or no>` |
 | `licences/` | Outward | `<yes or no>` |
-| Outward SBOM | Outward, reduced by the product from the full set | `<yes or no>` |
+| Outward SBOM | Outward, reduced by the product from the SPDX 3.0 set | `<yes or no>` |
 | `release-manifest.json` | Internal | `<yes or no>` |
 | Build record | Internal | `<yes or no>` |
 | Lock file | Internal | `<yes or no>` |
 | Pin report | Internal | `<yes or no>` |
 | Carried-changes list | Internal | `<yes or no>` |
-| Full SBOM | Internal, and given to authorities on request | `<yes or no>` |
+| Full SBOM | Internal, and given to authorities on request. Both forms: SPDX 2.3 in `spdx/` and SPDX 3.0 in `spdx3/` | `<yes or no>` |
 | Debug files (`.elf` and `.map`) | Internal only, and never in a public product repository | `<no, or a private location>` |
 
 The manifest follows the schema in `docs/schemas/release-manifest.schema.json` of `crux`, and the checker is `scripts/check-release-bundle.py`. Both are provisional and not frozen before a product's first real release, so their shape can still change. Run the checker as `python3 crux/scripts/check-release-bundle.py <bundle-dir>`. Its limits are in `docs/release-bundle-checker.md`.

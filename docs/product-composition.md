@@ -680,7 +680,7 @@ flowchart TD
     D --> E["west crux-pins"]
     E --> F["Rewrites off: capture inputs, west build with the Zephyr gate required"]
     F --> G["scripts/record-build-provenance.py --repo"]
-    G --> H["west spdx"]
+    G --> H["west spdx: SPDX 2.3 and SPDX 3.0, then check-spdx-output.py"]
     H --> I["Assemble the release bundle"]
 ```
 
@@ -716,6 +716,8 @@ west build -d product-x/build/app -t ram_report
 python3 crux/scripts/record-build-provenance.py --repo product-x --workspace . \
     --build-dir product-x/build/app --target <board> --inputs product-x/build/inputs.json
 west spdx -d product-x/build/app
+west spdx -d product-x/build/app --spdx-version 3.0 -s product-x/build/app/spdx3
+python3 crux/scripts/check-spdx-output.py --spdx2 product-x/build/app/spdx --spdx3 product-x/build/app/spdx3
 ```
 
 - **West configuration.** The build record hashes `.west/config`. The first time that west runs an extension command in a workspace, such as `west crux-pins`, it adds `zephyr.base` to that file, whichever extension command runs first, `west build` included. A capture taken before that command and a record taken after it then differ, and the record stops with "Source or workspace inputs changed during verification". Run `west crux-pins` before the capture, as above. `west update` and `west list` leave the file unchanged. `west config zephyr.base zephyr` writes the same line when the project named `zephyr` has the path `zephyr`.
@@ -746,13 +748,13 @@ A provisional schema and checker for it exist in this repository: the manifest s
 | --- | --- | --- |
 | Firmware image | `build/app/zephyr/zephyr.bin` | Outward to customers through a private delivery channel only. In a public product repository, publish only its SHA-256, in the release manifest. Never attach the image, `.elf` or `.map` as a release asset or CI artefact |
 | `licences/` | The licence texts of what the image contains | Outward |
-| Outward SBOM | Reduced by the product from the full set | Customers |
+| Outward SBOM | Reduced by the product from the SPDX 3.0 set of the full SBOM | Customers |
 | `release-manifest.json` | Schema version, product version, release tag, toolchain (SDK) version, build image (container, runner or host), build target, hashes of the bundle's items, the SHA-256 of the image, the firmware identity and the name of its algorithm. Per vendor project, its delivery tag and the hash of its hash list. Each module replaced under a new name. The schema refuses any other top-level field, so a product's own fields, such as a security counter, and any other delivery the build record does not cover go in `extensions` | Internal |
 | Build record | `build/app/provenance.json` | Internal |
 | Lock file | `locks/west.frozen.yml` at the release tag | Internal |
 | Pin report | Output of `west crux-pins` | Internal |
 | Carried-changes list | For each fork and vendor branch, the history of local commits, `git log --no-merges <last-delivery-tag>..HEAD`, and what is actually carried, `git diff <last-delivery-tag> HEAD`. A fork names its upstream tag in place of the delivery tag | Internal |
-| Full SBOM | `build/app/spdx/` | Internal. Authorities receive it on request |
+| Full SBOM | `build/app/spdx/` (SPDX 2.3) and `build/app/spdx3/` (SPDX 3.0) | Internal. Authorities receive it on request |
 | Debug files | `build/app/zephyr/zephyr.elf` and `zephyr.map` | Internal only |
 
 A public product repository publishes hashes only. This is the owner's binaries policy for product repositories: the firmware image, `.elf` and `.map` are never a release asset or a CI artefact, and customers receive the image through a private delivery channel. For the bundle, the checker enforces hashes only by default, and it has no mode that allows an image. It refuses a bundle that holds a file with an image suffix such as `.bin`, `.elf` or `.map`, a file that starts like an ELF, or a file whose SHA-256 equals the manifest's image hash. So in a public product repository the firmware image and the debug files of the table are not bundle items, and the manifest holds the image's hash. A mode for a private product that keeps the image in its bundle does not exist. It would be added when such a product needs it, with its own review. The rule is not a Crux-wide rule. The CI of crux itself uploads test and sample images built from public source (ELF, BIN and map files, kept 14 days) as provenance checks and board-test evidence, an exception the owner accepted.
@@ -785,13 +787,25 @@ At Zephyr v4.5.0, from its release notes and migration guide:
 - Prebuilt libraries linked into the image are listed, with the version and URL that their module declares.
 - Zephyr and its modules get a purl pinned to the built revision, and Zephyr a CPE built from its `VERSION` file.
 
+At Zephyr v4.5.0, from its serializers (`scripts/pylib/zspdx/serializers/spdx2` and `spdx3`):
+
+- Each form gives one file per document: `app`, `zephyr`, `build` and `modules-deps`, and `sdk` with `--include-sdk`. A document with no package is not written. SPDX 2.3 is tag-value, `<name>.spdx`. SPDX 3.0 writes spec version 3.0.1 as JSON-LD, `<name>.jsonld`, and needs the Python package `spdx-python-model`, which Zephyr's `scripts/requirements-base.txt` installs.
+- An SPDX 3.0 document imports what it references from the other documents through `ExternalMap` entries with the `locationHint` `./<name>.jsonld`, so read and pass on the files together.
+
+A release writes both forms from the same build:
+
+- **SPDX 2.3** in `spdx/` is the input of a product's release gates and of vulnerability matching. The SBOM decoder list of Syft, read on its main branch in November 2026, has SPDX tag-value and SPDX JSON decoders and none for SPDX 3 JSON-LD.
+- **SPDX 3.0** in `spdx3/` is the form for receivers who ask for SPDX 3. The outward SBOM is reduced from this set. It has its own folder so that no `*.jsonld` file lands among the `*.spdx` files that a product's gates read.
+- `scripts/check-spdx-output.py --spdx2 <dir> --spdx3 <dir>` checks the pair: the four documents in each folder and no file of the other form, the 2.3 header, the SPDX 3.0.1 JSON-LD context, exactly one `SpdxDocument` and spec version 3.0.1 in each 3.0 file, `ExternalMap` hints that name a file in the folder, and the same package names in both forms. It checks structure only. It does not validate against the SPDX JSON Schema or the SHACL shapes of the SPDX model, and it does not judge suppliers, identifiers or licences.
+- `scripts/test-product-template.sh` writes both forms from the template build and runs the check, so CI checks real output of the pinned Zephyr.
+
 What follows was read in the source at v4.4.2 and not read again at v4.5.0:
 
 - It does not support `native_sim`.
 - A default set exposes file names, copyright text and internal URLs. Reduce it before giving it outward.
 - `zspdx/walker.py` `_build_purl` accepts only `git@` and `http(s)://` URLs, so a fork on an `ssh://` URL gets no purl.
 - Only an exact `vX.Y.Z` tag gives the package version and the CPE, so a fork tag such as `v4.4.2-acme1` does not. A release step can add the upstream base identity back. A fork on an `https://` URL was not tested.
-- A repair step must cover each modified package, including the module dependency records in `modules-deps.spdx`, whose references come from `module.yml` and not from the fork.
+- A repair step must cover each modified package, including the module dependency records in `modules-deps` (`.spdx` and `.jsonld`), whose references come from `module.yml` and not from the fork.
 - `_build_purl` on an `https://` URL gives a purl that carries the host and path, so a reduction must remove it for an internal host. The host without its last label becomes the purl type, and the tag, when one is passed, follows `@`. `https://git.example/scm/acme/zephyr` gives `pkg:git/scm/acme/zephyr`, and `@v4.4.2` is appended for that tag.
 - The walker builds a purl for each tag on the Zephyr commit, so an organisation string in a fork tag on an `https://` URL appears in the outward SBOM unless it is removed.
 
@@ -809,7 +823,7 @@ Linux products are not covered yet. There is no Yocto layer, and none is planned
 - That proof of concept ran prototype versions of the pin check and the gate, not the ones in this repository. Its `.config` comparison across paths also removed `# CONFIG_X is not set`, which `firmware_identity` keeps.
 - `tests/build/test_product_template.py` runs the template manifest through real west 1.4.0, `west crux-pins`, the frozen-manifest flow and input capture for the build record. West 1.4.0 is the version that the Zephyr workflow and the Dev Container pin, and the Host CI job installs it and runs the tests that need it. The tests use local throwaway repositories in place of every remote and build nothing with Zephyr.
 - A one-off check on a GitHub runner followed the release flow in this guide through the template's own manifest, against the real upstream repositories. It used the tools in this repository, with `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`, at two workspace paths. `west crux-pins` reported `OK`, the build record passed, and `firmware_identity` and `zephyr.bin` were identical. Builds with `-DBUILD_VERSION` set were also byte-identical across the two paths. With Zephyr v4.4.0 in the manifest, `west crux-pins` failed on `zephyr` and `hal_nxp`, a default configure warned and continued, and the required option stopped it. That check is not part of CI.
-- `scripts/test-product-template.sh <board>` runs in one [shard](ci-zephyr-shards.md#shards) of the Zephyr workflow, and that workflow does not run for [documentation-only changes](ci-zephyr-shards.md#documentation-only-changes). It runs the west-based tests, runs `west crux-pins` on Crux's own workspace and cross-builds `app/`.
+- `scripts/test-product-template.sh <board>` runs in one [shard](ci-zephyr-shards.md#shards) of the Zephyr workflow, and that workflow does not run for [documentation-only changes](ci-zephyr-shards.md#documentation-only-changes). It runs the west-based tests, runs `west crux-pins` on Crux's own workspace, cross-builds `app/`, and writes and checks the SPDX 2.3 and SPDX 3.0 SBOM of that build.
 - `tests/build/test_product_template.py` also takes these routes through real west 1.4.0 and `west crux-pins`: a vendor branch across two deliveries, delivery lines with a fix on the older one, the hash-list check, a commercial edition under a new project name, a reused project name that must fail, a hand-pinned manifest with no import or with a Zephyr-only import, and the steps for a Zephyr patch release. All of these used invented local repositories. None of these routes built anything with Zephyr.
 - `tests/build/test_crux_pins.py` runs `west crux-pins` through real west 1.4.0 on local throwaway repositories, and `tests/build/test_zephyr_baseline.py` evaluates the gate in `zephyr/CMakeLists.txt` with a mock Zephyr. Neither uses a real Zephyr build.
 - `tests/build/test_update_crux_pin.py`, `tests/build/test_open_pin_pr.py` and `tests/build/test_crux_pin_bot.py` run the pin scripts on local throwaway Git repositories, with a fake `gh` and a local fake of the Bitbucket Cloud pull request API. No real GitHub, Bitbucket or Jenkins job ran them.
