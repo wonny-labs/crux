@@ -10,7 +10,12 @@
  * and the log, and never sets a clock.
  *
  * One image runs the cases in order (ztest runs them in alphanumerical order), because the start
- * function runs once per program and Crux Time keeps its state. The responder answers one poll of
+ * function runs once per program and Crux Time keeps its state. Everything from the first answer on
+ * is one case (test_05) of six steps: with CONFIG_ZTEST, Zephyr's lib/os/clock.c registers a ztest
+ * rule that resets the realtime clock offset to 0 after every case, so a case boundary after the
+ * clock is set would put the native clock back at 1970, and Crux Time would then read a value
+ * outside its range and drop the time. Before the first answer nothing is set, and the cases stay
+ * apart. The responder answers one poll of
  * the framework at a time, in the order of `script` below: a kiss-o'-death, a late answer and two
  * answers outside the supported range while the clock is not set, then the first answer, an answer
  * close to the clock, a correction, a step that is too large, the re-synchronisation after it, and
@@ -360,7 +365,7 @@ ZTEST(time_sync, test_04_an_answer_outside_the_supported_range_never_sets_the_cl
 }
 
 /* The first answer sets the clock, marks it synchronised and names the source as external. */
-ZTEST(time_sync, test_05_the_first_answer_sets_the_clock_synchronised_from_an_external_source)
+static void step_05_the_first_answer_sets_the_clock_synchronised_from_an_external_source(void)
 {
     const char *log = wait_for("sync action=apply-set reason=first-sync", 1, WAIT_POLL_MS);
     const crux_realtime_snapshot_t now = snapshot();
@@ -379,7 +384,7 @@ ZTEST(time_sync, test_05_the_first_answer_sets_the_clock_synchronised_from_an_ex
 
 /* An answer about 50 ms from a synchronised clock is left alone, and the clock stays synchronised.
  */
-ZTEST(time_sync, test_06_a_small_difference_is_left_alone)
+static void step_06_a_small_difference_is_left_alone(void)
 {
     const char *log = wait_for("sync action=no-action reason=within-threshold", 1, WAIT_POLL_MS);
 
@@ -393,7 +398,7 @@ ZTEST(time_sync, test_06_a_small_difference_is_left_alone)
 }
 
 /* An answer about 500 ms from a synchronised clock is set as a correction. */
-ZTEST(time_sync, test_07_a_medium_difference_is_corrected)
+static void step_07_a_medium_difference_is_corrected(void)
 {
     const char *log = wait_for("sync action=apply-set reason=correction", 1, WAIT_POLL_MS);
     const crux_realtime_snapshot_t now = snapshot();
@@ -412,7 +417,7 @@ ZTEST(time_sync, test_07_a_medium_difference_is_corrected)
 
 /* An answer an hour away from a synchronised clock is refused: the clock keeps its time, stays
  * valid and loses its synchronisation. */
-ZTEST(time_sync, test_08_a_large_step_is_refused_and_synchronisation_is_lost)
+static void step_08_a_large_step_is_refused_and_synchronisation_is_lost(void)
 {
     wait_for("sync action=refuse-step reason=step-too-large", 1, WAIT_POLL_MS);
     const crux_realtime_snapshot_t now = snapshot();
@@ -426,7 +431,7 @@ ZTEST(time_sync, test_08_a_large_step_is_refused_and_synchronisation_is_lost)
 }
 
 /* The next in-range answer after the refused step sets the clock again, whatever it says. */
-ZTEST(time_sync, test_09_the_next_answer_synchronises_again)
+static void step_09_the_next_answer_synchronises_again(void)
 {
     const char *log = wait_for("sync action=apply-set reason=resync", 1, WAIT_POLL_MS);
     const crux_realtime_snapshot_t now = snapshot();
@@ -443,7 +448,7 @@ ZTEST(time_sync, test_09_the_next_answer_synchronises_again)
 
 /* A clock that no answer confirms for longer than the stale age is marked not synchronised, once,
  * and stays valid; the timeout after that clears nothing more. */
-ZTEST(time_sync, test_10_a_synchronised_clock_goes_stale_once_when_no_answer_confirms_it)
+static void step_10_a_synchronised_clock_goes_stale_once_when_no_answer_confirms_it(void)
 {
     const char *log = wait_for("sync action=mark-stale reason=timeout", 1, WAIT_STALE_MS);
     const unsigned int timeouts = occurrences(log, "sync action=no-action reason=timeout");
@@ -460,4 +465,17 @@ ZTEST(time_sync, test_10_a_synchronised_clock_goes_stale_once_when_no_answer_con
     zassert_equal(1u, occurrences(log, "sync action=mark-stale"), "%s", log);
     zassert_true(atomic_get(&polls_seen) > (atomic_val_t)ARRAY_SIZE(script),
                  "the stale polls were not past the script");
+}
+
+/* From the first answer to the stale clock in one case, so that Zephyr's ztest rule does not reset
+ * the realtime clock between the steps (see the comment at the top of this file). A failed check
+ * ends the case and skips the steps after it. */
+ZTEST(time_sync, test_05_from_the_first_answer_to_a_stale_clock)
+{
+    step_05_the_first_answer_sets_the_clock_synchronised_from_an_external_source();
+    step_06_a_small_difference_is_left_alone();
+    step_07_a_medium_difference_is_corrected();
+    step_08_a_large_step_is_refused_and_synchronisation_is_lost();
+    step_09_the_next_answer_synchronises_again();
+    step_10_a_synchronised_clock_goes_stale_once_when_no_answer_confirms_it();
 }
