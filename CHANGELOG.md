@@ -9,6 +9,19 @@ build configurations by their earlier step ids, S0 to S6.
 
 ### Controller framework
 
+- Three `native_sim` scenarios in `tests/framework` that build the framework from the module and reach it
+  through its start function, so that the framework tests of the `sntp`, `file` and `management`
+  configurations also exist for the base composition: `time_sync` (the framework's own thread against a UDP
+  responder on loopback: a kiss-o'-death, a late answer and answers outside the range set nothing, then the
+  first answer, an answer within the threshold, a correction, a refused large step, the re-synchronisation
+  and a clock that goes stale, in one image), `storage_port` (two images: a blank volume without the
+  formatting service stays unformatted, and a regular file where a store directory goes keeps its bytes while
+  the framework adds only the directory `secure-b`; each fails the storage step, leaves File not ready, and the
+  start goes on without web management) and
+  `management_listener` (the registered certificate is the one the listener presents to a verifying client
+  over the TLS 1.3 suite, a client with only a TLS 1.2 suite is refused, plain HTTP gets no HTTP answer, the page files carry their type and content policy, and an attempt poll
+  without the request header answers 403 `csrf_rejected`). Compatibility: tests only; no public interface,
+  build option, check or behaviour changes.
 - Checks for criteria 30, 39 and 41 (specification section 8.4):
   - `board-name-check` (Boundary job, `scripts/check_board_names.py`) fails when a C source or header of the
     framework module (`framework/`, `zephyr/`), the application interface (`include/`) or the base image names a
