@@ -4,9 +4,9 @@
  * the framework comes from the Zephyr module of this repository and the Kconfig symbol
  * CONFIG_CRUX_CONTROLLER_FRAMEWORK, the test calls the start function of
  * <controller/framework.h>, and the CMake file of this scenario names no source or include
- * directory of this repository. It runs the real Crux services, Zephyr's HTTP server with Mbed TLS
- * and the SNTP library over the loopback interface, and the Crux serial console on an emulated
- * UART, into which the test types as a person types at a terminal.
+ * directory of the framework (only the shared HTTPS test client). It runs the real Crux services,
+ * Zephyr's HTTP server with Mbed TLS and the SNTP library over the loopback interface, and the Crux
+ * serial console on an emulated UART, into which the test types as a person types at a terminal.
  *
  * One image runs the cases in order, because the start function runs once per program.
  *
@@ -16,22 +16,37 @@
  * once and cleared, the supervisor step before the step that mounts the volume, the captured copy
  * in the status service, and the end of startup supervision in step 12 with no application.
  *
+ * Criterion 26: the account made over the console logs in through web management over HTTPS, with
+ * the shared test client of tests/framework/common, which does not verify the server's certificate
+ * (the management scenario tests the certificate). Criteria 29 and 34 (serial part): every
+ * registered serial command, typed at the login prompt before and after the first account exists,
+ * is refused, and the volume and the account are unchanged afterwards. The list of commands is
+ * bound to the registry at run time: the administrator's help, which lists every registered serial
+ * command that the session may run, must name exactly the commands of the list, and the
+ * administrator holds every permission that a framework command names
+ * (tests/tooling/test_framework_cli.py).
+ *
  * What this scenario cannot show: anything on a board, the Ethernet interface, the board's UART for
- * the console, the RT1060 entropy source (the entropy here is the simulator's test source), a TLS
- * session or an HTTPS login (the management scenario shows those for the same start sequence), an
- * account that outlives a restart (the disk is a RAM disk), a synchronised clock (no SNTP server
- * answers on the loopback address), an armed watchdog, a retained region or a reset (the scenarios
- * recovery and no_watchdog show those), stack use or timing. */
+ * the console, the RT1060 entropy source (the entropy here is the simulator's test source), a
+ * session without a permission that a command names (no serial command or web route of the base
+ * image makes a second account with a smaller role), an account that outlives a restart (the disk
+ * is a RAM disk), a synchronised clock (no SNTP server answers on the loopback address), an armed
+ * watchdog, a retained region or a reset (the scenarios recovery and no_watchdog show those), stack
+ * use or timing. */
 
 #include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+
+#include "https.h"
 
 #include <controller/framework.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/serial/uart_emul.h>
+#include <zephyr/fs/fs.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log_ctrl.h>
 #include <zephyr/net/socket.h>
@@ -53,7 +68,38 @@
 #define FIRST_PASSWORD_START "base ima"
 #define WRONG_PASSWORD_START "this is "
 
-static char log_text[16384];
+/* The serial commands that the registry of this image holds: Crux's built-in commands at the pin
+ * (components/cli/src/cli_commands.c) and the framework's table (framework/compose/
+ * supervision_start.c, with health supervision and Crux Reboot). test_13 compares the list with the
+ * administrator's help, so a command added to either table fails the scenario until it is listed
+ * here, and every command of the list is typed at the login prompt. */
+static const char *const serial_commands[] = {
+    "help",
+    "logout",
+    "passwd",
+    "account list",
+    "status",
+    "application stop",
+    "application start",
+    "reboot",
+    "recovery clear",
+    "recovery exit",
+    "factory reset",
+};
+#define SERIAL_COMMAND_COUNT (sizeof serial_commands / sizeof serial_commands[0])
+
+/* The longest delay that Crux Access puts on serial logins after failed ones, in seconds
+ * (CRUX_ACCESS_DELAY_CAP_MS in components/access/src/access_port.h at the pin), and one more. The
+ * serial channel has one delay bucket that a successful login does not clear, so a case that ends
+ * with refused logins waits this long before a later case logs in. With ztest, native_sim does not
+ * slow down to real time (NATIVE_SIM_SLOWDOWN_TO_REAL_TIME in Zephyr's boards/native/native_sim/
+ * Kconfig defaults to y only without CONFIG_TEST), so the wait is simulated time. */
+#define LOGIN_DELAY_WAIT_S 61
+
+/* The mount point of the volume (app.overlay, entry controller_storage). */
+#define VOLUME "/RAM:"
+
+static char log_text[32768];
 static size_t log_length;
 
 /* Everything that Crux Logging wrote since the last call, appended to what was read before. */
@@ -122,6 +168,172 @@ static void console_type(const char *text)
     line[length] = '\r';
     zassert_equal(uart_emul_put_rx_data(CONSOLE_UART, (const uint8_t *)line, length + 1u),
                   length + 1u);
+}
+
+/* Wait for the console to write text, copy what came before it into out without carriage returns
+ * and line feeds, and drop both. */
+static void console_take_until(const char *text, char *out, size_t capacity)
+{
+    const size_t length = strlen(text);
+
+    for (int attempt = 0; attempt < CONSOLE_ATTEMPTS; attempt++) {
+        console_drain();
+        const char *found = strstr(console_text, text);
+
+        if (found != NULL) {
+            const size_t before = (size_t)(found - console_text);
+            size_t used = 0;
+
+            for (size_t index = 0; index < before && used + 1u < capacity; index++) {
+                if (console_text[index] != '\r' && console_text[index] != '\n') {
+                    out[used++] = console_text[index];
+                }
+            }
+            out[used] = '\0';
+            memmove(console_text, &console_text[before + length],
+                    console_length - before - length + 1u);
+            console_length -= before + length;
+            return;
+        }
+        k_msleep(CONSOLE_POLL_MS);
+    }
+    zassert_unreachable("the console did not write \"%s\"; it wrote \"%s\"", text, console_text);
+}
+
+/* Type a registered command at the login prompt, and a password, as a person who has not logged in
+ * does. The console must take the line as an account name and refuse the login: it answers only
+ * "login failed", or the login delay of Crux Access ("try again in N s"), and prompts again. Any
+ * other output, such as the session prompt or a command's reply, fails the case. */
+static void refused_without_login(const char *command)
+{
+    char reply[160];
+
+    console_type(command);
+    console_expect("password: ", false);
+    console_type(WRONG_PASSWORD);
+    console_take_until("login: ", reply, sizeof reply);
+
+    const char delayed[] = "try again in ";
+    bool refused = strcmp(reply, "login failed") == 0;
+
+    if (!refused && strncmp(reply, delayed, sizeof delayed - 1u) == 0) {
+        const char *digits = &reply[sizeof delayed - 1u];
+        const char *end = digits;
+
+        while (*end >= '0' && *end <= '9') {
+            end++;
+        }
+        refused = end > digits && strcmp(end, " s") == 0;
+    }
+    zassert_true(refused, "\"%s\" without a login was answered with \"%s\"", command, reply);
+}
+
+/* A 32-bit FNV-1a hash of a file's content, or false when it cannot be read. */
+static bool file_hash(const char *path, uint32_t *hash)
+{
+    struct fs_file_t file;
+    uint8_t chunk[128];
+    ssize_t got;
+
+    fs_file_t_init(&file);
+    if (fs_open(&file, path, FS_O_READ) != 0) {
+        return false;
+    }
+    *hash = 2166136261u;
+    while ((got = fs_read(&file, chunk, sizeof chunk)) > 0) {
+        for (ssize_t index = 0; index < got; index++) {
+            *hash = (*hash ^ chunk[index]) * 16777619u;
+        }
+    }
+    (void)fs_close(&file);
+    return got == 0;
+}
+
+#define SNAPSHOT_ENTRIES 16
+#define SNAPSHOT_PATH 96
+
+/* Append one line per directory and file below path to out: "d path", or "f path size hash" with
+ * "-" for a file that cannot be opened while a service holds it. The entries of a directory are
+ * read and the directory closed before its subdirectories are read. */
+static void snapshot_tree(const char *path, char *out, size_t capacity, size_t *used, int depth)
+{
+    struct fs_dir_t dir;
+    struct fs_dirent entry;
+    char names[SNAPSHOT_ENTRIES][SNAPSHOT_PATH];
+    bool is_dir[SNAPSHOT_ENTRIES];
+    size_t sizes[SNAPSHOT_ENTRIES];
+    size_t count = 0;
+
+    zassert_true(depth < 6, "the volume is deeper than expected at %s", path);
+    fs_dir_t_init(&dir);
+    zassert_equal(fs_opendir(&dir, path), 0, "cannot open %s", path);
+    while (fs_readdir(&dir, &entry) == 0 && entry.name[0] != '\0') {
+        zassert_true(count < SNAPSHOT_ENTRIES, "more entries than expected in %s", path);
+        const int length = snprintf(names[count], SNAPSHOT_PATH, "%s/%s", path, entry.name);
+
+        zassert_true(length > 0 && length < SNAPSHOT_PATH, "a path too long below %s", path);
+        is_dir[count] = entry.type == FS_DIR_ENTRY_DIR;
+        sizes[count] = entry.size;
+        count++;
+    }
+    zassert_equal(fs_closedir(&dir), 0);
+    for (size_t index = 0; index < count; index++) {
+        uint32_t hash = 0;
+        int length;
+
+        if (is_dir[index]) {
+            length = snprintf(&out[*used], capacity - *used, "d %s\n", names[index]);
+        } else if (file_hash(names[index], &hash)) {
+            length = snprintf(&out[*used], capacity - *used, "f %s %u %08x\n", names[index],
+                              (unsigned)sizes[index], (unsigned)hash);
+        } else {
+            length = snprintf(&out[*used], capacity - *used, "f %s %u -\n", names[index],
+                              (unsigned)sizes[index]);
+        }
+        zassert_true(length > 0 && (size_t)length < capacity - *used, "the snapshot is too long");
+        *used += (size_t)length;
+        if (is_dir[index]) {
+            snapshot_tree(names[index], out, capacity, used, depth + 1);
+        }
+    }
+}
+
+/* Every directory and file of the volume, with sizes and content hashes: the credential store
+ * roots, which hold the device identity and the accounts, and every other file. */
+static void snapshot_volume(char *out, size_t capacity)
+{
+    size_t used = 0;
+
+    out[0] = '\0';
+    snapshot_tree(VOLUME, out, capacity, &used, 0);
+    /* The device identity made at this boot is a file on the volume. */
+    zassert_not_null(strstr(out, "f " VOLUME "/"), "no file on the volume: %s", out);
+}
+
+static char volume_before[4096];
+static char volume_after[4096];
+
+/* Type every command of the list at the login prompt; each is refused, the volume is the same
+ * afterwards, and no operator action reached the log. Ends after the longest login delay, so that a
+ * later case can log in. */
+static void every_command_refused_without_login(void)
+{
+    const size_t log_mark = strlen(drain_log());
+
+    snapshot_volume(volume_before, sizeof volume_before);
+    for (size_t index = 0; index < SERIAL_COMMAND_COUNT; index++) {
+        refused_without_login(serial_commands[index]);
+    }
+    snapshot_volume(volume_after, sizeof volume_after);
+    zassert_str_equal(volume_before, volume_after, "the volume changed:\n%s\nbecame\n%s",
+                      volume_before, volume_after);
+    k_sleep(K_SECONDS(LOGIN_DELAY_WAIT_S));
+    const char *log = drain_log();
+
+    /* The framework logs each operator action of its table "... by an operator" (factory reset,
+     * recovery clear, recovery exit); a restart would end or restart the program and fail the
+     * run. */
+    zassert_is_null(strstr(&log[log_mark], "by an operator"), "%s", &log[log_mark]);
 }
 
 ZTEST_SUITE(base, NULL, NULL, NULL, NULL, NULL);
@@ -207,6 +419,14 @@ ZTEST(base, test_05_the_console_prompts_first_and_refuses_a_login_without_accoun
     console_type(WRONG_PASSWORD);
     console_expect("login failed", false);
     console_expect("login: ", false);
+}
+
+/* Criteria 29 and 34, serial part, before the first account exists: every registered command typed
+ * at the login prompt is refused, and the volume, which holds the device identity, is unchanged.
+ * The next case shows that setup is still open, so no account was made either. */
+ZTEST(base, test_05b_no_command_runs_without_a_login_before_the_first_account)
+{
+    every_command_refused_without_login();
 }
 
 /* The first account is made over the serial command line, from typed input. */
@@ -336,6 +556,100 @@ ZTEST(base, test_11_the_status_command_shows_the_captured_cause_and_the_framewor
     console_expect("{\"name\":\"controller.certificate\",\"status\":\"ok\",\"type\":\"text\","
                    "\"value\":\"made at boot\"}",
                    false);
+    console_expect("> ", false);
+    console_type("logout");
+    console_expect("login: ", false);
+}
+
+/* Criterion 26: the account made over the console logs in through web management over HTTPS, and
+ * the session that the login hands over reads the status route, which answers 401 without it. */
+ZTEST(base, test_12_the_first_account_logs_in_over_https)
+{
+    static char response[8192];
+    char cookie[512];
+    char headers[600];
+
+    zassert_equal(https_request("GET", "/api/v1/status", "X-Crux-Request: 1\r\n", NULL, response,
+                                sizeof response),
+                  401, "%s", response);
+    zassert_equal(https_login(FIRST_USER, FIRST_PASSWORD, cookie, sizeof cookie), 0,
+                  "the HTTPS login was not accepted");
+    (void)snprintf(headers, sizeof headers, "%sX-Crux-Request: 1\r\n", cookie);
+    zassert_equal(https_request("GET", "/api/v1/status", headers, NULL, response, sizeof response),
+                  200, "%s", response);
+    zassert_not_null(strstr(response, "controller.state"), "%s", response);
+}
+
+/* The list of commands is the registry's: the administrator, who holds every permission that a
+ * framework command names, sees in help exactly the commands of the list, each once. */
+ZTEST(base, test_13_help_lists_exactly_the_registered_commands)
+{
+    static char listing[2048];
+    bool seen[SERIAL_COMMAND_COUNT] = {false};
+    size_t lines = 0;
+
+    console_type(FIRST_USER);
+    console_expect("password: ", false);
+    console_type(FIRST_PASSWORD);
+    console_expect("> ", false);
+    console_type("help");
+    /* Each line of help is "name - summary"; the echo of the typed line, "help" alone, comes first.
+     * Everything up to the next prompt is the listing. */
+    for (int attempt = 0; attempt < CONSOLE_ATTEMPTS; attempt++) {
+        console_drain();
+        if (strstr(console_text, "> ") != NULL) {
+            break;
+        }
+        k_msleep(CONSOLE_POLL_MS);
+    }
+    const char *prompt = strstr(console_text, "> ");
+
+    zassert_not_null(prompt, "help did not end with the prompt: %s", console_text);
+    const size_t length = (size_t)(prompt - console_text);
+
+    zassert_true(length < sizeof listing);
+    memcpy(listing, console_text, length);
+    listing[length] = '\0';
+    memmove(console_text, prompt + 2, console_length - length - 2u + 1u);
+    console_length -= length + 2u;
+
+    for (char *line = strtok(listing, "\r\n"); line != NULL; line = strtok(NULL, "\r\n")) {
+        if (strcmp(line, "help") == 0) {
+            continue; /* the echo */
+        }
+        char *separator = strstr(line, " - ");
+
+        zassert_not_null(separator, "a line of help with no summary: \"%s\"", line);
+        *separator = '\0';
+        bool known = false;
+
+        for (size_t index = 0; index < SERIAL_COMMAND_COUNT; index++) {
+            if (strcmp(line, serial_commands[index]) == 0) {
+                zassert_false(seen[index], "help lists \"%s\" twice", line);
+                seen[index] = true;
+                known = true;
+            }
+        }
+        zassert_true(known, "help lists \"%s\", which the scenario does not type", line);
+        lines++;
+    }
+    for (size_t index = 0; index < SERIAL_COMMAND_COUNT; index++) {
+        zassert_true(seen[index], "help does not list \"%s\"", serial_commands[index]);
+    }
+    zassert_equal(lines, SERIAL_COMMAND_COUNT);
+    console_type("logout");
+    console_expect("login: ", false);
+}
+
+/* Criteria 29 and 34, serial part, after the first account exists: every registered command typed
+ * at the login prompt is refused, the volume, which holds the device identity and the account, is
+ * unchanged, and the account still logs in. */
+ZTEST(base, test_14_no_command_runs_without_a_login_after_the_first_account)
+{
+    every_command_refused_without_login();
+    console_type(FIRST_USER);
+    console_expect("password: ", false);
+    console_type(FIRST_PASSWORD);
     console_expect("> ", false);
     console_type("logout");
     console_expect("login: ", false);

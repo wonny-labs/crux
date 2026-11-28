@@ -209,6 +209,87 @@ class NativeSimScenario(unittest.TestCase):
                      '"logout"', "startup done phases=7 failed=0", "phase command line ok"):
             self.assertIn(text, code)
 
+    # Crux's built-in commands at the pin (components/cli/src/cli_commands.c): every registry holds
+    # them. The scenario's help case checks the full list against the registry at run time.
+    CRUX_BUILTIN_COMMANDS = ("help", "logout", "passwd", "account list")
+    # Crux permission names at the pin: crux/reboot.h, crux/management_status.h and crux/access.h.
+    CRUX_PERMISSIONS = {
+        "CRUX_REBOOT_PERMISSION": "system.reboot",
+        "CRUX_MGMT_STATUS_PERMISSION_READ": "status.read",
+        "CRUX_ACCESS_PERMISSION_MANAGE": "access.manage",
+    }
+
+    def scenario_commands(self):
+        code = code_of(read(f"{self.SCENARIO}/src/test_base.c"))
+        block = re.search(r"serial_commands\[\]\s*=\s*\{(.*?)\};", code, flags=re.DOTALL)
+        self.assertIsNotNone(block, "test_base.c has no list serial_commands")
+        return re.findall(r'"([^"]+)"', block.group(1))
+
+    def framework_command_entries(self):
+        """(name, access, path) of every CRUX_CLI_COMMAND in the framework's sources."""
+        entries = []
+        for path in sorted((ROOT / "framework").rglob("*.c")):
+            code = code_of(path.read_text())
+            for match in re.finditer(r'CRUX_CLI_COMMAND\(\s*"([^"]+)"\s*,\s*"(?:[^"\\]|\\.)*"\s*,\s*'
+                                     r"([A-Z_]+(?:\(\s*[A-Z_]+\s*\))?)", code):
+                entries.append((match.group(1), match.group(2), path.relative_to(ROOT).as_posix()))
+        return entries
+
+    def test_the_framework_has_command_tables(self):
+        names = [name for name, _, _ in self.framework_command_entries()]
+        self.assertIn("factory reset", names)
+        self.assertIn("status", names)
+
+    def test_the_scenario_types_every_registered_command_at_the_login_prompt(self):
+        # Criteria 29 and 34 (serial part): the list that the scenario types without a login holds
+        # every command of the framework's tables and Crux's built-in commands, each once.
+        listed = self.scenario_commands()
+        self.assertEqual(len(listed), len(set(listed)), listed)
+        expected = set(self.CRUX_BUILTIN_COMMANDS)
+        expected.update(name for name, _, _ in self.framework_command_entries())
+        self.assertEqual(expected, set(listed))
+
+    def test_the_administrator_holds_every_permission_a_framework_command_names(self):
+        # The scenario binds its list to the registry through the administrator's help, which shows
+        # only the commands that the session may run; so the administrator must hold each permission.
+        header = read("framework/src/management_policy.h")
+        names = dict(re.findall(r'#define (MANAGEMENT_PERMISSION_[A-Z_]+) "([^"]+)"', header))
+        names.update(self.CRUX_PERMISSIONS)
+        policy = code_of(read("framework/src/management_policy.c"))
+        block = re.search(r"administrator_permissions\[\]\s*=\s*\{(.*?)\};", policy, flags=re.DOTALL)
+        self.assertIsNotNone(block)
+        held = {names[symbol] for symbol in re.findall(r"[A-Z_]+", block.group(1))}
+        for name, access, path in self.framework_command_entries():
+            with self.subTest(command=name, path=path):
+                if access == "CRUX_CLI_SESSION_ONLY":
+                    continue
+                symbol = re.fullmatch(r"CRUX_CLI_PERMISSION\(\s*([A-Z_]+)\s*\)", access)
+                self.assertIsNotNone(symbol, f"unknown access of {name}: {access}")
+                self.assertIn(symbol.group(1), names, f"permission symbol of {name} not mapped here")
+                self.assertIn(names[symbol.group(1)], held)
+
+    def test_the_scenario_checks_refusal_before_and_after_the_first_account(self):
+        code = code_of(read(f"{self.SCENARIO}/src/test_base.c"))
+        cases = re.findall(r"^ZTEST\(base, (\w+)\)", code, flags=re.MULTILINE)
+        before = cases.index("test_05b_no_command_runs_without_a_login_before_the_first_account")
+        setup = cases.index("test_06_setup_creates_the_first_account")
+        after = cases.index("test_14_no_command_runs_without_a_login_after_the_first_account")
+        self.assertLess(before, setup)
+        self.assertLess(setup, after)
+        # ztest runs the cases in the order of their names.
+        self.assertEqual(sorted(cases), cases)
+        self.assertEqual(3, code.count("every_command_refused_without_login("))
+        for text in ("snapshot_volume(", "zassert_str_equal(volume_before, volume_after",
+                     '"by an operator"', '"login failed"', '"try again in "'):
+            self.assertIn(text, code)
+
+    def test_the_scenario_logs_in_over_https(self):
+        # Criterion 26: the base image answers an HTTPS login through web management.
+        code = code_of(read(f"{self.SCENARIO}/src/test_base.c"))
+        self.assertIn("https_login(FIRST_USER, FIRST_PASSWORD", code)
+        cmake = read(f"{self.SCENARIO}/CMakeLists.txt")
+        self.assertRegex(cmake, r"target_sources\(app PRIVATE src/test_base\.c \.\./common/https\.c\)")
+
     @ci_map.needs_tomllib
     def test_ci_counts_every_case_of_the_scenario(self):
         code = code_of(read(f"{self.SCENARIO}/src/test_base.c"))
