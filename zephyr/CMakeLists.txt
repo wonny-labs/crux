@@ -9,6 +9,12 @@ add_compile_definitions(CRUX_INTERNAL_BUILD)
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/CruxManagementShell.cmake")
 crux_check_management_shell()
 
+# SEGGER RTT only in an image marked CONFIG_CRUX_DEVELOPMENT_IMAGE, which needs the Crux module.
+if(CONFIG_CRUX_MODULE)
+    include("${CMAKE_CURRENT_LIST_DIR}/../cmake/CruxDevelopmentRtt.cmake")
+    crux_check_development_rtt()
+endif()
+
 # CONFIG_CRUX_ACCESS needs hwinfo for the credential store's device ID. This is checked here, before the
 # System selection's own check of the same symbol, so that the refusal names the symbol that was set.
 if(CONFIG_CRUX_ACCESS AND NOT CONFIG_HWINFO)
