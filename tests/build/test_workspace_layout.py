@@ -36,17 +36,40 @@ def described_files(root=ROOT):
             yield path
 
 
-def old_mount_hits(root=ROOT):
+KNOWN = {"README.md", ".devcontainer/devcontainer.json"}
+
+
+def checked_files(test, root=ROOT):
+    """The described files, after checking that known project files are among them: Git lists
+    nothing in a copy that a parent repository ignores, and a scan of nothing proves nothing."""
+    files = list(described_files(root))
+    test.assertLessEqual(KNOWN, {path.relative_to(root).as_posix() for path in files})
+    return files
+
+
+def old_mount_hits(files, root=ROOT):
     return [
         path.relative_to(root).as_posix()
-        for path in described_files(root)
+        for path in files
         if OLD in path.read_text(encoding="utf-8")
     ]
 
 
 class WorkspaceLayoutTest(unittest.TestCase):
+    def test_an_empty_file_list_fails_instead_of_checking_nothing(self):
+        # A copy ignored by a parent repository makes git ls-files list nothing.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text("*\n", encoding="utf-8")
+            (root / ".devcontainer").mkdir()
+            (root / ".devcontainer/devcontainer.json").write_text("{}\n", encoding="utf-8")
+            (root / "README.md").write_text("Read me.\n", encoding="utf-8")
+            with self.assertRaises(AssertionError):
+                checked_files(self, root)
+
     def test_no_page_or_container_file_names_the_old_mount(self):
-        self.assertEqual([], old_mount_hits())
+        self.assertEqual([], old_mount_hits(checked_files(self)))
 
     def test_ignored_local_files_are_skipped_and_project_files_are_scanned(self):
         # A developer's DER certificate in the ignored certs folder is binary and not part of the
@@ -62,7 +85,7 @@ class WorkspaceLayoutTest(unittest.TestCase):
             (root / "README.md").write_text("Read me.\n", encoding="utf-8")
             subprocess.run(["git", "-C", str(root), "add", ".gitignore", ".devcontainer/Dockerfile", "README.md"],
                            check=True)
-            self.assertEqual([".devcontainer/Dockerfile", ".devcontainer/new-step.sh"], sorted(old_mount_hits(root)))
+            self.assertEqual([".devcontainer/Dockerfile", ".devcontainer/new-step.sh"], sorted(old_mount_hits(described_files(root), root)))
 
     def test_devcontainers_mount_the_parent_folder_at_workspace(self):
         configs = list((ROOT / ".devcontainer").rglob("devcontainer.json"))
@@ -80,7 +103,7 @@ class WorkspaceLayoutTest(unittest.TestCase):
         self.assertFalse((ROOT / "docs/first-hour.md").exists())
         hits = [
             path.relative_to(ROOT).as_posix()
-            for path in described_files()
+            for path in checked_files(self)
             if path.suffix == ".md" and "first-hour" in path.read_text(encoding="utf-8")
         ]
         self.assertEqual([], hits)
