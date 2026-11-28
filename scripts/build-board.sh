@@ -35,7 +35,7 @@ usage() {
     printf 'Usage: %s [--board <board>] <configuration> | [--board <board>] --clean\n' "$0" >&2
     printf '       configurations: %s\n' "${configurations[*]}" >&2
     printf '       base: the controller image with every framework service and no application; the image that products build on and testers run.\n' >&2
-    printf '       minimal: a build check of Crux and Zephyr alone, with no framework service; kept until the framework-core build replaces it.\n' >&2
+    printf '       minimal: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).\n' >&2
     exit 2
 }
 

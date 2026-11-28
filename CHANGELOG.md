@@ -22,8 +22,9 @@ earlier step ids, S0 to S6.
   list check. The boundary rule of `app/src` narrows to ISO C, public Crux headers and the interface headers (no
   Sockets profile, no header of `framework/src`, no composition interface), and the rules of `workload/`,
   `app/compose` and `app/os` go. `scripts/build-board.sh` and the VS Code task offer `base` (the default) and
-  `minimal`. The coverage gate stays at 96 percent over the host-built sources, which no longer include the
-  workload and the removed `app/src` sources. Compatibility: breaking for anyone who built a removed
+  `minimal`. The coverage gate over the host-built sources, which no longer include the workload and the removed
+  `app/src` sources, was measured again (decision M4): 96.9 percent (973 of 1004 lines) at `ff68a3d`, so it
+  stays at 96 percent, the total rounded down. Compatibility: breaking for anyone who built a removed
   configuration; the base image, the framework module and its public interface do not change. No image built from
   `main` has run on a board.
 - Three `native_sim` scenarios in `tests/framework` that build the framework from the module and reach it

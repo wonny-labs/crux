@@ -118,7 +118,7 @@ The image is `build/base/zephyr/zephyr.bin` in the clone, next to `zephyr.meta`.
 ### 6. Flash and debug the board
 
 [Board bring-up](board-bring-up.md) connects the probe, links the Crux board page for flash and debug, and adds
-this repository's image, its VS Code tasks and debug profiles and the log to expect.
+this repository's image, its VS Code tasks and debug profiles and the network and console values of the base image.
 
 ## Next steps
 

@@ -114,6 +114,10 @@ WORKFLOW_JOBS = {
 # The checks that every fast run selects: the tooling tests, the secret scan and the SPDX headers.
 DOCS_READERS = {"tooling-tests", "secret-scan", "spdx"}
 C_CHECKS = {"format", "static-analysis", "patch-style-fetch-zephyr", "patch-style"}
+# The Twister run of tests/framework and the steps before it in the base job: a change of the
+# framework sources that the scenarios build (product, management) runs them in the fast tier.
+BASE_TWISTER = {"base-mbed-default", "base-mbed-group-on", "base-mbed-fetch", "base-sdk", "base-native-sim",
+                "base-native-sim-report", "base-native-sim-interactive-report"}
 
 
 def ids_of(checks):
@@ -328,12 +332,12 @@ class FastTierTest(unittest.TestCase):
         self.assertEqual(DOCS_READERS, self.ids(["release/assemble_bundle.py"]))
 
     def test_a_product_source_change_runs_the_quick_checks_and_no_board_build(self):
-        # The base job is selected by the component framework (the module and its scenarios), so a
-        # change of a product source runs the host tests, the boundary checks and the C checks.
+        # A change of a product source runs the host tests, the boundary checks, the C checks and the
+        # Twister run of tests/framework, which builds the framework sources from the module.
         ids = self.ids(["app/src/policy.c", "docs/architecture.md"])
         expected = (DOCS_READERS | C_CHECKS
                     | {"host-tests-sanitize-off", "host-coverage", "host-tests-sanitize-on"}
-                    | set(EXPECTED_FULL["boundary"]))
+                    | set(EXPECTED_FULL["boundary"]) | BASE_TWISTER)
         self.assertEqual(expected, ids)
         self.assertEqual([], [i for i in ids if i.endswith("-build")])
 
@@ -351,7 +355,7 @@ class FastTierTest(unittest.TestCase):
 
     def test_a_management_change_runs_the_boundary_checks_and_no_board_build(self):
         ids = self.ids(["framework/management/management_page.c"])
-        expected = DOCS_READERS | C_CHECKS | set(EXPECTED_FULL["boundary"])
+        expected = DOCS_READERS | C_CHECKS | set(EXPECTED_FULL["boundary"]) | BASE_TWISTER
         self.assertEqual(expected, ids)
 
     def test_a_fast_run_is_never_larger_than_the_full_run_and_keeps_its_order(self):

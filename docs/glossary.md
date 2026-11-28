@@ -49,7 +49,7 @@ This repository has two, each with a CI build job named after it, its own row in
 `budgets/limits.json`, and a row in the README table:
 
 - `base`: the controller image with every framework service and no application; the image that products build on and testers run.
-- `minimal`: a build check of Crux and Zephyr alone, with no framework service; kept until the framework-core build replaces it.
+- `minimal`: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).
 
 `base` is built from `app/prj.conf` with the fragment `app/conf/base.conf`, which turns on the framework's symbol,
 and the overlays `boards/net.overlay`, `boards/management.overlay` and `boards/retained.overlay`; `minimal` is

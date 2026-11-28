@@ -297,8 +297,9 @@ fast = ["product", "host-tests"]
 
 # The host-test coverage of criterion 41: the host tests again, built with --coverage, and a gcovr
 # summary of the sources they build, per file and in total. The check fails when the total line
-# coverage is below 96 percent: the total of main at d882f7ad (96.6 percent, 1217 of 1260 lines, CI
-# run 46160370191), rounded down. gcovr exits with status 2 below --fail-under-line, and pipefail
+# coverage is below 96 percent: the total measured after the removal of the build configurations other
+# than base and minimal (96.9 percent, 973 of 1004 lines, CI run 46200906780 at ff68a3d), rounded down
+# (maintainer decision M4). gcovr exits with status 2 below --fail-under-line, and pipefail
 # passes that status on. Raise the threshold with an approved change; never lower it to pass. gcovr
 # is pinned and runs in a virtual environment of the runner's temporary folder. Label: coverage
 # reporting is documented but optional (Zephyr documentation, test coverage; specification section
@@ -491,7 +492,7 @@ cat list-default.txt
 python crux-controller/scripts/check_mbed_only.py --mode default < list-default.txt
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 [[check]]
 id = "base-mbed-group-on"
@@ -504,7 +505,7 @@ cat list-mbed.txt
 python crux-controller/scripts/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 [[check]]
 id = "base-mbed-fetch"
@@ -523,7 +524,7 @@ python -m pip install -r zephyr/scripts/requirements-base.txt \
   -r zephyr/scripts/requirements-run-test.txt
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 [[check]]
 id = "base-sdk"
@@ -533,7 +534,7 @@ cd ..
 crux-controller/scripts/ci/install-sdk.sh zephyr
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 [[check]]
 id = "base-native-sim"
@@ -545,7 +546,7 @@ west twister -p native_sim/native/64 -T crux-controller/tests/framework \
   --inline-logs --clobber-output -O twister-out-base
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 [[check]]
 id = "base-native-sim-report"
@@ -577,7 +578,7 @@ for name in ("controller.framework.native_sim.recovery", "controller.framework.n
 PY
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 # The interactive configuration of docs/native-sim-interactive.md is in tests/framework too, so the
 # Twister run above builds and starts it; its pytest file answers on the web port, makes the first
@@ -600,7 +601,7 @@ assert all(status == "passed" for status in statuses), statuses
 PY
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 # Criterion 41, delivery stage 3: clang-tidy over this repository's Zephyr sources (the framework's
 # adapter and composition zones, the fixture application and the scenario) from the compile database
@@ -1330,9 +1331,58 @@ python crux-controller/release/assemble_bundle.py \
   --product-version 0.1.0+1 --security-counter 0 --release-tag v0.1.0 \
   --sdk-version "$SDK_VERSION" --runner-image ubuntu-24.04 --target "$BOARD"
 cat record-bundle/release-manifest.json
+status=0
 python crux-controller/release/rebuild_compare.py \
   --record record-bundle/release-manifest.json \
-  --build-dir "$SECOND/crux-controller/build/base" --target "$BOARD"
+  --build-dir "$SECOND/crux-controller/build/base" --target "$BOARD" || status=$?
+if [ "$status" -ne 0 ]; then
+  # Where the two images differ, for the finding: the first differing byte ranges of zephyr.bin and
+  # the symbol of the first build that holds each one (address = load address + offset). It only
+  # reports; the check fails with the status of the comparison.
+  python - "$FIRST/crux-controller/build/base" "$SECOND/crux-controller/build/base" <<'PY' || true
+import bisect, pathlib, re, subprocess, sys
+
+first, second = (pathlib.Path(p) for p in sys.argv[1:3])
+a = (first / "zephyr" / "zephyr.bin").read_bytes()
+b = (second / "zephyr" / "zephyr.bin").read_bytes()
+print(f"zephyr.bin sizes: {len(a)} and {len(b)}")
+runs, start, end = [], None, None
+for i in range(min(len(a), len(b))):
+    if a[i] != b[i]:
+        if start is None or i - end > 16:
+            if start is not None:
+                runs.append((start, end))
+            start = i
+        end = i
+if start is not None:
+    runs.append((start, end))
+print(f"{len(runs)} differing ranges")
+config = (first / "zephyr" / ".config").read_text()
+def option(name):
+    found = re.search(rf"^{name}=(\S+)$", config, re.M)
+    return int(found.group(1), 0) if found else 0
+base = option("CONFIG_FLASH_BASE_ADDRESS") + option("CONFIG_FLASH_LOAD_OFFSET")
+nm = re.search(r"^CMAKE_NM:FILEPATH=(.+)$", (first / "CMakeCache.txt").read_text(), re.M).group(1)
+symbols = []
+listing = subprocess.run([nm, "-S", "--defined-only", str(first / "zephyr" / "zephyr.elf")],
+                         capture_output=True, text=True, check=True).stdout
+for line in listing.splitlines():
+    parts = line.split()
+    if len(parts) == 4 and all(c in "0123456789abcdefABCDEF" for c in parts[0] + parts[1]):
+        symbols.append((int(parts[0], 16), int(parts[1], 16), parts[3]))
+symbols.sort()
+starts = [s[0] for s in symbols]
+for begin, last in runs[:20]:
+    address = base + begin
+    index = bisect.bisect_right(starts, address) - 1
+    name = "no symbol"
+    if index >= 0 and address < symbols[index][0] + symbols[index][1]:
+        name = f"{symbols[index][2]}+{address - symbols[index][0]:#x}"
+    print(f"{address:#010x} {last - begin + 1} bytes in {name}: "
+          f"{a[begin:last + 1][:32].hex()} / {b[begin:last + 1][:32].hex()}")
+PY
+  exit "$status"
+fi
 '''
 scope = "rebuild"
 

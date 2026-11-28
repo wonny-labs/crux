@@ -24,8 +24,8 @@ As a downstream integration project, it checks Crux against a real consumer: CI 
 
 CI builds two build configurations of `app/`:
 
-- `base`: the controller image with every framework service and no application; the image that products build on and testers run.
-- `minimal`: a build check of Crux and Zephyr alone, with no framework service; kept until the framework-core build replaces it.
+- `base`: the controller image with every framework service and no application ([definition](docs/glossary.md#framework-and-build-configurations)).
+- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](docs/glossary.md#framework-and-build-configurations)).
 
 | Capability | Build configuration | Code to read |
 |---|---|---|

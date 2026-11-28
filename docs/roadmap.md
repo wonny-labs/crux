@@ -9,8 +9,8 @@ and the [changelog](../CHANGELOG.md) are the reference when this page and a comm
 ## Short version
 
 - Two build configurations are on `main`. `base`: the controller image with every framework service and no
-  application; the image that products build on and testers run. `minimal`: a build check of Crux and Zephyr alone,
-  with no framework service; kept until the framework-core build replaces it. CI builds both for the NXP
+  application. `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass. Both are
+  defined in the [glossary](glossary.md#framework-and-build-configurations). CI builds both for the NXP
   RT1060-EVKB Rev B and runs the `native_sim` scenarios of the framework (`tests/framework`). CI results change with
   every commit, so this page claims none; look at the checks of the commit you care about.
 - **No image built from `main` has run on a physical board** ([what has run on a board](#what-has-run-on-a-board)).
@@ -101,7 +101,7 @@ public way.
 
 | Feature | State on `main` | Still open |
 |---|---|---|
-| HTTPS | Composed in `base` by `framework/compose/management_start.c`, through `<crux/web_zephyr.h>` and the public TLS certificate start. Built in CI and run on `native_sim`; a login over HTTPS succeeds only in the `native_sim` scenario with the fixture application. Licensing: Mbed TLS and TF-PSA-Crypto are stated as Apache-2.0 OR GPL-2.0-or-later, which fits this Apache-2.0 repository under the Apache option, but Crux puts them in one optional group with the wolf projects (GPL or commercial), and this repository's import blocks those three by name. The Wolf profile also needs a Zephyr patch whose terms are unconfirmed, so it cannot be used here. | A board run; device preparation of the key and certificate (specification section 5.5); what management load does to the control cycle. |
+| HTTPS | Composed in `base` by `framework/compose/management_start.c`, through `<crux/web_zephyr.h>` and the public TLS certificate start. Built in CI and run on `native_sim`: a login over HTTPS succeeds in the `native_sim` scenarios `base` and `application`, and `interactive` answers an HTTPS connection and logs in on the console (`tests/framework`); none of this has run on a board. Licensing: Mbed TLS and TF-PSA-Crypto are stated as Apache-2.0 OR GPL-2.0-or-later, which fits this Apache-2.0 repository under the Apache option, but Crux puts them in one optional group with the wolf projects (GPL or commercial), and this repository's import blocks those three by name. The Wolf profile also needs a Zephyr patch whose terms are unconfirmed, so it cannot be used here. | A board run; device preparation of the key and certificate (specification section 5.5); what management load does to the control cycle. |
 | Web page | The packaged page of `framework/management/`, served with HTTPS. | The same as HTTPS. |
 | Serial command line | Composed in `base` by `framework/compose/cli_start.c`, through `<crux/cli_zephyr.h>`, on the UART of the alias `crux-serial0`, with an Access login on every command except the login and first-account setup. Licence is clear (Crux code under Apache-2.0). | A board run; its use in production is a product decision (D16). |
 | SSH command line | SSH is private to Crux, with no public header and no `crux::` target. It needs wolfSSH, wolfSSL and wolfPSA, which are GPL-3.0-or-later or commercial, and they stay off in default CI and in releases. | The licence question, which is not decided, and the Crux changes of gap C7. |

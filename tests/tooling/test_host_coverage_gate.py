@@ -22,9 +22,10 @@ sys.path.insert(0, str(ROOT / "tests" / "tooling"))
 
 import ci_map  # noqa: E402
 
-# Total line coverage 96.6 % (1217 of 1260 lines) in the host-coverage check of CI run 46160370191,
-# job "Host tests (sanitize OFF)", on main at d882f7ad, rounded down. Raise it with an approved change;
-# never lower it to make a check pass.
+# Total line coverage 96.9 % (973 of 1004 lines) in the host-coverage check of CI run 46200906780,
+# job "Host tests (sanitize OFF)", at ff68a3d after the removal of the build configurations other than
+# base and minimal, rounded down (maintainer decision M4). Raise it with an approved change; never
+# lower it to make a check pass.
 THRESHOLD = 96
 
 

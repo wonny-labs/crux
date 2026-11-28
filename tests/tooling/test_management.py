@@ -3,7 +3,6 @@
 validator, the management policy data and port, the findings note, and that no image build names any
 of it yet. Written test first, one slice at a time. Nothing here builds or runs Zephyr."""
 
-import json
 import pathlib
 import re
 import sys
@@ -959,82 +958,12 @@ class ManagementSources(unittest.TestCase):
                              set(check_boundary.FRAMEWORK_OS_ZEPHYR_HEADERS))
 
 
-class ManagementScenario(unittest.TestCase):
-    """The native_sim scenario of the management capability. It lives beside tests/native_sim, not in it: the workload job
-    runs every scenario under tests/native_sim in a workspace that has no Mbed TLS modules, so a
-    scenario that needs them would fail to configure there. The management job names this directory."""
-
-    DIRECTORY = ROOT / "tests" / "native_sim_mbed" / "management"
-    CASES = ("start_sequence", "certificate_registered", "tls13_handshake_verifies",
-             "tls12_only_refused", "plain_http_not_answered", "page_bytes",
-             "status_needs_a_session", "login_attempt_accepted", "poll_reports_rejected",
-             "csrf_rejected_without_header")
-
-    def text(self, name):
-        return (self.DIRECTORY / name).read_text()
-
-    def cmake(self):
-        return "\n".join(code_lines(self.DIRECTORY / "CMakeLists.txt"))
-
-    def prj(self):
-        return conf_options(self.DIRECTORY / "prj.conf")
-
-    def source(self):
-        return self.text("src/test_management.c")
-
-    def test_the_scenario_files_carry_no_machine_path_or_secret(self):
-        for path in self.DIRECTORY.rglob("*"):
-            if path.is_file():
-                text = path.read_text()
-                self.assertNotRegex(text, r"/Users/|/home/|/private/|-----BEGIN", str(path))
-
-
 @ci_map.needs_tomllib
 class ManagementWorkflows(unittest.TestCase):
-    """The management job and the budget row. They are the only places that switch the Mbed TLS group on, in
-    their own runner and after the project list was checked, never in west.yml.
+    """The jobs that switch the Mbed TLS group on: each in its own runner or workspace and after the
+    project list was checked, never in west.yml."""
 
-    The management job of ci.yml prepares its workspace with scripts/ci/prepare-job.sh and runs the
-    checks of the job management of scripts/ci/checks.toml; STEPS names each step's check."""
-
-    BOARD = "mimxrt1060_evk@B//qspi"
-    GROUP_ON = "west config --local manifest.group-filter -- +crux-secure-management"
-    STEPS = {
-        "Mbed-only check, default workspace": "management-mbed-default",
-        "Mbed-only check, group on": "management-mbed-group-on",
-        "Fetch the Mbed TLS modules and nothing else": "management-mbed-fetch",
-        "Install the Zephyr SDK": "management-sdk",
-        "Run the management scenario on native_sim": "management-native-sim",
-        "Check that the scenario ran and was not skipped": "management-native-sim-report",
-        "Cross-build management with the baseline gate required": "management-build",
-        "Check the outputs exist": "management-outputs",
-        "Check the resolved management configuration and devicetree": "management-config",
-        "Check what the image links": "management-symbols",
-    }
-
-    def ci(self):
-        return yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
-
-    def budget(self):
-        return yaml.safe_load((ROOT / ".github" / "workflows" / "budget.yml").read_text())
-
-    def job(self):
-        return self.ci()["jobs"]["management"]
-
-    def step_names(self):
-        """The workspace fetch of scripts/ci/prepare-job.sh, then the checks, in run order."""
-        names = {check_id: name for name, check_id in self.STEPS.items()}
-        return ["Fetch the default workspace"] + [names[i] for i in ci_map.ids("management")]
-
-    def step(self, name):
-        if name == "Fetch the default workspace":
-            return {"name": name, "run": ci_map.prepare_branch("management")}
-        return {"name": name, "run": ci_map.run(self.STEPS[name])}
-
-    def commands(self):
-        return ci_map.prepare_branch("management") + "\n" + ci_map.commands("management")
-
-    def test_the_group_is_switched_on_in_exactly_the_pins_job_the_management_job_and_the_budget_step(self):
+    def test_the_group_is_switched_on_only_in_the_pins_job_and_the_jobs_of_the_base_image(self):
         for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
             self.assertNotIn("+crux-secure-management", path.read_text(), path.name)
         self.assertNotIn("+crux-secure-management", ci_map.PREPARE.read_text())
@@ -1058,7 +987,7 @@ class ManagementWorkflows(unittest.TestCase):
     def rows(self):
         return ci_map.budget_rows()
 
-    def test_only_the_management_row_names_a_group(self):
+    def test_only_the_base_row_names_a_group(self):
         # The base image runs web management on the same Mbed TLS profile.
         for step, row in self.rows().items():
             self.assertEqual(step == "base", "group" in row, step)

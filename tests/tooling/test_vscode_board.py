@@ -412,8 +412,8 @@ class BuildBoardScript(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         self.assertIn("base: the controller image with every framework service and no application; "
                       "the image that products build on and testers run.", result.stderr)
-        self.assertIn("minimal: a build check of Crux and Zephyr alone, with no framework service; "
-                      "kept until the framework-core build replaces it.", result.stderr)
+        self.assertIn("minimal: a build check of Crux and Zephyr alone, with no framework service, "
+                      "and the first build a new board must pass (specification 8.1, D13).", result.stderr)
         self.assertIsNone(self.west_arguments())
 
     def test_a_board_name_that_is_not_a_zephyr_board_target_is_refused_before_west_runs(self):

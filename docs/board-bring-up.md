@@ -132,8 +132,7 @@ It builds in `build/<board folder>/<configuration>`, where the board folder is t
 After a successful build it points the link `build/current` at that folder; a failed build leaves the link as it was.
 The other tasks and the profiles use the image behind the link, so one set serves every board and configuration.
 On the command line, the script takes `--board <board target>`; without it, it uses `CRUX_BOARD_TARGET`, then `west config build.board`, then the default board of the [README](../README.md#supported-boards). The
-`base` configuration needs the Mbed TLS group, which the Dev Container does not switch on
-([Fetch the Mbed TLS modules](native-setup.md#fetch-the-mbed-tls-modules) shows how).
+`base` configuration needs the Mbed TLS group and its modules, fetched once as in [step 1](#1-build-the-image).
 
 | Task or profile | What it does |
 |---|---|
@@ -166,7 +165,7 @@ is normal.
 | Item | Value |
 |---|---|
 | UART log | LPUART1 at 115200 baud (`app/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay`) |
-| Serial command line | LPUART3 at 115200 baud, the alias `crux-serial0` (same file); with no account, `!setup` at the login prompt creates the first account |
+| Serial command line | LPUART3 at 115200 baud, the alias `crux-serial0` (same file); with no account, `!setup` at the login prompt creates the first account. No source in this repository says how LPUART3 of this board reaches a terminal (same file, lines 20-21) |
 | Board address | `192.168.77.2/24`, static, no DHCP client (`app/conf/base.conf`) |
 | MAC address | `02:43:52:55:58:20` (`app/boards/net.overlay`) |
 | Web management | HTTPS on `192.168.77.2` port 443, with a certificate that the board makes at its first start (`app/conf/base.conf`) |
@@ -188,8 +187,12 @@ the script do not support yet.
 ## Known limits
 
 - The base image has no board record ([roadmap](roadmap.md#what-has-run-on-a-board)).
-- The base image arms the hardware watchdog (WDOG1, alias `crux-watchdog0`) through health supervision. A debug
-  session that halts the core also stops the feed, so the board may reset.
+- A first run of the base image on a board needs a person present and a time limit decided before the board is
+  programmed. The image arms the hardware watchdog (WDOG1, alias `crux-watchdog0`) through health supervision: a
+  startup step past its deadline or a hung framework thread ends in a reset ([architecture](architecture.md)), and a
+  fault in the services of safe mode is left to a boot loader or the product's recovery path (specification R3),
+  which the base image does not have, so the board can reset in a loop until it is recovered as the Crux board page
+  describes. A debug session that halts the core also stops the feed, so the board may reset.
 - Nothing persists across a reset, because the medium is a RAM disk.
 - The SNTP default `192.168.77.1` needs a responder on UDP port 123 on the host peer, or the time stays not
   synchronised.

@@ -4,8 +4,8 @@ This page sets up the environment and takes you to a first working command, on x
 The Dev Container is the route: one Docker image with the tools of the CI jobs. The [Tutorial](tutorial.md)
 continues from here and builds the base image. This repository builds two configurations of `app/`:
 
-- `base`: the controller image with every framework service and no application; the image that products build on and testers run.
-- `minimal`: a build check of Crux and Zephyr alone, with no framework service; kept until the framework-core build replaces it.
+- `base`: the controller image with every framework service and no application ([definition](glossary.md#framework-and-build-configurations)).
+- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).
 
 The words west, workspace, Twister, `native_sim`, pin and Dev Container are defined in the
 [glossary](glossary.md).
@@ -113,7 +113,7 @@ Linux or the Dev Container.
 
 Nothing here needs a board. For the probe, the J-Link software, flash and debug on the RT1060-EVKB, follow
 [Board bring-up](board-bring-up.md), which links the Crux board page and adds this repository's own image, tasks,
-debug profiles and expected log. Its [Connect the probe](board-bring-up.md#2-connect-the-probe) step comes before
+debug profiles and the network and console values of the base image. Its [Connect the probe](board-bring-up.md#2-connect-the-probe) step comes before
 the first J-Link check.
 
 ## If something fails

@@ -20,8 +20,8 @@ control logic.
 
 The repository builds two images of `app/`, each for the board and in CI:
 
-- `base`: the controller image with every framework service and no application; the image that products build on and testers run.
-- `minimal`: a build check of Crux and Zephyr alone, with no framework service; kept until the framework-core build replaces it.
+- `base`: the controller image with every framework service and no application ([definition](glossary.md#framework-and-build-configurations)).
+- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).
 
 The base image is `app/` with the fragment `app/conf/base.conf` and the board overlays `net.overlay`,
 `management.overlay` and `retained.overlay`. Its services are those of [The controller framework](#the-controller-framework):

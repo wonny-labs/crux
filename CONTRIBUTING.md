@@ -16,9 +16,8 @@ those interfaces shows up here and is reported to Crux as an issue.
   repository outside this one that imports Crux and the framework module.
 - It is not evidence for any Crux security claim. That evidence lives in Crux.
 - The build configurations `minimal` and `base` are built in CI. `base`: the controller image with every
-  framework service and no application; the image that products build on and testers run. `minimal`: a
-  build check of Crux and Zephyr alone, with no framework service; kept until the framework-core build
-  replaces it.
+  framework service and no application. `minimal`: a build check of Crux and Zephyr alone, the first build
+  a new board must pass. Both are defined in the [glossary](docs/glossary.md#framework-and-build-configurations).
 - No image built from `main` has run on a board. The only board record is of the `net` image, which `main`
   does not build (`docs/findings/s2-first-board-run.md`), and a change must not claim otherwise.
 
