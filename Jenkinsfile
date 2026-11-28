@@ -32,7 +32,27 @@ def stagesWithoutContent() {
     return ['Quality Gate', 'Security Scan', 'Package', 'Sign', 'Publish']
 }
 
-// The stage's mode, after checking the switch. A wrong switch fails the build before any stage runs.
+// The nine stages in their order. stageModes() must set each of them and nothing else.
+def stageNames() {
+    return ['Checkout', 'Prepare CI Image', 'Build and Test', 'Code Analysis', 'Quality Gate',
+            'Security Scan', 'Package', 'Sign', 'Publish']
+}
+
+// Checks every switch. stageOn() calls it, so the when of Checkout, the first stage, fails the
+// build on a wrong switch before any stage runs, whether Checkout itself is on or off.
+def checkStageSwitches() {
+    def modes = stageModes()
+    for (String name in modes.keySet()) {
+        if (!(name in stageNames())) {
+            error("Stage switch '${name}' names no stage. Use the names of stageNames(). See docs/ci.md#stage-switches.")
+        }
+    }
+    for (String name in stageNames()) {
+        stageMode(name)
+    }
+}
+
+// The stage's mode, after checking its switch.
 def stageMode(String name) {
     String mode = stageModes()[name]
     if (!(mode in ['blocking', 'warning', 'off'])) {
@@ -45,6 +65,7 @@ def stageMode(String name) {
 }
 
 def stageOn(String name) {
+    checkStageSwitches()
     return stageMode(name) != 'off'
 }
 
@@ -96,7 +117,8 @@ def runScript(String name, String script) {
 }
 
 // Runs one job under the stage's switch, publishes its JUnit report and logs, then removes the
-// stage's workspace, which also holds the west workspace of the build.
+// stage's workspace, which also holds the west workspace of the build. A job whose tier selects no
+// check marks its stage NOT_BUILT and skips the job's set-up.
 def runJob(String job) {
     runJob(job, 'Build and Test', env.TIER)
 }
@@ -105,7 +127,15 @@ def runJob(String job, String name, String tier) {
     try {
         gated(name) {
             withEnv(["TIER=${tier}"]) {
-                sh "scripts/ci/jenkins/run-job.sh ${job}"
+                String count = sh(returnStdout: true, script: "scripts/ci/run-tier.sh \"\$TIER\" --job ${job} --count").trim()
+                if (count == '0') {
+                    // Nothing selected: the stage shows as not built, never green; the build result stays as it is.
+                    catchError(buildResult: 'SUCCESS', stageResult: 'NOT_BUILT') {
+                        error("Job ${job} has no check selected in tier ${tier}, so its stage did not run. See docs/ci.md#stage-switches.")
+                    }
+                } else {
+                    sh "scripts/ci/jenkins/run-job.sh ${job}"
+                }
             }
         }
     } finally {

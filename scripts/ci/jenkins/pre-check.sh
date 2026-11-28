@@ -24,7 +24,7 @@ set -uo pipefail
 doc=docs/ci.md#pre-check
 if [[ $# -gt 0 ]]; then
     if [[ "$1" == -h || "$1" == --help ]]; then
-        sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
         exit 0
     fi
     printf 'Usage: %s [--help]. See %s.\n' "$0" "$doc" >&2

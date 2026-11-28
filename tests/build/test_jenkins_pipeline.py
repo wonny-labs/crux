@@ -90,12 +90,36 @@ class StageSwitchTest(unittest.TestCase):
         self.assertIn("if (mode != 'off' && name in stagesWithoutContent()) {\n        error(", check)
         self.assertIn("return stageMode(name) != 'off'", function(self.text, "stageOn"))
 
+    def test_every_switch_is_checked_before_any_stage_runs(self):
+        # stageOn() runs in the when of every stage, Checkout first, and checks all nine switches
+        # there, so a wrong switch of a later stage fails the build before Checkout runs.
+        self.assertEqual(STAGES, re.findall(r"'([^']+)'", function(self.text, "stageNames")))
+        self.assertTrue(function(self.text, "stageOn").split("\n")[1].strip() == "checkStageSwitches()")
+        check = function(self.text, "checkStageSwitches")
+        self.assertIn("for (String name in modes.keySet()) {\n        if (!(name in stageNames())) {\n            error(", check)
+        self.assertIn("for (String name in stageNames()) {\n        stageMode(name)", check)
+        self.assertEqual("Checkout", self.stages[0][0])
+
     def test_warning_mode_is_unstable_and_lets_an_abort_through(self):
         gated = function(self.text, "gated")
         self.assertIn("if (stageMode(name) == 'warning') {", gated)
         self.assertIn("catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false,", gated)
-        self.assertNotRegex(self.text, r"(buildResult|stageResult): '(SUCCESS|NOT_BUILT)'")
         self.assertNotRegex(self.text, r"\|\| true|returnStatus|warnError")
+
+    def test_only_a_job_with_no_check_selected_is_not_built(self):
+        # The one catchError that leaves the build result alone marks the stage NOT_BUILT (grey),
+        # and only when the tier selects no check of the job; nothing ever sets a stage to SUCCESS.
+        self.assertEqual(["buildResult: 'SUCCESS', stageResult: 'NOT_BUILT'"],
+                         re.findall(r"buildResult: 'SUCCESS', stageResult: '\w+'", self.text))
+        self.assertNotRegex(self.text, r"stageResult: 'SUCCESS'")
+        start = self.text.index("def runJob(String job, String name, String tier) {")
+        job = self.text[start:self.text.index("\n}\n", start)]
+        self.assertIn('String count = sh(returnStdout: true, script: "scripts/ci/run-tier.sh \\"\\$TIER\\" '
+                      '--job ${job} --count").trim()', job)
+        self.assertRegex(job, r"if \(count == '0'\) \{\n(.*\n)?\s+catchError\(buildResult: 'SUCCESS', "
+                              r"stageResult: 'NOT_BUILT'\) \{\n\s+error\(")
+        self.assertIn('} else {\n                    sh "scripts/ci/jenkins/run-job.sh ${job}"', job)
+        self.assertLess(job.index("gated(name) {"), job.index("String count"))
 
     def test_every_step_runs_under_its_stage_switch(self):
         for name, body in self.stages:
@@ -126,7 +150,8 @@ class StageSwitchTest(unittest.TestCase):
                 self.assertTrue(message.endswith("See docs/ci.md#stage-switches."), message)
 
     def test_groovy_avoids_closures_over_collections(self):
-        # Pipeline Groovy does not fully support collection.each (Pipeline syntax reference).
+        # Pipeline Groovy does not fully support collection.each
+        # (https://www.jenkins.io/doc/book/pipeline/syntax/, Declarative Pipeline limitations).
         self.assertNotRegex(self.text, r"\.(each|collect|findAll)\s*\{")
 
 

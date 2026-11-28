@@ -1,7 +1,7 @@
 # Continuous integration
 
 This page is the reference for Crux CI: the three tiers, the rules that pick the checks of each tier, the entry point that every CI system calls, and the map file that holds the checks.
-Read it to run, add or rerun a check, or to set up CI in a product repository that follows the same model.
+Read it to run, add or rerun a check, to set up CI in a product repository that follows the same model, or to set up a Jenkins job ([Set up a Jenkins job](#set-up-a-jenkins-job)).
 The reasons and the options considered are in [ADR-0009](decisions/0009-tiered-ci.md).
 
 ## Tier model
@@ -203,11 +203,11 @@ The job stages keep the job ids as their names, for example `Build and Test / ze
 Rules:
 
 - A stage that is off or did not run never shows green: Jenkins shows it as skipped, and a stage with content that is off marks the whole build `UNSTABLE`.
-- A stage without content can only be `off`. Any other mode fails the build before a stage runs, and its steps fail if they ever run.
-- A switch other than `blocking`, `warning` or `off` fails the build.
+- A stage without content can only be `off`. Any other mode fails the build before any stage runs, and its steps fail if they ever run.
+- A switch other than `blocking`, `warning` or `off`, or a switch for a name that is not a stage, fails the build before any stage runs: the `when` of Checkout, the first stage, checks every switch.
 - An abort or a timeout still stops the build in `warning` mode.
 - The build log ends with every stage's switch.
-- A job stage whose tier selects no check passes after printing its plan, as on GitHub ([Merge gate](#merge-gate)).
+- A job stage whose tier selects no check shows as not built (grey) and sets nothing up; the build result stays as it is.
 
 To change a switch, edit `stageModes()` and the defaults in [`tests/build/test_jenkins_pipeline.py`](../tests/build/test_jenkins_pipeline.py) in the same change; that test also keeps the table above equal to the file.
 To give a stage content, remove it from `stagesWithoutContent()`, replace its `noContent` step with a call of a repository script, and update the two tables.
@@ -271,7 +271,7 @@ Replace every `example` value with your own. This repository holds no host name,
 | Message or symptom | Cause | Action |
 | --- | --- | --- |
 | Pre-check: `cannot resolve`, `cannot connect`, `no answer` or `answered HTTP 403` | DNS, firewall or proxy blocks the host | Allow the host for the agent, or set its URL setting to your mirror |
-| Pre-check: `the certificate of <host> is not trusted` | A proxy re-signs HTTPS with a CA the agent does not trust | Add your root CA to the agent's trust store |
+| Pre-check: `the certificate of <host> is not trusted` | A proxy re-signs HTTPS with a CA the agent does not trust. The required `ca` target then fails too, even when the host itself is optional | Add your root CA to the agent's trust store |
 | Pre-check: `the proxy asks for authentication` | The proxy needs credentials | Give the agent proxy credentials |
 | Pre-check: `the Docker daemon does not answer this user` | Docker is stopped, or the user is not in the `docker` group | Start Docker, or add the user to the group |
 | Pre-check: `has no BuildKit (buildx)` | The buildx plugin is missing | Install the Docker buildx plugin |
@@ -288,9 +288,9 @@ The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 - whether the Bitbucket Cloud branch source passes a draft flag to the pipeline: its release 937.3.0 can leave draft pull requests unbuilt, so a draft is built as a branch (fast) when branch discovery includes it;
 - whether a Multibranch checkout fetches the target branch for `git merge-base`;
 - the ownership of the `crux-ci-cache` volume for the agent's user;
-- how each Jenkins view shows a skipped or `UNSTABLE` stage.
+- how each Jenkins view shows a skipped, `NOT_BUILT` or `UNSTABLE` stage, and whether `catchError` accepts `NOT_BUILT` as a stage result.
 
-Every job stage builds the image and checks the repository out even when its job has nothing selected; `run-job.sh` then returns before the set-up. Host coverage adds about 5 minutes of agent time to every build; the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
+Every job stage builds the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build; the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
 
 The `changeset` condition of Jenkins is not used: in a change request build it reports the commits since the last build, not the change against the target ([JENKINS-54285](https://issues.jenkins.io/browse/JENKINS-54285)).
 
@@ -300,10 +300,11 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | --- | --- |
 | A skipped stage through `when`, checked before the agent with `beforeAgent true` | Standard: [Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/) |
 | `warning` through `catchError` with `UNSTABLE` and `catchInterruptions: false`; `unstable` for a stage with content that is off | Standard steps: [Pipeline basic steps](https://www.jenkins.io/doc/pipeline/steps/workflow-basic-steps/). The three modes are this project's choice |
+| A job stage with no check selected marked `NOT_BUILT` through `catchError` with `stageResult: 'NOT_BUILT'` and `buildResult: 'SUCCESS'` | Documented but optional: `SUCCESS` leaves the build result unchanged ([Pipeline basic steps](https://www.jenkins.io/doc/pipeline/steps/workflow-basic-steps/)); that page gives no full list of stage results, so `NOT_BUILT` there is not verified |
 | The nine stage names | Documented but optional: Jenkins names no standard stages; its examples use Build, Test and Deploy ([Using a Jenkinsfile](https://www.jenkins.io/doc/book/pipeline/jenkinsfile/)) |
-| Switches in a function, not a global variable | Documented but optional: Jenkins discourages stateful global variables ([Extending with Shared Libraries](https://www.jenkins.io/doc/book/pipeline/shared-libraries/)) |
+| Switches in a function, not a global variable | Documented but optional: Jenkins discourages fields for global variables ([Extending with Shared Libraries](https://www.jenkins.io/doc/book/pipeline/shared-libraries/)) |
 | Pre-check causes from curl's exit codes, and no `--insecure` | Standard: [curl exit codes](https://everything.curl.dev/cmdline/exitcode.html) |
-| BuildKit checked through `docker buildx` | Documented: [BuildKit](https://docs.docker.com/build/buildkit/) |
+| BuildKit checked through `docker buildx` | Documented but optional: [BuildKit](https://docs.docker.com/build/buildkit/) |
 | `llvm-cov-18` from the Ubuntu package `llvm-18` | Standard: [Ubuntu package file list](https://packages.ubuntu.com/noble/amd64/llvm-18/filelist) |
 | Host coverage per change by running the `coverage-host` job with the tier `nightly` | Project-specific workaround: the map file keeps those checks nightly-only until a reviewed change moves them |
 | A separate Prepare CI Image build before the job stages | Project-specific workaround: it reports an image problem once; it does not replace the job stages' builds |
