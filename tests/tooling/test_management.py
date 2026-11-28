@@ -487,6 +487,12 @@ class ManagementBuildFiles(unittest.TestCase):
         self.assertLess(assets.start(), routes.start())
         self.assertLess(text.index("target_sources(app PRIVATE ${route_sources})"), routes.start())
 
+    def test_the_versions_are_compile_definitions_of_the_application(self):
+        text = self.management_text()
+        self.assertRegex(text, r'MANAGEMENT_PLATFORM_VERSION="zephyr-\$\{KERNEL_VERSION_STRING\}"')
+        self.assertRegex(text, r'MANAGEMENT_PROJECT_VERSION="crux-controller-management"')
+        self.assertRegex(text, r"target_compile_definitions\(app PRIVATE")
+
     def test_the_entropy_rules_are_in_their_own_file_that_only_the_image_includes(self):
         entropy = "\n".join(code_lines(ROOT / "framework" / "management" / "entropy.cmake"))
         self.assertIn('include("${ZEPHYR_CRUX_MODULE_DIR}/cmake/CruxMbedtlsEntropy.cmake")', entropy)

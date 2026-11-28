@@ -334,7 +334,7 @@ class AnalyzeScript(unittest.TestCase):
         self.text = read("scripts/analyze_host.py")
 
     def test_the_configure_command_exports_the_compile_database_of_the_host_tests(self):
-        for fragment in ("tests/host", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", "-DCRUX_HOST_SANITIZE=OFF"):
+        for fragment in ("tests/host", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", "-DWORKLOAD_SANITIZE=OFF"):
             self.assertIn(fragment, self.text)
 
     def test_there_is_no_hand_written_list_of_sources(self):

@@ -165,13 +165,13 @@ They need no Zephyr. The `Host tests` job runs them twice, once with the sanitiz
 commands, copied from the checks `host-tests-sanitize-off` and `host-tests-sanitize-on` of `scripts/ci/checks.toml`:
 
 ```bash
-cmake -S tests/host -B build/host -G Ninja -DCRUX_HOST_SANITIZE=OFF
+cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
 
 ```bash
-cmake -S tests/host -B build/host-asan -G Ninja -DCRUX_HOST_SANITIZE=ON
+cmake -S tests/host -B build/host-asan -G Ninja -DWORKLOAD_SANITIZE=ON
 cmake --build build/host-asan
 ctest --test-dir build/host-asan --output-on-failure
 ```

@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(crux_controller_host_tests C)
 
-option(CRUX_HOST_SANITIZE "Build with the address and undefined-behaviour sanitizers" OFF)
+option(WORKLOAD_SANITIZE "Build with the address and undefined-behaviour sanitizers" OFF)
 # The coverage report of criterion 41: GCC's --coverage, read by gcovr in the check host-coverage of
 # scripts/ci/checks.toml.
 option(CRUX_HOST_COVERAGE "Build with coverage instrumentation" OFF)
@@ -20,7 +20,7 @@ if(CRUX_HOST_COVERAGE)
     add_link_options(--coverage)
 endif()
 
-if(CRUX_HOST_SANITIZE)
+if(WORKLOAD_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined)
 endif()

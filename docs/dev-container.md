@@ -334,7 +334,7 @@ west twister -p native_sim/native/64 -T crux-controller/tests/framework/base \
 From the repository (`/workspaces/ws/crux-controller`):
 
 ```bash
-cmake -S tests/host -B build/host -G Ninja -DCRUX_HOST_SANITIZE=OFF
+cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
 cmake --build build/host && ctest --test-dir build/host --output-on-failure
 python -m unittest discover -s tests/tooling -v
 bash scripts/check-format.sh

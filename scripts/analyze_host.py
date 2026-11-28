@@ -92,7 +92,7 @@ def configure(root, build_dir):
     Returns the database path, or None when the configure step fails.
     """
     command = ["cmake", "-S", str(root / "tests/host"), "-B", str(build_dir), "-G", "Ninja",
-               "-DCRUX_HOST_SANITIZE=OFF", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
+               "-DWORKLOAD_SANITIZE=OFF", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
     try:
         status = subprocess.run(command).returncode
     except OSError as error:

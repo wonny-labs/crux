@@ -288,7 +288,7 @@ scope = "always"
 id = "host-tests-sanitize-off"
 job = "host-OFF"
 run = '''
-cmake -S tests/host -B build/host -G Ninja -DCRUX_HOST_SANITIZE=OFF
+cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 '''
@@ -309,7 +309,7 @@ fast = ["product", "host-tests"]
 id = "host-coverage"
 job = "host-OFF"
 run = '''
-cmake -S tests/host -B build/host-coverage -G Ninja -DCRUX_HOST_SANITIZE=OFF -DCRUX_HOST_COVERAGE=ON
+cmake -S tests/host -B build/host-coverage -G Ninja -DWORKLOAD_SANITIZE=OFF -DCRUX_HOST_COVERAGE=ON
 cmake --build build/host-coverage
 ctest --test-dir build/host-coverage --output-on-failure
 venv="${RUNNER_TEMP:-/tmp}/coverage-venv"
@@ -359,7 +359,7 @@ tiers = ["nightly"]
 id = "host-tests-sanitize-on"
 job = "host-ON"
 run = '''
-cmake -S tests/host -B build/host -G Ninja -DCRUX_HOST_SANITIZE=ON
+cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=ON
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 '''
@@ -1033,10 +1033,10 @@ run = '''
 cd ..
 crux-controller/scripts/dev-shell.sh bash -c '
   set -euo pipefail
-  cmake -S tests/host -B build/host -G Ninja -DCRUX_HOST_SANITIZE=OFF
+  cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
   cmake --build build/host
   ctest --test-dir build/host --output-on-failure
-  cmake -S tests/host -B build/host-asan -G Ninja -DCRUX_HOST_SANITIZE=ON
+  cmake -S tests/host -B build/host-asan -G Ninja -DWORKLOAD_SANITIZE=ON
   cmake --build build/host-asan
   ctest --test-dir build/host-asan --output-on-failure
 '

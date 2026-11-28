@@ -18,7 +18,9 @@ sources" (section 7.2), no wider:
 
 Board files, Kconfig and CMake files are outside: board names there stay under gap C12 until a
 second board enters the scope (decision D9). The application template is outside too: criterion 30
-does not name it, and criteria 47 to 49 cover the template.
+does not name it, and criteria 47 to 49 cover the template. The sources of the configurations built
+on the workload (``app/src`` files added inside ``if(CONFIG_CRUX_CONTROLLER_WORKLOAD)``) are not the
+base image.
 
 The check is lexical. It reads code and comments alike and fails on a name of the ``NAMES`` list:
 the reference board and its SoC in every spelling the repository uses, and the common board and SoC

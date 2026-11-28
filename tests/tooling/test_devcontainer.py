@@ -1219,7 +1219,7 @@ class DevcontainerWorkflow(unittest.TestCase):
         matrix = ci_job("host")["strategy"]["matrix"]["sanitize"]
         self.assertEqual(["OFF", "ON"], matrix)
         for value in matrix:
-            self.assertIn(f"-DCRUX_HOST_SANITIZE={value}", self.commands)
+            self.assertIn(f"-DWORKLOAD_SANITIZE={value}", self.commands)
 
     def test_the_job_has_a_time_limit_and_the_ubuntu_runner_of_ci(self):
         self.assertEqual("ubuntu-24.04", self.job["runs-on"])

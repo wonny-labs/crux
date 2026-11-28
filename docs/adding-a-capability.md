@@ -78,12 +78,12 @@ needs its row first, in its own commit, because `budgets/check.py` fails a confi
 without the sanitizers, as CI does:
 
 ```bash
-cmake -S tests/host -B build/host -G Ninja -DCRUX_HOST_SANITIZE=ON
+cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=ON
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
 
-Use `-DCRUX_HOST_SANITIZE=OFF` for the other half. The check `host-coverage` of CI builds the host tests with
+Use `-DWORKLOAD_SANITIZE=OFF` for the other half. The check `host-coverage` of CI builds the host tests with
 coverage and fails below the gate of `CONTRIBUTING.md`, so a policy without tests lowers the total. Skip this part if
 the capability has no logic of its own.
 

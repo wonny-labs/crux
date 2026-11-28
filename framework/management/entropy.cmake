@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
-# The entropy rules of the board image with HTTPS management. controller_framework_image() of
-# zephyr/CMakeLists.txt includes this file, after find_package(Zephyr) and project(), except in a
-# native_sim build with the test entropy source, because the simulator has no other one.
+# The management capability: the entropy rules of the board image. This file is included by app/CMakeLists.txt, inside
+# the management block, after find_package(Zephyr) and project(). The native_sim scenario does not
+# include it, because the simulator has a test entropy source and no other one.
 #
 # The image generates a TLS key and password salts at its first start. A key or a salt that came from
 # a test source means nothing, so the image refuses one. On this board Zephyr's glue for
