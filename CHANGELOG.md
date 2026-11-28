@@ -9,6 +9,21 @@ build configurations by their earlier step ids, S0 to S6.
 
 ### Controller framework
 
+- Checks for criteria 30, 39 and 41 (specification section 8.4):
+  - `board-name-check` (Boundary job, `scripts/check_board_names.py`) fails when a C source or header of the
+    framework module (`framework/`, `zephyr/`), the application interface (`include/`) or the base image names a
+    board or an SoC. The base image's files are the sources that `app/CMakeLists.txt` adds outside every block
+    and the local headers they include unconditionally. Board files, Kconfig, CMake and the application template
+    are outside. The check is lexical, over a list of board and SoC names, and treats `native_sim` as the
+    simulation target, not as a board.
+  - `base-tls-policy` (base build job, `scripts/check_tls_policy.py`) reads the resolved `.config` of the base
+    image's board build. It fails on a protocol other than TLS 1.2, TLS 1.3 or DTLS 1.2, on a key exchange
+    other than ECDHE, on CBC with TLS 1.2, on a cipher suite symbol other than an ECDHE suite with authenticated
+    encryption or a TLS 1.3 suite, on an unknown symbol of these families, and on a configuration file that
+    Kconfig does not describe. `app/conf/base.conf` states the key type of the device identity, ECDSA P-256,
+    and the check requires the PSA options that the type needs.
+  - `host-coverage` now fails below 96 percent total line coverage of the host tests: the total on `main` at
+    `d882f7ad` (96.6 percent), rounded down.
 - Design pages: neutral identifiers and names, with unchanged requirements and criteria. Product Ready
   criteria are RDY1 to RDY9, security requirements SEC1 to SEC9, portability requirements PORT1 to PORT3 and
   data minimisation MIN1; delivery stages are named, not numbered; section 8.3 is "Readiness levels"; Crux

@@ -346,12 +346,15 @@ scope = "always"
 fast = ["product", "host-tests"]
 
 # The host-test coverage of criterion 41: the host tests again, built with --coverage, and a gcovr
-# summary of the sources they build, per file and in total. No threshold is set yet (an owner
-# decision), so the check reports and does not gate; gcovr is pinned and runs in a virtual
-# environment of the runner's temporary folder. Label: coverage reporting is documented but optional
-# (Zephyr documentation, test coverage; specification section 6.4, Q1). The tool, gcovr, is documented
-# but optional (gcovr documentation, read: a summary of gcov data; no standard names it), as the
-# specification names no tool (section 6.3).
+# summary of the sources they build, per file and in total. The check fails when the total line
+# coverage is below 96 percent: the total of main at d882f7ad (96.6 percent, 1217 of 1260 lines, CI
+# run 46160370191), rounded down. gcovr exits with status 2 below --fail-under-line, and pipefail
+# passes that status on. Raise the threshold with an approved change; never lower it to pass. gcovr
+# is pinned and runs in a virtual environment of the runner's temporary folder. Label: coverage
+# reporting is documented but optional (Zephyr documentation, test coverage; specification section
+# 6.4, Q1), and the threshold value is project policy (Q1). The tool, gcovr, is documented but
+# optional (gcovr documentation, read: a summary of gcov data, and gcovr 8.3 source, read:
+# --fail-under-line; no standard names it), as the specification names no tool (section 6.3).
 [[check]]
 id = "host-coverage"
 job = "host-OFF"
@@ -363,9 +366,8 @@ venv="${RUNNER_TEMP:-/tmp}/coverage-venv"
 python3 -m venv "$venv"
 "$venv/bin/python" -m pip install --quiet gcovr==8.3
 "$venv/bin/gcovr" --root . --filter 'framework/src/' --filter 'app/src/' --filter 'workload/' \
-  --exclude 'tests/' --txt-summary --print-summary build/host-coverage \
+  --exclude 'tests/' --txt-summary --print-summary --fail-under-line 96 build/host-coverage \
   | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
-echo "No coverage threshold is set yet (an owner decision): this check reports and does not gate."
 '''
 scope = "always"
 fast = ["product", "host-tests"]
@@ -1027,6 +1029,20 @@ python scripts/check_template.py
 scope = "always"
 fast = ["product", "management"]
 
+# Criterion 30 (requirement PORT1): no C source or header of the framework module (framework/,
+# zephyr/), the application interface (include/) or the base image (the sources that
+# app/CMakeLists.txt adds outside every block, and the local headers they include unconditionally)
+# names a board or an SoC. Board files, Kconfig and CMake files are outside (gap C12, decision D9),
+# and so is the application template. The check is lexical, over a list of board and SoC names.
+[[check]]
+id = "board-name-check"
+job = "boundary"
+run = '''
+python scripts/check_board_names.py
+'''
+scope = "always"
+fast = ["product", "management"]
+
 # --- minimal -------------------------------------------------------------------------------------
 
 [[check]]
@@ -1332,6 +1348,22 @@ done
 grep -Eq 'crux-watchdog0 = &?wdog0' "$build/zephyr.dts" || { echo "no crux-watchdog0 alias" >&2; exit 1; }
 grep -q 'controller_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
 grep -Eq 'crux-serial0 = &?lpuart3' "$build/zephyr.dts" || { echo "no crux-serial0 alias on lpuart3" >&2; exit 1; }
+'''
+scope = "always"
+
+# Criterion 39 (requirement SEC7): the resolved configuration of the base image's board build enables
+# no protocol below TLS 1.2 and no cipher suite other than an ECDHE suite with authenticated
+# encryption or a TLS 1.3 suite, Kconfig describes the whole Mbed TLS configuration, and
+# app/conf/base.conf states the key type of the device identity. An unknown protocol, key exchange or
+# suite symbol fails. Crux, the header root, holds the TF-PSA-Crypto user file of
+# CONFIG_CRUX_PSA_THREADING.
+[[check]]
+id = "base-tls-policy"
+job = "base"
+run = '''
+cd ..
+python crux-controller/scripts/check_tls_policy.py --config crux-controller/build/base/zephyr/.config \
+  --reference crux-controller/app/conf/base.conf --header-root crux
 '''
 scope = "always"
 
