@@ -791,6 +791,26 @@ class GuideTest(unittest.TestCase):
         self.assertIn("module dependency records", text)
         self.assertIn("organisation string", text)
 
+    def test_sbom_section_keeps_2_3_for_the_gates_and_adds_3_0(self):
+        text = guide_section("## SBOM")
+        self.assertRegex(text, r"SPDX 2\.3[^\n]*release gates")
+        self.assertIn("--spdx-version 3.0", text)
+        self.assertIn("spdx3/", text)
+        self.assertIn("scripts/check-spdx-output.py", text)
+
+    def test_release_flow_writes_both_sboms_and_checks_them(self):
+        guide = GUIDE.read_text()
+        commands = ["west spdx -d product-x/build/app\n",
+                    "west spdx -d product-x/build/app --spdx-version 3.0 -s product-x/build/app/spdx3",
+                    "crux/scripts/check-spdx-output.py --spdx2 product-x/build/app/spdx "
+                    "--spdx3 product-x/build/app/spdx3"]
+        positions = []
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertIn(command, guide)
+            positions.append(guide.find(command))
+        self.assertEqual(sorted(positions), positions)
+
     def test_guide_says_a_reduction_removes_an_internal_purl(self):
         self.assertRegex(GUIDE.read_text(), r"carries the host and path.*reduction must remove it")
 
@@ -1003,6 +1023,16 @@ class ReleaseTemplateTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIn(command, section)
                 self.assertIn(command, guide)
+
+    def test_release_steps_write_both_sboms_before_the_bundle(self):
+        steps = release_section("Release steps")
+        order = ["`west spdx`", "--spdx-version 3.0", "check-spdx-output.py", "check-release-bundle"]
+        positions = []
+        for marker in order:
+            with self.subTest(marker=marker):
+                self.assertIn(marker, steps)
+            positions.append(steps.find(marker))
+        self.assertEqual(sorted(positions), positions)
 
     def test_release_steps_keep_the_guides_order_around_the_build(self):
         steps = release_section("Release steps")
