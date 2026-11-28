@@ -300,7 +300,7 @@ If a file of that name is already in the workspace, the script stops and keeps i
 
 The `sonar` stage of Code Analysis runs [`scripts/ci/jenkins/sonar.sh`](../scripts/ci/jenkins/sonar.sh) in the CI image:
 
-1. It runs the `coverage-host` job with the tier `nightly`, because the map file marks its checks nightly-only. The token is removed from that job's environment.
+1. It runs the `coverage-host` job with the tier `nightly`, which selects its checks whatever tier the map file gives them. The token is removed from that job's environment.
 2. It converts the gcovr report to SonarQube's generic coverage format (`build/ci/sonar/coverage.xml`).
 3. Without the settings below, it fails here: Host coverage ran and no analysis was sent. The stage is then never green.
 4. It runs `sonar-scanner` from the CI image with [`sonar-project.properties`](../sonar-project.properties) and the compilation database of the coverage build, `build/coverage/host/compile_commands.json`. The `ci` stage of the Dockerfile installs the scanner with its version and the published SHA-256 of each platform's archive pinned and checked; it downloads from `binaries.sonarsource.com`.
@@ -397,7 +397,7 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | Pre-check causes from curl's exit codes, and no `--insecure` | Standard: [curl exit codes](https://everything.curl.dev/cmdline/exitcode.html) |
 | BuildKit checked through `docker buildx` | Documented but optional: [BuildKit](https://docs.docker.com/build/buildkit/) |
 | `llvm-cov-18` from the Ubuntu package `llvm-18` | Standard: [Ubuntu package file list](https://packages.ubuntu.com/noble/amd64/llvm-18/filelist) |
-| Host coverage per change by running the `coverage-host` job with the tier `nightly` | Project-specific workaround: the map file keeps those checks nightly-only until a reviewed change moves them |
+| Host coverage per change by running the `coverage-host` job with the tier `nightly` | Project-specific workaround: the `nightly` tier selects the coverage checks whichever tier the map file gives them |
 | Job stages in a prepared image through `docker.image(...).inside(...)` and `docker.withRegistry` | Documented but optional: [Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/) |
 | Image tag from a hash of the image inputs, so the image is rebuilt only when they change | Project-specific workaround, required for this project. Docker's documented tags name the commit, branch, version or date ([metadata-action](https://github.com/docker/metadata-action)) and reuse unchanged layers through a build cache ([Registry cache](https://docs.docker.com/build/cache/backends/registry/)); that rebuilds the image on every commit. A key from a hash of the input files is the documented pattern for CI caches ([Dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)) |
 | Push from the default branch only; other builds build without pushing | Documented but optional: Docker's examples build pull requests without pushing ([Manage tags and labels](https://docs.docker.com/build/ci/github-actions/manage-tags-labels/)) |
