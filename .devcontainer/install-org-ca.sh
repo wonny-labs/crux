@@ -73,7 +73,7 @@ for file in "$src"/* "$src"/.[!.]*; do
             /-----END CERTIFICATE-----/ { if (inside) close(f); inside = 0 }'
     elif [ "$have_openssl" -eq 0 ]; then
         echo "warning: skipped $name: it is not PEM and the image has no openssl to convert it from DER." \
-             "Convert it yourself with: $convert" >&2
+             "Convert it yourself with: $convert (this keeps only the first certificate in the file)" >&2
         continue
     elif "$openssl" x509 -inform der -in "$file" -out "$stage/split/part-0001.pem" >/dev/null 2>&1; then
         # openssl reads the first DER object and ignores what follows: encode the result
@@ -82,7 +82,7 @@ for file in "$src"/* "$src"/.[!.]*; do
             && cmp -s "$file" "$stage/again.der"; then
             note=" (converted from DER)"
         else
-            refuse "$name" "is not exactly one DER certificate: it has data after the certificate or more than one object."
+            refuse "$name" "is not exactly one DER certificate: it has data after the certificate or more than one object. Do not convert it with openssl, which keeps only the first certificate; export the CA alone as X.509."
             continue
         fi
     else

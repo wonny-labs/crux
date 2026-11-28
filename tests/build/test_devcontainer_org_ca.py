@@ -131,6 +131,17 @@ class CertsFolderTest(unittest.TestCase):
                        "your organisation's root CA"):
             self.assertIn(needle, text)
 
+    def test_readme_limits_the_manual_conversion_to_a_build_without_openssl(self):
+        # openssl x509 -inform der keeps only the first certificate of a file, so the README offers it only
+        # for the message that the build prints when it has no openssl, never for a refused file.
+        text = (CERTS / "README.md").read_text()
+        command = text.index("openssl x509 -inform der -in")
+        before = text[:command]
+        self.assertIn("no openssl to convert it from DER", before)
+        self.assertIn("keeps only the first certificate", text)
+        self.assertIn("not exactly one DER certificate", text)
+        self.assertNotIn("If the build log says it cannot convert the file", text)
+
     def test_guides_point_to_the_readme(self):
         for page in ("docs/getting-started.md", "docs/board-jlink-usbipd.md"):
             text = (REPO / page).read_text()
@@ -251,6 +262,9 @@ class InstallScriptTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("root.crt", result.stderr)
         self.assertIn("exactly one DER certificate", result.stderr)
+        # The manual conversion would install the first certificate alone: the refusal must not offer it.
+        self.assertNotIn("openssl x509 -inform der", result.stderr)
+        self.assertIn("export the CA alone", result.stderr)
         self.assertEqual(self.installed(), [])
         self.assertNotIn("update-ca-certificates", "\n".join(self.calls()))
 
@@ -271,6 +285,7 @@ class InstallScriptTest(unittest.TestCase):
         self.assertEqual(self.installed(), [])
         self.assertIn("skipped root.crt", result.stderr)
         self.assertIn("openssl x509 -inform der", result.stderr)
+        self.assertIn("keeps only the first certificate", result.stderr)
 
     def test_neither_pem_nor_der_stops_the_build(self):
         (self.src / "root.crt").write_bytes(b"\x00\x01 not a certificate")
