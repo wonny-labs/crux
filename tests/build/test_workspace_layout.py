@@ -8,6 +8,8 @@ checked.
 """
 
 import json
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -16,24 +18,51 @@ OLD = "/workspaces/crux"
 HISTORICAL = {"docs/baseline.md", "docs/implementation-status.md"}
 
 
-def described_files():
-    files = list((ROOT / ".devcontainer").rglob("*"))
-    files.append(ROOT / "README.md")
-    files += (ROOT / "samples").rglob("*.md")
-    files += (ROOT / "docs").glob("*.md")
-    for path in files:
-        if path.is_file() and path.relative_to(ROOT).as_posix() not in HISTORICAL:
+def project_files(root):
+    """Tracked files and new files Git does not ignore: a developer's local files, such as the
+    certificates in .devcontainer/certs/ or the J-Link packages, are not part of the project."""
+    raw = subprocess.check_output(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+    return sorted({entry.decode() for entry in raw.split(b"\0") if entry})
+
+
+def described_files(root=ROOT):
+    for name in project_files(root):
+        path = root / name
+        described = (name.startswith(".devcontainer/") or name == "README.md"
+                     or (name.startswith("samples/") and name.endswith(".md"))
+                     or (name.startswith("docs/") and name.count("/") == 1 and name.endswith(".md")))
+        if described and name not in HISTORICAL and path.is_file():
             yield path
+
+
+def old_mount_hits(root=ROOT):
+    return [
+        path.relative_to(root).as_posix()
+        for path in described_files(root)
+        if OLD in path.read_text(encoding="utf-8")
+    ]
 
 
 class WorkspaceLayoutTest(unittest.TestCase):
     def test_no_page_or_container_file_names_the_old_mount(self):
-        hits = [
-            path.relative_to(ROOT).as_posix()
-            for path in described_files()
-            if OLD in path.read_text(encoding="utf-8")
-        ]
-        self.assertEqual([], hits)
+        self.assertEqual([], old_mount_hits())
+
+    def test_ignored_local_files_are_skipped_and_project_files_are_scanned(self):
+        # A developer's DER certificate in the ignored certs folder is binary and not part of the
+        # project; a tracked or new (untracked, not ignored) container file is.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text(".devcontainer/certs/*\n", encoding="utf-8")
+            (root / ".devcontainer/certs").mkdir(parents=True)
+            (root / ".devcontainer/certs/org-root-ca.cer").write_bytes(b"\x30\x82\x05\x8d\x30\x82\xff")
+            (root / ".devcontainer/Dockerfile").write_text(f"WORKDIR {OLD}\n", encoding="utf-8")
+            (root / ".devcontainer/new-step.sh").write_text(f"cd {OLD}\n", encoding="utf-8")
+            (root / "README.md").write_text("Read me.\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(root), "add", ".gitignore", ".devcontainer/Dockerfile", "README.md"],
+                           check=True)
+            self.assertEqual([".devcontainer/Dockerfile", ".devcontainer/new-step.sh"], sorted(old_mount_hits(root)))
 
     def test_devcontainers_mount_the_parent_folder_at_workspace(self):
         configs = list((ROOT / ".devcontainer").rglob("devcontainer.json"))

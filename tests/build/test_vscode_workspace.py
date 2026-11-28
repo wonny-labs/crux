@@ -59,6 +59,20 @@ DATED = ("docs/evidence/", "docs/history/", "docs/plans/", "docs/superpowers/", 
          "docs/decisions/", "docs/baseline.md")
 
 
+def current_pages(root):
+    """Markdown pages that are not dated records: every page Git tracks or would add. Files Git
+    ignores, such as a local virtual environment or build output, are not project pages."""
+    raw = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
+                                   "--exclude-standard", "--", "*.md"])
+    pages = []
+    for name in sorted({entry.decode() for entry in raw.split(b"\0") if entry}):
+        relative = Path(name)
+        if (relative.parts[0] != "build" and "node_modules" not in relative.parts
+                and not name.startswith(DATED) and (root / name).is_file()):
+            pages.append(root / name)
+    return pages
+
+
 def load(path):
     return json.loads(path.read_text())
 
@@ -754,16 +768,29 @@ class DocsTest(unittest.TestCase):
         self.assertIn("(board-jlink-usbipd.md#if-a-step-fails)", tutorial)
 
     def test_no_current_page_names_a_deleted_task(self):
-        pages = [p for p in REPO.rglob("*.md")
-                 if p.relative_to(REPO).parts[0] not in {"build", ".git"}
-                 and "node_modules" not in p.relative_to(REPO).parts
-                 and not p.relative_to(REPO).as_posix().startswith(DATED)]
+        pages = current_pages(REPO)
         self.assertTrue(pages)
         for page in pages:
             text = page.read_text()
             for label in DELETED_TASKS:
                 with self.subTest(page=page.relative_to(REPO).as_posix(), task=label):
                     self.assertNotIn(label, text)
+
+    def test_ignored_local_pages_are_skipped_and_project_pages_are_scanned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text(".venv/\n", encoding="utf-8")
+            (root / ".venv/package").mkdir(parents=True)
+            (root / ".venv/package/README.md").write_bytes(b"\x30\x82 not UTF-8\n")
+            (root / "docs").mkdir()
+            (root / "docs/tracked.md").write_text("Tracked.\n", encoding="utf-8")
+            (root / "docs/new.md").write_text("New.\n", encoding="utf-8")
+            (root / "docs/evidence").mkdir()
+            (root / "docs/evidence/dated.md").write_text("Dated.\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(root), "add", ".gitignore", "docs/tracked.md"], check=True)
+            self.assertEqual(["docs/new.md", "docs/tracked.md"],
+                             sorted(p.relative_to(root).as_posix() for p in current_pages(root)))
 
 
 if __name__ == "__main__":
