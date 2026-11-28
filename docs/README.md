@@ -12,7 +12,7 @@ This page finds the right page for what you want to do. Start at the [repository
 - [RTT log and shell in development images](rtt-development-console.md): Zephyr logging and the shell over the J-Link instead of a serial port, never in a release image.
 - [Build and Integration Guide](build.md): Host and Zephyr builds, external CMake applications and provider selection.
 - [Test guide](../tests/README.md): every suite, what it proves, and the checks to run before a pull request.
-- [Continuous integration](ci.md): the fast, full and nightly tiers, the rules that pick their checks, and the entry point that GitHub Actions and Jenkins call.
+- [Continuous integration](ci.md): the fast, full and nightly tiers, the rules that pick their checks, the entry point that GitHub Actions and Jenkins call, and how to set up a Jenkins job: stages, stage switches, agent pre-check and common errors.
 
 ## Build a product on Crux
 

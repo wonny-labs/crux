@@ -1,7 +1,7 @@
 # Continuous integration
 
 This page is the reference for Crux CI: the three tiers, the rules that pick the checks of each tier, the entry point that every CI system calls, and the map file that holds the checks.
-Read it to run, add or rerun a check, or to set up CI in a product repository that follows the same model.
+Read it to run, add or rerun a check, to set up CI in a product repository that follows the same model, or to set up a Jenkins job ([Set up a Jenkins job](#set-up-a-jenkins-job)).
 The reasons and the options considered are in [ADR-0009](decisions/0009-tiered-ci.md).
 
 ## Tier model
@@ -157,26 +157,157 @@ To enforce the gate, a ruleset on the default branch requires the status check `
 
 ## Jenkins
 
-The root [`Jenkinsfile`](../Jenkinsfile) is a declarative Multibranch Pipeline with one parallel stage per job.
-Each stage builds the Dev Container image from `.devcontainer/Dockerfile` with `--build-arg CRUX_JLINK=0`, checks the repository out as `<stage workspace>/crux`, and runs [`scripts/ci/jenkins/run-job.sh`](../scripts/ci/jenkins/run-job.sh), which installs the job's pinned tools, prepares the west workspace and calls the entry point.
+The root [`Jenkinsfile`](../Jenkinsfile) is a declarative Multibranch Pipeline with nine stages in a fixed order.
+Each job of the map file runs as one parallel stage inside `Build and Test` or `Code Analysis`.
+A job stage builds the Dev Container image from `.devcontainer/Dockerfile` with `--build-arg CRUX_JLINK=0`, checks the repository out as `<stage workspace>/crux`, and runs [`scripts/ci/jenkins/run-job.sh`](../scripts/ci/jenkins/run-job.sh), which installs the job's pinned tools, prepares the west workspace and calls the entry point.
 A Docker volume `crux-ci-cache` at `/opt/crux-cache` keeps the Zephyr SDK between builds.
 
-| Need | Why |
+### Stages
+
+| # | Stage | Content today |
+| --- | --- | --- |
+| 1 | Checkout | The pipeline's checkout, then the [pre-check](#pre-check) of the agent |
+| 2 | Prepare CI Image | [`scripts/ci/jenkins/prepare-image.sh`](../scripts/ci/jenkins/prepare-image.sh) builds the CI image once and checks that it holds `clang-18`, `clang-tidy-18`, `llvm-cov-18`, `python3` and `git`. A Dockerfile, CA or proxy problem then fails here first, and later stages on the same agent reuse the cached layers |
+| 3 | Build and Test | Every job of `scripts/ci/checks.toml` except `coverage-host`, one parallel stage each, for the tier of the build |
+| 4 | Code Analysis | The `coverage-host` job for every change: the Host build with `--coverage`, its CTest set and the gcovr report in `build/coverage/host/report`. The map file marks its checks nightly-only, so this stage runs the job with the tier `nightly`. Analysis on a server is not here yet |
+| 5 | Quality Gate | No content yet |
+| 6 | Security Scan | No content yet |
+| 7 | Package | No content yet |
+| 8 | Sign | No content yet |
+| 9 | Publish | No content yet |
+
+The job stages keep the job ids as their names, for example `Build and Test / zephyr-io`.
+
+### Stage switches
+
+`stageModes()` at the top of the `Jenkinsfile` is the one place that sets each stage:
+
+| Mode | A failure in the stage | Shown as |
+| --- | --- | --- |
+| `blocking` | Fails the stage and the build | Red |
+| `warning` | Marks the stage and the build `UNSTABLE`; the next stages run | Yellow |
+| `off` | The stage is skipped before it takes an agent | Grey (skipped); the build is marked `UNSTABLE` when the stage has content |
+
+| # | Stage | Default | Why this default |
+| --- | --- | --- | --- |
+| 1 | Checkout | `blocking` | A build without its sources or with a blocked required host cannot pass |
+| 2 | Prepare CI Image | `blocking` | Every job stage needs the image |
+| 3 | Build and Test | `blocking` | The full tier is the gate before merge ([Merge rule](#merge-rule)) |
+| 4 | Code Analysis | `warning` | Host coverage was advisory; making it block a merge is a decision still open |
+| 5 | Quality Gate | `off` | No content yet |
+| 6 | Security Scan | `off` | No content yet |
+| 7 | Package | `off` | No content yet |
+| 8 | Sign | `off` | No content yet |
+| 9 | Publish | `off` | No content yet |
+
+Rules:
+
+- A stage that is off or did not run never shows green: Jenkins shows it as skipped, and a stage with content that is off marks the whole build `UNSTABLE`.
+- A stage without content can only be `off`. Any other mode fails the build before any stage runs, and its steps fail if they ever run.
+- A switch other than `blocking`, `warning` or `off`, or a switch for a name that is not a stage, fails the build before any stage runs: the `when` of Checkout, the first stage, checks every switch.
+- An abort or a timeout still stops the build in `warning` mode.
+- The build log ends with every stage's switch.
+- A job stage whose tier selects no check shows as not built (grey) and sets nothing up; the build result stays as it is.
+
+To change a switch, edit `stageModes()` and the defaults in [`tests/build/test_jenkins_pipeline.py`](../tests/build/test_jenkins_pipeline.py) in the same change; that test also keeps the table above equal to the file.
+To give a stage content, remove it from `stagesWithoutContent()`, replace its `noContent` step with a call of a repository script, and update the two tables.
+
+### Pre-check
+
+[`scripts/ci/jenkins/pre-check.sh`](../scripts/ci/jenkins/pre-check.sh) reports whether an agent reaches what a build needs, before a build fails on it.
+The Checkout stage runs it on every build. Run it by hand on a new agent from the repository root:
+
+```sh
+scripts/ci/jenkins/pre-check.sh
+```
+
+| Target | Default | Checks | Required by default |
+| --- | --- | --- | --- |
+| `github` | `https://github.com` | HTTPS answer. Builds fetch Zephyr, its modules, the SDK and GoogleTest from GitHub | Yes |
+| `bitbucket` | `https://bitbucket.org` | HTTPS answer | No |
+| `pypi` | `https://pypi.org/simple/` | HTTPS answer. The jobs install pinned Python tools | Yes |
+| `registry` | `https://mcr.microsoft.com/v2/` | HTTPS answer of the base image registry | Yes |
+| `sonarcloud` | `https://sonarcloud.io` | HTTPS answer | No |
+| `docker` | — | The Docker daemon answers the agent's user, with BuildKit (`docker buildx`); the Dockerfile uses `RUN --mount` | Yes |
+| `disk` | 50 GiB in the current folder | Free space | Yes |
+| `ca` | Agent trust store | No host failed certificate checks; when `CRUX_PRECHECK_CA_FILE` is set, that file holds a PEM certificate | Yes |
+
+A host counts as reachable when it answers with HTTP 2xx, 3xx or 401. Any other answer, or a DNS, connection, timeout, TLS or certificate error, is a failure, and the line names the cause.
+A required target that fails prints `FAIL` and fails the script; another target prints `warn`. A target whose URL is set to the empty string prints `skip`, and fails when it is required.
+The output shows host names only: no user name, password, path or proxy setting.
+
+| Setting | Effect |
 | --- | --- |
-| Docker with BuildKit on the agent | The Dockerfile uses `RUN --mount` |
-| An agent labelled `crux-web` with Node.js, npm and Google Chrome | The four web jobs; the Dev Container has neither |
-| `llvm-cov-18` in the image | The `coverage-host` job; the Dev Container lacks it, so that nightly job fails until it is added |
-| A checkout that also fetches the target branch | Without it the change is unknown, and the full set runs |
+| `CRUX_PRECHECK_GITHUB_URL`, `CRUX_PRECHECK_BITBUCKET_URL`, `CRUX_PRECHECK_PYPI_URL`, `CRUX_PRECHECK_REGISTRY_URL`, `CRUX_PRECHECK_SONAR_URL` | The URL to check, such as your mirror or `https://registry.example.com/v2/`; empty skips the target |
+| `CRUX_PRECHECK_REQUIRED` | The targets that fail the script, separated by spaces; default `github pypi registry docker disk ca` |
+| `CRUX_PRECHECK_CA_FILE` | Your organisation's root CA as PEM, checked when set |
+| `CRUX_PRECHECK_DISK_PATH`, `CRUX_PRECHECK_MIN_DISK_GIB` | The folder whose free space is checked, and the minimum in GiB |
+| `CRUX_PRECHECK_TIMEOUT` | Seconds per host, default 15 |
+
+Set them as environment variables of the agent. The checks run on the agent itself, not in the CI image, so they see the agent's network, proxy and trust store.
+
+### Set up a Jenkins job
+
+Replace every `example` value with your own. This repository holds no host name, credential ID or certificate of any organisation.
+
+1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither.
+2. **Job.** Create a Multibranch Pipeline with your repository as the branch source, discovering branches and change requests. The script path is `Jenkinsfile`. The checkout must also fetch the target branch: without it the change is unknown and the full set runs.
+3. **Credentials.** The pipeline reads no credential today; only the branch source needs one to read the repository.
+
+   | Purpose | Jenkins credential kind | Example ID | Used by |
+   | --- | --- | --- | --- |
+   | Read the repository | SSH username with private key, or username with password | `example-scm-read` | The branch source |
+   | Pull and push the CI image | Username with password | `example-registry` | Not used yet |
+   | Analysis server token | Secret text | `example-sonar-token` | Not used yet |
+   | Organisation root CA | Secret file | `example-org-ca` | Not used yet |
+
+4. **CA.** Where a proxy re-signs HTTPS, the agent itself must trust your root CA: its operating system trust store for checkout and the pre-check, and the Docker daemon for image pulls. The CI image trusts a CA from `.devcontainer/certs/` ([Organisation root CA folder](../.devcontainer/certs/README.md)). The pipeline does not yet copy a CA there.
+5. **Registry.** The image's base comes from `mcr.microsoft.com`. Behind a mirror, set `CRUX_PRECHECK_REGISTRY_URL` to it. Each job stage builds the image on its agent; the pipeline pulls no prepared image yet.
+6. **Analysis server.** The `sonarcloud` pre-check target only reports whether the host answers. No stage sends an analysis yet; Code Analysis holds Host coverage, and Quality Gate has no content.
+7. **Stage switches.** Start with the defaults. Run the pre-check on each agent, then build a branch and a change request before relying on the job.
+
+### Common errors
+
+| Message or symptom | Cause | Action |
+| --- | --- | --- |
+| Pre-check: `cannot resolve`, `cannot connect`, `no answer` or `answered HTTP 403` | DNS, firewall or proxy blocks the host | Allow the host for the agent, or set its URL setting to your mirror |
+| Pre-check: `the certificate of <host> is not trusted` | A proxy re-signs HTTPS with a CA the agent does not trust. The required `ca` target then fails too, even when the host itself is optional | Add your root CA to the agent's trust store |
+| Pre-check: `the proxy asks for authentication` | The proxy needs credentials | Give the agent proxy credentials |
+| Pre-check: `the Docker daemon does not answer this user` | Docker is stopped, or the user is not in the `docker` group | Start Docker, or add the user to the group |
+| Pre-check: `has no BuildKit (buildx)` | The buildx plugin is missing | Install the Docker buildx plugin |
+| `the CI image did not build` | Dockerfile, CA or proxy problem during `docker build` | Read the build output above it; run the pre-check |
+| `the CI image lacks llvm-cov-18` or `job coverage-host needs llvm-cov-18` | The image was built from an older Dockerfile | Rebuild the image from the current `.devcontainer/Dockerfile` |
+| `Stage '<stage>' has no content yet, so it cannot be blocking` | A stage without content was switched on | Set it to `off` in `stageModes()` |
+| Build `UNSTABLE` with `Stage '<stage>' is off` | A stage with content is switched off | Set it to `blocking` or `warning` when its checks should run |
+| Every full check runs on a change request | The checkout lacks the target branch, so the change is unknown | Make the branch source fetch the target branch |
+
+### Limits
 
 The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 
 - whether the Bitbucket Cloud branch source passes a draft flag to the pipeline: its release 937.3.0 can leave draft pull requests unbuilt, so a draft is built as a branch (fast) when branch discovery includes it;
 - whether a Multibranch checkout fetches the target branch for `git merge-base`;
-- the ownership of the `crux-ci-cache` volume for the agent's user.
+- the ownership of the `crux-ci-cache` volume for the agent's user;
+- how each Jenkins view shows a skipped, `NOT_BUILT` or `UNSTABLE` stage, and whether `catchError` accepts `NOT_BUILT` as a stage result.
 
-Every stage builds the image and checks the repository out even when its job has nothing selected; `run-job.sh` then returns before the set-up. The nightly build runs both coverage jobs every day, about 5 minutes of Host and an hour or more of `native_sim` agent time.
+Every job stage builds the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build; the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
 
 The `changeset` condition of Jenkins is not used: in a change request build it reports the commits since the last build, not the change against the target ([JENKINS-54285](https://issues.jenkins.io/browse/JENKINS-54285)).
+
+### Basis of the Jenkins choices
+
+| Part | Basis |
+| --- | --- |
+| A skipped stage through `when`, checked before the agent with `beforeAgent true` | Standard: [Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/) |
+| `warning` through `catchError` with `UNSTABLE` and `catchInterruptions: false`; `unstable` for a stage with content that is off | Standard steps: [Pipeline basic steps](https://www.jenkins.io/doc/pipeline/steps/workflow-basic-steps/). The three modes are this project's choice |
+| A job stage with no check selected marked `NOT_BUILT` through `catchError` with `stageResult: 'NOT_BUILT'` and `buildResult: 'SUCCESS'` | Documented but optional: `SUCCESS` leaves the build result unchanged ([Pipeline basic steps](https://www.jenkins.io/doc/pipeline/steps/workflow-basic-steps/)); that page gives no full list of stage results, so `NOT_BUILT` there is not verified |
+| The nine stage names | Documented but optional: Jenkins names no standard stages; its examples use Build, Test and Deploy ([Using a Jenkinsfile](https://www.jenkins.io/doc/book/pipeline/jenkinsfile/)) |
+| Switches in a function, not a global variable | Documented but optional: Jenkins discourages fields for global variables ([Extending with Shared Libraries](https://www.jenkins.io/doc/book/pipeline/shared-libraries/)) |
+| Pre-check causes from curl's exit codes, and no `--insecure` | Standard: [curl exit codes](https://everything.curl.dev/cmdline/exitcode.html) |
+| BuildKit checked through `docker buildx` | Documented but optional: [BuildKit](https://docs.docker.com/build/buildkit/) |
+| `llvm-cov-18` from the Ubuntu package `llvm-18` | Standard: [Ubuntu package file list](https://packages.ubuntu.com/noble/amd64/llvm-18/filelist) |
+| Host coverage per change by running the `coverage-host` job with the tier `nightly` | Project-specific workaround: the map file keeps those checks nightly-only until a reviewed change moves them |
+| A separate Prepare CI Image build before the job stages | Project-specific workaround: it reports an image problem once; it does not replace the job stages' builds |
 
 ### Copies without .github/
 
