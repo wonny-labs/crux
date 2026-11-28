@@ -245,6 +245,25 @@ class ConfigurationRule(unittest.TestCase):
                     if not accepted:
                         self.assertIn("CONFIG_CRUX_DEVELOPMENT_IMAGE", result.stdout)
 
+    def test_the_build_script_finds_the_wrapped_refusal(self):
+        """CMake wraps message(FATAL_ERROR) text, so the script must match across line breaks."""
+        rule = REPO / "cmake/CruxDevelopmentRtt.cmake"
+        script_text = (REPO / "scripts/test-rtt-development.sh").read_text(encoding="utf-8")
+        match = re.search(r"(?ms)^refusal_names_the_mark\(\) \{\n.*?^\}\n", script_text)
+        self.assertIsNotNone(match, "scripts/test-rtt-development.sh has no refusal_names_the_mark()")
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "case.cmake"
+            script.write_text(f'set(CONFIG_CRUX_MODULE y)\nset(CONFIG_USE_SEGGER_RTT y)\ninclude("{rule}")\n'
+                              "crux_check_development_rtt()\n", encoding="utf-8")
+            log = Path(directory) / "refused.log"
+            result = subprocess.run(["cmake", "-P", str(script)], check=False, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            log.write_text(result.stdout, encoding="utf-8")
+            check = subprocess.run(["bash", "-c", match.group(0) + 'refusal_names_the_mark "$1"', "bash", str(log)],
+                                   check=False, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertEqual(check.returncode, 0, result.stdout + check.stdout)
+
     def test_the_module_applies_the_rule(self):
         text = (REPO / "zephyr/CMakeLists.txt").read_text(encoding="utf-8")
         self.assertIn("cmake/CruxDevelopmentRtt.cmake", text)

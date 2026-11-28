@@ -27,6 +27,10 @@ fail() {
     printf 'RTT development image check failed: %s\n' "$1" >&2
     exit 1
 }
+# CMake word-wraps message(FATAL_ERROR) text, so collapse whitespace before matching the refusal.
+refusal_names_the_mark() {
+    tr -s '[:space:]' ' ' < "$1" | grep -q 'only an image with CONFIG_CRUX_DEVELOPMENT_IMAGE=y'
+}
 if [[ ! -f "$workspace/.west/config" || ! -d "$workspace/zephyr" ]]; then
     printf 'Run scripts/bootstrap-zephyr.sh before the RTT development image check.\n' >&2
     exit 2
@@ -96,6 +100,6 @@ if (cd "$workspace" && west build -p always -b "$board" -d "$build/refused" "$ap
         -- -DZEPHYR_EXTRA_MODULES="$repo" -DCONFIG_USE_SEGGER_RTT=y) >"$log" 2>&1; then
     fail "an unmarked image with CONFIG_USE_SEGGER_RTT=y configured"
 fi
-grep -q 'only an image with CONFIG_CRUX_DEVELOPMENT_IMAGE=y' "$log" \
+refusal_names_the_mark "$log" \
     || fail "the refusal does not name the mark; see $log"
 printf '\nRTT development image check passed for %s.\n' "$board"
