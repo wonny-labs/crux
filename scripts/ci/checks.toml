@@ -607,6 +607,15 @@ scope = "not-docs"
 run = "scripts/test-web-assets.sh native"
 fast = ["web", "web-ui"]
 
+# SEGGER RTT is the optional west group crux-rtt, so the script enables the group itself. It is the
+# last zephyr-io check, so that no earlier check runs with the group enabled. Build only: nothing is
+# flashed or run.
+[[check]]
+id = "rtt-development"
+job = "zephyr-io"
+scope = "not-docs"
+run = "scripts/test-rtt-development.sh"
+
 # --- psa-crypto ---------------------------------------------------------------------------------
 # A default job must not select the GPL stacks, so wolfPSA does not run here: see
 # docs/psa-crypto-qualification.md.

@@ -8,7 +8,7 @@ A dependency review is a short written decision, for one pinned dependency and o
 
 **Crypto first:** `mbedtls` and `tf-psa-crypto`, the three wolf projects (`wolfssl`, `wolfssh`, `wolfpsa`), Zephyr's `modules/mbedtls` glue, and Crux's entropy replacement (`scripts/prepare-mbedtls-entropy.py`), which depends on the pin.
 
-**Other dependencies that would need the same review.** FatFs (reviewed in the [second record](dependency-review-fatfs-r0.16.md), with a pin move waiting for the owner's decision), littlefs, Reliance Edge, and the wolf projects once the Wolf profile moves. `hal_nxp` and MCUboot are candidates too. This guide decides none of them: each is the owner's decision, and the order recommended in ADR-0006 puts FatFs after the crypto pair.
+**Other dependencies that would need the same review.** FatFs (reviewed in the [second record](dependency-review-fatfs-r0.16.md), with a pin move waiting for the owner's decision), littlefs, Reliance Edge, and the wolf projects once the Wolf profile moves. `hal_nxp`, MCUboot and SEGGER RTT (`segger`, development images only) are candidates too. This guide decides none of them: each is the owner's decision, and the order recommended in ADR-0006 puts FatFs after the crypto pair.
 
 ## When to run it
 

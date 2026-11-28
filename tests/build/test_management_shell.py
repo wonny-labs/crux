@@ -46,6 +46,7 @@ IMAGES = {
     "plain_shell": (["SHELL"], True),
     "plain_serial": (["SHELL", "SHELL_BACKEND_SERIAL"], True),
     "plain_dummy": (["SHELL", "SHELL_BACKEND_DUMMY"], True),
+    # L5 alone allows it. cmake/CruxDevelopmentRtt.cmake refuses RTT without the mark (test_development_rtt.py).
     "plain_rtt": (["SHELL", "SHELL_BACKEND_RTT"], True),
     "plain_mark_only": (["CRUX_DEVELOPMENT_IMAGE", "SHELL"], True),
     # In every image: the network backends and MCUmgr's shell group.

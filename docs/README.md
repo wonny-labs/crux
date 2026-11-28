@@ -9,6 +9,7 @@ This page finds the right page for what you want to do. Start at the [repository
 - [Samples](../samples/README.md): every sample folder, whether it runs on its own, and how to run it.
 - [Boards](boards/README.md): one page per board with its target, switches and jumpers, probe and connection, flash and debug, recovery and limits.
 - [J-Link board route on Linux and WSL2](board-jlink-usbipd.md): attach the probe, `scripts/bootstrap.sh board-host`, the J-Link package, then `west flash` and `west debug` from the Dev Container.
+- [RTT log and shell in development images](rtt-development-console.md): Zephyr logging and the shell over the J-Link instead of a serial port, never in a release image.
 - [Build and Integration Guide](build.md): Host and Zephyr builds, external CMake applications and provider selection.
 - [Test guide](../tests/README.md): every suite, what it proves, and the checks to run before a pull request.
 - [Continuous integration](ci.md): the fast, full and nightly tiers, the rules that pick their checks, the entry point that GitHub Actions and Jenkins call, and how to set up a Jenkins job: stages, stage switches, agent pre-check and common errors.

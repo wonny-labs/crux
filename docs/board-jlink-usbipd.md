@@ -105,6 +105,8 @@ Not run: `scripts/bootstrap.sh board-host`, `--auto-attach`, step 7 (`west attac
 
    `time help` at the prompt lists the Time commands.
 
+   Without a serial port, a development image can put the log and the shell on RTT through the probe instead: see [RTT log and shell in development images](rtt-development-console.md).
+
 ## If a step fails
 
 | Symptom | What to do |
@@ -156,7 +158,7 @@ Settings you may add to a local copy of a profile, none of them tried here:
 
 - `svdFile`: the MIMXRT1062 SVD file, for the peripheral register view. No SVD file is in the Zephyr workspace; NXP ships one with its MCUXpresso SDK and device packs under NXP's licence.
 - `rtos`: a J-Link RTOS plugin for Zephyr thread awareness, if the installed J-Link software has one, together with `CONFIG_DEBUG_THREAD_INFO=y` in the image.
-- `rttConfig`: an RTT console, for an image built with Zephyr's RTT console instead of the UART.
+- `rttConfig`: an RTT console, for a development image built with RTT instead of the UART ([RTT log and shell](rtt-development-console.md)).
 
 Stop a debug session before you use `west flash` or J-Link Commander, which need the probe.
 
