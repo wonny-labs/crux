@@ -141,9 +141,10 @@ if [[ -n "$registry" && "$source" != pulled ]]; then
     fi
 fi
 
-# The tools the jobs call from the image. llvm-cov-18 reads the Host coverage data.
+# The tools the jobs call from the image. llvm-cov-18 reads the Host coverage data; sonar.sh downloads
+# the scanner with curl.
 missing=()
-for tool in clang-18 clang-tidy-18 llvm-cov-18 python3 git; do
+for tool in clang-18 clang-tidy-18 llvm-cov-18 python3 git curl; do
     if ! docker run --rm "$tag" sh -c "command -v $tool" >/dev/null 2>&1; then
         missing+=("$tool")
     fi
@@ -168,5 +169,5 @@ mkdir -p "$(dirname "$record")"
     printf 'image-id=%s\n' "$(docker image inspect --format '{{.Id}}' "$tag")"
     printf 'organisation-ca=%s\n' "$([[ -n "$ca_file" ]] && echo given || echo none)"
 } >"$record"
-printf 'CI image ready (%s): %s. clang-18, clang-tidy-18, llvm-cov-18, python3 and git are present.\n' "$source" "${digest:-$tag}" >&2
+printf 'CI image ready (%s): %s. clang-18, clang-tidy-18, llvm-cov-18, python3, git and curl are present.\n' "$source" "${digest:-$tag}" >&2
 printf '%s\n' "${digest:-$tag}"

@@ -250,10 +250,10 @@ class PrepareImageTest(unittest.TestCase):
         self.assertIn("pre-check.sh", result.stderr)
         self.assertIn("docker image rm", self.stubs.log.read_text())
 
-    def test_the_job_stages_build_with_the_same_arguments(self):
-        jenkinsfile = (REPO / "Jenkinsfile").read_text()
-        self.assertIn("filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'",
-                      jenkinsfile)
+    def test_the_ci_image_script_builds_with_the_same_arguments(self):
+        # The Jenkinsfile builds through scripts/ci/jenkins/ci-image.sh; this script stays usable by hand.
+        image = (REPO / "scripts/ci/jenkins/ci-image.sh").read_text()
+        self.assertIn("build_args=(--build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile)", image)
 
 
 if __name__ == "__main__":

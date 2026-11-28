@@ -159,7 +159,7 @@ To enforce the gate, a ruleset on the default branch requires the status check `
 
 The root [`Jenkinsfile`](../Jenkinsfile) is a declarative Multibranch Pipeline with nine stages in a fixed order.
 Each job of the map file runs as one parallel stage inside `Build and Test` or `Code Analysis`.
-A job stage builds the Dev Container image from `.devcontainer/Dockerfile` with `--build-arg CRUX_JLINK=0`, checks the repository out as `<stage workspace>/crux`, and runs [`scripts/ci/jenkins/run-job.sh`](../scripts/ci/jenkins/run-job.sh), which installs the job's pinned tools, prepares the west workspace and calls the entry point.
+A job stage checks the repository out as `<stage workspace>/crux`, runs in the [CI image](#ci-image), and runs [`scripts/ci/jenkins/run-job.sh`](../scripts/ci/jenkins/run-job.sh), which installs the job's pinned tools, prepares the west workspace and calls the entry point.
 A Docker volume `crux-ci-cache` at `/opt/crux-cache` keeps the Zephyr SDK between builds.
 
 ### Stages
@@ -167,10 +167,10 @@ A Docker volume `crux-ci-cache` at `/opt/crux-cache` keeps the Zephyr SDK betwee
 | # | Stage | Content today |
 | --- | --- | --- |
 | 1 | Checkout | The pipeline's checkout, then the [pre-check](#pre-check) of the agent |
-| 2 | Prepare CI Image | [`scripts/ci/jenkins/prepare-image.sh`](../scripts/ci/jenkins/prepare-image.sh) builds the CI image once and checks that it holds `clang-18`, `clang-tidy-18`, `llvm-cov-18`, `python3` and `git`. A Dockerfile, CA or proxy problem then fails here first, and later stages on the same agent reuse the cached layers |
+| 2 | Prepare CI Image | [`scripts/ci/jenkins/ci-image.sh`](../scripts/ci/jenkins/ci-image.sh) `prepare` pulls or builds the [CI image](#ci-image), pushes a new one, checks its tools, records its digest in `build/ci/ci-image.txt` and hands its reference to the later stages |
 | 3 | Build and Test | Every job of `scripts/ci/checks.toml` except `coverage-host`, one parallel stage each, for the tier of the build |
-| 4 | Code Analysis | The `coverage-host` job for every change: the Host build with `--coverage`, its CTest set and the gcovr report in `build/coverage/host/report`. The map file marks its checks nightly-only, so this stage runs the job with the tier `nightly`. Analysis on a server is not here yet |
-| 5 | Quality Gate | No content yet |
+| 4 | Code Analysis | The `sonar` stage for every change: Host coverage, then the [SonarCloud](#sonarcloud) analysis of the first-party C code |
+| 5 | Quality Gate | Passes only when the quality gate of this build's analysis is `OK` |
 | 6 | Security Scan | No content yet |
 | 7 | Package | No content yet |
 | 8 | Sign | No content yet |
@@ -194,7 +194,7 @@ The job stages keep the job ids as their names, for example `Build and Test / ze
 | 2 | Prepare CI Image | `blocking` | Every job stage needs the image |
 | 3 | Build and Test | `blocking` | The full tier is the gate before merge ([Merge rule](#merge-rule)) |
 | 4 | Code Analysis | `warning` | Host coverage was advisory; making it block a merge is a decision still open |
-| 5 | Quality Gate | `off` | No content yet |
+| 5 | Quality Gate | `warning` | Making the gate block a merge is a decision still open; until SonarCloud is set up the stage fails, so the build is `UNSTABLE` |
 | 6 | Security Scan | `off` | No content yet |
 | 7 | Package | `off` | No content yet |
 | 8 | Sign | `off` | No content yet |
@@ -252,19 +252,83 @@ Replace every `example` value with your own. This repository holds no host name,
 
 1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither.
 2. **Job.** Create a Multibranch Pipeline with your repository as the branch source, discovering branches and change requests. The script path is `Jenkinsfile`. The checkout must also fetch the target branch: without it the change is unknown and the full set runs.
-3. **Credentials.** The pipeline reads no credential today; only the branch source needs one to read the repository.
+3. **Credentials.** Create the ones you use. The pipeline reads their IDs from the Jenkins environment variables below, never from this repository.
 
-   | Purpose | Jenkins credential kind | Example ID | Used by |
+   | Purpose | Jenkins credential kind | Example ID | Environment variable |
    | --- | --- | --- | --- |
-   | Read the repository | SSH username with private key, or username with password | `example-scm-read` | The branch source |
-   | Pull and push the CI image | Username with password | `example-registry` | Not used yet |
-   | Analysis server token | Secret text | `example-sonar-token` | Not used yet |
-   | Organisation root CA | Secret file | `example-org-ca` | Not used yet |
+   | Read the repository | SSH username with private key, or username with password | `example-scm-read` | None: the branch source |
+   | Pull and push the CI image | Username with password | `example-registry` | `CRUX_CI_REGISTRY_CREDENTIALS` |
+   | SonarCloud token | Secret text | `example-sonar-token` | `CRUX_SONAR_CREDENTIALS` |
+   | Organisation root CA | Secret file | `example-org-ca` | `CRUX_CI_ORG_CA_CREDENTIALS` |
 
-4. **CA.** Where a proxy re-signs HTTPS, the agent itself must trust your root CA: its operating system trust store for checkout and the pre-check, and the Docker daemon for image pulls. The CI image trusts a CA from `.devcontainer/certs/` ([Organisation root CA folder](../.devcontainer/certs/README.md)). The pipeline does not yet copy a CA there.
-5. **Registry.** The image's base comes from `mcr.microsoft.com`. Behind a mirror, set `CRUX_PRECHECK_REGISTRY_URL` to it. Each job stage builds the image on its agent; the pipeline pulls no prepared image yet.
-6. **Analysis server.** The `sonarcloud` pre-check target only reports whether the host answers. No stage sends an analysis yet; Code Analysis holds Host coverage, and Quality Gate has no content.
-7. **Stage switches.** Start with the defaults. Run the pre-check on each agent, then build a branch and a change request before relying on the job.
+4. **Environment.** Set the variables of [CI image](#ci-image) and [SonarCloud](#sonarcloud) as global or folder environment variables in Jenkins. Empty or unset means not used.
+5. **CA.** Where a proxy re-signs HTTPS, the agent itself must trust your root CA: its operating system trust store for checkout and the pre-check, and the Docker daemon for image pulls. For the CI image, set `CRUX_CI_ORG_CA_CREDENTIALS` ([Organisation CA](#organisation-ca)).
+6. **Registry.** The image's base comes from `mcr.microsoft.com`. Behind a mirror, set `CRUX_PRECHECK_REGISTRY_URL` to it. Setting up the registry for the CI image is your organisation's task; give the pipeline its address in `CRUX_CI_REGISTRY`.
+7. **SonarCloud.** Do the steps in [Before the first analysis](#before-the-first-analysis).
+8. **Stage switches.** Start with the defaults. Run the pre-check on each agent, then build a branch and a change request before relying on the job.
+
+### CI image
+
+[`scripts/ci/jenkins/ci-image.sh`](../scripts/ci/jenkins/ci-image.sh) gives every job stage the same image, built from `.devcontainer/Dockerfile` with `--build-arg CRUX_JLINK=0`.
+The image is rebuilt only when its inputs change.
+
+- **Tag.** `ci-` and 20 hexadecimal digits of a SHA-256 over the inputs: the Git blob ids of the tracked files under `.devcontainer/` except `devcontainer.json` and `*.md`, the build argument, and the SHA-256 of the organisation CA when one is set. A README edit keeps the tag; a Dockerfile edit changes it.
+- **With a registry.** Prepare CI Image pulls the tag, or builds and pushes it when it is missing. It records the reference, the registry digest and the image ID in `build/ci/ci-image.txt`, archived with the build, and the job stages pull that digest. A job stage builds on its agent only when the pull fails.
+- **Without a registry.** Each agent builds the tag once and reuses it; nothing is pushed.
+
+| Environment variable | Effect |
+| --- | --- |
+| `CRUX_CI_REGISTRY` | Registry host and path, such as `registry.example.com/team`, without a scheme. Empty: no registry |
+| `CRUX_CI_REGISTRY_CREDENTIALS` | ID of the registry credential; the pipeline logs in with `docker.withRegistry` |
+| `CRUX_CI_IMAGE_REPOSITORY` | Image name in the registry, default `crux-ci` |
+| `CRUX_CI_ORG_CA_CREDENTIALS` | ID of the secret file credential of your root CA ([Organisation CA](#organisation-ca)) |
+| `CRUX_CI_IMAGE` | Set by Prepare CI Image. Set it yourself only to pin the job stages to one image reference |
+
+**Regular rebuild.** A rebuild with the same inputs picks up new Ubuntu package updates within the pinned versions. Build the default branch with the parameter `REBUILD_IMAGE` at least once a month and after a security advisory for a package in the image. Prepare CI Image then builds with `--pull --no-cache`, pushes the image under the same tag and records the new digest. The base image and the main tools are pinned in the Dockerfile; to update them, change the Dockerfile, which changes the tag.
+
+#### Organisation CA
+
+When `CRUX_CI_ORG_CA_CREDENTIALS` is set, `ci-image.sh` copies the secret file to `.devcontainer/certs/ci-org-ca.crt` just before `docker build` and removes it right after, also when the build fails or is stopped.
+The image build installs it as described in [Organisation root CA folder](../.devcontainer/certs/README.md).
+The file never reaches a job container, Git (the folder is ignored), the build log or the archived files; `build/ci/ci-image.txt` only says whether a CA was given.
+If a file of that name is already in the workspace, the script stops and keeps it.
+
+### SonarCloud
+
+The `sonar` stage of Code Analysis runs [`scripts/ci/jenkins/sonar.sh`](../scripts/ci/jenkins/sonar.sh) in the CI image:
+
+1. It runs the `coverage-host` job with the tier `nightly`, because the map file marks its checks nightly-only.
+2. It converts the gcovr report to SonarQube's generic coverage format (`build/ci/sonar/coverage.xml`) and writes a compilation database of the repository's files from the same build (`build/ci/sonar/compile_commands.json`).
+3. Without the settings below, it fails here: Host coverage ran and no analysis was sent. The stage is then never green.
+4. It runs the SonarScanner CLI, version and SHA-256 pinned in the script, downloaded once into the cache volume, with [`sonar-project.properties`](../sonar-project.properties).
+
+Scope: the C code under `components/` as main code and `tests/` as test code. SonarCloud analyses only files that the compilation database names. Samples, templates, Python and TypeScript are out of this first scope; change `sonar-project.properties` to widen it.
+
+The project uses the built-in quality gate, Sonar way, on new code. In a change request, new code is the change against its target. On the default branch, new code is what changed since the last version: the pipeline passes `sonar.projectVersion` from `components/base/include/crux/version.h`.
+
+| Environment variable | Effect |
+| --- | --- |
+| `CRUX_SONAR_ORGANIZATION`, `CRUX_SONAR_PROJECT_KEY` | Your SonarCloud organisation and project keys |
+| `CRUX_SONAR_GATE_MODE` | `scanner` (default): the scanner waits for the gate and the status goes to Quality Gate. `webhook`: Quality Gate waits through the SonarQube plugin (`waitForQualityGate`) |
+| `CRUX_SONAR_CREDENTIALS` | `scanner` mode: ID of the token credential, passed as `SONAR_TOKEN` |
+| `CRUX_SONAR_SERVER` | `webhook` mode: the name of the SonarQube server in the Jenkins configuration, used with `withSonarQubeEnv` |
+| `CRUX_SONAR_HOST_URL` | `scanner` mode: default `https://sonarcloud.io` |
+| `CRUX_SONAR_GATE_TIMEOUT` | Seconds the scanner waits for the gate, default 300 |
+| `CRUX_SONAR_PROJECT_VERSION` | Overrides the version from `version.h` |
+| `CRUX_SONAR_SCANNER`, `CRUX_SONAR_SCANNER_URL` | A scanner command to use instead of the download, or a mirror of the same pinned archive |
+
+A change request passes `sonar.pullrequest.key`, `.branch` and `.base` from the Branch Source variables; other builds pass `sonar.branch.name`.
+
+#### Before the first analysis
+
+1. Create the project in SonarCloud, bound to your repository.
+2. Set its new code definition to **Previous version** before the first analysis. Without a definition, or with a number of days, the first analysis can count all existing code as new and fail the gate on it.
+3. Keep the quality gate **Sonar way**.
+4. Turn off automatic analysis: the compilation database needs CI-based analysis.
+5. Set the environment variables, and for `webhook` mode a webhook from SonarCloud to `<your Jenkins>/sonarqube-webhook/`.
+6. Build the default branch once, then a change request, and check that Code Analysis shows the coverage and Quality Gate shows the gate.
+
+Which subscription plan, gate mode and scope apply are open decisions; see [Limits](#limits).
 
 ### Common errors
 
@@ -277,6 +341,13 @@ Replace every `example` value with your own. This repository holds no host name,
 | Pre-check: `has no BuildKit (buildx)` | The buildx plugin is missing | Install the Docker buildx plugin |
 | `the CI image did not build` | Dockerfile, CA or proxy problem during `docker build` | Read the build output above it; run the pre-check |
 | `the CI image lacks llvm-cov-18` or `job coverage-host needs llvm-cov-18` | The image was built from an older Dockerfile | Rebuild the image from the current `.devcontainer/Dockerfile` |
+| `could not pull <image>; building the CI image on this agent` | The registry is unreachable, or the credential cannot pull | Run the pre-check; check `CRUX_CI_REGISTRY_CREDENTIALS` |
+| `the CI image could not be pushed` | The registry credential has no push permission | Give the credential push permission |
+| `CRUX_CI_ORG_CA_FILE names no readable file` | The CA credential is missing or empty | Check the secret file credential named in `CRUX_CI_ORG_CA_CREDENTIALS` |
+| `SonarCloud is not configured, so no analysis was sent` | The SonarCloud settings are missing | Set the variables in [SonarCloud](#sonarcloud) |
+| `the SonarScanner CLI archive does not match its pinned SHA-256` | A mirror serves another file | Point `CRUX_SONAR_SCANNER_URL` at the same version |
+| `The quality gate is ERROR` or `FAILED` | New code fails Sonar way | Open the analysis and fix the new issues; do not add exclusions to pass |
+| `No analysis result reached the Quality Gate stage` | Code Analysis is off or failed before the analysis | Read the `sonar` stage log |
 | `Stage '<stage>' has no content yet, so it cannot be blocking` | A stage without content was switched on | Set it to `off` in `stageModes()` |
 | Build `UNSTABLE` with `Stage '<stage>' is off` | A stage with content is switched off | Set it to `blocking` or `warning` when its checks should run |
 | Every full check runs on a change request | The checkout lacks the target branch, so the change is unknown | Make the branch source fetch the target branch |
@@ -288,9 +359,26 @@ The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 - whether the Bitbucket Cloud branch source passes a draft flag to the pipeline: its release 937.3.0 can leave draft pull requests unbuilt, so a draft is built as a branch (fast) when branch discovery includes it;
 - whether a Multibranch checkout fetches the target branch for `git merge-base`;
 - the ownership of the `crux-ci-cache` volume for the agent's user;
-- how each Jenkins view shows a skipped, `NOT_BUILT` or `UNSTABLE` stage, and whether `catchError` accepts `NOT_BUILT` as a stage result.
+- how each Jenkins view shows a skipped, `NOT_BUILT` or `UNSTABLE` stage, and whether `catchError` accepts `NOT_BUILT` as a stage result;
+- whether `agent { node { label '' } }` takes any agent, and whether the later stages see the `CRUX_CI_IMAGE` that Prepare CI Image sets;
+- whether `waitForQualityGate` finds the analysis when the scanner's working directory is `build/sonar-work`;
+- whether SonarCloud accepts the analysis of a branch other than the default one on your plan.
 
-Every job stage builds the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build; the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
+Open decisions that change these defaults:
+
+| Decision | Affects |
+| --- | --- |
+| Subscription plan | Free analyses only the default branch and change requests into it, and has no `webhook` mode; branch builds then fail Code Analysis |
+| Webhook from SonarCloud to Jenkins possible | `CRUX_SONAR_GATE_MODE` |
+| Agents, executors and labels | `label ''` of the job stages; the time of a full build |
+| Registry and its credential | `CRUX_CI_REGISTRY`; without one each agent builds the image |
+| CA and proxy as Jenkins credentials | `CRUX_CI_ORG_CA_CREDENTIALS` |
+| Scope beyond `components/` | `sonar-project.properties` |
+| Whether Code Analysis and Quality Gate block a merge | Their switches |
+
+Two job stages on one agent without a registry can build the same tag at once; the result is the same image.
+
+Every job stage gets the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build; the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
 
 The `changeset` condition of Jenkins is not used: in a change request build it reports the commits since the last build, not the change against the target ([JENKINS-54285](https://issues.jenkins.io/browse/JENKINS-54285)).
 
@@ -307,7 +395,15 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | BuildKit checked through `docker buildx` | Documented but optional: [BuildKit](https://docs.docker.com/build/buildkit/) |
 | `llvm-cov-18` from the Ubuntu package `llvm-18` | Standard: [Ubuntu package file list](https://packages.ubuntu.com/noble/amd64/llvm-18/filelist) |
 | Host coverage per change by running the `coverage-host` job with the tier `nightly` | Project-specific workaround: the map file keeps those checks nightly-only until a reviewed change moves them |
-| A separate Prepare CI Image build before the job stages | Project-specific workaround: it reports an image problem once; it does not replace the job stages' builds |
+| Job stages in a prepared image through `docker.image(...).inside(...)` and `docker.withRegistry` | Documented but optional: [Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/) |
+| Image tag from a hash of the image inputs | Project-specific workaround: a common practice; no source read |
+| Pull by digest; regular rebuild with `--pull --no-cache` | Standard: [Docker build best practices](https://docs.docker.com/build/building/best-practices/) (pin by digest, rebuild often). The monthly interval is this project's choice |
+| Compilation database from CMake (`CMAKE_EXPORT_COMPILE_COMMANDS`), analysis in the build container | Documented but optional: [SonarQube Cloud C/C++ prerequisites](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/languages/c-family/prerequisites/) lists CMake and says the scanner's Docker image does not support this mode; `sonar.cfamily.compile-commands` from [Running the analysis](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/languages/c-family/running-the-analysis/) |
+| Coverage through gcovr `--sonarqube` and `sonar.coverageReportPaths` | Standard: [gcovr SonarQube output](https://gcovr.com/en/stable/output/sonarqube.html), [Generic test data](https://docs.sonarsource.com/sonarqube-cloud/enriching/test-coverage/generic-test-data/) |
+| `sonar.qualitygate.wait`, pull request and branch parameters, `SONAR_TOKEN` from the environment | Standard: [Parameters not settable in the UI](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/analysis-parameters/parameters-not-settable-in-ui/) |
+| `webhook` mode with `withSonarQubeEnv` and `waitForQualityGate` | Documented but optional: [Jenkins pipeline pause](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/ci-based-analysis/jenkins/pipeline-pause/); it needs a paid plan and a webhook |
+| New code definition **Previous version** with `sonar.projectVersion` | Documented but optional: [About new code](https://docs.sonarsource.com/sonarqube-cloud/standards/about-new-code/); no organisation default is set |
+| Built-in Sonar way gate | Standard: the default gate of SonarCloud (not verified on a live project) |
 
 ### Copies without .github/
 

@@ -889,8 +889,12 @@ class JenkinsTest(unittest.TestCase):
         self.fail(f"run-job.sh has no tools line for {job}")
 
     def test_every_job_has_a_stage_that_runs_it(self):
-        stages = re.findall(r"stage\('([\w-]+)'\) \{\n\s+agent .*\n\s+steps \{ script \{ runJob\('([\w-]+)'(?:, '[^']+', '[^']+')?\) \} \}",
+        stages = re.findall(r"stage\('([\w-]+)'\) \{\n\s+agent .*\n\s+steps \{ script \{ run(?:Web)?Job\('([\w-]+)'\) \} \}",
                             self.jenkinsfile)
+        # The sonar stage of Code Analysis runs coverage-host through scripts/ci/jenkins/sonar.sh.
+        self.assertIn("stage('sonar') {", self.jenkinsfile)
+        self.assertIn("run-job.sh coverage-host", (REPO / "scripts/ci/jenkins/sonar.sh").read_text())
+        stages.append(("coverage-host", "coverage-host"))
         self.assertEqual(sorted((job, job) for job in self.manifest.jobs), sorted(stages))
 
     def test_every_job_has_tools_in_the_jenkins_set_up(self):
@@ -898,20 +902,26 @@ class JenkinsTest(unittest.TestCase):
             with self.subTest(job=job):
                 self.jenkins_pins(job)
 
-    def test_every_container_stage_builds_the_image_without_j_link(self):
-        agents = re.findall(r"agent \{ dockerfile \{([^}]*)\}", self.jenkinsfile)
-        self.assertTrue(agents)
-        for agent in agents:
-            self.assertIn("filename '.devcontainer/Dockerfile'", agent)
-            self.assertIn("--build-arg CRUX_JLINK=0", agent)
+    def test_every_container_stage_uses_the_image_without_j_link(self):
+        # Only the web stages run on their agent; every other job runs in the CI image, which
+        # scripts/ci/jenkins/ci-image.sh builds without J-Link.
+        web = re.findall(r"runWebJob\('([\w-]+)'\)", self.jenkinsfile)
+        self.assertEqual(sorted(job for job in self.manifest.jobs if job.startswith("web-")), sorted(web))
+        self.assertEqual(len(web), self.jenkinsfile.count("label 'crux-web'"))
+        image = (REPO / "scripts/ci/jenkins/ci-image.sh").read_text()
+        self.assertIn("build_args=(--build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile)", image)
 
     def test_the_stages_call_only_the_repository_scripts(self):
         commands = re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile)
         self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}"], commands)
-        # The Checkout and Prepare CI Image stages pass one script each to runScript, which runs `sh script`.
-        self.assertEqual(["sh script"], re.findall(r"^\s+(sh (?!\")\S+)", self.jenkinsfile, re.MULTILINE))
+        self.assertEqual({"scripts/ci/jenkins/sonar.sh"}, set(re.findall(r"\bsh '([^']+)'", self.jenkinsfile)))
+        # The Checkout stage passes its script to runScript, which runs `sh script`; imageScript
+        # passes the ci-image.sh calls to sh with returnStdout.
+        self.assertEqual(["sh script"], re.findall(r"^\s+(sh (?![\"'])\S+)", self.jenkinsfile, re.MULTILINE))
         scripts = re.findall(r"runScript\('[^']+', '([^']+)'\)", self.jenkinsfile)
-        self.assertEqual(["scripts/ci/jenkins/pre-check.sh", "scripts/ci/jenkins/prepare-image.sh"], scripts)
+        self.assertEqual(["scripts/ci/jenkins/pre-check.sh"], scripts)
+        self.assertEqual({"scripts/ci/jenkins/ci-image.sh prepare", "scripts/ci/jenkins/ci-image.sh ensure"},
+                         set(re.findall(r"imageScript\('([^']+)'\)", self.jenkinsfile)))
         self.assertIn('exec scripts/ci/run-tier.sh "$tier" --job "$job"', self.run_job)
 
     @unittest.skipUnless(WORKFLOWS.is_dir(), NO_GITHUB)

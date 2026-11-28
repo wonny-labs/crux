@@ -124,7 +124,7 @@ args=(
     "-Dsonar.coverageReportPaths=$out/coverage.xml"
     "-Dsonar.working.directory=$work"
 )
-# Jenkins detects no pull request for SonarCloud: pass the Branch Source variables.
+# Pass the Branch Source variables, so the analysis does not rely on the scanner detecting the CI.
 if [[ -n "${CHANGE_ID:-}" ]]; then
     args+=("-Dsonar.pullrequest.key=$CHANGE_ID" "-Dsonar.pullrequest.branch=${CHANGE_BRANCH:-}"
         "-Dsonar.pullrequest.base=${CHANGE_TARGET:-}")

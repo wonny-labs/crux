@@ -185,7 +185,7 @@ class LocalImageTest(unittest.TestCase):
         builds = [c for c in self.box.docker_calls() if c.startswith("docker build")]
         self.assertEqual([f"docker build --build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile -t {tag} ."], builds)
         self.assertFalse([c for c in self.box.docker_calls() if c.startswith(("docker push", "docker pull"))])
-        for tool in ["clang-18", "clang-tidy-18", "llvm-cov-18", "python3", "git"]:
+        for tool in ["clang-18", "clang-tidy-18", "llvm-cov-18", "python3", "git", "curl"]:
             self.assertIn(f"command -v {tool}", self.box.log.read_text())
         record = (self.box.repo / "build/ci/ci-image.txt").read_text()
         self.assertIn(f"reference={tag}\n", record)

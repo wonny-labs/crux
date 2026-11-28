@@ -8,7 +8,11 @@ The rules held here:
 - every stage obeys its switch, and an off stage is skipped before an agent is taken,
 - warning mode marks the stage and the build UNSTABLE, never SUCCESS, and lets an abort through,
 - a stage with content that is off marks the build UNSTABLE, so such a build is never green,
-- Host coverage runs for every change in Code Analysis, and the CI image has llvm-cov-18,
+- Host coverage and the SonarCloud analysis run for every change in Code Analysis, and the CI
+  image has llvm-cov-18,
+- Quality Gate passes only on the gate status OK of this build's analysis,
+- the job stages run in the image of scripts/ci/jenkins/ci-image.sh, and the registry login and
+  the organisation CA reach only that script, never a job container,
 - docs/ci.md lists the same stages and defaults.
 
 The Jenkinsfile is read as text: no Jenkins runs here, so these tests prove the file's shape,
@@ -24,7 +28,7 @@ DOCKERFILE = REPO / ".devcontainer/Dockerfile"
 CI_DOC = REPO / "docs/ci.md"
 STAGES = ["Checkout", "Prepare CI Image", "Build and Test", "Code Analysis", "Quality Gate",
           "Security Scan", "Package", "Sign", "Publish"]
-WITHOUT_CONTENT = ["Quality Gate", "Security Scan", "Package", "Sign", "Publish"]
+WITHOUT_CONTENT = ["Security Scan", "Package", "Sign", "Publish"]
 
 
 def function(text, name):
@@ -65,7 +69,8 @@ class StageSwitchTest(unittest.TestCase):
     def test_the_safe_defaults(self):
         # A change of default is a decision: change this test with it.
         self.assertEqual({"Checkout": "blocking", "Prepare CI Image": "blocking", "Build and Test": "blocking",
-                          "Code Analysis": "warning", **{name: "off" for name in WITHOUT_CONTENT}}, self.modes)
+                          "Code Analysis": "warning", "Quality Gate": "warning",
+                          **{name: "off" for name in WITHOUT_CONTENT}}, self.modes)
 
     def test_every_stage_obeys_its_switch_before_taking_an_agent(self):
         for name, body in self.stages:
@@ -112,30 +117,34 @@ class StageSwitchTest(unittest.TestCase):
         self.assertEqual(["buildResult: 'SUCCESS', stageResult: 'NOT_BUILT'"],
                          re.findall(r"buildResult: 'SUCCESS', stageResult: '\w+'", self.text))
         self.assertNotRegex(self.text, r"stageResult: 'SUCCESS'")
-        start = self.text.index("def runJob(String job, String name, String tier) {")
-        job = self.text[start:self.text.index("\n}\n", start)]
+        job = function(self.text, "selectAndRun")
         self.assertIn('String count = sh(returnStdout: true, script: "scripts/ci/run-tier.sh \\"\\$TIER\\" '
                       '--job ${job} --count").trim()', job)
         self.assertRegex(job, r"if \(count == '0'\) \{\n(.*\n)?\s+catchError\(buildResult: 'SUCCESS', "
                               r"stageResult: 'NOT_BUILT'\) \{\n\s+error\(")
-        self.assertIn('} else {\n                    sh "scripts/ci/jenkins/run-job.sh ${job}"', job)
-        self.assertLess(job.index("gated(name) {"), job.index("String count"))
+        self.assertIn('} else {\n            sh "scripts/ci/jenkins/run-job.sh ${job}"', job)
+        run = self.text[self.text.index("def runJob(String job, String name, String tier, boolean image) {"):]
+        run = run[:run.index("\n}\n")]
+        self.assertLess(run.index("gated(name) {"), run.index("selectAndRun(job, tier)"))
 
     def test_every_step_runs_under_its_stage_switch(self):
         for name, body in self.stages:
             with self.subTest(stage=name):
                 if name in WITHOUT_CONTENT:
                     continue
-                calls = re.findall(r"run(?:Script|Job)\(([^)]*)\)", body)
+                calls = re.findall(r"(?:run\w*|prepareImage)\(([^)]*)\)", body)
                 self.assertTrue(calls)
                 for call in calls:
                     if name == "Build and Test":
                         self.assertRegex(call, r"^'[\w-]+'$")  # runJob(job) runs under 'Build and Test'
                     else:
                         self.assertTrue(call.startswith(f"'{name}'") or f", '{name}'" in call, call)
-        self.assertIn("runJob(job, 'Build and Test', env.TIER)", self.text)
-        for helper in ["runScript", "runJob(String job, String name, String tier)"]:
-            self.assertIn("gated(name) {", self.text[self.text.index(f"def {helper}"):])
+        self.assertIn("runJob(job, 'Build and Test', env.TIER, true)", self.text)
+        self.assertIn("runJob(job, 'Build and Test', env.TIER, false)", self.text)
+        for helper in ["runScript", "prepareImage", "runJob(String job, String name, String tier, boolean image)",
+                       "runAnalysis", "runQualityGate"]:
+            self.assertIn("gated(name) {", function(self.text, helper.split("(")[0]) if "(" not in helper
+                          else self.text[self.text.index(f"def {helper}"):])
 
     def test_a_stage_with_content_switched_off_marks_the_build_unstable(self):
         report = function(self.text, "reportStageSwitches")
@@ -147,7 +156,7 @@ class StageSwitchTest(unittest.TestCase):
     def test_messages_name_the_action_and_the_page(self):
         for message in re.findall(r'(?:error|unstable)\("([^"]+)"\)', self.text):
             with self.subTest(message=message[:40]):
-                self.assertTrue(message.endswith("See docs/ci.md#stage-switches."), message)
+                self.assertRegex(message, r"\. See docs/ci\.md#(stage-switches|sonarcloud)\.$")
 
     def test_groovy_avoids_closures_over_collections(self):
         # Pipeline Groovy does not fully support collection.each
@@ -158,12 +167,36 @@ class StageSwitchTest(unittest.TestCase):
 class CoverageTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.stages = dict(top_level_stages(JENKINSFILE.read_text()))
+        cls.text = JENKINSFILE.read_text()
+        cls.stages = dict(top_level_stages(cls.text))
 
-    def test_host_coverage_runs_for_every_change_in_code_analysis(self):
-        self.assertIn("runJob('coverage-host', 'Code Analysis', 'nightly')", self.stages["Code Analysis"])
+    def test_host_coverage_and_the_analysis_run_for_every_change_in_code_analysis(self):
+        self.assertIn("stage('sonar') {", self.stages["Code Analysis"])
+        self.assertIn("runAnalysis('Code Analysis')", self.stages["Code Analysis"])
         self.assertNotIn("coverage-host", self.stages["Build and Test"])
         self.assertIn("runJob('coverage-native-sim')", self.stages["Build and Test"])
+        analysis = function(self.text, "runAnalysis")
+        self.assertIn("inImage {", analysis)
+        self.assertEqual(3, analysis.count("sh 'scripts/ci/jenkins/sonar.sh'"))
+
+    def test_sonar_credentials_reach_only_the_analysis(self):
+        analysis = function(self.text, "runAnalysis")
+        self.assertIn("withSonarQubeEnv(server)", analysis)
+        self.assertIn("withCredentials([string(credentialsId: token, variable: 'SONAR_TOKEN')])", analysis)
+        self.assertEqual(1, self.text.count("withSonarQubeEnv("))
+        self.assertEqual(1, self.text.count("variable: 'SONAR_TOKEN'"))
+        self.assertNotIn("sonar.token", self.text)
+        self.assertNotIn("sonar.login", self.text)
+
+    def test_the_quality_gate_passes_only_on_ok(self):
+        self.assertIn("runQualityGate('Quality Gate')", self.stages["Quality Gate"])
+        gate = function(self.text, "runQualityGate")
+        self.assertIn("if (gate.status != 'OK') {\n                    error(", gate)
+        self.assertIn("} else if (!env.CRUX_SONAR_GATE) {\n            error(", gate)
+        self.assertIn("} else if (env.CRUX_SONAR_GATE != 'OK') {\n            error(", gate)
+        self.assertIn("timeout(time:", gate)
+        self.assertIn("env.CRUX_SONAR_GATE = readFile('build/ci/sonar/quality-gate.txt').trim()",
+                      function(self.text, "runAnalysis"))
 
     def test_the_ci_image_has_llvm_cov_at_the_clang_version(self):
         text = DOCKERFILE.read_text()
@@ -172,6 +205,47 @@ class CoverageTest(unittest.TestCase):
         coverage = REPO / ".github/workflows/coverage.yml"
         if coverage.is_file():  # a copy without .github/ has no workflow to compare
             self.assertIn(f"llvm-18={clang}", coverage.read_text())
+
+
+class ImageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = JENKINSFILE.read_text()
+        cls.stages = dict(top_level_stages(cls.text))
+
+    def test_prepare_ci_image_prepares_records_and_hands_on_the_image(self):
+        self.assertIn("prepareImage('Prepare CI Image')", self.stages["Prepare CI Image"])
+        prepare = function(self.text, "prepareImage")
+        self.assertIn("env.CRUX_CI_IMAGE = imageScript('scripts/ci/jenkins/ci-image.sh prepare')", prepare)
+        self.assertIn("artifacts: 'build/ci/ci-image.txt'", prepare)
+        self.assertNotIn("prepare-image.sh", self.text)
+
+    def test_every_container_stage_runs_in_the_ensured_image(self):
+        inside = function(self.text, "inImage")
+        self.assertIn("String image = imageScript('scripts/ci/jenkins/ci-image.sh ensure')", inside)
+        self.assertIn("docker.image(image).inside('-v crux-ci-cache:/opt/crux-cache') {", inside)
+        self.assertNotIn("dockerfile {", self.text)
+
+    def test_the_registry_login_and_the_ca_reach_only_the_image_script(self):
+        self.assertEqual(1, self.text.count("docker.withRegistry("))
+        self.assertIn("docker.withRegistry(", function(self.text, "imageScript"))
+        self.assertEqual(1, self.text.count("variable: 'CRUX_CI_ORG_CA_FILE'"))
+        ca = function(self.text, "caScript")
+        self.assertIn("withCredentials([file(credentialsId: ca, variable: 'CRUX_CI_ORG_CA_FILE')]) {\n"
+                      "            out = sh(returnStdout: true, script: script).trim()\n        }", ca)
+        self.assertNotIn("CRUX_CI_ORG_CA_FILE", function(self.text, "inImage").split("inside(")[1])
+
+    def test_a_rebuild_is_a_build_parameter(self):
+        self.assertIn("booleanParam(name: 'REBUILD_IMAGE', defaultValue: false,", self.text)
+        self.assertIn("CRUX_CI_IMAGE_REBUILD = \"${params.REBUILD_IMAGE ? '1' : '0'}\"", self.text)
+
+    def test_no_organisation_value_is_committed(self):
+        # Registry, credential IDs and analysis keys come from the Jenkins environment.
+        for setting in ["CRUX_CI_REGISTRY", "CRUX_CI_REGISTRY_CREDENTIALS", "CRUX_CI_ORG_CA_CREDENTIALS",
+                        "CRUX_SONAR_CREDENTIALS", "CRUX_SONAR_SERVER", "CRUX_SONAR_ORGANIZATION",
+                        "CRUX_SONAR_PROJECT_KEY"]:
+            with self.subTest(setting=setting):
+                self.assertNotRegex(self.text, rf"\b{setting}\s*=")
 
 
 class DocumentationTest(unittest.TestCase):
