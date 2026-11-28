@@ -783,17 +783,20 @@ At Zephyr v4.5.0, from its release notes and migration guide:
 
 - `west spdx` needs `CONFIG_BUILD_OUTPUT_META`, which the template sets. The build itself prepares what `west spdx` reads, so run `west spdx -d <build>` after the build. Do not run `west spdx --init`, which Zephyr plans to remove in 5.0.
 - It emits SPDX 2.3 by default and SPDX 3.0 with `--spdx-version 3.0`; SPDX 3.1 is experimental.
-- Each form gives the same four documents: `app`, `zephyr`, `build` and `modules-deps`, and `sdk` with `--include-sdk`. SPDX 2.3 is tag-value, `<name>.spdx`. SPDX 3.0 writes spec version 3.0.1 as JSON-LD, `<name>.jsonld`, and needs the Python package `spdx-python-model`, which Zephyr's `scripts/requirements-base.txt` installs.
-- An SPDX 3.0 document links to the other three through `ExternalMap` entries, so read and pass on the four files together.
+- Prebuilt libraries linked into the image are listed, with the version and URL that their module declares.
+- Zephyr and its modules get a purl pinned to the built revision, and Zephyr a CPE built from its `VERSION` file.
+
+At Zephyr v4.5.0, from its serializers (`scripts/pylib/zspdx/serializers/spdx2` and `spdx3`):
+
+- Each form gives one file per document: `app`, `zephyr`, `build` and `modules-deps`, and `sdk` with `--include-sdk`. A document with no package is not written. SPDX 2.3 is tag-value, `<name>.spdx`. SPDX 3.0 writes spec version 3.0.1 as JSON-LD, `<name>.jsonld`, and needs the Python package `spdx-python-model`, which Zephyr's `scripts/requirements-base.txt` installs.
+- An SPDX 3.0 document imports what it references from the other documents through `ExternalMap` entries with the `locationHint` `./<name>.jsonld`, so read and pass on the files together.
 
 A release writes both forms from the same build:
 
-- **SPDX 2.3** in `spdx/` is the input of the release gates and of vulnerability matching. The SBOM decoder list of Syft, read on its main branch in November 2026, has SPDX tag-value and SPDX JSON decoders and none for SPDX 3 JSON-LD.
-- **SPDX 3.0** in `spdx3/` is the form for receivers who ask for SPDX 3. The outward SBOM is reduced from this set. It has its own folder so that no `*.jsonld` file lands among the `*.spdx` files that the gates read.
+- **SPDX 2.3** in `spdx/` is the input of a product's release gates and of vulnerability matching. The SBOM decoder list of Syft, read on its main branch in November 2026, has SPDX tag-value and SPDX JSON decoders and none for SPDX 3 JSON-LD.
+- **SPDX 3.0** in `spdx3/` is the form for receivers who ask for SPDX 3. The outward SBOM is reduced from this set. It has its own folder so that no `*.jsonld` file lands among the `*.spdx` files that a product's gates read.
 - `scripts/check-spdx-output.py --spdx2 <dir> --spdx3 <dir>` checks the pair: the four documents in each folder and no file of the other form, the 2.3 header, the SPDX 3.0.1 JSON-LD context, exactly one `SpdxDocument` and spec version 3.0.1 in each 3.0 file, `ExternalMap` hints that name a file in the folder, and the same package names in both forms. It checks structure only. It does not validate against the SPDX JSON Schema or the SHACL shapes of the SPDX model, and it does not judge suppliers, identifiers or licences.
 - `scripts/test-product-template.sh` writes both forms from the template build and runs the check, so CI checks real output of the pinned Zephyr.
-- Prebuilt libraries linked into the image are listed, with the version and URL that their module declares.
-- Zephyr and its modules get a purl pinned to the built revision, and Zephyr a CPE built from its `VERSION` file.
 
 What follows was read in the source at v4.4.2 and not read again at v4.5.0:
 
@@ -801,7 +804,7 @@ What follows was read in the source at v4.4.2 and not read again at v4.5.0:
 - A default set exposes file names, copyright text and internal URLs. Reduce it before giving it outward.
 - `zspdx/walker.py` `_build_purl` accepts only `git@` and `http(s)://` URLs, so a fork on an `ssh://` URL gets no purl.
 - Only an exact `vX.Y.Z` tag gives the package version and the CPE, so a fork tag such as `v4.4.2-acme1` does not. A release step can add the upstream base identity back. A fork on an `https://` URL was not tested.
-- A repair step must cover each modified package, including the module dependency records in `modules-deps.spdx`, whose references come from `module.yml` and not from the fork.
+- A repair step must cover each modified package, including the module dependency records in `modules-deps` (`.spdx` and `.jsonld`), whose references come from `module.yml` and not from the fork.
 - `_build_purl` on an `https://` URL gives a purl that carries the host and path, so a reduction must remove it for an internal host. The host without its last label becomes the purl type, and the tag, when one is passed, follows `@`. `https://git.example/scm/acme/zephyr` gives `pkg:git/scm/acme/zephyr`, and `@v4.4.2` is appended for that tag.
 - The walker builds a purl for each tag on the Zephyr commit, so an organisation string in a fork tag on an `https://` URL appears in the outward SBOM unless it is removed.
 
