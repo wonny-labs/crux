@@ -14,6 +14,8 @@
 # not parse as a certificate stops the build, and nothing is installed. Files with other extensions
 # are skipped with a message; README.md and .gitkeep are skipped silently. With no
 # certificate the script installs nothing.
+# Every openssl call passes "-passin pass:", an empty pass phrase source: OpenSSL 3 tries its
+# PKCS#12 decoder on a file it is given and would otherwise ask for a pass phrase on the terminal.
 # See .devcontainer/certs/README.md.
 #
 # Usage: install-org-ca.sh <certificate folder>
@@ -73,16 +75,16 @@ for file in "$src"/* "$src"/.[!.]*; do
             /-----END CERTIFICATE-----/ { if (inside) close(f); inside = 0 }'
     elif [ "$have_openssl" -eq 0 ]; then
         echo "warning: skipped $name: it is not PEM and the image has no openssl to convert it from DER." \
-             "Convert it yourself with: $convert" >&2
+             "Convert it yourself with: $convert (this keeps only the first certificate in the file)" >&2
         continue
-    elif "$openssl" x509 -inform der -in "$file" -out "$stage/split/part-0001.pem" >/dev/null 2>&1; then
+    elif "$openssl" x509 -passin pass: -inform der -in "$file" -out "$stage/split/part-0001.pem" >/dev/null 2>&1; then
         # openssl reads the first DER object and ignores what follows: encode the result
         # again and require the same bytes, so that no file is installed in part.
-        if "$openssl" x509 -in "$stage/split/part-0001.pem" -outform der -out "$stage/again.der" >/dev/null 2>&1 \
+        if "$openssl" x509 -passin pass: -in "$stage/split/part-0001.pem" -outform der -out "$stage/again.der" >/dev/null 2>&1 \
             && cmp -s "$file" "$stage/again.der"; then
             note=" (converted from DER)"
         else
-            refuse "$name" "is not exactly one DER certificate: it has data after the certificate or more than one object."
+            refuse "$name" "is not exactly one DER certificate: it has data after the certificate or more than one object. Do not convert it with openssl, which keeps only the first certificate; export the CA alone as X.509."
             continue
         fi
     else
@@ -103,7 +105,7 @@ for file in "$src"/* "$src"/.[!.]*; do
     number=0
     for part do
         number=$((number + 1))
-        if [ "$have_openssl" -eq 1 ] && ! "$openssl" x509 -noout -in "$part" >/dev/null 2>&1; then
+        if [ "$have_openssl" -eq 1 ] && ! "$openssl" x509 -passin pass: -noout -in "$part" >/dev/null 2>&1; then
             refuse "$name" "certificate $number of $count is not a valid certificate."
             continue
         fi
@@ -115,7 +117,7 @@ for file in "$src"/* "$src"/.[!.]*; do
         mv "$part" "$stage/ok/$target"
         subject=
         if [ "$have_openssl" -eq 1 ]; then
-            subject=": $("$openssl" x509 -noout -subject -in "$stage/ok/$target")"
+            subject=": $("$openssl" x509 -passin pass: -noout -subject -in "$stage/ok/$target")"
         fi
         echo "organisation CA from $name$note$subject"
     done

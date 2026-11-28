@@ -172,6 +172,7 @@ scripts/test-networking.sh
             ("spi-zephyr", "scripts/test-spi.sh"),
             ("web-native", "scripts/test-web.sh native"),
             ("web-assets-native", "scripts/test-web-assets.sh native"),
+            ("rtt-development", "scripts/test-rtt-development.sh"),
         ],
     },
     "psa-crypto": {
@@ -318,8 +319,10 @@ class ManifestTest(unittest.TestCase):
         # of its runner. scripts/test-boot-composition.sh enables crux-boot itself.
         jobs = by_job(self.plan("full", None))
         enabling = [c for c in self.manifest.checks
-                    if "manifest.group-filter" in c.run or "scripts/test-boot-composition.sh" in c.run]
-        self.assertEqual({"emmc-reliance-edge", "file-emmc-compile", "boot-composition"}, {c.id for c in enabling})
+                    if "manifest.group-filter" in c.run or "scripts/test-boot-composition.sh" in c.run
+                    or "scripts/test-rtt-development.sh" in c.run]
+        self.assertEqual({"emmc-reliance-edge", "file-emmc-compile", "boot-composition", "rtt-development"},
+                         {c.id for c in enabling})
         for check in enabling:
             with self.subTest(check=check.id):
                 self.assertEqual(check.id, jobs[check.job][-1])

@@ -18,11 +18,13 @@ Downloads in the image build or the container fail with a certificate error, for
 
    If the issuer is your organisation, you need the root CA at the top of that issuer's chain.
 2. Export it. On Windows: run `certmgr.msc`, open **Trusted Root Certification Authorities** > **Certificates**, right-click the CA, **All Tasks** > **Export...**, and choose **Base-64 encoded X.509 (.CER)** or **DER encoded binary X.509 (.CER)**. Do not choose PKCS #7 or PKCS #12 (.PFX): the build refuses them.
-3. Copy the file into this folder with the extension `.crt` (for example `cp <path-to>/org-root.cer .devcontainer/certs/org-root.crt`). The build converts a binary (DER) file to PEM in the image and leaves your file unchanged. A DER file must hold exactly one certificate. If the build log says it cannot convert the file, convert it yourself, for example in WSL2:
+3. Copy the file into this folder with the extension `.crt` (for example `cp <path-to>/org-root.cer .devcontainer/certs/org-root.crt`). The build converts a binary (DER) file to PEM in the image with openssl and leaves your file unchanged. A DER file must hold exactly one certificate.
+   - If the build stops with `is not exactly one DER certificate`, export the CA alone again (step 2). Do not convert the file yourself: the command below keeps only the first certificate.
+   - Only if the build log says `the image has no openssl to convert it from DER`, convert the file yourself, for example in WSL2. This command keeps only the first certificate in the file:
 
-   ~~~sh
-   openssl x509 -inform der -in org-root.cer -out org-root.crt
-   ~~~
+     ~~~sh
+     openssl x509 -inform der -in org-root.cer -out org-root.crt
+     ~~~
 
 4. Run **Dev Containers: Rebuild Container**. The build log prints the subject of each CA it installs.
 

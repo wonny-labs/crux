@@ -273,8 +273,9 @@ config CRUX_DEVELOPMENT_IMAGE
     help
       Opt-in. It allows the Zephyr shell, on its serial backend only, in an image that also has Crux
       management. No image may have a network shell backend or MCUMGR_GRP_SHELL, with or without
-      this mark. A development image says so in its identifier and in its evidence, and it is never
-      the subject of a production result.
+      this mark. It is also required for SEGGER RTT (USE_SEGGER_RTT or any RTT backend), which the
+      snippets crux-rtt-log and crux-rtt-shell set together with this mark. A development image says
+      so in its identifier and in its evidence, and it is never the subject of a production result.
 
 config CRUX_I2C
     bool "Crux synchronous I2C transfers"

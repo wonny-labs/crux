@@ -299,11 +299,21 @@ It needs a session and its permission, so it cannot run before login. It does no
 | --- | --- | --- |
 | Has `CONFIG_CRUX_CLI`, `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH`, and no `CONFIG_CRUX_DEVELOPMENT_IMAGE` | Must be `n` | None |
 | Has one of those, and is marked | May be `y` | `SHELL_BACKEND_SERIAL` and its options only |
-| Has none of those | May be `y` | Anything except the network backends (Telnet, WebSocket, MQTT and, from Zephyr v4.5.0, SSH) and `MCUMGR_GRP_SHELL` |
+| Has none of those | May be `y` | Anything except the network backends (Telnet, WebSocket, MQTT and, from Zephyr v4.5.0, SSH) and `MCUMGR_GRP_SHELL`. `SHELL_BACKEND_RTT` also needs the mark, by the [SEGGER RTT rule](#segger-rtt-rule) |
 
 The rule reads `CONFIG_CRUX_WEB` and `CONFIG_CRUX_SSH` by name. Both symbols now exist in `zephyr/Kconfig`, so the rule applies to every image that sets them. Host tests cover the rule's logic for them. No document records the image check running on an image that sets `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH`.
 
 Real builds here cannot set `SHELL_BACKEND_WEBSOCKET` or `MCUMGR_GRP_SHELL`, because they need the mbedtls and zcbor modules. The default workspace, which CI uses, fetches neither, so Kconfig drops those symbols. That holds only for the default workspace: `mbedtls` is pinned in the optional `crux-secure-management` group, and a workspace with that group could set the first. `zcbor` is not pinned at all. Host tests cover those two at each level. A real build covers `SHELL`, the dummy backend, Telnet and MQTT. A marked image on `native_sim` also proves that the image check can fail, because it holds a real shell.
+
+### SEGGER RTT rule
+
+Every image, with or without management, may set `CONFIG_USE_SEGGER_RTT` or any other RTT symbol only with `CONFIG_CRUX_DEVELOPMENT_IMAGE`. `CONFIG_HAS_SEGGER_RTT`, the SoC capability, does not count. The rule narrows the third row of the table above. The mark depends on `CONFIG_CRUX_MODULE`, so an image with `CONFIG_CRUX_MODULE=n` cannot use RTT in a build that loads the Crux module. [The RTT guide](rtt-development-console.md) gives the steps and limits.
+
+| Level | Where | Checks | Tested by |
+| --- | --- | --- | --- |
+| Configuration | `cmake/CruxDevelopmentRtt.cmake`, from `zephyr/CMakeLists.txt` for every image | RTT symbols without the mark | `tests/build/test_development_rtt.py` for the logic, `scripts/test-rtt-development.sh` on real EVKB builds |
+| Script | `scripts/check-release-rtt.py --config` | The same, and by default the mark itself, so a release pipeline fails on a development image. `--allow-development` passes a marked image | Both |
+| Image | The same script, `--elf` | No RTT control block `_SEGGER_RTT` in an unmarked image, and the kernel entry `z_cstart` present, so a stripped image fails | Saved `nm` output, and a real EVKB image in `scripts/test-rtt-development.sh` |
 
 ## Tests
 
@@ -351,6 +361,7 @@ Host tests show contract behaviour. They do not establish behaviour on the wire,
 | A serial close that returns `BUSY` | Keeps the handle and closes it first in the next cycle | Nothing overlaps here, so this should not happen, and opening a second handle would be wrong |
 | Compile rule's form | `#if` and `#error`, not `BUILD_ASSERT` | The proposal said `BUILD_ASSERT`. This file has the same effect and can be tested on the Host with no Zephyr headers. |
 | Session-only check | Compares with a reviewed list, and fails on a difference | The proposal says "lists for review". A list that nothing compares is easy to miss. |
+| SEGGER RTT in an image without the mark | Refused in every image, as in the [SEGGER RTT rule](#segger-rtt-rule). Owner decision E1, 2026-11-28 | L5 allows any non-network shell backend in an image without management. An RTT shell has no login, so anyone with a debug probe on the board gets a shell, and RTT gives the probe a data channel into RAM |
 | `CRUX_CLI_FLAG_FORCED_CHANGE_OK` on a `PERMISSION` command | It still needs its check, and Access denies everything during a forced change | The proposal's order: forced-change rule, then access class |
 
 ## Declared limits
