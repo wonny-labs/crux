@@ -78,7 +78,7 @@ Patterns follow the GitHub Actions path filter syntax: `**` matches across folde
 
 - `code` runs for every change, except a documentation-only change (every file in `docs/**` or any `*.md`) while it is developed: in a change request, a branch build or a local run. After a merge it runs.
 - `always` runs for every change.
-- A named scope runs when a changed file matches its patterns, on every event. The Zephyr jobs and the HAB signing job use `not-docs`, the PSA jobs `psa-crypto` and the web jobs `web-ui`. The GitHub workflows have no path filters: these scopes are the only path rules.
+- A named scope runs when a changed file matches its patterns, on every event. The Zephyr jobs, the HAB signing job and Host coverage use `not-docs`, the PSA jobs `psa-crypto` and the web jobs `web-ui`. The GitHub workflows have no path filters: these scopes are the only path rules.
 
 A change that is unknown runs every full check.
 
@@ -94,7 +94,7 @@ It never runs a check that the full tier would not run for the same change.
 
 **Nightly.** Every check of the full and nightly tiers, whatever the change.
 
-**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage. The `coverage-native-sim` checks are nightly-only.
+**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage. A draft measures it only when its fast run falls back to the full tier. The `coverage-native-sim` checks are nightly-only.
 On GitHub both run in `coverage.yml`, which plans with the entry point and then calls the coverage scripts directly with its own report steps; the map file lists the same commands for other CI systems, and `tests/build/test_ci_tiers.py` keeps them equal.
 
 ### Comparison base

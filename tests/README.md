@@ -403,7 +403,7 @@ They teach no single thing, so they live under `tests/board_images/`, not under 
 
 ## Advisory test coverage
 
-The [`coverage.yml`](../.github/workflows/coverage.yml) workflow measures how many lines and branches of `components/` the tests execute. It is advisory: no threshold or badge exists, and nothing is uploaded outside GitHub. `ci.yml` calls it ([Coverage](../docs/ci.md#selection-rules)): the Host part runs on every ready pull request and merge that changes more than documentation, and nightly; the `native_sim` part runs nightly. Both run when you start the workflow by hand (`workflow_dispatch`, tier `nightly`).
+The [`coverage.yml`](../.github/workflows/coverage.yml) workflow measures how many lines and branches of `components/` the tests execute. It is advisory: no threshold or badge exists, and nothing is uploaded outside GitHub. `ci.yml` calls it ([Coverage](../docs/ci.md#selection-rules)): the Host part runs on every ready pull request and merge that changes more than documentation, on a draft whose fast run falls back to the full tier, and nightly; the `native_sim` part runs nightly. Both run when you start the workflow by hand (`workflow_dispatch`, tier `nightly`).
 
 | Part | Script | What runs |
 | --- | --- | --- |

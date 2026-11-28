@@ -143,11 +143,11 @@ Host coverage ran only in the nightly tier and after merges to `main`, so a chan
 
 | Option | Label and source | Result |
 | --- | --- | --- |
-| **a. Move the `coverage-host` checks into the full tier with the scope `not-docs`; `ci.yml` calls `coverage.yml`, whose jobs plan with the entry point** | Standard: a called workflow ([reusing workflow configurations](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)); per-change coverage itself is the owner's choice, and how common it is was not verified | Applied. A ready pull request, a merge and the nightly run measure Host coverage; a draft and a documentation-only change do not |
+| **a. Move the `coverage-host` checks into the full tier with the scope `not-docs`; `ci.yml` calls `coverage.yml`, whose jobs plan with the entry point** | Standard: a called workflow ([reusing workflow configurations](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)); per-change coverage itself is the owner's choice, and how common it is was not verified | Applied. A ready pull request, a merge and the nightly run measure Host coverage; a documentation-only change does not, and a draft only when its fast run falls back to the full tier (T3) |
 | b. A separate Host coverage job only for pull requests, beside the nightly `coverage.yml` | Project choice | Rejected: merges and the nightly run would measure Host coverage twice |
 | c. Keep coverage nightly-only | T1 | Rejected by the owner's request |
 
-`native_sim` coverage stays nightly-only. It no longer runs after each merge to `main`, because `coverage.yml` now runs only from `ci.yml` and a merge runs the full tier. A failed instrumented build or test fails `ci-gate`; the figures and the report step never do. This adds the two `coverage-host` checks to the full tier of R2.
+`native_sim` coverage stays nightly-only. It no longer runs after each merge to `main`, because `coverage.yml` now runs only from `ci.yml` and a merge runs the full tier. A failed instrumented build or test fails `ci-gate`, for `native_sim` in the nightly run too, where it used to fail only its own workflow; the figures and the report step never do. This adds the two `coverage-host` checks to the full tier of R2.
 
 ## Decisions
 
