@@ -90,7 +90,9 @@ route, the folder layout and what to do after a pin or SDK change are in the
 ## Without the Dev Container
 
 An alternative to the Dev Container, on Ubuntu 24.04 on x86_64: install the tools of the CI image on the host, with no
-Docker. CI and this route use Python 3.12, which Ubuntu 22.04 does not have. [Set up without the Dev Container](native-setup.md) gives every
+Docker.
+CI and this route use Python 3.12, which Ubuntu 22.04 does not have.
+[Set up without the Dev Container](native-setup.md) gives every
 command, and the commands of the tests on that route. It is done when `west --version` answers in the virtual
 environment, as in the Dev Container:
 

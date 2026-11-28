@@ -1,7 +1,8 @@
 # Security advisory template
 
-Use this text for the private security advisory of a confirmed vulnerability. Copy it into the advisory
-and fill every field. The response times and the disclosure rules are in [SECURITY.md](../SECURITY.md).
+Use this text for the private security advisory of a confirmed vulnerability.
+Copy it into the advisory and fill every field.
+The response times and the disclosure rules are in [SECURITY.md](../SECURITY.md).
 
 ## Summary
 
@@ -19,11 +20,13 @@ List the steps that the maintainers run to reproduce the weakness.
 
 ## Impact
 
-State what an attacker gains and the conditions that must hold.
+State what an attacker gains.
+State the conditions that must hold.
 
 ## Fix or mitigation
 
-Give the fixed commit or release, or the mitigation, and the date it is available.
+Give the fixed commit or release, or the mitigation.
+Give the date it is available.
 
 ## Timeline
 
@@ -34,7 +37,8 @@ Give the fixed commit or release, or the mitigation, and the date it is availabl
 
 ## CVE
 
-The maintainers request the CVE identifier. Record it here once it is assigned.
+The maintainers request the CVE identifier.
+Record it here once it is assigned.
 
 ## Credit
 
