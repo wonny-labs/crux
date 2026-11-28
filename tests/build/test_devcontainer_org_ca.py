@@ -434,5 +434,107 @@ class InstallScriptRealOpensslTest(unittest.TestCase):
         self.assertEqual(list(self.dest.iterdir()), [])
 
 
+def openssl_major():
+    if not shutil.which("openssl"):
+        return None
+    version = subprocess.run(["openssl", "version"], capture_output=True, text=True).stdout
+    match = re.match(r"OpenSSL (\d+)\.", version)
+    return int(match.group(1)) if match else None
+
+
+def run_in_terminal(command, env, timeout=30):
+    """Run a command with a pseudo-terminal as its controlling terminal. Return its output and exit status.
+
+    OpenSSL asks for a pass phrase on the controlling terminal, not on standard input, so only a terminal
+    shows a prompt. A prompt is answered with an empty line, so the command cannot wait for ever."""
+    import pty
+    import select
+    import time
+    pid, fd = pty.fork()
+    if pid == 0:
+        try:
+            os.execvpe(command[0], command, env)
+        finally:
+            os._exit(127)
+    output = b""
+    deadline = time.monotonic() + timeout
+    status = None
+    while status is None:
+        if time.monotonic() > deadline:
+            os.kill(pid, 9)
+            os.waitpid(pid, 0)
+            raise AssertionError(f"timed out: {output.decode(errors='replace')}")
+        ready, _, _ = select.select([fd], [], [], 0.2)
+        if ready:
+            try:
+                data = os.read(fd, 4096)
+            except OSError:
+                data = b""
+            output += data
+            if b"pass phrase" in data.lower():
+                os.write(fd, b"\n")
+        done, code = os.waitpid(pid, os.WNOHANG)
+        if done:
+            status = os.waitstatus_to_exitcode(code)
+    try:
+        while True:
+            ready, _, _ = select.select([fd], [], [], 0.1)
+            if not ready:
+                break
+            data = os.read(fd, 4096)
+            if not data:
+                break
+            output += data
+    except OSError:
+        pass
+    os.close(fd)
+    return output.decode(errors="replace"), status
+
+
+@unittest.skipUnless(openssl_major() == 3 and hasattr(os, "fork"), "requires OpenSSL 3 and a pseudo-terminal")
+class NoPassPhrasePromptTest(unittest.TestCase):
+    """OpenSSL 3 tries every decoder on a file, PKCS#12 among them, and asks for its pass phrase on the
+    terminal. The script must never prompt, and must still refuse the file."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.src = self.tmp / "certs"
+        self.dest = self.tmp / "dest"
+        bin_dir = self.tmp / "bin"
+        for folder in (self.src, self.dest, bin_dir):
+            folder.mkdir()
+        update = bin_dir / "update-ca-certificates"
+        update.write_text("#!/bin/sh\nexit 0\n")
+        update.chmod(0o755)
+        self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", CRUX_CA_DEST=str(self.dest))
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                        "-subj", "/CN=Crux Test Root", "-keyout", str(self.tmp / "key.pem"),
+                        "-out", str(self.tmp / "root.pem")], check=True, capture_output=True)
+
+    def pkcs12(self, password):
+        subprocess.run(["openssl", "pkcs12", "-export", "-in", str(self.tmp / "root.pem"), "-inkey",
+                        str(self.tmp / "key.pem"), "-passout", f"pass:{password}", "-out", str(self.src / "root.crt")],
+                       check=True, capture_output=True)
+
+    def test_pkcs12_files_are_refused_without_a_prompt(self):
+        for password in ("test", ""):
+            with self.subTest(password=password or "(empty)"):
+                self.pkcs12(password)
+                output, status = run_in_terminal(["sh", str(INSTALL), str(self.src)], self.env)
+                self.assertNotIn("pass phrase", output.lower(), output)
+                self.assertNotEqual(status, 0, output)
+                self.assertIn("root.crt", output)
+                self.assertEqual(list(self.dest.iterdir()), [])
+
+
+class PassPhraseSourceTest(unittest.TestCase):
+    def test_every_openssl_call_on_a_file_gives_a_pass_phrase_source(self):
+        # A new call that reads a file without -passin could prompt again.
+        for line in INSTALL.read_text().splitlines():
+            if '"$openssl" x509' in line:
+                self.assertIn("-passin pass:", line, line)
+
+
 if __name__ == "__main__":
     unittest.main()
