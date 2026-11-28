@@ -4,14 +4,17 @@
 #
 #   scripts/ci/jenkins/sonar.sh
 #
-# 1. Runs the coverage-host job of scripts/ci/checks.toml with tier nightly through run-job.sh.
-# 2. Converts its gcovr JSON report to SonarQube's generic coverage format, and writes the
-#    compilation database of the repository's files from the same build.
+# 1. Runs the coverage-host job of scripts/ci/checks.toml with tier nightly through run-job.sh,
+#    without the SonarCloud token in its environment.
+# 2. Converts its gcovr JSON report to SonarQube's generic coverage format. The compilation
+#    database of the same build is passed as it is: SonarCloud analyses only the files that are
+#    both in it and in the scope of sonar-project.properties.
 # 3. Stops with an error when SonarCloud is not configured: Host coverage ran, no analysis was sent.
-# 4. Runs the SonarScanner CLI (pinned version, SHA-256 checked) with sonar-project.properties.
-# 5. Gate mode scanner: the scanner waits for the quality gate, and the status (OK or FAILED) goes
-#    to build/ci/sonar/quality-gate.txt for the Quality Gate stage. Gate mode webhook: the Quality
-#    Gate stage asks Jenkins' SonarQube plugin instead.
+# 4. Runs the SonarScanner CLI of the CI image (.devcontainer/Dockerfile pins and checks it).
+# 5. Gate mode scanner: the scanner waits for the quality gate (sonar.qualitygate.wait). Exit
+#    status 0 writes OK to build/ci/sonar/quality-gate.txt for the Quality Gate stage; a failure
+#    after the upload writes NOT_PASSED (the gate failed or its wait timed out). Gate mode
+#    webhook: the Quality Gate stage asks Jenkins' SonarQube plugin instead.
 #
 # Settings (environment variables):
 #   SONAR_TOKEN                  the analysis token (gate mode scanner), from a Jenkins secret text
@@ -22,9 +25,8 @@
 #   CRUX_SONAR_PROJECT_VERSION   default the version in components/base/include/crux/version.h
 #   CRUX_SONAR_GATE_MODE         scanner (default) or webhook
 #   CRUX_SONAR_GATE_TIMEOUT      seconds the scanner waits for the gate, default 300
-#   CRUX_SONAR_SCANNER           a sonar-scanner command to use instead of the pinned download
-#   CRUX_SONAR_SCANNER_URL       a mirror of the pinned scanner archive (the same file)
-# Only tests change these: CRUX_SONAR_COVERAGE (the coverage command), CRUX_SONAR_SCANNER_SHA256.
+#   CRUX_SONAR_SCANNER           the scanner command, default sonar-scanner of the CI image
+# Only tests change CRUX_SONAR_COVERAGE (the coverage command).
 set -euo pipefail
 doc=docs/ci.md#sonarcloud
 if [[ $# -ne 0 ]]; then
@@ -34,13 +36,10 @@ fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo"
 export CRUX_WORKSPACE=${CRUX_WORKSPACE:-$(dirname "$repo")}
-cache=${CRUX_CACHE_DIR:-$CRUX_WORKSPACE/.crux-cache}
 gate_mode=${CRUX_SONAR_GATE_MODE:-scanner}
 gate_timeout=${CRUX_SONAR_GATE_TIMEOUT:-300}
-scanner_version=8.4.0.16527
-scanner_sha256=${CRUX_SONAR_SCANNER_SHA256:-2a28f118e2e9375dfd36eb27b803e1d37f93daba4db068aca6eef9853041bb24}
-scanner_name=sonar-scanner-$scanner_version-linux-x64
-scanner_url=${CRUX_SONAR_SCANNER_URL:-https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-$scanner_version-linux-x64.zip}
+scanner=${CRUX_SONAR_SCANNER:-sonar-scanner}
+database=build/coverage/host/compile_commands.json
 out=build/ci/sonar
 work=build/sonar-work
 
@@ -51,28 +50,19 @@ fail() {
 case "$gate_mode" in scanner | webhook) ;; *) fail "CRUX_SONAR_GATE_MODE is $gate_mode; set it to scanner or webhook." 2 ;; esac
 [[ "$gate_timeout" =~ ^[1-9][0-9]*$ ]] || fail "CRUX_SONAR_GATE_TIMEOUT is $gate_timeout; set it to a number of seconds." 2
 
-sha256() {
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$1" | cut -d' ' -f1
-    else
-        shasum -a 256 "$1" | cut -d' ' -f1
-    fi
-}
-
 rm -rf "$out" "$work"
 mkdir -p "$out"
 
-# 1-2. Host coverage, its report in SonarQube's format and the compilation database.
+# 1-2. Host coverage, without the token, and its report in SonarQube's format.
 coverage=${CRUX_SONAR_COVERAGE:-scripts/ci/jenkins/run-job.sh coverage-host}
 # shellcheck disable=SC2086 # the command and its argument are separate words
-TIER=nightly $coverage
+env -u SONAR_TOKEN -u SONARQUBE_SCANNER_PARAMS TIER=nightly $coverage
 report=build/coverage/host/report/coverage.json
 [[ -f "$report" ]] || fail "the Host coverage report $report is missing. Read build/ci/logs/coverage-host/coverage-host-report.log."
 export PATH="$CRUX_WORKSPACE/.crux-tools/bin:$PATH"
 gcovr -r "$repo" --json-add-tracefile "$report" --sonarqube "$out/coverage.xml" ||
     fail "gcovr could not convert the Host coverage report. Read its output above."
-python3 scripts/ci/sonar_tools.py compile-db --root "$repo" --out "$out/compile_commands.json" \
-    build/coverage/host/compile_commands.json
+[[ -f "$database" ]] || fail "the compilation database $database is missing. Read build/ci/logs/coverage-host/coverage-host-run.log."
 
 # 3. Configuration. Not configured is a failure, so the stage is never green without an analysis.
 missing=()
@@ -96,31 +86,15 @@ if [[ -z "$version" ]]; then
     done
 fi
 
-# 4. The scanner: the pinned archive, downloaded once into the cache and checked.
-scanner=${CRUX_SONAR_SCANNER:-}
-if [[ -z "$scanner" ]]; then
-    scanner="$cache/sonar-scanner/$scanner_name/bin/sonar-scanner"
-    if [[ ! -x "$scanner" ]]; then
-        tmp=$(mktemp -d)
-        trap 'rm -rf "$tmp"' EXIT
-        curl -fsSL --retry 3 -o "$tmp/scanner.zip" "$scanner_url" ||
-            fail "the SonarScanner CLI did not download. Run scripts/ci/jenkins/pre-check.sh, or set CRUX_SONAR_SCANNER_URL to your mirror."
-        [[ "$(sha256 "$tmp/scanner.zip")" == "$scanner_sha256" ]] ||
-            fail "the SonarScanner CLI archive does not match its pinned SHA-256. Check CRUX_SONAR_SCANNER_URL serves the same file."
-        python3 scripts/ci/sonar_tools.py unpack "$tmp/scanner.zip" "$tmp/unpacked"
-        [[ -x "$tmp/unpacked/$scanner_name/bin/sonar-scanner" ]] ||
-            fail "the SonarScanner CLI archive holds no $scanner_name/bin/sonar-scanner. Check CRUX_SONAR_SCANNER_URL."
-        mkdir -p "$cache/sonar-scanner"
-        # Another build may have unpacked it meanwhile; keep that copy.
-        [[ -x "$scanner" ]] || mv "$tmp/unpacked/$scanner_name" "$cache/sonar-scanner/"
-    fi
-fi
+# 4. The scanner of the CI image.
+command -v "$scanner" >/dev/null 2>&1 ||
+    fail "the CI image lacks $scanner. Rebuild it from the current .devcontainer/Dockerfile."
 
 args=(
     "-Dsonar.organization=$CRUX_SONAR_ORGANIZATION"
     "-Dsonar.projectKey=$CRUX_SONAR_PROJECT_KEY"
     "-Dsonar.projectVersion=$version"
-    "-Dsonar.cfamily.compile-commands=$out/compile_commands.json"
+    "-Dsonar.cfamily.compile-commands=$database"
     "-Dsonar.coverageReportPaths=$out/coverage.xml"
     "-Dsonar.working.directory=$work"
 )
@@ -151,10 +125,10 @@ if ((status == 0)); then
     fi
     printf 'SonarCloud analysis sent%s.\n' "${dashboard:+: $dashboard}"
 elif [[ "$gate_mode" == scanner && -f "$out/report-task.txt" ]]; then
-    # The analysis reached the server; the wait for the gate failed or timed out.
-    printf 'FAILED\n' >"$out/quality-gate.txt"
-    printf 'warning: the quality gate did not pass, or its wait timed out. The Quality Gate stage fails on it. Open %s. See %s.\n' \
-        "${dashboard:-the analysis in SonarCloud}" "$doc" >&2
+    # The analysis reached the server; the scanner failed while it waited for the gate.
+    printf 'NOT_PASSED\n' >"$out/quality-gate.txt"
+    printf 'warning: the analysis was sent, and the scanner then failed with exit status %s: the quality gate failed or its wait timed out. The Quality Gate stage fails on it. Open %s. See %s.\n' \
+        "$status" "${dashboard:-the analysis in SonarCloud}" "$doc" >&2
 else
     fail "the SonarCloud analysis failed. Read the scanner output above."
 fi

@@ -1,38 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check the SonarCloud analysis: scripts/ci/jenkins/sonar.sh, scripts/ci/sonar_tools.py and
-sonar-project.properties (docs/ci.md#sonarcloud).
+"""Check the SonarCloud analysis: scripts/ci/jenkins/sonar.sh, sonar-project.properties and the
+scanner in the CI image (docs/ci.md#sonarcloud).
 
 The rules held here:
 
 - the scope is the first-party C code of the components, with the tests as test code,
-- the analysis uses compilation database mode with a database of repository files only,
-  and the Host coverage of the same build in SonarQube's generic format,
-- Host coverage runs first; SonarCloud not configured is a failure, never a pass,
+- the analysis uses compilation database mode with the database of the Host coverage build, and
+  the Host coverage of the same build in SonarQube's generic format,
+- Host coverage runs first, without the token; SonarCloud not configured is a failure, never a pass,
 - the token reaches the scanner through the environment only, never its command line,
 - a pull request build passes the pull request parameters, a branch build the branch name,
-- gate mode scanner records OK, or FAILED when the analysis was sent but the gate did not pass;
-  a scanner failure before the upload fails the script,
-- the scanner archive is pinned and checked against its SHA-256, and unpacking keeps file modes,
+- gate mode scanner records OK on exit status 0, or NOT_PASSED when the analysis was sent and the
+  scanner then failed (gate failed or its wait timed out); a failure before the upload fails,
+- the scanner comes from the CI image: version and SHA-256 pinned per architecture in the
+  Dockerfile and checked there; a missing scanner fails before the analysis,
 - failures name what failed, one action and the doc link.
 
 The script runs in a temporary copy of the files it needs, with stubbed coverage, gcovr and
 scanner commands; no build, network or SonarCloud is used.
 """
-import hashlib
-import json
 import os
 from pathlib import Path
 import shutil
 import stat
 import subprocess
-import sys
 import tempfile
 import unittest
-import zipfile
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts/ci/jenkins/sonar.sh"
-TOOLS = REPO / "scripts/ci/sonar_tools.py"
+DOCKERFILE = REPO / ".devcontainer/Dockerfile"
 PROPERTIES = REPO / "sonar-project.properties"
 TOKEN = "squ_test_token_value"
 
@@ -40,6 +37,7 @@ TOKEN = "squ_test_token_value"
 COVERAGE = """\
 #!/bin/sh
 echo "coverage TIER=$TIER $*" >> "$STUB_LOG"
+echo "coverage-token ${SONAR_TOKEN:+set}${SONAR_TOKEN:-unset}" >> "$STUB_LOG"
 [ "${STUB_COVERAGE_RC:-0}" = 0 ] || exit "$STUB_COVERAGE_RC"
 mkdir -p build/coverage/host/report
 [ -n "$STUB_NO_REPORT" ] || echo '{}' > build/coverage/host/report/coverage.json
@@ -82,8 +80,7 @@ class Sandbox:
         test.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
         self.repo = root / "crux"
-        for source, target in [(SCRIPT, "scripts/ci/jenkins/sonar.sh"), (TOOLS, "scripts/ci/sonar_tools.py"),
-                               (PROPERTIES, "sonar-project.properties")]:
+        for source, target in [(SCRIPT, "scripts/ci/jenkins/sonar.sh"), (PROPERTIES, "sonar-project.properties")]:
             (self.repo / target).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(source, self.repo / target)
         header = self.repo / "components/base/include/crux/version.h"
@@ -144,7 +141,7 @@ class AnalysisTest(unittest.TestCase):
     def test_coverage_runs_first_and_not_configured_fails(self):
         result = self.box.run()
         self.assertEqual(1, result.returncode)
-        self.assertEqual(["coverage TIER=nightly "], self.box.lines("coverage"))
+        self.assertEqual(["coverage TIER=nightly "], self.box.lines("coverage TIER"))
         self.assertIn("error: SonarCloud is not configured, so no analysis was sent; Host coverage ran. "
                       "Set CRUX_SONAR_ORGANIZATION CRUX_SONAR_PROJECT_KEY SONAR_TOKEN", result.stderr)
         self.assertIn("docs/ci.md#sonarcloud", result.stderr)
@@ -171,13 +168,11 @@ class AnalysisTest(unittest.TestCase):
         args = self.box.scanner_args()
         for expected in ["-Dsonar.organization=example-org", "-Dsonar.projectKey=example-crux",
                          "-Dsonar.projectVersion=1.4.2",
-                         "-Dsonar.cfamily.compile-commands=build/ci/sonar/compile_commands.json",
+                         "-Dsonar.cfamily.compile-commands=build/coverage/host/compile_commands.json",
                          "-Dsonar.coverageReportPaths=build/ci/sonar/coverage.xml",
                          "-Dsonar.host.url=https://sonarcloud.io", "-Dsonar.qualitygate.wait=true",
                          "-Dsonar.qualitygate.timeout=300"]:
             self.assertIn(expected, args)
-        database = json.loads((self.box.repo / "build/ci/sonar/compile_commands.json").read_text())
-        self.assertEqual([str(self.box.repo / "components/base/src/base.c")], [e["file"] for e in database])
         self.assertEqual("OK", self.box.gate())
         self.assertIn("https://sonarcloud.example/dashboard?id=crux", result.stdout)
 
@@ -186,6 +181,7 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(["scanner-token set"], self.box.lines("scanner-token"))
         self.assertNotIn(TOKEN, self.box.log.read_text().replace("scanner-token set", ""))
         self.assertNotIn(TOKEN, result.stdout + result.stderr)
+        self.assertEqual(["coverage-token unset"], self.box.lines("coverage-token"))
 
     def test_a_pull_request_and_a_branch_pass_their_parameters(self):
         self.box.configured(CHANGE_ID="42", CHANGE_BRANCH="feature/x", CHANGE_TARGET="main", BRANCH_NAME="PR-42")
@@ -210,8 +206,9 @@ class AnalysisTest(unittest.TestCase):
     def test_a_gate_failure_after_the_upload_is_recorded_for_the_quality_gate_stage(self):
         result = self.box.configured(STUB_SCANNER_RC="1")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual("FAILED", self.box.gate())
-        self.assertIn("warning: the quality gate did not pass", result.stderr)
+        self.assertEqual("NOT_PASSED", self.box.gate())
+        self.assertIn("warning: the analysis was sent, and the scanner then failed with exit status 1: "
+                      "the quality gate failed or its wait timed out", result.stderr)
         self.assertTrue((self.box.repo / "build/ci/sonar/report-task.txt").is_file())
 
     def test_a_scanner_failure_before_the_upload_fails(self):
@@ -240,93 +237,27 @@ class AnalysisTest(unittest.TestCase):
                 self.assertIn("docs/ci.md#sonarcloud", result.stderr)
 
 
-class ScannerDownloadTest(unittest.TestCase):
-    NAME = "sonar-scanner-8.4.0.16527-linux-x64"
-
-    def setUp(self):
-        self.box = Sandbox(self)
-        self.archive = Path(self.box.tmp.name) / "scanner.zip"
-        with zipfile.ZipFile(self.archive, "w") as archive:
-            info = zipfile.ZipInfo(f"{self.NAME}/bin/sonar-scanner")
-            info.external_attr = (0o755 | stat.S_IFREG) << 16
-            archive.writestr(info, Path(self.box.scanner).read_text())
-        self.sha = hashlib.sha256(self.archive.read_bytes()).hexdigest()
-
-    def download(self, sha):
-        return self.box.configured(scanner=False, CRUX_SONAR_SCANNER_URL=self.archive.as_uri(),
-                                   CRUX_SONAR_SCANNER_SHA256=sha)
-
-    def test_the_pinned_archive_is_checked_unpacked_and_cached(self):
-        result = self.download(self.sha)
-        self.assertEqual(0, result.returncode, result.stderr)
-        cached = self.box.repo.parent / "cache/sonar-scanner" / self.NAME / "bin/sonar-scanner"
-        self.assertTrue(os.access(cached, os.X_OK))
-        self.assertEqual(1, len(self.box.lines("scanner -")))
-        self.archive.unlink()  # a second run uses the cache
-        self.assertEqual(0, self.download(self.sha).returncode)
-
-    def test_a_wrong_checksum_fails_and_runs_nothing(self):
-        result = self.download("0" * 64)
+class ScannerInImageTest(unittest.TestCase):
+    def test_a_missing_scanner_fails_before_the_analysis(self):
+        box = Sandbox(self)
+        result = box.configured(scanner=False, CRUX_SONAR_SCANNER="no-such-sonar-scanner")
         self.assertEqual(1, result.returncode)
-        self.assertIn("does not match its pinned SHA-256", result.stderr)
-        self.assertEqual([], self.box.lines("scanner"))
+        self.assertIn("error: the CI image lacks no-such-sonar-scanner. Rebuild it from the current "
+                      ".devcontainer/Dockerfile.", result.stderr)
+        self.assertEqual([], box.lines("scanner"))
 
-    def test_the_version_and_checksum_are_pinned_together(self):
-        text = SCRIPT.read_text()
-        self.assertIn("scanner_version=8.4.0.16527", text)
-        self.assertRegex(text, r"CRUX_SONAR_SCANNER_SHA256:-[0-9a-f]{64}\}")
+    def test_the_default_scanner_is_the_one_on_the_path(self):
+        self.assertIn("scanner=${CRUX_SONAR_SCANNER:-sonar-scanner}", SCRIPT.read_text())
+        self.assertNotIn("curl", SCRIPT.read_text())
+
+    def test_the_dockerfile_pins_and_checks_the_scanner_per_architecture(self):
+        text = DOCKERFILE.read_text()
+        self.assertIn("ARG CRUX_SONAR_SCANNER_VERSION=8.4.0.16527", text)
+        self.assertRegex(text, r"ARG CRUX_SONAR_SCANNER_SHA256_X64=[0-9a-f]{64}\n")
+        self.assertRegex(text, r"ARG CRUX_SONAR_SCANNER_SHA256_AARCH64=[0-9a-f]{64}\n")
         self.assertIn("https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/", text)
-
-
-class ToolsTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
-
-    def tools(self, *args):
-        return subprocess.run([sys.executable, str(TOOLS), *args], capture_output=True, text=True)
-
-    def test_compile_db_keeps_repository_files_first_wins(self):
-        repo = self.tmp / "crux"
-        first = [{"directory": str(repo / "build/a"), "file": "../../components/x.c", "command": "first"},
-                 {"directory": str(repo / "build/a"), "file": str(repo / "build/a/generated.c"), "command": "g"},
-                 {"directory": "/elsewhere", "file": "/elsewhere/zephyr.c", "command": "z"}]
-        second = [{"directory": str(repo), "file": "components/x.c", "command": "second"},
-                  {"directory": str(repo), "file": "tests/t.cc", "command": "t"}]
-        (self.tmp / "one.json").write_text(json.dumps(first))
-        (self.tmp / "two.json").write_text(json.dumps(second))
-        result = self.tools("compile-db", "--root", str(repo), "--out", str(self.tmp / "out.json"),
-                            str(self.tmp / "one.json"), str(self.tmp / "two.json"))
-        self.assertEqual(0, result.returncode, result.stderr)
-        kept = json.loads((self.tmp / "out.json").read_text())
-        self.assertEqual(["first", "t"], [entry["command"] for entry in kept])
-
-    def test_compile_db_without_repository_files_fails(self):
-        (self.tmp / "db.json").write_text(json.dumps([{"directory": "/x", "file": "/x/a.c", "command": "c"}]))
-        result = self.tools("compile-db", "--root", str(self.tmp / "crux"), "--out", str(self.tmp / "o.json"),
-                            str(self.tmp / "db.json"))
-        self.assertEqual(1, result.returncode)
-        self.assertIn("name no file of the repository", result.stderr)
-        self.assertIn("docs/ci.md#sonarcloud", result.stderr)
-        result = self.tools("compile-db", "--root", str(self.tmp), "--out", str(self.tmp / "o.json"),
-                            str(self.tmp / "missing.json"))
-        self.assertEqual(1, result.returncode)
-
-    def test_unpack_keeps_modes_and_refuses_paths_outside(self):
-        archive = self.tmp / "a.zip"
-        with zipfile.ZipFile(archive, "w") as zip_file:
-            info = zipfile.ZipInfo("tool/bin/run")
-            info.external_attr = (0o755 | stat.S_IFREG) << 16
-            zip_file.writestr(info, "#!/bin/sh\n")
-            zip_file.writestr("tool/conf/a.properties", "x=1\n")
-        self.assertEqual(0, self.tools("unpack", str(archive), str(self.tmp / "out")).returncode)
-        self.assertTrue(os.access(self.tmp / "out/tool/bin/run", os.X_OK))
-        evil = self.tmp / "evil.zip"
-        with zipfile.ZipFile(evil, "w") as zip_file:
-            zip_file.writestr("../outside.txt", "x")
-        result = self.tools("unpack", str(evil), str(self.tmp / "out2"))
-        self.assertEqual(1, result.returncode)
-        self.assertFalse((self.tmp / "outside.txt").exists())
+        self.assertIn("sha256sum -c -", text)
+        self.assertIn("/usr/local/bin/sonar-scanner", text)
 
 
 if __name__ == "__main__":

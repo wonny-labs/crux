@@ -239,6 +239,9 @@ class ImageTest(unittest.TestCase):
         self.assertIn("booleanParam(name: 'REBUILD_IMAGE', defaultValue: false,", self.text)
         self.assertIn("CRUX_CI_IMAGE_REBUILD = \"${params.REBUILD_IMAGE ? '1' : '0'}\"", self.text)
 
+    def test_only_the_default_branch_pushes_the_image(self):
+        self.assertIn("CRUX_CI_IMAGE_PUSH = \"${env.BRANCH_NAME == 'main' ? '1' : '0'}\"", self.text)
+
     def test_no_organisation_value_is_committed(self):
         # Registry, credential IDs and analysis keys come from the Jenkins environment.
         for setting in ["CRUX_CI_REGISTRY", "CRUX_CI_REGISTRY_CREDENTIALS", "CRUX_CI_ORG_CA_CREDENTIALS",

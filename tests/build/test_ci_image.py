@@ -6,9 +6,11 @@ The rules held here:
 - the tag is a hash of the image inputs: the tracked files under .devcontainer/ that the build
   reads, the build argument and the organisation CA; a README or devcontainer.json edit keeps it,
 - with no registry the image is built on the agent once and reused; nothing is pushed,
-- with a registry, prepare pulls the tag or builds and pushes it, records the digest and prints
-  the digest reference; ensure pulls and builds on the agent only when the pull fails,
-- a forced rebuild builds with a fresh base image and no cache, then pushes,
+- with a registry, prepare pulls the tag or builds it, pushes it only when CRUX_CI_IMAGE_PUSH is 1
+  (the Jenkinsfile allows it on the default branch only), records the digest and prints the
+  digest reference; ensure pulls and builds on the agent only when the pull fails,
+- a forced rebuild builds with --pull --no-cache: no layer cache, and the base reference is checked
+  again (the Dockerfile pins it by digest, so the base stays the same), then pushes when allowed,
 - the organisation CA file is copied into .devcontainer/certs/ only during the build and removed
   afterwards, also when the build fails; its content is never printed or recorded,
 - failures name what failed, one action and the doc link.
@@ -185,7 +187,7 @@ class LocalImageTest(unittest.TestCase):
         builds = [c for c in self.box.docker_calls() if c.startswith("docker build")]
         self.assertEqual([f"docker build --build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile -t {tag} ."], builds)
         self.assertFalse([c for c in self.box.docker_calls() if c.startswith(("docker push", "docker pull"))])
-        for tool in ["clang-18", "clang-tidy-18", "llvm-cov-18", "python3", "git", "curl"]:
+        for tool in ["clang-18", "clang-tidy-18", "llvm-cov-18", "python3", "git", "sonar-scanner"]:
             self.assertIn(f"command -v {tool}", self.box.log.read_text())
         record = (self.box.repo / "build/ci/ci-image.txt").read_text()
         self.assertIn(f"reference={tag}\n", record)
@@ -212,7 +214,8 @@ class LocalImageTest(unittest.TestCase):
         result = self.box.run("prepare", STUB_BUILD="1")
         self.assertEqual(1, result.returncode)
         self.assertIn("error: the CI image did not build", result.stderr)
-        self.assertIn("scripts/ci/jenkins/pre-check.sh", result.stderr)
+        self.assertIn("scripts/ci/jenkins/pre-check.sh checks the base image registry, PyPI, GitHub and the CA",
+                      result.stderr)
         self.assertIn("docs/ci.md#common-errors", result.stderr)
 
     def test_an_image_without_llvm_cov_fails(self):
@@ -230,7 +233,8 @@ class RegistryTest(unittest.TestCase):
         self.tag = self.box.run("tag", CRUX_CI_REGISTRY=self.REGISTRY).stdout.strip()
 
     def run_with_registry(self, *args, **env):
-        return self.box.run(*args, CRUX_CI_REGISTRY=self.REGISTRY, STUB_DIGEST=self.DIGEST, **env)
+        return self.box.run(*args, **{"CRUX_CI_REGISTRY": self.REGISTRY, "STUB_DIGEST": self.DIGEST,
+                                      "CRUX_CI_IMAGE_PUSH": "1", **env})
 
     def test_prepare_pulls_an_existing_tag_and_records_its_digest(self):
         result = self.run_with_registry("prepare", STUB_PULL="0")
@@ -251,13 +255,24 @@ class RegistryTest(unittest.TestCase):
         self.assertIn(f"docker push {self.tag}", calls)
         self.assertEqual(self.DIGEST, result.stdout.strip())
 
+    def test_without_push_permission_a_missing_tag_is_built_and_not_pushed(self):
+        for push in ["0", ""]:
+            with self.subTest(push=push):
+                result = self.run_with_registry("prepare", STUB_PULL="1", CRUX_CI_IMAGE_PUSH=push)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(self.tag, result.stdout.strip())
+                self.assertFalse([c for c in self.box.docker_calls() if c.startswith("docker push")])
+                record = (self.box.repo / "build/ci/ci-image.txt").read_text()
+                self.assertIn("source=built\n", record)
+                self.assertIn("pushed=no\n", record)
+
     def test_a_failed_push_fails(self):
         result = self.run_with_registry("prepare", STUB_PULL="1", STUB_PUSH="1")
         self.assertEqual(1, result.returncode)
         self.assertIn("error: the CI image could not be pushed", result.stderr)
         self.assertIn("docs/ci.md#ci-image", result.stderr)
 
-    def test_a_forced_rebuild_uses_a_fresh_base_and_no_cache_then_pushes(self):
+    def test_a_forced_rebuild_uses_no_cache_and_checks_the_base_then_pushes(self):
         result = self.run_with_registry("prepare", STUB_PULL="0", CRUX_CI_IMAGE_REBUILD="1")
         self.assertEqual(0, result.returncode, result.stderr)
         calls = self.box.docker_calls()
@@ -278,6 +293,7 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(self.tag, result.stdout.strip())
         self.assertIn("warning: could not pull", result.stderr)
+        self.assertIn("Check CRUX_CI_REGISTRY and the credential in CRUX_CI_REGISTRY_CREDENTIALS", result.stderr)
         self.assertFalse([c for c in self.box.docker_calls() if c.startswith("docker push")])
 
 

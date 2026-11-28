@@ -274,7 +274,7 @@ pipeline {
         string(name: 'BASE', defaultValue: '',
                description: 'Compare the change with this ref or commit (docs/ci.md). Empty: derived from the build.')
         booleanParam(name: 'REBUILD_IMAGE', defaultValue: false,
-                     description: 'Rebuild the CI image with a fresh base and no cache, then push it (docs/ci.md#ci-image).')
+                     description: 'Rebuild the CI image without the layer cache (docs/ci.md#ci-image).')
     }
     triggers {
         cron(env.BRANCH_NAME == 'main' ? 'H 2 * * *' : '')
@@ -288,6 +288,8 @@ pipeline {
         TIER = "${params.TIER ?: 'auto'}"
         CRUX_CI_BASE = "${params.BASE ?: ''}"
         CRUX_CI_IMAGE_REBUILD = "${params.REBUILD_IMAGE ? '1' : '0'}"
+        // Only the default branch pushes the CI image; other builds pull it or build it on the agent.
+        CRUX_CI_IMAGE_PUSH = "${env.BRANCH_NAME == 'main' ? '1' : '0'}"
         CRUX_CI_TRIGGER = "${currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause') ? 'timer' : ''}"
         CRUX_CACHE_DIR = '/opt/crux-cache'
         ZEPHYR_SDK_INSTALL_DIR = '/opt/crux-cache/sdk/zephyr-sdk-1.0.1'

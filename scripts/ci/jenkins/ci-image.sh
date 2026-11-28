@@ -4,7 +4,8 @@
 #
 #   scripts/ci/jenkins/ci-image.sh tag       print the image reference of this commit
 #   scripts/ci/jenkins/ci-image.sh ensure    make the image present on this agent; print its reference
-#   scripts/ci/jenkins/ci-image.sh prepare   as ensure, push a new image, check its tools, record it
+#   scripts/ci/jenkins/ci-image.sh prepare   as ensure, push a new image when allowed, check its tools,
+#                                            record it
 #
 # The tag is ci-<20 hex digits of a SHA-256> over the image inputs: the Git blob ids of the tracked
 # files under .devcontainer/ except devcontainer.json and *.md, the build argument CRUX_JLINK=0 and
@@ -16,7 +17,9 @@
 #                             registry, each agent builds the image once and reuses it
 #   CRUX_CI_IMAGE_REPOSITORY  image name in the registry, default crux-ci
 #   CRUX_CI_IMAGE             ensure only: the reference to pull, such as the digest that prepare printed
-#   CRUX_CI_IMAGE_REBUILD     1: prepare builds with a fresh base image and no cache, then pushes
+#   CRUX_CI_IMAGE_PUSH        1: prepare may push to the registry; anything else: it never pushes
+#   CRUX_CI_IMAGE_REBUILD     1: prepare builds with --pull --no-cache (no layer cache; the base
+#                             stays the one the Dockerfile pins by digest), then pushes when allowed
 #   CRUX_CI_ORG_CA_FILE       your root CA file (a Jenkins secret file). It is copied into
 #                             .devcontainer/certs/ for the build only and removed afterwards
 #   CRUX_CI_IMAGE_RECORD      where prepare writes its record, default build/ci/ci-image.txt
@@ -35,6 +38,7 @@ cd "$repo"
 registry=${CRUX_CI_REGISTRY:-}
 repository=${CRUX_CI_IMAGE_REPOSITORY:-crux-ci}
 ca_file=${CRUX_CI_ORG_CA_FILE:-}
+push=${CRUX_CI_IMAGE_PUSH:-0}
 record=${CRUX_CI_IMAGE_RECORD:-build/ci/ci-image.txt}
 ca_copy=.devcontainer/certs/ci-org-ca.crt
 build_args=(--build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile)
@@ -95,7 +99,7 @@ build() {
         printf 'Building the CI image with the organisation CA from the credential.\n' >&2
     fi
     if ! docker build "$@" "${build_args[@]}" -t "$tag" . >&2; then
-        printf 'error: the CI image did not build. Read the docker build output above; scripts/ci/jenkins/pre-check.sh reports blocked hosts and CA problems. See docs/ci.md#common-errors.\n' >&2
+        printf 'error: the CI image did not build. Read the docker build output above; scripts/ci/jenkins/pre-check.sh checks the base image registry, PyPI, GitHub and the CA. See docs/ci.md#common-errors.\n' >&2
         exit 1
     fi
     if [[ -n "$ca_file" ]]; then
@@ -112,7 +116,7 @@ if [[ "$mode" == ensure ]]; then
             printf '%s\n' "$want"
             exit 0
         fi
-        printf 'warning: could not pull %s; building the CI image on this agent. Run scripts/ci/jenkins/pre-check.sh to check the registry. See %s.\n' "$want" "$doc" >&2
+        printf 'warning: could not pull %s; building the CI image on this agent. Check CRUX_CI_REGISTRY and the credential in CRUX_CI_REGISTRY_CREDENTIALS. See %s.\n' "$want" "$doc" >&2
     elif present "$want"; then
         printf '%s\n' "$want"
         exit 0
@@ -134,17 +138,19 @@ else
     build
     source=built
 fi
-if [[ -n "$registry" && "$source" != pulled ]]; then
+pushed=no
+if [[ -n "$registry" && "$source" != pulled && "$push" == 1 ]]; then
     if ! docker push "$tag" >&2; then
         printf 'error: the CI image could not be pushed to %s. Check the registry credential and its push permission. See %s.\n' "$registry" "$doc" >&2
         exit 1
     fi
+    pushed=yes
 fi
 
-# The tools the jobs call from the image. llvm-cov-18 reads the Host coverage data; sonar.sh downloads
-# the scanner with curl.
+# The tools the jobs call from the image. llvm-cov-18 reads the Host coverage data; sonar.sh runs
+# sonar-scanner.
 missing=()
-for tool in clang-18 clang-tidy-18 llvm-cov-18 python3 git curl; do
+for tool in clang-18 clang-tidy-18 llvm-cov-18 python3 git sonar-scanner; do
     if ! docker run --rm "$tag" sh -c "command -v $tool" >/dev/null 2>&1; then
         missing+=("$tool")
     fi
@@ -155,7 +161,7 @@ if ((${#missing[@]})); then
 fi
 
 digest=
-if [[ -n "$registry" ]]; then
+if [[ -n "$registry" && ( "$source" == pulled || "$pushed" == yes ) ]]; then
     # The registry digest of this repository; an image can carry digests of other repositories too.
     digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$tag" |
         grep -F "$registry/$repository@" | head -n 1 || true)
@@ -165,9 +171,10 @@ mkdir -p "$(dirname "$record")"
     printf 'reference=%s\n' "$tag"
     printf 'inputs=%s\n' "$inputs"
     printf 'source=%s\n' "$source"
+    printf 'pushed=%s\n' "$pushed"
     printf 'digest=%s\n' "$digest"
     printf 'image-id=%s\n' "$(docker image inspect --format '{{.Id}}' "$tag")"
     printf 'organisation-ca=%s\n' "$([[ -n "$ca_file" ]] && echo given || echo none)"
 } >"$record"
-printf 'CI image ready (%s): %s. clang-18, clang-tidy-18, llvm-cov-18, python3, git and curl are present.\n' "$source" "${digest:-$tag}" >&2
+printf 'CI image ready (%s): %s. clang-18, clang-tidy-18, llvm-cov-18, python3, git and sonar-scanner are present.\n' "$source" "${digest:-$tag}" >&2
 printf '%s\n' "${digest:-$tag}"
