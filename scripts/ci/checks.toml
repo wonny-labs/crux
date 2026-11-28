@@ -862,21 +862,23 @@ run = "python3 scripts/check_docs.py"
 scope = "always"
 fast = "always"
 
-# --- nightly: advisory coverage -----------------------------------------------------------------
-# A build or test failure fails the job. Only a report may fail for tool reasons: an advisory
-# check runs after an earlier failure too, and its own failure never fails the job.
+# --- advisory coverage --------------------------------------------------------------------------
+# Host coverage runs in the full tier, so every ready change measures it (ADR-0009 T11); like the
+# Zephyr jobs it skips documentation-only changes, also after a merge. native_sim coverage is
+# nightly-only. A build or test failure fails the job. Only a report may fail for tool reasons: an
+# advisory check runs after an earlier failure too, and its own failure never fails the job.
 
 [[check]]
 id = "coverage-host-run"
 job = "coverage-host"
 run = "scripts/coverage-host.sh run"
-tiers = ["nightly"]
+scope = "not-docs"
 
 [[check]]
 id = "coverage-host-report"
 job = "coverage-host"
 run = "scripts/coverage-host.sh report"
-tiers = ["nightly"]
+scope = "not-docs"
 advisory = true
 
 [[check]]

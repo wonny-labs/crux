@@ -1,6 +1,6 @@
 # ADR-0009: Tiered CI for Crux and its product repositories
 
-Status: **Accepted**. The owner asked on 26 November 2026, in the Crux core session, for the design and implementation of fast, full and nightly CI with suites chosen per tier, for Crux and the product repositories, and accepted T1 to T9 as recommended in the same session the same day. T10 was added afterwards at the owner's request to shorten the tiers; it takes effect with the pull request that adds it. Baseline: `origin/main` at `39140df6`; T10 at `62ed69f1`.
+Status: **Accepted**. The owner asked on 26 November 2026, in the Crux core session, for the design and implementation of fast, full and nightly CI with suites chosen per tier, for Crux and the product repositories, and accepted T1 to T9 as recommended in the same session the same day. T10 was added afterwards at the owner's request to shorten the tiers; it takes effect with the pull request that adds it. T11 moves Host coverage into the full tier; the owner approved it on 28 November 2026 in the Crux core session, and it takes effect with the pull request that adds it. Baseline: `origin/main` at `39140df6`; T10 at `62ed69f1`; T11 at `c1b456c1`.
 
 This record decides how Crux splits its CI into tiers, how a check is assigned to a tier, and how the same rules run on every CI system.
 The current rules are in [Continuous integration](../ci.md); this record keeps the requirements, the options and the reasons.
@@ -42,7 +42,7 @@ Each requirement is labelled **standard** (the documented practice of the cited 
 
 ### T1: the tiers
 
-**Recommendation:** three tiers, `fast`, `full` and `nightly`, as in the [tier model](../ci.md#tier-model). The nightly tier is the full tier without path rules, plus coverage. Two tiers would leave coverage and path-rule gaps unchecked; more than three adds names without new behaviour.
+**Recommendation:** three tiers, `fast`, `full` and `nightly`, as in the [tier model](../ci.md#tier-model). The nightly tier is the full tier without path rules, plus coverage. T11 moves Host coverage into the full tier. Two tiers would leave coverage and path-rule gaps unchecked; more than three adds names without new behaviour.
 
 ### T2: the unit of selection
 
@@ -137,6 +137,18 @@ The full tier took as long as its slowest job: `zephyr-storage`, 30.5 minutes at
 
 **Recommendation: a and k.** Measured on hosted runners at `a704189d`: the slowest job is `host` (13.3 minutes), then `psa-management` (12.6) and the `controller` shard (12.0); each workflow took 12.7 to 14.1 minutes from creation to end, against 31.3 for the Zephyr workflow at `be60bc65` ([Zephyr CI shards](../ci-zephyr-shards.md#measurements)). More jobs use more of the runner limit ([Zephyr CI shards](../ci-zephyr-shards.md#limits)). f is the next step if a Zephyr job sets the wall time again.
 
+### T11: Host coverage in the full tier
+
+Host coverage ran only in the nightly tier and after merges to `main`, so a change learnt its coverage only after it merged. The owner asked on 28 November 2026 for Host coverage on every pull request on GitHub.
+
+| Option | Label and source | Result |
+| --- | --- | --- |
+| **a. Move the `coverage-host` checks into the full tier with the scope `not-docs`; `ci.yml` calls `coverage.yml`, whose jobs plan with the entry point** | Standard: a called workflow ([reusing workflow configurations](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)); per-change coverage itself is the owner's choice, and how common it is was not verified | Applied. A ready pull request, a merge and the nightly run measure Host coverage; a documentation-only change does not, and a draft only when its fast run falls back to the full tier (T3) |
+| b. A separate Host coverage job only for pull requests, beside the nightly `coverage.yml` | Project choice | Rejected: merges and the nightly run would measure Host coverage twice |
+| c. Keep coverage nightly-only | T1 | Rejected by the owner's request |
+
+`native_sim` coverage stays nightly-only. It no longer runs after each merge to `main`, because `coverage.yml` now runs only from `ci.yml` and a merge runs the full tier. A failed instrumented build or test fails `ci-gate`, for `native_sim` in the nightly run too, where it used to fail only its own workflow; the figures and the report step never do. This adds the two `coverage-host` checks to the full tier of R2.
+
 ## Decisions
 
-T1 to T9 as recommended, accepted by the owner on 26 November 2026. T10 as recommended, with its pull request.
+T1 to T9 as recommended, accepted by the owner on 26 November 2026. T10 as recommended, with its pull request. T11 option a, approved by the owner on 28 November 2026, with its pull request.

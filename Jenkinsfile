@@ -396,9 +396,9 @@ pipeline {
         stage('Code Analysis') {
             when { beforeAgent true; expression { stageOn('Code Analysis') } }
             parallel {
-                // Host coverage for every change and the SonarCloud analysis. sonar.sh runs the
-                // coverage-host job with the tier nightly, which selects its checks whatever tier the
-                // map file gives them (docs/ci.md#sonarcloud).
+                // Host coverage on every build and the SonarCloud analysis. The coverage-host job's
+                // checks are in the full tier, so sonar.sh runs the job with the nightly tier to cover
+                // fast branch builds too (docs/ci.md#sonarcloud).
                 stage('sonar') {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/sonar/crux" } }
                     steps { script { runAnalysis('Code Analysis') } }
