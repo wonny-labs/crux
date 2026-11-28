@@ -253,12 +253,20 @@ node tools/compare.ts | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
             ("docs-links", "python3 scripts/check_docs.py"),
         ],
     },
+    # Host coverage joined the full tier with ADR-0009 T11; it was nightly-only before.
+    "coverage-host": {
+        "env": {},
+        "checks": [
+            ("coverage-host-run", "scripts/coverage-host.sh run"),
+            ("coverage-host-report", "scripts/coverage-host.sh report"),
+        ],
+    },
 }
 EXPECTED_IDS = {job: [check_id for check_id, _ in spec["checks"]] for job, spec in EXPECTED_FULL.items()}
 EXPECTED_NIGHTLY_ONLY = {
-    "coverage-host": ["coverage-host-run", "coverage-host-report"],
     "coverage-native-sim": ["coverage-native-sim-run", "coverage-native-sim-report"],
 }
+COVERAGE_JOBS = ("coverage-host", "coverage-native-sim")
 DOCS_READERS = {"build-tests", "build-tests-large", "lychee-install", "docs-selection-rules", "docs-links"}
 
 
@@ -937,12 +945,17 @@ class JenkinsTest(unittest.TestCase):
                 self.assertEqual(set(re.findall(PINS, text)), self.jenkins_pins(job))
 
     @unittest.skipUnless(WORKFLOWS.is_dir(), NO_GITHUB)
-    def test_the_coverage_workflow_runs_the_nightly_coverage_checks(self):
+    def test_the_coverage_workflow_runs_the_coverage_checks(self):
+        # coverage.yml calls the coverage scripts directly (ADR-0009, acceptance criterion 5).
         coverage = (REPO / ".github/workflows/coverage.yml").read_text()
-        for job, ids in EXPECTED_NIGHTLY_ONLY.items():
-            for check in (c for c in self.manifest.checks if c.id in ids):
-                with self.subTest(check=check.id):
-                    self.assertIn(check.run, coverage)
+        checks = [c for c in self.manifest.checks if c.job in COVERAGE_JOBS]
+        self.assertEqual(4, len(checks))
+        for check in checks:
+            with self.subTest(check=check.id):
+                self.assertIn(check.run, coverage)
+        for job in COVERAGE_JOBS:
+            with self.subTest(plan=job):
+                self.assertIn(f'scripts/ci/run-tier.sh "$TIER" --job {job} --count', coverage)
 
     @unittest.skipUnless(WORKFLOWS.is_dir(), NO_GITHUB)
     def test_no_github_workflow_runs_the_jenkins_files(self):

@@ -9,8 +9,8 @@ The reasons and the options considered are in [ADR-0009](decisions/0009-tiered-c
 | Tier | Runs | Checks | Purpose |
 | --- | --- | --- | --- |
 | `fast` | On every push to a draft change request, and on every Jenkins branch build | The quick checks of every change (format, static analysis, Host build and unit tests, the Python tooling tests, documentation links, Zephyr smoke builds and patch style) plus the checks of the components that the change touches | Feedback within minutes while a change is developed |
-| `full` | On a change request that is ready for review, on every push to it, and after a merge to the default branch | Every check that the change can affect | The gate before merge |
-| `nightly` | Once a day on the default branch | Every full check whatever the change, plus advisory coverage | Catch what path rules and merge order can miss |
+| `full` | On a change request that is ready for review, on every push to it, and after a merge to the default branch | Every check that the change can affect, with advisory Host coverage | The gate before merge |
+| `nightly` | Once a day on the default branch | Every full check whatever the change, plus advisory `native_sim` coverage | Catch what path rules and merge order can miss |
 
 A product repository uses the same three names and the same rules: its own map file lists its own checks.
 
@@ -78,7 +78,7 @@ Patterns follow the GitHub Actions path filter syntax: `**` matches across folde
 
 - `code` runs for every change, except a documentation-only change (every file in `docs/**` or any `*.md`) while it is developed: in a change request, a branch build or a local run. After a merge it runs.
 - `always` runs for every change.
-- A named scope runs when a changed file matches its patterns, on every event. The Zephyr jobs and the HAB signing job use `not-docs`, the PSA jobs `psa-crypto` and the web jobs `web-ui`. The GitHub workflows have no path filters: these scopes are the only path rules.
+- A named scope runs when a changed file matches its patterns, on every event. The Zephyr jobs, the HAB signing job and Host coverage use `not-docs`, the PSA jobs `psa-crypto` and the web jobs `web-ui`. The GitHub workflows have no path filters: these scopes are the only path rules.
 
 A change that is unknown runs every full check.
 
@@ -93,7 +93,9 @@ Otherwise the fast tier runs the full tier's checks that have `fast = "always"` 
 It never runs a check that the full tier would not run for the same change.
 
 **Nightly.** Every check of the full and nightly tiers, whatever the change.
-On GitHub the coverage checks run in `coverage.yml`, which calls the coverage scripts directly with its own report steps; the map file lists the same commands for other CI systems, and `tests/build/test_ci_tiers.py` keeps them equal.
+
+**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage. A draft measures it only when its fast run falls back to the full tier. The `coverage-native-sim` checks are nightly-only.
+On GitHub both run in `coverage.yml`, which plans with the entry point and then calls the coverage scripts directly with its own report steps; the map file lists the same commands for other CI systems, and `tests/build/test_ci_tiers.py` keeps them equal.
 
 ### Comparison base
 
@@ -130,7 +132,7 @@ Even with it, an administrator can change the rule, a bypass actor of the rule c
 ## Merge gate
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) is the only workflow that pull requests, merges to `main` and the nightly schedule start.
-It calls `docs.yml`, `host.yml`, `zephyr.yml`, `psa-crypto.yml`, `hab-signing.yml` and `web.yml` as reusable workflows, and its last job, `ci-gate`, needs all of them.
+It calls `docs.yml`, `host.yml`, `zephyr.yml`, `psa-crypto.yml`, `hab-signing.yml`, `web.yml` and `coverage.yml` as reusable workflows, and its last job, `ci-gate`, needs all of them.
 Each called workflow can still run alone by hand.
 
 - `ci-gate` passes only when every called job concluded `success`; a failed, cancelled or skipped job fails it ([`scripts/ci/ci_gate.py`](../scripts/ci/ci_gate.py)). It runs with `always()`, so it also reports when a job before it failed or the run was cancelled.
@@ -138,6 +140,7 @@ Each called workflow can still run alone by hand.
 - A called workflow reports `success` to `ci-gate` when one of its own jobs is skipped by a condition, so no job in a called workflow has one, except the Zephyr summary's `always()`.
 - A fast run, from a draft pull request or a manual run with tier `fast`, reports the gate as `ci-gate (fast)`. Only a full or nightly run reports `ci-gate`, so a draft's pass never satisfies a rule that requires `ci-gate` on the same commit.
 - A called job's check name starts with the name of the job that calls it, for example `zephyr / zephyr io`.
+- A coverage job fails `ci-gate` when its instrumented build or its tests fail. The coverage figures and a failed report step never fail it: the figures have no threshold, and the report step only leaves a warning.
 - [`tests/build/test_ci_gate.py`](../tests/build/test_ci_gate.py) fails when another workflow runs for pull requests, a called workflow is not called or not needed by `ci-gate`, a called job gains a condition or a path filter returns.
 
 | Part | Basis |
@@ -146,6 +149,7 @@ Each called workflow can still run alone by hand.
 | One workflow calling the others | Standard: [reusing workflow configurations](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations) |
 | A job with `needs` and `always()` as the only required check | Documented but optional: built from documented features ([workflow syntax, `needs`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)); one aggregate check is this project's choice |
 | Another name for fast runs | Project-specific: a job name may use the `github` and `inputs` contexts ([contexts](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts)) |
+| Host coverage on every ready pull request | Project choice, the owner's decision of 28 November 2026 ([ADR-0009 T11](decisions/0009-tiered-ci.md#t11-host-coverage-in-the-full-tier)); whether coverage per change is common practice is not verified |
 
 Limits:
 
@@ -169,7 +173,7 @@ A Docker volume `crux-ci-cache` at `/opt/crux-cache` keeps the Zephyr SDK betwee
 | 1 | Checkout | The pipeline's checkout, then the [pre-check](#pre-check) of the agent |
 | 2 | Prepare CI Image | [`scripts/ci/jenkins/prepare-image.sh`](../scripts/ci/jenkins/prepare-image.sh) builds the CI image once and checks that it holds `clang-18`, `clang-tidy-18`, `llvm-cov-18`, `python3` and `git`. A Dockerfile, CA or proxy problem then fails here first, and later stages on the same agent reuse the cached layers |
 | 3 | Build and Test | Every job of `scripts/ci/checks.toml` except `coverage-host`, one parallel stage each, for the tier of the build |
-| 4 | Code Analysis | The `coverage-host` job for every change: the Host build with `--coverage`, its CTest set and the gcovr report in `build/coverage/host/report`. The map file marks its checks nightly-only, so this stage runs the job with the tier `nightly`. Analysis on a server is not here yet |
+| 4 | Code Analysis | The `coverage-host` job for every build: the Host build with `--coverage`, its CTest set and the gcovr report in `build/coverage/host/report`. This stage runs the job with the tier `nightly`, so that a fast branch build measures Host coverage too. Analysis on a server is not here yet |
 | 5 | Quality Gate | No content yet |
 | 6 | Security Scan | No content yet |
 | 7 | Package | No content yet |
@@ -306,7 +310,7 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | Pre-check causes from curl's exit codes, and no `--insecure` | Standard: [curl exit codes](https://everything.curl.dev/cmdline/exitcode.html) |
 | BuildKit checked through `docker buildx` | Documented but optional: [BuildKit](https://docs.docker.com/build/buildkit/) |
 | `llvm-cov-18` from the Ubuntu package `llvm-18` | Standard: [Ubuntu package file list](https://packages.ubuntu.com/noble/amd64/llvm-18/filelist) |
-| Host coverage per change by running the `coverage-host` job with the tier `nightly` | Project-specific workaround: the map file keeps those checks nightly-only until a reviewed change moves them |
+| Host coverage on every build by running the `coverage-host` job with the tier `nightly` | Project-specific workaround: the job's checks are in the full tier, which a fast branch build does not run |
 | A separate Prepare CI Image build before the job stages | Project-specific workaround: it reports an image problem once; it does not replace the job stages' builds |
 
 ### Copies without .github/
