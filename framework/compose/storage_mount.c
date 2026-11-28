@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /*
- * The composition zone of the file capability: the one place that mounts a file system and binds it
+ * The storage step of the composition zone: the one place that mounts a file system and binds it
  * to Crux File. It implements the port that framework/src declares, with the composition interface
  * that Crux publishes for this (<crux/file_zephyr.h>) and the Zephyr headers on the zone's
  * allow-list in docs/composition-zone.md. The volume is the devicetree entry labelled
@@ -111,9 +111,8 @@ storage_port_status_t storage_port_bind(void)
 
 #ifdef CONFIG_CRUX_WEB_MANAGEMENT
 /*
- * The management capability only: the two directories of the credential store. This part is
- * compiled only when the web management symbol of Crux is on, which the management fragment sets,
- * so the object of every other configuration, file included, is the one it was before.
+ * Web management only: the two directories of the credential store. This part is compiled only
+ * when the web management symbol of Crux is on.
  */
 
 /* The two directories of the credential store of management, one for each of its slots. */

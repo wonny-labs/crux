@@ -13,8 +13,8 @@ not board evidence.
 - The Dev Container, opened in VS Code ([Getting started](getting-started.md)). The browser step needs VS Code's
   port forwarding; see [Limits](#limits) for a terminal without VS Code.
 - The Mbed TLS modules in the workspace, once. They are in the optional group `crux-secure-management`. Run the
-  steps of [Run the `workload` to `sntp` scenarios](native-setup.md#run-the-workload-to-sntp-scenarios) up to
-  `west update` in the container's terminal, from `/workspaces/ws`. Leave the group on while you use this page.
+  steps of [Fetch the Mbed TLS modules](native-setup.md#fetch-the-mbed-tls-modules) in the container's terminal,
+  from `/workspaces/ws`. Leave the group on while you use this page.
 
 ## Build and run
 

@@ -532,13 +532,13 @@ class Docs(unittest.TestCase):
         # Board: Flash and the two J-Link profiles stop without a probe, with the message of the check.
         self.assertIn("No J-Link probe found", body)
         self.assertIn("**Board: Check probe**", body)
-        # The management configuration needs the Mbed TLS group, which the Dev Container does not switch on.
-        self.assertRegex(body, r"`management`[^.]*Mbed TLS group")
+        # The base configuration needs the Mbed TLS group, which the Dev Container does not switch on.
+        self.assertRegex(body, r"`base`[^.]*Mbed TLS group")
 
     def test_the_board_page_has_one_table_of_the_build_optimisation(self):
         # Only the board route: this repository has no Host preset and no native_sim application.
         text = (ROOT / "docs" / "board-bring-up.md").read_text()
-        section = text[text.index("### VS Code tasks and debug profiles"):text.index("## The `net` image")]
+        section = text[text.index("### VS Code tasks and debug profiles"):text.index("## The base image on the bench")]
         self.assertEqual(1, section.count("| Build | Optimisation |"))
         self.assertIn("| **Board: Build**, flashed by **Board: Flash** | Size (`-Os`), Zephyr's default |", section)
         self.assertIn("A debug optimisation level for the board builds is not decided", section)

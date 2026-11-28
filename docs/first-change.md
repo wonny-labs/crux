@@ -26,7 +26,7 @@ folder that the commands below use.
 ```bash
 git clone <repository-url> crux-controller
 cd crux-controller
-git switch -c test/workload-zero-period
+git switch -c test/time-sync-range-start
 python3 -m venv .venv && . .venv/bin/activate && python -m pip install pyyaml clang-format==18.1.8
 ```
 
@@ -34,25 +34,25 @@ Name the branch as [CONTRIBUTING.md](../CONTRIBUTING.md#commits-and-pull-request
 
 ## 3. Write the test first
 
-The host tests are plain C programs in `tests/host/`. They need no Zephyr. Open `tests/host/test_workload.c`. Each
-case is a `static void` function that calls `CHECK(...)`, and `main()` calls every case. The validator under test is
-`workload_config_validate()` in `workload/`; `workload/include/workload.h` says that a period is valid from 10 ms to
-60000 ms.
+The host tests are plain C programs in `tests/host/`. They need no Zephyr. Open `tests/host/test_time_sync_policy.c`.
+Each case is a `static void` function that calls `CHECK(...)`, and `main()` calls every case. The function under
+test is `time_sync_instant_in_range()` of the framework's time synchronisation policy, `framework/src/time_sync_policy.c`;
+`framework/src/time_sync_policy.h` says that the supported range starts at `TIME_SYNC_MIN_UNIX_SECONDS`
+(946684800, 2000-01-01).
 
-The example case checks that a period of 0 ms is rejected. Add it before `config_period_60001_rejected()`, and
-call it from `main()` after `config_period_9_rejected();`:
+The example case checks that the start of the second before the range is refused. Add it before
+`an_sntp_fraction_becomes_nanoseconds_below_a_second_rounding_down()`, and call it from `main()` after
+`the_range_check_has_exact_boundaries();`:
 
 ```c
-static void config_period_0_rejected(void)
+static void the_second_before_the_range_is_refused_at_its_start(void)
 {
-    const workload_config_t config = config_with(0, 10);
-
-    CHECK(workload_config_validate(&config) == WORKLOAD_ERR_RANGE);
+    CHECK(!time_sync_instant_in_range(at(INT64_C(946684799), 0u)));
 }
 ```
 
-Now watch the test fail, so that you know it can. The validator already rejects 0, so this test passes at once.
-Make it fail on purpose: write `WORKLOAD_OK` where it says `WORKLOAD_ERR_RANGE`, and run the host tests:
+Now watch the test fail, so that you know it can. The policy already refuses that instant, so this test passes at
+once. Make it fail on purpose: delete the `!`, and run the host tests:
 
 ```bash
 cmake -S tests/host -B build/host -G Ninja -DCRUX_HOST_SANITIZE=OFF
@@ -60,15 +60,15 @@ cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
 
-The `workload` test fails, and it prints the failing line and a count:
+The `time_sync_policy` test fails, and it prints the failing line and a count:
 
 ```text
-FAIL <path>/tests/host/test_workload.c:<line>: workload_config_validate(&config) == WORKLOAD_OK
+FAIL <path>/tests/host/test_time_sync_policy.c:<line>: time_sync_instant_in_range(at(INT64_C(946684799), 0u))
 <n> checks, 1 failures
 ```
 
-Change `WORKLOAD_OK` back to `WORKLOAD_ERR_RANGE` and run `cmake --build build/host` and `ctest` again. Every test
-passes and `ctest` ends with `100% tests passed`.
+Put the `!` back and run `cmake --build build/host` and `ctest` again. Every test passes and `ctest` ends with
+`100% tests passed`.
 
 For new behaviour or a fix you do not need the trick: you write the test for behaviour that the code does not have
 yet, it fails, and then you write the code that makes it pass. CONTRIBUTING.md asks for that order and says never to
@@ -102,7 +102,7 @@ What each one tells you:
   `OK`. It also fails when a document drifts from the statement that a test pins, which matters as soon as you
   change a document.
 - `check_boundary.py` prints `boundary check passed`. It checks the include rules of the source trees. A test file
-  under `tests/host` is outside those trees, but a change to `app/` or `workload/` is not.
+  under `tests/host` is outside those trees, but a change to `app/` or `framework/` is not.
 - `check_spdx.py` checks that each first-party C, CMake, Kconfig, Python and shell file starts with the licence
   identifier line. A new file without it fails.
 - `check-format.sh` checks that every C file is formatted as `.clang-format` says, with clang-format 18.1.8. It
@@ -124,14 +124,14 @@ The types in use are `feat`, `fix`, `docs`, `test`, `build`, `ci`, `refactor` an
 the body when it is not obvious:
 
 ```bash
-git add tests/host/test_workload.c
-git commit -m "test: cover a zero period in the workload validator" -m "The validator rejects periods below 10 ms. The host tests check 9 ms and values above the maximum directly, 1 ms only through workload_cycle_init(), and 0 ms not at all."
+git add tests/host/test_time_sync_policy.c
+git commit -m "test: cover the start of the second before the time range" -m "The range check was tested at the last nanosecond before the range, not at the start of that second."
 ```
 
 ## 7. Push and open the pull request
 
 ```bash
-git push -u origin test/workload-zero-period
+git push -u origin test/time-sync-range-start
 ```
 
 Then open a pull request from the branch. Ask the owner for permission to push a branch to this repository.
@@ -140,10 +140,10 @@ A pull request says what changed, why, what was checked at which revision and by
 ([CONTRIBUTING.md](../CONTRIBUTING.md#commits-and-pull-requests)). For the example:
 
 ```text
-test: cover a zero period in the workload validator
+test: cover the start of the second before the time range
 
-What changed: one case in tests/host/test_workload.c; a period of 0 ms is rejected with WORKLOAD_ERR_RANGE.
-Why: the host tests did not check 0 ms at all.
+What changed: one case in tests/host/test_time_sync_policy.c; 1999-12-31T23:59:59.000000000Z is out of range.
+Why: the host tests checked that second only at its last nanosecond.
 Checked: host tests, sanitizers off and on, at <short SHA>: me. CI at <short SHA>: this pull request.
 What was not run: clang-tidy and checkpatch on my machine (CI runs them), anything on a board.
 ```
@@ -152,7 +152,7 @@ What was not run: clang-tidy and checkpatch on my machine (CI runs them), anythi
 
 The [workflow table in CONTRIBUTING.md](../CONTRIBUTING.md#build-and-test) lists the jobs and when they run. For this
 change read `Tooling tests`, `Host tests` (sanitizer off and on), `Boundary check`, `Patch style` and `Static
-analysis`. A change to `app/`, a configuration fragment, an overlay or `tests/native_sim` takes its evidence from CI,
+analysis`. A change to `app/`, `zephyr/`, a configuration fragment, an overlay or `tests/framework` takes its evidence from CI,
 and the pull request says so. A build in CI is not a run on a board.
 
 A red job is a result to read, not a check to relax: extend a check rather than loosen it.
@@ -169,7 +169,7 @@ If you did the example only to learn the steps, switch back and delete the branc
 
 ```bash
 git switch -
-git branch -D test/workload-zero-period
+git branch -D test/time-sync-range-start
 ```
 
 ## Next
@@ -179,4 +179,4 @@ git branch -D test/workload-zero-period
   before you look for a way round it. There is none.
 - To add a capability: [adding-a-capability.md](adding-a-capability.md).
 - To run the Zephyr scenarios on your machine: Part B of the [Tutorial](tutorial.md), or
-  [Set up without the Dev Container](native-setup.md#run-the-workload-to-sntp-scenarios).
+  [Set up without the Dev Container](native-setup.md#run-the-base-image-scenarios).

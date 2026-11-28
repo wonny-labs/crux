@@ -35,10 +35,10 @@ It runs by hand (`workflow_dispatch`), in the nightly CI tier and on pull reques
 ```mermaid
 flowchart TD
     A["Tests of the release tools"] --> B["west update, west crux-pins<br/>CONTRACT line, no MISMATCH"]
-    B --> C["Freeze the manifest<br/>west manifest --freeze"]
+    B --> C["Freeze the manifest<br/>west manifest --freeze<br/>Mbed TLS group on after the project list check"]
     C --> D["Fresh workspace at another path<br/>from the frozen manifest<br/>west crux-pins again"]
     D --> E["west spdx --init"]
-    E --> F["Build net<br/>baseline gate required<br/>ROM and RAM reports"]
+    E --> F["Build the base image<br/>baseline gate required<br/>ROM and RAM reports"]
     F --> G["west spdx"]
     G --> H["Parse the SPDX files<br/>release/parse_spdx.py"]
     H --> I["Assemble the bundle<br/>release/assemble_bundle.py"]

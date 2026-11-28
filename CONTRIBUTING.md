@@ -15,10 +15,12 @@ those interfaces shows up here and is reported to Crux as an issue.
 - It is not a product and not Crux, and it adds no Crux public interface. A product is a firmware
   repository outside this one that imports Crux and the framework module.
 - It is not evidence for any Crux security claim. That evidence lives in Crux.
-- The configurations from `workload` to `management` build on a synthetic workload written for this
-  repository. The build configurations `minimal`, `workload`, `net`, `file`, `system`, `sntp`, `management`
-  and `base` are built in CI. Only the `net` image has run on a board (twice, on one bench; see
-  `docs/findings/s2-first-board-run.md`), and a change must not claim otherwise.
+- The build configurations `minimal` and `base` are built in CI. `base`: the controller image with every
+  framework service and no application; the image that products build on and testers run. `minimal`: a
+  build check of Crux and Zephyr alone, with no framework service; kept until the framework-core build
+  replaces it.
+- No image built from `main` has run on a board. The only board record is of the `net` image, which `main`
+  does not build (`docs/findings/s2-first-board-run.md`), and a change must not claim otherwise.
 
 ## The boundary
 
@@ -27,16 +29,15 @@ those interfaces shows up here and is reported to Crux as an issue.
 
 | Tree | May include | Fails |
 |---|---|---|
-| `app/src` | ISO C, the headers of the Crux Sockets profile, public `<crux/NAME.h>` headers except the frozen three, its own tree, `workload/include`, the headers of `framework/src`, `<controller/NAME.h>` | any Zephyr header, `<crux/thread.h>`, `<crux/sync.h>`, `<crux/serial.h>`, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`, a header of a composition or adapter zone |
-| `workload/` | ISO C and its own tree | Crux, Sockets profile and Zephyr headers |
-| `app/compose/` (the composition zone) | ISO C, public `<crux/NAME.h>` headers, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`, `zephyr/fs/fs.h`, `zephyr/devicetree.h`, `zephyr/net/tls_credentials.h`, its own tree, header files (`.h`) of `app/src` | the Sockets profile, a Crux private or port header, any other Zephyr header, vendor and third-party headers |
-| `app/os/` (the adapter zone) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `zephyr/kernel.h`, `zephyr/net/sntp.h`, its own tree, header files (`.h`) of `app/src` | the Sockets profile and other POSIX headers, `<crux/thread.h>`, `<crux/sync.h>`, `<crux/serial.h>`, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>` or any composition interface, a Crux private or port header, any other Zephyr header, vendor and third-party headers |
+| `app/src` (`main()` of `base` and `minimal`) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<controller/NAME.h>` | any Zephyr header, the Sockets profile, `<crux/thread.h>`, `<crux/sync.h>`, `<crux/serial.h>`, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>` and any other `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` composition interface, a header of `framework/` |
 | `include/` (the interface headers of the framework) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree | any Zephyr header, the Sockets profile, a composition interface, a header of `framework/` |
-| `framework/src` (the portable core) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<controller/NAME.h>` | any Zephyr header, the Sockets profile, a composition interface, the workload, a header of a zone |
-| `framework/compose/` (the composition zone of the module) | the allow-list of `app/compose/`, header files (`.h`) of `framework/src` | as `app/compose/`, and `app/src` |
-| `framework/os/` (the adapter zone of the module) | the allow-list of `app/os/`, `zephyr/task_wdt/task_wdt.h`, `zephyr/retention/retention.h`, `zephyr/fatal.h`, `zephyr/device.h`, `zephyr/devicetree.h`, header files (`.h`) of `framework/src` | as `app/os/` for every other header, and `app/src` |
+| `framework/src` (the portable core) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<controller/NAME.h>` | any Zephyr header, the Sockets profile, a composition interface, a header of a zone or of `app/src` |
+| `framework/compose/` (the composition zone of the module) | ISO C, public `<crux/NAME.h>` headers, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`, `zephyr/fs/fs.h`, `zephyr/devicetree.h`, `zephyr/net/tls_credentials.h`, its own tree, header files (`.h`) of `framework/src` | the Sockets profile, a Crux private or port header, any other Zephyr header, vendor and third-party headers, `<controller/NAME.h>`, `app/src` |
+| `framework/os/` (the adapter zone of the module) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `zephyr/kernel.h`, `zephyr/net/sntp.h`, `zephyr/task_wdt/task_wdt.h`, `zephyr/retention/retention.h`, `zephyr/fatal.h`, `zephyr/device.h`, `zephyr/devicetree.h`, its own tree, header files (`.h`) of `framework/src` | the Sockets profile and other POSIX headers, the frozen three, any composition interface, a Crux private or port header, any other Zephyr header, vendor and third-party headers, `<controller/NAME.h>`, `app/src` |
+| `tests/framework/fixture` (the fixture application of the scenarios) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `<controller/NAME.h>`, `zephyr/kernel.h`, its own tree | any other Zephyr header, the Sockets profile, a composition interface, a header of `framework/` |
+| `template` (the application template) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `<controller/NAME.h>`, its own tree | any Zephyr header, the Sockets profile, any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` composition interface, a header of another tree |
 
-A C or C++ source or header under `app/`, `framework/`, `include/` or `zephyr/` that is in none of these trees fails.
+A C or C++ source or header under `app/`, `framework/`, `include/`, `zephyr/`, `tests/framework/fixture` or `template` that is in none of these trees fails.
 
 Any other include fails, and so does an include whose operand is a macro, because it cannot be checked.
 The check reads includes only, so do not add include paths in CMake: `app/CMakeLists.txt`,
@@ -71,7 +72,7 @@ CLANG_TIDY=clang-tidy-18 python3 scripts/analyze_host.py
 
 CI is the reference for the Zephyr builds and the Twister runs.
 [docs/native-setup.md](docs/native-setup.md) gives the CI commands for a local `native_sim` run,
-and a local result does not replace CI. A change to `app/`, `conf`, overlays or `tests/native_sim` takes
+and a local result does not replace CI. A change to `app/`, `conf`, overlays or `tests/framework` takes
 its evidence from CI, and the pull request says so.
 The checks are in [`scripts/ci/checks.toml`](scripts/ci/checks.toml), in a job for each job below.
 A workflow installs runner packages with [`scripts/ci/apt-install.sh`](scripts/ci/apt-install.sh), which reads only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
@@ -79,12 +80,12 @@ The workflows in `.github/workflows/` and the [`Jenkinsfile`](Jenkinsfile) only 
 
 | Workflow | Jobs | When |
 |---|---|---|
-| `ci.yml` | `Tooling tests` (with the checks `secret-scan`: `scripts/ci/secret-scan.sh`, and `spdx`: `scripts/check_spdx.py`), `West pins`, `Host tests` (sanitizer off and on; with sanitizer off also the coverage gate `host-coverage`, and every night the libFuzzer targets of `tests/host/fuzz` with `host-fuzz`), `workload` (Twister on `native_sim` for the scenarios in `tests/native_sim`, then the RT1060-EVKB build), `net build`, `file build`, `system build`, `sntp build`, `management build` (Twister on `native_sim` for the scenario in `tests/native_sim_mbed`, then the RT1060-EVKB build; it fetches the Mbed TLS modules, with the group switched on in its own runner), `minimal build` (`app/prj.conf` alone), `base build` (the base image: Twister on `native_sim` for the scenarios in `tests/framework`, which build the framework from the Zephyr module, clang-tidy over the application scenario's sources with `scripts/analyze_zephyr.py`, a configure that must refuse a start prerequisite on a left-out service, then the RT1060-EVKB build and its SBOM with `release/check_sbom.py`, and every night its known vulnerabilities with `scripts/ci/match-vulnerabilities.sh` and the RT1060-EVKB build of a copy of the application template with `tests/template/run.sh`; it fetches the Mbed TLS modules as `management build` does), `Boundary check` (with the include check script of the Crux style kit as a further check, and `scripts/check_template.py` over the build files and paths of `template/`), `Patch style` (Zephyr's checkpatch, rule BRACES, on the changed C lines, with `scripts/check-patch.sh`), `Static analysis` (clang-format 18.1.8 over every tracked C file with `scripts/check-format.sh`, then clang-tidy 18 over the host-built sources with `scripts/analyze_host.py`, which prints the list of tracked sources not analysed; any difference or finding fails the job) (names shortened) | pull requests, pushes to `main`, nightly |
-| `budget.yml` | `Budget` for `minimal` to `base`: static resource use against `budgets/limits.json` (the `management` and `base` rows fetch the Mbed TLS modules in their own runners) | pull requests, pushes to `main`, nightly |
-| `devcontainer.yml` | `Dev container`: builds the image of `.devcontainer/` and runs in it, through `scripts/dev-shell.sh`, the tooling tests, the format check, the static analysis, the host tests (sanitizer off and on), both boundary checks, the `native_sim` scenarios and the RT1060-EVKB cross-build of `workload` with its output and configuration checks. Its pins are those of `ci.yml`, and `tests/tooling/test_devcontainer.py` compares them | pull requests and pushes to `main` that change `.devcontainer/`, `scripts/dev-shell.sh`, `scripts/bootstrap.sh`, `.vscode/`, `west.yml`, `scripts/ci/` or the workflow, nightly, and by hand |
-| `rebuild.yml` | builds `net` twice at different paths and compares `zephyr.bin` and `firmware_identity` | by hand, nightly, and pull requests that change the workflow, `release/` or `scripts/ci/` |
-| `release.yml` | dry run of the release flow, publishes nothing | by hand, nightly, and pull requests that change the workflow, `release/`, `west.yml` or `scripts/ci/` |
-| `scheduled-main.yml` | `net build against Crux main`, `product integration (fixture product, native_sim)`, with the SBOM and the known vulnerabilities of the fixture image, and `application template` (a copy of `template/` joins its own workspace, builds, runs and runs its test on `native_sim`, and the joining steps of its README run against local repositories) (checks of the `nightly` tier only) | daily, and by hand |
+| `ci.yml` | `Tooling tests` (with the checks `secret-scan`: `scripts/ci/secret-scan.sh`, and `spdx`: `scripts/check_spdx.py`), `West pins`, `Host tests` (sanitizer off and on; with sanitizer off also the coverage gate `host-coverage`, and every night the libFuzzer targets of `tests/host/fuzz` with `host-fuzz`), `minimal build` (`app/prj.conf` alone), `base build` (the base image: it fetches the Mbed TLS modules, with the group switched on in its own runner, then runs Twister on `native_sim` for the scenarios in `tests/framework`, which build the framework from the Zephyr module, clang-tidy over the application scenario's sources with `scripts/analyze_zephyr.py`, a configure that must refuse a start prerequisite on a left-out service, then the RT1060-EVKB build and its SBOM with `release/check_sbom.py`, and every night its known vulnerabilities with `scripts/ci/match-vulnerabilities.sh` and the RT1060-EVKB build of a copy of the application template with `tests/template/run.sh`), `Boundary check` (with the include check script of the Crux style kit as a further check, and `scripts/check_template.py` over the build files and paths of `template/`), `Patch style` (Zephyr's checkpatch, rule BRACES, on the changed C lines, with `scripts/check-patch.sh`), `Static analysis` (clang-format 18.1.8 over every tracked C file with `scripts/check-format.sh`, then clang-tidy 18 over the host-built sources with `scripts/analyze_host.py`, which prints the list of tracked sources not analysed; any difference or finding fails the job) (names shortened) | pull requests, pushes to `main`, nightly |
+| `budget.yml` | `Budget` for `minimal` and `base`: static resource use against `budgets/limits.json` (the `base` row fetches the Mbed TLS modules in its own runner) | pull requests, pushes to `main`, nightly |
+| `devcontainer.yml` | `Dev container`: builds the image of `.devcontainer/` and runs in it, through `scripts/dev-shell.sh`, the tooling tests, the format check, the static analysis, the host tests (sanitizer off and on), both boundary checks, and, after it switched the Mbed TLS group on as the `base build` job does, the `native_sim` scenarios of `tests/framework` and the RT1060-EVKB cross-build of the base image with its output and configuration checks. Its pins are those of `ci.yml`, and `tests/tooling/test_devcontainer.py` compares them | pull requests and pushes to `main` that change `.devcontainer/`, `scripts/dev-shell.sh`, `scripts/bootstrap.sh`, `.vscode/`, `west.yml`, `scripts/ci/` or the workflow, nightly, and by hand |
+| `rebuild.yml` | builds the base image twice at different paths and compares `zephyr.bin` and `firmware_identity` | by hand, nightly, and pull requests that change the workflow, `release/` or `scripts/ci/` |
+| `release.yml` | dry run of the release flow for the base image, publishes nothing | by hand, nightly, and pull requests that change the workflow, `release/`, `west.yml` or `scripts/ci/` |
+| `scheduled-main.yml` | `base build against Crux main`, `product integration (fixture product, native_sim)`, with the SBOM and the known vulnerabilities of the fixture image, and `application template` (a copy of `template/` joins its own workspace, builds, runs and runs its test on `native_sim`, and the joining steps of its README run against local repositories) (checks of the `nightly` tier only) | daily, and by hand |
 | `crux-pin-update.yml` | `Refresh the Crux pin pull request` (see "The pin and the manifest"), `Put the CI evidence into the pin pull request` | daily and by hand; the evidence job also after each `release` or `budget` run of the pin pull request |
 
 The scheduled build is information only: it shows ahead of time that a Crux pin moved or that Crux
@@ -109,7 +110,7 @@ To see what a tier selects for the current branch, or to run one check, from the
 
 ```bash
 scripts/ci/run-tier.sh fast --plan
-scripts/ci/run-tier.sh full --job net --check net-config
+scripts/ci/run-tier.sh full --job base --check base-config
 ```
 
 The entry point needs Python 3.11 or later, and a check that builds needs the workspace that `scripts/ci/prepare-job.sh` sets up.
@@ -122,8 +123,9 @@ A new check goes into `scripts/ci/checks.toml`, and its id into `EXPECTED_FULL` 
 crux-pins` must print a `CONTRACT crux` line and no `MISMATCH`; the `West pins` job checks this
 and has a negative control that must fail. Another project is added to `west.yml` only with a comment
 that says why it is there and where its revision comes from, and `docs/dependencies.md` is updated. The
-optional groups of the Crux manifest stay off in `west.yml` and in every job except `management build`, `base build`,
-the `Budget` rows of `management` and `base`, and the `product integration` and `application template` jobs of `scheduled-main.yml`.
+optional groups of the Crux manifest stay off in `west.yml` and in every job except `base build`, the `Budget`
+row of `base`, the `Dev container`, rebuild, release dry run and `base build against Crux main` jobs, which build
+the base image, and the `product integration` and `application template` jobs of `scheduled-main.yml`.
 Those jobs switch `crux-secure-management` on in their own runner, only after
 `scripts/check_mbed_only.py` has checked the resolved project list, so that only the Mbed TLS modules are
 fetched: `tests/product_integration/run.sh` and `tests/template/run.sh` switch it on in their workspace step, after the same check of the list with the group off
@@ -137,7 +139,7 @@ A pin moves in its own small pull request, with the reason in the commit message
 2. Update the places that quote the commit as the current pin: `docs/dependencies.md`, `RELEASE.md`
    (its link and the short hash that `tests/tooling/test_docs.py` looks for) and `CHANGELOG.md`.
    Notes under `docs/findings/` stay as they were recorded; only the current-pin line of its index moves.
-3. Put in the pull request the SHA-256 of the `net` `zephyr.bin` and its `firmware_identity` (the release
+3. Put in the pull request the SHA-256 of the base image's `zephyr.bin` and its `firmware_identity` (the release
    manifest that the `release.yml` dry run prints has both), and the budget tables of the `Budget`
    jobs. If numbers move, say so. A limit in `budgets/limits.json` is not changed in the same pull
    request to make a bump pass.
@@ -184,16 +186,16 @@ follow the current tree. If the scripts and workflows named here have changed si
 
 - **Format.** clang-format 18.1.8 over every tracked C file is a gate: `scripts/check-format.sh`, in the `Static analysis` job of `ci.yml`.
 - **clang-tidy.** clang-tidy 18 with `.clang-tidy` (checks from `bugprone`, `clang-analyzer`,
-  `performance` and `portability`; warnings are errors) runs over the 33 sources that the host tests
+  `performance` and `portability`; warnings are errors) runs over the 25 sources that the host tests
   build: `scripts/analyze_host.py`, in the same job. `.clang-tidy` also lists
   `readability-identifier-naming` without options, so it checks no naming rule. The script prints the
-  tracked sources that it did not analyse, 43 today: the sources that the host tests do not build,
+  tracked sources that it did not analyse, 33 today: the sources that the host tests do not build,
   because they need Zephyr or Crux headers or Kconfig values. It does so without failing.
 - **clang-tidy on the Zephyr sources.** `scripts/analyze_zephyr.py` (check `static-analysis-zephyr`, `base build` job) runs the same analysis over this repository's sources in the compile database of the application scenario's `native_sim` build: the framework, the fixture application and the scenario. It drops the GCC options that clang refuses; any finding fails.
-- **The 43 not analysed by the host analysis.** 22 of those 43 are product sources (`app/`, `framework/`, `template/`), built with
-  `-Wall -Wextra -Werror` as `app/CMakeLists.txt`, `app/os/CMakeLists.txt`, `framework/configurations.cmake`,
-  `framework/compose/CMakeLists.txt`, `zephyr/CMakeLists.txt` and `template/app/CMakeLists.txt` set. The other 21 are the `native_sim` scenario
-  sources (`tests/{native_sim*,framework}/*/src/*.c`, the helpers `tests/framework/common/*.c`, the fixture application `tests/framework/fixture/fixture.c`, `tests/product_integration/src/test_*.c`): the CMake
+- **The 33 not analysed by the host analysis.** 18 of those 33 are product sources (`app/`, `framework/`, `template/`), built with
+  `-Wall -Wextra -Werror` as `app/CMakeLists.txt`, `framework/compose/CMakeLists.txt`, `zephyr/CMakeLists.txt` and
+  `template/app/CMakeLists.txt` set. The other 15 are the `native_sim` scenario
+  sources (`tests/framework/*/src/*.c`, the helpers `tests/framework/common/*.c`, the fixture application `tests/framework/fixture/fixture.c`, `tests/product_integration/src/test_*.c`): the CMake
   files of the scenarios set those flags on the product sources that they pull in, not on the scenario source.
 - **Other gates.** The include rules (`scripts/check_boundary.py` and the Crux product include check,
   both in the `Boundary check` job) and the resource limits (`.github/workflows/budget.yml`).
@@ -202,14 +204,14 @@ follow the current tree. If the scripts and workflows named here have changed si
   keeps a list of two older scripts that lack it. `scripts/check-patch.sh` (the `Patch style` job) runs
   Zephyr's checkpatch with the rule BRACES on the changed C lines of a change.
 - **Coverage and secrets.** The check `host-coverage` of the `Host tests` job (sanitizer off) builds the host tests with GCC's `--coverage` and prints a gcovr summary and fails when the total line coverage is below 96 percent (gcovr `--fail-under-line`); only an approved change raises the threshold, and it is never lowered to pass. The check `secret-scan` of `Tooling tests` runs Gitleaks over the checkout and fails on a finding.
-- **Not done.** There is no coverage measurement of the `native_sim` scenarios and no linting of Python, shell, YAML and CMake. Parts of the Zephyr-side glue are not run by any test: the start order in `composition.c`, the `system` watchdog feed path and the `management` web page script.
+- **Not done.** There is no coverage measurement of the `native_sim` scenarios and no linting of Python, shell, YAML and CMake. Parts of the Zephyr-side glue are not run by any test: the clock check of `minimal` in `composition.c` and the script of the web management page.
 
 These are the configured automated checks of this repository, not a claim of MISRA C, CERT C, security
 or functional-safety compliance. The Crux platform states its own position in its
 [coding guidelines](https://github.com/wonny-labs/crux/blob/751e04aead779ac08e438ec1e2640e57fc50e9fe/docs/coding-guidelines.md),
 read at that commit.
 
-Known gaps, not scheduled: of the 43 sources above, those of `app/` and of the scenarios other than the application scenario have no clang-tidy analysis, and nothing measures how much of the code the `native_sim` scenarios run.
+Known gaps, not scheduled: of the 33 sources above, those of `app/` and of the scenarios other than the application scenario have no clang-tidy analysis, and nothing measures how much of the code the `native_sim` scenarios run.
 
 The product's own Kconfig symbols use the prefix `CRUX_CONTROLLER_`; they are the product's names, not
 Crux platform symbols.

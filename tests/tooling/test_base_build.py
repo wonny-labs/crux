@@ -80,14 +80,13 @@ class BaseApplication(unittest.TestCase):
         self.assertIn("project(crux_controller)", cmake)
         self.assertNotIn("product_x", cmake)
 
-    def test_application_links_only_public_crux_targets_and_the_workload(self):
+    def test_application_links_only_public_crux_targets_and_the_framework(self):
         cmake = (ROOT / "app" / "CMakeLists.txt").read_text()
         links = [line for line in cmake.splitlines() if "target_link_libraries" in line]
         self.assertTrue(links)
         for line in links:
-            # The workload is this repository's own portable library, and controller::framework is
-            # the interface header of the framework module of this repository.
-            self.assertTrue("crux::" in line or "workload" in line or "controller::framework" in line, line)
+            # controller::framework is the interface header of the framework module of this repository.
+            self.assertTrue("crux::" in line or "controller::framework" in line, line)
 
 
 class FrameworkImageFunction(unittest.TestCase):

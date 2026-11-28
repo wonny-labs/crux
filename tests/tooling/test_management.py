@@ -20,8 +20,6 @@ import check_boundary  # noqa: E402
 import ci_map  # noqa: E402
 import fake_crux  # noqa: E402
 
-REGIONS = {"FLASH", "RAM", "ITCM", "DTCM", "OCRAM", "OCRAM2", "IDT_LIST"}
-APP_SRC = ROOT / "app" / "src"
 FRAMEWORK_SRC = ROOT / "framework" / "src"
 
 
@@ -37,12 +35,6 @@ def includes(path):
 def code_lines(path):
     return [line.split("#", 1)[0] for line in pathlib.Path(path).read_text().splitlines()]
 
-
-class ManagementLimits(unittest.TestCase):
-    """The row is declared before any measurement and before any workflow names management."""
-
-    def limits(self):
-        return json.loads((ROOT / "budgets" / "limits.json").read_text())
 
 class ManagementValidator(unittest.TestCase):
     """The bind address text is checked by plain C, so the host builds and tests it. Crux's guide
@@ -287,13 +279,6 @@ def conf_options(path):
     return options
 
 
-def kconfig_block(name):
-    text = "\n".join(code_lines(ROOT / "app" / "Kconfig"))
-    block = re.search(rf"^config {name}\n(.*?)(?=^config |^source |\Z)", text, re.S | re.M)
-    assert block is not None, f"no config {name} in app/Kconfig"
-    return block.group(1)
-
-
 class ManagementConfiguration(unittest.TestCase):
     """The step option, its fragment and its overlay. An unmet Kconfig dependency only warns in a
     build, so the option's dependencies are pinned here and the resolved configuration is read by
@@ -361,7 +346,7 @@ class ManagementNotBuilt(unittest.TestCase):
     # Approved behaviour change: the management capability is now built, so the old assertion that no build file names
     # it is replaced by one that only its own files do. The files of the other steps stay clean.
     # The base image (conf/base.conf) builds on the overlay of management and names it.
-    MANAGEMENT_FILES = {"Kconfig", "conf/workload.conf", "conf/management.conf", "boards/management.overlay", "CMakeLists.txt",
+    MANAGEMENT_FILES = {"Kconfig", "boards/management.overlay", "CMakeLists.txt",
                 "management/management.cmake", "management/entropy.cmake",
                 "management/reviewed-routes.txt", "compose/CMakeLists.txt", "conf/base.conf"}
 
@@ -968,14 +953,6 @@ class ManagementSources(unittest.TestCase):
                              set(check_boundary.FRAMEWORK_OS_ZEPHYR_HEADERS))
 
 
-class ManagementComposition(unittest.TestCase):
-    """The start of the step in composition.c, after sntp and before the workload threads."""
-
-    SOURCE = APP_SRC / "composition.c"
-
-    def code(self):
-        return c_code(self.SOURCE)
-
 class ManagementScenario(unittest.TestCase):
     """The native_sim scenario of the management capability. It lives beside tests/native_sim, not in it: the workload job
     runs every scenario under tests/native_sim in a workspace that has no Mbed TLS modules, so a
@@ -1058,8 +1035,8 @@ class ManagementWorkflows(unittest.TestCase):
         self.assertNotIn("+crux-secure-management", ci_map.BUDGET.read_text())
         for name in ci_map.data()["jobs"]:
             text = ci_map.commands(name)
-            self.assertEqual(name in ("pins", "management", "budget-management", "base", "budget-base",
-                                      "devcontainer", "rebuild", "release", "scheduled-main"),
+            self.assertEqual(name in ("pins", "base", "budget-base", "devcontainer", "rebuild", "release",
+                                      "scheduled-main"),
                              "+crux-secure-management" in text, name)
         manifest = (ROOT / "west.yml").read_text()
         self.assertNotIn("group-filter", manifest)
@@ -1070,21 +1047,7 @@ class ManagementWorkflows(unittest.TestCase):
         text = ci_map.MAP.read_text()
         self.assertNotIn("no job fetches or builds with", text)
         words = " ".join(text.replace("#", " ").split())
-        self.assertIn("This job fetches nothing with the group on. The management job does, after the same check.", words)
-
-    ROWS = {
-        "minimal": {"config": "minimal", "conf": "", "overlay": "", "require": ""},
-        "workload": {"config": "workload", "conf": "conf/workload.conf", "overlay": "", "require": ""},
-        "net": {"config": "net", "conf": "conf/workload.conf;conf/net.conf", "overlay": "boards/net.overlay",
-               "require": ""},
-        "file": {"config": "file", "conf": "conf/workload.conf;conf/file.conf", "overlay": "boards/file.overlay",
-               "require": "CONFIG_CRUX_CONTROLLER_FILE=y CONFIG_CRUX_FILE_FATFS_RT1060=y"},
-        "system": {"config": "system", "conf": "conf/workload.conf;conf/system.conf", "overlay": "boards/system.overlay",
-               "require": "CONFIG_CRUX_CONTROLLER_SYSTEM=y CONFIG_CRUX_SYSTEM=y"},
-        "sntp": {"config": "sntp", "conf": "conf/workload.conf;conf/net.conf;conf/sntp.conf",
-               "overlay": "boards/net.overlay",
-               "require": "CONFIG_CRUX_CONTROLLER_SNTP=y CONFIG_CRUX_CONTROLLER_NET=y CONFIG_SNTP=y"},
-    }
+        self.assertIn("This job fetches nothing with the group on. The jobs that build the base image do, after the same check.", words)
 
     def rows(self):
         return ci_map.budget_rows()
@@ -1092,7 +1055,7 @@ class ManagementWorkflows(unittest.TestCase):
     def test_only_the_management_row_names_a_group(self):
         # The base image runs web management on the same Mbed TLS profile.
         for step, row in self.rows().items():
-            self.assertEqual(step in ("management", "base"), "group" in row, step)
+            self.assertEqual(step == "base", "group" in row, step)
 
 class ManagementContributing(unittest.TestCase):
     """The contribution guide says what CI does for the management capability, and no more."""
@@ -1100,20 +1063,15 @@ class ManagementContributing(unittest.TestCase):
     def text(self):
         return " ".join((ROOT / "CONTRIBUTING.md").read_text().split())
 
-    def test_the_role_section_lists_the_steps_built_in_ci_up_to_management_and_still_claims_no_board_run(self):
-        text = self.text()
-        self.assertIn("`file`, `system`, `sntp`, `management` and `base` are built in CI.", text)
-        self.assertIn("Only the `net` image has run on a board (twice, on one bench;", text)
+    def test_the_role_section_lists_the_builds_of_ci_and_still_claims_no_board_run(self):
+        text = " ".join(self.text().split())
+        self.assertIn("The build configurations `minimal` and `base` are built in CI.", text)
+        self.assertIn("No image built from `main` has run on a board.", text)
         self.assertIn("and a change must not claim otherwise", text)
-
-    def test_the_job_list_names_the_management_build_and_what_it_fetches(self):
-        text = self.text()
-        self.assertIn("`management build` (Twister on `native_sim` for the scenario in `tests/native_sim_mbed`, then the RT1060-EVKB build; it fetches the Mbed TLS modules, with the group switched on in its own runner)", text)
-        self.assertIn("`Budget` for `minimal` to `base`: static resource use against `budgets/limits.json` (the `management` and `base` rows fetch the Mbed TLS modules in their own runners)", text)
 
     def test_the_optional_group_sentence_names_the_two_places_that_switch_it_on_and_the_check(self):
         text = self.text()
-        self.assertIn("The optional groups of the Crux manifest stay off in `west.yml` and in every job except `management build`, `base build`, the `Budget` rows of `management` and `base`, and the `product integration` and `application template` jobs of `scheduled-main.yml`.", text)
+        self.assertIn("The optional groups of the Crux manifest stay off in `west.yml` and in every job except `base build`, the `Budget` row of `base`, the `Dev container`, rebuild, release dry run and `base build against Crux main` jobs, which build the base image, and the `product integration` and `application template` jobs of `scheduled-main.yml`.", " ".join(text.split()))
         self.assertIn("only after `scripts/check_mbed_only.py` has checked the resolved project list", text)
         self.assertIn("`tests/product_integration/run.sh` and `tests/template/run.sh` switch it on in their workspace step, after the same check of the list with the group off", text)
         self.assertIn("The other projects of that group are not under the Apache-2.0 terms of this repository, and the narrowed import in `west.yml` keeps them out.", text)
@@ -1264,17 +1222,6 @@ class ManagementStepNote(unittest.TestCase):
         self.assertIn("No firmware image of S0 to S5 changes.", changelog)
         self.assertIn("built and never run on a board", changelog)
 
-    def test_the_documents_that_listed_the_steps_list_management(self):
-        for name in ("README.md", "docs/glossary.md", "docs/architecture.md", "docs/roadmap.md"):
-            text = (ROOT / name).read_text()
-            self.assertRegex(text, r"`management`", name)
-        glossary = " ".join((ROOT / "docs" / "glossary.md").read_text().split())
-        self.assertIn("builds one image, `minimal` to `base`", glossary)
-        roadmap = " ".join((ROOT / "docs" / "roadmap.md").read_text().split())
-        self.assertIn("Eight build configurations, `minimal` to `base`, are on `main`", roadmap)
-        self.assertNotIn("Six", roadmap)
-        self.assertNotIn("Seven", roadmap)
-
     def test_the_documents_no_longer_say_that_no_step_selects_thread_and_sync_or_that_no_web_source_exists(self):
         zone = " ".join((ROOT / "docs" / "composition-zone.md").read_text().split())
         self.assertNotIn("no source there does so yet", zone)
@@ -1286,7 +1233,7 @@ class ManagementStepNote(unittest.TestCase):
     def test_the_manifest_comment_says_who_switches_the_group_on_and_the_group_stays_off(self):
         manifest = (ROOT / "west.yml").read_text()
         words = " ".join(manifest.replace("#", " ").split())
-        self.assertIn("only the management build job and the Budget row of management switch the group on", words)
+        self.assertIn("only the jobs that build the base image switch the group on", words)
         self.assertNotIn("no job enables the group or fetches with it on", words)
         self.assertNotIn("group-filter", "\n".join(l for l in manifest.splitlines() if not l.strip().startswith("#")))
 
@@ -1408,11 +1355,12 @@ class ManagementFindings(unittest.TestCase):
     # Approved behaviour change: management exists, so the README has its row and the roadmap its board
     # column. The groundwork note is kept as recorded and still says that S6 was not a step when it was
     # written.
-    def test_the_readme_presents_management_and_the_groundwork_note_keeps_its_record(self):
+    def test_the_readme_presents_https_management_in_base_and_the_groundwork_note_keeps_its_record(self):
         readme = (ROOT / "README.md").read_text()
-        self.assertRegex(readme, r"(?m)^\|[^|\n]*HTTPS[^|\n]*\|\s*`management`\s*\|")
+        # HTTPS management is a service of the base image.
+        self.assertRegex(readme, r"(?m)^\|[^|\n]*HTTPS[^|\n]*\|\s*`base`\s*\|")
         roadmap = (ROOT / "docs" / "roadmap.md").read_text()
-        row = re.search(r"^\|\s*`management`\s*\|.*$", roadmap, re.M)
+        row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
         self.assertTrue(row.group(0).rstrip().endswith("| not run |"), row.group(0))
         self.assertIn("not a step", self.words())

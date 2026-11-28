@@ -68,7 +68,8 @@ class Readme(unittest.TestCase):
         text = (ROOT / "docs" / "board-bring-up.md").read_text()
         self.assertNotIn("## Add a board", text)
         section = text.split("\n## Other boards\n", 1)[1].split("\n## ", 1)[0]
-        for name in ("net", "sntp", "management", "system", "file"):
+        # The board-specific files of the base image, which the script passes for every board.
+        for name in ("boards/net.overlay", "boards/management.overlay", "boards/retained.overlay", "conf/base.conf"):
             self.assertIn(f"`{name}`", section, name)
         self.assertNotRegex(section, r"(?m)^\d+\. ")
 

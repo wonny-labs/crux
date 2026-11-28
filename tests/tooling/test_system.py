@@ -2,29 +2,18 @@
 """Checks of Crux System as the framework uses it through the boundary, and of the findings notes of the
 former system configuration (docs/findings/s4-system-composition.md and its wording)."""
 
-import json
 import pathlib
 import re
 import sys
 import tempfile
 import unittest
 
-import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "budgets"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import check  # noqa: E402
 import check_boundary  # noqa: E402
-import ci_map  # noqa: E402
 import fake_crux  # noqa: E402
-
-WORKFLOWS = ROOT / ".github" / "workflows"
-BOARD = "mimxrt1060_evk@B//qspi"
-
-REGIONS = {"FLASH", "RAM", "ITCM", "DTCM", "OCRAM", "OCRAM2", "IDT_LIST"}
-APP_SRC = ROOT / "app" / "src"
 
 
 def c_code(path):
@@ -34,20 +23,6 @@ def c_code(path):
 
 def includes(path):
     return re.findall(r"^\s*#\s*include\s*([<\"][^>\"]+[>\"])", c_code(path), re.M)
-
-
-def code_lines(path):
-    return [line.split("#", 1)[0] for line in pathlib.Path(path).read_text().splitlines()]
-
-
-def conf_options(path):
-    options = {}
-    for line in pathlib.Path(path).read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            name, value = line.split("=", 1)
-            options[name.strip()] = value.strip()
-    return options
 
 
 class SystemSources(unittest.TestCase):
@@ -133,11 +108,12 @@ class SystemFindings(unittest.TestCase):
 
     # Approved behaviour change: the board column left the README for the status page, the roadmap, and the
     # findings links for the findings index; the README keeps one row per capability.
-    def test_the_roadmap_lists_system_as_built_and_never_run_on_a_board(self):
+    def test_the_roadmap_lists_the_watchdog_in_base_and_never_run_on_a_board(self):
         readme = (ROOT / "README.md").read_text()
-        self.assertRegex(readme, r"(?m)^\|[^|\n]*Crux System[^|\n]*\|\s*`system`\s*\|")
+        # The watchdog of health supervision is a service of the base image.
+        self.assertRegex(readme, r"(?m)^\|[^|\n]*watchdog[^|\n]*\|\s*`base`\s*\|")
         roadmap = (ROOT / "docs" / "roadmap.md").read_text()
-        row = re.search(r"^\|\s*`system`\s*\|.*$", roadmap, re.M)
+        row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
         self.assertIn("not run", row.group(0))
         self.assertIn("s4-system-composition.md", (ROOT / "docs" / "findings" / "README.md").read_text())

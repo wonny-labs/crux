@@ -1,8 +1,8 @@
 # West manifest of crux-controller. This repository is the manifest repository
 # and Crux (the project crux) is imported at a pinned commit (west's T2 topology). No optional
 # group is enabled here. The Crux import is narrowed by name (see the comment on the
-# project). The one other project is picolibc, a test-only libc for the native_sim scenario of
-# the net configuration (see the comment on the project).
+# project). The one other project is picolibc, a test-only libc for the native_sim scenarios of
+# tests/framework (see the comment on the project).
 manifest:
   version: "1.2"
 
@@ -22,23 +22,22 @@ manifest:
       # of Crux itself became crux: every Zephyr module, MCUboot (2.5.0), Mbed TLS 4.1.1 and
       # TF-PSA-Crypto 1.1.1 keep their revisions; the three are in the optional groups crux-boot and
       # crux-secure-management, which stay off here. picolibc and cmsis keep their revisions. In every
-      # image with Zephyr's own TCP and the RFC 6528 initial sequence number (here management and
-      # base, which have PSA SHA-256), Crux builds a copy of tcp.c that refuses a connection when the
-      # key or the hash fails; net and sntp have no PSA SHA-256 and keep Zephyr's tcp.c. The range
+      # image with Zephyr's own TCP, the RFC 6528 initial sequence number and PSA SHA-256 (here
+      # base), Crux builds a copy of tcp.c that refuses a connection when the key or the hash fails;
+      # an image without PSA SHA-256 keeps Zephyr's tcp.c. The range
       # adds the start of the Configuration provider as a composition interface
       # (<crux/configuration_zephyr.h>), a call that disables a configuration parameter and the update
       # agent core, which only a build with image state compiles, and fixes a reboot request that
       # finds a pending one so that it joins it inside the lock. The framework adopts none of the
-      # additions yet (gaps C20 and C22). The deprecated RT1060 File aliases that app/conf/file.conf,
-      # app/conf/management.conf and app/conf/base.conf use are still defined. No Crux tag exists yet,
-      # so this is a commit, not a tag.
+      # additions yet (gaps C20 and C22). The deprecated RT1060 File alias that app/conf/base.conf uses
+      # is still defined. No Crux tag exists yet, so this is a commit, not a tag.
       revision: cb0c0847a86563d5d713f5d617a617cc68c7ddf0
       # The Crux manifest puts Mbed TLS and TF-PSA-Crypto in the same optional group
       # (crux-secure-management) as wolfSSL, wolfSSH and wolfPSA, which are GPL or commercial.
       # Blocking the three wolf projects by name keeps them out of the resolved manifest, so
       # enabling that group would activate the Mbed modules and no GPL stack (checked at the
-      # project-list level; only the management build job and the Budget row of management switch the group on, in
-      # their own runner, and they run that check first). The group itself stays off here.
+      # project-list level; only the jobs that build the base image switch the group on, each in its own
+      # runner or workspace, and they run that check first). The group itself stays off here.
       # scripts/check_mbed_only.py checks this, and the West pins job runs it.
       import:
         name-blocklist:
@@ -46,8 +45,8 @@ manifest:
           - wolfssh
           - wolfpsa
 
-    # Test-only. The native_sim scenario of net needs an embedded libc, because the native
-    # libc of native_sim would bypass Zephyr's socket providers, and Crux's manifest does not
+    # Test-only. The native_sim scenarios of tests/framework need an embedded libc, because the
+    # Crux web adapter refuses the external libc of native_sim, and Crux's manifest does not
     # import this module. The revision is the one in Zephyr's own manifest at the Zephyr
     # release that Crux pins, so west crux-pins reports it as OK. SDK builds of the target
     # use the toolchain's Picolibc, not this module.

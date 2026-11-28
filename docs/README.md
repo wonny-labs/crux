@@ -19,8 +19,7 @@ which directory holds what; [composition-zone.md](composition-zone.md) explains 
 
 ### I want to add a capability
 
-[adding-a-capability.md](adding-a-capability.md), with [findings/s4-system-composition.md](findings/s4-system-composition.md) as a
-worked example and [architecture.md](architecture.md) for the zones and port headers.
+[adding-a-capability.md](adding-a-capability.md), with [architecture.md](architecture.md) for the zones and port headers.
 
 ### I want to review
 
@@ -34,7 +33,7 @@ worked example and [architecture.md](architecture.md) for the zones and port hea
 
 ### I want to look up how a capability behaves
 
-[capabilities.md](capabilities.md) is the reference for `sntp`, `system`, `management` and `base`.
+[capabilities.md](capabilities.md) is the reference for the services of the base image.
 
 ### I want to know why
 
@@ -61,16 +60,16 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | Document | Type | What it is |
 |---|---|---|
 | [architecture.md](architecture.md) | Explanation | How the repository is built: the source trees, how Crux is consumed, the threads, and why the evidence comes from CI. |
-| [capabilities.md](capabilities.md) | Reference | How `sntp`, `system`, `management` and `base` behave: policy, settings and limits. |
+| [capabilities.md](capabilities.md) | Reference | How the services of the base image behave: policy, settings and limits. |
 | [roadmap.md](roadmap.md) | Reference | What is built on `main`, the static size per build configuration and what has run on a board. |
 | [tutorial.md](tutorial.md) | Tutorial | The first build and run: the host tests, the `native_sim` scenarios and the board image. |
 | [getting-started.md](getting-started.md) | Entry | Prerequisites, the Dev Container set-up and a first command. |
 | [dev-container.md](dev-container.md) | Reference | The Dev Container in detail: requirements, hosts, proxies, layout, VS Code and commands. |
 | [native-sim-interactive.md](native-sim-interactive.md) | How-to guide | Run the base image on `native_sim` and operate it by hand: the serial command line in a terminal, web management in a browser. |
-| [native-setup.md](native-setup.md) | How-to guide | Set up on Ubuntu 24.04 without the Dev Container and run the scenarios and checks. |
+| [native-setup.md](native-setup.md) | How-to guide | Set up on Ubuntu 24.04 without the Dev Container, run the scenarios and checks, and build the base image. |
 | [troubleshooting.md](troubleshooting.md) | Reference | A failure looked up by its message: cause, fix and the page that explains more. |
 | [first-change.md](first-change.md) | Tutorial | One small host-test change from branch to pull request. |
-| [adding-a-capability.md](adding-a-capability.md) | How-to guide | Add a capability and its build configuration, with the checklist. |
+| [adding-a-capability.md](adding-a-capability.md) | How-to guide | Add a capability (a service of the framework in the base image), with the checklist. |
 | [reviewing.md](reviewing.md) | Explanation | A checklist for the reviewer. |
 | [composition-zone.md](composition-zone.md) | Reference | The include rules of the composition and adapter zones. |
 | [glossary.md](glossary.md) | Reference | The words that this repository uses in a particular sense. |
@@ -89,12 +88,12 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [findings/README.md](findings/README.md) | Entry (index) | The map from step ids to build configurations, and a table of all notes. |
 | [findings/file-binding-has-no-public-header.md](findings/file-binding-has-no-public-header.md) | Record | A product could not bind the File provider with public means. |
 | [findings/management-has-no-public-composition.md](findings/management-has-no-public-composition.md) | Record | Which management features had no public composition, and the licence limits. |
-| [findings/s2-first-board-run.md](findings/s2-first-board-run.md) | Record | The two runs of the `net` image on one board and bench. |
-| [findings/s3-file-composition.md](findings/s3-file-composition.md) | Record | The `file` capability: Crux File through the composition interface. |
-| [findings/s4-system-composition.md](findings/s4-system-composition.md) | Record | The `system` capability: the reset cause and a single-owner watchdog. |
-| [findings/s5-time-synchronisation.md](findings/s5-time-synchronisation.md) | Record | The `sntp` capability: the Crux Time realtime clock from SNTP, and the product policy. |
-| [findings/s6-https-management-gaps.md](findings/s6-https-management-gaps.md) | Record | Groundwork for `management`: the three gaps found by reading. |
-| [findings/s6-https-management.md](findings/s6-https-management.md) | Record | The `management` capability: what the product wrote, the CI results and what is open. |
+| [findings/s2-first-board-run.md](findings/s2-first-board-run.md) | Record | The two runs of the former `net` image on one board and bench. |
+| [findings/s3-file-composition.md](findings/s3-file-composition.md) | Record | The former `file` configuration: Crux File through the composition interface. |
+| [findings/s4-system-composition.md](findings/s4-system-composition.md) | Record | The former `system` configuration: the reset cause and a single-owner watchdog. |
+| [findings/s5-time-synchronisation.md](findings/s5-time-synchronisation.md) | Record | The former `sntp` configuration: the Crux Time realtime clock from SNTP, and the policy that the framework keeps. |
+| [findings/s6-https-management-gaps.md](findings/s6-https-management-gaps.md) | Record | Groundwork for the former `management` configuration: the three gaps found by reading. |
+| [findings/s6-https-management.md](findings/s6-https-management.md) | Record | The former `management` configuration: what the product wrote, the CI results and what is open. |
 
 ### In `docs/history/`
 

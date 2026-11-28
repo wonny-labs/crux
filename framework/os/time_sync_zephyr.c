@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /*
- * The adapter zone of the sntp capability: the one place that queries an SNTP server and runs the
+ * The adapter zone of time synchronisation: the one place that queries an SNTP server and runs the
  * thread that does it. It implements the port that framework/src declares (time_sync_port.h) with
  * two Zephyr headers of the allow-list of docs/composition-zone.md for this zone, <zephyr/kernel.h>
  * and <zephyr/net/sntp.h>. It includes no socket header, which the zone may not, so it calls the
@@ -35,8 +35,8 @@
  *   - ts.seconds counts from 1970-01-01 and ts.fraction in units of 2^-32 s (the uncertainty
  *     option, which would change both, is not selected). The policy converts them.
  *
- * The thread runs at priority 10, after the workload threads (5, see workload_os_zephyr.c) and
- * before the log thread (14). The priority and the stack are starting values and were not measured.
+ * The thread runs at priority 10, before the log thread (14). The priority and the stack are
+ * starting values and were not measured.
  */
 
 #include "../src/time_sync_policy.h"
@@ -64,7 +64,7 @@
 #endif
 
 BUILD_ASSERT(CONFIG_NUM_PREEMPT_PRIORITIES > TIME_SYNC_THREAD_PRIORITY,
-             "the thread needs a preemptive priority below the workload threads");
+             "the time synchronisation thread needs a preemptive priority");
 
 static K_THREAD_STACK_DEFINE(time_sync_stack, TIME_SYNC_STACK_BYTES);
 static struct k_thread time_sync_thread;

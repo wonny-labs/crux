@@ -19,7 +19,7 @@
  *
  * Criterion 26: the account made over the console logs in through web management over HTTPS, with
  * the shared test client of tests/framework/common, which does not verify the server's certificate
- * (the management scenario tests the certificate). Criteria 29 and 34 (serial part): every
+ * (the management_listener scenario tests the certificate). Criteria 29 and 34 (serial part): every
  * registered serial command, typed at the login prompt before and after the first account exists,
  * is refused, and the volume and the account are unchanged afterwards. The list of commands is
  * bound to the registry at run time: the administrator's help, which lists every registered serial

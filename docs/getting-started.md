@@ -2,7 +2,12 @@
 
 This page sets up the environment and takes you to a first working command, on x86_64 Linux without a board.
 The Dev Container is the route: one Docker image with the tools of the CI jobs. The [Tutorial](tutorial.md)
-continues from here. The words west, workspace, Twister, `native_sim`, pin and Dev Container are defined in the
+continues from here and builds the base image. This repository builds two configurations of `app/`:
+
+- `base`: the controller image with every framework service and no application; the image that products build on and testers run.
+- `minimal`: a build check of Crux and Zephyr alone, with no framework service; kept until the framework-core build replaces it.
+
+The words west, workspace, Twister, `native_sim`, pin and Dev Container are defined in the
 [glossary](glossary.md).
 
 ## Prerequisites
@@ -118,4 +123,4 @@ skips what is done.
 
 ## Next steps
 
-Follow the [Tutorial](tutorial.md): the host tests, the `native_sim` scenarios and the board build.
+Follow the [Tutorial](tutorial.md): the host tests, the `native_sim` scenarios of the base image and its board build.

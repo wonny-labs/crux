@@ -1,4 +1,4 @@
-/* The devicetree of the management scenario (tests/native_sim_mbed/management/app.overlay).
+/* The devicetree of the framework scenarios on native_sim.
  * Crux Logging writes to an emulated UART here, so that the test can read what it wrote. The RAM
  * disk and the fstab entry are the ones that boards/management.overlay declares for the board, with the
  * same names, because the composition zone looks up the entry controller_storage. The disk is

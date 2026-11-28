@@ -4,8 +4,8 @@
 
 /*
  * The product's policy for HTTPS management, as data and plain C with ISO C includes only, so the
- * host builds and tests it with no Crux or Zephyr header. The management capability compiles
- * management_policy.c into its image, and the composition zone
+ * host builds and tests it with no Crux or Zephyr header. The framework compiles
+ * management_policy.c into an image with web management, and the composition zone
  * (framework/compose/management_start.c) copies this data into the Crux types.
  *
  * The permission names below are copies, because this file has no Crux include. What backs each
@@ -25,7 +25,7 @@
  * does it. The mismatch path of the function has a host test; the composition's refusal on it has
  * no test that runs without Zephyr.
  *
- * Only the permissions that the web routes of the management capability would check are granted:
+ * Only the permissions that the web routes of web management would check are granted:
  * the status and the configuration save, and to the administrator the restart, which the
  * framework's reboot and recovery commands check through Crux Reboot. Nothing else is granted.
  *

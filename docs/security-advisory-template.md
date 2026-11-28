@@ -11,7 +11,7 @@ Describe the weakness in one or two sentences.
 ## Affected
 
 - Commit or release:
-- Build configurations (`minimal`, `workload`, `net`, `base` and so on):
+- Build configurations (`base`, `minimal`):
 - Components:
 
 ## Reproduction

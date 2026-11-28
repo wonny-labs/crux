@@ -8,8 +8,8 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PUBLIC = (
-    ".devcontainer", ".github", "app", "budgets", "docs", "release", "scripts", "workload",
-    "tests/host", "tests/native_sim", "tests/native_sim_mbed",
+    ".devcontainer", ".github", "app", "budgets", "docs", "release", "scripts", "framework", "include",
+    "zephyr", "template", "tests/host", "tests/framework", "tests/product_integration",
     "README.md", "SECURITY.md", "RELEASE.md", "CHANGELOG.md", "CONTRIBUTING.md",
 )
 PRIVATE_REFERENCE = re.compile(r"\b(?:OD|WD)[0-9]+\b|skeleton plan|work package", re.IGNORECASE)

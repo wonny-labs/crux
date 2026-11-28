@@ -10,9 +10,9 @@ add_library(compose STATIC storage_mount.c)
 target_link_libraries(compose PRIVATE zephyr_interface crux::file_zephyr)
 target_compile_options(compose PRIVATE -Wall -Wextra -Werror)
 
-# The management capability: the start sequence of HTTPS management. The source is built only when Crux's web
-# management symbol is on, so that the file scenario, which builds this directory without the
-# application's Kconfig, still builds the storage source alone. The libraries are Crux's public
+# Web management: the start sequence of HTTPS management. The source is built only when Crux's web
+# management symbol is on, so that a build without web management compiles the storage source
+# alone. The libraries are Crux's public
 # usage targets and give the public headers; the one composition interface of the web start,
 # crux::web_zephyr, is linked here and nowhere else, as crux::file_zephyr is. The route sources are
 # not here: they belong to the target `app` (framework/management/management.cmake). The service

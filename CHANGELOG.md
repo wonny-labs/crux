@@ -1,14 +1,32 @@
 # Changelog
 
 This file follows the idea of [Keep a Changelog](https://keepachangelog.com/). There is no release
-yet and no tag, so everything below is unreleased: it is what the `main` branch contains. Only the `net`
-image ran on a board, twice (see `docs/findings/s2-first-board-run.md`). Entries below the first section name the
-build configurations by their earlier step ids, S0 to S6.
+yet and no tag, so everything below is unreleased: it is what the `main` branch contains. No image built
+from `main` has run on a board; the only board record is of the `net` image, which `main` does not build (see
+`docs/findings/s2-first-board-run.md`). Entries below the first section name the build configurations by their
+earlier step ids, S0 to S6.
 
 ## Unreleased
 
 ### Controller framework
 
+- The repository builds the base image and `minimal` only (specification 8.1, decision D8). The build
+  configurations `workload`, `net`, `file`, `system`, `sntp` and `management` are removed, with their sources
+  (`workload/`, `app/os/`, the sources of `app/src` other than `main.c` and `composition.c`), fragments, the
+  overlays `file` and `system`, `framework/configurations.cmake`, the options of `app/Kconfig`, the scenarios of
+  `tests/native_sim` and `tests/native_sim_mbed`, the host tests of the workload, the TCP exchange and the system
+  policy, their CI jobs, Jenkins stages, `Budget` rows and limits, and their tooling tests. Their framework cases
+  run in `tests/framework`; the board files `net.overlay`, `management.overlay` and `retained.overlay` stay for
+  the base image. The release dry run, the rebuild comparison, the nightly build against Crux `main`, the pin
+  evidence and the Dev container job build the base image, each switching the Mbed TLS group on after the
+  project list check. The boundary rule of `app/src` narrows to ISO C, public Crux headers and the interface
+  headers (no Sockets profile, no header of `framework/src`, no composition interface), and the rules of
+  `workload/`, `app/compose` and `app/os` go. `scripts/build-board.sh` and the VS Code task offer `base` (the
+  default) and `minimal`. The host test option `WORKLOAD_SANITIZE` is renamed `CRUX_HOST_SANITIZE`. The coverage
+  gate stays at 96 percent over the host-built sources, which no longer include the workload and the removed
+  `app/src` sources. Compatibility: breaking for anyone who built a removed configuration or passed
+  `-DWORKLOAD_SANITIZE`; the base image, the framework module and its public interface do not change. No image
+  built from `main` has run on a board.
 - Three `native_sim` scenarios in `tests/framework` that build the framework from the module and reach it
   through its start function, so that the framework tests of the `sntp`, `file` and `management`
   configurations also exist for the base composition: `time_sync` (the framework's own thread against a UDP

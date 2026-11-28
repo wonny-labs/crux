@@ -182,8 +182,8 @@ scope = "always"
 # The Crux import is narrowed by name, so switching the Mbed TLS group on would activate the
 # Mbed modules and not the GPL stacks that share their group. The three checks below read the
 # resolved project list (west list does not clone anything) and run before the control that
-# edits west.yml. This job fetches nothing with the group on. The management job does, after the same
-# check.
+# edits west.yml. This job fetches nothing with the group on. The jobs that build the base image do,
+# after the same check.
 [[check]]
 id = "pins-mbed-default"
 job = "pins"

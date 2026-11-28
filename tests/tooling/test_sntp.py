@@ -2,30 +2,20 @@
 """Checks of the sntp capability (time synchronisation over SNTP): its limits, policy, configuration, build
 files, sources, adapter, CI jobs, scenario and findings. Written test first, one slice at a time."""
 
-import json
 import pathlib
 import re
 import sys
 import tempfile
 import unittest
 
-import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "budgets"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import check  # noqa: E402
 import check_boundary  # noqa: E402
-import ci_map  # noqa: E402
 import fake_crux  # noqa: E402
 
-WORKFLOWS = ROOT / ".github" / "workflows"
-BOARD = "mimxrt1060_evk@B//qspi"
 
-REGIONS = {"FLASH", "RAM", "ITCM", "DTCM", "OCRAM", "OCRAM2", "IDT_LIST"}
-APP_SRC = ROOT / "app" / "src"
-APP_OS = ROOT / "app" / "os"
 FRAMEWORK_SRC = ROOT / "framework" / "src"
 FRAMEWORK_OS = ROOT / "framework" / "os"
 
@@ -43,16 +33,6 @@ def code_lines(path):
     return [line.split("#", 1)[0] for line in pathlib.Path(path).read_text().splitlines()]
 
 
-def conf_options(path):
-    options = {}
-    for line in pathlib.Path(path).read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            name, value = line.split("=", 1)
-            options[name.strip()] = value.strip()
-    return options
-
-
 def kconfig_block(name):
     """The block of a symbol of the framework module's Kconfig (zephyr/Kconfig)."""
     text = "\n".join(code_lines(ROOT / "zephyr" / "Kconfig"))
@@ -61,12 +41,6 @@ def kconfig_block(name):
     assert block is not None, f"no config {name} in zephyr/Kconfig"
     return block.group(1)
 
-
-class SntpLimits(unittest.TestCase):
-    """The row is declared before the first measurement, with the margins of base to system."""
-
-    def limits(self):
-        return json.loads((ROOT / "budgets" / "limits.json").read_text())
 
 class SntpPolicy(unittest.TestCase):
     """The policy is plain C: it includes ISO C only, so the host builds it with no Crux or
@@ -154,19 +128,12 @@ class SntpConfiguration(unittest.TestCase):
         self.assertIn("not measured", text)
 
 class SntpBuildFiles(unittest.TestCase):
-    # The glue, the policy and the adapter are sources of the framework module's tree. For the sntp
-    # configuration of app/, framework/configurations.cmake adds them to the target app, and
-    # app/CMakeLists.txt includes that file inside its workload switch.
-    CONFIGURATIONS = ROOT / "framework" / "configurations.cmake"
+    # The glue, the policy and the adapter are sources of the framework module's tree, which the
+    # module (zephyr/CMakeLists.txt) builds for the base image.
 
     def text(self):
         return "\n".join(code_lines(ROOT / "app" / "CMakeLists.txt"))
 
-    def block(self):
-        text = "\n".join(code_lines(self.CONFIGURATIONS))
-        match = re.search(r"if\(CONFIG_CRUX_CONTROLLER_SNTP\)(.*?)endif\(\)", text, re.S)
-        self.assertIsNotNone(match, "no if(CONFIG_CRUX_CONTROLLER_SNTP) block")
-        return match.group(1)
 
     def test_the_application_links_time_for_every_step(self):
         self.assertRegex(self.text(), r"target_link_libraries\(app PRIVATE crux::time\)")
@@ -251,8 +218,8 @@ class SntpAdapter(unittest.TestCase):
         self.assertRegex(code, r"BUILD_ASSERT\(CONFIG_NUM_PREEMPT_PRIORITIES > TIME_SYNC_THREAD_PRIORITY")
         self.assertIn("k_thread_create", code)
         self.assertIn("K_THREAD_STACK_DEFINE", code)
-        # The workload threads run at 5, so this one is later in the scheduler's order.
-        self.assertIn("workload", self.ADAPTER.read_text().lower())
+        # The log thread runs at 14, so this one comes before it in the scheduler's order.
+        self.assertIn("before the log thread (14)", " ".join(self.ADAPTER.read_text().split()))
 
     def test_it_sleeps_with_the_kernel_not_with_a_busy_loop(self):
         code = c_code(self.ADAPTER)
@@ -310,7 +277,7 @@ class SntpSources(unittest.TestCase):
 
     def test_the_glue_is_the_only_caller_of_the_time_authority_in_the_image(self):
         callers = {name: [] for name in self.AUTHORITY_CALLS}
-        for tree in ("app", "workload", "framework", "include"):
+        for tree in ("app", "framework", "include"):
             for path in sorted((ROOT / tree).rglob("*")):
                 if path.suffix not in (".c", ".h"):
                     continue
@@ -324,7 +291,7 @@ class SntpSources(unittest.TestCase):
         self.assertEqual([], callers["crux_realtime_invalidate"])
 
     def test_no_file_of_the_image_sets_the_native_clock(self):
-        for tree in ("app", "workload", "framework", "include"):
+        for tree in ("app", "framework", "include"):
             for path in sorted((ROOT / tree).rglob("*")):
                 if path.suffix not in (".c", ".h"):
                     continue
@@ -442,32 +409,6 @@ class SntpSources(unittest.TestCase):
                 self.assertEqual(["zephyr/net/sntp.h"], [v.include for v in found], tree)
 
 
-class SntpScenario(unittest.TestCase):
-    DIRECTORY = ROOT / "tests" / "native_sim" / "sntp"
-    CASES = (
-        "first_sync", "kiss_of_death", "late_answer", "out_of_range",
-        "step_refused_then_resync", "correction_and_threshold", "stale_after_silence",
-    )
-
-    def scenarios(self):
-        return yaml.safe_load((self.DIRECTORY / "testcase.yaml").read_text())
-
-    def source(self):
-        return (self.DIRECTORY / "src" / "test_sntp.c").read_text()
-
-@ci_map.needs_tomllib
-class SntpWorkflows(unittest.TestCase):
-    """A job of a workflow runs the checks of the job of the same name in scripts/ci/checks.toml."""
-
-    def ci(self):
-        return yaml.safe_load((WORKFLOWS / "ci.yml").read_text())
-
-    def commands(self, job):
-        return ci_map.commands(job)
-
-    def budget_rows(self):
-        return ci_map.budget_rows()
-
 class SntpFindings(unittest.TestCase):
     NOTE = ROOT / "docs" / "findings" / "s5-time-synchronisation.md"
 
@@ -569,29 +510,22 @@ class SntpFindings(unittest.TestCase):
 
     # Approved behaviour change: the board column left the README for the status page, the roadmap, and the
     # findings links for the findings index; the README keeps one row per capability.
-    def test_the_roadmap_lists_sntp_as_built_and_never_run_on_a_board(self):
+    def test_the_roadmap_lists_time_synchronisation_in_base_and_never_run_on_a_board(self):
         readme = (ROOT / "README.md").read_text()
-        self.assertRegex(readme, r"(?m)^\|[^|\n]*SNTP[^|\n]*\|\s*`sntp`\s*\|")
+        # Time synchronisation over SNTP is a service of the base image.
+        self.assertRegex(readme, r"(?m)^\|[^|\n]*SNTP[^|\n]*\|\s*`base`\s*\|")
         roadmap = (ROOT / "docs" / "roadmap.md").read_text()
-        row = re.search(r"^\|\s*`sntp`\s*\|.*$", roadmap, re.M)
+        row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
         self.assertIn("not run", row.group(0))
         self.assertIn("s5-time-synchronisation.md", (ROOT / "docs" / "findings" / "README.md").read_text())
-        self.assertIn("No `minimal`, `workload`-only, `file`, `system`, `sntp`, `management` or `base` image has run on a board.",
-                      " ".join(roadmap.split()))
+        self.assertIn("No `minimal` or `base` image has run on a board.", " ".join(roadmap.split()))
 
     def test_the_changelog_names_sntp_and_its_limits(self):
         text = " ".join((ROOT / "CHANGELOG.md").read_text().split())
         self.assertIn("sntp", text)
         self.assertIn("SNTP", text)
         self.assertIn("unauthenticated", text)
-
-    def test_the_contributing_guide_lists_sntp_where_it_lists_the_steps_and_jobs(self):
-        text = (ROOT / "CONTRIBUTING.md").read_text()
-        words = " ".join(text.split())
-        self.assertIn("`file`, `system`, `sntp`, `management` and `base` are built in CI", words)
-        self.assertIn("`sntp build`", text)
-        self.assertIn("`Budget` for `minimal` to `base`:", text)
 
     def test_the_manifest_pins_the_approved_commit(self):
         manifest = (ROOT / "west.yml").read_text()

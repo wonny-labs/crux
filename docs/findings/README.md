@@ -15,6 +15,8 @@ The notes name each build configuration by the step id it had when the note was 
 A file, job or option that a note names with a step id has the new name in the same place: `app/conf/s4.conf` is
 `app/conf/system.conf`, the CI job `S4 build` is `system build`, `CRUX_CONTROLLER_S4` is
 `CRUX_CONTROLLER_SYSTEM`, and `tests/tooling/test_s4.py` is `tests/tooling/test_system.py`.
+`main` builds only `base` and `minimal`: the files, jobs and options of S1 to S6 that the notes name are not on
+`main`, and the notes stay as the record of those builds.
 
 A finding records what building a step or asking a question taught about using Crux through its public
 interfaces. Findings are kept as written. A later result is added as a dated update or a banner, and the

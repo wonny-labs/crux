@@ -75,7 +75,7 @@ typedef struct {
      * The reset cause that the boot diagnostic owner captured once, for the status service: the
      * crux_status_t of the read, and the supported and latched masks of crux_reset_cause_t. When
      * reset_cause_given is false, the port reads the cause itself and never clears it, which suits
-     * a configuration whose system capability reports and clears the cause on its own.
+     * an image whose own code reports and clears the cause.
      */
     bool reset_cause_given;
     int reset_cause_status;
