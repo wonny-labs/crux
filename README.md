@@ -89,10 +89,10 @@ Start it from the [application template](template/README.md), a folder that a pr
 [`tests/product_integration/west.yml`](tests/product_integration/west.yml) is the manifest of a fixture product that imports this repository in that way, and `run.sh` in the same folder builds and runs it on `native_sim`.
 Read the Crux guides at the revision that `west.yml` pins:
 
-- [Choosing an API](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/choosing-an-api.md)
-- [Composition interfaces](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/composition-interfaces.md)
-- [Product Composition Guide](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/product-composition.md), with its [product template](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/templates/product/README.md)
-- [Component readiness](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/component-readiness.md)
+- [Choosing an API](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/choosing-an-api.md)
+- [Composition interfaces](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/composition-interfaces.md)
+- [Product Composition Guide](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/product-composition.md), with its [product template](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/templates/product/README.md)
+- [Component readiness](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/component-readiness.md)
 
 ## Where to read next
 

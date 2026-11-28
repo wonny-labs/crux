@@ -207,7 +207,7 @@ build configurations by their earlier step ids, S0 to S6.
 
 ### Build and manifest
 
-- The west manifest imports `crux` at a pinned commit (`a70e20ea`, which contains the File
+- The west manifest imports `crux` at a pinned commit (`cb0c0847`, which contains the File
   composition interface `<crux/file_zephyr.h>`) and adds `picolibc` as a test-only project. A CI job
   checks the pins with `west crux-pins` and has a negative control that must fail.
 - The `crux-pilot` pin moved from `37c92b18` to `dfd3ad7d`, which adds the public management headers
@@ -334,6 +334,11 @@ build configurations by their earlier step ids, S0 to S6.
   states of gaps C20 and C22 stay in force, and Framework Complete is still not declared. The platform gaps page
   records both Crux changes as Resolved and moves its reboot line references to the new pin. No controller code,
   configuration or overlay changes.
+- The Crux pin moved from `a70e20ea` to `cb0c0847`, the head of Crux `main` after the Crux Dev Container
+  installs `gcc-multilib` on amd64 for 32-bit `native_sim` and refuses partial DER certificates (wonny-labs/crux#621),
+  and the Crux page and container scans skip ignored local files (#622). The seven commits change only the Crux
+  Dev Container, its documents and its tests; the Crux manifest, the Zephyr revision and every module revision
+  are as before. No controller code, configuration or overlay changes.
 - The `crux-pilot` import blocks wolfSSL, wolfSSH and wolfPSA by name, so enabling the Mbed TLS group
   would activate Mbed TLS and TF-PSA-Crypto and no GPL stack (checked on the project list; no job
   enables the group or fetches with it on, and it stays off in every job).

@@ -304,11 +304,11 @@ change of `scripts/check_boundary.py`, `tests/tooling/test_boundary.py` and `doc
 
 - In this repository: [composition-zone.md](composition-zone.md) ("Why a zone", "The adapter zone"),
   [architecture.md](architecture.md) ("Why zones exist") and the findings notes of `file`, `system` and `sntp`.
-- In the platform repository, read at the pinned commit `a70e20eae5734ab7ee8a6dc4e79937432c2680f5`:
-  [`docs/choosing-an-api.md`](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/choosing-an-api.md)
+- In the platform repository, read at the pinned commit `cb0c0847a86563d5d713f5d617a617cc68c7ddf0`:
+  [`docs/choosing-an-api.md`](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/choosing-an-api.md)
   asks three questions in order (an OS or hardware facility, a platform service that Crux provides, the product's own
   behaviour) and sends each kind of code to a place, and
-  [`docs/composition-interfaces.md`](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/composition-interfaces.md)
+  [`docs/composition-interfaces.md`](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/composition-interfaces.md)
   describes the two routes to Zephyr for a product. That guidance is general. The Zephyr headers that this
   repository allows are the lists of its own boundary check.
 

@@ -4,7 +4,7 @@ Status: no release exists and no tag has been made. The only release flow that r
 CI. It builds, assembles the bundle and checks it, and it publishes nothing.
 
 The general rules for releasing a product on Crux are in the Crux composition guide, section
-"Release": [`docs/product-composition.md` at the pinned revision `a70e20ea`](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/product-composition.md).
+"Release": [`docs/product-composition.md` at the pinned revision `cb0c0847`](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/product-composition.md).
 This page does not copy it. It says only what this repository does.
 
 ## Versions

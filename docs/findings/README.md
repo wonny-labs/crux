@@ -39,5 +39,5 @@ Crux at the revision that the note names. A header such as `<zephyr/net/sntp.h>`
 | [s6-https-management-gaps.md](s6-https-management-gaps.md) | Groundwork for `management`: the three gaps found by reading before HTTPS management was wired. Superseded by the next note and kept as recorded. | `8e3737d2` and `dfd3ad7d` |
 | [s6-https-management.md](s6-https-management.md) | `management`: what the product had to write for HTTPS management, the CI results at a named revision, and what is open. | `8e3737d2` |
 
-The current pin is `a70e20eae5734ab7ee8a6dc4e79937432c2680f5` (see `west.yml`). A note read at an earlier
+The current pin is `cb0c0847a86563d5d713f5d617a617cc68c7ddf0` (see `west.yml`). A note read at an earlier
 revision may no longer describe Crux at the pin.

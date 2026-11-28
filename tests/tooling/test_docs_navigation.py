@@ -364,7 +364,7 @@ class AddingACapability(unittest.TestCase):
         self.assertEqual(1, len(found), titles)
         self.assertRegex(found[0], r"^\d+\. ")
         part = " ".join(section(self.PAGE, found[0]).split())
-        for needle in ("GPIO, I2C and SPI", "a70e20eae5734ab7ee8a6dc4e79937432c2680f5", "roadmap.md",
+        for needle in ("GPIO, I2C and SPI", "cb0c0847a86563d5d713f5d617a617cc68c7ddf0", "roadmap.md",
                        "composition-zone.md", "architecture.md", "docs/choosing-an-api.md"):
             self.assertIn(needle, part, needle)
 

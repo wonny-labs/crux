@@ -15,22 +15,24 @@ manifest:
   projects:
     - name: crux
       remote: crux
-      # Commit of Crux origin/main, the merge of a planning document (the proposed scope of the
-      # MCUboot FlexSPI write path). It follows 13301954 and keeps Zephyr v4.5.0 (41d10b59) and the
-      # Crux manifest, in which only the folder of Crux itself became crux: every Zephyr module,
-      # MCUboot (2.5.0), Mbed TLS 4.1.1 and TF-PSA-Crypto 1.1.1 keep their revisions; the three are
-      # in the optional groups crux-boot and crux-secure-management, which stay off here. picolibc
-      # and cmsis keep their revisions. In every image with Zephyr's own TCP and the RFC 6528 initial
-      # sequence number (here management and base, which have PSA SHA-256), Crux builds a copy of
-      # tcp.c that refuses a connection when the key or the hash fails; net and sntp have no PSA
-      # SHA-256 and keep Zephyr's tcp.c. The range adds the start of the Configuration provider as a
-      # composition interface (<crux/configuration_zephyr.h>), a call that disables a configuration
-      # parameter and the update agent core, which only a build with image state compiles, and fixes
-      # a reboot request that finds a pending one so that it joins it inside the lock. The framework
-      # adopts none of the additions yet (gaps C20 and C22). The deprecated RT1060 File aliases that
-      # app/conf/file.conf, app/conf/management.conf and app/conf/base.conf use are still defined.
-      # No Crux tag exists yet, so this is a commit, not a tag.
-      revision: a70e20eae5734ab7ee8a6dc4e79937432c2680f5
+      # Commit of Crux origin/main, the merge of a test change that skips ignored local files in the
+      # page and container scans. It follows a70e20ea, whose range from 13301954 the next lines
+      # describe; the seven commits after a70e20ea change only the Crux Dev Container, its documents
+      # and tests. It keeps Zephyr v4.5.0 (41d10b59) and the Crux manifest, in which only the folder
+      # of Crux itself became crux: every Zephyr module, MCUboot (2.5.0), Mbed TLS 4.1.1 and
+      # TF-PSA-Crypto 1.1.1 keep their revisions; the three are in the optional groups crux-boot and
+      # crux-secure-management, which stay off here. picolibc and cmsis keep their revisions. In every
+      # image with Zephyr's own TCP and the RFC 6528 initial sequence number (here management and
+      # base, which have PSA SHA-256), Crux builds a copy of tcp.c that refuses a connection when the
+      # key or the hash fails; net and sntp have no PSA SHA-256 and keep Zephyr's tcp.c. The range
+      # adds the start of the Configuration provider as a composition interface
+      # (<crux/configuration_zephyr.h>), a call that disables a configuration parameter and the update
+      # agent core, which only a build with image state compiles, and fixes a reboot request that
+      # finds a pending one so that it joins it inside the lock. The framework adopts none of the
+      # additions yet (gaps C20 and C22). The deprecated RT1060 File aliases that app/conf/file.conf,
+      # app/conf/management.conf and app/conf/base.conf use are still defined. No Crux tag exists yet,
+      # so this is a commit, not a tag.
+      revision: cb0c0847a86563d5d713f5d617a617cc68c7ddf0
       # The Crux manifest puts Mbed TLS and TF-PSA-Crypto in the same optional group
       # (crux-secure-management) as wolfSSL, wolfSSH and wolfPSA, which are GPL or commercial.
       # Blocking the three wolf projects by name keeps them out of the resolved manifest, so
