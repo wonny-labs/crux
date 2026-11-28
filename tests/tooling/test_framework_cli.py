@@ -268,6 +268,48 @@ class NativeSimScenario(unittest.TestCase):
                 self.assertIn(symbol.group(1), names, f"permission symbol of {name} not mapped here")
                 self.assertIn(names[symbol.group(1)], held)
 
+    def role_permissions(self, array):
+        header = read("framework/src/management_policy.h")
+        names = dict(re.findall(r'#define (MANAGEMENT_PERMISSION_[A-Z_]+) "([^"]+)"', header))
+        policy = code_of(read("framework/src/management_policy.c"))
+        block = re.search(rf"{array}\[\]\s*=\s*\{{(.*?)\}};", policy, flags=re.DOTALL)
+        self.assertIsNotNone(block, array)
+        return {names[symbol] for symbol in re.findall(r"[A-Z_]+", block.group(1))}
+
+    def test_the_reader_list_is_what_the_read_only_role_may_run(self):
+        # Criterion 34 (permission part): the reader's expected help is Crux's session-only built-in
+        # commands and every framework command whose permission the read-only role holds; the
+        # scenario types every other command of the full list in the reader's session.
+        code = code_of(read(f"{self.SCENARIO}/src/test_base.c"))
+        block = re.search(r"reader_commands\[\]\s*=\s*\{(.*?)\};", code, flags=re.DOTALL)
+        self.assertIsNotNone(block)
+        listed = re.findall(r'"([^"]+)"', block.group(1))
+        held = self.role_permissions("read_only_permissions")
+        header = read("framework/src/management_policy.h")
+        names = dict(re.findall(r'#define (MANAGEMENT_PERMISSION_[A-Z_]+) "([^"]+)"', header))
+        names.update(self.CRUX_PERMISSIONS)
+        expected = {"help", "logout", "passwd"}  # CRUX_CLI_SESSION_ONLY at the pin
+        for name, access, _ in self.framework_command_entries():
+            symbol = re.fullmatch(r"CRUX_CLI_PERMISSION\(\s*([A-Z_]+)\s*\)", access)
+            if access == "CRUX_CLI_SESSION_ONLY" or (symbol and names[symbol.group(1)] in held):
+                expected.add(name)
+        self.assertEqual(len(listed), len(set(listed)), listed)
+        self.assertEqual(expected, set(listed))
+        self.assertTrue(set(listed) < set(self.scenario_commands()))
+        self.assertIn('READER_ROLE "read-only"', read(f"{self.SCENARIO}/src/test_base.c"))
+        self.assertIn('MANAGEMENT_ROLE_READ_ONLY "read-only"', header)
+
+    def test_the_scenario_refuses_the_permission_route_to_the_reader(self):
+        # Criterion 34 (permission part, web): the one route of the image whose access class names a
+        # permission is the configuration save (framework/management/reviewed-routes.txt).
+        self.assertIn("The save route of the configuration service carries config.save",
+                      read("framework/management/reviewed-routes.txt"))
+        code = code_of(read(f"{self.SCENARIO}/src/test_base.c"))
+        self.assertIn('https_request("POST", "/api/v1/config/save"', code)
+        self.assertIn('"permission_denied"', code)
+        self.assertIn('target_include_directories(app PRIVATE "${ZEPHYR_CRUX_MODULE_DIR}/components/access/adapter")',
+                      read(f"{self.SCENARIO}/CMakeLists.txt"))
+
     def test_the_scenario_checks_refusal_before_and_after_the_first_account(self):
         code = code_of(read(f"{self.SCENARIO}/src/test_base.c"))
         cases = re.findall(r"^ZTEST\(base, (\w+)\)", code, flags=re.MULTILINE)

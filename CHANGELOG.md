@@ -9,14 +9,16 @@ build configurations by their earlier step ids, S0 to S6.
 
 ### Controller framework
 
-- Base scenario (`tests/framework/base`), specification criteria 26, 29 and 34 (serial part): the first account
-  logs in over HTTPS through web management; every registered serial command is typed at the login prompt
-  before and after the first account exists, each is refused, and the volume (device identity and accounts)
-  is unchanged; the administrator's help must list exactly the commands that the scenario types. The scenario
-  has 15 cases, and the CI report check counts 15. Tooling tests keep the typed list equal to the framework's
-  command tables and Crux's built-in commands, and check that the administrator holds every permission that a
-  framework command names. Not covered: a session without a command's permission, because no serial command
-  or web route of the base image makes an account with a smaller role.
+- Base scenario (`tests/framework/base`), specification criteria 26, 29 and 34: the first account logs in
+  over HTTPS through web management; every registered serial command is typed at the login prompt before and
+  after the first account exists, each is refused, and the volume (device identity and accounts) is unchanged;
+  the administrator's help must list exactly the commands that the scenario types. An account of the read-only
+  role, made through Crux Access as the application and storage scenarios make theirs, sees only the commands
+  its role permits, every other registered command is refused as unknown with the volume unchanged, and
+  `POST /api/v1/config/save`, the one route of the image whose access class names a permission, answers 403.
+  The scenario has 17 cases, and the CI report check counts 17. Tooling tests keep the typed lists equal to the
+  framework's command tables, Crux's built-in commands and the two roles. Compatibility: tests and one CI check
+  only; no public interface, build option or behaviour changes.
 - Design pages: neutral identifiers and names, with unchanged requirements and criteria. Product Ready
   criteria are RDY1 to RDY9, security requirements SEC1 to SEC9, portability requirements PORT1 to PORT3 and
   data minimisation MIN1; delivery stages are named, not numbered; section 8.3 is "Readiness levels"; Crux

@@ -24,15 +24,17 @@
  * bound to the registry at run time: the administrator's help, which lists every registered serial
  * command that the session may run, must name exactly the commands of the list, and the
  * administrator holds every permission that a framework command names
- * (tests/tooling/test_framework_cli.py).
+ * (tests/tooling/test_framework_cli.py). Criterion 34 (permission part): an account of the
+ * read-only role, which the test makes through Crux Access itself because no command or route of
+ * the image makes a second account, sees in help only the commands its role permits, every other
+ * registered command is refused as unknown with the volume unchanged, and the one web route whose
+ * access class names a permission (POST /api/v1/config/save, config.save) answers 403.
  *
  * What this scenario cannot show: anything on a board, the Ethernet interface, the board's UART for
- * the console, the RT1060 entropy source (the entropy here is the simulator's test source), a
- * session without a permission that a command names (no serial command or web route of the base
- * image makes a second account with a smaller role), an account that outlives a restart (the disk
- * is a RAM disk), a synchronised clock (no SNTP server answers on the loopback address), an armed
- * watchdog, a retained region or a reset (the scenarios recovery and no_watchdog show those), stack
- * use or timing. */
+ * the console, the RT1060 entropy source (the entropy here is the simulator's test source), an
+ * account that outlives a restart (the disk is a RAM disk), a synchronised clock (no SNTP server
+ * answers on the loopback address), an armed watchdog, a retained region or a reset (the scenarios
+ * recovery and no_watchdog show those), stack use or timing. */
 
 #include <errno.h>
 #include <stdbool.h>
@@ -44,6 +46,9 @@
 #include "https.h"
 
 #include <controller/framework.h>
+#include <crux/access.h>
+/* Test-only: the session creation of Crux Access for channel adapters (CMakeLists.txt). */
+#include <crux_access_adapter.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/serial/uart_emul.h>
 #include <zephyr/fs/fs.h>
@@ -88,12 +93,29 @@ static const char *const serial_commands[] = {
 };
 #define SERIAL_COMMAND_COUNT (sizeof serial_commands / sizeof serial_commands[0])
 
+/* The account of the read-only role (framework/src/management_policy.c), which holds status.read
+ * only. */
+#define READER "reader"
+#define READER_PASSWORD "base image reader password"
+#define READER_ROLE "read-only"
+
+/* The commands of the list that the read-only role may run: Crux's session-only commands and the
+ * commands that name status.read. test_15 compares the list with the reader's help, and
+ * tests/tooling/test_framework_cli.py derives it from the framework's table and the role. */
+static const char *const reader_commands[] = {
+    "help",
+    "logout",
+    "passwd",
+    "status",
+};
+#define READER_COMMAND_COUNT (sizeof reader_commands / sizeof reader_commands[0])
+
 /* The longest delay that Crux Access puts on serial logins after failed ones, in seconds
  * (CRUX_ACCESS_DELAY_CAP_MS in components/access/src/access_port.h at the pin), and one more. The
  * serial channel has one delay bucket that a successful login does not clear, so a case that ends
- * with refused logins waits this long before a later case logs in. With ztest, native_sim does not
- * slow down to real time (NATIVE_SIM_SLOWDOWN_TO_REAL_TIME in Zephyr's boards/native/native_sim/
- * Kconfig defaults to y only without CONFIG_TEST), so the wait is simulated time. */
+ * with refused logins waits this long before a later case logs in. NATIVE_SIM_SLOWDOWN_TO_REAL_TIME
+ * defaults to y only with BT_USERCHAN or without TEST (Zephyr's boards/native/native_sim/Kconfig,
+ * read at v4.4.0, not at the pin), and ZTEST selects TEST, so the wait is simulated time. */
 #define LOGIN_DELAY_WAIT_S 61
 
 /* The mount point of the volume (app.overlay, entry controller_storage). */
@@ -109,6 +131,8 @@ static const char *drain_log(void)
     log_length += uart_emul_get_tx_data(LOG_UART, (uint8_t *)log_text + log_length,
                                         sizeof log_text - 1u - log_length);
     log_text[log_length] = '\0';
+    /* A full buffer would hide later lines from every check that reads the log. */
+    zassert_true(log_length < sizeof log_text - 1u, "the log buffer is full");
     return log_text;
 }
 
@@ -252,8 +276,8 @@ static bool file_hash(const char *path, uint32_t *hash)
 #define SNAPSHOT_ENTRIES 16
 #define SNAPSHOT_PATH 96
 
-/* Append one line per directory and file below path to out: "d path", or "f path size hash" with
- * "-" for a file that cannot be opened while a service holds it. The entries of a directory are
+/* Append one line per directory and file below path to out: "d path", or "f path size hash". Every
+ * file must be readable, so that each one is compared by content. The entries of a directory are
  * read and the directory closed before its subdirectories are read. */
 static void snapshot_tree(const char *path, char *out, size_t capacity, size_t *used, int depth)
 {
@@ -283,12 +307,10 @@ static void snapshot_tree(const char *path, char *out, size_t capacity, size_t *
 
         if (is_dir[index]) {
             length = snprintf(&out[*used], capacity - *used, "d %s\n", names[index]);
-        } else if (file_hash(names[index], &hash)) {
+        } else {
+            zassert_true(file_hash(names[index], &hash), "cannot read %s", names[index]);
             length = snprintf(&out[*used], capacity - *used, "f %s %u %08x\n", names[index],
                               (unsigned)sizes[index], (unsigned)hash);
-        } else {
-            length = snprintf(&out[*used], capacity - *used, "f %s %u -\n", names[index],
-                              (unsigned)sizes[index]);
         }
         zassert_true(length > 0 && (size_t)length < capacity - *used, "the snapshot is too long");
         *used += (size_t)length;
@@ -580,21 +602,17 @@ ZTEST(base, test_12_the_first_account_logs_in_over_https)
     zassert_not_null(strstr(response, "controller.state"), "%s", response);
 }
 
-/* The list of commands is the registry's: the administrator, who holds every permission that a
- * framework command names, sees in help exactly the commands of the list, each once. */
-ZTEST(base, test_13_help_lists_exactly_the_registered_commands)
+/* In a logged-in session, run help and check that it lists exactly the given commands, each once.
+ * Each line of help is "name - summary"; the echo of the typed line, "help" alone, comes first, and
+ * everything up to the next prompt is the listing. */
+static void help_lists_exactly(const char *const *expected, size_t count)
 {
     static char listing[2048];
     bool seen[SERIAL_COMMAND_COUNT] = {false};
     size_t lines = 0;
 
-    console_type(FIRST_USER);
-    console_expect("password: ", false);
-    console_type(FIRST_PASSWORD);
-    console_expect("> ", false);
+    zassert_true(count <= SERIAL_COMMAND_COUNT);
     console_type("help");
-    /* Each line of help is "name - summary"; the echo of the typed line, "help" alone, comes first.
-     * Everything up to the next prompt is the listing. */
     for (int attempt = 0; attempt < CONSOLE_ATTEMPTS; attempt++) {
         console_drain();
         if (strstr(console_text, "> ") != NULL) {
@@ -623,20 +641,46 @@ ZTEST(base, test_13_help_lists_exactly_the_registered_commands)
         *separator = '\0';
         bool known = false;
 
-        for (size_t index = 0; index < SERIAL_COMMAND_COUNT; index++) {
-            if (strcmp(line, serial_commands[index]) == 0) {
+        for (size_t index = 0; index < count; index++) {
+            if (strcmp(line, expected[index]) == 0) {
                 zassert_false(seen[index], "help lists \"%s\" twice", line);
                 seen[index] = true;
                 known = true;
             }
         }
-        zassert_true(known, "help lists \"%s\", which the scenario does not type", line);
+        zassert_true(known, "help lists \"%s\", which the scenario does not expect", line);
         lines++;
     }
-    for (size_t index = 0; index < SERIAL_COMMAND_COUNT; index++) {
-        zassert_true(seen[index], "help does not list \"%s\"", serial_commands[index]);
+    for (size_t index = 0; index < count; index++) {
+        zassert_true(seen[index], "help does not list \"%s\"", expected[index]);
     }
-    zassert_equal(lines, SERIAL_COMMAND_COUNT);
+    zassert_equal(lines, count);
+}
+
+static bool listed(const char *command, const char *const *list, size_t count)
+{
+    for (size_t index = 0; index < count; index++) {
+        if (strcmp(command, list[index]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void console_login(const char *user, const char *password)
+{
+    console_type(user);
+    console_expect("password: ", false);
+    console_type(password);
+    console_expect("> ", false);
+}
+
+/* The list of commands is the registry's: the administrator, who holds every permission that a
+ * framework command names, sees in help exactly the commands of the list, each once. */
+ZTEST(base, test_13_help_lists_exactly_the_registered_commands)
+{
+    console_login(FIRST_USER, FIRST_PASSWORD);
+    help_lists_exactly(serial_commands, SERIAL_COMMAND_COUNT);
     console_type("logout");
     console_expect("login: ", false);
 }
@@ -653,4 +697,93 @@ ZTEST(base, test_14_no_command_runs_without_a_login_after_the_first_account)
     console_expect("> ", false);
     console_type("logout");
     console_expect("login: ", false);
+}
+
+/* Criterion 34, permission part of the serial commands: an account of the read-only role sees in
+ * help only the commands its role permits; every other registered command, typed in its session, is
+ * refused as unknown, and the volume and the log show that none ran. The account is made through
+ * Crux Access in the administrator's name, as the application and storage scenarios make theirs,
+ * because no command or route of the image makes a second account. */
+ZTEST(base, test_15_a_read_only_session_cannot_run_the_other_commands)
+{
+    const crux_access_origin_t origin = {CRUX_ACCESS_CHANNEL_SERIAL, {0}, 0u};
+    crux_access_session_t session = {0u};
+    uint32_t retry_after_ms = 0u;
+    char reply[160];
+    char echoed[160];
+
+    zassert_equal(crux_access_login_password(FIRST_USER, FIRST_PASSWORD, strlen(FIRST_PASSWORD),
+                                             &origin, &session, &retry_after_ms),
+                  CRUX_ACCESS_OK, "the administrator's login (retry after %u ms)",
+                  (unsigned)retry_after_ms);
+    const crux_access_result_t created = crux_access_account_create(
+        session, READER, READER_ROLE, READER_PASSWORD, strlen(READER_PASSWORD));
+
+    crux_access_logout(&session);
+    zassert_equal(created, CRUX_ACCESS_OK, "the read-only account");
+
+    const size_t log_mark = strlen(drain_log());
+
+    console_login(READER, READER_PASSWORD);
+    help_lists_exactly(reader_commands, READER_COMMAND_COUNT);
+    /* Taken in the reader's session, after the login, so that only the refused commands lie
+     * between the two snapshots. */
+    snapshot_volume(volume_before, sizeof volume_before);
+    size_t refused = 0;
+
+    for (size_t index = 0; index < SERIAL_COMMAND_COUNT; index++) {
+        const char *command = serial_commands[index];
+
+        if (listed(command, reader_commands, READER_COMMAND_COUNT)) {
+            continue;
+        }
+        console_type(command);
+        console_take_until("> ", reply, sizeof reply);
+        /* The echo of the typed line, then the refusal. */
+        (void)snprintf(echoed, sizeof echoed, "%sunknown command", command);
+        zassert_true(strcmp(reply, "unknown command") == 0 || strcmp(reply, echoed) == 0,
+                     "\"%s\" in a read-only session was answered with \"%s\"", command, reply);
+        refused++;
+    }
+    zassert_equal(refused, SERIAL_COMMAND_COUNT - READER_COMMAND_COUNT);
+    console_type("logout");
+    console_expect("login: ", false);
+    snapshot_volume(volume_after, sizeof volume_after);
+    zassert_str_equal(volume_before, volume_after, "the volume changed:\n%s\nbecame\n%s",
+                      volume_before, volume_after);
+    const char *log = drain_log();
+
+    zassert_is_null(strstr(&log[log_mark], "by an operator"), "%s", &log[log_mark]);
+}
+
+/* Criterion 34, permission part of the web routes: the one route of this image whose access class
+ * names a permission, the configuration save (config.save), refuses a session of the read-only role
+ * with 403 permission_denied. Origin and the XSRF token are those of the session, so the refusal is
+ * the permission's and not the CSRF check's. */
+ZTEST(base, test_16_a_read_only_session_cannot_save_the_configuration)
+{
+    static char response[4096];
+    char cookie[512];
+    char headers[900];
+    char token[96];
+
+    zassert_equal(https_login(READER, READER_PASSWORD, cookie, sizeof cookie), 0,
+                  "the reader's HTTPS login was not accepted");
+    const char *start = strstr(cookie, "XSRF-TOKEN=");
+
+    zassert_not_null(start, "no XSRF-TOKEN cookie in %s", cookie);
+    start += strlen("XSRF-TOKEN=");
+    const size_t length = strcspn(start, ";\r\n");
+
+    zassert_true(length > 0u && length < sizeof token);
+    memcpy(token, start, length);
+    token[length] = '\0';
+    (void)snprintf(headers, sizeof headers,
+                   "%sOrigin: https://" HTTPS_HOST "\r\nX-XSRF-TOKEN: %s\r\n"
+                   "X-Crux-Request: 1\r\nContent-Type: application/json\r\n",
+                   cookie, token);
+    zassert_equal(
+        https_request("POST", "/api/v1/config/save", headers, "{}", response, sizeof response), 403,
+        "%s", response);
+    zassert_not_null(strstr(response, "permission_denied"), "%s", response);
 }

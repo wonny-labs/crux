@@ -1142,7 +1142,7 @@ statuses = [case["status"] for suite in suites for case in suite["testcases"]]
 print([suite["name"] for suite in suites], statuses)
 assert suites, "the base scenario is not in the Twister report"
 assert statuses and all(status == "passed" for status in statuses), statuses
-assert len(statuses) == 15, statuses
+assert len(statuses) == 17, statuses
 # The scenarios of health supervision, of the application interface and of storage run on the console
 # harness:
 # each passes when its program printed every line of its testcase.yaml in order, across the restarts
