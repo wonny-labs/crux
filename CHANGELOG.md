@@ -9,6 +9,18 @@ build configurations by their earlier step ids, S0 to S6.
 
 ### Controller framework
 
+- Three `native_sim` scenarios in `tests/framework` that build the framework from the module and reach it
+  through its start function, so that the framework tests of the `sntp`, `file` and `management`
+  configurations also exist for the base composition: `time_sync` (the framework's own thread against a UDP
+  responder on loopback: a kiss-o'-death, a late answer and answers outside the range set nothing, then the
+  first answer, an answer within the threshold, a correction, a refused large step, the re-synchronisation
+  and a clock that goes stale, in one image), `storage_port` (two images: a blank volume without the
+  formatting service and a store directory that Crux File refuses each fail the storage step, change nothing
+  on the volume, leave File not ready, and the start goes on without web management) and
+  `management_listener` (the registered certificate is the one the listener presents to a verifying client,
+  plain HTTP gets no HTTP answer, the page files carry their type and content policy, and an attempt poll
+  without the request header answers 403 `csrf_rejected`). Compatibility: tests only; no public interface,
+  build option, check or behaviour changes.
 - Design pages: neutral identifiers and names, with unchanged requirements and criteria. Product Ready
   criteria are RDY1 to RDY9, security requirements SEC1 to SEC9, portability requirements PORT1 to PORT3 and
   data minimisation MIN1; delivery stages are named, not numbered; section 8.3 is "Readiness levels"; Crux
