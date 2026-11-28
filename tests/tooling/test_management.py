@@ -1498,7 +1498,8 @@ class ManagementWorkflows(unittest.TestCase):
         self.assertNotIn("+crux-secure-management", ci_map.BUDGET.read_text())
         for name in ci_map.data()["jobs"]:
             text = ci_map.commands(name)
-            self.assertEqual(name in ("pins", "management", "budget-management", "base", "budget-base"),
+            self.assertEqual(name in ("pins", "management", "budget-management", "base", "budget-base",
+                                      "devcontainer", "rebuild", "release", "scheduled-main"),
                              "+crux-secure-management" in text, name)
         manifest = (ROOT / "west.yml").read_text()
         self.assertNotIn("group-filter", manifest)

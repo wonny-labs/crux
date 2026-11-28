@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Write the review text of the pin pull request and put the CI evidence of step 3 into it.
 
-Step 3 of CONTRIBUTING.md, "The pin and the manifest", asks for the SHA-256 of the net zephyr.bin,
+Step 3 of CONTRIBUTING.md, "The pin and the manifest", asks for the SHA-256 of the base zephyr.bin,
 its firmware_identity and the budget tables. CI already prints them: the release dry run prints
 the release manifest, and each Budget job prints its table. This script reads those job logs as
 text and copies only values of a known shape (64-hex hashes, region rows of numbers) into a
@@ -41,7 +41,7 @@ def lines(text):
 
 
 def release_values(text):
-    """The net image hash and firmware identity that the release dry run printed."""
+    """The base image hash and firmware identity that the release dry run printed."""
     found = {}
     for line in lines(text):
         match = RELEASE_VALUE.match(line)
@@ -93,13 +93,13 @@ def section(head, release_log, budget_log):
         out += [
             "From the `release` dry run:",
             "",
-            "| `net` image | Value |",
+            "| `base` image | Value |",
             "| --- | --- |",
             f"| `zephyr.bin` SHA-256 | `{values.get('zephyr_bin_sha256', 'not found')}` |",
             f"| `firmware_identity` | `{values.get('firmware_identity', 'not found')}` |",
         ]
     else:
-        out.append("`net` hash and `firmware_identity`: not available (no finished `release` dry run "
+        out.append("`base` hash and `firmware_identity`: not available (no finished `release` dry run "
                    "at this commit, or it did not print the release manifest).")
     out.append("")
     tables = budget_tables(budget_log) if budget_log else {}

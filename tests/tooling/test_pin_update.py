@@ -154,7 +154,7 @@ class Evidence(unittest.TestCase):
         self.assertIn(f"`{IMAGE}`", section)
         self.assertIn(f"`{IDENTITY}`", section)
         self.assertIn("| net region | Used (B) | Size (B) | Free (%) |", section)
-        self.assertIn("| `net` image | Value |", section)
+        self.assertIn("| `base` image | Value |", section)
         self.assertNotIn("S2", section)
         self.assertIn("| FLASH | 123456 | 8388608 | 98.5 |", section)
         self.assertTrue(section.startswith(pin_evidence.START))
@@ -163,6 +163,7 @@ class Evidence(unittest.TestCase):
     def test_missing_logs_are_said_not_hidden(self):
         section = pin_evidence.section(HEAD, None, None)
         self.assertIn("not available", section)
+        self.assertIn("`base` hash and `firmware_identity`: not available", section)
         self.assertNotIn("| net region", section)
 
     def test_the_section_replaces_the_old_one_and_keeps_the_rest(self):

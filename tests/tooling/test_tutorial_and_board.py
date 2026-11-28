@@ -154,14 +154,14 @@ class Tutorial(Common, unittest.TestCase):
         self.assertIn("Reopen in Container", part)
 
     @ci_map.needs_tomllib
-    def test_the_build_is_the_workload_cross_build_of_ci(self):
+    def test_the_build_is_the_base_cross_build_of_ci(self):
         # CI runs from the workspace folder; the tutorial runs the same command from the repository root.
-        expected = from_root(ci_step_run("workload", "workload-build"))
+        expected = from_root(ci_step_run("base", "base-build"))
         self.assertTrue(any(expected in norm(code) for code in code_blocks(read(TUTORIAL))), expected)
 
     @ci_map.needs_tomllib
     def test_the_native_sim_run_is_the_twister_step_of_ci(self):
-        expected = from_root(ci_step_run("workload", "workload-native-sim"))
+        expected = from_root(ci_step_run("base", "base-native-sim"))
         self.assertTrue(any(expected in norm(code) for code in code_blocks(read(TUTORIAL))), expected)
 
     @ci_map.needs_tomllib

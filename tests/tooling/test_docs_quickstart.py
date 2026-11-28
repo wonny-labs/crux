@@ -34,8 +34,8 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 PLANNED_PAGES = {"docs/README.md", "docs/first-change.md", "docs/reviewing.md"}
 
 ONE_SHOT_TWISTER = (
-    "west twister -p native_sim/native/64 -T crux-controller/tests/native_sim "
-    "--inline-logs --clobber-output -O twister-out"
+    "west twister -p native_sim/native/64 -T crux-controller/tests/framework "
+    "--inline-logs --clobber-output -O twister-out-base"
 )
 # The same command as it reads from the repository root, where the tutorial runs it.
 ROOT_TWISTER = ONE_SHOT_TWISTER.replace("crux-controller/", "")
@@ -331,10 +331,10 @@ class QuickStart(Page):
         # dev-shell.sh runs a command with the repository as working directory, so the tutorial
         # needs no change into the workspace folder, which the container job does.
         self.assertIn("-w /workspaces/ws/crux-controller", self.shell)
-        # The container job and the workload job run the checks of the CI map file.
+        # The container job and the base job run the checks of the CI map file.
         container_job = norm(ci_map.commands("devcontainer"))
         self.assertIn("cd /workspaces/ws " + ONE_SHOT_TWISTER, container_job)
-        self.assertEqual(ONE_SHOT_TWISTER, norm(ci_map.command("workload-native-sim")))
+        self.assertEqual(ONE_SHOT_TWISTER, norm(ci_map.command("base-native-sim")))
 
     @ci_map.needs_tomllib
     def test_the_tooling_tests_run_through_the_script_as_the_container_job_runs_them(self):

@@ -1,8 +1,12 @@
 # Tutorial: your first build and run
 
 This tutorial takes you from a working Dev Container to the host tests, the `native_sim` scenarios and a board
-image. Each step gives the command and what you should see. Part A runs the host tests and the checks, Part B runs
-the `native_sim` scenarios of the product, and Part C builds the image for a board and points at the board route.
+image of the base image. Each step gives the command and what you should see. Part A runs the host tests and the
+checks, Part B runs the `native_sim` scenarios of the base image, and Part C builds the base image for a board and
+points at the board route.
+
+`base`: the controller image with every framework service and no application; the image that products build on and
+testers run.
 
 ## Prerequisites and the Dev Container
 
@@ -57,48 +61,61 @@ example `bash scripts/dev-shell.sh bash scripts/check-format.sh`;
 
 ## Part B. The `native_sim` scenarios
 
-### 3. One `native_sim` run
+### 3. Fetch the Mbed TLS modules
 
-`native_sim` is a simulated Zephyr board that runs as an ordinary program on the host. Twister, Zephyr's test
-runner, builds and runs every scenario of `workload` to `sntp`, as the `workload` job does:
+The base image and its scenarios use the Mbed TLS profile of Crux, so the workspace needs the Mbed TLS modules.
+They are in the optional group `crux-secure-management`, which is off in `west.yml`. These commands are those of
+the `base` job of CI: they check that switching the group on would fetch only the Mbed TLS modules, switch it on
+in the workspace and fetch them. Run them once per workspace:
 
 ```bash
-bash scripts/dev-shell.sh west twister -p native_sim/native/64 -T tests/native_sim --inline-logs --clobber-output -O twister-out
+bash scripts/dev-shell.sh bash -c 'cd .. && west list --all -f "{name} {active}" > list-default.txt && python crux-controller/scripts/check_mbed_only.py --mode default < list-default.txt && west config --local manifest.group-filter -- +crux-secure-management && west list --all -f "{name} {active}" > list-mbed.txt && python crux-controller/scripts/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt && west update'
+```
+
+It ends without an error, and `modules/crypto/mbedtls` and `modules/crypto/tf-psa-crypto` exist in the workspace
+folder. If a check fails, it prints the project that would be fetched and nothing is fetched.
+
+### 4. One `native_sim` run
+
+`native_sim` is a simulated Zephyr board that runs as an ordinary program on the host. Twister, Zephyr's test
+runner, builds and runs every scenario of the base image in `tests/framework`, as the `base` job does:
+
+```bash
+bash scripts/dev-shell.sh west twister -p native_sim/native/64 -T tests/framework --inline-logs --clobber-output -O twister-out-base
 ```
 
 It ends like this (the end of each line cut):
 
 ```text
-INFO    - 17 of 17 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 31 of 31 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 11 of 11 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 38 of 38 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-All 17 Twister ids of the [scenario table](native-setup.md#run-the-workload-to-sntp-scenarios) must be there and
+All 11 Twister ids of the [scenario table](native-setup.md#run-the-base-image-scenarios) must be there and
 passed. A lower count means that a scenario did not run.
 
-Twister writes its output to `twister-out` in the clone, with a build folder for each scenario, and
+Twister writes its output to `twister-out-base` in the clone, with a build folder for each scenario, and
 `--inline-logs` prints the output of a failed scenario. The host tests build under `build/`. `.gitignore` excludes
-both. The `management` scenario needs the Mbed TLS modules:
-[Run the `workload` to `sntp` scenarios](native-setup.md#run-the-workload-to-sntp-scenarios) shows how.
+both.
 
 ## Part C. Run on your board
 
-Part C builds the image for a board and hands over to the board route. Building needs no board. Running one needs
-the owner's authorisation ([glossary](glossary.md#people-and-board-procedures)). The
+Part C builds the base image for a board and hands over to the board route. Building needs no board. Running one
+needs the owner's authorisation ([glossary](glossary.md#people-and-board-procedures)). The
 [roadmap](roadmap.md#what-has-run-on-a-board) records the board runs.
 The [supported boards](../README.md#supported-boards) are listed in the README, and the [board route](board-bring-up.md) runs an image on one.
 
-### 4. Build the image for the RT1060-EVKB
+### 5. Build the base image for the RT1060-EVKB
 
-This is the cross-build of `workload` that the `workload` job of CI runs:
+This is the cross-build of the base image that the `base` job of CI runs. It needs the Mbed TLS modules of step 3:
 
 ```bash
-bash scripts/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/workload app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON -DEXTRA_CONF_FILE=conf/workload.conf
+bash scripts/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
 
-The image is `build/workload/zephyr/zephyr.bin` in the clone, next to `zephyr.meta`.
+The image is `build/base/zephyr/zephyr.bin` in the clone, next to `zephyr.meta`.
 
-### 5. Flash and debug the board
+### 6. Flash and debug the board
 
 [Board bring-up](board-bring-up.md) connects the probe, links the Crux board page for flash and debug, and adds
 this repository's image, its VS Code tasks and debug profiles and the log to expect.

@@ -1177,11 +1177,11 @@ class DevcontainerWorkflow(unittest.TestCase):
         self.assertIn("scripts/dev-shell.sh", self.commands)
         self.assertIn("python -m unittest discover -s tests/tooling", self.commands)
         self.assertRegex(self.commands, r"check_boundary\.py --repo crux-controller --crux-root crux(?![-\w])")
-        self.assertIn("west twister -p native_sim/native/64 -T crux-controller/tests/native_sim", self.commands)
+        self.assertIn("west twister -p native_sim/native/64 -T crux-controller/tests/framework", self.commands)
         self.assertIn("--inline-logs --clobber-output", self.commands)
 
-    def test_the_twister_step_matches_the_one_of_the_workload_job(self):
-        run = " ".join(ci_map.command("workload-native-sim").replace("\\", " ").split())
+    def test_the_twister_step_matches_the_one_of_the_base_job(self):
+        run = " ".join(ci_map.command("base-native-sim").replace("\\", " ").split())
         self.assertIn(run, " ".join(self.commands.replace("\\", " ").split()))
 
     def test_the_product_include_check_runs_the_script_of_the_pin_after_checking_its_hash(self):
@@ -1197,13 +1197,24 @@ class DevcontainerWorkflow(unittest.TestCase):
         self.assertIn("crux/templates/product/check_domain_includes.py", run)
         self.assertIn("--product", run)
 
-    def test_the_workload_steps_after_twister_are_those_of_the_workload_job(self):
-        board = ci_map.job_env("workload")["BOARD"]
+    def test_the_base_steps_after_twister_are_those_of_the_base_job(self):
+        board = ci_map.job_env("base")["BOARD"]
         commands = norm(self.commands)
-        for check_id in ("workload-build", "workload-outputs", "workload-config"):
+        for check_id in ("base-build", "base-config"):
             run = ci_map.command(check_id).replace('"$BOARD"', f"'{board}'")
             self.assertIn(norm(run), commands, check_id)
+        # The output check keeps the file test of base-outputs, without its message naming $BOARD.
+        loop = ci_map.command("base-outputs").split("echo \"Built")[0]
+        self.assertIn(norm(loop), commands)
         self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", self.commands)
+
+    def test_the_mbed_group_is_switched_on_only_after_the_project_list_is_checked(self):
+        run = ci_map.run("devcontainer-mbed")
+        self.assertLess(run.index("--mode default"), run.index("+crux-secure-management"))
+        self.assertLess(run.index("+crux-secure-management"), run.index("--mode mbed --baseline"))
+        self.assertLess(run.index("--mode mbed --baseline"), run.index("west update"))
+        checks = [c["id"] for c in ci_map.checks("devcontainer")]
+        self.assertLess(checks.index("devcontainer-mbed"), checks.index("devcontainer-native-sim"))
 
     def test_the_host_tests_run_with_the_sanitizers_off_and_on_as_ci_does(self):
         matrix = ci_job("host")["strategy"]["matrix"]["sanitize"]

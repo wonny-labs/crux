@@ -9,7 +9,7 @@ name: crux-pin-update
 #   scripts/crux-pin-hook for the quotes, and pushes and opens or refreshes the pull request on the
 #   branch bot/crux-pin. A commit of a person on that branch stops the refresh.
 # - evidence: after each refresh, and after each release or budget run of that pull request. Puts
-#   the net hash, the firmware_identity and the budget tables from those logs into the body again,
+#   the base hash, the firmware_identity and the budget tables from those logs into the body again,
 #   because a refresh rewrites the body.
 #
 # Nothing here merges: a person approves and merges the pull request, no auto-merge.
