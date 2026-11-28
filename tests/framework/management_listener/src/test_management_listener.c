@@ -10,7 +10,8 @@
  * One image runs the cases in order (ztest runs them in alphanumerical order), because the start
  * function runs once per program. The cases are those of the listener that no other scenario of
  * tests/framework shows: the generated certificate is in Zephyr's credential store with its key and
- * is the one the server presents, plain HTTP on the TLS port gets no HTTP answer, each file of the
+ * is the one the server presents over the TLS 1.3 suite of the profile, a client that offers only a
+ * TLS 1.2 suite is refused, plain HTTP on the TLS port gets no HTTP answer, each file of the
  * packaged page is served with its type and the content policy, and the poll of a login attempt
  * without the custom request header is refused as a cross-site request.
  *
@@ -46,6 +47,9 @@
 #define READ_WAIT_MS 3000
 #define POLLS 50
 #define POLL_MS 100
+/* IANA numbers of the cipher suites: the TLS 1.3 suite of the profile, and a TLS 1.2 one. */
+#define SUITE_TLS13_AES_128_GCM_SHA256 0x1301
+#define SUITE_TLS12_ECDHE_ECDSA_AES_128_GCM_SHA256 0xC02B
 
 #define RESPONSE_CAPACITY 8192u
 
@@ -54,6 +58,10 @@ static size_t log_length;
 static uint8_t trust_anchor[4096];
 static char response[RESPONSE_CAPACITY];
 static char attempt_id[80];
+/* The errno of the last connect that failed, saved before the socket is closed or the thread
+ * sleeps, and the cipher suite of the last verified exchange (0 when the socket could not say). */
+static int last_connect_errno;
+static int last_suite;
 
 /* Everything that Crux Logging wrote since the last call, appended to what was read before.
  * log_flush() wakes the log thread and returns when every message is written. */
@@ -97,17 +105,19 @@ static struct net_sockaddr_in loopback_address(void)
     return address;
 }
 
-/* A TLS 1.3 socket that requires the peer to present a certificate that chains to the trust anchor
- * and names SERVER_NAME, connected to the listener. The connect of a TLS socket runs the handshake.
- * Returns the socket, or -1 when no attempt connected. */
-static int connect_verified(void)
+/* A TLS socket of the given protocol, optionally restricted to one cipher suite, that requires the
+ * peer to present a certificate that chains to the trust anchor and names SERVER_NAME, connected to
+ * the listener, retrying while the listener is not open yet. The connect of a TLS socket runs the
+ * handshake. Returns the socket, or -1 when no attempt connected, with the errno of the last failed
+ * connect in last_connect_errno. */
+static int connect_tls(int protocol, int only_suite, int attempts)
 {
     const struct net_sockaddr_in address = loopback_address();
     sec_tag_t tags[] = {CLIENT_CA_TAG};
     const int required = ZSOCK_TLS_PEER_VERIFY_REQUIRED;
 
-    for (int attempt = 0; attempt < CONNECT_ATTEMPTS; attempt++) {
-        const int sock = zsock_socket(NET_AF_INET, NET_SOCK_STREAM, NET_IPPROTO_TLS_1_3);
+    for (int attempt = 0; attempt < attempts; attempt++) {
+        const int sock = zsock_socket(NET_AF_INET, NET_SOCK_STREAM, protocol);
 
         zassert_true(sock >= 0, "no socket (errno %d)", errno);
         zassert_equal(
@@ -118,13 +128,26 @@ static int connect_verified(void)
         zassert_equal(zsock_setsockopt(sock, ZSOCK_SOL_TLS, ZSOCK_TLS_HOSTNAME, SERVER_NAME,
                                        sizeof SERVER_NAME),
                       0);
+        if (only_suite != 0) {
+            const int suites[] = {only_suite};
+
+            zassert_equal(zsock_setsockopt(sock, ZSOCK_SOL_TLS, ZSOCK_TLS_CIPHERSUITE_LIST, suites,
+                                           sizeof suites),
+                          0);
+        }
         if (zsock_connect(sock, (const struct net_sockaddr *)&address, sizeof address) == 0) {
             return sock;
         }
+        last_connect_errno = errno;
         (void)zsock_close(sock);
         k_msleep(CONNECT_RETRY_MS);
     }
     return -1;
+}
+
+static int connect_verified(void)
+{
+    return connect_tls(NET_IPPROTO_TLS_1_3, 0, CONNECT_ATTEMPTS);
 }
 
 /* What the peer sent, up to the capacity, until it closes or nothing arrives for a while. */
@@ -159,6 +182,13 @@ static int https_exchange(const char *request)
     if (sock < 0) {
         return -1;
     }
+    int chosen = 0;
+    net_socklen_t size = sizeof chosen;
+
+    last_suite =
+        zsock_getsockopt(sock, ZSOCK_SOL_TLS, ZSOCK_TLS_CIPHERSUITE_USED, &chosen, &size) == 0
+            ? chosen
+            : 0;
     for (size_t sent = 0; sent < length;) {
         const ssize_t wrote = zsock_send(sock, request + sent, length - sent, 0);
 
@@ -181,13 +211,19 @@ static int https_get(const char *path, const char *extra_headers)
     return https_exchange(request);
 }
 
-/* The server answers a verified request for the page: the positive control of the cases below. */
+/* The server answers a verified request for the page over the TLS 1.3 suite of the profile, when
+ * the socket can say which suite: the positive control of the cases below. */
 static void the_server_answers(void)
 {
     const int got = https_get("/", "");
 
     zassert_true(got > 0, "no verified TLS connection to the listener; log: %s", drain_log());
     zassert_true(starts_with(response, (size_t)got, "HTTP/1.1 200"), "answered: %.60s", response);
+    if (last_suite != 0) {
+        zassert_equal(last_suite, SUITE_TLS13_AES_128_GCM_SHA256, "suite 0x%x", last_suite);
+    } else {
+        TC_PRINT("the socket did not report the cipher suite\n");
+    }
 }
 
 ZTEST_SUITE(management_listener, NULL, NULL, NULL, NULL, NULL);
@@ -232,8 +268,42 @@ ZTEST(management_listener, test_02_the_registered_certificate_is_the_one_served)
     the_server_answers();
 }
 
+/* A client whose only cipher suite is a TLS 1.2 suite is refused. Zephyr takes the version as a
+ * minimum, so the suite is the restriction. A failed connect alone would pass for many reasons, so
+ * the case has a positive control and looks at the errno: the same client with the same minimum
+ * version, options and retries, with one TLS 1.3 suite, must connect, so the listener is open and
+ * only the suite differs below; and the refusal must not be a refused connection or a timeout,
+ * which would mean that the server never took part in a handshake. Who refused cannot be fully
+ * shown in one process: the client and the server share the TLS library, and Zephyr maps an alert
+ * from the server and a local failure alike to a failed connect. */
+ZTEST(management_listener, test_03_a_client_with_only_a_tls12_suite_is_refused)
+{
+    const int control =
+        connect_tls(NET_IPPROTO_TLS_1_2, SUITE_TLS13_AES_128_GCM_SHA256, CONNECT_ATTEMPTS);
+
+    zassert_true(control >= 0,
+                 "the control client (TLS 1.2 minimum, a TLS 1.3 suite) did not connect");
+    (void)zsock_close(control);
+
+    last_connect_errno = 0;
+    const int sock =
+        connect_tls(NET_IPPROTO_TLS_1_2, SUITE_TLS12_ECDHE_ECDSA_AES_128_GCM_SHA256, 1);
+    const int why = last_connect_errno;
+
+    if (sock >= 0) {
+        (void)zsock_close(sock);
+    }
+    TC_PRINT("TLS 1.2 suite only: connect %s, errno %d\n", sock >= 0 ? "succeeded" : "failed", why);
+    zassert_true(sock < 0, "a client with only a TLS 1.2 suite connected");
+    zassert_true(why != 0, "the connect failed and left no errno");
+    zassert_true(why != ECONNREFUSED,
+                 "the server refused the connection and did not take part in a handshake");
+    zassert_true(why != ETIMEDOUT, "the connect timed out: the server did not answer");
+    the_server_answers();
+}
+
 /* Plain HTTP bytes on the TLS port get no HTTP answer, and the next TLS client is served. */
-ZTEST(management_listener, test_03_plain_http_is_not_answered)
+ZTEST(management_listener, test_04_plain_http_is_not_answered)
 {
     const struct net_sockaddr_in address = loopback_address();
     static const char plain[] = "GET / HTTP/1.1\r\nHost: " SERVER_NAME "\r\n\r\n";
@@ -254,7 +324,7 @@ ZTEST(management_listener, test_03_plain_http_is_not_answered)
  * bytes are either the compressed form (the header says gzip) or hold a mark of the file. The
  * packager compresses a file when that is smaller, so the bytes of a small file are not always its
  * text. */
-ZTEST(management_listener, test_04_the_page_files_are_served_with_type_and_policy)
+ZTEST(management_listener, test_05_the_page_files_are_served_with_type_and_policy)
 {
     static const struct {
         const char *path;
@@ -287,7 +357,7 @@ ZTEST(management_listener, test_04_the_page_files_are_served_with_type_and_polic
  * and the same poll with the header answers 200: only the header differs. The login carries the
  * right Origin and is queued (202 and an attempt identifier); its password is nobody's, because the
  * image has no account. */
-ZTEST(management_listener, test_05_a_poll_without_the_request_header_is_refused)
+ZTEST(management_listener, test_06_a_poll_without_the_request_header_is_refused)
 {
     static const char body[] = "{\"user\":\"admin\",\"password\":\"not the password of anyone\"}";
     char request[512];

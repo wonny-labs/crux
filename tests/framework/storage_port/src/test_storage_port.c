@@ -13,9 +13,11 @@
  *                       (CONFIG_FILE_SYSTEM_MKFS=n): the storage step fails, nothing is formatted,
  *                       File stays not ready, and the start goes on without web management.
  *   store_root_refused  the volume mounts, and a regular file stands where the store directory
- *                       "secure-a" goes: File refuses the root, the storage step fails, the volume
- *                       and the file are left as they were, the root stays unbound, and the start
- *                       goes on without web management.
+ *                       "secure-a" goes: the binding of the store roots fails, the storage step
+ *                       fails, the volume is not formatted and the file keeps its bytes, the store
+ *                       roots stay unbound, and the start goes on without web management. The
+ *                       framework creates the directory "secure-b" before it binds, so that
+ *                       directory is on the volume afterwards; nothing else is added.
  *
  * Both images start the framework in their first case, so a failed step leaves the controller
  * running, and the start function still returns CONTROLLER_FRAMEWORK_OK (<controller/framework.h>).
@@ -25,6 +27,7 @@
  * directly to prepare and read the volume; the framework is reached only through its start
  * function. */
 
+#include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -106,10 +109,14 @@ ZTEST(storage_port, test_01_a_volume_that_does_not_mount_fails_the_storage_step)
     expect_start_without_web_management(drain_log(), "management start refused at medium");
 }
 
-/* The failed mount formatted nothing: the volume still does not mount, and File is not ready. */
+/* The failed mount formatted nothing: the volume still does not mount (and is not mounted already),
+ * and File is not ready. */
 ZTEST(storage_port, test_02_a_failed_mount_formats_nothing_and_leaves_file_not_ready)
 {
-    zassert_not_equal(fs_mount(volume()), 0, "the volume mounts: something formatted it");
+    const int mounted = fs_mount(volume());
+
+    zassert_not_equal(mounted, 0, "the volume mounts: something formatted it");
+    zassert_not_equal(mounted, -EBUSY, "the volume is mounted already");
     expect_file_is_not_ready();
 }
 
@@ -124,9 +131,12 @@ static void path_of(char *path, size_t capacity, const char *name)
 }
 
 /* The volume mounts, and a regular file stands where the framework puts the store directory
- * "secure-a": File refuses a root that is not a directory, the storage step fails and the start
- * goes on. The test formats the blank RAM disk itself, as FatFs names it (the mount point without
- * its leading slash), writes the file and unmounts before the start. */
+ * "secure-a": the binding of the store roots fails (the log names the step "store roots"), the
+ * storage step fails and the start goes on. That File is what refuses the root is inferred, not
+ * observed: Crux's contract (<crux/file_zephyr.h>) answers CRUX_FILE_ERR_NOT_SUPPORTED for a path
+ * that is not a directory, and the zone's mkdir accepts an existing entry. The test formats the
+ * blank RAM disk itself, as FatFs names it (the mount point without its leading slash), writes the
+ * file and unmounts before the start. */
 ZTEST(storage_port, test_01_a_store_root_that_file_refuses_fails_the_storage_step)
 {
     char path[64];
@@ -147,8 +157,9 @@ ZTEST(storage_port, test_01_a_store_root_that_file_refuses_fails_the_storage_ste
     expect_start_without_web_management(drain_log(), "management start refused at store roots");
 }
 
-/* The refused bind left the volume and the file as they were and the store roots unbound. The
- * framework keeps the volume mounted, so it is read in place. */
+/* The refused bind left the file with its bytes and the store roots unbound; the only addition is
+ * the directory "secure-b", which the framework creates before it binds. The framework keeps the
+ * volume mounted, so it is read in place. */
 ZTEST(storage_port, test_02_a_refused_bind_leaves_the_volume_and_file_not_ready)
 {
     char path[64];
@@ -166,6 +177,9 @@ ZTEST(storage_port, test_02_a_refused_bind_leaves_the_volume_and_file_not_ready)
     zassert_equal(fs_close(&file), 0);
     text[sizeof text - 1u] = '\0';
     zassert_str_equal(text, FILE_TEXT);
+    path_of(path, sizeof path, "secure-b");
+    zassert_equal(fs_stat(path, &entry), 0, "the framework made no directory secure-b");
+    zassert_equal(entry.type, FS_DIR_ENTRY_DIR);
     expect_file_is_not_ready();
 }
 

@@ -90,6 +90,14 @@ static int responder_socket = -1;
 static atomic_t polls_seen;
 static atomic_t late_answer_sent;
 static int64_t last_answer_seconds;
+/* For each entry of the script: the answer in nanoseconds since 1970, the clock when the answer was
+ * made (ANSWER_FROM_CLOCK only), the uptime when it was sent and when the poll's first request
+ * came, and the requests of that poll (the first and the resent ones). */
+static int64_t answer_ns[ARRAY_SIZE(script)];
+static int64_t clock_at_answer_ns[ARRAY_SIZE(script)];
+static int64_t answer_sent_ms[ARRAY_SIZE(script)];
+static int64_t first_request_ms[ARRAY_SIZE(script)];
+static atomic_t requests[ARRAY_SIZE(script)];
 
 static char log_text[65536];
 static size_t log_length;
@@ -112,22 +120,26 @@ static crux_realtime_snapshot_t snapshot(void)
 
 /* A server packet: version 3, mode 4, stratum 2 (0 for a kiss-o'-death), the originate time copied
  * from the request's transmit time, and the chosen time as receive and transmit time. */
-static void build_reply(uint8_t *reply, const uint8_t *request, const answer_t *answer)
+static void build_reply(uint8_t *reply, const uint8_t *request, const answer_t *answer,
+                        size_t entry)
 {
     int64_t seconds = answer->seconds;
     uint32_t fraction = answer->fraction;
+    /* The nanoseconds that the fraction stands for, as the library converts it. */
+    int64_t ns =
+        seconds * NS_PER_SECOND + (int64_t)(((uint64_t)fraction * (uint64_t)NS_PER_SECOND) >> 32);
 
     if (answer->kind == ANSWER_FROM_CLOCK) {
         crux_realtime_snapshot_t now = {0};
 
         (void)crux_realtime_get_snapshot(&now);
-        const int64_t ns = now.timestamp.seconds * NS_PER_SECOND +
-                           (int64_t)now.timestamp.nanoseconds +
-                           answer->offset_ms * INT64_C(1000000);
-
+        clock_at_answer_ns[entry] =
+            now.timestamp.seconds * NS_PER_SECOND + (int64_t)now.timestamp.nanoseconds;
+        ns = clock_at_answer_ns[entry] + answer->offset_ms * INT64_C(1000000);
         seconds = ns / NS_PER_SECOND;
         fraction = (uint32_t)(((uint64_t)(ns % NS_PER_SECOND) << 32) / (uint64_t)NS_PER_SECOND);
     }
+    answer_ns[entry] = ns;
     last_answer_seconds = seconds;
 
     const uint32_t ntp_seconds = (uint32_t)(seconds + NTP_OFFSET_1970);
@@ -168,7 +180,15 @@ static void responder_entry(void *a, void *b, void *c)
 
         any_request = true;
         last_request = now;
-        if (got != NTP_PACKET_BYTES || !new_poll) {
+        if (got != NTP_PACKET_BYTES) {
+            continue;
+        }
+        if (!new_poll) {
+            const atomic_val_t current = atomic_get(&polls_seen) - 1;
+
+            if (current >= 0 && current < (atomic_val_t)ARRAY_SIZE(script)) {
+                (void)atomic_inc(&requests[current]);
+            }
             continue;
         }
         const atomic_val_t entry = atomic_inc(&polls_seen);
@@ -179,8 +199,11 @@ static void responder_entry(void *a, void *b, void *c)
         const answer_t *answer = &script[entry];
         uint8_t reply[NTP_PACKET_BYTES];
 
+        first_request_ms[entry] = now;
+        (void)atomic_inc(&requests[entry]);
         k_msleep((int32_t)answer->delay_ms);
-        build_reply(reply, request, answer);
+        build_reply(reply, request, answer, (size_t)entry);
+        answer_sent_ms[entry] = k_uptime_get();
         (void)zsock_sendto(responder_socket, reply, sizeof reply, 0, (struct net_sockaddr *)&from,
                            from_length);
         if (answer->delay_ms > 0u) {
@@ -244,6 +267,25 @@ static int64_t total_ns(crux_realtime_t time)
     return time.seconds * NS_PER_SECOND + (int64_t)time.nanoseconds;
 }
 
+/* The clock now, less a reference instant carried forward by the uptime that passed since the
+ * entry's answer was sent: near 0 when the clock runs from that instant. The clock is read in a
+ * poll, not when the framework set it, so the comparison carries the reference forward instead of
+ * reading at once as the old direct call could. The uptime has millisecond steps. */
+static int64_t clock_less(int64_t reference_ns, size_t entry)
+{
+    const crux_realtime_snapshot_t now = snapshot();
+    const int64_t elapsed_ns = (k_uptime_get() - answer_sent_ms[entry]) * INT64_C(1000000);
+
+    return total_ns(now.timestamp) - (reference_ns + elapsed_ns);
+}
+
+#define MS(value) (INT64_C(value) * INT64_C(1000000))
+/* The entries of the script that the cases below read. */
+#define ENTRY_LATE 1u
+#define ENTRY_FIRST 4u
+#define ENTRY_SMALL 5u
+#define ENTRY_MEDIUM 6u
+
 ZTEST_SUITE(time_sync, NULL, NULL, NULL, NULL, NULL);
 
 /* The framework starts its time synchronisation with the options of this image. */
@@ -276,7 +318,20 @@ ZTEST(time_sync, test_02_a_kiss_of_death_never_sets_the_clock)
  */
 ZTEST(time_sync, test_03_an_answer_after_the_timeout_never_sets_the_clock)
 {
-    const char *log = wait_for("sync action=no-action reason=timeout", 1, WAIT_POLL_MS);
+    static const char line[] = "sync action=no-action reason=timeout";
+    const char *log = drain_log();
+
+    /* Read the log in steps of 10 ms, so that the time from the poll's first request to the
+     * decision is known within that step plus the log thread's delay. */
+    for (int32_t waited = 0; occurrences(log, line) == 0u && waited < WAIT_POLL_MS; waited += 10) {
+        k_msleep(10);
+        log = drain_log();
+    }
+    zassert_equal(1u, occurrences(log, line), "%s", log);
+    const int64_t took = k_uptime_get() - first_request_ms[ENTRY_LATE];
+
+    /* The library waits about the timeout (600 ms) and at most one more round (up to 1600 ms). */
+    zassert_true(took >= 500 && took < 1900, "the query took about %lld ms", (long long)took);
 
     for (int waited = 0; !atomic_get(&late_answer_sent) && waited < 5000; waited += WAIT_STEP_MS) {
         k_msleep(WAIT_STEP_MS);
@@ -313,11 +368,13 @@ ZTEST(time_sync, test_05_the_first_answer_sets_the_clock_synchronised_from_an_ex
     zassert_true(now.is_valid);
     zassert_true(now.is_synchronized);
     zassert_equal(CRUX_REALTIME_SOURCE_EXTERNAL, now.last_source);
-    zassert_true(total_ns(now.timestamp) >= T0 * NS_PER_SECOND + 500000000,
-                 "the clock is behind the answer");
-    zassert_true(total_ns(now.timestamp) < T0 * NS_PER_SECOND + 1500000000,
-                 "the clock is far ahead of the answer");
+    zassert_equal(answer_ns[ENTRY_FIRST], T0 * NS_PER_SECOND + MS(500));
+    const int64_t off = clock_less(answer_ns[ENTRY_FIRST], ENTRY_FIRST);
+
+    zassert_true(off > -MS(100) && off < MS(100), "the clock is %lld ns from the answer",
+                 (long long)off);
     zassert_equal(1u, occurrences(log, "action=apply-set"), "%s", log);
+    zassert_equal(1, atomic_get(&requests[ENTRY_FIRST]), "the library sent more than one request");
 }
 
 /* An answer about 50 ms from a synchronised clock is left alone, and the clock stays synchronised.
@@ -328,6 +385,11 @@ ZTEST(time_sync, test_06_a_small_difference_is_left_alone)
 
     zassert_true(snapshot().is_synchronized);
     zassert_equal(1u, occurrences(log, "action=apply-set"), "the small answer was set: %s", log);
+    /* Left alone: the clock only moved on by the time that passed, not by the 50 ms. */
+    const int64_t moved = clock_less(clock_at_answer_ns[ENTRY_SMALL], ENTRY_SMALL);
+
+    zassert_true(moved > -MS(40) && moved < MS(40), "the clock moved %lld ns beyond the time",
+                 (long long)moved);
 }
 
 /* An answer about 500 ms from a synchronised clock is set as a correction. */
@@ -339,6 +401,13 @@ ZTEST(time_sync, test_07_a_medium_difference_is_corrected)
     zassert_true(now.is_synchronized);
     zassert_equal(CRUX_REALTIME_SOURCE_EXTERNAL, now.last_source);
     zassert_equal(2u, occurrences(log, "action=apply-set"), "%s", log);
+    /* Corrected: the clock runs from the answer, about 500 ms past the clock it replaced. */
+    const int64_t off = clock_less(answer_ns[ENTRY_MEDIUM], ENTRY_MEDIUM);
+    const int64_t moved = clock_less(clock_at_answer_ns[ENTRY_MEDIUM], ENTRY_MEDIUM);
+
+    zassert_true(off > -MS(100) && off < MS(100), "the clock is %lld ns from the answer",
+                 (long long)off);
+    zassert_true(moved > MS(400), "the clock moved only %lld ns", (long long)moved);
 }
 
 /* An answer an hour away from a synchronised clock is refused: the clock keeps its time, stays

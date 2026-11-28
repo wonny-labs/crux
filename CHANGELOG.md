@@ -15,10 +15,11 @@ build configurations by their earlier step ids, S0 to S6.
   responder on loopback: a kiss-o'-death, a late answer and answers outside the range set nothing, then the
   first answer, an answer within the threshold, a correction, a refused large step, the re-synchronisation
   and a clock that goes stale, in one image), `storage_port` (two images: a blank volume without the
-  formatting service and a store directory that Crux File refuses each fail the storage step, change nothing
-  on the volume, leave File not ready, and the start goes on without web management) and
-  `management_listener` (the registered certificate is the one the listener presents to a verifying client,
-  plain HTTP gets no HTTP answer, the page files carry their type and content policy, and an attempt poll
+  formatting service stays unformatted, and a regular file where a store directory goes keeps its bytes while
+  the framework adds only the directory `secure-b`; each fails the storage step, leaves File not ready, and the
+  start goes on without web management) and
+  `management_listener` (the registered certificate is the one the listener presents to a verifying client
+  over the TLS 1.3 suite, a client with only a TLS 1.2 suite is refused, plain HTTP gets no HTTP answer, the page files carry their type and content policy, and an attempt poll
   without the request header answers 403 `csrf_rejected`). Compatibility: tests only; no public interface,
   build option, check or behaviour changes.
 - Base scenario (`tests/framework/base`), specification criteria 26, 29 and 34: the first account logs in
