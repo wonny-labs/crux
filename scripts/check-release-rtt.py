@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Check that a built Zephyr image uses SEGGER RTT only when it is marked as a development image.
+"""Check that a built Zephyr image is a release image without SEGGER RTT.
 
 An RTT shell has no login: anyone with a debug probe on the board gets a shell. RTT buffers also
 take RAM. Crux keeps RTT to development images: an image that sets CONFIG_USE_SEGGER_RTT, or any
-RTT backend, must also set CONFIG_CRUX_DEVELOPMENT_IMAGE. HAS_SEGGER_RTT only says that the SoC could support RTT, so it does
-not count.
+RTT symbol, must also set CONFIG_CRUX_DEVELOPMENT_IMAGE. HAS_SEGGER_RTT only says that the SoC could
+support RTT, so it does not count.
+
+By default this is a release check: it also fails on an image with CONFIG_CRUX_DEVELOPMENT_IMAGE,
+so a release pipeline cannot pass a development image. --allow-development lets a marked image pass,
+for development CI; it never allows RTT in an image without the mark.
 
 With --elf or --nm-output, it also inspects an image that is not marked: the RTT control block
 _SEGGER_RTT must not be defined. The kernel entry z_cstart must be listed, because a stripped image
 or an empty listing would otherwise pass having shown nothing.
 
-cmake/CruxDevelopmentRtt.cmake applies the same rule at configuration, to every Crux Zephyr build.
+cmake/CruxDevelopmentRtt.cmake applies the RTT rule at configuration, to every Crux Zephyr build.
 See docs/rtt-development-console.md.
 
 Usage: check-release-rtt.py --config <build>/zephyr/.config [--elf <build>/zephyr/zephyr.elf]
+                            [--allow-development]
 """
 import argparse
 import os
@@ -45,12 +50,15 @@ def rtt_symbols(settings):
                   if RTT_SYMBOL.search(symbol) and symbol not in CAPABILITY_ONLY)
 
 
-def config_errors(settings):
+def config_errors(settings, allow_development=False):
     # Zephyr always sets something, so this is the wrong file, and it would otherwise pass.
     if not settings:
         return ["the .config holds no settings"]
     if DEVELOPMENT in settings:
-        return []
+        if allow_development:
+            return []
+        return [f"CONFIG_{DEVELOPMENT} is set: this is a development image, never a release image "
+                "(pass --allow-development only in development CI)"]
     return [f"CONFIG_{symbol} is set: only an image with CONFIG_{DEVELOPMENT}=y may use RTT"
             for symbol in rtt_symbols(settings)]
 
@@ -79,6 +87,8 @@ def main(argv):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--elf", type=Path, help="the image's unstripped zephyr.elf, read with nm")
     group.add_argument("--nm-output", type=Path, help="a saved `nm` listing of the image")
+    parser.add_argument("--allow-development", action="store_true",
+                        help=f"pass an image with CONFIG_{DEVELOPMENT}=y (development CI only, never release)")
     args = parser.parse_args(argv)
 
     try:
@@ -86,7 +96,7 @@ def main(argv):
     except OSError as error:
         print(f"error: cannot read {args.config}: {error.strerror}", file=sys.stderr)
         return 1
-    errors = config_errors(settings)
+    errors = config_errors(settings, args.allow_development)
     if not errors and DEVELOPMENT not in settings and (args.elf or args.nm_output):
         try:
             if args.elf:
@@ -104,8 +114,10 @@ def main(argv):
     if errors:
         print("A release image must not use RTT. See docs/rtt-development-console.md.", file=sys.stderr)
         return 1
-    kind = "development image" if DEVELOPMENT in settings else "release image without RTT"
-    print(f"OK: {kind}")
+    if DEVELOPMENT in settings:
+        print("OK: development image, allowed by --allow-development")
+    else:
+        print("OK: release image without RTT")
     return 0
 
 

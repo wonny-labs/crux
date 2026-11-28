@@ -1,8 +1,9 @@
 """SEGGER RTT is a development facility: only an image marked CONFIG_CRUX_DEVELOPMENT_IMAGE may use it.
 
-The same table of images goes through the .config check in scripts/check-release-rtt.py and the
-configuration rule in cmake/CruxDevelopmentRtt.cmake. The recorded configurations of real release
-images pass the check. The Crux snippets crux-rtt-log and crux-rtt-shell mark the image and keep log and
+The same table of images goes through the configuration rule in cmake/CruxDevelopmentRtt.cmake and
+the .config check in scripts/check-release-rtt.py. The check is a release check: by default it also
+refuses the mark itself, and only --allow-development lets a marked image pass. The recorded
+configurations of real release images pass the check. The Crux snippets crux-rtt-log and crux-rtt-shell mark the image and keep log and
 shell on separate RTT channels. Nothing here needs Zephyr, west or a board.
 """
 from pathlib import Path
@@ -20,7 +21,8 @@ RULE = runpy.run_path(str(SCRIPT))
 SNIPPETS = REPO / "zephyr/snippets"
 GUIDE = REPO / "docs/rtt-development-console.md"
 
-# Each row is what an image sets, and whether the rule accepts it.
+# Each row is what an image sets, and whether the configuration rule accepts it. The release check
+# accepts a row only if the rule does and the image is not marked.
 IMAGES = {
     "release_plain": (["CRUX_MODULE"], True),
     "release_with_serial_shell": (["CRUX_MODULE", "SHELL", "SHELL_BACKEND_SERIAL"], True),
@@ -59,12 +61,35 @@ def run_check(*arguments):
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
+def release_accepts(symbols, accepted):
+    return accepted and "CRUX_DEVELOPMENT_IMAGE" not in symbols
+
+
 class ConfigCheck(unittest.TestCase):
-    def test_every_row(self):
+    def test_every_row_as_a_release_check(self):
         for name, (symbols, accepted) in IMAGES.items():
             with self.subTest(image=name):
                 errors = RULE["config_errors"](RULE["read_config"](dot_config(symbols)))
+                self.assertEqual(not errors, release_accepts(symbols, accepted), errors)
+
+    def test_every_row_with_development_allowed(self):
+        for name, (symbols, accepted) in IMAGES.items():
+            with self.subTest(image=name):
+                errors = RULE["config_errors"](RULE["read_config"](dot_config(symbols)), allow_development=True)
                 self.assertEqual(not errors, accepted, errors)
+
+    def test_a_marked_image_fails_by_default(self):
+        # A release pipeline that runs the check without options must not pass a development image.
+        for symbols in (["CRUX_MODULE", "CRUX_DEVELOPMENT_IMAGE"],
+                        ["CRUX_MODULE", "CRUX_DEVELOPMENT_IMAGE", "USE_SEGGER_RTT"]):
+            with self.subTest(symbols=symbols):
+                text = "\n".join(RULE["config_errors"](RULE["read_config"](dot_config(symbols))))
+                self.assertIn("CONFIG_CRUX_DEVELOPMENT_IMAGE", text)
+                self.assertIn("--allow-development", text)
+
+    def test_an_empty_config_is_refused_with_development_allowed(self):
+        errors = RULE["config_errors"]({}, allow_development=True)
+        self.assertTrue(any("no settings" in error for error in errors), errors)
 
     def test_a_refusal_names_the_symbol_and_the_mark(self):
         errors = RULE["config_errors"](RULE["read_config"](dot_config(["USE_SEGGER_RTT", "LOG_BACKEND_RTT"])))
@@ -109,6 +134,30 @@ class ConfigCheck(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertNotIn("Traceback", result.stderr)
 
+    def test_the_command_refuses_a_development_image_unless_allowed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / ".config"
+            config.write_text(dot_config(["CRUX_MODULE", "CRUX_DEVELOPMENT_IMAGE", "USE_SEGGER_RTT"]),
+                              encoding="utf-8")
+            result = run_check("--config", str(config))
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("CONFIG_CRUX_DEVELOPMENT_IMAGE", result.stderr)
+            result = run_check("--config", str(config), "--allow-development")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout, "OK: development image, allowed by --allow-development\n")
+
+    def test_the_option_does_not_allow_rtt_without_the_mark(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / ".config"
+            config.write_text(dot_config(["CRUX_MODULE", "USE_SEGGER_RTT"]), encoding="utf-8")
+            result = run_check("--config", str(config), "--allow-development")
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            config.write_text(dot_config(["CRUX_MODULE"]), encoding="utf-8")
+            result = run_check("--config", str(config), "--allow-development")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout, "OK: release image without RTT\n")
+
 
 NM_RELEASE = """\
 60002000 T main
@@ -149,15 +198,17 @@ class ImageCheck(unittest.TestCase):
                 result = run_check("--config", str(config), "--nm-output", str(listing))
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
 
-    def test_a_development_image_is_not_inspected(self):
+    def test_an_allowed_development_image_is_not_inspected(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / ".config"
             config.write_text(dot_config(["CRUX_MODULE", "CRUX_DEVELOPMENT_IMAGE", "USE_SEGGER_RTT"]),
                               encoding="utf-8")
             listing = Path(directory) / "nm.txt"
             listing.write_text(NM_WITH_RTT, encoding="utf-8")
-            result = run_check("--config", str(config), "--nm-output", str(listing))
+            result = run_check("--config", str(config), "--nm-output", str(listing), "--allow-development")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = run_check("--config", str(config), "--nm-output", str(listing))
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
     @unittest.skipUnless(shutil.which("cc") and shutil.which("nm"), "requires a C compiler and nm")
     @unittest.skipIf(sys.platform == "darwin", "Mach-O adds a leading underscore to every C symbol")
@@ -220,7 +271,10 @@ class Snippets(unittest.TestCase):
                 self.assertEqual(self_name, name)
                 self.assertEqual(settings.get("CRUX_DEVELOPMENT_IMAGE"), "y")
                 self.assertEqual(settings.get("USE_SEGGER_RTT"), "y")
-                self.assertEqual(RULE["config_errors"](dict(settings, CRUX_MODULE="y")), [])
+                self.assertEqual(RULE["config_errors"](dict(settings, CRUX_MODULE="y"), allow_development=True),
+                                 [])
+                # A release check refuses an image built with either snippet.
+                self.assertNotEqual(RULE["config_errors"](dict(settings, CRUX_MODULE="y")), [])
 
     def test_log_and_shell_use_separate_channels(self):
         # Zephyr's shell_rtt.c refuses the same channel with a BUILD_ASSERT; the snippets never meet it.
@@ -232,6 +286,15 @@ class Snippets(unittest.TestCase):
         self.assertEqual(shell.get("SHELL_BACKEND_RTT_BUFFER"), "1")
         # Log text goes to the log channel only, not again to the shell.
         self.assertEqual(shell.get("SHELL_RTT_INIT_LOG_LEVEL_NONE"), "y")
+
+
+class RttDevelopmentScript(unittest.TestCase):
+    def test_the_build_script_uses_both_modes(self):
+        text = (REPO / "scripts/test-rtt-development.sh").read_text(encoding="utf-8")
+        self.assertIn("--allow-development", text)
+        self.assertIn("OK: development image, allowed by --allow-development", text)
+        # It also shows that the release check, without the option, refuses a development image.
+        self.assertRegex(text, r'if python3 "\$repo/scripts/check-release-rtt.py" --config "\$build/\$name/zephyr/.config"')
 
 
 class Manifest(unittest.TestCase):
@@ -250,7 +313,7 @@ class Guide(unittest.TestCase):
         text = GUIDE.read_text(encoding="utf-8")
         for needle in ("-S crux-rtt-log", "-S crux-rtt-shell", "+crux-rtt", "west update segger",
                        "west rtt", "--rtt-channel 1", "scripts/check-release-rtt.py", "CRUX_DEVELOPMENT_IMAGE",
-                       "-r jlink"):
+                       "-r jlink", "--allow-development", "CONFIG_CRUX_MODULE=n"):
             self.assertIn(needle, text)
 
     def test_the_index_and_the_board_route_link_the_guide(self):

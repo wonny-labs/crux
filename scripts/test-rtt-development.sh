@@ -4,7 +4,8 @@
 #
 # It builds the Time sample for the board with -S crux-rtt-log, with -S crux-rtt-shell, with both, and
 # without either. The three development images must set CONFIG_CRUX_DEVELOPMENT_IMAGE and RTT, and use
-# separate channels. The plain image must pass scripts/check-release-rtt.py with --config and --elf.
+# separate channels. scripts/check-release-rtt.py must refuse them by default and pass them only with
+# --allow-development. The plain image must pass the check with --config and --elf.
 # A build that sets CONFIG_USE_SEGGER_RTT without the mark must stop at configuration.
 #
 # Run outside CI it changes the local workspace: it adds +crux-rtt to manifest.group-filter and fetches
@@ -63,8 +64,12 @@ build_image plain
 for name in log shell both; do
     config_has "$name" CONFIG_CRUX_DEVELOPMENT_IMAGE=y
     config_has "$name" CONFIG_USE_SEGGER_RTT=y
-    python3 "$repo/scripts/check-release-rtt.py" --config "$build/$name/zephyr/.config" | grep -qx 'OK: development image' \
-        || fail "$name: the check does not report a development image"
+    if python3 "$repo/scripts/check-release-rtt.py" --config "$build/$name/zephyr/.config" >/dev/null 2>&1; then
+        fail "$name: the release check passes a development image"
+    fi
+    python3 "$repo/scripts/check-release-rtt.py" --config "$build/$name/zephyr/.config" --allow-development \
+        | grep -qx 'OK: development image, allowed by --allow-development' \
+        || fail "$name: the check with --allow-development does not report a development image"
 done
 config_has log CONFIG_LOG_BACKEND_RTT=y
 config_has log CONFIG_LOG_BACKEND_RTT_BUFFER=0

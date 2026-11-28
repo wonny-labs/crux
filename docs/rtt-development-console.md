@@ -2,7 +2,7 @@
 
 For developers who debug a board through a SEGGER J-Link and have no serial port at hand. This page shows how to build a development image with Zephyr logging and the Zephyr shell on SEGGER Real-Time Transfer (RTT), and how to read them.
 
-RTT is for development images only. A release image must not use it: the Crux module stops the build, and `scripts/check-release-rtt.py` checks a built image.
+RTT is for development images only. A build without the development mark stops if it sets RTT, and `scripts/check-release-rtt.py` refuses a development image unless you pass `--allow-development`.
 
 ## What Crux provides
 
@@ -10,9 +10,9 @@ RTT is for development images only. A release image must not use it: the Crux mo
 | --- | --- |
 | Snippet `crux-rtt-log` | Zephyr logging on RTT **channel 0**, the RTT terminal (`CONFIG_LOG_BACKEND_RTT`) |
 | Snippet `crux-rtt-shell` | The Zephyr shell on RTT **channel 1** (`CONFIG_SHELL_BACKEND_RTT`). Log text is not repeated in this shell |
-| Mark `CONFIG_CRUX_DEVELOPMENT_IMAGE` | Both snippets set it. Without it, a build that sets `CONFIG_USE_SEGGER_RTT` or any RTT backend stops at configuration ([`cmake/CruxDevelopmentRtt.cmake`](../cmake/CruxDevelopmentRtt.cmake)) |
+| Mark `CONFIG_CRUX_DEVELOPMENT_IMAGE` | Both snippets set it. Without it, a build that sets `CONFIG_USE_SEGGER_RTT` or any other RTT symbol stops at configuration ([`cmake/CruxDevelopmentRtt.cmake`](../cmake/CruxDevelopmentRtt.cmake)). This applies to every image, with or without management (the [command line contract](cli-contract.md#segger-rtt-rule)) |
 | West group `crux-rtt` | The SEGGER RTT sources (`modules/debug/segger`), at the revision that Zephyr's own manifest pins. It is off by default, so an ordinary workspace cannot build RTT |
-| [`scripts/check-release-rtt.py`](../scripts/check-release-rtt.py) | Checks a built image: no RTT symbol in `.config` unless the image is marked, and with `--elf` no RTT control block `_SEGGER_RTT` in the image |
+| [`scripts/check-release-rtt.py`](../scripts/check-release-rtt.py) | Release check of a built image: no development mark and no RTT symbol in `.config`, and with `--elf` no RTT control block `_SEGGER_RTT` in the image. `--allow-development` passes a marked image, for development CI only |
 
 Log and shell use separate channels because Zephyr refuses them on the same channel (a `BUILD_ASSERT` in Zephyr's `subsys/shell/backends/shell_rtt.c`). Use one snippet or both.
 
@@ -20,6 +20,7 @@ Log and shell use separate channels because Zephyr refuses them on the same chan
 
 - An image with Crux management (`CONFIG_CRUX_CLI`, `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH`) cannot use `crux-rtt-shell`. Rule L5 of the [command line contract](cli-contract.md) allows only the serial shell backend there, and the build stops. `crux-rtt-log` works in such an image.
 - An image with Crux Logging (`CONFIG_CRUX_LOGGING`) cannot use `crux-rtt-log`: Crux Logging refuses `CONFIG_LOG_BACKEND_RTT`.
+- An image with `CONFIG_CRUX_MODULE=n` cannot use RTT in a build that loads the Crux module, for example with `-DZEPHYR_EXTRA_MODULES` naming this repository. The rule applies to every such build, and the mark depends on `CONFIG_CRUX_MODULE`, so Kconfig drops it. This also stops Zephyr's own `rtt-console` and `rtt-tracing` snippets. The Crux snippets do not set `CONFIG_CRUX_MODULE`: set it in the image.
 - RTT needs a probe that supports it and a SoC for which Zephyr sets `CONFIG_HAS_SEGGER_RTT`. `native_sim` has no RTT.
 - RTT uses RAM for its buffers, and the shell polls for input every 10 ms.
 - Only one host program should read a channel at a time. Two readers take data from each other.
@@ -76,11 +77,13 @@ Run the commands in the Dev Container, from the repository root (`/workspace/cru
 
 ## Check that a release image has no RTT
 
-Run the check on every image that you release, with the image's own build directory:
+Run the check on every image that you release, with the image's own build directory and no other option:
 
 ~~~sh
 python3 scripts/check-release-rtt.py --config build/<image>/zephyr/.config --elf build/<image>/zephyr/zephyr.elf
 ~~~
 
-Pass: it prints `OK: release image without RTT` and exits with status 0. For a cross-built image, set `NM` to the toolchain's `nm`, for example `NM=arm-zephyr-eabi-nm`. A development image prints `OK: development image`; never release it.
+Pass: it prints `OK: release image without RTT` and exits with status 0. For a cross-built image, set `NM` to the toolchain's `nm`, for example `NM=arm-zephyr-eabi-nm`. It exits with status 1 for an image with `CONFIG_CRUX_DEVELOPMENT_IMAGE`, with or without RTT.
+
+Development CI may pass `--allow-development` to accept a marked image; the check then prints `OK: development image, allowed by --allow-development`. Never pass it in a release pipeline. It does not allow RTT in an image without the mark.
 
