@@ -90,7 +90,10 @@ nm="$(sed -n 's/^CMAKE_NM:[A-Z]*=//p' "$build/plain/CMakeCache.txt")"
 NM="$nm" python3 "$repo/scripts/check-release-rtt.py" --config "$build/plain/zephyr/.config" \
     --elf "$build/plain/zephyr/zephyr.elf" || fail "the plain image does not pass check-release-rtt.py"
 # The development image's ELF does hold the control block, so the inspection would see it.
-"$nm" "$build/both/zephyr/zephyr.elf" | grep -q ' _SEGGER_RTT$' \
+# Save the listing first: under pipefail, `nm | grep -q` fails when grep stops early and nm gets SIGPIPE.
+symbols="$build/both/zephyr/zephyr.nm.txt"
+"$nm" "$build/both/zephyr/zephyr.elf" > "$symbols" || fail "both: nm cannot list the development image"
+grep -q ' _SEGGER_RTT$' "$symbols" \
     || fail "both: the development image has no _SEGGER_RTT, so the release inspection proves nothing"
 
 # The rule: RTT without the mark stops at configuration.
