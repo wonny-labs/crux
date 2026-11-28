@@ -190,13 +190,12 @@ class WiringTest(unittest.TestCase):
         cls.jobs = jobs(cls.ci)
 
     def test_only_the_ci_workflow_runs_for_pull_requests_and_merges(self):
-        # coverage.yml is advisory and never runs for a pull request (test_coverage_workflow.py).
         for workflow in WORKFLOWS.glob("*.yml"):
             names = triggers(workflow.read_text())
             with self.subTest(workflow=workflow.name):
                 if workflow == CI:
                     self.assertEqual({"push", "pull_request", "schedule", "workflow_dispatch"}, names)
-                elif workflow.name != "coverage.yml":
+                else:
                     self.assertEqual({"workflow_call", "workflow_dispatch"}, names)
                 self.assertNotIn("pull_request_target", names)
 

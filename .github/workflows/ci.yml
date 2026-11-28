@@ -69,12 +69,19 @@ jobs:
       tier: ${{ inputs.tier }}
       base: ${{ inputs.base }}
 
+  # Host coverage in the full tier, native_sim coverage in the nightly tier (ADR-0009 T11).
+  coverage:
+    uses: ./.github/workflows/coverage.yml
+    with:
+      tier: ${{ inputs.tier }}
+      base: ${{ inputs.base }}
+
   # Passes only when every job above succeeded. A fast run (a draft pull request, or a manual
   # fast run) reports under another name, so that its result never stands in for the full tier
   # on the same commit.
   ci-gate:
     name: ${{ (github.event.pull_request.draft || inputs.tier == 'fast') && 'ci-gate (fast)' || 'ci-gate' }}
-    needs: [docs, host, zephyr, psa-crypto, hab-signing, web]
+    needs: [docs, host, zephyr, psa-crypto, hab-signing, web, coverage]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

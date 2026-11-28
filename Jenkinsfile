@@ -272,8 +272,8 @@ pipeline {
         stage('Code Analysis') {
             when { beforeAgent true; expression { stageOn('Code Analysis') } }
             parallel {
-                // Host coverage for every change: the coverage-host job's checks are nightly-only in
-                // the map file, so this stage runs the job with the nightly tier (docs/ci.md#stage-switches).
+                // Host coverage on every build: the coverage-host job's checks are in the full tier, so
+                // this stage runs the job with the nightly tier to cover fast branch builds too (docs/ci.md#stages).
                 stage('coverage-host') {
                     agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/coverage-host/crux" } }
                     steps { script { runJob('coverage-host', 'Code Analysis', 'nightly') } }
