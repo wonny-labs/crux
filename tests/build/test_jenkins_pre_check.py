@@ -263,8 +263,8 @@ class PrepareImageTest(unittest.TestCase):
         self.assertIn("docker image rm", self.stubs.log.read_text())
 
     def test_the_ci_image_script_builds_the_ci_stage_without_j_link(self):
-        # The Jenkinsfile builds through scripts/ci/jenkins/ci-image.sh; this script stays usable by hand
-        # and builds the default (developer) stage.
+        # The Jenkinsfile builds through scripts/ci/jenkins/ci-image.sh, which builds the ci stage.
+        # prepare-image.sh stays usable by hand and builds the default (dev) stage.
         image = (REPO / "scripts/ci/jenkins/ci-image.sh").read_text()
         self.assertIn("build_args=(--build-arg CRUX_JLINK=0 --target ci -f .devcontainer/Dockerfile)", image)
 
