@@ -25,6 +25,7 @@
     "docs/native-sim-interactive.md": "how-to",
     "docs/reviewing.md": "explanation",
     "docs/roadmap.md": "reference",
+    "docs/security-advisory-template.md": "reference",
     "docs/troubleshooting.md": "reference",
     "docs/tutorial.md": "tutorial"
   },

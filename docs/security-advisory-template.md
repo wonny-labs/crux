@@ -1,0 +1,45 @@
+# Security advisory template
+
+Use this text for the private security advisory of a confirmed vulnerability.
+Copy it into the advisory and fill every field.
+The response times and the disclosure rules are in [SECURITY.md](../SECURITY.md).
+
+## Summary
+
+Describe the weakness in one or two sentences.
+
+## Affected
+
+- Commit or release:
+- Build configurations (`minimal`, `workload`, `net`, `base` and so on):
+- Components:
+
+## Reproduction
+
+List the steps that the maintainers run to reproduce the weakness.
+
+## Impact
+
+State what an attacker gains.
+State the conditions that must hold.
+
+## Fix or mitigation
+
+Give the fixed commit or release, or the mitigation.
+Give the date it is available.
+
+## Timeline
+
+- Acknowledged (target: 5 working days after the report):
+- Assessed (target: 10 working days after the report):
+- Fix or mitigation (target: 90 calendar days):
+- Disclosure date:
+
+## CVE
+
+The maintainers request the CVE identifier.
+Record it here once it is assigned.
+
+## Credit
+
+Name the reporter if the reporter agrees.

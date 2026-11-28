@@ -399,29 +399,16 @@ build configurations by their earlier step ids, S0 to S6.
 
 ### Documents
 
-- Status pages match the code at the current pin: the README states that the application interface is in the
-  framework and links the application template; the roadmap describes the services that the base image composes,
-  the five composition interfaces that the boundary check allows, and static sizes with a `base` row (it also names the operator commands and the four named `native_sim` scenarios); the
-  dependencies page names the jobs that switch the Mbed TLS group on; the capabilities page has a `base` section;
-  the documentation map lists the template; the glossary describes `base` and why `management` has no account;
-  the controller framework page gives the current state of each
-  capability and the commands that are available now.
-- The documents follow the documentation guidelines of Crux: one type per page, current state only, one home
-  for each fact, and the Crux page names and terms. `docs/first-hour.md` is renamed `docs/tutorial.md` and takes
-  over the run steps of the Getting started quick start, so there is one path from a clone to the first build and
-  run. `docs/try-on-native-sim.md` becomes the Getting started page: its "Quick start" is "Set up the Dev
-  Container" with the host steps only, its term paragraph points at the glossary, and its dated "What has been
-  checked" record moves to `docs/history/setup-checks.md`; "Why the evidence comes from CI" moves to
-  `docs/architecture.md` and "What `native_sim` is" into the glossary entry for `native_sim`. Getting started then
-  holds only the environment and the first command: the Dev Container details move to `docs/dev-container.md`
-  (reference) and the route without the Dev Container to `docs/native-setup.md` (how-to), with a short section
-  and the same check left on Getting started. The tutorial runs from a working Dev Container in three parts: host
-  tests, the `native_sim` scenarios, and the board image with a board table. The README has the shape of the Crux README (what it
-  is and for whom, what it provides, quick start, where to read next, status and limits, contributing, licence),
-  `docs/README.md` is the documentation map with the type of each page, and the glossary defines workspace, Dev
-  Container and host tests. "Dev Container" is written as Crux writes it. `docs/try-on-native-sim.md` is renamed
-  `docs/getting-started.md`, with the paths in `CONTRIBUTING.md`, `scripts/` and `.devcontainer/`. No
-  firmware image changes.
+- Status pages match the code at the current pin: the README states that the application interface is in the framework and links the application template; the roadmap describes the services that the base image composes, the five composition interfaces that the boundary check allows, and static sizes with a `base` row (it also names the operator commands and the four named `native_sim` scenarios); the dependencies page names the jobs that switch the Mbed TLS group on; the capabilities page has a `base` section; the documentation map lists the template; the glossary describes `base` and why `management` has no account; the controller framework page gives the current state of each capability and the commands that are available now.
+- The documents follow the documentation guidelines of Crux: one type per page, current state only, one home for each fact, and the Crux page names and terms.
+  `docs/first-hour.md` is renamed `docs/tutorial.md` and takes over the run steps of the Getting started quick start, so there is one path from a clone to the first build and run.
+  `docs/try-on-native-sim.md` becomes the Getting started page: its "Quick start" is "Set up the Dev Container" with the host steps only, its term paragraph points at the glossary, and its dated "What has been checked" record moves to `docs/history/setup-checks.md`; "Why the evidence comes from CI" moves to `docs/architecture.md` and "What `native_sim` is" into the glossary entry for `native_sim`.
+  Getting started then holds only the environment and the first command: the Dev Container details move to `docs/dev-container.md` (reference) and the route without the Dev Container to `docs/native-setup.md` (how-to), with a short section and the same check left on Getting started.
+  The tutorial runs from a working Dev Container in three parts: host tests, the `native_sim` scenarios, and the board image with a board table.
+  The README has the shape of the Crux README (what it is and for whom, what it provides, quick start, where to read next, status and limits, contributing, licence), `docs/README.md` is the documentation map with the type of each page, and the glossary defines workspace, Dev Container and host tests.
+  "Dev Container" is written as Crux writes it.
+  `docs/try-on-native-sim.md` is renamed `docs/getting-started.md`, with the paths in `CONTRIBUTING.md`, `scripts/` and `.devcontainer/`.
+  No firmware image changes.
 - The README is an entry point: the quick start points at `docs/first-hour.md`, a step table shows which code
   and which finding teach each Crux capability, the Crux guides at the pin are linked as the canonical place
   for building a product, and a task table replaces the timed reading path. `docs/README.md`,
@@ -451,14 +438,10 @@ build configurations by their earlier step ids, S0 to S6.
   need a reviewed change. `docs/adding-a-step.md` has one numbering scheme, moves the S5 and S6 retellings to an
   appendix, lists the licence line, format, clang-tidy and patch-style checks, and has a section on drivers and
   HAL. The index states the known limits of the checks and tests, which are not scheduled. No firmware image changes.
-- Corrections of earlier entries, which were true when written and are not rewritten: the entries under
-  "Build and manifest" about the `crux-pilot` pin and the Mbed TLS group ("no job enables the group", "stays off
-  in every job", "no controller code uses them yet") describe the repository before step S6. Since S6, the `S6 build` job
-  and the S6 `Budget` row switch the group on in their own runner, and `app/compose/management_start.c` uses
-  the management headers. The "groundwork for a later step S6" entry under "Boundary and budgets" also predates S6: `management_policy` and
-  `management_port.h` are now built into the S6 image. The documents `docs/dependencies.md`,
-  `docs/try-on-native-sim.md`, `docs/roadmap.md`, `docs/glossary.md` and `docs/architecture.md` were corrected
-  to match, and the try-on page now gives commands for Ubuntu 24.04 and WSL2.
+- Corrections of earlier entries, which were true when written and are not rewritten: the entries under "Build and manifest" about the `crux-pilot` pin and the Mbed TLS group ("no job enables the group", "stays off in every job", "no controller code uses them yet") describe the repository before step S6.
+  Since S6, the `S6 build` job and the S6 `Budget` row switch the group on in their own runner, and `app/compose/management_start.c` uses the management headers.
+  The "groundwork for a later step S6" entry under "Boundary and budgets" also predates S6: `management_policy` and `management_port.h` are now built into the S6 image.
+  The documents `docs/dependencies.md`, `docs/try-on-native-sim.md`, `docs/roadmap.md`, `docs/glossary.md` and `docs/architecture.md` were corrected to match, and the try-on page now gives commands for Ubuntu 24.04 and WSL2.
 - Clarification of the same kind: "the S2 comparison with the earlier runs is still to do", in the entry about the
   second zone `app/os` under "Boundary and budgets", means that the S2 image built with that zone has not run on
   a board. The two S2 board runs used an image built before the zone existed, so they are not a comparison with it.
@@ -475,3 +458,9 @@ build configurations by their earlier step ids, S0 to S6.
 - The File binding finding and the S3 findings note (`docs/findings/`), the composition zone note, the README with the
   repository's role, and this changelog together with `SECURITY.md`, `RELEASE.md` and
   `docs/dependencies.md`.
+
+### Security
+
+- `SECURITY.md` states the response times (acknowledge in 5 working days, assess in 10 working days, fix or mitigate in 90 calendar days), coordinated disclosure through a private security advisory, and the CVE request by the maintainers.
+  The maintainers publish the advisory, with its CVE identifier, as the coordinated disclosure.
+  The advisory template is `docs/security-advisory-template.md`.
