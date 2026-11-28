@@ -13,6 +13,8 @@ The rules held here, on the resolved .config of a build:
   encryption that Kconfig can enable, fails;
 - cipher suite symbols: only ECDHE suites with authenticated encryption and TLS 1.3 suites; a known
   refused suite and an unknown suite symbol fail (fail closed);
+- TLS 1.3 key exchange modes: ephemeral and PSK with ephemeral pass; PSK alone, which has no
+  ephemeral key exchange, and an unknown mode fail;
 - the reference configuration states the key type of the device identity, the type is known, and the
   build enables what that type needs;
 - this repository's base configuration holds the statement, and the CI map runs the check on the
@@ -131,10 +133,14 @@ class Policy(unittest.TestCase):
                                   f"CONFIG_MBEDTLS_KEY_EXCHANGE_{symbol}")
 
     def test_tls_1_3_key_exchange_modes(self):
-        for mode in ("PSK_ENABLED", "PSK_EPHEMERAL_ENABLED"):
-            with self.subTest(mode=mode):
-                config = with_lines(GOOD_CONFIG, add=[f"CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_{mode}=y"])
-                self.assertEqual([], problems(config=config))
+        # Ephemeral and PSK with ephemeral both run an ephemeral key exchange and pass.
+        config = with_lines(GOOD_CONFIG, add=["CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_EPHEMERAL_ENABLED=y"])
+        self.assertEqual([], problems(config=config))
+        # PSK alone has no ephemeral key exchange, so no forward secrecy: refused (maintainer decision of
+        # 2026-11-28).
+        self.assert_fails(
+            with_lines(GOOD_CONFIG, add=["CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_ENABLED=y"]),
+            "CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_ENABLED")
         self.assert_fails(
             with_lines(GOOD_CONFIG, add=["CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_NEW_ENABLED=y"]),
             "CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_NEW_ENABLED")

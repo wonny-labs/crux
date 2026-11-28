@@ -27,8 +27,10 @@ configs/config-mbedtls.h; Mbed TLS 4.1.1 at the pin, library/ssl_ciphersuites.c)
 * ``CONFIG_MBEDTLS_CIPHERSUITE_*`` select the dependencies of one suite and do not limit the list
   that Mbed TLS offers (config-mbedtls.h does not read them). They are still checked, against the
   suites of Kconfig.ciphersuites, so that a fragment cannot ask for a refused suite.
-* Every TLS 1.3 suite has authenticated encryption (RFC 8446, section 5.2), so a TLS 1.3 key exchange
-  mode does not change the suite policy; the known modes pass.
+* Every TLS 1.3 suite has authenticated encryption (RFC 8446, section 5.2). The TLS 1.3 key exchange
+  modes ``EPHEMERAL`` and ``PSK_EPHEMERAL`` run an ephemeral key exchange and pass; ``PSK`` alone has
+  none, so no forward secrecy, and fails (a decision of the maintainer for SEC7, which asks for
+  forward-secret suites); an unknown mode fails.
 
 Configuration files: Zephyr's own Mbed TLS (``CONFIG_MBEDTLS_BUILTIN``) with its default
 ``config-mbedtls.h`` and ``config-tf-psa-crypto.h``, no Mbed TLS user file, no TF-PSA-Crypto driver
@@ -68,11 +70,14 @@ REFUSED_KEY_EXCHANGES = {
 }
 
 TLS13_MODE_PREFIX = "CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_"
-KNOWN_TLS13_MODES = frozenset({
+ALLOWED_TLS13_MODES = frozenset({
     "CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_EPHEMERAL_ENABLED",
     "CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_EPHEMERAL_ENABLED",
-    "CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_ENABLED",
 })
+REFUSED_TLS13_MODES = {
+    "CONFIG_MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_ENABLED":
+        "TLS 1.3 PSK without an ephemeral key exchange has no forward secrecy",
+}
 
 # PSA cipher modes that build TLS 1.2 suites without authenticated encryption.
 REFUSED_TLS12_MODES = {
@@ -209,8 +214,10 @@ def problems(config_path, reference_path, header_root=None):
         found.append(f"{symbol}=y: {why}")
 
     for symbol in sorted(s for s in on if s.startswith(TLS13_MODE_PREFIX)):
-        if symbol not in KNOWN_TLS13_MODES:
-            found.append(f"{symbol}=y: a TLS 1.3 key exchange mode unknown to this check")
+        if symbol in ALLOWED_TLS13_MODES:
+            continue
+        why = REFUSED_TLS13_MODES.get(symbol, "a TLS 1.3 key exchange mode unknown to this check")
+        found.append(f"{symbol}=y: {why}")
 
     if "CONFIG_MBEDTLS_SSL_PROTO_TLS1_2" in on:
         for symbol, why in REFUSED_TLS12_MODES.items():

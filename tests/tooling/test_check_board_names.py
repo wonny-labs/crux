@@ -5,12 +5,13 @@ The rules held here:
 
 - the check reads every C source and header of the framework module (framework/ and zephyr/), of the
   application interface (include/) and of the base image: the sources that app/CMakeLists.txt adds
-  outside every if() block, with the local headers that they include outside every preprocessor
-  conditional;
+  outside every block or directly in the branch of if(CONFIG_CRUX_CONTROLLER_FRAMEWORK), with the
+  local headers that they include outside every preprocessor conditional;
 - it reads nothing else: the application template, the tests, the configurations built on the
   workload, board files, Kconfig and CMake files stay outside, as the criterion says (gap C12, D9);
 - a board or SoC name in one of those files fails the check with the file and the line, in code and
-  in comments alike; the name of the simulation target native_sim does not;
+  in comments alike, with an underscore or a hyphen as separator; the name of the simulation target
+  native_sim does not;
 - the sources of this repository pass, and the CI map runs the check in the Boundary job.
 """
 
@@ -100,7 +101,8 @@ class Names(unittest.TestCase):
         for text in ("stm32f4", "STM32H7", "nucleo_f401re", "nrf52840dk", "NRF5340", "esp32s3",
                      "qemu_x86", "qemu_cortex_m3", "frdm_k64f", "rp2040", "lpc55s69", "lpcxpresso55s69",
                      "efr32mg24", "samd21", "atsame54", "RT1170", "mimxrt1170_evk", "s32k3",
-                     "mcxn947", "arduino_uno_r4", "beagleplay", "rpi_pico"):
+                     "mcxn947", "arduino_uno_r4", "beagleplay", "rpi_pico", "mimxrt1060-evk",
+                     "frdm-k64f", "nucleo-f401re", "qemu-x86", "rpi-pico", "nrf52840-dk", "esp32-s3"):
             with self.subTest(text=text):
                 self.assert_names(text)
 
@@ -152,6 +154,19 @@ class Scope(unittest.TestCase):
                  "target_sources(app PRIVATE\n    src/main.c # comment\n)\n")
         with Tree({"app/CMakeLists.txt": cmake, "app/src/x.c": "", "app/src/f.c": ""}) as root:
             self.assertEqual(["app/src/main.c"], relative(root, check_board_names.top_level_app_sources(root)))
+
+    def test_sources_of_the_framework_block_are_the_base_image(self):
+        cmake = ("target_sources(app PRIVATE src/main.c)\n"
+                 "if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)\n"
+                 "    target_sources(app PRIVATE src/framework_glue.c)\n"
+                 "    if(CONFIG_OTHER)\n        target_sources(app PRIVATE src/nested.c)\n    endif()\n"
+                 "else()\n    target_sources(app PRIVATE src/without_framework.c)\nendif()\n"
+                 "if(CONFIG_CRUX_CONTROLLER_WORKLOAD)\n    target_sources(app PRIVATE src/workload.c)\nendif()\n")
+        files = {"app/CMakeLists.txt": cmake, "app/src/framework_glue.c": "", "app/src/nested.c": "",
+                 "app/src/without_framework.c": "", "app/src/workload.c": ""}
+        with Tree(files) as root:
+            self.assertEqual(["app/src/framework_glue.c", "app/src/main.c"],
+                             relative(root, check_board_names.top_level_app_sources(root)))
 
     def test_no_top_level_source_is_a_problem(self):
         with Tree({"app/CMakeLists.txt": "if(A)\ntarget_sources(app PRIVATE src/main.c)\nendif()\n"}) as root:
@@ -212,11 +227,6 @@ class ThisRepository(unittest.TestCase):
         for name in ("app/src/health_policy.h", "app/src/health.c", "template/app/src/main.c"):
             self.assertNotIn(name, names)
 
-    def test_a_board_name_in_the_out_of_scope_sources_is_still_found(self):
-        # The comment of the system configuration names the board; the check would see it if the
-        # file were in its scope, which shows that the names list covers the reference board.
-        text = (ROOT / "app/src/health_policy.h").read_text()
-        self.assertTrue(check_board_names.names_in(text))
 
 
 @ci_map.needs_tomllib

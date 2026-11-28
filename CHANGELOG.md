@@ -13,15 +13,18 @@ build configurations by their earlier step ids, S0 to S6.
   - `board-name-check` (Boundary job, `scripts/check_board_names.py`) fails when a C source or header of the
     framework module (`framework/`, `zephyr/`), the application interface (`include/`) or the base image names a
     board or an SoC. The base image's files are the sources that `app/CMakeLists.txt` adds outside every block
-    and the local headers they include unconditionally. Board files, Kconfig, CMake and the application template
-    are outside. The check is lexical, over a list of board and SoC names, and treats `native_sim` as the
-    simulation target, not as a board.
+    or in the branch of `if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)`, and the local headers they include
+    unconditionally. Board files, Kconfig, CMake and the application template are outside. The check is
+    lexical, over a list of board and SoC names, and treats `native_sim` as the simulation target, not as a
+    board.
   - `base-tls-policy` (base build job, `scripts/check_tls_policy.py`) reads the resolved `.config` of the base
-    image's board build. It fails on a protocol other than TLS 1.2, TLS 1.3 or DTLS 1.2, on a key exchange
-    other than ECDHE, on CBC with TLS 1.2, on a cipher suite symbol other than an ECDHE suite with authenticated
-    encryption or a TLS 1.3 suite, on an unknown symbol of these families, and on a configuration file that
-    Kconfig does not describe. `app/conf/base.conf` states the key type of the device identity, ECDSA P-256,
-    and the check requires the PSA options that the type needs.
+    image's board build. It fails on a protocol other than TLS 1.2, TLS 1.3 or DTLS 1.2, on a TLS 1.2 key
+    exchange other than ECDHE (with ECDSA, RSA or a pre-shared key), on CBC with TLS 1.2, on a cipher suite
+    symbol other than an ECDHE suite with authenticated encryption or a TLS 1.3 suite, on the TLS 1.3 key
+    exchange mode with a pre-shared key alone (no ephemeral key exchange), on an unknown symbol of these
+    families, and on a configuration file that Kconfig does not describe. The TLS 1.3 modes ephemeral and
+    pre-shared key with ephemeral pass. `app/conf/base.conf` states the key type of the device identity,
+    ECDSA P-256, and the check requires the PSA options that the type needs.
   - `host-coverage` now fails below 96 percent total line coverage of the host tests: the total on `main` at
     `d882f7ad` (96.6 percent), rounded down.
 - Design pages: neutral identifiers and names, with unchanged requirements and criteria. Product Ready

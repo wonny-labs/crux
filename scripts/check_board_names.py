@@ -10,7 +10,8 @@ sources" (section 7.2), no wider:
 * the framework module: every ``.c`` and ``.h`` file under ``framework/`` and ``zephyr/``;
 * the application interface: every ``.c`` and ``.h`` file under ``include/``;
 * the base image: the sources that ``app/CMakeLists.txt`` adds to the target ``app`` outside every
-  ``if()``, ``foreach()``, ``while()``, ``function()`` and ``macro()`` block, and the local headers
+  ``if()``, ``foreach()``, ``while()``, ``function()`` and ``macro()`` block or directly in the branch
+  of ``if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)``, and the local headers
   (``#include "..."``) that they include outside every preprocessor conditional, transitively. An
   include guard (``#ifndef X`` then ``#define X`` as the first directives of a header) is not a
   conditional.
@@ -39,6 +40,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 MODULE_TREES = ("framework", "zephyr", "include")
 SUFFIXES = (".c", ".h")
 APP_BUILD_FILE = "app/CMakeLists.txt"
+FRAMEWORK_CONDITION = "CONFIG_CRUX_CONTROLLER_FRAMEWORK"
 
 # A name starts after a character that is not a letter or digit (an underscore, a dot, a hyphen or a
 # slash may precede it, as in CONFIG_SOC_MIMXRT1062 or nxp,imx-wdog) and ends before a letter, unless
@@ -51,7 +53,7 @@ NAMES = [
     r"i\.?mx(?:[ _-]?rt\w*|\d\w*)?",
     r"rt1[0-9]{2}[0-9x]\w*",
     r"evkb?",
-    r"frdm_\w+",
+    r"frdm[_-]\w+",
     r"lpcxpresso\w*",
     r"lpc\d{2,}\w*",
     r"mk\d{2}f\w*",
@@ -60,13 +62,13 @@ NAMES = [
     r"s32k\d\w*",
     # Other SoC families of Zephyr's catalogue.
     r"stm32\w*",
-    r"nucleo_\w+",
+    r"nucleo[_-]\w+",
     r"nrf\d{2,}\w*",
     r"esp32\w*",
     r"esp8266\w*",
     r"rp2040\w*",
     r"rp2350\w*",
-    r"rpi_pico\w*",
+    r"rpi[_-]pico\w*",
     r"atsam\w+",
     r"sam[cdel]\d{2}\w*",
     r"efr32\w*",
@@ -79,7 +81,7 @@ NAMES = [
     r"r7fa\w+",
     r"ra[2468][a-z]\d\w*",
     # Board names that hold no SoC name.
-    r"qemu_\w+",
+    r"qemu[_-]\w+",
     r"arduino\w*",
     r"beagle\w*",
     r"teensy\w*",
@@ -151,18 +153,27 @@ def cmake_commands(text):
 
 
 def top_level_app_sources(repo):
-    """The files that app/CMakeLists.txt adds to the target app outside every block."""
+    """The files that app/CMakeLists.txt adds to the target app for the base image.
+
+    Those are the target_sources() calls outside every block, and those inside the branch of
+    ``if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)`` itself (not its else() or elseif() branches, and not a
+    block nested in it), which only the base image builds.
+    """
     build_file = repo / APP_BUILD_FILE
     if not build_file.is_file():
         return []
     sources = []
-    depth = 0
+    # One entry per open block: True while the block is the framework branch of the base image.
+    blocks = []
     for name, arguments in cmake_commands(build_file.read_text()):
         if name in BLOCK_OPEN:
-            depth += 1
+            blocks.append(name == "if" and arguments.split() == [FRAMEWORK_CONDITION])
+        elif name in ("else", "elseif") and blocks:
+            blocks[-1] = False
         elif name in BLOCK_CLOSE:
-            depth = max(0, depth - 1)
-        elif name == "target_sources" and depth == 0:
+            if blocks:
+                blocks.pop()
+        elif name == "target_sources" and all(blocks):
             words = arguments.split()
             if words[:1] != ["app"]:
                 continue
@@ -236,7 +247,7 @@ def problems(repo):
     repo = pathlib.Path(repo).resolve()
     found = []
     if not top_level_app_sources(repo):
-        found.append(f"{APP_BUILD_FILE}: no base image source found outside the if() blocks")
+        found.append(f"{APP_BUILD_FILE}: no base image source found")
     for path in scope(repo):
         name = path.relative_to(repo).as_posix()
         for number, line in enumerate(path.read_text(errors="replace").splitlines(), start=1):
