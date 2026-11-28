@@ -41,7 +41,10 @@ manifest:
         - crux-boot
     # SEGGER RTT follows the revision in Zephyr's own west.yml at the tag above. Zephyr
     # puts segger in its debug group, which Zephyr's group-filter keeps active, so it is
-    # a plain project in Crux's own optional group, as MCUboot is.
+    # a plain project in Crux's own optional group, as MCUboot is. Licence: the headers of
+    # SEGGER/SEGGER_RTT.c, SEGGER_RTT.h and Config/SEGGER_RTT_Conf.h at this revision grant
+    # redistribution with one condition (keep the copyright notice, the condition and the
+    # disclaimer), a BSD-style licence close to BSD-1-Clause. The repository has no LICENSE file.
     - name: segger
       remote: zephyrproject-rtos
       revision: 50892fdbcf2f570e67baa72b8894a66b16946f72

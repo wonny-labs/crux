@@ -84,6 +84,3 @@ python3 scripts/check-release-rtt.py --config build/<image>/zephyr/.config --elf
 
 Pass: it prints `OK: release image without RTT` and exits with status 0. For a cross-built image, set `NM` to the toolchain's `nm`, for example `NM=arm-zephyr-eabi-nm`. A development image prints `OK: development image`; never release it.
 
-## What has run
-
-The configuration rule, the image check and the snippet contents are tested on the Host by [`tests/build/test_development_rtt.py`](../tests/build/test_development_rtt.py). No RTT image has been built or run on a board yet, and the steps above are not yet verified on hardware.

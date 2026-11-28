@@ -34,6 +34,8 @@ IMAGES = {
                                   "LOG_BACKEND_RTT"], True),
     "development_with_rtt_shell": (["CRUX_MODULE", "CRUX_DEVELOPMENT_IMAGE", "USE_SEGGER_RTT", "SHELL",
                                     "SHELL_BACKEND_RTT", "RTT_CONSOLE"], True),
+    # CMake reads a value of exactly CACHE as a keyword of set(); real Zephyr images set CONFIG_CACHE.
+    "release_with_symbols_named_like_cmake_keywords": (["CRUX_MODULE", "CACHE", "PARENT_SCOPE", "ENV"], True),
     # A symbol that only depends on USE_SEGGER_RTT cannot be set without it, but the check names it anyway.
     "release_with_stray_rtt_backend": (["CRUX_MODULE", "LOG_BACKEND_RTT"], False),
 }
@@ -97,6 +99,10 @@ class ConfigCheck(unittest.TestCase):
                 config.write_text(dot_config(symbols), encoding="utf-8")
                 result = run_check("--config", str(config))
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+            config.write_text(dot_config(["CRUX_MODULE", "USE_SEGGER_RTT"]), encoding="utf-8")
+            result = run_check("--config", str(config))
+            self.assertIn("CONFIG_USE_SEGGER_RTT", result.stderr)
+            self.assertEqual(result.stdout, "")
             config.write_text("", encoding="utf-8")
             self.assertEqual(run_check("--config", str(config)).returncode, 1)
             result = run_check("--config", str(Path(directory) / "missing"))
