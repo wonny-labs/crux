@@ -20,7 +20,10 @@ import xml.etree.ElementTree as ET
 
 REPO = Path(__file__).resolve().parents[1]
 SOURCE_HASH_ALGORITHM = "sha256-path-mode-content-v1"
-FIRMWARE_IDENTITY_ALGORITHM = "crux-firmware-identity-v1"
+# The definition is the one of wonny-labs/crux-controller (RELEASE.md, "Firmware identity"): the same name means the
+# same bytes in both repositories. The name is inside the hashed record, so compare only values of one definition.
+FIRMWARE_IDENTITY_ALGORITHM = "crux-firmware-identity-v2"
+BUILD_INFO = "build_info.yml"
 DISABLED_OPTION = re.compile(rb"# CONFIG_[A-Za-z0-9_]+ is not set")
 
 
@@ -174,15 +177,64 @@ def normalised_config(content: bytes) -> bytes:
     return b"".join(line + b"\n" for line in kept)
 
 
-def firmware_identity(build_root: Path, target: str) -> dict[str, str]:
-    """Identify the firmware by what the build produced, not by where it was built."""
-    config = normalised_config((build_root / ".config").read_bytes())
+def workspace_mapped_config(content: bytes, topdir: str | bytes) -> bytes:
+    """Return the normalised configuration with the west workspace written as WEST_TOPDIR.
+
+    Some Kconfig string values hold absolute paths inside the workspace (Zephyr's
+    TF_PSA_CRYPTO_MODULE_DIR and TF_PSA_CRYPTO_DISPATCH_DIR), so the normalised configuration
+    differs between workspace paths. Every value is kept; only the workspace prefix after a double
+    quote is replaced, with the token that Zephyr's -fmacro-prefix-map uses for the same directory.
+    An empty topdir maps nothing.
+    """
+    config = normalised_config(content)
+    root = (topdir.encode() if isinstance(topdir, str) else topdir).rstrip(b"/")
+    if not root:
+        return config
+    return config.replace(b'"' + root + b"/", b'"WEST_TOPDIR/').replace(
+        b'"' + root + b'"', b'"WEST_TOPDIR"'
+    )
+
+
+def west_topdir(build_dir: Path) -> str:
+    """Return the west workspace of a build, as west build recorded it in build_info.yml.
+
+    A build without it (not made by west build) is refused, so that no identity is computed
+    with the workspace path left in.
+    """
+    path = Path(build_dir) / BUILD_INFO
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        raise ValueError(f"no {BUILD_INFO} in the build directory: build it with west build") from None
+    try:
+        import yaml  # PyYAML, which west installs; only recording a build needs it
+    except ImportError:
+        raise ValueError(f"PyYAML is needed to read {BUILD_INFO}: install west or PyYAML") from None
+    try:
+        info = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        raise ValueError(f"{BUILD_INFO} does not parse: {error}") from None
+    west = info.get("west") if isinstance(info, dict) else None
+    topdir = west.get("topdir") if isinstance(west, dict) else None
+    if not isinstance(topdir, str) or not topdir:
+        raise ValueError(f"{BUILD_INFO} names no west topdir: build it with west build")
+    return topdir
+
+
+def firmware_identity_record(image_sha256: str, config: bytes, target: str, topdir: str) -> dict[str, str]:
+    """The crux-firmware-identity-v2 record of an image and its .config, built in the workspace topdir."""
     return {
         "algorithm": FIRMWARE_IDENTITY_ALGORITHM,
         "target": target,
-        "image_sha256": sha256_file(build_root / "zephyr.bin"),
-        "configuration_sha256": hashlib.sha256(config).hexdigest(),
+        "image_sha256": image_sha256,
+        "configuration_sha256": hashlib.sha256(workspace_mapped_config(config, topdir)).hexdigest(),
     }
+
+
+def firmware_identity(build_root: Path, target: str, topdir: str) -> dict[str, str]:
+    """Identify the firmware by what the build produced, not by where it was built."""
+    return firmware_identity_record(sha256_file(build_root / "zephyr.bin"),
+                                    (build_root / ".config").read_bytes(), target, topdir)
 
 
 def firmware_digest(identity: dict[str, str]) -> str:
@@ -367,6 +419,14 @@ def main() -> int:
     missing = [str(path.relative_to(repo)) for path in required_artifacts if not path.is_file()]
     if missing:
         parser.error("build is missing required provenance inputs: " + ", ".join(missing))
+    try:
+        topdir = west_topdir(build_dir)
+    except ValueError as error:
+        parser.error(str(error))
+    # The mapping replaces the path that build_info.yml names; it must be the workspace whose inputs were captured.
+    if Path(topdir) != workspace:
+        parser.error(f"{BUILD_INFO} names the west workspace {topdir}, not {workspace}: "
+                     "build and record in one workspace, named by its real path")
 
     cache = cmake_cache(build_dir)
     compiler = cache.get("CMAKE_C_COMPILER")
@@ -451,7 +511,7 @@ def main() -> int:
     build_id = hashlib.sha256(
         json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
-    firmware = firmware_identity(build_root, arguments.target)
+    firmware = firmware_identity(build_root, arguments.target, topdir)
     manifest = {
         "schema_version": 2,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
