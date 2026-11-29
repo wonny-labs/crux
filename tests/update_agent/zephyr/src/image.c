@@ -42,9 +42,9 @@ void image_keys_init(void)
     zassert_equal(psa_crypto_init(), PSA_SUCCESS, "PSA Crypto failed to start");
     trusted = generate();
     foreign = generate();
-    zassert_equal(psa_export_public_key(trusted, public_key, sizeof(public_key),
-                                        &public_key_length),
-                  PSA_SUCCESS, "public key export failed");
+    zassert_equal(
+        psa_export_public_key(trusted, public_key, sizeof(public_key), &public_key_length),
+        PSA_SUCCESS, "public key export failed");
 }
 
 void image_public_key(const uint8_t **key, size_t *length)
@@ -112,9 +112,9 @@ size_t image_build(uint8_t *out, size_t capacity, uint8_t major, uint8_t minor, 
 
     uint8_t digest[32];
     size_t digest_length = 0;
-    zassert_equal(psa_hash_compute(PSA_ALG_SHA_256, out, tlv_start, digest, sizeof(digest),
-                                   &digest_length),
-                  PSA_SUCCESS, "hash failed");
+    zassert_equal(
+        psa_hash_compute(PSA_ALG_SHA_256, out, tlv_start, digest, sizeof(digest), &digest_length),
+        PSA_SUCCESS, "hash failed");
     uint8_t raw[64];
     size_t raw_length = 0;
     zassert_equal(psa_sign_hash(foreign_key ? foreign : trusted, PSA_ALG_ECDSA(PSA_ALG_SHA_256),

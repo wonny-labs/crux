@@ -108,8 +108,7 @@ crux_image_result_t crux_image_port_write_magic(crux_image_slot_t slot)
 crux_image_result_t crux_image_port_write_swap_info_test(crux_image_slot_t slot)
 {
     struct boot_swap_state state;
-    if (slot >= CRUX_IMAGE_SLOT_COUNT ||
-        boot_read_swap_state_by_id(slot_area[slot], &state) != 0) {
+    if (slot >= CRUX_IMAGE_SLOT_COUNT || boot_read_swap_state_by_id(slot_area[slot], &state) != 0) {
         return CRUX_IMAGE_ERR_IO;
     }
     return state.magic == BOOT_MAGIC_GOOD && state.swap_type == BOOT_SWAP_TYPE_TEST

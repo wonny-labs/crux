@@ -43,8 +43,8 @@ static bool read_integer(const uint8_t *der, size_t end, size_t *at,
 bool update_ecdsa_der_to_raw(const uint8_t *der, size_t der_length,
                              uint8_t raw[UPDATE_ECDSA_P256_RAW_SIZE])
 {
-    if (der == NULL || der_length < 2u || der[0] != DER_SEQUENCE ||
-        der[1] > DER_SHORT_LENGTH_MAX || (size_t)der[1] + 2u != der_length) {
+    if (der == NULL || der_length < 2u || der[0] != DER_SEQUENCE || der[1] > DER_SHORT_LENGTH_MAX ||
+        (size_t)der[1] + 2u != der_length) {
         return false;
     }
     size_t at = 2;

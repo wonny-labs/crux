@@ -279,8 +279,7 @@ ZTEST(update_agent_native, test_power_cut_across_an_attempt)
         zassert_true(record.running_confirmed, "cut %u: old image not confirmed", n);
         zassert_true(s.state == CRUX_UPDATE_STATE_IDLE || s.state == CRUX_UPDATE_STATE_OUTCOME,
                      "cut %u: state %d", n, s.state);
-        zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "cut %u: retry failed",
-                      n);
+        zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "cut %u: retry failed", n);
         reboot();
         zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "cut %u: retry not TESTING", n);
     }

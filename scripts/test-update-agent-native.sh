@@ -18,6 +18,8 @@ fi
 repo="$(git rev-parse --show-toplevel)"
 workspace="${CRUX_WORKSPACE:-$(dirname "$repo")}"
 out="${CRUX_UPDATE_AGENT_NATIVE_OUT:-$repo/build/zephyr/twister-update-agent}"
+# The PSA job of CI uploads build/psa-crypto/*.txt, so the summary lands there.
+summary="$repo/build/psa-crypto/update-agent-native.txt"
 if [[ ! -f "$workspace/.west/config" || ! -d "$workspace/zephyr" ]]; then
     printf 'Run scripts/bootstrap-zephyr.sh before Zephyr tests.\n' >&2
     exit 2
@@ -45,9 +47,14 @@ mkdir -p "$(dirname "$out")"
     -O "$out" --inline-logs)
 
 # Every configuration must have run and passed, and every case of the suite with it.
-python3 - "$out/twister.json" <<'PY'
+mkdir -p "$(dirname "$summary")"
+python3 - "$out/twister.json" "$summary" <<'PY'
 import json, sys
 suites = json.load(open(sys.argv[1]))["testsuites"]
+with open(sys.argv[2], "w") as summary:
+    for s in suites:
+        for c in s.get("testcases", []):
+            summary.write(f"{s['name']} {c.get('identifier')} {c.get('status')}\n")
 if len(suites) != 1 or suites[0]["status"] != "passed":
     sys.exit(f"expected one passed configuration, got {[(s['name'], s['status']) for s in suites]}")
 cases = suites[0].get("testcases", [])
