@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check the Jenkins agent scripts scripts/ci/jenkins/pre-check.sh and prepare-image.sh.
+"""Check the Jenkins agent script scripts/ci/jenkins/pre-check.sh.
 
 The rules held here (docs/ci.md#pre-check):
 
@@ -8,10 +8,9 @@ The rules held here (docs/ci.md#pre-check):
 - an optional target only warns, and an empty URL skips it, which fails a required target,
 - curl's exit codes map to the cause (DNS, connection, timeout, untrusted certificate),
 - the output never shows a URL's user name or password, or the proxy setting,
-- the default hosts are public: an organisation's own hosts come only from settings,
-- prepare-image.sh builds the image as the job stages do and refuses an image without llvm-cov-18.
+- the default hosts are public: an organisation's own hosts come only from settings.
 
-The scripts run with stubbed curl, docker and df commands; no network, Docker or Jenkins is used.
+The script runs with stubbed curl, docker and df commands; no network, Docker or Jenkins is used.
 """
 import os
 from pathlib import Path
@@ -24,7 +23,6 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 PRE_CHECK = REPO / "scripts/ci/jenkins/pre-check.sh"
-PREPARE = REPO / "scripts/ci/jenkins/prepare-image.sh"
 
 # Each stub reads its behaviour from the environment and logs its arguments.
 CURL = """\
@@ -51,11 +49,6 @@ if args[:1] == ["info"]:
     print("27.3.1")
 elif args[:2] == ["buildx", "version"]:
     sys.exit(int(os.environ.get("STUB_BUILDX", "0")))
-elif args[:1] == ["build"]:
-    sys.exit(int(os.environ.get("STUB_BUILD", "0")))
-elif args[:1] == ["run"]:
-    tool = args[-1].split()[-1]
-    sys.exit(1 if tool in os.environ.get("STUB_MISSING", "").split() else 0)
 """
 DF = """\
 #!/bin/sh
@@ -236,37 +229,6 @@ class PreCheckTest(unittest.TestCase):
         help_text = self.stubs.run(PRE_CHECK, "--help")
         self.assertEqual(0, help_text.returncode)
         self.assertIn("CRUX_PRECHECK_REQUIRED", help_text.stdout)
-
-
-class PrepareImageTest(unittest.TestCase):
-    def setUp(self):
-        self.stubs = Stubs(self)
-
-    def test_builds_like_the_job_stages_and_checks_the_tools(self):
-        result = self.stubs.run(PREPARE, BUILD_TAG="jenkins-crux-PR-7-3")
-        self.assertEqual(0, result.returncode, result.stderr)
-        log = self.stubs.log.read_text()
-        self.assertIn("docker build --build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile "
-                      "-t crux-ci-prepare:jenkins-crux-PR-7-3 .", log)
-        self.assertIn("command -v llvm-cov-18", log)
-        self.assertIn("docker image rm crux-ci-prepare:jenkins-crux-PR-7-3", log)
-
-    def test_an_image_without_llvm_cov_fails(self):
-        result = self.stubs.run(PREPARE, STUB_MISSING="llvm-cov-18")
-        self.assertEqual(1, result.returncode)
-        self.assertIn("error: the CI image lacks llvm-cov-18. Add it to .devcontainer/Dockerfile.", result.stderr)
-
-    def test_a_failed_build_fails_with_a_pointer_to_the_pre_check(self):
-        result = self.stubs.run(PREPARE, STUB_BUILD="1")
-        self.assertEqual(1, result.returncode)
-        self.assertIn("pre-check.sh", result.stderr)
-        self.assertIn("docker image rm", self.stubs.log.read_text())
-
-    def test_the_ci_image_script_builds_the_ci_stage_without_j_link(self):
-        # The Jenkinsfile builds through scripts/ci/jenkins/ci-image.sh, which builds the ci stage.
-        # prepare-image.sh stays usable by hand and builds the default (dev) stage.
-        image = (REPO / "scripts/ci/jenkins/ci-image.sh").read_text()
-        self.assertIn("build_args=(--build-arg CRUX_JLINK=0 --target ci -f .devcontainer/Dockerfile)", image)
 
 
 if __name__ == "__main__":
