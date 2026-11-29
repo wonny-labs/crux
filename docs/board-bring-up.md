@@ -32,7 +32,12 @@ the tasks **Board: Build**, **Board: Flash** and **Board: Clean**, and the profi
 
 The `base` job of `.github/workflows/ci.yml` builds the base image with the baseline gate required. The build needs
 the Mbed TLS modules, which the Dev Container does not fetch: fetch them once as
-[the Tutorial, step 3](tutorial.md#3-fetch-the-mbed-tls-modules) shows. Then:
+[the Tutorial, step 3](tutorial.md#3-fetch-the-mbed-tls-modules) shows.
+
+The first `scripts/dev-shell.sh` run builds the Dev Container image. If your network's proxy re-signs HTTPS, put
+your organisation's root CA as a PEM `.crt` file in `.devcontainer/certs/` before that build, never in a commit
+([README](../.devcontainer/certs/README.md) gives the steps); a certificate error such as `curl: (60)` in the build
+log is the symptom of a missing CA. Then:
 
 ```bash
 bash scripts/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
@@ -99,7 +104,8 @@ By default you provide nothing for the J-Link software: the image build download
 download endpoint and installs it only if its SHA-256 matches. **The download accepts SEGGER's terms of use for
 you, as clicking the download on SEGGER's page does; if you do not accept them, use one of the overrides below.**
 If the download fails or the SHA-256 does not match, the build prints a warning, installs nothing and finishes without the J-Link software; a plain rebuild can reuse that cached step, so use **Dev Containers: Rebuild Container Without Cache** to try the download again.
-If your network's proxy re-signs HTTPS, put your organisation's root CA as a PEM `.crt` file in `.devcontainer/certs/` before this build, never in a commit ([README](../.devcontainer/certs/README.md) gives the steps); a certificate error such as `curl: (60)` in the build log is the symptom of a missing CA.
+A `curl: (60)` certificate error in the build log is the symptom of a missing organisation root CA in
+`.devcontainer/certs/` ([step 1](#1-build-the-image), [README](../.devcontainer/certs/README.md)).
 Two overrides, in this order, win over the download:
 
 - exactly one `JLink_Linux_<version>_x86_64.deb` in `.devcontainer/jlink/packages/` (Git ignores it);
@@ -194,12 +200,18 @@ server that answers on it. Without one, the time stays not synchronised and the 
    and `local stratum 10` lets it answer when it has no time source of its own
    ([chrony.conf](https://chrony-project.org/doc/4.6/chrony.conf.html), *standard* for chrony): add
    `allow 192.168.77.0/24` and `local stratum 10` to its configuration and restart it.
-3. On Windows, the Windows Time service (W32Time) uses UDP port 123 for its NTP client and server
-   ([Windows Time service tools and settings](https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/windows-time-service-tools-and-settings)),
-   so another NTP server on the same PC cannot bind that port while W32Time runs. Stop it in an administrator
-   prompt with `net stop w32time` for the test, and start it again afterwards with `net start w32time`.
-4. Read the UART log: after `time sync started server=192.168.77.1 ...` the framework logs a
-   `sync action=<action> reason=<reason> ...` line for each answer (`framework/src/time_sync.c`).
+3. On Windows, use the NTP server of the Windows Time service (W32Time) itself, so that no second program needs
+   UDP port 123. It is off by default on a stand-alone computer
+   ([Windows Time service tools and settings](https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/windows-time-service-tools-and-settings),
+   *documented but optional*). In the Local Group Policy Editor, enable **Computer Configuration > Administrative
+   Templates > System > Windows Time Service > Time Providers > Enable Windows NTP Server**. Then run
+   `net stop w32time` and `net start w32time` in an administrator prompt. After the test, set the policy back to
+   **Not Configured** and restart the service the same way. If the board gets no answer, check that the host's
+   firewall allows inbound UDP port 123.
+4. Read the UART log: after `time sync started server=192.168.77.1 ...`, each query round logs a
+   `sync action=<action> reason=<reason> ...` line, also when the query got no usable answer. When writing the time
+   fails, the round logs `time set failed status=<status> reason=<reason> ...` instead
+   (`framework/src/time_sync.c`).
 
 No board record of the base image exists, so this page gives no expected log. The record of the two runs of the `net`
 image, which `main` does not build, is [docs/findings/s2-first-board-run.md](findings/s2-first-board-run.md).

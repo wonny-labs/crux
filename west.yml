@@ -28,11 +28,12 @@ manifest:
       # as does crux-reliance. picolibc and cmsis keep their revisions. Earlier pins added what
       # follows. In every image with Zephyr's own TCP, the RFC 6528 initial sequence number and PSA
       # SHA-256 (here base), Crux builds a copy of tcp.c that refuses a connection when the key or
-      # the hash fails; an image without PSA SHA-256 keeps Zephyr's tcp.c. The range adds the start
-      # of the Configuration provider as a composition interface (<crux/configuration_zephyr.h>), a
-      # call that disables a configuration parameter and the update agent core, which only a build
-      # with image state compiles, and fixes a reboot request that finds a pending one so that it
-      # joins it inside the lock. The framework adopts none of the additions yet (gaps C20 and C22).
+      # the hash fails; an image without PSA SHA-256 keeps Zephyr's tcp.c. The range from 13301954
+      # to a70e20ea added the start of the Configuration provider as a composition interface
+      # (<crux/configuration_zephyr.h>), a call that disables a configuration parameter and the
+      # update agent core, which only a build with image state compiles, and fixed a reboot request
+      # that finds a pending one so that it joins it inside the lock. The framework adopts none of
+      # these additions yet (gaps C20 and C22).
       # The deprecated RT1060 File alias that app/conf/base.conf uses is still defined. No Crux tag
       # exists yet, so this is a commit, not a tag.
       revision: 7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9

@@ -499,6 +499,10 @@ class BenchSteps(unittest.TestCase):
         status = step.index("bash scripts/dev-shell.sh bash scripts/bootstrap.sh status")
         self.assertLess(status, step.index("bash scripts/dev-shell.sh lsusb"))
 
+    def test_the_root_ca_step_comes_before_the_first_dev_container_build(self):
+        step = self.step("## 1. Build the image", "## 2.")
+        self.assertLess(step.index(".devcontainer/certs/"), step.index("bash scripts/dev-shell.sh west build"))
+
     def test_troubleshooting_has_a_row_for_a_missing_lsusb(self):
         rows = [line for line in read("docs/troubleshooting.md").splitlines()
                 if line.startswith("|") and "`lsusb: command not found`" in line]
@@ -519,7 +523,8 @@ class BenchSteps(unittest.TestCase):
         section = self.step("### Time server on the bench", "## Other boards")
         text = norm(section)
         for word in ("192.168.77.1/24", "UDP port 123", "chrony", "allow 192.168.77.0/24", "local stratum 10",
-                     "W32Time", "net stop w32time", "net start w32time",
+                     "W32Time", "Enable Windows NTP Server", "documented but optional",
+                     "net stop w32time", "net start w32time",
                      "https://chrony-project.org/doc/4.6/chrony.conf.html",
                      "https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/"
                      "windows-time-service-tools-and-settings"):

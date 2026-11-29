@@ -482,8 +482,9 @@ earlier step ids, S0 to S6.
 ### Documents
 
 - The board route checks the J-Link software before `lsusb`, which comes with it, and puts the root CA step before
-  the image build; troubleshooting has a row for `lsusb: command not found`. A new section, "Time server on the
-  bench", gives the host address, a chrony configuration and the Windows Time service that holds UDP port 123.
+  the first build of the Dev Container image; troubleshooting has a row for `lsusb: command not found`. A new
+  section, "Time server on the bench", gives the host address, a chrony configuration and the steps that use the
+  Windows Time service as the NTP server on Windows.
   Step 3 of the pin procedure names `firmware_identity_algorithm`.
 - Status pages match the code at the current pin: the README states that the application interface is in the framework and links the application template; the roadmap describes the services that the base image composes, the five composition interfaces that the boundary check allows, and static sizes with a `base` row (it also names the operator commands and the four named `native_sim` scenarios); the dependencies page names the jobs that switch the Mbed TLS group on; the capabilities page has a `base` section; the documentation map lists the template; the glossary describes `base` and why `management` has no account; the controller framework page gives the current state of each capability and the commands that are available now.
 - The documents follow the documentation guidelines of Crux: one type per page, current state only, one home for each fact, and the Crux page names and terms.
