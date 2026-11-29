@@ -4,8 +4,8 @@
  *
  * The medium is the bootloader's shared data and the two slots' headers and trailers. A provider
  * reads them and writes the three flags that the contract writes. The Host double of this
- * component implements the port over memory. A Zephyr provider over bootutil is a separate piece
- * of work. This header carries no bootloader type, and a provider owns the translation.
+ * component implements the port over memory, and ports/zephyr over MCUboot's bootutil library.
+ * This header carries no bootloader type, and a provider owns the translation.
  */
 #ifndef CRUX_IMAGE_STATE_PORT_H
 #define CRUX_IMAGE_STATE_PORT_H

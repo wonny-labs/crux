@@ -2,7 +2,7 @@
  * Private ports of the update agent's core. Not a public header: it is not under include/, no
  * usage target exports it, and only a provider and the core include it. A composition links one
  * provider of each port. The Host fakes of the tests implement them over memory; the Zephyr
- * providers (flash areas, NVS, PSA Crypto) are a separate piece of work.
+ * providers (flash areas, NVS, PSA Crypto) are in ports/zephyr.
  *
  * Every port function returns true on success. A provider carries no Zephyr or bootloader type
  * across this seam.

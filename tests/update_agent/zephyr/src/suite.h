@@ -1,0 +1,43 @@
+/* Shared pieces of the update agent's native_sim suite. */
+#ifndef CRUX_UPDATE_AGENT_NATIVE_SUITE_H
+#define CRUX_UPDATE_AGENT_NATIVE_SUITE_H
+
+#include <crux/update_agent.h>
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define SUITE_HEADER_SIZE 0x200u
+#define SUITE_LOAD_ADDRESS 0x80000000u
+#define SUITE_BODY_SIZE 6000u
+#define SUITE_IMAGE_MAX (SUITE_HEADER_SIZE + SUITE_BODY_SIZE + 160u)
+
+extern const crux_update_config_t suite_config;
+
+/* image.c: signed test images in the MCUboot layout, with keys generated at run time. */
+void image_keys_init(void);
+/** Builds an image of the version; @p foreign_key signs it with a key the agent does not trust. */
+size_t image_build(uint8_t *out, size_t capacity, uint8_t major, uint8_t minor, uint16_t revision,
+                   bool foreign_key);
+/** The public key of the trusted signing key, as an uncompressed point. */
+void image_public_key(const uint8_t **key, size_t *length);
+
+/* composition.c: the boot data and the hooks that a composition supplies. */
+void composition_set_running_slot(bool present, crux_image_slot_t slot);
+size_t composition_progress_calls(void);
+
+/* model.c: the bootloader's select and erase rules on the flash simulator, between two boots. */
+void model_erase_all(void);
+void model_install_confirmed(crux_image_slot_t slot, const uint8_t *image, size_t size);
+void model_boot(void);
+bool model_slot_blank(crux_image_slot_t slot);
+
+/* flash_cut.c: freezes the flash simulator after a number of byte writes and unit erases. */
+void flash_cut_init(void);
+void flash_cut_arm(uint32_t operations);
+void flash_cut_disarm(void);
+uint32_t flash_cut_operations(void);
+bool flash_cut_fired(void);
+
+#endif /* CRUX_UPDATE_AGENT_NATIVE_SUITE_H */

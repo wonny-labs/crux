@@ -117,6 +117,16 @@ if(CONFIG_CRUX_SYSTEM)
         "${CMAKE_CURRENT_BINARY_DIR}/system")
 endif()
 
+if(CONFIG_CRUX_IMAGE_STATE)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/image_state/ports/zephyr"
+        "${CMAKE_CURRENT_BINARY_DIR}/image_state")
+endif()
+
+if(CONFIG_CRUX_UPDATE_AGENT)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/update_agent/ports/zephyr"
+        "${CMAKE_CURRENT_BINARY_DIR}/update_agent")
+endif()
+
 if(CONFIG_CRUX_FILE_SIMULATOR OR CONFIG_CRUX_FILE_FATFS_SIMULATOR OR
    CONFIG_CRUX_FILE_FATFS_SDMMC OR CONFIG_CRUX_FILE_FATFS_RAM_DISK OR
    CONFIG_CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK OR CONFIG_CRUX_FILE_RELIANCE_EDGE OR
