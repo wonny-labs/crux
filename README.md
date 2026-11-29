@@ -50,9 +50,11 @@ Look a failure up by its message in [troubleshooting](docs/troubleshooting.md).
 
 ## Status and limits
 
-- CI builds the [build configurations](docs/capabilities.md#build-configurations) `minimal` and `base` for the board and runs the framework's `native_sim` scenarios. It measures static size only, not stack use, heap use or timing.
+- CI builds the [build configurations](docs/capabilities.md#build-configurations) `minimal` and `base` for the board and runs the framework's `native_sim` scenarios.
+  It measures static size only, not stack use, heap use or timing.
 - The application interface is at the lowest stability tier, and no product uses it yet.
-- It is not evidence for any Crux security claim. That evidence is in Crux.
+- It is not evidence for any Crux security claim.
+  That evidence is in Crux.
 
 The [roadmap](docs/roadmap.md) says what is built, what has run on a board and why each limit stands.
 

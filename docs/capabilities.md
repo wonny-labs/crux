@@ -1,7 +1,9 @@
 # Services of the base image
 
 This page is the reference for how the services of the base image behave: what each does, its policy and settings, and
-its limits. It also lists the build configurations and the code to read. The base image (`base`) is the controller image with every framework service and no application; the
+its limits.
+It also lists the build configurations and the code to read.
+The base image (`base`) is the controller image with every framework service and no application; the
 startup steps, the supervision rules and the application interface are specified in the
 [specification](design/controller-framework-spec.md), and the [roadmap](roadmap.md) records what is built, what has
 run on a board and what is open. The findings notes record how the earlier build configurations that first composed
