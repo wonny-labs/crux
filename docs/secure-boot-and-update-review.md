@@ -191,7 +191,8 @@ The plan defines trust levels, declared per result and never implied ([plan, sec
 | Rejection of an oversized or misaligned image | Verified by command for the inspector's `fit` decision on synthetic images (a model decision). Not verified for `imgtool` and MCUboot: the check against the real images and `imgtool sign` is called by the composition script (approved by the owner on 2026-11-16, #489) and has not run on a real build | Host tests only | [boot image inspection](boot-image-inspection.md) |
 | Reproducibility of the committed composition | Not verified. The comparison logic is Verified by command on synthetic build trees; the check of two real builds is prepared and not wired | Host tests only | [boot reproducibility](boot-reproducibility.md) |
 | RT1170-EVK composition | Not verified | Not built | none |
-| HAB structure, closed configuration, eMMC hardware | Not verified | Not started | none |
+| HAB structure of SPSDK-signed synthetic images (NOR and SD/eMMC layouts) | Verified by command | CI `hab-signing` job, synthetic input, throwaway per-run keys; not a signature verification | [HAB status](boot-hab-status.md#software-signing-test-throwaway-keys-no-board) |
+| HAB on a real first-stage image or a board, closed configuration, eMMC hardware | Not verified | Not started | none |
 
 ## 10. Open decisions for the team
 
