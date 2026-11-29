@@ -100,11 +100,16 @@ _PROVENANCE = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_PROVENANCE)
 
 
-def firmware_identity_of(image_sha256, config_bytes, target=TARGET):
-    """The firmware identity digest as scripts/record-build-provenance.py computes it, from the recorder's own functions."""
-    identity = dict(algorithm=_PROVENANCE.FIRMWARE_IDENTITY_ALGORITHM, target=target, image_sha256=image_sha256,
-                    configuration_sha256=hashlib.sha256(_PROVENANCE.normalised_config(config_bytes)).hexdigest())
-    return _PROVENANCE.firmware_digest(identity)
+def firmware_identity_of(image_sha256, config_bytes, topdir, target=TARGET):
+    """The firmware identity digest as scripts/record-build-provenance.py computes it, from the recorder's own functions.
+
+    ``topdir`` is the west workspace of the build, whose prefix in quoted configuration values the definition maps."""
+    return _PROVENANCE.firmware_digest(_PROVENANCE.firmware_identity_record(image_sha256, config_bytes, target, topdir))
+
+
+def build_workspace(config_path):
+    """The west workspace that ``build_info.yml`` names; the build leaves it next to ``zephyr/.config``. Raises ValueError."""
+    return _PROVENANCE.west_topdir(Path(config_path).parent.parent)
 
 
 def symbol_sizes(elf_path):
@@ -146,7 +151,7 @@ def check_image(binary_path, elf_path, config_path, *, bench_manifest, patched_z
     return dict(elf_sections_match_bin=True, gap_fill=255, bin_address=0x60000000, bin_bytes=geometry['binary_bytes'],
                 main_stack=geometry['symbols']['z_main_stack'], stack_objects={n: sizes[n] for n in STACK_OBJECTS},
                 firmware_identity=firmware_identity_of(hashlib.sha256(Path(binary_path).read_bytes()).hexdigest(),
-                                                       Path(config_path).read_bytes()),
+                                                       Path(config_path).read_bytes(), build_workspace(config_path)),
                 patched_zephyr=zephyr)
 
 

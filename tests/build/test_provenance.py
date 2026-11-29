@@ -132,11 +132,14 @@ def config_text(location, disabled="CONFIG_UNUSED", value="1"):
             f"# end of crux-pilot ({location})\n")
 
 
-def write_build(repo, relative="build/app", location=None):
-    """Fake build outputs: the image is fixed, the path shows up where the PoC measured it."""
+def write_build(repo, relative="build/app", location=None, topdir=None):
+    """Fake build outputs: the image is fixed, the path shows up where the PoC measured it.
+
+    ``build_info.yml`` names the west workspace as ``west build`` writes it; by default the repository's parent."""
     location = location or str(repo)
     build = repo / relative
     (build / "zephyr").mkdir(parents=True)
+    (build / "build_info.yml").write_text(f"west:\n  topdir: {json.dumps(str(topdir or repo.parent))}\n")
     (build / "zephyr/zephyr.bin").write_bytes(b"\x7fimage")
     (build / "zephyr/zephyr.elf").write_text(f"elf {location}\n")
     (build / "zephyr/.config").write_text(config_text(location))
@@ -207,7 +210,7 @@ class ConfigNormalisationTest(unittest.TestCase):
     def test_configuration_hash_ignores_paths_but_not_settings(self):
         def identity(directory, text):
             (directory / ".config").write_text(text)
-            return PROVENANCE.firmware_identity(directory, "board")["configuration_sha256"]
+            return PROVENANCE.firmware_identity(directory, "board", "/a")["configuration_sha256"]
 
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -362,12 +365,75 @@ class RecordingTest(unittest.TestCase):
         build = write_build(repo)
         manifest, _ = self.record(repo, build)
         self.assertEqual(manifest["firmware_identity"], {
-            "algorithm": "crux-firmware-identity-v1",
+            "algorithm": "crux-firmware-identity-v2",
             "target": "board",
             "image_sha256": hashlib.sha256(b"\x7fimage").hexdigest(),
-            "configuration_sha256": hashlib.sha256(PROVENANCE.normalised_config(
-                (build / "zephyr/.config").read_bytes())).hexdigest(),
+            "configuration_sha256": hashlib.sha256(PROVENANCE.workspace_mapped_config(
+                (build / "zephyr/.config").read_bytes(), str(repo.parent))).hexdigest(),
         })
+
+    def quoted_paths(self, build, *values):
+        """Add Kconfig string values that hold absolute paths, as Zephyr v4.5.0 writes for Mbed TLS."""
+        with (build / "zephyr/.config").open("a") as stream:
+            for index, value in enumerate(values):
+                stream.write(f'CONFIG_PATH_{index}="{value}"\n')
+
+    def test_a_quoted_workspace_path_gives_one_identity_at_two_workspace_paths(self):
+        first, first_repo, _ = self.make_workspace(name="q6a")
+        second = self.root / "somewhere/much/deeper/q9z"
+        shutil.copytree(first, second, symlinks=True)
+        manifests = []
+        for workspace in (first, second):
+            build = write_build(workspace / "product-x")
+            self.quoted_paths(build, f"{workspace}/modules/crypto/mbedtls", str(workspace))
+            manifests.append(self.record(workspace / "product-x", build)[0])
+        self.assertEqual(manifests[0]["firmware_identity"], manifests[1]["firmware_identity"])
+        self.assertNotIn(str(first), json.dumps(manifests[0]["firmware_identity"]))
+
+    def test_another_module_path_or_a_path_outside_the_workspace_gives_another_identity(self):
+        workspace, repo, _ = self.make_workspace()
+        identities = []
+        for value in (f"{workspace}/modules/crypto/mbedtls", f"{workspace}/modules/crypto/other",
+                      f"{self.root}/outside/modules/crypto/mbedtls", f"{workspace}x/modules/crypto/mbedtls"):
+            shutil.rmtree(repo / "build", ignore_errors=True)
+            build = write_build(repo)
+            self.quoted_paths(build, value)
+            identities.append(self.record(repo, build)[0]["firmware_identity"]["configuration_sha256"])
+        self.assertEqual(len(set(identities)), 4)
+
+    def assert_refused(self, repo, build, pattern, *arguments):
+        inputs = self.capture("--repo", repo, *arguments)
+        (build / "provenance.json").write_text('{"stale": true}\n')
+        code, _, err = self.invoke("--repo", repo, *arguments, "--build-dir", build, "--target", "board",
+                                   "--inputs", inputs)
+        self.assertEqual(code, 2)
+        self.assertRegex(err, pattern)
+        self.assertFalse((build / "provenance.json").exists())
+
+    def test_a_build_without_build_info_or_its_west_topdir_is_refused(self):
+        _, repo, _ = self.make_workspace()
+        build = write_build(repo)
+        (build / "build_info.yml").unlink()
+        self.assert_refused(repo, build, "no build_info.yml in the build directory")
+        (build / "build_info.yml").write_text("cmake:\n  board: x\n")
+        self.assert_refused(repo, build, "build_info.yml names no west topdir")
+
+    def test_a_build_of_another_workspace_is_refused(self):
+        _, repo, _ = self.make_workspace()
+        build = write_build(repo, topdir=self.root / "other-workspace")
+        self.assert_refused(repo, build, "names the west workspace .*other-workspace")
+
+    def test_a_workspace_reached_through_a_symbolic_link_must_match_the_real_path(self):
+        workspace, repo, _ = self.make_workspace()
+        alias = self.root / "alias"
+        alias.symlink_to(workspace, target_is_directory=True)
+        # The recorder resolves --workspace; a build_info.yml that names the link does not match it.
+        build = write_build(repo, topdir=alias)
+        self.assert_refused(alias / "product-x", build, "names the west workspace .*alias", "--workspace", alias)
+        shutil.rmtree(repo / "build")
+        build = write_build(repo, topdir=f"{workspace}/")
+        manifest, _ = self.record(repo, build, workspace=alias)
+        self.assertEqual(manifest["firmware_identity"]["algorithm"], "crux-firmware-identity-v2")
 
     def test_changing_the_image_changes_the_firmware_identity(self):
         _, repo, _ = self.make_workspace()

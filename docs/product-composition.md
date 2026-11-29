@@ -765,7 +765,31 @@ Repairing identity and adding prebuilt libraries applies from the first release,
 
 ## Identity
 
-`firmware_identity` in `provenance.json` is for comparing builds across workspaces. It holds the build target, the hash of `zephyr.bin` and the hash of `.config` with its comment lines removed. Lines of the form `# CONFIG_X is not set` stay, because they carry meaning.
+`firmware_identity` in `provenance.json` is for comparing builds across workspaces. `scripts/record-build-provenance.py` records the definition `crux-firmware-identity-v2`, and every record names it in its `algorithm` field. The digest that the script prints is the SHA-256 of the record below, as JSON with sorted keys and the separators `,` and `:`:
+
+- `algorithm`: `crux-firmware-identity-v2`;
+- `target`: the build target, such as `mimxrt1060_evk@B//qspi`;
+- `image_sha256`: the SHA-256 of `zephyr.bin`;
+- `configuration_sha256`: the SHA-256 of the mapped configuration, made from `.config` in two steps:
+  1. Remove blank lines and comment lines, but keep the `# CONFIG_X is not set` lines, because they carry meaning. End every kept line with a line feed.
+  2. In the whole result, replace every `"<workspace>/` with `"WEST_TOPDIR/`, then every `"<workspace>"` with `"WEST_TOPDIR"`. This applies after any double quote, also an escaped quote inside a value. The workspace path stays everywhere else.
+
+`<workspace>` is the west `topdir` that `west build` writes into `build_info.yml` in the build directory, without trailing `/` characters. If nothing is left of it, nothing is replaced. The script refuses a build without a `topdir`, and a build whose `topdir` is not the resolved workspace of the captured inputs: name a workspace that is reached through a symbolic link by its real path. No record holds the path.
+
+The definition is the one of the public consumer repository crux-controller (its `RELEASE.md`, "Firmware identity"), so the name means the same bytes in both repositories. `tests/build/test_firmware_identity.py` checks vectors computed with that repository's code.
+
+**Why v2.** Since Zephyr v4.5.0, the Mbed TLS module sets the promptless Kconfig strings `TF_PSA_CRYPTO_MODULE_DIR` and `TF_PSA_CRYPTO_DISPATCH_DIR` to absolute paths in the workspace, and a configuration file cannot change them. `crux-firmware-identity-v1` hashed step 1 only, so the same firmware built in two workspaces got two identities. v2 replaces only the workspace prefix, so another module path or a path outside the workspace still gives another identity: a fault shows as "different", never as "same". Building every time in one fixed path was rejected, because it hides path faults and binds every setup to one layout. Removing the two symbols before hashing was rejected, because it is a deny list that misses the next path symbol.
+
+**Compare only values of one definition.** The name is inside the hashed record, so a v1 and a v2 value of the same build always differ. Values recorded before v2, such as those under `docs/evidence/`, are v1 and stay as recorded. A v1 record's `configuration_sha256` equals the v2 field only if its configuration holds no quoted workspace path. This was checked for two records only: the C8 bench image build (`tests/build/test_firmware_identity.py`) and the S2 test fixture (`tests/build/test_m5_s2_image.py`). Their `image_sha256` and `configuration_sha256` compare field by field with a v2 record. Do not assume it for other records, whatever their Zephyr release.
+
+| Point | Label | Source |
+| --- | --- | --- |
+| Build outputs should not depend on the build path; a fixed build path is a work-around | Standard | Reproducible Builds, [Build path](https://reproducible-builds.org/docs/build-path/) |
+| Rewrite a path prefix to a fixed token | Documented but optional | GCC [`-ffile-prefix-map`](https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html) |
+| The token `WEST_TOPDIR` | Zephyr convention, not a standard | Zephyr v4.5.0 `CMakeLists.txt`, which uses it only in `-fmacro-prefix-map` |
+| The workspace from `west.topdir` in `build_info.yml` | Zephyr implementation behaviour, not a documented interface | Zephyr v4.5.0 `scripts/west_commands/build.py:265-278`, which writes it, and `cmake/llext-edk.cmake:191`, which reads it |
+| The algorithm name in each record | Standard practice | SLSA [build provenance v1.2](https://slsa.dev/spec/v1.2/build-provenance): `buildType` says how the other fields are read |
+| Mapping paths in a configuration hash, the name, refusing a build without a `topdir` | Project-specific workaround | None found |
 
 One real measurement backs the table. The template application, built from one frozen manifest at two workspace paths on a GitHub runner, gave the same `firmware_identity` and the same `zephyr.bin`. Its `build_id`, `.elf` and whole-file `.config` differed. One application is not a general proof. See [Limits](#limits).
 
@@ -774,7 +798,7 @@ One real measurement backs the table. The template application, built from one f
 | `firmware_identity` | Yes | Comes from the image and the decided configuration |
 | `build_id` | No | Hashes `.elf`, `.map`, the whole `.config` and tool paths |
 | `.elf`, `.map` | No | Hold absolute paths |
-| Whole-file `.config` | No | Its comment lines hold absolute paths |
+| Whole-file `.config` | No | Its comment lines and, since Zephyr v4.5.0, some quoted values hold absolute paths |
 
 Signing was not tested. Whether identity is taken before or after signing is undecided.
 

@@ -1,0 +1,50 @@
+{
+  "source": "Computed with firmware_identity and workspace_mapped_config of budgets/collect.py in wonny-labs/crux-controller at commit 6e486e259923e10b92c826875a1afbe90f2590bc (blob 7a7654fb336177bac82a44b97df0ec3ef1d66d63). Do not edit: recompute with that code.",
+  "algorithm": "crux-firmware-identity-v2",
+  "target": "mimxrt1060_evk@B//qspi",
+  "image_sha256": "8d473da5e584741727a75603f34cd3d13831a15d549f4d5ff3359afebf790175",
+  "vectors": [
+    {
+      "name": "workspace",
+      "topdir": "/workspace",
+      "config": "#\n# Automatically generated file; DO NOT EDIT.\n# Zephyr Kernel Configuration\n#\n# crux (/workspace/crux)\n\nCONFIG_BOARD=\"mimxrt1060_evk\"\n# CONFIG_SHELL is not set\nCONFIG_TF_PSA_CRYPTO_MODULE_DIR=\"/workspace/modules/crypto/mbedtls/tf-psa-crypto\"\nCONFIG_TF_PSA_CRYPTO_DISPATCH_DIR=\"/workspace/modules/crypto/mbedtls/dispatch\"\nCONFIG_EXAMPLE_ROOT=\"/workspace\"\nCONFIG_EXAMPLE_QUOTED=\"see \\\"/workspace/zephyr\\\"\"\nCONFIG_MAIN_STACK_SIZE=4096\n",
+      "configuration_sha256": "02eabccd1b5513584e7e4d6587b5d1a0329381ec00a1229edb702ef3d485c833",
+      "firmware_identity": "df053810121ffc1d71778de0ffdce57d7b78a3cc152cffb1a49e4d54a919af1a"
+    },
+    {
+      "name": "other-path",
+      "topdir": "/ws/deeper/q9z",
+      "config": "#\n# Automatically generated file; DO NOT EDIT.\n# Zephyr Kernel Configuration\n#\n# crux (/ws/deeper/q9z/crux)\n\nCONFIG_BOARD=\"mimxrt1060_evk\"\n# CONFIG_SHELL is not set\nCONFIG_TF_PSA_CRYPTO_MODULE_DIR=\"/ws/deeper/q9z/modules/crypto/mbedtls/tf-psa-crypto\"\nCONFIG_TF_PSA_CRYPTO_DISPATCH_DIR=\"/ws/deeper/q9z/modules/crypto/mbedtls/dispatch\"\nCONFIG_EXAMPLE_ROOT=\"/ws/deeper/q9z\"\nCONFIG_EXAMPLE_QUOTED=\"see \\\"/ws/deeper/q9z/zephyr\\\"\"\nCONFIG_MAIN_STACK_SIZE=4096\n",
+      "configuration_sha256": "02eabccd1b5513584e7e4d6587b5d1a0329381ec00a1229edb702ef3d485c833",
+      "firmware_identity": "df053810121ffc1d71778de0ffdce57d7b78a3cc152cffb1a49e4d54a919af1a"
+    },
+    {
+      "name": "trailing-slash",
+      "topdir": "/workspace//",
+      "config": "#\n# Automatically generated file; DO NOT EDIT.\n# Zephyr Kernel Configuration\n#\n# crux (/workspace/crux)\n\nCONFIG_BOARD=\"mimxrt1060_evk\"\n# CONFIG_SHELL is not set\nCONFIG_TF_PSA_CRYPTO_MODULE_DIR=\"/workspace/modules/crypto/mbedtls/tf-psa-crypto\"\nCONFIG_TF_PSA_CRYPTO_DISPATCH_DIR=\"/workspace/modules/crypto/mbedtls/dispatch\"\nCONFIG_EXAMPLE_ROOT=\"/workspace\"\nCONFIG_EXAMPLE_QUOTED=\"see \\\"/workspace/zephyr\\\"\"\nCONFIG_MAIN_STACK_SIZE=4096\n",
+      "configuration_sha256": "02eabccd1b5513584e7e4d6587b5d1a0329381ec00a1229edb702ef3d485c833",
+      "firmware_identity": "df053810121ffc1d71778de0ffdce57d7b78a3cc152cffb1a49e4d54a919af1a"
+    },
+    {
+      "name": "sibling-not-mapped",
+      "topdir": "/workspace",
+      "config": "#\n# Automatically generated file; DO NOT EDIT.\n# Zephyr Kernel Configuration\n#\n# crux (/workspacex/crux)\n\nCONFIG_BOARD=\"mimxrt1060_evk\"\n# CONFIG_SHELL is not set\nCONFIG_TF_PSA_CRYPTO_MODULE_DIR=\"/workspacex/modules/crypto/mbedtls/tf-psa-crypto\"\nCONFIG_TF_PSA_CRYPTO_DISPATCH_DIR=\"/workspacex/modules/crypto/mbedtls/dispatch\"\nCONFIG_EXAMPLE_ROOT=\"/workspacex\"\nCONFIG_EXAMPLE_QUOTED=\"see \\\"/workspacex/zephyr\\\"\"\nCONFIG_MAIN_STACK_SIZE=4096\n",
+      "configuration_sha256": "6bb77a3a5f7f39ed285e262c6df2046d6f2cb170edca09ffa8e25ec88e58acb7",
+      "firmware_identity": "5c3eba7170843ca97257a4e40c053f37390b07dbc1460d0c970395220a03ebd4"
+    },
+    {
+      "name": "outside-the-workspace",
+      "topdir": "/workspace",
+      "config": "#\n# Automatically generated file; DO NOT EDIT.\n# Zephyr Kernel Configuration\n#\n# crux (/opt/elsewhere/crux)\n\nCONFIG_BOARD=\"mimxrt1060_evk\"\n# CONFIG_SHELL is not set\nCONFIG_TF_PSA_CRYPTO_MODULE_DIR=\"/opt/elsewhere/modules/crypto/mbedtls/tf-psa-crypto\"\nCONFIG_TF_PSA_CRYPTO_DISPATCH_DIR=\"/opt/elsewhere/modules/crypto/mbedtls/dispatch\"\nCONFIG_EXAMPLE_ROOT=\"/opt/elsewhere\"\nCONFIG_EXAMPLE_QUOTED=\"see \\\"/opt/elsewhere/zephyr\\\"\"\nCONFIG_MAIN_STACK_SIZE=4096\n",
+      "configuration_sha256": "056ded9340d0db13d95394e96e388d51d750e355f1e6d86336616ccca2026392",
+      "firmware_identity": "3fcf4f54794c922b458a9a31c7d386253040932de9910f6d58b568374f89fc8e"
+    },
+    {
+      "name": "root-maps-nothing",
+      "topdir": "/",
+      "config": "#\n# Automatically generated file; DO NOT EDIT.\n# Zephyr Kernel Configuration\n#\n# crux (/workspace/crux)\n\nCONFIG_BOARD=\"mimxrt1060_evk\"\n# CONFIG_SHELL is not set\nCONFIG_TF_PSA_CRYPTO_MODULE_DIR=\"/workspace/modules/crypto/mbedtls/tf-psa-crypto\"\nCONFIG_TF_PSA_CRYPTO_DISPATCH_DIR=\"/workspace/modules/crypto/mbedtls/dispatch\"\nCONFIG_EXAMPLE_ROOT=\"/workspace\"\nCONFIG_EXAMPLE_QUOTED=\"see \\\"/workspace/zephyr\\\"\"\nCONFIG_MAIN_STACK_SIZE=4096\n",
+      "configuration_sha256": "209c4d1dd4446e566e2f5fa6546bd33512062369682124de3d0f36e9923b9b58",
+      "firmware_identity": "98427aaff1b99a7e8160ae8b35c26c394a7a2bbea8f43f9c1431a848c3f8bb23"
+    }
+  ]
+}
