@@ -138,7 +138,7 @@ static void der_accepts(void)
 {
     uint8_t r[32];
     uint8_t s[32];
-    uint8_t der[80];
+    uint8_t der[80] = {0};
     uint8_t raw[UPDATE_ECDSA_P256_RAW_SIZE];
 
     CASE("der: integers with the high bit set carry a leading zero and convert");
@@ -166,8 +166,8 @@ static void der_rejects(void)
 {
     uint8_t r[32];
     uint8_t s[32];
-    uint8_t der[80];
-    uint8_t bad[80];
+    uint8_t der[80] = {0};
+    uint8_t bad[80] = {0};
     uint8_t raw[UPDATE_ECDSA_P256_RAW_SIZE];
     memset(r, 0x11, sizeof(r));
     memset(s, 0x22, sizeof(s));
