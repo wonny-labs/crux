@@ -400,6 +400,16 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(recipe["dockerfile_sha256"],
                          hashlib.sha256(b"FROM product-base:1\n").hexdigest())
 
+    def test_base_image_of_a_multi_stage_recipe_is_the_image_of_its_first_stage(self):
+        _, repo, _ = self.make_workspace(recipe=True)
+        shared = self.root / "shared/recipes/staged"
+        shared.mkdir(parents=True)
+        (shared / "Dockerfile").write_text("FROM staged-base:4 AS base\nFROM base AS ci\nFROM base AS dev\n")
+        (shared / "devcontainer.json").write_text("{}\n")
+        with inside_container():
+            manifest, _ = self.record(repo, write_build(repo), "--devcontainer", shared)
+        self.assertEqual(manifest["image"]["devcontainer_recipe"]["base_image"], "staged-base:4")
+
     def test_explicit_recipe_wins_and_is_named_without_its_location(self):
         _, repo, _ = self.make_workspace(recipe=True)
         shared = self.root / "shared/recipes/board-a"

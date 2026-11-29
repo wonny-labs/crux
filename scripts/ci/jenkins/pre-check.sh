@@ -11,12 +11,13 @@
 #   CRUX_PRECHECK_BITBUCKET_URL  default https://bitbucket.org
 #   CRUX_PRECHECK_PYPI_URL       default https://pypi.org/simple/
 #   CRUX_PRECHECK_REGISTRY_URL   default https://mcr.microsoft.com/v2/ (the base image registry)
+#   CRUX_PRECHECK_SCANNER_URL    default https://binaries.sonarsource.com/ (the CI image's scanner)
 #   CRUX_PRECHECK_SONAR_URL      default https://sonarcloud.io
 #   CRUX_PRECHECK_CA_FILE        your organisation's root CA as PEM; checked when set
 #   CRUX_PRECHECK_DISK_PATH      default the current folder
 #   CRUX_PRECHECK_MIN_DISK_GIB   default 50
 #   CRUX_PRECHECK_TIMEOUT        seconds per host, default 15
-#   CRUX_PRECHECK_REQUIRED       default "github pypi registry docker disk ca"
+#   CRUX_PRECHECK_REQUIRED       default "github pypi registry scanner docker disk ca"
 # A URL set to the empty string skips that target. It prints host names only, never a URL's user
 # name, password, path or the proxy settings.
 set -uo pipefail
@@ -24,14 +25,14 @@ set -uo pipefail
 doc=docs/ci.md#pre-check
 if [[ $# -gt 0 ]]; then
     if [[ "$1" == -h || "$1" == --help ]]; then
-        sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
         exit 0
     fi
     printf 'Usage: %s [--help]. See %s.\n' "$0" "$doc" >&2
     exit 2
 fi
 
-required=" ${CRUX_PRECHECK_REQUIRED-github pypi registry docker disk ca} "
+required=" ${CRUX_PRECHECK_REQUIRED-github pypi registry scanner docker disk ca} "
 timeout=${CRUX_PRECHECK_TIMEOUT:-15}
 min_gib=${CRUX_PRECHECK_MIN_DISK_GIB:-50}
 disk_path=${CRUX_PRECHECK_DISK_PATH:-$PWD}
@@ -111,7 +112,7 @@ else
 fi
 
 if ! command -v curl >/dev/null 2>&1; then
-    for name in github bitbucket pypi registry sonarcloud; do
+    for name in github bitbucket pypi registry scanner sonarcloud; do
         report "$name" bad "curl is missing on the agent" "Install curl on the agent."
     done
 else
@@ -119,6 +120,7 @@ else
     check_url bitbucket "${CRUX_PRECHECK_BITBUCKET_URL-https://bitbucket.org}" CRUX_PRECHECK_BITBUCKET_URL
     check_url pypi "${CRUX_PRECHECK_PYPI_URL-https://pypi.org/simple/}" CRUX_PRECHECK_PYPI_URL
     check_url registry "${CRUX_PRECHECK_REGISTRY_URL-https://mcr.microsoft.com/v2/}" CRUX_PRECHECK_REGISTRY_URL
+    check_url scanner "${CRUX_PRECHECK_SCANNER_URL-https://binaries.sonarsource.com/}" CRUX_PRECHECK_SCANNER_URL
     check_url sonarcloud "${CRUX_PRECHECK_SONAR_URL-https://sonarcloud.io}" CRUX_PRECHECK_SONAR_URL
 fi
 

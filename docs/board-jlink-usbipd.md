@@ -140,6 +140,8 @@ CI and every other automated build of the Dev Container image pass `--build-arg 
 docker build --platform linux/amd64 --build-arg CRUX_JLINK=0 -f .devcontainer/Dockerfile -t crux-dev .
 ~~~
 
+This builds the `dev` stage, the default. The Jenkins CI image is the `ci` stage, which adds the SonarScanner CLI ([CI image](ci.md#ci-image)).
+
 `devcontainer.json` keeps `CRUX_JLINK=auto` for people. A job that builds or starts the image through `devcontainer.json`, for example with the Dev Container CLI, takes that `auto` and downloads; build the image with the command above instead and run the job in it. No GitHub workflow of this repository builds the Dev Container image today.
 
 `CRUX_JLINK_DEB` picks one of several packages in the folder by file name. Build provenance hashes `devcontainer.json` and the Dockerfile; it does not record whether a J-Link package was installed. A package left in `packages/` is copied into every image build.

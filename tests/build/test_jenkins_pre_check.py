@@ -99,7 +99,7 @@ class PreCheckTest(unittest.TestCase):
         result = self.stubs.run(PRE_CHECK)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual({name: "ok" for name in
-                          ["github", "bitbucket", "pypi", "registry", "sonarcloud", "docker", "disk", "ca"]},
+                          ["github", "bitbucket", "pypi", "registry", "scanner", "sonarcloud", "docker", "disk", "ca"]},
                          rows(result.stdout))
         self.assertIn("Pre-check passed.", result.stdout)
 
@@ -138,7 +138,7 @@ class PreCheckTest(unittest.TestCase):
     def test_curl_checks_certificates(self):
         self.stubs.run(PRE_CHECK)
         calls = [line for line in self.stubs.log.read_text().splitlines() if line.startswith("curl ")]
-        self.assertEqual(5, len(calls))
+        self.assertEqual(6, len(calls))
         for call in calls:
             self.assertNotRegex(call, r" (-k|--insecure)\b")
             self.assertIn("--max-time 15", call)
@@ -182,7 +182,19 @@ class PreCheckTest(unittest.TestCase):
     def test_the_default_hosts_are_public(self):
         defaults = re.findall(r"\$\{CRUX_PRECHECK_\w+_URL-(https://[^}]+)\}", PRE_CHECK.read_text())
         self.assertEqual(["https://github.com", "https://bitbucket.org", "https://pypi.org/simple/",
-                          "https://mcr.microsoft.com/v2/", "https://sonarcloud.io"], defaults)
+                          "https://mcr.microsoft.com/v2/", "https://binaries.sonarsource.com/",
+                          "https://sonarcloud.io"], defaults)
+
+    def test_the_scanner_download_host_is_required_by_default(self):
+        # The ci stage of the Dockerfile downloads the SonarScanner CLI from this host.
+        result = self.stubs.run(PRE_CHECK, STUB_CURL_BINARIES_SONARSOURCE_COM="7 000")
+        self.assertEqual(1, result.returncode)
+        self.assertEqual("FAIL", rows(result.stdout)["scanner"])
+        self.assertIn("error: scanner: cannot connect to binaries.sonarsource.com. Allow binaries.sonarsource.com "
+                      "for this agent, or set CRUX_PRECHECK_SCANNER_URL to your mirror. See docs/ci.md#pre-check.",
+                      result.stderr)
+        dockerfile = (REPO / ".devcontainer/Dockerfile").read_text()
+        self.assertIn("https://binaries.sonarsource.com/", dockerfile)
 
     def test_docker_problems_fail(self):
         cases = {"STUB_DOCKER_INFO": "the Docker daemon does not answer this user",
@@ -250,10 +262,11 @@ class PrepareImageTest(unittest.TestCase):
         self.assertIn("pre-check.sh", result.stderr)
         self.assertIn("docker image rm", self.stubs.log.read_text())
 
-    def test_the_job_stages_build_with_the_same_arguments(self):
-        jenkinsfile = (REPO / "Jenkinsfile").read_text()
-        self.assertIn("filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'",
-                      jenkinsfile)
+    def test_the_ci_image_script_builds_the_ci_stage_without_j_link(self):
+        # The Jenkinsfile builds through scripts/ci/jenkins/ci-image.sh, which builds the ci stage.
+        # prepare-image.sh stays usable by hand and builds the default (dev) stage.
+        image = (REPO / "scripts/ci/jenkins/ci-image.sh").read_text()
+        self.assertIn("build_args=(--build-arg CRUX_JLINK=0 --target ci -f .devcontainer/Dockerfile)", image)
 
 
 if __name__ == "__main__":

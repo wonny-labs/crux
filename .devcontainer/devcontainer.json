@@ -3,6 +3,7 @@
   "build": {
     "dockerfile": "Dockerfile",
     "context": "..",
+    "target": "dev",
     "options": ["--platform=linux/amd64"],
     "args": {
       "CRUX_JLINK": "auto",

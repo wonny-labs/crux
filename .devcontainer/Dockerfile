@@ -1,4 +1,8 @@
-FROM mcr.microsoft.com/devcontainers/base:ubuntu-24.04@sha256:d94c97dd9cacf183d0a6fd12a8e87b526e9e928307674ae9c94139139c0c6eae
+# Three stages (docs/ci.md#ci-image): base holds everything both images need; ci adds the tools
+# that only CI uses; dev is the Dev Container image. dev is the last stage, so docker build without
+# --target builds it, and BuildKit then skips the ci stage. scripts/ci/jenkins/ci-image.sh builds
+# --target ci.
+FROM mcr.microsoft.com/devcontainers/base:ubuntu-24.04@sha256:d94c97dd9cacf183d0a6fd12a8e87b526e9e928307674ae9c94139139c0c6eae AS base
 
 ARG DEBIAN_FRONTEND=noninteractive
 
@@ -110,3 +114,32 @@ RUN if [ "$CRUX_JLINK" != 0 ]; then \
         && rm -rf /var/lib/apt/lists/*; \
     fi \
     && rm -rf /tmp/crux-jlink
+
+# The CI image. Only CI needs the scanner and its bundled Java runtime, so developer images skip it.
+FROM base AS ci
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# SonarScanner CLI for the SonarCloud analysis of CI (docs/ci.md#sonarcloud). Installed as
+# SonarSource documents it: the archive for the platform, expanded, its bin/ on the PATH. The
+# version and the published SHA-256 of each archive are pinned; change the three values together.
+ARG CRUX_SONAR_SCANNER_VERSION=8.4.0.16527
+ARG CRUX_SONAR_SCANNER_SHA256_X64=2a28f118e2e9375dfd36eb27b803e1d37f93daba4db068aca6eef9853041bb24
+ARG CRUX_SONAR_SCANNER_SHA256_AARCH64=9a64ae895ea0a9d5fc1a7e4df148e60f174a4368a7f502fe709a50537f65b11c
+RUN case "$(dpkg --print-architecture)" in \
+        amd64) platform=linux-x64; sha256=$CRUX_SONAR_SCANNER_SHA256_X64 ;; \
+        arm64) platform=linux-aarch64; sha256=$CRUX_SONAR_SCANNER_SHA256_AARCH64 ;; \
+        *) echo "no SonarScanner CLI for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && wget -nv -O /tmp/sonar-scanner.zip \
+        "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-$CRUX_SONAR_SCANNER_VERSION-$platform.zip" \
+    && echo "$sha256  /tmp/sonar-scanner.zip" | sha256sum -c - \
+    && unzip -q /tmp/sonar-scanner.zip -d /opt \
+    && ln -s "/opt/sonar-scanner-$CRUX_SONAR_SCANNER_VERSION-$platform/bin/sonar-scanner" /usr/local/bin/sonar-scanner \
+    && rm /tmp/sonar-scanner.zip
+
+# The Dev Container image: the base stage as it is. Keep it the last stage (see the top of this file).
+FROM base AS dev

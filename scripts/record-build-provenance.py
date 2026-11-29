@@ -235,7 +235,8 @@ def devcontainer_recipe(directory: Path | None) -> dict[str, str | None] | None:
     from_line = None
     if dockerfile.is_file():
         from_line = next(
-            (line.split(None, 1)[1] for line in dockerfile.read_text().splitlines()
+            # The image of the first stage; a multi-stage recipe names it with "AS <stage>".
+            (line.split()[1] for line in dockerfile.read_text().splitlines()
              if line.strip().startswith("FROM ")),
             None,
         )

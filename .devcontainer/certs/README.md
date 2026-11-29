@@ -29,6 +29,7 @@ Downloads in the image build or the container fail with a certificate error, for
 4. Run **Dev Containers: Rebuild Container**. The build log prints the subject of each CA it installs.
 
 Each developer adds their own file on their own machine. Never commit a certificate. Git ignores every file in this folder except `.gitkeep` and this README, and the image build reads the folder through a bind mount: the image stores the installed CA certificates and no other file from the folder. With no certificate here, the build installs none.
+On Jenkins, a secret file credential fills this folder for the image build only ([Organisation CA](../../docs/ci.md#organisation-ca)).
 
 [`install-org-ca.sh`](../install-org-ca.sh) states which files it accepts and which stop the build, such as a file that holds a private key.
 

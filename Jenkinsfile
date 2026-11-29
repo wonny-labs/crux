@@ -4,10 +4,12 @@
 // a branch build runs fast, a change request full, the default branch full after a merge, and the
 // nightly timer on the default branch runs nightly. The TIER parameter overrides it.
 // The pipeline has nine stages in a fixed order. stageModes() below sets each one to blocking,
-// warning or off (docs/ci.md#stage-switches). Every job stage builds the Dev Container image
-// without the J-Link software (CRUX_JLINK=0) and runs one job of scripts/ci/checks.toml through
-// scripts/ci/jenkins/run-job.sh. The web stages need an agent labelled crux-web with Node.js and
-// Google Chrome.
+// warning or off (docs/ci.md#stage-switches). Every job stage runs in the CI image of
+// scripts/ci/jenkins/ci-image.sh (docs/ci.md#ci-image) and runs one job of scripts/ci/checks.toml
+// through scripts/ci/jenkins/run-job.sh. The web stages need an agent labelled crux-web with
+// Node.js and Google Chrome. Code Analysis and Quality Gate send the first-party C code to
+// SonarCloud (docs/ci.md#sonarcloud). Organisation values come from the Jenkins environment;
+// this file holds none.
 
 // Stage switches: the one place that sets each stage (docs/ci.md#stage-switches).
 //   blocking  a failure fails the stage and the build
@@ -20,7 +22,7 @@ def stageModes() {
         'Prepare CI Image': 'blocking',
         'Build and Test'  : 'blocking',
         'Code Analysis'   : 'warning',
-        'Quality Gate'    : 'off',
+        'Quality Gate'    : 'warning',
         'Security Scan'   : 'off',
         'Package'         : 'off',
         'Sign'            : 'off',
@@ -29,7 +31,7 @@ def stageModes() {
 }
 
 def stagesWithoutContent() {
-    return ['Quality Gate', 'Security Scan', 'Package', 'Sign', 'Publish']
+    return ['Security Scan', 'Package', 'Sign', 'Publish']
 }
 
 // The nine stages in their order. stageModes() must set each of them and nothing else.
@@ -116,26 +118,75 @@ def runScript(String name, String script) {
     }
 }
 
-// Runs one job under the stage's switch, publishes its JUnit report and logs, then removes the
-// stage's workspace, which also holds the west workspace of the build. A job whose tier selects no
-// check marks its stage NOT_BUILT and skips the job's set-up.
-def runJob(String job) {
-    runJob(job, 'Build and Test', env.TIER)
+// Runs script on the agent with the registry login and the organisation CA of the image settings
+// (docs/ci.md#ci-image), and returns its standard output. The CA file exists only during script.
+def imageScript(String script) {
+    String registry = (env.CRUX_CI_REGISTRY ?: '').trim()
+    String out = ''
+    if (registry) {
+        docker.withRegistry("https://${registry.tokenize('/')[0]}", (env.CRUX_CI_REGISTRY_CREDENTIALS ?: '').trim()) {
+            out = caScript(script)
+        }
+    } else {
+        out = caScript(script)
+    }
+    return out
 }
 
-def runJob(String job, String name, String tier) {
+def caScript(String script) {
+    String ca = (env.CRUX_CI_ORG_CA_CREDENTIALS ?: '').trim()
+    String out = ''
+    if (ca) {
+        withCredentials([file(credentialsId: ca, variable: 'CRUX_CI_ORG_CA_FILE')]) {
+            out = sh(returnStdout: true, script: script).trim()
+        }
+    } else {
+        out = sh(returnStdout: true, script: script).trim()
+    }
+    return out
+}
+
+// Prepare CI Image: pulls or builds the CI image, pushes a new one, records its digest in
+// build/ci/ci-image.txt, and hands its reference to the later stages.
+def prepareImage(String name) {
     try {
         gated(name) {
-            withEnv(["TIER=${tier}"]) {
-                String count = sh(returnStdout: true, script: "scripts/ci/run-tier.sh \"\$TIER\" --job ${job} --count").trim()
-                if (count == '0') {
-                    // Nothing selected: the stage shows as not built, never green; the build result stays as it is.
-                    catchError(buildResult: 'SUCCESS', stageResult: 'NOT_BUILT') {
-                        error("Job ${job} has no check selected in tier ${tier}, so its stage did not run. See docs/ci.md#stage-switches.")
-                    }
-                } else {
-                    sh "scripts/ci/jenkins/run-job.sh ${job}"
-                }
+            env.CRUX_CI_IMAGE = imageScript('scripts/ci/jenkins/ci-image.sh prepare')
+        }
+    } finally {
+        archiveArtifacts allowEmptyArchive: true, artifacts: 'build/ci/ci-image.txt'
+        deleteDir()
+    }
+}
+
+// Runs body in the CI image: the reference that Prepare CI Image handed on, pulled or built on
+// this agent when missing. Only the cache volume is mounted; no credential enters the container.
+def inImage(Closure body) {
+    String image = imageScript('scripts/ci/jenkins/ci-image.sh ensure')
+    docker.image(image).inside('-v crux-ci-cache:/opt/crux-cache') {
+        body()
+    }
+}
+
+// Runs one job under the stage's switch, publishes its JUnit report and logs, then removes the
+// stage's workspace, which also holds the west workspace of the build. A job whose tier selects no
+// check marks its stage NOT_BUILT and skips the job's set-up. A web job runs on its agent, not in
+// the CI image.
+def runJob(String job) {
+    runJob(job, 'Build and Test', env.TIER, true)
+}
+
+def runWebJob(String job) {
+    runJob(job, 'Build and Test', env.TIER, false)
+}
+
+def runJob(String job, String name, String tier, boolean image) {
+    try {
+        gated(name) {
+            if (image) {
+                inImage { selectAndRun(job, tier) }
+            } else {
+                selectAndRun(job, tier)
             }
         }
     } finally {
@@ -147,6 +198,74 @@ def runJob(String job, String name, String tier) {
     }
 }
 
+def selectAndRun(String job, String tier) {
+    withEnv(["TIER=${tier}"]) {
+        String count = sh(returnStdout: true, script: "scripts/ci/run-tier.sh \"\$TIER\" --job ${job} --count").trim()
+        if (count == '0') {
+            // Nothing selected: the stage shows as not built, never green; the build result stays as it is.
+            catchError(buildResult: 'SUCCESS', stageResult: 'NOT_BUILT') {
+                error("Job ${job} has no check selected in tier ${tier}, so its stage did not run. See docs/ci.md#stage-switches.")
+            }
+        } else {
+            sh "scripts/ci/jenkins/run-job.sh ${job}"
+        }
+    }
+}
+
+// The gate mode of the SonarCloud settings: scanner (default) or webhook (docs/ci.md#sonarcloud).
+def sonarGateMode() {
+    return (env.CRUX_SONAR_GATE_MODE ?: 'scanner').trim()
+}
+
+// Code Analysis: Host coverage and the SonarCloud analysis in the CI image. Without the settings
+// scripts/ci/jenkins/sonar.sh fails after Host coverage, so the stage is never green without an
+// analysis. The gate status of scanner mode goes to the Quality Gate stage.
+def runAnalysis(String name) {
+    try {
+        gated(name) {
+            inImage {
+                String token = (env.CRUX_SONAR_CREDENTIALS ?: '').trim()
+                String server = (env.CRUX_SONAR_SERVER ?: '').trim()
+                if (sonarGateMode() == 'webhook' && server) {
+                    withSonarQubeEnv(server) { sh 'scripts/ci/jenkins/sonar.sh' }
+                } else if (sonarGateMode() != 'webhook' && token) {
+                    withCredentials([string(credentialsId: token, variable: 'SONAR_TOKEN')]) { sh 'scripts/ci/jenkins/sonar.sh' }
+                } else {
+                    sh 'scripts/ci/jenkins/sonar.sh'
+                }
+            }
+        }
+    } finally {
+        if (fileExists('build/ci/sonar/quality-gate.txt')) {
+            env.CRUX_SONAR_GATE = readFile('build/ci/sonar/quality-gate.txt').trim()
+        }
+        junit allowEmptyResults: true, testResults: 'build/ci/*.junit.xml'
+        archiveArtifacts allowEmptyArchive: true, artifacts: 'build/ci/**'
+        dir('..') {
+            deleteDir()
+        }
+    }
+}
+
+// Quality Gate: passes only on a gate status OK of this build's analysis. Scanner mode reads the
+// status that Code Analysis handed on; webhook mode asks the SonarQube plugin.
+def runQualityGate(String name) {
+    gated(name) {
+        if (sonarGateMode() == 'webhook') {
+            timeout(time: 15, unit: 'MINUTES') {
+                def gate = waitForQualityGate()
+                if (gate.status != 'OK') {
+                    error("The quality gate is ${gate.status}. Open the analysis in SonarCloud and fix the new issues. See docs/ci.md#sonarcloud.")
+                }
+            }
+        } else if (!env.CRUX_SONAR_GATE) {
+            error("No analysis result reached the Quality Gate stage, so the gate is unknown. Read the log of Code Analysis / sonar. See docs/ci.md#sonarcloud.")
+        } else if (env.CRUX_SONAR_GATE != 'OK') {
+            error("The quality gate is ${env.CRUX_SONAR_GATE}. Open the analysis in SonarCloud and fix the new issues. See docs/ci.md#sonarcloud.")
+        }
+    }
+}
+
 pipeline {
     agent none
     parameters {
@@ -154,6 +273,8 @@ pipeline {
                description: 'CI tier (docs/ci.md). auto decides from the build.')
         string(name: 'BASE', defaultValue: '',
                description: 'Compare the change with this ref or commit (docs/ci.md). Empty: derived from the build.')
+        booleanParam(name: 'REBUILD_IMAGE', defaultValue: false,
+                     description: 'Rebuild the CI image without the layer cache (docs/ci.md#ci-image).')
     }
     triggers {
         cron(env.BRANCH_NAME == 'main' ? 'H 2 * * *' : '')
@@ -166,6 +287,9 @@ pipeline {
     environment {
         TIER = "${params.TIER ?: 'auto'}"
         CRUX_CI_BASE = "${params.BASE ?: ''}"
+        CRUX_CI_IMAGE_REBUILD = "${params.REBUILD_IMAGE ? '1' : '0'}"
+        // Only the default branch pushes the CI image; other builds pull it or build it on the agent.
+        CRUX_CI_IMAGE_PUSH = "${env.BRANCH_NAME == 'main' ? '1' : '0'}"
         CRUX_CI_TRIGGER = "${currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause') ? 'timer' : ''}"
         CRUX_CACHE_DIR = '/opt/crux-cache'
         ZEPHYR_SDK_INSTALL_DIR = '/opt/crux-cache/sdk/zephyr-sdk-1.0.1'
@@ -182,107 +306,108 @@ pipeline {
         stage('Prepare CI Image') {
             when { beforeAgent true; expression { stageOn('Prepare CI Image') } }
             agent any
-            steps { script { runScript('Prepare CI Image', 'scripts/ci/jenkins/prepare-image.sh') } }
+            steps { script { prepareImage('Prepare CI Image') } }
         }
         stage('Build and Test') {
             when { beforeAgent true; expression { stageOn('Build and Test') } }
             parallel {
                 stage('host') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/host/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/host/crux" } }
                     steps { script { runJob('host') } }
                 }
                 stage('host-build-tests') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/host-build-tests/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/host-build-tests/crux" } }
                     steps { script { runJob('host-build-tests') } }
                 }
                 stage('host-build-tests-large') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/host-build-tests-large/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/host-build-tests-large/crux" } }
                     steps { script { runJob('host-build-tests-large') } }
                 }
                 stage('zephyr-emmc') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-emmc/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-emmc/crux" } }
                     steps { script { runJob('zephyr-emmc') } }
                 }
                 stage('zephyr-storage') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-storage/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-storage/crux" } }
                     steps { script { runJob('zephyr-storage') } }
                 }
                 stage('zephyr-file') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-file/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-file/crux" } }
                     steps { script { runJob('zephyr-file') } }
                 }
                 stage('zephyr-controller') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-controller/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-controller/crux" } }
                     steps { script { runJob('zephyr-controller') } }
                 }
                 stage('zephyr-integration') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-integration/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-integration/crux" } }
                     steps { script { runJob('zephyr-integration') } }
                 }
                 stage('zephyr-runtime') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-runtime/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-runtime/crux" } }
                     steps { script { runJob('zephyr-runtime') } }
                 }
                 stage('zephyr-system') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-system/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-system/crux" } }
                     steps { script { runJob('zephyr-system') } }
                 }
                 stage('zephyr-io') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-io/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-io/crux" } }
                     steps { script { runJob('zephyr-io') } }
                 }
                 stage('psa-crypto') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/psa-crypto/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/psa-crypto/crux" } }
                     steps { script { runJob('psa-crypto') } }
                 }
                 stage('psa-management') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/psa-management/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/psa-management/crux" } }
                     steps { script { runJob('psa-management') } }
                 }
                 stage('hab-signing') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/hab-signing/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/hab-signing/crux" } }
                     steps { script { runJob('hab-signing') } }
                 }
                 stage('docs') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/docs/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/docs/crux" } }
                     steps { script { runJob('docs') } }
                 }
                 stage('coverage-native-sim') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/coverage-native-sim/crux" } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/coverage-native-sim/crux" } }
                     steps { script { runJob('coverage-native-sim') } }
                 }
                 stage('web-specification') {
                     agent { node { label 'crux-web'; customWorkspace "crux-ci/${env.BUILD_TAG}/web-specification/crux" } }
-                    steps { script { runJob('web-specification') } }
+                    steps { script { runWebJob('web-specification') } }
                 }
                 stage('web-client') {
                     agent { node { label 'crux-web'; customWorkspace "crux-ci/${env.BUILD_TAG}/web-client/crux" } }
-                    steps { script { runJob('web-client') } }
+                    steps { script { runWebJob('web-client') } }
                 }
                 stage('web-browser') {
                     agent { node { label 'crux-web'; customWorkspace "crux-ci/${env.BUILD_TAG}/web-browser/crux" } }
-                    steps { script { runJob('web-browser') } }
+                    steps { script { runWebJob('web-browser') } }
                 }
                 stage('web-angular') {
                     agent { node { label 'crux-web'; customWorkspace "crux-ci/${env.BUILD_TAG}/web-angular/crux" } }
-                    steps { script { runJob('web-angular') } }
+                    steps { script { runWebJob('web-angular') } }
                 }
             }
         }
         stage('Code Analysis') {
             when { beforeAgent true; expression { stageOn('Code Analysis') } }
             parallel {
-                // Host coverage on every build: the coverage-host job's checks are in the full tier, so
-                // this stage runs the job with the nightly tier to cover fast branch builds too (docs/ci.md#stages).
-                stage('coverage-host') {
-                    agent { dockerfile { filename '.devcontainer/Dockerfile'; dir '.'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/coverage-host/crux" } }
-                    steps { script { runJob('coverage-host', 'Code Analysis', 'nightly') } }
+                // Host coverage on every build and the SonarCloud analysis. The coverage-host job's
+                // checks are in the full tier, so sonar.sh runs the job with the nightly tier to cover
+                // fast branch builds too (docs/ci.md#sonarcloud).
+                stage('sonar') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/sonar/crux" } }
+                    steps { script { runAnalysis('Code Analysis') } }
                 }
             }
         }
         stage('Quality Gate') {
             when { beforeAgent true; expression { stageOn('Quality Gate') } }
-            steps { script { noContent('Quality Gate') } }
+            steps { script { runQualityGate('Quality Gate') } }
         }
         stage('Security Scan') {
             when { beforeAgent true; expression { stageOn('Security Scan') } }
