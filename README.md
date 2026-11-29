@@ -1,65 +1,37 @@
 # Crux Controller
 
-Crux Controller is a controller framework for products built on [Crux](https://github.com/wonny-labs/crux).
+Crux Controller is a controller framework and application template for building networked controllers on [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.
 
-Crux is an embedded software platform for Zephyr RTOS firmware.
-Crux Controller is for developers who build a networked controller product on Crux.
-It is a Zephyr module that a product imports, and its base image runs the framework services with no application.
-It uses Crux only through public headers and approved composition interfaces.
-It is not a product, not Crux, and it adds no public interface to Crux.
-As a downstream integration project, it checks Crux against a real consumer: CI builds it against the pinned Crux, and a daily build of the base image runs against Crux main.
+- **Framework:** common controller services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
+- **Template:** the [application template](template/README.md), copied once into the product repository.
+
+It runs on Zephyr today, as a Zephyr module.
+It is for developers of controller products.
+It is in development and is not a finished product.
+There is no release.
+No image built from `main` has run on a board ([Status and limits](#status-and-limits)).
+To try it without a board, follow the [Quick start](#quick-start), which uses the [Tutorial](docs/tutorial.md).
 
 ## Table of Contents
 
-- [Capabilities](#capabilities)
+- [What it provides](#what-it-provides)
+- [Quick start](#quick-start)
 - [Status and limits](#status-and-limits)
 - [Supported boards](#supported-boards)
-- [Quick start](#quick-start)
 - [Build a product on Crux](#build-a-product-on-crux)
 - [Where to read next](#where-to-read-next)
 - [Contributing](#contributing)
 - [Licence, support and ownership](#licence-support-and-ownership)
 
-## Capabilities
+## What it provides
 
-CI builds two build configurations of `app/`:
+- **Startup:** one start function, `controller_framework_start()`, starts the services in a defined order, and a Kconfig switch leaves a service out.
+- **Web management over HTTPS:** status and parameters, with a packaged web page.
+- **Serial command line:** first-account setup, and operator commands such as reboot, recovery and factory reset behind a login.
+- **Time synchronisation:** sets the Crux Time clock over SNTP (Simple Network Time Protocol).
+- **Health supervision:** watchdog, boot counter and safe mode.
 
-- `base`: the controller image with every framework service and no application ([definition](docs/glossary.md#framework-and-build-configurations)).
-- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](docs/glossary.md#framework-and-build-configurations)).
-
-| Capability | Build configuration | Code to read |
-|---|---|---|
-| The controller framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/os/supervisor_zephyr.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `include/controller/framework.h` |
-| The clock of Crux Time | `minimal` | `app/src/composition.c` |
-
-[Architecture](docs/architecture.md#how-crux-is-consumed) lists each Crux target and header and the file that uses
-it, and [Adding a capability](docs/adding-a-capability.md) shows how a service is added to the framework.
-
-## Status and limits
-
-- There is no release.
-- No image built from `main` has run on a board.
-  The only board record is of an earlier image that `main` does not build ([roadmap](docs/roadmap.md#what-has-run-on-a-board)).
-- CI builds `minimal` and `base` for the board and runs the `native_sim` scenarios of the framework in `tests/framework`.
-- The `base` image runs with no application: its `main()` passes none.
-  The application interface is in the framework, at the lowest stability tier, and a fixture application tests it on `native_sim`.
-  No product uses it yet.
-- A copy of the [application template](template/README.md) builds and runs on `native_sim` and builds for the board in the nightly checks.
-- CI measures static size only.
-  Stack use, heap use and timing are not measured.
-- It is not evidence for any Crux security claim.
-  That evidence is in Crux.
-
-The [roadmap](docs/roadmap.md) gives the details and the reason for each limit.
-
-## Supported boards
-
-| Board | Board target | Probe | Page |
-|---|---|---|---|
-| NXP RT1060-EVKB Rev B evaluation board (EVKB for short) | `mimxrt1060_evk@B/mimxrt1062/qspi` | SEGGER J-Link | [Board bring-up](docs/board-bring-up.md) |
-
-CI writes the same board target as `mimxrt1060_evk@B//qspi`, with the default SoC left out; Zephyr resolves both to the same target.
-[Other boards](docs/board-bring-up.md#other-boards) says what a second board needs.
+[Services of the base image](docs/capabilities.md) gives their policy, settings and limits, the build configurations and the code to read.
 
 ## Quick start
 
@@ -72,9 +44,26 @@ Supported: x86_64 Linux with Docker Engine, through the Dev Container;
 2. The first run sets up the workspace, Zephyr and the Zephyr SDK by itself, which downloads several gibibytes (GiB).
    It is done when it prints `setup: workspace <folder>, Zephyr SDK <version>, West version: <version>`; in VS Code, each attach prints `bootstrap: workspace   ok` and `bootstrap: Zephyr SDK  ok`.
    If it stops with `setup: failed during <step>`, fix the cause and run the same command again; [Getting started](docs/getting-started.md#set-up-the-dev-container) has the details.
-3. Follow the [Tutorial](docs/tutorial.md): the host tests, one run of the `native_sim` scenarios of the base image with Twister (Zephyr's test runner) and one build of the base image for the EVKB.
+3. Follow the [Tutorial](docs/tutorial.md): the host tests, one run of the `native_sim` scenarios of the base image with Twister (Zephyr's test runner) and one build of the base image for the NXP RT1060 evaluation board (EVKB).
 
 Look a failure up by its message in [troubleshooting](docs/troubleshooting.md).
+
+## Status and limits
+
+- CI builds the [build configurations](docs/capabilities.md#build-configurations) `minimal` and `base` for the board, runs the framework's `native_sim` scenarios and measures static size only, not stack use, heap use or timing.
+- The application interface is at the lowest stability tier, and no product uses it yet.
+- It is not evidence for any Crux security claim; that evidence is in Crux.
+
+The [roadmap](docs/roadmap.md) says what is built, what has run on a board and why each limit stands.
+
+## Supported boards
+
+| Board | Board target | Probe | Page |
+|---|---|---|---|
+| NXP RT1060-EVKB Rev B evaluation board (EVKB for short) | `mimxrt1060_evk@B/mimxrt1062/qspi` | SEGGER J-Link | [Board bring-up](docs/board-bring-up.md) |
+
+CI writes the same board target as `mimxrt1060_evk@B//qspi`, with the default SoC left out; Zephyr resolves both to the same target.
+[Other boards](docs/board-bring-up.md#other-boards) says what a second board needs.
 
 ## Build a product on Crux
 

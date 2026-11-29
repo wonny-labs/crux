@@ -15,10 +15,7 @@ repository is not a product. In source comments and build files, "product code",
 that this repository's code declares), the "product's" Kconfig symbols (`CRUX_CONTROLLER_`) and the "product's"
 policy mean this repository's own code, as opposed to the Crux platform code that `west.yml` imports.
 
-**Platform.** Crux, the embedded software platform that lives in the repository `crux`. "Crux Platform"
-(the [README](../README.md) role sentence), "the platform" and "a platform milestone" all mean Crux and the
-work in its repository. They do not mean Zephyr, which is the RTOS that Crux integrates, and they do not mean
-this firmware.
+**Platform.** Crux, the embedded software platform in the repository [`crux`](https://github.com/wonny-labs/crux): "the platform" and "a platform milestone" mean Crux and its work, never Zephyr (the RTOS that Crux integrates) or this firmware.
 
 **Composition.** The word has four meanings here. The context says which one is meant:
 
@@ -46,7 +43,7 @@ management over HTTPS, the serial command line, time synchronisation over SNTP a
 
 **Build configuration.** A named set of Kconfig fragments and devicetree overlays that builds one image of `app/`.
 This repository has two, each with a CI build job named after it, its own row in the `Budget` matrix and in
-`budgets/limits.json`, and a row in the README table:
+`budgets/limits.json`, and a row in the [capabilities](capabilities.md#build-configurations) table:
 
 - `base`: the controller image with every framework service and no application; the image that products build on and testers run.
 - `minimal`: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).

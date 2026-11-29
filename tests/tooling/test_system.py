@@ -106,12 +106,13 @@ class SystemFindings(unittest.TestCase):
         self.assertIn("not run", line)
         self.assertIn("Open", line)
 
-    # Approved behaviour change: the board column left the README for the status page, the roadmap, and the
-    # findings links for the findings index; the README keeps one row per capability.
+    # Approved behaviour change: the board column is on the status page, the roadmap, the findings links are in
+    # the findings index, and the row per capability is in the capabilities reference, which the README links.
     def test_the_roadmap_lists_the_watchdog_in_base_and_never_run_on_a_board(self):
-        readme = (ROOT / "README.md").read_text()
+        self.assertIn("(docs/capabilities.md)", (ROOT / "README.md").read_text())
+        reference = (ROOT / "docs" / "capabilities.md").read_text()
         # The watchdog of health supervision is a service of the base image.
-        self.assertRegex(readme, r"(?m)^\|[^|\n]*watchdog[^|\n]*\|\s*`base`\s*\|")
+        self.assertRegex(reference, r"(?m)^\|[^|\n]*watchdog[^|\n]*\|\s*`base`\s*\|")
         roadmap = (ROOT / "docs" / "roadmap.md").read_text()
         row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)

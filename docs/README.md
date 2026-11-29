@@ -33,7 +33,7 @@ which directory holds what; [composition-zone.md](composition-zone.md) explains 
 
 ### I want to look up how a capability behaves
 
-[capabilities.md](capabilities.md) is the reference for the services of the base image.
+[capabilities.md](capabilities.md) is the reference for the services of the base image, the build configurations and the code to read.
 
 ### I want to know why
 
@@ -60,7 +60,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | Document | Type | What it is |
 |---|---|---|
 | [architecture.md](architecture.md) | Explanation | How the repository is built: the source trees, how Crux is consumed, the threads, and why the evidence comes from CI. |
-| [capabilities.md](capabilities.md) | Reference | How the services of the base image behave: policy, settings and limits. |
+| [capabilities.md](capabilities.md) | Reference | How the services of the base image behave: policy, settings and limits; the build configurations and the code to read. |
 | [roadmap.md](roadmap.md) | Reference | What is built on `main`, the static size per build configuration and what has run on a board. |
 | [tutorial.md](tutorial.md) | Tutorial | The first build and run: the host tests, the `native_sim` scenarios and the board image. |
 | [getting-started.md](getting-started.md) | Entry | Prerequisites, the Dev Container set-up and a first command. |
@@ -107,7 +107,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 
 | Document | Type | What it is |
 |---|---|---|
-| [README.md](../README.md) | Entry | What the repository is, the quick start, the capability table and where to read next. |
+| [README.md](../README.md) | Entry | What the repository is, what it provides, the quick start and where to read next. |
 | [CHANGELOG.md](../CHANGELOG.md) | Record | What each change added. |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Reference | The boundary, build and test, the CI jobs, the pin, review, and the rules of a public repository. |
 | [RELEASE.md](../RELEASE.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |

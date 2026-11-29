@@ -8,6 +8,7 @@ repository. It is short on purpose. For what the repository is, read the [README
 Crux Controller is built on [Crux](https://github.com/wonny-labs/crux) (the `crux`
 repository) and uses Crux only through its public and approved composition interfaces, so that a gap in
 those interfaces shows up here and is reported to Crux as an issue.
+As a downstream integration project, it checks Crux against a real consumer: CI builds it against the pinned Crux, and a daily build of the base image runs against Crux `main` ([Build and test](#build-and-test)).
 
 - Crux Controller is a controller framework for products built on Crux: a Zephyr module that composes
   the Crux services of a networked controller, with a base image that runs those services and no

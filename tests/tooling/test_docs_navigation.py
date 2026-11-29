@@ -296,13 +296,67 @@ class Terminology(unittest.TestCase):
                 self.assertLessEqual(len(sentence.split()), 40, f"{label}: {sentence}")
 
     # Approved behaviour change: the README is an entry page. The role sentence lives in CONTRIBUTING.md,
-    # the README keeps "no release" in its one status line, and the board status is on the roadmap.
+    # the README keeps "no release" in its introduction, and the board record is on the roadmap.
     def test_the_role_sentence_and_the_pinned_readme_facts_stay(self):
         self.assertIn("Crux Controller is a controller framework for products built on Crux", flat("CONTRIBUTING.md"))
         text = flat("README.md")
         self.assertIn("There is no release.", text)
         self.assertIn("docs/roadmap.md", text)
         self.assertIn("No `minimal` or `base` image has run on a board.", flat("docs/roadmap.md"))
+
+
+class EntryPageHomes(unittest.TestCase):
+    """The README says what the repository is; the details and the contributor rules have their own homes."""
+
+    OPENING = ("Crux Controller is a controller framework and application template for building networked "
+               "controllers on [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.")
+
+    def test_the_readme_opens_with_what_it_is_its_two_parts_and_its_state(self):
+        intro = " ".join(read("README.md").split("\n## ")[0].split())
+        for needle in (self.OPENING, "- **Framework:**", "- **Template:**", "(template/README.md)",
+                       "It runs on Zephyr today, as a Zephyr module.", "developers of controller products",
+                       "not a finished product", "There is no release.",
+                       "No image built from `main` has run on a board", "(#status-and-limits)"):
+            self.assertIn(needle, intro, needle)
+        self.assertNotRegex(intro, r"(?i)linux")
+
+    def test_the_readme_summarises_what_it_provides_and_links_the_reference(self):
+        part = section("README.md", "What it provides")
+        self.assertIn(len(re.findall(r"(?m)^- ", part)), (4, 5))
+        self.assertIn("(docs/capabilities.md)", part)
+        self.assertNotIn("|", part)
+
+    def test_the_readme_status_is_short_and_links_the_roadmap(self):
+        part = section("README.md", "Status and limits")
+        self.assertLessEqual(len([line for line in part.splitlines()[1:] if line.strip()]), 5)
+        self.assertIn("(docs/roadmap.md)", part)
+
+    def test_the_build_configuration_table_is_in_the_capabilities_reference_only(self):
+        reference = section("docs/capabilities.md", "Build configurations")
+        self.assertIn("| Capability | Build configuration | Code to read |", reference)
+        for needle in ("`base`", "`minimal`", "`framework/src/framework.c`", "`app/src/composition.c`",
+                       "(architecture.md#how-crux-is-consumed)", "(adding-a-capability.md)"):
+            self.assertIn(needle, reference, needle)
+        self.assertNotIn("Code to read |", read("README.md"))
+        for path in re.findall(r"`([\w./]+/[\w./]*)`", reference):
+            self.assertTrue((ROOT / path).exists(), path)
+
+    def test_the_contributor_rules_and_the_downstream_check_left_the_readme(self):
+        contributing, architecture = flat("CONTRIBUTING.md"), flat("docs/architecture.md")
+        self.assertIn("downstream integration project", contributing)
+        self.assertIn("CI builds it against the pinned Crux", contributing)
+        self.assertIn("a daily build of the base image runs against Crux `main`", contributing)
+        self.assertIn("through public headers, public targets and approved composition interfaces only", architecture)
+        self.assertIn("a controller framework and application template for building networked controllers",
+                      architecture)
+        for moved in ("downstream integration project", "composition interfaces only", "adds no public interface"):
+            self.assertNotIn(moved, flat("README.md"), moved)
+
+    def test_the_glossary_platform_entry_is_one_line_with_a_link(self):
+        entry = re.search(r"(?ms)^\*\*Platform\.\*\*.*?(?=\n\n)", read("docs/glossary.md")).group(0)
+        self.assertEqual(1, len(entry.splitlines()))
+        for needle in ("(https://github.com/wonny-labs/crux)", "Zephyr", "this firmware"):
+            self.assertIn(needle, entry, needle)
 
 
 class AddingACapability(unittest.TestCase):

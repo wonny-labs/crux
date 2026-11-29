@@ -1,7 +1,9 @@
 # Services of the base image
 
 This page is the reference for how the services of the base image behave: what each does, its policy and settings, and
-its limits. The base image (`base`) is the controller image with every framework service and no application; the
+its limits.
+It also lists the build configurations and the code to read.
+The base image (`base`) is the controller image with every framework service and no application; the
 startup steps, the supervision rules and the application interface are specified in the
 [specification](design/controller-framework-spec.md), and the [roadmap](roadmap.md) records what is built, what has
 run on a board and what is open. The findings notes record how the earlier build configurations that first composed
@@ -12,6 +14,17 @@ The base image runs the controller framework from the Zephyr module, started by 
 `<controller/framework.h>`, with no application (`app/src/main.c` passes none). A product does not build `base`: it
 starts from the [application template](../template/README.md), which passes its own descriptor to the same start
 function.
+
+## Build configurations
+
+CI builds two [build configurations](glossary.md#framework-and-build-configurations) of `app/`: `base` and `minimal`.
+
+| Capability | Build configuration | Code to read |
+|---|---|---|
+| The controller framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/os/supervisor_zephyr.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `include/controller/framework.h` |
+| The clock of Crux Time | `minimal` | `app/src/composition.c` |
+
+[Architecture](architecture.md#how-crux-is-consumed) lists each Crux target and header and the file that uses it, and [Adding a capability](adding-a-capability.md) shows how a service is added to the framework.
 
 ## Time synchronisation
 

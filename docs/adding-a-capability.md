@@ -157,10 +157,11 @@ if a workflow uploads an artefact.
 ### 2.6 The documents
 
 - **[capabilities.md](capabilities.md)**: a section with what the service does, its policy and settings, and its
-  limits.
+  limits, and the service in the [build configurations table](capabilities.md#build-configurations) with the code to read.
 - **[architecture.md](architecture.md)**: the startup step, the thread in the thread table, and the Crux piece in the
   table of Crux pieces.
-- **`README.md`** and **`docs/roadmap.md`**: the status of the service, with `not run` on a board until a finding
+- **`README.md`**: a new service in its "What it provides" list.
+- **`docs/roadmap.md`**: the status of the service, with `not run` on a board until a finding
   records a board run.
 - **The specification** (`docs/design/controller-framework-spec.md`): the requirement or criterion the service meets.
 - **Findings note**, when using Crux taught something: label each statement Measured (you ran it and name the command),
