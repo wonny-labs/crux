@@ -111,17 +111,17 @@ them, so a v1 value differs between workspaces. v2 replaces only the workspace p
 path, or a path outside the workspace, still gives another identity. The image identity of health
 supervision hashes the same configuration.
 
-Industry practice:
+Industry practice (Zephyr sources at the pinned revision `41d10b59`, v4.5.0):
 
 - Path normalisation: documented practice
   ([reproducible-builds.org, "Build path"](https://reproducible-builds.org/docs/build-path/)).
 - The token `WEST_TOPDIR`: Zephyr convention, not a standard. Zephyr's
-  [`CMakeLists.txt`](https://github.com/zephyrproject-rtos/zephyr/blob/v4.4.0/CMakeLists.txt) uses it
+  [`CMakeLists.txt`](https://github.com/zephyrproject-rtos/zephyr/blob/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/CMakeLists.txt) uses it
   only in `-fmacro-prefix-map`, when `CONFIG_BUILD_OUTPUT_STRIP_PATHS` is set.
 - The workspace path from `west.topdir` in `build_info.yml`: documented but optional (Zephyr
-  [`build.py`](https://github.com/zephyrproject-rtos/zephyr/blob/v4.4.0/scripts/west_commands/build.py),
-  [`build-schema.yml`](https://github.com/zephyrproject-rtos/zephyr/blob/v4.4.0/scripts/schemas/build-schema.yml)
-  and [`llext-edk.cmake`](https://github.com/zephyrproject-rtos/zephyr/blob/v4.4.0/cmake/llext-edk.cmake)).
+  [`build.py`](https://github.com/zephyrproject-rtos/zephyr/blob/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/scripts/west_commands/build.py),
+  [`build-schema.yaml`](https://github.com/zephyrproject-rtos/zephyr/blob/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/scripts/schemas/build-schema.yaml)
+  and [`llext-edk.cmake`](https://github.com/zephyrproject-rtos/zephyr/blob/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/cmake/llext-edk.cmake)).
 - The algorithm name in the record: documented practice
   ([RFC 7696, section 2.1](https://www.rfc-editor.org/rfc/rfc7696#section-2.1)).
 - Mapping the paths in a configuration hash, the name `crux-firmware-identity-v2`, and refusing a build
