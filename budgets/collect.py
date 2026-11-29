@@ -89,6 +89,24 @@ def normalised_config(content):
     return b"".join(line + b"\n" for line in kept)
 
 
+def workspace_mapped_config(content, topdir):
+    """Return the normalised configuration with the west workspace written as WEST_TOPDIR.
+
+    Some Kconfig string values hold absolute paths inside the workspace (Zephyr's
+    TF_PSA_CRYPTO_MODULE_DIR and TF_PSA_CRYPTO_DISPATCH_DIR), so the normalised configuration
+    differs between workspace paths. Every value is kept; only the workspace prefix is replaced,
+    with the token that Zephyr's -fmacro-prefix-map uses for the same directory. An empty topdir
+    maps nothing.
+    """
+    config = normalised_config(content)
+    root = (topdir.encode() if isinstance(topdir, str) else topdir).rstrip(b"/")
+    if not root:
+        return config
+    return config.replace(b'"' + root + b"/", b'"WEST_TOPDIR/').replace(
+        b'"' + root + b'"', b'"WEST_TOPDIR"'
+    )
+
+
 def firmware_identity(image_sha256, config_bytes, target):
     identity = {
         "algorithm": IDENTITY_ALGORITHM,

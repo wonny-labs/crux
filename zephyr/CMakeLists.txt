@@ -85,7 +85,7 @@ if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)
     # fatal error handler, and the application contract with its thread. The image identity is the
     # commit of this repository, the commit of the application's repository (the product's, whose
     # update may change only its application code) and the hash of the resolved configuration
-    # without its comment lines (as firmware_identity hashes it), so another image or another
+    # without its comment lines and with the workspace directory mapped, so another image or another
     # configuration clears the boot counter, and the same sources and configuration built at another
     # path give the same image (project-specific workaround: the specification asks for an
     # identifier of the image and names no source for it; uncommitted changes do not change the
@@ -153,16 +153,19 @@ if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)
                 set(controller_application_commit "unknown")
             endif()
         endif()
-        # The hash of the normalised configuration, with the definition of firmware_identity
-        # (budgets/collect.py normalised_config): without comment or blank lines, but with the
-        # "# CONFIG_X is not set" lines. The comments of .config name workspace paths, so the hash
-        # of the whole file would make the image differ at another path.
+        # The hash of the normalised configuration (budgets/collect.py workspace_mapped_config):
+        # without comment or blank lines, but with the "# CONFIG_X is not set" lines, and with the
+        # west workspace directory written as WEST_TOPDIR in the values. The comments of .config and
+        # some string values (TF_PSA_CRYPTO_MODULE_DIR) name workspace paths, so without this the
+        # image would differ at another path. Zephyr maps the same directory for -fmacro-prefix-map.
         execute_process(COMMAND "${PYTHON_EXECUTABLE}" -c
             "import hashlib, sys
 sys.path.insert(0, sys.argv[1])
 import collect
-print(hashlib.sha256(collect.normalised_config(open(sys.argv[2], 'rb').read())).hexdigest())"
-            "${controller_root}/budgets" "${DOTCONFIG}"
+config = open(sys.argv[2], 'rb').read()
+topdir = sys.argv[3] if len(sys.argv) > 3 else ''
+print(hashlib.sha256(collect.workspace_mapped_config(config, topdir)).hexdigest())"
+            "${controller_root}/budgets" "${DOTCONFIG}" "${WEST_TOPDIR}"
             OUTPUT_VARIABLE controller_config_hash OUTPUT_STRIP_TRAILING_WHITESPACE
             RESULT_VARIABLE controller_config_result)
         if(NOT controller_config_result EQUAL 0)
