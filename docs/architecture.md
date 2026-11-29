@@ -7,13 +7,13 @@ are used as the [glossary](glossary.md#product-platform-and-composition) explain
 
 ## What the controller is and does
 
-Crux Controller (this repository, `crux-controller`) is a controller framework for products built on Crux,
-an embedded software platform that lives in the repository [`crux`](https://github.com/wonny-labs/crux):
-a Zephyr module that products import, with a base image that runs its services and no application. Its images are
-built for one board, the NXP RT1060-EVKB Rev B, on the Zephyr RTOS. Crux
-publishes components such as Time, Logging, a Sockets profile, File and System as public headers and
+Crux Controller (this repository, `crux-controller`) is a controller framework and application template for building networked controllers on Crux, an embedded software platform that lives in the repository [`crux`](https://github.com/wonny-labs/crux).
+The framework is a Zephyr module that products import, with a base image that runs its services and no application.
+The [application template](../template/README.md) is a folder that a product team copies once into the product repository.
+It runs on Zephyr today, and its images are built for one board, the NXP RT1060-EVKB Rev B.
+Crux publishes components such as Time, Logging, a Sockets profile, File and System as public headers and
 CMake targets (`crux::time`, `crux::logging` and so on). This repository takes those components the
-way an outside product would, through public headers and public targets only, and it checks that rule
+way an outside product would, through public headers, public targets and approved composition interfaces only, and it checks that rule
 in CI. Where a product cannot reach something, the gap is written down as a *finding* instead of being
 worked around. It is not a product (a product imports it), it adds no Crux interface, and it has no real
 control logic.

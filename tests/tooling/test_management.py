@@ -1287,13 +1287,14 @@ class ManagementFindings(unittest.TestCase):
                     before, r"wonny-labs/crux-(?:pilot|controller)$", f"{number}: {line.strip()}"
                 )
 
-    # Approved behaviour change: management exists, so the README has its row and the roadmap its board
-    # column. The groundwork note is kept as recorded and still says that S6 was not a step when it was
+    # Approved behaviour change: management exists, so the capabilities reference, which the README links, has
+    # its row and the roadmap its board column. The groundwork note is kept as recorded and still says that S6 was not a step when it was
     # written.
-    def test_the_readme_presents_https_management_in_base_and_the_groundwork_note_keeps_its_record(self):
-        readme = (ROOT / "README.md").read_text()
+    def test_the_reference_presents_https_management_in_base_and_the_groundwork_note_keeps_its_record(self):
+        self.assertIn("(docs/capabilities.md)", (ROOT / "README.md").read_text())
+        reference = (ROOT / "docs" / "capabilities.md").read_text()
         # HTTPS management is a service of the base image.
-        self.assertRegex(readme, r"(?m)^\|[^|\n]*HTTPS[^|\n]*\|\s*`base`\s*\|")
+        self.assertRegex(reference, r"(?m)^\|[^|\n]*HTTPS[^|\n]*\|\s*`base`\s*\|")
         roadmap = (ROOT / "docs" / "roadmap.md").read_text()
         row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)

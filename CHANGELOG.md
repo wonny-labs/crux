@@ -484,6 +484,11 @@ earlier step ids, S0 to S6.
 
 ### Documents
 
+- The README introduces Crux Controller as a controller framework and application template, and summarises what it
+  provides and its status. The table of build configurations and code to read moved to `docs/capabilities.md`, the
+  statement of how Crux is consumed is in `docs/architecture.md` and the downstream check of Crux is in
+  `CONTRIBUTING.md`. Compatibility: documents and their tests only; the README section "Capabilities" is now
+  "What it provides", so a link to `#capabilities` of the README does not resolve.
 - The board route checks the J-Link software before `lsusb`, which comes with it, and puts the root CA step before
   the first build of the Dev Container image; troubleshooting has a row for `lsusb: command not found`. A new
   section, "Time server on the bench", gives the host address, a chrony configuration and the steps that use the
