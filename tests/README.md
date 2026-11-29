@@ -102,7 +102,7 @@ It checks the bootloader and application configuration, that the signed image ve
 
 ## Physical UART: `target/`
 
-`scripts/test-target.sh` runs a pytest suite on macOS against the already flashed EVKB QSPI sample, and exits on any other system. It never flashes. Its fixture validates the ELF against a provenance manifest and requires a retained GDB download and section-comparison log for that image. Stop VS Code debugging, J-Link GDB Server and all serial monitors first. The suite supports only the verified EVKB QSPI setup.
+`scripts/test-target.sh` runs a pytest suite on macOS against the already flashed EVKB QSPI sample, and exits on any other system. It never flashes. Its fixture validates the ELF against a provenance manifest and requires a retained GDB download and section-comparison log for that image. Stop VS Code debugging, J-Link GDB Server and all serial monitors first. The suite supports only the verified EVKB QSPI setup. Create the venv with Python 3.10 or later, because the pinned pytest needs it; the `/usr/bin/python3` of macOS is Python 3.9.
 
 ```sh
 python3 -m venv build/tools/m4-venv
