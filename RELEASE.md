@@ -93,20 +93,39 @@ The identity is the SHA-256 of the JSON object below, with sorted keys and the s
 - `algorithm`: `crux-firmware-identity-v2`;
 - `target`: the board target, such as `mimxrt1060_evk@B//qspi`;
 - `image_sha256`: the SHA-256 of `zephyr.bin`;
-- `configuration_sha256`: the SHA-256 of `.config` without comment lines and blank lines, but with the
-  `# CONFIG_X is not set` lines, and with the west workspace directory written as `WEST_TOPDIR` at the
-  start of a quoted value (`"<workspace>/..."` and `"<workspace>"`).
+- `configuration_sha256`: the SHA-256 of the mapped configuration, made from `.config` in two steps:
+  1. Remove blank lines and comment lines, but keep the `# CONFIG_X is not set` lines. End every kept
+     line with a line feed.
+  2. In the whole result, replace every `"<workspace>/` with `"WEST_TOPDIR/`, then every
+     `"<workspace>"` with `"WEST_TOPDIR"`. This applies after any double quote, also an escaped quote
+     inside a value. The workspace path stays everywhere else.
 
-The workspace directory is the `west` `topdir` that `west build` writes into `build_info.yml` in the
-build directory. A build without it is refused, and no record holds the path.
+`<workspace>` is the `west` `topdir` that `west build` writes into `build_info.yml` in the build
+directory, without trailing `/` characters. If nothing is left of it, nothing is replaced. A build
+without a `topdir` is refused, and no record holds the path.
 
 Why not Crux's definition `crux-firmware-identity-v1` (`scripts/record-build-provenance.py`): it hashes
 the configuration with its paths. Zephyr's Mbed TLS module sets `TF_PSA_CRYPTO_MODULE_DIR` and
 `TF_PSA_CRYPTO_DISPATCH_DIR` to absolute paths in the workspace, and a configuration file cannot change
 them, so a v1 value differs between workspaces. v2 replaces only the workspace prefix: another module
-path, or a path outside the workspace, still gives another identity. Zephyr maps the same directory to
-the same token for `-fmacro-prefix-map`, and the image identity of health supervision hashes the same
-configuration.
+path, or a path outside the workspace, still gives another identity. The image identity of health
+supervision hashes the same configuration.
+
+Industry practice:
+
+- Path normalisation: documented practice
+  ([reproducible-builds.org, "Build path"](https://reproducible-builds.org/docs/build-path/)).
+- The token `WEST_TOPDIR`: Zephyr convention, not a standard. Zephyr's
+  [`CMakeLists.txt`](https://github.com/zephyrproject-rtos/zephyr/blob/v4.4.0/CMakeLists.txt) uses it
+  only in `-fmacro-prefix-map`, when `CONFIG_BUILD_OUTPUT_STRIP_PATHS` is set.
+- The workspace path from `west.topdir` in `build_info.yml`: documented but optional (Zephyr
+  [`build.py`](https://github.com/zephyrproject-rtos/zephyr/blob/v4.4.0/scripts/west_commands/build.py),
+  [`build-schema.yml`](https://github.com/zephyrproject-rtos/zephyr/blob/v4.4.0/scripts/schemas/build-schema.yml)
+  and [`llext-edk.cmake`](https://github.com/zephyrproject-rtos/zephyr/blob/v4.4.0/cmake/llext-edk.cmake)).
+- The algorithm name in the record: documented practice
+  ([RFC 7696, section 2.1](https://www.rfc-editor.org/rfc/rfc7696#section-2.1)).
+- Mapping the paths in a configuration hash, the name `crux-firmware-identity-v2`, and refusing a build
+  without a workspace path: project-specific workaround.
 
 A v1 value and a v2 value of the same build differ, so compare only values of the same definition:
 
