@@ -5,9 +5,11 @@
  *
  * Geometry: the erase sector from the flash page layout (CONFIG_FLASH_PAGE_LAYOUT), checked to be
  * uniform over the slot; the write block from flash_area_align(); the erased value from
- * flash_area_erased_val(). The trailer area is every sector from the one that holds the lowest
- * trailer field that RAM load uses (the swap information, at boot_swap_info_off() of bootutil's
- * public API) to the end of the slot, so an image never shares a sector with the trailer.
+ * flash_area_erased_val(). The trailer area is every sector from the one that holds the swap
+ * information (boot_swap_info_off() of bootutil's public API) to the end of the slot, so an image
+ * never shares a sector with the trailer. That the swap information is the lowest trailer field
+ * that RAM load without encryption uses is an inference from bootutil_misc.h at MCUboot 725d63c9
+ * (the swap size, encryption keys and swap status lie below it); it is not verified.
  * Erasing uses flash_area_flatten(), which erases where the device needs an erase and writes the
  * erased value where it does not.
  */

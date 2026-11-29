@@ -1,6 +1,6 @@
 # Image state contract
 
-Status: **Experimental.** The first piece of the contract's implementation: the public header, the pure functions, the portable core, a Host test double and a Zephyr provider over MCUboot's bootutil library (`components/image_state/ports/zephyr`). Nothing here ran on a board or with a real bootloader. The decisions are rows I1 to I7 of the [image state contract proposal](plans/image-state-contract-proposal.md), which the owner approved as Experimental on 15 November 2026. The owner approved the implementation scope of this first piece on 16 November 2026. Rows I8 and I9 are approved too (see the proposal's [Decisions](plans/image-state-contract-proposal.md#decisions)). The first consumer is the [update agent](update-agent-contract.md), on the Host and on `native_sim`.
+Status: **Experimental.** The first piece of the contract's implementation: the public header, the pure functions, the portable core, a Host test double and a Zephyr provider over MCUboot's bootutil library (`components/image_state/ports/zephyr`). At this revision the Zephyr provider was never built and its `native_sim` cases never ran; no CI check builds or runs them until the owner approves one. Nothing here ran on a board or with a real bootloader. The decisions are rows I1 to I7 of the [image state contract proposal](plans/image-state-contract-proposal.md), which the owner approved as Experimental on 15 November 2026. The owner approved the implementation scope of this first piece on 16 November 2026. Rows I8 and I9 are approved too (see the proposal's [Decisions](plans/image-state-contract-proposal.md#decisions)). The first consumer is the [update agent](update-agent-contract.md), on the Host and on `native_sim`.
 
 Owner: `components/image_state`. Public header `<crux/image_state.h>`, usage target `crux::image_state`. The header includes `<stdbool.h>`, `<stddef.h>` and `<stdint.h>` only. No Zephyr, MCUboot or bootutil header or type is part of it.
 
@@ -51,7 +51,7 @@ A product image never links the Host double. A provider over a real bootloader w
 
 **Not run, and why:**
 
-- **N1** is the update agent's `native_sim` suite (`tests/update_agent/zephyr`): the Zephyr provider (`components/image_state/ports/zephyr`) over the real bootutil on the flash simulator, with the hand model between resets, for a full update, a revert and a refused image. Its result is recorded in the pull request that runs it, not here.
+- **N1** is the update agent's `native_sim` suite (`tests/update_agent/zephyr`): the Zephyr provider (`components/image_state/ports/zephyr`) over the real bootutil on the flash simulator, with the hand model between resets, for a full update, a revert and a refused image. It is not built or run at this revision. Its result will be recorded in the pull request that runs it, not here.
 - **V2** (the compare against a hand model of `boot_compare_version`) has no case yet. The `native_sim` column of every other case is not run.
 - **T1 to T7** are target cases. They need a board, the real bootloader, the retained shared data and, for T6 and T7, a power fixture and the eMMC driver. No board, bootloader or target result exists.
 - That the hand model matches the real bootloader, that the shared data survives the jump into the SDRAM-loaded image, and anything about cache ordering are **Not verified**.

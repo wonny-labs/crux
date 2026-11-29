@@ -1,6 +1,6 @@
 /*
- * The image's ECDSA P-256 signature entry holds the DER encoding of Ecdsa-Sig-Value (RFC 3279,
- * section 2.2.3: a SEQUENCE of two INTEGERs r and s), which is the form MCUboot parses. PSA
+ * The image's ECDSA P-256 signature entry holds a DER SEQUENCE of two INTEGERs r and s, the form
+ * that MCUboot's bootutil_decode_sig() parses (bootutil/crypto/ecdsa.h at MCUboot 725d63c9). PSA
  * Crypto's psa_verify_hash() takes the raw form: r then s, each 32 bytes big-endian. This converts
  * one to the other. Pure, private to the update agent and its verify provider.
  */

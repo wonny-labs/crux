@@ -2,7 +2,7 @@
  * The two encodings that the Zephyr providers use and that need no Zephyr facility: the attempt
  * record as the record provider stores it (row U2: a format version, a sequence number and a
  * CRC-32 of its own), and the conversion of the image's ECDSA P-256 signature entry from its DER
- * form (RFC 3279, Ecdsa-Sig-Value, as MCUboot parses it) to the raw r and s that PSA Crypto takes.
+ * form (a SEQUENCE of two INTEGERs, as MCUboot parses it) to the raw r and s that PSA Crypto takes.
  */
 #include "harness.h"
 
