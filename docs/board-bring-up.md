@@ -13,12 +13,13 @@ before touching the board.
 
 **What has been run**: no image built from `main` has a board record. The only board record of this repository is of the
 `net` image, which `main` does not build ([roadmap](roadmap.md#what-has-run-on-a-board)).
-[Crux's J-Link and usbipd guide](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/board-jlink-usbipd.md)
+[Crux's J-Link and usbipd guide](https://github.com/wonny-labs/crux/blob/7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9/docs/board-jlink-usbipd.md)
 records, on Windows with WSL2, a usbipd attach without `--auto-attach`, `west flash` and **Board: Debug** in Crux's Dev Container, and a connection check, `west flash` and `west debugserver` with an earlier, separate board Dev Container configuration.
 
 Not run: step 2 in the form of this page, with this repository's Dev Container, the J-Link software of this repository's image with a probe,
 the tasks **Board: Build**, **Board: Flash** and **Board: Clean**, and the profiles **Board: Debug**,
-**Board: Attach** and **Board: Attach (external)** of this repository.
+**Board: Attach** and **Board: Attach (external)** of this repository, and the steps of
+[Time server on the bench](#time-server-on-the-bench).
 
 ## The route
 
@@ -63,9 +64,9 @@ WSL2 restarts: run `attach` again. While the probe is attached, Windows tools ca
 `usbipd detach --busid <BUSID>` gives it back.
 
 On native Linux there is no attach. The board settings and the udev rule
-([99-crux-jlink.rules](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/.devcontainer/jlink/99-crux-jlink.rules),
+([99-crux-jlink.rules](https://github.com/wonny-labs/crux/blob/7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9/.devcontainer/jlink/99-crux-jlink.rules),
 in the Crux checkout, not copied here) are on the
-[Crux board page](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/boards/mimxrt1060_evkb.md).
+[Crux board page](https://github.com/wonny-labs/crux/blob/7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9/docs/boards/mimxrt1060_evkb.md).
 
 ## 3. Open the Dev Container with the probe
 
@@ -98,7 +99,7 @@ By default you provide nothing for the J-Link software: the image build download
 download endpoint and installs it only if its SHA-256 matches. **The download accepts SEGGER's terms of use for
 you, as clicking the download on SEGGER's page does; if you do not accept them, use one of the overrides below.**
 If the download fails or the SHA-256 does not match, the build prints a warning, installs nothing and finishes without the J-Link software; a plain rebuild can reuse that cached step, so use **Dev Containers: Rebuild Container Without Cache** to try the download again.
-If the build log shows a certificate error such as `curl: (60)`, a proxy re-signs HTTPS: add your organisation's root CA in `.devcontainer/certs/` first ([README](../.devcontainer/certs/README.md)).
+If your network's proxy re-signs HTTPS, put your organisation's root CA as a PEM `.crt` file in `.devcontainer/certs/` before this build, never in a commit ([README](../.devcontainer/certs/README.md) gives the steps); a certificate error such as `curl: (60)` in the build log is the symptom of a missing CA.
 Two overrides, in this order, win over the download:
 
 - exactly one `JLink_Linux_<version>_x86_64.deb` in `.devcontainer/jlink/packages/` (Git ignores it);
@@ -108,19 +109,27 @@ Two overrides, in this order, win over the download:
 Run **Dev Containers: Rebuild and Reopen in Container**. Without VS Code, `bash scripts/dev-shell.sh`
 builds the same image and passes the USB bus too when `/dev/bus/usb` exists (it passes no proxy settings to the
 image build, so behind a proxy that must be reached by the build, use VS Code, which does; see
-[the Dev Container reference](dev-container.md)):
+[the Dev Container reference](dev-container.md)). Check the J-Link software first, because `lsusb` (package
+`usbutils`) is installed together with it (`.devcontainer/jlink/install-jlink.sh`), so an image without the J-Link
+software has no `lsusb` either:
+
+```bash
+bash scripts/dev-shell.sh bash scripts/bootstrap.sh status
+```
+
+Should show: `bootstrap: J-Link software  installed (<path>)`. If it says `J-Link software is not installed`, fix
+the image first ([troubleshooting](troubleshooting.md#the-board-and-the-probe)). Then list the probe:
 
 ```bash
 bash scripts/dev-shell.sh lsusb
 ```
 
-Should show: `lsusb` lists the probe with ID `1366:<product>`, and `bash scripts/bootstrap.sh status` says
-`bootstrap: J-Link software  installed`. If the probe is missing, stop and do not work around it with a privileged container.
+Should show: `lsusb` lists the probe with ID `1366:<product>`. If the probe is missing, stop and do not work around it with a privileged container.
 
 ## 4. Flash, debug and restore
 
 Flashing with `west flash`, debugging, the read-only compare of the flash and the recovery of the board's previous
-image are on the [Crux board page](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/boards/mimxrt1060_evkb.md). This repository adds its image (step 1), the network and log
+image are on the [Crux board page](https://github.com/wonny-labs/crux/blob/7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9/docs/boards/mimxrt1060_evkb.md). This repository adds its image (step 1), the network and log
 values below, and the VS Code tasks and profiles.
 
 ### VS Code tasks and debug profiles
@@ -172,6 +181,26 @@ is normal.
 | Time server | SNTP at `192.168.77.1`, the default of `CRUX_CONTROLLER_TIME_SERVER` (`zephyr/Kconfig`) |
 | Medium | a RAM disk (`app/boards/management.overlay`), so the accounts, the key and the certificate are made again after each reset |
 
+### Time server on the bench
+
+The steps of this section are in the "Not run" list at the top of this page. The base image asks for the time over
+SNTP at `192.168.77.1`, UDP port 123, so the host that is cabled to the board needs that address and an NTP
+server that answers on it. Without one, the time stays not synchronised and the rest of the image runs.
+
+1. Give the host's Ethernet interface that faces the board the address `192.168.77.1/24`. On Linux:
+   `sudo ip addr add 192.168.77.1/24 dev <interface>` (gone after a reboot). On Windows, set it as the static
+   IPv4 address of that adapter.
+2. Run an NTP server there. On Linux, chrony serves clients only from the subnets that an `allow` line names,
+   and `local stratum 10` lets it answer when it has no time source of its own
+   ([chrony.conf](https://chrony-project.org/doc/4.6/chrony.conf.html), *standard* for chrony): add
+   `allow 192.168.77.0/24` and `local stratum 10` to its configuration and restart it.
+3. On Windows, the Windows Time service (W32Time) uses UDP port 123 for its NTP client and server
+   ([Windows Time service tools and settings](https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/windows-time-service-tools-and-settings)),
+   so another NTP server on the same PC cannot bind that port while W32Time runs. Stop it in an administrator
+   prompt with `net stop w32time` for the test, and start it again afterwards with `net start w32time`.
+4. Read the UART log: after `time sync started server=192.168.77.1 ...` the framework logs a
+   `sync action=<action> reason=<reason> ...` line for each answer (`framework/src/time_sync.c`).
+
 No board record of the base image exists, so this page gives no expected log. The record of the two runs of the `net`
 image, which `main` does not build, is [docs/findings/s2-first-board-run.md](findings/s2-first-board-run.md).
 
@@ -195,4 +224,4 @@ the script do not support yet.
   describes. A debug session that halts the core also stops the feed, so the board may reset.
 - Nothing persists across a reset, because the medium is a RAM disk.
 - The SNTP default `192.168.77.1` needs a responder on UDP port 123 on the host peer, or the time stays not
-  synchronised.
+  synchronised ([Time server on the bench](#time-server-on-the-bench)).

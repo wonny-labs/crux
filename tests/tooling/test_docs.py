@@ -66,7 +66,7 @@ class Promises(unittest.TestCase):
         body = text("RELEASE.md")
         self.assertIn("never published", body)
         self.assertIn("approval", body)
-        self.assertIn("cb0c0847", body)
+        self.assertIn("7bdd6e2b", body)
         self.assertIn("docs/product-composition.md", body)
 
 
@@ -95,6 +95,8 @@ class Dependencies(unittest.TestCase):
         self.assertIn("`crux-secure-management`", page)
         self.assertIn("`crux-reliance`", page)
         self.assertIn("`crux-boot`", page)
+        self.assertIn("`crux-rtt`", page)
+        self.assertIn("defines four optional groups", page)
 
     def test_the_page_documents_how_the_crux_import_is_narrowed(self):
         page = text("docs/dependencies.md")
@@ -195,6 +197,14 @@ class Contributing(unittest.TestCase):
 
     def other_job_names(self):
         return [job["name"] for job in self.workflow("ci.yml")["jobs"].values()]
+
+    def test_the_pin_evidence_step_names_the_identity_definition(self):
+        # The release manifest records the firmware_identity with its definition (RELEASE.md), and a
+        # reviewer compares both with the previous pin.
+        body = text("CONTRIBUTING.md")
+        section = body[body.index("## The pin and the manifest"):body.index("## Changing behaviour")]
+        step = section[section.index(" 3. Put in the pull request"):section.index("`crux-pin-update.yml` keeps")]
+        self.assertIn("`firmware_identity_algorithm`", step)
 
     def test_the_ci_row_lists_every_step_build_job(self):
         body = text("CONTRIBUTING.md")

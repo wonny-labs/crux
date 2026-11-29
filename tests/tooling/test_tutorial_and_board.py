@@ -483,5 +483,53 @@ class ProbeAndCertificateHomes(unittest.TestCase):
             self.assertNotRegex(path.read_text(), r"\bV\d\.?\d{2}[a-z]\b", path.name)
 
 
+class BenchSteps(unittest.TestCase):
+    """The probe check, the J-Link default and the time server steps of the board route."""
+
+    def step(self, start, end):
+        body = read(BOARD_PAGE)
+        return body[body.index(start):body.index(end)]
+
+    def test_the_probe_check_runs_the_status_before_lsusb(self):
+        # usbutils (lsusb) is installed with the J-Link package (.devcontainer/jlink/install-jlink.sh), so an
+        # image without the J-Link software has no lsusb: the status comes first.
+        self.assertIn("usbutils", read(".devcontainer/jlink/install-jlink.sh"))
+        step = self.step("## 3. Open the Dev Container with the probe", "## 4.")
+        self.assertIn("usbutils", step)
+        status = step.index("bash scripts/dev-shell.sh bash scripts/bootstrap.sh status")
+        self.assertLess(status, step.index("bash scripts/dev-shell.sh lsusb"))
+
+    def test_troubleshooting_has_a_row_for_a_missing_lsusb(self):
+        rows = [line for line in read("docs/troubleshooting.md").splitlines()
+                if line.startswith("|") and "`lsusb: command not found`" in line]
+        self.assertEqual(1, len(rows), rows)
+        for word in ("usbutils", "bash scripts/bootstrap.sh status", "Rebuild Container Without Cache",
+                     "board-bring-up.md#3-open-the-dev-container-with-the-probe"):
+            self.assertIn(word, rows[0], word)
+        board = read("docs/troubleshooting.md")
+        self.assertGreater(board.index(rows[0]), board.index("## The board and the probe"))
+        self.assertLess(board.index(rows[0]), board.index("## Checks that fail locally"))
+
+    def test_the_jlink_default_stays_auto_and_no_page_says_to_switch_it_off(self):
+        self.assertIn('"CRUX_JLINK": "auto"', read(".devcontainer/devcontainer.json"))
+        for path in sorted((ROOT / "docs").glob("*.md")) + [ROOT / "README.md"]:
+            self.assertNotRegex(path.read_text(), r"(?i)\bset\s+`?CRUX_JLINK=0", path.name)
+
+    def test_the_time_server_steps_give_the_address_the_responder_and_the_windows_port_owner(self):
+        section = self.step("### Time server on the bench", "## Other boards")
+        text = norm(section)
+        for word in ("192.168.77.1/24", "UDP port 123", "chrony", "allow 192.168.77.0/24", "local stratum 10",
+                     "W32Time", "net stop w32time", "net start w32time",
+                     "https://chrony-project.org/doc/4.6/chrony.conf.html",
+                     "https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/"
+                     "windows-time-service-tools-and-settings"):
+            self.assertIn(word, text, word)
+        self.assertLess(section.index("net stop w32time"), section.index("net start w32time"))
+        # The steps have not been run: the page's "Not run" list names them.
+        body = read(BOARD_PAGE)
+        not_run = norm(body[body.index("Not run:"):body.index("## The route")])
+        self.assertIn("[Time server on the bench](#time-server-on-the-bench)", not_run)
+
+
 if __name__ == "__main__":
     unittest.main()

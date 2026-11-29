@@ -16,11 +16,11 @@ release dry run are the record.
 ```mermaid
 flowchart TD
     CC["crux-controller<br/>west.yml, the manifest repository"]
-    CP["crux<br/>pinned commit cb0c0847"]
+    CP["crux<br/>pinned commit 7bdd6e2b"]
     ZP["zephyr v4.5.0<br/>pinned by Crux"]
     MOD["cmsis, cmsis_6, hal_nxp, littlefs, fatfs<br/>Zephyr modules Crux lets through"]
     PL["picolibc<br/>product-only, native_sim test"]
-    OFF["crux-secure-management, crux-reliance, crux-boot<br/>groups, off"]
+    OFF["crux-secure-management, crux-reliance, crux-boot, crux-rtt<br/>groups, off"]
     CC --> CP
     CC --> PL
     CP --> ZP
@@ -32,7 +32,7 @@ flowchart TD
 
 | Project | Revision | Route | Why it is here | Licence as the project states it |
 |---|---|---|---|---|
-| `crux` | `cb0c0847a86563d5d713f5d617a617cc68c7ddf0` (a commit, no Crux tag exists) | The platform itself: pinned in `west.yml`, its manifest is imported | The Crux components, the composition interfaces (`<crux/file_zephyr.h>` and the others of `framework/compose`) and the public management headers, which the base image uses in `framework/compose/management_start.c`. At this pin the Mbed TLS modules of the optional group follow the revisions in Zephyr's own manifest at v4.5.0 (Mbed TLS 4.1.1 and TF-PSA-Crypto 1.1.1), which the jobs that build the base image and the nightly `product-integration` and `template` jobs fetch, each in its own runner or workspace | Apache-2.0 |
+| `crux` | `7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9` (a commit, no Crux tag exists) | The platform itself: pinned in `west.yml`, its manifest is imported | The Crux components, the composition interfaces (`<crux/file_zephyr.h>` and the others of `framework/compose`) and the public management headers, which the base image uses in `framework/compose/management_start.c`. At this pin the Mbed TLS modules of the optional group follow the revisions in Zephyr's own manifest at v4.5.0 (Mbed TLS 4.1.1 and TF-PSA-Crypto 1.1.1), which the jobs that build the base image and the nightly `product-integration` and `template` jobs fetch, each in its own runner or workspace | Apache-2.0 |
 | `zephyr` | `41d10b59730406bbab4ca9f1fbbe9e96aafb4966` (v4.5.0) | Pinned via the Crux contract | The RTOS the image is built on | Apache-2.0 |
 | `cmsis` | `512cc7e895e8491696b61f7ba8066b4a182569b8` | Pinned via the Crux contract | Arm Cortex-M core headers that Zephyr's Cortex-M support uses | Apache-2.0 |
 | `cmsis_6` | `1c1840af7a7e757d6e2fec3ddb0e5ce0dfcc93c8` | Pinned via the Crux contract | Arm core headers of the newer CMSIS interface, which Zephyr's manifest also names | Apache-2.0 |
@@ -46,7 +46,7 @@ why `west crux-pins` reports it as `OK`.
 
 ## Groups that stay off
 
-The Crux manifest defines three optional groups and filters all of them out. This repository keeps them off in
+The Crux manifest defines four optional groups and filters all of them out. This repository keeps them off in
 `west.yml`, and CI would show a change in `west crux-pins` and in the lock.
 
 | Group | What it would fetch | Why it stays off |
@@ -54,13 +54,14 @@ The Crux manifest defines three optional groups and filters all of them out. Thi
 | `crux-secure-management` | With the narrowed import below, the Mbed TLS modules only. In the Crux manifest the group also holds wolfSSL, wolfSSH and wolfPSA, which are available under GPL or commercial terms | Off in `west.yml`, because the wolf projects are not under the Apache-2.0 terms of this repository and stay out by the name blocklist. The base image needs the Mbed TLS modules, so the jobs that build it switch the group on in their own runner, after `scripts/check_mbed_only.py` has checked the resolved project list |
 | `crux-reliance` | The Reliance Edge file system | Source under GPLv2, left off by the same decision |
 | `crux-boot` | MCUboot (`mcuboot`), Apache-2.0 | Crux filters it out only to keep an ordinary workspace's fetch small; this repository has no boot capability and does not enable it |
+| `crux-rtt` | The SEGGER RTT sources (`segger`), at the revision of Zephyr's own manifest, under a BSD-style licence stated in the source file headers | Crux uses RTT for development images only and refuses it in any image without `CONFIG_CRUX_DEVELOPMENT_IMAGE`; no image of this repository uses RTT, so the group stays off |
 
 The Crux manifest puts the Mbed TLS modules (`mbedtls`, `tf-psa-crypto`) in `crux-secure-management`, the
 same group as the GPL stacks (`wolfssl`, `wolfssh`, `wolfpsa`), so enabling the group alone would activate
 all five. `west.yml` therefore imports Crux with `name-blocklist: [wolfssl, wolfssh, wolfpsa]`. West drops
 those three projects from the resolved manifest, and `west config manifest.group-filter --
 +crux-secure-management` would then activate the Mbed pair and nothing else (`crux-reliance` stays off). The
-default jobs do not enable the group. `scripts/check_mbed_only.py` reads `west list --all -f '{name}
+default jobs do not enable the group. The static check of `scripts/check_mbed_only.py`, which the tooling tests run on `west.yml`, fails when `west.yml` switches on any of the four groups. The script reads `west list --all -f '{name}
 {active}'` and fails if a wolf project is listed at all, if Reliance Edge is active, if the Mbed pair is
 active in the default workspace, or if it is not active with the group on. In the group-on state it also
 compares with the default listing: the projects that become active must be exactly the Mbed pair, so a

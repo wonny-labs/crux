@@ -139,7 +139,9 @@ A pin moves in its own small pull request, with the reason in the commit message
    (its link and the short hash that `tests/tooling/test_docs.py` looks for) and `CHANGELOG.md`.
    Notes under `docs/findings/` stay as they were recorded; only the current-pin line of its index moves.
 3. Put in the pull request the SHA-256 of the base image's `zephyr.bin` and its `firmware_identity` (the release
-   manifest that the `release.yml` dry run prints has both), and the budget tables of the `Budget`
+   manifest that the `release.yml` dry run prints has both, and names the identity's definition in
+   `firmware_identity_algorithm`; compare the identities only when both pins name the same definition),
+   and the budget tables of the `Budget`
    jobs. If numbers move, say so. A limit in `budgets/limits.json` is not changed in the same pull
    request to make a bump pass.
 
@@ -220,7 +222,7 @@ Crux's former controller sample used the same prefix, and a Crux test image
 `CONFIG_CRUX_CONTROLLER_M3`, as a further owner of the native watchdog next to `WDT_SHELL`,
 `HWINFO_SHELL` and `TASK_WDT_HW_FALLBACK`, not because of the prefix. The note
 `docs/findings/s4-system-composition.md` records this as read at Crux `37c92b18`, and the same
-check was in the Crux source at `8e3737d2`, `1c4cf284`, `c5439c51`, `ea16f99f`, `ce2eb313`, `13c950bb`, `bd9efbc7`, `62ed69f1`, `05a50475`, `13301954` and `a70e20ea` and is at `cb0c0847`
+check was in the Crux source at `8e3737d2`, `1c4cf284`, `c5439c51`, `ea16f99f`, `ce2eb313`, `13c950bb`, `bd9efbc7`, `62ed69f1`, `05a50475`, `13301954`, `a70e20ea` and `cb0c0847` and is at `7bdd6e2b`
 (`components/system/ports/zephyr/CMakeLists.txt`). This repository never defines that symbol.
 
 ## Commits and pull requests

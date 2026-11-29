@@ -44,11 +44,11 @@ class ManifestIsOptionA(unittest.TestCase):
 
     def test_crux_is_pinned_to_the_approved_commit(self):
         # Moving the pin is a reviewed change of this test and of west.yml together.
-        # The project owner approved this pin update on 27 November 2026. This commit of Crux
-        # main keeps Zephyr v4.5.0 (wonny-labs/crux#603) and adds the follow-ups up to
-        # wonny-labs/crux#613; the crypto modules follow Zephyr's own manifest at v4.5.0.
+        # The project owner approved this pin update on 29 November 2026. This commit of Crux
+        # main keeps Zephyr v4.5.0 and every module revision, and adds the follow-ups up to
+        # wonny-labs/crux#627, among them the optional group crux-rtt (SEGGER RTT), which stays off.
         revision = load_manifest()["projects"][0]["revision"]
-        self.assertEqual(revision, "cb0c0847a86563d5d713f5d617a617cc68c7ddf0")
+        self.assertEqual(revision, "7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9")
 
     def test_every_pinned_crux_link_of_the_readme_uses_the_manifest_revision(self):
         revision = load_manifest()["projects"][0]["revision"]
@@ -70,6 +70,11 @@ class ManifestIsOptionA(unittest.TestCase):
         self.assertIn("Mbed TLS 4.1.1", text)
         self.assertIn("TF-PSA-Crypto 1.1.1", text)
 
+    def test_the_pin_comment_names_every_optional_group_of_the_crux_manifest(self):
+        text = (ROOT / "west.yml").read_text()
+        for group in ("crux-secure-management", "crux-reliance", "crux-boot", "crux-rtt"):
+            self.assertIn(group, text, group)
+
     def test_manifest_has_no_tag_pin(self):
         revision = str(load_manifest()["projects"][0]["revision"])
         self.assertIsNone(re.fullmatch(r"v?\d+(\.\d+)+(-[0-9A-Za-z.]+)?", revision))
@@ -83,11 +88,11 @@ class ManifestIsOptionA(unittest.TestCase):
 
 # Output of `west list --all -f '{name} {active}'` in a resolved workspace (west 1.4.0 prints
 # `active` or `inactive`). The Crux
-# manifest filters both optional groups out, so `all` lists their projects as inactive.
+# manifest filters its optional groups out, so `all` lists their projects as inactive.
 BASE = [
     ("manifest", True), ("crux", True), ("zephyr", True), ("cmsis", True),
     ("cmsis_6", True), ("hal_nxp", True), ("littlefs", True), ("fatfs", True),
-    ("picolibc", True), ("reliance-edge", False),
+    ("picolibc", True), ("reliance-edge", False), ("mcuboot", False), ("segger", False),
 ]
 WOLF = ["wolfssl", "wolfssh", "wolfpsa"]
 
@@ -142,7 +147,7 @@ class MbedOnlyManifest(unittest.TestCase):
         self.assertTrue(check_mbed_only.check_manifest(manifest))
 
     def test_an_enabled_optional_group_fails_the_static_check(self):
-        for group in ("crux-secure-management", "crux-reliance"):
+        for group in ("crux-secure-management", "crux-reliance", "crux-boot", "crux-rtt"):
             manifest = copy.deepcopy(load_manifest())
             manifest["group-filter"] = [f"+{group}"]
             problems = check_mbed_only.check_manifest(manifest)

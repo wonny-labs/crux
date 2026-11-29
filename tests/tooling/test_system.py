@@ -123,7 +123,7 @@ class SystemFindings(unittest.TestCase):
 
     def test_the_manifest_pins_the_approved_commit(self):
         manifest = (ROOT / "west.yml").read_text()
-        self.assertIn("revision: cb0c0847a86563d5d713f5d617a617cc68c7ddf0", manifest)
+        self.assertIn("revision: 7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9", manifest)
 
 
 class SystemStartFailureWording(unittest.TestCase):
