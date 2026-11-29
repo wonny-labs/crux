@@ -18,11 +18,15 @@ A good report names the commit or release, the build configuration it concerns (
 | Assess the report | 10 working days |
 | Fix or mitigate the vulnerability | 90 calendar days |
 
+The 90 days count from the day the maintainers receive the report.
+The maintainers extend the 90 days only by agreement with the reporter.
+
 ## Coordinated disclosure
 
 The maintainers handle a report privately and coordinate the disclosure with the reporter through a private security advisory.
 The maintainers request the CVE.
-The maintainers publish the advisory, with its CVE identifier, as the coordinated disclosure.
+The maintainers publish the advisory, with its CVE identifier, together with the release that fixes the vulnerability, and no later than day 90.
+This publication is the coordinated disclosure.
 The advisory template is [docs/security-advisory-template.md](docs/security-advisory-template.md).
 
 ## Scope
