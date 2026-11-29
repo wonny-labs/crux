@@ -520,7 +520,7 @@ The [Access controls at the pin](controller-framework-platform-gaps.md#access-co
 The repository supplies the mechanisms and templates; publishing, commitments and sign-off are organisational duties (section 6.6).
 The framework reuses a Crux mechanism for the SBOM, matching or signing where Crux provides one, and owns only its configuration and evidence for its images (D10).
 
-- **SBOM** (V1): the release dry run builds the `net` image at the pin (`scripts/ci/checks.toml`), which leaves out Mbed TLS, web management and Access, so it moves to the base image, and the product integration job adds its own SBOM.
+- **SBOM** (V1): the release dry run builds the base image at the pin (`scripts/ci/checks.toml`), with the Mbed TLS modules, web management and Access, and the product integration job adds its own SBOM.
   At the pin, `west spdx` (Zephyr v4.5.0, `doc/develop/west/zephyr-cmds.rst`) needs `CONFIG_BUILD_OUTPUT_META` in the image and writes tag-value SPDX 2.3 by default, or 2.2, 3.0 or 3.1 with `--spdx-version`; the documents `app`, `zephyr`, `build` and `modules-deps` were read at Zephyr v4.4.2, and the `zspdx` line references below are at that release.
   A package gets a supplier only from a CPE external reference: the writer takes the supplier, the package name and the version from the fields of the CPE (`zspdx/writer.py:78-85`).
   Zephyr gets a CPE only from an exact `vX.Y.Z` tag (`zspdx/walker.py:292-306` and `390-411`), and a purl only from a `git@` or `http(s)://` URL.
@@ -658,7 +658,7 @@ The last column names the decision or constraint that defines the option.
 | Roles by devicetree | Aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), `chosen` `zephyr,log-uart` (logging), node label `controller_storage` (storage) | Established mechanism |
 | No board name in sources | Nothing in the framework module, the base image's sources or the application interface names a board or SoC (requirement PORT1) | D9 |
 | Snippets only for cross-cutting settings | Debug and the RAM disk CI form; never per-board values | Established mechanism (Zephyr snippets) |
-| Generic Kconfig dependencies | `CRUX_CONTROLLER_FILE` depends on `CRUX_FILE_FATFS_RT1060` (`app/Kconfig:43` on `main`); it changes to a generic "Crux File provider present" symbol or a `DT_HAS_*_ENABLED` test when Crux offers one | Platform constraint or interim |
+| Generic Kconfig values | The base image's fragment sets the RT1060 RAM disk provider `CRUX_FILE_FATFS_RT1060_RAM_DISK` (`app/conf/base.conf` on `main`), an old name that Crux at the pin keeps beside its generic RAM disk provider `CRUX_FILE_FATFS_RAM_DISK` (Crux `zephyr/Kconfig:379-430`); it changes to the generic symbol, or to a board file value, when the board files are split by role | Platform constraint or interim |
 | Board as a build input | `scripts/build-board.sh` builds the RT1060-EVKB only; the board target becomes an input, and builds go to `build/<board folder>/<configuration>` (requirement PORT1) | D9 |
 
 Adding a board takes, in this order: the board's `.conf` and `.overlay`, the aliases and `chosen` nodes, the partition layout from the secure boot work, a CI row, and the smallest build configuration as its first passing build.
@@ -681,20 +681,20 @@ The fixture application is a test, not an image or variant: it has no board buil
 
 This section serves requirements PORT1 and PORT2.
 The split follows the ports-and-adapters pattern (A. Cockburn, "Hexagonal architecture"): the portable core defines its ports, and the adapter and composition zones implement them for Zephyr.
-`scripts/check_boundary.py` on `main` checks only the trees in its `RULES` (`app/src`, `workload`, `app/compose`, `app/os`, `include/`, `framework/src`, `framework/compose`, `framework/os`, `tests/framework/fixture`); `check()` scans those trees, and `uncovered_sources()` fails a source under `MODULE_TREES` that no rule covers.
+`scripts/check_boundary.py` on `main` checks only the trees in its `RULES` (`app/src`, `include/`, `framework/src`, `framework/compose`, `framework/os`, `tests/framework/fixture`, `template`); `check()` scans those trees, and `uncovered_sources()` fails a source under `MODULE_TREES` that no rule covers.
 A framework source outside the checked trees would escape the check, so every source of the module, the base image, the fixture application and the application template must lie in a checked tree.
 
 | Tree | Holds | May include |
 |---|---|---|
 | `include/` | The application interface header that a product includes | ISO C and public `<crux/NAME.h>` headers |
-| `framework/src` (portable core) | States, supervision policy, boot counter, safe mode, retained record format, startup step table, time synchronisation and management policy, and the port headers | The rules of `framework/src` on `main`: no Zephyr header, no Sockets profile, no workload |
-| `framework/compose` (composition zone) | Storage mount, management start, command line start | The rules of `app/compose` on `main`, including `<crux/cli_zephyr.h>` |
-| `framework/os` (adapter zone) | Supervisor thread, task watchdog, retained record access, fatal error handler, SNTP adapter | The rules of `app/os` on `main`, plus the supervision headers of `FRAMEWORK_OS_ZEPHYR_HEADERS` |
-| `app/` (base image) | `main()` | ISO C and the header of `include/` (the target; on `main`, the `app/src` rule is broader) |
+| `framework/src` (portable core) | States, supervision policy, boot counter, safe mode, retained record format, startup step table, time synchronisation and management policy, and the port headers | The rules of `framework/src` on `main`: no Zephyr header, no Sockets profile, no header of a zone or of `app/src` |
+| `framework/compose` (composition zone) | Storage mount, management start, command line start | The rules of `framework/compose` on `main`: `COMPOSITION_ZEPHYR_HEADERS` and `COMPOSITION_CRUX_HEADERS`, including `<crux/cli_zephyr.h>`, and the port headers of `framework/src` |
+| `framework/os` (adapter zone) | Supervisor thread, task watchdog, retained record access, fatal error handler, SNTP adapter | The rules of `framework/os` on `main`: `zephyr/kernel.h`, `zephyr/net/sntp.h` and the supervision headers of `FRAMEWORK_OS_ZEPHYR_HEADERS`, and the port headers of `framework/src` |
+| `app/` (base image) | `main()` | ISO C and the header of `include/` (the target; on `main`, the `app/src` rule also allows public `<crux/NAME.h>` headers, which the clock check of `minimal` uses) |
 | `tests/` fixture application | The contract test application (section 8.1) | ISO C, the header of `include/`, public `<crux/NAME.h>` headers and the Zephyr headers that its threads need |
 | Application template (section 7.5) | `main()` and the template's tests | ISO C, public `<crux/NAME.h>` headers except the frozen ones, and the header of `include/`; no Zephyr header and no composition interface, for every source of the folder |
 
-- On `main`, the trees `include/`, `framework/src`, `framework/compose` and `framework/os` each have one rule in `RULES`, as have the fixture application's tree `tests/framework/fixture` and the application template's tree `template`; the rest of `tests/` has none. A source file of the module that no rule covers fails the check.
+- On `main`, the trees `app/src`, `include/`, `framework/src`, `framework/compose` and `framework/os` each have one rule in `RULES`, as have the fixture application's tree `tests/framework/fixture` and the application template's tree `template`; the rest of `tests/` has none. A source file of the module that no rule covers fails the check.
 - Each new header is a separate reviewed boundary change under CONTRIBUTING "The boundary", with its reason in [composition-zone.md](../composition-zone.md) and a case in `tests/tooling/test_boundary.py`.
   The two composition interfaces of the Framework completion stage, `<crux/service_priority_zephyr.h>` and `<crux/credential_store_zephyr.h>`, are in the allow-list; the Framework completion stage pull request adds them as a distinct boundary change, reviewed with it.
 - Not on `main` (proposed, a reviewed boundary change): `zephyr/fs/littlefs.h` for the composition zone, for the LittleFS mount, because Crux's LittleFS File provider mounts nothing by itself (Crux at the pin, `zephyr/Kconfig:461-486`).
@@ -762,7 +762,7 @@ Each rule is labelled with its basis.
 - An image takes its version from the application's Zephyr `VERSION` file. The file belongs to the application and is separate from the framework version. *Documented but optional* for the file (Zephyr "Application version management": an application may keep a `VERSION` file); the separation is Decision (D21).
 - A product pins the framework by commit SHA; the tag is the readable name. *Standard* for the SHA pin: the west manifest documentation says a branch gives no reproducible result and a SHA does. The tag as the readable name is Decision (D21).
 - Each version has a CHANGELOG entry that states the compatibility changes, the upgrade steps and the verified Crux and Zephyr revisions. Decision (D21).
-- The first tag is 0.1.0, after the Framework completion stage (the application interface and the application template). Decision (D21).
+- The first tag is 0.1.0, after the Framework MVP readiness level (section 8.3), the configuration cut by service intents (planned, not on `main`: each service gets one Kconfig symbol that states the intent to build it, and the module turns on the Zephyr and Crux options that the service needs, so that a product sets the intents instead of those options; the symbols of section 7.1 are open until then) and the adoption of configuration saving and parameter removal (gaps C22 and C20); it does not wait for the Framework completion stage, which ends only with the C17 interim state. When the base image has no board run at that tag, the release notes say "not run on a board". Decision (D21).
 - 1.0.0 is tagged only when the public interface is declared stable and verified on a board. The meaning of 1.0.0 is *standard* (semver.org, rule 5); the board gate is Decision (D21).
 - Every tag needs the repository owner's approval. Decision (D21).
 
@@ -788,8 +788,8 @@ Open: how a Zephyr module states its version. No source on this point has been r
 - The `native_sim` scenarios keep code of this repository and those image-level checks; a case that only repeats Crux behaviour in detail is dropped.
 - The host tests stay and gain the portable core.
 - The smallest build (`app/prj.conf` alone) is the build configuration `minimal` on `main`, and it stays the first build a new board must pass (D13).
-- The board builds of `workload`, `net`, `file`, `system`, `sntp` and `management` are replaced by the base image.
-- `budgets/limits.json` gains a row for the base image; its `_comment` makes a change there a reviewed change.
+- This repository builds the base image and `minimal`. No other build configuration exists.
+- `budgets/limits.json` has the rows of `minimal` and the base image; its `_comment` makes a change there a reviewed change.
 
 ### 8.2 Delivery stages
 
@@ -927,7 +927,7 @@ The interim state of C17 waits for a Crux change that the framework has asked Cr
 
 ## 9. Decision register
 
-D1 to D21 are decided, except D9, which is deferred, D16, which is a product decision whose direction is decided and whose details each product settles at product readiness, and D17, which is open.
+D1 to D21 are decided, except D9, whose direction is decided and whose work starts in 2027, D16, which is a product decision whose direction is decided and whose details each product settles at product readiness, and D17, which is open.
 
 | # | Decision | State | Chosen | Not chosen | Source |
 |---|---|---|---|---|---|
@@ -938,8 +938,8 @@ D1 to D21 are decided, except D9, which is deferred, D16, which is a product dec
 | D5 | Console UART | Decided | Both as a build option, separate by default; shared needs Crux's shared console mode (at the pin, C6) | — | Zephyr shell log backend; Crux Logging binding and console contract |
 | D6 | SSH command line and SFTP | Decided | A command line transport option that allows SSH only with the Wolf profile under a commercial or GPL-3.0-or-later licence, Crux Access on the Wolf profile (Crux change needed) and Crux's deferred SSH composition interface | An SSH server on Mbed TLS, because it means writing a security-critical protocol implementation | Licences of wolfSSL and wolfSSH ([dependencies](../dependencies.md)); C7 |
 | D7 | Firmware update | Decided | Partition layout, image format and confirmation from Crux's secure boot work; the framework gives the health verdict, the update component confirms or requests a reset at the trial deadline, and the boot loader reverts an unconfirmed image at that reset; the watchdog policy from the boot loader to the application and the final recovery path are decided with the same work (sections 4.2, 5.2 and 6.1) | A framework-owned update design | MCUboot test, confirm and revert |
-| D8 | Verification | Decided | The layers of section 8.1; this repository builds one image, the base image, and a test-only fixture application under `tests/` exercises the interface; the application template's builds are CI checks, not images (section 7.5) | Keep every per-capability scenario and board build | Zephyr's split of applications, samples and tests |
-| D9 | Second board | Deferred | The framework stays board-neutral (section 7.2) | — | C12 |
+| D8 | Verification | Decided, done on `main` | The layers of section 8.1; this repository builds one image, the base image, and a test-only fixture application under `tests/` exercises the interface; the application template's builds are CI checks, not images (section 7.5) | Keep every per-capability scenario and board build | Zephyr's split of applications, samples and tests |
+| D9 | Second board | Direction decided | The RT1180 evaluation kit is planned as the second reference board for 2027, starting with desk research; until that work starts, the framework stays board-neutral (section 7.2) and no second board is in the current scope | Keep the second board deferred | C12 |
 | D10 | Crux gaps | Decided | Crux changes in the priority order of the [platform gaps](controller-framework-platform-gaps.md): they are platform gaps | Workarounds in this repository | — |
 | D11 | Device preparation | Decided | A preparation image or host tool writes the volume, and the TLS key and certificate are made during preparation; a normal boot never formats a medium and makes a key only in a development or reference build with an explicit option; a prepared device without its identity boots in safe mode (section 5.5) | The image formats an empty medium and makes the key at first boot: formatting destroys data, a removable medium may hold someone else's data, and a long first-boot step weakens startup supervision | Crux File providers refuse auto-format |
 | D12 | Repository role | Decided, done on `main` | The role sentence of CONTRIBUTING and the glossary entry "Product" (Crux's sense) state a controller framework module with a base image that products import; the repository is not a product and also checks Crux as a real downstream consumer; with D2 | Keep "reference consumer firmware" | CONTRIBUTING role section; [glossary](../glossary.md) |
@@ -951,7 +951,7 @@ D1 to D21 are decided, except D9, which is deferred, D16, which is a product dec
 | D18 | Role under the EU Cyber Resilience Act | Decided, legal confirmation needed | A component that products integrate, designed to the product-level requirements of Annex I; organisational duties are listed with their holder and not implemented (sections 6.5 and 6.6) | This repository as a product placed on the market | Regulation (EU) 2024/2847, unofficial text |
 | D19 | Support period | Decided | A field that each product supplies (H2); this repository fixes none | A support period fixed by this repository | Regulation (EU) 2024/2847 Article 13(8), unofficial text |
 | D20 | Application template | Decided | A folder of this repository that a product team copies once (`main()`, configuration, board files, west manifest and tests), with no framework logic; the copy imports the framework as a module at a pinned revision; CI builds the template from the same commit as the framework; delivered in the Framework completion stage, after the application interface (section 7.5) | The fixture application as the only code reference, so that each product writes the same starting files by hand; a separate template repository, whose builds would not run from the framework's commit | Zephyr "Application Development" and `example-application`; west "Workspaces" (T2); GitHub template repositories; Crux `templates/product` |
-| D21 | Framework versioning | Decided | Semantic Versioning 2.0.0 from 0.y.z; the public interface is declared; products pin the framework by commit SHA, with the tag as its readable name; a CHANGELOG entry per version; first tag 0.1.0 after the Framework completion stage; 1.0.0 only when the interface is declared stable and verified on a board; every tag needs the repository owner's approval; an image takes its version from the application's `VERSION` file, separate from the framework version; `main` carries the next version with the suffix `-dev` (section 7.6) | A version per product copy; pinning by branch, which the west manifest documentation says is not reproducible | Semantic Versioning 2.0.0; Zephyr "Application version management"; west manifest ("revision") |
+| D21 | Framework versioning | Decided | Semantic Versioning 2.0.0 from 0.y.z; the public interface is declared; products pin the framework by commit SHA, with the tag as its readable name; a CHANGELOG entry per version; first tag 0.1.0 after the Framework MVP readiness level, the configuration cut by service intents (planned, section 7.6) and the adoption of gaps C22 and C20, not after the Framework completion stage, with "not run on a board" in its release notes when the base image has no board run; 1.0.0 only when the interface is declared stable and verified on a board; every tag needs the repository owner's approval; an image takes its version from the application's `VERSION` file, separate from the framework version; `main` carries the next version with the suffix `-dev` (section 7.6) | A version per product copy; pinning by branch, which the west manifest documentation says is not reproducible; the first tag after the Framework completion stage | Semantic Versioning 2.0.0; Zephyr "Application version management"; west manifest ("revision") |
 
 ## 10. Terms
 

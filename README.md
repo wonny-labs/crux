@@ -7,7 +7,7 @@ Crux Controller is for developers who build a networked controller product on Cr
 It is a Zephyr module that a product imports, and its base image runs the framework services with no application.
 It uses Crux only through public headers and approved composition interfaces.
 It is not a product, not Crux, and it adds no public interface to Crux.
-As a downstream integration project, it checks Crux against a real consumer: CI builds it against the pinned Crux, and a daily build of the `net` image runs against Crux main.
+As a downstream integration project, it checks Crux against a real consumer: CI builds it against the pinned Crux, and a daily build of the base image runs against Crux main.
 
 ## Table of Contents
 
@@ -22,30 +22,25 @@ As a downstream integration project, it checks Crux against a real consumer: CI 
 
 ## Capabilities
 
-The table lists the build configurations, `minimal` to `base`.
-The configurations from `workload` to `management` build on a synthetic workload written for this repository.
-`base` runs the framework with no workload and no application.
+CI builds two build configurations of `app/`:
+
+- `base`: the controller image with every framework service and no application ([definition](docs/glossary.md#framework-and-build-configurations)).
+- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](docs/glossary.md#framework-and-build-configurations)).
 
 | Capability | Build configuration | Code to read |
 |---|---|---|
+| The controller framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/os/supervisor_zephyr.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `include/controller/framework.h` |
 | The clock of Crux Time | `minimal` | `app/src/composition.c` |
-| A synthetic workload on Zephyr threads and a message queue, with Crux Time and Logging | `workload` | `app/src/workload_thread.c`, `app/os/workload_os_zephyr.c`, `workload/` |
-| A TCP exchange over the Crux Sockets profile | `net` | `app/src/net_client.c` |
-| A configuration record in a file through Crux File, mounted by the composition zone | `file` | `app/src/config_store.c`, `framework/compose/storage_mount.c` |
-| The reset cause at boot and a watchdog fed by the workload, through Crux System | `system` | `app/src/health.c`, `app/src/health_policy.c` |
-| The Crux Time realtime clock set from an SNTP (Simple Network Time Protocol) server, with a product policy | `sntp` | `framework/src/time_sync.c`, `framework/src/time_sync_policy.c`, `framework/os/time_sync_zephyr.c` |
-| Management over HTTPS: Crux Access, the web server on the Mbed TLS profile, status and configuration services and a packaged page | `management` | `framework/compose/management_start.c`, `framework/management/` |
-| The controller framework: its start function composes web management, the serial command line with its first-account setup and time synchronisation under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/os/supervisor_zephyr.c`, `framework/compose/supervision_start.c`, `zephyr/`, `include/controller/framework.h` |
 
 [Architecture](docs/architecture.md#how-crux-is-consumed) lists each Crux target and header and the file that uses
-it, and [Adding a capability](docs/adding-a-capability.md) shows how a configuration is put together.
+it, and [Adding a capability](docs/adding-a-capability.md) shows how a service is added to the framework.
 
 ## Status and limits
 
 - There is no release.
-- Only the `net` image has run on a board, on one bench.
-  No other image has run on a board.
-- CI builds all eight build configurations, `minimal` to `base`, and runs the `native_sim` scenarios of `workload` to `base`.
+- No image built from `main` has run on a board.
+  The only board record is of an earlier image that `main` does not build ([roadmap](docs/roadmap.md#what-has-run-on-a-board)).
+- CI builds `minimal` and `base` for the board and runs the `native_sim` scenarios of the framework in `tests/framework`.
 - The `base` image runs with no application: its `main()` passes none.
   The application interface is in the framework, at the lowest stability tier, and a fixture application tests it on `native_sim`.
   No product uses it yet.
@@ -77,7 +72,7 @@ Supported: x86_64 Linux with Docker Engine, through the Dev Container;
 2. The first run sets up the workspace, Zephyr and the Zephyr SDK by itself, which downloads several gibibytes (GiB).
    It is done when it prints `setup: workspace <folder>, Zephyr SDK <version>, West version: <version>`; in VS Code, each attach prints `bootstrap: workspace   ok` and `bootstrap: Zephyr SDK  ok`.
    If it stops with `setup: failed during <step>`, fix the cause and run the same command again; [Getting started](docs/getting-started.md#set-up-the-dev-container) has the details.
-3. Follow the [Tutorial](docs/tutorial.md): the host tests, one run of the `native_sim` scenarios with Twister (Zephyr's test runner) and one build for the EVKB.
+3. Follow the [Tutorial](docs/tutorial.md): the host tests, one run of the `native_sim` scenarios of the base image with Twister (Zephyr's test runner) and one build of the base image for the EVKB.
 
 Look a failure up by its message in [troubleshooting](docs/troubleshooting.md).
 
@@ -89,10 +84,10 @@ Start it from the [application template](template/README.md), a folder that a pr
 [`tests/product_integration/west.yml`](tests/product_integration/west.yml) is the manifest of a fixture product that imports this repository in that way, and `run.sh` in the same folder builds and runs it on `native_sim`.
 Read the Crux guides at the revision that `west.yml` pins:
 
-- [Choosing an API](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/choosing-an-api.md)
-- [Composition interfaces](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/composition-interfaces.md)
-- [Product Composition Guide](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/product-composition.md), with its [product template](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/templates/product/README.md)
-- [Component readiness](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/component-readiness.md)
+- [Choosing an API](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/choosing-an-api.md)
+- [Composition interfaces](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/composition-interfaces.md)
+- [Product Composition Guide](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/product-composition.md), with its [product template](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/templates/product/README.md)
+- [Component readiness](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/component-readiness.md)
 
 ## Where to read next
 

@@ -181,10 +181,11 @@ class ContributingTable(unittest.TestCase):
 
         text = read("CONTRIBUTING.md")
         rows = {line.split("|")[1].strip(): line for line in text.splitlines()
-                if line.startswith("| `app/")}
+                if line.startswith(("| `app/", "| `framework/"))}
         for name in sorted(check_boundary.COMPOSITION_CRUX_HEADERS):
             with self.subTest(header=name):
-                for tree in ("`app/src`", "`app/compose/` (the composition zone)"):
+                for tree in ("`app/src` (`main()` of `base` and `minimal`)",
+                             "`framework/compose/` (the composition zone of the module)"):
                     self.assertIn(f"`<{name}>`", rows[tree], tree)
 
 

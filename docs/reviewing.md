@@ -54,9 +54,9 @@ that does not say what it covered is hard to use later.
 - [ ] **CI results were read for the head commit.** Practice. A green CI result does not replace review. CI is the
   reference for the Zephyr builds and the Twister runs, and a local result does not replace it (CONTRIBUTING.md,
   "Build and test").
-- [ ] **A claim about a board matches the record.** Only the `net` image has run on a board, twice, on one bench
-  (CONTRIBUTING.md, "What this repository is, and is not", and `docs/findings/s2-first-board-run.md`). A change must
-  not claim otherwise.
+- [ ] **A claim about a board matches the record.** No image built from `main` has a board record; the only board
+  record is of the `net` image, which `main` does not build, twice, on one bench (CONTRIBUTING.md, "What this repository is, and is not", and
+  `docs/findings/s2-first-board-run.md`). A change must not claim otherwise.
 - [ ] **The text is fit for a public repository.** No name of an employer or customer, no proprietary product, runtime
   or private repository, no reference to a private planning document, no memory sizes of a real product, no
   secrets or absolute paths of a personal or build machine, no text that cannot be published under Apache-2.0
@@ -96,13 +96,17 @@ rules. These items are practice, taken from how the tests and the findings are w
 
 ## 5. Capability and driver changes
 
-A change that adds a capability, a Crux component, a zone entry or a build option. [adding-a-capability.md](adding-a-capability.md) has
-the recipe and the mechanical checklist; the points below are what a reviewer verifies.
+A change that adds a capability, a Crux component, a zone entry or a build option. The repository builds one image,
+the base image (decision D8 of the [specification](design/controller-framework-spec.md#9-decision-register)), so a
+capability is a service of the framework in that image, not a build configuration of its own.
+[adding-a-capability.md](adding-a-capability.md) has the recipe and the mechanical checklist; the points below are what
+a reviewer verifies.
 
-- [ ] **The limits row came first.** Practice, from [adding-a-capability.md](adding-a-capability.md), section 2.1: the row is
-  added before any job names the configuration. `budgets/limits.json` has the row for it, and no other configuration's limit changed to make a build pass. CONTRIBUTING.md says a limit is not changed in the
-  same pull request as a pin move to make a bump pass, and the file's own comment says that a change there is a
-  reviewed change.
+- [ ] **The base image stays the one image.** Practice, from decision D8 of the specification: a capability adds
+  no build configuration, CI job or `Budget` row of its own. Offering a second image is a decision of the owner.
+- [ ] **No limit changed to make a build pass.** `budgets/limits.json` holds the rows of `minimal` and `base`; its own
+  comment says that a change there is a reviewed change, and CONTRIBUTING.md says a limit is not changed in the same
+  pull request as a pin move to make a bump pass.
 - [ ] **The boundary lists changed together.** A new allowed include means a change of `scripts/check_boundary.py`,
   `tests/tooling/test_boundary.py` and `docs/composition-zone.md` in one pull request that is reviewed as such, with
   the reason why the public interface is not enough (CONTRIBUTING.md, "The boundary"). There is no exception,
@@ -110,27 +114,14 @@ the recipe and the mechanical checklist; the points below are what a reviewer ve
 - [ ] **No include path in CMake.** `app/CMakeLists.txt`, `framework/management/management.cmake` and
   `framework/management/entropy.cmake` add none, because the check reads includes only (CONTRIBUTING.md, "The boundary").
 - [ ] **Kconfig dependencies hold in the resolved configuration.** An unmet dependency only prints a warning, and the
-  image builds without the capability. Look for the job's checks of the resolved `.config` and `zephyr.dts` (options that
-  must be on, options that must be off, the devicetree alias) and for the `require` field of the `Budget` row. Practice:
-  the CI job `<name>` and `budget.yml` in [adding-a-capability.md](adding-a-capability.md), section 2.5.
-- [ ] **The CI job checks what the build resolved.** The job named `<name> build (...)` builds with the baseline gate
-  required (CONTRIBUTING.md, "Build and test"). Practice: it also reads the resolved configuration, not only the
-  command line.
-- [ ] **The three statements in CONTRIBUTING.md are updated.** Practice, from [adding-a-capability.md](adding-a-capability.md),
-  section 2.6: the role section (every build configuration of the `Budget` matrix, in order),
-  the `ci.yml` row (`<name> build`) and the `budget.yml` row (`Budget` for `minimal` to the last configuration). `tests/tooling/test_docs.py`
-  checks them against the workflows.
-- [ ] **The exact row lists of the other capability tests are extended, not loosened.** CONTRIBUTING.md, "Changing
-  behaviour", says: "Extend a check rather than loosen it." That the row lists are pinned by `test_system.py`,
-  `test_sntp.py` and `test_management.py`, and that the pull request says so, is practice
-  ([adding-a-capability.md](adding-a-capability.md), section 2.1).
-- [ ] **The findings note labels are honest.** Practice, from [adding-a-capability.md](adding-a-capability.md), section 2.6. A result that only CI can produce is **Open** with the job named,
-  until it is recorded with its revision as **Recorded**. The configuration's row in the roadmap table says `not
-  run` in the board column until a board run is recorded in a finding (`docs/adding-a-capability.md`).
-- [ ] **A pin move is its own pull request.** It follows the three steps of CONTRIBUTING.md, "The pin and the
-  manifest": the revision and the approved commit in the test change together, the places that quote the
-  commit are updated, and the pull request carries the SHA-256 of the `net` `zephyr.bin`, its `firmware_identity` and
-  the budget tables. A limit does not change in the same pull request.
+  image builds without the service. Look for the checks of the resolved `.config` and `zephyr.dts` in the `base`
+  job (`base-config`, `base-symbols`) and for the `REQUIRE` list of the `budget-base` job in `scripts/ci/checks.toml`,
+  each extended for the new service. Practice.
+- [ ] **The service is tested where its code is.** Its portable part has host tests in `tests/host`, and its Zephyr
+  part runs in a scenario of `tests/framework`, which the `base` job runs (CONTRIBUTING.md, "Changing behaviour").
+- [ ] **Existing checks are extended, not loosened.** CONTRIBUTING.md, "Changing behaviour", says: "Extend a check
+  rather than loosen it." A new check id goes into `EXPECTED_FULL` in `tests/tooling/test_ci_tiers.py`
+  (CONTRIBUTING.md, "CI tiers").
 - [ ] **A driver or HAL question is raised, not settled in passing.** A change that adds GPIO, I2C or SPI use, or a
   Zephyr driver header in `app/src`, meets the rules in [adding-a-capability.md](adding-a-capability.md), section 5. The
   roadmap records GPIO, I2C and SPI as out of scope. CONTRIBUTING.md does not rule on them.

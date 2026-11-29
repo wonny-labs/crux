@@ -13,6 +13,12 @@ matched package. The comparison is exact. When several records cover a match, th
 latest timestamp wins (a statement without one takes the document timestamp). Two latest records
 with different statuses are a conflict.
 
+A matched package with no purl, no CPE and no version has nothing to compare, and Grype finds it by
+its name alone. Such a match is covered by a record whose ``name`` or ``aliases`` hold the id of the
+match itself (not only a related id) and that has a product, or a subcomponent, with the ``@id``
+``spdx-package-name:<name>``, the exact package name of the SPDX document. The prefix cannot begin
+a purl (``pkg:``) or a CPE (``cpe:``), so the rule covers no package that has an identifier.
+
 The check fails (exit 1) on a match
 
 * with no record;
@@ -43,6 +49,7 @@ JUSTIFICATIONS = {
     "inline_mitigations_already_exist",
 }
 IDENTIFIER_TYPES = ("purl", "cpe23", "cpe22")
+NAME_ONLY_PREFIX = "spdx-package-name:"
 FAILING = {
     "affected": "status affected: the release carries it with no fix",
     "under_investigation": "status under investigation",
@@ -157,18 +164,25 @@ def load_matches(directory):
             related = {item.get("id") for item in match.get("relatedVulnerabilities", [])}
             keys = {artifact.get("purl"), *artifact.get("cpes", [])} - {None, ""}
             key = (vuln, artifact.get("name", ""), artifact.get("version", ""), artifact.get("purl", ""))
-            entry = matches.setdefault(key, {"ids": {vuln}, "keys": set()})
+            entry = matches.setdefault(key, {"ids": {vuln}, "keys": set(), "name_key": None})
             entry["ids"] |= related - {None}
             entry["keys"] |= keys
+    for (_vuln, name, version, _purl), entry in matches.items():
+        if name and not version and not entry["keys"]:
+            entry["name_key"] = NAME_ONLY_PREFIX + name
     return matches
 
 
-def verdict(match, records):
+def covers(record, match, vuln):
+    """Whether a triage record is about this match of the vulnerability id ``vuln``."""
+    if record["names"] & match["ids"] and record["keys"] & match["keys"]:
+        return True
+    return bool(match["name_key"]) and match["name_key"] in record["keys"] and vuln in record["names"]
+
+
+def verdict(match, records, vuln):
     """The reason a match stops the release, or None when it may be released."""
-    covering = [
-        record for record in records
-        if record["names"] & match["ids"] and record["keys"] & match["keys"]
-    ]
+    covering = [record for record in records if covers(record, match, vuln)]
     if not covering:
         return "no triage record with a VEX status"
     latest = max(record["time"] for record in covering)
@@ -184,7 +198,7 @@ def check(matches_dir, triage_path):
     matches = load_matches(matches_dir)
     findings = []
     for (vuln, name, version, _purl), match in sorted(matches.items()):
-        reason = verdict(match, records)
+        reason = verdict(match, records, vuln)
         if reason:
             findings.append(f"{vuln} in {name} {version}: {reason}")
     return len(matches), findings

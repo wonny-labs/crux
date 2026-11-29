@@ -63,30 +63,6 @@ pipeline {
                     agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/host-ON/crux-controller" } }
                     steps { script { runJob('host-ON') } }
                 }
-                stage('workload') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/workload/crux-controller" } }
-                    steps { script { runJob('workload') } }
-                }
-                stage('net') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/net/crux-controller" } }
-                    steps { script { runJob('net') } }
-                }
-                stage('file') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/file/crux-controller" } }
-                    steps { script { runJob('file') } }
-                }
-                stage('system') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/system/crux-controller" } }
-                    steps { script { runJob('system') } }
-                }
-                stage('sntp') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/sntp/crux-controller" } }
-                    steps { script { runJob('sntp') } }
-                }
-                stage('management') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/management/crux-controller" } }
-                    steps { script { runJob('management') } }
-                }
                 stage('boundary') {
                     agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/boundary/crux-controller" } }
                     steps { script { runJob('boundary') } }
@@ -110,30 +86,6 @@ pipeline {
                 stage('budget-minimal') {
                     agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/budget-minimal/crux-controller" } }
                     steps { script { runJob('budget-minimal') } }
-                }
-                stage('budget-workload') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/budget-workload/crux-controller" } }
-                    steps { script { runJob('budget-workload') } }
-                }
-                stage('budget-net') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/budget-net/crux-controller" } }
-                    steps { script { runJob('budget-net') } }
-                }
-                stage('budget-file') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/budget-file/crux-controller" } }
-                    steps { script { runJob('budget-file') } }
-                }
-                stage('budget-system') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/budget-system/crux-controller" } }
-                    steps { script { runJob('budget-system') } }
-                }
-                stage('budget-sntp') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/budget-sntp/crux-controller" } }
-                    steps { script { runJob('budget-sntp') } }
-                }
-                stage('budget-management') {
-                    agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/budget-management/crux-controller" } }
-                    steps { script { runJob('budget-management') } }
                 }
                 stage('budget-base') {
                     agent { dockerfile { filename 'Dockerfile'; dir '.devcontainer'; additionalBuildArgs '--build-arg CRUX_JLINK=0'; args '-v crux-controller-ci-cache:/opt/crux-cache'; customWorkspace "crux-ci/${env.BUILD_TAG}/budget-base/crux-controller" } }

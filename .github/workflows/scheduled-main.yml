@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   build:
-    name: net build against Crux main
+    name: base build against Crux main
     runs-on: ubuntu-24.04
     if: github.event_name != 'schedule' || github.repository == 'wonny-labs/crux-controller'
     timeout-minutes: 60
@@ -80,7 +80,7 @@ jobs:
             echo "### Result"
             echo
             if [ "${{ job.status }}" = "success" ]; then
-              echo "The net build against Crux main passed with the gate required."
+              echo "The base build against Crux main passed with the gate required."
             elif [ "${{ job.status }}" = "cancelled" ]; then
               echo "The job was cancelled before it finished. It says nothing about Crux main."
             else

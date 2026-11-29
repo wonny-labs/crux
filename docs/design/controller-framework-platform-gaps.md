@@ -277,14 +277,15 @@ Crux refuses every form of it:
 
 ### C12. SoC gates
 
-These refuse a board whose logging UART, watchdog or entropy source is not the NXP driver that Crux and this repository accept, or name RT1060 nodes:
+These refuse a board whose logging UART, serial console UART, watchdog or entropy source is not the NXP driver that Crux and this repository accept, or name RT1060 nodes:
 
 | Where | What refuses | Services blocked |
 |---|---|---|
 | `components/logging/ports/zephyr/logging_binding.c:35-40` | "Crux Logging unsupported UART resource": only an `nxp,lpuart` node and the `native_sim` emulated and PTY UARTs | Logging, and every configuration on it |
+| `components/serial/ports/zephyr/serial_binding.c:15-19` | "Crux Serial unsupported UART resource": only an `nxp,lpuart` node, and the `native_sim` emulated UART, for the alias `crux-serial0` | The serial command line |
 | `components/system/ports/zephyr/system_binding.c:66` | "Crux System unsupported watchdog driver: crux-watchdog0 must be an nxp,imx-wdog node" | Health supervision, device management |
-| `app/management/entropy.cmake:17-21` (this repository) | Needs `CONFIG_ENTROPY_MCUX_TRNG` | Device management |
-| `app/boards/*.overlay`, `app/conf/management.conf` (this repository) | Name RT1060 nodes and RT1060 Ethernet driver options | Network, health supervision, device management |
+| `framework/management/entropy.cmake:17-21` (this repository) | Needs `CONFIG_ENTROPY_MCUX_TRNG` | Device management |
+| `app/boards/*.overlay`, `app/conf/base.conf` (this repository) | Name RT1060 nodes and RT1060 Ethernet driver options | Network, health supervision, device management |
 
 - Evidence: Crux's FatFs providers on a real medium are chosen by generic disk and devicetree facts, not by a SoC or board name (`zephyr/Kconfig:361-364`), and the board-neutral Reliance Edge provider links source under GPLv2.
 - Crux change: board-neutral driver gates. State: Crux change needed when a second board enters the scope (decision D9). Priority: deferred.

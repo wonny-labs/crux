@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Write the review text of the pin pull request and put the CI evidence of step 3 into it.
 
-Step 3 of CONTRIBUTING.md, "The pin and the manifest", asks for the SHA-256 of the net zephyr.bin,
-its firmware_identity and the budget tables. CI already prints them: the release dry run prints
+Step 3 of CONTRIBUTING.md, "The pin and the manifest", asks for the SHA-256 of the base zephyr.bin,
+its firmware_identity (with the name of its definition, so that values of two definitions are not
+compared) and the budget tables. CI already prints them: the release dry run prints
 the release manifest, and each Budget job prints its table. This script reads those job logs as
-text and copies only values of a known shape (64-hex hashes, region rows of numbers) into a
+text and copies only values of a known shape (64-hex hashes, the name of the identity definition, region rows of numbers) into a
 marked section of the body, so it can rerun on the same body. It builds nothing and needs only the
 standard library, so any CI can call it.
 
@@ -29,7 +30,10 @@ END = "<!-- crux-pin-evidence:end -->"
 SHA1 = re.compile(r"[0-9a-f]{40}")
 # A CI log line may carry a job and a step name (gh run view --log) and a timestamp.
 PREFIX = re.compile(r"^(?:[^\t\n]*\t){0,2}(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?)?")
-RELEASE_VALUE = re.compile(r'^\s*"(zephyr_bin_sha256|firmware_identity)": "([0-9a-f]{64})",?\s*$')
+RELEASE_VALUE = re.compile(r'^\s*"(zephyr_bin_sha256|firmware_identity)": "([0-9a-f]{64})",?\s*$'
+                           r'|^\s*"(firmware_identity_algorithm)": "(crux-firmware-identity-v[0-9]+)",?\s*$')
+# A release manifest without firmware_identity_algorithm holds the identity of this definition.
+FIRST_IDENTITY_ALGORITHM = "crux-firmware-identity-v1"
 TABLE_HEAD = re.compile(r"^\| ([a-z][a-z0-9_-]*) region \| Used \(B\) \| Size \(B\) \| Free \(%\) \|$")
 TABLE_RULE = "| --- | ---: | ---: | ---: |"
 TABLE_ROW = re.compile(r"^\| ([A-Za-z0-9_]+) \| (\d+) \| (\d+) \| (-?\d+\.\d|nan) \|$")
@@ -41,12 +45,12 @@ def lines(text):
 
 
 def release_values(text):
-    """The net image hash and firmware identity that the release dry run printed."""
+    """The base image hash, firmware identity and its algorithm that the release dry run printed."""
     found = {}
     for line in lines(text):
         match = RELEASE_VALUE.match(line)
         if match:
-            key, value = match.groups()
+            key, value = [group for group in match.groups() if group is not None]
             if found.setdefault(key, value) != value:
                 raise ValueError(f"the log holds two different values of {key}")
     return found
@@ -77,7 +81,7 @@ def budget_tables(text):
 
 
 # The rows of the budget.yml matrix, in its order (test_pin_update.py compares the two).
-CONFIG_ORDER = ("minimal", "workload", "net", "file", "system", "sntp", "management", "base")
+CONFIG_ORDER = ("minimal", "base")
 
 
 def config_order(tables):
@@ -89,17 +93,21 @@ def config_order(tables):
 def section(head, release_log, budget_log):
     out = [START, f"### CI evidence at `{head}`", ""]
     values = release_values(release_log) if release_log else {}
+    if "firmware_identity_algorithm" in values:
+        algorithm = f"`{values['firmware_identity_algorithm']}`"
+    else:
+        algorithm = f"`{FIRST_IDENTITY_ALGORITHM}`, no algorithm printed"
     if values:
         out += [
             "From the `release` dry run:",
             "",
-            "| `net` image | Value |",
+            "| `base` image | Value |",
             "| --- | --- |",
             f"| `zephyr.bin` SHA-256 | `{values.get('zephyr_bin_sha256', 'not found')}` |",
-            f"| `firmware_identity` | `{values.get('firmware_identity', 'not found')}` |",
+            f"| `firmware_identity` ({algorithm}) | `{values.get('firmware_identity', 'not found')}` |",
         ]
     else:
-        out.append("`net` hash and `firmware_identity`: not available (no finished `release` dry run "
+        out.append("`base` hash and `firmware_identity`: not available (no finished `release` dry run "
                    "at this commit, or it did not print the release manifest).")
     out.append("")
     tables = budget_tables(budget_log) if budget_log else {}

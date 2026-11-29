@@ -46,7 +46,7 @@ permissions:
 
 jobs:
   devcontainer:
-    name: Dev container (tooling tests, boundary check, workload native_sim and RT1060-EVKB)
+    name: Dev container (tooling tests, boundary check, base native_sim and RT1060-EVKB)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:

@@ -10,60 +10,6 @@
       "OCRAM2": 25,
       "IDT_LIST": 25
     },
-    "workload": {
-      "FLASH": 25,
-      "RAM": 25,
-      "ITCM": 25,
-      "DTCM": 25,
-      "OCRAM": 25,
-      "OCRAM2": 25,
-      "IDT_LIST": 25
-    },
-    "net": {
-      "FLASH": 25,
-      "RAM": 25,
-      "ITCM": 25,
-      "DTCM": 25,
-      "OCRAM": 25,
-      "OCRAM2": 25,
-      "IDT_LIST": 25
-    },
-    "file": {
-      "FLASH": 25,
-      "RAM": 25,
-      "ITCM": 25,
-      "DTCM": 25,
-      "OCRAM": 25,
-      "OCRAM2": 25,
-      "IDT_LIST": 25
-    },
-    "system": {
-      "FLASH": 25,
-      "RAM": 25,
-      "ITCM": 25,
-      "DTCM": 25,
-      "OCRAM": 25,
-      "OCRAM2": 25,
-      "IDT_LIST": 25
-    },
-    "sntp": {
-      "FLASH": 25,
-      "RAM": 25,
-      "ITCM": 25,
-      "DTCM": 25,
-      "OCRAM": 25,
-      "OCRAM2": 25,
-      "IDT_LIST": 25
-    },
-    "management": {
-      "FLASH": 25,
-      "RAM": 25,
-      "ITCM": 25,
-      "DTCM": 25,
-      "OCRAM": 25,
-      "OCRAM2": 25,
-      "IDT_LIST": 25
-    },
     "base": {
       "FLASH": 25,
       "RAM": 25,

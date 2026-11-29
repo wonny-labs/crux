@@ -34,8 +34,8 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 PLANNED_PAGES = {"docs/README.md", "docs/first-change.md", "docs/reviewing.md"}
 
 ONE_SHOT_TWISTER = (
-    "west twister -p native_sim/native/64 -T crux-controller/tests/native_sim "
-    "--inline-logs --clobber-output -O twister-out"
+    "west twister -p native_sim/native/64 -T crux-controller/tests/framework "
+    "--inline-logs --clobber-output -O twister-out-base"
 )
 # The same command as it reads from the repository root, where the tutorial runs it.
 ROOT_TWISTER = ONE_SHOT_TWISTER.replace("crux-controller/", "")
@@ -247,7 +247,7 @@ class Structure(Page):
         titles = [title for _, title, _ in headings(self.text)]
         self.assertNotIn("Why the evidence comes from CI", titles)
         native_titles = [title for _, title, _ in headings(self.native)]
-        for earlier in ("Run the `workload` to `sntp` scenarios", "Run the host tests",
+        for earlier in ("Fetch the Mbed TLS modules", "Run the base image scenarios", "Run the host tests",
                         "Run the tooling tests and the boundary check", "If something fails"):
             self.assertIn(earlier, native_titles, earlier)
         self.assertIn("why-the-evidence-comes-from-ci", anchors(read(ROOT / "docs" / "architecture.md")))
@@ -291,7 +291,7 @@ class Structure(Page):
     def test_the_headings_that_other_files_link_to_still_exist(self):
         for anchor in ("dev-container", "set-up-the-dev-container"):
             self.assertIn(anchor, anchors(self.text))
-        for anchor in ("what-you-need-first", "run-the-workload-to-sntp-scenarios"):
+        for anchor in ("what-you-need-first", "fetch-the-mbed-tls-modules", "run-the-base-image-scenarios"):
             self.assertIn(anchor, anchors(self.native))
         for anchor in ("commands-inside-the-container", "behind-a-proxy-or-with-a-company-certificate", "layout"):
             self.assertIn(anchor, anchors(self.ref))
@@ -331,10 +331,10 @@ class QuickStart(Page):
         # dev-shell.sh runs a command with the repository as working directory, so the tutorial
         # needs no change into the workspace folder, which the container job does.
         self.assertIn("-w /workspaces/ws/crux-controller", self.shell)
-        # The container job and the workload job run the checks of the CI map file.
+        # The container job and the base job run the checks of the CI map file.
         container_job = norm(ci_map.commands("devcontainer"))
         self.assertIn("cd /workspaces/ws " + ONE_SHOT_TWISTER, container_job)
-        self.assertEqual(ONE_SHOT_TWISTER, norm(ci_map.command("workload-native-sim")))
+        self.assertEqual(ONE_SHOT_TWISTER, norm(ci_map.command("base-native-sim")))
 
     @ci_map.needs_tomllib
     def test_the_tooling_tests_run_through_the_script_as_the_container_job_runs_them(self):
@@ -344,8 +344,8 @@ class QuickStart(Page):
                       norm(ci_map.commands("devcontainer")))
 
     def test_one_scenario_has_a_command_and_its_directory_exists(self):
-        self.assertIn("-T crux-controller/tests/native_sim/workload", self.native)
-        self.assertTrue((ROOT / "tests" / "native_sim" / "workload" / "testcase.yaml").is_file())
+        self.assertIn("`crux-controller/tests/framework/base`", self.native)
+        self.assertTrue((ROOT / "tests" / "framework" / "base" / "testcase.yaml").is_file())
 
     def test_the_quick_start_says_where_the_outputs_are(self):
         self.assertIn("twister-out", self.tutorial)
@@ -361,21 +361,30 @@ class QuickStart(Page):
                     self.assertTrue((ROOT / token).exists(), token)
 
 
+def harness_configurations(directory):
+    """The Twister ids of a directory whose harness is console or pytest: Twister counts one case for each."""
+    found = []
+    for path in sorted(pathlib.Path(directory).rglob("testcase.yaml")):
+        data = yaml.safe_load(read(path))
+        common = (data.get("common") or {}).get("harness")
+        for name, test in data["tests"].items():
+            if (test or {}).get("harness", common) in ("console", "pytest"):
+                found.append(name)
+    return found
+
+
 class Counts(NativePage):
-    def test_the_native_sim_directory_has_17_configurations_and_31_test_cases(self):
-        self.assertEqual(17, len(testcase_ids(ROOT / "tests" / "native_sim")))
-        self.assertEqual(31, ztest_count(ROOT / "tests" / "native_sim"))
-        self.assertIn("17 of 17 executed test configurations passed", self.text)
-        self.assertIn("31 of 31 executed test cases passed", self.text)
+    FRAMEWORK = ROOT / "tests" / "framework"
 
-    def test_the_management_directory_has_one_configuration_and_ten_test_cases(self):
-        self.assertEqual(1, len(testcase_ids(ROOT / "tests" / "native_sim_mbed")))
-        self.assertEqual(10, ztest_count(ROOT / "tests" / "native_sim_mbed"))
-        self.assertIn("1 of 1 executed test configurations passed", self.text)
-        self.assertIn("10 of 10 executed test cases passed", self.text)
+    def test_the_framework_directory_has_11_configurations_and_38_test_cases(self):
+        # Twister counts each ZTEST case and one case for each console or pytest configuration.
+        self.assertEqual(11, len(testcase_ids(self.FRAMEWORK)))
+        self.assertEqual(38, ztest_count(self.FRAMEWORK) + len(harness_configurations(self.FRAMEWORK)))
+        self.assertIn("11 of 11 executed test configurations passed", self.text)
+        self.assertIn("38 of 38 executed test cases passed", self.text)
 
-    def test_the_page_lists_every_twister_id_of_the_native_sim_directory(self):
-        for identifier in testcase_ids(ROOT / "tests" / "native_sim"):
+    def test_the_page_lists_every_twister_id_of_the_framework_directory(self):
+        for identifier in testcase_ids(self.FRAMEWORK):
             parts = identifier.split(".")
             self.assertIn(".".join(parts[:3]), self.text, identifier)
             if len(parts) > 3:
@@ -803,7 +812,7 @@ class Troubleshooting(unittest.TestCase):
         self.assertRegex(norm(ci_map.run("boundary-check")), exact)
 
     def test_the_doc_pinned_tests_it_names_exist(self):
-        for name in ("test_text_accuracy.py", "test_system.py", "test_sntp.py", "test_management.py"):
+        for name in ("test_text_accuracy.py",):
             self.assertIn(name, self.text)
             self.assertTrue((ROOT / "tests" / "tooling" / name).is_file(), name)
 
@@ -819,7 +828,7 @@ class Troubleshooting(unittest.TestCase):
         for workflow in ("ci.yml", "budget.yml", "devcontainer.yml"):
             names += [job["name"] for job in yaml.safe_load(read(WORKFLOWS / workflow))["jobs"].values()]
         quoted = ("Tooling tests", "Static analysis", "Patch style", "Boundary check", "West pins", "Budget",
-                  "Dev container", "workload", "net build")
+                  "Dev container", "base build", "minimal build")
         for job in quoted:
             self.assertIn(f"`{job}`", guide)
             self.assertTrue(any(name.startswith(job) for name in names), job)

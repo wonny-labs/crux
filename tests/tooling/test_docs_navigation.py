@@ -302,8 +302,7 @@ class Terminology(unittest.TestCase):
         text = flat("README.md")
         self.assertIn("There is no release.", text)
         self.assertIn("docs/roadmap.md", text)
-        self.assertIn("No `minimal`, `workload`-only, `file`, `system`, `sntp`, `management` or `base` image has run on a board.",
-                      flat("docs/roadmap.md"))
+        self.assertIn("No `minimal` or `base` image has run on a board.", flat("docs/roadmap.md"))
 
 
 class AddingACapability(unittest.TestCase):
@@ -348,15 +347,6 @@ class AddingACapability(unittest.TestCase):
         self.assertIn("the second line when the first is a shebang", body)
         self.assertIn("`.conf` files, devicetree overlays, documents", body)
 
-    def test_the_differences_of_sntp_and_management_are_an_appendix_at_the_end(self):
-        titles = [t for level, t in self.headings() if level == "##"]
-        self.assertIn("Appendix: how `sntp` and `management` differ", titles)
-        appendix = titles.index("Appendix: how `sntp` and `management` differ")
-        self.assertEqual(len(titles) - 1, appendix)
-        self.assertFalse([t for t in titles if t != titles[appendix] and "sntp" in t], titles)
-        self.assertNotIn("did differently", flat(self.PAGE))
-        self.assertNotIn("was updated in a later commit", flat(self.PAGE))
-
     def test_the_drivers_and_hal_section_states_the_rule_and_where_the_reasoning_lives(self):
         titles = [t for level, t in self.headings() if level == "##"]
         title = "Drivers and HAL: what the rule is and where the reasoning lives"
@@ -364,7 +354,7 @@ class AddingACapability(unittest.TestCase):
         self.assertEqual(1, len(found), titles)
         self.assertRegex(found[0], r"^\d+\. ")
         part = " ".join(section(self.PAGE, found[0]).split())
-        for needle in ("GPIO, I2C and SPI", "a70e20eae5734ab7ee8a6dc4e79937432c2680f5", "roadmap.md",
+        for needle in ("GPIO, I2C and SPI", "cb0c0847a86563d5d713f5d617a617cc68c7ddf0", "roadmap.md",
                        "composition-zone.md", "architecture.md", "docs/choosing-an-api.md"):
             self.assertIn(needle, part, needle)
 
@@ -405,8 +395,8 @@ class ReviewingProvenance(unittest.TestCase):
     def test_the_items_that_the_review_found_uncited_are_now_marked(self):
         body = " ".join(read("docs/reviewing.md").split())
         for needle in ("CI results were read for the head commit.** Practice.",
-                       "Practice, from [adding-a-capability.md](adding-a-capability.md), section 2.1",
-                       "Practice: it also reads the resolved configuration",
+                       "Practice, from decision D8 of the specification",
+                       "each extended for the new service. Practice.",
                        "\"Extend a check rather than loosen it.\"",
                        "Practice: it also gives the command or configuration",
                        "Practice: the kinds of result are kept apart",
@@ -421,7 +411,7 @@ class NewPages(unittest.TestCase):
         for needle in ("git switch -c", "cmake -S tests/host", "ctest --test-dir",
                        "python -m unittest discover -s tests/tooling", "python scripts/check_boundary.py",
                        "scripts/check-format.sh", "python scripts/check_spdx.py", "<type>: <summary>",
-                       "what was checked", "was not run", "tests/host/test_workload.c"):
+                       "what was checked", "was not run", "tests/host/test_time_sync_policy.c"):
             self.assertIn(needle, body, needle)
         self.assertIn("CONTRIBUTING.md#build-and-test", " ".join(body.split()))
 
@@ -493,28 +483,24 @@ class StaticAnalysisLimits(unittest.TestCase):
         self.assertIn("no linting of Python, shell, YAML and CMake", part)
 
     def test_the_untested_glue_statement_does_not_claim_all_glue(self):
-        # system compiles health.c and sntp compiles the product's own glue, so only parts are untested.
+        # The scenarios of tests/framework build the framework's glue, so only parts are untested.
         part = self.part()
         self.assertIn("Parts of the Zephyr-side glue are not run by any test", part)
         self.assertNotIn("**Zephyr-side glue is not run", read("CONTRIBUTING.md"))
-        self.assertIn("health.c", read("tests/native_sim/system/CMakeLists.txt"))
+        self.assertIn("controller_framework_start", read("tests/framework/base/src/test_base.c"))
 
     def test_the_untested_glue_statements_are_true(self):
         part = self.part()
-        scenarios = " ".join(p.read_text() for pattern in ("tests/native_sim/**/CMakeLists.txt",
-                             "tests/native_sim_mbed/**/CMakeLists.txt")
-                             for p in ROOT.glob(pattern))
+        scenarios = " ".join(p.read_text() for p in ROOT.glob("tests/framework/**/CMakeLists.txt"))
         self.assertNotIn("composition.c", scenarios)
         self.assertIn("composition.c", part)
-        self.assertIn("watchdog feed path", part)
-        self.assertIn("web page script", part)
-        system = read("tests/native_sim/system/src/test_system.c")
-        self.assertIn("a feed cycle and a missed feed cannot be shown here", " ".join(system.split()))
+        self.assertIn("script of the web management page", part)
         self.assertEqual([], [p for p in (ROOT / "tests").rglob("*.js")])
 
     def test_the_board_status_has_one_home_the_roadmap(self):
-        self.assertIn("Only the `net` image has run on a board: twice, on one RT1060-EVKB Rev B on one bench",
+        self.assertIn("No image built from `main` has run on a board. The only board record is of the `net` image",
                       flat("docs/roadmap.md"))
+        self.assertIn("it ran twice, on one RT1060-EVKB Rev B on one bench", flat("docs/roadmap.md"))
         self.assertNotIn("ran twice", flat("README.md"))
 
 

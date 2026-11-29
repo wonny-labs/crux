@@ -4,7 +4,8 @@
 
 The bundle holds hashes and identities only. The image, ``.elf`` and ``.map`` files never
 enter it: ``zephyr.bin`` is read to hash it, and the bundle records the hash and the
-``firmware_identity`` of the build (the definition of budgets/collect.py).
+``firmware_identity`` of the build with its algorithm, crux-firmware-identity-v2 (RELEASE.md,
+"Firmware identity"; budgets/collect.py). The workspace path itself is not recorded.
 
 The manifest also records the SHA-256 of each ``.spdx`` file that ``west spdx`` wrote
 (``spdx_hashes``, specification criterion 35). The SPDX files stay outside the bundle: they
@@ -63,6 +64,7 @@ def assemble(build_dir, lock_path, pins_report, out_dir, metadata=None, *, spdx_
     build = pathlib.Path(build_dir)
     image = (build / "zephyr" / "zephyr.bin").read_bytes()
     config = (build / "zephyr" / ".config").read_bytes()
+    topdir = collect.west_topdir(build)
 
     out = pathlib.Path(out_dir)
     if out.exists() and any(out.iterdir()):
@@ -84,7 +86,8 @@ def assemble(build_dir, lock_path, pins_report, out_dir, metadata=None, *, spdx_
         },
         "spdx_hashes": sbom,
         "zephyr_bin_sha256": image_sha256,
-        "firmware_identity": collect.firmware_identity(image_sha256, config, target),
+        "firmware_identity": collect.firmware_identity(image_sha256, config, target, topdir),
+        "firmware_identity_algorithm": collect.IDENTITY_ALGORITHM,
     }
     (out / MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     return out

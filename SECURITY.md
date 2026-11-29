@@ -8,7 +8,7 @@ Where it is not shown, open an issue that asks for a private channel and carries
 
 Please do not post exploit details, keys or credentials in a public issue or pull request.
 
-A good report names the commit or release, the build configuration it concerns (`minimal`, `workload`, `net`, `base` and so on) and how to reproduce it.
+A good report names the commit or release, the build configuration it concerns (`base` or `minimal`) and how to reproduce it.
 
 ## Response times
 
@@ -29,7 +29,7 @@ The advisory template is [docs/security-advisory-template.md](docs/security-advi
 
 This is a controller framework for products built on [Crux](https://github.com/wonny-labs/crux).
 It is built in CI.
-Only the `net` image has run on a board, twice, on one bench.
+No image built from `main` has run on a board.
 A weakness in Crux itself belongs in the Crux repository.
 A report here can be redirected there.
 

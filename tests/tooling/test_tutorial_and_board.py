@@ -154,14 +154,14 @@ class Tutorial(Common, unittest.TestCase):
         self.assertIn("Reopen in Container", part)
 
     @ci_map.needs_tomllib
-    def test_the_build_is_the_workload_cross_build_of_ci(self):
+    def test_the_build_is_the_base_cross_build_of_ci(self):
         # CI runs from the workspace folder; the tutorial runs the same command from the repository root.
-        expected = from_root(ci_step_run("workload", "workload-build"))
+        expected = from_root(ci_step_run("base", "base-build"))
         self.assertTrue(any(expected in norm(code) for code in code_blocks(read(TUTORIAL))), expected)
 
     @ci_map.needs_tomllib
     def test_the_native_sim_run_is_the_twister_step_of_ci(self):
-        expected = from_root(ci_step_run("workload", "workload-native-sim"))
+        expected = from_root(ci_step_run("base", "base-native-sim"))
         self.assertTrue(any(expected in norm(code) for code in code_blocks(read(TUTORIAL))), expected)
 
     @ci_map.needs_tomllib
@@ -248,7 +248,7 @@ class BoardPage(Common, unittest.TestCase):
 
     def test_the_route_sections_are_there_in_order(self):
         wanted = (r"build", r"connect.*probe", r"dev container with the probe", r"flash.*debug.*restore",
-                  r"net.*bench", r"known limits")
+                  r"base image.*bench", r"known limits")
         found = [h.lower() for h in headings(BOARD_PAGE)]
         position = -1
         for pattern in wanted:
@@ -285,19 +285,23 @@ class BoardPage(Common, unittest.TestCase):
         # The build downloads it; no command on the page fetches it by hand.
         self.assertNotRegex("\n".join(code_blocks(read(BOARD_PAGE))), r"(?i)(curl|wget)[^\n]*segger")
 
-    def test_the_network_values_are_those_of_the_net_image_and_the_net_note(self):
-        # Approved change: hashes and the capture window are measurements of one run and stay in the net note.
-        page, note = read(BOARD_PAGE), read(NET_NOTE)
+    def test_the_network_values_are_those_of_the_base_image(self):
+        # Approved change: hashes and the capture window are measurements of one run and stay in the net note,
+        # which the page links. The values are those of the base image's files.
+        page = read(BOARD_PAGE)
         self.assertNotRegex(page, r"\b[0-9a-f]{64}\b")
-        for value in ("192.168.77.1", "192.168.77.2", "42420", "02:43:52:55:58:20"):
+        self.assertIn(NET_NOTE.replace("docs/", ""), page)
+        for value in ("192.168.77.1", "192.168.77.2", "02:43:52:55:58:20"):
             self.assertIn(value, page, value)
-            self.assertIn(value, note, value)
-        self.assertIn('"192.168.77.2"', read("app/conf/net.conf"))
+        self.assertIn('CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"', read("app/conf/base.conf"))
+        self.assertIn('CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"', read("app/conf/base.conf"))
+        self.assertIn("local-mac-address = [02 43 52 55 58 20];", read("app/boards/net.overlay"))
+        self.assertIn('default "192.168.77.1"', read("zephyr/Kconfig"))
 
     @ci_map.needs_tomllib
-    def test_the_net_board_build_is_the_one_of_ci(self):
+    def test_the_base_board_build_is_the_one_of_ci(self):
         # CI runs from the workspace folder; the page runs the same command from the repository root.
-        expected = norm(ci_step_run("net", "net-build")).replace(
+        expected = norm(ci_step_run("base", "base-build")).replace(
             "crux-controller/", "")
         self.assertTrue(any(expected in norm(code) for code in code_blocks(read(BOARD_PAGE))), expected)
 

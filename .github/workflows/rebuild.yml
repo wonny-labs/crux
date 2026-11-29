@@ -1,7 +1,7 @@
 name: rebuild
 
 # A thin wrapper: scripts/ci/run-tier.sh runs the job rebuild of scripts/ci/checks.toml, which builds
-# the net image twice, in two fresh workspaces at different paths, and compares zephyr.bin and
+# the base image twice, in two fresh workspaces at different paths, and compares zephyr.bin and
 # firmware_identity (CONTRIBUTING.md, CI tiers). It publishes nothing and uploads no artefact.
 on:
   pull_request:

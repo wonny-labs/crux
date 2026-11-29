@@ -7,7 +7,7 @@
  * listener of web management on the loopback address, and the browser login of Crux's session
  * routes (POST /api/v1/session, then the attempt poll, which hands over the session cookies). The
  * client does not verify the server's certificate: the scenarios test the routes, and the
- * management scenario (tests/native_sim_mbed/management) tests the certificate.
+ * management_listener scenario tests the certificate.
  */
 
 #include <stddef.h>

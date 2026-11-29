@@ -2,7 +2,8 @@
 #ifndef COMPOSITION_H
 #define COMPOSITION_H
 
-/* Start what this image's configuration selects. Returns 0, or a negative crux_status_t. */
+/* The start of the minimal image: check that the Crux Time clock answers. Returns 0, or a negative
+ * crux_status_t. */
 int composition_start(void);
 
 #endif

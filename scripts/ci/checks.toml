@@ -35,12 +35,10 @@ max_components = 3
 
 # Each component lists the paths that belong to it.
 [components]
-product = ["app/src/**", "app/compose/**", "app/os/**", "workload/**", "framework/src/**",
-           "framework/compose/**", "framework/os/**", "include/**"]
-management = ["framework/management/**", "tests/native_sim_mbed/**"]
+product = ["app/src/**", "framework/src/**", "framework/compose/**", "framework/os/**", "include/**"]
+management = ["framework/management/**"]
 framework = ["zephyr/**", "tests/framework/**"]
 host-tests = ["tests/host/**"]
-scenarios = ["tests/native_sim/**"]
 tooling = ["tests/tooling/**"]
 release = ["release/**"]
 
@@ -73,24 +71,6 @@ description = "West pins: the contract check, the Mbed-only checks and two negat
 description = "Host tests, sanitizers off"
 [jobs.host-ON]
 description = "Host tests, sanitizers on"
-[jobs.workload]
-description = "workload: Twister on native_sim, then the RT1060-EVKB build"
-env = { BOARD = "mimxrt1060_evk@B//qspi" }
-[jobs.net]
-description = "net build (RT1060-EVKB, networking)"
-env = { BOARD = "mimxrt1060_evk@B//qspi" }
-[jobs.file]
-description = "file build (RT1060-EVKB, File)"
-env = { BOARD = "mimxrt1060_evk@B//qspi" }
-[jobs.system]
-description = "system build (RT1060-EVKB, System)"
-env = { BOARD = "mimxrt1060_evk@B//qspi" }
-[jobs.sntp]
-description = "sntp build (RT1060-EVKB, SNTP time synchronisation)"
-env = { BOARD = "mimxrt1060_evk@B//qspi" }
-[jobs.management]
-description = "management build (HTTPS management, native_sim and RT1060-EVKB)"
-env = { BOARD = "mimxrt1060_evk@B//qspi" }
 [jobs.boundary]
 description = "Boundary check and the Crux product include checks"
 [jobs.patch-style]
@@ -104,43 +84,13 @@ env = { BOARD = "mimxrt1060_evk@B//qspi" }
 [jobs.static]
 description = "Static analysis: clang-format and clang-tidy"
 
-# The Budget jobs build each configuration and check its static resource use against
+# The Budget jobs build minimal and the base image and check their static resource use against
 # budgets/limits.json with scripts/ci/budget.sh, which reads CONFIG, CONF, OVERLAY and REQUIRE.
 [jobs.budget-minimal]
 description = "Budget minimal"
 env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "minimal", CONF = "", OVERLAY = "", REQUIRE = "" }
-[jobs.budget-workload]
-description = "Budget workload"
-env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "workload", CONF = "conf/workload.conf", OVERLAY = "", REQUIRE = "" }
-[jobs.budget-net]
-description = "Budget net"
-env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "net", CONF = "conf/workload.conf;conf/net.conf", OVERLAY = "boards/net.overlay", REQUIRE = "" }
-# file is built on workload, without the network that net configures. Its fragment and overlay would
-# build silently without File if a Kconfig dependency were unmet, so the build is checked.
-[jobs.budget-file]
-description = "Budget file"
-env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "file", CONF = "conf/workload.conf;conf/file.conf", OVERLAY = "boards/file.overlay", REQUIRE = "CONFIG_CRUX_CONTROLLER_FILE=y CONFIG_CRUX_FILE_FATFS_RT1060=y" }
-# system is built on workload, without the network that net configures or the File storage of file.
-# Its fragment would build silently without System if a Kconfig dependency were unmet, so the build
-# is checked.
-[jobs.budget-system]
-description = "Budget system"
-env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "system", CONF = "conf/workload.conf;conf/system.conf", OVERLAY = "boards/system.overlay", REQUIRE = "CONFIG_CRUX_CONTROLLER_SYSTEM=y CONFIG_CRUX_SYSTEM=y" }
-# sntp is built on the network that net configures, with the SNTP library. Its fragment would build
-# silently without SNTP if a Kconfig dependency were unmet, so the build is checked.
-[jobs.budget-sntp]
-description = "Budget sntp"
-env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "sntp", CONF = "conf/workload.conf;conf/net.conf;conf/sntp.conf", OVERLAY = "boards/net.overlay", REQUIRE = "CONFIG_CRUX_CONTROLLER_SNTP=y CONFIG_CRUX_CONTROLLER_NET=y CONFIG_SNTP=y" }
-# management is built on the network that net configures, with the Mbed TLS profile of Crux Access,
-# the web server and the RAM disk. Its fragment would build silently without management if a Kconfig
-# dependency were unmet, so the build is checked. It is the only Budget job that needs the Mbed TLS
-# group, which its first check switches on in its own workspace.
-[jobs.budget-management]
-description = "Budget management"
-env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "management", CONF = "conf/workload.conf;conf/net.conf;conf/management.conf", OVERLAY = "boards/net.overlay;boards/management.overlay", REQUIRE = "CONFIG_CRUX_CONTROLLER_MANAGEMENT=y CONFIG_CRUX_ACCESS=y CONFIG_CRUX_PSA_THREADING=y CONFIG_CRUX_WEB_MANAGEMENT=y" }
-
 # The base image is the controller framework with no application, on the network, the Mbed TLS
-# profile and the RAM disk of management. Its fragment would build silently without the framework
+# profile and the RAM disk. Its fragment would build silently without the framework
 # or one of its services if a Kconfig dependency were unmet, so the build is checked. It needs the
 # Mbed TLS group, which its first check switches on in its own workspace.
 [jobs.budget-base]
@@ -152,18 +102,18 @@ env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "base", CONF = "conf/base.con
 # probe, so CI builds the image without the J-Link software (dev-shell.sh passes CRUX_JLINK by
 # name). CHECK_SHA256 is the hash of the product include check of the Boundary job.
 [jobs.devcontainer]
-description = "Dev container: tooling tests, boundary checks, workload native_sim and RT1060-EVKB"
+description = "Dev container: tooling tests, boundary checks, base native_sim and RT1060-EVKB"
 env = { CRUX_JLINK = "0", CHECK_SHA256 = "1e19b0aa3e300cfe7a542a06fe348343ad0963883ca822d7d1355be1af6b1e37" }
 [jobs.rebuild]
-description = "Rebuild net at another path and compare"
+description = "Rebuild base at another path and compare"
 env = { BOARD = "mimxrt1060_evk@B//qspi" }
 [jobs.release]
 description = "Release dry run (publishes nothing)"
 env = { BOARD = "mimxrt1060_evk@B//qspi", PRODUCT_VERSION = "0.1.0+1", SECURITY_COUNTER = "0", RELEASE_TAG = "v0.1.0" }
-# Information only: the net build against the current main of Crux. It rewrites the crux
+# Information only: the base build against the current main of Crux. It rewrites the crux
 # revision in the working copy of west.yml, commits nothing and publishes nothing.
 [jobs.scheduled-main]
-description = "net build against Crux main"
+description = "base build against Crux main"
 env = { BOARD = "mimxrt1060_evk@B//qspi" }
 # The product integration check: the fixture product of tests/product_integration imports this
 # repository at the commit under test into a west workspace of its own, builds on native_sim and
@@ -232,8 +182,8 @@ scope = "always"
 # The Crux import is narrowed by name, so switching the Mbed TLS group on would activate the
 # Mbed modules and not the GPL stacks that share their group. The three checks below read the
 # resolved project list (west list does not clone anything) and run before the control that
-# edits west.yml. This job fetches nothing with the group on. The management job does, after the same
-# check.
+# edits west.yml. This job fetches nothing with the group on. The jobs that build the base image do,
+# after the same check.
 [[check]]
 id = "pins-mbed-default"
 job = "pins"
@@ -347,8 +297,9 @@ fast = ["product", "host-tests"]
 
 # The host-test coverage of criterion 41: the host tests again, built with --coverage, and a gcovr
 # summary of the sources they build, per file and in total. The check fails when the total line
-# coverage is below 96 percent: the total of main at d882f7ad (96.6 percent, 1217 of 1260 lines, CI
-# run 46160370191), rounded down. gcovr exits with status 2 below --fail-under-line, and pipefail
+# coverage is below 96 percent: the total measured after the removal of the build configurations other
+# than base and minimal (96.9 percent, 973 of 1004 lines, CI run 46200906780 at ff68a3d), rounded down
+# (maintainer decision M4). gcovr exits with status 2 below --fail-under-line, and pipefail
 # passes that status on. Raise the threshold with an approved change; never lower it to pass. gcovr
 # is pinned and runs in a virtual environment of the runner's temporary folder. Label: coverage
 # reporting is documented but optional (Zephyr documentation, test coverage; specification section
@@ -365,7 +316,7 @@ ctest --test-dir build/host-coverage --output-on-failure
 venv="${RUNNER_TEMP:-/tmp}/coverage-venv"
 python3 -m venv "$venv"
 "$venv/bin/python" -m pip install --quiet gcovr==8.3
-"$venv/bin/gcovr" --root . --filter 'framework/src/' --filter 'app/src/' --filter 'workload/' \
+"$venv/bin/gcovr" --root . --filter 'framework/src/' --filter 'app/src/' \
   --exclude 'tests/' --txt-summary --print-summary --fail-under-line 96 build/host-coverage \
   | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 '''
@@ -415,552 +366,6 @@ ctest --test-dir build/host --output-on-failure
 '''
 scope = "always"
 fast = ["product", "host-tests"]
-
-# --- workload ------------------------------------------------------------------------------------
-
-[[check]]
-id = "workload-native-sim"
-job = "workload"
-run = '''
-cd ..
-export ZEPHYR_BASE="$PWD/zephyr"
-west twister -p native_sim/native/64 -T crux-controller/tests/native_sim \
-  --inline-logs --clobber-output -O twister-out
-'''
-scope = "always"
-fast = ["product", "scenarios"]
-
-[[check]]
-id = "workload-build"
-job = "workload"
-run = '''
-cd ..
-export ZEPHYR_BASE="$PWD/zephyr"
-west build -p always -b "$BOARD" -d crux-controller/build/workload \
-  crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  -DEXTRA_CONF_FILE=conf/workload.conf
-'''
-scope = "always"
-fast = ["product"]
-
-[[check]]
-id = "workload-outputs"
-job = "workload"
-run = '''
-cd ..
-for output in zephyr.bin zephyr.meta; do
-  test -f "crux-controller/build/workload/zephyr/$output" || {
-    echo "missing $output" >&2
-    exit 1
-  }
-done
-'''
-scope = "always"
-fast = ["product"]
-
-[[check]]
-id = "workload-config"
-job = "workload"
-run = '''
-cd ..
-build=crux-controller/build/workload/zephyr
-for option in CONFIG_CRUX_CONTROLLER_WORKLOAD=y CONFIG_CRUX_LOGGING=y \
-    CONFIG_CRUX_CONTROLLER_WORKER_STACK=4096; do
-  grep -qx "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
-done
-# The product does not call the Crux Thread provider, so no configuration selects it.
-for option in CONFIG_CRUX_THREAD=y; do
-  ! grep -qx "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
-done
-grep -q 'zephyr,log-uart' "$build/zephyr.dts" || { echo "no log UART selection" >&2; exit 1; }
-! grep -qx 'CONFIG_CRUX_CONTROLLER_NET=y' "$build/.config"
-'''
-scope = "always"
-fast = ["product"]
-
-# --- net -----------------------------------------------------------------------------------------
-
-[[check]]
-id = "net-build"
-job = "net"
-run = '''
-cd ..
-export ZEPHYR_BASE="$PWD/zephyr"
-west build -p always -b "$BOARD" -d crux-controller/build/net \
-  crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  "-DEXTRA_CONF_FILE=conf/workload.conf;conf/net.conf" \
-  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay"
-'''
-scope = "always"
-
-[[check]]
-id = "net-outputs"
-job = "net"
-run = '''
-cd ..
-for output in zephyr.bin zephyr.meta; do
-  test -f "crux-controller/build/net/zephyr/$output" || {
-    echo "missing $output" >&2
-    exit 1
-  }
-done
-echo "Built net for $BOARD. No flash, reset or hardware command was run."
-'''
-scope = "always"
-
-[[check]]
-id = "net-config"
-job = "net"
-run = '''
-cd ..
-build=crux-controller/build/net/zephyr
-# A fragment or overlay that is silently not applied would still build, so check
-# what the build resolved, not what the command line asked for.
-for option in CONFIG_CRUX_CONTROLLER_NET=y CONFIG_CRUX_SOCKETS=y CONFIG_CRUX_NETIF=y \
-    'CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"' CONFIG_NET_CONFIG_SETTINGS=y; do
-  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
-done
-grep -Eq 'local-mac-address = \[ *02 *43 *52 *55 *58 *20 *\]' "$build/zephyr.dts" || {
-  echo "the net overlay did not set the MAC address" >&2
-  grep -n 'mac' "$build/zephyr.dts" | head -20 >&2 || true
-  grep -rn 'net.overlay' crux-controller/build/net/CMakeCache.txt | head -5 >&2 || true
-  exit 1
-}
-! grep -q 'green_led' "$build/zephyr.dts" || {
-  echo "the net overlay did not delete green_led" >&2
-  exit 1
-}
-'''
-scope = "always"
-
-# --- file ----------------------------------------------------------------------------------------
-
-[[check]]
-id = "file-build"
-job = "file"
-run = '''
-cd ..
-export ZEPHYR_BASE="$PWD/zephyr"
-west build -p always -b "$BOARD" -d crux-controller/build/file \
-  crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  "-DEXTRA_CONF_FILE=conf/workload.conf;conf/file.conf" \
-  "-DEXTRA_DTC_OVERLAY_FILE=boards/file.overlay"
-'''
-scope = "always"
-
-[[check]]
-id = "file-outputs"
-job = "file"
-run = '''
-cd ..
-for output in zephyr.bin zephyr.meta; do
-  test -f "crux-controller/build/file/zephyr/$output" || {
-    echo "missing $output" >&2
-    exit 1
-  }
-done
-echo "Built file for $BOARD. No flash, reset or hardware command was run."
-'''
-scope = "always"
-
-[[check]]
-id = "file-config"
-job = "file"
-run = '''
-cd ..
-build=crux-controller/build/file/zephyr
-# An unmet Kconfig dependency only warns and a missing overlay entry would still
-# build, so check what the build resolved, not what the command line asked for.
-for option in CONFIG_CRUX_CONTROLLER_FILE=y CONFIG_CRUX_FILE_FATFS_RT1060=y \
-    CONFIG_FILE_SYSTEM=y CONFIG_FAT_FILESYSTEM_ELM=y CONFIG_DISK_DRIVER_SDMMC=y; do
-  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
-done
-# No auto-format, no formatting service, no other storage.
-for option in CONFIG_FS_FATFS_MOUNT_MKFS=y CONFIG_FILE_SYSTEM_MKFS=y \
-    CONFIG_CRUX_FS_RELIANCE_EDGE=y CONFIG_CRUX_FILE_RELIANCE_EDGE=y; do
-  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
-done
-grep -q 'controller_storage' "$build/zephyr.dts" || {
-  echo "the file overlay did not add the fstab entry" >&2
-  exit 1
-}
-grep -q 'zephyr,fstab,fatfs' "$build/zephyr.dts" || {
-  echo "the fstab entry is not a FatFs entry" >&2
-  exit 1
-}
-'''
-scope = "always"
-
-[[check]]
-id = "file-symbols"
-job = "file"
-run = '''
-cd ..
-nm=$(find "$ZEPHYR_SDK_INSTALL_DIR" -name 'arm-zephyr-eabi-nm' -type f | head -n 1)
-test -n "$nm" || { echo "no nm in the SDK" >&2; exit 1; }
-"$nm" crux-controller/build/file/zephyr/zephyr.elf > symbols.txt
-# The composition and the binding are linked. The formatting functions are not.
-for symbol in storage_port_mount storage_port_bind crux_file_zephyr_bind \
-    config_store_save config_store_load fs_mount; do
-  grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "not linked: $symbol" >&2; exit 1; }
-done
-for symbol in f_mkfs fs_mkfs; do
-  ! grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "linked: $symbol" >&2; exit 1; }
-done
-'''
-scope = "always"
-
-# --- system --------------------------------------------------------------------------------------
-
-[[check]]
-id = "system-build"
-job = "system"
-run = '''
-cd ..
-export ZEPHYR_BASE="$PWD/zephyr"
-west build -p always -b "$BOARD" -d crux-controller/build/system \
-  crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  "-DEXTRA_CONF_FILE=conf/workload.conf;conf/system.conf" \
-  "-DEXTRA_DTC_OVERLAY_FILE=boards/system.overlay"
-'''
-scope = "always"
-
-[[check]]
-id = "system-outputs"
-job = "system"
-run = '''
-cd ..
-for output in zephyr.bin zephyr.meta; do
-  test -f "crux-controller/build/system/zephyr/$output" || {
-    echo "missing $output" >&2
-    exit 1
-  }
-done
-echo "Built system for $BOARD. No flash, reset or hardware command was run."
-'''
-scope = "always"
-
-[[check]]
-id = "system-config"
-job = "system"
-run = '''
-cd ..
-build=crux-controller/build/system/zephyr
-# An unmet Kconfig dependency only warns and a missing overlay entry would not stop
-# the build before the provider checks it, so check what the build resolved, not what
-# the command line asked for.
-for option in CONFIG_CRUX_CONTROLLER_SYSTEM=y CONFIG_CRUX_SYSTEM=y CONFIG_WATCHDOG=y \
-    CONFIG_HWINFO=y CONFIG_REBOOT=y; do
-  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
-done
-# Crux System refuses another owner of the watchdog or of the reset cause, and the
-# product selects no Crux Thread or Sync provider.
-for option in CONFIG_TASK_WDT=y CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_WDT_SHELL=y \
-    CONFIG_HWINFO_SHELL=y CONFIG_CRUX_CONTROLLER_M3=y CONFIG_CRUX_THREAD=y \
-    CONFIG_CRUX_SYNC=y; do
-  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
-done
-grep -Eq 'crux-watchdog0 = &?wdog0' "$build/zephyr.dts" || {
-  echo "the system overlay did not set the crux-watchdog0 alias" >&2
-  grep -n 'crux-watchdog0' "$build/zephyr.dts" >&2 || true
-  exit 1
-}
-awk '/wdog0: /,/};/' "$build/zephyr.dts" | grep -q 'status = "okay"' || {
-  echo "the WDOG1 node (wdog0) is not enabled in the devicetree" >&2
-  awk '/wdog0: /,/};/' "$build/zephyr.dts" >&2 || true
-  exit 1
-}
-'''
-scope = "always"
-
-[[check]]
-id = "system-symbols"
-job = "system"
-run = '''
-cd ..
-nm=$(find "$ZEPHYR_SDK_INSTALL_DIR" -name 'arm-zephyr-eabi-nm' -type f | head -n 1)
-test -n "$nm" || { echo "no nm in the SDK" >&2; exit 1; }
-"$nm" crux-controller/build/system/zephyr/zephyr.elf > symbols.txt
-# The policy, the glue and the public System calls that it makes are linked.
-for symbol in health_report_reset_cause health_watchdog_start health_cycle \
-    health_feed_result health_watchdog_timeout crux_watchdog_start crux_watchdog_feed \
-    crux_system_reset_cause_get crux_system_reset_cause_clear; do
-  grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "not linked: $symbol" >&2; exit 1; }
-done
-'''
-scope = "always"
-
-# --- sntp ----------------------------------------------------------------------------------------
-
-[[check]]
-id = "sntp-build"
-job = "sntp"
-run = '''
-cd ..
-export ZEPHYR_BASE="$PWD/zephyr"
-west build -p always -b "$BOARD" -d crux-controller/build/sntp \
-  crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  "-DEXTRA_CONF_FILE=conf/workload.conf;conf/net.conf;conf/sntp.conf" \
-  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay"
-'''
-scope = "always"
-
-[[check]]
-id = "sntp-outputs"
-job = "sntp"
-run = '''
-cd ..
-for output in zephyr.bin zephyr.meta; do
-  test -f "crux-controller/build/sntp/zephyr/$output" || {
-    echo "missing $output" >&2
-    exit 1
-  }
-done
-echo "Built sntp for $BOARD. No flash, reset or hardware command was run."
-'''
-scope = "always"
-
-[[check]]
-id = "sntp-config"
-job = "sntp"
-run = '''
-cd ..
-build=crux-controller/build/sntp/zephyr
-# An unmet Kconfig dependency only warns, so the image could be built without the SNTP
-# library or without the network that it needs. Check what the build resolved, not what
-# the command line asked for, including the defaults of the settings.
-for option in CONFIG_CRUX_CONTROLLER_SNTP=y CONFIG_CRUX_CONTROLLER_NET=y \
-    CONFIG_CRUX_CONTROLLER_WORKLOAD=y CONFIG_SNTP=y CONFIG_CRUX_TIME=y CONFIG_NET_UDP=y \
-    CONFIG_NET_IPV4=y 'CONFIG_CRUX_CONTROLLER_TIME_SERVER="192.168.77.1"' \
-    CONFIG_CRUX_CONTROLLER_TIME_INTERVAL_S=600 CONFIG_CRUX_CONTROLLER_TIME_TIMEOUT_MS=3000 \
-    CONFIG_CRUX_CONTROLLER_TIME_STALE_AGE_S=1800 CONFIG_CRUX_CONTROLLER_TIME_THRESHOLD_MS=100 \
-    CONFIG_CRUX_CONTROLLER_TIME_MAX_STEP_MS=1000 CONFIG_CRUX_CONTROLLER_TIME_STACK=8192; do
-  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
-done
-# Nothing else may own the clock or the time source: no RTC adapter of Crux Time, no
-# uncertainty option of the SNTP library (it changes the time that the library reports),
-# none of the network configuration library's own SNTP clock setters (a second writer of
-# the clock), no other capability, and no Crux Thread or Sync provider.
-for option in CONFIG_CRUX_TIME_RTC=y CONFIG_SNTP_UNCERTAINTY=y CONFIG_CRUX_CONTROLLER_FILE=y \
-    CONFIG_CRUX_CONTROLLER_SYSTEM=y CONFIG_CRUX_CONTROLLER_M3=y CONFIG_CRUX_THREAD=y \
-    CONFIG_CRUX_SYNC=y CONFIG_NET_CONFIG_CLOCK_SNTP_INIT=y \
-    CONFIG_NET_CONFIG_SNTP_INIT_RESYNC=y; do
-  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
-done
-'''
-scope = "always"
-
-[[check]]
-id = "sntp-symbols"
-job = "sntp"
-run = '''
-cd ..
-nm=$(find "$ZEPHYR_SDK_INSTALL_DIR" -name 'arm-zephyr-eabi-nm' -type f | head -n 1)
-test -n "$nm" || { echo "no nm in the SDK" >&2; exit 1; }
-"$nm" crux-controller/build/sntp/zephyr/zephyr.elf > symbols.txt
-# The policy, the glue, the adapter and the calls that the glue makes are linked. The
-# absence of other callers of the clock is checked in the sources by the tooling tests:
-# the Crux Time library and the SNTP library define the other authority and query calls
-# themselves, so their symbols are not a sign of a caller.
-for symbol in time_sync_init time_sync_poll time_sync_start time_sync_decide \
-    time_sync_port_query time_sync_port_start sntp_simple crux_realtime_init \
-    crux_realtime_set crux_realtime_set_synchronized crux_realtime_get_snapshot; do
-  grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "not linked: $symbol" >&2; exit 1; }
-done
-'''
-scope = "always"
-
-# --- management ----------------------------------------------------------------------------------
-
-# scripts/ci/prepare-job.sh runs the default update that every job runs first: west has to resolve
-# the Crux manifest before it can list anything, as the West pins job does. The Zephyr SDK is
-# installed after the Mbed TLS modules are fetched, by the check management-sdk.
-[[check]]
-id = "management-mbed-default"
-job = "management"
-run = '''
-cd ..
-west list --all -f '{name} {active}' > list-default.txt
-cat list-default.txt
-python crux-controller/scripts/check_mbed_only.py --mode default < list-default.txt
-'''
-scope = "always"
-fast = ["product", "management"]
-
-# The Mbed TLS group is switched on in this job's workspace only, never in west.yml. The resolved
-# project list is checked before anything is fetched with the group on, so a stack that the
-# group would activate beyond the Mbed modules fails the job first.
-[[check]]
-id = "management-mbed-group-on"
-job = "management"
-run = '''
-cd ..
-west config --local manifest.group-filter -- +crux-secure-management
-west list --all -f '{name} {active}' > list-mbed.txt
-cat list-mbed.txt
-python crux-controller/scripts/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
-'''
-scope = "always"
-fast = ["product", "management"]
-
-[[check]]
-id = "management-mbed-fetch"
-job = "management"
-run = '''
-cd ..
-west update
-for name in wolfssl wolfssh wolfpsa; do
-  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
-done
-for name in mbedtls tf-psa-crypto; do
-  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
-done
-python -m pip install -r zephyr/scripts/requirements-base.txt \
-  -r zephyr/scripts/requirements-build-test.txt \
-  -r zephyr/scripts/requirements-run-test.txt
-'''
-scope = "always"
-fast = ["product", "management"]
-
-[[check]]
-id = "management-sdk"
-job = "management"
-run = '''
-cd ..
-crux-controller/scripts/ci/install-sdk.sh zephyr
-'''
-scope = "always"
-fast = ["product", "management"]
-
-# The scenario is in a sibling of tests/native_sim, so the workload job, which has no Mbed TLS
-# modules, never selects it.
-[[check]]
-id = "management-native-sim"
-job = "management"
-run = '''
-cd ..
-export ZEPHYR_BASE="$PWD/zephyr"
-west twister -p native_sim/native/64 -T crux-controller/tests/native_sim_mbed \
-  --inline-logs --clobber-output -O twister-out-management
-'''
-scope = "always"
-fast = ["product", "management"]
-
-[[check]]
-id = "management-native-sim-report"
-job = "management"
-run = '''
-cd ..
-python - <<'PY'
-import json
-
-report = json.load(open("twister-out-management/twister.json"))
-suites = [suite for suite in report["testsuites"] if "controller.management.native_sim.https_management" in suite["name"]]
-statuses = [case["status"] for suite in suites for case in suite["testcases"]]
-print([suite["name"] for suite in suites], statuses)
-assert suites, "the management scenario is not in the Twister report"
-assert statuses and all(status == "passed" for status in statuses), statuses
-assert len(statuses) == 10, statuses
-PY
-'''
-scope = "always"
-fast = ["product", "management"]
-
-[[check]]
-id = "management-build"
-job = "management"
-run = '''
-cd ..
-export ZEPHYR_BASE="$PWD/zephyr"
-west build -p always -b "$BOARD" -d crux-controller/build/management \
-  crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  "-DEXTRA_CONF_FILE=conf/workload.conf;conf/net.conf;conf/management.conf" \
-  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay"
-'''
-scope = "always"
-
-[[check]]
-id = "management-outputs"
-job = "management"
-run = '''
-cd ..
-for output in zephyr.bin zephyr.meta; do
-  test -f "crux-controller/build/management/zephyr/$output" || {
-    echo "missing $output" >&2
-    exit 1
-  }
-done
-echo "Built management for $BOARD. No flash, reset or hardware command was run."
-'''
-scope = "always"
-
-[[check]]
-id = "management-config"
-job = "management"
-run = '''
-cd ..
-build=crux-controller/build/management/zephyr
-# An unmet Kconfig dependency only warns, so check what the build resolved, not what
-# the command line asked for.
-for option in CONFIG_CRUX_CONTROLLER_MANAGEMENT=y CONFIG_CRUX_CONTROLLER_NET=y CONFIG_CRUX_CONTROLLER_WORKLOAD=y \
-    CONFIG_CRUX_PSA_THREADING=y CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS=y CONFIG_MBEDTLS=y \
-    CONFIG_CRUX_ACCESS=y CONFIG_CRUX_CONFIG_SERVICE=y CONFIG_CRUX_MGMT_STATUS=y \
-    CONFIG_CRUX_TLS_CERTIFICATE=y CONFIG_CRUX_WEB=y CONFIG_CRUX_WEB_SESSION=y \
-    CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_SYSTEM=y CONFIG_CRUX_NETIF=y \
-    CONFIG_CRUX_FILE_FATFS_RT1060_RAM_DISK=y CONFIG_DISK_DRIVER_RAM=y \
-    CONFIG_FILE_SYSTEM_MKFS=y CONFIG_ENTROPY_MCUX_TRNG=y \
-    CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY=y CONFIG_CRUX_WEB_PORT=443 \
-    'CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"' \
-    CONFIG_CRUX_WEB_SESSION_WORKER_PRIORITY=11 CONFIG_CRUX_WEB_MANAGEMENT_WORKER_PRIORITY=11 \
-    CONFIG_CRUX_SECURITY_EVENT_DRAIN_PRIORITY=11 CONFIG_HTTP_SERVER_MAX_CLIENTS=3 \
-    CONFIG_MBEDTLS_HEAP_SIZE=120000; do
-  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
-done
-# The Crux services select Thread and Sync for themselves, so they are on here. The
-# product's sources include neither (the boundary check), and no fragment names them.
-for option in CONFIG_CRUX_THREAD=y CONFIG_CRUX_SYNC=y; do
-  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
-done
-# No reboot, network, file service, SSH, command line, plain HTTP, other capability, shell,
-# card, test entropy or Settings File backend.
-for option in CONFIG_CRUX_REBOOT=y CONFIG_CRUX_NETWORK_SETTINGS=y CONFIG_CRUX_FILE_SERVICE=y \
-    CONFIG_CRUX_SSH=y CONFIG_CRUX_CLI=y CONFIG_CRUX_CLI_CONSOLE=y \
-    CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y \
-    CONFIG_CRUX_CONTROLLER_FILE=y CONFIG_CRUX_CONTROLLER_SYSTEM=y CONFIG_CRUX_CONTROLLER_M3=y \
-    CONFIG_CRUX_SERIAL=y CONFIG_SHELL=y CONFIG_DISK_DRIVER_SDMMC=y \
-    CONFIG_IMX_USDHC=y CONFIG_CRUX_FILE_FATFS_RT1060=y CONFIG_FS_FATFS_MOUNT_MKFS=y \
-    CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_FAKE_ENTROPY_NATIVE_SIM=y \
-    CONFIG_CRUX_CONFIGURATION_SETTINGS_FILE=y CONFIG_TASK_WDT_HW_FALLBACK=y \
-    CONFIG_WDT_SHELL=y CONFIG_HWINFO_SHELL=y; do
-  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
-done
-! grep -q '^CONFIG_WOLF' "$build/.config" || { echo "unexpected wolf option" >&2; exit 1; }
-grep -Eq 'crux-watchdog0 = &?wdog0' "$build/zephyr.dts" || { echo "no crux-watchdog0 alias" >&2; exit 1; }
-grep -q 'zephyr,ram-disk' "$build/zephyr.dts" || { echo "no RAM disk node" >&2; exit 1; }
-grep -q 'controller_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
-'''
-scope = "always"
-
-[[check]]
-id = "management-symbols"
-job = "management"
-run = '''
-cd ..
-nm=$(find "$ZEPHYR_SDK_INSTALL_DIR" -name 'arm-zephyr-eabi-nm' -type f | head -n 1)
-test -n "$nm" || { echo "no nm in the SDK" >&2; exit 1; }
-"$nm" crux-controller/build/management/zephyr/zephyr.elf > symbols.txt
-for symbol in management_port_start management_address_parse storage_port_bind_store \
-    crux_web_start crux_tls_certificate_start crux_tls_certificate_material_take \
-    tls_credential_add crux_access_init crux_credential_start crux_security_event_start \
-    crux_config_service_start crux_mgmt_status_start crux_web_session_init \
-    crux_web_management_init crux_file_zephyr_bind_root crux_system_reset_cause_get; do
-  grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "not linked: $symbol" >&2; exit 1; }
-done
-for symbol in crux_reboot_start crux_network_settings_start crux_file_service_start; do
-  ! grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "linked: $symbol" >&2; exit 1; }
-done
-'''
-scope = "always"
 
 # --- boundary ------------------------------------------------------------------------------------
 # scripts/ci/prepare-job.sh fetches Crux at the pinned commit. The job env of the workflow
@@ -1074,8 +479,8 @@ scope = "always"
 # --- base ----------------------------------------------------------------------------------------
 # The base image: the controller framework with no application. The scenario of tests/framework
 # builds the framework from the Zephyr module and runs its start function on native_sim; then the
-# image is built for the board. Like management, the job switches the Mbed TLS group on in its own
-# workspace after the project list is checked. scripts/ci/prepare-job.sh runs the default update.
+# image is built for the board. The job switches the Mbed TLS group on in its own workspace after
+# the project list is checked. scripts/ci/prepare-job.sh runs the default update.
 
 [[check]]
 id = "base-mbed-default"
@@ -1087,7 +492,7 @@ cat list-default.txt
 python crux-controller/scripts/check_mbed_only.py --mode default < list-default.txt
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 [[check]]
 id = "base-mbed-group-on"
@@ -1100,7 +505,7 @@ cat list-mbed.txt
 python crux-controller/scripts/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 [[check]]
 id = "base-mbed-fetch"
@@ -1119,7 +524,7 @@ python -m pip install -r zephyr/scripts/requirements-base.txt \
   -r zephyr/scripts/requirements-run-test.txt
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 [[check]]
 id = "base-sdk"
@@ -1129,9 +534,8 @@ cd ..
 crux-controller/scripts/ci/install-sdk.sh zephyr
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
-# The scenario is in tests/framework, so neither the workload job nor the management job selects it.
 [[check]]
 id = "base-native-sim"
 job = "base"
@@ -1142,7 +546,7 @@ west twister -p native_sim/native/64 -T crux-controller/tests/framework \
   --inline-logs --clobber-output -O twister-out-base
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 [[check]]
 id = "base-native-sim-report"
@@ -1174,7 +578,7 @@ for name in ("controller.framework.native_sim.recovery", "controller.framework.n
 PY
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 # The interactive configuration of docs/native-sim-interactive.md is in tests/framework too, so the
 # Twister run above builds and starts it; its pytest file answers on the web port, makes the first
@@ -1197,7 +601,7 @@ assert all(status == "passed" for status in statuses), statuses
 PY
 '''
 scope = "always"
-fast = ["framework"]
+fast = ["framework", "product", "management"]
 
 # Criterion 41, delivery stage 3: clang-tidy over this repository's Zephyr sources (the framework's
 # adapter and composition zones, the fixture application and the scenario) from the compile database
@@ -1334,11 +738,8 @@ timeout=$(sed -n 's/^CONFIG_CRUX_CONTROLLER_WATCHDOG_TIMEOUT_MS=//p' "$build/.co
 test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $((timeout % 500)) -eq 0 ] \
   || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
 grep -q 'controller_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
-# No configuration of the workload, no other watchdog owner, shell, card, test entropy or
-# plain HTTP.
-for option in CONFIG_CRUX_CONTROLLER_WORKLOAD=y CONFIG_CRUX_CONTROLLER_NET=y \
-    CONFIG_CRUX_CONTROLLER_FILE=y CONFIG_CRUX_CONTROLLER_SYSTEM=y CONFIG_CRUX_CONTROLLER_SNTP=y \
-    CONFIG_CRUX_CONTROLLER_MANAGEMENT=y CONFIG_CRUX_CONTROLLER_M3=y \
+# No other watchdog owner, shell, card, test entropy or plain HTTP.
+for option in CONFIG_CRUX_CONTROLLER_M3=y \
     CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
     CONFIG_DISK_DRIVER_SDMMC=y CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_FAKE_ENTROPY_NATIVE_SIM=y \
     CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_WDT_SHELL=y CONFIG_HWINFO_SHELL=y; do
@@ -1348,6 +749,17 @@ done
 grep -Eq 'crux-watchdog0 = &?wdog0' "$build/zephyr.dts" || { echo "no crux-watchdog0 alias" >&2; exit 1; }
 grep -q 'controller_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
 grep -Eq 'crux-serial0 = &?lpuart3' "$build/zephyr.dts" || { echo "no crux-serial0 alias on lpuart3" >&2; exit 1; }
+# The network of boards/net.overlay and conf/base.conf, and the log UART of the board overlay.
+for option in CONFIG_CRUX_SOCKETS=y CONFIG_NET_CONFIG_SETTINGS=y \
+    'CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"'; do
+  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
+done
+grep -Eq 'local-mac-address = \[ *02 *43 *52 *55 *58 *20 *\]' "$build/zephyr.dts" || {
+  echo "the net overlay did not set the MAC address" >&2
+  exit 1
+}
+! grep -q 'green_led' "$build/zephyr.dts" || { echo "the net overlay did not delete green_led" >&2; exit 1; }
+grep -q 'zephyr,log-uart' "$build/zephyr.dts" || { echo "no log UART selection" >&2; exit 1; }
 '''
 scope = "always"
 
@@ -1387,7 +799,7 @@ for symbol in controller_framework_start startup_run_steps management_port_start
 done
 # The composition states a callback policy and starts no Crux reboot worker (criterion 18), and no
 # fault injection reaches a board image.
-for symbol in workload_thread_start crux_reboot_start_worker controller_framework_inject; do
+for symbol in crux_reboot_start_worker controller_framework_inject; do
   ! grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "linked: $symbol" >&2; exit 1; }
 done
 '''
@@ -1457,7 +869,7 @@ run = '''
 ./scripts/check-format.sh
 '''
 scope = "always"
-fast = ["product", "management", "host-tests", "scenarios"]
+fast = ["product", "management", "host-tests", "framework"]
 
 # Configures tests/host for its compile database and analyses every source in it with the
 # checks of .clang-tidy. The sources that are not in the database (the ones that need Zephyr)
@@ -1469,7 +881,7 @@ run = '''
 python scripts/analyze_host.py
 '''
 scope = "always"
-fast = ["product", "management", "host-tests", "scenarios"]
+fast = ["product", "management", "host-tests", "framework"]
 
 # --- patch-style ---------------------------------------------------------------------------------
 # Zephyr's checkpatch.pl (rule BRACES) on the C lines that the change adds, as the style kit of
@@ -1513,7 +925,7 @@ fi
 test -f "$path/scripts/checkpatch.pl"
 '''
 scope = "always"
-fast = ["product", "management", "host-tests", "scenarios"]
+fast = ["product", "management", "host-tests", "framework"]
 
 [[check]]
 id = "patch-style"
@@ -1523,99 +935,13 @@ export ZEPHYR_BASE="$(cd .. && pwd)/zephyr"
 scripts/ci/check-patch-range.sh
 '''
 scope = "always"
-fast = ["product", "management", "host-tests", "scenarios"]
+fast = ["product", "management", "host-tests", "framework"]
 
 # --- budget-minimal ------------------------------------------------------------------------------
 
 [[check]]
 id = "budget-minimal"
 job = "budget-minimal"
-run = '''
-scripts/ci/budget.sh
-'''
-scope = "always"
-
-# --- budget-workload -----------------------------------------------------------------------------
-
-[[check]]
-id = "budget-workload"
-job = "budget-workload"
-run = '''
-scripts/ci/budget.sh
-'''
-scope = "always"
-
-# --- budget-net ----------------------------------------------------------------------------------
-
-[[check]]
-id = "budget-net"
-job = "budget-net"
-run = '''
-scripts/ci/budget.sh
-'''
-scope = "always"
-
-# --- budget-file ---------------------------------------------------------------------------------
-
-[[check]]
-id = "budget-file"
-job = "budget-file"
-run = '''
-scripts/ci/budget.sh
-'''
-scope = "always"
-
-# --- budget-system -------------------------------------------------------------------------------
-
-[[check]]
-id = "budget-system"
-job = "budget-system"
-run = '''
-scripts/ci/budget.sh
-'''
-scope = "always"
-
-# --- budget-sntp ---------------------------------------------------------------------------------
-
-[[check]]
-id = "budget-sntp"
-job = "budget-sntp"
-run = '''
-scripts/ci/budget.sh
-'''
-scope = "always"
-
-# --- budget-management ---------------------------------------------------------------------------
-
-[[check]]
-id = "budget-management-mbed"
-job = "budget-management"
-run = '''
-cd ..
-west list --all -f '{name} {active}' > list-default.txt
-python crux-controller/scripts/check_mbed_only.py --mode default < list-default.txt
-west config --local manifest.group-filter -- +crux-secure-management
-west list --all -f '{name} {active}' > list-mbed.txt
-python crux-controller/scripts/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
-west update
-for name in wolfssl wolfssh wolfpsa; do
-  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
-done
-'''
-scope = "always"
-
-[[check]]
-id = "budget-management-sdk"
-job = "budget-management"
-run = '''
-cd ..
-crux-controller/scripts/ci/install-sdk.sh zephyr
-'''
-scope = "always"
-
-[[check]]
-id = "budget-management"
-job = "budget-management"
 run = '''
 scripts/ci/budget.sh
 '''
@@ -1748,6 +1074,34 @@ crux-controller/scripts/dev-shell.sh bash -c '
 '''
 scope = "devcontainer"
 
+# The base image needs the Mbed TLS modules. The workspace of the container is the one that setup.sh
+# made with the default groups; this check switches crux-secure-management on in it after
+# scripts/check_mbed_only.py has checked the project list, as the base job does.
+[[check]]
+id = "devcontainer-mbed"
+job = "devcontainer"
+run = '''
+cd ..
+crux-controller/scripts/dev-shell.sh bash -s <<'SH'
+set -euo pipefail
+cd /workspaces/ws
+CHECKS=crux-controller/scripts
+west list --all -f '{name} {active}' > list-default.txt
+python "$CHECKS"/check_mbed_only.py --mode default < list-default.txt
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+for name in mbedtls tf-psa-crypto; do
+  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
+done
+SH
+'''
+scope = "devcontainer"
+
 [[check]]
 id = "devcontainer-native-sim"
 job = "devcontainer"
@@ -1755,32 +1109,34 @@ run = '''
 cd ..
 crux-controller/scripts/dev-shell.sh bash -c '
   cd /workspaces/ws
-  west twister -p native_sim/native/64 -T crux-controller/tests/native_sim \
-    --inline-logs --clobber-output -O twister-out
+  west twister -p native_sim/native/64 -T crux-controller/tests/framework \
+    --inline-logs --clobber-output -O twister-out-base
 '
 '''
 scope = "devcontainer"
 
-# The next three checks are those of the workload job, run in the container with the Zephyr SDK
-# and the arm-zephyr-eabi toolchain that setup.sh installed. The commands are the same, with the
-# board name of that job written out. A test compares them.
+# The next three checks are those of the base job, run in the container with the Zephyr SDK and the
+# arm-zephyr-eabi toolchain that setup.sh installed. The build and configuration commands are the
+# same, with the board name of that job written out, and the output check keeps the file test. A
+# test compares them.
 [[check]]
-id = "devcontainer-workload-build"
+id = "devcontainer-base-build"
 job = "devcontainer"
 run = '''
 cd ..
 crux-controller/scripts/dev-shell.sh bash -s <<'SH'
 set -euo pipefail
 cd /workspaces/ws
-west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux-controller/build/workload \
+west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux-controller/build/base \
   crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  -DEXTRA_CONF_FILE=conf/workload.conf
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 SH
 '''
 scope = "devcontainer"
 
 [[check]]
-id = "devcontainer-workload-outputs"
+id = "devcontainer-base-outputs"
 job = "devcontainer"
 run = '''
 cd ..
@@ -1788,7 +1144,7 @@ crux-controller/scripts/dev-shell.sh bash -s <<'SH'
 set -euo pipefail
 cd /workspaces/ws
 for output in zephyr.bin zephyr.meta; do
-  test -f "crux-controller/build/workload/zephyr/$output" || {
+  test -f "crux-controller/build/base/zephyr/$output" || {
     echo "missing $output" >&2
     exit 1
   }
@@ -1798,31 +1154,79 @@ SH
 scope = "devcontainer"
 
 [[check]]
-id = "devcontainer-workload-config"
+id = "devcontainer-base-config"
 job = "devcontainer"
 run = '''
 cd ..
 crux-controller/scripts/dev-shell.sh bash -s <<'SH'
 set -euo pipefail
 cd /workspaces/ws
-build=crux-controller/build/workload/zephyr
-for option in CONFIG_CRUX_CONTROLLER_WORKLOAD=y CONFIG_CRUX_LOGGING=y \
-    CONFIG_CRUX_CONTROLLER_WORKER_STACK=4096; do
-  grep -qx "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
+build=crux-controller/build/base/zephyr
+# An unmet Kconfig dependency only warns, so check what the build resolved, not what
+# the command line asked for.
+for option in CONFIG_CRUX_CONTROLLER_FRAMEWORK=y CONFIG_CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT=y \
+    CONFIG_CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y \
+    CONFIG_CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
+    CONFIG_CRUX_CLI_CONSOLE=y CONFIG_CRUX_CLI_CONSOLE_PRIORITY=11 \
+    CONFIG_CRUX_LOGGING=y CONFIG_CRUX_TIME=y CONFIG_CRUX_NETIF=y CONFIG_SNTP=y \
+    CONFIG_CRUX_PSA_THREADING=y CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS=y CONFIG_MBEDTLS=y \
+    CONFIG_CRUX_ACCESS=y CONFIG_CRUX_CONFIG_SERVICE=y CONFIG_CRUX_MGMT_STATUS=y \
+    CONFIG_CRUX_TLS_CERTIFICATE=y CONFIG_CRUX_WEB=y CONFIG_CRUX_WEB_SESSION=y \
+    CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_SYSTEM=y \
+    CONFIG_CRUX_FILE_FATFS_RT1060_RAM_DISK=y CONFIG_DISK_DRIVER_RAM=y \
+    CONFIG_ENTROPY_MCUX_TRNG=y CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY=y \
+    'CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"' 'CONFIG_CRUX_CONTROLLER_TIME_SERVER="192.168.77.1"' \
+    CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_CONTROLLER_FRAMEWORK_REBOOT=y \
+    CONFIG_CRUX_REBOOT=y CONFIG_TASK_WDT=y CONFIG_RETENTION=y CONFIG_RETAINED_MEM=y \
+    CONFIG_MAIN_THREAD_PRIORITY=8 CONFIG_STACK_CANARIES=y CONFIG_HW_STACK_PROTECTION=y \
+    CONFIG_RETENTION_MUTEX_FORCE_DISABLE=y CONFIG_RETAINED_MEM_MUTEX_FORCE_DISABLE=y; do
+  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
 done
-# The product does not call the Crux Thread provider, so no configuration selects it.
-for option in CONFIG_CRUX_THREAD=y; do
-  ! grep -qx "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
+# Criterion 19, the production watchdog configuration: no task watchdog hardware fallback (every
+# channel has a callback in framework/os/supervisor_zephyr.c, which also refuses the fallback at build
+# time), no start without a watchdog, no fault injection, no retention mutex that the fatal error
+# handler would take, and a timeout T inside the range of Crux System on this board: 500 to 64000 ms
+# in steps of 500 ms (Crux components/system/ports/zephyr/system_zephyr.c at the pin). The TLS
+# identity option of section 7.1 does not exist yet.
+for option in CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_CRUX_CONTROLLER_START_WITHOUT_WATCHDOG=y \
+    CONFIG_CRUX_CONTROLLER_FRAMEWORK_FAULT_INJECTION=y CONFIG_RETENTION_MUTEXES=y \
+    CONFIG_RETAINED_MEM_MUTEXES=y CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG=y; do
+  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
 done
+timeout=$(sed -n 's/^CONFIG_CRUX_CONTROLLER_WATCHDOG_TIMEOUT_MS=//p' "$build/.config")
+test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $((timeout % 500)) -eq 0 ] \
+  || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
+grep -q 'controller_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
+# No other watchdog owner, shell, card, test entropy or plain HTTP.
+for option in CONFIG_CRUX_CONTROLLER_M3=y \
+    CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
+    CONFIG_DISK_DRIVER_SDMMC=y CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_FAKE_ENTROPY_NATIVE_SIM=y \
+    CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_WDT_SHELL=y CONFIG_HWINFO_SHELL=y; do
+  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
+done
+! grep -q '^CONFIG_WOLF' "$build/.config" || { echo "unexpected wolf option" >&2; exit 1; }
+grep -Eq 'crux-watchdog0 = &?wdog0' "$build/zephyr.dts" || { echo "no crux-watchdog0 alias" >&2; exit 1; }
+grep -q 'controller_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
+grep -Eq 'crux-serial0 = &?lpuart3' "$build/zephyr.dts" || { echo "no crux-serial0 alias on lpuart3" >&2; exit 1; }
+# The network of boards/net.overlay and conf/base.conf, and the log UART of the board overlay.
+for option in CONFIG_CRUX_SOCKETS=y CONFIG_NET_CONFIG_SETTINGS=y \
+    'CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"'; do
+  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
+done
+grep -Eq 'local-mac-address = \[ *02 *43 *52 *55 *58 *20 *\]' "$build/zephyr.dts" || {
+  echo "the net overlay did not set the MAC address" >&2
+  exit 1
+}
+! grep -q 'green_led' "$build/zephyr.dts" || { echo "the net overlay did not delete green_led" >&2; exit 1; }
 grep -q 'zephyr,log-uart' "$build/zephyr.dts" || { echo "no log UART selection" >&2; exit 1; }
-! grep -qx 'CONFIG_CRUX_CONTROLLER_NET=y' "$build/.config"
 SH
 '''
 scope = "devcontainer"
 
 # --- rebuild -------------------------------------------------------------------------------------
-# Builds the net image twice, in two fresh workspaces at different paths, and compares zephyr.bin
-# and firmware_identity. A difference fails the job. It publishes nothing and uploads no
+# Builds the base image twice, in two fresh workspaces at different paths, and compares zephyr.bin
+# and firmware_identity (crux-firmware-identity-v2, RELEASE.md). Each workspace switches the Mbed TLS group on after
+# scripts/check_mbed_only.py has checked its project list, as the base job does. A difference fails the job. It publishes nothing and uploads no
 # artefact. When a release record exists, the second build can be compared with that record
 # instead (see release/rebuild_compare.py).
 
@@ -1834,9 +1238,22 @@ cd ..
 FIRST="${RUNNER_TEMP:-/tmp}/first"
 mkdir -p "$FIRST"
 cp -a crux-controller "$FIRST/crux-controller"
-          cd "$FIRST"
+cd "$FIRST"
 west init -l crux-controller
 west update
+CHECKS="$FIRST/crux-controller/scripts"
+west list --all -f '{name} {active}' > list-default.txt
+python "$CHECKS"/check_mbed_only.py --mode default < list-default.txt
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+for name in mbedtls tf-psa-crypto; do
+  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
+done
 python -m pip install -r zephyr/scripts/requirements-base.txt
 '''
 scope = "rebuild"
@@ -1857,10 +1274,10 @@ job = "rebuild"
 run = '''
 FIRST="${RUNNER_TEMP:-/tmp}/first"
 cd "$FIRST"
-ZEPHYR_BASE="$PWD/zephyr" west build -p always -b "$BOARD" -d crux-controller/build/net \
+ZEPHYR_BASE="$PWD/zephyr" west build -p always -b "$BOARD" -d crux-controller/build/base \
   crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  "-DEXTRA_CONF_FILE=conf/workload.conf;conf/net.conf" \
-  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay"
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 '''
 scope = "rebuild"
 
@@ -1872,13 +1289,26 @@ cd ..
 SECOND="${RUNNER_TEMP:-/tmp}/second/another/depth"
 mkdir -p "$SECOND"
 cp -a crux-controller "$SECOND/crux-controller"
-          cd "$SECOND"
+cd "$SECOND"
 west init -l crux-controller
 west update
-ZEPHYR_BASE="$PWD/zephyr" west build -p always -b "$BOARD" -d crux-controller/build/net \
+CHECKS="$SECOND/crux-controller/scripts"
+west list --all -f '{name} {active}' > list-default.txt
+python "$CHECKS"/check_mbed_only.py --mode default < list-default.txt
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+for name in mbedtls tf-psa-crypto; do
+  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
+done
+ZEPHYR_BASE="$PWD/zephyr" west build -p always -b "$BOARD" -d crux-controller/build/base \
   crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  "-DEXTRA_CONF_FILE=conf/workload.conf;conf/net.conf" \
-  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay"
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 '''
 scope = "rebuild"
 
@@ -1894,16 +1324,84 @@ printf 'rebuild comparison\n' > pins-placeholder.txt
 mkdir -p spdx-placeholder
 printf 'SPDXVersion: SPDX-2.3\n' > spdx-placeholder/placeholder.spdx
 python crux-controller/release/assemble_bundle.py \
-  --build-dir "$FIRST/crux-controller/build/net" \
+  --build-dir "$FIRST/crux-controller/build/base" \
   --lock lock-placeholder.yml --pins-report pins-placeholder.txt \
   --spdx-dir spdx-placeholder \
   --out-dir record-bundle \
   --product-version 0.1.0+1 --security-counter 0 --release-tag v0.1.0 \
   --sdk-version "$SDK_VERSION" --runner-image ubuntu-24.04 --target "$BOARD"
 cat record-bundle/release-manifest.json
+status=0
 python crux-controller/release/rebuild_compare.py \
   --record record-bundle/release-manifest.json \
-  --build-dir "$SECOND/crux-controller/build/net" --target "$BOARD"
+  --build-dir "$SECOND/crux-controller/build/base" --target "$BOARD" || status=$?
+if [ "$status" -ne 0 ]; then
+  # Where the two images differ, for the finding: the first differing byte ranges of zephyr.bin and
+  # the symbol of the first build that holds each one (address = load address + offset). It only
+  # reports; the check fails with the status of the comparison.
+  python - "$FIRST/crux-controller/build/base" "$SECOND/crux-controller/build/base" <<'PY' || true
+import bisect, pathlib, re, subprocess, sys
+
+first, second = (pathlib.Path(p) for p in sys.argv[1:3])
+a = (first / "zephyr" / "zephyr.bin").read_bytes()
+b = (second / "zephyr" / "zephyr.bin").read_bytes()
+print(f"zephyr.bin sizes: {len(a)} and {len(b)}")
+runs, start, end = [], None, None
+for i in range(min(len(a), len(b))):
+    if a[i] != b[i]:
+        if start is None or i - end > 16:
+            if start is not None:
+                runs.append((start, end))
+            start = i
+        end = i
+if start is not None:
+    runs.append((start, end))
+print(f"{len(runs)} differing ranges")
+config = (first / "zephyr" / ".config").read_text()
+def option(name):
+    found = re.search(rf"^{name}=(\S+)$", config, re.M)
+    return int(found.group(1), 0) if found else 0
+base = option("CONFIG_FLASH_BASE_ADDRESS") + option("CONFIG_FLASH_LOAD_OFFSET")
+nm = re.search(r"^CMAKE_NM:FILEPATH=(.+)$", (first / "CMakeCache.txt").read_text(), re.M).group(1)
+symbols = []
+listing = subprocess.run([nm, "-S", "--defined-only", str(first / "zephyr" / "zephyr.elf")],
+                         capture_output=True, text=True, check=True).stdout
+for line in listing.splitlines():
+    parts = line.split()
+    if len(parts) == 4 and all(c in "0123456789abcdefABCDEF" for c in parts[0] + parts[1]):
+        symbols.append((int(parts[0], 16), int(parts[1], 16), parts[3]))
+symbols.sort()
+starts = [s[0] for s in symbols]
+for begin, last in runs[:20]:
+    address = base + begin
+    index = bisect.bisect_right(starts, address) - 1
+    name = "no symbol"
+    if index >= 0 and address < symbols[index][0] + symbols[index][1]:
+        name = f"{symbols[index][2]}+{address - symbols[index][0]:#x}"
+    print(f"{address:#010x} {last - begin + 1} bytes in {name}: "
+          f"{a[begin:last + 1][:32].hex()} / {b[begin:last + 1][:32].hex()}")
+PY
+  # The difference of the two configurations as firmware_identity hashes them: normalised, with the
+  # west workspace of each build written as WEST_TOPDIR (budgets/collect.py workspace_mapped_config,
+  # also the configuration hash in the image identity); empty when they match.
+  python - "$FIRST/crux-controller/build/base" "$SECOND/crux-controller/build/base" \
+    crux-controller/budgets <<'PY' || true
+import difflib, pathlib, sys
+
+sys.path.insert(0, sys.argv[3])
+import collect
+
+builds = [pathlib.Path(p) for p in sys.argv[1:3]]
+texts = [collect.workspace_mapped_config((build / "zephyr" / ".config").read_bytes(),
+                                         collect.west_topdir(build)).decode(errors="replace").splitlines()
+         for build in builds]
+diff = list(difflib.unified_diff(*texts, "first/.config (mapped)",
+                                 "second/.config (mapped)", lineterm=""))
+print(f"mapped .config: {len(diff)} diff lines")
+print("\n".join(diff[:200]))
+PY
+  exit "$status"
+fi
 '''
 scope = "rebuild"
 
@@ -1916,8 +1414,10 @@ echo "No tag, no GitHub Release, no uploaded artefact, no flash or hardware comm
 scope = "rebuild"
 
 # --- release -------------------------------------------------------------------------------------
-# A dry run of the release flow. It builds in a fresh workspace from a frozen manifest, assembles
-# the bundle and checks it. It publishes nothing: it creates no tag or GitHub Release and uploads
+# A dry run of the release flow for the base image. It builds in a fresh workspace from a frozen
+# manifest, assembles the bundle and checks it. The first workspace switches the Mbed TLS group on
+# after scripts/check_mbed_only.py has checked its project list, so the frozen manifest holds the
+# Mbed TLS modules; the fresh workspace switches the group on too and checks its list again. It publishes nothing: it creates no tag or GitHub Release and uploads
 # no artefact. Publishing waits for the owner's approval of a tag.
 
 [[check]]
@@ -1939,6 +1439,19 @@ run = '''
 cd ..
 west init -l crux-controller
 west update
+CHECKS="$PWD/crux-controller/scripts"
+west list --all -f '{name} {active}' > list-default.txt
+python "$CHECKS"/check_mbed_only.py --mode default < list-default.txt
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+for name in mbedtls tf-psa-crypto; do
+  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
+done
 set -o pipefail
 west crux-pins | tee pins-report.txt
 grep -q '^CONTRACT crux ' pins-report.txt
@@ -1973,6 +1486,10 @@ mkdir -p "$FRESH/crux-controller/locks"
 cp west.frozen.yml "$FRESH/crux-controller/locks/west.frozen.yml"
 cd "$FRESH"
 west init -l crux-controller --mf locks/west.frozen.yml
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-frozen.txt
+cat list-frozen.txt
+python crux-controller/scripts/check_mbed_only.py --mode mbed < list-frozen.txt
 west update
 python -m pip install -r zephyr/scripts/requirements-base.txt
 west crux-pins
@@ -1998,17 +1515,17 @@ cd "$FRESH"
 export ZEPHYR_BASE="$FRESH/zephyr"
 python crux/scripts/record-build-provenance.py --repo crux-controller \
   --workspace . --capture-inputs crux-controller/build/inputs.json
-west spdx --init -d crux-controller/build/net
-west build -p always -b "$BOARD" -d crux-controller/build/net \
+west spdx --init -d crux-controller/build/base
+west build -p always -b "$BOARD" -d crux-controller/build/base \
   crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  "-DEXTRA_CONF_FILE=conf/workload.conf;conf/net.conf" \
-  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay"
-west build -d crux-controller/build/net -t rom_report
-west build -d crux-controller/build/net -t ram_report
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+west build -d crux-controller/build/base -t rom_report
+west build -d crux-controller/build/base -t ram_report
 python crux/scripts/record-build-provenance.py --repo crux-controller \
-  --workspace . --build-dir crux-controller/build/net --target "$BOARD" \
+  --workspace . --build-dir crux-controller/build/base --target "$BOARD" \
   --inputs crux-controller/build/inputs.json
-west spdx -d crux-controller/build/net
+west spdx -d crux-controller/build/base
 '''
 scope = "release"
 
@@ -2022,7 +1539,7 @@ FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
 # SPDX 2.3 and have the document header fields. Prints the package count of
 # each document. Reads the files in place: nothing is copied or uploaded.
 set -o pipefail
-python crux-controller/release/parse_spdx.py --dir "$FRESH/crux-controller/build/net/spdx" \
+python crux-controller/release/parse_spdx.py --dir "$FRESH/crux-controller/build/base/spdx" \
   | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 '''
 scope = "release"
@@ -2034,9 +1551,9 @@ run = '''
 cd ..
 FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
 python crux-controller/release/assemble_bundle.py \
-  --build-dir "$FRESH/crux-controller/build/net" \
+  --build-dir "$FRESH/crux-controller/build/base" \
   --lock west.frozen.yml --pins-report pins-report.txt \
-  --spdx-dir "$FRESH/crux-controller/build/net/spdx" \
+  --spdx-dir "$FRESH/crux-controller/build/base/spdx" \
   --out-dir bundle \
   --product-version "$PRODUCT_VERSION" --security-counter "$SECURITY_COUNTER" \
   --release-tag "$RELEASE_TAG" --sdk-version "$SDK_VERSION" \
@@ -2051,7 +1568,7 @@ run = '''
 cd ..
 FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
 python crux-controller/release/check_bundle.py bundle \
-  --spdx-dir "$FRESH/crux-controller/build/net/spdx"
+  --spdx-dir "$FRESH/crux-controller/build/base/spdx"
 '''
 scope = "release"
 
@@ -2076,7 +1593,7 @@ cd ..
 FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
 REPORTS="$(mktemp -d)"
 crux-controller/scripts/ci/match-vulnerabilities.sh --json "$REPORTS" \
-  "$FRESH/crux-controller/build/net/spdx"
+  "$FRESH/crux-controller/build/base/spdx"
 python crux-controller/release/check_triage.py --matches "$REPORTS" \
   --triage crux-controller/release/triage.openvex.json | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 '''
@@ -2094,8 +1611,8 @@ FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
 rm -rf extended
 cp -r bundle extended
 mkdir extended/spdx
-cp "$FRESH/crux-controller/build/net/spdx/"*.spdx extended/spdx/ 2>/dev/null || true
-cp "$FRESH/crux-controller/build/net/provenance.json" extended/ 2>/dev/null || true
+cp "$FRESH/crux-controller/build/base/spdx/"*.spdx extended/spdx/ 2>/dev/null || true
+cp "$FRESH/crux-controller/build/base/provenance.json" extended/ 2>/dev/null || true
 ls extended/spdx | head
 python crux-controller/release/check_bundle.py extended 2>&1 | grep 'absolute path' | head -20 || true
 '''
@@ -2147,6 +1664,19 @@ run = '''
 cd ..
 west init -l crux-controller
 west update
+CHECKS="$PWD/crux-controller/scripts"
+west list --all -f '{name} {active}' > list-default.txt
+python "$CHECKS"/check_mbed_only.py --mode default < list-default.txt
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+for name in mbedtls tf-psa-crypto; do
+  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
+done
 python -m pip install -r zephyr/scripts/requirements-base.txt
 {
   echo "## Scheduled build against Crux main"
@@ -2205,10 +1735,10 @@ job = "scheduled-main"
 run = '''
 cd ..
 export ZEPHYR_BASE="$PWD/zephyr"
-west build -p always -b "$BOARD" -d crux-controller/build/net \
+west build -p always -b "$BOARD" -d crux-controller/build/base \
   crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  "-DEXTRA_CONF_FILE=conf/workload.conf;conf/net.conf" \
-  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay"
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 '''
 tiers = ["nightly"]
 
@@ -2218,12 +1748,12 @@ job = "scheduled-main"
 run = '''
 cd ..
 for output in zephyr.bin zephyr.meta; do
-  test -f "crux-controller/build/net/zephyr/$output" || {
+  test -f "crux-controller/build/base/zephyr/$output" || {
     echo "missing $output" >&2
     exit 1
   }
 done
-echo "Built net for $BOARD. No flash, reset or hardware command was run."
+echo "Built the base image for $BOARD. No flash, reset or hardware command was run."
 '''
 tiers = ["nightly"]
 
@@ -2232,23 +1762,64 @@ id = "scheduled-config"
 job = "scheduled-main"
 run = '''
 cd ..
-build=crux-controller/build/net/zephyr
-# A fragment or overlay that is silently not applied would still build, so check
-# what the build resolved, not what the command line asked for.
-for option in CONFIG_CRUX_CONTROLLER_NET=y CONFIG_CRUX_SOCKETS=y CONFIG_CRUX_NETIF=y \
-    'CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"' CONFIG_NET_CONFIG_SETTINGS=y; do
+build=crux-controller/build/base/zephyr
+# An unmet Kconfig dependency only warns, so check what the build resolved, not what
+# the command line asked for.
+for option in CONFIG_CRUX_CONTROLLER_FRAMEWORK=y CONFIG_CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT=y \
+    CONFIG_CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y \
+    CONFIG_CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
+    CONFIG_CRUX_CLI_CONSOLE=y CONFIG_CRUX_CLI_CONSOLE_PRIORITY=11 \
+    CONFIG_CRUX_LOGGING=y CONFIG_CRUX_TIME=y CONFIG_CRUX_NETIF=y CONFIG_SNTP=y \
+    CONFIG_CRUX_PSA_THREADING=y CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS=y CONFIG_MBEDTLS=y \
+    CONFIG_CRUX_ACCESS=y CONFIG_CRUX_CONFIG_SERVICE=y CONFIG_CRUX_MGMT_STATUS=y \
+    CONFIG_CRUX_TLS_CERTIFICATE=y CONFIG_CRUX_WEB=y CONFIG_CRUX_WEB_SESSION=y \
+    CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_SYSTEM=y \
+    CONFIG_CRUX_FILE_FATFS_RT1060_RAM_DISK=y CONFIG_DISK_DRIVER_RAM=y \
+    CONFIG_ENTROPY_MCUX_TRNG=y CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY=y \
+    'CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"' 'CONFIG_CRUX_CONTROLLER_TIME_SERVER="192.168.77.1"' \
+    CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_CONTROLLER_FRAMEWORK_REBOOT=y \
+    CONFIG_CRUX_REBOOT=y CONFIG_TASK_WDT=y CONFIG_RETENTION=y CONFIG_RETAINED_MEM=y \
+    CONFIG_MAIN_THREAD_PRIORITY=8 CONFIG_STACK_CANARIES=y CONFIG_HW_STACK_PROTECTION=y \
+    CONFIG_RETENTION_MUTEX_FORCE_DISABLE=y CONFIG_RETAINED_MEM_MUTEX_FORCE_DISABLE=y; do
+  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
+done
+# Criterion 19, the production watchdog configuration: no task watchdog hardware fallback (every
+# channel has a callback in framework/os/supervisor_zephyr.c, which also refuses the fallback at build
+# time), no start without a watchdog, no fault injection, no retention mutex that the fatal error
+# handler would take, and a timeout T inside the range of Crux System on this board: 500 to 64000 ms
+# in steps of 500 ms (Crux components/system/ports/zephyr/system_zephyr.c at the pin). The TLS
+# identity option of section 7.1 does not exist yet.
+for option in CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_CRUX_CONTROLLER_START_WITHOUT_WATCHDOG=y \
+    CONFIG_CRUX_CONTROLLER_FRAMEWORK_FAULT_INJECTION=y CONFIG_RETENTION_MUTEXES=y \
+    CONFIG_RETAINED_MEM_MUTEXES=y CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG=y; do
+  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
+done
+timeout=$(sed -n 's/^CONFIG_CRUX_CONTROLLER_WATCHDOG_TIMEOUT_MS=//p' "$build/.config")
+test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $((timeout % 500)) -eq 0 ] \
+  || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
+grep -q 'controller_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
+# No other watchdog owner, shell, card, test entropy or plain HTTP.
+for option in CONFIG_CRUX_CONTROLLER_M3=y \
+    CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
+    CONFIG_DISK_DRIVER_SDMMC=y CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_FAKE_ENTROPY_NATIVE_SIM=y \
+    CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_WDT_SHELL=y CONFIG_HWINFO_SHELL=y; do
+  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
+done
+! grep -q '^CONFIG_WOLF' "$build/.config" || { echo "unexpected wolf option" >&2; exit 1; }
+grep -Eq 'crux-watchdog0 = &?wdog0' "$build/zephyr.dts" || { echo "no crux-watchdog0 alias" >&2; exit 1; }
+grep -q 'controller_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
+grep -Eq 'crux-serial0 = &?lpuart3' "$build/zephyr.dts" || { echo "no crux-serial0 alias on lpuart3" >&2; exit 1; }
+# The network of boards/net.overlay and conf/base.conf, and the log UART of the board overlay.
+for option in CONFIG_CRUX_SOCKETS=y CONFIG_NET_CONFIG_SETTINGS=y \
+    'CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"'; do
   grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
 done
 grep -Eq 'local-mac-address = \[ *02 *43 *52 *55 *58 *20 *\]' "$build/zephyr.dts" || {
   echo "the net overlay did not set the MAC address" >&2
-  grep -n 'mac' "$build/zephyr.dts" | head -20 >&2 || true
-  grep -rn 'net.overlay' crux-controller/build/net/CMakeCache.txt | head -5 >&2 || true
   exit 1
 }
-! grep -q 'green_led' "$build/zephyr.dts" || {
-  echo "the net overlay did not delete green_led" >&2
-  exit 1
-}
+! grep -q 'green_led' "$build/zephyr.dts" || { echo "the net overlay did not delete green_led" >&2; exit 1; }
+grep -q 'zephyr,log-uart' "$build/zephyr.dts" || { echo "no log UART selection" >&2; exit 1; }
 '''
 tiers = ["nightly"]
 

@@ -15,6 +15,8 @@ The notes name each build configuration by the step id it had when the note was 
 A file, job or option that a note names with a step id has the new name in the same place: `app/conf/s4.conf` is
 `app/conf/system.conf`, the CI job `S4 build` is `system build`, `CRUX_CONTROLLER_S4` is
 `CRUX_CONTROLLER_SYSTEM`, and `tests/tooling/test_s4.py` is `tests/tooling/test_system.py`.
+`main` builds only `base` and `minimal`: the files, jobs and options of S1 to S6 that the notes name are not on
+`main`, and the notes stay as the record of those builds.
 
 A finding records what building a step or asking a question taught about using Crux through its public
 interfaces. Findings are kept as written. A later result is added as a dated update or a banner, and the
@@ -39,5 +41,5 @@ Crux at the revision that the note names. A header such as `<zephyr/net/sntp.h>`
 | [s6-https-management-gaps.md](s6-https-management-gaps.md) | Groundwork for `management`: the three gaps found by reading before HTTPS management was wired. Superseded by the next note and kept as recorded. | `8e3737d2` and `dfd3ad7d` |
 | [s6-https-management.md](s6-https-management.md) | `management`: what the product had to write for HTTPS management, the CI results at a named revision, and what is open. | `8e3737d2` |
 
-The current pin is `a70e20eae5734ab7ee8a6dc4e79937432c2680f5` (see `west.yml`). A note read at an earlier
+The current pin is `cb0c0847a86563d5d713f5d617a617cc68c7ddf0` (see `west.yml`). A note read at an earlier
 revision may no longer describe Crux at the pin.

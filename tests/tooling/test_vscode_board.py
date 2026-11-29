@@ -182,12 +182,12 @@ class Tasks(unittest.TestCase):
 
     @ci_map.needs_tomllib
     def test_the_only_prompt_is_the_build_configuration(self):
-        # net is the image of docs/board-bring-up.md, the one with a board record. The board is a setting.
+        # base is the image of docs/board-bring-up.md and of the tutorial. The board is a setting.
         inputs = {i["id"]: i for i in self.document["inputs"]}
         self.assertEqual(["configuration"], list(inputs))
         self.assertEqual("pickString", inputs["configuration"]["type"])
         self.assertEqual(list(budget_rows()), inputs["configuration"]["options"])
-        self.assertEqual("net", inputs["configuration"]["default"])
+        self.assertEqual("base", inputs["configuration"]["default"])
 
     def test_flash_checks_the_probe_then_flashes_the_last_board_build_in_one_process(self):
         # One bash process: a dependsOn task that fails does not stop the task that depends on it.
@@ -337,79 +337,90 @@ class BuildBoardScript(unittest.TestCase):
                 self.assertEqual(expected, self.west_arguments())
 
     def test_the_board_option_selects_the_board_and_its_folder(self):
-        result = self.run_script("--board", self.OTHER, "net")
+        result = self.run_script("--board", self.OTHER, "base")
         self.assertEqual(0, result.returncode, result.stderr)
         arguments = self.west_arguments()
-        self.assertEqual(["build", "--pristine=never", "-b", self.OTHER, "-d", f"build/{self.OTHER_FOLDER}/net",
+        self.assertEqual(["build", "--pristine=never", "-b", self.OTHER, "-d", f"build/{self.OTHER_FOLDER}/base",
                           "app"], arguments[:7])
-        self.assertEqual(f"{self.OTHER_FOLDER}/net", os.readlink(self.link()))
+        self.assertEqual(f"{self.OTHER_FOLDER}/base", os.readlink(self.link()))
 
     def test_without_the_option_the_board_of_west_config_is_used(self):
         # west's own setting, build.board, as `west build` reads it when no board is given.
         self.west_board = self.OTHER
-        result = self.run_script("workload")
+        result = self.run_script("minimal")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["-b", self.OTHER, "-d", f"build/{self.OTHER_FOLDER}/workload"], self.west_arguments()[2:6])
+        self.assertEqual(["-b", self.OTHER, "-d", f"build/{self.OTHER_FOLDER}/minimal"], self.west_arguments()[2:6])
 
     def test_the_environment_variable_of_crux_wins_over_west_config(self):
         # CRUX_BOARD_TARGET is the name that Crux's own scripts read.
         self.west_board = BOARD
-        result = self.run_script("workload", board_target=self.OTHER)
+        result = self.run_script("minimal", board_target=self.OTHER)
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["-b", self.OTHER, "-d", f"build/{self.OTHER_FOLDER}/workload"], self.west_arguments()[2:6])
+        self.assertEqual(["-b", self.OTHER, "-d", f"build/{self.OTHER_FOLDER}/minimal"], self.west_arguments()[2:6])
 
     def test_the_board_option_wins_over_the_environment_variable(self):
-        result = self.run_script("--board", BOARD, "workload", board_target=self.OTHER)
+        result = self.run_script("--board", BOARD, "minimal", board_target=self.OTHER)
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["-b", BOARD, "-d", f"build/{BOARD_FOLDER}/workload"], self.west_arguments()[2:6])
+        self.assertEqual(["-b", BOARD, "-d", f"build/{BOARD_FOLDER}/minimal"], self.west_arguments()[2:6])
 
     def test_the_board_option_wins_over_west_config(self):
         self.west_board = self.OTHER
-        result = self.run_script("--board", BOARD, "workload")
+        result = self.run_script("--board", BOARD, "minimal")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["-b", BOARD, "-d", f"build/{BOARD_FOLDER}/workload"], self.west_arguments()[2:6])
+        self.assertEqual(["-b", BOARD, "-d", f"build/{BOARD_FOLDER}/minimal"], self.west_arguments()[2:6])
 
     def test_a_configured_build_folder_is_built_incrementally_without_cmake_arguments(self):
         # Extra CMake arguments make west configure the build again; the folder keeps them in its cache.
-        (self.root / f"build/{BOARD_FOLDER}/net").mkdir(parents=True)
-        (self.root / f"build/{BOARD_FOLDER}/net/build.ninja").write_text("")
+        (self.root / f"build/{BOARD_FOLDER}/base").mkdir(parents=True)
+        (self.root / f"build/{BOARD_FOLDER}/base/build.ninja").write_text("")
         (self.root / f"build/{BOARD_FOLDER}/.board-build").write_text("")
-        result = self.run_script("net")
+        result = self.run_script("base")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["build", "--pristine=never", "-b", BOARD, "-d", f"build/{BOARD_FOLDER}/net", "app"],
+        self.assertEqual(["build", "--pristine=never", "-b", BOARD, "-d", f"build/{BOARD_FOLDER}/base", "app"],
                          self.west_arguments())
 
     def test_it_runs_from_the_repository_root_wherever_it_is_started(self):
-        result = self.run_script("workload", cwd=self.root / "app")
+        result = self.run_script("minimal", cwd=self.root / "app")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertTrue((self.root / f"build/{BOARD_FOLDER}/workload/zephyr/zephyr.elf").is_file())
+        self.assertTrue((self.root / f"build/{BOARD_FOLDER}/minimal/zephyr/zephyr.elf").is_file())
 
     def test_a_successful_build_points_the_current_link_at_its_folder(self):
-        self.assertEqual(0, self.run_script("net").returncode)
-        self.assertEqual(f"{BOARD_FOLDER}/net", os.readlink(self.link()))
-        self.assertEqual(0, self.run_script("system").returncode)
-        self.assertEqual(f"{BOARD_FOLDER}/system", os.readlink(self.link()))
+        self.assertEqual(0, self.run_script("base").returncode)
+        self.assertEqual(f"{BOARD_FOLDER}/base", os.readlink(self.link()))
+        self.assertEqual(0, self.run_script("minimal").returncode)
+        self.assertEqual(f"{BOARD_FOLDER}/minimal", os.readlink(self.link()))
         self.assertTrue((self.root / LINK / "zephyr/zephyr.elf").is_file())
 
     def test_a_failed_build_leaves_the_link_as_it_was(self):
-        self.assertEqual(0, self.run_script("net").returncode)
-        result = self.run_script("file", west_exit=3)
+        self.assertEqual(0, self.run_script("base").returncode)
+        result = self.run_script("minimal", west_exit=3)
         self.assertEqual(3, result.returncode)
-        self.assertEqual(f"{BOARD_FOLDER}/net", os.readlink(self.link()))
+        self.assertEqual(f"{BOARD_FOLDER}/base", os.readlink(self.link()))
 
     def test_an_unknown_or_missing_configuration_is_refused_before_west_runs(self):
-        for arguments in (("nett",), (), ("net", "file"), ("--board",), ("--board", BOARD), ("--board", "", "net")):
+        # The removed configurations are unknown names now.
+        for arguments in (("nett",), ("net",), ("workload",), ("management",), (), ("base", "minimal"),
+                          ("--board",), ("--board", BOARD), ("--board", "", "base")):
             with self.subTest(arguments):
                 result = self.run_script(*arguments)
                 self.assertEqual(2, result.returncode)
                 self.assertIn("Usage:", result.stderr)
                 self.assertIsNone(self.west_arguments())
 
+    def test_the_usage_defines_each_configuration_in_one_sentence(self):
+        result = self.run_script()
+        self.assertEqual(2, result.returncode)
+        self.assertIn("base: the controller image with every framework service and no application; "
+                      "the image that products build on and testers run.", result.stderr)
+        self.assertIn("minimal: a build check of Crux and Zephyr alone, with no framework service, "
+                      "and the first build a new board must pass (specification 8.1, D13).", result.stderr)
+        self.assertIsNone(self.west_arguments())
+
     def test_a_board_name_that_is_not_a_zephyr_board_target_is_refused_before_west_runs(self):
         # The name becomes a folder below build/, so nothing that could leave it is accepted.
         for board in ("..", "../x", "a b", "/abs", "x;rm", "@B", "x/../y"):
             with self.subTest(board):
-                result = self.run_script("--board", board, "net")
+                result = self.run_script("--board", board, "base")
                 self.assertEqual(2, result.returncode)
                 self.assertIn("not a board target", result.stderr)
                 self.assertIsNone(self.west_arguments())
@@ -419,7 +430,7 @@ class BuildBoardScript(unittest.TestCase):
         for name in ("host", "current"):
             (self.root / "build" / name).mkdir(parents=True, exist_ok=True)
             (self.root / "build" / name / "keep").write_text("x")
-            for arguments in (("--board", name, "net"), ("--board", name, "--clean")):
+            for arguments in (("--board", name, "base"), ("--board", name, "--clean")):
                 with self.subTest(arguments):
                     result = self.run_script(*arguments)
                     self.assertEqual(2, result.returncode)
@@ -428,14 +439,14 @@ class BuildBoardScript(unittest.TestCase):
                     self.assertIsNone(self.west_arguments())
 
     def test_a_board_build_marks_its_board_folder(self):
-        self.assertEqual(0, self.run_script("net").returncode)
+        self.assertEqual(0, self.run_script("base").returncode)
         self.assertTrue((self.root / f"build/{BOARD_FOLDER}/.board-build").is_file())
 
     def test_the_short_and_full_spellings_of_a_board_get_their_own_folders(self):
         # The script does not resolve the default SoC; Zephyr does, inside the build.
         # A run of '@' and '/' becomes one '_', as in Crux's board key.
-        self.assertEqual(0, self.run_script("--board", "mimxrt1060_evk@B//qspi", "net").returncode)
-        self.assertEqual("mimxrt1060_evk_B_qspi/net", os.readlink(self.link()))
+        self.assertEqual(0, self.run_script("--board", "mimxrt1060_evk@B//qspi", "base").returncode)
+        self.assertEqual("mimxrt1060_evk_B_qspi/base", os.readlink(self.link()))
 
     @ci_map.needs_tomllib
     def test_the_default_board_is_the_board_of_the_budget_job_and_the_gate_is_its_gate(self):
@@ -447,15 +458,15 @@ class BuildBoardScript(unittest.TestCase):
     def test_a_real_folder_in_place_of_the_link_is_refused_and_kept(self):
         (self.root / LINK).mkdir(parents=True)
         (self.root / LINK / "keep").write_text("x")
-        result = self.run_script("net")
+        result = self.run_script("base")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("is a folder, not a link", result.stderr)
         self.assertTrue((self.root / LINK / "keep").is_file())
 
     def test_clean_removes_the_board_builds_of_one_board_and_its_link_only(self):
-        for name in ("net", "workload"):
+        for name in ("base", "minimal"):
             self.assertEqual(0, self.run_script(name).returncode)
-        self.assertEqual(0, self.run_script("--board", self.OTHER, "net").returncode)
+        self.assertEqual(0, self.run_script("--board", self.OTHER, "base").returncode)
         for keep in ("build/host", "build/host-asan", "twister-out"):
             (self.root / keep).mkdir(parents=True)
         self.log.unlink()
@@ -521,13 +532,13 @@ class Docs(unittest.TestCase):
         # Board: Flash and the two J-Link profiles stop without a probe, with the message of the check.
         self.assertIn("No J-Link probe found", body)
         self.assertIn("**Board: Check probe**", body)
-        # The management configuration needs the Mbed TLS group, which the Dev Container does not switch on.
-        self.assertRegex(body, r"`management`[^.]*Mbed TLS group")
+        # The base configuration needs the Mbed TLS group, which the Dev Container does not switch on.
+        self.assertRegex(body, r"`base`[^.]*Mbed TLS group")
 
     def test_the_board_page_has_one_table_of_the_build_optimisation(self):
         # Only the board route: this repository has no Host preset and no native_sim application.
         text = (ROOT / "docs" / "board-bring-up.md").read_text()
-        section = text[text.index("### VS Code tasks and debug profiles"):text.index("## The `net` image")]
+        section = text[text.index("### VS Code tasks and debug profiles"):text.index("## The base image on the bench")]
         self.assertEqual(1, section.count("| Build | Optimisation |"))
         self.assertIn("| **Board: Build**, flashed by **Board: Flash** | Size (`-Os`), Zephyr's default |", section)
         self.assertIn("A debug optimisation level for the board builds is not decided", section)

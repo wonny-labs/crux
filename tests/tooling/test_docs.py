@@ -66,7 +66,7 @@ class Promises(unittest.TestCase):
         body = text("RELEASE.md")
         self.assertIn("never published", body)
         self.assertIn("approval", body)
-        self.assertIn("a70e20ea", body)
+        self.assertIn("cb0c0847", body)
         self.assertIn("docs/product-composition.md", body)
 
 
@@ -106,9 +106,9 @@ class Dependencies(unittest.TestCase):
 
     def test_the_page_states_the_proof_level_and_why_a_blocklist(self):
         page = text("docs/dependencies.md")
-        # The management capability added a job that fetches with the group on, so the sentence that no job does is
-        # replaced by one that names the two places that do, and the proof level is still stated.
-        for phrase in ("project-list level", "The `management build` job and the `Budget` row of `management`",
+        # The jobs that build the base image fetch with the group on, so the sentence names them, and the proof
+        # level is still stated.
+        for phrase in ("project-list level", "The `base build` job and the `Budget` row of `base`",
                        "only active projects", "not run", "allowlist", "drops Zephyr"):
             self.assertIn(phrase, page, phrase)
         self.assertNotIn("no job fetches or builds with the group on", page)
@@ -117,8 +117,7 @@ class Dependencies(unittest.TestCase):
         page = text("docs/dependencies.md")
         self.assertIn("a project that the group would activate", page)
         self.assertNotIn("a project that Crux adds to the group later", page)
-        self.assertIn("the first CI run of the `management` job was the first fetch with the group on", page)
-        self.assertIn("records its result at `bb3ffefd`", page)
+        self.assertIn("records the first fetch with the group on, at `bb3ffefd`", page)
         self.assertNotIn("which was not run here", page)
 
     def test_the_pinned_crux_revision_matches_the_manifest(self):
@@ -206,7 +205,8 @@ class Contributing(unittest.TestCase):
         steps = self.budget_steps()
         self.assertEqual(steps[0], "minimal", "the budget matrix must start at minimal")
         self.assertEqual(len(steps), len(set(steps)))
-        self.assertIn(f"`Budget` for `minimal` to `{steps[-1]}`:", text("CONTRIBUTING.md"))
+        listed = ", ".join(f"`{s}`" for s in steps[:-1]) + f" and `{steps[-1]}`"
+        self.assertIn(f"`Budget` for {listed}:", text("CONTRIBUTING.md"))
 
     def test_the_ci_row_names_the_other_jobs_of_ci_yml(self):
         row = next(
@@ -215,7 +215,7 @@ class Contributing(unittest.TestCase):
         )
         names = self.other_job_names()
         for short in (
-            "Tooling tests", "West pins", "Host tests", "workload", "Boundary check", "Static analysis",
+            "Tooling tests", "West pins", "Host tests", "base build", "Boundary check", "Static analysis",
         ):
             self.assertIn(f"`{short}`", row, short)
             self.assertTrue(
@@ -238,11 +238,10 @@ class Contributing(unittest.TestCase):
         self.assertIn("not analysed", row)
 
     def test_the_role_section_names_the_steps_built_in_ci(self):
-        # Every configuration that has a build job (all but workload, whose job runs native_sim too) is
-        # in the budget matrix, and the role section lists the whole matrix in its order.
+        # Every configuration that has a build job is in the budget matrix, and the role section lists
+        # the whole matrix in its order.
         steps = self.budget_steps()
-        # The workload job is named without "build" because it also runs the native_sim scenarios.
-        self.assertEqual(set(steps), set(self.build_steps()) | {"workload"})
+        self.assertEqual(set(steps), set(self.build_steps()))
         listed = ", ".join(f"`{s}`" for s in steps[:-1]) + f" and `{steps[-1]}`"
         self.assertIn(f"The build configurations {listed} are built in CI", text("CONTRIBUTING.md"))
 

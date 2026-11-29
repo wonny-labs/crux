@@ -110,9 +110,8 @@ Build and run commands:
 
 | Command | What it does | Available |
 |---|---|---|
-| `bash scripts/build-board.sh management` | Builds this repository's device management configuration for the RT1060-EVKB; it needs the Mbed TLS group, which the Dev Container does not switch on ([board bring-up](../board-bring-up.md)) | Now |
-| `west twister -p native_sim/native/64 -T tests/native_sim` | Runs this repository's `native_sim` scenarios | Now |
-| `bash scripts/build-board.sh base` | Builds the base image for the RT1060-EVKB; it needs the Mbed TLS group, as `management` does | Now |
+| `west twister -p native_sim/native/64 -T tests/framework` | Runs this repository's `native_sim` scenarios of the framework; they need the Mbed TLS group, which the Dev Container does not switch on ([native setup](../native-setup.md#fetch-the-mbed-tls-modules)) | Now |
+| `bash scripts/build-board.sh base` | Builds the base image for the RT1060-EVKB; it needs the Mbed TLS group too ([board bring-up](../board-bring-up.md)) | Now |
 | `west init -l product` and `west update` | Fetch Zephyr, Crux and the framework into a product workspace | Now, in a copy of the [application template](../../template/README.md) |
 | `west build -b <board> app` | Builds the product image | Now, in a copy of the application template |
 | `west build -b native_sim/native/64 app -t run` | Builds and runs the product image on `native_sim` | Now, in a copy of the application template |

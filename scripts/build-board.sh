@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Board build of one build configuration of app/, for the VS Code tasks and debug profiles.
+# Board build of one build configuration of app/, for the VS Code tasks and debug profiles: base, the base image,
+# or minimal (the usage text defines both).
 #
 #   scripts/build-board.sh [--board <board>] <configuration>   build it in build/<board folder>/<configuration>
 #   scripts/build-board.sh [--board <board>] --clean           delete build/<board folder>, and the current build
@@ -28,11 +29,13 @@ set -euo pipefail
 
 default_board='mimxrt1060_evk@B/mimxrt1062/qspi'
 link='current'
-configurations=(minimal workload net file system sntp management base)
+configurations=(minimal base)
 
 usage() {
     printf 'Usage: %s [--board <board>] <configuration> | [--board <board>] --clean\n' "$0" >&2
     printf '       configurations: %s\n' "${configurations[*]}" >&2
+    printf '       base: the controller image with every framework service and no application; the image that products build on and testers run.\n' >&2
+    printf '       minimal: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).\n' >&2
     exit 2
 }
 
@@ -81,27 +84,6 @@ conf=""
 overlay=""
 case "$1" in
     minimal) ;;
-    workload) conf="conf/workload.conf" ;;
-    net)
-        conf="conf/workload.conf;conf/net.conf"
-        overlay="boards/net.overlay"
-        ;;
-    file)
-        conf="conf/workload.conf;conf/file.conf"
-        overlay="boards/file.overlay"
-        ;;
-    system)
-        conf="conf/workload.conf;conf/system.conf"
-        overlay="boards/system.overlay"
-        ;;
-    sntp)
-        conf="conf/workload.conf;conf/net.conf;conf/sntp.conf"
-        overlay="boards/net.overlay"
-        ;;
-    management)
-        conf="conf/workload.conf;conf/net.conf;conf/management.conf"
-        overlay="boards/net.overlay;boards/management.overlay"
-        ;;
     base)
         conf="conf/base.conf"
         overlay="boards/net.overlay;boards/management.overlay;boards/retained.overlay"

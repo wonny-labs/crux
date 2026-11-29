@@ -14,7 +14,8 @@
     "bundle_hashes",
     "spdx_hashes",
     "zephyr_bin_sha256",
-    "firmware_identity"
+    "firmware_identity",
+    "firmware_identity_algorithm"
   ],
   "properties": {
     "product_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+\\+[0-9]+$"},
@@ -35,6 +36,11 @@
       "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
     },
     "zephyr_bin_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-    "firmware_identity": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    "firmware_identity": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "firmware_identity_algorithm": {
+      "description": "The definition of firmware_identity (RELEASE.md, Firmware identity). A record without it holds crux-firmware-identity-v1.",
+      "type": "string",
+      "pattern": "^crux-firmware-identity-v2$"
+    }
   }
 }

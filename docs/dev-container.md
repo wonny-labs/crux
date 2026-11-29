@@ -10,9 +10,9 @@ the [board page](board-bring-up.md#board-route-for-the-rt1060-evkb-rev-b).
 
 CI runs it: the workflow `devcontainer.yml` builds the same image on an Ubuntu 24.04 x86_64 runner,
 runs `scripts/dev-shell.sh` and, inside the container, the tooling tests, the format check, the static analysis, the host tests (sanitizers off and on), both boundary
-checks, the `native_sim` scenarios of [the `workload` to `sntp` section](native-setup.md#run-the-workload-to-sntp-scenarios) and the RT1060-EVKB
-cross-build of `workload` (with the baseline gate required) with its output and configuration checks, using the
-Zephyr SDK that `setup.sh` installs. That is a run of the image and the scripts, not of VS Code or of WSL2 (see the
+checks, and, after it has fetched the Mbed TLS modules as the `base` job does, the `native_sim` scenarios of
+[the base image](native-setup.md#run-the-base-image-scenarios) and the RT1060-EVKB cross-build of the base image (with
+the baseline gate required) with its output and configuration checks, using the Zephyr SDK that `setup.sh` installs. That is a run of the image and the scripts, not of VS Code or of WSL2 (see the
 [setup checks record](history/setup-checks.md)). If a step fails for you, look the message up in
 [troubleshooting.md](troubleshooting.md), and otherwise open an issue with the output.
 
@@ -317,17 +317,18 @@ Run them in the container's terminal, or one at a time through `bash scripts/dev
 that starts in the workspace folder, `bash scripts/dev-shell.sh bash -c 'cd /workspaces/ws && <command>'`, as in
 the [Tutorial](tutorial.md)). The scenarios run from the workspace directory, as in [Set up without the Dev Container](native-setup.md).
 
+The base image and its scenarios need the Mbed TLS modules, which `setup.sh` does not fetch. Fetch them once with
+the steps of [Fetch the Mbed TLS modules](native-setup.md#fetch-the-mbed-tls-modules), run from `/workspaces/ws`.
+Then:
+
 ```bash
 cd /workspaces/ws
-# workload to sntp, all scenarios of tests/native_sim, as the workload job does
-west twister -p native_sim/native/64 -T crux-controller/tests/native_sim \
-  --inline-logs --clobber-output -O twister-out
-# workload only
-west twister -p native_sim/native/64 -T crux-controller/tests/native_sim/workload \
-  --inline-logs --clobber-output -O twister-out-workload
-# net only
-west twister -p native_sim/native/64 -T crux-controller/tests/native_sim/net \
-  --inline-logs --clobber-output -O twister-out-net
+# every scenario of the base image, as the base job does
+west twister -p native_sim/native/64 -T crux-controller/tests/framework \
+  --inline-logs --clobber-output -O twister-out-base
+# the base scenario only
+west twister -p native_sim/native/64 -T crux-controller/tests/framework/base \
+  --inline-logs --clobber-output -O twister-out-base-only
 ```
 
 From the repository (`/workspaces/ws/crux-controller`):
@@ -341,17 +342,19 @@ python scripts/analyze_host.py
 cd .. && python crux-controller/scripts/check_boundary.py --repo crux-controller --crux-root crux
 ```
 
-The board build of `workload`, as the `workload` job runs it (the SDK is already installed):
+The board build of the base image, as the `base` job runs it (the SDK is already installed):
 
 ```bash
 cd /workspaces/ws
-west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux-controller/build/workload \
-  crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON -DEXTRA_CONF_FILE=conf/workload.conf
+west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux-controller/build/base \
+  crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
 
-`CLANG_TIDY` is set in the image, as the static analysis job needs it. The optional `management` job steps, the stronger boundary
-check and the product include check of [Set up without the Dev Container](native-setup.md) work unchanged from `/workspaces/ws` (the pinned
-Crux contains the product include check); the container does not switch the Mbed TLS group on by itself. The container mounts the USB bus of the host and can have the J-Link software
+`CLANG_TIDY` is set in the image, as the static analysis job needs it. The stronger boundary check and the product
+include check of [Set up without the Dev Container](native-setup.md) work unchanged from `/workspaces/ws` (the pinned
+Crux contains the product include check). The container mounts the USB bus of the host and can have the J-Link software
 (`.devcontainer/jlink/`), so a probe can be reached from it after the host steps of
 [board-bring-up.md](board-bring-up.md), whose run list says what has been run; a `native_sim` run is not a board run.
 

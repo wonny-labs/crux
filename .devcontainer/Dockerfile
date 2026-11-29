@@ -45,7 +45,7 @@ RUN --mount=type=bind,source=certs,target=/tmp/crux-certs \
     --mount=type=bind,source=install-org-certs.sh,target=/tmp/install-org-certs.sh \
     sh /tmp/install-org-certs.sh /tmp/crux-certs
 
-# The packages of the "Install host packages" step of the workload job, plus python3-venv (CI gets its
+# The packages of the "Install host packages" step of the base job, plus python3-venv (CI gets its
 # Python from actions/setup-python), curl and sudo for the setup script, and clang-tidy-18 at the
 # version of the "Static analysis" job. update-ca-certificates adds the certificates of the first step
 # to the bundle when the base image had no ca-certificates before this step. For the editor: clangd-18 at

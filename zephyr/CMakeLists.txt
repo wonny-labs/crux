@@ -84,10 +84,12 @@ if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)
     # copy of the retained region, and the adapter zone's supervisor thread, retained region and
     # fatal error handler, and the application contract with its thread. The image identity is the
     # commit of this repository, the commit of the application's repository (the product's, whose
-    # update may change only its application code) and the hash of the resolved configuration, so
-    # another image or another configuration clears the boot counter (project-specific workaround:
-    # the specification asks for an identifier of the image and names no source for it; uncommitted
-    # changes do not change the identity).
+    # update may change only its application code) and the hash of the resolved configuration
+    # without its comment lines and with the workspace directory mapped, so another image or another
+    # configuration clears the boot counter, and the same sources and configuration built at another
+    # path give the same image (project-specific workaround: the specification asks for an
+    # identifier of the image and names no source for it; uncommitted changes do not change the
+    # identity).
     if(CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION)
         zephyr_library_sources(
             "${controller_root}/framework/src/app_contract.c"
@@ -151,7 +153,27 @@ if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)
                 set(controller_application_commit "unknown")
             endif()
         endif()
-        file(SHA256 "${DOTCONFIG}" controller_config_hash)
+        # The hash of the normalised configuration (budgets/collect.py workspace_mapped_config):
+        # without comment or blank lines, but with the "# CONFIG_X is not set" lines, and with the
+        # west workspace directory written as WEST_TOPDIR in the values. The comments of .config and
+        # some string values (TF_PSA_CRYPTO_MODULE_DIR) name workspace paths, so without this the
+        # image would differ at another path. Zephyr maps the same directory for -fmacro-prefix-map.
+        execute_process(COMMAND "${PYTHON_EXECUTABLE}" -c
+            "import hashlib, sys
+sys.path.insert(0, sys.argv[1])
+import collect
+config = open(sys.argv[2], 'rb').read()
+topdir = sys.argv[3] if len(sys.argv) > 3 else ''
+print(hashlib.sha256(collect.workspace_mapped_config(config, topdir)).hexdigest())"
+            "${controller_root}/budgets" "${DOTCONFIG}" "${WEST_TOPDIR}"
+            OUTPUT_VARIABLE controller_config_hash OUTPUT_STRIP_TRAILING_WHITESPACE
+            RESULT_VARIABLE controller_config_result)
+        if(NOT controller_config_result EQUAL 0)
+            message(FATAL_ERROR "The image identity needs the hash of the configuration, "
+                                "and budgets/collect.py gave none (${controller_config_result})")
+        endif()
+        set_property(DIRECTORY APPEND PROPERTY
+            CMAKE_CONFIGURE_DEPENDS "${controller_root}/budgets/collect.py")
         zephyr_library_compile_definitions(
             CONTROLLER_IMAGE_ID_TEXT="${controller_commit}-${controller_application_commit}-${controller_config_hash}")
         if(CONFIG_CRUX_CONTROLLER_FRAMEWORK_REBOOT)

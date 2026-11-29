@@ -1,14 +1,43 @@
 # Changelog
 
 This file follows the idea of [Keep a Changelog](https://keepachangelog.com/). There is no release
-yet and no tag, so everything below is unreleased: it is what the `main` branch contains. Only the `net`
-image ran on a board, twice (see `docs/findings/s2-first-board-run.md`). Entries below the first section name the
-build configurations by their earlier step ids, S0 to S6.
+yet and no tag, so everything below is unreleased: it is what the `main` branch contains. No image built
+from `main` has run on a board; the only board record is of the `net` image, which `main` does not build (see
+`docs/findings/s2-first-board-run.md`). Entries below the first section name the build configurations by their
+earlier step ids, S0 to S6.
 
 ## Unreleased
 
 ### Controller framework
 
+- The repository builds the base image and `minimal` only (specification 8.1, decision D8). The build
+  configurations `workload`, `net`, `file`, `system`, `sntp` and `management` are removed, with their sources
+  (`workload/`, `app/os/`, the sources of `app/src` other than `main.c` and `composition.c`), fragments, the
+  overlays `file` and `system`, `framework/configurations.cmake`, the options of `app/Kconfig`, the scenarios of
+  `tests/native_sim` and `tests/native_sim_mbed`, the host tests of the workload, the TCP exchange and the system
+  policy, their CI jobs, Jenkins stages, `Budget` rows and limits, and their tooling tests. Their framework cases
+  run in `tests/framework`; the board files `net.overlay`, `management.overlay` and `retained.overlay` stay for
+  the base image. The release dry run, the rebuild comparison, the nightly build against Crux `main`, the pin
+  evidence and the Dev container job build the base image, each switching the Mbed TLS group on after the project
+  list check. The boundary rule of `app/src` narrows to ISO C, public Crux headers and the interface headers (no
+  Sockets profile, no header of `framework/src`, no composition interface), and the rules of `workload/`,
+  `app/compose` and `app/os` go. `scripts/build-board.sh` and the VS Code task offer `base` (the default) and
+  `minimal`. The coverage gate over the host-built sources, which no longer include the workload and the removed
+  `app/src` sources, was measured again (decision M4): 96.9 percent (973 of 1004 lines) at `ff68a3d`, so it
+  stays at 96 percent, the total rounded down. The image identity of health supervision hashes the
+  configuration without its comment lines and with the west workspace directory written as `WEST_TOPDIR` in its
+  values (`budgets/collect.py`), so the base image is the same when built at another path. The `firmware_identity`
+  of the release manifest, the rebuild comparison and the `Budget` measurement is `crux-firmware-identity-v2`
+  (RELEASE.md, "Firmware identity"): Crux's v1 with that configuration hash, so it is also the same at another
+  path, and each record names it in `firmware_identity_algorithm`. The release triage
+  covers a match of a package that has no purl, CPE or version through its exact SPDX package name
+  (`release/check_triage.py`, RELEASE.md), and records the npm advisory GHSA-wxfj-84xf-7gxv against the
+  TF-PSA-Crypto target `utilities` as not affected. Compatibility:
+  breaking for anyone who built a removed configuration. A release manifest without
+  `firmware_identity_algorithm` (v1) no longer passes `release/check_bundle.py` or `release/rebuild_compare.py`,
+  and its identity differs from the v2 value of the same build. The 32-bit image identifier with which the boot record
+  detects a new image changes, so the first boot over a region an earlier image wrote counts as a new image once;
+  the framework's public interface does not change. No image built from `main` has run on a board.
 - Three `native_sim` scenarios in `tests/framework` that build the framework from the module and reach it
   through its start function, so that the framework tests of the `sntp`, `file` and `management`
   configurations also exist for the base composition: `time_sync` (the framework's own thread against a UDP
@@ -207,7 +236,7 @@ build configurations by their earlier step ids, S0 to S6.
 
 ### Build and manifest
 
-- The west manifest imports `crux` at a pinned commit (`a70e20ea`, which contains the File
+- The west manifest imports `crux` at a pinned commit (`cb0c0847`, which contains the File
   composition interface `<crux/file_zephyr.h>`) and adds `picolibc` as a test-only project. A CI job
   checks the pins with `west crux-pins` and has a negative control that must fail.
 - The `crux-pilot` pin moved from `37c92b18` to `dfd3ad7d`, which adds the public management headers
@@ -334,6 +363,11 @@ build configurations by their earlier step ids, S0 to S6.
   states of gaps C20 and C22 stay in force, and Framework Complete is still not declared. The platform gaps page
   records both Crux changes as Resolved and moves its reboot line references to the new pin. No controller code,
   configuration or overlay changes.
+- The Crux pin moved from `a70e20ea` to `cb0c0847`, the head of Crux `main` after the Crux Dev Container
+  installs `gcc-multilib` on amd64 for 32-bit `native_sim` and refuses partial DER certificates (wonny-labs/crux#621),
+  and the Crux page and container scans skip ignored local files (#622). The seven commits change only the Crux
+  Dev Container, its documents and its tests; the Crux manifest, the Zephyr revision and every module revision
+  are as before. No controller code, configuration or overlay changes.
 - The `crux-pilot` import blocks wolfSSL, wolfSSH and wolfPSA by name, so enabling the Mbed TLS group
   would activate Mbed TLS and TF-PSA-Crypto and no GPL stack (checked on the project list; no job
   enables the group or fetches with it on, and it stays off in every job).

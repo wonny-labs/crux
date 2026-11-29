@@ -55,21 +55,13 @@ needs_selector = unittest.skipIf(tiers is None, "scripts/ci/tiers.py needs Pytho
 
 # The checks of the full tier, by job, in run order. Remove an id only with an approved change that
 # removes the check, and say so in the pull request.
-BUDGET = {f"budget-{c}": [f"budget-{c}"] for c in ("minimal", "workload", "net", "file", "system", "sntp")}
+BUDGET = {f"budget-{c}": [f"budget-{c}"] for c in ("minimal",)}
 EXPECTED_FULL = {
     "tooling": ["tooling-tests", "secret-scan", "spdx"],
     "pins": ["pins-contract", "pins-mbed-default", "pins-mbed-group-on", "pins-negative-unnarrowed-import",
              "pins-negative-pin-without-reason"],
     "host-OFF": ["host-tests-sanitize-off", "host-coverage"],
     "host-ON": ["host-tests-sanitize-on"],
-    "workload": ["workload-native-sim", "workload-build", "workload-outputs", "workload-config"],
-    "net": ["net-build", "net-outputs", "net-config"],
-    "file": ["file-build", "file-outputs", "file-config", "file-symbols"],
-    "system": ["system-build", "system-outputs", "system-config", "system-symbols"],
-    "sntp": ["sntp-build", "sntp-outputs", "sntp-config", "sntp-symbols"],
-    "management": ["management-mbed-default", "management-mbed-group-on", "management-mbed-fetch",
-                   "management-sdk", "management-native-sim", "management-native-sim-report", "management-build",
-                   "management-outputs", "management-config", "management-symbols"],
     "boundary": ["boundary-check", "product-include-check", "kit-include-check", "template-check",
                  "board-name-check"],
     "patch-style": ["patch-style-fetch-zephyr", "patch-style"],
@@ -80,13 +72,11 @@ EXPECTED_FULL = {
              "base-config", "base-tls-policy", "base-symbols", "base-sbom"],
     "static": ["format", "static-analysis"],
     **BUDGET,
-    "budget-management": ["budget-management-mbed", "budget-management-sdk", "budget-management"],
     "budget-base": ["budget-base-mbed", "budget-base-sdk", "budget-base"],
     "devcontainer": ["devcontainer-image", "devcontainer-tooling-tests", "devcontainer-format",
                      "devcontainer-static-analysis", "devcontainer-host-tests", "devcontainer-boundary-check",
-                     "devcontainer-product-include-check", "devcontainer-native-sim",
-                     "devcontainer-workload-build", "devcontainer-workload-outputs",
-                     "devcontainer-workload-config"],
+                     "devcontainer-product-include-check", "devcontainer-mbed", "devcontainer-native-sim",
+                     "devcontainer-base-build", "devcontainer-base-outputs", "devcontainer-base-config"],
     "rebuild": ["rebuild-first-workspace", "rebuild-sdk", "rebuild-first-build", "rebuild-second-build",
                 "rebuild-compare", "rebuild-not-done"],
     "release": ["release-tool-tests", "release-pins", "release-freeze", "release-fresh-workspace",
@@ -114,10 +104,8 @@ PATH_FILTERED = {"devcontainer", "rebuild", "release"}
 EVERY_CHANGE = {job for job in EXPECTED_FULL if job not in PATH_FILTERED}
 # Which workflow runs which jobs of the map file.
 WORKFLOW_JOBS = {
-    "ci.yml": ["tooling", "pins", "host-OFF", "host-ON", "workload", "net", "file", "system", "sntp",
-               "management", "boundary", "patch-style", "minimal", "base", "static"],
-    "budget.yml": [f"budget-{c}" for c in ("minimal", "workload", "net", "file", "system", "sntp", "management",
-                                          "base")],
+    "ci.yml": ["tooling", "pins", "host-OFF", "host-ON", "boundary", "patch-style", "minimal", "base", "static"],
+    "budget.yml": [f"budget-{c}" for c in ("minimal", "base")],
     "devcontainer.yml": ["devcontainer"],
     "rebuild.yml": ["rebuild"],
     "release.yml": ["release"],
@@ -126,6 +114,10 @@ WORKFLOW_JOBS = {
 # The checks that every fast run selects: the tooling tests, the secret scan and the SPDX headers.
 DOCS_READERS = {"tooling-tests", "secret-scan", "spdx"}
 C_CHECKS = {"format", "static-analysis", "patch-style-fetch-zephyr", "patch-style"}
+# The Twister run of tests/framework and the steps before it in the base job: a change of the
+# framework sources that the scenarios build (product, management) runs them in the fast tier.
+BASE_TWISTER = {"base-mbed-default", "base-mbed-group-on", "base-mbed-fetch", "base-sdk", "base-native-sim",
+                "base-native-sim-report", "base-native-sim-interactive-report"}
 
 
 def ids_of(checks):
@@ -339,19 +331,21 @@ class FastTierTest(unittest.TestCase):
         self.assertEqual(DOCS_READERS, self.ids(["tests/tooling/test_docs.py"]))
         self.assertEqual(DOCS_READERS, self.ids(["release/assemble_bundle.py"]))
 
-    def test_a_product_source_change_runs_the_quick_checks_and_one_board_build(self):
+    def test_a_product_source_change_runs_the_quick_checks_and_no_board_build(self):
+        # A change of a product source runs the host tests, the boundary checks, the C checks and the
+        # Twister run of tests/framework, which builds the framework sources from the module.
         ids = self.ids(["app/src/policy.c", "docs/architecture.md"])
         expected = (DOCS_READERS | C_CHECKS
                     | {"host-tests-sanitize-off", "host-coverage", "host-tests-sanitize-on"}
-                    | set(EXPECTED_FULL["boundary"]) | set(EXPECTED_FULL["workload"])
-                    | set(EXPECTED_FULL["management"][:6]))
+                    | set(EXPECTED_FULL["boundary"]) | BASE_TWISTER)
         self.assertEqual(expected, ids)
-        builds = [i for i in ids if i.endswith("-build")]
-        self.assertEqual(["workload-build"], builds)
+        self.assertEqual([], [i for i in ids if i.endswith("-build")])
 
     def test_a_scenario_change_runs_twister_and_no_board_build(self):
-        ids = self.ids(["tests/native_sim/workload/src/test_workload.c"])
-        self.assertEqual(DOCS_READERS | C_CHECKS | {"workload-native-sim"}, ids)
+        ids = self.ids(["tests/framework/base/src/test_base.c"])
+        base = [i for i in EXPECTED_FULL["base"] if i not in ("base-build", "base-outputs", "base-config",
+                                                               "base-tls-policy", "base-symbols", "base-sbom")]
+        self.assertEqual(DOCS_READERS | C_CHECKS | set(base), ids)
 
     def test_a_host_test_change_runs_the_host_tests(self):
         ids = self.ids(["tests/host/test_policy.c"])
@@ -359,10 +353,9 @@ class FastTierTest(unittest.TestCase):
             DOCS_READERS | C_CHECKS | {"host-tests-sanitize-off", "host-coverage", "host-tests-sanitize-on"},
             ids)
 
-    def test_a_management_change_runs_its_scenario_and_no_board_build(self):
+    def test_a_management_change_runs_the_boundary_checks_and_no_board_build(self):
         ids = self.ids(["framework/management/management_page.c"])
-        expected = (DOCS_READERS | C_CHECKS | set(EXPECTED_FULL["boundary"])
-                    | set(EXPECTED_FULL["management"][:6]))
+        expected = DOCS_READERS | C_CHECKS | set(EXPECTED_FULL["boundary"]) | BASE_TWISTER
         self.assertEqual(expected, ids)
 
     def test_a_fast_run_is_never_larger_than_the_full_run_and_keeps_its_order(self):
@@ -838,15 +831,14 @@ class PrepareJobTest(unittest.TestCase):
             self.assertIn("crux-controller", result.stderr)
 
     def test_the_build_jobs_fetch_the_workspace_and_install_the_sdk(self):
-        for job in ("workload", "net", "file", "system", "sntp", "minimal", "budget-net"):
+        for job in ("minimal", "budget-minimal"):
             with self.subTest(job=job):
                 branch = ci_map.prepare_branch(job)
                 self.assertIn("fetch_workspace", branch)
                 self.assertIn("install_sdk", branch)
 
     def test_the_jobs_with_the_mbed_group_install_the_sdk_after_they_fetched_its_modules(self):
-        for job, sdk in (("management", "management-sdk"), ("budget-management", "budget-management-sdk"),
-                         ("base", "base-sdk"), ("budget-base", "budget-base-sdk")):
+        for job, sdk in (("base", "base-sdk"), ("budget-base", "budget-base-sdk")):
             with self.subTest(job=job):
                 branch = ci_map.prepare_branch(job)
                 self.assertNotIn("install_sdk", branch)

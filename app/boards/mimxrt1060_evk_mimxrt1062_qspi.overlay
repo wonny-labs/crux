@@ -1,4 +1,4 @@
-/* The workload capability: Crux Logging writes to LPUART1, and nothing else owns it. This is the
+/* Crux Logging writes to LPUART1, and nothing else owns it. This is the
  * composition that Crux documents for its Logging provider on this board. */
 / {
     chosen { zephyr,log-uart = &logging_uarts; };

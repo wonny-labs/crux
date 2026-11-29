@@ -15,7 +15,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BOARD = "mimxrt1060_evk@B/mimxrt1062/qspi"
-TESTCASES = sorted(ROOT.glob("tests/native_sim*/*/testcase.yaml"))
+TESTCASES = sorted(ROOT.glob("tests/framework/*/testcase.yaml"))
 # A full board target as Twister and Zephyr's hardware model name it: board, then at least the SoC.
 FULL_TARGET = re.compile(r"^[A-Za-z0-9_]+(@[A-Za-z0-9_.]+)?(/[A-Za-z0-9_]+)+$")
 
@@ -68,18 +68,22 @@ class Readme(unittest.TestCase):
         text = (ROOT / "docs" / "board-bring-up.md").read_text()
         self.assertNotIn("## Add a board", text)
         section = text.split("\n## Other boards\n", 1)[1].split("\n## ", 1)[0]
-        for name in ("net", "sntp", "management", "system", "file"):
+        # The board-specific files of the base image, which the script passes for every board.
+        for name in ("boards/net.overlay", "boards/management.overlay", "boards/retained.overlay", "conf/base.conf"):
             self.assertIn(f"`{name}`", section, name)
         self.assertNotRegex(section, r"(?m)^\d+\. ")
 
 
 class Kconfig(unittest.TestCase):
-    def test_the_soc_named_file_provider_is_named_in_one_place_only(self):
-        # Crux has no board-neutral symbol for its FatFs provider yet; the dependency stays in one line.
-        text = (ROOT / "app" / "Kconfig").read_text()
-        self.assertEqual(1, len(re.findall(r"\bCRUX_FILE_FATFS_RT1060\b", text)))
-        self.assertNotRegex(text, r"\bSOC_[A-Z0-9_]+")
-        self.assertNotRegex(text, r"\bBOARD_[A-Z0-9_]+")
+    def test_no_kconfig_file_names_a_soc_or_board_symbol(self):
+        # The SoC-named FatFs dependency left with the file configuration; the RT1060 RAM disk symbol of
+        # the base image is a value of its fragment (app/conf/base.conf), not a Kconfig dependency.
+        for path in (ROOT / "app" / "Kconfig", ROOT / "zephyr" / "Kconfig"):
+            text = path.read_text()
+            self.assertNotRegex(text, r"\bCRUX_FILE_FATFS_RT1060\b", path.name)
+            self.assertNotRegex(text, r"\bSOC_[A-Z0-9_]+", path.name)
+            # BOARD_NATIVE_SIM gates the test-only fault injection of zephyr/Kconfig to the simulator.
+            self.assertNotRegex(text, r"\bBOARD_(?!NATIVE_SIM\b)[A-Z0-9_]+", path.name)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 #define TIME_SYNC_H
 
 /*
- * The sntp capability: set the realtime clock of Crux Time from an SNTP server. This is the one
+ * Time synchronisation: set the realtime clock of Crux Time from an SNTP server. This is the one
  * file pair of the product that calls the Crux Time authority (<crux/time_authority.h>), and
  * nothing else in the image sets the native clock: Crux Time takes its authority calls and the
  * native setters outside Crux are not synchronised with it. What the product decides is in

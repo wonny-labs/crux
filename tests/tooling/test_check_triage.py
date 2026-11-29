@@ -20,13 +20,14 @@ CPE = "cpe:2.3:a:arm:mbed_tls:3.6.4:*:*:*:*:*:*:*"
 FIRMWARE = "pkg:generic/crux-controller@0.1.0"
 
 
-def grype_match(vuln="CVE-2026-0001", related=(), purl=PURL, cpes=(CPE,), name="mbedtls"):
+def grype_match(vuln="CVE-2026-0001", related=(), purl=PURL, cpes=(CPE,), name="mbedtls",
+                version="v3.6.4"):
     """One match as Grype's JSON output writes it."""
     return {
         "vulnerability": {"id": vuln, "fix": {"versions": [], "state": "not-fixed"}},
         "relatedVulnerabilities": [{"id": item} for item in related],
         "matchDetails": [],
-        "artifact": {"name": name, "version": "v3.6.4", "purl": purl, "cpes": list(cpes)},
+        "artifact": {"name": name, "version": version, "purl": purl, "cpes": list(cpes)},
     }
 
 
@@ -158,6 +159,67 @@ class ReleaseGate(unittest.TestCase):
             count, findings = check_triage.check(fixture.matches, fixture.triage)
             self.assertEqual(1, count)
             self.assertEqual(1, len(findings), findings)
+
+
+class KeylessMatch(unittest.TestCase):
+    """A match whose package has no purl, no CPE and no version, which Grype finds by name only."""
+
+    NAME_ID = "spdx-package-name:utilities"
+
+    def keyless(self, **fields):
+        values = {"name": "utilities", "purl": "", "cpes": (), "version": ""}
+        values.update(fields)
+        return grype_match(**values)
+
+    def record(self, vuln="CVE-2026-0001", product=NAME_ID):
+        products = [{"@id": FIRMWARE, "subcomponents": [{"@id": product}]}]
+        return document(statement("not_affected", vuln=vuln, products=products,
+                                  justification="component_not_present"))
+
+    def findings(self, match, triage):
+        with tempfile.TemporaryDirectory() as base:
+            return Fixture(base, [match], triage).findings()
+
+    def test_the_name_identifier_cannot_be_a_purl_or_a_cpe(self):
+        self.assertEqual("spdx-package-name:", check_triage.NAME_ONLY_PREFIX)
+        self.assertFalse(check_triage.NAME_ONLY_PREFIX.startswith(("pkg:", "cpe:")))
+
+    def test_a_keyless_match_is_covered_by_a_record_for_its_package_name(self):
+        self.assertEqual([], self.findings(self.keyless(), self.record()))
+
+    def test_the_same_name_with_a_purl_is_not_covered(self):
+        match = self.keyless(purl="pkg:npm/utilities@1.0.0")
+        self.assertIn("no triage record", self.findings(match, self.record())[0])
+
+    def test_the_same_name_with_a_cpe_is_not_covered(self):
+        match = self.keyless(cpes=("cpe:2.3:a:utilities:utilities:*:*:*:*:*:*:*:*",))
+        self.assertIn("no triage record", self.findings(match, self.record())[0])
+
+    def test_the_same_name_with_a_version_is_not_covered(self):
+        match = self.keyless(version="1.0.0")
+        self.assertIn("no triage record", self.findings(match, self.record())[0])
+
+    def test_another_vulnerability_is_not_covered(self):
+        match = self.keyless(vuln="CVE-2026-0002")
+        self.assertIn("no triage record", self.findings(match, self.record())[0])
+
+    def test_a_related_id_alone_does_not_cover_it(self):
+        # The record must name the id of the match itself, not only an id Grype relates to it.
+        match = self.keyless(vuln="GHSA-aaaa-bbbb-cccc", related=("CVE-2026-0001",))
+        self.assertIn("no triage record", self.findings(match, self.record())[0])
+
+    def test_another_package_name_is_not_covered(self):
+        match = self.keyless(name="utilities-extra")
+        self.assertIn("no triage record", self.findings(match, self.record())[0])
+
+    def test_the_repository_record_covers_the_tf_psa_crypto_target(self):
+        # Grype 0.121.3 matched GHSA-wxfj-84xf-7gxv (npm `utilities`) to the TF-PSA-Crypto CMake
+        # target `utilities` of build.spdx by name only, in the release dry run of the base image.
+        match = self.keyless(vuln="GHSA-wxfj-84xf-7gxv", related=("CVE-2023-26105",))
+        with tempfile.TemporaryDirectory() as base:
+            fixture = Fixture(base, [match], document())
+            findings = check_triage.check(fixture.matches, ROOT / "release" / "triage.openvex.json")[1]
+        self.assertEqual([], findings)
 
 
 class TriageDocument(unittest.TestCase):

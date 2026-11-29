@@ -3,13 +3,13 @@
 Each entry says how this repository uses the word, with the file where the use can be checked. Where
 the repository is not consistent, the entry says so. Start with the [README](../README.md) and the
 [architecture](architecture.md) if the terms are new. The sections are: product, platform and
-composition; capabilities and build configurations; boundary and zones; build, pin and evidence; time; people and board
+composition; framework and build configurations; boundary and zones; build, pin and evidence; time; people and board
 procedures; terms from outside this repository; and wording that differs between files.
 
 ## Product, platform and composition
 
 **Product.** Crux's sense: a firmware repository outside this repository that is built on Crux, imports the
-[controller framework](#capabilities-and-build-configurations) and adds its application, as the product
+[controller framework](#framework-and-build-configurations) and adds its application, as the product
 composition guide describes (`docs/product-composition.md` of Crux at the pinned revision). This
 repository is not a product. In source comments and build files, "product code", a "product-owned" header (one
 that this repository's code declares), the "product's" Kconfig symbols (`CRUX_CONTROLLER_`) and the "product's"
@@ -27,59 +27,50 @@ this firmware.
    Crux defines it (`docs/README.md` at the pinned revision). The finding titles that say "composing File"
    or "composing Crux System" use the verb in this sense.
 2. The [composition zone](#boundary-and-zones), the directory `framework/compose`, where this repository holds the
-   product code that does that for File and for HTTPS management.
+   framework code that does that for File, for HTTPS management and for the serial command line.
 3. A [composition interface](#boundary-and-zones), a Crux header such as `<crux/file_zephyr.h>` that only
    composition code may include.
-4. `app/src/composition.c`, with `composition_start()`. It starts the capabilities that a build selected. It is not
-   the composition zone and it includes no composition interface.
+4. `app/src/composition.c`, with `composition_start()`: the clock check of `minimal`. It is not the composition zone
+   and it includes no composition interface.
 
-## Capabilities and build configurations
-
-**Capability.** One thing that the firmware shows a product how to do with Crux, such as a TCP exchange over the
-Sockets profile or a watchdog through Crux System. Each capability has one *build configuration*.
+## Framework and build configurations
 
 **Controller framework.** The Zephyr module of this repository (`zephyr/module.yml`): the start function
 `controller_framework_start()` of `<controller/framework.h>`, which composes the Crux services of a networked
-controller in a defined order. One Kconfig symbol, `CRUX_CONTROLLER_FRAMEWORK`, turns it on. Its sources are
-in `framework/` and its interface headers in `include/`.
+controller in a defined order. One Kconfig symbol, `CRUX_CONTROLLER_FRAMEWORK`, turns it on, and each service has a
+switch under it (`zephyr/Kconfig`). Its sources are in `framework/` and its interface headers in `include/`.
 
-**Base image.** The image of this repository that runs the controller framework with no application: the build
-configuration `base`.
+**Service.** One part of the framework that a product can leave out with its Kconfig switch: health supervision, web
+management over HTTPS, the serial command line, time synchronisation over SNTP and the operator reboot
+(`CRUX_CONTROLLER_FRAMEWORK_*` in `zephyr/Kconfig`). A service composes one or more Crux components.
 
-**Build configuration.** A named set of Kconfig fragments and devicetree overlays that builds one image, `minimal`
-to `base`. Each configuration from `workload` to `management` has a Kconfig option (`CRUX_CONTROLLER_WORKLOAD` to
-`CRUX_CONTROLLER_MANAGEMENT` in `app/Kconfig`), a fragment (`app/conf/<name>.conf`), a CI build job named after it
-(for example `system build (RT1060-EVKB, System)`), its own row in the `Budget` matrix and in
-`budgets/limits.json`, and a row in the README table. `base` has the fragment `app/conf/base.conf`, which turns
-on the framework's symbol.
+**Build configuration.** A named set of Kconfig fragments and devicetree overlays that builds one image of `app/`.
+This repository has two, each with a CI build job named after it, its own row in the `Budget` matrix and in
+`budgets/limits.json`, and a row in the README table:
 
-| Build configuration | What it adds |
-|---|---|
-| `minimal` | The clock of Crux Time answers. No option and no fragment: it is `app/prj.conf` alone. |
-| `workload` | The synthetic workload on two Zephyr threads and a message queue (the adapter zone), with Crux Time and Logging. |
-| `net` | Each workload message is also sent to a TCP peer over the Crux Sockets profile. |
-| `file` | The workload's configuration record is kept in a file through Crux File, on a microSD volume mounted by the composition zone. |
-| `system` | The reset cause is logged at boot and a watchdog is fed once for each pass of the workload that has cycles due, through Crux System. |
-| `sntp` | The Crux Time realtime clock is set from an SNTP server on the `net` network, with a product policy for what an answer may do. |
-| `management` | Management over HTTPS on the `net` network: Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page, on a RAM disk, with no account: first-account setup is on the serial command line, which only `base` has. |
-| `base` | The base image: the controller framework with web management, the serial command line with its first-account setup, time synchronisation and health supervision on the network of `net`, on a RAM disk, with no workload and no application. |
+- `base`: the controller image with every framework service and no application; the image that products build on and testers run.
+- `minimal`: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).
 
-`net`, `file` and `system` each depend on `workload` in Kconfig and are built on top of `conf/workload.conf`. `sntp`
-depends on `net` (and so on `workload`) and is built on `conf/workload.conf;conf/net.conf;conf/sntp.conf`.
-`management` depends on `net` too, excludes `file` and `system` in Kconfig, and is built on
-`conf/workload.conf;conf/net.conf;conf/management.conf`. "Built on" therefore means "depends on" another
-configuration. CI builds each configuration as its own image and never combines `net`, `file` and `system`. What
-each one has and has not run is in [roadmap.md](roadmap.md), and the procedure for adding one is in
-[adding-a-capability.md](adding-a-capability.md).
+`base` is built from `app/prj.conf` with the fragment `app/conf/base.conf`, which turns on the framework's symbol,
+and the overlays `boards/net.overlay`, `boards/management.overlay` and `boards/retained.overlay`; `minimal` is
+`app/prj.conf` alone. `scripts/build-board.sh` builds either. What each one has and has not run is in
+[roadmap.md](roadmap.md), and how a service is added is in [adding-a-capability.md](adding-a-capability.md).
+
+**Base image.** The image of the build configuration `base`.
+
+**Capability.** A service as the recipe [adding-a-capability.md](adding-a-capability.md) adds it: one thing that the
+base image shows a product how to do with Crux. The notes in `docs/findings/` and `docs/history/` use the word for
+the build configurations from `workload` to `management`, which `main` does not build.
 
 **Step.** In a CI workflow, one entry of a job (`ci.yml`, `budget.yml`). In `RELEASE.md` the table "Step, Tool,
 What fails the run" lists the actions of the release dry run. The notes in `docs/findings/` and `docs/history/`
-also use step ids, S0 to S6, for the build configurations; the [findings index](findings/README.md) maps each id
-to its name.
+also use step ids, S0 to S6, for the build configurations of that time; the [findings index](findings/README.md)
+maps each id to its name.
 
 **Stage.** A planning label that the notes in `docs/findings/` and `docs/history/` use for phases of the repository's own work. It is not a property of the code, and no current
 document defines it. `docs/findings/s2-first-board-run.md` says "an earlier platform stage", which means a phase
-of Crux. How the stages were tracked is in [history](history/board-runs-and-tracking.md).
+of Crux. How the stages were tracked is in [history](history/board-runs-and-tracking.md). The delivery stages of
+the framework are a different thing, defined in the [specification](design/controller-framework-spec.md#82-delivery-stages).
 
 ## Boundary and zones
 
@@ -93,52 +84,48 @@ product include check". In product mode it fails on an include of one of the thr
 the wrapper `check-includes.sh` of Crux, which calls the same script. The first check, `scripts/check_boundary.py`,
 belongs to this repository. See [composition-zone.md](composition-zone.md#running-the-check).
 
-**Adapter zone.** The directories `app/os` and `framework/os`, the places that create threads, queue messages and
-sleep, using Zephyr kernel calls directly, and query an SNTP server. `app/os` implements the port header
-`app/src/workload_os.h`, and `framework/os` the port header `framework/src/time_sync_port.h`. Each may
-include exactly two Zephyr headers, `zephyr/kernel.h` and `zephyr/net/sntp.h` (`OS_ADAPTER_ZEPHYR_HEADERS`
-in `scripts/check_boundary.py`), and no Sockets profile, POSIX or composition header.
-`framework/os/time_sync_zephyr.c` includes the SNTP header. See [composition-zone.md](composition-zone.md).
+**Adapter zone.** The directory `framework/os`, the place that creates the framework's threads, sleeps, queries an
+SNTP server and carries out the health supervision, using Zephyr calls directly. It implements port headers of
+`framework/src`, such as `framework/src/time_sync_port.h`. It may include the Zephyr headers of
+`FRAMEWORK_OS_ZEPHYR_HEADERS` in `scripts/check_boundary.py` (`zephyr/kernel.h`, `zephyr/net/sntp.h` and the
+supervision headers), and no Sockets profile, POSIX or composition header. `framework/os/time_sync_zephyr.c` includes
+the SNTP header. See [composition-zone.md](composition-zone.md#the-adapter-zone).
 
 **Composition zone.** The directory `framework/compose`. The one place that mounts a file system and binds it
-to Crux File with the composition interface `<crux/file_zephyr.h>`, and the place that starts HTTPS management with
-the Web composition interface `<crux/web_zephyr.h>` (`management`). It may include three Zephyr headers,
-`zephyr/fs/fs.h`, `zephyr/devicetree.h` and `zephyr/net/tls_credentials.h`. It implements the port headers `framework/src/storage_port.h` and `framework/src/management_port.h` (`management`).
+to Crux File with the composition interface `<crux/file_zephyr.h>`, the place that starts HTTPS management with
+the Web composition interface `<crux/web_zephyr.h>`, and the place that starts the serial command line with
+`<crux/cli_zephyr.h>`. It may include three Zephyr headers, `zephyr/fs/fs.h`, `zephyr/devicetree.h` and
+`zephyr/net/tls_credentials.h`. It implements port headers such as `framework/src/storage_port.h`,
+`framework/src/management_port.h` and `framework/src/cli_port.h`.
 "Composition" has [four meanings](#product-platform-and-composition). Here the composition zone holds the
-product code that does what Crux calls composition (meaning 1) for File and for HTTPS management. Do not confuse
-`app/src/composition.c`, which starts the capabilities, with the zone.
+framework code that does what Crux calls composition (meaning 1). Do not confuse `app/src/composition.c`, the clock
+check of `minimal`, with the zone.
 
 **Composition interface.** A Crux header that names a provider and is meant for composition code only,
 for example `<crux/file_zephyr.h>` with the CMake target `crux::file_zephyr`, or `<crux/web_zephyr.h>`
 with `crux::web_zephyr`. Crux publishes these
-under `components/*/ports/*/include/crux/`, apart from the public headers. `app/src` and `workload/` may
-not include one.
+under `components/*/ports/*/include/crux/`, apart from the public headers. Only the composition zone may include
+one.
 
-**Port header.** A header that `app/src` or the framework core `framework/src` declares and a zone implements:
-`app/src/workload_os.h` (implemented in `app/os`), `framework/src/time_sync_port.h` (implemented in
-`framework/os`), and `framework/src/storage_port.h` and `framework/src/management_port.h` (both implemented in
-`framework/compose`). It includes ISO C only, so it stays inside the rules of its tree. The declaring code calls
+**Port header.** A header that the framework core `framework/src` declares and a zone implements: for example
+`framework/src/time_sync_port.h` (implemented in `framework/os`), and `framework/src/storage_port.h` and
+`framework/src/management_port.h` (both implemented in `framework/compose`). It includes ISO C only, so it stays inside the rules of its tree. The declaring code calls
 it; the linker joins the two sides.
 
 **Frozen headers.** The three public Crux headers `<crux/thread.h>`, `<crux/sync.h>` and `<crux/serial.h>`
-(`FROZEN_CRUX_HEADERS` in `scripts/check_boundary.py`). `app/src` and `app/os` fail on them although they
-are public, because the product uses Zephyr directly for threads and queues. Crux marks these headers
+(`FROZEN_CRUX_HEADERS` in `scripts/check_boundary.py`). Every tree but the composition zone fails on them although
+they are public, because the framework uses Zephyr directly for threads. Crux marks these headers
 "frozen for new product code": no new features, existing users keep working, and any deprecation waits for a
 separate decision (concepts glossary, `docs/README.md` of Crux at the pinned revision). This
-repository's rule goes further and refuses them in `app/src` and `app/os`. Crux publishes no `<crux/queue.h>` at
+repository's rule goes further and refuses them in every tree but the composition zone. Crux publishes no `<crux/queue.h>` at
 the pinned revision, so it is not on the list; the check refuses it with `--crux-root` as a name that Crux does not
 publish.
 
 **Sockets profile.** The set of standard POSIX socket headers that Crux's networking contract lists
 (`SOCKET_PROFILE` in `scripts/check_boundary.py`: `sys/socket.h`, `netinet/in.h`, `arpa/inet.h`,
-`poll.h`, `fcntl.h`, `unistd.h`, `errno.h`, `time.h`). `app/src` may include them, and `net`'s
-`net_client.c` does. The Crux targets are `crux::sockets` and `crux::netif`. `app/os`, `framework/compose`
-and `workload/` fail on the ones that are not ISO C headers. `errno.h` and `time.h` are also ISO C headers,
-so they are allowed in every tree (`app/os/workload_os_zephyr.c` includes `<errno.h>`).
-
-**Workload.** The synthetic program the firmware runs: a validated configuration record, a periodic
-cycle that catches up after a stall, and an eight-byte message. The portable part is the directory
-`workload/`. It is written for this repository and contains no product logic.
+`poll.h`, `fcntl.h`, `unistd.h`, `errno.h`, `time.h`). No tree of this repository may include the ones that are not
+ISO C headers; `errno.h` and `time.h` are also ISO C headers, so they are allowed in every tree. The base image
+turns on the Crux targets `crux::sockets` and `crux::netif` (`app/conf/base.conf`), which the Crux services use.
 
 ## Build, pin and evidence
 
@@ -171,7 +158,7 @@ GitHub. The facts that matter are stated in the text next to them, and the docum
 of an issue.
 
 **Finding.** A note under `docs/findings/` that records what building a capability or asking a question taught
-about the product's use of Crux. Each statement in a finding carries a label, and the label set differs by note: Measured, Inferred and Open
+about this repository's use of Crux. Each statement in a finding carries a label, and the label set differs by note: Measured, Inferred and Open
 (the `file` note, where "Measured" means that a CI job produced the result), Measured, Inferred, Recorded and Open
 (the `system` and `sntp` notes, where "Measured" means that it was run locally while the note was written), Verified,
 Inferred and Not verified (the `management` groundwork note), Verified, Inferred, Recorded and Open (the `management` composition note), and
@@ -179,29 +166,27 @@ Measured and Not shown (the `net` board-run note). "Recorded" is a CI result rea
 move, a later result is added as a dated update or a banner and the recorded reading is not rewritten, so each
 note names the revision it was read at.
 
-**Budget.** The static resource check. The `Budget` job in `.github/workflows/budget.yml` builds each
-configuration, reads the memory region table and the ROM and RAM reports, and `budgets/check.py` compares them
+**Budget.** The static resource check. The `Budget` job in `.github/workflows/budget.yml` builds `minimal` and
+`base`, reads the memory region table and the ROM and RAM reports, and `budgets/check.py` compares them
 with `budgets/limits.json`, which declares a minimum percentage of free space per region for each
 configuration (placeholder values, 25 percent). It measures size only, not stack use, heap use or timing. A new
 configuration needs a row in the limits file first, because the checker fails one that has none.
 
 **`native_sim`.** Zephyr's simulated board, run on the build host as an ordinary program with emulated devices
-instead of hardware: no Ethernet PHY, no microSD card, no watchdog peripheral and no RT1060 is involved. CI runs
-the scenarios in `tests/native_sim` (one directory per configuration from `workload` to `sntp`) and `tests/native_sim_mbed` (`management`, which
-needs the Mbed TLS modules of the Crux manifest and has its own CI job) with Twister for `native_sim/native/64`. Each scenario is a Zephyr ztest application
-that compiles chosen sources of `app/` and `workload/`; none boots the board image. A `native_sim`
-pass is not evidence about the board: for example `system`'s scenario does not enable the simulated watchdog of the pinned
-Crux, so no feed cycle is shown there.
+instead of hardware: no Ethernet PHY, no microSD card, no hardware watchdog and no RT1060 is involved. The `base` job of
+CI runs the scenarios in `tests/framework`, which need the Mbed TLS modules of the Crux manifest, with Twister for
+`native_sim/native/64`. Each scenario builds the framework from the module; none boots the board image. A
+`native_sim` pass is not evidence about the board: the reset cause and the retained region of the board are
+facts that no board run has shown.
 
 **EVKB.** Short for the board the repository targets, written "NXP RT1060-EVKB Rev B" in prose and
 "RT1060-EVKB" in CI job names. CI passes it to `west build` as `mimxrt1060_evk@B//qspi`. In Zephyr's board naming that is the board
 `mimxrt1060_evk`, its revision `B` (`@B`) and the variant `qspi`, with the default SoC left out between the two
 slashes. An "EVKB build" in this repository means a cross-compile in CI. It never means a run.
 
-**Scenario.** One Zephyr test application under `tests/native_sim/<name>` (`management`: `tests/native_sim_mbed/management`, which needs the Mbed TLS modules), with a `testcase.yaml` for
-Twister. `file`, `system` and `sntp` select one case per image through a build variable (`FILE_CASE`, `SYSTEM_CASE`,
-`SNTP_CASE`), because File can be bound and the watchdog started once per boot, and because the `sntp` test's
-CMake file notes that Crux Time keeps its state for the whole run.
+**Scenario.** One Zephyr test application under `tests/framework/<name>`, with a `testcase.yaml` for Twister. A
+scenario is a ztest application or runs on Twister's console or pytest harness, and some build one image per case
+(`storage_port` has two). `tests/framework/fixture` and `tests/framework/common` are shared sources, not scenarios.
 
 ## Time
 
@@ -210,7 +195,7 @@ CMake file notes that Crux Time keeps its state for the whole run.
 coordinates native clock changes with any external time manager and owns source selection and stale
 synchronisation callbacks, and that the authority header is not a runtime permission mechanism. That is why
 Crux provides no SNTP client: the product chooses the time source ([composition-zone.md](composition-zone.md)).
-In code, `framework/src/time_sync.c` (`sntp`) is the one file that calls the Crux Time authority
+In code, `framework/src/time_sync.c` is the one file that calls the Crux Time authority
 (`<crux/time_authority.h>`, with `crux_realtime_set()`).
 
 ## People and board procedures
@@ -223,7 +208,7 @@ Crux revision to the owner; in practice the owner has approved each one (`west.y
 `tests/tooling/test_manifest.py` record the approval of the current pin). "The project owner" and "the
 repository owner" (the wording of `RELEASE.md` and `SECURITY.md`) mean the same role.
 
-**Maintainer.** Not a separate role. The `net` board-run note says "the repository maintainer" and means the owner.
+**Maintainer.** Not a separate role. The board-run note of the `net` image (`docs/findings/s2-first-board-run.md`) says "the repository maintainer" and means the owner.
 No document gives rights to a "maintainer", and `CODEOWNERS` lists one account for every file.
 
 **Reviewer.** Someone who did not write the change and who reads the actual files and the check results, as
@@ -281,36 +266,37 @@ headers above. The Mbed TLS profile selects Mbed TLS for HTTPS; Crux's other TLS
 this repository does not fetch.
 
 **SNTP.** The Simple Network Time Protocol: a client asks a server for the time over UDP (port 123). A
-kiss-o'-death answer is one in which the server tells the client to stop or slow down; `sntp` never sets the clock from one.
+kiss-o'-death answer is one in which the server tells the client to stop or slow down; the framework never sets the
+clock from one.
 
-**WDOG1.** The watchdog peripheral of the RT1060 that the `system` capability uses. The overlay `app/boards/system.overlay` names it
-with the alias `crux-watchdog0`.
+**WDOG1.** The watchdog peripheral of the RT1060 that health supervision arms through Crux System. The base image's
+devicetree names it with the alias `crux-watchdog0`; the `base-config` check of CI checks the alias.
 
 **HWINFO.** Zephyr's hardware information API. Crux System reads the reset cause through it.
 
-**RAM disk.** A Zephyr disk that keeps its data in RAM, so nothing survives a reset. The `file` scenario and the `management`
-image use it as their medium.
+**RAM disk.** A Zephyr disk that keeps its data in RAM, so nothing survives a reset. The base image uses it as its
+medium (`CONFIG_DISK_DRIVER_RAM` in `app/conf/base.conf`).
 
-**FatFs.** The FAT file system library (ChaN) that the board build of `file` uses on a microSD card.
+**FatFs.** The FAT file system library (ChaN) that the base image's board build uses on the RAM disk.
 
 **SBOM and SPDX.** A software bill of materials lists the components of a build; SPDX is a file format for it. The
 release dry run produces SPDX files from `west spdx` and parses them (`RELEASE.md`).
 
 **PHY and MDIO.** The PHY is the Ethernet physical-layer chip on the board. MDIO is the management interface
 through which the Ethernet controller configures it. The Crux reference composition applies an "MDIO completion
-correction" that the `net` image does not (`app/conf/net.conf`); the `net` board runs show the link coming up without it.
+correction" that `app/conf/base.conf` does not; the board runs of the `net` image, which used the same
+`boards/net.overlay`, show the link coming up without it.
 
 **Friction.** A heading used in findings for a point where using the public Crux interface took extra work, was
 unclear or was blocked.
 
-**Mutation run.** A check of a test: change the code on purpose and see whether the test fails. The `sntp` note records
-five such runs of the time policy.
+**Mutation run.** A check of a test: change the code on purpose and see whether the test fails. The time
+synchronisation note (`docs/findings/s5-time-synchronisation.md`) records five such runs of the time policy.
 
 ## Wording that differs between files
 
 These are differences that a reader may trip over. Each is explained here and the files are kept as they are.
 
-- The comments at the top of `app/conf/file.conf` and `app/conf/system.conf` say that `file` and `system` are built on `workload` without the
-  other configurations. That agrees with `app/Kconfig`, which says that `net`, `file` and `system` build on `workload` and `sntp` on `net`.
-- The CI job named `workload (native_sim and RT1060-EVKB)` in `ci.yml` also runs the `native_sim`
-  scenarios of `net`, `file`, `system` and `sntp`, because it runs every scenario under `tests/native_sim`.
+- The notes in `docs/findings/` and `docs/history/` name the build configurations of their time (`workload` to
+  `management`, step ids S1 to S6) and the files of those configurations. They are records; the current builds are
+  `base` and `minimal`.

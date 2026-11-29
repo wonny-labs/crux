@@ -2,8 +2,8 @@
 
 This page is for running an image of this repository on the NXP RT1060-EVKB Rev B. The switches, probe settings, flash,
 debug and recovery are on the Crux board pages; this page holds only what is specific to this repository: its
-images and their build commands, the connection of the probe to its Dev Container, the Dev Container with the
-J-Link software, its VS Code tasks and debug profiles, and the network and log of the `net` image. The
+base image and its build command, the connection of the probe to its Dev Container, the Dev Container with the
+J-Link software, its VS Code tasks and debug profiles, and the network and console values of the base image. The
 [glossary](glossary.md) defines the terms.
 
 **Authorisation.** Physical programming, reset and any other operation on the board need the project
@@ -11,9 +11,9 @@ owner's explicit authorisation for each task (for example one run of one image),
 safe setup; an earlier approval does not carry over to a new task. If the authorisation is missing or unclear, stop
 before touching the board.
 
-**What has been run**: the `net` image on the board, recorded in the
-[roadmap](roadmap.md#what-has-run-on-a-board).
-[Crux's J-Link and usbipd guide](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/board-jlink-usbipd.md)
+**What has been run**: no image built from `main` has a board record. The only board record of this repository is of the
+`net` image, which `main` does not build ([roadmap](roadmap.md#what-has-run-on-a-board)).
+[Crux's J-Link and usbipd guide](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/board-jlink-usbipd.md)
 records, on Windows with WSL2, a usbipd attach without `--auto-attach`, `west flash` and **Board: Debug** in Crux's Dev Container, and a connection check, `west flash` and `west debugserver` with an earlier, separate board Dev Container configuration.
 
 Not run: step 2 in the form of this page, with this repository's Dev Container, the J-Link software of this repository's image with a probe,
@@ -29,17 +29,17 @@ the tasks **Board: Build**, **Board: Flash** and **Board: Clean**, and the profi
 
 ## 1. Build the image
 
-The `net` image is the one with a board record. The `net build` job of `.github/workflows/ci.yml` builds it with the
-baseline gate required:
+The `base` job of `.github/workflows/ci.yml` builds the base image with the baseline gate required. The build needs
+the Mbed TLS modules, which the Dev Container does not fetch: fetch them once as
+[the Tutorial, step 3](tutorial.md#3-fetch-the-mbed-tls-modules) shows. Then:
 
 ```bash
-bash scripts/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/net app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/workload.conf;conf/net.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay"
+bash scripts/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
 
-The image is `build/net/zephyr/zephyr.bin`, with `zephyr.elf` and `zephyr.meta` next to it. The `workload` image,
-which has no network, is the build of [the Tutorial](tutorial.md#4-build-the-image-for-the-rt1060-evkb). CI uploads
-no image, so the image is built where the board is. In VS Code, the task **Board: Build** builds the same
-configuration in `build/<board folder>/net` ([VS Code tasks and debug profiles](#vs-code-tasks-and-debug-profiles)).
+The image is `build/base/zephyr/zephyr.bin`, with `zephyr.elf` and `zephyr.meta` next to it. CI uploads no image, so
+the image is built where the board is. In VS Code, the task **Board: Build** builds the same configuration in
+`build/<board folder>/base` ([VS Code tasks and debug profiles](#vs-code-tasks-and-debug-profiles)).
 
 ## 2. Connect the probe
 
@@ -63,9 +63,9 @@ WSL2 restarts: run `attach` again. While the probe is attached, Windows tools ca
 `usbipd detach --busid <BUSID>` gives it back.
 
 On native Linux there is no attach. The board settings and the udev rule
-([99-crux-jlink.rules](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/.devcontainer/jlink/99-crux-jlink.rules),
+([99-crux-jlink.rules](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/.devcontainer/jlink/99-crux-jlink.rules),
 in the Crux checkout, not copied here) are on the
-[Crux board page](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/boards/mimxrt1060_evkb.md).
+[Crux board page](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/boards/mimxrt1060_evkb.md).
 
 ## 3. Open the Dev Container with the probe
 
@@ -120,20 +120,19 @@ Should show: `lsusb` lists the probe with ID `1366:<product>`, and `bash scripts
 ## 4. Flash, debug and restore
 
 Flashing with `west flash`, debugging, the read-only compare of the flash and the recovery of the board's previous
-image are on the [Crux board page](https://github.com/wonny-labs/crux/blob/a70e20eae5734ab7ee8a6dc4e79937432c2680f5/docs/boards/mimxrt1060_evkb.md). This repository adds its image (step 1), the network and log
+image are on the [Crux board page](https://github.com/wonny-labs/crux/blob/cb0c0847a86563d5d713f5d617a617cc68c7ddf0/docs/boards/mimxrt1060_evkb.md). This repository adds its image (step 1), the network and log
 values below, and the VS Code tasks and profiles.
 
 ### VS Code tasks and debug profiles
 
 The tasks are in [.vscode/tasks.json](../.vscode/tasks.json) (**Terminal > Run Task**) and the profiles in
 [.vscode/launch.json](../.vscode/launch.json) (**Run and Debug**). **Board: Build** runs
-[`scripts/build-board.sh`](../scripts/build-board.sh) for the board of the setting `crux.board` and the build configuration you pick, `net` by default.
-It builds in `build/<board folder>/<configuration>`, where the board folder is the board target with `_` for each run of characters other than letters, digits, `_`, `.` and `-` (`build/mimxrt1060_evk_B_mimxrt1062_qspi/net`), with the CMake arguments of the `Budget` job.
+[`scripts/build-board.sh`](../scripts/build-board.sh) for the board of the setting `crux.board` and the build configuration you pick: `base` (the default) or `minimal`.
+It builds in `build/<board folder>/<configuration>`, where the board folder is the board target with `_` for each run of characters other than letters, digits, `_`, `.` and `-` (`build/mimxrt1060_evk_B_mimxrt1062_qspi/base`), with the CMake arguments of the `Budget` job.
 After a successful build it points the link `build/current` at that folder; a failed build leaves the link as it was.
 The other tasks and the profiles use the image behind the link, so one set serves every board and configuration.
 On the command line, the script takes `--board <board target>`; without it, it uses `CRUX_BOARD_TARGET`, then `west config build.board`, then the default board of the [README](../README.md#supported-boards). The
-`management` configuration needs the Mbed TLS group, which the Dev Container does not switch on
-([the `workload` to `sntp` scenarios](native-setup.md#run-the-workload-to-sntp-scenarios) show how).
+`base` configuration needs the Mbed TLS group and its modules, fetched once as in [step 1](#1-build-the-image).
 
 | Task or profile | What it does |
 |---|---|
@@ -161,36 +160,39 @@ authorisation at the top of this page. The attach profiles do not build: the ima
 behind the link. While **Board: Build** runs, VS Code shows that it is waiting for the `preLaunchTask`; that notice
 is normal.
 
-## The `net` image on the bench
+## The base image on the bench
 
 | Item | Value |
 |---|---|
 | UART log | LPUART1 at 115200 baud (`app/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay`) |
-| Board address | `192.168.77.2`, static, no DHCP client (`app/conf/net.conf`, `app/Kconfig`) |
-| MAC address | `02:43:52:55:58:20`, from the devicetree |
-| Host peer | `192.168.77.1` on a `/24` network, listening on TCP port `42420` and echoing what it receives |
+| Serial command line | LPUART3 at 115200 baud, the alias `crux-serial0` (same file); with no account, `!setup` at the login prompt creates the first account. No source in this repository says how LPUART3 of this board reaches a terminal (same file, lines 20-21) |
+| Board address | `192.168.77.2/24`, static, no DHCP client (`app/conf/base.conf`) |
+| MAC address | `02:43:52:55:58:20` (`app/boards/net.overlay`) |
+| Web management | HTTPS on `192.168.77.2` port 443, with a certificate that the board makes at its first start (`app/conf/base.conf`) |
+| Time server | SNTP at `192.168.77.1`, the default of `CRUX_CONTROLLER_TIME_SERVER` (`zephyr/Kconfig`) |
+| Medium | a RAM disk (`app/boards/management.overlay`), so the accounts, the key and the certificate are made again after each reset |
 
-The log shows `workload:` lines `cycle=10` to `cycle=1750` in steps of 10 and `net:` lines. With no peer
-listening, `net: exchange failed cycle=<n> result=-2` is the expected line, one per message; with a peer,
-`net: exchange ok cycle=<n>`. The record of the two runs is
-[docs/findings/s2-first-board-run.md](findings/s2-first-board-run.md).
+No board record of the base image exists, so this page gives no expected log. The record of the two runs of the `net`
+image, which `main` does not build, is [docs/findings/s2-first-board-run.md](findings/s2-first-board-run.md).
 
 ## Other boards
 
-`scripts/build-board.sh` and **Board: Build** (with `crux.board`) take any board target, but the build configurations are the RT1060-EVKB's.
-The overlays of `net`, `sntp`, `management` and `system` set the Ethernet, LED and watchdog nodes of this board, and the script passes them for every board.
-`file` depends on a Crux FatFs provider for the RT1062 SoC only; on the RT1060 EVK it needs the QSPI variant at revision B.
-A second board first needs the board-specific fragments and overlays split per board and configuration, which the workflows, the `Budget` job and the script do not support yet.
+`scripts/build-board.sh` and **Board: Build** (with `crux.board`) take any board target, but the fragment and overlays
+of the base image are the RT1060-EVKB's: `boards/net.overlay`, `boards/management.overlay` and
+`boards/retained.overlay` set the Ethernet, RAM disk, watchdog and retained-memory nodes of this board, and
+`conf/base.conf` selects the RT1060 RAM disk provider and the TRNG entropy source. The script passes them for every
+board. A second board first needs these values split into per-board files, which the workflows, the `Budget` job and
+the script do not support yet.
 
 ## Known limits
 
-- Only the `net` image has a board record ([roadmap](roadmap.md#what-has-run-on-a-board)).
-- **file** needs a microSD card with a directory named `files` (`app/Kconfig`).
-- **sntp** sets the Crux Time clock from an SNTP server, by default `192.168.77.1`, so the host peer needs a
-  responder on UDP port 123.
-- **management** serves HTTPS on `192.168.77.2` port 443 with a certificate that the board makes for itself. The
-  image has no account, and nothing persists across a reset because the medium is a RAM disk.
-- **system** needs a person present and a time limit decided before the board is programmed. It arms a hardware watchdog before the workload starts and feeds it from the
-  producer thread, so a failed start leaves nothing feeding it and the board resets in a loop
-  ([`docs/findings/s4-system-composition.md`](findings/s4-system-composition.md), friction 7). A debug session that
-  halts the core also stops the feed.
+- The base image has no board record ([roadmap](roadmap.md#what-has-run-on-a-board)).
+- A first run of the base image on a board needs a person present and a time limit decided before the board is
+  programmed. The image arms the hardware watchdog (WDOG1, alias `crux-watchdog0`) through health supervision: a
+  startup step past its deadline or a hung framework thread ends in a reset ([architecture](architecture.md)), and a
+  fault in the services of safe mode is left to a boot loader or the product's recovery path (specification R3),
+  which the base image does not have, so the board can reset in a loop until it is recovered as the Crux board page
+  describes. A debug session that halts the core also stops the feed, so the board may reset.
+- Nothing persists across a reset, because the medium is a RAM disk.
+- The SNTP default `192.168.77.1` needs a responder on UDP port 123 on the host peer, or the time stays not
+  synchronised.

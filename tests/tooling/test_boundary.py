@@ -68,13 +68,12 @@ class AppRules(unittest.TestCase):
         files = {"app/src/main.c": "#include <crux/ports/zephyr/file_native.h>\n"}
         self.assertEqual(["crux/ports/zephyr/file_native.h"], reasons(run(files)))
 
-    def test_socket_profile_headers_pass_in_the_application(self):
-        names = [
-            "sys/socket.h", "netinet/in.h", "arpa/inet.h", "poll.h",
-            "fcntl.h", "unistd.h", "errno.h", "time.h",
-        ]
-        text = "".join(f"#include <{n}>\n" for n in names)
-        self.assertEqual([], run({"app/src/net.c": text}))
+    def test_socket_profile_headers_fail_in_the_application(self):
+        # main() of the base image and of minimal uses no socket, so the Sockets profile left the
+        # rule of app/src with the configurations that used it. errno.h and time.h are ISO C too.
+        for name in ("sys/socket.h", "netinet/in.h", "arpa/inet.h", "poll.h", "fcntl.h", "unistd.h"):
+            self.assertEqual([name], reasons(run({"app/src/net.c": f"#include <{name}>\n"})), name)
+        self.assertEqual([], run({"app/src/main.c": "#include <errno.h>\n#include <time.h>\n"}))
 
     def test_other_posix_header_fails_in_the_application(self):
         files = {"app/src/main.c": "#include <pthread.h>\n"}
@@ -89,8 +88,8 @@ class AppRules(unittest.TestCase):
 
     def test_local_header_in_a_subdirectory_resolves(self):
         files = {
-            "app/src/main.c": '#include "net/client.h"\n',
-            "app/src/net/client.h": "",
+            "app/src/main.c": '#include "sub/part.h"\n',
+            "app/src/sub/part.h": "",
         }
         self.assertEqual([], run(files))
 
@@ -111,31 +110,6 @@ class AppRules(unittest.TestCase):
     def test_header_files_are_scanned_too(self):
         files = {"app/src/adapter.h": "#include <zephyr/kernel.h>\n"}
         self.assertEqual(["zephyr/kernel.h"], reasons(run(files)))
-
-
-class WorkloadRules(unittest.TestCase):
-    def test_iso_c_only_passes(self):
-        files = {"workload/cycle.c": "#include <stdint.h>\n#include <string.h>\n"}
-        self.assertEqual([], run(files))
-
-    def test_crux_header_fails_in_the_workload(self):
-        files = {"workload/cycle.c": "#include <crux/time.h>\n"}
-        self.assertEqual(["crux/time.h"], reasons(run(files)))
-
-    def test_socket_header_fails_in_the_workload(self):
-        files = {"workload/cycle.c": "#include <sys/socket.h>\n"}
-        self.assertEqual(["sys/socket.h"], reasons(run(files)))
-
-    def test_zephyr_header_fails_in_the_workload(self):
-        files = {"workload/cycle.c": "#include <zephyr/kernel.h>\n"}
-        self.assertEqual(["zephyr/kernel.h"], reasons(run(files)))
-
-    def test_local_header_passes_in_the_workload(self):
-        files = {
-            "workload/cycle.c": '#include "workload/cycle.h"\n',
-            "workload/include/workload/cycle.h": "",
-        }
-        self.assertEqual([], run(files))
 
 
 class CruxPublicHeaders(unittest.TestCase):
@@ -243,16 +217,16 @@ class Reviewed(unittest.TestCase):
         text = "char c = '\"';\n#include <zephyr/kernel.h>\n"
         self.assertEqual(["zephyr/kernel.h"], reasons(run({"app/src/a.c": text})))
 
-    def test_the_application_may_include_the_workload_header(self):
+    def test_the_application_may_not_include_a_header_of_the_portable_core(self):
         files = {
-            "app/src/main.c": '#include "workload.h"\n',
-            "workload/include/workload.h": "#include <stdint.h>\n",
+            "app/src/main.c": '#include "startup.h"\n#include "../../framework/src/startup.h"\n',
+            "framework/src/startup.h": "#include <stdint.h>\n",
         }
-        self.assertEqual([], run(files))
+        self.assertEqual(["startup.h", "../../framework/src/startup.h"], reasons(run(files)))
 
-    def test_the_workload_may_not_include_an_application_header(self):
+    def test_the_portable_core_may_not_include_an_application_header(self):
         files = {
-            "workload/src/a.c": '#include "../../app/src/adapter.h"\n',
+            "framework/src/a.c": '#include "../../app/src/adapter.h"\n',
             "app/src/adapter.h": "",
         }
         self.assertEqual(1, len(run(files)))
@@ -287,14 +261,14 @@ class Hardening(unittest.TestCase):
 
 
 class CompositionZone(unittest.TestCase):
-    """app/compose is the one place that may name the File composition interface and mount.
+    """framework/compose is the one place that may name the composition interfaces and mount.
 
-    It may include <crux/file_zephyr.h>, public <crux/NAME.h> headers, ISO C headers and an
-    explicit allow-list of Zephyr headers. app/src keeps its rules and reaches the zone only
-    through a product-owned header that lives in app/src.
+    It may include the composition interfaces, public <crux/NAME.h> headers, ISO C headers, an
+    explicit allow-list of Zephyr headers and the port headers of framework/src. app/src and the
+    portable core keep their rules and cannot reach the zone.
     """
 
-    ZONE = "app/compose/mount.c"
+    ZONE = "framework/compose/mount.c"
 
     def crux_root(self, composition=("file_zephyr.h",), public=("file.h", "time.h")):
         directory = tempfile.TemporaryDirectory()
@@ -311,7 +285,7 @@ class CompositionZone(unittest.TestCase):
         return root
 
     def in_zone(self, text, name="mount.c", **kwargs):
-        return run({f"app/compose/{name}": text}, **kwargs)
+        return run({f"framework/compose/{name}": text}, **kwargs)
 
     # What the zone may include.
 
@@ -332,38 +306,31 @@ class CompositionZone(unittest.TestCase):
 
     def test_the_zone_may_include_its_own_headers(self):
         files = {
-            "app/compose/mount.c": '#include "mount_private.h"\n',
-            "app/compose/mount_private.h": "#include <zephyr/fs/fs.h>\n",
+            "framework/compose/mount.c": '#include "mount_private.h"\n',
+            "framework/compose/mount_private.h": "#include <zephyr/fs/fs.h>\n",
         }
         self.assertEqual([], run(files))
 
-    def test_the_zone_may_include_the_product_owned_header_of_app_src(self):
+    def test_the_zone_may_include_the_port_header_of_the_core(self):
         files = {
-            "app/compose/mount.c": '#include "storage_port.h"\n#include "../src/storage_port.h"\n',
-            "app/src/storage_port.h": "#include <crux/file.h>\n",
+            "framework/compose/mount.c": '#include "storage_port.h"\n#include "../src/storage_port.h"\n',
+            "framework/src/storage_port.h": "#include <crux/file.h>\n",
         }
         self.assertEqual([], run(files))
 
-    def test_the_zone_may_include_only_header_files_of_app_src(self):
-        # The port is a header. A source file of app/src is not part of it.
+    def test_the_zone_may_include_only_header_files_of_the_core(self):
+        # The port is a header. A source file of framework/src is not part of it.
         files = {
-            "app/compose/mount.c": '#include "../src/main.c"\n',
-            "app/src/main.c": "",
+            "framework/compose/mount.c": '#include "../src/main.c"\n',
+            "framework/src/main.c": "",
         }
         self.assertEqual(["../src/main.c"], reasons(run(files)))
         for name in ("main.inc", "main.cc", "main"):
-            files = {"app/compose/mount.c": f'#include "../src/{name}"\n', f"app/src/{name}": ""}
+            files = {"framework/compose/mount.c": f'#include "../src/{name}"\n', f"framework/src/{name}": ""}
             self.assertEqual([f"../src/{name}"], reasons(run(files)), name)
 
-    def test_app_src_keeps_its_rule_for_the_files_of_the_workload_include_root(self):
-        # Unchanged: a quoted include that resolves inside workload/include passes, whatever the suffix.
-        files = {"app/src/main.c": '#include "table.inc"\n', "workload/include/table.inc": ""}
-        self.assertEqual([], run(files))
-
     def test_the_zone_has_no_direct_way_to_the_sockets_profile(self):
-        # Direct includes fail. An app/src header that includes a Sockets profile header is legal
-        # under the app/src rules, and the zone may include that header: the rule is about what the
-        # zone writes, and docs/composition-zone.md says so.
+        # Direct includes fail, and a port header of the core may not include one either.
         self.assertEqual(["sys/socket.h"], reasons(self.in_zone("#include <sys/socket.h>\n")))
 
     # What the zone may not include.
@@ -380,7 +347,7 @@ class CompositionZone(unittest.TestCase):
 
     def test_a_private_header_fails_even_when_it_exists_outside_the_tree(self):
         files = {
-            "app/compose/mount.c": '#include "../../crux/components/file/src/file_port.h"\n',
+            "framework/compose/mount.c": '#include "../../crux/components/file/src/file_port.h"\n',
             "crux/components/file/src/file_port.h": "",
         }
         self.assertEqual(1, len(run(files)))
@@ -471,14 +438,14 @@ class CompositionZone(unittest.TestCase):
                               public=("file.h", "time.h", "cli.h", "access.h"))
 
     def test_the_zones_may_include_the_cli_composition_interface(self):
-        for tree in ("app/compose", "framework/compose"):
+        for tree in ("framework/compose",):
             files = {f"{tree}/cli_start.c": f"#include <{self.CLI_ZEPHYR}>\n#include <crux/cli.h>\n"}
             for root in (None, self.cli_root()):
                 self.assertEqual([], run(files, crux_root=root), (tree, root))
 
     def test_the_cli_interface_fails_outside_the_composition_zones(self):
         for root in (None, self.cli_root()):
-            for tree in ("app/src", "app/os", "workload", "include", "framework/src", "framework/os"):
+            for tree in ("app/src", "include", "framework/src", "framework/os"):
                 files = {f"{tree}/x.c": f"#include <{self.CLI_ZEPHYR}>\n"}
                 self.assertEqual([self.CLI_ZEPHYR], reasons(run(files, crux_root=root)), (tree, root))
 
@@ -516,14 +483,14 @@ class CompositionZone(unittest.TestCase):
         return self.crux_root(composition=composition, public=("file.h", "time.h", "status.h"))
 
     def test_the_zones_may_include_the_progress_composition_interface(self):
-        for tree in ("app/compose", "framework/compose"):
+        for tree in ("framework/compose",):
             files = {f"{tree}/progress.c": f"#include <{self.PROGRESS_ZEPHYR}>\n"}
             for root in (None, self.progress_root()):
                 self.assertEqual([], run(files, crux_root=root), (tree, root))
 
     def test_the_progress_interface_fails_outside_the_composition_zones(self):
         for root in (None, self.progress_root()):
-            for tree in ("app/src", "app/os", "workload", "include", "framework/src", "framework/os"):
+            for tree in ("app/src", "include", "framework/src", "framework/os"):
                 files = {f"{tree}/x.c": f"#include <{self.PROGRESS_ZEPHYR}>\n"}
                 self.assertEqual([self.PROGRESS_ZEPHYR], reasons(run(files, crux_root=root)),
                                  (tree, root))
@@ -545,14 +512,14 @@ class CompositionZone(unittest.TestCase):
                               public=("file.h", "time.h", "credential_store.h"))
 
     def test_the_zones_may_include_the_erase_composition_interface(self):
-        for tree in ("app/compose", "framework/compose"):
+        for tree in ("framework/compose",):
             files = {f"{tree}/reset.c": f"#include <{self.ERASE_ZEPHYR}>\n"}
             for root in (None, self.erase_root()):
                 self.assertEqual([], run(files, crux_root=root), (tree, root))
 
     def test_the_erase_interface_fails_outside_the_composition_zones(self):
         for root in (None, self.erase_root()):
-            for tree in ("app/src", "app/os", "workload", "include", "framework/src", "framework/os"):
+            for tree in ("app/src", "include", "framework/src", "framework/os"):
                 files = {f"{tree}/x.c": f"#include <{self.ERASE_ZEPHYR}>\n"}
                 self.assertEqual([self.ERASE_ZEPHYR], reasons(run(files, crux_root=root)),
                                  (tree, root))
@@ -603,20 +570,14 @@ class CompositionZone(unittest.TestCase):
     def test_the_adapter_zone_may_not_include_either_header(self):
         for root in (None, self.web_root()):
             for name in (self.WEB_ZEPHYR, self.TLS_CREDENTIALS):
-                files = {"app/os/adapter.c": f"#include <{name}>\n"}
-                self.assertEqual([name], reasons(run(files, crux_root=root)), (name, root))
-
-    def test_the_workload_may_not_include_either_header(self):
-        for root in (None, self.web_root()):
-            for name in (self.WEB_ZEPHYR, self.TLS_CREDENTIALS):
-                files = {"workload/cycle.c": f"#include <{name}>\n"}
+                files = {"framework/os/adapter.c": f"#include <{name}>\n"}
                 self.assertEqual([name], reasons(run(files, crux_root=root)), (name, root))
 
     def test_the_web_interface_fails_outside_the_zone_by_name_without_a_crux_root(self):
         # Without --crux-root the shape test cannot tell a composition interface from a public
         # header, so the name decides. This is the case that a local run without a Crux
         # checkout depends on.
-        (violation,) = run({"app/src/main.c": f"#include <{self.WEB_ZEPHYR}>\n"})
+        (violation,) = run({"framework/src/core.c": f"#include <{self.WEB_ZEPHYR}>\n"})
         self.assertEqual("composition interface, for the composition zone only", violation.reason)
 
     def test_the_quoted_form_of_either_header_fails_in_the_zone(self):
@@ -636,33 +597,29 @@ class CompositionZone(unittest.TestCase):
 
     def test_the_other_web_headers_are_ordinary_public_headers(self):
         # Only crux/web_zephyr.h became composition-only. The portable web headers keep the
-        # rule of every public <crux/NAME.h> header: allowed in app/src, app/os and the zone,
-        # and not in the workload.
+        # rule of every public <crux/NAME.h> header: allowed in app/src, the core and both zones.
         root = self.web_root()
         for name in ("crux/web.h", "crux/web_session.h", "crux/web_management.h",
                      "crux/tls_certificate.h"):
-            for tree in ("app/src/a.c", "app/os/a.c", "app/compose/a.c"):
+            for tree in ("app/src/a.c", "framework/src/a.c", "framework/os/a.c", "framework/compose/a.c"):
                 self.assertEqual([], run({tree: f"#include <{name}>\n"}, crux_root=root), name)
-            self.assertEqual(
-                [name], reasons(run({"workload/a.c": f"#include <{name}>\n"}, crux_root=root))
-            )
 
     def test_the_file_interface_and_the_frozen_headers_keep_their_rules(self):
         root = self.web_root()
         self.assertEqual(
             [], self.in_zone("#include <crux/file_zephyr.h>\n", crux_root=root)
         )
-        for tree in ("app/src/a.c", "app/os/a.c", "workload/a.c"):
+        for tree in ("app/src/a.c", "framework/src/a.c", "framework/os/a.c"):
             self.assertEqual(
                 ["crux/file_zephyr.h"],
                 reasons(run({tree: "#include <crux/file_zephyr.h>\n"}, crux_root=root)),
             )
         for name in sorted(check_boundary.FROZEN_CRUX_HEADERS):
-            for tree in ("app/src/a.c", "app/os/a.c"):
+            for tree in ("app/src/a.c", "framework/os/a.c"):
                 self.assertEqual([name], reasons(run({tree: f"#include <{name}>\n"})), name)
             self.assertEqual([], self.in_zone(f"#include <{name}>\n"), name)
 
-    # app/src and the workload keep their rules.
+    # app/src and the portable core keep their rules.
 
     def test_app_src_may_not_include_the_composition_interface(self):
         files = {"app/src/main.c": "#include <crux/file_zephyr.h>\n"}
@@ -685,44 +642,44 @@ class CompositionZone(unittest.TestCase):
 
     def test_app_src_may_not_reach_a_header_of_the_zone(self):
         for text in (
-            '#include "../compose/mount_private.h"\n',
+            '#include "../../framework/compose/mount_private.h"\n',
             '#include "compose/mount_private.h"\n',
             '#include "mount_private.h"\n',
         ):
             files = {
                 "app/src/main.c": text,
-                "app/compose/mount_private.h": "#include <zephyr/fs/fs.h>\n",
+                "framework/compose/mount_private.h": "#include <zephyr/fs/fs.h>\n",
             }
             self.assertEqual(1, len(run(files)), text)
 
-    def test_a_zone_header_that_app_src_includes_by_a_scanned_path_cannot_hide_zephyr(self):
-        # The product-owned header lives in app/src, so the app rules scan it.
+    def test_a_port_header_that_the_zone_includes_cannot_hide_zephyr(self):
+        # The port header lives in framework/src, so the rules of the core scan it.
         files = {
-            "app/src/main.c": '#include "storage_port.h"\n',
-            "app/src/storage_port.h": "#include <zephyr/fs/fs.h>\n",
+            "framework/compose/mount.c": '#include "../src/storage_port.h"\n',
+            "framework/src/storage_port.h": "#include <zephyr/fs/fs.h>\n",
         }
         self.assertEqual(["zephyr/fs/fs.h"], reasons(run(files)))
 
-    def test_the_workload_may_not_include_the_composition_interface_or_a_zone_header(self):
+    def test_the_core_may_not_include_the_composition_interface_or_a_zone_header(self):
         for text in ("#include <crux/file_zephyr.h>\n", "#include <zephyr/fs/fs.h>\n"):
-            self.assertEqual(1, len(run({"workload/cycle.c": text})), text)
+            self.assertEqual(1, len(run({"framework/src/core.c": text})), text)
         files = {
-            "workload/src/a.c": '#include "../../app/compose/mount_private.h"\n',
-            "app/compose/mount_private.h": "",
+            "framework/src/a.c": '#include "../compose/mount_private.h"\n',
+            "framework/compose/mount_private.h": "",
         }
         self.assertEqual(1, len(run(files)))
 
     def test_a_violation_in_the_zone_names_file_and_line(self):
         text = "#include <crux/file_zephyr.h>\n#include <zephyr/kernel.h>\n"
         (violation,) = self.in_zone(text)
-        self.assertEqual("app/compose/mount.c", violation.path)
+        self.assertEqual("framework/compose/mount.c", violation.path)
         self.assertEqual(2, violation.line)
 
     # The scan forms that the hardening of the application rules covers, for the zone.
 
     def test_every_file_of_the_zone_is_scanned_whatever_its_suffix(self):
         for name in ("m.inc", "m.inl", "m.hh", "m.def", "m.cxx", "m", "m.h"):
-            files = {f"app/compose/{name}": "#include <zephyr/kernel.h>\n"}
+            files = {f"framework/compose/{name}": "#include <zephyr/kernel.h>\n"}
             self.assertEqual(["zephyr/kernel.h"], reasons(run(files)), name)
 
     def test_the_hardened_scan_forms_hold_in_the_zone(self):
@@ -753,7 +710,7 @@ class CompositionZone(unittest.TestCase):
         self.assertEqual([], self.in_zone(text))
 
     def test_the_zone_command_line_reports_a_violation(self):
-        repo = Repo({"app/compose/mount.c": "#include <zephyr/kernel.h>\n"})
+        repo = Repo({"framework/compose/mount.c": "#include <zephyr/kernel.h>\n"})
         self.addCleanup(repo.close)
         result = subprocess.run(
             [sys.executable, str(SCRIPTS / "check_boundary.py"), "--repo", str(repo.root)],
@@ -761,40 +718,38 @@ class CompositionZone(unittest.TestCase):
             text=True,
         )
         self.assertEqual(1, result.returncode)
-        self.assertIn("app/compose/mount.c:1", result.stdout)
+        self.assertIn("framework/compose/mount.c:1", result.stdout)
 
     def test_the_zone_is_listed_with_the_other_rules(self):
         directories = [rule.directory for rule in check_boundary.RULES]
         self.assertEqual(
-            ["app/src", "workload", "app/compose", "app/os",
-             "include", "framework/src", "framework/compose", "framework/os",
+            ["app/src", "include", "framework/src", "framework/compose", "framework/os",
              "tests/framework/fixture", "template"],
             directories,
         )
 
-    def test_the_rules_of_app_src_and_the_workload_are_unchanged(self):
-        # app/src gains the framework core as a root, so that the configurations built on the
-        # workload reach the framework services they compose.
-        app, workload = check_boundary.RULES[:2]
+    def test_the_rule_of_app_src_is_the_rule_of_main(self):
+        # main() of the base image and of minimal: ISO C, public Crux headers and the interface
+        # headers, with no Sockets profile, no extra root and no composition interface by name.
+        app = check_boundary.RULES[0]
+        self.assertEqual("app/src", app.directory)
         self.assertEqual(
-            (True, True, frozenset(), frozenset(), ("workload/include", "framework/src"), False),
+            (False, True, frozenset(), frozenset(), (), False, check_boundary.FROZEN_CRUX_HEADERS,
+             True, True),
             (app.allow_sockets, app.allow_crux, app.zephyr_allow, app.composition_crux,
-             app.extra_roots, app.extra_roots_headers_only),
-        )
-        self.assertEqual(
-            (False, False, frozenset(), frozenset(), ()),
-            (workload.allow_sockets, workload.allow_crux, workload.zephyr_allow,
-             workload.composition_crux, workload.extra_roots),
+             app.extra_roots, app.extra_roots_headers_only, app.deny_crux, app.framework_api,
+             app.deny_composition_names),
         )
 
 
 class OsAdapterZone(unittest.TestCase):
-    """app/os is the adapter zone: OS facilities use Zephyr directly, product behaviour stays in app/src.
+    """framework/os is the adapter zone: OS facilities use Zephyr directly, behaviour stays in the core.
 
     It may include ISO C headers, public <crux/NAME.h> headers, its own tree, header files of
-    app/src (the product-owned port header) and exactly two Zephyr headers, zephyr/kernel.h and
-    zephyr/net/sntp.h. app/src, app/compose and the workload keep failing on those headers, and
-    none of them can reach a header of the adapter zone.
+    framework/src (the port headers) and the Zephyr headers of FRAMEWORK_OS_ZEPHYR_HEADERS, among
+    them zephyr/kernel.h and zephyr/net/sntp.h. app/src, the core and the composition zone keep
+    failing on those headers, and none of them can reach a header of the adapter zone.
+    FrameworkAdapterSupervision below covers the supervision headers of the list.
     """
 
     def crux_root(self, composition=("file_zephyr.h",), public=("file.h", "time.h")):
@@ -812,7 +767,7 @@ class OsAdapterZone(unittest.TestCase):
         return root
 
     def in_adapter(self, text, name="adapter.c", **kwargs):
-        return run({f"app/os/{name}": text}, **kwargs)
+        return run({f"framework/os/{name}": text}, **kwargs)
 
     # What the adapter zone may include.
 
@@ -820,14 +775,14 @@ class OsAdapterZone(unittest.TestCase):
         self.assertEqual([], self.in_adapter("#include <zephyr/kernel.h>\n"))
 
     def test_the_adapter_may_include_the_zephyr_sntp_header(self):
-        # The SNTP library header is the second entry of the adapter allow-list. The adapter uses
+        # The SNTP library header is on the adapter allow-list. The adapter uses
         # its string-based query, so it includes no socket type or socket header itself.
         self.assertEqual([], self.in_adapter("#include <zephyr/net/sntp.h>\n"))
         self.assertEqual([], self.in_adapter("#include <zephyr/kernel.h>\n#include <zephyr/net/sntp.h>\n"))
         self.assertEqual([], self.in_adapter("#include <zephyr/net/sntp.h>\n", name="sntp_private.h"))
 
     def test_the_zephyr_sntp_header_still_fails_outside_the_adapter(self):
-        for tree in ("app/src", "app/compose", "workload"):
+        for tree in ("app/src", "framework/compose", "framework/src"):
             files = {f"{tree}/x.c": "#include <zephyr/net/sntp.h>\n"}
             self.assertEqual(["zephyr/net/sntp.h"], reasons(run(files)), tree)
 
@@ -857,7 +812,7 @@ class OsAdapterZone(unittest.TestCase):
             self.assertEqual([name], reasons(self.in_adapter(f"#include <{name}>\n")), name)
 
     def test_the_adapter_may_include_each_allow_listed_zephyr_header(self):
-        for name in sorted(check_boundary.OS_ADAPTER_ZEPHYR_HEADERS):
+        for name in sorted(check_boundary.FRAMEWORK_OS_ZEPHYR_HEADERS):
             self.assertEqual([], self.in_adapter(f"#include <{name}>\n"), name)
 
     def test_the_adapter_may_include_public_crux_headers_and_iso_c(self):
@@ -866,27 +821,27 @@ class OsAdapterZone(unittest.TestCase):
 
     def test_the_adapter_may_include_its_own_headers(self):
         files = {
-            "app/os/adapter.c": '#include "adapter_private.h"\n',
-            "app/os/adapter_private.h": "#include <zephyr/kernel.h>\n",
+            "framework/os/adapter.c": '#include "adapter_private.h"\n',
+            "framework/os/adapter_private.h": "#include <zephyr/kernel.h>\n",
         }
         self.assertEqual([], run(files))
 
-    def test_the_adapter_may_include_the_product_owned_header_of_app_src(self):
+    def test_the_adapter_may_include_the_port_header_of_the_core(self):
         files = {
-            "app/os/adapter.c": '#include "workload_os.h"\n#include "../src/workload_os.h"\n',
-            "app/src/workload_os.h": "#include <stdint.h>\n",
+            "framework/os/adapter.c": '#include "time_sync_port.h"\n#include "../src/time_sync_port.h"\n',
+            "framework/src/time_sync_port.h": "#include <stdint.h>\n",
         }
         self.assertEqual([], run(files))
 
-    def test_the_adapter_may_include_only_header_files_of_app_src(self):
+    def test_the_adapter_may_include_only_header_files_of_the_core(self):
         for name in ("main.c", "main.inc", "main.cc", "main"):
-            files = {"app/os/adapter.c": f'#include "../src/{name}"\n', f"app/src/{name}": ""}
+            files = {"framework/os/adapter.c": f'#include "../src/{name}"\n', f"framework/src/{name}": ""}
             self.assertEqual([f"../src/{name}"], reasons(run(files)), name)
 
-    def test_a_header_of_app_src_is_scanned_under_the_app_src_rules(self):
+    def test_a_header_of_the_core_is_scanned_under_the_rules_of_the_core(self):
         files = {
-            "app/os/adapter.c": '#include "workload_os.h"\n',
-            "app/src/workload_os.h": "#include <zephyr/kernel.h>\n",
+            "framework/os/adapter.c": '#include "time_sync_port.h"\n',
+            "framework/src/time_sync_port.h": "#include <zephyr/kernel.h>\n",
         }
         self.assertEqual(["zephyr/kernel.h"], reasons(run(files)))
 
@@ -900,7 +855,6 @@ class OsAdapterZone(unittest.TestCase):
             "zephyr/drivers/uart.h",
             "zephyr/net/socket.h",
             "zephyr/fs/fs.h",
-            "zephyr/devicetree.h",
             "zephyr/kernel/thread.h",
             "zephyr/kernel",
             "zephyr/kernel.h.in",
@@ -956,45 +910,24 @@ class OsAdapterZone(unittest.TestCase):
 
     def test_the_adapter_may_not_reach_a_header_of_the_composition_zone(self):
         files = {
-            "app/os/adapter.c": '#include "../compose/mount_private.h"\n',
-            "app/compose/mount_private.h": "#include <zephyr/fs/fs.h>\n",
+            "framework/os/adapter.c": '#include "../compose/mount_private.h"\n',
+            "framework/compose/mount_private.h": "#include <zephyr/fs/fs.h>\n",
         }
         self.assertEqual(["../compose/mount_private.h"], reasons(run(files)))
 
     # The allow-list is exact.
 
     def test_the_allow_list_has_no_wildcards_and_names_only_zephyr_headers(self):
-        names = check_boundary.OS_ADAPTER_ZEPHYR_HEADERS
+        names = check_boundary.FRAMEWORK_OS_ZEPHYR_HEADERS
         self.assertIsInstance(names, frozenset)
         for name in names:
             self.assertRegex(name, r"^zephyr/[a-z0-9_/]+\.h$")
             self.assertNotIn("..", name)
             self.assertNotIn("*", name)
 
-    def test_the_adapter_allow_list_is_the_reviewed_set(self):
-        # Changing this set changes what the boundary lets through: it is a reviewed change
-        # of this test, of docs/composition-zone.md and of the pull request that justifies it.
-        self.assertEqual(
-            {"zephyr/kernel.h", "zephyr/net/sntp.h"}, set(check_boundary.OS_ADAPTER_ZEPHYR_HEADERS)
-        )
-
-    def test_the_adapter_rule_is_the_reviewed_rule(self):
-        adapter = next(r for r in check_boundary.RULES if r.directory == "app/os")
-        # The rule allows the SNTP header and no socket header: sockets stay off for the zone.
-        self.assertEqual(
-            frozenset({"zephyr/kernel.h", "zephyr/net/sntp.h"}), adapter.zephyr_allow
-        )
-        self.assertFalse(adapter.allow_sockets)
-        self.assertEqual(
-            (False, True, check_boundary.OS_ADAPTER_ZEPHYR_HEADERS, frozenset(),
-             ("app/src",), True),
-            (adapter.allow_sockets, adapter.allow_crux, adapter.zephyr_allow,
-             adapter.composition_crux, adapter.extra_roots, adapter.extra_roots_headers_only),
-        )
-
     def test_the_composition_zone_keeps_its_rule_and_its_allow_list(self):
         # zephyr/kernel.h stays off the composition zone's list.
-        compose = next(r for r in check_boundary.RULES if r.directory == "app/compose")
+        compose = next(r for r in check_boundary.RULES if r.directory == "framework/compose")
         self.assertEqual(
             {"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"},
             set(compose.zephyr_allow),
@@ -1007,17 +940,13 @@ class OsAdapterZone(unittest.TestCase):
         )
         self.assertEqual(
             ["zephyr/kernel.h"],
-            reasons(run({"app/compose/mount.c": "#include <zephyr/kernel.h>\n"})),
+            reasons(run({"framework/compose/mount.c": "#include <zephyr/kernel.h>\n"})),
         )
 
     # The other trees keep failing on zephyr/kernel.h, and cannot reach the adapter zone.
 
     def test_app_src_may_not_include_zephyr_kernel(self):
         files = {"app/src/main.c": "#include <zephyr/kernel.h>\n"}
-        self.assertEqual(["zephyr/kernel.h"], reasons(run(files)))
-
-    def test_the_workload_may_not_include_zephyr_kernel(self):
-        files = {"workload/cycle.c": "#include <zephyr/kernel.h>\n"}
         self.assertEqual(["zephyr/kernel.h"], reasons(run(files)))
 
     def assertRejectedAsQuotedHeader(self, files, source, include):
@@ -1030,40 +959,40 @@ class OsAdapterZone(unittest.TestCase):
         self.assertIn("quoted header is not in this tree", violation.reason, include)
 
     def test_app_src_may_not_reach_a_header_of_the_adapter_zone(self):
-        for include in ("../os/adapter_private.h", "os/adapter_private.h", "adapter_private.h"):
+        for include in ("../../framework/os/adapter_private.h", "os/adapter_private.h", "adapter_private.h"):
             files = {
                 "app/src/main.c": f'#include "{include}"\n',
-                "app/os/adapter_private.h": "#include <zephyr/kernel.h>\n",
+                "framework/os/adapter_private.h": "#include <zephyr/kernel.h>\n",
             }
             self.assertRejectedAsQuotedHeader(files, "app/src/main.c", include)
 
     def test_the_composition_zone_may_not_reach_a_header_of_the_adapter_zone(self):
         for include in ("../os/adapter_private.h", "os/adapter_private.h", "adapter_private.h"):
             files = {
-                "app/compose/mount.c": f'#include "{include}"\n',
-                "app/os/adapter_private.h": "#include <zephyr/kernel.h>\n",
+                "framework/compose/mount.c": f'#include "{include}"\n',
+                "framework/os/adapter_private.h": "#include <zephyr/kernel.h>\n",
             }
-            self.assertRejectedAsQuotedHeader(files, "app/compose/mount.c", include)
+            self.assertRejectedAsQuotedHeader(files, "framework/compose/mount.c", include)
 
-    def test_the_workload_may_not_reach_a_header_of_the_adapter_zone(self):
-        for include in ("../../app/os/adapter_private.h", "app/os/adapter_private.h"):
+    def test_the_core_may_not_reach_a_header_of_the_adapter_zone(self):
+        for include in ("../os/adapter_private.h", "os/adapter_private.h"):
             files = {
-                "workload/src/a.c": f'#include "{include}"\n',
-                "app/os/adapter_private.h": "#include <zephyr/kernel.h>\n",
+                "framework/src/a.c": f'#include "{include}"\n',
+                "framework/os/adapter_private.h": "#include <zephyr/kernel.h>\n",
             }
-            self.assertRejectedAsQuotedHeader(files, "workload/src/a.c", include)
+            self.assertRejectedAsQuotedHeader(files, "framework/src/a.c", include)
 
     # Scan forms and reporting hold in the adapter zone.
 
     def test_a_violation_in_the_adapter_names_file_and_line(self):
         text = "#include <zephyr/kernel.h>\n#include <zephyr/sys/printk.h>\n"
         (violation,) = self.in_adapter(text)
-        self.assertEqual("app/os/adapter.c", violation.path)
+        self.assertEqual("framework/os/adapter.c", violation.path)
         self.assertEqual(2, violation.line)
 
     def test_every_file_of_the_adapter_is_scanned_whatever_its_suffix(self):
         for name in ("a.inc", "a.inl", "a.hh", "a.def", "a.cxx", "a", "a.h"):
-            files = {f"app/os/{name}": "#include <zephyr/sys/printk.h>\n"}
+            files = {f"framework/os/{name}": "#include <zephyr/sys/printk.h>\n"}
             self.assertEqual(["zephyr/sys/printk.h"], reasons(run(files)), name)
 
     def test_the_hardened_scan_forms_hold_in_the_adapter(self):
@@ -1121,7 +1050,7 @@ class OsAdapterZone(unittest.TestCase):
         self.assertEqual([], self.in_adapter("#if 0\n#include <zephyr/kernel.h>\n#endif\n"))
 
     def test_the_adapter_command_line_reports_a_violation(self):
-        repo = Repo({"app/os/adapter.c": "#include <zephyr/sys/printk.h>\n"})
+        repo = Repo({"framework/os/adapter.c": "#include <zephyr/sys/printk.h>\n"})
         self.addCleanup(repo.close)
         result = subprocess.run(
             [sys.executable, str(SCRIPTS / "check_boundary.py"), "--repo", str(repo.root)],
@@ -1129,10 +1058,10 @@ class OsAdapterZone(unittest.TestCase):
             text=True,
         )
         self.assertEqual(1, result.returncode)
-        self.assertIn("app/os/adapter.c:1", result.stdout)
+        self.assertIn("framework/os/adapter.c:1", result.stdout)
 
-    def test_the_adapter_command_line_passes_for_the_one_allowed_header(self):
-        repo = Repo({"app/os/adapter.c": "#include <zephyr/kernel.h>\n"})
+    def test_the_adapter_command_line_passes_for_an_allowed_header(self):
+        repo = Repo({"framework/os/adapter.c": "#include <zephyr/kernel.h>\n"})
         self.addCleanup(repo.close)
         result = subprocess.run(
             [sys.executable, str(SCRIPTS / "check_boundary.py"), "--repo", str(repo.root)],
@@ -1143,16 +1072,16 @@ class OsAdapterZone(unittest.TestCase):
 
     PRODUCT = {
         "app/src/main.c": "#include <stdint.h>\n",
-        "workload/src/cycle.c": "#include <stdint.h>\n",
+        "framework/src/core.c": "#include <stdint.h>\n",
     }
 
     def test_an_absent_adapter_tree_is_skipped(self):
-        # main has no app/os yet, and the check must keep passing there. A clean result alone
-        # would also come from a rule that never ran, so the same layout with the tree present
-        # must report the violation that the tree holds.
-        with_tree = dict(self.PRODUCT, **{"app/os/adapter.c": "#include <zephyr/sys/printk.h>\n"})
+        # A layout without framework/os must keep passing. A clean result alone would also come
+        # from a rule that never ran, so the same layout with the tree present must report the
+        # violation that the tree holds.
+        with_tree = dict(self.PRODUCT, **{"framework/os/adapter.c": "#include <zephyr/sys/printk.h>\n"})
         (violation,) = run(with_tree)
-        self.assertEqual("app/os/adapter.c", violation.path)
+        self.assertEqual("framework/os/adapter.c", violation.path)
         self.assertEqual("zephyr/sys/printk.h", violation.include)
         self.assertEqual([], run(self.PRODUCT))
 
@@ -1173,9 +1102,9 @@ class OsAdapterZone(unittest.TestCase):
         # lose the violation of a later tree, and the adapter is the last one.
         for tree, name in (
             ("app/src", "main.c"),
-            ("workload", "cycle.c"),
-            ("app/compose", "mount.c"),
-            ("app/os", "adapter.c"),
+            ("framework/src", "core.c"),
+            ("framework/compose", "mount.c"),
+            ("framework/os", "adapter.c"),
         ):
             files = {f"{tree}/{name}": "#include <zephyr/sys/printk.h>\n"}
             self.assertEqual([f"{tree}/{name}"], [v.path for v in run(files)], tree)
@@ -1183,19 +1112,19 @@ class OsAdapterZone(unittest.TestCase):
     def test_an_absent_adapter_tree_does_not_hide_the_violations_of_the_other_trees(self):
         files = {
             "app/src/main.c": "#include <zephyr/kernel.h>\n",
-            "workload/src/cycle.c": "#include <crux/time.h>\n",
+            "framework/src/core.c": "#include <sys/socket.h>\n",
         }
         self.assertEqual(
-            ["app/src/main.c", "workload/src/cycle.c"], sorted(v.path for v in run(files))
+            ["app/src/main.c", "framework/src/core.c"], sorted(v.path for v in run(files))
         )
 
 
 class FrozenCruxHeaders(unittest.TestCase):
-    """app/src and app/os may not include the three frozen Crux headers.
+    """Every tree but the composition zone may not include the three frozen Crux headers.
 
-    OS facilities of the product use Zephyr directly in the adapter zone, so a later change must
+    OS facilities of the framework use Zephyr directly in the adapter zone, so a later change must
     not bring Crux Thread, Sync or Serial back. The other public Crux headers stay allowed, and the
-    rule does not touch the workload (which has no Crux header at all) or the composition zone.
+    rule does not touch the composition zone.
     Crux Queue is not on the list because Crux no longer publishes <crux/queue.h>; RemovedCruxQueue
     below checks that the header still fails.
     """
@@ -1218,20 +1147,20 @@ class FrozenCruxHeaders(unittest.TestCase):
 
     def test_each_frozen_header_fails_in_app_src(self):
         for name in self.FROZEN:
-            violations = run({"app/src/workload.c": f"#include <{name}>\n"})
+            violations = run({"app/src/main.c": f"#include <{name}>\n"})
             self.assertEqual([name], reasons(violations), name)
             self.assertIn("frozen", violations[0].reason, name)
 
     def test_each_frozen_header_fails_in_the_adapter_zone(self):
         for name in self.FROZEN:
-            violations = run({"app/os/adapter.c": f"#include <{name}>\n"})
+            violations = run({"framework/os/adapter.c": f"#include <{name}>\n"})
             self.assertEqual([name], reasons(violations), name)
             self.assertIn("frozen", violations[0].reason, name)
 
     def test_each_frozen_header_fails_when_crux_publishes_it(self):
         root = self.crux_root()
         for name in self.FROZEN:
-            for path in ("app/src/a.c", "app/os/a.c"):
+            for path in ("app/src/a.c", "framework/os/a.c"):
                 self.assertEqual([name], reasons(run({path: f"#include <{name}>\n"}, root)), path)
 
     def test_the_message_names_the_header_and_the_way_out(self):
@@ -1239,15 +1168,15 @@ class FrozenCruxHeaders(unittest.TestCase):
         self.assertEqual("app/src/a.c", violation.path)
         self.assertEqual(1, violation.line)
         self.assertIn("frozen", violation.reason)
-        self.assertIn("app/os", violation.reason)
+        self.assertIn("framework/os", violation.reason)
 
     def test_the_other_public_headers_still_pass_in_both_trees(self):
         text = "".join(f"#include <{name}>\n" for name in self.STILL_ALLOWED)
         self.assertEqual([], run({"app/src/a.c": text}))
-        self.assertEqual([], run({"app/os/a.c": text}))
+        self.assertEqual([], run({"framework/os/a.c": text}))
         root = self.crux_root()
         self.assertEqual([], run({"app/src/a.c": text}, root))
-        self.assertEqual([], run({"app/os/a.c": text}, root))
+        self.assertEqual([], run({"framework/os/a.c": text}, root))
 
     def test_the_hardened_scan_forms_find_a_frozen_header(self):
         for text in (
@@ -1258,37 +1187,31 @@ class FrozenCruxHeaders(unittest.TestCase):
             "#include_next <crux/serial.h>\n",
             "#import <crux/serial.h>\n",
         ):
-            for tree in ("app/src", "app/os"):
+            for tree in ("app/src", "framework/os"):
                 self.assertEqual(["crux/serial.h"], reasons(run({f"{tree}/a.c": text})), (tree, text))
 
     def test_a_commented_frozen_include_is_ignored(self):
         text = "/* #include <crux/thread.h> */\n// #include <crux/serial.h>\n"
         self.assertEqual([], run({"app/src/a.c": text}))
-        self.assertEqual([], run({"app/os/a.c": text}))
+        self.assertEqual([], run({"framework/os/a.c": text}))
 
     def test_a_frozen_header_fails_in_a_header_file_too(self):
         self.assertEqual(["crux/sync.h"], reasons(run({"app/src/port.h": "#include <crux/sync.h>\n"})))
-        self.assertEqual(["crux/sync.h"], reasons(run({"app/os/port.h": "#include <crux/sync.h>\n"})))
+        self.assertEqual(["crux/sync.h"], reasons(run({"framework/os/port.h": "#include <crux/sync.h>\n"})))
 
-    def test_only_the_two_product_trees_carry_the_rule(self):
+    def test_every_tree_but_the_composition_zone_carries_the_rule(self):
         denied = {r.directory: r.deny_crux for r in check_boundary.RULES}
-        self.assertEqual(check_boundary.FROZEN_CRUX_HEADERS, denied["app/src"])
-        self.assertEqual(check_boundary.FROZEN_CRUX_HEADERS, denied["app/os"])
-        self.assertEqual(frozenset(), denied["workload"])
-        self.assertEqual(frozenset(), denied["app/compose"])
-
-    def test_the_workload_keeps_its_own_message(self):
-        # The workload has no Crux header at all; the deny rule is not what stops it.
-        (violation,) = run({"workload/cycle.c": "#include <crux/thread.h>\n"})
-        self.assertEqual("Crux header in portable code", violation.reason)
+        for directory, value in denied.items():
+            expected = frozenset() if directory == "framework/compose" else check_boundary.FROZEN_CRUX_HEADERS
+            self.assertEqual(expected, value, directory)
 
     def test_the_composition_zone_is_not_changed_by_the_rule(self):
-        compose = next(r for r in check_boundary.RULES if r.directory == "app/compose")
+        compose = next(r for r in check_boundary.RULES if r.directory == "framework/compose")
         self.assertEqual(frozenset(), compose.deny_crux)
         self.assertTrue(compose.allow_crux)
 
     def test_the_command_line_reports_a_frozen_header(self):
-        repo = Repo({"app/os/adapter.c": "#include <crux/thread.h>\n"})
+        repo = Repo({"framework/os/adapter.c": "#include <crux/thread.h>\n"})
         self.addCleanup(repo.close)
         result = subprocess.run(
             [sys.executable, str(SCRIPTS / "check_boundary.py"), "--repo", str(repo.root)],
@@ -1296,7 +1219,7 @@ class FrozenCruxHeaders(unittest.TestCase):
             text=True,
         )
         self.assertEqual(1, result.returncode)
-        self.assertIn("app/os/adapter.c:1", result.stdout)
+        self.assertIn("framework/os/adapter.c:1", result.stdout)
         self.assertIn("frozen", result.stdout)
 
 
@@ -1325,16 +1248,12 @@ class RemovedCruxQueue(unittest.TestCase):
 
     def test_the_queue_header_fails_in_every_product_tree_when_crux_does_not_publish_it(self):
         root = self.crux_root()
-        for path in ("app/src/a.c", "app/os/a.c", "app/compose/a.c"):
+        for path in ("app/src/a.c", "framework/os/a.c", "framework/compose/a.c"):
             violations = run({path: "#include <crux/queue.h>\n"}, root)
             self.assertEqual(["crux/queue.h"], reasons(violations), path)
             self.assertEqual(
                 "not a public Crux header at the pinned revision", violations[0].reason, path
             )
-
-    def test_the_queue_header_fails_in_the_workload_as_any_crux_header_does(self):
-        (violation,) = run({"workload/a.c": "#include <crux/queue.h>\n"}, self.crux_root())
-        self.assertEqual("Crux header in portable code", violation.reason)
 
     def test_the_hardened_scan_forms_find_the_queue_header(self):
         root = self.crux_root()
@@ -1343,7 +1262,7 @@ class RemovedCruxQueue(unittest.TestCase):
             "#include \\\n<crux/queue.h>\n",
             "#import <crux/queue.h>\n",
         ):
-            for tree in ("app/src", "app/os"):
+            for tree in ("app/src", "framework/os"):
                 self.assertEqual(
                     ["crux/queue.h"], reasons(run({f"{tree}/a.c": text}, root)), (tree, text)
                 )
@@ -1366,10 +1285,10 @@ class FrameworkTrees(unittest.TestCase):
     """The trees of the controller framework module and of its interface header.
 
     include/ holds the interface header that a product includes. framework/src is the portable
-    core: the rules of app/src without the Sockets profile and without the workload.
-    framework/compose and framework/os are the composition and adapter zones of the module, with
-    the same allow-lists as app/compose and app/os, and they reach the core through its header
-    files only. A source file of the module that no rule covers fails the check.
+    core: ISO C, public Crux headers and the interface headers, with no Sockets profile.
+    framework/compose and framework/os are the composition and adapter zones of the module, and
+    they reach the core through its header files only. A source file of the module that no rule
+    covers fails the check.
     """
 
     API = "include/controller/framework.h"
@@ -1399,12 +1318,10 @@ class FrameworkTrees(unittest.TestCase):
                 directory,
             )
 
-    def test_the_legacy_zones_keep_their_rules(self):
+    def test_only_the_zones_may_not_include_the_interface_headers(self):
         rules = {rule.directory: rule for rule in check_boundary.RULES}
-        self.assertFalse(rules["app/compose"].framework_api)
-        self.assertFalse(rules["app/os"].framework_api)
-        self.assertFalse(rules["workload"].framework_api)
-        self.assertTrue(rules["app/src"].framework_api)
+        for directory, rule in rules.items():
+            self.assertEqual(directory not in ("framework/compose", "framework/os"), rule.framework_api, directory)
 
     # The portable core.
 
@@ -1429,16 +1346,16 @@ class FrameworkTrees(unittest.TestCase):
             files = {"framework/src/core.c": f"#include <{name}>\n"}
             self.assertEqual([name], reasons(run(files)), name)
 
-    def test_the_core_may_not_reach_the_workload_or_a_zone_header(self):
+    def test_the_core_may_not_reach_app_src_or_a_zone_header(self):
         files = {
-            "framework/src/core.c": '#include "../../workload/include/workload.h"\n'
+            "framework/src/core.c": '#include "../../app/src/composition.h"\n'
                                     '#include "../compose/mount.h"\n#include "../os/thread.h"\n',
-            "workload/include/workload.h": "",
+            "app/src/composition.h": "",
             "framework/compose/mount.h": "",
             "framework/os/thread.h": "",
         }
         self.assertEqual(
-            ["../../workload/include/workload.h", "../compose/mount.h", "../os/thread.h"],
+            ["../../app/src/composition.h", "../compose/mount.h", "../os/thread.h"],
             reasons(run(files)),
         )
 
@@ -1510,9 +1427,9 @@ class FrameworkTrees(unittest.TestCase):
         files = {self.API: "", "app/src/main.c": text, "framework/src/framework.c": text}
         self.assertEqual([], run(files))
 
-    def test_the_interface_header_fails_in_the_zones_and_the_workload(self):
+    def test_the_interface_header_fails_in_the_zones(self):
         text = "#include <controller/framework.h>\n"
-        for tree in ("app/compose", "app/os", "framework/compose", "framework/os", "workload"):
+        for tree in ("framework/compose", "framework/os"):
             files = {self.API: "", f"{tree}/x.c": text}
             self.assertEqual(["controller/framework.h"], reasons(run(files)), tree)
 
@@ -1557,9 +1474,9 @@ class FrameworkTrees(unittest.TestCase):
 class FrameworkAdapterSupervision(unittest.TestCase):
     """The adapter zone of the module, framework/os, holds the health supervision of the framework.
 
-    Its list is the list of app/os plus the Zephyr headers that the supervisor thread, the task
-    watchdog, the retained region and the fatal error handler need (FRAMEWORK_OS_ZEPHYR_HEADERS).
-    app/os keeps its two headers, and no other tree gains any of the new ones.
+    Its list is the kernel and SNTP headers plus the Zephyr headers that the supervisor thread, the
+    task watchdog, the retained region and the fatal error handler need
+    (FRAMEWORK_OS_ZEPHYR_HEADERS). No other tree may include the supervision headers.
     """
 
     SUPERVISION = {
@@ -1579,13 +1496,6 @@ class FrameworkAdapterSupervision(unittest.TestCase):
         )
         self.assertIsInstance(check_boundary.FRAMEWORK_OS_ZEPHYR_HEADERS, frozenset)
 
-    def test_the_list_of_app_os_is_unchanged(self):
-        self.assertEqual(
-            {"zephyr/kernel.h", "zephyr/net/sntp.h"}, set(check_boundary.OS_ADAPTER_ZEPHYR_HEADERS)
-        )
-        adapter = next(r for r in check_boundary.RULES if r.directory == "app/os")
-        self.assertEqual(check_boundary.OS_ADAPTER_ZEPHYR_HEADERS, adapter.zephyr_allow)
-
     def test_each_supervision_header_passes_in_the_module_adapter_zone(self):
         for name in sorted(self.SUPERVISION):
             files = {"framework/os/supervisor.c": f"#include <{name}>\n"}
@@ -1593,13 +1503,13 @@ class FrameworkAdapterSupervision(unittest.TestCase):
 
     def test_each_supervision_header_fails_in_every_other_tree(self):
         for name in sorted(self.SUPERVISION):
-            for tree in ("app/src", "app/os", "workload", "include", "framework/src"):
+            for tree in ("app/src", "include", "framework/src"):
                 files = {f"{tree}/x.c": f"#include <{name}>\n"}
                 self.assertEqual([name], reasons(run(files)), (tree, name))
 
     def test_the_composition_zones_gain_only_the_devicetree_header_they_already_had(self):
         for name in sorted(self.SUPERVISION - {"zephyr/devicetree.h"}):
-            for tree in ("app/compose", "framework/compose"):
+            for tree in ("framework/compose",):
                 files = {f"{tree}/x.c": f"#include <{name}>\n"}
                 self.assertEqual([name], reasons(run(files)), (tree, name))
 

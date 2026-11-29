@@ -37,11 +37,24 @@ SPDX = {
 }
 
 
-def make_build_dir(base, image=IMAGE, config=CONFIG):
+# The two workspaces of the rebuild comparison in CI and the lines that differed between them
+# (run 46205735360).
+CI_TOPDIRS = ("/home/runner/work/_temp/first", "/home/runner/work/_temp/second/another/depth")
+CI_PATH_LINES = (
+    'CONFIG_TF_PSA_CRYPTO_DISPATCH_DIR="{topdir}/modules/crypto/tf-psa-crypto/dispatch"\n'
+    'CONFIG_TF_PSA_CRYPTO_MODULE_DIR="{topdir}/modules/crypto/tf-psa-crypto"\n'
+)
+
+
+def make_build_dir(base, image=IMAGE, config=CONFIG, topdir=None):
+    """A build directory as west build leaves it; build_info.yml names the workspace (default: base)."""
     build = pathlib.Path(base) / "build"
     (build / "zephyr").mkdir(parents=True)
     (build / "zephyr" / "zephyr.bin").write_bytes(image)
     (build / "zephyr" / ".config").write_bytes(config)
+    (build / "build_info.yml").write_text(
+        f"west:\n  command: west build\n  topdir: {topdir or base}\n  version: 1.5.0\n"
+    )
     return build
 
 
@@ -105,11 +118,28 @@ class AssembleBundle(unittest.TestCase):
             image_sha256 = hashlib.sha256(IMAGE).hexdigest()
             self.assertEqual(image_sha256, manifest["zephyr_bin_sha256"])
             self.assertEqual(
-                collect.firmware_identity(image_sha256, CONFIG, TARGET),
+                collect.firmware_identity(image_sha256, CONFIG, TARGET, base),
                 manifest["firmware_identity"],
             )
+            self.assertEqual("crux-firmware-identity-v2", manifest["firmware_identity_algorithm"])
             self.assertEqual("0.1.0+1", manifest["product_version"])
             self.assertEqual("v0.1.0", manifest["release_tag"])
+
+    def test_manifest_records_no_workspace_path(self):
+        with tempfile.TemporaryDirectory() as base:
+            text = (make_bundle(base) / "release-manifest.json").read_text()
+            self.assertNotIn(str(pathlib.Path(base)), text)
+
+    def test_assemble_refuses_a_build_without_a_recorded_workspace(self):
+        with tempfile.TemporaryDirectory() as base:
+            build = make_build_dir(base)
+            (build / "build_info.yml").unlink()
+            lock, pins = make_inputs(base)
+            spdx = make_spdx_dir(base)
+            with self.assertRaisesRegex(ValueError, "build_info.yml"):
+                assemble_bundle.assemble(
+                    build, lock, pins, pathlib.Path(base) / "bundle", METADATA, spdx_dir=spdx
+                )
 
     def test_manifest_hashes_every_other_item(self):
         with tempfile.TemporaryDirectory() as base:
@@ -176,6 +206,22 @@ class CheckBundle(unittest.TestCase):
             write_manifest(bundle, manifest)
             problems = check_bundle.check(bundle)
             self.assertTrue(any("firmware_identity" in problem for problem in problems), problems)
+
+    def test_schema_rejects_a_record_of_another_identity_definition(self):
+        # A record from before crux-firmware-identity-v2 has no algorithm field; its identity is v1.
+        for value in (None, "crux-firmware-identity-v1", "crux-firmware-identity-v3"):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as base:
+                bundle = make_bundle(base)
+                manifest = read_manifest(bundle)
+                if value is None:
+                    del manifest["firmware_identity_algorithm"]
+                else:
+                    manifest["firmware_identity_algorithm"] = value
+                write_manifest(bundle, manifest)
+                problems = check_bundle.check(bundle)
+                self.assertTrue(
+                    any("firmware_identity_algorithm" in problem for problem in problems), problems
+                )
 
     def test_schema_rejects_a_manifest_without_spdx_hashes(self):
         for value in (None, {}, {"app.txt": "0" * 64}, {"app.spdx": "short"}):
@@ -406,6 +452,48 @@ class RebuildCompare(unittest.TestCase):
             problems = rebuild_compare.compare(record, other, TARGET)
             self.assertEqual(1, len(problems), problems)
             self.assertIn("firmware_identity", problems[0])
+
+    def test_rebuild_compare_passes_for_the_two_workspaces_of_the_ci_rebuild(self):
+        with tempfile.TemporaryDirectory() as base:
+            first, second = (pathlib.Path(base) / name for name in ("first", "second"))
+            configs = [CONFIG + CI_PATH_LINES.format(topdir=topdir).encode() for topdir in CI_TOPDIRS]
+            build = make_build_dir(first, config=configs[0], topdir=CI_TOPDIRS[0])
+            lock, pins = make_inputs(base)
+            spdx = make_spdx_dir(base)
+            record = read_manifest(assemble_bundle.assemble(
+                build, lock, pins, pathlib.Path(base) / "bundle", METADATA, spdx_dir=spdx))
+            other = make_build_dir(second, config=configs[1], topdir=CI_TOPDIRS[1])
+            self.assertEqual([], rebuild_compare.compare(record, other, TARGET))
+            # The same module path outside the workspace is another configuration.
+            moved = make_build_dir(pathlib.Path(base) / "moved", topdir=CI_TOPDIRS[1],
+                                   config=CONFIG + CI_PATH_LINES.format(topdir="/opt/w").encode())
+            problems = rebuild_compare.compare(record, moved, TARGET)
+            self.assertEqual(1, len(problems), problems)
+            self.assertIn("firmware_identity", problems[0])
+
+    def test_rebuild_compare_refuses_a_record_of_another_identity_definition(self):
+        for value in (None, "crux-firmware-identity-v1"):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as base:
+                record = self.record(base)
+                if value is None:
+                    del record["firmware_identity_algorithm"]
+                else:
+                    record["firmware_identity_algorithm"] = value
+                other = make_build_dir(pathlib.Path(base) / "other")
+                problems = rebuild_compare.compare(record, other, TARGET)
+                self.assertEqual(1, len(problems), problems)
+                self.assertIn("firmware_identity_algorithm", problems[0])
+                self.assertIn("crux-firmware-identity-v2", problems[0])
+                self.assertIn(str(value or "crux-firmware-identity-v1"), problems[0])
+
+    def test_rebuild_compare_still_compares_the_image_of_a_record_of_another_definition(self):
+        with tempfile.TemporaryDirectory() as base:
+            record = self.record(base)
+            del record["firmware_identity_algorithm"]
+            other = make_build_dir(pathlib.Path(base) / "other", image=IMAGE + b"\x00")
+            problems = rebuild_compare.compare(record, other, TARGET)
+            self.assertEqual(2, len(problems), problems)
+            self.assertTrue(any("zephyr_bin_sha256" in problem for problem in problems), problems)
 
     def test_rebuild_compare_ignores_comment_only_configuration_changes(self):
         with tempfile.TemporaryDirectory() as base:

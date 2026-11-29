@@ -95,13 +95,16 @@ class ScheduledBuild(unittest.TestCase):
         self.assertIn("github.event_name != 'schedule'", self.job["if"])
         self.assertIn("github.repository == 'wonny-labs/crux-controller'", self.job["if"])
 
-    def test_fetches_reports_pins_and_builds_net_with_the_gate_required(self):
+    def test_fetches_reports_pins_and_builds_base_with_the_gate_required(self):
         commands = self.commands
         self.assertLess(commands.index("west update"), commands.index("west crux-pins"))
         self.assertLess(commands.index("west crux-pins"), commands.index("west build"))
         self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", commands)
-        self.assertIn("conf/net.conf", commands)
-        self.assertIn("boards/net.overlay", commands)
+        self.assertIn("conf/base.conf", commands)
+        self.assertIn("boards/net.overlay;boards/management.overlay;boards/retained.overlay", commands)
+        # The Mbed TLS group is switched on only after the project list is checked.
+        self.assertLess(commands.index("--mode default"), commands.index("+crux-secure-management"))
+        self.assertLess(commands.index("+crux-secure-management"), commands.index("--mode mbed --baseline"))
 
     def pins_step(self):
         steps = [s for s in [*self.job["steps"], *checks()] if "west crux-pins" in s.get("run", "")]
@@ -158,14 +161,15 @@ class ScheduledBuild(unittest.TestCase):
         self.assertIn("GITHUB_STEP_SUMMARY", summary_steps[0]["run"])
         self.assertIs(self.job["steps"][-1], summary_steps[0])
 
-    def test_the_resolved_net_configuration_is_checked_as_in_ci(self):
-        self.assertEqual(ci_map.run("net-config"), ci_map.run("scheduled-config"))
-        self.assertEqual(ci_map.run("net-build"), ci_map.run("scheduled-build"))
+    def test_the_resolved_base_configuration_is_checked_as_in_ci(self):
+        self.assertEqual(ci_map.run("base-config"), ci_map.run("scheduled-config"))
+        self.assertEqual(ci_map.run("base-build"), ci_map.run("scheduled-build"))
+        self.assertEqual(ci_map.run("base-outputs"), ci_map.run("scheduled-outputs"))
 
     def test_tool_versions_and_sdk_cache_key_match_ci(self):
-        ci = load(WORKFLOWS / "ci.yml")["jobs"]["net"]
+        ci = load(WORKFLOWS / "ci.yml")["jobs"]["base"]
         self.assertEqual(ci["env"]["SDK_VERSION"], self.job["env"]["SDK_VERSION"])
-        self.assertEqual(ci_map.job_env("net")["BOARD"], ci_map.job_env("scheduled-main")["BOARD"])
+        self.assertEqual(ci_map.job_env("base")["BOARD"], ci_map.job_env("scheduled-main")["BOARD"])
         self.assertIn("cmake==3.28.4 ninja==1.11.1 west==1.4.0", self.commands)
         keys = [s["with"]["key"] for s in self.job["steps"] if "actions/cache" in s.get("uses", "")]
         ci_keys = [s["with"]["key"] for s in ci["steps"] if "actions/cache" in s.get("uses", "")]

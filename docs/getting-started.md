@@ -2,7 +2,12 @@
 
 This page sets up the environment and takes you to a first working command, on x86_64 Linux without a board.
 The Dev Container is the route: one Docker image with the tools of the CI jobs. The [Tutorial](tutorial.md)
-continues from here. The words west, workspace, Twister, `native_sim`, pin and Dev Container are defined in the
+continues from here and builds the base image. This repository builds two configurations of `app/`:
+
+- `base`: the controller image with every framework service and no application ([definition](glossary.md#framework-and-build-configurations)).
+- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).
+
+The words west, workspace, Twister, `native_sim`, pin and Dev Container are defined in the
 [glossary](glossary.md).
 
 ## Prerequisites
@@ -108,7 +113,7 @@ Linux or the Dev Container.
 
 Nothing here needs a board. For the probe, the J-Link software, flash and debug on the RT1060-EVKB, follow
 [Board bring-up](board-bring-up.md), which links the Crux board page and adds this repository's own image, tasks,
-debug profiles and expected log. Its [Connect the probe](board-bring-up.md#2-connect-the-probe) step comes before
+debug profiles and the network and console values of the base image. Its [Connect the probe](board-bring-up.md#2-connect-the-probe) step comes before
 the first J-Link check.
 
 ## If something fails
@@ -118,4 +123,4 @@ skips what is done.
 
 ## Next steps
 
-Follow the [Tutorial](tutorial.md): the host tests, the `native_sim` scenarios and the board build.
+Follow the [Tutorial](tutorial.md): the host tests, the `native_sim` scenarios of the base image and its board build.
