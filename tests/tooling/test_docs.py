@@ -70,6 +70,42 @@ class Promises(unittest.TestCase):
         self.assertIn("docs/product-composition.md", body)
 
 
+class DisclosurePolicy(unittest.TestCase):
+    """Criterion 40 (specification section 6.3, V3): SECURITY.md states the scope, the private
+    reporting channel, the target times for acknowledgement and fix, coordinated disclosure, advisory
+    and CVE publication, and the supported versions; an advisory template exists; the release notes
+    have a Security section. The values are the maintainers' (approved 2026-11-28 and 2026-11-29)."""
+
+    def test_the_policy_states_the_items_of_section_6_3(self):
+        body = text("SECURITY.md")
+        for heading in ("## Reporting a vulnerability", "## Response times", "## Coordinated disclosure",
+                        "## Scope", "## Support"):
+            self.assertIn(heading, body)
+        self.assertIn("privately", body)
+        self.assertIn("The maintainers request the CVE.", body)
+        self.assertIn("private security advisory", body)
+
+    def test_the_target_times_are_the_approved_values(self):
+        body = text("SECURITY.md")
+        self.assertIn("| Acknowledge a report | 5 working days |", body)
+        self.assertIn("| Assess the report | 10 working days |", body)
+        self.assertIn("| Fix or mitigate the vulnerability | 90 calendar days |", body)
+
+    def test_the_fix_target_starts_at_receipt_and_the_advisory_comes_with_the_fix(self):
+        body = text("SECURITY.md")
+        self.assertIn("The 90 days count from the day the maintainers receive the report.", body)
+        self.assertIn("The maintainers publish the advisory, with its CVE identifier, together with "
+                      "the release that fixes the vulnerability, and no later than day 90.", body)
+        self.assertIn("The maintainers extend the 90 days only by agreement with the reporter.", body)
+
+    def test_the_advisory_template_and_the_security_section_exist(self):
+        self.assertTrue((ROOT / "docs" / "security-advisory-template.md").is_file())
+        self.assertIn("docs/security-advisory-template.md", text("SECURITY.md"))
+        changelog = (ROOT / "CHANGELOG.md").read_text()
+        unreleased = changelog.split("\n## Unreleased\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("\n### Security\n", unreleased)
+
+
 class Dependencies(unittest.TestCase):
     def test_every_west_project_is_listed_with_its_revision(self):
         manifest = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]

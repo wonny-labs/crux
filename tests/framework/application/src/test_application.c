@@ -11,8 +11,8 @@
  *      second start are refused; init, the start prerequisites, then start, last in startup; the
  *      status item and the parameter in device management; every route answers 401 without a
  *      session except the public ones; an account of the read-only role cannot stop or start the
- *      application; an operator stop and start; a runtime dependency that fails and recovers, with
- *      its health item; a reported fault; then the reboot command.
+ *      application or update the parameter; an operator stop and start; a runtime dependency that
+ * fails and recovers, with its health item; a reported fault; then the reboot command.
  *   2. stop returns an error: the supervisor stops feeding, calls safe_state, and the image
  * restarts (criterion 8).
  *   3. The worker stops feeding its channel: the expiry is recorded and the image restarts
@@ -351,6 +351,59 @@ static bool parameter_shown(void)
     return true;
 }
 
+/* Criterion 34, a permission checked inside a session-class route: PUT /api/v1/config/{name} needs
+ * only a session in the route table, and the configuration service then checks the parameter's
+ * write permission. The fixture's parameter is read with status.read, which the read-only role
+ * holds, and written with config.save, which it does not hold, so the reader's update answers 403
+ * permission_denied (Crux web_management_routes.c, on_config_put, at the pin) and the value read
+ * back is still the fixture's default. Origin and the XSRF token are those of the session, so the
+ * refusal is the permission's and not the CSRF check's (that one answers csrf_rejected). */
+static bool reader_update_refused(void)
+{
+    char cookie[512];
+    char headers[900];
+    char token[96];
+
+    if (https_login(READER, READER_PASSWORD, cookie, sizeof cookie) != 0) {
+        fail("the reader's web login");
+        return false;
+    }
+    const char *start = strstr(cookie, "XSRF-TOKEN=");
+
+    if (start == NULL) {
+        fail("the reader's XSRF-TOKEN cookie");
+        return false;
+    }
+    start += strlen("XSRF-TOKEN=");
+    const size_t length = strcspn(start, ";\r\n");
+
+    if (length == 0u || length >= sizeof token) {
+        fail("the reader's XSRF token");
+        return false;
+    }
+    memcpy(token, start, length);
+    token[length] = '\0';
+    (void)snprintf(headers, sizeof headers,
+                   "%sOrigin: https://" HTTPS_HOST "\r\nX-XSRF-TOKEN: %s\r\n"
+                   "X-Crux-Request: 1\r\nContent-Type: application/json\r\n",
+                   cookie, token);
+    int status = https_request("PUT", "/api/v1/config/fixture.period", headers, "{\"value\":200}",
+                               response, sizeof response);
+
+    if (status != 403 || strstr(response, "\"permission_denied\"") == NULL) {
+        fail("the reader's parameter update");
+        return false;
+    }
+    (void)snprintf(headers, sizeof headers, "%sX-Crux-Request: 1\r\n", cookie);
+    status = https_request("GET", "/api/v1/config/fixture.period", headers, NULL, response,
+                           sizeof response);
+    if (status != 200 || strstr(response, "\"value\":100}") == NULL) {
+        fail("the parameter after the reader's update");
+        return false;
+    }
+    return true;
+}
+
 static void boot_contract(void)
 {
     if (controller_framework_start(fixture_incomplete_descriptor()) ==
@@ -396,6 +449,10 @@ static void boot_contract(void)
         return;
     }
     say("read-only account: application stop refused, application running");
+    if (!reader_update_refused()) {
+        return;
+    }
+    say("read-only account: parameter update refused, value unchanged");
     if (!relogin(USER, PASSWORD)) {
         return;
     }

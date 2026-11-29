@@ -340,5 +340,50 @@ class NativeSimScenario(unittest.TestCase):
         self.assertIn(f"assert len(statuses) == {cases}, statuses", ci_map.run("base-native-sim-report"))
 
 
+class ApplicationScenarioPermission(unittest.TestCase):
+    """Criterion 34, permission part: a permission that a session-class route checks inside its
+    handler. PUT /api/v1/config/{name} is session-class (framework/management/reviewed-routes.txt);
+    the configuration service then checks the write permission of the parameter, and the route
+    answers 403 permission_denied for a parameter that the session may read and not write (Crux
+    components/web/management/web_management_routes.c, on_config_put, at the pin)."""
+
+    SCENARIO = "tests/framework/application"
+    SAID = "read-only account: parameter update refused, value unchanged"
+
+    def test_the_route_is_session_class(self):
+        self.assertIn("session PUT /api/v1/config/{name}",
+                      read("framework/management/reviewed-routes.txt").splitlines())
+
+    def test_the_reader_may_read_and_not_write_the_fixture_parameter(self):
+        fixture = code_of(read("tests/framework/fixture/fixture.c"))
+        self.assertRegex(fixture, r"\{&period,\s*CRUX_MGMT_STATUS_PERMISSION_READ,\s*"
+                                  r"CRUX_CONFIG_SERVICE_PERMISSION_SAVE,\s*false,")
+        held = NativeSimScenario.role_permissions(self, "read_only_permissions")
+        self.assertIn("status.read", held)
+        self.assertNotIn("config.save", held)
+
+    def test_the_scenario_sends_the_update_as_the_reader_and_checks_the_refusal(self):
+        code = code_of(read(f"{self.SCENARIO}/src/test_application.c"))
+        self.assertIn('https_login(READER, READER_PASSWORD', code)
+        self.assertIn('https_request("PUT", "/api/v1/config/fixture.period"', code)
+        # The session's Origin and XSRF token, so a 403 is the permission's and not the CSRF check's.
+        # Read from the raw text: the comment filter also cuts a string at "https://".
+        raw = read(f"{self.SCENARIO}/src/test_application.c")
+        self.assertIn('"%sOrigin: https://" HTTPS_HOST "\\r\\nX-XSRF-TOKEN: %s\\r\\n"', raw)
+        self.assertIn("Content-Type: application/json", raw)
+        self.assertIn('status != 403 || strstr(response, "\\"permission_denied\\"") == NULL', code)
+        # The value read back afterwards is the default of the fixture.
+        self.assertIn('"\\"value\\":100}"', code)
+        self.assertIn(f'say("{self.SAID}")', code)
+
+    def test_the_harness_expects_the_refusal_after_the_read_only_stop(self):
+        lines = read(f"{self.SCENARIO}/testcase.yaml")
+        stop = lines.index("read-only account: application stop refused, application running")
+        update = lines.index(self.SAID)
+        operator_stop = lines.index("stop reason=operator")
+        self.assertLess(stop, update)
+        self.assertLess(update, operator_stop)
+
+
 if __name__ == "__main__":
     unittest.main()
