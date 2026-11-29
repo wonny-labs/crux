@@ -780,14 +780,14 @@ The definition is the one of the public consumer repository crux-controller (its
 
 **Why v2.** Since Zephyr v4.5.0, the Mbed TLS module sets the promptless Kconfig strings `TF_PSA_CRYPTO_MODULE_DIR` and `TF_PSA_CRYPTO_DISPATCH_DIR` to absolute paths in the workspace, and a configuration file cannot change them. `crux-firmware-identity-v1` hashed step 1 only, so the same firmware built in two workspaces got two identities. v2 replaces only the workspace prefix, so another module path or a path outside the workspace still gives another identity: a fault shows as "different", never as "same". Building every time in one fixed path was rejected, because it hides path faults and binds every setup to one layout. Removing the two symbols before hashing was rejected, because it is a deny list that misses the next path symbol.
 
-**Compare only values of one definition.** The name is inside the hashed record, so a v1 and a v2 value of the same build always differ. Values recorded before v2, such as those under `docs/evidence/`, are v1 and stay as recorded. A build with a Zephyr release before v4.5.0 had no quoted workspace path in its configuration, so its `image_sha256` and `configuration_sha256` compare field by field with a v2 record. `tests/build/test_firmware_identity.py` checks this for the recorded C8 bench image build.
+**Compare only values of one definition.** The name is inside the hashed record, so a v1 and a v2 value of the same build always differ. Values recorded before v2, such as those under `docs/evidence/`, are v1 and stay as recorded. A v1 record's `configuration_sha256` equals the v2 field only if its configuration holds no quoted workspace path. This was checked for two records only: the C8 bench image build (`tests/build/test_firmware_identity.py`) and the S2 test fixture (`tests/build/test_m5_s2_image.py`). Their `image_sha256` and `configuration_sha256` compare field by field with a v2 record. Do not assume it for other records, whatever their Zephyr release.
 
 | Point | Label | Source |
 | --- | --- | --- |
 | Build outputs should not depend on the build path; a fixed build path is a work-around | Standard | Reproducible Builds, [Build path](https://reproducible-builds.org/docs/build-path/) |
 | Rewrite a path prefix to a fixed token | Documented but optional | GCC [`-ffile-prefix-map`](https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html) |
 | The token `WEST_TOPDIR` | Zephyr convention, not a standard | Zephyr v4.5.0 `CMakeLists.txt`, which uses it only in `-fmacro-prefix-map` |
-| The workspace from `west.topdir` in `build_info.yml` | Documented but optional | Zephyr v4.5.0 `scripts/west_commands/build.py`, which writes it |
+| The workspace from `west.topdir` in `build_info.yml` | Zephyr implementation behaviour, not a documented interface | Zephyr v4.5.0 `scripts/west_commands/build.py:265-278`, which writes it, and `cmake/llext-edk.cmake:191`, which reads it |
 | The algorithm name in each record | Standard practice | SLSA [build provenance v1.2](https://slsa.dev/spec/v1.2/build-provenance): `buildType` says how the other fields are read |
 | Mapping paths in a configuration hash, the name, refusing a build without a `topdir` | Project-specific workaround | None found |
 

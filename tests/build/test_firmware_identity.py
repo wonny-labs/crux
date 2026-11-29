@@ -109,7 +109,7 @@ class SharedVectors(unittest.TestCase):
 
 
 class RecordedV1Values(unittest.TestCase):
-    """Recorded v1 values stay v1. Before Zephyr v4.5.0 a configuration held no quoted workspace path."""
+    """Recorded v1 values stay v1. The C8 configuration holds no quoted workspace path."""
 
     def test_the_c8_configuration_hash_is_the_same_under_v2(self):
         recorded = json.loads((C8 / "firmware-identity.json").read_text())

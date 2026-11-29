@@ -207,7 +207,7 @@ def west_topdir(build_dir: Path) -> str:
     except FileNotFoundError:
         raise ValueError(f"no {BUILD_INFO} in the build directory: build it with west build") from None
     try:
-        import yaml  # PyYAML, which west installs; only recording a build needs it
+        import yaml  # PyYAML, which west installs; recording, freeze and hardware verify need it
     except ImportError:
         raise ValueError(f"PyYAML is needed to read {BUILD_INFO}: install west or PyYAML") from None
     try:
