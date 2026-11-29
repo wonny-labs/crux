@@ -93,6 +93,14 @@ A record covers a match when both of these hold:
 - one of its products, or a subcomponent of one, has an `@id` or a `purl`, `cpe23` or `cpe22`
   identifier that equals the purl or a CPE of the matched package. The comparison is exact.
 
+A matched package with no purl, no CPE and no version has nothing to compare, and Grype finds it by its
+name alone. Such a match is covered only by a record whose `name` or `aliases` hold the id of the match
+itself, with a product or subcomponent whose `@id` is `spdx-package-name:` followed by the exact package
+name of the SPDX document, for example `spdx-package-name:utilities`. The prefix cannot begin a purl or a
+CPE, so the rule covers no package that has an identifier, a version or another name. It is a rule of
+this repository, not of OpenVEX (project-specific workaround). An example is the TF-PSA-Crypto CMake
+target `utilities`, which Grype matched to the npm package of the same name.
+
 When several records cover a match, the one with the latest `timestamp` wins. A statement without a
 timestamp takes the document timestamp.
 

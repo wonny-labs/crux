@@ -3,8 +3,12 @@
 watchdog runs without a hardware fallback, every task watchdog channel has a callback, and the base
 image's build test refuses the options that a product build must not have."""
 
+import hashlib
 import pathlib
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import ci_map
@@ -73,6 +77,56 @@ class ImageIdentity(unittest.TestCase):
         self.assertIn('-C "${APPLICATION_SOURCE_DIR}"', cmake)
         self.assertIn('CONTROLLER_IMAGE_ID_TEXT="${controller_commit}-${controller_application_commit}-'
                       '${controller_config_hash}"', cmake)
+
+    # The whole .config differs between workspace paths in its comment lines, so its hash made the
+    # image differ at another path (rebuild comparison). The configuration hash is that of the
+    # normalised configuration, with the one definition of budgets/collect.py (firmware_identity).
+    def configuration_hash_code(self):
+        cmake = (ROOT / "zephyr" / "CMakeLists.txt").read_text()
+        found = re.search(r'COMMAND "\$\{PYTHON_EXECUTABLE\}" -c\s+"([^"]*)"\s+'
+                          r'"\$\{controller_root\}/budgets" "\$\{DOTCONFIG\}"', cmake)
+        self.assertIsNotNone(found, "the configuration hash is not computed by budgets/collect.py")
+        self.assertNotIn("${", found.group(1))
+        self.assertNotIn("\\", found.group(1))
+        return found.group(1)
+
+    def hash_of(self, code, content):
+        with tempfile.TemporaryDirectory() as base:
+            config = pathlib.Path(base) / ".config"
+            config.write_bytes(content)
+            return subprocess.run([sys.executable, "-c", code, str(ROOT / "budgets"), str(config)],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_the_configuration_hash_is_not_the_hash_of_the_whole_file(self):
+        cmake = (ROOT / "zephyr" / "CMakeLists.txt").read_text()
+        self.assertNotIn('file(SHA256 "${DOTCONFIG}"', cmake)
+        self.assertIn("collect.normalised_config", self.configuration_hash_code())
+
+    def test_the_configuration_hash_leaves_out_comments_and_keeps_disabled_options(self):
+        code = self.configuration_hash_code()
+        first = b"# hal_nxp (/first/modules/hal/nxp)\nCONFIG_A=y\n\n# CONFIG_B is not set\n"
+        second = b"# hal_nxp (/second/another/depth/modules/hal/nxp)\nCONFIG_A=y\n# CONFIG_B is not set\n"
+        expected = hashlib.sha256(b"CONFIG_A=y\n# CONFIG_B is not set\n").hexdigest()
+        self.assertEqual(expected, self.hash_of(code, first))
+        self.assertEqual(expected, self.hash_of(code, second))
+        self.assertNotEqual(expected, self.hash_of(code, b"CONFIG_A=y\n"))
+        self.assertNotEqual(expected, self.hash_of(code, b"CONFIG_A=n\n# CONFIG_B is not set\n"))
+
+    def test_a_failed_hash_stops_the_build_and_collect_py_is_a_configure_input(self):
+        cmake = (ROOT / "zephyr" / "CMakeLists.txt").read_text()
+        block = cmake[cmake.index('COMMAND "${PYTHON_EXECUTABLE}" -c'):]
+        block = block[:block.index("CONTROLLER_IMAGE_ID_TEXT=")]
+        self.assertIn("RESULT_VARIABLE controller_config_result", block)
+        self.assertIn("if(NOT controller_config_result EQUAL 0)", block)
+        self.assertIn("message(FATAL_ERROR", block)
+        self.assertIn('CMAKE_CONFIGURE_DEPENDS "${controller_root}/budgets/collect.py"', block)
+
+    def test_the_rebuild_diagnostic_prints_the_difference_of_the_normalised_configurations(self):
+        checks = (ROOT / "scripts" / "ci" / "checks.toml").read_text()
+        block = checks[checks.index('id = "rebuild-compare"'):]
+        block = block[:block.index("[[check]]")]
+        self.assertIn("collect.normalised_config", block)
+        self.assertIn("difflib.unified_diff", block)
 
 
 if __name__ == "__main__":

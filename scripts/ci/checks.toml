@@ -1381,6 +1381,23 @@ for begin, last in runs[:20]:
     print(f"{address:#010x} {last - begin + 1} bytes in {name}: "
           f"{a[begin:last + 1][:32].hex()} / {b[begin:last + 1][:32].hex()}")
 PY
+  # The difference of the two normalised configurations (budgets/collect.py, the definition of
+  # firmware_identity and of the configuration hash in the image identity); empty when they match.
+  python - "$FIRST/crux-controller/build/base" "$SECOND/crux-controller/build/base" \
+    crux-controller/budgets <<'PY' || true
+import difflib, pathlib, sys
+
+sys.path.insert(0, sys.argv[3])
+import collect
+
+first, second = (pathlib.Path(p) / "zephyr" / ".config" for p in sys.argv[1:3])
+texts = [collect.normalised_config(path.read_bytes()).decode(errors="replace").splitlines()
+         for path in (first, second)]
+diff = list(difflib.unified_diff(*texts, "first/.config (normalised)",
+                                 "second/.config (normalised)", lineterm=""))
+print(f"normalised .config: {len(diff)} diff lines")
+print("\n".join(diff[:200]))
+PY
   exit "$status"
 fi
 '''

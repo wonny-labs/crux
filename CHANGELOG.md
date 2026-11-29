@@ -24,9 +24,14 @@ earlier step ids, S0 to S6.
   `app/compose` and `app/os` go. `scripts/build-board.sh` and the VS Code task offer `base` (the default) and
   `minimal`. The coverage gate over the host-built sources, which no longer include the workload and the removed
   `app/src` sources, was measured again (decision M4): 96.9 percent (973 of 1004 lines) at `ff68a3d`, so it
-  stays at 96 percent, the total rounded down. Compatibility: breaking for anyone who built a removed
-  configuration; the base image, the framework module and its public interface do not change. No image built from
-  `main` has run on a board.
+  stays at 96 percent, the total rounded down. The image identity of health supervision hashes the
+  configuration without its comment lines, as `firmware_identity` does (`budgets/collect.py`), so the base image
+  is the same when built at another path. The release triage covers a match of a package that has no purl, CPE or
+  version through its exact SPDX package name (`release/check_triage.py`, RELEASE.md), and records the npm
+  advisory GHSA-wxfj-84xf-7gxv against the TF-PSA-Crypto target `utilities` as not affected. Compatibility:
+  breaking for anyone who built a removed configuration. The 32-bit image identifier with which the boot record
+  detects a new image changes, so the first boot over a region an earlier image wrote counts as a new image once;
+  the framework's public interface does not change. No image built from `main` has run on a board.
 - Three `native_sim` scenarios in `tests/framework` that build the framework from the module and reach it
   through its start function, so that the framework tests of the `sntp`, `file` and `management`
   configurations also exist for the base composition: `time_sync` (the framework's own thread against a UDP
