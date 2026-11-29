@@ -10,6 +10,9 @@ earlier step ids, S0 to S6.
 
 ### Controller framework
 
+- Criterion 34: the application scenario shows that a read-only session's update of a parameter it may read and
+  not write (`PUT /api/v1/config/fixture.period`) answers 403 `permission_denied` and leaves the value unchanged.
+  The criterion now names this case: a permission that a session-class route checks in its handler.
 - The repository builds the base image and `minimal` only (specification 8.1, decision D8). The build
   configurations `workload`, `net`, `file`, `system`, `sntp` and `management` are removed, with their sources
   (`workload/`, `app/os/`, the sources of `app/src` other than `main.c` and `composition.c`), fragments, the
@@ -549,5 +552,6 @@ earlier step ids, S0 to S6.
 ### Security
 
 - `SECURITY.md` states the response times (acknowledge in 5 working days, assess in 10 working days, fix or mitigate in 90 calendar days), coordinated disclosure through a private security advisory, and the CVE request by the maintainers.
-  The maintainers publish the advisory, with its CVE identifier, as the coordinated disclosure.
+  The maintainers publish the advisory, with its CVE identifier, together with the release that fixes the vulnerability, and no later than day 90.
+  The 90 days count from receipt of the report and are extended only by agreement with the reporter.
   The advisory template is `docs/security-advisory-template.md`.

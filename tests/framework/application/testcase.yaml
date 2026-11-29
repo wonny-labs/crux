@@ -38,6 +38,7 @@ tests:
         - "application scenario: the configuration service shows fixture.period"
         - "application scenario: route sweep routes=[0-9]+ refused=[0-9]+ public=[0-9]+"
         - "application scenario: read-only account: application stop refused, application running"
+        - "application scenario: read-only account: parameter update refused, value unchanged"
         - "stop reason=operator"
         - "stop: both threads ended"
         - "application stopped state=stopped"
