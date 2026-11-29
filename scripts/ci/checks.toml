@@ -1225,7 +1225,7 @@ scope = "devcontainer"
 
 # --- rebuild -------------------------------------------------------------------------------------
 # Builds the base image twice, in two fresh workspaces at different paths, and compares zephyr.bin
-# and firmware_identity. Each workspace switches the Mbed TLS group on after
+# and firmware_identity (crux-firmware-identity-v2, RELEASE.md). Each workspace switches the Mbed TLS group on after
 # scripts/check_mbed_only.py has checked its project list, as the base job does. A difference fails the job. It publishes nothing and uploads no
 # artefact. When a release record exists, the second build can be compared with that record
 # instead (see release/rebuild_compare.py).
@@ -1381,8 +1381,9 @@ for begin, last in runs[:20]:
     print(f"{address:#010x} {last - begin + 1} bytes in {name}: "
           f"{a[begin:last + 1][:32].hex()} / {b[begin:last + 1][:32].hex()}")
 PY
-  # The difference of the two normalised configurations (budgets/collect.py, the definition of
-  # firmware_identity and of the configuration hash in the image identity); empty when they match.
+  # The difference of the two configurations as firmware_identity hashes them: normalised, with the
+  # west workspace of each build written as WEST_TOPDIR (budgets/collect.py workspace_mapped_config,
+  # also the configuration hash in the image identity); empty when they match.
   python - "$FIRST/crux-controller/build/base" "$SECOND/crux-controller/build/base" \
     crux-controller/budgets <<'PY' || true
 import difflib, pathlib, sys
@@ -1390,12 +1391,13 @@ import difflib, pathlib, sys
 sys.path.insert(0, sys.argv[3])
 import collect
 
-first, second = (pathlib.Path(p) / "zephyr" / ".config" for p in sys.argv[1:3])
-texts = [collect.normalised_config(path.read_bytes()).decode(errors="replace").splitlines()
-         for path in (first, second)]
-diff = list(difflib.unified_diff(*texts, "first/.config (normalised)",
-                                 "second/.config (normalised)", lineterm=""))
-print(f"normalised .config: {len(diff)} diff lines")
+builds = [pathlib.Path(p) for p in sys.argv[1:3]]
+texts = [collect.workspace_mapped_config((build / "zephyr" / ".config").read_bytes(),
+                                         collect.west_topdir(build)).decode(errors="replace").splitlines()
+         for build in builds]
+diff = list(difflib.unified_diff(*texts, "first/.config (mapped)",
+                                 "second/.config (mapped)", lineterm=""))
+print(f"mapped .config: {len(diff)} diff lines")
 print("\n".join(diff[:200]))
 PY
   exit "$status"

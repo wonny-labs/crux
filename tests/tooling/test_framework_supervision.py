@@ -145,11 +145,14 @@ class ImageIdentity(unittest.TestCase):
         self.assertIn("message(FATAL_ERROR", block)
         self.assertIn('CMAKE_CONFIGURE_DEPENDS "${controller_root}/budgets/collect.py"', block)
 
-    def test_the_rebuild_diagnostic_prints_the_difference_of_the_normalised_configurations(self):
+    # The diagnostic shows the difference of what crux-firmware-identity-v2 hashes: the normalised
+    # configurations with each build's own west workspace written as WEST_TOPDIR.
+    def test_the_rebuild_diagnostic_prints_the_difference_of_the_mapped_configurations(self):
         checks = (ROOT / "scripts" / "ci" / "checks.toml").read_text()
         block = checks[checks.index('id = "rebuild-compare"'):]
         block = block[:block.index("[[check]]")]
-        self.assertIn("collect.normalised_config", block)
+        self.assertIn("collect.workspace_mapped_config", block)
+        self.assertIn("collect.west_topdir", block)
         self.assertIn("difflib.unified_diff", block)
 
 

@@ -86,6 +86,14 @@ class ReleaseValues(unittest.TestCase):
         with self.assertRaises(ValueError):
             pin_evidence.release_values(RELEASE_LOG + other)
 
+    def test_the_identity_algorithm_is_read_when_the_manifest_prints_it(self):
+        line = ("Release dry run (publishes nothing)\tPrint the release manifest\t"
+                '2026-11-22T03:10:00.1000000Z   "firmware_identity_algorithm": "crux-firmware-identity-v2",\n')
+        self.assertEqual({"zephyr_bin_sha256": IMAGE, "firmware_identity": IDENTITY,
+                          "firmware_identity_algorithm": "crux-firmware-identity-v2"},
+                         pin_evidence.release_values(RELEASE_LOG + line))
+        self.assertEqual({}, pin_evidence.release_values('  "firmware_identity_algorithm": "<b>v2</b>"\n'))
+
     def test_a_value_that_is_not_a_sha256_is_ignored(self):
         bad = '  "zephyr_bin_sha256": "<script>",\n  "firmware_identity": "abc"\n'
         self.assertEqual({}, pin_evidence.release_values(bad))
@@ -158,6 +166,15 @@ class Evidence(unittest.TestCase):
         self.assertIn("| FLASH | 123456 | 8388608 | 98.5 |", section)
         self.assertTrue(section.startswith(pin_evidence.START))
         self.assertTrue(section.rstrip().endswith(pin_evidence.END))
+
+    def test_the_section_names_the_definition_of_the_identity(self):
+        # A v1 and a v2 value of the same image differ, so the evidence says which one it is.
+        line = '  "firmware_identity_algorithm": "crux-firmware-identity-v2",\n'
+        section = pin_evidence.section(HEAD, RELEASE_LOG + line, None)
+        self.assertIn(f"| `firmware_identity` (`crux-firmware-identity-v2`) | `{IDENTITY}` |", section)
+        older = pin_evidence.section(HEAD, RELEASE_LOG, None)
+        self.assertIn(f"| `firmware_identity` (`crux-firmware-identity-v1`, no algorithm printed) | "
+                      f"`{IDENTITY}` |", older)
 
     def test_missing_logs_are_said_not_hidden(self):
         section = pin_evidence.section(HEAD, None, None)

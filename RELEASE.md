@@ -59,7 +59,8 @@ flowchart TD
 | Known vulnerabilities | `scripts/ci/match-vulnerabilities.sh --json`, `release/check_triage.py` | see "Triage of known vulnerabilities" |
 
 A second workflow, `.github/workflows/rebuild.yml`, builds the same image twice in two fresh
-workspaces at different paths and compares `zephyr.bin` and the `firmware_identity` of the build.
+workspaces at different paths and compares `zephyr.bin` and the `firmware_identity` of the build
+(see "Firmware identity").
 
 ## What the bundle holds
 
@@ -67,7 +68,8 @@ The bundle holds hashes and identities and nothing else: `release-manifest.json`
 `release/release-manifest.schema.json`), the frozen manifest `west.lock.yml` and the pin report
 `pins-report.txt`. The manifest records the product version, the security counter, the release tag,
 the SDK version, the runner image, the target, the hash of each bundle item, the SHA-256 of each SPDX
-file (`spdx_hashes`), the SHA-256 of `zephyr.bin` and the `firmware_identity`.
+file (`spdx_hashes`), the SHA-256 of `zephyr.bin`, the `firmware_identity` and its definition
+(`firmware_identity_algorithm`).
 
 **The firmware image, `.elf` and `.map` files are never published**: not in the bundle, not as a
 CI artefact, not on a release page. `release/check_bundle.py` refuses a bundle that holds an image, an
@@ -79,6 +81,44 @@ The SPDX files from `west spdx` stay outside the bundle, because they hold absol
 `release/check_bundle.py --spdx-dir` recomputes the hash of each `.spdx` file and fails when a file
 differs from `spdx_hashes`, or when a file is missing on either side. How the SPDX files are kept with
 the internal release record is not decided, because no workflow uploads an artefact.
+
+## Firmware identity
+
+`firmware_identity` identifies one build by its target, its image and its resolved configuration, and
+not by the path it was built at. This repository records the definition `crux-firmware-identity-v2`,
+and every record names it in `firmware_identity_algorithm`. `budgets/collect.py` computes it.
+
+The identity is the SHA-256 of the JSON object below, with sorted keys and the separators `,` and `:`:
+
+- `algorithm`: `crux-firmware-identity-v2`;
+- `target`: the board target, such as `mimxrt1060_evk@B//qspi`;
+- `image_sha256`: the SHA-256 of `zephyr.bin`;
+- `configuration_sha256`: the SHA-256 of `.config` without comment lines and blank lines, but with the
+  `# CONFIG_X is not set` lines, and with the west workspace directory written as `WEST_TOPDIR` at the
+  start of a quoted value (`"<workspace>/..."` and `"<workspace>"`).
+
+The workspace directory is the `west` `topdir` that `west build` writes into `build_info.yml` in the
+build directory. A build without it is refused, and no record holds the path.
+
+Why not Crux's definition `crux-firmware-identity-v1` (`scripts/record-build-provenance.py`): it hashes
+the configuration with its paths. Zephyr's Mbed TLS module sets `TF_PSA_CRYPTO_MODULE_DIR` and
+`TF_PSA_CRYPTO_DISPATCH_DIR` to absolute paths in the workspace, and a configuration file cannot change
+them, so a v1 value differs between workspaces. v2 replaces only the workspace prefix: another module
+path, or a path outside the workspace, still gives another identity. Zephyr maps the same directory to
+the same token for `-fmacro-prefix-map`, and the image identity of health supervision hashes the same
+configuration.
+
+A v1 value and a v2 value of the same build differ, so compare only values of the same definition:
+
+- `release/check_bundle.py` refuses a manifest without `firmware_identity_algorithm` (a v1 record) or
+  with another value.
+- `release/rebuild_compare.py` fails on a record of another definition and says that the identities
+  cannot be compared. It still compares the `zephyr.bin` hash.
+- `scripts/pin_evidence.py` writes the definition next to the value; a release log without one is a v1
+  value.
+- `provenance.json`, which Crux's `scripts/record-build-provenance.py` writes in the release dry run,
+  keeps v1 and names it in its own `algorithm` field.
+- Values recorded before v2, such as the one in `docs/findings/s2-first-board-run.md`, are v1.
 
 ## Triage of known vulnerabilities
 

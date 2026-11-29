@@ -21,7 +21,23 @@ CONFIG = b"CONFIG_MAIN_STACK_SIZE=4096\n# a comment with a path /home/runner\n# 
 IMAGE = b"\x01\x02\x03\x04" * 8
 
 
-def make_build_dir(directory):
+# The exact lines that differed between the two workspaces of the rebuild comparison (CI run
+# 46205735360); RUNNER_TEMP is /home/runner/work/_temp on the GitHub runner.
+CI_TOPDIRS = ("/home/runner/work/_temp/first", "/home/runner/work/_temp/second/another/depth")
+CI_PATH_LINES = (
+    b'CONFIG_TF_PSA_CRYPTO_DISPATCH_DIR="{topdir}/modules/crypto/tf-psa-crypto/dispatch"\n'
+    b'CONFIG_TF_PSA_CRYPTO_MODULE_DIR="{topdir}/modules/crypto/tf-psa-crypto"\n'
+)
+
+
+def write_build_info(build, topdir):
+    """The build_info.yml that west build writes into the build directory, with the workspace."""
+    (pathlib.Path(build) / "build_info.yml").write_text(
+        f"west:\n  command: west build\n  topdir: {topdir}\n  version: 1.5.0\n"
+    )
+
+
+def make_build_dir(directory, config=CONFIG, topdir="/w/workspace"):
     build = pathlib.Path(directory)
     (build / "budget").mkdir(parents=True)
     (build / "zephyr").mkdir()
@@ -29,8 +45,21 @@ def make_build_dir(directory):
     shutil.copy(FIXTURES / "rom_report.log", build / "budget" / "rom_report.log")
     shutil.copy(FIXTURES / "ram_report.log", build / "budget" / "ram_report.log")
     (build / "zephyr" / "zephyr.bin").write_bytes(IMAGE)
-    (build / "zephyr" / ".config").write_bytes(CONFIG)
+    (build / "zephyr" / ".config").write_bytes(config)
+    if topdir is not None:
+        write_build_info(build, topdir)
     return build
+
+
+def identity_of(config, topdir, target=collect.TARGET):
+    """crux-firmware-identity-v2 written out from its definition (RELEASE.md, "Firmware identity")."""
+    identity = {
+        "algorithm": "crux-firmware-identity-v2",
+        "target": target,
+        "image_sha256": hashlib.sha256(IMAGE).hexdigest(),
+        "configuration_sha256": hashlib.sha256(collect.workspace_mapped_config(config, topdir)).hexdigest(),
+    }
+    return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 class Collect(unittest.TestCase):
@@ -64,10 +93,11 @@ class Collect(unittest.TestCase):
 
     def test_firmware_identity_follows_the_documented_definition(self):
         # image hash, plus the hash of .config without comments and blank lines but with
-        # "# CONFIG_X is not set" lines, under the target and the algorithm name.
+        # "# CONFIG_X is not set" lines and with the west workspace written as WEST_TOPDIR (none of
+        # these values is a path), under the target and the algorithm name.
         config = b"CONFIG_MAIN_STACK_SIZE=4096\n# CONFIG_SHELL is not set\nCONFIG_LOG=y\n"
         identity = {
-            "algorithm": "crux-firmware-identity-v1",
+            "algorithm": "crux-firmware-identity-v2",
             "target": collect.TARGET,
             "image_sha256": hashlib.sha256(IMAGE).hexdigest(),
             "configuration_sha256": hashlib.sha256(config).hexdigest(),
@@ -76,6 +106,60 @@ class Collect(unittest.TestCase):
             json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
         self.assertEqual(expected, collect.collect(self.build, "base")["firmware_identity"])
+        self.assertEqual(expected, identity_of(CONFIG, "/w/workspace"))
+
+    def test_the_measurement_names_the_identity_algorithm(self):
+        measurement = collect.collect(self.build, "base")
+        self.assertEqual("crux-firmware-identity-v2", measurement["firmware_identity_algorithm"])
+        self.assertEqual("crux-firmware-identity-v2", collect.IDENTITY_ALGORITHM)
+
+    def test_the_identity_is_the_same_for_the_two_workspaces_of_the_ci_rebuild(self):
+        identities = []
+        for index, topdir in enumerate(CI_TOPDIRS):
+            config = CONFIG + CI_PATH_LINES.replace(b"{topdir}", topdir.encode())
+            build = make_build_dir(pathlib.Path(self.directory.name) / f"ci{index}", config, topdir)
+            identities.append(collect.collect(build, "base")["firmware_identity"])
+            self.assertEqual(identity_of(config, topdir), identities[-1])
+            self.assertEqual(
+                collect.normalised_config(CONFIG) + CI_PATH_LINES.replace(b"{topdir}", b"WEST_TOPDIR"),
+                collect.workspace_mapped_config(config, topdir),
+            )
+        self.assertEqual(identities[0], identities[1])
+        # v1 hashed the path lines as they are, so it differed between the two workspaces.
+        normalised = {collect.normalised_config(CONFIG + CI_PATH_LINES.replace(b"{topdir}", topdir.encode()))
+                      for topdir in CI_TOPDIRS}
+        self.assertEqual(2, len(normalised))
+
+    def test_the_identity_keeps_every_value_of_the_configuration(self):
+        topdir = CI_TOPDIRS[0]
+        lines = CI_PATH_LINES.replace(b"{topdir}", topdir.encode())
+        reference = collect.collect(
+            make_build_dir(pathlib.Path(self.directory.name) / "ref", CONFIG + lines, topdir), "base"
+        )["firmware_identity"]
+        changed = {
+            "another module": lines.replace(b"crypto/tf-psa-crypto", b"crypto/mbedtls"),
+            "a path outside the workspace": lines.replace(topdir.encode(), b"/opt/elsewhere"),
+            "a workspace that only shares a prefix": lines.replace(topdir.encode(), topdir.encode() + b"ly"),
+        }
+        for index, (name, other) in enumerate(changed.items()):
+            with self.subTest(name):
+                build = make_build_dir(pathlib.Path(self.directory.name) / f"c{index}", CONFIG + other, topdir)
+                self.assertNotEqual(reference, collect.collect(build, "base")["firmware_identity"])
+
+    def test_the_workspace_comes_from_the_build_info_that_west_build_writes(self):
+        write_build_info(self.build, "/w/some/workspace")
+        self.assertEqual("/w/some/workspace", collect.west_topdir(self.build))
+
+    def test_a_build_without_a_recorded_workspace_is_an_error(self):
+        (self.build / "build_info.yml").unlink()
+        with self.assertRaisesRegex(ValueError, "build_info.yml"):
+            collect.collect(self.build, "base")
+        for text in ("cmake:\n  board:\n    name: x\n", "west:\n  command: west build\n",
+                     "west:\n  topdir: ''\n", "- not a mapping\n"):
+            with self.subTest(text=text):
+                (self.build / "build_info.yml").write_text(text)
+                with self.assertRaisesRegex(ValueError, "west topdir"):
+                    collect.west_topdir(self.build)
 
     def test_configured_values_are_recorded(self):
         measurement = collect.collect(self.build, "base")
@@ -243,6 +327,18 @@ class CommandLine(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(0, checked.returncode, checked.stdout + checked.stderr)
+
+    def test_collect_without_a_recorded_workspace_exits_two(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        build = make_build_dir(pathlib.Path(directory.name) / "build", topdir=None)
+        collected = subprocess.run(
+            [sys.executable, str(ROOT / "budgets" / "collect.py"), "--build-dir", str(build),
+             "--config", "base"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(2, collected.returncode)
+        self.assertIn("build_info.yml", collected.stderr)
 
     def test_check_exits_one_on_a_violation(self):
         directory = tempfile.TemporaryDirectory()

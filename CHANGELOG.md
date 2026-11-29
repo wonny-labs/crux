@@ -26,11 +26,16 @@ earlier step ids, S0 to S6.
   `app/src` sources, was measured again (decision M4): 96.9 percent (973 of 1004 lines) at `ff68a3d`, so it
   stays at 96 percent, the total rounded down. The image identity of health supervision hashes the
   configuration without its comment lines and with the west workspace directory written as `WEST_TOPDIR` in its
-  values (`budgets/collect.py`), so the base image is the same when built at another path. The release triage
+  values (`budgets/collect.py`), so the base image is the same when built at another path. The `firmware_identity`
+  of the release manifest, the rebuild comparison and the `Budget` measurement is `crux-firmware-identity-v2`
+  (RELEASE.md, "Firmware identity"): Crux's v1 with that configuration hash, so it is also the same at another
+  path, and each record names it in `firmware_identity_algorithm`. The release triage
   covers a match of a package that has no purl, CPE or version through its exact SPDX package name
   (`release/check_triage.py`, RELEASE.md), and records the npm advisory GHSA-wxfj-84xf-7gxv against the
   TF-PSA-Crypto target `utilities` as not affected. Compatibility:
-  breaking for anyone who built a removed configuration. The 32-bit image identifier with which the boot record
+  breaking for anyone who built a removed configuration. A release manifest without
+  `firmware_identity_algorithm` (v1) no longer passes `release/check_bundle.py` or `release/rebuild_compare.py`,
+  and its identity differs from the v2 value of the same build. The 32-bit image identifier with which the boot record
   detects a new image changes, so the first boot over a region an earlier image wrote counts as a new image once;
   the framework's public interface does not change. No image built from `main` has run on a board.
 - Three `native_sim` scenarios in `tests/framework` that build the framework from the module and reach it
