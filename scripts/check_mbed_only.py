@@ -15,7 +15,8 @@ wolf projects are not in the resolved manifest at all. This script checks that o
   runner. No wolf project is listed, the Mbed pair is active and Reliance Edge is not active.
 
 ``check_manifest`` is the static counterpart over the parsed ``west.yml``: the Crux import must
-be narrowed by name so that no wolf project passes, and no optional group is enabled. Only name
+be narrowed by name so that no wolf project passes, and no optional group of the Crux manifest
+(``OPTIONAL_GROUPS``) is enabled. Only name
 filters are understood. The listing is the evidence, the static check is the quick guard that
 runs without west. With ``--baseline`` (the default listing) in ``--mode mbed``, the projects
 that become active when the group is switched on must be exactly the Mbed pair, so a project
@@ -30,7 +31,7 @@ import sys
 WOLF_PROJECTS = ("wolfssl", "wolfssh", "wolfpsa")
 MBED_PROJECTS = ("mbedtls", "tf-psa-crypto")
 RELIANCE_PROJECT = "reliance-edge"
-OPTIONAL_GROUPS = ("crux-secure-management", "crux-reliance")
+OPTIONAL_GROUPS = ("crux-secure-management", "crux-reliance", "crux-boot", "crux-rtt")
 # A listing that lacks these did not resolve the Crux and Zephyr manifests, so it proves nothing.
 REQUIRED_ACTIVE = ("crux", "zephyr")
 MODES = ("default", "mbed")

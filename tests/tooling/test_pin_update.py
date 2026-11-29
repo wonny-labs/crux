@@ -767,5 +767,13 @@ class JenkinsCopyBlock(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("# crux-pin-bot.py of the pinned Crux\n", self.copied("crux-pin-bot.py"))
 
+
+class WorkflowHeader(unittest.TestCase):
+    def test_the_header_names_the_image_hash_as_step_3_does(self):
+        header = "\n".join(line for line in WORKFLOW.read_text().splitlines() if line.startswith("#"))
+        self.assertNotIn("net hash", header)
+        self.assertIn("SHA-256 of the base image's zephyr.bin", " ".join(header.replace("#", " ").split()))
+
+
 if __name__ == "__main__":
     unittest.main()

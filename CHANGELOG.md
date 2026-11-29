@@ -239,7 +239,7 @@ earlier step ids, S0 to S6.
 
 ### Build and manifest
 
-- The west manifest imports `crux` at a pinned commit (`cb0c0847`, which contains the File
+- The west manifest imports `crux` at a pinned commit (`7bdd6e2b`, which contains the File
   composition interface `<crux/file_zephyr.h>`) and adds `picolibc` as a test-only project. A CI job
   checks the pins with `west crux-pins` and has a negative control that must fail.
 - The `crux-pilot` pin moved from `37c92b18` to `dfd3ad7d`, which adds the public management headers
@@ -366,6 +366,13 @@ earlier step ids, S0 to S6.
   states of gaps C20 and C22 stay in force, and Framework Complete is still not declared. The platform gaps page
   records both Crux changes as Resolved and moves its reboot line references to the new pin. No controller code,
   configuration or overlay changes.
+- The Crux pin moved from `cb0c0847` to `7bdd6e2b`, a commit of Crux `main`. The range adds SEGGER RTT for
+  development images only: a fourth optional group, `crux-rtt` (project `segger`), which the Crux manifest filters
+  out and which stays off here, and a Crux build rule that refuses RTT in an image without
+  `CONFIG_CRUX_DEVELOPMENT_IMAGE`; no image here uses RTT. The rest is Crux's own CI, an SPDX 3.0 SBOM in its
+  product template and its Dev Container CA install. The Zephyr revision and every other module revision are as
+  before. The static check of `scripts/check_mbed_only.py` now fails a `west.yml` that switches on any of the
+  four groups, and `docs/dependencies.md` lists `crux-rtt`. No controller code, configuration or overlay changes.
 - The Crux pin moved from `a70e20ea` to `cb0c0847`, the head of Crux `main` after the Crux Dev Container
   installs `gcc-multilib` on amd64 for 32-bit `native_sim` and refuses partial DER certificates (wonny-labs/crux#621),
   and the Crux page and container scans skip ignored local files (#622). The seven commits change only the Crux
@@ -477,6 +484,11 @@ earlier step ids, S0 to S6.
 
 ### Documents
 
+- The board route checks the J-Link software before `lsusb`, which comes with it, and puts the root CA step before
+  the first build of the Dev Container image; troubleshooting has a row for `lsusb: command not found`. A new
+  section, "Time server on the bench", gives the host address, a chrony configuration and the steps that use the
+  Windows Time service as the NTP server on Windows.
+  Step 3 of the pin procedure names `firmware_identity_algorithm`.
 - Status pages match the code at the current pin: the README states that the application interface is in the framework and links the application template; the roadmap describes the services that the base image composes, the five composition interfaces that the boundary check allows, and static sizes with a `base` row (it also names the operator commands and the four named `native_sim` scenarios); the dependencies page names the jobs that switch the Mbed TLS group on; the capabilities page has a `base` section; the documentation map lists the template; the glossary describes `base` and why `management` has no account; the controller framework page gives the current state of each capability and the commands that are available now.
 - The documents follow the documentation guidelines of Crux: one type per page, current state only, one home for each fact, and the Crux page names and terms.
   `docs/first-hour.md` is renamed `docs/tutorial.md` and takes over the run steps of the Getting started quick start, so there is one path from a clone to the first build and run.

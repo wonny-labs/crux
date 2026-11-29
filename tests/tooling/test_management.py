@@ -1027,7 +1027,7 @@ class ManagementStepNote(unittest.TestCase):
     NOTE = ROOT / "docs" / "findings" / "s6-https-management.md"
     # The note records its results at the pin it was written at; the manifest has moved on since.
     NOTE_PIN = "8e3737d25d048b14a00c01da00494f58a62958c6"
-    PIN = "cb0c0847a86563d5d713f5d617a617cc68c7ddf0"
+    PIN = "7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9"
 
     def text(self):
         return self.NOTE.read_text()
