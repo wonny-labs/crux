@@ -8,8 +8,8 @@ The reasons and the options considered are in [ADR-0009](decisions/0009-tiered-c
 
 | Tier | Runs | Checks | Purpose |
 | --- | --- | --- | --- |
-| `fast` | On every push to a draft change request, and on every Jenkins branch build | The quick checks of every change (format, static analysis, Host build and unit tests, the Python tooling tests, documentation links, Zephyr smoke builds and patch style) plus the checks of the components that the change touches | Feedback within minutes while a change is developed |
-| `full` | On a change request that is ready for review, on every push to it, and after a merge to the default branch | Every check that the change can affect, with advisory Host coverage | The gate before merge |
+| `fast` | On GitHub, on every push to a draft pull request; on Jenkins, on a build of a branch other than `main` | The quick checks of every change (format, static analysis, Host build and unit tests, the Python tooling tests, documentation links, Zephyr smoke builds and patch style) plus the checks of the components that the change touches | Feedback within minutes while a change is developed |
+| `full` | On GitHub, on a pull request that is ready for review and on every push to it; on Jenkins, on every change request build, draft or not; on both, after a merge to the default branch | Every check that the change can affect, with advisory Host coverage | The gate before merge |
 | `nightly` | Once a day on the default branch | Every full check whatever the change, plus advisory `native_sim` coverage | Catch what path rules and merge order can miss |
 
 A product repository uses the same three names and the same rules: its own map file lists its own checks.
@@ -94,7 +94,7 @@ It never runs a check that the full tier would not run for the same change.
 
 **Nightly.** Every check of the full and nightly tiers, whatever the change.
 
-**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage. A draft measures it only when its fast run falls back to the full tier. The `coverage-native-sim` checks are nightly-only.
+**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage. A GitHub draft pull request measures it only when its fast run falls back to the full tier. The `coverage-native-sim` checks are nightly-only.
 On GitHub both run in `coverage.yml`, which plans with the entry point and then calls the coverage scripts directly with its own report steps; the map file lists the same commands for other CI systems, and `tests/build/test_ci_tiers.py` keeps them equal.
 
 ### Comparison base
@@ -109,17 +109,26 @@ A post-merge run with no previous commit fails the patch style check, which need
 
 | Event | GitHub Actions | Jenkins Multibranch Pipeline | Tier | Comparison base |
 | --- | --- | --- | --- | --- |
-| Draft change request, opened or pushed | `pull_request` with `draft: true` | No draft flag reaches the pipeline: see [Jenkins](#jenkins) | `fast` | Target branch |
-| Change request ready for review, or pushed while ready | `pull_request` types `opened`, `synchronize`, `reopened`, `ready_for_review` | A change request build (`CHANGE_ID` set) | `full` | Target branch (`GITHUB_BASE_REF`, `CHANGE_TARGET`) |
+| Draft change request, opened or pushed | `pull_request` with `draft: true` | — (see [Drafts on Jenkins](#drafts-on-jenkins)) | `fast` | Target branch |
+| Change request ready for review, or pushed while ready | `pull_request` types `opened`, `synchronize`, `reopened`, `ready_for_review` | A change request build (`CHANGE_ID` set), draft or not | `full` | Target branch (`GITHUB_BASE_REF`, `CHANGE_TARGET`) |
 | Push to a branch without a change request | Not built; open a draft pull request or run the workflow by hand | A branch build | `fast` | `origin/main` |
 | Merge to the default branch | `push` to `main` | A build of `main` | `full` | The previous commit (`before`, `GIT_PREVIOUS_SUCCESSFUL_COMMIT`); none for the first Jenkins build of the branch |
 | Merge queue | `merge_group`, which `auto` handles; `ci.yml` lists it once a merge queue is enabled | — | `full` | The queue's base commit |
 | Nightly | `schedule`, 02:17 UTC | `cron('H 2 * * *')` on `main`, which sets `CRUX_CI_TRIGGER=timer` | `nightly` | None |
 | By hand | `workflow_dispatch` with the `tier` and `base` inputs | The `TIER` and `BASE` parameters | As chosen | `base` or `BASE` when given; otherwise none for GitHub and derived for Jenkins |
 
-`CRUX_CI_DEFAULT_BRANCH` names a default branch other than `main`.
+The default branch is `main`.
+The `Jenkinsfile` fixes that name for the nightly timer, for the exception from aborting older builds and for the CI image push.
+`tiers.py` takes the name for the tier and the comparison base from `CRUX_CI_DEFAULT_BRANCH` (default `main`); on GitHub the default branch in the event wins.
+So on Jenkins the variable alone does not support another default branch: the `main` references in the `Jenkinsfile` must change with it.
 On GitHub a newer push to a pull request cancels its older run of `ci.yml`; runs on `main` are never cancelled.
 On Jenkins a newer build of a branch or change request aborts the older one, except on `main`.
+
+### Drafts on Jenkins
+
+`tiers.py` reads no draft state, so a draft that Jenkins builds as a change request runs `full`.
+The Bitbucket branch source can be set to skip draft pull requests (since [release 937.3.0](https://github.com/jenkinsci/bitbucket-branch-source-plugin/releases/tag/937.3.0)).
+A skipped draft has no change request build. Its branch is built, in the `fast` tier, only when branch discovery includes it (not verified on a server).
 
 ## Merge rule
 
@@ -266,7 +275,7 @@ Replace every `example` value with your own. This repository holds no host name,
    | SonarCloud token | Secret text | `example-sonar-token` | `CRUX_SONAR_CREDENTIALS` |
    | Organisation root CA | Secret file | `example-org-ca` | `CRUX_CI_ORG_CA_CREDENTIALS` |
 
-4. **Environment.** Set the variables of [CI image](#ci-image) and [SonarCloud](#sonarcloud) as global or folder environment variables in Jenkins. Empty or unset means not used.
+4. **Environment.** Set the Jenkins URL in the system configuration. Jenkins sets `JENKINS_URL` only then ([Using a Jenkinsfile](https://www.jenkins.io/doc/book/pipeline/jenkinsfile/)). Without it, `auto` treats every build as a local run: `fast` against `origin/main`, also for a change request, `main` and the nightly timer. Then set the variables of [CI image](#ci-image) and [SonarCloud](#sonarcloud) as global or folder environment variables in Jenkins. For these variables, empty or unset means not used.
 5. **CA.** Where a proxy re-signs HTTPS, the agent itself must trust your root CA: its operating system trust store for checkout and the pre-check, and the Docker daemon for image pulls. For the CI image, set `CRUX_CI_ORG_CA_CREDENTIALS` ([Organisation CA](#organisation-ca)).
 6. **Registry.** The image's base comes from `mcr.microsoft.com`. Behind a mirror, set `CRUX_PRECHECK_REGISTRY_URL` to it. Setting up the registry for the CI image is your organisation's task; give the pipeline its address in `CRUX_CI_REGISTRY`.
 7. **SonarCloud.** Do the steps in [Before the first analysis](#before-the-first-analysis).
@@ -364,7 +373,7 @@ Which subscription plan, gate mode and scope apply are open decisions; see [Limi
 
 The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 
-- whether the Bitbucket Cloud branch source passes a draft flag to the pipeline: its release 937.3.0 can leave draft pull requests unbuilt, so a draft is built as a branch (fast) when branch discovery includes it;
+- whether the Bitbucket Cloud branch source passes a draft flag to the pipeline, and what it builds when it skips drafts ([Drafts on Jenkins](#drafts-on-jenkins));
 - whether a Multibranch checkout fetches the target branch for `git merge-base`;
 - the ownership of the `crux-ci-cache` volume for the agent's user;
 - how each Jenkins view shows a skipped, `NOT_BUILT` or `UNSTABLE` stage, and whether `catchError` accepts `NOT_BUILT` as a stage result;

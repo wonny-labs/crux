@@ -157,7 +157,7 @@ ZEPHYR_EXTRA_MODULES=<path-to-the-module> west twister -p native_sim -p native_s
   -T <path-to-the-module>/tests -O <output-directory> --inline-logs
 ```
 
-On Apple Silicon the Dev Container is an amd64 image under emulation and a full Zephyr build is slow. Push to a draft pull request and read CI instead.
+On Apple Silicon the Dev Container is an amd64 image under emulation and a full Zephyr build is slow. Read the full tier's results in CI instead: on GitHub, mark the pull request ready for review; on Jenkins, a change request build runs it, and a draft may not get one ([Drafts on Jenkins](ci.md#drafts-on-jenkins)).
 
 ## The hardware scenario
 
