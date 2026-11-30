@@ -174,16 +174,16 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         analysed = host_built_sources()
         missing = set(not_analysed())
-        self.assertEqual(25, len(analysed))
-        self.assertEqual(33, len(missing))
+        self.assertEqual(27, len(analysed))
+        self.assertEqual(32, len(missing))
         self.assertIn("clang-tidy 18", body)
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
-        self.assertIn("the 25 sources", body)
+        self.assertIn("the 27 sources", body)
         self.assertIn("`scripts/analyze_host.py`", body)
-        self.assertIn("33 today", body)
-        self.assertIn("of the 33 sources above", body)
+        self.assertIn("32 today", body)
+        self.assertIn("of the 32 sources above", body)
         # Criterion 41, delivery stage 3: the Zephyr sources from the native_sim compile database.
         self.assertIn("`scripts/analyze_zephyr.py`", body)
         self.assertIn("`static-analysis-zephyr`", body)
@@ -196,14 +196,14 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         # By path: the template's main() and the base image's main() share the basename main.c.
         paths = [path.relative_to(ROOT).as_posix() for path in not_analysed()]
-        self.assertEqual(33, len(paths))
+        self.assertEqual(32, len(paths))
         flagged = product_sources_with_warning_flags()
         scenario_paths = {p for p in paths if p.startswith("tests/")}
         scenario = {pathlib.PurePosixPath(p).name for p in scenario_paths}
         product = {pathlib.PurePosixPath(p).name for p in set(paths) - scenario_paths}
         self.assertEqual(15, len(scenario_paths))
         self.assertEqual(15, len(scenario), "a basename of a scenario source is not unique")
-        self.assertEqual(18, len(set(paths) - scenario_paths))
+        self.assertEqual(17, len(set(paths) - scenario_paths))
         # Each product source is built with the flags by the CMake files that name them.
         self.assertEqual(product, product & flagged, sorted(product - flagged))
         # No scenario source is in a COMPILE_OPTIONS list, and no scenario file sets the flags on
@@ -215,7 +215,7 @@ class StaticAnalysisSection(unittest.TestCase):
         for path in scenario_cmake_files():
             self.assertNotRegex(path.read_text(), r"target_compile_options\(app", path.name)
         # The text says exactly that.
-        self.assertIn("18 of those 33 are product sources", body)
+        self.assertIn("17 of those 32 are product sources", body)
         self.assertIn("`-Wall -Wextra -Werror`", body)
         self.assertIn("The other 15 are the `native_sim` scenario sources", body)
         self.assertIn("not on the scenario source", body)
@@ -244,11 +244,27 @@ class StaticAnalysisSection(unittest.TestCase):
     # Approved behaviour change (criterion 41, delivery stage 2): the host-test coverage is reported by
     # gcovr in the check host-coverage. Approved behaviour change (criterion 41, Framework MVP part,
     # 2026-11-28): the check gates at a threshold, which tests/tooling/test_host_coverage_gate.py holds,
-    # and the text says so. The other tools stay out.
+    # and the text says so. Approved change (2026-11-30): the check native-sim-coverage reports the
+    # native_sim line coverage without a threshold, and the text says so. The other tools stay out.
     def test_what_is_not_measured_or_linted_is_stated_and_true(self):
         body = flat(section())
-        self.assertIn("no coverage measurement of the `native_sim` scenarios", body)
+        self.assertNotIn("no coverage measurement of the `native_sim` scenarios", body)
+        self.assertNotIn("nothing measures how much of the code", body)
         self.assertNotIn("no coverage threshold", body)
+        native = ci_map.run("native-sim-coverage")
+        self.assertIn("--coverage", native)
+        self.assertIn("report only, no threshold", native)
+        self.assertIn("GITHUB_STEP_SUMMARY", native)
+        self.assertNotIn("--fail-under", native)
+        self.assertIn("`native-sim-coverage`", body)
+        self.assertIn("reports the line coverage of the `native_sim` scenarios", body)
+        self.assertIn("in the job summary, without a threshold", body)
+        self.assertIn("low coverage never fails the check; a failing run does", body)
+        row = next(
+            line for line in (ROOT / "CONTRIBUTING.md").read_text().splitlines()
+            if line.startswith("| `ci.yml`")
+        )
+        self.assertIn("`native-sim-coverage`", row)
         self.assertIn("Python, shell, YAML and CMake", body)
         workflows = " ".join(
             p.read_text().lower() for p in (ROOT / ".github/workflows").glob("*.yml")
