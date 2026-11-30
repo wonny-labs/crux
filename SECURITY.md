@@ -35,7 +35,7 @@ The maintainers request the CVE.
 The maintainers publish the advisory, with its CVE identifier, together with the release that fixes the vulnerability, and no later than day 90.
 If no fix exists on day 90, the maintainers publish the advisory on day 90 anyway, with the mitigations that exist.
 In the Jira channel, the maintainers publish the advisory with the release notes, where releases are published.
-If no release is published on day 90, the maintainers publish the advisory on day 90 on its own, where releases are published.
+In the Jira channel, if no release is published on day 90, the maintainers publish the advisory on day 90 on its own, where releases are published.
 If the maintainers and the reporter agree to extend the 90 days, the agreed date replaces day 90 in this section. Publication then happens on that date, with the mitigations if no fix exists.
 This publication is the coordinated disclosure.
 The advisory template is [docs/security-advisory-template.md](docs/security-advisory-template.md).
@@ -43,7 +43,8 @@ The advisory template is [docs/security-advisory-template.md](docs/security-advi
 ## Scope
 
 This is a controller framework for products built on [Crux](https://github.com/wonny-labs/crux).
-It is built in CI.
+The GitHub Actions workflows build it.
+No Jenkins run is recorded.
 No image built from `main` has run on a board.
 A weakness in Crux itself belongs in the Crux repository.
 A report here can be redirected there.
