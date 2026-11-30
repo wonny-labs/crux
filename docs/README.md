@@ -82,7 +82,7 @@ Known gap: the repository has no security policy file (`SECURITY.md`) and no rec
 ## Contribute to the platform
 
 1. [CONTRIBUTING.md](../CONTRIBUTING.md): code ownership, public interfaces, Git and pull request conventions, review requirements.
-2. [Composition interface rules](composition-interfaces.md), the [native-free consumer boundary](native-interface-policy.md), [coding guidelines](coding-guidelines.md) and [upstream reuse](upstream-reuse.md).
+2. [Composition interface rules](composition-interfaces.md), the [native-free consumer boundary](native-interface-policy.md), [coding guidelines](coding-guidelines.md), the [naming registry](naming-registry.md) of family-repository tags and [upstream reuse](upstream-reuse.md).
    For documentation pages, the [documentation guidelines](documentation-guidelines.md) give the review checklist, one purpose per page and one home per fact.
 3. The capability contract of the component you change (see [Use a platform service](#use-a-platform-service)).
 4. [AGENTS.md](../AGENTS.md) if an AI agent works on the change.
