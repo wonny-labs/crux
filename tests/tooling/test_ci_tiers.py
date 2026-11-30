@@ -98,6 +98,11 @@ EXPECTED_NIGHTLY_EXTRA = {
     "host-OFF": ["host-fuzz"],
     "base": ["base-vulnerabilities", "template-board-workspace", "template-board-build"],
 }
+# Checks of the full tier that run after the nightly checks of their job, by job, in run order: the
+# coverage report runs last, so that its failure skips no other check.
+EXPECTED_FULL_LAST = {
+    "base": ["native-sim-coverage"],
+}
 # The jobs of ci.yml and budget.yml run for every change, documentation-only changes included. The
 # other three workflows run only for the paths of their filter.
 PATH_FILTERED = {"devcontainer", "rebuild", "release"}
@@ -140,7 +145,8 @@ def nightly_expected():
     checks of jobs that the full tier runs too."""
     jobs = {job: list(ids) for job, ids in {**EXPECTED_FULL, **EXPECTED_NIGHTLY_ONLY}.items()}
     for job, ids in EXPECTED_NIGHTLY_EXTRA.items():
-        jobs[job] = jobs[job] + ids
+        last = EXPECTED_FULL_LAST.get(job, [])
+        jobs[job] = [i for i in jobs[job] if i not in last] + ids + last
     return jobs
 
 

@@ -11,8 +11,8 @@ The rules held here:
 - it runs in its own Twister run with its own output folder, so the run of base-native-sim and the
   compile database that static-analysis-zephyr reads stay without coverage instrumentation;
 - it writes its table to the job summary, as host-coverage does, and works without one;
-- it runs in the full and nightly tiers but not in the fast tier, after every board check of the
-  base job.
+- it runs in the full and nightly tiers but not in the fast tier, as the last check of the base job,
+  so that its failure skips no other check.
 """
 
 import pathlib
@@ -38,11 +38,10 @@ class NativeSimCoverage(unittest.TestCase):
         self.check = ci_map.check(CHECK)
         self.run_text = norm(self.check["run"])
 
-    def test_it_is_a_check_of_the_base_job_after_its_board_checks(self):
+    def test_it_is_the_last_check_of_the_base_job(self):
+        # Last, so that its failure skips no other check of the job, nightly ones included.
         self.assertEqual("base", self.check["job"])
-        ids = ci_map.ids("base")
-        self.assertGreater(ids.index(CHECK), ids.index("base-sbom"))
-        self.assertGreater(ids.index(CHECK), ids.index("base-native-sim"))
+        self.assertEqual(CHECK, ci_map.ids("base")[-1])
 
     def test_it_runs_in_the_full_and_nightly_tiers_and_not_in_the_fast_tier(self):
         self.assertNotIn("fast", self.check)
@@ -74,6 +73,12 @@ class NativeSimCoverage(unittest.TestCase):
     def test_the_table_reaches_the_job_summary(self):
         self.assertIn("twister-out-coverage/coverage/coverage.txt", self.run_text)
         self.assertIn('tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"', self.run_text)
+
+    def test_a_table_without_a_framework_row_fails(self):
+        # gcovr 8.3 prints each file relative to the root (--coverage-basedir), so a framework source
+        # is a row that starts with framework/ (gcovr/formats/txt/write.py, presentable_filename).
+        # A table of only the header and TOTAL measured nothing of the framework.
+        self.assertIn("grep -q '^framework/' \"$report\"", self.run_text)
 
     def test_the_existing_twister_run_stays_without_coverage(self):
         for check_id in ("base-native-sim", "devcontainer-native-sim"):
