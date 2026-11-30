@@ -107,30 +107,32 @@ static boot_region_t stored(void)
     return region;
 }
 
-static boot_region_t region_of(uint32_t image, uint8_t counter)
+/* A region of IMAGE_A after count fault resets, with no record. */
+static boot_region_t region_with(uint8_t count)
 {
     boot_region_t region;
 
-    boot_region_init(&region, image);
-    region.counter = counter;
+    boot_region_init(&region, IMAGE_A);
+    region.counter = count;
     return region;
 }
 
-static recovery_boot_t boot(bool captured, uint32_t causes, uint32_t image)
+/* The boot of IMAGE_A after a reset with these causes, with the threshold N. */
+static recovery_boot_t boot(bool captured, uint32_t causes)
 {
     recovery_boot_t out;
 
     memset(&out, 0xa5, sizeof out);
-    recovery_boot(captured, causes, image, N, &out);
+    recovery_boot(captured, causes, IMAGE_A, N, &out);
     return out;
 }
 
 static void test_a_fault_reset_counts_and_is_written_back(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 1u);
+    const boot_region_t before = region_with(1u);
 
     fake_reset(&before);
-    const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A);
+    const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG);
 
     CHECK(out.retained);
     CHECK(out.region_valid);
@@ -147,10 +149,10 @@ static void test_a_fault_reset_counts_and_is_written_back(void)
 
 static void test_the_threshold_gives_safe_mode(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, (uint8_t)(N - 1u));
+    const boot_region_t before = region_with((uint8_t)(N - 1u));
 
     fake_reset(&before);
-    const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A);
+    const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG);
 
     CHECK(out.decision.safe_mode);
     CHECK(recovery_counter() == N);
@@ -159,10 +161,10 @@ static void test_the_threshold_gives_safe_mode(void)
 
 static void test_a_reset_that_is_not_a_fault_keeps_the_counter(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 2u);
+    const boot_region_t before = region_with(2u);
 
     fake_reset(&before);
-    const recovery_boot_t out = boot(true, BOOT_CAUSE_PIN, IMAGE_A);
+    const recovery_boot_t out = boot(true, BOOT_CAUSE_PIN);
 
     CHECK(out.region_valid);
     CHECK(out.decision.boot_class == BOOT_CLASS_NOT_FAULT);
@@ -174,7 +176,7 @@ static void test_an_image_without_a_region_keeps_the_counter_for_this_boot(void)
 {
     fake_reset(NULL);
     port.present = false;
-    const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A);
+    const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG);
 
     CHECK(!out.retained);
     CHECK(!out.region_valid);
@@ -188,11 +190,11 @@ static void test_an_image_without_a_region_keeps_the_counter_for_this_boot(void)
 
 static void test_a_failed_read_counts_as_an_empty_region(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 2u);
+    const boot_region_t before = region_with(2u);
 
     fake_reset(&before);
     port.read_fails = true;
-    const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A);
+    const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG);
 
     CHECK(out.retained);
     CHECK(!out.region_valid);
@@ -202,11 +204,11 @@ static void test_a_failed_read_counts_as_an_empty_region(void)
 
 static void test_a_damaged_region_counts_as_an_empty_region(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 2u);
+    const boot_region_t before = region_with(2u);
 
     fake_reset(&before);
     port.bytes[BOOT_REGION_SIZE - 1u] ^= 0xffu;
-    const recovery_boot_t out = boot(true, BOOT_CAUSE_PIN, IMAGE_A);
+    const recovery_boot_t out = boot(true, BOOT_CAUSE_PIN);
 
     CHECK(out.retained);
     CHECK(!out.region_valid);
@@ -216,11 +218,14 @@ static void test_a_damaged_region_counts_as_an_empty_region(void)
 
 static void test_a_region_of_another_image_starts_again_and_reports_its_record(void)
 {
-    boot_region_t before = region_of(IMAGE_B, 2u);
+    boot_region_t before;
+
+    boot_region_init(&before, IMAGE_B);
+    before.counter = 2u;
 
     boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "web", 700u, 0u});
     fake_reset(&before);
-    const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A);
+    const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG);
 
     CHECK(out.decision.boot_class == BOOT_CLASS_NEW_IMAGE);
     CHECK(recovery_counter() == 0u);
@@ -233,10 +238,10 @@ static void test_a_region_of_another_image_starts_again_and_reports_its_record(v
 
 static void test_a_fault_record_is_written_at_once_and_reported_by_the_next_boot(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 0u);
+    const boot_region_t before = region_with(0u);
 
     fake_reset(&before);
-    (void)boot(true, BOOT_CAUSE_POR, IMAGE_A);
+    (void)boot(true, BOOT_CAUSE_POR);
     const int writes = port.writes;
 
     recovery_fault(BOOT_FAULT_DEADLINE, "network", 1234u, 0u);
@@ -249,7 +254,7 @@ static void test_a_fault_record_is_written_at_once_and_reported_by_the_next_boot
     CHECK(!written.fault.consumed);
 
     /* The next boot: the reset cause could not be read, so the record alone counts. */
-    const recovery_boot_t out = boot(false, 0u, IMAGE_A);
+    const recovery_boot_t out = boot(false, 0u);
 
     CHECK(out.decision.fault_reported);
     CHECK(recovery_counter() == 1u);
@@ -262,11 +267,11 @@ static void test_a_fault_record_is_written_at_once_and_reported_by_the_next_boot
 
 static void test_the_text_keeps_the_record_of_step_1_after_a_new_fault(void)
 {
-    boot_region_t before = region_of(IMAGE_A, 0u);
+    boot_region_t before = region_with(0u);
 
     boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_STOP, "app", 50u, 0u});
     fake_reset(&before);
-    (void)boot(true, BOOT_CAUSE_SOFTWARE, IMAGE_A);
+    (void)boot(true, BOOT_CAUSE_SOFTWARE);
     recovery_fault(BOOT_FAULT_CHANNEL, "time", 99u, 0u);
     char text[48];
 
@@ -277,11 +282,11 @@ static void test_the_text_keeps_the_record_of_step_1_after_a_new_fault(void)
 
 static void test_a_record_without_a_name_gives_its_detail(void)
 {
-    boot_region_t before = region_of(IMAGE_A, 0u);
+    boot_region_t before = region_with(0u);
 
     boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_FATAL, NULL, 42u, 3u});
     fake_reset(&before);
-    (void)boot(true, BOOT_CAUSE_SOFTWARE, IMAGE_A);
+    (void)boot(true, BOOT_CAUSE_SOFTWARE);
     char text[48];
 
     recovery_last_fault_text(text, sizeof text);
@@ -290,11 +295,11 @@ static void test_a_record_without_a_name_gives_its_detail(void)
 
 static void test_the_text_fits_the_buffer_and_ignores_no_buffer(void)
 {
-    boot_region_t before = region_of(IMAGE_A, 0u);
+    boot_region_t before = region_with(0u);
 
     boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "network", 1234u, 0u});
     fake_reset(&before);
-    (void)boot(true, BOOT_CAUSE_PIN, IMAGE_A);
+    (void)boot(true, BOOT_CAUSE_PIN);
     char text[8];
 
     memset(text, 'x', sizeof text);
@@ -307,10 +312,10 @@ static void test_the_text_fits_the_buffer_and_ignores_no_buffer(void)
 
 static void test_clearing_the_counter_writes_zero(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 1u);
+    const boot_region_t before = region_with(1u);
 
     fake_reset(&before);
-    (void)boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A);
+    (void)boot(true, BOOT_CAUSE_WATCHDOG);
     CHECK(recovery_counter() == 2u);
     recovery_counter_clear();
     CHECK(recovery_counter() == 0u);
@@ -319,14 +324,14 @@ static void test_clearing_the_counter_writes_zero(void)
 
 static void test_the_marker_makes_the_next_software_reset_planned(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 1u);
+    const boot_region_t before = region_with(1u);
 
     fake_reset(&before);
-    (void)boot(true, BOOT_CAUSE_PIN, IMAGE_A);
+    (void)boot(true, BOOT_CAUSE_PIN);
     recovery_marker(true);
     CHECK(stored().marker);
 
-    const recovery_boot_t out = boot(true, BOOT_CAUSE_SOFTWARE, IMAGE_A);
+    const recovery_boot_t out = boot(true, BOOT_CAUSE_SOFTWARE);
 
     CHECK(out.decision.boot_class == BOOT_CLASS_NOT_FAULT);
     CHECK(recovery_counter() == 1u);
@@ -336,13 +341,13 @@ static void test_the_marker_makes_the_next_software_reset_planned(void)
     recovery_marker(true);
     recovery_marker(false);
     CHECK(!stored().marker);
-    (void)boot(true, BOOT_CAUSE_SOFTWARE, IMAGE_A);
+    (void)boot(true, BOOT_CAUSE_SOFTWARE);
     CHECK(recovery_counter() == 2u);
 }
 
 static void test_a_threshold_of_zero_counts_nothing(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 2u);
+    const boot_region_t before = region_with(2u);
 
     fake_reset(&before);
     recovery_boot_t out;
@@ -357,7 +362,7 @@ static void test_a_threshold_of_zero_counts_nothing(void)
 
 static void test_the_result_is_optional(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 1u);
+    const boot_region_t before = region_with(1u);
 
     fake_reset(&before);
     recovery_boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A, N, NULL);
@@ -367,10 +372,10 @@ static void test_the_result_is_optional(void)
 
 static void test_every_write_is_under_the_lock_and_every_lock_is_released(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 0u);
+    const boot_region_t before = region_with(0u);
 
     fake_reset(&before);
-    (void)boot(true, BOOT_CAUSE_POR, IMAGE_A);
+    (void)boot(true, BOOT_CAUSE_POR);
     recovery_fault(BOOT_FAULT_CHANNEL, "web", 1u, 0u);
     recovery_counter_clear();
     recovery_marker(true);
