@@ -187,6 +187,18 @@ is normal.
 | Time server | SNTP at `192.168.77.1`, the default of `CRUX_FWK_TIME_SERVER` (`zephyr/Kconfig`) |
 | Medium | a RAM disk (`app/boards/management.overlay`), so the accounts, the key and the certificate are made again after each reset |
 
+### Reset buttons
+
+For a reset that should keep the boot record of the [retained region](design/controller-framework-spec.md#51-retained-region-and-reset-classification-d4), press SW1, not SW7.
+On one board both buttons logged `reset cause=0x002` (pin reset), so tell them apart by the `boot class` line.
+
+| Button | In the NXP MIMXRT1060-EVKB Board User Manual (MIMXRT1060-EVKBUM Rev. 0, section 1.7) | Retained record at the next boot |
+|---|---|---|
+| SW1 | Asserts reset to the SoC; how it gets there depends on jumper J6 (section 1.9) | Kept; `boot class=normal` (once) |
+| SW7 | Power-on reset: resets the system power except the SNVS domain | Lost; `boot class=power` (twice) |
+
+The manual says nothing about the retained region, so the last column comes from one board only ([issue 137](https://github.com/wonny-labs/crux-controller/issues/137)).
+
 ### Time server on the bench
 
 The steps of this section are in the "Not run" list at the top of this page. The base image asks for the time over

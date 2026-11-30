@@ -8,6 +8,12 @@ earlier step ids, S0 to S6.
 
 ## Unreleased
 
+### Board reset buttons
+
+- [Board bring-up](docs/board-bring-up.md#reset-buttons) says which reset button of the RT1060-EVKB keeps the retained
+  boot record, and specification section 5.6 states what one board has shown (issue 138). Documents only; no
+  compatibility effect.
+
 ### Public names
 
 - Breaking: the framework's public names move to the tag `fwk` inside the Crux namespace (issue 140), with no
