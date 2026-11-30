@@ -121,6 +121,12 @@ class OldNamesAreGone(unittest.TestCase):
         kconfig = (ROOT / "zephyr" / "Kconfig").read_text()
         self.assertRegex(kconfig, r"(?m)^menuconfig CRUX_FWK$")
 
+    def test_every_kconfig_symbol_of_the_module_has_a_registered_form(self):
+        # The Crux naming registry: the enabling symbol is CRUX_<TAG>, every other symbol CRUX_<TAG>_...
+        symbols = re.findall(r"(?m)^\s*(?:menu)?config\s+(\w+)", (ROOT / "zephyr" / "Kconfig").read_text())
+        self.assertIn("CRUX_FWK", symbols)
+        self.assertEqual([], [s for s in symbols if s != "CRUX_FWK" and not s.startswith("CRUX_FWK_")])
+
     def test_the_module_defines_the_new_cmake_target_and_function(self):
         cmake = (ROOT / "zephyr" / "CMakeLists.txt").read_text()
         self.assertIn("add_library(crux::fwk ALIAS crux_fwk_api)", cmake)
@@ -141,6 +147,11 @@ class ExternalNameLength(unittest.TestCase):
 
     def test_every_external_name_is_distinct_in_its_first_31_characters(self):
         self.assertEqual([], not_distinct(external_functions()))
+
+    def test_every_external_name_has_the_tag(self):
+        # k_sys_fatal_error_handler() is Zephyr's name, which the framework implements.
+        self.assertEqual([], sorted(n for n in external_functions()
+                                    if not n.startswith("crux_fwk_") and n != "k_sys_fatal_error_handler"))
 
     def test_no_external_name_is_longer_than_40_characters(self):
         self.assertEqual([], sorted(n for n in external_functions() if len(n) > LONGEST))

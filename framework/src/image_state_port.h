@@ -24,16 +24,16 @@ typedef enum {
 } image_state_t;
 
 /* The state of the running image. */
-image_state_t image_state_port_read(void);
+image_state_t crux_fwk_image_state_port_read(void);
 
 /* Confirm the running image, so that the boot loader keeps it. False when it failed. */
-bool image_state_port_confirm(void);
+bool crux_fwk_image_state_port_confirm(void);
 
 /*
  * Request a planned reset, at which the boot loader reverts the test image. The reset carries no
  * operator reset marker, so it counts as a fault reset (section 5.1). False when the request was
  * not accepted; true when it was accepted, whether or not the reset has happened yet.
  */
-bool image_state_port_request_reset(void);
+bool crux_fwk_image_state_port_request_reset(void);
 
 #endif

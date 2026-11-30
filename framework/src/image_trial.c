@@ -93,15 +93,16 @@ image_trial_phase_t crux_fwk_image_trial_poll(image_trial_t *trial,
     }
     if (!trial->state_read) {
         trial->state_read = true;
-        trial->phase =
-            image_state_port_read() == IMAGE_STATE_TEST ? IMAGE_TRIAL_WAITING : IMAGE_TRIAL_NONE;
+        trial->phase = crux_fwk_image_state_port_read() == IMAGE_STATE_TEST ? IMAGE_TRIAL_WAITING
+                                                                            : IMAGE_TRIAL_NONE;
     }
     if (trial->phase != IMAGE_TRIAL_WAITING) {
         return trial->phase;
     }
-    if (crux_fwk_image_trial_verdict(trial, inputs, now_ms) && image_state_port_confirm()) {
+    if (crux_fwk_image_trial_verdict(trial, inputs, now_ms) &&
+        crux_fwk_image_state_port_confirm()) {
         trial->phase = IMAGE_TRIAL_CONFIRMED;
-    } else if (now_ms >= trial->config.deadline_ms && image_state_port_request_reset()) {
+    } else if (now_ms >= trial->config.deadline_ms && crux_fwk_image_state_port_request_reset()) {
         trial->phase = IMAGE_TRIAL_RESET_REQUESTED;
     }
     return trial->phase;

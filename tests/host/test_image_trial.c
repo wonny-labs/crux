@@ -49,13 +49,13 @@ static void fake_reset(image_state_t state)
     fake.state = state;
 }
 
-image_state_t image_state_port_read(void)
+image_state_t crux_fwk_image_state_port_read(void)
 {
     fake.reads++;
     return fake.state;
 }
 
-bool image_state_port_confirm(void)
+bool crux_fwk_image_state_port_confirm(void)
 {
     fake.confirms++;
     if (fake.confirm_fails) {
@@ -65,7 +65,7 @@ bool image_state_port_confirm(void)
     return true;
 }
 
-bool image_state_port_request_reset(void)
+bool crux_fwk_image_state_port_request_reset(void)
 {
     fake.resets++;
     return !fake.reset_fails;
