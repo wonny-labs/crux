@@ -13,7 +13,7 @@ testers run.
 Finish [Getting started](getting-started.md#set-up-the-dev-container) first: the clone in a folder named
 `crux-controller` under a parent folder of its own, and a first run of the Dev Container that ends with
 `West version: v1.4.0`. If your network's proxy re-signs TLS (the symptom is in
-[Getting started](getting-started.md#prerequisites)), put your organisation's root CA as a PEM `.crt` file in
+[Getting started](getting-started.md#prerequisites)), put your organisation's root CA (PEM or DER) in
 `.devcontainer/certs/` of the clone before the first **Dev Containers: Reopen in Container** or
 `bash scripts/dev-shell.sh`; the [folder README](../.devcontainer/certs/README.md) gives the steps. Then pick one
 route for the commands of this page:
@@ -94,7 +94,7 @@ INFO    - 38 of 38 executed test cases passed (100.00%) on 1 out of total ... pl
 All 11 Twister ids of the [scenario table](native-setup.md#run-the-base-image-scenarios) must be there and
 passed. A lower count means that a scenario did not run.
 
-Twister writes its output to `twister-out-base` in the clone, with a build folder for each scenario, and
+The command runs in the clone (`dev-shell.sh` starts there), so `-T tests/framework` is relative to the clone. Twister writes its output to `twister-out-base` in the clone, with a build folder for each scenario, and
 `--inline-logs` prints the output of a failed scenario. The host tests build under `build/`. `.gitignore` excludes
 both.
 

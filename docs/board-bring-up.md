@@ -35,7 +35,7 @@ the Mbed TLS modules, which the Dev Container does not fetch: fetch them once as
 [the Tutorial, step 3](tutorial.md#3-fetch-the-mbed-tls-modules) shows.
 
 The first `scripts/dev-shell.sh` run builds the Dev Container image. If your network's proxy re-signs HTTPS, put
-your organisation's root CA as a PEM `.crt` file in `.devcontainer/certs/` before that build, never in a commit
+your organisation's root CA (PEM or DER) in `.devcontainer/certs/` before that build, never in a commit
 ([README](../.devcontainer/certs/README.md) gives the steps); a certificate error such as `curl: (60)` in the build
 log is the symptom of a missing CA. Then:
 

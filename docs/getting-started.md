@@ -13,14 +13,16 @@ The words west, workspace, Twister, `native_sim`, pin and Dev Container are defi
 ## Prerequisites
 
 - An x86_64 Linux machine with Docker Engine. This is the supported route: the `devcontainer` workflow builds the
-  image and runs the checks in it ([what CI runs](dev-container.md#what-the-container-is)).
+  image and runs the checks in it ([what CI runs](dev-container.md#what-the-container-is)). For Windows, see
+  [What you need](dev-container.md#what-you-need) in the Dev Container reference.
 - Git, and several GiB of free disk (see [Host notes](#host-notes)).
 - Network access to the hosts that the setup contacts, or a proxy configured as in
   [Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate).
 - If your network's proxy re-signs TLS, downloads in the image build or in the container fail with a certificate
   error such as `curl: (60) SSL certificate problem: unable to get local issuer certificate`, or the same from pip,
-  Git or west. Put your organisation's root CA as a PEM `.crt` file in `.devcontainer/certs/` before the first
-  run, never in a commit; the [folder README](../.devcontainer/certs/README.md) gives the steps.
+  Git or west. Put your organisation's root CA (PEM or DER) in `.devcontainer/certs/` before the first run, never in a
+  commit; [Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate)
+  and the [folder README](../.devcontainer/certs/README.md) give the steps.
 
 CI is the reference: a local result does not replace the CI result that a pull request cites
 ([why](architecture.md#why-the-evidence-comes-from-ci)). See the

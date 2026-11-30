@@ -2,9 +2,12 @@
 
 ## Reporting a vulnerability
 
-Report a suspected vulnerability in this repository privately.
-Use **Report a vulnerability** on the repository's Security tab (GitHub private vulnerability reporting) when the tab shows it.
-Where it is not shown, open an issue that asks for a private channel and carries no technical detail, and the repository owner will answer there.
+Report a suspected vulnerability in this repository privately. Use one of these channels:
+
+- **GitHub:** on the public repository, use **Report a vulnerability** on the Security tab (GitHub private vulnerability reporting) when the tab shows it.
+- **Jira:** where the repository is hosted without GitHub private vulnerability reporting, the private channel is a Jira issue with a restricted security level.
+
+Where the GitHub tab does not show the option, open an issue that asks for a private channel and carries no technical detail, and the repository owner will answer there.
 
 Please do not post exploit details, keys or credentials in a public issue or pull request.
 
@@ -23,9 +26,11 @@ The maintainers extend the 90 days only by agreement with the reporter.
 
 ## Coordinated disclosure
 
-The maintainers handle a report privately and coordinate the disclosure with the reporter through a private security advisory.
+The maintainers handle a report privately and coordinate the disclosure with the reporter. On GitHub they use a private security advisory. In the Jira channel they use the restricted issue. The advisory template applies in both channels.
 The maintainers request the CVE.
 The maintainers publish the advisory, with its CVE identifier, together with the release that fixes the vulnerability, and no later than day 90.
+If no fix exists on day 90, the maintainers publish the advisory on day 90 anyway, with the mitigations that exist.
+If the maintainers and the reporter agree to extend the 90 days, the agreed date replaces day 90 in this section. Publication then happens on that date, with the mitigations if no fix exists.
 This publication is the coordinated disclosure.
 The advisory template is [docs/security-advisory-template.md](docs/security-advisory-template.md).
 
