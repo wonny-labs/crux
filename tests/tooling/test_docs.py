@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 # with one base image, and no longer the reference consumer firmware.
 ROLE = (
     "Crux Controller is a controller framework for products built on Crux: a Zephyr module that "
-    "composes the Crux services of a networked controller, with a base image that runs those services "
+    "composes the Crux services of a device, with a base image that runs those services "
     "and no application. Products import the module and add their application."
 )
 DOCS = (

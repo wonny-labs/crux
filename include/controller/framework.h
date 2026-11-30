@@ -3,10 +3,10 @@
 #define CONTROLLER_FRAMEWORK_H
 
 /*
- * The controller framework: the start function that composes the Crux services of a networked
- * controller, and the application interface of specification section 3. A product's main() calls
- * the start function once, from the main thread, after the Zephyr network configuration has
- * brought the interface up; the base image of this repository does the same with no application.
+ * The controller framework: the start function that composes the Crux services of a device, and the
+ * application interface of specification section 3. A product's main() calls the start function
+ * once, from the main thread, after the Zephyr network configuration has brought the interface up;
+ * the base image of this repository does the same with no application.
  *
  * The start function starts the services that the build turns on
  * (CONFIG_CRUX_CONTROLLER_FRAMEWORK_*) in the order of framework/src/framework.c, logs the name and

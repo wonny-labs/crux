@@ -11,7 +11,7 @@ menuconfig CRUX_CONTROLLER_FRAMEWORK
 	help
 	  Build the controller framework: controller_framework_start() in
 	  <controller/framework.h>, which a product's main() calls once to start the Crux
-	  services of a networked controller in a defined order, logging each phase through Crux
+	  services of a device in a defined order, logging each phase through Crux
 	  Logging, and the application interface of specification section 3, which needs health
 	  supervision.
 
