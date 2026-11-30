@@ -2,6 +2,7 @@
  * objects, and real Logging, Thread, Sync and Time authority and monotonic clock. Time's realtime
  * provider is its controlled memory one, and Access's crypto and storage ports are fakes. Lines
  * reach the Host Logging provider's stderr, captured here. */
+#include "../support/child_exit/child_exit.h"
 #include "fake_ports.h"
 #include "realtime_port.h"
 
@@ -221,5 +222,5 @@ int main(void)
     CHECK(dup2(saved_stderr, STDERR_FILENO) == STDERR_FILENO);
     printf("Security event integration: %u checks, %u failures\n", checks, failures);
     fflush(stdout);
-    _exit(failures == 0 ? 0 : 1);
+    crux_test_child_exit(failures == 0 ? 0 : 1);
 }
