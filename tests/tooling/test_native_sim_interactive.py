@@ -54,7 +54,7 @@ class Configuration(unittest.TestCase):
         self.values = conf_values(f"{SCENARIO}/prj.conf")
 
     def test_it_is_the_base_image_with_its_three_services(self):
-        for key in ("CONFIG_CRUX_CONTROLLER_FRAMEWORK", "CONFIG_CRUX_WEB_MANAGEMENT", "CONFIG_CRUX_CLI_CONSOLE",
+        for key in ("CONFIG_CRUX_FWK", "CONFIG_CRUX_WEB_MANAGEMENT", "CONFIG_CRUX_CLI_CONSOLE",
                     "CONFIG_SNTP"):
             self.assertEqual("y", self.values.get(key), key)
 
@@ -63,9 +63,9 @@ class Configuration(unittest.TestCase):
         for key in ("CONFIG_TASK_WDT", "CONFIG_CRUX_SYSTEM", "CONFIG_CRUX_REBOOT", "CONFIG_REBOOT"):
             self.assertEqual("y", self.values.get(key), key)
         self.assertEqual("n", self.values.get("CONFIG_TASK_WDT_HW_FALLBACK"))
-        # The start function runs below the supervisor's priority (<controller/framework.h>).
+        # The start function runs below the supervisor's priority (<crux/fwk/framework.h>).
         self.assertEqual("8", self.values.get("CONFIG_MAIN_THREAD_PRIORITY"))
-        self.assertNotEqual("y", self.values.get("CONFIG_CRUX_CONTROLLER_FRAMEWORK_FAULT_INJECTION"))
+        self.assertNotEqual("y", self.values.get("CONFIG_CRUX_FWK_FAULT_INJECTION"))
         self.assertIn("startup done phases=7 failed=0", read(f"{SCENARIO}/pytest/test_interactive.py"))
         self.assertIn("startup done phases=7 failed=0", read(PAGE))
 
@@ -84,7 +84,7 @@ class Configuration(unittest.TestCase):
         self.assertEqual(PORT, self.values.get("CONFIG_CRUX_WEB_PORT"))
 
     def test_the_time_server_is_the_loopback_address_so_nothing_leaves_the_host(self):
-        self.assertEqual('"127.0.0.1"', self.values.get("CONFIG_CRUX_CONTROLLER_TIME_SERVER"))
+        self.assertEqual('"127.0.0.1"', self.values.get("CONFIG_CRUX_FWK_TIME_SERVER"))
 
     def test_the_log_goes_to_standard_output_through_the_console_uart(self):
         for key in ("CONFIG_UART_NATIVE_PTY_0_ON_STDINOUT", "CONFIG_LOG_BACKEND_UART", "CONFIG_UART_CONSOLE"):
@@ -118,7 +118,7 @@ class Devicetree(unittest.TestCase):
 
     def test_the_store_is_on_the_flash_simulator(self):
         self.assertIn('"zephyr,flash-disk"', self.text)
-        self.assertRegex(self.text, r"controller_storage:\s*controller-storage\s*\{[^}]*\"zephyr,fstab,fatfs\"")
+        self.assertRegex(self.text, r"crux_fwk_storage:\s*crux-fwk-storage\s*\{[^}]*\"zephyr,fstab,fatfs\"")
 
 
 class Build(unittest.TestCase):
@@ -134,12 +134,12 @@ class Build(unittest.TestCase):
                                     r"message\(FATAL_ERROR")
 
     def test_it_builds_the_image_as_a_product_does(self):
-        self.assertIn("target_link_libraries(app PRIVATE controller::framework)", self.text)
-        self.assertIn("controller_framework_image()", self.text)
+        self.assertIn("target_link_libraries(app PRIVATE crux::fwk)", self.text)
+        self.assertIn("crux_fwk_image()", self.text)
 
     def test_the_bridge_moves_bytes_between_the_pty_and_the_emulated_uart(self):
         code = code_of(read(f"{SCENARIO}/src/interactive.c"))
-        for call in ("controller_framework_start(NULL)", "uart_poll_in(", "uart_poll_out(", "uart_emul_put_rx_data(",
+        for call in ("crux_fwk_start(NULL)", "uart_poll_in(", "uart_poll_out(", "uart_emul_put_rx_data(",
                      "uart_emul_get_tx_data("):
             self.assertIn(call, code)
 
@@ -222,7 +222,7 @@ class Scenario(unittest.TestCase):
         text = read(f"{SCENARIO}/testcase.yaml")
         self.assertIn("harness: pytest", text)
         self.assertIn("native_sim/native/64", text)
-        self.assertIn("controller.framework.native_sim.interactive:", text)
+        self.assertIn("crux_fwk.native_sim.interactive:", text)
 
     def test_the_scenario_checks_the_web_port_the_console_and_a_restart(self):
         text = read(f"{SCENARIO}/pytest/test_interactive.py")
@@ -240,7 +240,7 @@ class Scenario(unittest.TestCase):
     @ci_map.needs_tomllib
     def test_ci_requires_the_scenario_to_pass(self):
         run = ci_map.run("base-native-sim-interactive-report")
-        self.assertIn("controller.framework.native_sim.interactive", run)
+        self.assertIn("crux_fwk.native_sim.interactive", run)
         self.assertIn('all(status == "passed" for status in statuses)', run)
         self.assertEqual("base", ci_map.check("base-native-sim-interactive-report")["job"])
 

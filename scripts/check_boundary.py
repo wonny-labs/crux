@@ -10,7 +10,7 @@ application template.
   ``<crux/NAME.h>`` headers except the frozen ones, the interface headers of the framework and
   headers of its own tree, and nothing else: no Zephyr header, no Sockets profile, no composition
   interface and no header of ``framework/src``.
-* ``include/`` holds the interface header of the framework, ``<controller/NAME.h>``, that a
+* ``include/`` holds the interface header of the framework, ``<crux/fwk/NAME.h>``, that a
   product includes. It may include ISO C headers, public ``<crux/NAME.h>`` headers and the
   interface headers of its own tree.
 * ``framework/src`` is the portable core of the framework: ISO C headers, public ``<crux/NAME.h>``
@@ -145,10 +145,10 @@ CRUX_PUBLIC = re.compile(r"^crux/[A-Za-z0-9_]+\.h$")
 # COMPOSITION_CRUX_HEADERS lists it or not.
 COMPOSITION_NAME = re.compile(r"^crux/[A-Za-z0-9_]+_(?:zephyr|linux)\.h$")
 
-# The interface headers of the framework: <controller/NAME.h>, one level, each a file of
-# include/controller in this repository. A rule names whether its tree may include them.
+# The interface headers of the framework: <crux/fwk/NAME.h>, one level, each a file of
+# include/crux/fwk in this repository. A rule names whether its tree may include them.
 FRAMEWORK_API_ROOT = "include"
-FRAMEWORK_API = re.compile(r"^controller/[A-Za-z0-9_]+\.h$")
+FRAMEWORK_API = re.compile(r"^crux/fwk/[A-Za-z0-9_]+\.h$")
 
 # The top-level trees whose C and C++ sources and headers must each sit in a checked tree. A
 # source of the module or of the image of app that no rule covers fails.
@@ -182,7 +182,7 @@ class Rule:
     extra_roots_headers_only: bool = False
     # Public <crux/NAME.h> headers this tree may not include, by exact name.
     deny_crux: frozenset = frozenset()
-    # True: the tree may include the interface headers of the framework, <controller/NAME.h>.
+    # True: the tree may include the interface headers of the framework, <crux/fwk/NAME.h>.
     framework_api: bool = False
     # True: every <crux/NAME_zephyr.h> and <crux/NAME_linux.h> fails by its name (COMPOSITION_NAME).
     deny_composition_names: bool = False
@@ -376,14 +376,14 @@ def classify(
         return "Zephyr header"
     if include in ISO_C:
         return None
-    if include.startswith("controller/"):
+    if include.startswith("crux/fwk/"):
         if not rule.framework_api:
             return "framework interface header, outside the trees that may include it"
         if not FRAMEWORK_API.match(include):
-            return "nested framework path, not an interface header <controller/NAME.h>"
+            return "nested framework path, not an interface header <crux/fwk/NAME.h>"
         root = pathlib.Path(repo) if repo is not None else tree.parent
         if not (root / FRAMEWORK_API_ROOT / include).is_file():
-            return "not an interface header of include/controller"
+            return "not an interface header of include/crux/fwk"
         return None
     if include.startswith("crux/"):
         if not rule.allow_crux:

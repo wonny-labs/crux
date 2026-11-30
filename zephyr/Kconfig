@@ -5,37 +5,37 @@
 # are on, and a product leaves a service out by turning its symbol off. The services do not
 # exclude each other.
 
-menuconfig CRUX_CONTROLLER_FRAMEWORK
+menuconfig CRUX_FWK
 	bool "Controller framework"
 	depends on CRUX_TIME && CRUX_LOGGING && MULTITHREADING
 	help
-	  Build the controller framework: controller_framework_start() in
-	  <controller/framework.h>, which a product's main() calls once to start the Crux
+	  Build the controller framework: crux_fwk_start() in
+	  <crux/fwk/framework.h>, which a product's main() calls once to start the Crux
 	  services of a device in a defined order, logging each phase through Crux
 	  Logging, and the application interface of specification section 3, which needs health
 	  supervision.
 
-if CRUX_CONTROLLER_FRAMEWORK
+if CRUX_FWK
 
-config CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT
+config CRUX_FWK_MANAGEMENT
 	bool "Web management over HTTPS"
 	default y
 	depends on CRUX_ACCESS && CRUX_CONFIG_SERVICE && CRUX_MGMT_STATUS && CRUX_TLS_CERTIFICATE
 	depends on CRUX_WEB_SESSION && CRUX_WEB_MANAGEMENT && CRUX_SYSTEM
 	depends on FILE_SYSTEM && TLS_CREDENTIALS
 	help
-	  Mount the volume that the devicetree entry controller_storage describes, start the Crux
+	  Mount the volume that the devicetree entry crux_fwk_storage describes, start the Crux
 	  credential store, Access, the configuration service, the status service and the TLS
 	  certificate, then sessions, web management and the HTTPS listener on
 	  CONFIG_CRUX_WEB_BIND_ADDRESS (framework/compose/management_start.c). The image calls
-	  controller_framework_image() from its CMakeLists.txt, which adds the route table and
+	  crux_fwk_image() from its CMakeLists.txt, which adds the route table and
 	  the packaged page to its target app. The volume is formatted when it does not mount, which
 	  suits only the RAM disk form, and the key and certificate are made at the first start.
 
-config CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL
+config CRUX_FWK_CLI_SERIAL
 	bool "Serial command line"
 	default y
-	depends on CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT && CRUX_CLI_CONSOLE
+	depends on CRUX_FWK_MANAGEMENT && CRUX_CLI_CONSOLE
 	help
 	  Start the Crux serial console on the UART that the devicetree alias crux-serial0
 	  names, after web management has started Access (framework/compose/cli_start.c). The
@@ -46,7 +46,7 @@ config CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL
 	  and no command table of the framework yet. The console owns its UART: no Zephyr
 	  console, log backend or shell may use it. SSH is not offered.
 
-config CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
+config CRUX_FWK_TIME_SYNC
 	bool "Time synchronisation over SNTP"
 	default y
 	depends on SNTP && NET_UDP && NET_IPV4
@@ -64,7 +64,7 @@ config CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
 	  address, because the image has no DNS resolver. The server and the limits are the options
 	  below.
 
-config CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
+config CRUX_FWK_SUPERVISION
 	bool "Health supervision: watchdog, boot counter and safe mode"
 	default y
 	depends on CRUX_SYSTEM && TASK_WDT && !TASK_WDT_HW_FALLBACK
@@ -77,18 +77,18 @@ config CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
 	  expired. A hang latches the fault, writes the last-fault record to the retained
 	  region and ends in a reset; the framework's fatal error handler writes a minimal
 	  record and resets through Crux System in thread context, or halts so that the
-	  armed watchdog resets the device (a halt with no armed watchdog is final). After CRUX_CONTROLLER_SAFE_MODE_THRESHOLD consecutive fault
+	  armed watchdog resets the device (a halt with no armed watchdog is final). After CRUX_FWK_SAFE_MODE_THRESHOLD consecutive fault
 	  resets the boot is in safe mode, with no time synchronisation and no
 	  application. The status service and the serial command line show the state.
 	  The retained region is the Zephyr retention area of the devicetree node label
-	  controller_retained, built without the retention and retained memory mutexes;
+	  crux_fwk_retained, built without the retention and retained memory mutexes;
 	  without that node the boot counter lives in RAM for one boot. The framework
 	  defines k_sys_fatal_error_handler(), so the image defines none.
 
-config CRUX_CONTROLLER_FRAMEWORK_REBOOT
+config CRUX_FWK_REBOOT
 	bool "Restart through Crux Reboot, with the operator reset marker"
 	default y
-	depends on CRUX_CONTROLLER_FRAMEWORK_SUPERVISION && CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT
+	depends on CRUX_FWK_SUPERVISION && CRUX_FWK_MANAGEMENT
 	depends on CRUX_REBOOT
 	help
 	  Start Crux Reboot with the framework's callback policy and no Crux reboot
@@ -97,9 +97,9 @@ config CRUX_CONTROLLER_FRAMEWORK_REBOOT
 	  next boot is not counted as a fault reset. The serial command line gains
 	  reboot, recovery clear and recovery exit, which need system.reboot.
 
-if CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
+if CRUX_FWK_SUPERVISION
 
-config CRUX_CONTROLLER_WATCHDOG_TIMEOUT_MS
+config CRUX_FWK_WATCHDOG_TIMEOUT_MS
 	int "Watchdog timeout T in milliseconds"
 	default 8000
 	range 1000 64000
@@ -109,7 +109,7 @@ config CRUX_CONTROLLER_WATCHDOG_TIMEOUT_MS
 	  the range of the watchdog provider: Crux System supports 500 to 64000 ms in
 	  steps of 500 ms on the RT1060-EVKB. A starting value, not measured.
 
-config CRUX_CONTROLLER_SUPERVISOR_PERIOD_MS
+config CRUX_FWK_SUPERVISOR_PERIOD_MS
 	int "Supervisor period in milliseconds"
 	default 1000
 	range 100 10000
@@ -117,12 +117,12 @@ config CRUX_CONTROLLER_SUPERVISOR_PERIOD_MS
 	  How often the supervisor checks the steps and the channels and feeds the
 	  watchdog. A starting value, not measured.
 
-config CRUX_CONTROLLER_SAFE_MODE_THRESHOLD
+config CRUX_FWK_SAFE_MODE_THRESHOLD
 	int "Consecutive fault resets that lead to safe mode (N)"
 	default 3
 	range 1 10
 
-config CRUX_CONTROLLER_STABLE_PERIOD_S
+config CRUX_FWK_STABLE_PERIOD_S
 	int "Seconds of operation that make a successful boot"
 	default 300
 	range 1 86400
@@ -130,7 +130,7 @@ config CRUX_CONTROLLER_STABLE_PERIOD_S
 	  The controller must be operational, and the application neither in fault nor
 	  held, without interruption for this long before the boot counter is cleared.
 
-config CRUX_CONTROLLER_DEADLINE_MANAGEMENT_MS
+config CRUX_FWK_DEADLINE_MANAGEMENT_MS
 	int "Deadline of each of the two management steps in milliseconds"
 	default 60000
 	range 1000 600000
@@ -142,21 +142,21 @@ config CRUX_CONTROLLER_DEADLINE_MANAGEMENT_MS
 	  Key generation can take long on a board. A starting value, not measured on a
 	  board.
 
-config CRUX_CONTROLLER_DEADLINE_COMMAND_LINE_MS
+config CRUX_FWK_DEADLINE_COMMAND_LINE_MS
 	int "Deadline of the command line step in milliseconds"
 	default 5000
 	range 100 600000
 	help
 	  A starting value, not measured on a board.
 
-config CRUX_CONTROLLER_DEADLINE_TIME_SYNC_MS
+config CRUX_FWK_DEADLINE_TIME_SYNC_MS
 	int "Deadline of the time synchronisation step in milliseconds"
 	default 5000
 	range 100 600000
 	help
 	  A starting value, not measured on a board.
 
-config CRUX_CONTROLLER_DEADLINE_APPLICATION_MS
+config CRUX_FWK_DEADLINE_APPLICATION_MS
 	int "Deadline of the application's start in milliseconds"
 	default 5000
 	range 100 600000
@@ -166,7 +166,7 @@ config CRUX_CONTROLLER_DEADLINE_APPLICATION_MS
 	  step 11, which checks the start prerequisites. A start that passes it resets
 	  the device. A starting value, not measured on a board.
 
-config CRUX_CONTROLLER_DEADLINE_INIT_MS
+config CRUX_FWK_DEADLINE_INIT_MS
 	int "Deadline of the application's init (step 5) in milliseconds"
 	default 5000
 	range 100 600000
@@ -174,7 +174,7 @@ config CRUX_CONTROLLER_DEADLINE_INIT_MS
 	  An init that passes it resets the device. A starting value, not measured on a
 	  board.
 
-config CRUX_CONTROLLER_DEADLINE_STOP_MS
+config CRUX_FWK_DEADLINE_STOP_MS
 	int "Deadline of the application's stop in milliseconds"
 	default 5000
 	range 100 600000
@@ -185,7 +185,7 @@ config CRUX_CONTROLLER_DEADLINE_STOP_MS
 	  channel grows by twice this value and once the start deadline
 	  (framework/os/reboot_zephyr.c).
 
-config CRUX_CONTROLLER_APP_THREAD_STACK
+config CRUX_FWK_APP_THREAD_STACK
 	int "Stack bytes of the application thread"
 	default 4096
 	range 1024 65536
@@ -194,7 +194,7 @@ config CRUX_CONTROLLER_APP_THREAD_STACK
 	  nothing of the application in between). The application's own threads have
 	  their own stacks. A starting value, not measured.
 
-config CRUX_CONTROLLER_APP_STATUS_ITEMS
+config CRUX_FWK_APP_STATUS_ITEMS
 	int "Most status items of the application"
 	default 8
 	range 0 15
@@ -205,25 +205,25 @@ menu "Start prerequisites of the application"
 
 comment "Each one holds the application while its service is not healthy (section 4.7)"
 
-config CRUX_CONTROLLER_PREREQUISITE_NETWORK
+config CRUX_FWK_PREREQUISITE_NETWORK
 	bool "Network (Crux NetIf: link up and an address)"
 
-config CRUX_CONTROLLER_PREREQUISITE_STORAGE
+config CRUX_FWK_PREREQUISITE_STORAGE
 	bool "Storage (volume mounted and roots bound)"
 
-config CRUX_CONTROLLER_PREREQUISITE_ACCESS
+config CRUX_FWK_PREREQUISITE_ACCESS
 	bool "Access (credential store usable)"
 
-config CRUX_CONTROLLER_PREREQUISITE_CONFIGURATION
+config CRUX_FWK_PREREQUISITE_CONFIGURATION
 	bool "Configuration service"
 
-config CRUX_CONTROLLER_PREREQUISITE_TIME
+config CRUX_FWK_PREREQUISITE_TIME
 	bool "Time synchronisation (wall time synchronised)"
 
-config CRUX_CONTROLLER_PREREQUISITE_WEB
+config CRUX_FWK_PREREQUISITE_WEB
 	bool "Web management"
 
-config CRUX_CONTROLLER_PREREQUISITE_COMMAND_LINE
+config CRUX_FWK_PREREQUISITE_COMMAND_LINE
 	bool "Serial command line"
 
 endmenu
@@ -232,41 +232,41 @@ menu "Runtime dependencies of the application"
 
 comment "Each one is reported to the running application when its health changes (section 4.7)"
 
-config CRUX_CONTROLLER_DEPENDENCY_NETWORK
+config CRUX_FWK_DEPENDENCY_NETWORK
 	bool "Network"
-	default CRUX_CONTROLLER_PREREQUISITE_NETWORK
+	default CRUX_FWK_PREREQUISITE_NETWORK
 
-config CRUX_CONTROLLER_DEPENDENCY_STORAGE
+config CRUX_FWK_DEPENDENCY_STORAGE
 	bool "Storage"
-	default CRUX_CONTROLLER_PREREQUISITE_STORAGE
+	default CRUX_FWK_PREREQUISITE_STORAGE
 
-config CRUX_CONTROLLER_DEPENDENCY_ACCESS
+config CRUX_FWK_DEPENDENCY_ACCESS
 	bool "Access"
-	default CRUX_CONTROLLER_PREREQUISITE_ACCESS
+	default CRUX_FWK_PREREQUISITE_ACCESS
 
-config CRUX_CONTROLLER_DEPENDENCY_CONFIGURATION
+config CRUX_FWK_DEPENDENCY_CONFIGURATION
 	bool "Configuration service"
-	default CRUX_CONTROLLER_PREREQUISITE_CONFIGURATION
+	default CRUX_FWK_PREREQUISITE_CONFIGURATION
 
-config CRUX_CONTROLLER_DEPENDENCY_TIME
+config CRUX_FWK_DEPENDENCY_TIME
 	bool "Time synchronisation"
-	default CRUX_CONTROLLER_PREREQUISITE_TIME
+	default CRUX_FWK_PREREQUISITE_TIME
 
-config CRUX_CONTROLLER_DEPENDENCY_WEB
+config CRUX_FWK_DEPENDENCY_WEB
 	bool "Web management"
-	default CRUX_CONTROLLER_PREREQUISITE_WEB
+	default CRUX_FWK_PREREQUISITE_WEB
 
-config CRUX_CONTROLLER_DEPENDENCY_COMMAND_LINE
+config CRUX_FWK_DEPENDENCY_COMMAND_LINE
 	bool "Serial command line"
-	default CRUX_CONTROLLER_PREREQUISITE_COMMAND_LINE
+	default CRUX_FWK_PREREQUISITE_COMMAND_LINE
 
 endmenu
 
-config CRUX_CONTROLLER_APP_ROOT_MAX_BYTES
+config CRUX_FWK_APP_ROOT_MAX_BYTES
 	int "Size limit of the application data root, in bytes"
 	default 1048576
 	range 4096 2147483647
-	depends on CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT
+	depends on CRUX_FWK_MANAGEMENT
 	help
 	  The application's files share one volume with the credential store and
 	  the settings file, so Crux File refuses a write or a create that would take
@@ -276,11 +276,11 @@ config CRUX_CONTROLLER_APP_ROOT_MAX_BYTES
 	  unit. A product sets the limit for its medium; the default is a starting
 	  value, not measured.
 
-config CRUX_CONTROLLER_SERVICE_RELOAD_MS
+config CRUX_FWK_SERVICE_RELOAD_MS
 	int "Reload period of the channel of each Crux service thread, in milliseconds"
 	default 20000
 	range 2000 600000
-	depends on CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT
+	depends on CRUX_FWK_MANAGEMENT
 	help
 	  Each Crux service thread that the framework starts (the security event drain,
 	  the web session and web management workers and the console) has its own task
@@ -292,7 +292,7 @@ config CRUX_CONTROLLER_SERVICE_RELOAD_MS
 	  framework's reboot thread, under that thread's channel, not under this one.
 	  A starting value, not measured.
 
-config CRUX_CONTROLLER_START_WITHOUT_WATCHDOG
+config CRUX_FWK_START_WITHOUT_WATCHDOG
 	bool "Allow operation without a hardware watchdog (development, bench and native_sim builds)"
 	help
 	  Decision D14. Off, a watchdog that is not armed makes the controller degraded,
@@ -301,16 +301,16 @@ config CRUX_CONTROLLER_START_WITHOUT_WATCHDOG
 	  a hang that the supervisor sees ends in a software reset, and a hang of the
 	  supervisor itself is not detected, which is why a product build leaves this off.
 
-config CRUX_CONTROLLER_FRAMEWORK_FAULT_INJECTION
+config CRUX_FWK_FAULT_INJECTION
 	bool "Fault injection for the native_sim scenarios"
 	depends on BOARD_NATIVE_SIM
 	help
-	  Test only: <controller/framework_test.h> arms a stalled startup step, a stalled
+	  Test only: <crux/fwk/framework_test.h> arms a stalled startup step, a stalled
 	  framework thread, a fatal error, a service that reads as failed or a refused
 	  application channel, for the scenarios under tests/framework. No board image
 	  can select it.
 
-endif # CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
+endif # CRUX_FWK_SUPERVISION
 
 # The framework's own task watchdog channels, seven at most (three framework threads: time
 # synchronisation, reboot and storage worker; and up to four Crux service threads, gap C8), and the
@@ -319,32 +319,32 @@ endif # CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
 # product that sets the value itself keeps it, and the framework's build refuses a value below its
 # own channels.
 configdefault TASK_WDT_CHANNELS
-	default 12 if CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
+	default 12 if CRUX_FWK_SUPERVISION
 
 # The options of time synchronisation.
 
-config CRUX_CONTROLLER_TIME_SERVER
+config CRUX_FWK_TIME_SERVER
 	string "IPv4 address of the SNTP server"
 	default "192.168.77.1"
-	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
+	depends on CRUX_FWK_TIME_SYNC
 	help
 	  An IPv4 address in dotted form, optionally followed by a colon and a port (123
 	  otherwise). The image has no DNS resolver, so a host name does not resolve.
 
-config CRUX_CONTROLLER_TIME_INTERVAL_S
+config CRUX_FWK_TIME_INTERVAL_S
 	int "Seconds between two queries"
 	default 600
 	range 16 86400
-	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
+	depends on CRUX_FWK_TIME_SYNC
 	help
 	  The thread queries once, shortly after start, and then waits this long after each query. The
 	  lower bound keeps clear of RFC 4330, which asks for no more than one query in 15 seconds.
 
-config CRUX_CONTROLLER_TIME_TIMEOUT_MS
+config CRUX_FWK_TIME_TIMEOUT_MS
 	int "Milliseconds to wait for the answer to one query"
 	default 3000
 	range 100 30000
-	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
+	depends on CRUX_FWK_TIME_SYNC
 	help
 	  The Zephyr library resends the request with a growing wait (100, 200, 400, 800, then
 	  1600 ms) and checks this time only between two rounds, so a query can run past it: by up
@@ -353,39 +353,39 @@ config CRUX_CONTROLLER_TIME_TIMEOUT_MS
 	  than the interval. The stale age is judged when a failed round ends, so the moment a clock
 	  is marked not synchronised depends on how long each query ran, as well as on the interval.
 
-config CRUX_CONTROLLER_TIME_STALE_AGE_S
+config CRUX_FWK_TIME_STALE_AGE_S
 	int "Seconds after which an unconfirmed synchronised clock is marked not synchronised"
 	default 1800
 	range 60 604800
-	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
+	depends on CRUX_FWK_TIME_SYNC
 	help
 	  Counted from the last answer that set the clock or agreed with it, strictly: an age equal
 	  to this value is not stale yet. It must be longer than the interval.
 
-config CRUX_CONTROLLER_TIME_THRESHOLD_MS
+config CRUX_FWK_TIME_THRESHOLD_MS
 	int "Milliseconds below which a difference from a synchronised clock is left alone"
 	default 100
 	range 1 10000
-	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
+	depends on CRUX_FWK_TIME_SYNC
 	help
 	  A difference of exactly this size is corrected. It must not exceed the maximum step.
 
-config CRUX_CONTROLLER_TIME_MAX_STEP_MS
+config CRUX_FWK_TIME_MAX_STEP_MS
 	int "Milliseconds above which a difference from a synchronised clock is refused"
 	default 1000
 	range 1 3600000
-	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
+	depends on CRUX_FWK_TIME_SYNC
 	help
 	  A difference of exactly this size is still corrected. A larger one is refused once and marks
 	  synchronisation lost, so that the next in-range answer sets the clock whatever it says. The
 	  limit therefore guards against one wrong answer, not against a server that keeps giving one.
 
-config CRUX_CONTROLLER_TIME_STACK
+config CRUX_FWK_TIME_STACK
 	int "Stack bytes of the time synchronisation thread"
 	default 8192
 	range 2048 65536
-	depends on CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC
+	depends on CRUX_FWK_TIME_SYNC
 	help
 	  A starting value, not measured.
 
-endif # CRUX_CONTROLLER_FRAMEWORK
+endif # CRUX_FWK

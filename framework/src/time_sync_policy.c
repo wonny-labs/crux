@@ -9,14 +9,14 @@
 #define NS_PER_SECOND INT64_C(1000000000)
 #define NS_PER_MS INT64_C(1000000)
 
-bool time_sync_instant_in_range(time_sync_instant_t instant)
+bool crux_fwk_time_sync_instant_in_range(time_sync_instant_t instant)
 {
     return instant.seconds >= TIME_SYNC_MIN_UNIX_SECONDS &&
            instant.seconds < TIME_SYNC_MAX_UNIX_SECONDS_EXCLUSIVE &&
            instant.nanoseconds < (uint32_t)NS_PER_SECOND;
 }
 
-time_sync_instant_t time_sync_instant_from_sntp(time_sync_sntp_answer_t answer)
+time_sync_instant_t crux_fwk_time_sync_instant_from_sntp(time_sync_sntp_answer_t answer)
 {
     time_sync_instant_t instant;
 
@@ -56,8 +56,8 @@ static time_sync_decision_t failure(const time_sync_input_t *input,
     return decision;
 }
 
-time_sync_decision_t time_sync_decide(const time_sync_input_t *input,
-                                      const time_sync_limits_t *limits)
+time_sync_decision_t crux_fwk_time_sync_decide(const time_sync_input_t *input,
+                                               const time_sync_limits_t *limits)
 {
     if (input == NULL || limits == NULL || limits->threshold_ms > limits->max_step_ms) {
         return decision_of(TIME_SYNC_NO_ACTION, TIME_SYNC_REASON_BAD_INPUT);
@@ -74,7 +74,7 @@ time_sync_decision_t time_sync_decide(const time_sync_input_t *input,
     default:
         return decision_of(TIME_SYNC_NO_ACTION, TIME_SYNC_REASON_BAD_INPUT);
     }
-    if (!time_sync_instant_in_range(input->sample)) {
+    if (!crux_fwk_time_sync_instant_in_range(input->sample)) {
         return failure(input, limits, TIME_SYNC_REFUSE_RANGE, TIME_SYNC_REASON_OUT_OF_RANGE);
     }
     /* A snapshot that could not be read gives nothing to compare with, and no ground to treat the
@@ -85,7 +85,7 @@ time_sync_decision_t time_sync_decide(const time_sync_input_t *input,
     /* A clock that is not valid, not synchronised, or reads outside the range (it cannot be
      * compared) takes any in-range answer. */
     if (!input->time_valid || !input->time_synchronized ||
-        !time_sync_instant_in_range(input->now)) {
+        !crux_fwk_time_sync_instant_in_range(input->now)) {
         time_sync_decision_t decision =
             decision_of(TIME_SYNC_APPLY_SET,
                         input->time_valid ? TIME_SYNC_REASON_RESYNC : TIME_SYNC_REASON_FIRST_SYNC);
@@ -113,7 +113,7 @@ time_sync_decision_t time_sync_decide(const time_sync_input_t *input,
     return decision;
 }
 
-time_sync_log_level_t time_sync_decision_level(time_sync_decision_t decision)
+time_sync_log_level_t crux_fwk_time_sync_decision_level(time_sync_decision_t decision)
 {
     switch (decision.reason) {
     case TIME_SYNC_REASON_FIRST_SYNC:
@@ -126,7 +126,7 @@ time_sync_log_level_t time_sync_decision_level(time_sync_decision_t decision)
     }
 }
 
-const char *time_sync_action_name(time_sync_action_t action)
+const char *crux_fwk_time_sync_action_name(time_sync_action_t action)
 {
     switch (action) {
     case TIME_SYNC_NO_ACTION:
@@ -144,7 +144,7 @@ const char *time_sync_action_name(time_sync_action_t action)
     }
 }
 
-const char *time_sync_reason_name(time_sync_reason_t reason)
+const char *crux_fwk_time_sync_reason_name(time_sync_reason_t reason)
 {
     switch (reason) {
     case TIME_SYNC_REASON_FIRST_SYNC:

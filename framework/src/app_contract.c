@@ -14,12 +14,12 @@ static void advance(app_contract_t *contract, app_event_t event, app_hold_t hold
 {
     app_state_t next = state_of(contract);
 
-    if (app_state_next(state_of(contract), event, hold, &next)) {
+    if (crux_fwk_app_state_next(state_of(contract), event, hold, &next)) {
         atomic_store(&contract->state, (int)next);
     }
 }
 
-bool app_entries_complete(const app_entries_t *entries)
+bool crux_fwk_app_entries_complete(const app_entries_t *entries)
 {
     return entries != NULL && entries->init != NULL && entries->start != NULL &&
            entries->stop != NULL && entries->safe_state != NULL;
@@ -31,8 +31,8 @@ static bool channel_port_complete(const app_channel_port_t *channels)
            channels->feed != NULL;
 }
 
-void app_contract_init(app_contract_t *contract, const app_entries_t *entries,
-                       const app_channel_port_t *channels, size_t capacity)
+void crux_fwk_contract_init(app_contract_t *contract, const app_entries_t *entries,
+                            const app_channel_port_t *channels, size_t capacity)
 {
     if (contract == NULL) {
         return;
@@ -48,7 +48,7 @@ void app_contract_init(app_contract_t *contract, const app_entries_t *entries,
     contract->hold = APP_HOLD_NONE;
     contract->capacity =
         capacity < APP_CONTRACT_CHANNELS_MAX ? capacity : APP_CONTRACT_CHANNELS_MAX;
-    if (app_entries_complete(entries) && channel_port_complete(channels)) {
+    if (crux_fwk_app_entries_complete(entries) && channel_port_complete(channels)) {
         contract->entries = *entries;
         contract->channels = *channels;
         atomic_init(&contract->state, (int)APP_NOT_INITIALISED);
@@ -70,8 +70,8 @@ static bool name_valid(const char *name)
     return false;
 }
 
-app_contract_status_t app_contract_register_channel(app_contract_t *contract, const char *name,
-                                                    uint32_t reload_ms, size_t *index)
+app_contract_status_t crux_fwk_contract_register_channel(app_contract_t *contract, const char *name,
+                                                         uint32_t reload_ms, size_t *index)
 {
     if (contract == NULL || !contract->registration_open) {
         return contract == NULL ? APP_CONTRACT_ERR_INVALID : APP_CONTRACT_ERR_CLOSED;
@@ -117,8 +117,8 @@ static app_contract_status_t register_table(const app_contract_t *contract, cons
     return APP_CONTRACT_OK;
 }
 
-app_contract_status_t app_contract_register_status(app_contract_t *contract, const void *items,
-                                                   size_t count)
+app_contract_status_t crux_fwk_contract_register_status(app_contract_t *contract, const void *items,
+                                                        size_t count)
 {
     if (contract == NULL) {
         return APP_CONTRACT_ERR_INVALID;
@@ -126,8 +126,8 @@ app_contract_status_t app_contract_register_status(app_contract_t *contract, con
     return register_table(contract, &contract->status_items, &contract->status_count, items, count);
 }
 
-app_contract_status_t app_contract_register_parameters(app_contract_t *contract,
-                                                       const void *parameters, size_t count)
+app_contract_status_t crux_fwk_contract_register_parameters(app_contract_t *contract,
+                                                            const void *parameters, size_t count)
 {
     if (contract == NULL) {
         return APP_CONTRACT_ERR_INVALID;
@@ -136,7 +136,7 @@ app_contract_status_t app_contract_register_parameters(app_contract_t *contract,
                           count);
 }
 
-void app_contract_feed(app_contract_t *contract, size_t index)
+void crux_fwk_contract_feed(app_contract_t *contract, size_t index)
 {
     if (contract == NULL || index >= atomic_load(&contract->requirement_count)) {
         return;
@@ -170,7 +170,7 @@ static void delete_active(app_contract_t *contract)
     }
 }
 
-int app_contract_run_init(app_contract_t *contract)
+int crux_fwk_contract_run_init(app_contract_t *contract)
 {
     if (contract == NULL || state_of(contract) != APP_NOT_INITIALISED) {
         return -1;
@@ -191,7 +191,7 @@ int app_contract_run_init(app_contract_t *contract)
     return result;
 }
 
-void app_contract_hold_safe_mode(app_contract_t *contract)
+void crux_fwk_contract_hold_safe_mode(app_contract_t *contract)
 {
     if (contract != NULL && state_of(contract) == APP_NOT_INITIALISED) {
         contract->hold = APP_HOLD_SAFE_MODE;
@@ -230,8 +230,8 @@ static app_run_t start_failed(app_contract_t *contract, app_hold_t hold)
     return APP_RUN_FAILED;
 }
 
-app_run_t app_contract_start(app_contract_t *contract, const app_start_conditions_t *conditions,
-                             bool operator)
+app_run_t crux_fwk_contract_start(app_contract_t *contract,
+                                  const app_start_conditions_t *conditions, bool operator)
 {
     if (contract == NULL || conditions == NULL) {
         return APP_RUN_NOT_NOW;
@@ -253,7 +253,7 @@ app_run_t app_contract_start(app_contract_t *contract, const app_start_condition
     };
     app_hold_t hold = APP_HOLD_NONE;
 
-    if (app_start_decide(&inputs, &hold) != APP_START_GO) {
+    if (crux_fwk_app_start_decide(&inputs, &hold) != APP_START_GO) {
         if (!operator) {
             contract->hold = hold;
             advance(contract, APP_EVENT_HOLD, hold);
@@ -276,7 +276,7 @@ app_run_t app_contract_start(app_contract_t *contract, const app_start_condition
     return APP_RUN_STARTED;
 }
 
-app_stop_t app_contract_stop(app_contract_t *contract, app_stop_reason_t reason)
+app_stop_t crux_fwk_contract_stop(app_contract_t *contract, app_stop_reason_t reason)
 {
     if (contract == NULL || state_of(contract) != APP_RUNNING) {
         return APP_STOP_NOT_NOW;
@@ -297,19 +297,19 @@ app_stop_t app_contract_stop(app_contract_t *contract, app_stop_reason_t reason)
     return APP_STOPPED_OK;
 }
 
-void app_contract_report_fault(app_contract_t *contract)
+void crux_fwk_contract_report_fault(app_contract_t *contract)
 {
     if (contract != NULL) {
         atomic_store(&contract->fault_reported, true);
     }
 }
 
-bool app_contract_take_fault(app_contract_t *contract)
+bool crux_fwk_contract_take_fault(app_contract_t *contract)
 {
     return contract != NULL && atomic_exchange(&contract->fault_reported, false);
 }
 
-bool app_contract_supervisor_safe_state(app_contract_t *contract)
+bool crux_fwk_contract_supervisor_safe_state(app_contract_t *contract)
 {
     if (contract == NULL || state_of(contract) == APP_ABSENT ||
         !atomic_load(&contract->initialised)) {
@@ -319,17 +319,17 @@ bool app_contract_supervisor_safe_state(app_contract_t *contract)
     return true;
 }
 
-app_state_t app_contract_state(const app_contract_t *contract)
+app_state_t crux_fwk_contract_state(const app_contract_t *contract)
 {
     return contract != NULL ? state_of(contract) : APP_ABSENT;
 }
 
-app_hold_t app_contract_hold(const app_contract_t *contract)
+app_hold_t crux_fwk_contract_hold(const app_contract_t *contract)
 {
     return contract != NULL && state_of(contract) == APP_HELD ? contract->hold : APP_HOLD_NONE;
 }
 
-bool app_contract_items_available(const app_contract_t *contract)
+bool crux_fwk_contract_items_available(const app_contract_t *contract)
 {
     return contract != NULL && state_of(contract) != APP_ABSENT &&
            !atomic_load(&contract->released);
@@ -338,7 +338,7 @@ bool app_contract_items_available(const app_contract_t *contract)
 static const void *table_or_none(const app_contract_t *contract, const void *table,
                                  size_t table_count, size_t *count)
 {
-    const bool available = app_contract_items_available(contract) && table != NULL;
+    const bool available = crux_fwk_contract_items_available(contract) && table != NULL;
 
     if (count != NULL) {
         *count = available ? table_count : 0u;
@@ -346,7 +346,7 @@ static const void *table_or_none(const app_contract_t *contract, const void *tab
     return available ? table : NULL;
 }
 
-const void *app_contract_status_items(const app_contract_t *contract, size_t *count)
+const void *crux_fwk_contract_status_items(const app_contract_t *contract, size_t *count)
 {
     if (contract == NULL) {
         return table_or_none(NULL, NULL, 0u, count);
@@ -354,7 +354,7 @@ const void *app_contract_status_items(const app_contract_t *contract, size_t *co
     return table_or_none(contract, contract->status_items, contract->status_count, count);
 }
 
-const void *app_contract_parameters(const app_contract_t *contract, size_t *count)
+const void *crux_fwk_contract_parameters(const app_contract_t *contract, size_t *count)
 {
     if (contract == NULL) {
         return table_or_none(NULL, NULL, 0u, count);
@@ -362,12 +362,12 @@ const void *app_contract_parameters(const app_contract_t *contract, size_t *coun
     return table_or_none(contract, contract->parameters, contract->parameter_count, count);
 }
 
-size_t app_contract_requirement_count(const app_contract_t *contract)
+size_t crux_fwk_contract_requirement_count(const app_contract_t *contract)
 {
     return contract != NULL ? atomic_load(&contract->requirement_count) : 0u;
 }
 
-const char *app_contract_requirement_name(const app_contract_t *contract, size_t index)
+const char *crux_fwk_contract_requirement_name(const app_contract_t *contract, size_t index)
 {
     if (contract == NULL || index >= atomic_load(&contract->requirement_count)) {
         return NULL;

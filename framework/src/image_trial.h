@@ -28,7 +28,7 @@ typedef struct {
 
 /* What the verdict reads, at one moment of the boot. */
 typedef struct {
-    controller_state_t controller;
+    crux_fwk_controller_state_t controller;
     uint32_t prerequisites; /* bit per service_id_t: the product's start prerequisites */
     /* The health of each service. The device management services are web management and the
      * command line; one that the build leaves out is SERVICE_ABSENT. */
@@ -53,7 +53,7 @@ typedef struct {
 } image_trial_t;
 
 /* A new trial for this boot. False for a NULL argument, with *trial untouched. */
-bool image_trial_init(image_trial_t *trial, const image_trial_config_t *config);
+bool crux_fwk_image_trial_init(image_trial_t *trial, const image_trial_config_t *config);
 
 /*
  * The health verdict at now_ms. Healthy when all of these hold, not uptime alone:
@@ -65,8 +65,8 @@ bool image_trial_init(image_trial_t *trial, const image_trial_config_t *config);
  * - the configuration loaded with a compatible version.
  * Call it on every poll, so that it sees each stop. False for a NULL argument.
  */
-bool image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inputs,
-                         uint64_t now_ms);
+bool crux_fwk_image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inputs,
+                                  uint64_t now_ms);
 
 /*
  * One poll of the trial: reads the image state through the port on the first poll of the boot,
@@ -77,10 +77,10 @@ bool image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inpu
  * unconfirmed. After a confirmation or an accepted reset request, a poll calls the port no more.
  * Returns the phase after the poll; IMAGE_TRIAL_NONE for a NULL argument.
  */
-image_trial_phase_t image_trial_poll(image_trial_t *trial, const image_health_inputs_t *inputs,
-                                     uint64_t now_ms);
+image_trial_phase_t crux_fwk_image_trial_poll(image_trial_t *trial,
+                                              const image_health_inputs_t *inputs, uint64_t now_ms);
 
 /* "none", "waiting", "confirmed", "reset-requested"; "unknown" for a value out of range. */
-const char *image_trial_phase_name(image_trial_phase_t phase);
+const char *crux_fwk_image_trial_phase_name(image_trial_phase_t phase);
 
 #endif

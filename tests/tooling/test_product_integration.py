@@ -73,26 +73,29 @@ class FixtureProduct(unittest.TestCase):
         for word in ("crux-controller", "ZEPHYR_EXTRA_MODULES", "EXTRA_ZEPHYR_MODULES", "include_directories",
                      "../", "framework/"):
             self.assertNotIn(word, code, word)
-        self.assertIn("target_link_libraries(app PRIVATE controller::framework)", code)
-        self.assertIn("controller_framework_image()", code)
+        self.assertIn("target_link_libraries(app PRIVATE crux::fwk)", code)
+        self.assertIn("crux_fwk_image()", code)
 
     def test_the_sources_reach_the_framework_through_its_interface_header_only(self):
         for path in sorted((FIXTURE / "src").rglob("*.c")):
             includes = re.findall(r'#\s*include\s*[<"]([^>"]+)[>"]', path.read_text())
             for name in includes:
                 with self.subTest(path=path.name, include=name):
-                    self.assertFalse(name.startswith(("crux/", "../")), name)
-                    if name.startswith("controller/"):
+                    # The framework's interface headers are <crux/fwk/NAME.h>; any other <crux/...>
+                    # header is a Crux header, which the fixture does not include.
+                    if name.startswith("crux/fwk/"):
                         self.assertTrue((ROOT / "include" / name).is_file(), name)
+                    else:
+                        self.assertFalse(name.startswith(("crux/", "../")), name)
 
     def test_the_product_turns_on_every_service_of_the_base_image(self):
         text = (FIXTURE / "prj.conf").read_text()
-        for symbol in ("CONFIG_CRUX_CONTROLLER_FRAMEWORK=y", "CONFIG_CRUX_CLI_CONSOLE=y",
+        for symbol in ("CONFIG_CRUX_FWK=y", "CONFIG_CRUX_CLI_CONSOLE=y",
                        "CONFIG_CRUX_WEB_MANAGEMENT=y", "CONFIG_SNTP=y"):
             self.assertIn(symbol, text.splitlines())
         cmake = (FIXTURE / "CMakeLists.txt").read_text()
-        for symbol in ("CONFIG_CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT", "CONFIG_CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL",
-                       "CONFIG_CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC", "CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE"):
+        for symbol in ("CONFIG_CRUX_FWK_MANAGEMENT", "CONFIG_CRUX_FWK_CLI_SERIAL",
+                       "CONFIG_CRUX_FWK_TIME_SYNC", "CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE"):
             self.assertIn(symbol, cmake)
 
     def test_the_product_writes_the_build_metadata_that_west_spdx_needs(self):

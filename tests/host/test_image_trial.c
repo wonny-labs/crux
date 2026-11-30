@@ -49,13 +49,13 @@ static void fake_reset(image_state_t state)
     fake.state = state;
 }
 
-image_state_t image_state_port_read(void)
+image_state_t crux_fwk_image_state_port_read(void)
 {
     fake.reads++;
     return fake.state;
 }
 
-bool image_state_port_confirm(void)
+bool crux_fwk_image_state_port_confirm(void)
 {
     fake.confirms++;
     if (fake.confirm_fails) {
@@ -65,7 +65,7 @@ bool image_state_port_confirm(void)
     return true;
 }
 
-bool image_state_port_request_reset(void)
+bool crux_fwk_image_state_port_request_reset(void)
 {
     fake.resets++;
     return !fake.reset_fails;
@@ -80,7 +80,7 @@ static image_health_inputs_t healthy(void)
     image_health_inputs_t inputs;
 
     memset(&inputs, 0, sizeof inputs);
-    inputs.controller = CONTROLLER_OPERATIONAL;
+    inputs.controller = CRUX_FWK_CONTROLLER_OPERATIONAL;
     for (int service = 0; service < SERVICE_COUNT; service++) {
         inputs.health[service] = SERVICE_HEALTHY;
     }
@@ -94,7 +94,7 @@ static image_trial_t trial_new(void)
     image_trial_t trial;
     const image_trial_config_t config = {.deadline_ms = DEADLINE_MS, .stable_period_ms = STABLE_MS};
 
-    CHECK(image_trial_init(&trial, &config));
+    CHECK(crux_fwk_image_trial_init(&trial, &config));
     return trial;
 }
 
@@ -105,9 +105,9 @@ static void test_the_verdict_needs_the_stable_period_not_uptime_alone(void)
     image_trial_t trial = trial_new();
     image_health_inputs_t inputs = healthy();
 
-    CHECK(!image_trial_verdict(&trial, &inputs, 1000u));
-    CHECK(!image_trial_verdict(&trial, &inputs, 1000u + STABLE_MS - 1u));
-    CHECK(image_trial_verdict(&trial, &inputs, 1000u + STABLE_MS));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 1000u));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 1000u + STABLE_MS - 1u));
+    CHECK(crux_fwk_image_trial_verdict(&trial, &inputs, 1000u + STABLE_MS));
 }
 
 static void test_each_condition_keeps_the_verdict_not_healthy(void)
@@ -116,14 +116,14 @@ static void test_each_condition_keeps_the_verdict_not_healthy(void)
     image_trial_t trial;
 
     /* The controller is not operational. */
-    static const controller_state_t states[] = {CONTROLLER_STARTING, CONTROLLER_DEGRADED,
-                                                CONTROLLER_RECOVERY};
+    static const crux_fwk_controller_state_t states[] = {
+        CRUX_FWK_CONTROLLER_STARTING, CRUX_FWK_CONTROLLER_DEGRADED, CRUX_FWK_CONTROLLER_RECOVERY};
     for (size_t i = 0; i < sizeof states / sizeof states[0]; i++) {
         trial = trial_new();
         inputs = healthy();
         inputs.controller = states[i];
-        CHECK(!image_trial_verdict(&trial, &inputs, 0u));
-        CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
+        CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 0u));
+        CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
     }
 
     /* A start prerequisite is not healthy. */
@@ -134,8 +134,8 @@ static void test_each_condition_keeps_the_verdict_not_healthy(void)
         inputs = healthy();
         inputs.prerequisites = BIT(SERVICE_STORAGE);
         inputs.health[SERVICE_STORAGE] = not_healthy[i];
-        CHECK(!image_trial_verdict(&trial, &inputs, 0u));
-        CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
+        CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 0u));
+        CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
     }
 
     /* A device management service of the build did not start. */
@@ -144,16 +144,16 @@ static void test_each_condition_keeps_the_verdict_not_healthy(void)
         trial = trial_new();
         inputs = healthy();
         inputs.health[management[i]] = SERVICE_FAILED;
-        CHECK(!image_trial_verdict(&trial, &inputs, 0u));
-        CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
+        CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 0u));
+        CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
     }
 
     /* The configuration did not load with a compatible version. */
     trial = trial_new();
     inputs = healthy();
     inputs.configuration_compatible = false;
-    CHECK(!image_trial_verdict(&trial, &inputs, 0u));
-    CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 0u));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
 
     /* The application is not running. */
     static const app_state_t applications[] = {APP_NOT_INITIALISED, APP_INITIALISED, APP_HELD,
@@ -162,8 +162,8 @@ static void test_each_condition_keeps_the_verdict_not_healthy(void)
         trial = trial_new();
         inputs = healthy();
         inputs.application = applications[i];
-        CHECK(!image_trial_verdict(&trial, &inputs, 0u));
-        CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
+        CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 0u));
+        CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
     }
 }
 
@@ -174,8 +174,8 @@ static void test_a_degraded_management_service_has_started(void)
 
     /* Some command line transports started: the service has started (section 4.7). */
     inputs.health[SERVICE_COMMAND_LINE] = SERVICE_DEGRADED;
-    CHECK(!image_trial_verdict(&trial, &inputs, 0u));
-    CHECK(image_trial_verdict(&trial, &inputs, STABLE_MS));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 0u));
+    CHECK(crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS));
 }
 
 static void test_a_service_that_is_not_a_prerequisite_does_not_count(void)
@@ -185,8 +185,8 @@ static void test_a_service_that_is_not_a_prerequisite_does_not_count(void)
 
     /* Time is degraded and not a prerequisite; the controller is still operational. */
     inputs.health[SERVICE_TIME] = SERVICE_DEGRADED;
-    CHECK(!image_trial_verdict(&trial, &inputs, 0u));
-    CHECK(image_trial_verdict(&trial, &inputs, STABLE_MS));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 0u));
+    CHECK(crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS));
 }
 
 static void test_the_base_image_needs_no_stable_period(void)
@@ -195,7 +195,7 @@ static void test_the_base_image_needs_no_stable_period(void)
     image_health_inputs_t inputs = healthy();
 
     inputs.application = APP_ABSENT;
-    CHECK(image_trial_verdict(&trial, &inputs, 0u));
+    CHECK(crux_fwk_image_trial_verdict(&trial, &inputs, 0u));
 }
 
 static void test_an_operator_stop_restarts_the_stable_period(void)
@@ -203,19 +203,19 @@ static void test_an_operator_stop_restarts_the_stable_period(void)
     image_trial_t trial = trial_new();
     image_health_inputs_t inputs = healthy();
 
-    CHECK(!image_trial_verdict(&trial, &inputs, 0u));
-    CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS - 1000u));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 0u));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS - 1000u));
 
     /* An operator stops the application: the verdict stays not healthy while it is stopped. */
     inputs.application = APP_STOPPED;
-    CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS - 500u));
-    CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS * 3u));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS - 500u));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS * 3u));
 
     /* Started again, it needs the whole stable period again. */
     inputs.application = APP_RUNNING;
-    CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS * 4u));
-    CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS * 5u - 1u));
-    CHECK(image_trial_verdict(&trial, &inputs, STABLE_MS * 5u));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS * 4u));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS * 5u - 1u));
+    CHECK(crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS * 5u));
 }
 
 static void test_an_operator_stop_after_a_healthy_verdict_keeps_it_not_healthy(void)
@@ -223,10 +223,10 @@ static void test_an_operator_stop_after_a_healthy_verdict_keeps_it_not_healthy(v
     image_trial_t trial = trial_new();
     image_health_inputs_t inputs = healthy();
 
-    CHECK(!image_trial_verdict(&trial, &inputs, 0u));
-    CHECK(image_trial_verdict(&trial, &inputs, STABLE_MS));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, 0u));
+    CHECK(crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS));
     inputs.application = APP_STOPPED;
-    CHECK(!image_trial_verdict(&trial, &inputs, STABLE_MS + 1u));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, &inputs, STABLE_MS + 1u));
 }
 
 static void test_the_verdict_refuses_a_null_argument(void)
@@ -235,12 +235,12 @@ static void test_the_verdict_refuses_a_null_argument(void)
     image_health_inputs_t inputs = healthy();
     const image_trial_config_t config = {.deadline_ms = DEADLINE_MS, .stable_period_ms = STABLE_MS};
 
-    CHECK(!image_trial_verdict(NULL, &inputs, STABLE_MS));
-    CHECK(!image_trial_verdict(&trial, NULL, STABLE_MS));
-    CHECK(!image_trial_init(NULL, &config));
-    CHECK(!image_trial_init(&trial, NULL));
-    CHECK(image_trial_poll(NULL, &inputs, 0u) == IMAGE_TRIAL_NONE);
-    CHECK(image_trial_poll(&trial, NULL, 0u) == IMAGE_TRIAL_NONE);
+    CHECK(!crux_fwk_image_trial_verdict(NULL, &inputs, STABLE_MS));
+    CHECK(!crux_fwk_image_trial_verdict(&trial, NULL, STABLE_MS));
+    CHECK(!crux_fwk_image_trial_init(NULL, &config));
+    CHECK(!crux_fwk_image_trial_init(&trial, NULL));
+    CHECK(crux_fwk_image_trial_poll(NULL, &inputs, 0u) == IMAGE_TRIAL_NONE);
+    CHECK(crux_fwk_image_trial_poll(&trial, NULL, 0u) == IMAGE_TRIAL_NONE);
 }
 
 /* --- the trial with the port --- */
@@ -251,16 +251,16 @@ static void test_a_healthy_verdict_leads_to_confirmation(void)
     image_health_inputs_t inputs = healthy();
 
     fake_reset(IMAGE_STATE_TEST);
-    CHECK(image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
-    CHECK(image_trial_poll(&trial, &inputs, STABLE_MS - 1u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, STABLE_MS - 1u) == IMAGE_TRIAL_WAITING);
     CHECK(fake.confirms == 0);
-    CHECK(image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_CONFIRMED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_CONFIRMED);
     CHECK(fake.confirms == 1);
     CHECK(fake.resets == 0);
 
     /* Confirmed once: later polls, even past the deadline or unhealthy, do nothing more. */
-    inputs.controller = CONTROLLER_DEGRADED;
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS * 2u) == IMAGE_TRIAL_CONFIRMED);
+    inputs.controller = CRUX_FWK_CONTROLLER_DEGRADED;
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS * 2u) == IMAGE_TRIAL_CONFIRMED);
     CHECK(fake.confirms == 1);
     CHECK(fake.resets == 0);
     CHECK(fake.reads == 1);
@@ -272,18 +272,19 @@ static void test_a_verdict_not_healthy_by_the_deadline_requests_a_planned_reset(
     image_health_inputs_t inputs = healthy();
 
     fake_reset(IMAGE_STATE_TEST);
-    inputs.controller = CONTROLLER_DEGRADED;
-    CHECK(image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) == IMAGE_TRIAL_WAITING);
+    inputs.controller = CRUX_FWK_CONTROLLER_DEGRADED;
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) == IMAGE_TRIAL_WAITING);
     CHECK(fake.resets == 0);
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.resets == 1);
     CHECK(fake.confirms == 0);
 
     /* Requested once; a later healthy verdict confirms nothing. */
     inputs = healthy();
     inputs.application = APP_ABSENT;
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) == IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.resets == 1);
     CHECK(fake.confirms == 0);
 }
@@ -294,8 +295,9 @@ static void test_a_healthy_verdict_at_the_deadline_confirms(void)
     image_health_inputs_t inputs = healthy();
 
     fake_reset(IMAGE_STATE_TEST);
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS - STABLE_MS) == IMAGE_TRIAL_WAITING);
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_CONFIRMED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS - STABLE_MS) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_CONFIRMED);
     CHECK(fake.resets == 0);
 }
 
@@ -305,12 +307,12 @@ static void test_an_operator_stopped_application_runs_into_the_deadline(void)
     image_health_inputs_t inputs = healthy();
 
     fake_reset(IMAGE_STATE_TEST);
-    CHECK(image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
     inputs.application = APP_STOPPED;
-    CHECK(image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) == IMAGE_TRIAL_WAITING);
     CHECK(fake.confirms == 0);
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.confirms == 0);
     CHECK(fake.resets == 1);
 }
@@ -322,17 +324,17 @@ static void test_a_build_without_web_management_is_confirmed_on_the_same_conditi
 
     fake_reset(IMAGE_STATE_TEST);
     inputs.health[SERVICE_WEB] = SERVICE_ABSENT;
-    CHECK(image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
-    CHECK(image_trial_poll(&trial, &inputs, STABLE_MS - 1u) == IMAGE_TRIAL_WAITING);
-    CHECK(image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_CONFIRMED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, STABLE_MS - 1u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_CONFIRMED);
     CHECK(fake.confirms == 1);
 
     /* Without web management, the same conditions still keep the verdict not healthy. */
     trial = trial_new();
     fake_reset(IMAGE_STATE_TEST);
     inputs.configuration_compatible = false;
-    CHECK(image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.confirms == 0);
 
     /* Without any device management service as well. */
@@ -341,8 +343,8 @@ static void test_a_build_without_web_management_is_confirmed_on_the_same_conditi
     inputs = healthy();
     inputs.health[SERVICE_WEB] = SERVICE_ABSENT;
     inputs.health[SERVICE_COMMAND_LINE] = SERVICE_ABSENT;
-    CHECK(image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
-    CHECK(image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_CONFIRMED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_CONFIRMED);
 }
 
 static void test_a_confirmed_image_or_an_unknown_state_has_no_trial(void)
@@ -354,11 +356,11 @@ static void test_a_confirmed_image_or_an_unknown_state_has_no_trial(void)
         image_health_inputs_t inputs = healthy();
 
         fake_reset(states[i]);
-        inputs.controller = CONTROLLER_DEGRADED;
-        CHECK(image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_NONE);
-        CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS * 2u) == IMAGE_TRIAL_NONE);
+        inputs.controller = CRUX_FWK_CONTROLLER_DEGRADED;
+        CHECK(crux_fwk_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_NONE);
+        CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS * 2u) == IMAGE_TRIAL_NONE);
         inputs = healthy();
-        CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS * 3u) == IMAGE_TRIAL_NONE);
+        CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS * 3u) == IMAGE_TRIAL_NONE);
         CHECK(fake.confirms == 0);
         CHECK(fake.resets == 0);
         /* The state is read once per boot. */
@@ -373,24 +375,24 @@ static void test_a_failed_confirmation_is_retried_until_the_deadline(void)
 
     fake_reset(IMAGE_STATE_TEST);
     fake.confirm_fails = true;
-    CHECK(image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
-    CHECK(image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
     CHECK(fake.confirms == 1);
-    CHECK(image_trial_poll(&trial, &inputs, STABLE_MS + 1000u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, STABLE_MS + 1000u) == IMAGE_TRIAL_WAITING);
     CHECK(fake.confirms == 2);
 
     /* An image that is still not confirmed at the deadline is not kept running unconfirmed. */
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.resets == 1);
 
     /* A confirmation that succeeds on a retry ends the trial. */
     trial = trial_new();
     fake_reset(IMAGE_STATE_TEST);
     fake.confirm_fails = true;
-    CHECK(image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
-    CHECK(image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
     fake.confirm_fails = false;
-    CHECK(image_trial_poll(&trial, &inputs, STABLE_MS + 1000u) == IMAGE_TRIAL_CONFIRMED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, STABLE_MS + 1000u) == IMAGE_TRIAL_CONFIRMED);
     CHECK(fake.confirms == 2);
 }
 
@@ -402,22 +404,24 @@ static void test_a_failed_reset_request_is_retried(void)
     fake_reset(IMAGE_STATE_TEST);
     fake.reset_fails = true;
     inputs.configuration_compatible = false;
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_WAITING);
     CHECK(fake.resets == 1);
     fake.reset_fails = false;
-    CHECK(image_trial_poll(&trial, &inputs, DEADLINE_MS + 1000u) == IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(crux_fwk_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1000u) ==
+          IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.resets == 2);
     CHECK(fake.confirms == 0);
 }
 
 static void test_the_phase_names(void)
 {
-    CHECK(strcmp(image_trial_phase_name(IMAGE_TRIAL_NONE), "none") == 0);
-    CHECK(strcmp(image_trial_phase_name(IMAGE_TRIAL_WAITING), "waiting") == 0);
-    CHECK(strcmp(image_trial_phase_name(IMAGE_TRIAL_CONFIRMED), "confirmed") == 0);
-    CHECK(strcmp(image_trial_phase_name(IMAGE_TRIAL_RESET_REQUESTED), "reset-requested") == 0);
+    CHECK(strcmp(crux_fwk_image_trial_phase_name(IMAGE_TRIAL_NONE), "none") == 0);
+    CHECK(strcmp(crux_fwk_image_trial_phase_name(IMAGE_TRIAL_WAITING), "waiting") == 0);
+    CHECK(strcmp(crux_fwk_image_trial_phase_name(IMAGE_TRIAL_CONFIRMED), "confirmed") == 0);
+    CHECK(strcmp(crux_fwk_image_trial_phase_name(IMAGE_TRIAL_RESET_REQUESTED), "reset-requested") ==
+          0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
-    CHECK(strcmp(image_trial_phase_name((image_trial_phase_t)99), "unknown") == 0);
+    CHECK(strcmp(crux_fwk_image_trial_phase_name((image_trial_phase_t)99), "unknown") == 0);
 }
 
 int main(void)

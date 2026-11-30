@@ -8,7 +8,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-#include <controller/framework.h>
+#include <crux/fwk/framework.h>
 #include <zephyr/kernel.h>
 
 #include "fixture.h"
@@ -21,14 +21,14 @@ int main(void)
 {
     scenario_forward_log();
     scenario_say("held scenario start");
-    if (controller_framework_start(fixture_descriptor(FIXTURE_NORMAL)) != CONTROLLER_FRAMEWORK_OK) {
+    if (crux_fwk_start(fixture_descriptor(FIXTURE_NORMAL)) != CRUX_FWK_OK) {
         scenario_say("held scenario FAILED: the start function");
         return 0;
     }
     bool degraded = false;
 
     for (int step = 0; step < WAIT_STEPS && !degraded; step++) {
-        degraded = fixture_controller_state() == CONTROLLER_FRAMEWORK_STATE_DEGRADED;
+        degraded = fixture_controller_state() == CRUX_FWK_STATE_DEGRADED;
         k_msleep(WAIT_STEP_MS);
     }
     k_msleep(1000);

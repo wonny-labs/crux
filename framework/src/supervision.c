@@ -16,7 +16,7 @@ static void copy_name(char field[BOOT_NAME_SIZE], const char *name)
     }
 }
 
-void supervision_init(supervision_t *state)
+void crux_fwk_supervision_init(supervision_t *state)
 {
     if (state != NULL) {
         memset(state, 0, sizeof *state);
@@ -24,8 +24,8 @@ void supervision_init(supervision_t *state)
     }
 }
 
-void supervision_step_begin(supervision_t *state, uint64_t now_ms, const char *name,
-                            uint32_t deadline_ms)
+void crux_fwk_supervision_step_begin(supervision_t *state, uint64_t now_ms, const char *name,
+                                     uint32_t deadline_ms)
 {
     if (state == NULL) {
         return;
@@ -36,7 +36,7 @@ void supervision_step_begin(supervision_t *state, uint64_t now_ms, const char *n
     state->step_deadline_ms = deadline_ms;
 }
 
-void supervision_step_end(supervision_t *state)
+void crux_fwk_supervision_step_end(supervision_t *state)
 {
     if (state != NULL) {
         state->step_active = false;
@@ -54,7 +54,7 @@ static bool latch_now(supervision_t *state, boot_fault_reason_t reason, const ch
     return true;
 }
 
-bool supervision_latch(supervision_t *state, boot_fault_reason_t reason, const char *name)
+bool crux_fwk_supervision_latch(supervision_t *state, boot_fault_reason_t reason, const char *name)
 {
     const bool latched = latch_now(state, reason, name);
 
@@ -64,8 +64,8 @@ bool supervision_latch(supervision_t *state, boot_fault_reason_t reason, const c
     return latched;
 }
 
-bool supervision_take_report(supervision_t *state, boot_fault_reason_t *reason,
-                             char name[BOOT_NAME_SIZE])
+bool crux_fwk_supervision_take_report(supervision_t *state, boot_fault_reason_t *reason,
+                                      char name[BOOT_NAME_SIZE])
 {
     if (state == NULL || !state->report_due) {
         return false;
@@ -86,8 +86,8 @@ static bool step_overdue(const supervision_t *state, uint64_t now_ms)
            now_ms - state->step_started_ms > (uint64_t)state->step_deadline_ms;
 }
 
-supervision_action_t supervision_poll(supervision_t *state, uint64_t now_ms,
-                                      const supervision_channels_t *channels)
+supervision_action_t crux_fwk_supervision_poll(supervision_t *state, uint64_t now_ms,
+                                               const supervision_channels_t *channels)
 {
     const uint32_t expired = channels != NULL ? channels->expired : 0u;
     const char *const *names = channels != NULL ? channels->names : NULL;
@@ -117,7 +117,7 @@ supervision_action_t supervision_poll(supervision_t *state, uint64_t now_ms,
     return SUPERVISION_FEED;
 }
 
-bool supervision_timing_valid(uint32_t timeout_ms, uint32_t period_ms)
+bool crux_fwk_supervision_timing_valid(uint32_t timeout_ms, uint32_t period_ms)
 {
     return timeout_ms > 0u && period_ms > 0u && (uint64_t)timeout_ms >= 2u * (uint64_t)period_ms;
 }

@@ -2,9 +2,11 @@
 """The product must not define identifiers in the namespaces that belong to Crux and to Kconfig.
 
 The platform's product code standard keeps product identifiers out of the ``crux_`` and ``CRUX_``
-namespace, which is the platform's. These tests scan the tracked C and header files of the product
-(``app/``, ``framework/`` and ``include/``) for definitions of such identifiers: a function, variable, type, tag,
-enumerator or macro that the file introduces. A call of a Crux function, the use of a Crux type and
+namespace, which is the platform's, except for the tag that Crux registers for a family repository.
+This repository's tag is ``fwk``, so its names start with ``crux_fwk_`` or ``CRUX_FWK_``
+(``FAMILY_TAG``). These tests scan the tracked C and header files of the product (``app/``,
+``framework/`` and ``include/``) for definitions in the namespace outside that tag: a function,
+variable, type, tag, enumerator or macro that the file introduces. A call of a Crux function, the use of a Crux type and
 the include of a Crux header are not definitions and are not reported.
 
 The ``CONFIG_`` namespace is Kconfig's. Zephyr's tooling reports every ``CONFIG_`` identifier in
@@ -38,6 +40,8 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 CRUX_PREFIX = re.compile(r"^(?:crux_|CRUX_)")
+# The registered tag of this repository inside the Crux namespace.
+FAMILY_TAG = re.compile(r"^(?:crux_fwk_|CRUX_FWK_)")
 CRUX_TREES = ("app", "framework", "include")
 CONFIG_PREFIX = re.compile(r"^CONFIG_")
 
@@ -309,11 +313,11 @@ def tracked(root, trees, suffixes=(".c", ".h")):
             if name.endswith(suffixes) and (root / name).is_file()]
 
 
-def offenders(files, root, prefix):
+def offenders(files, root, prefix, allowed=None):
     found = []
     for file in files:
         for name, line in definitions(file.read_text(errors="replace")):
-            if prefix.match(name):
+            if prefix.match(name) and not (allowed and allowed.match(name)):
                 found.append(f"{file.relative_to(root)}:{line}: defines {name}")
     return found
 
@@ -404,10 +408,23 @@ class ProductTree(unittest.TestCase):
         files = [str(f.relative_to(ROOT)) for f in tracked(ROOT, CRUX_TREES)]
         self.assertIn("app/src/composition.c", files)
         self.assertIn("framework/src/time_sync.c", files)
-        self.assertIn("include/controller/framework.h", files)
+        self.assertIn("include/crux/fwk/framework.h", files)
 
-    def test_the_product_defines_nothing_in_the_crux_namespace(self):
-        self.assertEqual([], offenders(tracked(ROOT, CRUX_TREES), ROOT, CRUX_PREFIX))
+    def test_the_product_defines_nothing_in_the_crux_namespace_outside_its_tag(self):
+        self.assertEqual([], offenders(tracked(ROOT, CRUX_TREES), ROOT, CRUX_PREFIX, FAMILY_TAG))
+
+    def test_the_framework_names_are_in_its_tag(self):
+        names = {name for file in tracked(ROOT, ("include",))
+                 for name, _ in definitions(file.read_text(errors="replace"))}
+        for name in ("crux_fwk_start", "crux_fwk_app_t", "crux_fwk_status_t", "CRUX_FWK_OK",
+                     "CRUX_FWK_VERSION_STRING"):
+            self.assertIn(name, names)
+
+    def test_only_the_exact_tag_is_allowed(self):
+        for name in ("crux_fwk_added", "CRUX_FWK_ADDED"):
+            self.assertTrue(FAMILY_TAG.match(name), name)
+        for name in ("crux_added", "crux_fw_added", "crux_fwkx_added", "crux_fwk", "CRUX_FWKADDED"):
+            self.assertFalse(FAMILY_TAG.match(name), name)
 
     def test_a_crux_definition_in_a_copy_of_a_product_file_is_found(self):
         original = (ROOT / "app/src/composition.c").read_text()
@@ -417,7 +434,7 @@ class ProductTree(unittest.TestCase):
             path = root / "app/src/composition.c"
             path.parent.mkdir(parents=True)
             path.write_text(mutated)
-            found = offenders([path], root, CRUX_PREFIX)
+            found = offenders([path], root, CRUX_PREFIX, FAMILY_TAG)
         self.assertIn("app/src/composition.c:%d: defines crux_added" % (original.count("\n") + 2), found)
 
 

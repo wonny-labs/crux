@@ -34,7 +34,7 @@
 #ifdef CONFIG_CRUX_WEB_MANAGEMENT
 #include "../src/management_port.h"
 #endif
-#if defined(CONFIG_CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT) && defined(CONFIG_CRUX_THREAD)
+#if defined(CONFIG_CRUX_FWK_MANAGEMENT) && defined(CONFIG_CRUX_THREAD)
 #include "../src/service_progress.h"
 
 #include <crux/service_priority_zephyr.h>
@@ -49,7 +49,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL
+#ifdef CONFIG_CRUX_FWK_CLI_SERIAL
 #include "../src/framework_control.h"
 #include "../src/management_policy.h"
 #include "supervision_start.h"
@@ -57,7 +57,7 @@
 #include <crux/cli.h>
 #endif
 
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_REBOOT
+#ifdef CONFIG_CRUX_FWK_REBOOT
 #include "../src/framework_events.h"
 #include "../src/management_policy.h"
 #include "../src/reboot_policy.h"
@@ -76,10 +76,10 @@ typedef void (*text_source_t)(char *text, size_t size);
 /* The text sources, so that an item's context is the address of one: an object pointer, which a
  * function pointer is not. */
 static const text_source_t sources[] = {
-    framework_status_controller, framework_status_application, framework_status_boot,
-    framework_status_watchdog,   framework_status_last_fault,  framework_status_stack,
+    crux_fwk_status_controller,     crux_fwk_status_application, crux_fwk_status_boot,
+    crux_fwk_status_watchdog,       crux_fwk_status_last_fault,  crux_fwk_status_stack,
 #ifdef CONFIG_CRUX_WEB_MANAGEMENT
-    management_port_certificate,
+    crux_fwk_mgmt_port_certificate,
 #endif
 };
 
@@ -96,7 +96,7 @@ static crux_status_t read_safe_mode(void *context, crux_mgmt_status_value_t *out
 {
     (void)context;
     out->type = CRUX_MGMT_STATUS_BOOL;
-    out->data.boolean = framework_status_safe_mode();
+    out->data.boolean = crux_fwk_status_safe_mode();
     return CRUX_OK;
 }
 
@@ -104,7 +104,7 @@ static crux_status_t read_boot_counter(void *context, crux_mgmt_status_value_t *
 {
     (void)context;
     out->type = CRUX_MGMT_STATUS_U32;
-    out->data.u32 = framework_status_boot_counter();
+    out->data.u32 = crux_fwk_status_boot_counter();
     return CRUX_OK;
 }
 
@@ -119,7 +119,7 @@ static crux_status_t read_health(void *context, crux_mgmt_status_value_t *out)
     const int *service = context;
 
     out->type = CRUX_MGMT_STATUS_TEXT;
-    framework_status_health(*service, out->data.text, sizeof out->data.text);
+    crux_fwk_status_health(*service, out->data.text, sizeof out->data.text);
     return CRUX_OK;
 }
 
@@ -129,38 +129,38 @@ static crux_status_t read_health(void *context, crux_mgmt_status_value_t *out)
     {(item_name), CRUX_MGMT_STATUS_PERMISSION_READ, read_health, (void *)&services[(service)]}
 
 static const crux_mgmt_status_item_t framework_items[] = {
-    TEXT_ITEM("controller.state", 0),
-    TEXT_ITEM("controller.application", 1),
-    {"controller.safe_mode", CRUX_MGMT_STATUS_PERMISSION_READ, read_safe_mode, NULL},
-    {"controller.boot_counter", CRUX_MGMT_STATUS_PERMISSION_READ, read_boot_counter, NULL},
-    TEXT_ITEM("controller.boot", 2),
-    TEXT_ITEM("controller.watchdog", 3),
-    TEXT_ITEM("controller.last_fault", 4),
-    TEXT_ITEM("controller.stack_min", 5),
-    HEALTH_ITEM("controller.health.network", SERVICE_NETWORK),
-    HEALTH_ITEM("controller.health.storage", SERVICE_STORAGE),
-    HEALTH_ITEM("controller.health.access", SERVICE_ACCESS),
-    HEALTH_ITEM("controller.health.configuration", SERVICE_CONFIGURATION),
-    HEALTH_ITEM("controller.health.status", SERVICE_STATUS),
-    HEALTH_ITEM("controller.health.time", SERVICE_TIME),
-    HEALTH_ITEM("controller.health.web", SERVICE_WEB),
-    HEALTH_ITEM("controller.health.command-line", SERVICE_COMMAND_LINE),
+    TEXT_ITEM("device.state", 0),
+    TEXT_ITEM("device.application", 1),
+    {"device.safe_mode", CRUX_MGMT_STATUS_PERMISSION_READ, read_safe_mode, NULL},
+    {"device.boot_counter", CRUX_MGMT_STATUS_PERMISSION_READ, read_boot_counter, NULL},
+    TEXT_ITEM("device.boot", 2),
+    TEXT_ITEM("device.watchdog", 3),
+    TEXT_ITEM("device.last_fault", 4),
+    TEXT_ITEM("device.stack_min", 5),
+    HEALTH_ITEM("device.health.network", SERVICE_NETWORK),
+    HEALTH_ITEM("device.health.storage", SERVICE_STORAGE),
+    HEALTH_ITEM("device.health.access", SERVICE_ACCESS),
+    HEALTH_ITEM("device.health.configuration", SERVICE_CONFIGURATION),
+    HEALTH_ITEM("device.health.status", SERVICE_STATUS),
+    HEALTH_ITEM("device.health.time", SERVICE_TIME),
+    HEALTH_ITEM("device.health.web", SERVICE_WEB),
+    HEALTH_ITEM("device.health.command-line", SERVICE_COMMAND_LINE),
 #ifdef CONFIG_CRUX_WEB_MANAGEMENT
     /* How the TLS certificate started: stored, made at boot, refused or not started (section 5.5).
      */
-    TEXT_ITEM("controller.certificate", 6),
+    TEXT_ITEM("device.certificate", 6),
 #endif
 };
 
 #define FRAMEWORK_ITEMS (sizeof framework_items / sizeof framework_items[0])
 
-_Static_assert(FRAMEWORK_ITEMS + CONFIG_CRUX_CONTROLLER_APP_STATUS_ITEMS <=
+_Static_assert(FRAMEWORK_ITEMS + CONFIG_CRUX_FWK_APP_STATUS_ITEMS <=
                    CRUX_MGMT_STATUS_PROJECT_ITEMS_MAX,
                "the framework's and the application's status items must fit the status service");
 
 /* The table that the status service gets: the framework's items, then one framework item per
  * application item, whose context is the application's item. */
-static crux_mgmt_status_item_t items[FRAMEWORK_ITEMS + CONFIG_CRUX_CONTROLLER_APP_STATUS_ITEMS];
+static crux_mgmt_status_item_t items[FRAMEWORK_ITEMS + CONFIG_CRUX_FWK_APP_STATUS_ITEMS];
 
 /* An application item's source: unavailable once the registrations are released, otherwise the
  * application's own source. */
@@ -168,20 +168,21 @@ static crux_status_t read_application_item(void *context, crux_mgmt_status_value
 {
     const crux_mgmt_status_item_t *item = context;
 
-    if (!framework_status_application_items()) {
+    if (!crux_fwk_status_application_items()) {
         return CRUX_ERR_NOT_READY;
     }
     return item->read(item->context, out);
 }
 
-const void *supervision_compose_status_items(const void *app_items, size_t app_count, size_t *count)
+const void *crux_fwk_supv_compose_status_items(const void *app_items, size_t app_count,
+                                               size_t *count)
 {
     const crux_mgmt_status_item_t *given = app_items;
 
     if (count != NULL) {
         *count = 0u;
     }
-    if (app_count > CONFIG_CRUX_CONTROLLER_APP_STATUS_ITEMS || (given == NULL && app_count > 0u)) {
+    if (app_count > CONFIG_CRUX_FWK_APP_STATUS_ITEMS || (given == NULL && app_count > 0u)) {
         return NULL;
     }
     for (size_t index = 0; index < FRAMEWORK_ITEMS; index++) {
@@ -201,7 +202,7 @@ const void *supervision_compose_status_items(const void *app_items, size_t app_c
     return items;
 }
 
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_REBOOT
+#ifdef CONFIG_CRUX_FWK_REBOOT
 /* The Crux Reboot policy callback: the framework's rule for the operator reset marker. Crux calls
  * it on the requesting thread and again on the framework's reboot thread just before the reset. The
  * framework refuses only while the startup steps of an image with an application run
@@ -209,7 +210,7 @@ const void *supervision_compose_status_items(const void *app_items, size_t app_c
 static bool reboot_policy(void *context, crux_reboot_refusal_t *refusal)
 {
     (void)context;
-    if (reboot_policy_allow(reboot_policy_port())) {
+    if (crux_fwk_reboot_policy_allow(crux_fwk_reboot_policy_port())) {
         return true;
     }
     if (refusal != NULL) {
@@ -219,7 +220,7 @@ static bool reboot_policy(void *context, crux_reboot_refusal_t *refusal)
     return false;
 }
 
-int supervision_compose_reboot_start(void)
+int crux_fwk_supv_compose_reboot_start(void)
 {
     static const crux_reboot_config_t reboot = {
         .policy_kind = CRUX_REBOOT_POLICY_CALLBACK,
@@ -238,13 +239,13 @@ int supervision_compose_reboot_start(void)
 }
 
 #else
-int supervision_compose_reboot_start(void)
+int crux_fwk_supv_compose_reboot_start(void)
 {
     return 0;
 }
 #endif
 
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL
+#ifdef CONFIG_CRUX_FWK_CLI_SERIAL
 /* status: one JSON object per line for each item that the session may read, as the web API shows
  * them (crux_mgmt_status_entry_json()). */
 static crux_cli_result_t status_command(crux_cli_call_t *call, size_t argc, const char *const *argv,
@@ -272,7 +273,7 @@ static crux_cli_result_t status_command(crux_cli_call_t *call, size_t argc, cons
     return CRUX_CLI_OK;
 }
 
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_REBOOT
+#ifdef CONFIG_CRUX_FWK_REBOOT
 static crux_cli_result_t write_text(crux_cli_call_t *call, const char *text)
 {
     return crux_cli_write(call, text, strlen(text));
@@ -316,7 +317,7 @@ static crux_cli_result_t factory_reset_command(crux_cli_call_t *call, size_t arg
     (void)argc;
     (void)argv;
     (void)context;
-    framework_control_factory_reset(true);
+    crux_fwk_control_factory_reset(true);
     (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, "factory reset requested by an operator");
     const crux_security_event_t event = {
         .id = (crux_security_event_id_t)FRAMEWORK_EVENT_FACTORY_RESET,
@@ -327,7 +328,7 @@ static crux_cli_result_t factory_reset_command(crux_cli_call_t *call, size_t arg
     const crux_cli_result_t result = request_restart(call);
 
     if (result != CRUX_CLI_OK) {
-        framework_control_factory_reset(false);
+        crux_fwk_control_factory_reset(false);
     }
     return result;
 }
@@ -338,7 +339,7 @@ static crux_cli_result_t recovery_clear_command(crux_cli_call_t *call, size_t ar
     (void)argc;
     (void)argv;
     (void)context;
-    recovery_counter_clear();
+    crux_fwk_recovery_counter_clear();
     (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, "boot counter cleared by an operator");
     return write_text(call, "boot counter cleared\n");
 }
@@ -349,7 +350,7 @@ static crux_cli_result_t recovery_exit_command(crux_cli_call_t *call, size_t arg
     (void)argc;
     (void)argv;
     (void)context;
-    recovery_counter_clear();
+    crux_fwk_recovery_counter_clear();
     (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, "safe mode exit requested by an operator");
     return request_restart(call);
 }
@@ -382,8 +383,7 @@ static crux_cli_result_t application_stop_command(crux_cli_call_t *call, size_t 
     (void)argc;
     (void)argv;
     (void)context;
-    return control_reply(call, framework_control_application_stop(),
-                         "application stop requested\n");
+    return control_reply(call, crux_fwk_control_app_stop(), "application stop requested\n");
 }
 
 static crux_cli_result_t application_start_command(crux_cli_call_t *call, size_t argc,
@@ -392,8 +392,7 @@ static crux_cli_result_t application_start_command(crux_cli_call_t *call, size_t
     (void)argc;
     (void)argv;
     (void)context;
-    return control_reply(call, framework_control_application_start(),
-                         "application start requested\n");
+    return control_reply(call, crux_fwk_control_app_start(), "application start requested\n");
 }
 
 static const crux_cli_command_t commands[] = {
@@ -406,7 +405,7 @@ static const crux_cli_command_t commands[] = {
     CRUX_CLI_COMMAND("application start", "Start the stopped or held application",
                      CRUX_CLI_PERMISSION(MANAGEMENT_PERMISSION_SYSTEM_REBOOT), 0u, 0u,
                      CRUX_CLI_CHANNEL_SERIAL, application_start_command, NULL),
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_REBOOT
+#ifdef CONFIG_CRUX_FWK_REBOOT
     CRUX_CLI_COMMAND("reboot", "Restart the controller",
                      CRUX_CLI_PERMISSION(CRUX_REBOOT_PERMISSION), 0u, 0u, CRUX_CLI_CHANNEL_SERIAL,
                      reboot_command, NULL),
@@ -423,7 +422,7 @@ static const crux_cli_command_t commands[] = {
 #endif
 };
 
-const crux_cli_command_t *supervision_commands(size_t *count)
+const crux_cli_command_t *crux_fwk_supervision_commands(size_t *count)
 {
     if (count != NULL) {
         *count = sizeof commands / sizeof commands[0];
@@ -432,7 +431,7 @@ const crux_cli_command_t *supervision_commands(size_t *count)
 }
 #endif
 
-#if defined(CONFIG_CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT) && defined(CONFIG_CRUX_THREAD)
+#if defined(CONFIG_CRUX_FWK_MANAGEMENT) && defined(CONFIG_CRUX_THREAD)
 /* The progress function: Crux calls it on each service thread, possibly on several at once. It maps
  * the identifier and feeds, and takes no lock and never waits, as <crux/service_priority_zephyr.h>
  * requires. */
@@ -441,16 +440,16 @@ static void on_progress(crux_service_thread_t thread, void *context)
     (void)context;
     switch (thread) {
     case CRUX_SERVICE_THREAD_SECURITY_EVENT_DRAIN:
-        service_progress_report(SERVICE_THREAD_EVENT_DRAIN);
+        crux_fwk_progress_report(SERVICE_THREAD_EVENT_DRAIN);
         break;
     case CRUX_SERVICE_THREAD_WEB_SESSION_WORKER:
-        service_progress_report(SERVICE_THREAD_WEB_SESSION);
+        crux_fwk_progress_report(SERVICE_THREAD_WEB_SESSION);
         break;
     case CRUX_SERVICE_THREAD_WEB_MANAGEMENT_WORKER:
-        service_progress_report(SERVICE_THREAD_WEB_MANAGEMENT);
+        crux_fwk_progress_report(SERVICE_THREAD_WEB_MANAGEMENT);
         break;
     case CRUX_SERVICE_THREAD_CLI_CONSOLE:
-        service_progress_report(SERVICE_THREAD_CONSOLE);
+        crux_fwk_progress_report(SERVICE_THREAD_CONSOLE);
         break;
     default:
         /* The reboot worker is never started, and Crux Reboot reports its identifier on the
@@ -460,12 +459,12 @@ static void on_progress(crux_service_thread_t thread, void *context)
     }
 }
 
-int supervision_compose_progress_start(void)
+int crux_fwk_supv_compose_progress_start(void)
 {
     return crux_service_progress_register(on_progress, NULL) == CRUX_OK ? 0 : -1;
 }
 #else
-int supervision_compose_progress_start(void)
+int crux_fwk_supv_compose_progress_start(void)
 {
     return -1;
 }

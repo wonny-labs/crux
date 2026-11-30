@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* The fixture product's test: the framework, imported into a west workspace of its own, starts its
- * services on native_sim. The product reaches the framework through <controller/framework.h> and
+ * services on native_sim. The product reaches the framework through <crux/fwk/framework.h> and
  * its Kconfig symbols only. The test reads what Crux Logging wrote to an emulated UART and what the
  * Crux serial console wrote to another.
  *
@@ -17,7 +17,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <controller/framework.h>
+#include <crux/fwk/framework.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/serial/uart_emul.h>
 #include <zephyr/kernel.h>
@@ -43,31 +43,31 @@ static const char *drain_log(void)
 }
 
 /* The product's application: the four mandatory entries, each succeeding at once. */
-static int product_init(controller_app_context_t *context)
+static int product_init(crux_fwk_app_context_t *context)
 {
     ARG_UNUSED(context);
     return 0;
 }
 
-static int product_start(controller_app_context_t *context)
+static int product_start(crux_fwk_app_context_t *context)
 {
     ARG_UNUSED(context);
     return 0;
 }
 
-static int product_stop(controller_app_context_t *context, controller_app_stop_reason_t reason)
+static int product_stop(crux_fwk_app_context_t *context, crux_fwk_app_stop_reason_t reason)
 {
     ARG_UNUSED(context);
     ARG_UNUSED(reason);
     return 0;
 }
 
-static void product_safe_state(controller_app_context_t *context)
+static void product_safe_state(crux_fwk_app_context_t *context)
 {
     ARG_UNUSED(context);
 }
 
-static const controller_app_t product_application = {
+static const crux_fwk_app_t product_application = {
     .init = product_init,
     .start = product_start,
     .stop = product_stop,
@@ -79,7 +79,7 @@ ZTEST_SUITE(product, NULL, NULL, NULL, NULL, NULL);
 
 ZTEST(product, test_01_the_imported_framework_starts_every_phase)
 {
-    zassert_equal(controller_framework_start(&product_application), CONTROLLER_FRAMEWORK_OK);
+    zassert_equal(crux_fwk_start(&product_application), CRUX_FWK_OK);
     const char *log = drain_log();
 
     zassert_not_null(strstr(log, "phase clock ok"), "%s", log);
@@ -95,8 +95,7 @@ ZTEST(product, test_01_the_imported_framework_starts_every_phase)
 
 ZTEST(product, test_02_a_second_start_is_refused)
 {
-    zassert_equal(controller_framework_start(&product_application),
-                  CONTROLLER_FRAMEWORK_ERR_ALREADY_STARTED);
+    zassert_equal(crux_fwk_start(&product_application), CRUX_FWK_ERR_ALREADY_STARTED);
 }
 
 ZTEST(product, test_03_the_serial_console_prompts_for_a_login)

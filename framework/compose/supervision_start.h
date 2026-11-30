@@ -12,6 +12,6 @@
 #include <crux/cli.h>
 
 /* The table and its length, borrowed for the program's life. */
-const crux_cli_command_t *supervision_commands(size_t *count);
+const crux_cli_command_t *crux_fwk_supervision_commands(size_t *count);
 
 #endif

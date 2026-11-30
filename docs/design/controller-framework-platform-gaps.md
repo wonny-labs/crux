@@ -117,7 +117,7 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 - Interim state (ended in the Framework completion stage, which calls `crux_credential_erase_accounts()`): factory reset is only by device preparation. Replacement criterion: none; criterion 42 needs the erase.
 - Interim state (ended in the Framework completion stage, which adopts the identity-keeping erase together with the erase): a factory reset also removes the device identity, and recovery of the prepared identity is device preparation ([specification section 5.5](controller-framework-spec.md#55-device-preparation-d11)). Replacement criterion: none.
 - Interim state: until the framework adopts the setting (RDY4, Product readiness stage), Crux makes a missing device identity at the start of the TLS certificate module in every build ([specification section 4.1](controller-framework-spec.md#41-startup-steps)), and the framework reports a certificate made at boot instead of entering safe mode (specification section 5.5).
-- Replacement criterion: none; RDY4 needs the setting, and the status item `controller.certificate` reports a certificate made at boot while this interim state applies.
+- Replacement criterion: none; RDY4 needs the setting, and the status item `device.certificate` reports a certificate made at boot while this interim state applies.
 
 ### C15. Size limit of the application data root
 

@@ -7,6 +7,6 @@
  * operators request through Crux Reboot. Start it once, after Crux Reboot has started with the
  * framework's policy (reboot_policy.h). Returns 0, or -1 on a second call.
  */
-int reboot_port_start(void);
+int crux_fwk_reboot_port_start(void);
 
 #endif

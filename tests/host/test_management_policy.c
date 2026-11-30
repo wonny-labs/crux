@@ -130,26 +130,26 @@ static const char *const invalid_text[] = {
 static void a_dotted_ipv4_address_is_valid(void)
 {
     for (size_t i = 0; i < sizeof valid_text / sizeof valid_text[0]; i++) {
-        if (!management_address_valid(valid_text[i])) {
+        if (!crux_fwk_mgmt_address_valid(valid_text[i])) {
             printf("not accepted: \"%s\"\n", valid_text[i]);
         }
-        CHECK(management_address_valid(valid_text[i]));
+        CHECK(crux_fwk_mgmt_address_valid(valid_text[i]));
     }
 }
 
 static void any_other_text_is_refused(void)
 {
     for (size_t i = 0; i < sizeof invalid_text / sizeof invalid_text[0]; i++) {
-        if (management_address_valid(invalid_text[i])) {
+        if (crux_fwk_mgmt_address_valid(invalid_text[i])) {
             printf("accepted: \"%s\"\n", invalid_text[i]);
         }
-        CHECK(!management_address_valid(invalid_text[i]));
+        CHECK(!crux_fwk_mgmt_address_valid(invalid_text[i]));
     }
 }
 
 static void no_text_at_all_is_refused(void)
 {
-    CHECK(!management_address_valid(NULL));
+    CHECK(!crux_fwk_mgmt_address_valid(NULL));
 }
 
 static void the_text_ends_at_the_first_nul_and_nothing_after_it_counts(void)
@@ -162,20 +162,20 @@ static void the_text_ends_at_the_first_nul_and_nothing_after_it_counts(void)
     const char empty[] = "\0\x31.2.3.4";
 
     CHECK(sizeof with_tail > strlen(with_tail) + 1u);
-    CHECK(management_address_valid(with_tail));
-    CHECK(!management_address_valid(cut_short));
-    CHECK(!management_address_valid(empty));
+    CHECK(crux_fwk_mgmt_address_valid(with_tail));
+    CHECK(!crux_fwk_mgmt_address_valid(cut_short));
+    CHECK(!crux_fwk_mgmt_address_valid(empty));
 }
 
 static void the_boundaries_of_each_part_are_exact(void)
 {
-    CHECK(management_address_valid("0.0.0.0"));
-    CHECK(management_address_valid("255.255.255.255"));
-    CHECK(!management_address_valid("256.255.255.255"));
-    CHECK(!management_address_valid("255.256.255.255"));
-    CHECK(!management_address_valid("255.255.256.255"));
-    CHECK(!management_address_valid("255.255.255.256"));
-    CHECK(!management_address_valid("255.255.255.2555"));
+    CHECK(crux_fwk_mgmt_address_valid("0.0.0.0"));
+    CHECK(crux_fwk_mgmt_address_valid("255.255.255.255"));
+    CHECK(!crux_fwk_mgmt_address_valid("256.255.255.255"));
+    CHECK(!crux_fwk_mgmt_address_valid("255.256.255.255"));
+    CHECK(!crux_fwk_mgmt_address_valid("255.255.256.255"));
+    CHECK(!crux_fwk_mgmt_address_valid("255.255.255.256"));
+    CHECK(!crux_fwk_mgmt_address_valid("255.255.255.2555"));
 }
 
 static void the_parser_gives_the_four_octets_of_each_valid_text(void)
@@ -192,7 +192,7 @@ static void the_parser_gives_the_four_octets_of_each_valid_text(void)
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         uint8_t octets[4] = {0xAA, 0xAA, 0xAA, 0xAA};
 
-        CHECK(management_address_parse(cases[i].text, octets));
+        CHECK(crux_fwk_mgmt_address_parse(cases[i].text, octets));
         CHECK(memcmp(octets, cases[i].octets, sizeof octets) == 0);
     }
 }
@@ -203,7 +203,7 @@ static void the_parser_refuses_what_the_validator_refuses_and_leaves_the_octets_
         uint8_t octets[4] = {0xAA, 0xBB, 0xCC, 0xDD};
         const uint8_t before[4] = {0xAA, 0xBB, 0xCC, 0xDD};
 
-        CHECK(!management_address_parse(invalid_text[i], octets));
+        CHECK(!crux_fwk_mgmt_address_parse(invalid_text[i], octets));
         CHECK(memcmp(octets, before, sizeof octets) == 0);
     }
 }
@@ -213,14 +213,14 @@ static void the_parser_and_the_validator_agree_on_every_text_of_both_tables(void
     for (size_t i = 0; i < sizeof valid_text / sizeof valid_text[0]; i++) {
         uint8_t octets[4];
 
-        CHECK(management_address_parse(valid_text[i], octets) ==
-              management_address_valid(valid_text[i]));
+        CHECK(crux_fwk_mgmt_address_parse(valid_text[i], octets) ==
+              crux_fwk_mgmt_address_valid(valid_text[i]));
     }
     for (size_t i = 0; i < sizeof invalid_text / sizeof invalid_text[0]; i++) {
         uint8_t octets[4];
 
-        CHECK(management_address_parse(invalid_text[i], octets) ==
-              management_address_valid(invalid_text[i]));
+        CHECK(crux_fwk_mgmt_address_parse(invalid_text[i], octets) ==
+              crux_fwk_mgmt_address_valid(invalid_text[i]));
     }
 }
 
@@ -228,9 +228,9 @@ static void the_parser_refuses_a_null_text_and_a_null_destination(void)
 {
     uint8_t octets[4] = {1, 2, 3, 4};
 
-    CHECK(!management_address_parse(NULL, octets));
+    CHECK(!crux_fwk_mgmt_address_parse(NULL, octets));
     CHECK(octets[0] == 1u && octets[3] == 4u);
-    CHECK(!management_address_parse("1.2.3.4", NULL));
+    CHECK(!crux_fwk_mgmt_address_parse("1.2.3.4", NULL));
 }
 
 static void the_parser_stops_at_the_first_nul(void)
@@ -239,22 +239,22 @@ static void the_parser_stops_at_the_first_nul(void)
     const char cut_short[] = "1.2.3\0.4";
     uint8_t octets[4] = {0, 0, 0, 0};
 
-    CHECK(management_address_parse(with_tail, octets));
+    CHECK(crux_fwk_mgmt_address_parse(with_tail, octets));
     CHECK(octets[0] == 1u && octets[1] == 2u && octets[2] == 3u && octets[3] == 4u);
-    CHECK(!management_address_parse(cut_short, octets));
+    CHECK(!crux_fwk_mgmt_address_parse(cut_short, octets));
 }
 
 static void the_permission_names_match_only_when_all_three_are_the_policys(void)
 {
-    CHECK(management_permission_names_match("access.manage", "status.read", "config.save"));
+    CHECK(crux_fwk_mgmt_permission_names_match("access.manage", "status.read", "config.save"));
     /* One name different at a time, in each position, and the empty and null cases. */
-    CHECK(!management_permission_names_match("access.manag", "status.read", "config.save"));
-    CHECK(!management_permission_names_match("access.manage", "status.reed", "config.save"));
-    CHECK(!management_permission_names_match("access.manage", "status.read", "config.savee"));
-    CHECK(!management_permission_names_match("status.read", "access.manage", "config.save"));
-    CHECK(!management_permission_names_match("", "status.read", "config.save"));
-    CHECK(!management_permission_names_match("access.manage", NULL, "config.save"));
-    CHECK(!management_permission_names_match(NULL, NULL, NULL));
+    CHECK(!crux_fwk_mgmt_permission_names_match("access.manag", "status.read", "config.save"));
+    CHECK(!crux_fwk_mgmt_permission_names_match("access.manage", "status.reed", "config.save"));
+    CHECK(!crux_fwk_mgmt_permission_names_match("access.manage", "status.read", "config.savee"));
+    CHECK(!crux_fwk_mgmt_permission_names_match("status.read", "access.manage", "config.save"));
+    CHECK(!crux_fwk_mgmt_permission_names_match("", "status.read", "config.save"));
+    CHECK(!crux_fwk_mgmt_permission_names_match("access.manage", NULL, "config.save"));
+    CHECK(!crux_fwk_mgmt_permission_names_match(NULL, NULL, NULL));
 }
 
 /* Copies of the limits that crux_access_init() enforces (crux/access.h at the pinned revision). */
@@ -283,7 +283,7 @@ static const management_role_t *role_named(const management_policy_t *policy, co
 
 static void the_policy_has_exactly_an_administrator_and_a_read_only_role(void)
 {
-    const management_policy_t *policy = management_policy_get();
+    const management_policy_t *policy = crux_fwk_mgmt_policy_get();
 
     REQUIRE(policy != NULL);
     CHECK(policy->role_count == 2u);
@@ -297,7 +297,7 @@ static void the_policy_has_exactly_an_administrator_and_a_read_only_role(void)
  * recovery commands need (specification section 5.2). */
 static void the_administrator_holds_exactly_manage_status_read_config_save_and_reboot(void)
 {
-    const management_role_t *role = role_named(management_policy_get(), "administrator");
+    const management_role_t *role = role_named(crux_fwk_mgmt_policy_get(), "administrator");
 
     REQUIRE(role != NULL);
     CHECK(role->permission_count == 4u);
@@ -310,7 +310,7 @@ static void the_administrator_holds_exactly_manage_status_read_config_save_and_r
 
 static void the_read_only_role_holds_status_read_and_nothing_else(void)
 {
-    const management_role_t *role = role_named(management_policy_get(), "read-only");
+    const management_role_t *role = role_named(crux_fwk_mgmt_policy_get(), "read-only");
 
     REQUIRE(role != NULL);
     CHECK(role->permission_count == 1u);
@@ -323,7 +323,7 @@ static void the_read_only_role_holds_status_read_and_nothing_else(void)
 
 static void the_session_limits_are_fifteen_minutes_idle_and_eight_hours_absolute(void)
 {
-    const management_policy_t *policy = management_policy_get();
+    const management_policy_t *policy = crux_fwk_mgmt_policy_get();
 
     REQUIRE(policy != NULL);
     CHECK(policy->session_idle_limit_s == 15u * 60u);
@@ -334,7 +334,7 @@ static void the_session_limits_are_fifteen_minutes_idle_and_eight_hours_absolute
 
 static void the_shipped_policy_meets_the_rules_that_access_enforces(void)
 {
-    CHECK(management_policy_valid(management_policy_get()));
+    CHECK(crux_fwk_mgmt_policy_valid(crux_fwk_mgmt_policy_get()));
 }
 
 static management_policy_t policy_with(const management_role_t *roles, size_t count)
@@ -384,54 +384,54 @@ static void a_policy_that_access_would_refuse_is_refused(void)
     CHECK(strlen(exact_name[0].name) == ACCESS_NAME_MAX);
 
     policy = policy_with(good, 2u);
-    CHECK(management_policy_valid(&policy));
-    CHECK(!management_policy_valid(NULL));
+    CHECK(crux_fwk_mgmt_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(NULL));
 
     policy = policy_with(NULL, 0u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(NULL, 1u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(good, 0u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
 
     policy = policy_with(no_manager, 1u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(dup_role, 2u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(dup_permission, 2u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(no_name, 1u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(null_role_name, 1u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(over_long_name, 1u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(exact_name, 1u);
-    CHECK(management_policy_valid(&policy));
+    CHECK(crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(empty_permission, 2u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(null_permission, 2u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(over_long_permission, 2u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(exact_permission, 2u);
-    CHECK(management_policy_valid(&policy));
+    CHECK(crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(no_permission_list, 2u);
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(empty_list, 2u);
-    CHECK(management_policy_valid(&policy));
+    CHECK(crux_fwk_mgmt_policy_valid(&policy));
 
     policy = policy_with(good, 2u);
     policy.session_idle_limit_s = 0u;
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(good, 2u);
     policy.session_absolute_limit_s = 0u;
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy = policy_with(good, 2u);
     policy.session_idle_limit_s = 121u;
-    CHECK(!management_policy_valid(&policy));
+    CHECK(!crux_fwk_mgmt_policy_valid(&policy));
     policy.session_idle_limit_s = 120u;
-    CHECK(management_policy_valid(&policy));
+    CHECK(crux_fwk_mgmt_policy_valid(&policy));
 }
 
 static void a_version_text_is_one_to_sixty_three_printable_ascii_bytes(void)
@@ -445,34 +445,34 @@ static void a_version_text_is_one_to_sixty_three_printable_ascii_bytes(void)
     CHECK(strlen(sixty_four) == 64u);
     CHECK(MANAGEMENT_VERSION_LENGTH_MAX == 63u);
 
-    CHECK(management_version_valid("1"));
-    CHECK(management_version_valid("0.1.0"));
-    CHECK(management_version_valid("v1.2.3-rc1+build.5 (debug)"));
-    CHECK(management_version_valid(sixty_three));
-    CHECK(management_version_valid(" ~"));
+    CHECK(crux_fwk_mgmt_version_valid("1"));
+    CHECK(crux_fwk_mgmt_version_valid("0.1.0"));
+    CHECK(crux_fwk_mgmt_version_valid("v1.2.3-rc1+build.5 (debug)"));
+    CHECK(crux_fwk_mgmt_version_valid(sixty_three));
+    CHECK(crux_fwk_mgmt_version_valid(" ~"));
 
-    CHECK(!management_version_valid(NULL));
-    CHECK(!management_version_valid(""));
-    CHECK(!management_version_valid(sixty_four));
-    CHECK(!management_version_valid("1.0\n"));
-    CHECK(!management_version_valid("1.0\t"));
-    CHECK(!management_version_valid("1.0\x7f"));
-    CHECK(!management_version_valid("1.0\x1b[0m"));
-    CHECK(!management_version_valid("1.0\xc3\xa9"));
-    CHECK(!management_version_valid("\x80"));
+    CHECK(!crux_fwk_mgmt_version_valid(NULL));
+    CHECK(!crux_fwk_mgmt_version_valid(""));
+    CHECK(!crux_fwk_mgmt_version_valid(sixty_four));
+    CHECK(!crux_fwk_mgmt_version_valid("1.0\n"));
+    CHECK(!crux_fwk_mgmt_version_valid("1.0\t"));
+    CHECK(!crux_fwk_mgmt_version_valid("1.0\x7f"));
+    CHECK(!crux_fwk_mgmt_version_valid("1.0\x1b[0m"));
+    CHECK(!crux_fwk_mgmt_version_valid("1.0\xc3\xa9"));
+    CHECK(!crux_fwk_mgmt_version_valid("\x80"));
 }
 
 static void the_port_configuration_carries_the_policy_and_two_versions(void)
 {
     const management_port_config_t config = {
-        .policy = management_policy_get(),
+        .policy = crux_fwk_mgmt_policy_get(),
         .platform_version = "platform 1",
         .project_version = "project 1",
     };
 
-    CHECK(management_policy_valid(config.policy));
-    CHECK(management_version_valid(config.platform_version));
-    CHECK(management_version_valid(config.project_version));
+    CHECK(crux_fwk_mgmt_policy_valid(config.policy));
+    CHECK(crux_fwk_mgmt_version_valid(config.platform_version));
+    CHECK(crux_fwk_mgmt_version_valid(config.project_version));
     CHECK(MANAGEMENT_PORT_OK == 0);
     CHECK(MANAGEMENT_PORT_ERR_INVALID_ARGUMENT < 0);
     CHECK(MANAGEMENT_PORT_ERR_ALREADY_STARTED < 0);

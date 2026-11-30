@@ -58,7 +58,7 @@ carry a Zephyr or composition include back into the core.
 
 | Tree | ISO C | Sockets profile | Public `<crux/NAME.h>` | Composition interfaces (`<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`) | Zephyr headers | Own tree | Other trees |
 |---|---|---|---|---|---|---|---|
-| `app/src` | yes | no | yes, except the frozen three | no, and any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` fails by its name | none | yes | `<controller/NAME.h>` |
+| `app/src` | yes | no | yes, except the frozen three | no, and any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` fails by its name | none | yes | `<crux/fwk/NAME.h>` |
 | `framework/compose` (the composition zone) | yes | no | yes | exactly those five (`COMPOSITION_CRUX_HEADERS`) | the allow-list below, nothing else | yes | header files (`.h`) of `framework/src` (the port headers) |
 | `framework/os` (the adapter zone) | yes | no | yes, except the frozen three | no | `FRAMEWORK_OS_ZEPHYR_HEADERS`, nothing else | yes | header files (`.h`) of `framework/src` (the port headers) |
 
@@ -131,7 +131,7 @@ and `<crux/tls_certificate_start.h>` are ordinary public headers. Every other tr
 `<crux/web_zephyr.h>` and on `zephyr/net/tls_credentials.h`.
 `framework/compose/management_start.c` includes the Zephyr and composition headers named above, and no other entry is
 needed for it. The route sources, the packaged page and the route table are not in the zone: they belong to the
-target `app` and are named by `framework/management/management.cmake`, which `controller_framework_image()` of
+target `app` and are named by `framework/management/management.cmake`, which `crux_fwk_image()` of
 `zephyr/CMakeLists.txt` includes for the image. Crux's route function equips Crux's own route sources with their
 private include directories one source at a time, so no build file here adds an include path.
 
@@ -241,13 +241,13 @@ of its scenarios has a sixth tree and the application template a seventh (both b
 
 | Tree | Holds | May include |
 |---|---|---|
-| `include` | The interface headers `<controller/framework.h>`, `<controller/framework_management.h>` and `<controller/version.h>`, which a product includes | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree |
-| `framework/src` | The portable core: the startup sequence and the start function, the time synchronisation glue and policy, the management policy, the supervision rules and the port headers | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<controller/NAME.h>`; no Zephyr header and no Sockets profile |
+| `include` | The interface headers `<crux/fwk/framework.h>`, `<crux/fwk/framework_management.h>` and `<crux/fwk/version.h>`, which a product includes | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree |
+| `framework/src` | The portable core: the startup sequence and the start function, the time synchronisation glue and policy, the management policy, the supervision rules and the port headers | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/fwk/NAME.h>`; no Zephyr header and no Sockets profile |
 | `framework/compose` | The composition zone of the module: the storage mount, the start of web management, the start of the serial command line and the status items and commands of health supervision | see [The rules](#the-rules) |
 | `framework/os` | The adapter zone of the module: the SNTP query and its thread, the health supervision (supervisor thread, task watchdog, retained region, fatal error handler, reboot thread), the storage worker and the application thread | see [The adapter zone](#the-adapter-zone) |
 | `app/src` | `main()` of the base image and of `minimal` | see [The rules](#the-rules) |
 
-`<controller/NAME.h>` must name a file of `include/controller/`, one level deep. `app/src` may include it, because
+`<crux/fwk/NAME.h>` must name a file of `include/crux/fwk/`, one level deep. `app/src` may include it, because
 the base image's `main()` calls the start function; it may not include a header of `framework/src`. Neither zone of
 the module may include it, and the two zones reach neither `app/src` nor each other.
 
@@ -256,7 +256,7 @@ the module may include it, and the two zones reach neither `app/src` nor each ot
 The fixture application of the `native_sim` scenarios (`tests/framework/fixture`) has a rule of its own,
 because specification section 7.3 asks that every source of the fixture application lie in a checked tree, and
 because it shows that an application reaches the framework only as a product does. It may include ISO C headers,
-`<controller/NAME.h>`, public `<crux/NAME.h>` headers except the frozen three, its own tree and one Zephyr header,
+`<crux/fwk/NAME.h>`, public `<crux/NAME.h>` headers except the frozen three, its own tree and one Zephyr header,
 `zephyr/kernel.h`, for its threads (the application uses Zephyr directly for threads, specification section 3.2).
 A header of the framework's source trees, a composition interface, the Sockets profile and every other Zephyr header
 fail. The scenarios' own sources beside it (`tests/framework/<scenario>/src`) are tests and have no rule.
@@ -266,7 +266,7 @@ fail. The scenarios' own sources beside it (`tests/framework/<scenario>/src`) ar
 
 The application template (`template/`, specification section 7.5) has a rule of its own, because criterion 48 asks
 that the boundary check cover the template folder and that a copy start with no framework logic. Every file of the
-folder is a template source, its tests included. It may include ISO C headers, `<controller/NAME.h>`, public
+folder is a template source, its tests included. It may include ISO C headers, `<crux/fwk/NAME.h>`, public
 `<crux/NAME.h>` headers except the frozen three and its own tree. Every Zephyr header, the Sockets profile, a header of
 another tree of this repository and every Crux composition interface fail. A `<crux/NAME_zephyr.h>` or
 `<crux/NAME_linux.h>` header fails by its name (`COMPOSITION_NAME`), so the rule holds without `--crux-root`; `app/src`
@@ -293,7 +293,7 @@ hook, so the public interface is not enough for these. `FRAMEWORK_OS_ZEPHYR_HEAD
 | `zephyr/retention/retention.h` | The retained region of the boot counter and the last-fault record, with Zephyr's prefix and checksum over a retained memory device. The framework uses the retention API and not the retained memory driver header. Established mechanism: Zephyr's retention subsystem. |
 | `zephyr/fatal.h` | The framework's `k_sys_fatal_error_handler()`, which writes a minimal record and ends in a reset: Crux's `crux_system_reset()` where the handler runs in thread context, otherwise `k_fatal_halt()`, after which the armed, unfed hardware watchdog resets the device. Established mechanism: Zephyr documents the handler as the place of an application's fatal error policy (`include/zephyr/fatal.h`); the halt that leaves the reset to the watchdog is a project-specific workaround in place of `zephyr/sys/reboot.h`, which is not on the list. |
 | `zephyr/device.h` | The device of the retained region, for the retention API. |
-| `zephyr/devicetree.h` | The lookup of the retained region by its node label `controller_retained`, which the board overlay names. |
+| `zephyr/devicetree.h` | The lookup of the retained region by its node label `crux_fwk_retained`, which the board overlay names. |
 
 `app/src`, the composition zone, the core and `include` keep failing on each of the five, except
 `zephyr/devicetree.h`, which the composition zone already has. `tests/tooling/test_boundary.py`

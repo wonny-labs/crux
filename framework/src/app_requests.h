@@ -45,27 +45,27 @@ typedef struct {
 } app_requests_t;
 
 /* No request, startup running, no reset planned. */
-void app_requests_init(app_requests_t *requests);
+void crux_fwk_app_requests_init(app_requests_t *requests);
 
 /* The step table returned. supervision_ended is true when startup supervision ended in step 12,
  * which opens operator requests; a startup that stopped earlier leaves them refused. */
-void app_requests_startup_returned(app_requests_t *requests, bool supervision_ended);
+void crux_fwk_app_requests_startup_returned(app_requests_t *requests, bool supervision_ended);
 
 /* Record an operator stop or start for the application thread. */
-app_request_result_t app_requests_post(app_requests_t *requests, app_request_t request);
+app_request_result_t crux_fwk_app_requests_post(app_requests_t *requests, app_request_t request);
 
 /* On the application thread: the newest request, which is then cleared. NONE while a planned reset
  * is under way, so a request stored across the start of that reset never runs. */
-app_request_t app_requests_take(app_requests_t *requests);
+app_request_t crux_fwk_app_requests_take(app_requests_t *requests);
 
 /* True when a planned reset may go ahead: the step table has returned. */
-bool app_requests_reset_allowed(const app_requests_t *requests);
+bool crux_fwk_app_requests_reset_allowed(const app_requests_t *requests);
 
 /* Start a planned reset: drop a waiting request and refuse later ones. False, with nothing
  * changed, while the step table runs. */
-bool app_requests_plan_reset(app_requests_t *requests);
+bool crux_fwk_app_requests_plan_reset(app_requests_t *requests);
 
 /* The planned reset did not happen: accept operator requests again. */
-void app_requests_reset_abandoned(app_requests_t *requests);
+void crux_fwk_app_requests_reset_abandoned(app_requests_t *requests);
 
 #endif

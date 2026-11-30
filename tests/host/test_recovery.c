@@ -45,12 +45,12 @@ static struct {
     int unlocks;
 } port;
 
-bool retained_port_present(void)
+bool crux_fwk_retained_port_present(void)
 {
     return port.present;
 }
 
-bool retained_port_read(uint8_t *buffer, size_t size)
+bool crux_fwk_retained_port_read(uint8_t *buffer, size_t size)
 {
     if (!port.present || port.read_fails || size != sizeof port.bytes) {
         return false;
@@ -59,7 +59,7 @@ bool retained_port_read(uint8_t *buffer, size_t size)
     return true;
 }
 
-bool retained_port_write(const uint8_t *buffer, size_t size)
+bool crux_fwk_retained_port_write(const uint8_t *buffer, size_t size)
 {
     port.writes++;
     if (port.depth <= 0) {
@@ -73,14 +73,14 @@ bool retained_port_write(const uint8_t *buffer, size_t size)
     return true;
 }
 
-unsigned int retained_port_lock(void)
+unsigned int crux_fwk_retained_port_lock(void)
 {
     port.depth++;
     port.locks++;
     return 0x5au;
 }
 
-void retained_port_unlock(unsigned int key)
+void crux_fwk_retained_port_unlock(unsigned int key)
 {
     CHECK(key == 0x5au);
     port.depth--;
@@ -93,7 +93,7 @@ static void fake_reset(const boot_region_t *region)
     memset(&port, 0, sizeof port);
     port.present = true;
     if (region != NULL) {
-        boot_region_encode(region, port.bytes);
+        crux_fwk_boot_region_encode(region, port.bytes);
     }
 }
 
@@ -103,7 +103,7 @@ static boot_region_t stored(void)
     boot_region_t region;
 
     memset(&region, 0, sizeof region);
-    CHECK(boot_region_decode(port.bytes, &region));
+    CHECK(crux_fwk_boot_region_decode(port.bytes, &region));
     return region;
 }
 
@@ -112,7 +112,7 @@ static boot_region_t region_with(uint8_t count)
 {
     boot_region_t region;
 
-    boot_region_init(&region, IMAGE_A);
+    crux_fwk_boot_region_init(&region, IMAGE_A);
     region.counter = count;
     return region;
 }
@@ -123,7 +123,7 @@ static recovery_boot_t boot(bool captured, uint32_t causes)
     recovery_boot_t out;
 
     memset(&out, 0xa5, sizeof out);
-    recovery_boot(captured, causes, IMAGE_A, N, &out);
+    crux_fwk_recovery_boot(captured, causes, IMAGE_A, N, &out);
     return out;
 }
 
@@ -139,7 +139,7 @@ static void test_a_fault_reset_counts_and_is_written_back(void)
     CHECK(out.decision.boot_class == BOOT_CLASS_FAULT);
     CHECK(!out.decision.safe_mode);
     CHECK(out.decision.region.counter == 2u);
-    CHECK(recovery_counter() == 2u);
+    CHECK(crux_fwk_recovery_counter() == 2u);
     CHECK(port.writes == 1);
     const boot_region_t after = stored();
 
@@ -155,7 +155,7 @@ static void test_the_threshold_gives_safe_mode(void)
     const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG);
 
     CHECK(out.decision.safe_mode);
-    CHECK(recovery_counter() == N);
+    CHECK(crux_fwk_recovery_counter() == N);
     CHECK(stored().counter == N);
 }
 
@@ -168,7 +168,7 @@ static void test_a_reset_that_is_not_a_fault_keeps_the_counter(void)
 
     CHECK(out.region_valid);
     CHECK(out.decision.boot_class == BOOT_CLASS_NOT_FAULT);
-    CHECK(recovery_counter() == 2u);
+    CHECK(crux_fwk_recovery_counter() == 2u);
     CHECK(stored().counter == 2u);
 }
 
@@ -180,11 +180,11 @@ static void test_an_image_without_a_region_keeps_the_counter_for_this_boot(void)
 
     CHECK(!out.retained);
     CHECK(!out.region_valid);
-    CHECK(recovery_counter() == 1u);
+    CHECK(crux_fwk_recovery_counter() == 1u);
     CHECK(!port.written);
     char text[48];
 
-    recovery_last_fault_text(text, sizeof text);
+    crux_fwk_recovery_last_fault_text(text, sizeof text);
     CHECK(strcmp(text, "none") == 0);
 }
 
@@ -198,7 +198,7 @@ static void test_a_failed_read_counts_as_an_empty_region(void)
 
     CHECK(out.retained);
     CHECK(!out.region_valid);
-    CHECK(recovery_counter() == 1u);
+    CHECK(crux_fwk_recovery_counter() == 1u);
     CHECK(stored().counter == 1u);
 }
 
@@ -212,7 +212,7 @@ static void test_a_damaged_region_counts_as_an_empty_region(void)
 
     CHECK(out.retained);
     CHECK(!out.region_valid);
-    CHECK(recovery_counter() == 0u);
+    CHECK(crux_fwk_recovery_counter() == 0u);
     CHECK(stored().counter == 0u);
 }
 
@@ -220,19 +220,19 @@ static void test_a_region_of_another_image_starts_again_and_reports_its_record(v
 {
     boot_region_t before;
 
-    boot_region_init(&before, IMAGE_B);
+    crux_fwk_boot_region_init(&before, IMAGE_B);
     before.counter = 2u;
 
-    boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "web", 700u, 0u});
+    crux_fwk_boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "web", 700u, 0u});
     fake_reset(&before);
     const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG);
 
     CHECK(out.decision.boot_class == BOOT_CLASS_NEW_IMAGE);
-    CHECK(recovery_counter() == 0u);
+    CHECK(crux_fwk_recovery_counter() == 0u);
     CHECK(stored().image_id == IMAGE_A);
     char text[48];
 
-    recovery_last_fault_text(text, sizeof text);
+    crux_fwk_recovery_last_fault_text(text, sizeof text);
     CHECK(strcmp(text, "channel web 700") == 0);
 }
 
@@ -244,7 +244,7 @@ static void test_a_fault_record_is_written_at_once_and_reported_by_the_next_boot
     (void)boot(true, BOOT_CAUSE_POR);
     const int writes = port.writes;
 
-    recovery_fault(BOOT_FAULT_DEADLINE, "network", 1234u, 0u);
+    crux_fwk_recovery_fault(BOOT_FAULT_DEADLINE, "network", 1234u, 0u);
     CHECK(port.writes == writes + 1);
     const boot_region_t written = stored();
 
@@ -257,11 +257,11 @@ static void test_a_fault_record_is_written_at_once_and_reported_by_the_next_boot
     const recovery_boot_t out = boot(false, 0u);
 
     CHECK(out.decision.fault_reported);
-    CHECK(recovery_counter() == 1u);
+    CHECK(crux_fwk_recovery_counter() == 1u);
     CHECK(stored().fault.consumed);
     char text[48];
 
-    recovery_last_fault_text(text, sizeof text);
+    crux_fwk_recovery_last_fault_text(text, sizeof text);
     CHECK(strcmp(text, "deadline network 1234") == 0);
 }
 
@@ -269,13 +269,13 @@ static void test_the_text_keeps_the_record_of_step_1_after_a_new_fault(void)
 {
     boot_region_t before = region_with(0u);
 
-    boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_STOP, "app", 50u, 0u});
+    crux_fwk_boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_STOP, "app", 50u, 0u});
     fake_reset(&before);
     (void)boot(true, BOOT_CAUSE_SOFTWARE);
-    recovery_fault(BOOT_FAULT_CHANNEL, "time", 99u, 0u);
+    crux_fwk_recovery_fault(BOOT_FAULT_CHANNEL, "time", 99u, 0u);
     char text[48];
 
-    recovery_last_fault_text(text, sizeof text);
+    crux_fwk_recovery_last_fault_text(text, sizeof text);
     CHECK(strcmp(text, "stop app 50") == 0);
     CHECK(stored().fault.reason == BOOT_FAULT_CHANNEL);
 }
@@ -284,12 +284,12 @@ static void test_a_record_without_a_name_gives_its_detail(void)
 {
     boot_region_t before = region_with(0u);
 
-    boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_FATAL, NULL, 42u, 3u});
+    crux_fwk_boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_FATAL, NULL, 42u, 3u});
     fake_reset(&before);
     (void)boot(true, BOOT_CAUSE_SOFTWARE);
     char text[48];
 
-    recovery_last_fault_text(text, sizeof text);
+    crux_fwk_recovery_last_fault_text(text, sizeof text);
     CHECK(strcmp(text, "fatal reason-3 42") == 0);
 }
 
@@ -297,16 +297,17 @@ static void test_the_text_fits_the_buffer_and_ignores_no_buffer(void)
 {
     boot_region_t before = region_with(0u);
 
-    boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "network", 1234u, 0u});
+    crux_fwk_boot_fault_set(&before,
+                            &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "network", 1234u, 0u});
     fake_reset(&before);
     (void)boot(true, BOOT_CAUSE_PIN);
     char text[8];
 
     memset(text, 'x', sizeof text);
-    recovery_last_fault_text(text, 0u);
+    crux_fwk_recovery_last_fault_text(text, 0u);
     CHECK(text[0] == 'x');
-    recovery_last_fault_text(NULL, sizeof text);
-    recovery_last_fault_text(text, sizeof text);
+    crux_fwk_recovery_last_fault_text(NULL, sizeof text);
+    crux_fwk_recovery_last_fault_text(text, sizeof text);
     CHECK(strcmp(text, "deadlin") == 0);
 }
 
@@ -316,9 +317,9 @@ static void test_clearing_the_counter_writes_zero(void)
 
     fake_reset(&before);
     (void)boot(true, BOOT_CAUSE_WATCHDOG);
-    CHECK(recovery_counter() == 2u);
-    recovery_counter_clear();
-    CHECK(recovery_counter() == 0u);
+    CHECK(crux_fwk_recovery_counter() == 2u);
+    crux_fwk_recovery_counter_clear();
+    CHECK(crux_fwk_recovery_counter() == 0u);
     CHECK(stored().counter == 0u);
 }
 
@@ -328,21 +329,21 @@ static void test_the_marker_makes_the_next_software_reset_planned(void)
 
     fake_reset(&before);
     (void)boot(true, BOOT_CAUSE_PIN);
-    recovery_marker(true);
+    crux_fwk_recovery_marker(true);
     CHECK(stored().marker);
 
     const recovery_boot_t out = boot(true, BOOT_CAUSE_SOFTWARE);
 
     CHECK(out.decision.boot_class == BOOT_CLASS_NOT_FAULT);
-    CHECK(recovery_counter() == 1u);
+    CHECK(crux_fwk_recovery_counter() == 1u);
     CHECK(!stored().marker);
 
     /* Without the marker the same reset counts. */
-    recovery_marker(true);
-    recovery_marker(false);
+    crux_fwk_recovery_marker(true);
+    crux_fwk_recovery_marker(false);
     CHECK(!stored().marker);
     (void)boot(true, BOOT_CAUSE_SOFTWARE);
-    CHECK(recovery_counter() == 2u);
+    CHECK(crux_fwk_recovery_counter() == 2u);
 }
 
 static void test_a_threshold_of_zero_counts_nothing(void)
@@ -352,10 +353,10 @@ static void test_a_threshold_of_zero_counts_nothing(void)
     fake_reset(&before);
     recovery_boot_t out;
 
-    recovery_boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A, 0u, &out);
+    crux_fwk_recovery_boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A, 0u, &out);
     CHECK(!out.decision.safe_mode);
     CHECK(out.decision.region.counter == 0u);
-    CHECK(recovery_counter() == 0u);
+    CHECK(crux_fwk_recovery_counter() == 0u);
     CHECK(stored().counter == 0u);
     CHECK(stored().image_id == IMAGE_A);
 }
@@ -365,8 +366,8 @@ static void test_the_result_is_optional(void)
     const boot_region_t before = region_with(1u);
 
     fake_reset(&before);
-    recovery_boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A, N, NULL);
-    CHECK(recovery_counter() == 2u);
+    crux_fwk_recovery_boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A, N, NULL);
+    CHECK(crux_fwk_recovery_counter() == 2u);
     CHECK(stored().counter == 2u);
 }
 
@@ -376,13 +377,13 @@ static void test_every_write_is_under_the_lock_and_every_lock_is_released(void)
 
     fake_reset(&before);
     (void)boot(true, BOOT_CAUSE_POR);
-    recovery_fault(BOOT_FAULT_CHANNEL, "web", 1u, 0u);
-    recovery_counter_clear();
-    recovery_marker(true);
-    (void)recovery_counter();
+    crux_fwk_recovery_fault(BOOT_FAULT_CHANNEL, "web", 1u, 0u);
+    crux_fwk_recovery_counter_clear();
+    crux_fwk_recovery_marker(true);
+    (void)crux_fwk_recovery_counter();
     char text[48];
 
-    recovery_last_fault_text(text, sizeof text);
+    crux_fwk_recovery_last_fault_text(text, sizeof text);
     CHECK(port.writes == 4);
     CHECK(port.writes_unlocked == 0);
     CHECK(port.locks == 6);

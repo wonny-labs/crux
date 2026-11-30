@@ -14,7 +14,7 @@
  * not a security measure. SNTP here carries no authentication, so a server (or anything
  * on the path) that answers with a time inside the supported range can move the clock.
  *
- * The rules, in the order that time_sync_decide() applies them:
+ * The rules, in the order that crux_fwk_time_sync_decide() applies them:
  *
  *   1. An answer that failed, timed out or was a kiss-o'-death never sets the clock. An answer that
  *      is outside [2000-01-01, 2100-01-01) or not a normalised time is refused. An answer that
@@ -123,7 +123,7 @@ typedef struct {
 
 /* True when seconds is in [TIME_SYNC_MIN_UNIX_SECONDS, TIME_SYNC_MAX_UNIX_SECONDS_EXCLUSIVE) and
  * nanoseconds is below one second. */
-bool time_sync_instant_in_range(time_sync_instant_t instant);
+bool crux_fwk_time_sync_instant_in_range(time_sync_instant_t instant);
 
 /* An SNTP answer as the Zephyr library reports it (struct sntp_time). The two numbers are fields
  * of one type so that a call cannot swap them. */
@@ -137,15 +137,15 @@ typedef struct {
  * counted in units of 2^-32 s. The fraction is converted to nanoseconds, rounded down, so it never
  * reaches a whole second. Seconds above INT64_MAX become INT64_MAX, which is out of range.
  */
-time_sync_instant_t time_sync_instant_from_sntp(time_sync_sntp_answer_t answer);
+time_sync_instant_t crux_fwk_time_sync_instant_from_sntp(time_sync_sntp_answer_t answer);
 
 /*
  * Decide what to do with one query result. Pure: it reads only its arguments. A NULL argument, a
  * result code that is not one of the four, or limits with threshold_ms above max_step_ms give
  * NO_ACTION with the reason BAD_INPUT.
  */
-time_sync_decision_t time_sync_decide(const time_sync_input_t *input,
-                                      const time_sync_limits_t *limits);
+time_sync_decision_t crux_fwk_time_sync_decide(const time_sync_input_t *input,
+                                               const time_sync_limits_t *limits);
 
 typedef enum {
     TIME_SYNC_LOG_INFO,
@@ -154,11 +154,11 @@ typedef enum {
 
 /* Information for a clock that was set, confirmed or re-synchronised; a warning for every refusal,
  * every failure and the stale mark. */
-time_sync_log_level_t time_sync_decision_level(time_sync_decision_t decision);
+time_sync_log_level_t crux_fwk_time_sync_decision_level(time_sync_decision_t decision);
 
 /* The action, or the reason, as lower-case words with hyphens. An unknown value reads as
  * "unknown". */
-const char *time_sync_action_name(time_sync_action_t action);
-const char *time_sync_reason_name(time_sync_reason_t reason);
+const char *crux_fwk_time_sync_action_name(time_sync_action_t action);
+const char *crux_fwk_time_sync_reason_name(time_sync_reason_t reason);
 
 #endif

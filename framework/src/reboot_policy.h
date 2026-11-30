@@ -21,9 +21,9 @@
  *
  * The port is implemented in the adapter zone (framework/os/reboot_zephyr.c), which knows the
  * reboot thread and writes the retained region; the composition zone registers
- * reboot_policy_allow() as the Crux Reboot policy callback (framework/compose/supervision_start.c).
- * Documented but optional: <crux/reboot.h> says that a composition with no worker thread calls
- * crux_reboot_work_once() itself.
+ * crux_fwk_reboot_policy_allow() as the Crux Reboot policy callback
+ * (framework/compose/supervision_start.c). Documented but optional: <crux/reboot.h> says that a
+ * composition with no worker thread calls crux_reboot_work_once() itself.
  */
 
 #include <stdbool.h>
@@ -45,13 +45,13 @@ typedef struct {
  * The body of the Crux Reboot policy callback: the framework's judgement, and the marker when the
  * restart is allowed on the reboot thread. False for a NULL or incomplete port.
  */
-bool reboot_policy_allow(const reboot_policy_port_t *port);
+bool crux_fwk_reboot_policy_allow(const reboot_policy_port_t *port);
 
 /* One pass of the reboot thread: crux_reboot_work_once(), then clear a marker that it left, and
  * call request_ended when the call carried out a request that ended without a reset. */
-void reboot_policy_pass(const reboot_policy_port_t *port);
+void crux_fwk_reboot_policy_pass(const reboot_policy_port_t *port);
 
 /* The port of this image (framework/os/reboot_zephyr.c). */
-const reboot_policy_port_t *reboot_policy_port(void);
+const reboot_policy_port_t *crux_fwk_reboot_policy_port(void);
 
 #endif

@@ -43,7 +43,7 @@ static boot_decision_t boot(const boot_region_t *region, bool valid, uint32_t ca
     boot_decision_t out;
 
     memset(&out, 0xa5, sizeof out);
-    CHECK(boot_decide(&in, &out));
+    CHECK(crux_fwk_boot_decide(&in, &out));
     return out;
 }
 
@@ -52,7 +52,7 @@ static boot_region_t region_with(uint8_t count)
 {
     boot_region_t region;
 
-    boot_region_init(&region, IMAGE_A);
+    crux_fwk_boot_region_init(&region, IMAGE_A);
     region.counter = count;
     return region;
 }
@@ -63,9 +63,9 @@ static boot_region_t round_trip(const boot_region_t *region)
     uint8_t bytes[BOOT_REGION_SIZE];
     boot_region_t back;
 
-    boot_region_encode(region, bytes);
+    crux_fwk_boot_region_encode(region, bytes);
     memset(&back, 0, sizeof back);
-    CHECK(boot_region_decode(bytes, &back));
+    CHECK(crux_fwk_boot_region_decode(bytes, &back));
     return back;
 }
 
@@ -74,7 +74,8 @@ static void test_the_region_round_trips_through_its_bytes(void)
     boot_region_t region = region_with(2u);
 
     region.marker = true;
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "command line", 1234u, 0u});
+    crux_fwk_boot_fault_set(&region,
+                            &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "command line", 1234u, 0u});
     const boot_region_t back = round_trip(&region);
 
     CHECK(back.image_id == IMAGE_A);
@@ -93,8 +94,8 @@ static void test_the_checksum_rejects_a_damaged_region(void)
     uint8_t bytes[BOOT_REGION_SIZE];
     boot_region_t untouched;
 
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_FATAL, NULL, 9u, 3u});
-    boot_region_encode(&region, bytes);
+    crux_fwk_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_FATAL, NULL, 9u, 3u});
+    crux_fwk_boot_region_encode(&region, bytes);
     for (size_t index = 0; index < BOOT_REGION_SIZE; index++) {
         for (unsigned bit = 0; bit < 8u; bit++) {
             uint8_t damaged[BOOT_REGION_SIZE];
@@ -102,15 +103,15 @@ static void test_the_checksum_rejects_a_damaged_region(void)
             memcpy(damaged, bytes, sizeof damaged);
             damaged[index] ^= (uint8_t)(1u << bit);
             memset(&untouched, 0x5a, sizeof untouched);
-            CHECK(!boot_region_decode(damaged, &untouched));
+            CHECK(!crux_fwk_boot_region_decode(damaged, &untouched));
             CHECK(untouched.counter == 0x5au);
         }
     }
     /* Zeroed memory and erased memory are not a region. */
     memset(bytes, 0, sizeof bytes);
-    CHECK(!boot_region_decode(bytes, &untouched));
+    CHECK(!crux_fwk_boot_region_decode(bytes, &untouched));
     memset(bytes, 0xff, sizeof bytes);
-    CHECK(!boot_region_decode(bytes, &untouched));
+    CHECK(!crux_fwk_boot_region_decode(bytes, &untouched));
 }
 
 /* A reset cut a write after the new counter and before the new checksum: the next boot sees an
@@ -125,11 +126,11 @@ static void test_an_interrupted_write_counts_as_an_empty_region(void)
     boot_region_t decoded;
 
     after.counter = 3u;
-    boot_region_encode(&before, old_bytes);
-    boot_region_encode(&after, new_bytes);
+    crux_fwk_boot_region_encode(&before, old_bytes);
+    crux_fwk_boot_region_encode(&after, new_bytes);
     memcpy(torn, new_bytes, BOOT_REGION_SIZE - 4u);
     memcpy(&torn[BOOT_REGION_SIZE - 4u], &old_bytes[BOOT_REGION_SIZE - 4u], 4u);
-    CHECK(!boot_region_decode(torn, &decoded));
+    CHECK(!crux_fwk_boot_region_decode(torn, &decoded));
 
     /* A watchdog reset counts from an empty region: counter one, no record, no safe mode. */
     const boot_decision_t watchdog = boot(NULL, false, BOOT_CAUSE_WATCHDOG, IMAGE_A);
@@ -158,7 +159,7 @@ static void test_n_consecutive_fault_resets_enter_safe_mode(void)
 {
     boot_region_t region;
 
-    boot_region_init(&region, IMAGE_A);
+    crux_fwk_boot_region_init(&region, IMAGE_A);
     for (unsigned reset = 1; reset <= N; reset++) {
         const boot_decision_t out = boot(&region, true, BOOT_CAUSE_WATCHDOG, IMAGE_A);
 
@@ -173,7 +174,7 @@ static void test_a_cleared_counter_counts_again_from_one(void)
 {
     boot_region_t region = region_with(N);
 
-    boot_counter_clear(&region);
+    crux_fwk_boot_counter_clear(&region);
     CHECK(region.counter == 0u);
     const boot_decision_t out = boot(&region, true, BOOT_CAUSE_WATCHDOG, IMAGE_A);
 
@@ -236,7 +237,7 @@ static void test_por_together_with_other_bits_is_a_power_cycle(void)
 {
     boot_region_t region = region_with(2u);
 
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "time", 5u, 0u});
+    crux_fwk_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "time", 5u, 0u});
     const boot_decision_t out =
         boot(&region, true, BOOT_CAUSE_POR | BOOT_CAUSE_WATCHDOG | BOOT_CAUSE_SOFTWARE, IMAGE_A);
 
@@ -255,7 +256,7 @@ static void test_a_software_reset_counts_only_without_the_marker(void)
     CHECK(without.boot_class == BOOT_CLASS_FAULT);
     CHECK(without.region.counter == 2u);
 
-    boot_marker_set(&region, true);
+    crux_fwk_boot_marker_set(&region, true);
     const boot_decision_t with = boot(&region, true, BOOT_CAUSE_SOFTWARE, IMAGE_A);
 
     CHECK(with.boot_class == BOOT_CLASS_NOT_FAULT);
@@ -273,14 +274,14 @@ static void test_cpu_lockup_with_software_is_a_software_reset(void)
     CHECK(without.boot_class == BOOT_CLASS_FAULT);
     CHECK(without.region.counter == 1u);
 
-    boot_marker_set(&region, true);
+    crux_fwk_boot_marker_set(&region, true);
     const boot_decision_t with = boot(&region, true, both, IMAGE_A);
 
     CHECK(with.boot_class == BOOT_CLASS_NOT_FAULT);
     CHECK(with.region.counter == 0u);
 
     /* A lockup alone, without the marker, is a fault reset too. */
-    boot_marker_set(&region, false);
+    crux_fwk_boot_marker_set(&region, false);
     const boot_decision_t lockup = boot(&region, true, BOOT_CAUSE_CPU_LOCKUP, IMAGE_A);
 
     CHECK(lockup.boot_class == BOOT_CLASS_FAULT);
@@ -290,13 +291,13 @@ static void test_the_marker_does_not_hide_a_watchdog_or_a_record(void)
 {
     boot_region_t region = region_with(0u);
 
-    boot_marker_set(&region, true);
+    crux_fwk_boot_marker_set(&region, true);
     const boot_decision_t watchdog =
         boot(&region, true, BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_WATCHDOG, IMAGE_A);
 
     CHECK(watchdog.boot_class == BOOT_CLASS_FAULT);
 
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_FATAL, NULL, 1u, 4u});
+    crux_fwk_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_FATAL, NULL, 1u, 4u});
     const boot_decision_t record = boot(&region, true, BOOT_CAUSE_SOFTWARE, IMAGE_A);
 
     CHECK(record.boot_class == BOOT_CLASS_FAULT);
@@ -311,7 +312,7 @@ static void test_a_fatal_record_makes_a_fault_reset(void)
 {
     boot_region_t region = region_with(0u);
 
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_FATAL, "supervisor", 77u, 3u});
+    crux_fwk_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_FATAL, "supervisor", 77u, 3u});
     const boot_decision_t out = boot(&region, true, BOOT_CAUSE_PIN, IMAGE_A);
 
     CHECK(out.boot_class == BOOT_CLASS_FAULT);
@@ -324,7 +325,8 @@ static void test_a_consumed_record_is_reported_and_counted_once(void)
 {
     boot_region_t region = region_with(0u);
 
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "web management", 10u, 0u});
+    crux_fwk_boot_fault_set(&region,
+                            &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "web management", 10u, 0u});
     const boot_decision_t first = boot(&region, true, BOOT_CAUSE_WATCHDOG, IMAGE_A);
 
     CHECK(first.fault_reported);
@@ -343,14 +345,15 @@ static void test_a_new_record_takes_the_next_sequence_number(void)
 {
     boot_region_t region = region_with(0u);
 
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "a", 1u, 0u});
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "b", 2u, 0u});
+    crux_fwk_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "a", 1u, 0u});
+    crux_fwk_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "b", 2u, 0u});
     CHECK(region.fault.sequence == 2u);
     CHECK(region.fault.reason == BOOT_FAULT_CHANNEL);
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_NONE, "c", 3u, 0u});
+    crux_fwk_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_NONE, "c", 3u, 0u});
     CHECK(region.fault.sequence == 2u);
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_STOP,
-                                                 "a name much longer than the field", 4u, 0u});
+    crux_fwk_boot_fault_set(
+        &region,
+        &(boot_fault_info_t){BOOT_FAULT_STOP, "a name much longer than the field", 4u, 0u});
     CHECK(strlen(region.fault.name) == BOOT_NAME_SIZE - 1u);
     CHECK(strncmp(region.fault.name, "a name much lon", BOOT_NAME_SIZE - 1u) == 0);
 }
@@ -361,7 +364,7 @@ static void test_a_different_image_clears_the_counter_and_reports_the_last_recor
 {
     boot_region_t region = region_with(N);
 
-    boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "time", 50u, 0u});
+    crux_fwk_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "time", 50u, 0u});
     const boot_decision_t update = boot(&region, true, BOOT_CAUSE_WATCHDOG, IMAGE_B);
 
     CHECK(update.boot_class == BOOT_CLASS_NEW_IMAGE);
@@ -395,12 +398,12 @@ static void test_without_a_captured_cause_only_the_record_counts(void)
     };
     boot_decision_t out;
 
-    CHECK(boot_decide(&in, &out));
+    CHECK(crux_fwk_boot_decide(&in, &out));
     CHECK(out.boot_class == BOOT_CLASS_NOT_FAULT);
     CHECK(out.region.counter == 1u);
 
-    boot_fault_set(&in.region, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "x", 1u, 0u});
-    CHECK(boot_decide(&in, &out));
+    crux_fwk_boot_fault_set(&in.region, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "x", 1u, 0u});
+    CHECK(crux_fwk_boot_decide(&in, &out));
     CHECK(out.boot_class == BOOT_CLASS_FAULT);
     CHECK(out.region.counter == 2u);
 }
@@ -410,14 +413,14 @@ static void test_invalid_arguments_are_refused(void)
     boot_input_t in = {.cause_captured = true, .image_id = IMAGE_A, .threshold = 0u};
     boot_decision_t out;
 
-    CHECK(!boot_decide(&in, &out));
+    CHECK(!crux_fwk_boot_decide(&in, &out));
     in.threshold = N;
-    CHECK(!boot_decide(NULL, &out));
-    CHECK(!boot_decide(&in, NULL));
-    boot_fault_set(NULL, &(boot_fault_info_t){BOOT_FAULT_FATAL, "x", 1u, 1u});
-    boot_fault_set(&(boot_region_t){0}, NULL);
-    boot_counter_clear(NULL);
-    boot_marker_set(NULL, true);
+    CHECK(!crux_fwk_boot_decide(NULL, &out));
+    CHECK(!crux_fwk_boot_decide(&in, NULL));
+    crux_fwk_boot_fault_set(NULL, &(boot_fault_info_t){BOOT_FAULT_FATAL, "x", 1u, 1u});
+    crux_fwk_boot_fault_set(&(boot_region_t){0}, NULL);
+    crux_fwk_boot_counter_clear(NULL);
+    crux_fwk_boot_marker_set(NULL, true);
 }
 
 /* Criterion 10: the successful boot clears the counter only after the stable period without
@@ -426,50 +429,50 @@ static void test_the_stable_period_must_pass_without_interruption(void)
 {
     boot_stability_t stability;
 
-    boot_stability_init(&stability);
-    CHECK(!boot_stability_update(&stability, true, 1000u, 500u));
-    CHECK(!boot_stability_update(&stability, true, 1400u, 500u));
+    crux_fwk_boot_stability_init(&stability);
+    CHECK(!crux_fwk_boot_stability_update(&stability, true, 1000u, 500u));
+    CHECK(!crux_fwk_boot_stability_update(&stability, true, 1400u, 500u));
     /* Interrupted: the period starts again when the conditions hold again. */
-    CHECK(!boot_stability_update(&stability, false, 1450u, 500u));
-    CHECK(!boot_stability_update(&stability, true, 1500u, 500u));
-    CHECK(!boot_stability_update(&stability, true, 1999u, 500u));
-    CHECK(boot_stability_update(&stability, true, 2000u, 500u));
+    CHECK(!crux_fwk_boot_stability_update(&stability, false, 1450u, 500u));
+    CHECK(!crux_fwk_boot_stability_update(&stability, true, 1500u, 500u));
+    CHECK(!crux_fwk_boot_stability_update(&stability, true, 1999u, 500u));
+    CHECK(crux_fwk_boot_stability_update(&stability, true, 2000u, 500u));
     /* Exactly once. */
-    CHECK(!boot_stability_update(&stability, true, 9000u, 500u));
+    CHECK(!crux_fwk_boot_stability_update(&stability, true, 9000u, 500u));
 }
 
 static void test_a_held_or_failed_application_keeps_the_counter(void)
 {
     boot_stability_t stability;
 
-    boot_stability_init(&stability);
+    crux_fwk_boot_stability_init(&stability);
     for (uint64_t now = 0; now < 100000u; now += 1000u) {
-        CHECK(!boot_stability_update(&stability, false, now, 500u));
+        CHECK(!crux_fwk_boot_stability_update(&stability, false, now, 500u));
     }
 }
 
 static void test_the_names(void)
 {
-    CHECK(strcmp(boot_fault_reason_name(BOOT_FAULT_DEADLINE), "deadline") == 0);
-    CHECK(strcmp(boot_fault_reason_name(BOOT_FAULT_CHANNEL), "channel") == 0);
-    CHECK(strcmp(boot_fault_reason_name(BOOT_FAULT_FATAL), "fatal") == 0);
-    CHECK(strcmp(boot_fault_reason_name(BOOT_FAULT_STOP), "stop") == 0);
-    CHECK(strcmp(boot_fault_reason_name(BOOT_FAULT_NONE), "none") == 0);
+    CHECK(strcmp(crux_fwk_boot_fault_reason_name(BOOT_FAULT_DEADLINE), "deadline") == 0);
+    CHECK(strcmp(crux_fwk_boot_fault_reason_name(BOOT_FAULT_CHANNEL), "channel") == 0);
+    CHECK(strcmp(crux_fwk_boot_fault_reason_name(BOOT_FAULT_FATAL), "fatal") == 0);
+    CHECK(strcmp(crux_fwk_boot_fault_reason_name(BOOT_FAULT_STOP), "stop") == 0);
+    CHECK(strcmp(crux_fwk_boot_fault_reason_name(BOOT_FAULT_NONE), "none") == 0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
-    CHECK(strcmp(boot_fault_reason_name((boot_fault_reason_t)99), "unknown") == 0);
-    CHECK(strcmp(boot_class_name(BOOT_CLASS_FAULT), "fault") == 0);
-    CHECK(strcmp(boot_class_name(BOOT_CLASS_NOT_FAULT), "normal") == 0);
-    CHECK(strcmp(boot_class_name(BOOT_CLASS_POWER_CYCLE), "power") == 0);
-    CHECK(strcmp(boot_class_name(BOOT_CLASS_NEW_IMAGE), "image") == 0);
+    CHECK(strcmp(crux_fwk_boot_fault_reason_name((boot_fault_reason_t)99), "unknown") == 0);
+    CHECK(strcmp(crux_fwk_boot_class_name(BOOT_CLASS_FAULT), "fault") == 0);
+    CHECK(strcmp(crux_fwk_boot_class_name(BOOT_CLASS_NOT_FAULT), "normal") == 0);
+    CHECK(strcmp(crux_fwk_boot_class_name(BOOT_CLASS_POWER_CYCLE), "power") == 0);
+    CHECK(strcmp(crux_fwk_boot_class_name(BOOT_CLASS_NEW_IMAGE), "image") == 0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
-    CHECK(strcmp(boot_class_name((boot_class_t)99), "unknown") == 0);
+    CHECK(strcmp(crux_fwk_boot_class_name((boot_class_t)99), "unknown") == 0);
 }
 
 static void test_the_image_identifier_depends_on_the_text(void)
 {
-    CHECK(boot_image_id("a") != boot_image_id("b"));
-    CHECK(boot_image_id("same") == boot_image_id("same"));
-    CHECK(boot_image_id(NULL) == boot_image_id(""));
+    CHECK(crux_fwk_boot_image_id("a") != crux_fwk_boot_image_id("b"));
+    CHECK(crux_fwk_boot_image_id("same") == crux_fwk_boot_image_id("same"));
+    CHECK(crux_fwk_boot_image_id(NULL) == crux_fwk_boot_image_id(""));
 }
 
 int main(void)

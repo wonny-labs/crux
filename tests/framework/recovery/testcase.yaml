@@ -4,10 +4,10 @@ common:
   integration_platforms:
     - native_sim/native/64
   tags:
-    - controller
+    - crux_fwk
     - framework
 tests:
-  controller.framework.native_sim.recovery:
+  crux_fwk.native_sim.recovery:
     timeout: 600
     # Boot 2 injects a fatal error on purpose, and Zephyr prints its fatal error line.
     ignore_faults: true
@@ -41,7 +41,7 @@ tests:
         - "last fault channel reboot"
         # The framework's own security event of the safe-mode entry (criterion 44, without
         # persistence), drained before the console's first prompt.
-        - "controller.safe_mode"
+        - "device.safe_mode"
         - "recovery scenario: status shows safe mode"
         - "safe mode exit requested by an operator"
         - "recovery scenario: restart requested"

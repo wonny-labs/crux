@@ -9,12 +9,12 @@
  * (framework/compose/cli_start.c) implements it with the console composition interface of Crux,
  * so this header names no Crux, Zephyr or composition header and is read and tested without them.
  *
- * cli_port_start() passes the framework's command tables to the Crux registry and then starts the
- * Crux serial console on the UART of the devicetree alias crux-serial0, once, from thread context.
- * Access must have started before the call: web management starts it (management_port.h), and the
- * start function calls this port only after that phase succeeded. The console's first-account
- * setup gives the first account the role named in the configuration, which must exist in the
- * Access policy and hold the permission that manages accounts.
+ * crux_fwk_cli_port_start() passes the framework's command tables to the Crux registry and then
+ * starts the Crux serial console on the UART of the devicetree alias crux-serial0, once, from
+ * thread context. Access must have started before the call: web management starts it
+ * (management_port.h), and the start function calls this port only after that phase succeeded. The
+ * console's first-account setup gives the first account the role named in the configuration, which
+ * must exist in the Access policy and hold the permission that manages accounts.
  */
 
 typedef enum {
@@ -37,6 +37,6 @@ typedef struct {
 } cli_port_config_t;
 
 /* Start the serial command line, or refuse and leave it off. */
-cli_port_status_t cli_port_start(const cli_port_config_t *config);
+cli_port_status_t crux_fwk_cli_port_start(const cli_port_config_t *config);
 
 #endif

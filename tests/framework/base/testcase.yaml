@@ -4,8 +4,8 @@ common:
   integration_platforms:
     - native_sim/native/64
   tags:
-    - controller
+    - crux_fwk
     - framework
 tests:
-  controller.framework.native_sim.base:
+  crux_fwk.native_sim.base:
     timeout: 300

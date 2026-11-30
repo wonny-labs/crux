@@ -59,26 +59,27 @@ typedef struct {
 
 /* Set the port and the reload period of every service thread's channel. Before any activation, on
  * the start function's thread. */
-void service_progress_init(const service_progress_port_t *port, uint32_t reload_ms);
+void crux_fwk_progress_init(const service_progress_port_t *port, uint32_t reload_ms);
 
 /* Crux refused the progress function (crux_service_progress_register() failed), so nothing would
  * feed a channel: later activations add none and answer SERVICE_PROGRESS_ERR_NOT_REGISTERED, and
  * the threads stay supervised indirectly only (section 4.3). Without this, each started thread's
  * channel would expire and reset the device. On the start function's thread, after
- * service_progress_init() and before any activation; a later service_progress_init() undoes it. */
-void service_progress_withdraw(void);
+ * crux_fwk_progress_init() and before any activation; a later
+ * crux_fwk_progress_init() undoes it. */
+void crux_fwk_progress_withdraw(void);
 
 /* Give a started thread its channel. Returns the channel handle (zero or more) or a negative
  * service_progress_status_t. */
-int service_progress_activate(service_thread_t thread);
+int crux_fwk_progress_activate(service_thread_t thread);
 
 /* A progress report of a thread, on that thread: feeds its channel when it has one. */
-void service_progress_report(service_thread_t thread);
+void crux_fwk_progress_report(service_thread_t thread);
 
 /* True when the thread has its channel. */
-bool service_progress_active(service_thread_t thread);
+bool crux_fwk_progress_active(service_thread_t thread);
 
 /* The thread's name, as the channel and the fault injection name it; NULL for an unknown thread. */
-const char *service_progress_name(service_thread_t thread);
+const char *crux_fwk_progress_name(service_thread_t thread);
 
 #endif

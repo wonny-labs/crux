@@ -13,7 +13,7 @@
 /* The device management services of section 4.7. */
 static const service_id_t management_services[] = {SERVICE_WEB, SERVICE_COMMAND_LINE};
 
-bool image_trial_init(image_trial_t *trial, const image_trial_config_t *config)
+bool crux_fwk_image_trial_init(image_trial_t *trial, const image_trial_config_t *config)
 {
     if (trial == NULL || config == NULL) {
         return false;
@@ -71,7 +71,8 @@ static bool application_stable(image_trial_t *trial, const image_health_inputs_t
            now_ms - trial->running_since >= trial->config.stable_period_ms;
 }
 
-bool image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inputs, uint64_t now_ms)
+bool crux_fwk_image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inputs,
+                                  uint64_t now_ms)
 {
     if (trial == NULL || inputs == NULL) {
         return false;
@@ -79,34 +80,35 @@ bool image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inpu
     /* The application's run is tracked first, so that every poll sees a stop. */
     bool stable = application_stable(trial, inputs, now_ms);
 
-    return stable && inputs->controller == CONTROLLER_OPERATIONAL &&
+    return stable && inputs->controller == CRUX_FWK_CONTROLLER_OPERATIONAL &&
            prerequisites_healthy(inputs) && management_started(inputs) &&
            inputs->configuration_compatible;
 }
 
-image_trial_phase_t image_trial_poll(image_trial_t *trial, const image_health_inputs_t *inputs,
-                                     uint64_t now_ms)
+image_trial_phase_t crux_fwk_image_trial_poll(image_trial_t *trial,
+                                              const image_health_inputs_t *inputs, uint64_t now_ms)
 {
     if (trial == NULL || inputs == NULL) {
         return IMAGE_TRIAL_NONE;
     }
     if (!trial->state_read) {
         trial->state_read = true;
-        trial->phase =
-            image_state_port_read() == IMAGE_STATE_TEST ? IMAGE_TRIAL_WAITING : IMAGE_TRIAL_NONE;
+        trial->phase = crux_fwk_image_state_port_read() == IMAGE_STATE_TEST ? IMAGE_TRIAL_WAITING
+                                                                            : IMAGE_TRIAL_NONE;
     }
     if (trial->phase != IMAGE_TRIAL_WAITING) {
         return trial->phase;
     }
-    if (image_trial_verdict(trial, inputs, now_ms) && image_state_port_confirm()) {
+    if (crux_fwk_image_trial_verdict(trial, inputs, now_ms) &&
+        crux_fwk_image_state_port_confirm()) {
         trial->phase = IMAGE_TRIAL_CONFIRMED;
-    } else if (now_ms >= trial->config.deadline_ms && image_state_port_request_reset()) {
+    } else if (now_ms >= trial->config.deadline_ms && crux_fwk_image_state_port_request_reset()) {
         trial->phase = IMAGE_TRIAL_RESET_REQUESTED;
     }
     return trial->phase;
 }
 
-const char *image_trial_phase_name(image_trial_phase_t phase)
+const char *crux_fwk_image_trial_phase_name(image_trial_phase_t phase)
 {
     switch (phase) {
     case IMAGE_TRIAL_NONE:

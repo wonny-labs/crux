@@ -27,9 +27,9 @@ import ci_map
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUN = ROOT / "tests" / "template" / "run.sh"
-NATIVE_OPTIONS = ("CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y", "CONFIG_CRUX_CONTROLLER_FRAMEWORK=y",
-                  "CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION=y", "CONFIG_CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT=y",
-                  "CONFIG_CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL=y", "CONFIG_CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC=y")
+NATIVE_OPTIONS = ("CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y", "CONFIG_CRUX_FWK=y",
+                  "CONFIG_CRUX_FWK_SUPERVISION=y", "CONFIG_CRUX_FWK_MANAGEMENT=y",
+                  "CONFIG_CRUX_FWK_CLI_SERIAL=y", "CONFIG_CRUX_FWK_TIME_SYNC=y")
 BOARD_OPTIONS = NATIVE_OPTIONS + ("CONFIG_STACK_CANARIES=y", "CONFIG_HW_STACK_PROTECTION=y", "CONFIG_RETENTION=y")
 
 # A fake west: `west build ... -d DIR ...` writes the outputs of a build into DIR from the variables
@@ -123,7 +123,7 @@ class BuildSteps(unittest.TestCase):
         self.fakes = Fakes()
         self.addCleanup(self.fakes.close)
 
-    def build(self, step, options, dts="crux-watchdog0 controller_storage controller_retained\n", module=None):
+    def build(self, step, options, dts="crux-watchdog0 crux_fwk_storage crux_fwk_retained\n", module=None):
         module = module or str(self.fakes.folder / "crux-controller")
         return self.fakes.run(step, FAKE_CONFIG="\\n".join(options) + "\\n", FAKE_DTS=dts, FAKE_MODULE=module)
 
@@ -143,7 +143,7 @@ class BuildSteps(unittest.TestCase):
         self.assertIn("No flash", result.stdout)
 
     def test_the_board_build_refuses_a_development_option(self):
-        for option in ("CONFIG_CRUX_CONTROLLER_START_WITHOUT_WATCHDOG=y", "CONFIG_FAKE_ENTROPY_NATIVE_SIM=y",
+        for option in ("CONFIG_CRUX_FWK_START_WITHOUT_WATCHDOG=y", "CONFIG_FAKE_ENTROPY_NATIVE_SIM=y",
                        "CONFIG_TEST_RANDOM_GENERATOR=y", "CONFIG_SHELL=y", "CONFIG_TASK_WDT_HW_FALLBACK=y",
                        "CONFIG_CRUX_DEVELOPMENT_IMAGE=y", "CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y"):
             with self.subTest(option=option):
@@ -153,7 +153,7 @@ class BuildSteps(unittest.TestCase):
         for missing in BOARD_OPTIONS:
             with self.subTest(missing=missing):
                 self.assertEqual(1, self.build("board", [o for o in BOARD_OPTIONS if o != missing]).returncode)
-        self.assertEqual(1, self.build("board", BOARD_OPTIONS, dts="controller_storage\n").returncode)
+        self.assertEqual(1, self.build("board", BOARD_OPTIONS, dts="crux_fwk_storage\n").returncode)
 
 
 class Script(unittest.TestCase):

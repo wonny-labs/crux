@@ -5,7 +5,7 @@
  * to Crux File. It implements the port that framework/src declares, with the composition interface
  * that Crux publishes for this (<crux/file_zephyr.h>) and the Zephyr headers on the zone's
  * allow-list in docs/composition-zone.md. The volume is the devicetree entry labelled
- * controller_storage, a "zephyr,fstab,fatfs" node or a "zephyr,fstab,littlefs" node on a flash
+ * crux_fwk_storage, a "zephyr,fstab,fatfs" node or a "zephyr,fstab,littlefs" node on a flash
  * partition, so Zephyr itself declares the file system object and this file needs no vendor or file
  * system library header.
  */
@@ -23,7 +23,7 @@
 #include <zephyr/devicetree.h>
 #include <zephyr/fs/fs.h>
 
-#define STORAGE_NODE DT_NODELABEL(controller_storage)
+#define STORAGE_NODE DT_NODELABEL(crux_fwk_storage)
 #define FILES_DIRECTORY "files"
 /* File accepts 2 to 63 characters, so the buffer holds 63 and the end of string. */
 #define PATH_CAPACITY 64u
@@ -76,7 +76,7 @@ static storage_port_status_t format_and_prepare(void)
 }
 #endif
 
-storage_port_status_t storage_port_mount(storage_port_policy_t policy)
+storage_port_status_t crux_fwk_storage_port_mount(storage_port_policy_t policy)
 {
     const int result = fs_mount(volume());
 
@@ -92,7 +92,7 @@ storage_port_status_t storage_port_mount(storage_port_policy_t policy)
     return STORAGE_PORT_ERR_MOUNT;
 }
 
-storage_port_status_t storage_port_bind(void)
+storage_port_status_t crux_fwk_storage_port_bind(void)
 {
     char path[PATH_CAPACITY];
 
@@ -136,7 +136,7 @@ static int make_directory(const char *path)
     return (result == 0 || result == -EEXIST) ? 0 : -1;
 }
 
-storage_port_status_t storage_port_bind_store(void)
+storage_port_status_t crux_fwk_storage_port_bind_store(void)
 {
     char path_a[PATH_CAPACITY];
     char path_b[PATH_CAPACITY];
@@ -168,11 +168,12 @@ storage_port_status_t storage_port_bind_store(void)
 /* The directory of the application's data (specification section 3.2). */
 #define APP_DIRECTORY "app"
 
-/* The data root's path and limit, kept for storage_port_app_root_full(); set once by the bind. */
+/* The data root's path and limit, kept for crux_fwk_storage_port_app_root_full(); set once by the
+ * bind. */
 static char app_path[PATH_CAPACITY];
 static uint64_t app_max_bytes;
 
-storage_port_status_t storage_port_bind_app(unsigned long long max_bytes)
+storage_port_status_t crux_fwk_storage_port_bind_app(unsigned long long max_bytes)
 {
     char path[PATH_CAPACITY];
 
@@ -203,7 +204,7 @@ static uint64_t counted(uint64_t size, uint64_t unit)
     return units * unit;
 }
 
-storage_port_status_t storage_port_app_root_full(_Bool *full)
+storage_port_status_t crux_fwk_storage_port_app_root_full(_Bool *full)
 {
     struct fs_statvfs volume_info;
 

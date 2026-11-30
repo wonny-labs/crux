@@ -24,27 +24,27 @@ static int checks;
 /* Requests after startup supervision ended in step 12. */
 static void after_startup(app_requests_t *requests)
 {
-    app_requests_init(requests);
-    app_requests_startup_returned(requests, true);
+    crux_fwk_app_requests_init(requests);
+    crux_fwk_app_requests_startup_returned(requests, true);
 }
 
 static void test_operator_requests_wait_for_the_end_of_startup(void)
 {
     app_requests_t requests;
 
-    app_requests_init(&requests);
-    CHECK(app_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_REFUSED_STARTING);
-    CHECK(app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_REFUSED_STARTING);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_NONE);
+    crux_fwk_app_requests_init(&requests);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_REFUSED_STARTING);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_REFUSED_STARTING);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_NONE);
 
     /* A startup that stopped before step 12 ended keeps refusing them. */
-    app_requests_startup_returned(&requests, false);
-    CHECK(app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_REFUSED_STARTING);
+    crux_fwk_app_requests_startup_returned(&requests, false);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_REFUSED_STARTING);
 
     after_startup(&requests);
-    CHECK(app_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_ACCEPTED);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_STOP);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_NONE);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_ACCEPTED);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_STOP);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_NONE);
 }
 
 static void test_a_request_that_is_not_stop_or_start_is_invalid(void)
@@ -52,9 +52,9 @@ static void test_a_request_that_is_not_stop_or_start_is_invalid(void)
     app_requests_t requests;
 
     after_startup(&requests);
-    CHECK(app_requests_post(&requests, APP_REQUEST_NONE) == APP_REQUEST_INVALID);
-    CHECK(app_requests_post(NULL, APP_REQUEST_START) == APP_REQUEST_INVALID);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_NONE);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_NONE) == APP_REQUEST_INVALID);
+    CHECK(crux_fwk_app_requests_post(NULL, APP_REQUEST_START) == APP_REQUEST_INVALID);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_NONE);
 }
 
 /* "start" then "stop" in one batch: the newer stop wins, so the application ends stopped. */
@@ -63,10 +63,10 @@ static void test_a_newer_stop_supersedes_an_older_start(void)
     app_requests_t requests;
 
     after_startup(&requests);
-    CHECK(app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_ACCEPTED);
-    CHECK(app_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_ACCEPTED);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_STOP);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_NONE);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_ACCEPTED);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_ACCEPTED);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_STOP);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_NONE);
 }
 
 /* "stop" then "start" in one batch: the newer start wins. */
@@ -75,10 +75,10 @@ static void test_a_newer_start_supersedes_an_older_stop(void)
     app_requests_t requests;
 
     after_startup(&requests);
-    CHECK(app_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_ACCEPTED);
-    CHECK(app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_ACCEPTED);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_START);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_NONE);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_ACCEPTED);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_ACCEPTED);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_START);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_NONE);
 }
 
 /* A planned reset is refused while the step table runs, because step 12 may still call start. */
@@ -86,18 +86,18 @@ static void test_a_planned_reset_waits_for_the_step_table(void)
 {
     app_requests_t requests;
 
-    app_requests_init(&requests);
-    CHECK(!app_requests_reset_allowed(&requests));
-    CHECK(!app_requests_plan_reset(&requests));
+    crux_fwk_app_requests_init(&requests);
+    CHECK(!crux_fwk_app_requests_reset_allowed(&requests));
+    CHECK(!crux_fwk_app_requests_plan_reset(&requests));
 
     /* Also after a startup that stopped: no step calls start any more. */
-    app_requests_startup_returned(&requests, false);
-    CHECK(app_requests_reset_allowed(&requests));
-    CHECK(app_requests_plan_reset(&requests));
+    crux_fwk_app_requests_startup_returned(&requests, false);
+    CHECK(crux_fwk_app_requests_reset_allowed(&requests));
+    CHECK(crux_fwk_app_requests_plan_reset(&requests));
 
     after_startup(&requests);
-    CHECK(app_requests_reset_allowed(&requests));
-    CHECK(app_requests_plan_reset(&requests));
+    CHECK(crux_fwk_app_requests_reset_allowed(&requests));
+    CHECK(crux_fwk_app_requests_plan_reset(&requests));
 }
 
 /* A start that waits when the reset is planned never runs, so the reset comes after stop and
@@ -107,9 +107,9 @@ static void test_a_planned_reset_drops_a_pending_start(void)
     app_requests_t requests;
 
     after_startup(&requests);
-    CHECK(app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_ACCEPTED);
-    CHECK(app_requests_plan_reset(&requests));
-    CHECK(app_requests_take(&requests) == APP_REQUEST_NONE);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_ACCEPTED);
+    CHECK(crux_fwk_app_requests_plan_reset(&requests));
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_NONE);
 }
 
 /* An operator request after the reset is planned is refused. */
@@ -118,10 +118,10 @@ static void test_a_planned_reset_refuses_later_requests(void)
     app_requests_t requests;
 
     after_startup(&requests);
-    CHECK(app_requests_plan_reset(&requests));
-    CHECK(app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_REFUSED_RESET);
-    CHECK(app_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_REFUSED_RESET);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_NONE);
+    CHECK(crux_fwk_app_requests_plan_reset(&requests));
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_REFUSED_RESET);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_REFUSED_RESET);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_NONE);
 }
 
 /* A start stored by a thread that checked the gate just before the reset was planned is dropped
@@ -131,10 +131,10 @@ static void test_a_start_stored_across_the_planned_reset_is_dropped(void)
     app_requests_t requests;
 
     after_startup(&requests);
-    CHECK(app_requests_plan_reset(&requests));
+    CHECK(crux_fwk_app_requests_plan_reset(&requests));
     /* The store of the racing post, without its check. */
     atomic_store(&requests.pending, (int)APP_REQUEST_START);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_NONE);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_NONE);
 }
 
 /* When the reset did not happen, operator requests are accepted again. */
@@ -143,20 +143,20 @@ static void test_an_abandoned_reset_opens_the_gate_again(void)
     app_requests_t requests;
 
     after_startup(&requests);
-    CHECK(app_requests_plan_reset(&requests));
-    app_requests_reset_abandoned(&requests);
-    CHECK(app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_ACCEPTED);
-    CHECK(app_requests_take(&requests) == APP_REQUEST_START);
+    CHECK(crux_fwk_app_requests_plan_reset(&requests));
+    crux_fwk_app_requests_reset_abandoned(&requests);
+    CHECK(crux_fwk_app_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_ACCEPTED);
+    CHECK(crux_fwk_app_requests_take(&requests) == APP_REQUEST_START);
 }
 
 static void test_null_is_refused(void)
 {
-    CHECK(app_requests_take(NULL) == APP_REQUEST_NONE);
-    CHECK(!app_requests_reset_allowed(NULL));
-    CHECK(!app_requests_plan_reset(NULL));
-    app_requests_init(NULL);
-    app_requests_startup_returned(NULL, true);
-    app_requests_reset_abandoned(NULL);
+    CHECK(crux_fwk_app_requests_take(NULL) == APP_REQUEST_NONE);
+    CHECK(!crux_fwk_app_requests_reset_allowed(NULL));
+    CHECK(!crux_fwk_app_requests_plan_reset(NULL));
+    crux_fwk_app_requests_init(NULL);
+    crux_fwk_app_requests_startup_returned(NULL, true);
+    crux_fwk_app_requests_reset_abandoned(NULL);
 }
 
 int main(void)

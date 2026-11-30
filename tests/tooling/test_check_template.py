@@ -65,8 +65,8 @@ def cmake(body):
 class BuildFiles(unittest.TestCase):
     def test_sources_of_the_folder_pass(self):
         body = ("target_sources(app PRIVATE src/main.c ${CMAKE_CURRENT_SOURCE_DIR}/src/other.c)\n"
-                "target_link_libraries(app PRIVATE controller::framework)\n"
-                "controller_framework_image()\n")
+                "target_link_libraries(app PRIVATE crux::fwk)\n"
+                "crux_fwk_image()\n")
         self.assertEqual([], build_problems(cmake(body)))
 
     def test_a_source_outside_the_folder_fails(self):

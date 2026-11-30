@@ -5,7 +5,7 @@ The rules held here:
 
 - the check reads every C source and header of the framework module (framework/ and zephyr/), of the
   application interface (include/) and of the base image: the sources that app/CMakeLists.txt adds
-  outside every block or directly in the branch of if(CONFIG_CRUX_CONTROLLER_FRAMEWORK), with the
+  outside every block or directly in the branch of if(CONFIG_CRUX_FWK), with the
   local headers that they include outside every preprocessor conditional;
 - it reads nothing else: the application template, the tests, the configurations built on the
   workload, board files, Kconfig and CMake files stay outside, as the criterion says (gap C12, D9);
@@ -122,7 +122,7 @@ class Names(unittest.TestCase):
 class Scope(unittest.TestCase):
     def test_framework_module_interface_and_base_image_sources_are_read(self):
         files = {"framework/src/a.c": "", "framework/os/b.h": "", "framework/compose/c.c": "",
-                 "zephyr/d.c": "", "include/controller/framework.h": "",
+                 "zephyr/d.c": "", "include/crux/fwk/framework.h": "",
                  "app/src/main.c": MAIN, "app/src/composition.h": GUARDED_HEADER,
                  "app/src/inner.h": "", "app/src/conditional.h": "", "app/src/extra.h": "",
                  "app/src/extra.c": ""}
@@ -130,7 +130,7 @@ class Scope(unittest.TestCase):
             self.assertEqual(
                 ["app/src/composition.c", "app/src/composition.h", "app/src/inner.h", "app/src/main.c",
                  "framework/compose/c.c", "framework/os/b.h", "framework/src/a.c",
-                 "include/controller/framework.h", "zephyr/d.c"],
+                 "include/crux/fwk/framework.h", "zephyr/d.c"],
                 relative(root, check_board_names.scope(root)))
 
     def test_the_template_tests_board_files_and_build_files_are_outside(self):
@@ -157,7 +157,7 @@ class Scope(unittest.TestCase):
 
     def test_sources_of_the_framework_block_are_the_base_image(self):
         cmake = ("target_sources(app PRIVATE src/main.c)\n"
-                 "if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)\n"
+                 "if(CONFIG_CRUX_FWK)\n"
                  "    target_sources(app PRIVATE src/framework_glue.c)\n"
                  "    if(CONFIG_OTHER)\n        target_sources(app PRIVATE src/nested.c)\n    endif()\n"
                  "else()\n    target_sources(app PRIVATE src/without_framework.c)\nendif()\n"
@@ -179,7 +179,7 @@ class Problems(unittest.TestCase):
         cases = {
             "framework/os/w.c": "/* x */\n/* Crux System on the RT1060-EVKB */\n",
             "framework/src/p.h": "#define LIMIT 1 /* mimxrt1062 */\n",
-            "include/controller/framework.h": "/* stm32 */\n",
+            "include/crux/fwk/framework.h": "/* stm32 */\n",
             "zephyr/m.c": "#if defined(CONFIG_SOC_MIMXRT1062_CM7)\n#endif\n",
             "app/src/main.c": MAIN + "/* i.MX RT1060 */\n",
             "app/src/composition.h": "/* esp32 */\n",
@@ -221,7 +221,7 @@ class ThisRepository(unittest.TestCase):
     def test_the_scope_holds_the_known_files(self):
         names = relative(ROOT, check_board_names.scope(ROOT))
         for name in ("app/src/main.c", "app/src/composition.c", "app/src/composition.h",
-                     "include/controller/framework.h", "framework/src/framework.c",
+                     "include/crux/fwk/framework.h", "framework/src/framework.c",
                      "framework/os/supervisor_zephyr.c", "framework/compose/management_start.c"):
             self.assertIn(name, names)
         for name in ("app/src/health_policy.h", "app/src/health.c", "template/app/src/main.c"):
