@@ -34,7 +34,7 @@ Give the date it is available.
 - Assessed (target: 10 working days after the report):
 - Fix or mitigation (target: 90 calendar days):
 - Disclosure date (day 90, or the date agreed with the reporter, at the latest; with mitigations if no fix exists):
-- Publication in the Jira channel: with the release notes, where releases are published.
+- Published with the release notes (Jira channel):
 
 ## CVE
 
