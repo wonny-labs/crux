@@ -100,12 +100,12 @@ CI runs in the three tiers of Crux, with its entry point, tier names, map file f
 
 | Tier | When | What runs |
 |---|---|---|
-| `fast` | every push to a draft pull request, a Jenkins branch build | the tooling tests, and the checks of the parts of the repository that the change touches; a change to a CI, build or script file, `west.yml`, a CMake, Kconfig, `.conf` or overlay file, `budgets/`, a path outside the parts, or more than three parts runs `full` instead |
-| `full` | a pull request that is ready for review and every push to it, a push to `main`, a Jenkins change request | every check of the table above, under the path filters of its workflow |
+| `fast` | on GitHub, every push to a draft pull request; a Jenkins branch build | the tooling tests, and the checks of the parts of the repository that the change touches; a change to a CI, build or script file, `west.yml`, a CMake, Kconfig, `.conf` or overlay file, `budgets/`, a path outside the parts, or more than three parts runs `full` instead |
+| `full` | on GitHub, a pull request that is ready for review and every push to it; a push to `main`; every Jenkins change request, drafts included, because Jenkins has no draft state | every check of the table above, under the path filters of its workflow |
 | `nightly` | daily on `main` | every check whatever the change, the build against Crux `main`, and the product integration check: a fixture product (`tests/product_integration`) imports this repository at the commit under test into a west workspace of its own and builds and runs on `native_sim`, and the application template check (`tests/template/run.sh`): a copy of `template/` does the same by its joining steps and also builds for the RT1060-EVKB |
 
 The parts and their checks are the `[components]` and `fast` entries of `scripts/ci/checks.toml`.
-Mark a draft pull request ready for review to run the `full` tier.
+On GitHub, mark a draft pull request ready for review to run the `full` tier. A Jenkins change request runs `full` without that step.
 To see what a tier selects for the current branch, or to run one check, from the clone in the workspace folder:
 
 ```bash

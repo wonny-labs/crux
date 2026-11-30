@@ -126,12 +126,12 @@ Which route passes what, as the files are written (none of it was run behind a p
 - The VS Code route passes the proxy variables `http_proxy`, `https_proxy` and `no_proxy` (and the upper-case
   names) from the host environment, as build arguments of the image and as environment of the container, and it
   passes `GH_TOKEN` too. `devcontainer.json` reads them from the environment of the process that starts VS Code
-  (general knowledge), so export them in a WSL shell and start `code .` from that shell. A VS Code server that
+  (not verified), so export them in a WSL shell and start `code .` from that shell. A VS Code server that
   already runs in WSL keeps its old environment: close all VS Code windows of that distribution, or run
   `wsl --shutdown`, first.
 - `scripts/dev-shell.sh` passes `GH_TOKEN` and `CI` when they are set, your user and group ids and any `CRUX_JLINK*` variable that is set (as build arguments, by name), and no proxy variable.
   A proxy variable that you export in your shell does not reach its container.
-  For this route use Docker's own client configuration: the `proxies` section of `~/.docker/config.json` makes the Docker command line add the variables to the build and to the container (general knowledge, not tested).
+  For this route use Docker's own client configuration: the `proxies` section of `~/.docker/config.json` makes the Docker command line add the variables to the build and to the container (general knowledge, not verified).
 - Inside the container, `.devcontainer/setup.sh` exports both cases of every proxy variable that is set, for pip,
   west, git and curl, and prints their names and never the values.
 
@@ -212,7 +212,7 @@ knowledge, not checked against these files):
 - The Docker command line can add the proxy variables to builds and containers itself, from the `proxies`
   section of `~/.docker/config.json`.
 
-A one-line test that Docker can reach GitHub from a container (general knowledge; it needs the image from Docker
+A one-line test that Docker can reach GitHub from a container (not verified; it needs the image from Docker
 Hub, which the proxy must allow too). A status line such as `HTTP/2 200` is a pass, and a certificate or
 time-out error is the problem to fix first:
 

@@ -112,5 +112,5 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Reference | The boundary, build and test, the CI jobs, the pin, review, and the rules of a public repository. |
 | [RELEASE.md](../RELEASE.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
 | [SECURITY.md](../SECURITY.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
-| [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory. |
+| [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
 | [template/README.md](../template/README.md) | How-to guide | Start a product repository from a copy of the application template. |

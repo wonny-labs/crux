@@ -67,7 +67,7 @@ pipeline {
             dockerfile {
               dir 'crux-controller/.devcontainer'
               filename 'Dockerfile'
-              additionalBuildArgs '--platform=linux/amd64'
+              additionalBuildArgs '--platform=linux/amd64 --build-arg CRUX_JLINK=0'
               reuseNode true
             }
           }
@@ -108,7 +108,7 @@ pipeline {
             dockerfile {
               dir 'crux-controller/.devcontainer'
               filename 'Dockerfile'
-              additionalBuildArgs '--platform=linux/amd64'
+              additionalBuildArgs '--platform=linux/amd64 --build-arg CRUX_JLINK=0'
               reuseNode true
             }
           }
