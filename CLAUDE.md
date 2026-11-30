@@ -6,34 +6,36 @@
 
 ## Route the work
 
-Inspect the request, the issue or PR, existing decisions and installed skills, then pick the row that fits. Skills are preferences. Use an installed skill by its full `plugin:skill` name. Suggest a user-invoked skill to the user instead of running it. Run one workflow per task and reuse approved requirements and plans.
+Inspect the request, the issue or PR, existing decisions and installed skills, then pick the row that fits. Skills are preferences. A rule or script that the repository already has comes first. Then use the first choice. If it is not in the session's skill list, use the fallback and record that. Use an installed skill by its full `plugin:skill` name. Suggest a user-invoked skill to the user instead of running it. Use one skill per kind of work, because skills with similar descriptions compete. Run one workflow per task and reuse approved requirements and plans.
 
-| Work | Skill or agent | Model and effort |
-|---|---|---|
-| Unclear requirements or a design decision | `mattpocock-skills:grilling` or `superpowers:brainstorming`, one of them. Suggest `mattpocock-skills:grill-me` to the user. | Opus high for design decisions, otherwise Opus medium |
-| Breaking large work into issues | Suggest `mattpocock-skills:to-tickets` to the user | Sonnet medium |
-| Approved multi-step implementation | `superpowers:writing-plans`, then `superpowers:executing-plans` or `superpowers:subagent-driven-development` | Opus medium, Opus high for complex implementation |
-| New behaviour, bug fixes, scripts and tests | `superpowers:test-driven-development` | Opus medium, Opus high where the change touches concurrency, interrupts, memory, a public API or a protected path |
-| Failing checks or unexpected behaviour | `superpowers:systematic-debugging` | Opus medium, Opus high if the cause stays unclear |
-| Agent guidance and skills | `mattpocock-skills:writing-for-agents` | Sonnet medium, Opus high where the change touches a protected path |
-| External research | `mattpocock-skills:research` | Sonnet medium |
-| Finding files or code | built-in `Explore` agent | Haiku medium |
-| Material review | `reviewer` agent | Opus, fixed in the agent |
-| Before claiming completion | `superpowers:verification-before-completion` | Same as the work |
-| Handoff to another session or agent | Suggest `mattpocock-skills:handoff` to the user | Same as the work |
-| Small or mechanical change | none | Sonnet medium |
+| Work | First choice | If missing | Do not use for | Model and effort |
+|---|---|---|---|---|
+| Unclear requirements or a design decision | `mattpocock-skills:grilling`. Suggest `mattpocock-skills:grill-me` to the user. | `superpowers:brainstorming`, with the design in the issue instead of its spec file. Else none: one round of questions, each with a recommendation. | Decisions already recorded or approved | Opus high for design decisions, otherwise Opus medium |
+| Breaking large work into issues | Suggest `mattpocock-skills:to-tickets` to the user | none: propose the issues in the parent issue | Work that is not approved | Sonnet medium |
+| Approved multi-step implementation | `superpowers:writing-plans`, then `superpowers:executing-plans` or `superpowers:subagent-driven-development` | none: a short plan in the issue, then the next row | A change small enough for one commit | Opus medium, Opus high for complex implementation |
+| New behaviour, bug fixes, scripts and tests | `superpowers:test-driven-development` | none: red-green-refactor as `AGENTS.md` requires | A second TDD skill in the same task | Opus medium, Opus high where the change touches concurrency, interrupts, memory, a public API or a protected path |
+| Clean-up inside the task | built-in `/simplify`, in the refactor step with the tests passing. Run the checks again afterwards. | none | Code outside the task's scope, or a protected path without approval | Same as the work |
+| Failing checks or unexpected behaviour | `superpowers:systematic-debugging` | none: reproduce, find the root cause, then fix it with a failing test first | Built-in `/debug`: it reads Claude Code's own session debug log, not code | Opus medium, Opus high if the cause stays unclear |
+| Agent guidance and skills | `mattpocock-skills:writing-for-agents` | none: follow `AGENTS.md` and this file | `mattpocock-skills:setup-matt-pocock-skills`: it writes `CLAUDE.md`, `AGENTS.md` and `docs/agents/` | Sonnet medium, Opus high where the change touches a protected path |
+| External research | `mattpocock-skills:research` | none: web search and fetch, reading each cited source | Sending repository code or private context outside without approval | Sonnet medium |
+| Diagrams in repository documents | none: Mermaid in the Markdown file, as existing documents do | — | Generated HTML diagram files in the repository | Sonnet medium |
+| Finding files or code | built-in `Explore` agent | `Grep` and `Glob` | Review or audit: it reads excerpts only | Haiku medium |
+| Author's self-check before review (optional) | built-in `/code-review` without flags. Built-in `/security-review` for a security-sensitive change. | none | Replacing the `reviewer` agent | Same as the work |
+| Material review | `reviewer` agent | none: the review waits | Any other review in its place | Opus, fixed in the agent |
+| Before claiming completion | `superpowers:verification-before-completion` | none: run the `AGENTS.md` checks and report their output | Built-in `/verify` or `/run` in place of the checks. Use them in addition, and only where a Host or `native_sim` target can run the change. | Same as the work |
+| Handoff to another session or agent | Suggest `mattpocock-skills:handoff` to the user | none: record the state as "Completion and handoff" below says | Session-memory plugins | Same as the work |
+| Small or mechanical change | none | — | — | Sonnet medium |
+
+For the work in this table, do not use a skill that it does not name. Do not install, enable or update a plugin without the owner's approval. Before a new skill or plugin enters this table, record in an issue or PR its source, licence, hooks, side effects, overlap with this table and fit for C and Zephyr. A plugin is enabled as a whole, and its hooks can change every session and subagent.
 
 Skills and subagents add no approval or permissions. When a skill asks for confirmation, continue only if the task's approval and tool permissions already cover the action. A skill's default build and test commands, folders, commits, branches, PRs, installs and clean-up give way to `AGENTS.md` and the task's approval. Use the repository's scripts and presets for builds and tests. A skill sends repository code or private context to an outside service or model only when the task's approval covers it. Record skill outputs such as designs, plans and research in the issue or in existing docs.
 
-### Built-in Claude Code skills
+### Built-in Claude Code skills with side effects
 
-- `/code-review` without flags may run as the author's optional self-check before the `reviewer` agent.
-- Use `/verify` or `/run` only where a Host or `native_sim` target can run the change. They add to the `AGENTS.md` checks and do not replace them.
 - Do not use `/code-review ultra`. It uploads the branch to a cloud review.
 - `/ship`, `/steward`, `/batch`, `/init` and `/fewer-permission-prompts` need the task's approval. They commit, push or open pull requests, or write `CLAUDE.md` or `.claude/settings.json`.
 - `/code-review --comment` needs the task's approval, because it posts the findings to a pull request.
 - `/code-review --fix` beyond the task's scope needs the task's approval, because it applies the findings to the working tree.
-- Built-in `/debug` reads Claude Code's own session debug log. It does not debug code: use the debugging row above.
 
 ## Models and subagents
 
