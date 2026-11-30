@@ -156,7 +156,7 @@ class StageSwitchTest(unittest.TestCase):
     def test_messages_name_the_action_and_the_page(self):
         for message in re.findall(r'(?:error|unstable)\("([^"]+)"\)', self.text):
             with self.subTest(message=message[:40]):
-                self.assertRegex(message, r"\. See docs/ci\.md#(stage-switches|sonarcloud)\.$")
+                self.assertRegex(message, r"\. See docs/ci\.md#(stage-switches|sonarcloud|jenkins)\.$")
 
     def test_groovy_avoids_closures_over_collections(self):
         # Pipeline Groovy does not fully support collection.each
@@ -223,8 +223,23 @@ class ImageTest(unittest.TestCase):
     def test_every_container_stage_runs_in_the_ensured_image(self):
         inside = function(self.text, "inImage")
         self.assertIn("String image = imageScript('scripts/ci/jenkins/ci-image.sh ensure')", inside)
-        self.assertIn("docker.image(image).inside('-v crux-ci-cache:/opt/crux-cache') {", inside)
+        self.assertIn("docker.image(image).inside(\"-v crux-ci-cache:/opt/crux-cache ${parentMount(pwd())}\") {",
+                      inside)
         self.assertNotIn("dockerfile {", self.text)
+
+    def test_the_container_gets_the_folder_above_the_checkout_at_the_same_path(self):
+        # Docker Pipeline mounts only the workspace (<stage workspace>/crux) and its @tmp sibling;
+        # run-job.sh and bootstrap-zephyr.sh write the tools and the west workspace one level up.
+        mount = function(self.text, "parentMount")
+        self.assertIn("def parentMount(String workspace) {", mount)
+        # Plain String methods only, which the script-security sandbox allows; no java.io.File.
+        self.assertIn("String parent = workspace.substring(0, workspace.lastIndexOf('/'))", mount)
+        self.assertNotRegex(mount, r"\bnew File\b|\.getParent|\.parent\b|Paths\.")
+        # Same path inside and outside, single-quoted for the shell-like tokenizer of inside().
+        self.assertIn("return \"-v '${parent}:${parent}'\"", mount)
+        # A single quote cannot be carried inside single quotes, so it stops with an error.
+        self.assertIn("if (parent.contains(\"'\")) {", mount)
+        self.assertIn("error(", mount)
 
     def test_the_registry_login_and_the_ca_reach_only_the_image_script(self):
         self.assertEqual(1, self.text.count("docker.withRegistry("))

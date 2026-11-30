@@ -160,12 +160,23 @@ def prepareImage(String name) {
 }
 
 // Runs body in the CI image: the reference that Prepare CI Image handed on, pulled or built on
-// this agent when missing. Only the cache volume is mounted; no credential enters the container.
+// this agent when missing. It mounts the cache volume and the folder above the checkout; no
+// credential enters the container.
 def inImage(Closure body) {
     String image = imageScript('scripts/ci/jenkins/ci-image.sh ensure')
-    docker.image(image).inside('-v crux-ci-cache:/opt/crux-cache') {
+    docker.image(image).inside("-v crux-ci-cache:/opt/crux-cache ${parentMount(pwd())}") {
         body()
     }
+}
+
+// Docker Pipeline mounts only the workspace, <stage workspace>/crux. The job writes its tools and
+// the west workspace one level up, so that folder is mounted at the same path (docs/ci.md#jenkins).
+def parentMount(String workspace) {
+    String parent = workspace.substring(0, workspace.lastIndexOf('/'))
+    if (parent.contains("'")) {
+        error("The stage workspace ${workspace} contains a single quote, which Docker Pipeline cannot pass. Rename the job or folder. See docs/ci.md#jenkins.")
+    }
+    return "-v '${parent}:${parent}'"
 }
 
 // Runs one job under the stage's switch, publishes its JUnit report and logs, then removes the

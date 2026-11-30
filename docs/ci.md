@@ -174,6 +174,8 @@ The root [`Jenkinsfile`](../Jenkinsfile) is a declarative Multibranch Pipeline w
 Each job of the map file runs as one parallel stage inside `Build and Test` or `Code Analysis`.
 A job stage checks the repository out as `<stage workspace>/crux`, runs in the [CI image](#ci-image), and runs [`scripts/ci/jenkins/run-job.sh`](../scripts/ci/jenkins/run-job.sh), which installs the job's pinned tools, prepares the west workspace and calls the entry point.
 A Docker volume `crux-ci-cache` at `/opt/crux-cache` keeps the Zephyr SDK between builds.
+The container also gets `<stage workspace>` at the same path, because the job writes its tools and the west workspace there; Docker Pipeline mounts only the checkout and its `@tmp` folder.
+A stage workspace path with a single quote stops the job with an error.
 
 ### Stages
 
@@ -264,7 +266,7 @@ Set them as environment variables of the agent. The checks run on the agent itse
 
 Replace every `example` value with your own. This repository holds no host name, credential ID or certificate of any organisation.
 
-1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither.
+1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither. Agents for job stages run directly on the host, not in a container, because the job containers mount a host path.
 2. **Job.** Create a Multibranch Pipeline with your repository as the branch source, discovering branches and change requests. The script path is `Jenkinsfile`. The checkout must also fetch the target branch: without it the change is unknown and the full set runs.
 3. **Credentials.** Create the ones you use. The pipeline reads their IDs from the Jenkins environment variables below, never from this repository.
 
@@ -378,6 +380,7 @@ The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 - the ownership of the `crux-ci-cache` volume for the agent's user;
 - how each Jenkins view shows a skipped, `NOT_BUILT` or `UNSTABLE` stage, and whether `catchError` accepts `NOT_BUILT` as a stage result;
 - whether `agent { node { label '' } }` takes any agent, and whether the later stages see the `CRUX_CI_IMAGE` that Prepare CI Image sets;
+- an agent that runs in a container is not supported, because the mount of the stage workspace can hide the checkout (inferred, not tested); the parent mount has not been tried on a real agent and has no SELinux `z` option;
 - whether `waitForQualityGate` finds the analysis when the scanner's working directory is `build/sonar-work`.
 
 Open decisions that change these defaults:
@@ -412,6 +415,7 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | `llvm-cov-18` from the Ubuntu package `llvm-18` | Standard: [Ubuntu package file list](https://packages.ubuntu.com/noble/amd64/llvm-18/filelist) |
 | Host coverage on every build by running the `coverage-host` job with the tier `nightly` | Project-specific workaround: the job's checks are in the full tier, which a fast branch build does not run |
 | Job stages in a prepared image through `docker.image(...).inside(...)` and `docker.withRegistry` | Documented but optional: [Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/) |
+| `<stage workspace>` bind-mounted into the job container at the same path | Project-specific workaround. Extra volumes on `inside()` are documented but optional ([Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/)); the plugin itself mounts only the workspace and its `@tmp` folder ([WithContainerStep.java](https://github.com/jenkinsci/docker-workflow-plugin/blob/master/src/main/java/org/jenkinsci/plugins/docker/workflow/WithContainerStep.java)). Rejected: `checkoutToSubdirectory('crux')` ([Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/)), which would make the workspace the west workspace but move every stage's paths, including report, archive and clean-up steps. It would also work for an agent in a container (inferred). |
 | Image tag from a hash of the image inputs, so the image is rebuilt only when they change | Project-specific workaround, required for this project. Docker's documented tags name the commit, branch, version or date ([metadata-action](https://github.com/docker/metadata-action)) and reuse unchanged layers through a build cache ([Registry cache](https://docs.docker.com/build/cache/backends/registry/)); that rebuilds the image on every commit. A key from a hash of the input files is the documented pattern for CI caches ([Dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)) |
 | Push from the default branch only; other builds build without pushing | Documented but optional: Docker's examples build pull requests without pushing ([Manage tags and labels](https://docs.docker.com/build/ci/github-actions/manage-tags-labels/)) |
 | Job stages pull the recorded digest; regular rebuild with `--no-cache` | Standard: [Docker build best practices](https://docs.docker.com/build/building/best-practices/) (pin by digest, rebuild often with `--no-cache`). The monthly interval and the manual trigger are this project's choice |
