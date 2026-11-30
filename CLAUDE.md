@@ -26,9 +26,11 @@ Inspect the request, the issue or PR, existing decisions and installed skills, t
 | Handoff to another session or agent | Suggest `mattpocock-skills:handoff` to the user | none: record the state as "Completion and handoff" below says | Session-memory plugins | Same as the work |
 | Small or mechanical change | none | — | — | Sonnet medium |
 
-For the work in this table, do not use a skill that it does not name. A skill that a named skill calls, such as `superpowers:using-git-worktrees`, `superpowers:requesting-code-review` or `superpowers:finishing-a-development-branch`, runs under the same limits. In `superpowers:finishing-a-development-branch`, never choose the local merge: push the branch for a Draft PR or keep it. Do not install, enable or update a plugin without the owner's approval. Before a new skill or plugin enters this table, record in an issue or PR its source, licence, hooks, side effects, overlap with this table and fit for C and Zephyr. A plugin is enabled as a whole, and its hooks can change every session and subagent.
+For the work in this table, do not use a skill that it does not name. A skill that a named skill calls, such as `superpowers:using-git-worktrees`, `superpowers:requesting-code-review` or `superpowers:finishing-a-development-branch`, runs under the same limits. In `superpowers:finishing-a-development-branch`, never choose the local merge or the discard option: open a Draft PR or keep the branch. Do not install, enable or update a plugin without the owner's approval. Before a new skill or plugin enters this table, record in an issue or PR its source, licence, hooks, side effects, overlap with this table and fit for C and Zephyr. A plugin is enabled as a whole, and its hooks can change every session and subagent.
 
 Skills and subagents add no approval or permissions. When a skill asks for confirmation, continue only if the task's approval and tool permissions already cover the action. A skill's default build and test commands, folders, commits, branches, PRs, installs and clean-up give way to `AGENTS.md` and the task's approval. Use the repository's scripts and presets for builds and tests. A skill sends repository code or private context to an outside service or model only when the task's approval covers it. Record skill outputs such as designs, plans and research in the issue or in existing docs.
+
+In new text for `CLAUDE.md`, `AGENTS.md`, agents and skills, write only what an agent cannot find by reading the repository or would otherwise rediscover every session. Word it plainly, without IMPORTANT, capitals or piled-up emphasis. Keep every existing rule unless an approved change removes it. If a rule is still missed, propose a shorter file or a check, hook or deny rule that enforces it.
 
 ### Built-in Claude Code skills with side effects
 
@@ -45,11 +47,12 @@ Skills and subagents add no approval or permissions. When a skill asks for confi
 - A subagent that a skill dispatches uses at least the default model for that work.
 - Change a default only through a reviewed change to this file, based on recorded outcomes such as rework.
 - Use a subagent for independent review, context isolation, safe parallel work or a different model. Keep work that shares files in one agent.
+- A subagent costs extra tokens and may first have to gather context again. On the same task with the same or a smaller model, it gives parallel work or a fresh view, not a better answer. Ask it for a short report.
 - Record the exact model ID and effort that ran, or "unknown", and the tool version.
 
 ## Review with the reviewer agent
 
-The `reviewer` agent in `.claude/agents/` has read-only tools and a fixed Opus model. Use it for every material review and keep its model. Reviews inside a skill, such as the task reviews of `superpowers:subagent-driven-development` or built-in `/code-review`, do not replace it. It has no shell, so supply the base and head SHAs, the diff command, the diff as a file, the changed protected paths, the acceptance criteria, and the check results with who ran them. Run the checks yourself and record them apart from the review.
+The `reviewer` agent in `.claude/agents/` has read-only tools and a fixed Opus model. Use it for every material review and keep its model. Reviews inside a skill, such as the task reviews of `superpowers:subagent-driven-development`, `superpowers:requesting-code-review` or built-in `/code-review`, do not replace it. It has no shell, so supply the base and head SHAs, the diff command, the diff as a file, the changed protected paths, the acceptance criteria, and the check results with who ran them. Run the checks yourself and record them apart from the review.
 
 ## Completion and handoff
 
