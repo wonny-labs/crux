@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The devicetree of the fixture product on native_sim, as in the base scenario
  * (tests/framework/base/app.overlay): Crux Logging on one emulated UART, the Crux serial console on
- * a second one (alias crux-serial0), and a RAM disk with the fstab entry controller_storage that
+ * a second one (alias crux-serial0), and a RAM disk with the fstab entry crux_fwk_storage that
  * the framework mounts. */
 / {
     aliases { crux-serial0 = &serial_test; };
@@ -34,7 +34,7 @@
 
     fstab {
         compatible = "zephyr,fstab";
-        controller_storage: controller-storage {
+        crux_fwk_storage: crux-fwk-storage {
             compatible = "zephyr,fstab,fatfs";
             mount-point = "/RAM:";
             disk-access;

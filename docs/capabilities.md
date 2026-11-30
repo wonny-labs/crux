@@ -10,8 +10,8 @@ run on a board and what is open. The findings notes record how the earlier build
 these services were built, at a named revision: [time synchronisation](findings/s5-time-synchronisation.md),
 [system](findings/s4-system-composition.md) and [HTTPS management](findings/s6-https-management.md).
 
-The base image runs the controller framework from the Zephyr module, started by `controller_framework_start()` of
-`<controller/framework.h>`, with no application (`app/src/main.c` passes none). A product does not build `base`: it
+The base image runs the controller framework from the Zephyr module, started by `crux_fwk_start()` of
+`<crux/fwk/framework.h>`, with no application (`app/src/main.c` passes none). A product does not build `base`: it
 starts from the [application template](../template/README.md), which passes its own descriptor to the same start
 function.
 
@@ -21,7 +21,7 @@ CI builds two [build configurations](glossary.md#framework-and-build-configurati
 
 | Capability | Build configuration | Code to read |
 |---|---|---|
-| The controller framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/os/supervisor_zephyr.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `include/controller/framework.h` |
+| The controller framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/os/supervisor_zephyr.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `include/crux/fwk/framework.h` |
 | The clock of Crux Time | `minimal` | `app/src/composition.c` |
 
 [Architecture](architecture.md#how-crux-is-consumed) lists each Crux target and header and the file that uses it, and [Adding a capability](adding-a-capability.md) shows how a service is added to the framework.
@@ -32,7 +32,7 @@ The framework sets the Crux Time realtime clock from an SNTP server and decides 
 clock. The decision is a pure function in `framework/src/time_sync_policy.c`; the glue `framework/src/time_sync.c` gives
 it one query result, one Crux Time snapshot, the age of the last good answer and the limits, and carries out what it
 returns. The adapter `framework/os/time_sync_zephyr.c` calls the Zephyr SNTP library (`sntp_simple()`) from one thread,
-so no zone includes a socket header. The switch is `CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC`; the step is left out in safe
+so no zone includes a socket header. The switch is `CRUX_FWK_TIME_SYNC`; the step is left out in safe
 mode.
 
 | Situation | Action | Reason in the log |
@@ -53,13 +53,13 @@ Only `crux_realtime_set(..., CRUX_REALTIME_SOURCE_EXTERNAL, true)` writes a time
 
 | Setting | Default | Range |
 |---|---|---|
-| Server (`CRUX_CONTROLLER_TIME_SERVER`), an IPv4 address with an optional `:port` | `192.168.77.1` | |
-| Interval (`CRUX_CONTROLLER_TIME_INTERVAL_S`) | 600 s | 16 to 86400 |
-| Query timeout (`CRUX_CONTROLLER_TIME_TIMEOUT_MS`), below the interval | 3000 ms | 100 to 30000 |
-| Stale age (`CRUX_CONTROLLER_TIME_STALE_AGE_S`), above the interval | 1800 s | 60 to 604800 |
-| Correction threshold (`CRUX_CONTROLLER_TIME_THRESHOLD_MS`) | 100 ms | 1 to 10000 |
-| Maximum step (`CRUX_CONTROLLER_TIME_MAX_STEP_MS`), at or above the threshold | 1000 ms | 1 to 3600000 |
-| Thread stack (`CRUX_CONTROLLER_TIME_STACK`) | 8192 bytes | 2048 to 65536 |
+| Server (`CRUX_FWK_TIME_SERVER`), an IPv4 address with an optional `:port` | `192.168.77.1` | |
+| Interval (`CRUX_FWK_TIME_INTERVAL_S`) | 600 s | 16 to 86400 |
+| Query timeout (`CRUX_FWK_TIME_TIMEOUT_MS`), below the interval | 3000 ms | 100 to 30000 |
+| Stale age (`CRUX_FWK_TIME_STALE_AGE_S`), above the interval | 1800 s | 60 to 604800 |
+| Correction threshold (`CRUX_FWK_TIME_THRESHOLD_MS`) | 100 ms | 1 to 10000 |
+| Maximum step (`CRUX_FWK_TIME_MAX_STEP_MS`), at or above the threshold | 1000 ms | 1 to 3600000 |
+| Thread stack (`CRUX_FWK_TIME_STACK`) | 8192 bytes | 2048 to 65536 |
 
 The thread runs at priority 10. It queries once after a fixed wait of five seconds and then waits one interval after
 each query, so a failed query at boot waits one interval for the next. The image has no DNS resolver, so the server
@@ -78,7 +78,7 @@ Limits:
 
 ## Health supervision
 
-Health supervision (`CRUX_CONTROLLER_FRAMEWORK_SUPERVISION`) arms the hardware watchdog of Crux System on the alias
+Health supervision (`CRUX_FWK_SUPERVISION`) arms the hardware watchdog of Crux System on the alias
 `crux-watchdog0` with one timeout, keeps a boot counter, enters safe mode after consecutive fault resets and keeps the
 last-fault record in the retained region. The supervisor feeds the watchdog only while every startup step is within its
 deadline and no Zephyr task watchdog channel of a framework thread has expired. The reset cause is read once at boot
@@ -95,7 +95,7 @@ and cleared.
 
 ## Web management
 
-HTTPS management (`CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT`) with the Mbed TLS profile of Crux: login and sessions of
+HTTPS management (`CRUX_FWK_MANAGEMENT`) with the Mbed TLS profile of Crux: login and sessions of
 Crux Access, the status service, the configuration service and one packaged page, on `192.168.77.2` port 443
 (`app/conf/base.conf`). The certificate is self-signed and made on the device at its first start. The medium is a RAM
 disk, so nothing persists across a reset.
@@ -116,7 +116,7 @@ disk, so nothing persists across a reset.
 
 ## Serial command line
 
-The serial command line (`CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL`) runs on the UART of the alias `crux-serial0` and asks
+The serial command line (`CRUX_FWK_CLI_SERIAL`) runs on the UART of the alias `crux-serial0` and asks
 for an Access login first. With no account, `!setup` creates the first account, and it is refused once an account
 exists. After login, `framework/compose/supervision_start.c` adds these commands:
 

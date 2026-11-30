@@ -10,17 +10,17 @@
  *
  * Two calls, in this order, once each, from thread context before any other thread calls File:
  *
- *   storage_port_mount()  makes the volume available. It does not make File ready.
- *   storage_port_bind()   makes File ready. Until it succeeds, every File call returns
+ *   crux_fwk_storage_port_mount()  makes the volume available. It does not make File ready.
+ *   crux_fwk_storage_port_bind()   makes File ready. Until it succeeds, every File call returns
  *                         CRUX_FILE_ERR_NOT_READY.
  *
  * Web management does not bind the directory "files". It makes the volume available with
- * storage_port_mount() and then calls, once, from thread context:
+ * crux_fwk_storage_port_mount() and then calls, once, from thread context:
  *
- *   storage_port_bind_store()  creates the two directories of the credential store on the mounted
- *                              volume and binds them as the File roots STORAGE_PORT_STORE_ROOT_A
- *                              and STORAGE_PORT_STORE_ROOT_B. It is the only call that makes File
- *                              ready in that step, and it comes after storage_port_mount().
+ *   crux_fwk_storage_port_bind_store()  creates the two directories of the credential store on the
+ * mounted volume and binds them as the File roots STORAGE_PORT_STORE_ROOT_A and
+ * STORAGE_PORT_STORE_ROOT_B. It is the only call that makes File ready in that step, and it comes
+ * after crux_fwk_storage_port_mount().
  *
  * A failed call leaves the other state as it was, with one exception: with
  * STORAGE_PORT_FORMAT_ON_FAILED_MOUNT, a call that formatted and mounted the volume and then could
@@ -50,11 +50,11 @@ typedef enum {
     STORAGE_PORT_FORMAT_ON_FAILED_MOUNT,
 } storage_port_policy_t;
 
-/* Mount the volume that the devicetree entry "controller_storage" describes. */
-storage_port_status_t storage_port_mount(storage_port_policy_t policy);
+/* Mount the volume that the devicetree entry "crux_fwk_storage" describes. */
+storage_port_status_t crux_fwk_storage_port_mount(storage_port_policy_t policy);
 
 /* Bind the directory "files" of the mounted volume as File's root. */
-storage_port_status_t storage_port_bind(void);
+storage_port_status_t crux_fwk_storage_port_bind(void);
 
 /* The File roots that the credential store of Crux uses: two slots on two directories that do not
  * overlap, as the store requires. The numbers are the product's choice and are given to the store
@@ -65,15 +65,15 @@ storage_port_status_t storage_port_bind(void);
 /*
  * Create the directories "secure-a" and "secure-b" of the mounted volume, if they are not there
  * yet, and bind them as the File roots STORAGE_PORT_STORE_ROOT_A and STORAGE_PORT_STORE_ROOT_B.
- * Neither is the directory that storage_port_bind() uses, and neither contains the other. A failed
- * directory leaves File unbound (STORAGE_PORT_ERR_LAYOUT); a root that File refuses, or one that
- * is already bound, returns STORAGE_PORT_ERR_BIND or STORAGE_PORT_ERR_ALREADY_BOUND. There is no
- * unbind and no second bind of a root. A consequence: root A stays bound when root B fails,
+ * Neither is the directory that crux_fwk_storage_port_bind() uses, and neither contains the other.
+ * A failed directory leaves File unbound (STORAGE_PORT_ERR_LAYOUT); a root that File refuses, or
+ * one that is already bound, returns STORAGE_PORT_ERR_BIND or STORAGE_PORT_ERR_ALREADY_BOUND. There
+ * is no unbind and no second bind of a root. A consequence: root A stays bound when root B fails,
  * because there is no unbind, and a second call then answers STORAGE_PORT_ERR_ALREADY_BOUND for
  * root A. The caller treats any failure as the end of the
  * management start (management_start.c does), and does not retry.
  */
-storage_port_status_t storage_port_bind_store(void);
+storage_port_status_t crux_fwk_storage_port_bind_store(void);
 
 /* The File root of the application's data (specification section 3.2): the directory "app" of the
  * mounted volume. Neither store directory overlaps it. */
@@ -84,10 +84,10 @@ storage_port_status_t storage_port_bind_store(void);
  * root STORAGE_PORT_APP_ROOT with a byte limit on its files (specification section 5.4, gap C15):
  * Crux File refuses a write or a create that would take the root above max_bytes with
  * CRUX_FILE_ERR_NO_SPACE, so the application data cannot fill the credential store and the settings
- * file. Same results and rules as storage_port_bind_store(); a max_bytes of zero is
+ * file. Same results and rules as crux_fwk_storage_port_bind_store(); a max_bytes of zero is
  * STORAGE_PORT_ERR_BIND. The header includes nothing, so the types are the ISO C keywords.
  */
-storage_port_status_t storage_port_bind_app(unsigned long long max_bytes);
+storage_port_status_t crux_fwk_storage_port_bind_app(unsigned long long max_bytes);
 
 /*
  * Whether the data root has reached its limit: *full is true when the files of the root, each
@@ -96,6 +96,6 @@ storage_port_status_t storage_port_bind_app(unsigned long long max_bytes);
  * time of a listing: call it on the storage worker, never from a status item source. Returns
  * STORAGE_PORT_OK, or STORAGE_PORT_ERR_BIND when the root is not bound or cannot be listed.
  */
-storage_port_status_t storage_port_app_root_full(_Bool *full);
+storage_port_status_t crux_fwk_storage_port_app_root_full(_Bool *full);
 
 #endif

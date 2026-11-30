@@ -19,8 +19,8 @@ typedef enum {
     FRAMEWORK_CONTROL_RESETTING,      /* a planned reset is under way */
 } framework_control_t;
 
-framework_control_t framework_control_application_stop(void);
-framework_control_t framework_control_application_start(void);
+framework_control_t crux_fwk_control_application_stop(void);
+framework_control_t crux_fwk_control_application_start(void);
 
 /*
  * The rules of a stop and a start that an operator requests and of a planned reset are in
@@ -34,34 +34,35 @@ framework_control_t framework_control_application_start(void);
  * inside it, and a reset then would skip stop and safe_state. True for an image without an
  * application.
  */
-bool framework_control_restart_allowed(void);
+bool crux_fwk_control_restart_allowed(void);
 
 /*
  * Before a planned reset (specification section 3.3), on the framework's reboot thread just before
- * Crux Reboot resets the device, after framework_control_restart_allowed() returned true: refuse
+ * Crux Reboot resets the device, after crux_fwk_control_restart_allowed() returned true: refuse
  * later operator requests, then stop a running application with the reason planned reset on the
  * application thread and wait until that stop and its safe_state have run. The wait is bounded by
  * the stop's deadline, which the supervisor enforces. Does nothing with no application.
  */
-void framework_control_planned_reset(void);
+void crux_fwk_control_planned_reset(void);
 
 /* After a pass of the reboot thread: no reset happened, so operator requests are accepted again. */
-void framework_control_reset_abandoned(void);
+void crux_fwk_control_reset_abandoned(void);
 
 /*
  * A factory reset (specification section 5.3), which an authorised operator requests before asking
  * Crux Reboot for the restart: set true marks the next planned reset as a factory reset, and false
- * withdraws the mark when Crux Reboot refused the request. framework_control_planned_reset() then
- * runs the data part (management_port_factory_reset()) on the reboot thread, after the application
- * stopped and before the operator reset marker is written, and clears the mark. Any thread.
+ * withdraws the mark when Crux Reboot refused the request. crux_fwk_control_planned_reset() then
+ * runs the data part (crux_fwk_management_port_factory_reset()) on the reboot thread, after the
+ * application stopped and before the operator reset marker is written, and clears the mark. Any
+ * thread.
  */
-void framework_control_factory_reset(bool requested);
+void crux_fwk_control_factory_reset(bool requested);
 
 /*
  * On the reboot thread, after crux_reboot_work_once() carried out a request that ended without a
  * reset (reboot_policy.h): withdraw a factory reset mark, so that a later restart that someone
  * without access.manage requests erases nothing (specification sections 5.3 and 6.2).
  */
-void framework_control_restart_ended(void);
+void crux_fwk_control_restart_ended(void);
 
 #endif

@@ -41,7 +41,7 @@
 
 #include "../src/time_sync_policy.h"
 #include "../src/time_sync_port.h"
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
+#ifdef CONFIG_CRUX_FWK_SUPERVISION
 #include "../src/fault_injection.h"
 #include "../src/supervisor_port.h"
 #endif
@@ -57,8 +57,8 @@
 #define TIME_SYNC_THREAD_PRIORITY 10
 
 #define TIME_SYNC_STACK_DEFAULT_BYTES 8192
-#ifdef CONFIG_CRUX_CONTROLLER_TIME_STACK
-#define TIME_SYNC_STACK_BYTES CONFIG_CRUX_CONTROLLER_TIME_STACK
+#ifdef CONFIG_CRUX_FWK_TIME_STACK
+#define TIME_SYNC_STACK_BYTES CONFIG_CRUX_FWK_TIME_STACK
 #else
 #define TIME_SYNC_STACK_BYTES TIME_SYNC_STACK_DEFAULT_BYTES
 #endif
@@ -71,44 +71,44 @@ static struct k_thread time_sync_thread;
 static void (*thread_entry)(void);
 static bool started;
 
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
+#ifdef CONFIG_CRUX_FWK_SUPERVISION
 /* The thread's task watchdog channel (specification section 4.3): it feeds before and after each
  * query and once per slice of a sleep. A query can run past its timeout by up to one round of the
  * library (1600 ms, see above), so the reload period covers the timeout, that round and one slice,
  * with a margin. */
 #define TIME_SYNC_SLICE_MS 1000u
 #define TIME_SYNC_RELOAD_MS                                                                        \
-    ((uint32_t)CONFIG_CRUX_CONTROLLER_TIME_TIMEOUT_MS + 1600u + 2u * TIME_SYNC_SLICE_MS + 2000u)
+    ((uint32_t)CONFIG_CRUX_FWK_TIME_TIMEOUT_MS + 1600u + 2u * TIME_SYNC_SLICE_MS + 2000u)
 static int channel = -1;
 
 static void feed(void)
 {
-    if (fault_injection_thread_stalls("time")) {
-        supervisor_port_stall();
+    if (crux_fwk_fault_injection_thread_stalls("time")) {
+        crux_fwk_supervisor_port_stall();
     }
-    supervisor_port_channel_feed(channel);
+    crux_fwk_supervisor_port_channel_feed(channel);
 }
 
 #endif
 
-time_sync_sample_result_t time_sync_port_query(const char *server, uint32_t timeout_ms,
-                                               time_sync_instant_t *sample)
+time_sync_sample_result_t crux_fwk_time_sync_port_query(const char *server, uint32_t timeout_ms,
+                                                        time_sync_instant_t *sample)
 {
     struct sntp_time answer = {0};
 
     if (server == NULL || sample == NULL) {
         return TIME_SYNC_SAMPLE_ERROR;
     }
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
+#ifdef CONFIG_CRUX_FWK_SUPERVISION
     feed();
 #endif
     const int result = sntp_simple(server, timeout_ms, &answer);
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
+#ifdef CONFIG_CRUX_FWK_SUPERVISION
     feed();
 #endif
 
     if (result == 0) {
-        *sample = time_sync_instant_from_sntp(
+        *sample = crux_fwk_time_sync_instant_from_sntp(
             (time_sync_sntp_answer_t){.seconds = answer.seconds, .fraction = answer.fraction});
         return TIME_SYNC_SAMPLE_OK;
     }
@@ -121,8 +121,8 @@ time_sync_sample_result_t time_sync_port_query(const char *server, uint32_t time
     return TIME_SYNC_SAMPLE_ERROR;
 }
 
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
-void time_sync_port_sleep_ms(uint32_t ms)
+#ifdef CONFIG_CRUX_FWK_SUPERVISION
+void crux_fwk_time_sync_port_sleep_ms(uint32_t ms)
 {
     uint32_t left = ms;
 
@@ -136,7 +136,7 @@ void time_sync_port_sleep_ms(uint32_t ms)
     feed();
 }
 #else
-void time_sync_port_sleep_ms(uint32_t ms)
+void crux_fwk_time_sync_port_sleep_ms(uint32_t ms)
 {
     (void)k_sleep(K_MSEC(ms));
 }
@@ -147,13 +147,13 @@ static void time_sync_thread_run(void *unused0, void *unused1, void *unused2)
     (void)unused0;
     (void)unused1;
     (void)unused2;
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
-    channel = supervisor_port_channel_add("time", TIME_SYNC_RELOAD_MS);
+#ifdef CONFIG_CRUX_FWK_SUPERVISION
+    channel = crux_fwk_supervisor_port_channel_add("time", TIME_SYNC_RELOAD_MS);
 #endif
     thread_entry();
 }
 
-time_sync_port_status_t time_sync_port_start(void (*entry)(void))
+time_sync_port_status_t crux_fwk_time_sync_port_start(void (*entry)(void))
 {
     if (started || entry == NULL) {
         return TIME_SYNC_PORT_ERROR;

@@ -61,26 +61,26 @@ typedef struct {
 } boot_fault_t;
 
 typedef struct {
-    uint32_t image_id; /* the image that wrote the region (boot_image_id()) */
+    uint32_t image_id; /* the image that wrote the region (crux_fwk_boot_image_id()) */
     uint8_t counter;   /* consecutive fault resets */
     bool marker;       /* the operator reset marker */
     boot_fault_t fault;
 } boot_region_t;
 
 /* A blank region of the image: counter zero, no marker, no record. */
-void boot_region_init(boot_region_t *region, uint32_t image_id);
+void crux_fwk_boot_region_init(boot_region_t *region, uint32_t image_id);
 
 /* The bytes of the region, checksum last. */
-void boot_region_encode(const boot_region_t *region, uint8_t out[BOOT_REGION_SIZE]);
+void crux_fwk_boot_region_encode(const boot_region_t *region, uint8_t out[BOOT_REGION_SIZE]);
 
 /*
  * The region in the bytes. False, with *region untouched, when the format byte, the checksum, the
  * reason or the name does not hold: a damaged region and a write that a reset interrupted.
  */
-bool boot_region_decode(const uint8_t in[BOOT_REGION_SIZE], boot_region_t *region);
+bool crux_fwk_boot_region_decode(const uint8_t in[BOOT_REGION_SIZE], boot_region_t *region);
 
 /* A 32-bit identifier of an image from a text of the build (FNV-1a). */
-uint32_t boot_image_id(const char *text);
+uint32_t crux_fwk_boot_image_id(const char *text);
 
 /* How the boot was classified. */
 typedef enum {
@@ -128,7 +128,7 @@ typedef struct {
  * - The marker is cleared, and a reported record is marked consumed, so a later reset counts and
  *   reports it no more.
  */
-bool boot_decide(const boot_input_t *in, boot_decision_t *out);
+bool crux_fwk_boot_decide(const boot_input_t *in, boot_decision_t *out);
 
 /* What a new fault record says. */
 typedef struct {
@@ -142,17 +142,17 @@ typedef struct {
  * Write a fault record into the region: the next sequence number, not consumed. Nothing for a
  * NULL argument or the reason BOOT_FAULT_NONE.
  */
-void boot_fault_set(boot_region_t *region, const boot_fault_info_t *info);
+void crux_fwk_boot_fault_set(boot_region_t *region, const boot_fault_info_t *info);
 
 /* The counter to zero: a successful boot or an authorised operator command. */
-void boot_counter_clear(boot_region_t *region);
+void crux_fwk_boot_counter_clear(boot_region_t *region);
 
 /* Set or clear the operator reset marker. */
-void boot_marker_set(boot_region_t *region, bool set);
+void crux_fwk_boot_marker_set(boot_region_t *region, bool set);
 
 /* Lower-case words for the log and the status service; "unknown" for a value out of range. */
-const char *boot_fault_reason_name(boot_fault_reason_t reason);
-const char *boot_class_name(boot_class_t boot_class);
+const char *crux_fwk_boot_fault_reason_name(boot_fault_reason_t reason);
+const char *crux_fwk_boot_class_name(boot_class_t boot_class);
 
 /*
  * The successful boot of section 5.2: the conditions (controller operational, application neither
@@ -165,10 +165,10 @@ typedef struct {
     bool done;
 } boot_stability_t;
 
-void boot_stability_init(boot_stability_t *stability);
+void crux_fwk_boot_stability_init(boot_stability_t *stability);
 
 /* True exactly once: on the first update at which the conditions have held for period_ms. */
-bool boot_stability_update(boot_stability_t *stability, bool conditions_hold, uint64_t now_ms,
-                           uint64_t period_ms);
+bool crux_fwk_boot_stability_update(boot_stability_t *stability, bool conditions_hold,
+                                    uint64_t now_ms, uint64_t period_ms);
 
 #endif

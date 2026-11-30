@@ -17,20 +17,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
-void framework_status_controller(char *text, size_t size);
-void framework_status_application(char *text, size_t size);
-bool framework_status_safe_mode(void);
-uint32_t framework_status_boot_counter(void);
-void framework_status_boot(char *text, size_t size);
-void framework_status_watchdog(char *text, size_t size);
-void framework_status_last_fault(char *text, size_t size);
-void framework_status_stack(char *text, size_t size);
+void crux_fwk_status_controller(char *text, size_t size);
+void crux_fwk_status_application(char *text, size_t size);
+bool crux_fwk_status_safe_mode(void);
+uint32_t crux_fwk_status_boot_counter(void);
+void crux_fwk_status_boot(char *text, size_t size);
+void crux_fwk_status_watchdog(char *text, size_t size);
+void crux_fwk_status_last_fault(char *text, size_t size);
+void crux_fwk_status_stack(char *text, size_t size);
 
 /* The health of one service (service_id_t of controller_state.h) as the status service shows it:
  * absent, healthy, degraded or failed. */
-void framework_status_health(int service, char *text, size_t size);
+void crux_fwk_status_health(int service, char *text, size_t size);
 
 /* False once the application's registrations have been released, and with no application. */
-bool framework_status_application_items(void);
+bool crux_fwk_status_application_items(void);
 
 #endif

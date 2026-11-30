@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /*
- * The fixture application (fixture.h). It reaches the framework only through <controller/NAME.h>,
+ * The fixture application (fixture.h). It reaches the framework only through <crux/fwk/NAME.h>,
  * calls Crux's public interfaces directly for logging, files and configuration, and Zephyr directly
  * for its threads, as an application does (specification section 3.2).
  */
@@ -13,11 +13,11 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include <controller/framework.h>
-#include <controller/framework_management.h>
 #include <crux/config_service.h>
 #include <crux/configuration.h>
 #include <crux/file.h>
+#include <crux/fwk/framework.h>
+#include <crux/fwk/framework_management.h>
 #include <crux/logging.h>
 #include <crux/management_status.h>
 #include <crux/status.h>
@@ -39,9 +39,9 @@ static struct k_thread worker_thread;
 static struct k_thread monitor_thread;
 
 static fixture_behaviour_t behaviour;
-static controller_app_context_t *context;
-static controller_app_channel_t worker_channel;
-static controller_app_channel_t monitor_channel;
+static crux_fwk_app_context_t *context;
+static crux_fwk_app_channel_t worker_channel;
+static crux_fwk_app_channel_t monitor_channel;
 static atomic_t stop_requested;
 static atomic_t fault_wanted;
 static atomic_t counter;
@@ -91,32 +91,31 @@ static void worker_run(void *unused0, void *unused1, void *unused2)
     ARG_UNUSED(unused0);
     ARG_UNUSED(unused1);
     ARG_UNUSED(unused2);
-    controller_framework_health_t seen = CONTROLLER_FRAMEWORK_HEALTH_HEALTHY;
+    crux_fwk_health_t seen = CRUX_FWK_HEALTH_HEALTHY;
 
     while (atomic_get(&stop_requested) == 0) {
         const uint32_t loops = (uint32_t)atomic_inc(&counter) + 1u;
 
         if (behaviour != FIXTURE_THREAD_STALLS || loops <= STALL_AFTER) {
-            controller_app_channel_feed(context, worker_channel);
+            crux_fwk_app_channel_feed(context, worker_channel);
         } else if (loops == STALL_AFTER + 1u) {
             say(CRUX_LOG_WARN, "worker stops feeding its channel");
         }
         /* A runtime dependency is the application's to respond to (section 4.7): it logs. */
-        const controller_framework_health_t health =
-            controller_app_service_health(context, CONTROLLER_FRAMEWORK_SERVICE_CONFIGURATION);
+        const crux_fwk_health_t health =
+            crux_fwk_app_service_health(context, CRUX_FWK_SERVICE_CONFIGURATION);
 
         if (health != seen) {
             char text[64];
 
             seen = health;
             (void)snprintf(text, sizeof text, "configuration health %s, worker keeps running",
-                           health == CONTROLLER_FRAMEWORK_HEALTH_HEALTHY ? "healthy"
-                                                                         : "not healthy");
+                           health == CRUX_FWK_HEALTH_HEALTHY ? "healthy" : "not healthy");
             say(CRUX_LOG_INFO, text);
         }
         if (atomic_cas(&fault_wanted, 1, 0)) {
             say(CRUX_LOG_WARN, "worker reports a fault");
-            controller_app_report_fault(context);
+            crux_fwk_app_report_fault(context);
         }
         k_msleep(LOOP_MS);
     }
@@ -128,7 +127,7 @@ static void monitor_run(void *unused0, void *unused1, void *unused2)
     ARG_UNUSED(unused1);
     ARG_UNUSED(unused2);
     while (atomic_get(&stop_requested) == 0) {
-        controller_app_channel_feed(context, monitor_channel);
+        crux_fwk_app_channel_feed(context, monitor_channel);
         k_msleep(LOOP_MS);
     }
 }
@@ -149,22 +148,22 @@ static int write_file(int root)
     return result == CRUX_FILE_OK && written == sizeof text - 1u ? 0 : -1;
 }
 
-static int fixture_init(controller_app_context_t *given)
+static int fixture_init(crux_fwk_app_context_t *given)
 {
     char text[CRUX_LOG_TEXT_MAX];
 
     (void)atomic_inc(&inits);
     context = given;
-    const controller_app_result_t worker =
-        controller_app_channel_register(given, "worker", RELOAD_MS, &worker_channel);
-    const controller_app_result_t monitor =
-        controller_app_channel_register(given, "monitor", RELOAD_MS, &monitor_channel);
-    const controller_app_result_t status = controller_app_status_register(given, items, 1u);
+    const crux_fwk_app_result_t worker =
+        crux_fwk_app_channel_register(given, "worker", RELOAD_MS, &worker_channel);
+    const crux_fwk_app_result_t monitor =
+        crux_fwk_app_channel_register(given, "monitor", RELOAD_MS, &monitor_channel);
+    const crux_fwk_app_result_t status = crux_fwk_app_status_register(given, items, 1u);
     const crux_config_result_t initialised = crux_config_init(&period, &period_spec);
     /* No save provider in this image: a load gives the default (section 5.4, stage 4). */
     const crux_config_result_t loaded = crux_config_load(&period);
-    const controller_app_result_t table = controller_app_parameters_register(given, parameters, 1u);
-    const int root = controller_app_data_root(given);
+    const crux_fwk_app_result_t table = crux_fwk_app_parameters_register(given, parameters, 1u);
+    const int root = crux_fwk_app_data_root(given);
     const int file = write_file(root);
 
     (void)snprintf(text, sizeof text,
@@ -172,8 +171,8 @@ static int fixture_init(controller_app_context_t *given)
                    (int)monitor, (int)status, (int)initialised, (int)loaded, (int)table, root,
                    file == 0 ? "hello.txt written" : "not written");
     say(CRUX_LOG_INFO, text);
-    if (worker != CONTROLLER_APP_OK || monitor != CONTROLLER_APP_OK ||
-        status != CONTROLLER_APP_OK || table != CONTROLLER_APP_OK || file != 0) {
+    if (worker != CRUX_FWK_APP_OK || monitor != CRUX_FWK_APP_OK || status != CRUX_FWK_APP_OK ||
+        table != CRUX_FWK_APP_OK || file != 0) {
         return -1;
     }
     if (behaviour == FIXTURE_INIT_FAILS) {
@@ -183,7 +182,7 @@ static int fixture_init(controller_app_context_t *given)
     return 0;
 }
 
-static int fixture_start(controller_app_context_t *given)
+static int fixture_start(crux_fwk_app_context_t *given)
 {
     (void)given;
     (void)atomic_inc(&starts);
@@ -210,7 +209,7 @@ static int fixture_start(controller_app_context_t *given)
     return 0;
 }
 
-static int fixture_stop(controller_app_context_t *given, controller_app_stop_reason_t reason)
+static int fixture_stop(crux_fwk_app_context_t *given, crux_fwk_app_stop_reason_t reason)
 {
     char text[64];
 
@@ -218,9 +217,9 @@ static int fixture_stop(controller_app_context_t *given, controller_app_stop_rea
     (void)atomic_inc(&stops);
     atomic_set(&last_reason, (atomic_val_t)reason);
     (void)snprintf(text, sizeof text, "stop reason=%s",
-                   reason == CONTROLLER_APP_STOP_FAULT      ? "fault"
-                   : reason == CONTROLLER_APP_STOP_OPERATOR ? "operator"
-                                                            : "planned reset");
+                   reason == CRUX_FWK_APP_STOP_FAULT      ? "fault"
+                   : reason == CRUX_FWK_APP_STOP_OPERATOR ? "operator"
+                                                          : "planned reset");
     say(CRUX_LOG_INFO, text);
     if (behaviour == FIXTURE_STOP_FAILS) {
         say(CRUX_LOG_WARN, "stop returns an error and ends nothing");
@@ -245,13 +244,13 @@ static int fixture_stop(controller_app_context_t *given, controller_app_stop_rea
 }
 
 /* Never blocks, takes no lock, allocates nothing and logs nothing (section 3.3). */
-static void fixture_safe_state(controller_app_context_t *given)
+static void fixture_safe_state(crux_fwk_app_context_t *given)
 {
     (void)given;
     (void)atomic_inc(&safe_states);
 }
 
-static controller_app_t descriptor = {
+static crux_fwk_app_t descriptor = {
     .init = fixture_init,
     .start = fixture_start,
     .stop = fixture_stop,
@@ -259,7 +258,7 @@ static controller_app_t descriptor = {
     .user_data = NULL,
 };
 
-static const controller_app_t incomplete = {
+static const crux_fwk_app_t incomplete = {
     .init = fixture_init,
     .start = fixture_start,
     .stop = fixture_stop,
@@ -267,13 +266,13 @@ static const controller_app_t incomplete = {
     .user_data = NULL,
 };
 
-const controller_app_t *fixture_descriptor(fixture_behaviour_t chosen)
+const crux_fwk_app_t *fixture_descriptor(fixture_behaviour_t chosen)
 {
     behaviour = chosen;
     return &descriptor;
 }
 
-const controller_app_t *fixture_incomplete_descriptor(void)
+const crux_fwk_app_t *fixture_incomplete_descriptor(void)
 {
     return &incomplete;
 }
@@ -323,12 +322,12 @@ uint32_t fixture_counter(void)
     return (uint32_t)atomic_get(&counter);
 }
 
-controller_framework_state_t fixture_controller_state(void)
+crux_fwk_state_t fixture_controller_state(void)
 {
-    return controller_app_controller_state(context);
+    return crux_fwk_app_controller_state(context);
 }
 
-controller_framework_health_t fixture_health(controller_framework_service_t service)
+crux_fwk_health_t fixture_health(crux_fwk_service_t service)
 {
-    return controller_app_service_health(context, service);
+    return crux_fwk_app_service_health(context, service);
 }

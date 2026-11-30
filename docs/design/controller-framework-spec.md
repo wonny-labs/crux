@@ -144,7 +144,7 @@ The framework gives through `ctx` what it owns:
 - registration of a parameter table, which the framework adds to the configuration service;
 - the assigned application data root of Crux File;
 - read-only controller state and service health;
-- `controller_app_user_data()`, which returns the descriptor's `user_data`;
+- `crux_fwk_app_user_data()`, which returns the descriptor's `user_data`;
 - a call that reports an application fault, which the framework handles on its own thread (section 4.8).
 
 The application calls Crux's public APIs directly for logging, time, sockets, file access under its data root and configuration reads, and Zephyr directly for threads and synchronisation.
@@ -205,7 +205,7 @@ The product's `main()`, or the base image's, calls the start function once; the 
 | 11 | Check the start prerequisites (section 4.7). | A start prerequisite is not healthy: the application is held, and the controller is degraded. |
 | 12 | Unless in safe mode, with an application fault, with a start prerequisite that is not healthy, without an armed watchdog in a build that refuses it, or with no application: activate the application's registered channels and call the application's `start` (section 4.4). | Application fault, with the clean-up of a partial start (section 3.3). |
 
-Known deviation (project-specific workaround; no external source): the code runs steps 6, 7 and 10 as one step, "web management", with the deadline `CONFIG_CRUX_CONTROLLER_DEADLINE_MANAGEMENT_MS`, so a retained record names that step (`framework/src/framework.c`, table `steps`).
+Known deviation (project-specific workaround; no external source): the code runs steps 6, 7 and 10 as one step, "web management", with the deadline `CONFIG_CRUX_FWK_DEADLINE_MANAGEMENT_MS`, so a retained record names that step (`framework/src/framework.c`, table `steps`).
 A start of the TLS certificate module in step 4 that fails, for example with `CRUX_TLS_CERTIFICATE_ERR_KEY_MISMATCH`, has only the effect that step 4 states: web management stays off and reports failed (section 4.7), and the boot does not enter safe mode (section 5.5).
 The configuration and status services, which the step "web management" starts, stay started and healthy, and the reboot thread, the command line and the start prerequisites behave as after a successful start.
 The controller state changes only when the product selects web management as a required service (section 4.6).
@@ -442,7 +442,7 @@ Known deviation from D11 (project-specific workaround; no external source), acce
 For each product medium, these rules hold:
 
 - **File system full**: a save or a file write answers an error, the status service shows it, and the application data root has a size limit so that it cannot fill the credential store and settings.
-  The framework owns the rule and the product sets the limit (`CONFIG_CRUX_CONTROLLER_APP_ROOT_MAX_BYTES`); Crux File enforces it with its byte limit per root at the pin, `crux_file_zephyr_bind_root_limited()` ([C15](controller-framework-platform-gaps.md#c15-size-limit-of-the-application-data-root)), and refuses growth beyond it with `CRUX_FILE_ERR_NO_SPACE`.
+  The framework owns the rule and the product sets the limit (`CONFIG_CRUX_FWK_APP_ROOT_MAX_BYTES`); Crux File enforces it with its byte limit per root at the pin, `crux_file_zephyr_bind_root_limited()` ([C15](controller-framework-platform-gaps.md#c15-size-limit-of-the-application-data-root)), and refuses growth beyond it with `CRUX_FILE_ERR_NO_SPACE`.
 - **Power-cut integrity**: the settings file and the credential store survive a cut at any point, shown by a power-cut test on the medium.
 - **Configuration compatibility after an update**: the parameter table carries a version; a new image gives new parameters their defaults, keeps stored values whose key and type match, and reports discarded values; a deliberate downgrade is a product decision.
   The framework owns these rules; the platform mechanism is Crux Configuration, whose record carries the parameter's type and schema version and whose load gives the default for a record that does not match (`DEFAULT_REJECTED`, Crux `docs/configuration-contract.md`), so a parameter whose schema version changes also takes its default, and the rules need no Crux change.
@@ -463,7 +463,7 @@ FatFs stays a selectable Crux File provider for other products, and a build with
 - Crux at the pin: with `require_existing_identity` false, its default, `crux_tls_certificate_start()` makes a missing TLS key and a self-signed certificate, stores them and returns `CRUX_TLS_CERTIFICATE_GENERATED`, and no public Crux interface reads the credential store records before that call.
 - Interim state (platform constraint or interim): the framework does not set `require_existing_identity`, so step 4 does not check the device identity, and Crux makes a missing key and certificate there in every build, until the Product readiness stage (RDY4) adopts the setting.
   When the start returns `CRUX_TLS_CERTIFICATE_GENERATED` in a build without the TLS identity option, the status service and the serial log report that the certificate was made at boot, and the boot does not enter safe mode.
-  The serial log reports it (`certificate sha256=... source=generated`), and the status item `controller.certificate` reads `made at boot`; the item reads `stored`, `refused` or `not started` in the other cases (`framework/compose/management_start.c`, Framework completion stage); criterion 42 checks `stored` after a factory reset.
+  The serial log reports it (`certificate sha256=... source=generated`), and the status item `device.certificate` reads `made at boot`; the item reads `stored`, `refused` or `not started` in the other cases (`framework/compose/management_start.c`, Framework completion stage); criterion 42 checks `stored` after a factory reset.
   The next boot finds the stored key and certificate, and clients see a new certificate fingerprint (section 6.2).
   A stored certificate without its key ends in `CRUX_TLS_CERTIFICATE_ERR_KEY_MISMATCH` after Crux makes a new key, so no certificate is active and web management stays off until an operator installs or regenerates a certificate (Crux `components/tls_certificate/src/tls_certificate.c`); like a generated identity, it does not set safe mode (section 5.2).
   Practice label: project-specific workaround (Crux `components/tls_certificate/include/crux/tls_certificate_start.h`).
@@ -655,7 +655,7 @@ The last column names the decision or constraint that defines the option.
 |---|---|---|
 | Per-board values live in board files | `app/boards/<board>.conf`, merged with `prj.conf` when `CONF_FILE` is unset, and `app/boards/<board>.overlay`, in the base image and in each product | Established mechanism (Zephyr application development) |
 | Variants are fragments | `EXTRA_CONF_FILE`, `EXTRA_DTC_OVERLAY_FILE`, `FILE_SUFFIX` with fallback | Established mechanism |
-| Roles by devicetree | Aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), `chosen` `zephyr,log-uart` (logging), node label `controller_storage` (storage) | Established mechanism |
+| Roles by devicetree | Aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), `chosen` `zephyr,log-uart` (logging), node label `crux_fwk_storage` (storage) | Established mechanism |
 | No board name in sources | Nothing in the framework module, the base image's sources or the application interface names a board or SoC (requirement PORT1) | D9 |
 | Snippets only for cross-cutting settings | Debug and the RAM disk CI form; never per-board values | Established mechanism (Zephyr snippets) |
 | Generic Kconfig values | The base image's fragment sets the RT1060 RAM disk provider `CRUX_FILE_FATFS_RT1060_RAM_DISK` (`app/conf/base.conf` on `main`), an old name that Crux at the pin keeps beside its generic RAM disk provider `CRUX_FILE_FATFS_RAM_DISK` (Crux `zephyr/Kconfig:379-430`); it changes to the generic symbol, or to a board file value, when the board files are split by role | Platform constraint or interim |

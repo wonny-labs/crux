@@ -16,22 +16,22 @@
 /*
  * Prepare the realtime provider of Crux Time (crux_realtime_init, once) and start the clock for
  * the staleness age. Writes no time. Returns 0, or a negative crux_status_t when the provider
- * cannot be prepared; the service is then not ready and time_sync_poll() does nothing.
+ * cannot be prepared; the service is then not ready and crux_fwk_time_sync_poll() does nothing.
  */
-int time_sync_init(void);
+int crux_fwk_time_sync_init(void);
 
 /*
  * One round: query the server, read a Crux Time snapshot, ask the policy and carry out its
  * decision, then report it. A failed query at boot sets nothing. Normally called by the thread
- * that time_sync_start() creates; the native_sim scenario calls it directly.
+ * that crux_fwk_time_sync_start() creates; the native_sim scenario calls it directly.
  */
-void time_sync_poll(void);
+void crux_fwk_time_sync_poll(void);
 
 /*
- * time_sync_init(), then start the low-priority thread that polls: once shortly after the start and
- * then every CONFIG_CRUX_CONTROLLER_TIME_INTERVAL_S seconds. Returns 0, or a negative
+ * crux_fwk_time_sync_init(), then start the low-priority thread that polls: once shortly after the
+ * start and then every CONFIG_CRUX_FWK_TIME_INTERVAL_S seconds. Returns 0, or a negative
  * crux_status_t. A failure leaves the product running without time synchronisation.
  */
-int time_sync_start(void);
+int crux_fwk_time_sync_start(void);
 
 #endif

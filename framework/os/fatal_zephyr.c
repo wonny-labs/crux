@@ -38,7 +38,7 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
     const char *name = NULL;
 #endif
 
-    recovery_fault(BOOT_FAULT_FATAL, name, k_uptime_get_32(), (uint32_t)reason);
+    crux_fwk_recovery_fault(BOOT_FAULT_FATAL, name, k_uptime_get_32(), (uint32_t)reason);
     (void)crux_system_reset();
     k_fatal_halt(reason);
 }

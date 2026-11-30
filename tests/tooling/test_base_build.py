@@ -85,16 +85,16 @@ class BaseApplication(unittest.TestCase):
         links = [line for line in cmake.splitlines() if "target_link_libraries" in line]
         self.assertTrue(links)
         for line in links:
-            # controller::framework is the interface header of the framework module of this repository.
-            self.assertTrue("crux::" in line or "controller::framework" in line, line)
+            # crux::fwk is the interface header of the framework module of this repository.
+            self.assertTrue("crux::" in line or "crux::fwk" in line, line)
 
 
 class FrameworkImageFunction(unittest.TestCase):
-    """controller_framework_image() of zephyr/CMakeLists.txt adds the web route table to `app`."""
+    """crux_fwk_image() of zephyr/CMakeLists.txt adds the web route table to `app`."""
 
     def function_body(self):
         text = (ROOT / "zephyr" / "CMakeLists.txt").read_text()
-        start = text.index("function(controller_framework_image)")
+        start = text.index("function(crux_fwk_image)")
         return text[start:text.index("endfunction()", start)]
 
     def test_the_target_that_compiles_the_route_table_links_the_web_api(self):

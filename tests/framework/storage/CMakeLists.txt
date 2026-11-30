@@ -9,13 +9,13 @@
 cmake_minimum_required(VERSION 3.20.0)
 list(APPEND DTS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../common")
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
-project(controller_framework_storage_native_sim LANGUAGES C)
+project(crux_fwk_storage_native_sim LANGUAGES C)
 
 if(NOT CONFIG_BOARD_NATIVE_SIM OR NOT CONFIG_FAKE_ENTROPY_NATIVE_SIM)
     message(FATAL_ERROR "This scenario is restricted to native_sim: its entropy source is a test source")
 endif()
-if(NOT CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION OR NOT CONFIG_CRUX_CONTROLLER_FRAMEWORK_REBOOT
-   OR NOT CONFIG_CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT OR NOT CONFIG_CRUX_FILE_SIMULATOR
+if(NOT CONFIG_CRUX_FWK_SUPERVISION OR NOT CONFIG_CRUX_FWK_REBOOT
+   OR NOT CONFIG_CRUX_FWK_MANAGEMENT OR NOT CONFIG_CRUX_FILE_SIMULATOR
    OR NOT CONFIG_FILE_SYSTEM_LITTLEFS OR NOT CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG)
     message(FATAL_ERROR "The storage scenario needs supervision, Crux Reboot, web management, LittleFS "
                         "on the flash simulator and the simulated watchdog")
@@ -25,7 +25,7 @@ target_sources(app PRIVATE src/test_storage.c ../common/scenario.c ../common/ret
     ../common/https.c)
 target_include_directories(app PRIVATE ../common)
 # crux::security_event: the scenario waits for the event drain before a line that follows events.
-target_link_libraries(app PRIVATE controller::framework crux::access crux::file crux::config_service
+target_link_libraries(app PRIVATE crux::fwk crux::access crux::file crux::config_service
     crux::credential_store crux::logging crux::security_event)
 # Test-only: Crux's account erase resolves to __wrap_crux_credential_erase_accounts in
 # src/test_storage.c, which cuts the power in boot 1, before anything is erased, and calls Crux's
@@ -35,4 +35,4 @@ target_link_options(app PUBLIC -Wl,--wrap=crux_credential_erase_accounts)
 # that the test can make an account of the read-only role and save the configuration in the
 # administrator's name. PRIVATE to this test image, as in the application scenario.
 target_include_directories(app PRIVATE "${ZEPHYR_CRUX_MODULE_DIR}/components/access/adapter")
-controller_framework_image()
+crux_fwk_image()

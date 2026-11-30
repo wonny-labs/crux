@@ -23,7 +23,7 @@
 #include <stddef.h>
 #include <stdio.h>
 
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
+#ifdef CONFIG_CRUX_FWK_SUPERVISION
 #include "supervision_start.h"
 #endif
 
@@ -44,7 +44,7 @@ static cli_port_status_t failed(const char *step, int result)
     return CLI_PORT_ERR_STEP_FAILED;
 }
 
-cli_port_status_t cli_port_start(const cli_port_config_t *config)
+cli_port_status_t crux_fwk_cli_port_start(const cli_port_config_t *config)
 {
     if (started) {
         return CLI_PORT_ERR_ALREADY_STARTED;
@@ -58,9 +58,9 @@ cli_port_status_t cli_port_start(const cli_port_config_t *config)
     static size_t counts[1];
     size_t table_count = 0u;
 
-#ifdef CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION
+#ifdef CONFIG_CRUX_FWK_SUPERVISION
     if (config->framework_commands) {
-        tables[0] = supervision_commands(&counts[0]);
+        tables[0] = crux_fwk_supervision_commands(&counts[0]);
         table_count = 1u;
     }
 #endif

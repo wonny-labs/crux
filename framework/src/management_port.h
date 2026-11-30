@@ -37,7 +37,7 @@
  * The guide puts the first account between steps 3 and 4. This port does not create one: that
  * is the serial console's work (cli_port.h), which the framework starts after this sequence.
  *
- * management_port_start() runs the whole sequence once, on one thread, before any request.
+ * crux_fwk_management_port_start() runs the whole sequence once, on one thread, before any request.
  */
 
 #include <stdbool.h>
@@ -94,8 +94,8 @@ typedef struct {
      * returned success, so that the framework gives the thread its task watchdog channel (gap C8).
      * NULL for none. */
     void (*thread_started)(management_port_thread_t thread);
-    /* True: the core part also binds the application data root (storage_port_bind_app()), with
-     * the byte limit app_root_max_bytes (gap C15). */
+    /* True: the core part also binds the application data root (crux_fwk_storage_port_bind_app()),
+     * with the byte limit app_root_max_bytes (gap C15). */
     bool bind_app_root;
     uint64_t app_root_max_bytes;
     /* The parameter table of the configuration service: an array of crux_config_service_entry_t,
@@ -107,7 +107,7 @@ typedef struct {
 /* Start HTTPS management, or refuse and leave it off. Returns once, never serves a half start. It
  * runs the core part and then the services part, with the same configuration, and returns the
  * result of the part that refused. */
-management_port_status_t management_port_start(const management_port_config_t *config);
+management_port_status_t crux_fwk_management_port_start(const management_port_config_t *config);
 
 /*
  * The two parts of the sequence, for the start function, whose application init (startup step 5)
@@ -124,14 +124,16 @@ management_port_status_t management_port_start(const management_port_config_t *c
  * MANAGEMENT_PORT_ERR_TLS_CERTIFICATE after it started configuration, status and the event thread,
  * and only web management stays off. Any other refusal leaves the services part off as a whole.
  */
-management_port_status_t management_port_start_core(const management_port_config_t *config);
-management_port_status_t management_port_start_services(const management_port_config_t *config);
+management_port_status_t
+crux_fwk_management_port_start_core(const management_port_config_t *config);
+management_port_status_t
+crux_fwk_management_port_start_services(const management_port_config_t *config);
 
 /* What happened to the TLS certificate in the core part, as the status service shows it: "not
  * started", "stored", "made at boot" (Crux made the key and a self-signed certificate in this boot,
  * specification section 5.5) or "refused". It copies a value, does not block and touches no
  * storage, as a status item source must. */
-void management_port_certificate(char *text, size_t size);
+void crux_fwk_management_port_certificate(char *text, size_t size);
 
 /*
  * The data part of a factory reset (specification section 5.3), after a successful core part, on
@@ -145,6 +147,6 @@ void management_port_certificate(char *text, size_t size);
  * MANAGEMENT_PORT_ERR_STEP_FAILED when the erase failed, or MANAGEMENT_PORT_ERR_NOT_READY before
  * the core part.
  */
-management_port_status_t management_port_factory_reset(void);
+management_port_status_t crux_fwk_management_port_factory_reset(void);
 
 #endif

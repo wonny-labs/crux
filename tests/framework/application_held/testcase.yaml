@@ -4,10 +4,10 @@ common:
   integration_platforms:
     - native_sim/native/64
   tags:
-    - controller
+    - crux_fwk
     - framework
 tests:
-  controller.framework.native_sim.application_held:
+  crux_fwk.native_sim.application_held:
     timeout: 300
     harness: console
     harness_config:

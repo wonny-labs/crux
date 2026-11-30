@@ -15,6 +15,6 @@
 
 /* Start the worker once. reload_ms must exceed period_ms plus the longest tick. Returns 0, or -1
  * for a second start, a missing tick or a zero period. */
-int storage_worker_port_start(void (*tick)(void), uint32_t period_ms, uint32_t reload_ms);
+int crux_fwk_storage_worker_port_start(void (*tick)(void), uint32_t period_ms, uint32_t reload_ms);
 
 #endif

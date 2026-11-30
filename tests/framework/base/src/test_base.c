@@ -2,8 +2,8 @@
 
 /* The base composition of the controller framework on native_sim, built as a product builds it:
  * the framework comes from the Zephyr module of this repository and the Kconfig symbol
- * CONFIG_CRUX_CONTROLLER_FRAMEWORK, the test calls the start function of
- * <controller/framework.h>, and the CMake file of this scenario names no source or include
+ * CONFIG_CRUX_FWK, the test calls the start function of
+ * <crux/fwk/framework.h>, and the CMake file of this scenario names no source or include
  * directory of the framework (only the shared HTTPS test client and the test-only include of Crux
  * Access's adapter header, for the read-only account). It runs the real Crux services, Zephyr's
  * HTTP server with Mbed TLS and the SNTP library over the loopback interface, and the Crux serial
@@ -46,8 +46,8 @@
 
 #include "https.h"
 
-#include <controller/framework.h>
 #include <crux/access.h>
+#include <crux/fwk/framework.h>
 /* Test-only: the session creation of Crux Access for channel adapters (CMakeLists.txt). */
 #include <crux_access_adapter.h>
 #include <zephyr/device.h>
@@ -119,7 +119,7 @@ static const char *const reader_commands[] = {
  * read at v4.4.0, not at the pin), and ZTEST selects TEST, so the wait is simulated time. */
 #define LOGIN_DELAY_WAIT_S 61
 
-/* The mount point of the volume (app.overlay, entry controller_storage). */
+/* The mount point of the volume (app.overlay, entry crux_fwk_storage). */
 #define VOLUME "/RAM:"
 
 static char log_text[32768];
@@ -363,7 +363,7 @@ ZTEST_SUITE(base, NULL, NULL, NULL, NULL, NULL);
 
 ZTEST(base, test_01_start_runs_every_phase)
 {
-    zassert_equal(controller_framework_start(NULL), CONTROLLER_FRAMEWORK_OK);
+    zassert_equal(crux_fwk_start(NULL), CRUX_FWK_OK);
     const char *log = drain_log();
 
     zassert_not_null(strstr(log, "phase clock ok"), "%s", log);
@@ -403,7 +403,7 @@ ZTEST(base, test_02_phases_run_in_order)
 
 ZTEST(base, test_03_a_second_start_is_refused)
 {
-    zassert_equal(controller_framework_start(NULL), CONTROLLER_FRAMEWORK_ERR_ALREADY_STARTED);
+    zassert_equal(crux_fwk_start(NULL), CRUX_FWK_ERR_ALREADY_STARTED);
 }
 
 ZTEST(base, test_04_the_listener_accepts_a_connection)
@@ -552,31 +552,31 @@ ZTEST(base, test_11_the_status_command_shows_the_captured_cause_and_the_framewor
     console_type("status");
     console_expect("{\"name\":\"reset.causes\",\"status\":\"ok\",\"type\":\"u32\",\"value\":1}",
                    false);
-    console_expect("{\"name\":\"controller.state\",\"status\":\"ok\",\"type\":\"text\","
+    console_expect("{\"name\":\"device.state\",\"status\":\"ok\",\"type\":\"text\","
                    "\"value\":\"degraded\"}",
                    false);
-    console_expect("{\"name\":\"controller.application\",\"status\":\"ok\",\"type\":\"text\","
+    console_expect("{\"name\":\"device.application\",\"status\":\"ok\",\"type\":\"text\","
                    "\"value\":\"absent\"}",
                    false);
-    console_expect("{\"name\":\"controller.safe_mode\",\"status\":\"ok\",\"type\":\"bool\","
+    console_expect("{\"name\":\"device.safe_mode\",\"status\":\"ok\",\"type\":\"bool\","
                    "\"value\":false}",
                    false);
-    console_expect("{\"name\":\"controller.boot_counter\",\"status\":\"ok\",\"type\":\"u32\","
+    console_expect("{\"name\":\"device.boot_counter\",\"status\":\"ok\",\"type\":\"u32\","
                    "\"value\":0}",
                    false);
-    console_expect("{\"name\":\"controller.boot\",\"status\":\"ok\",\"type\":\"text\","
+    console_expect("{\"name\":\"device.boot\",\"status\":\"ok\",\"type\":\"text\","
                    "\"value\":\"power\"}",
                    false);
-    console_expect("{\"name\":\"controller.watchdog\",\"status\":\"ok\",\"type\":\"text\","
+    console_expect("{\"name\":\"device.watchdog\",\"status\":\"ok\",\"type\":\"text\","
                    "\"value\":\"not-armed\"}",
                    false);
-    console_expect("{\"name\":\"controller.last_fault\",\"status\":\"ok\",\"type\":\"text\","
+    console_expect("{\"name\":\"device.last_fault\",\"status\":\"ok\",\"type\":\"text\","
                    "\"value\":\"none\"}",
                    false);
-    console_expect("{\"name\":\"controller.stack_min\",\"status\":\"ok\",\"type\":\"text\"", false);
+    console_expect("{\"name\":\"device.stack_min\",\"status\":\"ok\",\"type\":\"text\"", false);
     /* The blank disk holds no device identity, so Crux made the key and a self-signed certificate
      * in this boot, and the status service says so (specification section 5.5, interim state). */
-    console_expect("{\"name\":\"controller.certificate\",\"status\":\"ok\",\"type\":\"text\","
+    console_expect("{\"name\":\"device.certificate\",\"status\":\"ok\",\"type\":\"text\","
                    "\"value\":\"made at boot\"}",
                    false);
     console_expect("> ", false);
@@ -600,7 +600,7 @@ ZTEST(base, test_12_the_first_account_logs_in_over_https)
     (void)snprintf(headers, sizeof headers, "%sX-Crux-Request: 1\r\n", cookie);
     zassert_equal(https_request("GET", "/api/v1/status", headers, NULL, response, sizeof response),
                   200, "%s", response);
-    zassert_not_null(strstr(response, "controller.state"), "%s", response);
+    zassert_not_null(strstr(response, "device.state"), "%s", response);
 }
 
 /* In a logged-in session, run help and check that it lists exactly the given commands, each once.

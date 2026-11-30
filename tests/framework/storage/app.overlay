@@ -3,7 +3,7 @@
  * ../common, which keeps its bytes across a restart of the simulated process; Crux Logging on an
  * emulated UART that the test reads; and the Crux serial console on a second emulated UART through
  * the alias crux-serial0, which the test types into. Unlike there, the volume of the entry
- * controller_storage is LittleFS on the flash simulator, which keeps its bytes in a file of the host,
+ * crux_fwk_storage is LittleFS on the flash simulator, which keeps its bytes in a file of the host,
  * so the volume survives the restart of the simulated process; the first boot finds it blank. */
 / {
     aliases { crux-serial0 = &serial_test; };
@@ -36,7 +36,7 @@
         #address-cells = <1>;
         #size-cells = <1>;
 
-        controller_retained: retention@0 {
+        crux_fwk_retained: retention@0 {
             compatible = "zephyr,retention";
             status = "okay";
             reg = <0x0 0x30>;
@@ -47,10 +47,10 @@
 
     fstab {
         compatible = "zephyr,fstab";
-        controller_storage: controller-storage {
+        crux_fwk_storage: crux-fwk-storage {
             compatible = "zephyr,fstab,littlefs";
             mount-point = "/lfs";
-            partition = <&controller_partition>;
+            partition = <&crux_fwk_partition>;
             read-size = <16>;
             prog-size = <16>;
             cache-size = <64>;
@@ -66,9 +66,9 @@
  * places its partition). */
 &flash0 {
     partitions {
-        controller_partition: partition@100000 {
+        crux_fwk_partition: partition@100000 {
             compatible = "zephyr,mapped-partition";
-            label = "controller-storage";
+            label = "crux-fwk-storage";
             reg = <0x00100000 0x00040000>;
         };
     };

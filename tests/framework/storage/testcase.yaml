@@ -4,10 +4,10 @@ common:
   integration_platforms:
     - native_sim/native/64
   tags:
-    - controller
+    - crux_fwk
     - framework
 tests:
-  controller.framework.native_sim.storage:
+  crux_fwk.native_sim.storage:
     timeout: 600
     harness: console
     harness_config:
@@ -49,7 +49,7 @@ tests:
         - "factory reset requested by an operator"
         # The framework's own security event; Crux Reboot waits for the events to drain before its
         # last policy check, which runs the factory reset (criterion 44, without persistence).
-        - "controller.factory_reset"
+        - "device.factory_reset"
         # The factory reset's own log lines can be lost: the reset follows before the deferred log
         # thread writes them. Boot 3 shows the result.
         # Boot 3: first-account setup is open and the identity is kept; failed logins (criterion 43).

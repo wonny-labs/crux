@@ -124,8 +124,8 @@ class Application(unittest.TestCase):
         for entry in ("init", "start", "stop", "safe_state"):
             with self.subTest(entry=entry):
                 self.assertRegex(text, rf"\.{entry}\s*=\s*product_{entry},")
-        self.assertRegex(text, r"controller_framework_start\(&product_app\)")
-        self.assertRegex(text, r"static const controller_app_t product_app")
+        self.assertRegex(text, r"crux_fwk_start\(&product_app\)")
+        self.assertRegex(text, r"static const crux_fwk_app_t product_app")
 
     def test_main_names_no_board_and_no_path_of_the_framework(self):
         for path in (APP / "src" / "main.c", APP / "CMakeLists.txt"):
@@ -138,9 +138,9 @@ class Application(unittest.TestCase):
         text = (APP / "CMakeLists.txt").read_text()
         # main.c includes <crux/logging.h>, so the copy links its public usage target too: the
         # framework's target does not pass Crux's include directories on (nightly run 46086523911).
-        self.assertIn("target_link_libraries(app PRIVATE controller::framework crux::logging)", text)
+        self.assertIn("target_link_libraries(app PRIVATE crux::fwk crux::logging)", text)
         self.assertIn("<crux/logging.h>", (APP / "src" / "main.c").read_text())
-        self.assertIn("controller_framework_image()", text)
+        self.assertIn("crux_fwk_image()", text)
         self.assertIn("target_sources(app PRIVATE src/main.c)", text)
 
     def test_the_first_test_looks_for_the_lines_that_main_writes_in_order(self):
@@ -165,7 +165,7 @@ class Configuration(unittest.TestCase):
 
     def test_prj_conf_turns_the_framework_on_and_holds_no_board_value(self):
         common = assignments(APP / "prj.conf")
-        self.assertEqual("y", common["CONFIG_CRUX_CONTROLLER_FRAMEWORK"])
+        self.assertEqual("y", common["CONFIG_CRUX_FWK"])
         for symbol in common:
             for word in self.BOARD_WORDS:
                 with self.subTest(symbol=symbol, word=word):
@@ -186,7 +186,7 @@ class Configuration(unittest.TestCase):
     def test_the_reference_board_overlay_has_the_roles_of_the_base_image(self):
         text = (BOARDS / f"{REFERENCE}.overlay").read_text()
         for role in ("crux-serial0 = &lpuart3;", "crux-watchdog0 = &wdog0;", "zephyr,log-uart = &logging_uarts;",
-                     "controller_storage: controller-storage", "controller_retained: retention@0",
+                     "crux_fwk_storage: crux-fwk-storage", "crux_fwk_retained: retention@0",
                      "local-mac-address", "reg = <0x20200000 0x7ff00>;"):
             with self.subTest(role=role):
                 self.assertIn(role, text)
@@ -194,8 +194,8 @@ class Configuration(unittest.TestCase):
     def test_only_native_sim_starts_without_a_watchdog_and_uses_the_test_entropy(self):
         native = assignments(BOARDS / "native_sim_native_64.conf")
         reference = assignments(BOARDS / f"{REFERENCE}.conf")
-        self.assertEqual("y", native["CONFIG_CRUX_CONTROLLER_START_WITHOUT_WATCHDOG"])
-        self.assertNotIn("CONFIG_CRUX_CONTROLLER_START_WITHOUT_WATCHDOG", reference)
+        self.assertEqual("y", native["CONFIG_CRUX_FWK_START_WITHOUT_WATCHDOG"])
+        self.assertNotIn("CONFIG_CRUX_FWK_START_WITHOUT_WATCHDOG", reference)
         for symbol in ("CONFIG_FAKE_ENTROPY_NATIVE_SIM", "CONFIG_TEST_RANDOM_GENERATOR", "CONFIG_SHELL",
                        "CONFIG_CRUX_DEVELOPMENT_IMAGE", "CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS"):
             with self.subTest(symbol=symbol):
@@ -207,7 +207,7 @@ class Configuration(unittest.TestCase):
     def test_the_native_sim_overlay_has_the_roles_that_the_framework_looks_up(self):
         text = (BOARDS / "native_sim_native_64.overlay").read_text()
         for role in ("crux-serial0 = &console_emul;", "zephyr,log-uart = &logging_uarts;",
-                     "controller_storage: controller-storage", "zephyr,uart-emul"):
+                     "crux_fwk_storage: crux-fwk-storage", "zephyr,uart-emul"):
             with self.subTest(role=role):
                 self.assertIn(role, text)
 
@@ -226,7 +226,7 @@ class Readme(unittest.TestCase):
         text = (TEMPLATE / "README.md").read_text()
         for phrase in ("full commit SHA", "template-revision", "never reach a copy", "criteria 19 and 38",
                        "through the framework's manifest import", "CONFIG_FAKE_ENTROPY_NATIVE_SIM",
-                       "CONFIG_CRUX_CONTROLLER_START_WITHOUT_WATCHDOG", "-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON",
+                       "CONFIG_CRUX_FWK_START_WITHOUT_WATCHDOG", "-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON",
                        "*Standard*", "*Project-specific workaround*", "*documented but optional*"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)

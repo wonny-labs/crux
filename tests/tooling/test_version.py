@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of the framework version: <controller/version.h>, the one place the number is kept.
+"""Tests of the framework version: <crux/fwk/version.h>, the one place the number is kept.
 
 The header follows Crux's <crux/version.h> (Crux ADR-0008): Semantic Versioning 2.0.0, and on
 main the next planned release with the pre-release identifier "dev". It is the version of the
@@ -16,16 +16,16 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 INCLUDE = ROOT / "include"
-HEADER = INCLUDE / "controller" / "version.h"
+HEADER = INCLUDE / "crux" / "fwk" / "version.h"
 PARTS = ("MAJOR", "MINOR", "PATCH", "PRERELEASE", "STRING")
 PRERELEASE = re.compile(r"(dev|rc\.(0|[1-9][0-9]*))?")
 
 
 def macros():
-    """The CONTROLLER_VERSION_* macros of the header, name to value text."""
+    """The CRUX_FWK_VERSION_* macros of the header, name to value text."""
     found = {}
     for name, value in re.findall(
-        r"(?m)^#define\s+(CONTROLLER_VERSION_\w+)\s+(.+?)\s*$", HEADER.read_text()
+        r"(?m)^#define\s+(CRUX_FWK_VERSION_\w+)\s+(.+?)\s*$", HEADER.read_text()
     ):
         found[name] = value
     return found
@@ -33,8 +33,8 @@ def macros():
 
 def parts():
     values = macros()
-    numbers = [int(values[f"CONTROLLER_VERSION_{part}"]) for part in ("MAJOR", "MINOR", "PATCH")]
-    prerelease = re.fullmatch(r'"([^"]*)"', values["CONTROLLER_VERSION_PRERELEASE"]).group(1)
+    numbers = [int(values[f"CRUX_FWK_VERSION_{part}"]) for part in ("MAJOR", "MINOR", "PATCH")]
+    prerelease = re.fullmatch(r'"([^"]*)"', values["CRUX_FWK_VERSION_PRERELEASE"]).group(1)
     return numbers, prerelease
 
 
@@ -58,21 +58,21 @@ class VersionHeaderTest(unittest.TestCase):
         for name in PARTS:
             with self.subTest(name=name):
                 self.assertEqual(
-                    1, len(re.findall(rf"(?m)^#define\s+CONTROLLER_VERSION_{name}\s", text))
+                    1, len(re.findall(rf"(?m)^#define\s+CRUX_FWK_VERSION_{name}\s", text))
                 )
 
     def test_numeric_parts_are_decimal_integers(self):
         values = macros()
         for part in ("MAJOR", "MINOR", "PATCH"):
             with self.subTest(part=part):
-                self.assertRegex(values[f"CONTROLLER_VERSION_{part}"], r"^(0|[1-9][0-9]*)$")
+                self.assertRegex(values[f"CRUX_FWK_VERSION_{part}"], r"^(0|[1-9][0-9]*)$")
 
     def test_prerelease_is_empty_dev_or_a_release_candidate(self):
         prerelease = parts()[1]
         self.assertIsNotNone(PRERELEASE.fullmatch(prerelease), prerelease)
 
     def test_string_equals_the_parts(self):
-        self.assertEqual(f'"{expected_string()}"', macros()["CONTROLLER_VERSION_STRING"])
+        self.assertEqual(f'"{expected_string()}"', macros()["CRUX_FWK_VERSION_STRING"])
 
     def test_main_carries_the_approved_development_version(self):
         # No release and no tag exist, so main names the next planned release with "dev".
@@ -81,20 +81,20 @@ class VersionHeaderTest(unittest.TestCase):
     def test_no_version_number_macro_before_1_0(self):
         # Before 1.0 the numbers name the target release, so a number cannot tell a snapshot of
         # main from the release. As in Crux, version-number feature checks are not supported.
-        self.assertNotIn("CONTROLLER_VERSION_NUMBER", HEADER.read_text())
+        self.assertNotIn("CRUX_FWK_VERSION_NUMBER", HEADER.read_text())
 
     @unittest.skipUnless(compiler(), "no C compiler")
     def test_header_compiles_alone_and_gives_the_string(self):
         probe = (
-            "#include <controller/version.h>\n"
+            "#include <crux/fwk/version.h>\n"
             "#include <stdio.h>\n"
-            "_Static_assert(CONTROLLER_VERSION_MAJOR >= 0 && CONTROLLER_VERSION_MINOR >= 0 &&\n"
-            "               CONTROLLER_VERSION_PATCH >= 0, \"numeric parts\");\n"
+            "_Static_assert(CRUX_FWK_VERSION_MAJOR >= 0 && CRUX_FWK_VERSION_MINOR >= 0 &&\n"
+            "               CRUX_FWK_VERSION_PATCH >= 0, \"numeric parts\");\n"
             "int main(void)\n{\n"
-            "    printf(\"%d.%d.%d|%s|%s\\n\", CONTROLLER_VERSION_MAJOR,\n"
-            "           CONTROLLER_VERSION_MINOR, CONTROLLER_VERSION_PATCH,\n"
-            "           CONTROLLER_VERSION_PRERELEASE,\n"
-            "           CONTROLLER_VERSION_STRING);\n"
+            "    printf(\"%d.%d.%d|%s|%s\\n\", CRUX_FWK_VERSION_MAJOR,\n"
+            "           CRUX_FWK_VERSION_MINOR, CRUX_FWK_VERSION_PATCH,\n"
+            "           CRUX_FWK_VERSION_PRERELEASE,\n"
+            "           CRUX_FWK_VERSION_STRING);\n"
             "    return 0;\n}\n"
         )
         with tempfile.TemporaryDirectory() as temporary:

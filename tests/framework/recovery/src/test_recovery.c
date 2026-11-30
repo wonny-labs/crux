@@ -29,8 +29,8 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-#include <controller/framework.h>
-#include <controller/framework_test.h>
+#include <crux/fwk/framework.h>
+#include <crux/fwk/framework_test.h>
 #include <zephyr/kernel.h>
 
 #include "scenario.h"
@@ -86,11 +86,11 @@ static void leave_safe_mode(void)
         return;
     }
     scenario_console_type("status");
-    if (!expect("{\"name\":\"controller.state\",\"status\":\"ok\",\"type\":\"text\","
+    if (!expect("{\"name\":\"device.state\",\"status\":\"ok\",\"type\":\"text\","
                 "\"value\":\"recovery\"}") ||
-        !expect("{\"name\":\"controller.safe_mode\",\"status\":\"ok\",\"type\":\"bool\","
+        !expect("{\"name\":\"device.safe_mode\",\"status\":\"ok\",\"type\":\"bool\","
                 "\"value\":true}") ||
-        !expect("{\"name\":\"controller.boot_counter\",\"status\":\"ok\",\"type\":\"u32\","
+        !expect("{\"name\":\"device.boot_counter\",\"status\":\"ok\",\"type\":\"u32\","
                 "\"value\":3}") ||
         !expect("> ")) {
         return;
@@ -114,24 +114,24 @@ int main(void)
 
     switch (boot) {
     case 1:
-        (void)controller_framework_inject(CONTROLLER_FRAMEWORK_FAULT_STEP_STALL, "command line");
+        (void)crux_fwk_inject(CRUX_FWK_FAULT_STEP_STALL, "command line");
         break;
     case 2:
-        (void)controller_framework_inject(CONTROLLER_FRAMEWORK_FAULT_FATAL, NULL);
+        (void)crux_fwk_inject(CRUX_FWK_FAULT_FATAL, NULL);
         break;
     case 3:
-        (void)controller_framework_inject(CONTROLLER_FRAMEWORK_FAULT_THREAD_STALL, "time");
+        (void)crux_fwk_inject(CRUX_FWK_FAULT_THREAD_STALL, "time");
         break;
     case 4:
-        (void)controller_framework_inject(CONTROLLER_FRAMEWORK_FAULT_THREAD_STALL, "reboot");
+        (void)crux_fwk_inject(CRUX_FWK_FAULT_THREAD_STALL, "reboot");
         break;
     case 6:
-        (void)controller_framework_inject(CONTROLLER_FRAMEWORK_FAULT_THREAD_STALL, "web session");
+        (void)crux_fwk_inject(CRUX_FWK_FAULT_THREAD_STALL, "web session");
         break;
     default:
         break;
     }
-    if (controller_framework_start(NULL) != CONTROLLER_FRAMEWORK_OK) {
+    if (crux_fwk_start(NULL) != CRUX_FWK_OK) {
         fail("the start function");
     }
     if (boot == 5) {

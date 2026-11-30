@@ -7,7 +7,7 @@
  *   Serial accepts only an emulated UART on native_sim. src/interactive.c bridges it to uart1, a PTY UART
  *   that native_sim connects to a new pseudo-terminal of the host.
  * - The store is a FAT volume on a flash disk of the flash simulator, which native_sim keeps in a
- *   host file. The fstab entry is controller_storage, the name that the composition zone looks up.
+ *   host file. The fstab entry is crux_fwk_storage, the name that the composition zone looks up.
  *   The partition and the disk are those of Crux's management composition on native_sim
  *   (tests/native/management_composition/app.overlay at the pinned Crux). */
 /delete-node/ &storage_partition;
@@ -43,7 +43,7 @@
         status = "okay";
     };
 
-    controller_disk: controller-disk {
+    crux_fwk_disk: crux-fwk-disk {
         compatible = "zephyr,flash-disk";
         partition = <&storage_partition>;
         disk-name = "SD";
@@ -53,7 +53,7 @@
 
     fstab {
         compatible = "zephyr,fstab";
-        controller_storage: controller-storage {
+        crux_fwk_storage: crux-fwk-storage {
             compatible = "zephyr,fstab,fatfs";
             mount-point = "/SD:";
             disk-access;

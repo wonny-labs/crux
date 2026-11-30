@@ -4,10 +4,10 @@ common:
   integration_platforms:
     - native_sim/native/64
   tags:
-    - controller
+    - crux_fwk
     - framework
 tests:
-  controller.framework.native_sim.no_watchdog:
+  crux_fwk.native_sim.no_watchdog:
     timeout: 300
     harness: console
     harness_config:

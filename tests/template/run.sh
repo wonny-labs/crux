@@ -163,9 +163,9 @@ build_native() {
     export ZEPHYR_TOOLCHAIN_VARIANT="${ZEPHYR_TOOLCHAIN_VARIANT:-host}"
     west build -p always -b "$native" -d "$folder/build/native_sim" product/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
     local config="$folder/build/native_sim/zephyr/.config"
-    require_options "$config" CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y CONFIG_CRUX_CONTROLLER_FRAMEWORK=y \
-        CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT=y \
-        CONFIG_CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC=y
+    require_options "$config" CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y CONFIG_CRUX_FWK=y \
+        CONFIG_CRUX_FWK_SUPERVISION=y CONFIG_CRUX_FWK_MANAGEMENT=y \
+        CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_FWK_TIME_SYNC=y
     # The framework comes from the project of the workspace, not from the clone that ran this script.
     grep -qF "$folder/crux-controller" "$folder/build/native_sim/zephyr_modules.txt" ||
         fail "the module crux-controller is not the project of the workspace"
@@ -205,16 +205,16 @@ build_board() {
     for output in zephyr.bin zephyr.elf; do
         [[ -f "$build/$output" ]] || fail "missing $output"
     done
-    require_options "$build/.config" CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y CONFIG_CRUX_CONTROLLER_FRAMEWORK=y \
-        CONFIG_CRUX_CONTROLLER_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_CONTROLLER_FRAMEWORK_MANAGEMENT=y \
-        CONFIG_CRUX_CONTROLLER_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC=y \
+    require_options "$build/.config" CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y CONFIG_CRUX_FWK=y \
+        CONFIG_CRUX_FWK_SUPERVISION=y CONFIG_CRUX_FWK_MANAGEMENT=y \
+        CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_FWK_TIME_SYNC=y \
         CONFIG_STACK_CANARIES=y CONFIG_HW_STACK_PROTECTION=y CONFIG_RETENTION=y
     # The board files are no development build: no start without a watchdog, no test entropy, no
     # shell and no task watchdog hardware fallback (criteria 19 and 38 for these options).
-    refuse_options "$build/.config" CONFIG_CRUX_CONTROLLER_START_WITHOUT_WATCHDOG=y \
+    refuse_options "$build/.config" CONFIG_CRUX_FWK_START_WITHOUT_WATCHDOG=y \
         CONFIG_FAKE_ENTROPY_NATIVE_SIM=y CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_SHELL=y \
         CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y
-    for node in crux-watchdog0 controller_storage controller_retained; do
+    for node in crux-watchdog0 crux_fwk_storage crux_fwk_retained; do
         grep -q "$node" "$build/zephyr.dts" || fail "no $node in the devicetree of the copy"
     done
     printf 'ok: the copy of the template builds for %s. No flash, reset or hardware command was run.\n' "$board"

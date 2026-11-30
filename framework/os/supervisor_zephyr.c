@@ -145,12 +145,12 @@ static void latched(boot_fault_reason_t reason, const char *name)
 {
     char text[CRUX_LOG_TEXT_MAX];
 
-    recovery_fault(reason, name, (uint32_t)k_uptime_get(), 0u);
+    crux_fwk_recovery_fault(reason, name, (uint32_t)k_uptime_get(), 0u);
     if (config.latched != NULL) {
         config.latched();
     }
     (void)snprintf(text, sizeof text, "fault latched reason=%s name=%s: feeding stopped, %s",
-                   boot_fault_reason_name(reason), name,
+                   crux_fwk_boot_fault_reason_name(reason), name,
                    armed ? "the watchdog resets the device" : "software reset requested");
     say(CRUX_LOG_ERROR, text);
     if (!armed) {
@@ -175,10 +175,11 @@ static void supervisor_run(void *unused0, void *unused1, void *unused2)
         k_spinlock_key_t key = k_spin_lock(&lock);
         const supervision_channels_t channels = {channel_names, channel_count,
                                                  (uint32_t)atomic_get(&expired)};
-        const supervision_action_t action = supervision_poll(&state, now, &channels);
-        /* A fault latched from outside (supervisor_port_latch()) is carried out here, once. */
-        const bool reported =
-            action == SUPERVISION_STOPPED && supervision_take_report(&state, &reason, name);
+        const supervision_action_t action = crux_fwk_supervision_poll(&state, now, &channels);
+        /* A fault latched from outside (crux_fwk_supervisor_port_latch()) is carried out here,
+         * once. */
+        const bool reported = action == SUPERVISION_STOPPED &&
+                              crux_fwk_supervision_take_report(&state, &reason, name);
 
         if (action == SUPERVISION_LATCH) {
             reason = state.reason;
@@ -204,16 +205,16 @@ static void supervisor_run(void *unused0, void *unused1, void *unused2)
     }
 }
 
-supervisor_port_status_t supervisor_port_start(const supervisor_port_config_t *configuration,
-                                               int *watchdog_status)
+supervisor_port_status_t
+crux_fwk_supervisor_port_start(const supervisor_port_config_t *configuration, int *watchdog_status)
 {
     if (started || configuration == NULL ||
-        !supervision_timing_valid(configuration->timeout_ms, configuration->period_ms)) {
+        !crux_fwk_supervision_timing_valid(configuration->timeout_ms, configuration->period_ms)) {
         return SUPERVISOR_PORT_ERR;
     }
     started = true;
     config = *configuration;
-    supervision_init(&state);
+    crux_fwk_supervision_init(&state);
     for (size_t slot = 0; slot < channel_count; slot++) {
         channel_ids[slot] = -1;
     }
@@ -235,19 +236,19 @@ supervisor_port_status_t supervisor_port_start(const supervisor_port_config_t *c
     return armed ? SUPERVISOR_PORT_ARMED : SUPERVISOR_PORT_NOT_ARMED;
 }
 
-void supervisor_port_step_begin(const char *name, uint32_t deadline_ms)
+void crux_fwk_supervisor_port_step_begin(const char *name, uint32_t deadline_ms)
 {
     const k_spinlock_key_t key = k_spin_lock(&lock);
 
-    supervision_step_begin(&state, (uint64_t)k_uptime_get(), name, deadline_ms);
+    crux_fwk_supervision_step_begin(&state, (uint64_t)k_uptime_get(), name, deadline_ms);
     k_spin_unlock(&lock, key);
 }
 
-void supervisor_port_step_end(void)
+void crux_fwk_supervisor_port_step_end(void)
 {
     const k_spinlock_key_t key = k_spin_lock(&lock);
 
-    supervision_step_end(&state);
+    crux_fwk_supervision_step_end(&state);
     k_spin_unlock(&lock, key);
 }
 
@@ -265,7 +266,7 @@ static int free_slot(void)
     return -1;
 }
 
-int supervisor_port_channel_add(const char *name, uint32_t reload_ms)
+int crux_fwk_supervisor_port_channel_add(const char *name, uint32_t reload_ms)
 {
     k_spinlock_key_t key = k_spin_lock(&lock);
     const int handle = name != NULL && reload_ms != 0u ? free_slot() : -1;
@@ -291,14 +292,14 @@ int supervisor_port_channel_add(const char *name, uint32_t reload_ms)
     return id < 0 ? -1 : handle;
 }
 
-void supervisor_port_channel_feed(int handle)
+void crux_fwk_supervisor_port_channel_feed(int handle)
 {
     if (handle >= 0 && (size_t)handle < channel_count && channel_ids[handle] >= 0) {
         (void)task_wdt_feed(channel_ids[handle]);
     }
 }
 
-void supervisor_port_channel_delete(int handle)
+void crux_fwk_supervisor_port_channel_delete(int handle)
 {
     if (handle < 0 || (size_t)handle >= channel_count) {
         return;
@@ -318,15 +319,15 @@ void supervisor_port_channel_delete(int handle)
     k_spin_unlock(&lock, key);
 }
 
-void supervisor_port_latch(boot_fault_reason_t reason, const char *name)
+void crux_fwk_supervisor_port_latch(boot_fault_reason_t reason, const char *name)
 {
     const k_spinlock_key_t key = k_spin_lock(&lock);
 
-    (void)supervision_latch(&state, reason, name);
+    (void)crux_fwk_supervision_latch(&state, reason, name);
     k_spin_unlock(&lock, key);
 }
 
-bool supervisor_port_stack_min(char *name, size_t size, uint32_t *unused_bytes)
+bool crux_fwk_supervisor_port_stack_min(char *name, size_t size, uint32_t *unused_bytes)
 {
     char copy[BOOT_NAME_SIZE];
     const k_spinlock_key_t key = k_spin_lock(&lock);
@@ -346,17 +347,17 @@ bool supervisor_port_stack_min(char *name, size_t size, uint32_t *unused_bytes)
     return measured;
 }
 
-uint64_t supervisor_port_uptime_ms(void)
+uint64_t crux_fwk_supervisor_port_uptime_ms(void)
 {
     return (uint64_t)k_uptime_get();
 }
 
-void supervisor_port_fatal(void)
+void crux_fwk_supervisor_port_fatal(void)
 {
     k_oops();
 }
 
-void supervisor_port_stall(void)
+void crux_fwk_supervisor_port_stall(void)
 {
     for (;;) {
         k_sleep(K_FOREVER);

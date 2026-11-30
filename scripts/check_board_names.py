@@ -11,7 +11,7 @@ sources" (section 7.2), no wider:
 * the application interface: every ``.c`` and ``.h`` file under ``include/``;
 * the base image: the sources that ``app/CMakeLists.txt`` adds to the target ``app`` outside every
   ``if()``, ``foreach()``, ``while()``, ``function()`` and ``macro()`` block or directly in the branch
-  of ``if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)``, and the local headers
+  of ``if(CONFIG_CRUX_FWK)``, and the local headers
   (``#include "..."``) that they include outside every preprocessor conditional, transitively. An
   include guard (``#ifndef X`` then ``#define X`` as the first directives of a header) is not a
   conditional.
@@ -40,7 +40,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 MODULE_TREES = ("framework", "zephyr", "include")
 SUFFIXES = (".c", ".h")
 APP_BUILD_FILE = "app/CMakeLists.txt"
-FRAMEWORK_CONDITION = "CONFIG_CRUX_CONTROLLER_FRAMEWORK"
+FRAMEWORK_CONDITION = "CONFIG_CRUX_FWK"
 
 # A name starts after a character that is not a letter or digit (an underscore, a dot, a hyphen or a
 # slash may precede it, as in CONFIG_SOC_MIMXRT1062 or nxp,imx-wdog) and ends before a letter, unless
@@ -156,7 +156,7 @@ def top_level_app_sources(repo):
     """The files that app/CMakeLists.txt adds to the target app for the base image.
 
     Those are the target_sources() calls outside every block, and those inside the branch of
-    ``if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)`` itself (not its else() or elseif() branches, and not a
+    ``if(CONFIG_CRUX_FWK)`` itself (not its else() or elseif() branches, and not a
     block nested in it), which only the base image builds.
     """
     build_file = repo / APP_BUILD_FILE

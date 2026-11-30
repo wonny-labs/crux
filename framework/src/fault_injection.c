@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* Fault injection for the native_sim scenarios (<controller/framework_test.h>). Built only with
- * CONFIG_CRUX_CONTROLLER_FRAMEWORK_FAULT_INJECTION, which depends on native_sim. */
+/* Fault injection for the native_sim scenarios (<crux/fwk/framework_test.h>). Built only with
+ * CONFIG_CRUX_FWK_FAULT_INJECTION, which depends on native_sim. */
 
-#include <controller/framework_test.h>
+#include <crux/fwk/framework_test.h>
 
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -13,13 +13,13 @@
 #include "controller_state.h"
 #include "fault_injection.h"
 
-#ifndef CONFIG_CRUX_CONTROLLER_FRAMEWORK_FAULT_INJECTION
-#error "fault_injection.c is built only with CONFIG_CRUX_CONTROLLER_FRAMEWORK_FAULT_INJECTION"
+#ifndef CONFIG_CRUX_FWK_FAULT_INJECTION
+#error "fault_injection.c is built only with CONFIG_CRUX_FWK_FAULT_INJECTION"
 #endif
 
 #define NAME_SIZE 32u
 
-static controller_framework_fault_t armed;
+static crux_fwk_fault_t armed;
 static char armed_name[NAME_SIZE];
 static atomic_bool fatal_taken;
 /* One bit per service_id_t that reads as failed. */
@@ -34,16 +34,16 @@ static int service_of(const char *name)
         return -1;
     }
     for (int service = 0; service < SERVICE_COUNT; service++) {
-        if (strcmp(name, service_id_name((service_id_t)service)) == 0) {
+        if (strcmp(name, crux_fwk_service_id_name((service_id_t)service)) == 0) {
             return service;
         }
     }
     return -1;
 }
 
-static int inject_apart(controller_framework_fault_t fault, const char *name)
+static int inject_apart(crux_fwk_fault_t fault, const char *name)
 {
-    if (fault == CONTROLLER_FRAMEWORK_FAULT_CHANNEL_REFUSED) {
+    if (fault == CRUX_FWK_FAULT_CHANNEL_REFUSED) {
         if (name == NULL || name[0] == '\0' || strlen(name) >= NAME_SIZE) {
             return -1;
         }
@@ -56,7 +56,7 @@ static int inject_apart(controller_framework_fault_t fault, const char *name)
     if (service < 0) {
         return -1;
     }
-    if (fault == CONTROLLER_FRAMEWORK_FAULT_SERVICE_DOWN) {
+    if (fault == CRUX_FWK_FAULT_SERVICE_DOWN) {
         (void)atomic_fetch_or(&services_down, 1u << (unsigned)service);
     } else {
         (void)atomic_fetch_and(&services_down, ~(1u << (unsigned)service));
@@ -64,23 +64,23 @@ static int inject_apart(controller_framework_fault_t fault, const char *name)
     return 0;
 }
 
-int controller_framework_inject(controller_framework_fault_t fault, const char *name)
+int crux_fwk_inject(crux_fwk_fault_t fault, const char *name)
 {
     switch (fault) {
-    case CONTROLLER_FRAMEWORK_FAULT_SERVICE_DOWN:
-    case CONTROLLER_FRAMEWORK_FAULT_SERVICE_UP:
-    case CONTROLLER_FRAMEWORK_FAULT_CHANNEL_REFUSED:
+    case CRUX_FWK_FAULT_SERVICE_DOWN:
+    case CRUX_FWK_FAULT_SERVICE_UP:
+    case CRUX_FWK_FAULT_CHANNEL_REFUSED:
         return inject_apart(fault, name);
-    case CONTROLLER_FRAMEWORK_FAULT_STEP_STALL:
-    case CONTROLLER_FRAMEWORK_FAULT_THREAD_STALL:
+    case CRUX_FWK_FAULT_STEP_STALL:
+    case CRUX_FWK_FAULT_THREAD_STALL:
         if (name == NULL || name[0] == '\0' || strlen(name) >= NAME_SIZE) {
             return -1;
         }
         /* The length was checked above: the name and its terminator fit. */
         memcpy(armed_name, name, strlen(name) + 1u);
         break;
-    case CONTROLLER_FRAMEWORK_FAULT_FATAL:
-    case CONTROLLER_FRAMEWORK_FAULT_NONE:
+    case CRUX_FWK_FAULT_FATAL:
+    case CRUX_FWK_FAULT_NONE:
         armed_name[0] = '\0';
         break;
     default:
@@ -90,30 +90,29 @@ int controller_framework_inject(controller_framework_fault_t fault, const char *
     return 0;
 }
 
-bool fault_injection_step_stalls(const char *step)
+bool crux_fwk_fault_injection_step_stalls(const char *step)
 {
-    return armed == CONTROLLER_FRAMEWORK_FAULT_STEP_STALL && step != NULL &&
-           strcmp(step, armed_name) == 0;
+    return armed == CRUX_FWK_FAULT_STEP_STALL && step != NULL && strcmp(step, armed_name) == 0;
 }
 
-bool fault_injection_thread_stalls(const char *thread)
+bool crux_fwk_fault_injection_thread_stalls(const char *thread)
 {
-    return armed == CONTROLLER_FRAMEWORK_FAULT_THREAD_STALL && thread != NULL &&
+    return armed == CRUX_FWK_FAULT_THREAD_STALL && thread != NULL &&
            strcmp(thread, armed_name) == 0;
 }
 
-bool fault_injection_fatal_due(void)
+bool crux_fwk_fault_injection_fatal_due(void)
 {
-    return armed == CONTROLLER_FRAMEWORK_FAULT_FATAL && !atomic_exchange(&fatal_taken, true);
+    return armed == CRUX_FWK_FAULT_FATAL && !atomic_exchange(&fatal_taken, true);
 }
 
-bool fault_injection_service_down(int service)
+bool crux_fwk_fault_injection_service_down(int service)
 {
     return service >= 0 && service < SERVICE_COUNT &&
            (atomic_load(&services_down) & (1u << (unsigned)service)) != 0u;
 }
 
-bool fault_injection_channel_refused(const char *name)
+bool crux_fwk_fault_injection_channel_refused(const char *name)
 {
     return name != NULL && refused_channel[0] != '\0' && strcmp(name, refused_channel) == 0;
 }

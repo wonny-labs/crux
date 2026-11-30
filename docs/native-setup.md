@@ -130,16 +130,16 @@ which needs the run-test requirements installed above.
 
 | Directory | Twister ids |
 |---|---|
-| `base` | `controller.framework.native_sim.base` |
-| `application` | `controller.framework.native_sim.application` |
-| `application_held` | `controller.framework.native_sim.application_held` |
-| `interactive` | `controller.framework.native_sim.interactive` |
-| `management_listener` | `controller.framework.native_sim.management_listener` |
-| `no_watchdog` | `controller.framework.native_sim.no_watchdog` |
-| `recovery` | `controller.framework.native_sim.recovery` |
-| `storage` | `controller.framework.native_sim.storage` |
-| `storage_port` | `controller.framework.native_sim.storage_port.no_format`, `.store_root_refused` |
-| `time_sync` | `controller.framework.native_sim.time_sync` |
+| `base` | `crux_fwk.native_sim.base` |
+| `application` | `crux_fwk.native_sim.application` |
+| `application_held` | `crux_fwk.native_sim.application_held` |
+| `interactive` | `crux_fwk.native_sim.interactive` |
+| `management_listener` | `crux_fwk.native_sim.management_listener` |
+| `no_watchdog` | `crux_fwk.native_sim.no_watchdog` |
+| `recovery` | `crux_fwk.native_sim.recovery` |
+| `storage` | `crux_fwk.native_sim.storage` |
+| `storage_port` | `crux_fwk.native_sim.storage_port.no_format`, `.store_root_refused` |
+| `time_sync` | `crux_fwk.native_sim.time_sync` |
 
 What a scenario can and cannot show is stated in the header of its test source. The `base` job runs the command
 above as one step and its later steps build for the board. Read the checks of a commit on GitHub for the real

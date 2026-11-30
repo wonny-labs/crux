@@ -9,7 +9,7 @@ The framework stays a Zephyr module that the copy imports with west at a pinned 
 | File | Purpose |
 | --- | --- |
 | `west.yml` | The west manifest of the product repository: the framework at a full commit SHA, with Crux and Zephyr through the framework's manifest |
-| `app/src/main.c` | `main()`, which passes the product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`) to the start function of `<controller/framework.h>` |
+| `app/src/main.c` | `main()`, which passes the product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`) to the start function of `<crux/fwk/framework.h>` |
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
@@ -64,21 +64,21 @@ Read the framework's `CHANGELOG.md` between the two commits first: it states the
 
 - The framework module reaches the copy when the product moves its pin.
 - Later changes to this template folder never reach a copy. A copy has no Git link to `crux-controller`, as a repository made from a GitHub template repository has none to its template.
-- The copy depends on the framework only through `<controller/framework.h>` and the other headers of `include/`, the start function, the Kconfig symbol `CONFIG_CRUX_CONTROLLER_FRAMEWORK` and the build options. Their changes follow the stability tiers of the specification, section 3.4.
+- The copy depends on the framework only through `<crux/fwk/framework.h>` and the other headers of `include/`, the start function, the Kconfig symbol `CONFIG_CRUX_FWK` and the build options. Their changes follow the stability tiers of the specification, section 3.4.
 - `template-revision` tells you which version of this folder to compare when you want to adopt a later template change by hand.
 
 ## Boards
 
 The application is the same for every board: the board is the `-b` argument of `west build`.
 Put what one board needs in `app/boards/<board>.conf` and `app/boards/<board>.overlay`, where `<board>` is the board target with `/` replaced by `_` and without the revision, for example `native_sim_native_64` for `native_sim/native/64` and `mimxrt1060_evk_mimxrt1062_qspi` for `mimxrt1060_evk@B/mimxrt1062/qspi`. Zephyr ignores a file under any other name, such as `native_sim.conf` (Zephyr `cmake/modules/extensions.cmake`, `zephyr_build_string()`). Keep `prj.conf` free of board values.
-A new board needs the devicetree roles that the framework looks up: the aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), the `chosen` node `zephyr,log-uart` (logging) and the fstab node label `controller_storage` (storage).
+A new board needs the devicetree roles that the framework looks up: the aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), the `chosen` node `zephyr,log-uart` (logging) and the fstab node label `crux_fwk_storage` (storage).
 
 ## Make a product build
 
-`app/prj.conf` is a development configuration: with `boards/native_sim_native_64.conf` it runs with the simulator's test entropy (`CONFIG_FAKE_ENTROPY_NATIVE_SIM`) and starts without a watchdog (`CONFIG_CRUX_CONTROLLER_START_WITHOUT_WATCHDOG`).
+`app/prj.conf` is a development configuration: with `boards/native_sim_native_64.conf` it runs with the simulator's test entropy (`CONFIG_FAKE_ENTROPY_NATIVE_SIM`) and starts without a watchdog (`CONFIG_CRUX_FWK_START_WITHOUT_WATCHDOG`).
 A product build, on the product's board, follows criteria 19 and 38 of the specification:
 
-- It has none of `CONFIG_CRUX_CONTROLLER_START_WITHOUT_WATCHDOG`, `CONFIG_FAKE_ENTROPY_NATIVE_SIM`, `CONFIG_TEST_RANDOM_GENERATOR`, `CONFIG_CRUX_DEVELOPMENT_IMAGE`, `CONFIG_SHELL`, `CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS` and the debug snippet.
+- It has none of `CONFIG_CRUX_FWK_START_WITHOUT_WATCHDOG`, `CONFIG_FAKE_ENTROPY_NATIVE_SIM`, `CONFIG_TEST_RANDOM_GENERATOR`, `CONFIG_CRUX_DEVELOPMENT_IMAGE`, `CONFIG_SHELL`, `CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS` and the debug snippet.
 - It keeps `CONFIG_TASK_WDT_HW_FALLBACK=n`, `CONFIG_STACK_CANARIES=y` and, where the SoC supports it, `CONFIG_HW_STACK_PROTECTION=y`, with a watchdog timeout inside the range of its watchdog.
 - It stores its data on a persistent medium in place of the RAM disk, and sets its own MAC address, IP address and SNTP server.
 

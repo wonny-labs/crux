@@ -7,26 +7,27 @@ static bool service_ok(service_health_t health)
     return health == SERVICE_HEALTHY;
 }
 
-controller_state_t controller_state_decide(const controller_inputs_t *inputs)
+crux_fwk_controller_state_t
+crux_fwk_controller_state_decide(const crux_fwk_controller_inputs_t *inputs)
 {
     if (inputs == NULL) {
-        return CONTROLLER_STARTING;
+        return CRUX_FWK_CONTROLLER_STARTING;
     }
     if (inputs->safe_mode) {
-        return CONTROLLER_RECOVERY;
+        return CRUX_FWK_CONTROLLER_RECOVERY;
     }
     if (!inputs->startup_done) {
-        return CONTROLLER_STARTING;
+        return CRUX_FWK_CONTROLLER_STARTING;
     }
     if (!inputs->watchdog_armed && !inputs->watchdog_optional) {
-        return CONTROLLER_DEGRADED;
+        return CRUX_FWK_CONTROLLER_DEGRADED;
     }
     for (int service = 0; service < SERVICE_COUNT; service++) {
         if ((inputs->required & (1u << service)) != 0u && !service_ok(inputs->health[service])) {
-            return CONTROLLER_DEGRADED;
+            return CRUX_FWK_CONTROLLER_DEGRADED;
         }
     }
-    return CONTROLLER_OPERATIONAL;
+    return CRUX_FWK_CONTROLLER_OPERATIONAL;
 }
 
 static bool next_state(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to)
@@ -92,7 +93,7 @@ static bool next_state(app_state_t from, app_event_t event, app_hold_t hold, app
     }
 }
 
-bool app_state_next(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to)
+bool crux_fwk_app_state_next(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to)
 {
     app_state_t next = from;
 
@@ -103,7 +104,7 @@ bool app_state_next(app_state_t from, app_event_t event, app_hold_t hold, app_st
     return true;
 }
 
-app_start_t app_start_decide(const app_start_inputs_t *inputs, app_hold_t *hold)
+app_start_t crux_fwk_app_start_decide(const app_start_inputs_t *inputs, app_hold_t *hold)
 {
     app_hold_t reason = APP_HOLD_NONE;
     app_start_t decision = APP_START_NOT_NOW;
@@ -125,28 +126,29 @@ app_start_t app_start_decide(const app_start_inputs_t *inputs, app_hold_t *hold)
     return decision;
 }
 
-bool controller_successful_boot_conditions(controller_state_t state, app_state_t application)
+bool crux_fwk_successful_boot_conditions(crux_fwk_controller_state_t state, app_state_t application)
 {
-    return state == CONTROLLER_OPERATIONAL && application != APP_FAULT && application != APP_HELD;
+    return state == CRUX_FWK_CONTROLLER_OPERATIONAL && application != APP_FAULT &&
+           application != APP_HELD;
 }
 
-const char *controller_state_name(controller_state_t state)
+const char *crux_fwk_controller_state_name(crux_fwk_controller_state_t state)
 {
     switch (state) {
-    case CONTROLLER_STARTING:
+    case CRUX_FWK_CONTROLLER_STARTING:
         return "starting";
-    case CONTROLLER_OPERATIONAL:
+    case CRUX_FWK_CONTROLLER_OPERATIONAL:
         return "operational";
-    case CONTROLLER_DEGRADED:
+    case CRUX_FWK_CONTROLLER_DEGRADED:
         return "degraded";
-    case CONTROLLER_RECOVERY:
+    case CRUX_FWK_CONTROLLER_RECOVERY:
         return "recovery";
     default:
         return "unknown";
     }
 }
 
-const char *app_state_name(app_state_t state)
+const char *crux_fwk_app_state_name(app_state_t state)
 {
     switch (state) {
     case APP_ABSENT:
@@ -168,7 +170,7 @@ const char *app_state_name(app_state_t state)
     }
 }
 
-const char *service_health_name(service_health_t health)
+const char *crux_fwk_service_health_name(service_health_t health)
 {
     switch (health) {
     case SERVICE_ABSENT:
@@ -184,7 +186,7 @@ const char *service_health_name(service_health_t health)
     }
 }
 
-const char *service_id_name(service_id_t service)
+const char *crux_fwk_service_id_name(service_id_t service)
 {
     switch (service) {
     case SERVICE_NETWORK:

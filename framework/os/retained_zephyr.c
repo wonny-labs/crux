@@ -2,7 +2,7 @@
 
 /*
  * The adapter zone of the retained region (framework/src/retained_port.h): the Zephyr retention
- * area that the devicetree node label controller_retained names, with Zephyr's prefix and checksum
+ * area that the devicetree node label crux_fwk_retained names, with Zephyr's prefix and checksum
  * around the bytes of boot_record.h. Zephyr's retention write puts the data first, then the prefix,
  * then the checksum, so a write that a reset cuts fails the checksum on the next boot.
  *
@@ -27,7 +27,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/retention/retention.h>
 
-#define RETAINED_NODE DT_NODELABEL(controller_retained)
+#define RETAINED_NODE DT_NODELABEL(crux_fwk_retained)
 
 #if DT_NODE_HAS_STATUS_OKAY(RETAINED_NODE) && defined(CONFIG_RETENTION)
 #define HAS_REGION 1
@@ -42,7 +42,7 @@ static const struct device *const region = DEVICE_DT_GET(RETAINED_NODE);
 #define HAS_REGION 0
 #endif
 
-bool retained_port_present(void)
+bool crux_fwk_retained_port_present(void)
 {
 #if HAS_REGION
     return device_is_ready(region);
@@ -51,12 +51,12 @@ bool retained_port_present(void)
 #endif
 }
 
-bool retained_port_read(uint8_t *buffer, size_t size)
+bool crux_fwk_retained_port_read(uint8_t *buffer, size_t size)
 {
 #if HAS_REGION
     const ssize_t available = retention_size(region);
 
-    return buffer != NULL && retained_port_present() && available >= 0 &&
+    return buffer != NULL && crux_fwk_retained_port_present() && available >= 0 &&
            (size_t)available >= size && retention_is_valid(region) == 1 &&
            retention_read(region, 0, buffer, size) == 0;
 #else
@@ -66,12 +66,12 @@ bool retained_port_read(uint8_t *buffer, size_t size)
 #endif
 }
 
-bool retained_port_write(const uint8_t *buffer, size_t size)
+bool crux_fwk_retained_port_write(const uint8_t *buffer, size_t size)
 {
 #if HAS_REGION
     const ssize_t available = retention_size(region);
 
-    return buffer != NULL && retained_port_present() && available >= 0 &&
+    return buffer != NULL && crux_fwk_retained_port_present() && available >= 0 &&
            (size_t)available >= size && retention_write(region, 0, buffer, size) == 0;
 #else
     (void)buffer;
@@ -80,12 +80,12 @@ bool retained_port_write(const uint8_t *buffer, size_t size)
 #endif
 }
 
-unsigned int retained_port_lock(void)
+unsigned int crux_fwk_retained_port_lock(void)
 {
     return irq_lock();
 }
 
-void retained_port_unlock(unsigned int key)
+void crux_fwk_retained_port_unlock(unsigned int key)
 {
     irq_unlock(key);
 }

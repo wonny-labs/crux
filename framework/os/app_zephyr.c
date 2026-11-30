@@ -7,11 +7,11 @@
  * band (priority 8, specification section 7.4), below the supervisor, so an application entry that
  * holds the CPU cannot starve supervision; its deadlines are the supervisor's.
  *
- * A request is a bit. app_port_post() adds the bits and wakes the thread; the thread takes every
- * bit that is set and runs the work function once for them, so requests posted during a batch run
- * in the next one. app_port_call() also asks for a completion, which the thread gives after the
- * batch that contained it. app_port_call() has one caller at a time: the start function during
- * startup, then the reboot thread before a planned reset.
+ * A request is a bit. crux_fwk_app_port_post() adds the bits and wakes the thread; the thread takes
+ * every bit that is set and runs the work function once for them, so requests posted during a batch
+ * run in the next one. crux_fwk_app_port_call() also asks for a completion, which the thread gives
+ * after the batch that contained it. crux_fwk_app_port_call() has one caller at a time: the start
+ * function during startup, then the reboot thread before a planned reset.
  *
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
@@ -28,7 +28,7 @@
 /* The bit of a request that wants a completion; the work function never sees it. */
 #define CALL_BIT 0x80000000u
 
-static K_THREAD_STACK_DEFINE(app_stack, CONFIG_CRUX_CONTROLLER_APP_THREAD_STACK);
+static K_THREAD_STACK_DEFINE(app_stack, CONFIG_CRUX_FWK_APP_THREAD_STACK);
 static struct k_thread app_thread;
 static K_SEM_DEFINE(wake, 0, 1);
 static K_SEM_DEFINE(done, 0, 1);
@@ -54,7 +54,7 @@ static void app_run(void *unused0, void *unused1, void *unused2)
     }
 }
 
-int app_port_start(app_port_work_t work)
+int crux_fwk_app_port_start(app_port_work_t work)
 {
     if (work == NULL || !atomic_cas(&started, 0, 1)) {
         return -1;
@@ -66,7 +66,7 @@ int app_port_start(app_port_work_t work)
     return 0;
 }
 
-void app_port_post(uint32_t requests)
+void crux_fwk_app_port_post(uint32_t requests)
 {
     if (requests == 0u || atomic_get(&started) == 0) {
         return;
@@ -75,7 +75,7 @@ void app_port_post(uint32_t requests)
     k_sem_give(&wake);
 }
 
-void app_port_call(uint32_t requests)
+void crux_fwk_app_port_call(uint32_t requests)
 {
     if (requests == 0u || atomic_get(&started) == 0) {
         return;

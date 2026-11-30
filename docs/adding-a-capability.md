@@ -2,7 +2,7 @@
 
 This is a recipe for adding a *capability* to the controller framework: a service of the Zephyr module that the base
 image runs and that a product can leave out with its Kconfig switch. It is worked through with time synchronisation
-(`CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC`: an SNTP query that sets the Crux Time realtime clock), because it touches
+(`CRUX_FWK_TIME_SYNC`: an SNTP query that sets the Crux Time realtime clock), because it touches
 every part: a switch, a portable policy with a host test, glue, an adapter, a startup step, a scenario and the checks
 of the base image. Every file named here exists on `main`. Read the [architecture](architecture.md) and the
 [glossary](glossary.md) first if the terms are new, and [CONTRIBUTING.md](../CONTRIBUTING.md) for the rules that apply
@@ -36,9 +36,9 @@ Answer these before writing any file. The answers of time synchronisation are in
    into the composition zone `framework/compose`. (Yes: the Zephyr SNTP library, `zephyr/net/sntp.h`, which is on the
    allow-list of `framework/os`. The port is `framework/src/time_sync_port.h`.)
 3. What Kconfig and Zephyr symbols does the service need, and is it on by default? A switch
-   `CRUX_CONTROLLER_FRAMEWORK_<NAME>` in `zephyr/Kconfig` depends on them and is `default y`, so it is on whenever they
+   `CRUX_FWK_<NAME>` in `zephyr/Kconfig` depends on them and is `default y`, so it is on whenever they
    are; a product leaves it out by turning it off. (`depends on SNTP && NET_UDP && NET_IPV4`; its settings
-   `CRUX_CONTROLLER_TIME_*` depend on the switch.)
+   `CRUX_FWK_TIME_*` depend on the switch.)
 4. Which Crux pieces does the base image have to provide, as Kconfig and devicetree? They go into
    `app/conf/base.conf` or a board file. (`CONFIG_SNTP=y` and the network of `boards/net.overlay`.)
 5. Is there logic that can be plain C? Put it in its own file in `framework/src` so that a host test can run it.
@@ -89,21 +89,21 @@ the capability has no logic of its own.
 
 ### 2.3 Switch, glue, port, adapter, build, startup step
 
-- **Kconfig.** A `config CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC` block inside `if CRUX_CONTROLLER_FRAMEWORK` in
+- **Kconfig.** A `config CRUX_FWK_TIME_SYNC` block inside `if CRUX_FWK` in
   `zephyr/Kconfig`, `default y`, depending on the Zephyr symbols it needs and selecting nothing. Its settings depend
   on the switch. The fragment `app/conf/base.conf`, not the switch, turns the Crux and Zephyr symbols on.
 - **Glue.** `framework/src/time_sync.[ch]` is the one place that calls the Crux Time authority. The core includes
   public headers only (`<crux/time.h>`, `<crux/time_authority.h>`, `<crux/logging.h>`).
 - **Port and adapter.** `framework/src/time_sync_port.h` declares the thread start, the sleep and the query in ISO C;
   `framework/os/time_sync_zephyr.c` implements them with `zephyr/kernel.h` and `zephyr/net/sntp.h`.
-- **Build.** In `zephyr/CMakeLists.txt`, inside `if(CONFIG_CRUX_CONTROLLER_FRAMEWORK)`:
+- **Build.** In `zephyr/CMakeLists.txt`, inside `if(CONFIG_CRUX_FWK)`:
 
   ```cmake
-  if(CONFIG_CRUX_CONTROLLER_FRAMEWORK_TIME_SYNC)
+  if(CONFIG_CRUX_FWK_TIME_SYNC)
       zephyr_library_sources(
-          "${controller_root}/framework/src/time_sync.c"
-          "${controller_root}/framework/src/time_sync_policy.c"
-          "${controller_root}/framework/os/time_sync_zephyr.c")
+          "${crux_fwk_root}/framework/src/time_sync.c"
+          "${crux_fwk_root}/framework/src/time_sync_policy.c"
+          "${crux_fwk_root}/framework/os/time_sync_zephyr.c")
   endif()
   ```
 
@@ -193,7 +193,7 @@ in [CONTRIBUTING.md](../CONTRIBUTING.md). A pin move is not folded into a capabi
 
 Use this at the end. `<NAME>` is the name of the service, short and in capitals.
 
-- [ ] `zephyr/Kconfig` has `CRUX_CONTROLLER_FRAMEWORK_<NAME>` inside `if CRUX_CONTROLLER_FRAMEWORK`, `default y`,
+- [ ] `zephyr/Kconfig` has `CRUX_FWK_<NAME>` inside `if CRUX_FWK`, `default y`,
       depending on what it needs and selecting nothing.
 - [ ] `zephyr/CMakeLists.txt` adds the sources inside the condition of the switch and no include path.
 - [ ] The portable logic is in `framework/src` with a host test in `tests/host`; Zephyr calls are in `framework/os`,

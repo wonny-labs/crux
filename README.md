@@ -25,7 +25,7 @@ To try it without a board, follow the [Quick start](#quick-start), which uses th
 
 ## What it provides
 
-- **Startup:** one start function, `controller_framework_start()`, starts the services in a defined order, and a Kconfig switch leaves a service out.
+- **Startup:** one start function, `crux_fwk_start()`, starts the services in a defined order, and a Kconfig switch leaves a service out.
 - **Web management over HTTPS:** status and parameters, with a packaged web page.
 - **Serial command line:** first-account setup, and operator commands such as reboot, recovery and factory reset behind a login.
 - **Time synchronisation:** sets the Crux Time clock over SNTP (Simple Network Time Protocol).

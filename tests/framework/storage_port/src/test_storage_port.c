@@ -2,9 +2,9 @@
 
 /* The storage start of the base composition when the volume cannot be used, built as a product
  * builds it: the framework comes from the Zephyr module of this repository and the Kconfig symbol
- * CONFIG_CRUX_CONTROLLER_FRAMEWORK, the test calls the start function of <controller/framework.h>,
+ * CONFIG_CRUX_FWK, the test calls the start function of <crux/fwk/framework.h>,
  * and the CMake file of this scenario names no source or include directory of this repository. The
- * framework mounts the volume of the devicetree entry controller_storage, formats it only when it
+ * framework mounts the volume of the devicetree entry crux_fwk_storage, formats it only when it
  * does not mount and the image has the formatting service, and binds the two directories of the
  * credential store as Crux File roots; this scenario shows the two failures of that path that a
  * product can meet, one per image (testcase.yaml):
@@ -20,7 +20,7 @@
  *                       directory is on the volume afterwards; nothing else is added.
  *
  * Both images start the framework in their first case, so a failed step leaves the controller
- * running, and the start function still returns CONTROLLER_FRAMEWORK_OK (<controller/framework.h>).
+ * running, and the start function still returns CRUX_FWK_OK (<crux/fwk/framework.h>).
  *
  * What this scenario cannot show: a volume on a real medium, a damaged file system on one, or a
  * retry: the framework mounts and binds once per boot. The test uses Zephyr's file system API
@@ -34,8 +34,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <controller/framework.h>
 #include <crux/file.h>
+#include <crux/fwk/framework.h>
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/serial/uart_emul.h>
@@ -45,7 +45,7 @@
 #include <zephyr/ztest.h>
 
 #define LOG_UART DEVICE_DT_GET(DT_NODELABEL(logging_test))
-#define STORAGE_NODE DT_NODELABEL(controller_storage)
+#define STORAGE_NODE DT_NODELABEL(crux_fwk_storage)
 
 /* The File roots of the credential store, as framework/src/storage_port.h numbers them. */
 #define STORE_ROOT_A 1
@@ -105,7 +105,7 @@ ZTEST_SUITE(storage_port, NULL, NULL, NULL, NULL, NULL);
 ZTEST(storage_port, test_01_a_volume_that_does_not_mount_fails_the_storage_step)
 {
     zassert_true(device_is_ready(LOG_UART));
-    zassert_equal(controller_framework_start(NULL), CONTROLLER_FRAMEWORK_OK);
+    zassert_equal(crux_fwk_start(NULL), CRUX_FWK_OK);
     expect_start_without_web_management(drain_log(), "management start refused at medium");
 }
 
@@ -153,7 +153,7 @@ ZTEST(storage_port, test_01_a_store_root_that_file_refuses_fails_the_storage_ste
     zassert_equal(fs_close(&file), 0);
     zassert_equal(fs_unmount(volume()), 0);
 
-    zassert_equal(controller_framework_start(NULL), CONTROLLER_FRAMEWORK_OK);
+    zassert_equal(crux_fwk_start(NULL), CRUX_FWK_OK);
     expect_start_without_web_management(drain_log(), "management start refused at store roots");
 }
 

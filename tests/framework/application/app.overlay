@@ -5,7 +5,7 @@
  * As in the devicetree of the base scenario:
  * Crux Logging writes to an emulated UART here, so that the test can read what it wrote. The RAM
  * disk and the fstab entry are the ones that boards/management.overlay declares for the board, with the
- * same names, because the composition zone looks up the entry controller_storage. The disk is
+ * same names, because the composition zone looks up the entry crux_fwk_storage. The disk is
  * blank at every start: the zone formats it. The Crux serial console owns a second emulated UART
  * through the alias crux-serial0: the test types into its receive side and reads its transmit
  * side. */
@@ -40,7 +40,7 @@
         #address-cells = <1>;
         #size-cells = <1>;
 
-        controller_retained: retention@0 {
+        crux_fwk_retained: retention@0 {
             compatible = "zephyr,retention";
             status = "okay";
             reg = <0x0 0x30>;
@@ -58,7 +58,7 @@
 
     fstab {
         compatible = "zephyr,fstab";
-        controller_storage: controller-storage {
+        crux_fwk_storage: crux-fwk-storage {
             compatible = "zephyr,fstab,fatfs";
             mount-point = "/RAM:";
             disk-access;

@@ -1291,7 +1291,7 @@ class FrameworkTrees(unittest.TestCase):
     covers fails the check.
     """
 
-    API = "include/controller/framework.h"
+    API = "include/crux/fwk/framework.h"
 
     def test_the_framework_rules_are_the_reviewed_rules(self):
         rules = {rule.directory: rule for rule in check_boundary.RULES}
@@ -1423,21 +1423,21 @@ class FrameworkTrees(unittest.TestCase):
         self.assertEqual(["zephyr/kernel.h", "../../framework/src/startup.h"], reasons(run(files)))
 
     def test_the_interface_header_passes_by_name_where_the_rule_allows_it(self):
-        text = "#include <controller/framework.h>\n"
+        text = "#include <crux/fwk/framework.h>\n"
         files = {self.API: "", "app/src/main.c": text, "framework/src/framework.c": text}
         self.assertEqual([], run(files))
 
     def test_the_interface_header_fails_in_the_zones(self):
-        text = "#include <controller/framework.h>\n"
+        text = "#include <crux/fwk/framework.h>\n"
         for tree in ("framework/compose", "framework/os"):
             files = {self.API: "", f"{tree}/x.c": text}
-            self.assertEqual(["controller/framework.h"], reasons(run(files)), tree)
+            self.assertEqual(["crux/fwk/framework.h"], reasons(run(files)), tree)
 
     def test_an_interface_name_that_is_not_a_header_of_include_fails(self):
-        files = {self.API: "", "app/src/main.c": "#include <controller/missing.h>\n"
-                                                  "#include <controller/sub/framework.h>\n"}
+        files = {self.API: "", "app/src/main.c": "#include <crux/fwk/missing.h>\n"
+                                                  "#include <crux/fwk/sub/framework.h>\n"}
         self.assertEqual(
-            ["controller/missing.h", "controller/sub/framework.h"], reasons(run(files))
+            ["crux/fwk/missing.h", "crux/fwk/sub/framework.h"], reasons(run(files))
         )
 
     # Sources that no rule covers.
@@ -1525,7 +1525,7 @@ class FixtureApplication(unittest.TestCase):
     """tests/framework/fixture holds the fixture application of the native_sim scenarios.
 
     Specification section 7.3: every source of the fixture application lies in a checked tree. It may
-    include ISO C headers, the interface headers of the framework (<controller/NAME.h>), public
+    include ISO C headers, the interface headers of the framework (<crux/fwk/NAME.h>), public
     <crux/NAME.h> headers except the frozen three, its own tree and the one Zephyr header that its
     threads need, zephyr/kernel.h. A header of the framework's source trees, a composition interface,
     the Sockets profile and every other Zephyr header fail, so the fixture reaches the framework as a
@@ -1536,11 +1536,11 @@ class FixtureApplication(unittest.TestCase):
         return run({f"tests/framework/fixture/{name}": text})
 
     def test_the_fixture_may_include_the_interface_crux_iso_c_and_zephyr_kernel(self):
-        text = ("#include <controller/framework.h>\n#include <controller/framework_management.h>\n"
+        text = ("#include <crux/fwk/framework.h>\n#include <crux/fwk/framework_management.h>\n"
                 "#include <crux/file.h>\n#include <stdint.h>\n#include <zephyr/kernel.h>\n"
                 '#include "fixture.h"\n')
         files = {"tests/framework/fixture/fixture.c": text, "tests/framework/fixture/fixture.h": "",
-                 "include/controller/framework.h": "", "include/controller/framework_management.h": ""}
+                 "include/crux/fwk/framework.h": "", "include/crux/fwk/framework_management.h": ""}
         self.assertEqual([], run(files))
 
     def test_the_fixture_may_not_include_a_header_of_the_framework_sources(self):
@@ -1571,20 +1571,20 @@ class TemplateApplication(unittest.TestCase):
 
     Criterion 48 and section 7.3: every source of the template lies in a checked tree, and it reaches
     the framework only through the interface headers of include/. It may include ISO C headers, the
-    interface headers (<controller/NAME.h>), public <crux/NAME.h> headers except the frozen three, and
+    interface headers (<crux/fwk/NAME.h>), public <crux/NAME.h> headers except the frozen three, and
     its own tree. Every Zephyr header, every Crux composition interface (<crux/NAME_zephyr.h> and
     <crux/NAME_linux.h>, listed or not), the Sockets profile and a header of the framework's source
     trees fail.
     """
 
     def in_template(self, text, name="app/src/main.c"):
-        return run({f"template/{name}": text, "include/controller/framework.h": ""})
+        return run({f"template/{name}": text, "include/crux/fwk/framework.h": ""})
 
     def test_the_template_may_include_the_interface_crux_iso_c_and_its_own_tree(self):
-        files = {"template/app/src/main.c": ("#include <controller/framework.h>\n#include <crux/logging.h>\n"
+        files = {"template/app/src/main.c": ("#include <crux/fwk/framework.h>\n#include <crux/logging.h>\n"
                                              "#include <stddef.h>\n#include \"product.h\"\n"),
                  "template/app/src/product.h": "#include <stdint.h>\n",
-                 "include/controller/framework.h": ""}
+                 "include/crux/fwk/framework.h": ""}
         self.assertEqual([], run(files))
 
     def test_the_template_may_include_no_zephyr_header(self):
@@ -1616,7 +1616,7 @@ class TemplateApplication(unittest.TestCase):
         self.assertEqual(["../../../tests/framework/fixture/fixture.h"], reasons(run(files)))
 
     def test_the_template_may_include_no_unknown_or_nested_interface_header(self):
-        self.assertEqual(["controller/missing.h"], reasons(self.in_template("#include <controller/missing.h>\n")))
+        self.assertEqual(["crux/fwk/missing.h"], reasons(self.in_template("#include <crux/fwk/missing.h>\n")))
         self.assertEqual(["crux/a/b.h"], reasons(self.in_template("#include <crux/a/b.h>\n")))
 
     def test_every_source_of_the_template_is_in_the_checked_tree(self):

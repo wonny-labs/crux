@@ -184,7 +184,7 @@ is normal.
 | Board address | `192.168.77.2/24`, static, no DHCP client (`app/conf/base.conf`) |
 | MAC address | `02:43:52:55:58:20` (`app/boards/net.overlay`) |
 | Web management | HTTPS on `192.168.77.2` port 443, with a certificate that the board makes at its first start (`app/conf/base.conf`) |
-| Time server | SNTP at `192.168.77.1`, the default of `CRUX_CONTROLLER_TIME_SERVER` (`zephyr/Kconfig`) |
+| Time server | SNTP at `192.168.77.1`, the default of `CRUX_FWK_TIME_SERVER` (`zephyr/Kconfig`) |
 | Medium | a RAM disk (`app/boards/management.overlay`), so the accounts, the key and the certificate are made again after each reset |
 
 ### Time server on the bench

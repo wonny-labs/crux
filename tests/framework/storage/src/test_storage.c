@@ -27,11 +27,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <controller/framework.h>
 #include <crux/access.h>
 #include <crux/config_service.h>
 #include <crux/credential_store.h>
 #include <crux/file.h>
+#include <crux/fwk/framework.h>
 #include <crux/security_event.h>
 
 #include <crux_access_adapter.h>
@@ -48,7 +48,7 @@
 #define READER_PASSWORD "storage scenario reader"
 #define READER_RESET_PASSWORD "storage scenario reader reset"
 #define WRONG_PASSWORD "not the password at all"
-/* The data root (CONFIG_CRUX_CONTROLLER_APP_ROOT_MAX_BYTES is 16384 here) and one LittleFS block.
+/* The data root (CONFIG_CRUX_FWK_APP_ROOT_MAX_BYTES is 16384 here) and one LittleFS block.
  */
 #define FILE_BYTES 4096u
 #define FILES_MAX 16
@@ -57,7 +57,7 @@
 #define DRAIN_POLLS 200
 
 static int boot;
-static controller_app_context_t *app_context;
+static crux_fwk_app_context_t *app_context;
 
 static void fail(const char *what)
 {
@@ -78,31 +78,31 @@ static bool expect(const char *text)
 
 /* --- the application: four entries that do nothing but succeed --- */
 
-static int app_init(controller_app_context_t *context)
+static int app_init(crux_fwk_app_context_t *context)
 {
     app_context = context;
     return 0;
 }
 
-static int app_start(controller_app_context_t *context)
+static int app_start(crux_fwk_app_context_t *context)
 {
     (void)context;
     return 0;
 }
 
-static int app_stop(controller_app_context_t *context, controller_app_stop_reason_t reason)
+static int app_stop(crux_fwk_app_context_t *context, crux_fwk_app_stop_reason_t reason)
 {
     (void)context;
     (void)reason;
     return 0;
 }
 
-static void app_safe_state(controller_app_context_t *context)
+static void app_safe_state(crux_fwk_app_context_t *context)
 {
     (void)context;
 }
 
-static const controller_app_t app = {app_init, app_start, app_stop, app_safe_state, NULL};
+static const crux_fwk_app_t app = {app_init, app_start, app_stop, app_safe_state, NULL};
 
 /* --- the power cut of boot 1 --- */
 
@@ -189,7 +189,7 @@ static bool storage_health_is(const char *value)
     char item[160];
 
     (void)snprintf(item, sizeof item,
-                   "{\"name\":\"controller.health.storage\",\"status\":\"ok\",\"type\":\"text\","
+                   "{\"name\":\"device.health.storage\",\"status\":\"ok\",\"type\":\"text\","
                    "\"value\":\"%s\"}",
                    value);
     for (int poll = 0; poll < STATUS_POLLS; poll++) {
@@ -233,7 +233,7 @@ static bool reader_created(void)
 
 static int data_root(void)
 {
-    return controller_app_data_root(app_context);
+    return crux_fwk_app_data_root(app_context);
 }
 
 /* Write files of one block until Crux File refuses one; the count of files written. */
@@ -496,7 +496,7 @@ static void boot_3(void)
     }
     scenario_say("storage scenario: the data root is empty after the factory reset");
     scenario_console_type("status");
-    if (!expect("{\"name\":\"controller.certificate\",\"status\":\"ok\",\"type\":\"text\","
+    if (!expect("{\"name\":\"device.certificate\",\"status\":\"ok\",\"type\":\"text\","
                 "\"value\":\"stored\"}") ||
         !expect("> ")) {
         return;
@@ -526,7 +526,7 @@ int main(void)
     scenario_forward_log();
     (void)snprintf(text, sizeof text, "storage scenario boot %d", boot);
     scenario_say(text);
-    if (controller_framework_start(&app) != CONTROLLER_FRAMEWORK_OK) {
+    if (crux_fwk_start(&app) != CRUX_FWK_OK) {
         fail("the start function");
     }
     switch (boot) {

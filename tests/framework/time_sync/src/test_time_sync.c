@@ -2,7 +2,7 @@
 
 /* Time synchronisation in the base composition, built as a product builds it: the framework comes
  * from the Zephyr module of this repository and the Kconfig symbol
- * CONFIG_CRUX_CONTROLLER_FRAMEWORK, the test calls the start function of <controller/framework.h>,
+ * CONFIG_CRUX_FWK, the test calls the start function of <crux/fwk/framework.h>,
  * and the CMake file of this scenario names no source or include directory of this repository. The
  * framework's own time synchronisation thread polls the SNTP server through Zephyr's SNTP library,
  * over the loopback interface, and sets the Crux Time realtime clock. A UDP responder of this test
@@ -29,7 +29,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <controller/framework.h>
+#include <crux/fwk/framework.h>
 #include <crux/status.h>
 #include <crux/time.h>
 #include <zephyr/device.h>
@@ -298,7 +298,7 @@ ZTEST(time_sync, test_01_the_framework_starts_time_synchronisation)
 {
     zassert_true(device_is_ready(LOG_UART));
     start_responder();
-    zassert_equal(controller_framework_start(NULL), CONTROLLER_FRAMEWORK_OK);
+    zassert_equal(crux_fwk_start(NULL), CRUX_FWK_OK);
     const char *log = drain_log();
 
     zassert_not_null(strstr(log, "phase time synchronisation ok"), "%s", log);

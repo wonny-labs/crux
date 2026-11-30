@@ -2,7 +2,7 @@
 
 /* The listener of web management in the base composition, built as a product builds it: the
  * framework comes from the Zephyr module of this repository and the Kconfig symbol
- * CONFIG_CRUX_CONTROLLER_FRAMEWORK, the test calls the start function of <controller/framework.h>,
+ * CONFIG_CRUX_FWK, the test calls the start function of <crux/fwk/framework.h>,
  * and the CMake file of this scenario names no source or include directory of this repository. A
  * TLS client of this test, in the same process, connects to the listener over Zephyr's loopback
  * interface and verifies the server with the certificate that the framework registered.
@@ -26,7 +26,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <controller/framework.h>
+#include <crux/fwk/framework.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/serial/uart_emul.h>
 #include <zephyr/kernel.h>
@@ -231,7 +231,7 @@ ZTEST_SUITE(management_listener, NULL, NULL, NULL, NULL, NULL);
 ZTEST(management_listener, test_01_the_framework_starts_the_listener)
 {
     zassert_true(device_is_ready(LOG_UART));
-    zassert_equal(controller_framework_start(NULL), CONTROLLER_FRAMEWORK_OK);
+    zassert_equal(crux_fwk_start(NULL), CRUX_FWK_OK);
     const char *log = drain_log();
 
     zassert_not_null(strstr(log, "phase web management ok"), "%s", log);

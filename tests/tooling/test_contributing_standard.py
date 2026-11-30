@@ -123,7 +123,7 @@ def sources_given_compile_options_by_scenarios():
 class ProductKconfigPrefix(unittest.TestCase):
     def test_the_prefix_is_recorded_as_the_products_own(self):
         body = flat(contributing())
-        self.assertIn("`CRUX_CONTROLLER_`", body)
+        self.assertIn("`CRUX_FWK_`", body)
         self.assertRegex(body, r"not Crux platform symbols")
 
     def test_the_platform_sample_and_the_refusal_are_stated_with_their_reason(self):
@@ -149,7 +149,7 @@ class ProductKconfigPrefix(unittest.TestCase):
         for line in (ROOT / "app/Kconfig").read_text().splitlines():
             match = re.match(r"\s*(?:menu)?config (\w+)", line)
             if match:
-                self.assertTrue(match.group(1).startswith("CRUX_CONTROLLER_"), line)
+                self.assertTrue(match.group(1).startswith("CRUX_FWK_"), line)
 
 
 class StaticAnalysisSection(unittest.TestCase):
