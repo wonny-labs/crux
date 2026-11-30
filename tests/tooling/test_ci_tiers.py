@@ -69,7 +69,7 @@ EXPECTED_FULL = {
     "base": ["base-mbed-default", "base-mbed-group-on", "base-mbed-fetch", "base-sdk", "base-native-sim",
              "base-native-sim-report", "base-native-sim-interactive-report", "static-analysis-zephyr",
              "base-prerequisite-refused", "base-settings-file-sources", "base-build", "base-outputs",
-             "base-config", "base-tls-policy", "base-symbols", "base-sbom"],
+             "base-config", "base-tls-policy", "base-symbols", "base-sbom", "native-sim-coverage"],
     "static": ["format", "static-analysis"],
     **BUDGET,
     "budget-base": ["budget-base-mbed", "budget-base-sdk", "budget-base"],
@@ -342,9 +342,11 @@ class FastTierTest(unittest.TestCase):
         self.assertEqual([], [i for i in ids if i.endswith("-build")])
 
     def test_a_scenario_change_runs_twister_and_no_board_build(self):
+        # The coverage report of the scenarios runs in the full tier only.
         ids = self.ids(["tests/framework/base/src/test_base.c"])
         base = [i for i in EXPECTED_FULL["base"] if i not in ("base-build", "base-outputs", "base-config",
-                                                               "base-tls-policy", "base-symbols", "base-sbom")]
+                                                               "base-tls-policy", "base-symbols", "base-sbom",
+                                                               "native-sim-coverage")]
         self.assertEqual(DOCS_READERS | C_CHECKS | set(base), ids)
 
     def test_a_host_test_change_runs_the_host_tests(self):
