@@ -20,7 +20,7 @@ The words west, workspace, Twister, `native_sim`, pin and Dev Container are defi
   [Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate).
 - If your network's proxy re-signs TLS, downloads in the image build or in the container fail with a certificate
   error such as `curl: (60) SSL certificate problem: unable to get local issuer certificate`, or the same from pip,
-  Git or west. Put your organisation's root CA (PEM or DER) in `.devcontainer/certs/` before the first run, never in a
+  Git or west. Put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `.devcontainer/certs/` before the first run, never in a
   commit; [Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate)
   and the [folder README](../.devcontainer/certs/README.md) give the steps.
 

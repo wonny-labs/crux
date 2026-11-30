@@ -33,7 +33,7 @@ Give the date it is available.
 - Acknowledged (target: 5 working days after the report):
 - Assessed (target: 10 working days after the report):
 - Fix or mitigation (target: 90 calendar days):
-- Disclosure date (day 90 at the latest; with mitigations if no fix exists):
+- Disclosure date (day 90, or the date agreed with the reporter, at the latest; with mitigations if no fix exists):
 
 ## CVE
 

@@ -13,7 +13,7 @@ testers run.
 Finish [Getting started](getting-started.md#set-up-the-dev-container) first: the clone in a folder named
 `crux-controller` under a parent folder of its own, and a first run of the Dev Container that ends with
 `West version: v1.4.0`. If your network's proxy re-signs TLS (the symptom is in
-[Getting started](getting-started.md#prerequisites)), put your organisation's root CA (PEM or DER) in
+[Getting started](getting-started.md#prerequisites)), put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in
 `.devcontainer/certs/` of the clone before the first **Dev Containers: Reopen in Container** or
 `bash scripts/dev-shell.sh`; the [folder README](../.devcontainer/certs/README.md) gives the steps. Then pick one
 route for the commands of this page:
