@@ -13,6 +13,7 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 TARGET = REPO / "tests/target"
 HOST = REPO / ".github/workflows/host.yml"
+NO_GITHUB = "this copy has no .github/workflows; see docs/ci.md#copies-without-github"
 
 
 def normalised(name):
@@ -36,7 +37,7 @@ class TargetRequirementsTest(unittest.TestCase):
         self.assertIn("pyyaml", target, "record-build-provenance.py needs PyYAML to read build_info.yml")
         self.assertEqual(pins(TARGET / "hab-constraints.txt")["pyyaml"], target["pyyaml"])
 
-    @unittest.skipUnless(HOST.is_file(), "this copy has no .github/workflows; see docs/ci.md#copies-without-github")
+    @unittest.skipUnless(HOST.parent.is_dir(), NO_GITHUB)  # a missing host.yml fails
     def test_pyyaml_matches_the_host_ci_pin(self):
         host = set(re.findall(r"\bpyyaml==(\S+)", HOST.read_text(), re.IGNORECASE))
         self.assertEqual({pins(TARGET / "requirements.txt").get("pyyaml")}, host)
