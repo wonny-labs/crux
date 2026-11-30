@@ -21,15 +21,17 @@ A change to this page is a pull request to this repository.
 | --- | --- | --- |
 | C function, type, exported variable | `crux_<tag>_...` | `crux_fwk_...` |
 | Macro, enum constant, public header guard | `CRUX_<TAG>_...` | `CRUX_FWK_...` |
-| Kconfig symbol in a `Kconfig` file | `CRUX_<TAG>_...` | `config CRUX_FWK_...` |
-| Kconfig symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>_...` | `CONFIG_CRUX_FWK_...` |
+| Kconfig enabling symbol in a `Kconfig` file | `CRUX_<TAG>` | `config CRUX_FWK` |
+| Kconfig enabling symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>` | `CONFIG_CRUX_FWK` |
+| Other Kconfig symbol in a `Kconfig` file | `CRUX_<TAG>_...` | `config CRUX_FWK_...` |
+| Other Kconfig symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>_...` | `CONFIG_CRUX_FWK_...` |
 
 The upper-case form follows the Crux rule for macros, enum constants and header guards.
-Kconfig adds `CONFIG_` in front of every symbol, so one Kconfig name appears in both of the last two rows.
+Kconfig adds `CONFIG_` in front of every symbol, so each Kconfig name appears in two rows.
 Zephyr asks for a component's Kconfig symbols to share a prefix and warns of conflicts with external modules ([Kconfig style](https://docs.zephyrproject.org/latest/contribute/style/kconfig.html)), so the Kconfig forms carry the tag too.
-The enabling symbol of a family repository may be `CRUX_<TAG>` itself, because Zephyr's Kconfig style starts each option with the name of its enabling symbol.
+The enabling symbol is the tag alone, because Zephyr's Kconfig style starts each option with the name of its enabling symbol.
 
-A family repository uses no other `crux` name.
+A family repository uses no other `crux` name: only the enabling symbol and the forms with `<tag>_` or `<TAG>_` above.
 It never puts a platform area or another repository's tag directly after `crux_`, and it never defines an untagged `crux_`, `CRUX_` or `CONFIG_CRUX_` name.
 
 ## Registered tags
@@ -47,7 +49,7 @@ No other repository uses it.
 
 1. Choose a tag that is not in the table and is not a platform area.
    From the root of this repository, `git grep -n -i -E 'crux_<tag>(_|\b)'` must find nothing.
-   This one case-insensitive search covers the `crux_<tag>_`, `CRUX_<TAG>_` and `CONFIG_CRUX_<TAG>_` forms.
+   This one case-insensitive search covers the `crux_<tag>_`, `CRUX_<TAG>_` and `CONFIG_CRUX_<TAG>_` forms and the enabling symbol `CONFIG_CRUX_<TAG>`.
 2. Open a pull request to this page that adds the row, before any code uses a name with the tag.
 3. Use the tag only after that pull request is merged.
 
@@ -57,7 +59,7 @@ No other repository uses it.
   It registers no header paths, C++ namespaces, CMake targets, devicetree names, settings keys or operator-facing names.
 - No check enforces this page.
   The reviewer of a change checks its names against the table.
-  The [consumer boundary check](build.md#external-linux-application-using-crux-source) refuses a link-time wrap of every `crux_*` symbol, so it also covers the names of family repositories.
+  In the targets that the consumer boundary check covers, it refuses a link-time wrap of every `crux_*` symbol, so the refusal also covers the names of family repositories there ([verification and limits](native-interface-policy.md#verification-and-limits)).
 
 ## Industry practice
 
