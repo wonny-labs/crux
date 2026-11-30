@@ -22,6 +22,7 @@ CMAKE_SNIPPET = TEMPLATE / "kit_integrity.cmake"
 GUIDE = REPO / "docs/vendor-kits.md"
 RELEASE = REPO / "templates/product/RELEASE.md"
 CMAKE = shutil.which("cmake")
+NINJA = shutil.which("ninja")
 SHASUM = shutil.which("sha256sum") or shutil.which("shasum")
 
 # Names that a neutral public sample must not carry: the list of the product template test.
@@ -206,12 +207,14 @@ class CMakeFunctionTest(unittest.TestCase):
         path.write_text(self.tool.hash_list(self.kit))
         self.digest = hashlib.sha256(path.read_bytes()).hexdigest()
 
-    def configure(self, *defines, env=None, extra_args="", python=None):
+    def configure(self, *defines, env=None, extra_args="", python=None, default_path=None):
+        if default_path is None:
+            default_path = f'"{self.kit.as_posix()}"'
         script = self.tmp / "configure.cmake"
         script.write_text(
             f'include("{CMAKE_SNIPPET.as_posix()}")\n'
             f'kit_integrity_check(NAME kit-a ENV_VAR KIT_A_PATH\n'
-            f'  DEFAULT_PATH "{self.kit.as_posix()}" HASH_DIR "{self.lists.as_posix()}" {extra_args})\n'
+            f'  DEFAULT_PATH {default_path} HASH_DIR "{self.lists.as_posix()}" {extra_args})\n'
             'message(STATUS "RESULT ${KIT_INTEGRITY_LINE}|${KIT_INTEGRITY_DELIVERY}|'
             '${KIT_INTEGRITY_DIGEST}|${KIT_INTEGRITY_PATH}|${KIT_INTEGRITY_SOURCE}")\n')
         environment = {k: v for k, v in os.environ.items()
@@ -309,6 +312,30 @@ class CMakeFunctionTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn("expected line 2.x", out)
 
+    def test_an_expected_line_without_a_value_is_an_error(self):
+        # An undefined or empty Kconfig symbol must not switch the line check off.
+        for label, extra in (("undefined", "EXPECT_LINE ${CONFIG_ACMECO_KIT_A_LINE}"),
+                             ("quoted empty", 'EXPECT_LINE ""'),
+                             ("nothing", "EXPECT_LINE")):
+            with self.subTest(label):
+                result, out = self.configure(extra_args=extra)
+                self.assertNotEqual(0, result.returncode, out)
+                self.assertIn("kit-a: EXPECT_LINE has no value", out)
+
+    def test_an_expected_line_that_cmake_reads_as_false_is_still_checked(self):
+        result, out = self.configure(extra_args="EXPECT_LINE 0")
+        self.assertNotEqual(0, result.returncode, out)
+        self.assertIn("expected line 0", out)
+
+    def test_an_empty_kit_path_names_the_variable_to_check(self):
+        for label, value in (("unquoted", "${ZEPHYR_KIT_A_MODULE_DIR}"),
+                             ("quoted", '"${ZEPHYR_KIT_A_MODULE_DIR}"')):
+            with self.subTest(label):
+                result, out = self.configure(default_path=value)
+                self.assertNotEqual(0, result.returncode, out)
+                self.assertIn("kit-a: no kit path: DEFAULT_PATH has no value", out)
+                self.assertIn("ZEPHYR_KIT_A_MODULE_DIR", out)
+
     def test_a_missing_kit_is_an_error_in_every_build(self):
         shutil.rmtree(self.kit)
         result, out = self.configure()
@@ -370,6 +397,93 @@ class CMakeConfigureDependsTest(unittest.TestCase):
         globs = self.build / "CMakeFiles/VerifyGlobs.cmake"
         self.assertTrue(globs.is_file(), "no CONFIGURE_DEPENDS glob was recorded")
         self.assertIn(self.kit.as_posix(), globs.read_text())
+
+
+@unittest.skipUnless(CMAKE and NINJA, "cmake and ninja are required for the Ninja tests")
+class CMakeNinjaTest(unittest.TestCase):
+    """With Ninja, Zephyr's default generator, a reused build directory repeats the check."""
+
+    def setUp(self):
+        self.tool = load_tool()
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.kit = make_kit(self.tmp / "kit-a")
+        self.lists = self.tmp / "kit-hashes"
+        self.list_file = self.lists / "1.x/1.1.0.sha256"
+        self.list_file.parent.mkdir(parents=True)
+        self.list_file.write_text(self.tool.hash_list(self.kit))
+        self.source = self.tmp / "project"
+        self.source.mkdir()
+        (self.source / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.20)\n"
+            "project(kit_ninja NONE)\n"
+            f'include("{CMAKE_SNIPPET.as_posix()}")\n'
+            f'kit_integrity_check(NAME kit-a ENV_VAR KIT_A_PATH DEFAULT_PATH "{self.kit.as_posix()}"\n'
+            f'  HASH_DIR "{self.lists.as_posix()}")\n')
+        self.build = self.tmp / "build"
+
+    def cmake(self, *args):
+        environment = {k: v for k, v in os.environ.items() if k != "KIT_A_PATH"}
+        result = subprocess.run([CMAKE, *args], capture_output=True, text=True, env=environment)
+        return result, " ".join((result.stdout + result.stderr).split())
+
+    def configure(self, *defines):
+        result, out = self.cmake("-G", "Ninja", "-S", str(self.source), "-B", str(self.build),
+                                 f"-DPython3_EXECUTABLE={sys.executable}", *defines)
+        self.assertEqual(0, result.returncode, out)
+        return out
+
+    def rebuild(self):
+        return self.cmake("--build", str(self.build))
+
+    def test_a_rebuild_without_a_change_does_not_repeat_the_check(self):
+        self.configure()
+        result, out = self.rebuild()
+        self.assertEqual(0, result.returncode, out)
+        self.assertNotIn("kit-a:", out)
+
+    def test_a_rebuild_after_a_changed_kit_file_repeats_the_check(self):
+        self.configure()
+        write(self.kit / "src/a.c", b"changed\n")
+        result, out = self.rebuild()
+        self.assertEqual(0, result.returncode, out)
+        self.assertIn("kit-a: unknown delivery", out)
+
+    def test_a_rebuild_after_an_added_kit_file_repeats_the_check(self):
+        self.configure()
+        write(self.kit / "src/extra.c", b"\n")
+        result, out = self.rebuild()
+        self.assertEqual(0, result.returncode, out)
+        self.assertIn("kit-a: unknown delivery", out)
+
+    def test_a_rebuild_after_a_removed_kit_file_repeats_the_check(self):
+        self.configure()
+        (self.kit / "src/a.c").unlink()
+        result, out = self.rebuild()
+        self.assertEqual(0, result.returncode, out)
+        self.assertIn("kit-a: unknown delivery", out)
+
+    def test_a_rebuild_after_a_changed_hash_list_repeats_the_check(self):
+        self.configure()
+        self.list_file.write_text("0" * 64 + "  ./other\n")
+        result, out = self.rebuild()
+        self.assertEqual(0, result.returncode, out)
+        self.assertIn("kit-a: unknown delivery", out)
+
+    def test_a_rebuild_fails_when_a_known_delivery_is_required(self):
+        self.configure("-DKIT_REQUIRE_KNOWN_DELIVERY=ON")
+        write(self.kit / "src/a.c", b"changed\n")
+        result, out = self.rebuild()
+        self.assertNotEqual(0, result.returncode, out)
+        self.assertIn("kit-a: unknown delivery", out)
+
+    def test_requiring_a_known_delivery_gives_no_unused_variable_warning(self):
+        for defines in (("-DKIT_REQUIRE_KNOWN_DELIVERY=ON",), ("-DKIT_REQUIRE_KNOWN_DELIVERY=OFF",)):
+            with self.subTest(defines=defines):
+                shutil.rmtree(self.build, ignore_errors=True)
+                out = self.configure(*defines)
+                self.assertIn("kit-a: line 1.x, delivery 1.1.0", out)
+                self.assertNotIn("Manually-specified variables were not used", out)
 
 
 class GuideTest(unittest.TestCase):
