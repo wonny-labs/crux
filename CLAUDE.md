@@ -23,14 +23,16 @@ Inspect the request, the issue or PR, existing decisions and installed skills, t
 | Handoff to another session or agent | Suggest `mattpocock-skills:handoff` to the user | Same as the work |
 | Small or mechanical change | none | Sonnet medium |
 
-Skills and subagents add no approval or permissions. When a skill asks for confirmation, continue only if the task's approval and tool permissions already cover the action. A skill's default build and test commands, folders, commits, branches, PRs and clean-up give way to `AGENTS.md` and the task's approval. Use the repository's scripts and presets for builds and tests. A skill sends repository code or private context to an outside service or model only when the task's approval covers it. Record skill outputs such as designs, plans and research in the issue or in existing docs.
+Skills and subagents add no approval or permissions. When a skill asks for confirmation, continue only if the task's approval and tool permissions already cover the action. A skill's default build and test commands, folders, commits, branches, PRs, installs and clean-up give way to `AGENTS.md` and the task's approval. Use the repository's scripts and presets for builds and tests. A skill sends repository code or private context to an outside service or model only when the task's approval covers it. Record skill outputs such as designs, plans and research in the issue or in existing docs.
 
 ### Built-in Claude Code skills
 
 - `/code-review` without flags may run as the author's optional self-check before the `reviewer` agent.
 - Use `/verify` or `/run` only where a Host or `native_sim` target can run the change. They add to the `AGENTS.md` checks and do not replace them.
 - Do not use `/code-review ultra`. It uploads the branch to a cloud review.
-- `/ship`, `/steward`, `/batch`, `/init`, `/fewer-permission-prompts`, `/code-review --comment`, and `/code-review --fix` beyond the task's scope need the task's approval. They commit, push, open or post to pull requests, or write `CLAUDE.md` or `.claude/settings.json`.
+- `/ship`, `/steward`, `/batch`, `/init` and `/fewer-permission-prompts` need the task's approval. They commit, push or open pull requests, or write `CLAUDE.md` or `.claude/settings.json`.
+- `/code-review --comment` needs the task's approval, because it posts the findings to a pull request.
+- `/code-review --fix` beyond the task's scope needs the task's approval, because it applies the findings to the working tree.
 - Built-in `/debug` reads Claude Code's own session debug log. It does not debug code: use the debugging row above.
 
 ## Models and subagents
@@ -40,7 +42,6 @@ Skills and subagents add no approval or permissions. When a skill asks for confi
 - Choose for end-to-end efficiency: the required quality first, then time, retries and rework, then cost. Start with moderate reasoning effort and raise it for complex or risky work. Investigate a failure before reaching for a stronger model.
 - A subagent that a skill dispatches uses at least the default model for that work.
 - Change a default only through a reviewed change to this file, based on recorded outcomes such as rework.
-- A brief for implementation work asks for test-first work and for the failing and passing test runs in the report.
 - Use a subagent for independent review, context isolation, safe parallel work or a different model. Keep work that shares files in one agent.
 - Record the exact model ID and effort that ran, or "unknown", and the tool version.
 
