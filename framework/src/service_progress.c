@@ -32,7 +32,7 @@ static bool known(service_thread_t thread)
     return (unsigned int)thread < (unsigned int)SERVICE_THREAD_COUNT;
 }
 
-void crux_fwk_service_progress_init(const service_progress_port_t *port, uint32_t reload_ms)
+void crux_fwk_progress_init(const service_progress_port_t *port, uint32_t reload_ms)
 {
     progress_port = port;
     progress_reload_ms = reload_ms;
@@ -42,12 +42,12 @@ void crux_fwk_service_progress_init(const service_progress_port_t *port, uint32_
     }
 }
 
-void crux_fwk_service_progress_withdraw(void)
+void crux_fwk_progress_withdraw(void)
 {
     atomic_store(&withdrawn, true);
 }
 
-int crux_fwk_service_progress_activate(service_thread_t thread)
+int crux_fwk_progress_activate(service_thread_t thread)
 {
     if (!known(thread) || progress_port == NULL || progress_port->channel_add == NULL ||
         progress_port->channel_feed == NULL || progress_reload_ms == 0u) {
@@ -68,7 +68,7 @@ int crux_fwk_service_progress_activate(service_thread_t thread)
     return handle;
 }
 
-void crux_fwk_service_progress_report(service_thread_t thread)
+void crux_fwk_progress_report(service_thread_t thread)
 {
     if (!known(thread)) {
         return;
@@ -85,12 +85,12 @@ void crux_fwk_service_progress_report(service_thread_t thread)
     progress_port->channel_feed(handle);
 }
 
-bool crux_fwk_service_progress_active(service_thread_t thread)
+bool crux_fwk_progress_active(service_thread_t thread)
 {
     return known(thread) && atomic_load(&handles[thread]) >= 0;
 }
 
-const char *crux_fwk_service_progress_name(service_thread_t thread)
+const char *crux_fwk_progress_name(service_thread_t thread)
 {
     return known(thread) ? names[thread] : NULL;
 }

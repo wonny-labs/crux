@@ -32,7 +32,10 @@ earlier step ids, S0 to S6.
   | Twister ids of `tests/framework` | `controller.framework.native_sim.*` | `crux_fwk.native_sim.*` |
 
   The framework's internal functions with external linkage also start with `crux_fwk_` (for example
-  `crux_fwk_recovery_boot()` and `crux_fwk_time_sync_start()`). No data stored on a device changes: certificates
+  `crux_fwk_recovery_boot()` and `crux_fwk_time_sync_start()`). Six internal families use a shorter module word
+  (`crux_fwk_contract_`, `crux_fwk_control_app_`, `crux_fwk_mgmt_`, `crux_fwk_progress_`, `crux_fwk_supv_port_`,
+  `crux_fwk_supv_compose_`), so that every external name is distinct in its first 31 characters and at most 40
+  characters long. The names follow the tag `fwk` of the Crux naming registry. No data stored on a device changes: certificates
   already made keep their common name, the retained region holds no name, and security events are not stored yet.
   The image identity of health supervision hashes the resolved configuration, so the new Kconfig names alone give a
   new identity, and the first boot of an updated image counts as a new image, as after any update.

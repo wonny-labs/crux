@@ -135,9 +135,9 @@ static void thread_started(const management_port_config_t *config, management_po
  * wrong thing, so the start compares them with the Crux macros. */
 static bool permission_names_agree(void)
 {
-    return crux_fwk_management_permission_names_match(CRUX_ACCESS_PERMISSION_MANAGE,
-                                                      CRUX_MGMT_STATUS_PERMISSION_READ,
-                                                      CRUX_CONFIG_SERVICE_PERMISSION_SAVE);
+    return crux_fwk_mgmt_permission_names_match(CRUX_ACCESS_PERMISSION_MANAGE,
+                                                CRUX_MGMT_STATUS_PERMISSION_READ,
+                                                CRUX_CONFIG_SERVICE_PERMISSION_SAVE);
 }
 
 static bool management_role_count_fits(const management_policy_t *policy)
@@ -262,7 +262,7 @@ static bool unlinked(const char *path)
 }
 #endif
 
-management_port_status_t crux_fwk_management_port_factory_reset(void)
+management_port_status_t crux_fwk_mgmt_port_factory_reset(void)
 {
     if (!core_done) {
         return MANAGEMENT_PORT_ERR_NOT_READY;
@@ -293,30 +293,30 @@ management_port_status_t crux_fwk_management_port_factory_reset(void)
     return MANAGEMENT_PORT_OK;
 }
 
-management_port_status_t crux_fwk_management_port_start(const management_port_config_t *config)
+management_port_status_t crux_fwk_mgmt_port_start(const management_port_config_t *config)
 {
-    const management_port_status_t core = crux_fwk_management_port_start_core(config);
+    const management_port_status_t core = crux_fwk_mgmt_port_start_core(config);
 
-    return core != MANAGEMENT_PORT_OK ? core : crux_fwk_management_port_start_services(config);
+    return core != MANAGEMENT_PORT_OK ? core : crux_fwk_mgmt_port_start_services(config);
 }
 
-management_port_status_t crux_fwk_management_port_start_core(const management_port_config_t *config)
+management_port_status_t crux_fwk_mgmt_port_start_core(const management_port_config_t *config)
 {
     uint8_t octets[4];
 
     if (started) {
         return MANAGEMENT_PORT_ERR_ALREADY_STARTED;
     }
-    if (config == NULL || !crux_fwk_management_policy_valid(config->policy) ||
+    if (config == NULL || !crux_fwk_mgmt_policy_valid(config->policy) ||
         !management_role_count_fits(config->policy) ||
-        !crux_fwk_management_version_valid(config->platform_version) ||
-        !crux_fwk_management_version_valid(config->project_version)) {
+        !crux_fwk_mgmt_version_valid(config->platform_version) ||
+        !crux_fwk_mgmt_version_valid(config->project_version)) {
         return MANAGEMENT_PORT_ERR_INVALID_ARGUMENT;
     }
     if (!permission_names_agree()) {
         return failed("permission names");
     }
-    if (!crux_fwk_management_address_parse(CONFIG_CRUX_WEB_BIND_ADDRESS, octets)) {
+    if (!crux_fwk_mgmt_address_parse(CONFIG_CRUX_WEB_BIND_ADDRESS, octets)) {
         return failed("bind address");
     }
     /* From here on a step has begun, and Crux's init functions cannot be repeated. */
@@ -381,7 +381,7 @@ management_port_status_t crux_fwk_management_port_start_core(const management_po
     return MANAGEMENT_PORT_OK;
 }
 
-void crux_fwk_management_port_certificate(char *text, size_t size)
+void crux_fwk_mgmt_port_certificate(char *text, size_t size)
 {
     static const char *const names[] = {"not started", "stored", "made at boot", "refused"};
     const int state = atomic_load(&certificate_state);
@@ -393,8 +393,7 @@ void crux_fwk_management_port_certificate(char *text, size_t size)
     }
 }
 
-management_port_status_t
-crux_fwk_management_port_start_services(const management_port_config_t *config)
+management_port_status_t crux_fwk_mgmt_port_start_services(const management_port_config_t *config)
 {
     crux_reset_cause_t cause = {0};
     char fingerprint[CRUX_TLS_CERTIFICATE_FINGERPRINT_TEXT_SIZE];

@@ -217,8 +217,8 @@ read at that commit.
 
 Known gaps, not scheduled: of the 33 sources above, those of `app/` and of the scenarios other than the application scenario have no clang-tidy analysis, and nothing measures how much of the code the `native_sim` scenarios run.
 
-The framework's names use the tag `fwk` that Crux registers for this repository inside its namespace (`crux_fwk_`, `CRUX_FWK_`, `<crux/fwk/NAME.h>`, and `crux::fwk`, a CMake alias target and not a C++ namespace; see the [glossary](docs/glossary.md#framework-and-build-configurations)); no other name that this repository defines starts with `crux_` or `CRUX_`.
-The product's own Kconfig symbols use the prefix `CRUX_FWK_`; they are this repository's names, not Crux platform symbols.
+This repository is a Crux family repository with the tag `fwk` in the [Crux naming registry](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/naming-registry.md), read at that commit: its C names start with `crux_fwk_` and its macros, enumerators and header guards with `CRUX_FWK_`, and it defines no other `crux_` or `CRUX_` name. The registry does not cover the header path `<crux/fwk/NAME.h>` or `crux::fwk`, a CMake alias target and not a C++ namespace ([glossary](docs/glossary.md#framework-and-build-configurations)).
+Its Kconfig symbols are the enabling symbol `CRUX_FWK` and the options `CRUX_FWK_`; they are this repository's family names under its tag, not Crux platform symbols.
 
 Crux's former controller sample used this repository's former Kconfig prefix, and a Crux test image
 (`tests/board_images/integration_probe/Kconfig`) still defines `CONFIG_CRUX_CONTROLLER_M3`. Crux System still refuses a configuration that enables

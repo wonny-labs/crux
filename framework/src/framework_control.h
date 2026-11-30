@@ -19,8 +19,8 @@ typedef enum {
     FRAMEWORK_CONTROL_RESETTING,      /* a planned reset is under way */
 } framework_control_t;
 
-framework_control_t crux_fwk_control_application_stop(void);
-framework_control_t crux_fwk_control_application_start(void);
+framework_control_t crux_fwk_control_app_stop(void);
+framework_control_t crux_fwk_control_app_start(void);
 
 /*
  * The rules of a stop and a start that an operator requests and of a planned reset are in
@@ -52,7 +52,7 @@ void crux_fwk_control_reset_abandoned(void);
  * A factory reset (specification section 5.3), which an authorised operator requests before asking
  * Crux Reboot for the restart: set true marks the next planned reset as a factory reset, and false
  * withdraws the mark when Crux Reboot refused the request. crux_fwk_control_planned_reset() then
- * runs the data part (crux_fwk_management_port_factory_reset()) on the reboot thread, after the
+ * runs the data part (crux_fwk_mgmt_port_factory_reset()) on the reboot thread, after the
  * application stopped and before the operator reset marker is written, and clears the mark. Any
  * thread.
  */

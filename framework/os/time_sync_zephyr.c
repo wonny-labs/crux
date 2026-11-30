@@ -84,9 +84,9 @@ static int channel = -1;
 static void feed(void)
 {
     if (crux_fwk_fault_injection_thread_stalls("time")) {
-        crux_fwk_supervisor_port_stall();
+        crux_fwk_supv_port_stall();
     }
-    crux_fwk_supervisor_port_channel_feed(channel);
+    crux_fwk_supv_port_channel_feed(channel);
 }
 
 #endif
@@ -148,7 +148,7 @@ static void time_sync_thread_run(void *unused0, void *unused1, void *unused2)
     (void)unused1;
     (void)unused2;
 #ifdef CONFIG_CRUX_FWK_SUPERVISION
-    channel = crux_fwk_supervisor_port_channel_add("time", TIME_SYNC_RELOAD_MS);
+    channel = crux_fwk_supv_port_channel_add("time", TIME_SYNC_RELOAD_MS);
 #endif
     thread_entry();
 }

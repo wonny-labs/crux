@@ -42,12 +42,12 @@ typedef enum {
 
 /* Start the supervisor thread and arm the watchdog with T. *watchdog_status, when not NULL,
  * receives the crux_status_t of crux_watchdog_start(). */
-supervisor_port_status_t crux_fwk_supervisor_port_start(const supervisor_port_config_t *config,
-                                                        int *watchdog_status);
+supervisor_port_status_t crux_fwk_supv_port_start(const supervisor_port_config_t *config,
+                                                  int *watchdog_status);
 
 /* A startup step begins and ends; the deadline counts from the begin. Zero: no deadline. */
-void crux_fwk_supervisor_port_step_begin(const char *name, uint32_t deadline_ms);
-void crux_fwk_supervisor_port_step_end(void);
+void crux_fwk_supv_port_step_begin(const char *name, uint32_t deadline_ms);
+void crux_fwk_supv_port_step_end(void);
 
 /*
  * Activate a task watchdog channel, fed now. The name is borrowed for the program's life. Returns a
@@ -55,34 +55,34 @@ void crux_fwk_supervisor_port_step_end(void);
  * whose channel was deleted can be given again; a handle whose channel expired is never given
  * again.
  */
-int crux_fwk_supervisor_port_channel_add(const char *name, uint32_t reload_ms);
+int crux_fwk_supv_port_channel_add(const char *name, uint32_t reload_ms);
 
 /* Feed the channel of a handle. */
-void crux_fwk_supervisor_port_channel_feed(int handle);
+void crux_fwk_supv_port_channel_feed(int handle);
 
 /* Delete the channel of a handle (an application channel after a successful stop, section 4.4). */
-void crux_fwk_supervisor_port_channel_delete(int handle);
+void crux_fwk_supv_port_channel_delete(int handle);
 
 /*
  * Latch a fault that the supervisor did not find itself (an application stop that returned an
  * error): feeding stops at once, and the supervisor's next pass writes the record, calls the
  * latched function and resets as for its own findings. A second latch changes nothing.
  */
-void crux_fwk_supervisor_port_latch(boot_fault_reason_t reason, const char *name);
+void crux_fwk_supv_port_latch(boot_fault_reason_t reason, const char *name);
 
 /*
  * The thread with the least unused stack, as the supervisor last measured it (about every ten
  * periods). False before the first measurement, or in an image without stack information.
  */
-bool crux_fwk_supervisor_port_stack_min(char *name, size_t size, uint32_t *unused_bytes);
+bool crux_fwk_supv_port_stack_min(char *name, size_t size, uint32_t *unused_bytes);
 
 /* Milliseconds since boot. */
-uint64_t crux_fwk_supervisor_port_uptime_ms(void);
+uint64_t crux_fwk_supv_port_uptime_ms(void);
 
 /* Sleep for good: a stalled thread for a fault injection of the scenarios. */
-void crux_fwk_supervisor_port_stall(void);
+void crux_fwk_supv_port_stall(void);
 
 /* Raise a fatal error on the calling thread, for a fault injection of the scenarios. */
-void crux_fwk_supervisor_port_fatal(void);
+void crux_fwk_supv_port_fatal(void);
 
 #endif

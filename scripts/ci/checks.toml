@@ -788,11 +788,11 @@ cd ..
 nm=$(find "$ZEPHYR_SDK_INSTALL_DIR" -name 'arm-zephyr-eabi-nm' -type f | head -n 1)
 test -n "$nm" || { echo "no nm in the SDK" >&2; exit 1; }
 "$nm" crux-controller/build/base/zephyr/zephyr.elf > symbols.txt
-for symbol in crux_fwk_start crux_fwk_startup_run_steps crux_fwk_management_port_start_core \
-    crux_fwk_management_port_start_services crux_fwk_app_contract_run_init crux_fwk_app_port_start crux_fwk_time_sync_start \
+for symbol in crux_fwk_start crux_fwk_startup_run_steps crux_fwk_mgmt_port_start_core \
+    crux_fwk_mgmt_port_start_services crux_fwk_contract_run_init crux_fwk_app_port_start crux_fwk_time_sync_start \
     crux_fwk_time_sync_port_query crux_web_start crux_access_init crux_mgmt_status_start sntp_simple \
     crux_fwk_cli_port_start crux_cli_init crux_cli_serial_start crux_cli_console_run \
-    crux_fwk_supervisor_port_start crux_fwk_boot_decide crux_fwk_recovery_boot k_sys_fatal_error_handler task_wdt_add \
+    crux_fwk_supv_port_start crux_fwk_boot_decide crux_fwk_recovery_boot k_sys_fatal_error_handler task_wdt_add \
     retention_write crux_watchdog_start crux_reboot_start crux_reboot_work_once \
     crux_fwk_reboot_policy_allow crux_fwk_reboot_port_start; do
   grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "not linked: $symbol" >&2; exit 1; }

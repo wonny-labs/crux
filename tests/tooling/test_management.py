@@ -94,15 +94,15 @@ class ManagementValidator(unittest.TestCase):
 
     def test_the_host_test_covers_the_public_functions_and_the_port_header(self):
         source = (ROOT / "tests" / "host" / "test_management_policy.c").read_text()
-        for needle in ("crux_fwk_management_address_valid", "crux_fwk_management_address_parse",
-                       "crux_fwk_management_policy_valid", "crux_fwk_management_version_valid", "management_port.h"):
+        for needle in ("crux_fwk_mgmt_address_valid", "crux_fwk_mgmt_address_parse",
+                       "crux_fwk_mgmt_policy_valid", "crux_fwk_mgmt_version_valid", "management_port.h"):
             self.assertIn(needle, source, needle)
 
     def test_the_permission_name_check_is_plain_c_and_has_a_host_test_of_the_mismatch_path(self):
         header = c_code(FRAMEWORK_SRC / "management_policy.h")
-        self.assertRegex(header, r"bool crux_fwk_management_permission_names_match\(const char \*access_manage,\s*const char \*status_read,\s*const char \*config_save\);")
+        self.assertRegex(header, r"bool crux_fwk_mgmt_permission_names_match\(const char \*access_manage,\s*const char \*status_read,\s*const char \*config_save\);")
         source = (ROOT / "tests" / "host" / "test_management_policy.c").read_text()
-        self.assertIn("crux_fwk_management_permission_names_match", source)
+        self.assertIn("crux_fwk_mgmt_permission_names_match", source)
         for mismatch in ("access.manag", "status.reed", "config.savee"):
             self.assertIn(mismatch, source, mismatch)
         text = " ".join((FRAMEWORK_SRC / "management_policy.h").read_text().replace("*", " ").split())
@@ -111,10 +111,10 @@ class ManagementValidator(unittest.TestCase):
     def test_the_parser_is_declared_with_the_octets_and_defined_beside_the_validator(self):
         header = c_code(FRAMEWORK_SRC / "management_policy.h")
         source = c_code(FRAMEWORK_SRC / "management_policy.c")
-        self.assertRegex(header, r"bool crux_fwk_management_address_parse\(const char \*text, uint8_t octets\[4\]\);")
-        self.assertRegex(source, r"bool crux_fwk_management_address_parse\(const char \*text, uint8_t octets\[4\]\)")
+        self.assertRegex(header, r"bool crux_fwk_mgmt_address_parse\(const char \*text, uint8_t octets\[4\]\);")
+        self.assertRegex(source, r"bool crux_fwk_mgmt_address_parse\(const char \*text, uint8_t octets\[4\]\)")
         # One rule, not two: the validator calls the parser, so they cannot drift apart.
-        self.assertRegex(source, r"crux_fwk_management_address_valid\(const char \*text\)\s*\{[^}]*crux_fwk_management_address_parse\(")
+        self.assertRegex(source, r"crux_fwk_mgmt_address_valid\(const char \*text\)\s*\{[^}]*crux_fwk_mgmt_address_parse\(")
 
 
 class ManagementPolicy(unittest.TestCase):
@@ -157,7 +157,7 @@ class ManagementPolicy(unittest.TestCase):
         for needle in ("access.manage", "crux/access.h", "config.save",
                        "docs/management-in-a-product.md", "status.read",
                        "read from that header at the pinned revision",
-                       "crux_fwk_management_permission_names_match() at start"):
+                       "crux_fwk_mgmt_permission_names_match() at start"):
             self.assertIn(needle, text, needle)
 
     def test_the_header_labels_what_it_has_not_verified_in_a_source(self):
@@ -193,7 +193,7 @@ class ManagementPort(unittest.TestCase):
         code = c_code(self.PORT)
         self.assertRegex(code, r"\bmanagement_port_status_t\b")
         self.assertRegex(code, r"\bmanagement_port_config_t\b")
-        self.assertRegex(code, r"management_port_status_t\s+crux_fwk_management_port_start\(")
+        self.assertRegex(code, r"management_port_status_t\s+crux_fwk_mgmt_port_start\(")
 
     def test_the_port_includes_iso_c_and_the_policy_header_only(self):
         # The port could include <crux/access.h>, which the boundary allows in app/src. It does not:
@@ -212,7 +212,7 @@ class ManagementPort(unittest.TestCase):
                        "crux/sync.h", "crux/queue.h", "crux/serial.h", "compose/", "CONFIG_"):
             self.assertNotIn(needle, c_code(self.PORT), needle)
         self.assertNotRegex("\n".join(includes(self.PORT)), r"compose|zephyr")
-        self.assertIn("crux_fwk_management_port_start", text)
+        self.assertIn("crux_fwk_mgmt_port_start", text)
 
     def start_order_comment(self):
         comments = re.findall(r"/\*(.*?)\*/", self.PORT.read_text(), re.S)
@@ -794,12 +794,12 @@ class ManagementSources(unittest.TestCase):
 
     def test_the_source_implements_the_port_and_is_gated_on_the_crux_symbol_by_its_build_file(self):
         code = self.code()
-        self.assertRegex(code, r"management_port_status_t crux_fwk_management_port_start\(const management_port_config_t \*config\)")
+        self.assertRegex(code, r"management_port_status_t crux_fwk_mgmt_port_start\(const management_port_config_t \*config\)")
         self.assertNotIn("CONFIG_CRUX_FWK", code)
 
     def body(self):
         code = self.code()
-        return code[code.index("management_port_status_t crux_fwk_management_port_start("):]
+        return code[code.index("management_port_status_t crux_fwk_mgmt_port_start("):]
 
     def positions(self, needles):
         body = self.body()
@@ -822,7 +822,7 @@ class ManagementSources(unittest.TestCase):
 
     def test_the_credential_registration_takes_the_material_before_it_adds_it(self):
         code = self.code()
-        helper = code[code.index("static int tls_credentials_register"):code.index("management_port_status_t crux_fwk_management_port_start(")]
+        helper = code[code.index("static int tls_credentials_register"):code.index("management_port_status_t crux_fwk_mgmt_port_start(")]
         self.assertLess(helper.index("crux_tls_certificate_material_take("), helper.index("tls_credential_add("))
 
     def test_the_web_start_is_the_last_call_of_the_sequence(self):
@@ -854,8 +854,8 @@ class ManagementSources(unittest.TestCase):
 
     def test_the_certificate_names_the_bind_address_that_the_parser_gave(self):
         code = self.code()
-        self.assertIn("crux_fwk_management_address_parse(CONFIG_CRUX_WEB_BIND_ADDRESS", code)
-        self.assertLess(code.index("crux_fwk_management_address_parse("), code.index("crux_tls_certificate_start("))
+        self.assertIn("crux_fwk_mgmt_address_parse(CONFIG_CRUX_WEB_BIND_ADDRESS", code)
+        self.assertLess(code.index("crux_fwk_mgmt_address_parse("), code.index("crux_tls_certificate_start("))
         self.assertIn("CRUX_TLS_CERTIFICATE_DEFAULT_NOT_BEFORE_S", code)
         self.assertRegex(code, r"\.validity_days = 0u")
 
@@ -864,21 +864,21 @@ class ManagementSources(unittest.TestCase):
 
     def test_the_policy_and_the_versions_are_checked_before_anything_starts(self):
         code = self.code()
-        start = code.index("management_port_status_t crux_fwk_management_port_start(")
-        for needle in ("crux_fwk_management_policy_valid(", "crux_fwk_management_version_valid("):
+        start = code.index("management_port_status_t crux_fwk_mgmt_port_start(")
+        for needle in ("crux_fwk_mgmt_policy_valid(", "crux_fwk_mgmt_version_valid("):
             self.assertIn(needle, code, needle)
             self.assertLess(code.index(needle, start), code.index("crux_security_event_init(", start))
 
     def test_the_permission_names_are_compared_with_the_crux_macros_and_a_difference_refuses_the_start(self):
         # Changed with the review: the comparison is a plain-C function of the policy
-        # (crux_fwk_management_permission_names_match), so that a host test can run the mismatch path. The
+        # (crux_fwk_mgmt_permission_names_match), so that a host test can run the mismatch path. The
         # composition passes it the three Crux macros and refuses the start on a false answer.
         code = " ".join(self.code().split())
-        self.assertRegex(code, r"crux_fwk_management_permission_names_match\( ?CRUX_ACCESS_PERMISSION_MANAGE, "
+        self.assertRegex(code, r"crux_fwk_mgmt_permission_names_match\( ?CRUX_ACCESS_PERMISSION_MANAGE, "
                                r"CRUX_MGMT_STATUS_PERMISSION_READ, CRUX_CONFIG_SERVICE_PERMISSION_SAVE\)")
         self.assertNotIn("strcmp(", code)
         self.assertRegex(code, r"permission_names_agree\(\)")
-        start = code.index("management_port_status_t crux_fwk_management_port_start(")
+        start = code.index("management_port_status_t crux_fwk_mgmt_port_start(")
         self.assertLess(code.index("permission_names_agree()", start), code.index("crux_security_event_init(", start))
 
     def test_the_policy_is_copied_member_by_member_into_the_crux_type(self):

@@ -388,7 +388,7 @@ static service_health_t health_of(int service)
 
 static bool application_present(void)
 {
-    return crux_fwk_app_contract_state(&fw.app) != APP_ABSENT;
+    return crux_fwk_contract_state(&fw.app) != APP_ABSENT;
 }
 
 /* The network's health from Crux NetIf (section 4.7): healthy with the link up and an address,
@@ -474,14 +474,14 @@ static void supervisor_tick(uint64_t now_ms)
     }
     if (crux_fwk_boot_stability_update(
             &fw.stability,
-            crux_fwk_successful_boot_conditions(state, crux_fwk_app_contract_state(&fw.app)),
-            now_ms, STABLE_PERIOD_MS)) {
+            crux_fwk_successful_boot_conditions(state, crux_fwk_contract_state(&fw.app)), now_ms,
+            STABLE_PERIOD_MS)) {
         crux_fwk_recovery_counter_clear();
         say(CRUX_LOG_INFO, "successful boot: boot counter cleared");
     }
     if (inputs.startup_done && crux_fwk_fault_injection_fatal_due()) {
         say(CRUX_LOG_WARN, "fault injection: fatal error in the supervisor thread");
-        crux_fwk_supervisor_port_fatal();
+        crux_fwk_supv_port_fatal();
     }
 }
 
@@ -490,7 +490,7 @@ static void supervisor_tick(uint64_t now_ms)
  * may still run and overwrite outputs until the reset (section 3.3). */
 static void supervisor_latched(void)
 {
-    if (crux_fwk_app_contract_supervisor_safe_state(&fw.app)) {
+    if (crux_fwk_contract_supervisor_safe_state(&fw.app)) {
         say(CRUX_LOG_WARN, "application safe state requested by the supervisor");
     }
 }
@@ -505,8 +505,7 @@ static int phase_supervisor(void)
         .latched = supervisor_latched,
     };
     int watchdog_status = 0;
-    const supervisor_port_status_t status =
-        crux_fwk_supervisor_port_start(&config, &watchdog_status);
+    const supervisor_port_status_t status = crux_fwk_supv_port_start(&config, &watchdog_status);
 
     if (status == SUPERVISOR_PORT_ERR) {
         return (int)status;
@@ -524,15 +523,15 @@ static int phase_supervisor(void)
     /* The progress function goes to Crux before any Crux service thread starts (gap C8); each
      * thread gets its channel when the composition zone has started it. */
     static const service_progress_port_t progress_port = {
-        crux_fwk_supervisor_port_channel_add,
-        crux_fwk_supervisor_port_channel_feed,
+        crux_fwk_supv_port_channel_add,
+        crux_fwk_supv_port_channel_feed,
         crux_fwk_fault_injection_thread_stalls,
     };
 
-    crux_fwk_service_progress_init(&progress_port, (uint32_t)CONFIG_CRUX_FWK_SERVICE_RELOAD_MS);
-    if (crux_fwk_supervision_compose_progress_start() != 0) {
+    crux_fwk_progress_init(&progress_port, (uint32_t)CONFIG_CRUX_FWK_SERVICE_RELOAD_MS);
+    if (crux_fwk_supv_compose_progress_start() != 0) {
         /* Nothing would feed their channels, which would expire and reset the device. */
-        crux_fwk_service_progress_withdraw();
+        crux_fwk_progress_withdraw();
         say(CRUX_LOG_ERROR, "crux service progress not registered: those threads are supervised "
                             "indirectly only");
     }
@@ -593,7 +592,7 @@ static int channel_add(void *port, const char *name, uint32_t reload_ms)
         say(CRUX_LOG_WARN, text);
         return -1;
     }
-    const int handle = crux_fwk_supervisor_port_channel_add(name, reload_ms);
+    const int handle = crux_fwk_supv_port_channel_add(name, reload_ms);
 
     if (handle >= 0) {
         char text[CRUX_LOG_TEXT_MAX];
@@ -608,13 +607,13 @@ static int channel_add(void *port, const char *name, uint32_t reload_ms)
 static void channel_remove(void *port, int handle)
 {
     (void)port;
-    crux_fwk_supervisor_port_channel_delete(handle);
+    crux_fwk_supv_port_channel_delete(handle);
 }
 
 static void channel_feed(void *port, int handle)
 {
     (void)port;
-    crux_fwk_supervisor_port_channel_feed(handle);
+    crux_fwk_supv_port_channel_feed(handle);
 }
 
 static const app_channel_port_t channel_port = {channel_add, channel_remove, channel_feed, NULL};
@@ -639,7 +638,7 @@ static void say_application(crux_log_level_t level, const char *what)
     char text[CRUX_LOG_TEXT_MAX];
 
     (void)snprintf(text, sizeof text, "application %s state=%s", what,
-                   crux_fwk_app_state_name(crux_fwk_app_contract_state(&fw.app)));
+                   crux_fwk_app_state_name(crux_fwk_contract_state(&fw.app)));
     say(level, text);
 }
 
@@ -661,7 +660,7 @@ static app_start_conditions_t start_conditions(void)
 static app_run_t run_start(bool operator)
 {
     const app_start_conditions_t conditions = start_conditions();
-    const app_run_t result = crux_fwk_app_contract_start(&fw.app, &conditions, operator);
+    const app_run_t result = crux_fwk_contract_start(&fw.app, &conditions, operator);
 
     switch (result) {
     case APP_RUN_STARTED:
@@ -670,9 +669,9 @@ static app_run_t run_start(bool operator)
     case APP_RUN_HELD: {
         char text[CRUX_LOG_TEXT_MAX];
 
-        (void)snprintf(text, sizeof text, "application held reason=%s",
-                                          operator? "start prerequisite"
-                                                  : hold_name(crux_fwk_app_contract_hold(&fw.app)));
+        (void)snprintf(text, sizeof text,
+                       "application held reason=%s",
+                       operator? "start prerequisite" : hold_name(crux_fwk_contract_hold(&fw.app)));
         say(CRUX_LOG_WARN, text);
         break;
     }
@@ -691,13 +690,13 @@ static app_run_t run_start(bool operator)
  * carries out as for a deadline. */
 static void run_stop(app_stop_reason_t reason)
 {
-    crux_fwk_supervisor_port_step_begin(CALL_STOP, DEADLINE_STOP_MS);
-    const app_stop_t result = crux_fwk_app_contract_stop(&fw.app, reason);
+    crux_fwk_supv_port_step_begin(CALL_STOP, DEADLINE_STOP_MS);
+    const app_stop_t result = crux_fwk_contract_stop(&fw.app, reason);
 
-    crux_fwk_supervisor_port_step_end();
+    crux_fwk_supv_port_step_end();
     if (result == APP_STOP_HANG) {
         say(CRUX_LOG_ERROR, "application stop returned an error: a hang, feeding stops");
-        crux_fwk_supervisor_port_latch(BOOT_FAULT_STOP, CALL_STOP);
+        crux_fwk_supv_port_latch(BOOT_FAULT_STOP, CALL_STOP);
     } else if (result == APP_STOPPED_OK) {
         say_application(reason == APP_STOP_FAULT ? CRUX_LOG_ERROR : CRUX_LOG_INFO,
                         reason == APP_STOP_FAULT ? "fault: stopped and released" : "stopped");
@@ -710,12 +709,12 @@ static void run_stop(app_stop_reason_t reason)
 static void application_work(uint32_t requests)
 {
     if ((requests & REQUEST_INIT) != 0u) {
-        const int result = crux_fwk_app_contract_run_init(&fw.app);
+        const int result = crux_fwk_contract_run_init(&fw.app);
         char text[CRUX_LOG_TEXT_MAX];
 
         (void)snprintf(text, sizeof text, "application init result=%d channels=%u state=%s", result,
-                       (unsigned)crux_fwk_app_contract_requirement_count(&fw.app),
-                       crux_fwk_app_state_name(crux_fwk_app_contract_state(&fw.app)));
+                       (unsigned)crux_fwk_contract_requirement_count(&fw.app),
+                       crux_fwk_app_state_name(crux_fwk_contract_state(&fw.app)));
         say(result == 0 ? CRUX_LOG_INFO : CRUX_LOG_ERROR, text);
     }
     if ((requests & REQUEST_START) != 0u) {
@@ -724,7 +723,7 @@ static void application_work(uint32_t requests)
     /* A planned reset first. Its gate closed before it was posted, so no operator request is taken
      * after it and no start runs between this stop and the reset (app_requests.h). */
     if ((requests & REQUEST_PLANNED_STOP) != 0u &&
-        crux_fwk_app_contract_state(&fw.app) == APP_RUNNING) {
+        crux_fwk_contract_state(&fw.app) == APP_RUNNING) {
         say(CRUX_LOG_INFO, "planned reset: stopping the application");
         run_stop(APP_STOP_PLANNED_RESET);
     }
@@ -734,13 +733,13 @@ static void application_work(uint32_t requests)
     if (operator_request == APP_REQUEST_STOP) {
         run_stop(APP_STOP_OPERATOR);
     } else if (operator_request == APP_REQUEST_START) {
-        crux_fwk_supervisor_port_step_begin(CALL_OPERATOR_START, DEADLINE_APPLICATION_MS);
+        crux_fwk_supv_port_step_begin(CALL_OPERATOR_START, DEADLINE_APPLICATION_MS);
         (void)run_start(true);
-        crux_fwk_supervisor_port_step_end();
+        crux_fwk_supv_port_step_end();
     }
     /* A fault reported by a running application, whatever woke the thread. */
-    if (crux_fwk_app_contract_take_fault(&fw.app)) {
-        if (crux_fwk_app_contract_state(&fw.app) == APP_RUNNING) {
+    if (crux_fwk_contract_take_fault(&fw.app)) {
+        if (crux_fwk_contract_state(&fw.app) == APP_RUNNING) {
             say(CRUX_LOG_ERROR, "application reported a fault: stopping it");
             run_stop(APP_STOP_FAULT);
         } else {
@@ -752,12 +751,12 @@ static void application_work(uint32_t requests)
 static int phase_application_init(void)
 {
     if (atomic_load(&fw.safe_mode)) {
-        crux_fwk_app_contract_hold_safe_mode(&fw.app);
+        crux_fwk_contract_hold_safe_mode(&fw.app);
         say(CRUX_LOG_WARN, "application held: safe mode");
         return 0;
     }
     crux_fwk_app_port_call(REQUEST_INIT);
-    return crux_fwk_app_contract_state(&fw.app) == APP_INITIALISED ? 0 : -1;
+    return crux_fwk_contract_state(&fw.app) == APP_INITIALISED ? 0 : -1;
 }
 
 /* Step 11: the health of each start prerequisite, in one log line. A prerequisite that is not
@@ -794,7 +793,7 @@ static int phase_application(void)
             atomic_load(&fw.safe_mode) ? "no application: safe mode" : "no application");
         return 0;
     }
-    if (crux_fwk_app_contract_state(&fw.app) != APP_INITIALISED) {
+    if (crux_fwk_contract_state(&fw.app) != APP_INITIALISED) {
         say_application(CRUX_LOG_WARN, "not started:");
         return 0;
     }
@@ -804,20 +803,20 @@ static int phase_application(void)
 
 static void hook_begin(const char *name, uint32_t deadline_ms)
 {
-    crux_fwk_supervisor_port_step_begin(name, deadline_ms);
+    crux_fwk_supv_port_step_begin(name, deadline_ms);
     if (crux_fwk_fault_injection_step_stalls(name)) {
         char text[CRUX_LOG_TEXT_MAX];
 
         (void)snprintf(text, sizeof text, "fault injection: step %s stalls", name);
         say(CRUX_LOG_WARN, text);
-        crux_fwk_supervisor_port_stall();
+        crux_fwk_supv_port_stall();
     }
 }
 
 static void hook_end(const char *name)
 {
     (void)name;
-    crux_fwk_supervisor_port_step_end();
+    crux_fwk_supv_port_step_end();
 }
 
 /* A step is left out for safe mode (time synchronisation) or because there is no application (the
@@ -849,19 +848,19 @@ static const startup_hooks_t hooks = {hook_begin, hook_end, hook_skipped};
 static void supervise_crux_thread(service_thread_t thread)
 {
     char text[CRUX_LOG_TEXT_MAX];
-    const int result = crux_fwk_service_progress_activate(thread);
+    const int result = crux_fwk_progress_activate(thread);
 
     if (result >= 0) {
         (void)snprintf(text, sizeof text, "crux thread %s supervised",
-                       crux_fwk_service_progress_name(thread));
+                       crux_fwk_progress_name(thread));
         say(CRUX_LOG_INFO, text);
     } else if (result == SERVICE_PROGRESS_ERR_NOT_REGISTERED) {
         (void)snprintf(text, sizeof text, "crux thread %s supervised indirectly only",
-                       crux_fwk_service_progress_name(thread));
+                       crux_fwk_progress_name(thread));
         say(CRUX_LOG_WARN, text);
     } else {
         (void)snprintf(text, sizeof text, "no channel for the crux thread %s result=%d",
-                       crux_fwk_service_progress_name(thread), result);
+                       crux_fwk_progress_name(thread), result);
         say(CRUX_LOG_ERROR, text);
     }
 }
@@ -902,24 +901,24 @@ static bool core_started;
 static management_port_config_t management_config(void)
 {
     management_port_config_t config = {
-        .policy = crux_fwk_management_policy_get(),
+        .policy = crux_fwk_mgmt_policy_get(),
         .platform_version = CRUX_FWK_PLATFORM_VERSION,
         .project_version = CRUX_FWK_PROJECT_VERSION,
     };
 #ifdef CONFIG_CRUX_FWK_SUPERVISION
     size_t app_items = 0u;
-    const void *items = crux_fwk_app_contract_status_items(&fw.app, &app_items);
+    const void *items = crux_fwk_contract_status_items(&fw.app, &app_items);
 
     config.reset_cause_given = true;
     config.reset_cause_status = (int)fw.cause_status;
     config.reset_cause_supported = fw.cause.supported;
     config.reset_cause_causes = fw.cause.causes;
     config.status_items =
-        crux_fwk_supervision_compose_status_items(items, app_items, &config.status_item_count);
-    config.after_events = crux_fwk_supervision_compose_reboot_start;
+        crux_fwk_supv_compose_status_items(items, app_items, &config.status_item_count);
+    config.after_events = crux_fwk_supv_compose_reboot_start;
     config.bind_app_root = application_present();
     config.app_root_max_bytes = (uint64_t)CONFIG_CRUX_FWK_APP_ROOT_MAX_BYTES;
-    config.parameters = crux_fwk_app_contract_parameters(&fw.app, &config.parameter_count);
+    config.parameters = crux_fwk_contract_parameters(&fw.app, &config.parameter_count);
 #endif
 #ifdef SERVICE_PROGRESS_ON
     config.thread_started = management_thread_started;
@@ -962,7 +961,7 @@ static void storage_tick(void)
 static int phase_storage_and_access(void)
 {
     const management_port_config_t config = management_config();
-    const management_port_status_t status = crux_fwk_management_port_start_core(&config);
+    const management_port_status_t status = crux_fwk_mgmt_port_start_core(&config);
 
     core_started = status == MANAGEMENT_PORT_OK;
 #ifdef CONFIG_CRUX_FWK_SUPERVISION
@@ -993,9 +992,8 @@ static int phase_management(void)
 {
     /* The application's items and parameters are known now: init has run. */
     const management_port_config_t config = management_config();
-    const management_port_status_t status = core_started
-                                                ? crux_fwk_management_port_start_services(&config)
-                                                : MANAGEMENT_PORT_ERR_NOT_READY;
+    const management_port_status_t status =
+        core_started ? crux_fwk_mgmt_port_start_services(&config) : MANAGEMENT_PORT_ERR_NOT_READY;
 
     /* A refused TLS certificate turns only web management off (section 4.1). */
     management_services_started =
@@ -1111,13 +1109,13 @@ static crux_fwk_status_t prepare_application(const crux_fwk_app_t *app)
     }
     fw.context.app = app;
     if (app == NULL) {
-        crux_fwk_app_contract_init(&fw.app, NULL, &channel_port, 0u);
+        crux_fwk_contract_init(&fw.app, NULL, &channel_port, 0u);
         return CRUX_FWK_OK;
     }
     if (app->init == NULL || app->start == NULL || app->stop == NULL || app->safe_state == NULL) {
         return CRUX_FWK_ERR_INVALID_DESCRIPTOR;
     }
-    crux_fwk_app_contract_init(&fw.app, &entries, &channel_port, CHANNELS_APPLICATION);
+    crux_fwk_contract_init(&fw.app, &entries, &channel_port, CHANNELS_APPLICATION);
     if (crux_fwk_app_port_start(application_work) != 0) {
         return CRUX_FWK_ERR_INVALID_DESCRIPTOR;
     }
@@ -1169,7 +1167,7 @@ crux_fwk_status_t crux_fwk_start(const crux_fwk_app_t *app)
     if (application_present()) {
         (void)snprintf(text, sizeof text,
                        "startup supervision ended in step 12 application state=%s",
-                       crux_fwk_app_state_name(crux_fwk_app_contract_state(&fw.app)));
+                       crux_fwk_app_state_name(crux_fwk_contract_state(&fw.app)));
         say(CRUX_LOG_INFO, text);
     } else {
         say(CRUX_LOG_INFO, "startup supervision ended in step 12 with no application");
@@ -1191,7 +1189,7 @@ void crux_fwk_status_controller(char *text, size_t size)
 
 void crux_fwk_status_application(char *text, size_t size)
 {
-    (void)snprintf(text, size, "%s", crux_fwk_app_state_name(crux_fwk_app_contract_state(&fw.app)));
+    (void)snprintf(text, size, "%s", crux_fwk_app_state_name(crux_fwk_contract_state(&fw.app)));
 }
 
 bool crux_fwk_status_safe_mode(void)
@@ -1224,7 +1222,7 @@ void crux_fwk_status_stack(char *text, size_t size)
     char name[BOOT_NAME_SIZE];
     uint32_t unused = 0u;
 
-    if (crux_fwk_supervisor_port_stack_min(name, sizeof name, &unused)) {
+    if (crux_fwk_supv_port_stack_min(name, sizeof name, &unused)) {
         (void)snprintf(text, size, "%s %lu", name, (unsigned long)unused);
     } else {
         (void)snprintf(text, size, "not measured");
@@ -1241,7 +1239,7 @@ void crux_fwk_status_health(int service, char *text, size_t size)
 
 bool crux_fwk_status_application_items(void)
 {
-    return crux_fwk_app_contract_items_available(&fw.app);
+    return crux_fwk_contract_items_available(&fw.app);
 }
 
 /* An operator request from device management, carried out on the application thread. Before the
@@ -1265,12 +1263,12 @@ static framework_control_t control(app_request_t request)
     }
 }
 
-framework_control_t crux_fwk_control_application_stop(void)
+framework_control_t crux_fwk_control_app_stop(void)
 {
     return control(APP_REQUEST_STOP);
 }
 
-framework_control_t crux_fwk_control_application_start(void)
+framework_control_t crux_fwk_control_app_start(void)
 {
     return control(APP_REQUEST_START);
 }
@@ -1311,7 +1309,7 @@ void crux_fwk_control_planned_reset(void)
      * until a reset. */
     if (atomic_exchange(&factory_reset_requested, false)) {
         char text[CRUX_LOG_TEXT_MAX];
-        const management_port_status_t result = crux_fwk_management_port_factory_reset();
+        const management_port_status_t result = crux_fwk_mgmt_port_factory_reset();
 
         (void)snprintf(text, sizeof text, "factory reset %s result=%d",
                        result == MANAGEMENT_PORT_OK ? "done" : "failed, repeat it", (int)result);
@@ -1364,7 +1362,7 @@ crux_fwk_app_result_t crux_fwk_app_channel_register(crux_fwk_app_context_t *cont
         return CRUX_FWK_APP_ERR_INVALID;
     }
     const app_contract_status_t status =
-        crux_fwk_app_contract_register_channel(&fw.app, name, reload_ms, &index);
+        crux_fwk_contract_register_channel(&fw.app, name, reload_ms, &index);
 
     if (status == APP_CONTRACT_OK) {
         channel->index = index;
@@ -1375,7 +1373,7 @@ crux_fwk_app_result_t crux_fwk_app_channel_register(crux_fwk_app_context_t *cont
 void crux_fwk_app_channel_feed(crux_fwk_app_context_t *context, crux_fwk_app_channel_t channel)
 {
     if (context_valid(context)) {
-        crux_fwk_app_contract_feed(&fw.app, channel.index);
+        crux_fwk_contract_feed(&fw.app, channel.index);
     }
 }
 
@@ -1405,7 +1403,7 @@ crux_fwk_health_t crux_fwk_app_service_health(const crux_fwk_app_context_t *cont
 void crux_fwk_app_report_fault(crux_fwk_app_context_t *context)
 {
     if (context_valid(context)) {
-        crux_fwk_app_contract_report_fault(&fw.app);
+        crux_fwk_contract_report_fault(&fw.app);
         crux_fwk_app_port_post(REQUEST_FAULT);
     }
 }
@@ -1421,7 +1419,7 @@ crux_fwk_app_result_t crux_fwk_app_status_register(crux_fwk_app_context_t *conte
     if (count > (size_t)CONFIG_CRUX_FWK_APP_STATUS_ITEMS) {
         return CRUX_FWK_APP_ERR_FULL;
     }
-    return result_of(crux_fwk_app_contract_register_status(&fw.app, items, count));
+    return result_of(crux_fwk_contract_register_status(&fw.app, items, count));
 }
 
 crux_fwk_app_result_t crux_fwk_app_parameters_register(crux_fwk_app_context_t *context,
@@ -1434,7 +1432,7 @@ crux_fwk_app_result_t crux_fwk_app_parameters_register(crux_fwk_app_context_t *c
     if (count > (size_t)CRUX_CONFIG_SERVICE_MAX) {
         return CRUX_FWK_APP_ERR_FULL;
     }
-    return result_of(crux_fwk_app_contract_register_parameters(&fw.app, entries, count));
+    return result_of(crux_fwk_contract_register_parameters(&fw.app, entries, count));
 }
 #endif
 #endif

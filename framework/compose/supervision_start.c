@@ -76,14 +76,10 @@ typedef void (*text_source_t)(char *text, size_t size);
 /* The text sources, so that an item's context is the address of one: an object pointer, which a
  * function pointer is not. */
 static const text_source_t sources[] = {
-    crux_fwk_status_controller,
-    crux_fwk_status_application,
-    crux_fwk_status_boot,
-    crux_fwk_status_watchdog,
-    crux_fwk_status_last_fault,
-    crux_fwk_status_stack,
+    crux_fwk_status_controller,     crux_fwk_status_application, crux_fwk_status_boot,
+    crux_fwk_status_watchdog,       crux_fwk_status_last_fault,  crux_fwk_status_stack,
 #ifdef CONFIG_CRUX_WEB_MANAGEMENT
-    crux_fwk_management_port_certificate,
+    crux_fwk_mgmt_port_certificate,
 #endif
 };
 
@@ -178,8 +174,8 @@ static crux_status_t read_application_item(void *context, crux_mgmt_status_value
     return item->read(item->context, out);
 }
 
-const void *crux_fwk_supervision_compose_status_items(const void *app_items, size_t app_count,
-                                                      size_t *count)
+const void *crux_fwk_supv_compose_status_items(const void *app_items, size_t app_count,
+                                               size_t *count)
 {
     const crux_mgmt_status_item_t *given = app_items;
 
@@ -224,7 +220,7 @@ static bool reboot_policy(void *context, crux_reboot_refusal_t *refusal)
     return false;
 }
 
-int crux_fwk_supervision_compose_reboot_start(void)
+int crux_fwk_supv_compose_reboot_start(void)
 {
     static const crux_reboot_config_t reboot = {
         .policy_kind = CRUX_REBOOT_POLICY_CALLBACK,
@@ -243,7 +239,7 @@ int crux_fwk_supervision_compose_reboot_start(void)
 }
 
 #else
-int crux_fwk_supervision_compose_reboot_start(void)
+int crux_fwk_supv_compose_reboot_start(void)
 {
     return 0;
 }
@@ -387,7 +383,7 @@ static crux_cli_result_t application_stop_command(crux_cli_call_t *call, size_t 
     (void)argc;
     (void)argv;
     (void)context;
-    return control_reply(call, crux_fwk_control_application_stop(), "application stop requested\n");
+    return control_reply(call, crux_fwk_control_app_stop(), "application stop requested\n");
 }
 
 static crux_cli_result_t application_start_command(crux_cli_call_t *call, size_t argc,
@@ -396,8 +392,7 @@ static crux_cli_result_t application_start_command(crux_cli_call_t *call, size_t
     (void)argc;
     (void)argv;
     (void)context;
-    return control_reply(call, crux_fwk_control_application_start(),
-                         "application start requested\n");
+    return control_reply(call, crux_fwk_control_app_start(), "application start requested\n");
 }
 
 static const crux_cli_command_t commands[] = {
@@ -445,16 +440,16 @@ static void on_progress(crux_service_thread_t thread, void *context)
     (void)context;
     switch (thread) {
     case CRUX_SERVICE_THREAD_SECURITY_EVENT_DRAIN:
-        crux_fwk_service_progress_report(SERVICE_THREAD_EVENT_DRAIN);
+        crux_fwk_progress_report(SERVICE_THREAD_EVENT_DRAIN);
         break;
     case CRUX_SERVICE_THREAD_WEB_SESSION_WORKER:
-        crux_fwk_service_progress_report(SERVICE_THREAD_WEB_SESSION);
+        crux_fwk_progress_report(SERVICE_THREAD_WEB_SESSION);
         break;
     case CRUX_SERVICE_THREAD_WEB_MANAGEMENT_WORKER:
-        crux_fwk_service_progress_report(SERVICE_THREAD_WEB_MANAGEMENT);
+        crux_fwk_progress_report(SERVICE_THREAD_WEB_MANAGEMENT);
         break;
     case CRUX_SERVICE_THREAD_CLI_CONSOLE:
-        crux_fwk_service_progress_report(SERVICE_THREAD_CONSOLE);
+        crux_fwk_progress_report(SERVICE_THREAD_CONSOLE);
         break;
     default:
         /* The reboot worker is never started, and Crux Reboot reports its identifier on the
@@ -464,12 +459,12 @@ static void on_progress(crux_service_thread_t thread, void *context)
     }
 }
 
-int crux_fwk_supervision_compose_progress_start(void)
+int crux_fwk_supv_compose_progress_start(void)
 {
     return crux_service_progress_register(on_progress, NULL) == CRUX_OK ? 0 : -1;
 }
 #else
-int crux_fwk_supervision_compose_progress_start(void)
+int crux_fwk_supv_compose_progress_start(void)
 {
     return -1;
 }

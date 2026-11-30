@@ -97,15 +97,15 @@ static void reboot_run(void *unused0, void *unused1, void *unused2)
     ARG_UNUSED(unused0);
     ARG_UNUSED(unused1);
     ARG_UNUSED(unused2);
-    const int channel = crux_fwk_supervisor_port_channel_add("reboot", REBOOT_RELOAD_MS);
+    const int channel = crux_fwk_supv_port_channel_add("reboot", REBOOT_RELOAD_MS);
 
     for (;;) {
-        crux_fwk_supervisor_port_channel_feed(channel);
+        crux_fwk_supv_port_channel_feed(channel);
         if (crux_fwk_fault_injection_thread_stalls("reboot")) {
-            crux_fwk_supervisor_port_stall();
+            crux_fwk_supv_port_stall();
         }
         k_msleep(REBOOT_IDLE_MS);
-        crux_fwk_supervisor_port_channel_feed(channel);
+        crux_fwk_supv_port_channel_feed(channel);
         crux_fwk_reboot_policy_pass(&port);
         /* The pass returned, so no reset happened. */
         crux_fwk_control_reset_abandoned();

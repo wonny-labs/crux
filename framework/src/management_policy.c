@@ -10,7 +10,7 @@
 #define PART_DIGITS_MAX 3u
 #define PART_VALUE_MAX 255u
 
-bool crux_fwk_management_address_parse(const char *text, uint8_t octets[4])
+bool crux_fwk_mgmt_address_parse(const char *text, uint8_t octets[4])
 {
     uint8_t found[ADDRESS_PARTS];
 
@@ -51,11 +51,11 @@ bool crux_fwk_management_address_parse(const char *text, uint8_t octets[4])
     return true;
 }
 
-bool crux_fwk_management_address_valid(const char *text)
+bool crux_fwk_mgmt_address_valid(const char *text)
 {
     uint8_t octets[ADDRESS_PARTS];
 
-    return crux_fwk_management_address_parse(text, octets);
+    return crux_fwk_mgmt_address_parse(text, octets);
 }
 
 /* Both Crux Access limits, as copies: a name is at most 31 bytes, a permission at most 63. */
@@ -87,7 +87,7 @@ static const management_policy_t policy = {
     .session_absolute_limit_s = MANAGEMENT_SESSION_ABSOLUTE_LIMIT_S,
 };
 
-const management_policy_t *crux_fwk_management_policy_get(void)
+const management_policy_t *crux_fwk_mgmt_policy_get(void)
 {
     return &policy;
 }
@@ -124,8 +124,8 @@ static bool text_equal(const char *left, const char *right)
     return left[index] == right[index];
 }
 
-bool crux_fwk_management_permission_names_match(const char *access_manage, const char *status_read,
-                                                const char *config_save)
+bool crux_fwk_mgmt_permission_names_match(const char *access_manage, const char *status_read,
+                                          const char *config_save)
 {
     return access_manage != NULL && status_read != NULL && config_save != NULL &&
            text_equal(access_manage, MANAGEMENT_PERMISSION_ACCESS_MANAGE) &&
@@ -164,7 +164,7 @@ static bool role_holds_manage(const management_role_t *role)
     return false;
 }
 
-bool crux_fwk_management_policy_valid(const management_policy_t *candidate)
+bool crux_fwk_mgmt_policy_valid(const management_policy_t *candidate)
 {
     bool has_administrator = false;
 
@@ -189,7 +189,7 @@ bool crux_fwk_management_policy_valid(const management_policy_t *candidate)
     return has_administrator;
 }
 
-bool crux_fwk_management_version_valid(const char *text)
+bool crux_fwk_mgmt_version_valid(const char *text)
 {
     size_t length;
 
