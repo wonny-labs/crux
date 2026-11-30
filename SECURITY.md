@@ -7,7 +7,7 @@ Report a suspected vulnerability in this repository privately. Use one of these 
 - **GitHub:** on the public repository, use **Report a vulnerability** on the Security tab (GitHub private vulnerability reporting) when the tab shows it.
 - **Jira:** where the repository is hosted without GitHub private vulnerability reporting, the private channel is a Jira issue with a restricted security level.
 
-Where the GitHub tab does not show the option, open an issue that asks for a private channel and carries no technical detail, and the repository owner will answer there.
+If you have no Jira access and the GitHub tab does not show the option, tell the maintainers, through the repository owner, that you have a report. Open a public issue that only asks for a private channel, with no technical detail. The maintainers then open the restricted Jira issue and continue there.
 
 Please do not post exploit details, keys or credentials in a public issue or pull request.
 
@@ -31,6 +31,7 @@ The maintainers request the CVE.
 The maintainers publish the advisory, with its CVE identifier, together with the release that fixes the vulnerability, and no later than day 90.
 If no fix exists on day 90, the maintainers publish the advisory on day 90 anyway, with the mitigations that exist.
 If the maintainers and the reporter agree to extend the 90 days, the agreed date replaces day 90 in this section. Publication then happens on that date, with the mitigations if no fix exists.
+In the Jira channel, the maintainers publish the advisory with the release notes, where releases are published.
 This publication is the coordinated disclosure.
 The advisory template is [docs/security-advisory-template.md](docs/security-advisory-template.md).
 
