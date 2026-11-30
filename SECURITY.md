@@ -11,7 +11,7 @@ If you have no Jira access and the GitHub tab does not show the option, follow t
 
 1. Tell the repository owner that you have a report. Give no technical detail.
 2. The maintainers open a restricted Jira issue for the report.
-3. Send the technical details only in that issue.
+3. Do not send technical details until the maintainers confirm how to share them.
 
 Please do not post exploit details, keys or credentials in a public issue or pull request.
 
