@@ -1,4 +1,5 @@
 #include "tls_test.h"
+#include "../support/child_exit/child_exit.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -21,7 +22,7 @@ void tls_test_case(const char *name, void (*body)(void))
         setvbuf(stdout, NULL, _IONBF, 0);
         body();
         fflush(NULL);
-        _exit(tls_test_failures == 0 ? 0 : 1);
+        crux_test_child_exit(tls_test_failures == 0 ? 0 : 1);
     }
     int status = 0;
     waitpid(child, &status, 0);
