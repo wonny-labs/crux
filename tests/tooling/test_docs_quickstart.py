@@ -470,6 +470,20 @@ class Proxy(RefPage):
         self.assertIn("docker run --rm curlimages/curl -I https://github.com", self.proxy)
         self.assertIn("general knowledge", self.proxy)
 
+    def test_every_general_knowledge_label_of_the_section_says_not_verified(self):
+        labels = re.findall(r"general knowledge[^)]*", " ".join(self.proxy.split()))
+        self.assertTrue(labels)
+        for label in labels:
+            self.assertIn("not verified", label)
+        self.assertNotIn("not checked against these files", " ".join(self.proxy.split()))
+
+    def test_the_section_asks_it_for_a_pem_or_der_certificate(self):
+        self.assertNotIn("certificate as a PEM file;", " ".join(self.proxy.split()))
+
+    def test_the_certificate_error_row_names_both_formats_for_the_certs_folder(self):
+        row = next(line for line in read(TROUBLE).splitlines() if line.startswith("| a certificate error in a download"))
+        self.assertIn("(PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `.devcontainer/certs/`", row)
+
     def test_the_vs_code_route_passes_the_proxy_variables_and_the_page_says_so(self):
         config = __import__("json").loads(self.json)
         for name in ("http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"):
