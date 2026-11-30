@@ -57,7 +57,8 @@ python -m pip install -r zephyr/scripts/requirements-base.txt \
   -r zephyr/scripts/requirements-run-test.txt
 ```
 
-`west update` fetches Zephyr and the modules from GitHub. It takes a while and uses a lot of disk.
+`west update` fetches Crux from the `crux` remote of `west.yml`, and Zephyr and its modules from GitHub.
+It takes a while and uses a lot of disk.
 
 The SDK step. CI runs it from the `zephyr` directory, with the version and the install base taken from the
 workflow's variables, and passes the workflow's token. Locally the values are concrete, and the token is not

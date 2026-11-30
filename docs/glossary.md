@@ -33,8 +33,8 @@ policy mean this repository's own code, as opposed to the Crux platform code tha
 ## Framework and build configurations
 
 **Controller framework.** The Zephyr module of this repository (`zephyr/module.yml`): the start function
-`controller_framework_start()` of `<controller/framework.h>`, which composes the Crux services of a networked
-controller in a defined order. One Kconfig symbol, `CRUX_CONTROLLER_FRAMEWORK`, turns it on, and each service has a
+`controller_framework_start()` of `<controller/framework.h>`, which composes the Crux services of a device
+in a defined order. One Kconfig symbol, `CRUX_CONTROLLER_FRAMEWORK`, turns it on, and each service has a
 switch under it (`zephyr/Kconfig`). Its sources are in `framework/` and its interface headers in `include/`.
 
 **Service.** One part of the framework that a product can leave out with its Kconfig switch: health supervision, web

@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 # with one base image, and no longer the reference consumer firmware.
 ROLE = (
     "Crux Controller is a controller framework for products built on Crux: a Zephyr module that "
-    "composes the Crux services of a networked controller, with a base image that runs those services "
+    "composes the Crux services of a device, with a base image that runs those services "
     "and no application. Products import the module and add their application."
 )
 DOCS = (
@@ -105,8 +105,32 @@ class DisclosurePolicy(unittest.TestCase):
         unreleased = changelog.split("\n## Unreleased\n", 1)[1].split("\n## ", 1)[0]
         self.assertIn("\n### Security\n", unreleased)
 
+    def test_the_day_90_case_without_a_release_names_its_channel_and_has_a_template_field(self):
+        body = text("SECURITY.md")
+        self.assertIn("In the Jira channel, if no release is published on day 90, the maintainers publish "
+                      "the advisory on day 90 on its own, where releases are published.", body)
+        template = (ROOT / "docs" / "security-advisory-template.md").read_text()
+        self.assertIn("\n- Published on day 90 without a release (Jira channel):\n", template)
+
+    def test_the_changelog_records_the_reporting_steps_and_the_jira_publication_rule(self):
+        changelog = (ROOT / "CHANGELOG.md").read_text()
+        unreleased = changelog.split("\n## Unreleased\n", 1)[1].split("\n### Controller framework", 1)[0]
+        entry = " ".join(unreleased.split())
+        self.assertIn("tells the repository owner, with no technical detail", entry)
+        self.assertIn("In the Jira channel, the advisory is published with the release notes", entry)
+
+    def test_the_scope_names_the_ci_that_builds_and_claims_no_jenkins_run(self):
+        body = text("SECURITY.md")
+        self.assertIn("The GitHub Actions workflows build it.", body)
+        self.assertIn("No Jenkins run is recorded.", body)
+
 
 class Dependencies(unittest.TestCase):
+    def test_native_setup_says_west_fetches_crux_from_the_remote_of_the_manifest(self):
+        page = " ".join(text("docs/native-setup.md").split())
+        self.assertIn("`west update` fetches Crux from the `crux` remote of `west.yml`, and Zephyr and its "
+                      "modules from GitHub.", page)
+
     def test_every_west_project_is_listed_with_its_revision(self):
         manifest = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
         page = (ROOT / "docs" / "dependencies.md").read_text()

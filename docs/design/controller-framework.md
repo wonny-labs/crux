@@ -1,6 +1,6 @@
 # Controller framework
 
-A product developer who builds a networked controller on Crux gets from the controller framework a controller that starts its platform services in one defined order, offers device management, supervises its own health and recovers from faults.
+A product developer who builds a device on Crux gets from the controller framework a device that starts its platform services in one defined order, offers device management, supervises its own health and recovers from faults.
 The product keeps its application, the application's threads and their timing, its output safe state and its board files, and the framework imposes no execution model on the application.
 The framework is a Zephyr module of this repository, which the product imports with west.
 This repository is not a product: it holds the framework, and as a real downstream consumer of Crux it also shows where Crux's interfaces fall short (D12).

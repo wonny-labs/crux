@@ -220,9 +220,7 @@ time-out error is the problem to fix first:
 docker run --rm curlimages/curl -I https://github.com
 ```
 
-What to ask IT: whether the proxy inspects TLS (decrypts and re-signs HTTPS), and if it does, how to get the CA
-certificate as a PEM file; the proxy address and the `no_proxy` list; and whether the hosts in the table above are
-allowed.
+What to ask IT: whether the proxy inspects TLS (decrypts and re-signs HTTPS), and if it does, how to get the CA certificate as a PEM or DER file; the proxy address and the `no_proxy` list; and whether the hosts in the table above are allowed.
 
 ### Get the root certificate
 
