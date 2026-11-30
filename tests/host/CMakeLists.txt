@@ -56,6 +56,15 @@ target_include_directories(test_boot_record PRIVATE ../../framework/src)
 target_compile_options(test_boot_record PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME boot_record COMMAND test_boot_record)
 
+# The framework's copy of the retained region over the rules above (recovery.h), against a fake
+# retained port in the test. recovery.c includes <crux/system.h> for its reset cause flags only;
+# fakes/ gives those flags, as the host build has no Crux tree.
+add_executable(test_recovery test_recovery.c ../../framework/src/recovery.c
+    ../../framework/src/boot_record.c)
+target_include_directories(test_recovery PRIVATE ../../framework/src fakes)
+target_compile_options(test_recovery PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME recovery COMMAND test_recovery)
+
 # The supervisor's decisions, the controller and application states and the operator reset marker
 # rule of the framework's health supervision: ISO C only. The supervisor thread, the task watchdog
 # and the reboot thread that carry them out are not built on the host.

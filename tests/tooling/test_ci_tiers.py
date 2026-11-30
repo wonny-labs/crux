@@ -69,7 +69,7 @@ EXPECTED_FULL = {
     "base": ["base-mbed-default", "base-mbed-group-on", "base-mbed-fetch", "base-sdk", "base-native-sim",
              "base-native-sim-report", "base-native-sim-interactive-report", "static-analysis-zephyr",
              "base-prerequisite-refused", "base-settings-file-sources", "base-build", "base-outputs",
-             "base-config", "base-tls-policy", "base-symbols", "base-sbom"],
+             "base-config", "base-tls-policy", "base-symbols", "base-sbom", "native-sim-coverage"],
     "static": ["format", "static-analysis"],
     **BUDGET,
     "budget-base": ["budget-base-mbed", "budget-base-sdk", "budget-base"],
@@ -97,6 +97,11 @@ EXPECTED_NIGHTLY_ONLY = {
 EXPECTED_NIGHTLY_EXTRA = {
     "host-OFF": ["host-fuzz"],
     "base": ["base-vulnerabilities", "template-board-workspace", "template-board-build"],
+}
+# Checks of the full tier that run after the nightly checks of their job, by job, in run order: the
+# coverage report runs last, so that its failure skips no other check.
+EXPECTED_FULL_LAST = {
+    "base": ["native-sim-coverage"],
 }
 # The jobs of ci.yml and budget.yml run for every change, documentation-only changes included. The
 # other three workflows run only for the paths of their filter.
@@ -140,7 +145,8 @@ def nightly_expected():
     checks of jobs that the full tier runs too."""
     jobs = {job: list(ids) for job, ids in {**EXPECTED_FULL, **EXPECTED_NIGHTLY_ONLY}.items()}
     for job, ids in EXPECTED_NIGHTLY_EXTRA.items():
-        jobs[job] = jobs[job] + ids
+        last = EXPECTED_FULL_LAST.get(job, [])
+        jobs[job] = [i for i in jobs[job] if i not in last] + ids + last
     return jobs
 
 
@@ -342,9 +348,11 @@ class FastTierTest(unittest.TestCase):
         self.assertEqual([], [i for i in ids if i.endswith("-build")])
 
     def test_a_scenario_change_runs_twister_and_no_board_build(self):
+        # The coverage report of the scenarios runs in the full tier only.
         ids = self.ids(["tests/framework/base/src/test_base.c"])
         base = [i for i in EXPECTED_FULL["base"] if i not in ("base-build", "base-outputs", "base-config",
-                                                               "base-tls-policy", "base-symbols", "base-sbom")]
+                                                               "base-tls-policy", "base-symbols", "base-sbom",
+                                                               "native-sim-coverage")]
         self.assertEqual(DOCS_READERS | C_CHECKS | set(base), ids)
 
     def test_a_host_test_change_runs_the_host_tests(self):
