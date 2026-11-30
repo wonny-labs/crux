@@ -19,24 +19,25 @@ earlier step ids, S0 to S6.
   | Kind | Old | New |
   |---|---|---|
   | Headers | `<controller/framework.h>`, `<controller/framework_management.h>`, `<controller/framework_test.h>`, `<controller/version.h>` | `<crux/fwk/framework.h>`, `<crux/fwk/framework_management.h>`, `<crux/fwk/framework_test.h>`, `<crux/fwk/version.h>` |
-  | CMake | `controller::framework`, `controller_framework_image()` | `crux::fwk`, `crux_fwk_image()` |
+  | CMake | `controller::framework`, `controller_framework_image()`, `controller_framework_api`, library `controller_framework` | `crux::fwk`, `crux_fwk_image()`, `crux_fwk_api`, library `crux_fwk` |
   | Start function | `controller_framework_start()`, `controller_framework_status_t`, `CONTROLLER_FRAMEWORK_OK`, `CONTROLLER_FRAMEWORK_ERR_*` | `crux_fwk_start()`, `crux_fwk_status_t`, `CRUX_FWK_OK`, `CRUX_FWK_ERR_*` |
   | Application interface | `controller_app_t`, `controller_app_*()`, `controller_app_*_t`, `CONTROLLER_APP_*` | `crux_fwk_app_t`, `crux_fwk_app_*()`, `crux_fwk_app_*_t`, `CRUX_FWK_APP_*` |
   | Read-only views | `controller_framework_state_t`, `controller_framework_service_t`, `controller_framework_health_t`, `CONTROLLER_FRAMEWORK_STATE_*`, `CONTROLLER_FRAMEWORK_SERVICE_*`, `CONTROLLER_FRAMEWORK_HEALTH_*` | `crux_fwk_state_t`, `crux_fwk_service_t`, `crux_fwk_health_t`, `CRUX_FWK_STATE_*`, `CRUX_FWK_SERVICE_*`, `CRUX_FWK_HEALTH_*` |
   | Fault injection (`native_sim`) | `controller_framework_inject()`, `controller_framework_fault_t`, `CONTROLLER_FRAMEWORK_FAULT_*` | `crux_fwk_inject()`, `crux_fwk_fault_t`, `CRUX_FWK_FAULT_*` |
   | Version macros | `CONTROLLER_VERSION_*` | `CRUX_FWK_VERSION_*` |
-  | Kconfig | `CONFIG_CRUX_CONTROLLER_FRAMEWORK`, `CONFIG_CRUX_CONTROLLER_FRAMEWORK_*`, `CONFIG_CRUX_CONTROLLER_*` | `CONFIG_CRUX_FWK`, `CONFIG_CRUX_FWK_*`, `CONFIG_CRUX_FWK_*` |
+  | Kconfig | `CONFIG_CRUX_CONTROLLER_FRAMEWORK`, `CONFIG_CRUX_CONTROLLER_FRAMEWORK_*`, `CONFIG_CRUX_CONTROLLER_*` (not Crux's own `CONFIG_CRUX_CONTROLLER_M3`) | `CONFIG_CRUX_FWK`, `CONFIG_CRUX_FWK_*`, `CONFIG_CRUX_FWK_*` |
   | Devicetree | `controller_storage: controller-storage`, `controller_retained`, `controller_retained_ram` | `crux_fwk_storage: crux-fwk-storage`, `crux_fwk_retained`, `crux_fwk_retained_ram` |
   | Status items | `controller.state`, `controller.application`, `controller.safe_mode`, `controller.boot_counter`, `controller.boot`, `controller.watchdog`, `controller.last_fault`, `controller.stack_min`, `controller.health.*`, `controller.certificate` | `device.state`, `device.application`, `device.safe_mode`, `device.boot_counter`, `device.boot`, `device.watchdog`, `device.last_fault`, `device.stack_min`, `device.health.*`, `device.certificate` |
   | Security events | `controller.factory_reset`, `controller.safe_mode`, `controller.time_step` | `device.factory_reset`, `device.safe_mode`, `device.time_step` |
-  | Twister ids of `tests/framework` | `controller.framework.native_sim.*` | `crux_fwk.native_sim.*` |
+  | Twister ids and tag of `tests/framework` | `controller.framework.native_sim.*`, tag `controller` | `crux_fwk.native_sim.*`, tag `crux_fwk` |
 
   The framework's internal functions with external linkage also start with `crux_fwk_` (for example
   `crux_fwk_recovery_boot()` and `crux_fwk_time_sync_start()`). Six internal families use a shorter module word
   (`crux_fwk_contract_`, `crux_fwk_control_app_`, `crux_fwk_mgmt_`, `crux_fwk_progress_`, `crux_fwk_supv_port_`,
   `crux_fwk_supv_compose_`), so that every external name is distinct in its first 31 characters and at most 40
   characters long. The names follow the tag `fwk` of the Crux naming registry. No data stored on a device changes: certificates
-  already made keep their common name, the retained region holds no name, and security events are not stored yet.
+  already made keep their common name, the retained region holds a format byte, the image identity and startup step or channel names, none of which
+  this change renames, and security events are not stored yet.
   The image identity of health supervision hashes the resolved configuration, so the new Kconfig names alone give a
   new identity, and the first boot of an updated image counts as a new image, as after any update.
   `tests/tooling/test_framework_names.py` fails when an old name returns outside this file and the records.
