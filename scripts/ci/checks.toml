@@ -858,6 +858,51 @@ CRUX_TEMPLATE_BOARD="$BOARD" tests/template/run.sh board "${RUNNER_TEMP:-/tmp}/t
 '''
 tiers = ["nightly"]
 
+# The line coverage of this repository's sources in the native_sim scenarios of tests/framework,
+# report only: Twister runs the scenarios again with --coverage and gcovr writes a table per file
+# and in total, which goes to the job summary. There is no threshold, so low coverage never fails
+# the check. A failure of Twister, of a scenario or of gcovr, a missing table or a table without a
+# framework/ row still fails it, as the report would otherwise be missing or empty without notice
+# (scripts/ci/match-vulnerabilities.sh, the other report-only check, also fails only when its tool
+# cannot run). gcovr 8.3 prints each file relative to the root that --coverage-basedir gives, so a
+# framework source is a row that starts with framework/ (gcovr formats/txt/write.py and
+# utils.py presentable_filename, read). The run is separate because --coverage sets CONFIG_COVERAGE,
+# which compiles with -fprofile-arcs -ftest-coverage -fno-inline (Zephyr
+# cmake/compiler/gcc/compiler_flags.cmake): base-native-sim and the compile database of
+# static-analysis-zephyr keep the build without it. It is the last check of the job, after the
+# nightly ones, so that its failure skips no other check; it runs in the full and nightly tiers, not
+# in the fast tier or for a documentation-only change. --coverage-basedir limits the table to this
+# repository; Twister leaves out every tests/ and generated path. gcovr is the version of
+# host-coverage, from a virtual environment of the runner's temporary folder; only its command goes
+# on the PATH of Twister, which calls gcovr by name. Label: Twister's --coverage on native_sim is
+# standard (Zephyr v4.5.0 documentation, doc/develop/test/coverage.rst, "Coverage reports using
+# Twister", which also names --coverage-basedir for an application outside Zephyr; Twister source,
+# read: twisterlib environment.py and coverage.py, gcovr the default tool). Coverage reporting is
+# documented but optional, and "report only, no threshold" is project policy. gcovr 8.3 meets
+# Zephyr's requirement gcovr>=8.0 (scripts/requirements-build-test.txt); pinning it is a project
+# choice.
+[[check]]
+id = "native-sim-coverage"
+job = "base"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+venv="${RUNNER_TEMP:-/tmp}/native-sim-coverage-venv"
+tools="${RUNNER_TEMP:-/tmp}/native-sim-coverage-tools"
+python3 -m venv "$venv"
+"$venv/bin/python" -m pip install --quiet gcovr==8.3
+mkdir -p "$tools"
+ln -sf "$venv/bin/gcovr" "$tools/gcovr"
+PATH="$tools:$PATH" west twister -p native_sim/native/64 -T crux-controller/tests/framework \
+  --coverage --coverage-tool gcovr --coverage-formats txt \
+  --coverage-basedir "$PWD/crux-controller" --inline-logs --clobber-output -O twister-out-coverage
+report=twister-out-coverage/coverage/coverage.txt
+test -s "$report" || { echo "no coverage table: $report" >&2; exit 1; }
+{ echo "Line coverage of the native_sim scenarios (report only, no threshold):"; cat "$report"; } \
+  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+grep -q '^framework/' "$report" || { echo "no framework/ row in the table: $report" >&2; exit 1; }
+'''
+
 # --- static --------------------------------------------------------------------------------------
 # The tool versions are pinned: another clang-format or clang-tidy may report differently.
 # scripts/check-format.sh and scripts/analyze_host.py also check the version they run.
