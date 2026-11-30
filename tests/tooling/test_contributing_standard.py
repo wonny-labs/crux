@@ -347,10 +347,6 @@ class SpdxAndPatchStyleFacts(unittest.TestCase):
         self.assertIn("no linting of Python, shell, YAML and CMake", flat(section()))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ContentRules(unittest.TestCase):
     """The section that says what may not be added is called "Content rules", keeps the employer
     and private-repository items of the public repository, and docs/reviewing.md points at it."""
@@ -390,4 +386,8 @@ class CmakeCommentHelper(unittest.TestCase):
         kept = without_cmake_comments(text)
         self.assertNotIn("net_client.c", kept)
         self.assertIn("add_executable(t t.c)", kept)
+
+
+if __name__ == "__main__":
+    unittest.main()
 
