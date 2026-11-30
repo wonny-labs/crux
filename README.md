@@ -1,12 +1,12 @@
 # Crux Controller
 
-Crux Controller is a controller framework and application template for building networked controllers on [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.
+Crux Controller is a controller framework for building devices on [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.
 
 - **Framework:** common controller services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
-- **Template:** the [application template](template/README.md), copied once into the product repository.
+- **Starter template:** the [application template](template/README.md), the starting point of a product repository, copied once.
 
 It runs on Zephyr today, as a Zephyr module.
-It is for developers of controller products.
+It is for developers of device products.
 It is in development and is not a finished product.
 There is no release.
 No image built from `main` has run on a board ([Status and limits](#status-and-limits)).

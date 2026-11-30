@@ -10,6 +10,9 @@ earlier step ids, S0 to S6.
 
 ### Documentation
 
+- The README, the architecture, controller framework and glossary pages, CONTRIBUTING and the help and header comments of the framework say "device" where they said "networked controller".
+  The identity sentence calls the repository a controller framework; the template folder is unchanged.
+  Wording only, with no compatibility effect.
 - SECURITY.md: a vulnerability with no fix on day 90 is published on day 90 with its mitigations. Where GitHub
   private vulnerability reporting is not used, the private channel is a Jira issue with a restricted security level.
   A reporter without Jira access who does not see the GitHub option tells the repository owner, with no technical detail, and sends technical details only after the maintainers confirm how to share them.

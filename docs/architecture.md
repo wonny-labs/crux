@@ -7,7 +7,7 @@ are used as the [glossary](glossary.md#product-platform-and-composition) explain
 
 ## What the controller is and does
 
-Crux Controller (this repository, `crux-controller`) is a controller framework and application template for building networked controllers on Crux, an embedded software platform that lives in the repository [`crux`](https://github.com/wonny-labs/crux).
+Crux Controller (this repository, `crux-controller`) is a controller framework for building devices on Crux, a reusable embedded software platform that lives in the repository [`crux`](https://github.com/wonny-labs/crux).
 The framework is a Zephyr module that products import, with a base image that runs its services and no application.
 The [application template](../template/README.md) is a folder that a product team copies once into the product repository.
 The framework runs on Zephyr today, and its images are built for one board, the NXP RT1060-EVKB Rev B.

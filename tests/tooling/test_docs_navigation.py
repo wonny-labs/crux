@@ -308,13 +308,13 @@ class Terminology(unittest.TestCase):
 class EntryPageHomes(unittest.TestCase):
     """The README says what the repository is; the details and the contributor rules have their own homes."""
 
-    OPENING = ("Crux Controller is a controller framework and application template for building networked "
-               "controllers on [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.")
+    OPENING = ("Crux Controller is a controller framework for building devices on "
+               "[Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.")
 
     def test_the_readme_opens_with_what_it_is_its_two_parts_and_its_state(self):
         intro = " ".join(read("README.md").split("\n## ")[0].split())
-        for needle in (self.OPENING, "- **Framework:**", "- **Template:**", "(template/README.md)",
-                       "It runs on Zephyr today, as a Zephyr module.", "developers of controller products",
+        for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(template/README.md)",
+                       "It runs on Zephyr today, as a Zephyr module.", "developers of device products",
                        "not a finished product", "There is no release.",
                        "No image built from `main` has run on a board", "(#status-and-limits)"):
             self.assertIn(needle, intro, needle)
@@ -347,8 +347,7 @@ class EntryPageHomes(unittest.TestCase):
         self.assertIn("CI builds it against the pinned Crux", contributing)
         self.assertIn("a daily build of the base image runs against Crux `main`", contributing)
         self.assertIn("through public headers, public targets and approved composition interfaces only", architecture)
-        self.assertIn("a controller framework and application template for building networked controllers",
-                      architecture)
+        self.assertIn("a controller framework for building devices", architecture)
         for moved in ("downstream integration project", "composition interfaces only", "adds no public interface"):
             self.assertNotIn(moved, flat("README.md"), moved)
 

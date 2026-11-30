@@ -11,7 +11,7 @@ those interfaces shows up here and is reported to Crux as an issue.
 As a downstream integration project, it checks Crux against a real consumer: CI builds it against the pinned Crux, and a daily build of the base image runs against Crux `main` ([Build and test](#build-and-test)).
 
 - Crux Controller is a controller framework for products built on Crux: a Zephyr module that composes
-  the Crux services of a networked controller, with a base image that runs those services and no
+  the Crux services of a device, with a base image that runs those services and no
   application. Products import the module and add their application.
 - It is not a product and not Crux, and it adds no Crux public interface. A product is a firmware
   repository outside this one that imports Crux and the framework module.
