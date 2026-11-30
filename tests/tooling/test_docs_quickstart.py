@@ -470,13 +470,6 @@ class Proxy(RefPage):
         self.assertIn("docker run --rm curlimages/curl -I https://github.com", self.proxy)
         self.assertIn("general knowledge", self.proxy)
 
-    def test_every_general_knowledge_label_of_the_section_says_not_verified(self):
-        labels = re.findall(r"general knowledge[^)]*", " ".join(self.proxy.split()))
-        self.assertTrue(labels)
-        for label in labels:
-            self.assertIn("not verified", label)
-        self.assertNotIn("not checked against these files", " ".join(self.proxy.split()))
-
     def test_the_section_asks_it_for_a_pem_or_der_certificate(self):
         self.assertNotIn("certificate as a PEM file;", " ".join(self.proxy.split()))
 

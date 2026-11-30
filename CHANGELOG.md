@@ -12,14 +12,11 @@ earlier step ids, S0 to S6.
 
 - SECURITY.md: a vulnerability with no fix on day 90 is published on day 90 with its mitigations. Where GitHub
   private vulnerability reporting is not used, the private channel is a Jira issue with a restricted security level.
-  A reporter without Jira access who does not see the GitHub option tells the repository owner, with no technical
-  detail, and sends technical details only after the maintainers confirm how to share them. In the Jira channel,
-  the advisory is published with the release notes, or on day 90 on its own when no release is published, where
-  releases are published. The advisory template has a timeline field for each case.
-- SECURITY.md and the native setup page name their sources: the GitHub Actions workflows build the framework and
-  no Jenkins run is recorded, and `west update` fetches Crux from the `crux` remote of `west.yml`.
-- Troubleshooting and the Dev Container reference say that the organisation CA can be PEM or DER where it goes
-  into `.devcontainer/certs/`, and label general knowledge as not verified.
+  A reporter without Jira access who does not see the GitHub option tells the repository owner, with no technical detail, and sends technical details only after the maintainers confirm how to share them.
+  In the Jira channel, the advisory is published with the release notes, or on day 90 on its own when no release is published, where releases are published.
+  The advisory template has a timeline field for each case.
+- SECURITY.md and the native setup page name their sources: the GitHub Actions workflows build the framework and no Jenkins run is recorded, and `west update` fetches Crux from the `crux` remote of `west.yml`.
+- Troubleshooting and the Dev Container reference say that the organisation CA can be PEM or DER where it goes into `.devcontainer/certs/`.
 - README, roadmap and RELEASE say that no Jenkins run is recorded and that the GitHub workflows are the CI that runs.
 - CONTRIBUTING: the draft pull request tier rule applies on GitHub; every Jenkins change request runs `full`.
 - Jenkinsfile.example: the dockerfile agents build the image with `CRUX_JLINK=0`.

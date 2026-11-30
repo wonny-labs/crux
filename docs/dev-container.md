@@ -200,8 +200,8 @@ build does not see the file; use the folder above for that.
 The image sets the bundle variables for every terminal (see the folder route above), so the certificate that the
 setup installs reaches pip, requests and git there too.
 
-Some of it nobody can do for you, because it is on the host and not in the container (all of this is not
-verified):
+Some of it nobody can do for you, because it is on the host and not in the container (all of this is general
+knowledge, not checked against these files):
 
 - The Docker daemon needs its own proxy setting for its own pulls, such as the base image: the `proxies` key of
   `/etc/docker/daemon.json`, or a systemd drop-in for the `docker` service. That setting covers the daemon's pulls,
@@ -220,9 +220,7 @@ time-out error is the problem to fix first:
 docker run --rm curlimages/curl -I https://github.com
 ```
 
-What to ask IT: whether the proxy inspects TLS (decrypts and re-signs HTTPS), and if it does, how to get the CA
-certificate as a PEM or DER file; the proxy address and the `no_proxy` list; and whether the hosts in the table above are
-allowed.
+What to ask IT: whether the proxy inspects TLS (decrypts and re-signs HTTPS), and if it does, how to get the CA certificate as a PEM or DER file; the proxy address and the `no_proxy` list; and whether the hosts in the table above are allowed.
 
 ### Get the root certificate
 
