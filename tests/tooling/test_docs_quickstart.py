@@ -677,7 +677,7 @@ class Review(RefPage):
         proxy = section(self.text, "Behind a proxy or with a company certificate")
         self.assertIn("keeps its old environment", proxy)
         self.assertIn("wsl --shutdown", proxy)
-        self.assertRegex(proxy, r"environment of the process that starts VS Code[^.]*general knowledge")
+        self.assertRegex(proxy, r"environment of the process that starts VS Code[^.]*not verified")
 
     def test_docker_hub_is_listed_for_both_pulls_of_the_page(self):
         hosts = section(self.text, "Network and prerequisites")

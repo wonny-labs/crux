@@ -8,6 +8,16 @@ earlier step ids, S0 to S6.
 
 ## Unreleased
 
+### Documentation
+
+- SECURITY.md: a vulnerability with no fix on day 90 is published on day 90 with its mitigations. Where GitHub
+  private vulnerability reporting is not used, the private channel is a Jira issue with a restricted security level.
+- README, roadmap and RELEASE say that no Jenkins run is recorded and that the GitHub workflows are the CI that runs.
+- CONTRIBUTING: the draft pull request tier rule applies on GitHub; every Jenkins change request runs `full`.
+- Jenkinsfile.example: the dockerfile agents build the image with `CRUX_JLINK=0`.
+- The certificate wording in Getting started, the Tutorial and Board bring-up says PEM or DER.
+- Twister: the folder that a `-T` path is relative to is named in the Tutorial and in Troubleshooting.
+
 ### Controller framework
 
 - Criterion 34: the application scenario shows that a read-only session's update of a parameter it may read and

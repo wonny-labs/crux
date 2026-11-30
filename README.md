@@ -50,7 +50,7 @@ Look a failure up by its message in [troubleshooting](docs/troubleshooting.md).
 
 ## Status and limits
 
-- CI builds the [build configurations](docs/capabilities.md#build-configurations) `minimal` and `base` for the board, runs the framework's `native_sim` scenarios and measures static size only, not stack use, heap use or timing.
+- The GitHub Actions workflows in `.github/workflows` build the [build configurations](docs/capabilities.md#build-configurations) `minimal` and `base` for the board, run the framework's `native_sim` scenarios and measure static size only, not stack use, heap use or timing. The results are the checks of each commit; this page claims none. No run of the Jenkins pipeline in `Jenkinsfile` on a Jenkins server is recorded.
 - The application interface is at the lowest stability tier, and no product uses it yet.
 - It is not evidence for any Crux security claim; that evidence is in Crux.
 

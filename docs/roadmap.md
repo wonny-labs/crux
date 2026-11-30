@@ -10,8 +10,8 @@ and the [changelog](../CHANGELOG.md) are the reference when this page and a comm
 
 - Two build configurations are on `main`. `base`: the controller image with every framework service and no
   application. `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass. Both are
-  defined in the [glossary](glossary.md#framework-and-build-configurations). CI builds both for the NXP
-  RT1060-EVKB Rev B and runs the `native_sim` scenarios of the framework (`tests/framework`). CI results change with
+  defined in the [glossary](glossary.md#framework-and-build-configurations). CI (the GitHub workflows) builds both for the NXP
+  RT1060-EVKB Rev B and runs the `native_sim` scenarios of the framework (`tests/framework`); no run of the Jenkins pipeline in `Jenkinsfile` on a Jenkins server is recorded. CI results change with
   every commit, so this page claims none; look at the checks of the commit you care about.
 - **No image built from `main` has run on a physical board** ([what has run on a board](#what-has-run-on-a-board)).
 - The controller framework is a Zephyr module of this repository, and the base image runs it with web management

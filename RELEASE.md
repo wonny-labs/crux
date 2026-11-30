@@ -1,7 +1,7 @@
 # Release
 
-Status: no release exists and no tag has been made. The only release flow that runs is a dry run in
-CI. It builds, assembles the bundle and checks it, and it publishes nothing.
+Status: no release exists and no tag has been made. The release flow is a dry run in GitHub Actions
+(`.github/workflows/release.yml`). It builds, assembles the bundle and checks it, and it publishes nothing. No Jenkins run is recorded.
 
 The general rules for releasing a product on Crux are in the Crux composition guide, section
 "Release": [`docs/product-composition.md` at the pinned revision `7bdd6e2b`](https://github.com/wonny-labs/crux/blob/7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9/docs/product-composition.md).
