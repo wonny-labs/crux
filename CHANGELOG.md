@@ -14,6 +14,10 @@ earlier step ids, S0 to S6.
   summary (check `native-sim-coverage`): a second Twister run with `--coverage` and gcovr 8.3, in the full and
   nightly tiers, report only and without a threshold. The run of `base-native-sim` stays without instrumentation.
   Compatibility: no change to a product; the `base build` job takes longer.
+- A host test, `tests/host/test_recovery.c`, runs `framework/src/recovery.c` against a fake retained port, so the
+  host tests, the host coverage gate and the host clang-tidy analysis now include it. `tests/host/fakes/crux/system.h`
+  gives the six reset cause flags of Crux's `<crux/system.h>` that `recovery.c` checks. Compatibility: no change
+  to a product.
 - Criterion 34: the application scenario shows that a read-only session's update of a parameter it may read and
   not write (`PUT /api/v1/config/fixture.period`) answers 403 `permission_denied` and leaves the value unchanged.
   The criterion now names this case: a permission that a session-class route checks in its handler.
