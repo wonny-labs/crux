@@ -56,6 +56,57 @@ padding. [Thread sleep](thread-sync.md#current-thread-sleep) owns native wait
 encoding limits and rechecks one original absolute deadline after early wakes.
 A valid Time comparison deadline can exceed Thread's native finite timeout range.
 
+## Monotonic resolution on Zephyr
+
+This section is for a product that measures short intervals or jitter. It adds
+no interface, option or behaviour.
+
+**What to expect.** On Zephyr the monotonic clock counts kernel ticks
+(`components/time/ports/zephyr/time_clock_zephyr.c`), so two readings differ by
+whole ticks. One tick is 1 / `CONFIG_SYS_CLOCK_TICKS_PER_SEC` seconds. Crux
+promises no finer resolution and offers no high-resolution timestamp: the
+decision on [#635](https://github.com/wonny-labs/crux/issues/635) is to document
+tick sizing instead.
+
+| `CONFIG_SYS_CLOCK_TICKS_PER_SEC` | One tick |
+| --- | --- |
+| 100 | 10 ms |
+| 1,000 | 1 ms |
+| 10,000 | 100 us |
+
+In Zephyr v4.5.0 the default is 100 on QEMU and `native_sim`, 10,000 with a
+tickless kernel, and 100 otherwise (`kernel/Kconfig`). The EVKB controller
+configuration is tickless and uses 10,000. The product's Kconfig decides; read
+the value in the image's `zephyr/.config`.
+
+**What the tick rate changes.**
+
+- Intervals and jitter statistics are rounded to whole ticks.
+- `crux_monotonic_deadline_after()` rounds up to the next tick boundary, so a
+  deadline can fall up to one tick later than the requested duration.
+- In a tickless kernel the rate sets the smallest timing step, not the number of
+  timer interrupts (`kernel/Kconfig`). Zephyr asks for a rate at which 1 ms is a
+  whole number of ticks.
+- With `CONFIG_TIMEOUT_64BIT=n`, kernel timeouts are 32-bit tick counts, so a
+  higher rate shortens the longest timeout. The default is `y`.
+- The cost of a higher rate on Crux targets (processor load, power, timer driver
+  limits) is not verified. Measure it on the product's board.
+
+**Finer timing.** Read the hardware cycle counter in the product's own Zephyr
+code, as route 1 of the [composition interface
+rules](composition-interfaces.md#what-a-composition-interface-is) describes:
+
+- `k_cycle_get_32()` or `k_cycle_get_64()`. The 64-bit call needs
+  `CONFIG_TIMER_HAS_64BIT_CYCLE_COUNTER`; without it, it asserts and returns 0
+  (`include/zephyr/kernel.h`, v4.5.0).
+- Convert cycles with `sys_clock_hw_cycles_per_sec()`. On some platforms the
+  frequency changes at run time, so do not assume a fixed value ([Zephyr clocks
+  documentation](https://docs.zephyrproject.org/latest/kernel/services/timing/clocks.html)).
+- A 32-bit count wraps. At the EVKB's 600 MHz cycle rate it wraps after about
+  7 s, so subtract in unsigned 32-bit arithmetic and keep intervals shorter.
+- Cycle counts are not `crux_monotonic_time_t` values. Do not mix the two clock
+  domains.
+
 ## Header and build ownership
 
 Follow the [repository dependency rules](../CONTRIBUTING.md#public-headers-and-module-dependencies).
