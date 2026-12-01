@@ -10,8 +10,6 @@ Crux is a reusable embedded software platform organised around small, component-
 
 The current development environments are a Linux Host build and Zephyr, including `native_sim` and the documented RT1060-EVKB Rev B QSPI configuration. Linux Host is a development and test environment, **not** a qualified Embedded Linux product variant. An EVKB cross-build is not proof of physical operation. A component is supported on a given environment only to the extent stated by its contract and validation record. Do not infer that every component has a Zephyr provider or has passed physical qualification.
 
-Consult the repository's [GitHub milestones](https://github.com/wonny-labs/crux/milestones), issues, and merged PRs for current delivery status. In particular, later board and independent-consumer qualification work must not be treated as complete merely because a component builds.
-
 ## Architecture model
 
 ```mermaid
@@ -50,7 +48,7 @@ Consumers of Crux-owned APIs include `<crux/...>` headers and use their public C
 
 ### Three layers for a product (ADR-0001)
 
-**Status.** [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), Decisions 1 and 2, is accepted. The domain is the "portable application logic", adapters are part of "platform composition", and the native-free boundary is unchanged. It refines the roles above and replaces none of the roles. It prescribes no directory layout and adds no check. The two existing checks stay (`scripts/check-native-interfaces.py` and `cmake/CruxConsumerBoundary.cmake`). The product template carries an example include check for its domain (`templates/product/check_domain_includes.py`). A Host build of the domain is exercised by Crux's template test and is not yet a script that a product copies.
+[ADR-0001](decisions/0001-application-boundary-and-api-stability.md), Decisions 1 and 2: the domain is the "portable application logic", adapters are part of "platform composition", and the native-free boundary is unchanged. It refines the roles above and replaces none of the roles. It prescribes no directory layout and adds no check. The two existing checks stay (`scripts/check-native-interfaces.py` and `cmake/CruxConsumerBoundary.cmake`). The product template carries an example include check for its domain (`templates/product/check_domain_includes.py`). A Host build of the domain is exercised by Crux's template test and is not yet a script that a product copies.
 
 | Layer | Owns | May use | Must not use | Tested by |
 | --- | --- | --- | --- | --- |
@@ -77,7 +75,7 @@ In a product, the ADR recommends two checks: a lexical include check per zone, a
 
 ### Current platform structure (ADR-0002)
 
-**Status.** The structure is accepted in [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md). This subsection adds no interface and no check.
+[ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) records this structure.
 
 ```mermaid
 flowchart TB
@@ -97,7 +95,6 @@ flowchart TB
     subgraph VAR["Platform variants"]
         direction LR
         LIN["Linux providers<br/>host test runs, not a product target"]
-        ELX["Embedded Linux<br/>expected, no date, to be<br/>designed at the service boundary"]
         ZEP["Zephyr<br/>kernel, drivers, BSP, vendor HALs"]
     end
     HW["Target hardware"]
@@ -108,15 +105,14 @@ flowchart TB
     MGT -->|"ssh: native threads"| ZEP
     FRZ --> ZEP
     CRUX -->|"Host tests"| LIN
-    CRUX -.->|"expected, no date"| ELX
     ZEP --> HW
 ```
 
 The domain reaches the platform only through Crux's public contracts and service APIs, never Zephyr. The adapters use Zephyr threads, locks, queues, devices and buses directly (dashed). Of the 12 management services, 10 use Crux Sync; `cli` uses Thread and Serial instead, and `ssh` uses native threads and none of the three frozen APIs. The Linux providers serve the services' Host tests. Sockets has no Crux Linux provider, as it uses the standard socket API of the C library.
 
-Zephyr is the execution layer: products use it directly for OS and hardware facilities, and Crux keeps its services and public contracts. Embedded Linux has no provider yet. An integration is expected, with no date set, and will be designed at the service boundary when its first product is defined ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md), R5); the dashed edge marks where it would attach. Until then the Linux providers remain test providers.
+Zephyr is the execution layer: products use it directly for OS and hardware facilities, and Crux keeps its services and public contracts. Embedded Linux has no provider: the Linux providers are test providers.
 
-Crux's own services keep a narrow Crux Thread and Sync, with Zephyr and Linux providers, and do not move to Zephyr kernel objects ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md)). Making them internal to Crux needs the owner's approval. Until then they stay frozen for new product code, and product code uses the OS natively.
+Crux's own services keep a narrow Crux Thread and Sync, with Zephyr and Linux providers, and do not move to Zephyr kernel objects ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md)). They stay frozen for new product code, and product code uses the OS natively.
 
 ## Component ownership and source layout
 
@@ -231,11 +227,11 @@ This is a source/integration inventory, not a qualification matrix. “Host” m
 | Configuration | Scalar and bounded string validation, explicit save/load and encoding | Portable core with deterministic Host test provider, a selectable no-provider port, a Zephyr Settings/NVS integration on simulated Flash (simulator only) and a Settings File backend on Reliance Edge (`CONFIG_CRUX_CONFIGURATION_SETTINGS_FILE`, GPLv2 west group): simulator tests and a link check for the RT1060 EVKB, no board run and no EVKB persistence qualification | [Host contract and validation](configuration-validation.md), [simulator validation](configuration-native-validation.md) |
 | File | Bounded synchronous file operations | Linux Host provider, simulator-only Zephyr VFS/LittleFS provider, a Zephyr VFS/FatFs provider for the EVKB microSD slot (earlier revisions run on one board with one card), a LittleFS provider on a block device (simulator tests, RT1060 link only) and an optional Reliance Edge provider (GPLv2 west group, simulator tests, RT1060 link only); no EVKB writable-storage qualification | [Contract](file-contract.md), [Host validation](file-validation.md), [simulator validation](file-native-validation.md), [microSD composition](microsd-composition.md), [eMMC composition](emmc-reliance-composition.md) |
 | Serial | Bounded synchronous UART/TTY byte transfer (frozen for new product code) | Linux PTY/TTY and selected Zephyr UART emulator/EVKB compositions; explicit binding and exclusive UART ownership; no physical qualification | [Contract](serial-contract.md), [validation](serial-validation.md) |
-| GPIO (frozen as Experimental, to be removed: ADR-0001 D4) | Synchronous input on one statically composed logical line | Host simulation and Zephyr native GPIO driver; no output or interrupt API, no physical qualification | [Contract](gpio-contract.md) |
+| GPIO (frozen as Experimental) | Synchronous input on one statically composed logical line | Host simulation and Zephyr native GPIO driver; no output or interrupt API, no physical qualification | [Contract](gpio-contract.md) |
 | Logging | Validated bounded text records and filtering | Linux stderr and selected Zephyr deferred UART logger compositions; explicit UART ownership/configuration checks; no physical qualification | [Contract](logging-contract.md), [validation](logging-validation.md) |
 | System | Service observations, reset diagnostics and single-owner watchdog | Linux watchdog simulation and selected Zephyr HWINFO/watchdog/reset composition; normal Host reset/cause unsupported; physical acceptance pending | [Approved contract](design/system-health-design.md), [validation](system-validation.md) |
-| I2C (frozen as Experimental, to be removed: ADR-0001 D4) | Synchronous 7-bit transfers with one statically composed controller | Host loopback fixture and Zephyr native I2C driver; no bus handle, deadline or Crux lock; no physical qualification | [Contract](i2c-contract.md) |
-| SPI (frozen as Experimental, to be removed: ADR-0001 D4) | Synchronous full-duplex byte exchange with one statically composed peripheral | Host loopback fixture and Zephyr native SPI driver; no handle, deadline or Crux lock; held chip select rejected at build time; no physical qualification | [Contract](spi-contract.md) |
+| I2C (frozen as Experimental) | Synchronous 7-bit transfers with one statically composed controller | Host loopback fixture and Zephyr native I2C driver; no bus handle, deadline or Crux lock; no physical qualification | [Contract](i2c-contract.md) |
+| SPI (frozen as Experimental) | Synchronous full-duplex byte exchange with one statically composed peripheral | Host loopback fixture and Zephyr native SPI driver; no handle, deadline or Crux lock; held chip select rejected at build time; no physical qualification | [Contract](spi-contract.md) |
 | Image state | Experimental contract for one image in two slots: query, test request and confirm, with pure version-compare and outcome functions (`CRUX_BUILD_IMAGE_STATE`) | Portable core and a Host test double; Host tests only. No bootloader provider, no Zephyr composition, no `native_sim` or board run. The [update agent](update-agent-contract.md) has a Host core only, with no provider and no board result ([readiness](component-readiness.md)) | [Contract](image-state-contract.md) |
 | Access | Accounts, roles, sessions and permission checks for management channels | Portable core with Host fake ports. PSA ports for derivation, random and keyed hash, which a composition lists, run on Host and `native_sim` in the [management composition](native-management-composition.md). The root build has no PSA and `crux::access` links no port provider, so an image links only through a composition. No product composition exists | [Contract](access-contract.md), [proposal](plans/access-contract-proposal.md) |
 | Command line | Permission-aware command registry and the serial console's login, over a narrow session transport | Portable core with Host fakes and a Linux pseudo-terminal; RT1060-EVKB LPUART3 wiring is compile only. Its event provider and its core run in the [`native_sim` services image](native-composition-242.md) of Issue #242 over a test transport, and the serial console is not composed there. Over SSH it runs on `native_sim` in the [integrated image](ssh-integrated-image.md) (see the row below) | [Contract](cli-contract.md) |

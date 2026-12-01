@@ -1,10 +1,10 @@
 # Crux
 
-**Crux** is a reusable embedded software platform for firmware products, such as controllers: platform services in portable C, a Zephyr module and build tooling. It runs on Zephyr today; an Embedded Linux integration is expected, with no date set ([ADR-0003](docs/decisions/0003-p9-result-services-keep-narrow-thread-sync.md)).
+**Crux** is a reusable embedded software platform for firmware products, such as controllers: platform services in portable C, a Zephyr module and build tooling. It runs on Zephyr.
 
 It is for application developers who compose a product on Crux, and for platform contributors who extend Crux itself.
 
-Crux is in development, not production-qualified and has no release yet; [Component readiness](docs/component-readiness.md) gives the state of each component.
+Crux is not production-qualified, is not an installable SDK and has no release or tag: a product pins a source revision. [Component readiness](docs/component-readiness.md) gives the state of each component.
 
 ## What it provides
 

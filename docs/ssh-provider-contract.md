@@ -8,7 +8,7 @@ The evidence is of three different kinds. Host tests run the fake provider and t
 from compiling and linking probe images, which the work of #239 never ran. Statements about wolfSSH behaviour come from reading its
 source at v1.6.0 (`8221e4e`). See [Evidence and limits](#evidence-and-limits).
 
-Issue #192 has since implemented the provider: [the wolfSSH provider](ssh-wolf-provider.md) records what it chose and what ran.
+The provider is recorded in [the wolfSSH provider](ssh-wolf-provider.md): what it chose and what ran.
 
 ## The interface
 

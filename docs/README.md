@@ -74,7 +74,7 @@ A product team that consumes Crux as a west module starts with [Secure managemen
 ## Security, releases and CRA work
 
 - SBOM and releases: the [SBOM section](product-composition.md#sbom) and [upgrades and security fixes](product-composition.md#upgrades-and-security-fixes) of the product composition guide, the [product release record](../templates/product/RELEASE.md), the [compatibility table](compatibility-table.md) and the [release bundle checker](release-bundle-checker.md).
-- Dependencies and vulnerabilities: the [dependency review procedure](dependency-review.md) and its records for [Mbed TLS](dependency-review-mbed-tls-4.1.1.md), [the wolf projects](dependency-review-wolf-pins.md) and [FatFs](dependency-review-fatfs-r0.16.md), with [ADR-0006](decisions/0006-cryptographic-dependency-policy.md) for the cryptographic dependency policy.
+- Dependencies and vulnerabilities: the [dependency review procedure](dependency-review.md) and its records for [Mbed TLS](dependency-review-mbed-tls-4.1.1.md), [the wolf projects](dependency-review-wolf-pins.md) and [FatFs](dependency-review-fatfs-r0.16.md).
 - Static analysis and coding rules: [static-analysis coverage](static-analysis-coverage.md), [static analysis of target code](coding-guidelines.md#static-analysis-of-target-code) and the [MISRA C position](coding-guidelines.md#misra-c-position).
 
 Known gap: the repository has no security policy file (`SECURITY.md`) and no recorded route for reporting a vulnerability. Raise it with the maintainer before relying on one.
@@ -100,12 +100,5 @@ Four approved designs live under `design/`. They are current contracts: [Time de
 
 ## Stability and terms
 
-[ADR-0001 Decision 4](decisions/0001-application-boundary-and-api-stability.md#decision-4-api-stability-and-change-policy) defines the stability tiers, and [Component readiness](component-readiness.md) gives each component's tier. The [glossary](glossary.md) defines the terms and decision codes that the pages use. Terms of the project's development history (the Pilot and its milestones, Build A and Build B, WP1a, Draft PR and reviewer PASS) are in the [history glossary](history/README.md#terms-of-the-development-history).
+[Component readiness](component-readiness.md) gives each component's stability tier. The [glossary](glossary.md) defines the terms and decision codes that the pages use.
 
-## Who to ask
-
-Open an [issue](https://github.com/wonny-labs/crux/issues) for a missing composition interface, a documentation gap or a question about a decision. The repository records no other contact channel.
-
-## Status and limits
-
-Crux is not production-qualified, not an installable SDK, and has no release or tag: products pin a source revision. Per-component evidence is in [Component readiness](component-readiness.md).

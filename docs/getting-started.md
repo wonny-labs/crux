@@ -190,6 +190,6 @@ On native Linux skip step 1. The [J-Link board route](board-jlink-usbipd.md) has
 | Zephyr `native_sim` | Zephyr component and integration tests without hardware |
 | MIMXRT1060-EVKB Rev B (`mimxrt1060_evk@B//qspi`) | First physical target. Results are limited to the documented firmware and configurations |
 | RT1170-EVK Rev A1, Cortex-M7 | Software only: cross-build, probe identification and review. Not verified on hardware |
-| Embedded Linux | Not implemented. It will be designed at the service boundary when a first product needs it |
+| Embedded Linux | Not implemented |
 
 A Host test, a `native_sim` run, a target cross-build and a physical-board run each prove different things, and none implies another. Each board has its own page under [Boards](boards/README.md). [Component readiness](component-readiness.md) records which of them exist for each component.

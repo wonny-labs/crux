@@ -78,7 +78,7 @@ It never puts a platform area or another repository's tag directly after `crux_`
 | --- | --- | --- |
 | `fwk` | `wonny-labs/crux-controller` | Retired: the framework is part of Crux and uses the platform areas `framework` and `app` |
 | `codesys` | `wonny-labs/crux-codesys` | Registered |
-| `straton` | `crux-straton` | Reserved: the repository is planned |
+| `straton` | `crux-straton` | Reserved |
 
 A reserved tag belongs to its planned repository.
 No other repository uses it.

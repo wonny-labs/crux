@@ -14,7 +14,7 @@ A product built on Crux should start only an image whose signature a bootloader 
 - **Recovery** means a way back when the bootloader or the image is damaged.
 - **Keys** are the product's business. This repository holds no signing key. Builds in CI sign with MCUboot's published public test key, only to prove the build works. Images signed with it must never be programmed to a board.
 
-The first board is the NXP RT1060-EVK Rev B with 8 MiB of QSPI NOR flash. The RT1170-EVK was planned as a later, build-only target; the project owner set it aside for now on 15 November 2026, so the RT1060 path comes first. eMMC as the image medium is an investigation, not a feature.
+The first board is the NXP RT1060-EVK Rev B with 8 MiB of QSPI NOR flash. The RT1170-EVK has no boot composition. eMMC as the image medium is an investigation, not a feature.
 
 ## 2. The stages
 

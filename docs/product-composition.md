@@ -837,7 +837,7 @@ A real product must scan its own image for private strings. `.elf` and `.map` st
 
 ## Linux
 
-Linux products are not covered yet. There is no Yocto layer, and none is planned before a real consumer exists.
+Linux products are not covered yet. There is no Yocto layer.
 
 ## Limits
 
