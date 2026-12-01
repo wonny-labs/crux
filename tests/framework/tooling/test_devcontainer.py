@@ -23,8 +23,8 @@ import ci_map
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 DEVCONTAINER = ROOT / "scripts/framework/pending/devcontainer"
 WORKFLOWS = ROOT / ".github" / "workflows"
-CI = WORKFLOWS / "ci.yml"
-WORKFLOW = WORKFLOWS / "devcontainer.yml"
+CI = WORKFLOWS / "framework-ci.yml"
+WORKFLOW = WORKFLOWS / "framework-devcontainer.yml"
 WEST_UPDATE = "west update --narrow -o=--progress"
 # The line of setup.sh that runs it; the options are built just before (no progress option in CI).
 WEST_UPDATE_LINE = 'west update "${update_args[@]}"'
