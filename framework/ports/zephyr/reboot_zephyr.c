@@ -16,12 +16,12 @@
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
 
-#include "../src/fault_injection.h"
-#include "../src/framework_control.h"
-#include "../src/reboot_policy.h"
-#include "../src/reboot_port.h"
-#include "../src/recovery.h"
-#include "../src/supervisor_port.h"
+#include "../../src/fault_injection.h"
+#include "../../src/framework_control.h"
+#include "../../src/reboot_policy.h"
+#include "../../src/reboot_port.h"
+#include "../../src/recovery.h"
+#include "../../src/supervisor_port.h"
 
 #include <crux/reboot.h>
 

@@ -13,7 +13,7 @@ if(NOT CONFIG_BOARD_NATIVE_SIM OR NOT CONFIG_FAKE_ENTROPY_NATIVE_SIM)
     message(FATAL_ERROR "The fixture product is restricted to native_sim: its entropy source is a test source")
 endif()
 # An unmet Kconfig dependency only warns, and would build an image without the service.
-if(NOT CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE OR NOT CONFIG_CRUX_FWK
+if(NOT CONFIG_ZEPHYR_CRUX_MODULE OR NOT CONFIG_CRUX_FWK
    OR NOT CONFIG_CRUX_FWK_MANAGEMENT OR NOT CONFIG_CRUX_FWK_CLI_SERIAL
    OR NOT CONFIG_CRUX_FWK_TIME_SYNC)
     message(FATAL_ERROR "The fixture product needs the framework module with web management, the serial "

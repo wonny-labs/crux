@@ -72,7 +72,7 @@ class BuildFiles(unittest.TestCase):
     def test_a_source_outside_the_folder_fails(self):
         for argument in ("../../framework/src/framework.c", "/opt/sources/x.c", "../../../x.c",
                          "${ZEPHYR_BASE}/samples/x.c", "$ENV{HOME}/x.c",
-                         "${ZEPHYR_CRUX_CONTROLLER_MODULE_DIR}/framework/src/startup.c",
+                         "${ZEPHYR_CRUX_MODULE_DIR}/framework/src/startup.c",
                          "${CMAKE_CURRENT_SOURCE_DIR}/../../x.c", "$<TARGET_PROPERTY:x,SOURCES>"):
             with self.subTest(argument=argument):
                 problems = build_problems(cmake(f"target_sources(app PRIVATE {argument})\n"))

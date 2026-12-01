@@ -19,7 +19,7 @@
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
 
-#include "../src/recovery.h"
+#include "../../src/recovery.h"
 
 #include <crux/system.h>
 

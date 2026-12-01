@@ -309,3 +309,7 @@ if(CONFIG_CRUX_SSH)
                             "add components/ssh/ports/zephyr/wolf-ssh.conf to EXTRA_CONF_FILE")
     endif()
 endif()
+
+# The optional framework (ADR-0032). Added in every build so that crux_fwk_image() exists and
+# refuses a build without CONFIG_CRUX_FWK; the framework's own file builds nothing without it.
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../framework" "${CMAKE_CURRENT_BINARY_DIR}/framework")

@@ -163,7 +163,7 @@ build_native() {
     export ZEPHYR_TOOLCHAIN_VARIANT="${ZEPHYR_TOOLCHAIN_VARIANT:-host}"
     west build -p always -b "$native" -d "$folder/build/native_sim" product/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
     local config="$folder/build/native_sim/zephyr/.config"
-    require_options "$config" CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y CONFIG_CRUX_FWK=y \
+    require_options "$config" CONFIG_ZEPHYR_CRUX_MODULE=y CONFIG_CRUX_FWK=y \
         CONFIG_CRUX_FWK_SUPERVISION=y CONFIG_CRUX_FWK_MANAGEMENT=y \
         CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_FWK_TIME_SYNC=y
     # The framework comes from the project of the workspace, not from the clone that ran this script.
@@ -205,7 +205,7 @@ build_board() {
     for output in zephyr.bin zephyr.elf; do
         [[ -f "$build/$output" ]] || fail "missing $output"
     done
-    require_options "$build/.config" CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y CONFIG_CRUX_FWK=y \
+    require_options "$build/.config" CONFIG_ZEPHYR_CRUX_MODULE=y CONFIG_CRUX_FWK=y \
         CONFIG_CRUX_FWK_SUPERVISION=y CONFIG_CRUX_FWK_MANAGEMENT=y \
         CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_FWK_TIME_SYNC=y \
         CONFIG_STACK_CANARIES=y CONFIG_HW_STACK_PROTECTION=y CONFIG_RETENTION=y

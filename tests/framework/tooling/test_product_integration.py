@@ -95,7 +95,7 @@ class FixtureProduct(unittest.TestCase):
             self.assertIn(symbol, text.splitlines())
         cmake = (FIXTURE / "CMakeLists.txt").read_text()
         for symbol in ("CONFIG_CRUX_FWK_MANAGEMENT", "CONFIG_CRUX_FWK_CLI_SERIAL",
-                       "CONFIG_CRUX_FWK_TIME_SYNC", "CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE"):
+                       "CONFIG_CRUX_FWK_TIME_SYNC", "CONFIG_ZEPHYR_CRUX_MODULE"):
             self.assertIn(symbol, cmake)
 
     def test_the_product_writes_the_build_metadata_that_west_spdx_needs(self):

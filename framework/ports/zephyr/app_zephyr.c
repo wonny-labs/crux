@@ -16,7 +16,7 @@
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
 
-#include "../src/app_port.h"
+#include "../../src/app_port.h"
 
 #include <stdbool.h>
 #include <stddef.h>

@@ -706,7 +706,7 @@ build=crux-controller/build/base/zephyr
 # An unmet Kconfig dependency only warns, so check what the build resolved, not what
 # the command line asked for.
 for option in CONFIG_CRUX_FWK=y CONFIG_CRUX_FWK_MANAGEMENT=y \
-    CONFIG_CRUX_FWK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y \
+    CONFIG_CRUX_FWK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_MODULE=y \
     CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
     CONFIG_CRUX_CLI_CONSOLE=y CONFIG_CRUX_CLI_CONSOLE_PRIORITY=11 \
     CONFIG_CRUX_LOGGING=y CONFIG_CRUX_TIME=y CONFIG_CRUX_NETIF=y CONFIG_SNTP=y \
@@ -1210,7 +1210,7 @@ build=crux-controller/build/base/zephyr
 # An unmet Kconfig dependency only warns, so check what the build resolved, not what
 # the command line asked for.
 for option in CONFIG_CRUX_FWK=y CONFIG_CRUX_FWK_MANAGEMENT=y \
-    CONFIG_CRUX_FWK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y \
+    CONFIG_CRUX_FWK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_MODULE=y \
     CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
     CONFIG_CRUX_CLI_CONSOLE=y CONFIG_CRUX_CLI_CONSOLE_PRIORITY=11 \
     CONFIG_CRUX_LOGGING=y CONFIG_CRUX_TIME=y CONFIG_CRUX_NETIF=y CONFIG_SNTP=y \
@@ -1811,7 +1811,7 @@ build=crux-controller/build/base/zephyr
 # An unmet Kconfig dependency only warns, so check what the build resolved, not what
 # the command line asked for.
 for option in CONFIG_CRUX_FWK=y CONFIG_CRUX_FWK_MANAGEMENT=y \
-    CONFIG_CRUX_FWK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y \
+    CONFIG_CRUX_FWK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_MODULE=y \
     CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
     CONFIG_CRUX_CLI_CONSOLE=y CONFIG_CRUX_CLI_CONSOLE_PRIORITY=11 \
     CONFIG_CRUX_LOGGING=y CONFIG_CRUX_TIME=y CONFIG_CRUX_NETIF=y CONFIG_SNTP=y \

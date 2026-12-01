@@ -2,10 +2,10 @@
 
 /* The framework's storage worker (storage_worker_port.h), with a Zephyr thread. */
 
-#include "../src/storage_worker_port.h"
+#include "../../src/storage_worker_port.h"
 
-#include "../src/fault_injection.h"
-#include "../src/supervisor_port.h"
+#include "../../src/fault_injection.h"
+#include "../../src/supervisor_port.h"
 
 #include <stdbool.h>
 #include <stdint.h>

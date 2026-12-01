@@ -16,7 +16,7 @@
  * board check shows (specification section 5.6); none has been run.
  */
 
-#include "../src/retained_port.h"
+#include "../../src/retained_port.h"
 
 #include <stdbool.h>
 #include <stddef.h>

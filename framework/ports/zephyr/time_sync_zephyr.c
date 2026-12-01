@@ -39,11 +39,11 @@
  * starting values and were not measured.
  */
 
-#include "../src/time_sync_policy.h"
-#include "../src/time_sync_port.h"
+#include "../../src/time_sync_policy.h"
+#include "../../src/time_sync_port.h"
 #ifdef CONFIG_CRUX_FWK_SUPERVISION
-#include "../src/fault_injection.h"
-#include "../src/supervisor_port.h"
+#include "../../src/fault_injection.h"
+#include "../../src/supervisor_port.h"
 #endif
 
 #include <errno.h>

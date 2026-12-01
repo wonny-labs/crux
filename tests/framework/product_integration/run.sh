@@ -121,7 +121,7 @@ build_image() {
     export ZEPHYR_TOOLCHAIN_VARIANT="${ZEPHYR_TOOLCHAIN_VARIANT:-host}"
     west build -p always -b "$board" -d "$folder/build" product -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
     local config="$folder/build/zephyr/.config"
-    for option in CONFIG_ZEPHYR_CRUX_CONTROLLER_MODULE=y CONFIG_CRUX_FWK=y \
+    for option in CONFIG_ZEPHYR_CRUX_MODULE=y CONFIG_CRUX_FWK=y \
         CONFIG_CRUX_FWK_MANAGEMENT=y CONFIG_CRUX_FWK_CLI_SERIAL=y \
         CONFIG_CRUX_FWK_TIME_SYNC=y CONFIG_BUILD_OUTPUT_META=y; do
         grep -qxF "$option" "$config" || fail "missing $option in the fixture's configuration"

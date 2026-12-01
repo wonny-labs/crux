@@ -16,9 +16,9 @@
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
 
-#include "../src/recovery.h"
-#include "../src/supervision.h"
-#include "../src/supervisor_port.h"
+#include "../../src/recovery.h"
+#include "../../src/supervision.h"
+#include "../../src/supervisor_port.h"
 
 #include <crux/logging.h>
 #include <crux/status.h>
