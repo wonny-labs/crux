@@ -89,7 +89,7 @@ class SntpPolicy(unittest.TestCase):
         self.assertRegex(
             text,
             r"add_executable\(test_time_sync_policy test_time_sync_policy\.c "
-            r"\.\./\.\./framework/src/time_sync_policy\.c\)",
+            r"\.\./\.\./\.\./framework/src/time_sync_policy\.c\)",
         )
         self.assertRegex(text, r"target_compile_options\(test_time_sync_policy PRIVATE[^)]*-Werror")
         self.assertRegex(text, r"add_test\(NAME time_sync_policy COMMAND test_time_sync_policy\)")

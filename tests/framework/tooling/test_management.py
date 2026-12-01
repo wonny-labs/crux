@@ -61,7 +61,7 @@ class ManagementValidator(unittest.TestCase):
         self.assertRegex(
             text,
             r"add_executable\(test_management_policy test_management_policy\.c "
-            r"\.\./\.\./framework/src/management_policy\.c\)",
+            r"\.\./\.\./\.\./framework/src/management_policy\.c\)",
         )
         self.assertRegex(text, r"target_compile_options\(test_management_policy PRIVATE[^)]*-Werror")
         self.assertRegex(text, r"add_test\(NAME management_policy COMMAND test_management_policy\)")
