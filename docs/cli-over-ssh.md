@@ -1,6 +1,6 @@
 # The command line over SSH
 
-Status: implemented. It runs with the wolfSSH provider and the real Access core in [the integrated image](ssh-integrated-image.md). It connects the provider interface of [the SSH provider contract](ssh-provider-contract.md) to the session entry points of [the command line contract](cli-contract.md). No board was operated, and nothing here is evidence about one.
+Status: implemented. The owner approved it in advance under gate #183. It runs with the wolfSSH provider and the real Access core in [the integrated image](ssh-integrated-image.md). It connects the provider interface of [the SSH provider contract](ssh-provider-contract.md) to the session entry points of [the command line contract](cli-contract.md). No board was operated, and nothing here is evidence about one.
 
 ## What is built, faked and untested
 
@@ -109,7 +109,7 @@ Rule L5 of the command line contract applies to an image that sets `CONFIG_CRUX_
 
 ## Results
 
-Recorded in the Dev Container image under emulation, with OpenSSH 9.6p1, Zephyr v4.4.2 `dccb095`, wolfSSL `3c5eead` and wolfSSH `8221e4e`. The revisions are in the PR.
+Recorded in the Dev Container image under emulation, with OpenSSH 9.6p1, Zephyr v4.4.2 `dccb095`, wolfSSL `3c5eead` and wolfSSH `8221e4e`. These are the revisions of this run.
 
 | Kind | Command | Result |
 | --- | --- | --- |

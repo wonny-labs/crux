@@ -1,6 +1,6 @@
 # Security policy
 
-This page is for anyone who finds a vulnerability: how to report it, the response times and what the repository promises about support.
+This page is for anyone who finds a vulnerability: how to report it, the response times and what the repository promises about support. This page is the temporary home of the framework's security policy, until the Crux security policy file lands (ADR-0032 M7); then this page is removed.
 
 ## Reporting a vulnerability
 

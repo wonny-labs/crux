@@ -61,6 +61,8 @@ The assembler is dashed because it does not exist in this repository yet. Today 
 | `replaced_modules` | No | List of `original`, `replacement` | Partly: the guide's "module replaced under a new name" | A product with no module leaves it out |
 | `extensions` | No | Any object | No | The only place for a product's own fields, such as a security counter. The checker does not look inside it, except for paths and private strings, as for the rest of the file |
 
+The framework's release scripts in `scripts/framework/release/` still use the old names `runner_image` (now `build_image`) and `zephyr_bin_sha256` (now `image_sha256`).
+
 Left out on purpose: a support-period field (the wording is an open owner question), `security_counter` and the `+N` build suffix (product extensions), and any default target.
 
 ## What the checker refuses

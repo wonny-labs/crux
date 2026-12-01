@@ -112,7 +112,7 @@ The domain reaches the platform only through Crux's public contracts and service
 
 Zephyr is the execution layer: products use it directly for OS and hardware facilities, and Crux keeps its services and public contracts. Embedded Linux has no provider: the Linux providers are test providers.
 
-Crux's own services keep a narrow Crux Thread and Sync, with Zephyr and Linux providers, and do not move to Zephyr kernel objects ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md)). They stay frozen for new product code, and product code uses the OS natively.
+Crux's own services keep a narrow Crux Thread and Sync, with Zephyr and Linux providers, and do not move to Zephyr kernel objects ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md)). They stay frozen for new product code, and product code uses the OS natively. R3: they are to become internal to Crux in a separate change that needs the owner's approval; until then the freeze stays.
 
 ## Component ownership and source layout
 

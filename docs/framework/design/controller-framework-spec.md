@@ -5,7 +5,7 @@ The page changes no source code; the [architecture](../architecture.md) and the 
 
 ## 1. Scope and conventions
 
-"The pin" is the Crux revision that this repository's [`west.yml`](../../../west.yml) pins, which pins Zephyr v4.5.0; these pages do not repeat the commit, and `west.yml` holds it.
+"The pin" is the Crux revision that these pages describe; the framework pins no Crux commit, and Crux's own [`west.yml`](../../../west.yml) pins Zephyr v4.5.0.
 Every Crux reference in these pages is to the pin unless it names Crux `main`, and the [platform gaps](controller-framework-platform-gaps.md) are checked at the pin.
 A Crux line reference gives the line at the pin, so the line can differ at another revision; a Zephyr line reference belongs to the Zephyr release that its text names.
 A Crux fact holds at the pin unless it carries one of these status words:
@@ -176,7 +176,7 @@ IEC 61508-4 defines "safe state" for functional safety; these pages use the word
 - The interface starts at the lowest stability tier, because no consumer exists to confirm its shape.
 - It is validated against a first real runtime consumer (a product's control software or a third-party application runtime, not the fixture application or the application template) before its tier is raised.
 - This repository defines no stability tiers; the tiers are open, decided at implementation, modelled on Crux ADR-0001 Decision 4.
-- A framework-owned periodic task that calls an application entry point is not part of this interface.
+- A framework-owned periodic task that calls an application entry point is not part of the first version of this interface.
 
 ## 4. Operating model
 
@@ -767,7 +767,7 @@ Each rule is labelled with its basis.
 - 1.0.0 is tagged only when the public interface is declared stable and verified on a board. The meaning of 1.0.0 is *standard* (semver.org, rule 5); the board gate is Decision (D21).
 - Every tag needs the repository owner's approval. Decision (D21).
 
-`main` carries the next planned version with the pre-release suffix `dev`, as Crux does (ADR-0008 in the Crux repository), for example `0.1.0-dev`. No tag or release follows from this. Semantic Versioning allows a hyphenated pre-release identifier (rule 9) and does not define `dev`, so the suffix is Decision (D21). Open: where the number is kept, and how a Zephyr module states its version. No source on this point has been read yet; the Zephyr pages read cover applications only.
+`main` carries the next planned version with the pre-release suffix `dev`, as Crux does (ADR-0008 in the Crux repository), for example `0.1.0-dev`. No tag or release follows from this. Semantic Versioning allows a hyphenated pre-release identifier (rule 9) and does not define `dev`, so the suffix is Decision (D21). The number is Crux's, in `<crux/version.h>` (ADR-0032 M1). Open: how a Zephyr module states its version. No source on this point has been read yet; the Zephyr pages read cover applications only.
 
 ## 8. Verification
 
@@ -926,7 +926,7 @@ D1 to D21 are decided, except D9, whose direction is decided and whose work star
 
 | # | Decision | State | Chosen | Not chosen | Source |
 |---|---|---|---|---|---|
-| D1 | Application interface | Decided | A descriptor that the product's `main()` passes to the start function, with only framework-owned items and no framework-owned execution model; the framework runs no execution thread for the application; entries specified by guaranteed results within bounded time; channels registered in `init` and activated at `start`; the lowest stability tier until a first real runtime consumer validates it; no framework-owned periodic task (sections 3 and 4.4) | Registration of the descriptor in a linker section (`STRUCT_SECTION_ITERABLE`), with a Kconfig choice of the application | Zephyr modules and iterable sections; Zephyr task watchdog; Crux ADR-0003 R2 (product code uses the OS natively); repository rule against pass-through wrappers |
+| D1 | Application interface | Decided | A descriptor that the product's `main()` passes to the start function, with only framework-owned items and no framework-owned execution model; the framework runs no execution thread for the application; entries specified by guaranteed results within bounded time; channels registered in `init` and activated at `start`; the lowest stability tier until a first real runtime consumer validates it; no framework-owned periodic task in the first version (sections 3 and 4.4) | Registration of the descriptor in a linker section (`STRUCT_SECTION_ITERABLE`), with a Kconfig choice of the application | Zephyr modules and iterable sections; Zephyr task watchdog; Crux ADR-0003 R2 (product code uses the OS natively); repository rule against pass-through wrappers |
 | D2 | How a product consumes the framework | Decided | A workspace application whose repository is the west manifest repository (T2), which owns `tests/framework/fixture/image/`, `main()`, `prj.conf` and its board files and imports Crux and the framework; the framework is a Zephyr module (`zephyr/module.yml`) that one Kconfig symbol turns on (established mechanism) | Importing the whole of this repository as the application, which takes `main()`, `prj.conf` and board files from the product; copying this repository, which forks the framework in every product | Zephyr application types, west T2 topology and "Modules"; nRF Connect SDK workspace applications (`ncs-example-application`) and `CONFIG_CAF`; Crux `templates/product` |
 | D3 | Medium and file system | Decided | LittleFS on the whole microSD card, for the reference board only; products choose their medium and provider (section 5.4) | LittleFS on a QSPI NOR partition; Reliance Edge under a commercial licence | C4 |
 | D4 | Response to a hang | Decided | A device reset with boot counter and safe mode, safe mode after N consecutive fault resets (Kconfig, default 3); `safe_state` on a channel expiry when possible, never from the fatal error handler, which writes a minimal record and resets; a CPU lockup left to the hardware watchdog (sections 4 and 5) | Stop the application and keep the framework running: a hung Zephyr thread cannot be removed safely (section 4.3), and safe mode after N resets reaches a held application with management running | Zephyr task watchdog and fatal error handling; Crux System contract; U-Boot boot count limit |

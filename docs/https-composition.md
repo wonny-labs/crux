@@ -417,7 +417,7 @@ with 1.2 as the minimum, which the patch does not offer at this pin. TLS 1.2 wou
 
 | Area | What holds, and what is open |
 | --- | --- |
-| Login and sessions | `tests/native/web_https` runs an HTTPS image with the real Access core and a driver that runs any case over TLS: set `test_driver.TLS`. `https_authenticate` in `src/main.c` is a stand-in that a product replaces with real session tokens, CSRF and `Origin` rules and the attempt worker. `Origin` over HTTPS is 23 bytes from Firefox. |
+| Login and sessions | `tests/native/web_https` runs an HTTPS image with the real Access core and a driver that runs any case over TLS: set `test_driver.TLS`. `https_authenticate` in `src/main.c` is a test stand-in; Crux's sessions, CSRF and `Origin` checks are in [web sessions](web-session.md). `Origin` over HTTPS is 23 bytes from Firefox. |
 | Assets | Over TLS a response stops at the first send that cannot finish within the send timeout, so a slow client gets a cut asset sooner than on plain text. Size assets and the response deadline together, as in the [packager's budget](web-assets.md#budget-and-the-response-deadline). There is no TLS run of its own. |
 | Certificate | The listener takes whatever certificate is under `CRUX_WEB_TLS_SEC_TAG`, and with none it does not listen at all. Put the stored key and certificate under that tag before `crux_web_start`. |
 | Integrated image | The declared heap formula, the client limit's backlog behaviour and the Nagle figure are not measured on RT1060. |
