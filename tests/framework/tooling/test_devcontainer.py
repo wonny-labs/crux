@@ -1209,7 +1209,9 @@ class DevcontainerWorkflow(unittest.TestCase):
         self.assertNotIn("curl", run)
         self.assertLess(run.index("sha256sum --check"), run.index("dev-shell.sh"))
         self.assertIn("crux/templates/product/check_domain_includes.py", run)
-        self.assertIn("--product", run)
+        # The checked copy runs over the framework's files only (check_include_domains.py --checker).
+        self.assertIn("check_include_domains.py", run)
+        self.assertIn("--checker /workspaces/ws/crux/templates/product/check_domain_includes.py", run)
 
     def test_the_base_steps_after_twister_are_those_of_the_base_job(self):
         board = ci_map.job_env("base")["BOARD"]
