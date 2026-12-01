@@ -723,7 +723,7 @@ class CompositionZone(unittest.TestCase):
     def test_the_zone_is_listed_with_the_other_rules(self):
         directories = [rule.directory for rule in check_boundary.RULES]
         self.assertEqual(
-            ["applications/managed_controller/src", "framework/include", "framework/src", "framework/compose", "framework/ports/zephyr",
+            ["applications/managed_controller/src", "framework/include", "framework/test/include", "framework/src", "framework/compose", "framework/ports/zephyr",
              "tests/framework/fixture", "templates/framework-product"],
             directories,
         )
@@ -1291,13 +1291,16 @@ class FrameworkTrees(unittest.TestCase):
     covers fails the check.
     """
 
-    API = "framework/include/crux/fwk/framework.h"
+    API = "framework/include/crux/framework.h"
+    APP = "framework/include/crux/app.h"
+    TEST_API = "framework/test/include/crux/framework_test.h"
 
     def test_the_framework_rules_are_the_reviewed_rules(self):
         rules = {rule.directory: rule for rule in check_boundary.RULES}
         frozen = check_boundary.FROZEN_CRUX_HEADERS
         expected = {
             "framework/include": (False, True, frozenset(), frozenset(), (), False, frozen, True),
+            "framework/test/include": (False, True, frozenset(), frozenset(), (), False, frozen, True),
             "framework/src": (False, True, frozenset(), frozenset(), (), False, frozen, True),
             "framework/compose": (
                 False, True, check_boundary.COMPOSITION_ZEPHYR_HEADERS,
@@ -1423,21 +1426,39 @@ class FrameworkTrees(unittest.TestCase):
         self.assertEqual(["zephyr/kernel.h", "../../../src/startup.h"], reasons(run(files)))
 
     def test_the_interface_header_passes_by_name_where_the_rule_allows_it(self):
-        text = "#include <crux/app.h>\n"
-        files = {self.API: "", "applications/managed_controller/src/main.c": text, "framework/src/framework.c": text}
+        text = "#include <crux/app.h>\n#include <crux/framework.h>\n"
+        files = {self.API: "", self.APP: "", "applications/managed_controller/src/main.c": text,
+                 "framework/src/framework.c": text}
+        self.assertEqual([], run(files))
+
+    def test_the_interface_headers_pass_against_a_crux_that_does_not_publish_them(self):
+        # The framework's headers live in framework/include, not under components/, so the public set
+        # that --crux-root reads does not hold them.
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = pathlib.Path(directory.name)
+        (root / "components" / "x" / "include" / "crux").mkdir(parents=True)
+        (root / "components" / "x" / "include" / "crux" / "time.h").write_text("")
+        text = "#include <crux/app.h>\n#include <crux/framework.h>\n#include <crux/time.h>\n"
+        files = {self.API: "", self.APP: "", "applications/managed_controller/src/main.c": text}
+        self.assertEqual([], run(files, crux_root=root))
+
+    def test_the_test_only_header_passes_by_name_where_the_rule_allows_it(self):
+        files = {self.TEST_API: "", "framework/src/fault_injection.c": "#include <crux/framework_test.h>\n"}
         self.assertEqual([], run(files))
 
     def test_the_interface_header_fails_in_the_zones(self):
         text = "#include <crux/app.h>\n"
         for tree in ("framework/compose", "framework/ports/zephyr"):
-            files = {self.API: "", f"{tree}/x.c": text}
+            files = {self.APP: "", f"{tree}/x.c": text}
             self.assertEqual(["crux/app.h"], reasons(run(files)), tree)
 
     def test_an_interface_name_that_is_not_a_header_of_include_fails(self):
-        files = {self.API: "", "applications/managed_controller/src/main.c": "#include <crux/fwk/missing.h>\n"
-                                                  "#include <crux/fwk/sub/framework.h>\n"}
+        files = {self.API: "", "applications/managed_controller/src/main.c": "#include <crux/app_missing.h>\n"
+                                                  "#include <crux/framework_other.h>\n"
+                                                  "#include <crux/sub/framework.h>\n"}
         self.assertEqual(
-            ["crux/fwk/missing.h", "crux/fwk/sub/framework.h"], reasons(run(files))
+            ["crux/app_missing.h", "crux/framework_other.h", "crux/sub/framework.h"], reasons(run(files))
         )
 
     # Sources that no rule covers.
@@ -1525,7 +1546,7 @@ class FixtureApplication(unittest.TestCase):
     """tests/framework/fixture holds the fixture application of the native_sim scenarios.
 
     Specification section 7.3: every source of the fixture application lies in a checked tree. It may
-    include ISO C headers, the interface headers of the framework (<crux/fwk/NAME.h>), public
+    include ISO C headers, the interface headers of the framework (<crux/framework*.h>, <crux/app*.h>), public
     <crux/NAME.h> headers except the frozen three, its own tree and the one Zephyr header that its
     threads need, zephyr/kernel.h. A header of the framework's source trees, a composition interface,
     the Sockets profile and every other Zephyr header fail, so the fixture reaches the framework as a
@@ -1540,7 +1561,7 @@ class FixtureApplication(unittest.TestCase):
                 "#include <crux/file.h>\n#include <stdint.h>\n#include <zephyr/kernel.h>\n"
                 '#include "fixture.h"\n')
         files = {"tests/framework/fixture/fixture.c": text, "tests/framework/fixture/fixture.h": "",
-                 "framework/include/crux/fwk/framework.h": "", "framework/include/crux/fwk/framework_management.h": ""}
+                 "framework/include/crux/app.h": "", "framework/include/crux/app_management.h": ""}
         self.assertEqual([], run(files))
 
     def test_the_fixture_may_not_include_a_header_of_the_framework_sources(self):
@@ -1571,20 +1592,20 @@ class TemplateApplication(unittest.TestCase):
 
     Criterion 48 and section 7.3: every source of the template lies in a checked tree, and it reaches
     the framework only through the interface headers of include/. It may include ISO C headers, the
-    interface headers (<crux/fwk/NAME.h>), public <crux/NAME.h> headers except the frozen three, and
+    interface headers (<crux/framework*.h>, <crux/app*.h>), public <crux/NAME.h> headers except the frozen three, and
     its own tree. Every Zephyr header, every Crux composition interface (<crux/NAME_zephyr.h> and
     <crux/NAME_linux.h>, listed or not), the Sockets profile and a header of the framework's source
     trees fail.
     """
 
     def in_template(self, text, name="applications/managed_controller/src/main.c"):
-        return run({f"templates/framework-product/{name}": text, "framework/include/crux/fwk/framework.h": ""})
+        return run({f"templates/framework-product/{name}": text, "framework/include/crux/app.h": ""})
 
     def test_the_template_may_include_the_interface_crux_iso_c_and_its_own_tree(self):
         files = {"templates/framework-product/app/src/main.c": ("#include <crux/app.h>\n#include <crux/logging.h>\n"
                                              "#include <stddef.h>\n#include \"product.h\"\n"),
                  "templates/framework-product/app/src/product.h": "#include <stdint.h>\n",
-                 "framework/include/crux/fwk/framework.h": ""}
+                 "framework/include/crux/app.h": ""}
         self.assertEqual([], run(files))
 
     def test_the_template_may_include_no_zephyr_header(self):
@@ -1616,7 +1637,7 @@ class TemplateApplication(unittest.TestCase):
         self.assertEqual(["../../../tests/framework/fixture/fixture.h"], reasons(run(files)))
 
     def test_the_template_may_include_no_unknown_or_nested_interface_header(self):
-        self.assertEqual(["crux/fwk/missing.h"], reasons(self.in_template("#include <crux/fwk/missing.h>\n")))
+        self.assertEqual(["crux/app_missing.h"], reasons(self.in_template("#include <crux/app_missing.h>\n")))
         self.assertEqual(["crux/a/b.h"], reasons(self.in_template("#include <crux/a/b.h>\n")))
 
     def test_every_source_of_the_template_is_in_the_checked_tree(self):

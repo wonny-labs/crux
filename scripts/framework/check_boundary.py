@@ -10,9 +10,10 @@ application template.
   ``<crux/NAME.h>`` headers except the frozen ones, the interface headers of the framework and
   headers of its own tree, and nothing else: no Zephyr header, no Sockets profile, no composition
   interface and no header of ``framework/src``.
-* ``include/`` holds the interface header of the framework, ``<crux/fwk/NAME.h>``, that a
-  product includes. It may include ISO C headers, public ``<crux/NAME.h>`` headers and the
-  interface headers of its own tree.
+* ``framework/include`` holds the interface headers of the framework, ``<crux/framework.h>``,
+  ``<crux/app.h>`` and ``<crux/app_management.h>``, that a product includes, and
+  ``framework/test/include`` holds the test-only ``<crux/framework_test.h>``. They may include ISO C
+  headers, public ``<crux/NAME.h>`` headers and the interface headers.
 * ``framework/src`` is the portable core of the framework: ISO C headers, public ``<crux/NAME.h>``
   headers, the interface headers and headers of its own tree, and no Zephyr header and no Sockets
   profile.
@@ -145,10 +146,13 @@ CRUX_PUBLIC = re.compile(r"^crux/[A-Za-z0-9_]+\.h$")
 # COMPOSITION_CRUX_HEADERS lists it or not.
 COMPOSITION_NAME = re.compile(r"^crux/[A-Za-z0-9_]+_(?:zephyr|linux)\.h$")
 
-# The interface headers of the framework: <crux/fwk/NAME.h>, one level, each a file of
-# framework/include/crux/fwk in this repository. A rule names whether its tree may include them.
+# The interface headers of the framework: <crux/framework*.h> and <crux/app*.h> (the framework's two
+# area words), each a file of framework/include/crux, or of framework/test/include/crux for the
+# test-only header, in this repository. A rule names whether its tree may include them.
 FRAMEWORK_API_ROOT = "framework/include"
-FRAMEWORK_API = re.compile(r"^crux/fwk/[A-Za-z0-9_]+\.h$")
+FRAMEWORK_TEST_API_ROOT = "framework/test/include"
+FRAMEWORK_API_ROOTS = (FRAMEWORK_API_ROOT, FRAMEWORK_TEST_API_ROOT)
+FRAMEWORK_API = re.compile(r"^crux/(?:framework|app)(?:_[A-Za-z0-9_]+)?\.h$")
 
 # The top-level trees whose C and C++ sources and headers must each sit in a checked tree. A
 # source of the module or of the image of app that no rule covers fails.
@@ -182,7 +186,8 @@ class Rule:
     extra_roots_headers_only: bool = False
     # Public <crux/NAME.h> headers this tree may not include, by exact name.
     deny_crux: frozenset = frozenset()
-    # True: the tree may include the interface headers of the framework, <crux/fwk/NAME.h>.
+    # True: the tree may include the interface headers of the framework, <crux/framework*.h> and
+    # <crux/app*.h>.
     framework_api: bool = False
     # True: every <crux/NAME_zephyr.h> and <crux/NAME_linux.h> fails by its name (COMPOSITION_NAME).
     deny_composition_names: bool = False
@@ -200,10 +205,17 @@ RULES = (
         framework_api=True,
         deny_composition_names=True,
     ),
-    # The interface header of the framework, which a product includes: ISO C and public Crux
-    # headers, and no Zephyr, Sockets profile or framework source header.
+    # The interface headers of the framework, which a product includes, and the test-only header:
+    # ISO C and public Crux headers, and no Zephyr, Sockets profile or framework source header.
     Rule(
         FRAMEWORK_API_ROOT,
+        allow_sockets=False,
+        allow_crux=True,
+        deny_crux=FROZEN_CRUX_HEADERS,
+        framework_api=True,
+    ),
+    Rule(
+        FRAMEWORK_TEST_API_ROOT,
         allow_sockets=False,
         allow_crux=True,
         deny_crux=FROZEN_CRUX_HEADERS,
@@ -379,14 +391,12 @@ def classify(
         return "Zephyr header"
     if include in ISO_C:
         return None
-    if include.startswith("crux/fwk/"):
+    if FRAMEWORK_API.match(include):
         if not rule.framework_api:
             return "framework interface header, outside the trees that may include it"
-        if not FRAMEWORK_API.match(include):
-            return "nested framework path, not an interface header <crux/fwk/NAME.h>"
         root = pathlib.Path(repo) if repo is not None else tree.parent
-        if not (root / FRAMEWORK_API_ROOT / include).is_file():
-            return "not an interface header of framework/include/crux/fwk"
+        if not any((root / api_root / include).is_file() for api_root in FRAMEWORK_API_ROOTS):
+            return "not an interface header of framework/include/crux or framework/test/include/crux"
         return None
     if include.startswith("crux/"):
         if not rule.allow_crux:
