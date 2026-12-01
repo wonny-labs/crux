@@ -28,6 +28,8 @@ WORKFLOW = WORKFLOWS / "framework-devcontainer.yml"
 WEST_UPDATE = "west update --narrow -o=--progress"
 # The line of setup.sh that runs it; the options are built just before (no progress option in CI).
 WEST_UPDATE_LINE = 'west update "${update_args[@]}"'
+# The workspace of the framework's CI jobs (scripts/framework/ci/prepare-job.sh).
+WEST_INIT = "west init -l --mf scripts/framework/ci/west-framework.yml crux"
 
 
 def read(path):
@@ -495,9 +497,19 @@ class SetupScript(unittest.TestCase):
     def test_it_stops_on_the_first_error(self):
         self.assertIn("set -euo pipefail", self.text)
 
+    def test_the_workspace_is_the_one_of_the_ci_jobs(self):
+        # The checks of the dev container job (picolibc for native_sim, no wolf project in the
+        # resolved manifest) need the workspace of scripts/framework/ci/prepare-job.sh, not the one of
+        # Crux's own west.yml.
+        prepare = read(ROOT / "scripts/framework/ci/prepare-job.sh")
+        inits = {line.strip() for line in prepare.splitlines()
+                 if "west init" in line and not line.strip().startswith("#")}
+        self.assertEqual({WEST_INIT}, inits)
+        self.assertIn(f"{WEST_INIT}\n", self.text)
+
     def test_west_init_and_update_run_only_when_the_workspace_is_not_initialised(self):
         guard = self.text.index('if [[ ! -d "$workspace/.west"')
-        init = self.text.index("west init -l crux\n", guard)
+        init = self.text.index(f"{WEST_INIT}\n", guard)
         update = self.text.index(f"{WEST_UPDATE_LINE}\n", init)
         self.assertLess(guard, init)
         self.assertLess(init, update)
@@ -508,7 +520,7 @@ class SetupScript(unittest.TestCase):
         guard = self.text.index('if [[ ! -d "$workspace/.west"')
         condition = self.text[guard:self.text.index("then", guard)]
         self.assertIn('-f "$pending"', condition)
-        init = self.text.index("west init -l crux\n", guard)
+        init = self.text.index(f"{WEST_INIT}\n", guard)
         touch = self.text.index('touch "$pending"', init)
         update = self.text.index(f"{WEST_UPDATE_LINE}\n", touch)
         remove = self.text.index('rm -f "$pending"', update)
@@ -758,10 +770,10 @@ class SetupRuns(unittest.TestCase):
     def test_a_fresh_workspace_is_set_up_in_the_order_of_the_base_job(self):
         self.ok()
         calls = self.fixture.calls()
-        steps = ["west init -l crux", "west update", "west sdk install"]
+        steps = ["west init -l", "west update", "west sdk install"]
         positions = [next(i for i, call in enumerate(calls) if call.startswith(step)) for step in steps]
         self.assertEqual(sorted(positions), positions)
-        self.assertIn("west init -l crux", calls)  # the clone of west.yml, self: path crux
+        self.assertIn(WEST_INIT, calls)  # the framework's CI manifest in the clone, self: path crux
         self.assertTrue(any(call.startswith("python -m pip install") for call in calls))
         self.assertTrue((self.fixture.sdk_dir / ".crux-installed").is_file())
 

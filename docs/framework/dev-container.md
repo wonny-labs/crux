@@ -283,7 +283,7 @@ Run "Dev Containers: Reopen in Container". Before it creates the container, VS C
 the creation stops if the layout is refused. Start `code .` from a shell where `GH_TOKEN` and the proxy variables
 are exported if you need them: this route passes them on. The first start builds the image and runs
 `scripts/framework/pending/devcontainer/setup.sh`,
-which does `west init -l crux-controller` and `west update` only when the workspace does not exist yet, installs the
+which does `west init -l --mf scripts/framework/ci/west-framework.yml crux` (the workspace of the CI jobs) and `west update` only when the workspace does not exist yet, installs the
 Python requirements of Zephyr and runs `west sdk install` for the SDK version of the CI jobs. That takes a long time
 and downloads several GiB; watch the creation log.
 The setup runs `west update --narrow -o=--progress`, which fetches only the pinned revisions and prints git's fetch progress, so a long fetch does not look stuck (with `CI` set, it leaves out `-o=--progress`, which would only fill the job log).

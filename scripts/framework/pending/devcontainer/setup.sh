@@ -10,7 +10,8 @@
 # environment and the Zephyr SDK are in /opt/crux-cache, a named volume of this workspace folder.
 #
 # The steps are those of the base job of .github/workflows/framework-ci.yml with local values: west init -l
-# crux, west update, the Python requirements of Zephyr and west sdk install. West is not
+# with the framework's CI manifest scripts/framework/ci/west-framework.yml (no wolf project, picolibc
+# for native_sim), west update, the Python requirements of Zephyr and west sdk install. West is not
 # updated again once the workspace exists: after the pin in west.yml moves, run `west update` by
 # hand. The optional Mbed TLS group of web management, which the base image needs, is not switched on
 # here (see docs/framework/native-setup.md).
@@ -176,8 +177,8 @@ if [[ ! -d "$workspace/.west" || ! -f "$workspace/.west/config" || ! -d "$worksp
                 say "$workspace/.west has no config file (an interrupted west init); removing it and initialising again"
                 rm -rf "$workspace/.west"
             fi
-            say "west init -l crux"
-            west init -l crux
+            say "west init -l --mf scripts/framework/ci/west-framework.yml crux"
+            west init -l --mf scripts/framework/ci/west-framework.yml crux
         fi
         touch "$pending"
         say "west update (the first run fetches several GiB and takes a long time)"
