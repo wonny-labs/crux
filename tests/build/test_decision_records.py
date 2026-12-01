@@ -123,6 +123,20 @@ class Adr0032AmendmentTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(name, n7)
 
+    def test_adr_0032_n8_imports_first_and_records_the_temporary_exception(self):
+        text = (DECISIONS / ADR_0032).read_text(encoding="utf-8")
+        (n8,) = [r for r in text.splitlines() if r.startswith("| N8 |")]
+        for words in (
+            "통합 먼저",
+            "crux 통합을 먼저 하고 crux-codesys는 이름 변경과 pin 갱신을 한 PR로 나중에 할까요?",
+            "same pull request",
+            "temporary exception",
+            "CRUX_APP_EXTENSION",
+        ):
+            with self.subTest(words=words):
+                self.assertIn(words, n8)
+        self.assertNotIn("before the import pull request", n8)
+
     def test_adr_0032_n5_leaves_private_header_names_unprefixed(self):
         text = (DECISIONS / ADR_0032).read_text(encoding="utf-8")
         (n5,) = [r for r in text.splitlines() if r.startswith("| N5 |")]
