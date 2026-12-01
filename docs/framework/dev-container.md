@@ -337,7 +337,7 @@ cmake --build build/host && ctest --test-dir build/host --output-on-failure
 python -m unittest discover -s tests/framework/tooling -v
 bash scripts/framework/check-format.sh
 python scripts/framework/analyze_host.py
-cd .. && python crux/scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
+cd .. && python crux/scripts/framework/check_boundary.py --repo crux --crux-root crux
 ```
 
 The board build of the base image, as the `base` job runs it (the SDK is already installed):

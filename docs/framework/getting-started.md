@@ -45,14 +45,14 @@ the first run already pulls an image.
    ```
 
 2. Choose a parent folder of its own, empty apart from the clone, and put the sources in a folder named exactly
-   `crux-controller` in it, for example `~/work/crux-controller-workspace/crux-controller`. Replace
+   `crux` in it, for example `~/work/crux-workspace/crux`. Replace
    `<repository-url>` with the address of the repository in your organisation; `core.autocrlf=false` keeps the LF
    line ends that the shell scripts need:
 
    ```bash
-   mkdir -p ~/work/crux-controller-workspace && cd ~/work/crux-controller-workspace
-   git clone -c core.autocrlf=false <repository-url> crux-controller
-   cd crux-controller
+   mkdir -p ~/work/crux-workspace && cd ~/work/crux-workspace
+   git clone -c core.autocrlf=false <repository-url> crux
+   cd crux
    ```
 
 3. First run. This builds the image, then runs `scripts/framework/pending/devcontainer/setup.sh` in the container: it creates the virtual

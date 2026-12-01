@@ -40,7 +40,7 @@ your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in 
 log is the symptom of a missing CA. Then:
 
 ```bash
-bash scripts/framework/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+bash scripts/framework/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
 
 The image is `build/base/zephyr/zephyr.bin`, with `zephyr.elf` and `zephyr.meta` next to it. CI uploads no image, so

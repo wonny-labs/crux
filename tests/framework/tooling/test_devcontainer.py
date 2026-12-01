@@ -1190,7 +1190,7 @@ class DevcontainerWorkflow(unittest.TestCase):
     def test_it_runs_the_checks_inside_the_container_through_the_script(self):
         self.assertIn("scripts/framework/dev-shell.sh", self.commands)
         self.assertIn("python -m unittest discover -s tests/framework/tooling", self.commands)
-        self.assertRegex(self.commands, r"check_boundary\.py --repo crux-controller --crux-root crux(?![-\w])")
+        self.assertRegex(self.commands, r"check_boundary\.py --repo crux --crux-root crux(?![-\w])")
         self.assertIn("west twister -p native_sim/native/64 -T crux/tests/framework", self.commands)
         self.assertIn("--inline-logs --clobber-output", self.commands)
 

@@ -11,7 +11,7 @@ testers run.
 ## Prerequisites and the Dev Container
 
 Finish [Getting started](getting-started.md#set-up-the-dev-container) first: the clone in a folder named
-`crux-controller` under a parent folder of its own, and a first run of the Dev Container that ends with
+`crux` under a parent folder of its own, and a first run of the Dev Container that ends with
 `West version: v1.4.0`. If your network's proxy re-signs TLS (the symptom is in
 [Getting started](getting-started.md#prerequisites)), put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in
 `scripts/framework/pending/devcontainer/certs/` of the clone before the first **Dev Containers: Reopen in Container** or
@@ -51,7 +51,7 @@ checks the include rules of the source trees against the headers of the pinned C
 
 ```bash
 bash scripts/framework/dev-shell.sh python -m unittest discover -s tests/framework/tooling
-bash scripts/framework/dev-shell.sh python scripts/framework/check_boundary.py --crux-root ../crux
+bash scripts/framework/dev-shell.sh python scripts/framework/check_boundary.py --crux-root .
 ```
 
 The tests end with `Ran <n> tests in <t>s` and `OK` (or `OK (skipped=<m>)`), and the check prints
@@ -110,7 +110,7 @@ The [supported boards](repository-readme.md#supported-boards) are listed in the 
 This is the cross-build of the base image that the `base` job of CI runs. It needs the Mbed TLS modules of step 3:
 
 ```bash
-bash scripts/framework/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+bash scripts/framework/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
 
 The image is `build/base/zephyr/zephyr.bin` in the clone, next to `zephyr.meta`.

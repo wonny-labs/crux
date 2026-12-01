@@ -172,21 +172,21 @@ class Tutorial(Common, unittest.TestCase):
         for command in ("cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF",
                         "ctest --test-dir build/host --output-on-failure",
                         "python -m unittest discover -s tests/framework/tooling",
-                        "python scripts/framework/check_boundary.py --crux-root ../crux"):
+                        "python scripts/framework/check_boundary.py --crux-root ."):
             self.assertRegex(body, re.escape(command) + r"(?![-\w])", command)
-        # CI runs the boundary check from the workspace folder with workspace-relative paths.
-        ci = "python crux/scripts/framework/check_boundary.py --repo crux-controller --crux-root crux"
+        # CI runs the boundary check from the workspace folder with workspace-relative paths; the
+        # Crux headers are in the same clone (ADR-0032), so the local form names the clone itself.
+        ci = "python crux/scripts/framework/check_boundary.py --repo crux --crux-root crux"
         self.assertRegex(norm(ci_map.run("boundary-check")), re.escape(ci) + r"(?![-\w])")
-        self.assertEqual("python scripts/framework/check_boundary.py --crux-root ../crux",
-                         from_root(ci).replace(" --repo crux-controller", "").replace("--crux-root crux",
-                                                                                      "--crux-root ../crux"))
+        self.assertEqual("python scripts/framework/check_boundary.py --crux-root .",
+                         from_root(ci).replace(" --repo crux", "").replace("--crux-root crux", "--crux-root ."))
 
     def test_the_clone_address_is_generic(self):
         # The tutorial starts from a working Dev Container; the clone is step 3 of Getting started.
         self.assertNotIn("git clone", read(TUTORIAL))
         for name in (TUTORIAL, "docs/framework/getting-started.md"):
             self.assertNotIn("github.com/wonny-labs", read(name), name)
-        self.assertIn("git clone -c core.autocrlf=false <repository-url> crux-controller", read("docs/framework/getting-started.md"))
+        self.assertIn("git clone -c core.autocrlf=false <repository-url> crux", read("docs/framework/getting-started.md"))
 
     def test_it_points_at_the_detailed_pages_instead_of_copying_them(self):
         targets = {path for path, _, _ in links(TUTORIAL)}
@@ -305,8 +305,7 @@ class BoardPage(Common, unittest.TestCase):
     @ci_map.needs_tomllib
     def test_the_base_board_build_is_the_one_of_ci(self):
         # CI runs from the workspace folder; the page runs the same command from the repository root.
-        expected = norm(ci_step_run("base", "base-build")).replace(
-            "crux-controller/", "")
+        expected = from_root(ci_step_run("base", "base-build"))
         self.assertTrue(any(expected in norm(code) for code in code_blocks(read(BOARD_PAGE))), expected)
 
     def test_the_page_links_the_dev_container_files_of_the_board_route(self):

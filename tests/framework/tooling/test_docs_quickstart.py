@@ -307,7 +307,7 @@ class QuickStart(Page):
         self.assertIn("docker run --rm hello-world", commands)
 
     def test_the_sources_go_in_a_folder_named_crux_controller_under_a_parent_of_its_own(self):
-        self.assertIn("~/work/crux-controller-workspace/crux-controller", self.quick)
+        self.assertIn("~/work/crux-workspace/crux", self.quick)
         self.assertIn("empty", self.quick)
 
     def test_the_exec_bit_restore_covers_the_scripts_that_the_container_needs(self):
@@ -409,7 +409,7 @@ class QuotedFailureLines(unittest.TestCase):
          "bootstrap: zephyr failed (exit N); rerun: CRUX_BOOTSTRAP=zephyr bash scripts/framework/bootstrap.sh. "
          "See docs/framework/troubleshooting.md."),
         ("docs/framework/troubleshooting.md", "scripts/framework/bootstrap.sh",
-         "bootstrap: ... does not exist. Open the Dev Container once, then run this again. See docs/framework/troubleshooting.md."),
+         "bootstrap: ... does not exist. Check out the whole crux repository. See docs/framework/troubleshooting.md."),
         ("docs/framework/troubleshooting.md", "scripts/framework/pending/devcontainer/setup.sh",
          "setup: failed during <step>; rerun: bash scripts/framework/pending/devcontainer/setup.sh. See docs/framework/troubleshooting.md."),
     )
@@ -678,9 +678,10 @@ class Review(RefPage):
         checked = section(read(SETUP_CHECKS), "What was checked")
         self.assertIn("Actions tab", checked)
         self.assertIn("by hand", checked)
-        workflow = yaml.safe_load(read(WORKFLOWS / "framework-devcontainer.yml"))
-        paths = workflow[True]["pull_request"]["paths"]
+        # The workflow is called from Crux's ci.yml; the scope of its job in the map file is its path filter.
+        paths = ci_map.data()["scopes"]["devcontainer"]
         self.assertNotIn("docs/framework/**", paths)
+        self.assertFalse([p for p in paths if p.startswith("docs/")], paths)
         self.assertIn("a docs-only", checked)
 
     def test_the_runs_of_the_checks_name_their_revision(self):
@@ -834,7 +835,7 @@ class Troubleshooting(unittest.TestCase):
 
     @ci_map.needs_tomllib
     def test_the_strong_boundary_form_is_the_one_that_ci_runs(self):
-        strong = "check_boundary.py --repo crux-controller --crux-root crux"
+        strong = "check_boundary.py --repo crux --crux-root crux"
         exact = re.escape(strong) + r"(?![-\w])"
         self.assertRegex(self.text, exact)
         self.assertRegex(norm(ci_map.run("boundary-check")), exact)

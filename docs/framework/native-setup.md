@@ -208,7 +208,7 @@ check from Crux. From the workspace directory:
 
 ```bash
 cd ~/crux-ws
-python crux/scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
+python crux/scripts/framework/check_boundary.py --repo crux --crux-root crux
 python crux/templates/product/check_domain_includes.py --product crux-controller
 ```
 
