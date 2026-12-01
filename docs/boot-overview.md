@@ -43,7 +43,7 @@ The [plan](plans/secure-boot-development-plan.md) has six phases. Two work items
 | Why RAM load with revert, which update modes exist, what did the trial builds show? | [Boot and update investigation](boot-update-investigation.md) |
 | Can the bootloader itself be updated or recovered in the field? | [Updating or recovering a deployed bootloader](boot-bootloader-update-investigation.md) |
 | What would booting and updating from eMMC need? | [eMMC boot and update feasibility](boot-emmc-investigation.md), with the eMMC storage design in [emmc-reliance-design.md](plans/emmc-reliance-design.md) |
-| What does the image-state contract offer, and what is tested? | [Image state contract](image-state-contract.md) (Experimental, Host double only) |
+| What does the image-state contract offer, and what is tested? | [Image state contract](image-state-contract.md) (Experimental, Host and `native_sim` evidence only) |
 | What is planned, in which order, and what must the owner decide? | [Secure boot development plan](plans/secure-boot-development-plan.md) |
 | How does a product add MCUboot to its manifest? | [Product composition guide](product-composition.md) |
 | What may Crux depend on for cryptography? | [ADR-0006](decisions/0006-cryptographic-dependency-policy.md) |
@@ -56,12 +56,12 @@ Merged:
 - The [boot composition](boot-composition.md) page, the four board files for the RT1060-EVK Rev B in `zephyr/boot/boards/mimxrt1060_evk_mimxrt1062_qspi_B/`, and a CI step that builds MCUboot and the controller sample with sysbuild, signs the application with the public test key and checks the signature with `imgtool verify`. It also checks that a key of another type and an image changed after signing are refused by the signing tool.
 - The three investigation records and the plan, as records. They adopt only the owner decisions they list.
 - The trailer replay of MCUboot sequences on the eMMC simulator.
-- The image-state contract (#496): `components/image_state`, build option `CRUX_BUILD_IMAGE_STATE`, public header `crux/image_state.h` (Experimental). Evidence level: Host tests (`tests/image_state`, run by the Host checks and by CI) against a Host test double. Not run on `native_sim`, in a bootloader or on a board. See the [image state contract](image-state-contract.md).
+- The image-state contract (#496): `components/image_state`, build option `CRUX_BUILD_IMAGE_STATE`, public header `crux/image_state.h` (Experimental). Evidence level: Host tests (`tests/image_state`, run by the Host checks and by CI) against a Host test double, and the Zephyr provider over bootutil in the update agent's `native_sim` suite, with a model in place of the bootloader. Not run in a real bootloader or on a board. See the [image state contract](image-state-contract.md).
 - Software-only tools for the RT1060 path: the [boot image inspector](boot-image-inspection.md) with its `fit` decision for oversized or misaligned images (#466, #472), a check of the CI-built images against it that the composition script calls (approved by the owner on 2026-11-16, #489) and that has never run on a real build (#467), and the [porting guide](boot-porting-rt1062.md) for another i.MX RT1062 board (#468).
 
 Not merged or not started:
 
-- A bootloader provider for the image-state contract, and providers for the update agent (only its Host core exists).
+- Any run of the image-state and update agent providers in a real bootloader or on a board.
 - The eMMC flash-API driver prototype (Draft, not for merge without an owner decision).
 - Any run on a board: boot, refusal of bad images, confirm, revert, update, power loss.
 - RT1170-EVK build-only evidence (set aside), the recovery path (a Draft note only), HAB signing, closed configuration.
