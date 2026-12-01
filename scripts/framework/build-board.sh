@@ -51,7 +51,7 @@ if [[ $# -ge 1 && "$1" == --board ]]; then
     shift 2
 fi
 [[ $# -eq 1 ]] || usage
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 board="${board:-${CRUX_BOARD_TARGET:-}}"
 if [[ -z "$board" ]]; then
@@ -107,7 +107,7 @@ if [[ ! -f "$build/build.ninja" ]]; then
     [[ -z "$overlay" ]] || cmake_args+=("-DEXTRA_DTC_OVERLAY_FILE=$overlay")
 fi
 
-west build --pristine=never -b "$board" -d "$build" app ${cmake_args[@]+"${cmake_args[@]}"}
+west build --pristine=never -b "$board" -d "$build" applications/managed_controller ${cmake_args[@]+"${cmake_args[@]}"}
 
 if [[ ! -f "$build/zephyr/zephyr.elf" ]]; then
     printf 'build-board: the build produced no %s\n' "$build/zephyr/zephyr.elf" >&2

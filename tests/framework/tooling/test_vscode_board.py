@@ -29,6 +29,8 @@ VSCODE = ROOT / "scripts/framework/pending/vscode"
 DEVCONTAINER = ROOT / "scripts/framework/pending/devcontainer"
 SCRIPT = ROOT / "scripts" / "framework" / "build-board.sh"
 BUDGET = ROOT / "scripts" / "framework" / "ci" / "budget.sh"
+# The application that the board tasks build, relative to the clone.
+APP = "applications/managed_controller"
 
 # The default board, in full: board, revision, SoC and variant. The Budget job writes the same board with the default
 # SoC left out (mimxrt1060_evk@B//qspi), which Zephyr fills in when it resolves the board.
@@ -284,10 +286,11 @@ class BuildBoardScript(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.root = pathlib.Path(self.temporary.name) / "crux-controller"
-        (self.root / "scripts").mkdir(parents=True)
-        (self.root / "app").mkdir()
-        shutil.copy(SCRIPT, self.root / "scripts" / SCRIPT.name)
+        # The clone as west.yml names it (self: path crux), with the script and the application at their paths.
+        self.root = pathlib.Path(self.temporary.name) / "crux"
+        (self.root / "scripts" / "framework").mkdir(parents=True)
+        (self.root / APP).mkdir(parents=True)
+        shutil.copy(SCRIPT, self.root / "scripts" / "framework" / SCRIPT.name)
         self.stubs = pathlib.Path(self.temporary.name) / "stubs"
         self.stubs.mkdir()
         self.log = pathlib.Path(self.temporary.name) / "west.log"
@@ -311,7 +314,7 @@ class BuildBoardScript(unittest.TestCase):
         env.pop("CRUX_BOARD_TARGET", None)
         if board_target is not None:
             env["CRUX_BOARD_TARGET"] = board_target
-        return subprocess.run(["bash", str(self.root / "scripts" / SCRIPT.name), *arguments],
+        return subprocess.run(["bash", str(self.root / "scripts" / "framework" / SCRIPT.name), *arguments],
                               cwd=cwd or self.root, capture_output=True, text=True, env=env)
 
     def west_arguments(self):
@@ -328,7 +331,7 @@ class BuildBoardScript(unittest.TestCase):
                 result = self.run_script(name)
                 self.assertEqual(0, result.returncode, result.stderr)
                 _, fixed = budget_build()
-                expected = ["build", "--pristine=never", "-b", BOARD, "-d", f"build/{BOARD_FOLDER}/{name}", "app",
+                expected = ["build", "--pristine=never", "-b", BOARD, "-d", f"build/{BOARD_FOLDER}/{name}", APP,
                             "--", *fixed]
                 if conf:
                     expected.append(f"-DEXTRA_CONF_FILE={conf}")
@@ -341,7 +344,7 @@ class BuildBoardScript(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         arguments = self.west_arguments()
         self.assertEqual(["build", "--pristine=never", "-b", self.OTHER, "-d", f"build/{self.OTHER_FOLDER}/base",
-                          "app"], arguments[:7])
+                          APP], arguments[:7])
         self.assertEqual(f"{self.OTHER_FOLDER}/base", os.readlink(self.link()))
 
     def test_without_the_option_the_board_of_west_config_is_used(self):
@@ -376,11 +379,11 @@ class BuildBoardScript(unittest.TestCase):
         (self.root / f"build/{BOARD_FOLDER}/.board-build").write_text("")
         result = self.run_script("base")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["build", "--pristine=never", "-b", BOARD, "-d", f"build/{BOARD_FOLDER}/base", "app"],
+        self.assertEqual(["build", "--pristine=never", "-b", BOARD, "-d", f"build/{BOARD_FOLDER}/base", APP],
                          self.west_arguments())
 
     def test_it_runs_from_the_repository_root_wherever_it_is_started(self):
-        result = self.run_script("minimal", cwd=self.root / "app")
+        result = self.run_script("minimal", cwd=self.root / APP)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertTrue((self.root / f"build/{BOARD_FOLDER}/minimal/zephyr/zephyr.elf").is_file())
 
@@ -549,9 +552,16 @@ class Docs(unittest.TestCase):
 
     def test_no_current_file_names_an_old_task_profile_or_build_path(self):
         names = subprocess.check_output(["git", "-C", str(ROOT), "ls-files"], text=True).splitlines()
+        # The framework's own pages and editor files. Crux's pages keep Crux's task names, and the changelog,
+        # history and findings record the old names on purpose.
+        framework = ("docs/framework/", "scripts/framework/", "templates/framework-product/", "applications/",
+                     "framework/", "tests/framework/")
         current = [n for n in names
-                   if (n.endswith(".md") or n.startswith(("scripts/framework/pending/vscode/", ".clangd")))
-                   and not n.startswith(("docs/framework/history/", "docs/framework/findings/")) and n != "CHANGELOG.md"]
+                   if ((n.endswith(".md") and n.startswith(framework))
+                       or n.startswith(("scripts/framework/pending/vscode/", "scripts/framework/pending/clangd")))
+                   and not n.startswith(("docs/framework/history/", "docs/framework/findings/"))
+                   and n != "docs/framework/changelog.md"]
+        self.assertIn("scripts/framework/pending/clangd", current)
         self.assertTrue(current)
         for name in current:
             text = (ROOT / name).read_text()
