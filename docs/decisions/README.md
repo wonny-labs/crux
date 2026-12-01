@@ -15,7 +15,7 @@ A decision record holds one platform-wide decision that stays in force: its cont
 | [0007](0007-west-flash-and-debug-for-people-and-automation.md) | Zephyr's west flash and west debug for people and automation | Accepted, 21 November 2026, with conditions W1 to W3 |
 | [0008](0008-versioning-and-release-rules.md) | Crux versioning and release rules | Accepted, 25 November 2026, as recommended (O2 to O8) |
 | [0009](0009-tiered-ci.md) | Tiered CI for Crux and its product repositories | Proposed |
-| [0032](0032-one-repository-for-crux-and-its-framework.md) | One repository for Crux and its optional framework | Proposed |
+| [0032](0032-one-repository-for-crux-and-its-framework.md) | One repository for Crux and its optional framework | Accepted, 1 December 2026 |
 
 ## Convention
 
