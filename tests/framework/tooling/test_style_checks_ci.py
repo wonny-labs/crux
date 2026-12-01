@@ -205,7 +205,12 @@ class PatchStyleJob(CannotBeSilenced):
         commit = git(remote, "rev-parse", "HEAD")
         if wrong_remote_commit:
             commit = "1" * 40
-        (base / "crux").mkdir()
+        scripts = base / "crux" / "scripts" / "framework"
+        scripts.mkdir(parents=True)
+        for name in ("check_include_domains.py", "framework_trees.py"):
+            shutil.copy2(ROOT / "scripts" / "framework" / name, scripts / name)
+        subprocess.run(["git", "-C", str(base / "crux"), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(base / "crux"), "add", "-A"], check=True)
         (base / "bin").mkdir()
         zephyr = base / path_name
         if cloned:
@@ -394,7 +399,7 @@ class KitIncludeStep(CannotBeSilenced):
         self.assertEqual(2, run.count("sha256sum --check --strict"))
         last_download = run.rindex("curl")
         first_verify = run.index("sha256sum")
-        execution = run.index('bash "$kit/style/check-includes.sh"')
+        execution = run.index('--wrapper "$kit/style/check-includes.sh"')
         self.assertLess(last_download, first_verify)
         self.assertLess(first_verify, execution)
 
@@ -408,7 +413,7 @@ class KitIncludeStep(CannotBeSilenced):
     def test_the_existing_boundary_steps_are_still_there(self):
         runs = ci_map.commands("boundary")
         self.assertRegex(runs, r"check_boundary\.py --repo crux --crux-root crux(?![-\w])")
-        self.assertIn('python3 "$script" --product .', runs)
+        self.assertIn('check_include_domains.py --checker "$script"', runs)
 
     # The step text runs for real with a curl that serves local stand-ins.
     def run_step(self, wrapper_text, tamper=False):
@@ -419,7 +424,12 @@ class KitIncludeStep(CannotBeSilenced):
         served = base / "served"
         (served / "style").mkdir(parents=True)
         (base / "bin").mkdir()
-        (base / "crux").mkdir()
+        scripts = base / "crux" / "scripts" / "framework"
+        scripts.mkdir(parents=True)
+        for name in ("check_include_domains.py", "framework_trees.py"):
+            shutil.copy2(ROOT / "scripts" / "framework" / name, scripts / name)
+        subprocess.run(["git", "-C", str(base / "crux"), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(base / "crux"), "add", "-A"], check=True)
         checker = "print('checker')\n"
         (served / "check_domain_includes.py").write_text(checker)
         shim = base / "bin" / "curl"

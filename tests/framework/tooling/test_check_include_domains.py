@@ -308,6 +308,80 @@ def sibling_crux():
     return None
 
 
+# A stand-in checker that prints each file it can see from its working directory.
+LISTING_CHECKER = """\
+import os, sys
+for top, dirs, files in os.walk("."):
+    dirs[:] = [d for d in dirs if d != ".git"]
+    for name in files:
+        print("seen " + os.path.relpath(os.path.join(top, name), "."))
+"""
+
+LISTING_WRAPPER = """\
+#!/usr/bin/env bash
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+echo "wrapper in $(git rev-parse --show-toplevel)"
+exec "${PYTHON:-python3}" "$here/../check_domain_includes.py"
+"""
+
+
+class GivenFiles(unittest.TestCase):
+    """CI downloads and verifies the two Crux files itself, then passes them with --checker or
+    --wrapper. Each runs over a copy of the framework's tracked files only, never over Crux's own
+    sources, as on the framework's own repository before the import (ADR-0032)."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        base = pathlib.Path(directory.name)
+        self.repo = base / "crux"
+        for name in ("framework/src/a.c", "components/sync/b.c", "tests/framework/c.c",
+                     "tests/sync/d.c"):
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_text("int x;\n")
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
+        self.kit = base / "kit"
+        (self.kit / "style").mkdir(parents=True)
+        self.checker = self.kit / "check_domain_includes.py"
+        self.checker.write_text(LISTING_CHECKER)
+        self.wrapper = self.kit / "style" / "check-includes.sh"
+        self.wrapper.write_text(LISTING_WRAPPER)
+
+    def run_script(self, *args):
+        return subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo), *args],
+                              capture_output=True, text=True)
+
+    def assert_framework_only(self, result):
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("seen framework/src/a.c", result.stdout)
+        self.assertIn("seen tests/framework/c.c", result.stdout)
+        self.assertNotIn("components/sync/b.c", result.stdout)
+        self.assertNotIn("tests/sync/d.c", result.stdout)
+
+    def test_the_given_checker_sees_only_the_framework_files(self):
+        result = self.run_script("--checker", str(self.checker))
+        self.assert_framework_only(result)
+        self.assertNotIn("wrapper in", result.stdout)
+
+    def test_the_given_wrapper_runs_in_the_framework_copy(self):
+        result = self.run_script("--wrapper", str(self.wrapper))
+        self.assert_framework_only(result)
+        self.assertNotIn(f"wrapper in {self.repo.resolve()}\n", result.stdout)
+
+    def test_a_failing_given_checker_fails_the_run(self):
+        self.checker.write_text("import sys\nprint('forbidden include')\nsys.exit(1)\n")
+        result = self.run_script("--checker", str(self.checker))
+        self.assertEqual(1, result.returncode)
+        self.assertIn("forbidden include", result.stdout)
+
+    def test_a_given_file_that_does_not_exist_fails_before_anything_runs(self):
+        result = self.run_script("--checker", str(self.kit / "missing.py"))
+        self.assertEqual(2, result.returncode)
+        self.assertIn("missing.py", result.stderr)
+
+
 class RealCheckout(unittest.TestCase):
     """The framework is in the Crux repository (ADR-0032), so the real check reads the two Crux files
     from this tree, without a checkout beside it."""

@@ -21,7 +21,12 @@ The Crux checkout is --crux-root, or else this repository when it holds both fil
 framework is part of Crux, ADR-0032), or else the folder crux, then crux-pilot, beside it. The checkout's own revision is not checked: a revision
 other than the pinned commit passes when both files are the same.
 
+CI downloads both files from the pinned commit and checks their SHA-256 itself. It then passes the
+checked file with --checker FILE or --wrapper FILE, and this script runs only that file, without
+reading the pins, over the same copy of the framework's files.
+
 Usage: python3 scripts/framework/check_include_domains.py [--repo DIR] [--crux-root DIR]
+       python3 scripts/framework/check_include_domains.py [--repo DIR] --checker FILE | --wrapper FILE
 Exit status: 0 the check passed, 1 or the checker's status when it reports violations,
 2 the check could not run (pins unreadable, Crux checkout or file missing, hash differs).
 """
@@ -177,12 +182,28 @@ def run(repo, checker, wrapper, in_tree=False):
         return run_in(framework_copy(repo, directory), checker, wrapper)
 
 
+def checker_command(checker):
+    return [sys.executable, str(checker), "--product", "."]
+
+
+def wrapper_command(wrapper):
+    return ["bash", str(wrapper)]
+
+
 def run_in(repo, checker, wrapper):
+    return run_commands(repo, (checker_command(checker), wrapper_command(wrapper)))
+
+
+def run_given(repo, path, command):
+    """Run one file that the caller has checked, over the copy of the framework's files."""
+    if not path.is_file():
+        raise CheckError(f"{path} not found")
+    with tempfile.TemporaryDirectory() as directory:
+        return run_commands(framework_copy(repo, directory), (command,))
+
+
+def run_commands(repo, commands):
     environment = dict(os.environ, PYTHON=sys.executable)
-    commands = (
-        [sys.executable, str(checker), "--product", "."],
-        ["bash", str(wrapper)],
-    )
     for command in commands:
         print("+ " + " ".join(command), flush=True)
         try:
@@ -201,15 +222,24 @@ def main(argv=None):
                         help="root of this repository (default: the one holding this script)")
     parser.add_argument("--crux-root", default=None,
                         help="Crux checkout (default: crux, then crux-pilot, beside the repository)")
+    given = parser.add_mutually_exclusive_group()
+    given.add_argument("--checker", type=pathlib.Path,
+                       help="run this checked copy of check_domain_includes.py only, without pins")
+    given.add_argument("--wrapper", type=pathlib.Path,
+                       help="run this checked copy of style/check-includes.sh only, without pins")
     args = parser.parse_args(argv)
+    if (args.checker or args.wrapper) and args.crux_root:
+        parser.error("--crux-root does not apply to --checker or --wrapper")
     repo = args.repo.resolve()
     try:
-        pins = load_pins(repo)
-        crux_root = find_crux_root(repo, args.crux_root)
-        print(f"check_include_domains: pins from {pins['source']}, Crux checkout {crux_root}",
-              flush=True)
-        checker, wrapper = verify(crux_root, pins)
-        status = run(repo, checker, wrapper, in_tree=crux_root == repo)
+        if args.checker:
+            checker = args.checker.resolve()
+            status = run_given(repo, checker, checker_command(checker))
+        elif args.wrapper:
+            wrapper = args.wrapper.resolve()
+            status = run_given(repo, wrapper, wrapper_command(wrapper))
+        else:
+            status = run_pinned(repo, args.crux_root)
     except CheckError as error:
         print(f"check_include_domains: {error}", file=sys.stderr)
         return 2
@@ -220,6 +250,15 @@ def main(argv=None):
         print("check_include_domains: the include check passed")
     return status
 
+
+def run_pinned(repo, crux_root_option):
+    """Check the two files of a local Crux checkout against the pins, then run both."""
+    pins = load_pins(repo)
+    crux_root = find_crux_root(repo, crux_root_option)
+    print(f"check_include_domains: pins from {pins['source']}, Crux checkout {crux_root}",
+          flush=True)
+    checker, wrapper = verify(crux_root, pins)
+    return run(repo, checker, wrapper, in_tree=crux_root == repo)
 
 if __name__ == "__main__":
     sys.exit(main())

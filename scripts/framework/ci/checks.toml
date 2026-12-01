@@ -402,7 +402,7 @@ script="$(mktemp -d)/check_domain_includes.py"
 curl --fail --silent --show-error --location --retry 3 --output "$script" \
   "https://raw.githubusercontent.com/wonny-labs/crux/${CHECK_COMMIT}/templates/product/check_domain_includes.py"
 echo "${CHECK_SHA256}  ${script}" | sha256sum --check --strict -
-python3 "$script" --product .
+python3 scripts/framework/check_include_domains.py --checker "$script"
 '''
 scope = "always"
 fast = ["product", "management"]
@@ -425,7 +425,7 @@ curl --fail --silent --show-error --location --retry 3 \
   --output "$kit/style/check-includes.sh" "$base/style/check-includes.sh"
 echo "${CHECKER_SHA256}  $kit/check_domain_includes.py" | sha256sum --check --strict -
 echo "${WRAPPER_SHA256}  $kit/style/check-includes.sh" | sha256sum --check --strict -
-bash "$kit/style/check-includes.sh"
+python3 scripts/framework/check_include_domains.py --wrapper "$kit/style/check-includes.sh"
 '''
 scope = "always"
 fast = ["product", "management"]
@@ -1136,7 +1136,8 @@ script="$PWD/crux/templates/product/check_domain_includes.py"
 echo "${CHECK_SHA256}  ${script}" | sha256sum --check --strict -
 crux/scripts/framework/dev-shell.sh bash -c '
   cd /workspaces/ws/crux
-  python3 /workspaces/ws/crux/templates/product/check_domain_includes.py --product .
+  python3 scripts/framework/check_include_domains.py \
+    --checker /workspaces/ws/crux/templates/product/check_domain_includes.py
 '
 '''
 scope = "devcontainer"

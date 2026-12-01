@@ -89,7 +89,7 @@ class ProductIncludeCheckStep(unittest.TestCase):
     def test_the_check_runs_in_product_mode_from_the_repository_root_without_exceptions(self):
         # scripts/framework/ci/run-tier.sh starts every check in the repository root, and this one stays there.
         self.assertNotRegex(self.run, r"(^|\n)\s*cd ")
-        self.assertRegex(self.run, r'python3 "\$script" --product \.(\n|$)')
+        self.assertRegex(self.run, r'python3 scripts/framework/check_include_domains\.py --checker "\$script"(\n|$)')
         for option in ("--domain", "--exclude"):
             self.assertNotIn(option, self.run)
 
@@ -104,6 +104,17 @@ class ProductIncludeCheckStep(unittest.TestCase):
         self.assertTrue(all(line.strip().startswith("#") for line in lines[start - 3 : start]))
         self.assertIn("pin", comment)
         self.assertIn("download", comment)
+
+
+@ci_map.needs_tomllib
+class NoCheckAtTheCruxRoot(unittest.TestCase):
+    """The framework is part of Crux (ADR-0032). The product include check covers the framework's
+    files, so no check may run the checker with --product . over the whole Crux checkout."""
+
+    def test_no_check_runs_the_checker_over_the_crux_root(self):
+        for check in ci_map.checks():
+            with self.subTest(check["id"]):
+                self.assertNotRegex(check["run"], r"--product\s+\.(\s|$)")
 
 
 if __name__ == "__main__":
