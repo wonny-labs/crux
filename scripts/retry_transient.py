@@ -11,7 +11,7 @@ checksum mismatch, a TLS failure (including a certificate that does not verify) 
 error end the run at once, so verification is never weakened. A failed name lookup is a network
 error and is repeated.
 
-As a module:   retry.retry(operation, deadline=S)   # operation() raises on failure
+As a module:   retry_transient.retry(operation, deadline=S)   # operation() raises on failure
 As a program:  retry_transient.py [--attempts N] [--base-delay S] [--max-delay S] [--deadline S]
                                   -- COMMAND...
 
