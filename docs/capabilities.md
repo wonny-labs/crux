@@ -90,7 +90,8 @@ and cleared.
   `HWINFO_SHELL`, `TASK_WDT_HW_FALLBACK`); the `base-config` check of CI checks the resolved configuration. The timeout
   is 500 ms to 64000 ms in steps of 500 ms (Crux behaviour, from `system_zephyr.c` at the pin).
 - Limits: which reset cause the board reports and whether the retained region survives its resets are board facts
-  that no board run has shown. Once armed, the watchdog resets the board whenever the supervisor stops feeding it, so
+  that no board check has shown ([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says
+  what one board has shown). Once armed, the watchdog resets the board whenever the supervisor stops feeding it, so
   a board run of the image needs the owner's approval for that task ([board route](board-bring-up.md)).
 
 ## Web management
@@ -130,5 +131,6 @@ exists. After login, `framework/compose/supervision_start.c` adds these commands
 
 ## Limits of the image
 
-No board run of the base image exists. No image calls the health verdict and trial deadline yet, so there is no
+The board record of the base image covers only boot log lines across resets ([roadmap](roadmap.md#what-has-run-on-a-board)).
+No image calls the health verdict and trial deadline yet, so there is no
 health-gated image confirmation (gap C10).

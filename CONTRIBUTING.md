@@ -19,8 +19,9 @@ As a downstream integration project, it checks Crux against a real consumer: CI 
 - The build configurations `minimal` and `base` are built in CI. `base`: the controller image with every
   framework service and no application. `minimal`: a build check of Crux and Zephyr alone, the first build
   a new board must pass. Both are defined in the [glossary](docs/glossary.md#framework-and-build-configurations).
-- No image built from `main` has run on a board. The only board record is of the `net` image, which `main`
-  does not build (`docs/findings/s2-first-board-run.md`), and a change must not claim otherwise.
+- Of the images that `main` builds, only boot log lines of `base` across resets are recorded from a board
+  (`docs/findings/base-reset-buttons.md`). The other board record is of the `net` image, which `main` does not
+  build (`docs/findings/s2-first-board-run.md`), and a change must not claim otherwise.
 
 ## The boundary
 

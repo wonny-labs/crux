@@ -999,10 +999,12 @@ class ManagementContributing(unittest.TestCase):
     def text(self):
         return " ".join((ROOT / "CONTRIBUTING.md").read_text().split())
 
-    def test_the_role_section_lists_the_builds_of_ci_and_still_claims_no_board_run(self):
+    # Behaviour change (issue 138): the guide names the two board records and their limit.
+    def test_the_role_section_lists_the_builds_of_ci_and_claims_no_more_than_the_board_records(self):
         text = " ".join(self.text().split())
         self.assertIn("The build configurations `minimal` and `base` are built in CI.", text)
-        self.assertIn("No image built from `main` has run on a board.", text)
+        self.assertIn("Of the images that `main` builds, only boot log lines of `base` across resets are recorded "
+                      "from a board", text)
         self.assertIn("and a change must not claim otherwise", text)
 
     def test_the_optional_group_sentence_names_the_two_places_that_switch_it_on_and_the_check(self):
@@ -1299,7 +1301,10 @@ class ManagementFindings(unittest.TestCase):
         roadmap = (ROOT / "docs" / "roadmap.md").read_text()
         row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
-        self.assertTrue(row.group(0).rstrip().endswith("| not run |"), row.group(0))
+        # Behaviour change (issue 138): the column names the boot log record; no service has run on a board.
+        self.assertTrue(row.group(0).rstrip().endswith(
+            "| boot log lines across resets only ([finding](findings/base-reset-buttons.md)); services not run |"),
+            row.group(0))
         self.assertIn("not a step", self.words())
 
     def test_the_changelog_records_the_groundwork_and_that_no_image_changes(self):

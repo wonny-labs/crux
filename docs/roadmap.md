@@ -13,7 +13,8 @@ and the [changelog](../CHANGELOG.md) are the reference when this page and a comm
   defined in the [glossary](glossary.md#framework-and-build-configurations). CI (the GitHub workflows) builds both for the NXP
   RT1060-EVKB Rev B and runs the `native_sim` scenarios of the framework (`tests/framework`); no run of the Jenkins pipeline in `Jenkinsfile` on a Jenkins server is recorded. CI results change with
   every commit, so this page claims none; look at the checks of the commit you care about.
-- **No image built from `main` has run on a physical board** ([what has run on a board](#what-has-run-on-a-board)).
+- **Of the images that `main` builds, only boot log lines of `base` across resets are recorded from a physical board**
+  ([what has run on a board](#what-has-run-on-a-board)).
 - The controller framework is a Zephyr module of this repository, and the base image runs it with web management
   over HTTPS on the Mbed TLS profile (Crux Access, the credential store, the status and configuration services and
   a packaged page), the serial command line with its first-account setup, time synchronisation and health
@@ -33,7 +34,7 @@ and the [changelog](../CHANGELOG.md) are the reference when this page and a comm
 | Build configuration | What it adds | What the repository has for it | On a board |
 |---|---|---|---|
 | `minimal` | The clock of Crux Time answers | A CI build for the board. No scenario. | not run |
-| `base` | The base image: the controller framework from the Zephyr module, with web management over HTTPS, the serial command line on LPUART3 (alias `crux-serial0`), time synchronisation over SNTP and health supervision with WDOG1 and a retained region in OCRAM2, on a static IPv4 network, on a RAM disk; operator commands on the serial command line (`status`, `application stop` and `start`, `reboot`, `recovery clear` and `exit`, `factory reset`) | One `native_sim` image with seventeen ordered cases that builds the framework from the module and runs its start function (each step reported, a second start refused, the listener accepting a connection, on an emulated UART the console's prompt, a refused login without accounts, the first-account setup, a refused second setup and a login that runs a command, the start order and degraded state of supervision with no watchdog, an HTTPS login of the first account, every registered serial command typed without a login before and after the first account, each refused with the volume unchanged, and a read-only account refused every command and the one web route that its role does not permit); two `native_sim` scenarios over several restarts of the simulated process (a stalled step, a fatal error, stalled framework threads, safe mode and its exit; a software reset with no watchdog); `native_sim` scenarios `application` (the application interface, operator stop and start, faults and deadlines with a fixture application, a refused TLS certificate), `application_held` (no start without a watchdog), `storage` (the data root limit, the factory reset with a power cut, failed logins), `storage_port` (a volume that does not mount without the formatting service, and a file where a store directory goes, each failing the storage step without formatting the volume), `time_sync` (the framework's own thread against a UDP responder: refused answers, the first answer, the threshold, a correction, a refused step, the re-synchronisation and a stale clock), `management_listener` (the served certificate, a TLS 1.2-only client refused, plain HTTP not answered, the page files, and a poll without the request header refused) and `interactive` (from the host: HTTPS over TLS 1.3, the first account and login on the console, and the certificate and the account kept over a restart); host tests of the startup sequence, the reset rules, the supervision decisions, the states, the time synchronisation policy and the management policy; and a CI build for the board with the Mbed TLS group switched on in its own runner. | not run |
+| `base` | The base image: the controller framework from the Zephyr module, with web management over HTTPS, the serial command line on LPUART3 (alias `crux-serial0`), time synchronisation over SNTP and health supervision with WDOG1 and a retained region in OCRAM2, on a static IPv4 network, on a RAM disk; operator commands on the serial command line (`status`, `application stop` and `start`, `reboot`, `recovery clear` and `exit`, `factory reset`) | One `native_sim` image with seventeen ordered cases that builds the framework from the module and runs its start function (each step reported, a second start refused, the listener accepting a connection, on an emulated UART the console's prompt, a refused login without accounts, the first-account setup, a refused second setup and a login that runs a command, the start order and degraded state of supervision with no watchdog, an HTTPS login of the first account, every registered serial command typed without a login before and after the first account, each refused with the volume unchanged, and a read-only account refused every command and the one web route that its role does not permit); two `native_sim` scenarios over several restarts of the simulated process (a stalled step, a fatal error, stalled framework threads, safe mode and its exit; a software reset with no watchdog); `native_sim` scenarios `application` (the application interface, operator stop and start, faults and deadlines with a fixture application, a refused TLS certificate), `application_held` (no start without a watchdog), `storage` (the data root limit, the factory reset with a power cut, failed logins), `storage_port` (a volume that does not mount without the formatting service, and a file where a store directory goes, each failing the storage step without formatting the volume), `time_sync` (the framework's own thread against a UDP responder: refused answers, the first answer, the threshold, a correction, a refused step, the re-synchronisation and a stale clock), `management_listener` (the served certificate, a TLS 1.2-only client refused, plain HTTP not answered, the page files, and a poll without the request header refused) and `interactive` (from the host: HTTPS over TLS 1.3, the first account and login on the console, and the certificate and the account kept over a restart); host tests of the startup sequence, the reset rules, the supervision decisions, the states, the time synchronisation policy and the management policy; and a CI build for the board with the Mbed TLS group switched on in its own runner. | boot log lines across resets only ([finding](findings/base-reset-buttons.md)); services not run |
 
 The pinned Crux has a simulated `native_sim` watchdog (`CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG`); the framework
 scenario `tests/framework/recovery` uses it.
@@ -71,18 +72,24 @@ and with the code.
 
 ## What has run on a board
 
-No image built from `main` has run on a board. The only board record is of the `net` image, a TCP exchange image
-that `main` does not build: it ran twice, on one RT1060-EVKB Rev B on one bench, with the same image and the same
+There are two board records: one of boot log lines of the `base` image across resets, and one of the `net` image, a
+TCP exchange image that `main` does not build.
+
+For `base`, one board, revision not confirmed, ran an image whose code matches `main` at `23c682d`.
+The retained boot record survived the SW1 reset button and not the SW7 power-on reset button
+([finding](findings/base-reset-buttons.md), with its full "Not shown" list).
+
+The record of the `net` image: it ran twice, on one RT1060-EVKB Rev B on one bench, with the same image and the same
 gated procedure, and the board was restored to the accepted normal image afterwards. The base image reuses its board
 file for the Ethernet nodes (`app/boards/net.overlay`). Both runs saw the
 Ethernet link come up without the MDIO correction that the Crux sample applies, ping answered 5 of 5 times, and one
 TCP exchange with a host peer was echoed; the exchange was informational, not a pass criterion. Two boots on one
 bench are evidence collection, not qualification: they show nothing about another board or bench, a cold power
 cycle, run-time values or a repeated exchange. The record, with its full "Not shown" list, is
-[docs/findings/s2-first-board-run.md](findings/s2-first-board-run.md). The dates of the runs are in
+[docs/findings/s2-first-board-run.md](findings/s2-first-board-run.md). The dates of its runs are in
 [history](history/board-runs-and-tracking.md).
 
-No `minimal` or `base` image has run on a board. No release exists, so no released image has run anywhere. A green `native_sim` run is not a board run and a CI build is not a board run.
+No `minimal` image has run on a board. No release exists, so no released image has run anywhere. A green `native_sim` run is not a board run and a CI build is not a board run.
 
 ## What is not yet possible, and why
 
@@ -123,7 +130,7 @@ was tracked is in [history](history/board-runs-and-tracking.md).
 
 - A release, a tag or a published image. The release flow runs only as a dry run, and images are never
   published, only hashes.
-- A board run of `minimal` or of `base`, and any run after a cold power cycle.
+- A board run of `minimal`, the board check of `base` (specification section 5.6), and any run after a cold power cycle.
 - Run-time measurement: the budget job measures static size only.
 - A firmware image, `.elf` or `.map` in the repository, a bundle or a CI artifact: this is a rule, not a
   gap.

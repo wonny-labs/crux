@@ -45,7 +45,8 @@ The advisory template is [docs/security-advisory-template.md](docs/security-advi
 This is a controller framework for products built on [Crux](https://github.com/wonny-labs/crux).
 The GitHub Actions workflows build it.
 No Jenkins run is recorded.
-No image built from `main` has run on a board.
+Of the images that `main` builds, only boot log lines of `base` across resets are recorded from a board
+([roadmap](docs/roadmap.md#what-has-run-on-a-board)).
 A weakness in Crux itself belongs in the Crux repository.
 A report here can be redirected there.
 

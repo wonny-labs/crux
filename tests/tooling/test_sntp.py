@@ -522,7 +522,9 @@ class SntpFindings(unittest.TestCase):
         self.assertIsNotNone(row)
         self.assertIn("not run", row.group(0))
         self.assertIn("s5-time-synchronisation.md", (ROOT / "docs" / "findings" / "README.md").read_text())
-        self.assertIn("No `minimal` or `base` image has run on a board.", " ".join(roadmap.split()))
+        # Behaviour change (issue 138): `base` has a narrow board record that shows no time synchronisation.
+        self.assertIn("No `minimal` image has run on a board.", " ".join(roadmap.split()))
+        self.assertIn("one of boot log lines of the `base` image across resets", " ".join(roadmap.split()))
 
     def test_the_changelog_names_sntp_and_its_limits(self):
         text = " ".join((ROOT / "CHANGELOG.md").read_text().split())
