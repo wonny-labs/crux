@@ -12,10 +12,12 @@ project(crux_update_agent_native LANGUAGES C)
 
 set(repo "${CMAKE_CURRENT_LIST_DIR}/../../..")
 target_sources(app PRIVATE src/main.c src/image.c src/model.c src/composition.c src/flash_cut.c)
-# The private ports and the providers' composition header, as the Host suites name them.
+# The private ports and the providers' composition header, as the Host suites name them, and the
+# version vectors of case V1 (tests/image_state/version_vectors.h) for case V2.
 target_include_directories(app PRIVATE src
     ${repo}/components/image_state/src
     ${repo}/components/update_agent/src
-    ${repo}/components/update_agent/ports/zephyr)
+    ${repo}/components/update_agent/ports/zephyr
+    ${repo}/tests/image_state)
 target_link_libraries(app PRIVATE crux::update_agent MCUBOOT_BOOTUTIL)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)

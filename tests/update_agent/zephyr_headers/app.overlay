@@ -1,0 +1,40 @@
+/*
+ * Build only. The bootloader information area that CONFIG_RETENTION_BOOTLOADER_INFO_TYPE_MCUBOOT
+ * needs, laid out as Zephyr's blinfo documentation shows it, so that the image state provider's
+ * reader over blinfo_lookup() compiles. The address is a placeholder: no image built from this
+ * overlay runs, and native_sim has no retained RAM there. The node has no zephyr,memory-region, so
+ * the link gains no region. The record partition is the one of the native_sim suite (row W3).
+ */
+/ {
+	crux_boot_info_sram: sram@f0000000 {
+		compatible = "mmio-sram";
+		reg = <0xf0000000 0x100>;
+
+		retainedmem {
+			compatible = "zephyr,retained-ram";
+			status = "okay";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			crux_boot_info: boot_info@0 {
+				compatible = "zephyr,retention";
+				status = "okay";
+				reg = <0x0 0x100>;
+			};
+		};
+	};
+
+	chosen {
+		zephyr,bootloader-info = &crux_boot_info;
+	};
+};
+
+&flash0 {
+	partitions {
+		crux_update_record_partition: partition@100000 {
+			compatible = "zephyr,mapped-partition";
+			label = "crux-update-record";
+			reg = <0x00100000 0x00002000>;
+		};
+	};
+};
