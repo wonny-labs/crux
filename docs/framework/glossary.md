@@ -10,7 +10,7 @@ procedures; terms from outside this repository; and wording that differs between
 
 **Product.** Crux's sense: a firmware repository outside this repository that is built on Crux, imports the
 [controller framework](#framework-and-build-configurations) and adds its application, as the product
-composition guide describes (`docs/framework/product-composition.md` of Crux at the pinned revision). This
+composition guide describes (`docs/product-composition.md` of Crux at the pinned revision). This
 repository is not a product. In source comments and build files, "product code", a "product-owned" header (one
 that this repository's code declares), the "product's" Kconfig symbols (`CRUX_FWK_`) and the "product's"
 policy mean this repository's own code, as opposed to the Crux platform code that `west.yml` imports.
@@ -196,7 +196,7 @@ scenario is a ztest application or runs on Twister's console or pytest harness, 
 ## Time
 
 **Time Authority.** The part of a product that owns the realtime clock of Crux Time. Crux's Time contract
-(`docs/framework/time-contract.md` of Crux at the pinned revision) says that the designated product Time Authority
+(`docs/time-contract.md` of Crux at the pinned revision) says that the designated product Time Authority
 coordinates native clock changes with any external time manager and owns source selection and stale
 synchronisation callbacks, and that the authority header is not a runtime permission mechanism. That is why
 Crux provides no SNTP client: the product chooses the time source ([composition-zone.md](composition-zone.md)).

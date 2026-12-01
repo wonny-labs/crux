@@ -69,7 +69,7 @@ the `base` job of CI: they check that switching the group on would fetch only th
 in the workspace and fetch them. Run them once per workspace:
 
 ```bash
-bash scripts/framework/dev-shell.sh bash -c 'cd .. && west list --all -f "{name} {active}" > list-default.txt && python scripts/framework/check_mbed_only.py --mode default < list-default.txt && west config --local manifest.group-filter -- +crux-secure-management && west list --all -f "{name} {active}" > list-mbed.txt && python scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt && west update'
+bash scripts/framework/dev-shell.sh bash -c 'cd .. && west list --all -f "{name} {active}" > list-default.txt && python crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt && west config --local manifest.group-filter -- +crux-secure-management && west list --all -f "{name} {active}" > list-mbed.txt && python crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt && west update'
 ```
 
 It ends without an error, and `modules/crypto/mbedtls` and `modules/crypto/tf-psa-crypto` exist in the workspace

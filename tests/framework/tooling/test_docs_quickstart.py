@@ -34,11 +34,11 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 PLANNED_PAGES = {"docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md"}
 
 ONE_SHOT_TWISTER = (
-    "west twister -p native_sim/native/64 -T crux-controller/tests/framework "
+    "west twister -p native_sim/native/64 -T crux/tests/framework "
     "--inline-logs --clobber-output -O twister-out-base"
 )
 # The same command as it reads from the repository root, where the tutorial runs it.
-ROOT_TWISTER = ONE_SHOT_TWISTER.replace("crux-controller/", "")
+ROOT_TWISTER = ONE_SHOT_TWISTER.replace("crux/", "")
 
 
 def read(path):
@@ -344,7 +344,7 @@ class QuickStart(Page):
                       norm(ci_map.commands("devcontainer")))
 
     def test_one_scenario_has_a_command_and_its_directory_exists(self):
-        self.assertIn("`crux-controller/tests/framework/base`", self.native)
+        self.assertIn("`crux/tests/framework/base`", self.native)
         self.assertTrue((ROOT / "tests" / "framework" / "base" / "testcase.yaml").is_file())
 
     def test_the_quick_start_says_where_the_outputs_are(self):

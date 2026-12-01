@@ -49,7 +49,7 @@ class NativeSimCoverage(unittest.TestCase):
 
     def test_twister_measures_the_scenarios_with_its_coverage_option(self):
         self.assertEqual(ci_map.WORKSPACE_LINES, tuple(self.check["run"].splitlines()[:2]))
-        self.assertIn("west twister -p native_sim/native/64 -T crux-controller/tests/framework", self.run_text)
+        self.assertIn("west twister -p native_sim/native/64 -T crux/tests/framework", self.run_text)
         self.assertRegex(self.run_text, r"west twister .*--coverage(?![-\w])")
         self.assertIn("--coverage-tool gcovr", self.run_text)
         self.assertIn('--coverage-basedir "$PWD/crux-controller"', self.run_text)

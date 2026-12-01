@@ -87,7 +87,8 @@ def section(name, heading_pattern):
 
 def from_root(command):
     """A command of CI, which runs from the workspace folder, as it reads from the repository root."""
-    return norm(command).replace("crux-controller/", "")
+    # The workspace folder holds the Crux checkout as crux/.
+    return re.sub(r"(?<![\w/<.-])crux/", "", norm(command))
 
 
 def ci_step_run(job, check_id):
@@ -174,7 +175,7 @@ class Tutorial(Common, unittest.TestCase):
                         "python scripts/framework/check_boundary.py --crux-root ../crux"):
             self.assertRegex(body, re.escape(command) + r"(?![-\w])", command)
         # CI runs the boundary check from the workspace folder with workspace-relative paths.
-        ci = "python scripts/framework/check_boundary.py --repo crux-controller --crux-root crux"
+        ci = "python crux/scripts/framework/check_boundary.py --repo crux-controller --crux-root crux"
         self.assertRegex(norm(ci_map.run("boundary-check")), re.escape(ci) + r"(?![-\w])")
         self.assertEqual("python scripts/framework/check_boundary.py --crux-root ../crux",
                          from_root(ci).replace(" --repo crux-controller", "").replace("--crux-root crux",

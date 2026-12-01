@@ -67,7 +67,7 @@ class Promises(unittest.TestCase):
         self.assertIn("never published", body)
         self.assertIn("approval", body)
         self.assertIn("bf9a0bb1", body)
-        self.assertIn("docs/framework/product-composition.md", body)
+        self.assertIn("docs/product-composition.md", body)
 
 
 class DisclosurePolicy(unittest.TestCase):

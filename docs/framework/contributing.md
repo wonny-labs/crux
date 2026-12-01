@@ -150,7 +150,7 @@ A pin moves in its own small pull request, with the reason in the commit message
    request to make a bump pass.
 
 `crux-pin-update.yml` keeps one such pull request open, on the branch `bot/crux-pin`, and refreshes
-it when Crux main moves. It runs `scripts/framework/crux-pin-bot.py` of the Crux that `west.yml` pins, never a
+it when Crux main moves. It runs `scripts/crux-pin-bot.py` of the Crux that `west.yml` pins, never a
 script from Crux main. The bot rewrites the revision in `west.yml` and runs `scripts/framework/crux-pin-hook`,
 which moves the other quotes of steps 1 and 2 and the links to Crux pages at the pin (its `QUOTES`
 table), and fails when a quote it expects is missing. The comment above the pin, the `CHANGELOG.md`

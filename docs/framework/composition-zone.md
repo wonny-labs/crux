@@ -42,7 +42,7 @@ report a pass.
 ## Why a zone
 
 Crux publishes the File root binding as a composition interface, `<crux/file_zephyr.h>` with the
-CMake target `crux::file_zephyr` (`docs/framework/file-composition-interface.md` in Crux). It names a provider on purpose and it
+CMake target `crux::file_zephyr` (`docs/file-composition-interface.md` in Crux). It names a provider on purpose and it
 is for the code that also mounts the file system. Portable code stays on `<crux/file.h>`. A boundary that lets the
 portable core or `applications/managed_controller/src` include the interface would let them name a provider, and a boundary without any way to
 include it would leave File unusable. So the include is allowed in one directory and nowhere else. The Web

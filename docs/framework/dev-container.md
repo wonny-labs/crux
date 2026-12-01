@@ -322,10 +322,10 @@ Then:
 ```bash
 cd /workspaces/ws
 # every scenario of the base image, as the base job does
-west twister -p native_sim/native/64 -T crux-controller/tests/framework \
+west twister -p native_sim/native/64 -T crux/tests/framework \
   --inline-logs --clobber-output -O twister-out-base
 # the base scenario only
-west twister -p native_sim/native/64 -T crux-controller/tests/framework/base \
+west twister -p native_sim/native/64 -T crux/tests/framework/base \
   --inline-logs --clobber-output -O twister-out-base-only
 ```
 
@@ -337,15 +337,15 @@ cmake --build build/host && ctest --test-dir build/host --output-on-failure
 python -m unittest discover -s tests/framework/tooling -v
 bash scripts/framework/check-format.sh
 python scripts/framework/analyze_host.py
-cd .. && python scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
+cd .. && python crux/scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
 ```
 
 The board build of the base image, as the `base` job runs it (the SDK is already installed):
 
 ```bash
 cd /workspaces/ws
-west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux-controller/build/base \
-  crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux/build/base \
+  crux/applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
   "-DEXTRA_CONF_FILE=conf/base.conf" \
   "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
@@ -376,7 +376,7 @@ bash scripts/framework/dev-shell.sh bash -c 'cd /workspaces/ws && west update &&
 ```
 
 In the VS Code terminal the same is `cd /workspaces/ws && west update`, then
-`bash scripts/framework/pending/devcontainer/setup.sh`. If `west update` stops half-way, run it again.
+`bash crux/scripts/framework/pending/devcontainer/setup.sh`. If `west update` stops half-way, run it again.
 
 A change of the Zephyr SDK version (`ZEPHYR_SDK_VERSION` in `scripts/framework/pending/devcontainer/Dockerfile`) needs the image rebuilt:
 `scripts/framework/dev-shell.sh` rebuilds it on its next run (Docker's layer cache keeps the unchanged layers), and in VS Code

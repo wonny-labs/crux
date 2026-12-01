@@ -76,7 +76,7 @@ export ZEPHYR_BASE="$PWD/zephyr"
 The two `export` lines mirror the `env` of the CI steps. Every later command on this page runs from
 `~/crux-ws` with the virtual environment active (`. .venv/bin/activate`) and, for Twister and the board build,
 with these two variables set, unless a section says to use the repository root. Paths such as
-`crux-controller/tests/framework` are relative to `~/crux-ws`.
+`crux/tests/framework` are relative to `~/crux-ws`.
 
 ## Fetch the Mbed TLS modules
 
@@ -88,10 +88,10 @@ checked that only the Mbed TLS modules would be fetched. Run the same steps (the
 
 ```bash
 west list --all -f '{name} {active}' > list-default.txt
-python scripts/framework/check_mbed_only.py --mode default < list-default.txt
+python crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
-python scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
 west update
 for name in wolfssl wolfssh wolfpsa; do test ! -e "modules/crypto/$name" || echo "unexpected $name"; done
 for name in mbedtls tf-psa-crypto; do test -d "modules/crypto/$name" || echo "missing $name"; done
@@ -109,11 +109,11 @@ One command runs every scenario of the base image, because it points Twister at 
 directory. It is the command of the check `base-native-sim`:
 
 ```bash
-west twister -p native_sim/native/64 -T crux-controller/tests/framework \
+west twister -p native_sim/native/64 -T crux/tests/framework \
   --inline-logs --clobber-output -O twister-out-base
 ```
 
-To run one scenario, point `-T` at its directory, for example `crux-controller/tests/framework/base`. This is
+To run one scenario, point `-T` at its directory, for example `crux/tests/framework/base`. This is
 ordinary Twister usage and was not run for this page.
 
 A pass ends with lines like these, quoted from the log of the `base` job of the `ci` run for `main` at revision
@@ -150,13 +150,13 @@ outcome.
 The command of the check `base-build`. It needs the SDK and the Mbed TLS modules above:
 
 ```bash
-west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux-controller/build/base \
-  crux-controller/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux/build/base \
+  crux/applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
   "-DEXTRA_CONF_FILE=conf/base.conf" \
   "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
 
-The image is `crux-controller/build/base/zephyr/zephyr.bin`, next to `zephyr.meta`. Building needs no board;
+The image is `crux/build/base/zephyr/zephyr.bin`, next to `zephyr.meta`. Building needs no board;
 [board-bring-up.md](board-bring-up.md) runs the image on one.
 
 ## Run the host tests
@@ -208,7 +208,7 @@ check from Crux. From the workspace directory:
 
 ```bash
 cd ~/crux-ws
-python scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
+python crux/scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
 python crux/templates/product/check_domain_includes.py --product crux-controller
 ```
 

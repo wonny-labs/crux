@@ -4,7 +4,7 @@ Status: no release exists and no tag has been made. The release flow is a dry ru
 (`.github/workflows/framework-release.yml`). It builds, assembles the bundle and checks it, and it publishes nothing. No Jenkins run is recorded.
 
 The general rules for releasing a product on Crux are in the Crux composition guide, section
-"Release": [`docs/framework/product-composition.md` at the pinned revision `bf9a0bb1`](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/product-composition.md).
+"Release": [`docs/product-composition.md` at the pinned revision `bf9a0bb1`](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/product-composition.md).
 This page does not copy it. It says only what this repository does.
 
 ## Versions
@@ -104,14 +104,14 @@ The identity is the SHA-256 of the JSON object below, with sorted keys and the s
 directory, without trailing `/` characters. If nothing is left of it, nothing is replaced. A build
 without a `topdir` is refused, and no record holds the path.
 
-Why not `crux-firmware-identity-v1`, the definition that Crux's `scripts/framework/record-build-provenance.py` recorded before v2:
+Why not `crux-firmware-identity-v1`, the definition that Crux's `scripts/record-build-provenance.py` recorded before v2:
 it hashes the configuration with its paths. Zephyr's Mbed TLS module sets
 `TF_PSA_CRYPTO_MODULE_DIR` and `TF_PSA_CRYPTO_DISPATCH_DIR` to absolute paths in the workspace, and a
 configuration file cannot change them, so a v1 value differs between workspaces. v2 replaces only the workspace prefix: another module
 path, or a path outside the workspace, still gives another identity. The image identity of health
 supervision hashes the same configuration.
 
-The pinned Crux records the same definition, `crux-firmware-identity-v2`, in `scripts/framework/record-build-provenance.py`
+The pinned Crux records the same definition, `crux-firmware-identity-v2`, in `scripts/record-build-provenance.py`
 ([wonny-labs/crux#633](https://github.com/wonny-labs/crux/pull/633)), so the name means the same bytes in both repositories.
 
 Industry practice (Zephyr sources at the pinned revision `41d10b59`, v4.5.0):
@@ -138,7 +138,7 @@ A v1 value and a v2 value of the same build differ, so compare only values of th
   cannot be compared. It still compares the `zephyr.bin` hash.
 - `scripts/framework/pin_evidence.py` writes the definition next to the value; a release log without one is a v1
   value.
-- `provenance.json`, which the pinned Crux's `scripts/framework/record-build-provenance.py` writes in the release
+- `provenance.json`, which the pinned Crux's `scripts/record-build-provenance.py` writes in the release
   dry run, holds v2 and names it in its own `algorithm` field.
 - Values recorded before v2, such as the one in `docs/framework/findings/s2-first-board-run.md`, are v1.
 
