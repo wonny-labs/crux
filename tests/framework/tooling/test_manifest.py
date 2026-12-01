@@ -346,16 +346,18 @@ class PinsJobChecksTheResolvedWorkspace(unittest.TestCase):
         self.assertNotIn("west config", self.run_text("Fetch the workspace"))
 
     def test_the_negative_control_must_fail_with_a_problem_and_restores_west_yml(self):
+        # The workspace manifest is scripts/framework/ci/west-framework.yml, which imports Crux's
+        # west.yml; the control imports it without the name filter.
         text = self.run_text("Negative control, an unnarrowed import")
-        self.assertIn('project["import"] = True', text)
+        self.assertIn('manifest["self"]["import"] = "west.yml"', text)
         self.assertIn("--mode mbed", text)
         self.assertIn('test "$status" -eq 1', text)
         self.assertIn("grep -q 'wolfssl'", text)
-        self.assertIn("git -C crux-controller checkout -- west.yml", text)
+        self.assertIn("git -C crux checkout -- scripts/framework/ci/west-framework.yml", text)
 
     def test_the_fetch_step_is_unchanged_and_no_group_is_enabled_there(self):
         text = self.run_text("Fetch the workspace")
-        self.assertEqual("west init -l crux-controller\nwest update\n", text)
+        self.assertEqual("west init -l --mf scripts/framework/ci/west-framework.yml crux\nwest update\n", text)
 
 
 if __name__ == "__main__":
