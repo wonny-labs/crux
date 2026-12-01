@@ -2,7 +2,7 @@
 
 > **Status:** Draft prototype, not adopted and not for merge without an owner decision; the owner decides D1 to D9 below, each with a recommendation.
 > **Verified:** By `native_sim` run against the eMMC simulator (a model): the driver cases in four profiles, the build guard tests, and the power-cut replay over the driver's real write trace (P1 to P6); commands and results are in this page.
-> **Not verified:** Any eMMC device or board; MCUboot running on top of the driver; the size and RAM of an RT1060 bootloader with the driver (no cross-build was made); the device's timeouts; the five prepared mutants (not run); nothing runs in CI, because nothing is wired into `scripts/` or the workflows.
+> **Not verified:** Any eMMC device or board; MCUboot running on top of the driver; the size and RAM of an RT1060 bootloader with the driver (no cross-build was made); the device's timeouts; the five prepared mutants (not run).
 > **Read this first / then:** [boot overview](boot-overview.md), then the [eMMC boot and update feasibility](boot-emmc-investigation.md) record and the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md), then "What it is", "What was not done" and "Open decisions for the owner".
 
 | Field | Value |
@@ -107,5 +107,5 @@ python3 tests/native/emmc_flash_replay/run_driver_replay.py \
     --exe build-replay/zephyr/zephyr.exe --exe-nofix build-replay-control/zephyr/zephyr.exe
 ```
 
-Nothing is wired into `scripts/` or the workflows, which are protected paths: wiring the Twister profiles and the
-replay into `scripts/test-storage-emmc.sh` and the Zephyr workflow is a follow-up for the owner.
+`scripts/test-emmc-flash-disk.sh` runs all of these, and the build guards, on Linux. CI runs it as the check
+`emmc-flash-disk-native-sim` of the `zephyr-storage` job.
