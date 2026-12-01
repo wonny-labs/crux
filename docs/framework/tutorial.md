@@ -14,15 +14,12 @@ Finish [Getting started](getting-started.md#set-up-the-dev-container) first: the
 `crux` under a parent folder of its own, and a first run of the Dev Container that ends with
 `West version: v1.4.0`. If your network's proxy re-signs TLS (the symptom is in
 [Getting started](getting-started.md#prerequisites)), put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in
-`scripts/framework/pending/devcontainer/certs/` of the clone before the first **Dev Containers: Reopen in Container** or
-`bash scripts/framework/dev-shell.sh`; the [folder README](../../scripts/framework/pending/devcontainer/certs/README.md) gives the steps. Then pick one
-route for the commands of this page:
+`scripts/framework/pending/devcontainer/certs/` of the clone before the first
+`bash scripts/framework/dev-shell.sh`; the [folder README](../../scripts/framework/pending/devcontainer/certs/README.md) gives the steps.
 
-- **Command line.** Run each command through `bash scripts/framework/dev-shell.sh`, as written below. The script runs it in
-  the Dev Container with the repository as the working directory.
-- **VS Code** with the Dev Containers extension. Open the clone folder and run
-  **Dev Containers: Reopen in Container**. In its terminal, run the commands without the
-  `bash scripts/framework/dev-shell.sh` prefix.
+Run each command of this page through `bash scripts/framework/dev-shell.sh`, as written below. The script runs it in
+the framework's Dev Container with the repository as the working directory
+([why not VS Code's Reopen in Container](dev-container.md#with-vs-code)).
 
 Every command runs from the repository root.
 

@@ -83,7 +83,9 @@ an SDK folder without its install marker.
 4. For VS Code: Visual Studio Code on Windows with the WSL extension and the Dev Containers extension.
 5. In VS Code on Windows, turn off **Dev › Containers: Mount Wayland Socket** in your user settings (it cannot be set in the repository).
    The container needs no display, and with the setting on it can fail to start with `bind source path does not exist: /run/user/1000/wayland-0`.
-   After turning it off, run **Dev Containers: Rebuild Container** once.
+   The setting concerns containers that VS Code starts. For the framework's container, run
+   `bash scripts/framework/dev-shell.sh`, which does not use it. After turning it off, run
+   **Dev Containers: Rebuild Container** once only for Crux's own container.
 
 Nothing in the files uses `host.docker.internal`, the Docker socket or a mount of your home directory.
 

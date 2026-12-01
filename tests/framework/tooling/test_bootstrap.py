@@ -193,9 +193,11 @@ class BootstrapDispatch(unittest.TestCase):
         page = (ROOT / "docs" / "framework" / "board-bring-up.md").read_text()
         start = page.index("## 3. Open the Dev Container with the probe")
         step = " ".join(page[start:page.index("## 4.", start)].split())
-        for needle in ("scripts/framework/pending/devcontainer/jlink/packages/", "Rebuild Container Without Cache", "curl: (60)",
+        for needle in ("scripts/framework/pending/devcontainer/jlink/packages/", "no option to rebuild without the cache", "curl: (60)",
                        "scripts/framework/pending/devcontainer/certs/", "(../../scripts/framework/pending/devcontainer/certs/README.md)"):
             self.assertIn(needle, step, needle)
+        self.assertIn("bash scripts/framework/dev-shell.sh", step)
+        self.assertNotIn("Dev Containers: Rebuild", step)
         readme = (ROOT / "scripts/framework/pending/devcontainer" / "certs" / "README.md").read_text()
         self.assertIn("curl: (60)", readme)
         self.assertIn("Rebuild Container", readme)

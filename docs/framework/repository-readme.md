@@ -39,10 +39,10 @@ You do not need a board, and building the board image needs none either.
 Supported: x86_64 Linux with Docker Engine, through the Dev Container;
 [Set up without the Dev Container](native-setup.md) is the alternative on Ubuntu 24.04.
 
-1. Clone the repository and open it in the Dev Container, as [Getting started](getting-started.md#set-up-the-dev-container) describes.
-   Use **Dev Containers: Reopen in Container** in VS Code, or `bash scripts/framework/dev-shell.sh` on the command line.
+1. Clone the repository, as [Getting started](getting-started.md#set-up-the-dev-container) describes, and run
+   `bash scripts/framework/dev-shell.sh` on the command line to open the framework's Dev Container.
 2. The first run sets up the workspace, Zephyr and the Zephyr SDK by itself, which downloads several gibibytes (GiB).
-   It is done when it prints `setup: workspace <folder>, Zephyr SDK <version>, West version: <version>`; in VS Code, each attach prints `bootstrap: workspace   ok` and `bootstrap: Zephyr SDK  ok`.
+   It is done when it prints `setup: workspace <folder>, Zephyr SDK <version>, West version: <version>`; `bash scripts/framework/dev-shell.sh bash scripts/framework/bootstrap.sh status` then prints `bootstrap: workspace   ok` and `bootstrap: Zephyr SDK  ok`.
    If it stops with `setup: failed during <step>`, fix the cause and run the same command again; [Getting started](getting-started.md#set-up-the-dev-container) has the details.
 3. Follow the [Tutorial](tutorial.md): the host tests, one run of the `native_sim` scenarios of the base image with Twister (Zephyr's test runner) and one build of the base image for the NXP RT1060 evaluation board (EVKB).
 

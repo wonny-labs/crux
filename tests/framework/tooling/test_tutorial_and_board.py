@@ -150,10 +150,11 @@ class Tutorial(Common, unittest.TestCase):
         self.assertNotRegex(read(TUTORIAL), r"\d+ min\b")
         self.assertFalse([h for h in headings(TUTORIAL) if "how long" in h.lower()])
 
-    def test_both_container_routes_are_named(self):
+    def test_the_container_route_is_dev_shell_and_not_reopen_in_container(self):
         part = section(TUTORIAL, r"dev container")
-        self.assertIn("scripts/framework/dev-shell.sh", part)
-        self.assertIn("Reopen in Container", part)
+        self.assertIn("bash scripts/framework/dev-shell.sh", part)
+        self.assertIn("(dev-container.md#with-vs-code)", part)
+        self.assertNotIn("Dev Containers: Reopen in Container", part)
 
     @ci_map.needs_tomllib
     def test_the_build_is_the_base_cross_build_of_ci(self):
@@ -218,7 +219,7 @@ class Tutorial(Common, unittest.TestCase):
         # Approved change: a verification trail has no place on a tutorial.
         self.assertNotRegex(read(TUTORIAL), r"(?i)untested|nobody has run|WSL2[^.]*not (been )?(run|tested)")
 
-    def test_the_prerequisites_point_at_the_certificate_folder_before_reopen_in_container(self):
+    def test_the_prerequisites_point_at_the_certificate_folder_before_the_first_container_run(self):
         # Approved change: one conditional pointer; the steps are in the folder README and the symptom is in
         # Getting started.
         part = section(TUTORIAL, r"dev container")
@@ -226,7 +227,7 @@ class Tutorial(Common, unittest.TestCase):
         self.assertIn("(../../scripts/framework/pending/devcontainer/certs/README.md)", part)
         self.assertIn("getting-started.md#prerequisites", part)
         self.assertIn("PEM or DER, as a `.crt`, `.pem` or `.cer` file", part)
-        self.assertLess(part.index("scripts/framework/pending/devcontainer/certs/"), part.index("Reopen in Container"))
+        self.assertLess(part.index("scripts/framework/pending/devcontainer/certs/"), part.index("bash scripts/framework/dev-shell.sh"))
 
     def test_it_is_linked_at_the_top_of_the_readme_and_of_the_index(self):
         for name, before in (("docs/framework/repository-readme.md", "## What it provides"), ("docs/framework/README.md", "## Paths by task")):
@@ -445,7 +446,7 @@ class ProbeAndCertificateHomes(unittest.TestCase):
         self.assertEqual(1, len(rows), rows)
         row = rows[0]
         for word in ("`spawn JLinkGDBServer ENOENT`", "**Board: Flash**", "**Board: Debug**",
-                     "bash scripts/framework/bootstrap.sh status", "Rebuild Container Without Cache",
+                     "bash scripts/framework/bootstrap.sh status", "no option to rebuild without the cache",
                      "board-bring-up.md#3-open-the-dev-container-with-the-probe", "not run here"):
             self.assertIn(word, row, word)
         self.assertNotIn("usbipd attach", row)
@@ -510,7 +511,7 @@ class BenchSteps(unittest.TestCase):
         rows = [line for line in read("docs/framework/troubleshooting.md").splitlines()
                 if line.startswith("|") and "`lsusb: command not found`" in line]
         self.assertEqual(1, len(rows), rows)
-        for word in ("usbutils", "bash scripts/framework/bootstrap.sh status", "Rebuild Container Without Cache",
+        for word in ("usbutils", "bash scripts/framework/bootstrap.sh status", "no option to rebuild without the cache",
                      "board-bring-up.md#3-open-the-dev-container-with-the-probe"):
             self.assertIn(word, rows[0], word)
         board = read("docs/framework/troubleshooting.md")

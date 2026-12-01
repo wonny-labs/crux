@@ -10,8 +10,10 @@ not board evidence.
 
 ## Before you start
 
-- The Dev Container, opened in VS Code ([Getting started](getting-started.md)). The browser step needs VS Code's
-  port forwarding; see [Limits](#limits) for a terminal without VS Code.
+- The framework's Dev Container, started with `bash scripts/framework/dev-shell.sh`
+  ([Getting started](getting-started.md)). The browser step needs VS Code's port forwarding, and VS Code does not
+  open this container until a follow-up change merges it with Crux's
+  ([With VS Code](dev-container.md#with-vs-code)); see [Limits](#limits) for a terminal without VS Code.
 - The Mbed TLS modules in the workspace, once. They are in the optional group `crux-secure-management`. Run the
   steps of [Fetch the Mbed TLS modules](native-setup.md#fetch-the-mbed-tls-modules) in the container's terminal,
   from `/workspaces/ws`. Leave the group on while you use this page.

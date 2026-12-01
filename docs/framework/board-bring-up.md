@@ -103,7 +103,7 @@ How the container reaches the probe:
 By default you provide nothing for the J-Link software: the image build downloads the pinned version from SEGGER's
 download endpoint and installs it only if its SHA-256 matches. **The download accepts SEGGER's terms of use for
 you, as clicking the download on SEGGER's page does; if you do not accept them, use one of the overrides below.**
-If the download fails or the SHA-256 does not match, the build prints a warning, installs nothing and finishes without the J-Link software; a plain rebuild can reuse that cached step, so use **Dev Containers: Rebuild Container Without Cache** to try the download again.
+If the download fails or the SHA-256 does not match, the build prints a warning, installs nothing and finishes without the J-Link software; a plain rebuild can reuse that cached step, and `scripts/framework/dev-shell.sh` has no option to rebuild without the cache, so use one of the two overrides below.
 A `curl: (60)` certificate error in the build log is the symptom of a missing organisation root CA in
 `scripts/framework/pending/devcontainer/certs/` ([step 1](#1-build-the-image), [README](../../scripts/framework/pending/devcontainer/certs/README.md)).
 Two overrides, in this order, win over the download:
@@ -112,10 +112,10 @@ Two overrides, in this order, win over the download:
 - a copy that your organisation hosts after accepting the SEGGER licence itself: the build arguments
   `CRUX_JLINK_URL` (an `https://` URL) and `CRUX_JLINK_DEB_SHA256`.
 
-Run **Dev Containers: Rebuild and Reopen in Container**. Without VS Code, `bash scripts/framework/dev-shell.sh`
-builds the same image and passes the USB bus too when `/dev/bus/usb` exists (it passes no proxy settings to the
-image build, so behind a proxy that must be reached by the build, use VS Code, which does; see
-[the Dev Container reference](dev-container.md)). Check the J-Link software first, because `lsusb` (package
+Run `bash scripts/framework/dev-shell.sh`. It builds the image
+and passes the USB bus too when `/dev/bus/usb` exists. It passes no proxy settings to the
+image build; behind a proxy that the build must use, set Docker's client configuration as
+[Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate) says. Check the J-Link software first, because `lsusb` (package
 `usbutils`) is installed together with it (`scripts/framework/pending/devcontainer/jlink/install-jlink.sh`), so an image without the J-Link
 software has no `lsusb` either:
 
@@ -139,6 +139,10 @@ image are on the [Crux board page](../boards/mimxrt1060_evkb.md). This repositor
 values below, and the VS Code tasks and profiles.
 
 ### VS Code tasks and debug profiles
+
+VS Code does not read these files from their present folder, and it does not open the framework's container yet
+([With VS Code](dev-container.md#with-vs-code)). The tasks and profiles are available after a follow-up change
+merges the two containers; until then use the command line.
 
 The tasks are in [scripts/framework/pending/vscode/tasks.json](../../scripts/framework/pending/vscode/tasks.json) (**Terminal > Run Task**) and the profiles in
 [scripts/framework/pending/vscode/launch.json](../../scripts/framework/pending/vscode/launch.json) (**Run and Debug**). **Board: Build** runs
