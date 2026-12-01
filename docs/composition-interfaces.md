@@ -1,6 +1,6 @@
 # Composition interface rules
 
-Status: **adopted** by the owner's acceptance of [ADR-0001](decisions/0001-application-boundary-and-api-stability.md) on 12 November 2026 (D3), and written down here as its follow-up change 2. This document is guidance only. It changes no code, check, contract or protected path, and it authorises no hardware operation. The rules in the table come from [Decision 2](decisions/0001-application-boundary-and-api-stability.md#decision-2-where-zephyr-is-allowed-and-how-that-is-enforced) of the ADR. Where this page says what exists today, it was checked against the repository on the date of its change, and the checks are named.
+Status: **adopted** by the owner's acceptance of [ADR-0001](decisions/0001-application-boundary-and-api-stability.md) on 12 November 2026 (D3). This document is guidance only: it changes no code, check, contract or protected path, and it authorises no hardware operation. The rules in the table come from [Decision 2](decisions/0001-application-boundary-and-api-stability.md#decision-2-where-zephyr-is-allowed-and-how-that-is-enforced) of the ADR. Where this page says what exists today, it was checked against the repository on the date of its change, and the checks are named.
 
 ## What a composition interface is
 
@@ -20,7 +20,7 @@ A product has two routes to Zephyr, and neither is an exception to the [three la
 | 3 | The native-free consumer check rejects it by name, and by path where the target has an include root. A negative test shows that for a direct link, a transitive wrapper and the usage check | Yes: `tests/build/test_file_zephyr_boundary.py` |
 | 4 | It binds, configures or selects a provider: a root, a device, an instance. It adds no behaviour that the portable contract lacks | In substance: the header publishes the three declarations that already existed ([File root binding](file-composition-interface.md#decisions-taken), decision 3) and the limited binding, which binds a root and configures its byte limit; the limit refuses growth with the existing `CRUX_FILE_ERR_NO_SPACE` ([the root byte limit](file-composition-interface.md#the-root-byte-limit)). The second header, `<crux/file_reliance_edge_zephyr.h>`, publishes one macro, `CRUX_FS_RELIANCE_EDGE`, with the value the private header had, and no function |
 | 5 | It may include a Zephyr header or name a Zephyr type, such as `const struct device *`, only where the binding needs one | New in the ADR. `<crux/file_zephyr.h>` needs none: it includes only `<crux/file.h>`. `<crux/file_reliance_edge_zephyr.h>` includes `<zephyr/fs/fs.h>`, which rule 5 allows: its value is Zephyr's `FS_TYPE_EXTERNAL_BASE` |
-| 6 | It follows the same stability tiers as any public interface ([Decision 4](decisions/0001-application-boundary-and-api-stability.md#decision-4-api-stability-and-change-policy)). A change forced by a Zephyr baseline move is listed as a breaking change | New in the ADR. No tier is assigned yet: the tier table is the ADR's follow-up change 5, so until it lands the [File root binding](file-composition-interface.md#what-kind-of-interface-this-is) statement of "the same naming and compatibility rules as any public Crux interface" stands. `<crux/file_reliance_edge_zephyr.h>` is the exception: its `Status:` line says Experimental. The tier of the File root byte limit is in the [readiness table](component-readiness.md) |
+| 6 | It follows the same stability tiers as any public interface ([Decision 4](decisions/0001-application-boundary-and-api-stability.md#decision-4-api-stability-and-change-policy)). A change forced by a Zephyr baseline move is listed as a breaking change | New in the ADR. No tier is assigned: the [File root binding](file-composition-interface.md#what-kind-of-interface-this-is) statement of "the same naming and compatibility rules as any public Crux interface" applies. `<crux/file_reliance_edge_zephyr.h>` is the exception: its `Status:` line says Experimental. The tier of the File root byte limit is in the [readiness table](component-readiness.md) |
 
 Why rule 5 exists, in the ADR's words: composition code is Zephyr code already, so passing a device is more honest than inventing an identifier.
 
@@ -28,7 +28,7 @@ Why rule 5 exists, in the ADR's words: composition code is Zephyr code already, 
 
 Rule 1 puts the header under `components/<c>/ports/zephyr/include/crux/`, not under `components/<c>/include/crux/`. The [File root binding](file-composition-interface.md#decisions-taken) justified this for one header (its decision 5): the header names a provider, so it stays with the port and reaches a product only through the composition target, while the portable `<crux/<capability>.h>` header is unchanged. Rule 1 extends that placement to every composition interface.
 
-[CONTRIBUTING](../CONTRIBUTING.md#public-headers-and-module-dependencies) places public headers in a component's `include/crux/`, and does not name this second location. Whether it should is a follow-up change that needs the owner's approval, because CONTRIBUTING is a protected path. It is **not** part of this document's change, and until it is made the placement rests on the File root binding's recorded decision and the ADR.
+[CONTRIBUTING](../CONTRIBUTING.md#public-headers-and-module-dependencies) places public headers in a component's `include/crux/`, and does not name this second location. The placement rests on the File root binding's recorded decision and the ADR.
 
 ### The web start
 
@@ -82,9 +82,3 @@ Before a new composition interface is proposed, check it against the table above
 ## Ports that the product implements
 
 A **product-implemented port** is the inverse of a composition interface: Crux declares functions in a public header, and the product defines them in its own adapter code, with its own native calls. It binds no Crux provider to the OS, so the six rules above do not apply to it (ADR-0004 decision C3). It is still a public interface: it has a tier, a named header, documented ownership and thread context, no native type in the header, and a test that a product-style definition compiles against the header alone. The first one is `<crux/network_settings_apply_port.h>`, the network settings apply port.
-
-## What this document does not do
-
-- It adds no composition interface, check or test, and changes no file under `components/`, `tests/` or a protected path.
-- It does not assign stability tiers (ADR follow-up 5) or add the product template's example include check and Host build of the domain (follow-up 3). The template's include check was added later, under P2 and P4 of ADR-0002.
-- It does not change CONTRIBUTING (see [Where the header lives](#where-the-header-lives)).

@@ -298,7 +298,7 @@ class Terminology(unittest.TestCase):
     # Approved behaviour change: the README is an entry page. The role sentence lives in CONTRIBUTING.md,
     # the README keeps "no release" in its introduction, and the board record is on the roadmap.
     def test_the_role_sentence_and_the_pinned_readme_facts_stay(self):
-        self.assertIn("Crux Controller is a controller framework for products built on Crux", flat("docs/framework/contributing.md"))
+        self.assertIn("The framework is a controller framework for products built on Crux", flat("docs/framework/contributing.md"))
         text = flat("docs/framework/repository-readme.md")
         self.assertIn("There is no release.", text)
         self.assertIn("](roadmap.md)", text)
@@ -310,13 +310,13 @@ class Terminology(unittest.TestCase):
 class EntryPageHomes(unittest.TestCase):
     """The README says what the repository is; the details and the contributor rules have their own homes."""
 
-    OPENING = ("Crux Controller is a controller framework for building devices on "
+    OPENING = ("The framework is a controller framework for building devices on "
                "[Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.")
 
     def test_the_readme_opens_with_what_it_is_its_two_parts_and_its_state(self):
         intro = " ".join(read("docs/framework/repository-readme.md").split("\n## ")[0].split())
         for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(../../tests/framework/fixture/product_template/README.md)",
-                       "It runs on Zephyr today, as a Zephyr module.", "developers of device products",
+                       "It is a Zephyr module.", "developers of device products",
                        "not a finished product", "There is no release.",
                        "On a board, only boot log lines of the `base` image across resets are recorded",
                        "(#status-and-limits)"):
@@ -347,8 +347,7 @@ class EntryPageHomes(unittest.TestCase):
     def test_the_contributor_rules_and_the_downstream_check_left_the_readme(self):
         contributing, architecture = flat("docs/framework/contributing.md"), flat("docs/framework/architecture.md")
         self.assertIn("downstream integration project", contributing)
-        self.assertIn("CI builds it against the pinned Crux", contributing)
-        self.assertIn("a daily build of the base image runs against Crux `main`", contributing)
+        self.assertIn("CI builds it against the Crux components of the same clone", contributing)
         self.assertIn("through public headers, public targets and approved composition interfaces only", architecture)
         self.assertIn("a controller framework for building devices", architecture)
         for moved in ("downstream integration project", "composition interfaces only", "adds no public interface"):
@@ -410,7 +409,7 @@ class AddingACapability(unittest.TestCase):
         self.assertEqual(1, len(found), titles)
         self.assertRegex(found[0], r"^\d+\. ")
         part = " ".join(section(self.PAGE, found[0]).split())
-        for needle in ("GPIO, I2C and SPI", "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d", "roadmap.md",
+        for needle in ("GPIO, I2C and SPI", "../composition-interfaces.md", "roadmap.md",
                        "composition-zone.md", "architecture.md", "docs/choosing-an-api.md"):
             self.assertIn(needle, part, needle)
 

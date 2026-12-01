@@ -6,7 +6,6 @@ This page is a checklist for the person who reviews a pull request in this repos
 CONTRIBUTING.md says nothing, the page says so and invents no rule.
 
 The words `PASS`, `REVISE`, `ESCALATE`, "owner" and "reviewer" are in the [glossary](glossary.md#people-and-board-procedures).
-If you are the author, [first-change.md](first-change.md) shows the other side of the same process.
 
 ## 1. Who reviews, and what they read
 
@@ -64,7 +63,7 @@ that does not say what it covered is hard to use later.
   (CONTRIBUTING.md, "Content rules"). `tests/framework/tooling/test_public_text.py` fails on the usual forms of the planning references
   and does not catch the rest. Read for those yourself.
 - [ ] **Hashes only.** No firmware image, `.elf` or `.map` file goes into the repository, a release bundle or a CI
-  artefact (CONTRIBUTING.md, "Content rules", and `RELEASE.md`).
+  artefact (CONTRIBUTING.md, "Content rules", and [release.md](release.md)).
 - [ ] **The tooling tests pass.** Practice: run `python -m unittest discover -s tests/framework/tooling` on the head commit, or read the
   `Tooling tests` job (CONTRIBUTING.md, "Build and test"). Several documents are pinned by these tests.
 
@@ -107,7 +106,7 @@ a reviewer verifies.
   no build configuration, CI job or `Budget` row of its own. Offering a second image is a decision of the owner.
 - [ ] **No limit changed to make a build pass.** `tests/framework/fixture/image/budgets/limits.json` holds the rows of `minimal` and `base`; its own
   comment says that a change there is a reviewed change, and CONTRIBUTING.md says a limit is not changed in the same
-  pull request as a pin move to make a bump pass.
+  pull request to make a change pass.
 - [ ] **The boundary lists changed together.** A new allowed include means a change of `scripts/framework/check_boundary.py`,
   `tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md` in one pull request that is reviewed as such, with
   the reason why the public interface is not enough (CONTRIBUTING.md, "The boundary"). There is no exception,
@@ -150,28 +149,26 @@ check the rule that stands next to it in that list. List the files of the change
 git diff --name-only --no-renames origin/main...HEAD
 ```
 
-CONTRIBUTING.md asks for a separate pull request only for a pin move, and for the three boundary files to change
-together. It states no rule for `.github/workflows/*.yml`, `scripts/framework/check_mbed_only.py` and `CODEOWNERS`. Those are in
-the list because they hold the checks, the licence gate of the Mbed TLS group and the ownership, so read a change to
+CONTRIBUTING.md asks for the three boundary files to change
+together. It states no rule for `.github/workflows/*.yml` and `scripts/framework/check_mbed_only.py`. Those are in
+the list because they hold the checks and the licence gate of the Mbed TLS group, so read a change to
 them with care.
 
-Nothing in this repository enforces the list. `CODEOWNERS` names one account for every file, and whether
+Nothing in this repository enforces the list, and whether
 GitHub branch protection or required reviews are set for `main` is not recorded in this repository.
 
 ## 8. What the owner's approval must cover
 
 CONTRIBUTING.md, "Review" and "Releases, tags and forks", reserve to the owner: merging a pull request, tags,
 GitHub Releases and forks. A `PASS` or a green CI result does not give any of them. `docs/framework/board-bring-up.md` reserves
-any run on a board, and `RELEASE.md` reserves a tag.
+any run on a board, and [release.md](release.md) reserves a tag.
 
 CONTRIBUTING.md does not say how an approval is recorded or how wide it is. The files of the repository show this
 practice:
 
-- The approval names what it covers: this pull request, this tag, this run. `RELEASE.md` says that a tag needs the
+- The approval names what it covers: this pull request, this tag, this run. [release.md](release.md) says that a tag needs the
   approval "given for that tag", and `docs/framework/board-bring-up.md` says that an earlier approval does not carry over to a
   new task.
-- A pin move records the approved commit in `west.yml` and in `tests/framework/tooling/test_manifest.py`, together with the
-  date of the approval.
 - A review `PASS` informs the owner's decision and does not replace it.
 
 When you review a change that needs an approval that is not in the pull request, give `ESCALATE` or say in the

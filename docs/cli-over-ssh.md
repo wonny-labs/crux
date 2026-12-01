@@ -1,6 +1,6 @@
 # The command line over SSH
 
-Status: merged in [PR #267](https://github.com/wonny-labs/crux/pull/267) for Issue #193, approved in advance under gate #183. It runs with the wolfSSH provider and the real Access core in [the integrated image](ssh-integrated-image.md) of [PR #313](https://github.com/wonny-labs/crux/pull/313). It connects the provider interface of [the SSH provider contract](ssh-provider-contract.md) to the session entry points of [the command line contract](cli-contract.md). No board was operated, and nothing here is evidence about one.
+Status: implemented. The owner approved it in advance under gate #183. It runs with the wolfSSH provider and the real Access core in [the integrated image](ssh-integrated-image.md). It connects the provider interface of [the SSH provider contract](ssh-provider-contract.md) to the session entry points of [the command line contract](cli-contract.md). No board was operated, and nothing here is evidence about one.
 
 ## What is built, faked and untested
 
@@ -8,7 +8,7 @@ Status: merged in [PR #267](https://github.com/wonny-labs/crux/pull/267) for Iss
 | --- | --- | --- |
 | `crux_ssh_cli_shell` and `crux_ssh_cli_exec`, on `crux_cli_run` and `crux_cli_exec` | **Built** | `components/ssh/cli/crux_ssh_cli.c` |
 | `crux_ssh_cli_set_provider` | **Built**, and new. See [decision 1](#decisions-for-review). | `components/ssh/cli/crux_ssh_cli.h` |
-| Refusing entry points, for an image with no command line | **Built**, moved from the stand-in | `components/ssh/cli/crux_ssh_cli_refuse.c` |
+| Refusing entry points, for an image with no command line | **Built** | `components/ssh/cli/crux_ssh_cli_refuse.c` |
 | SSH provider on the Host | **Fake**: `tests/ssh/fake_provider.c`, on the calling thread, behind a counting shim | `tests/ssh/cli/ssh_cli_harness.c` |
 | Provider for the threaded Host suite | **Double**, with a bounded wait | `tests/ssh/cli/concurrency_test.c` |
 | Serial console in the comparison | **Real**, on a scripted Serial | `Ssh.cli_session` |
@@ -109,7 +109,7 @@ Rule L5 of the command line contract applies to an image that sets `CONFIG_CRUX_
 
 ## Results
 
-Recorded on 5 November 2026, in the Dev Container image under emulation, with OpenSSH 9.6p1, Zephyr v4.4.2 `dccb095`, wolfSSL `3c5eead` and wolfSSH `8221e4e`. The revisions are in the PR.
+Recorded in the Dev Container image under emulation, with OpenSSH 9.6p1, Zephyr v4.4.2 `dccb095`, wolfSSL `3c5eead` and wolfSSH `8221e4e`. These are the revisions of this run.
 
 | Kind | Command | Result |
 | --- | --- | --- |

@@ -3,12 +3,7 @@
 This page is the reference for how the services of the base image behave: what each does, its policy and settings, and
 its limits.
 It also lists the build configurations and the code to read.
-The base image (`base`) is the controller image with every framework service and no application; the
-startup steps, the supervision rules and the application interface are specified in the
-[specification](design/controller-framework-spec.md), and the [roadmap](roadmap.md) records what is built, what has
-run on a board and what is open. The findings notes record how the earlier build configurations that first composed
-these services were built, at a named revision: [time synchronisation](findings/s5-time-synchronisation.md),
-[system](findings/s4-system-composition.md) and [HTTPS management](findings/s6-https-management.md).
+The base image (`base`) is the controller image with every framework service and no application.
 
 The base image runs the controller framework from the Zephyr module, started by `crux_framework_start()` of
 `<crux/framework.h>`, with no application (`tests/framework/fixture/image/src/main.c` passes none). A product does not build `base`: it
@@ -88,7 +83,7 @@ and cleared.
   build does not start an application then.
 - Crux System needs `WATCHDOG`, `HWINFO` and `REBOOT` and no other owner of the native watchdog (`WDT_SHELL`,
   `HWINFO_SHELL`, `TASK_WDT_HW_FALLBACK`); the `base-config` check of CI checks the resolved configuration. The timeout
-  is 500 ms to 64000 ms in steps of 500 ms (Crux behaviour, from `system_zephyr.c` at the pin).
+  is 500 ms to 64000 ms in steps of 500 ms (Crux behaviour, from `system_zephyr.c`).
 - Limits: which reset cause the board reports and whether the retained region survives its resets are board facts
   that no board check has shown ([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says
   what one board has shown). Once armed, the watchdog resets the board whenever the supervisor stops feeding it, so
@@ -132,5 +127,5 @@ exists. After login, `framework/compose/supervision_start.c` adds these commands
 ## Limits of the image
 
 The board record of the base image covers only boot log lines across resets ([roadmap](roadmap.md#what-has-run-on-a-board)).
-No image calls the health verdict and trial deadline yet, so there is no
+No image calls the health verdict and trial deadline, so there is no
 health-gated image confirmation (gap C10).

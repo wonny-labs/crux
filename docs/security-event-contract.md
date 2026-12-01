@@ -1,6 +1,6 @@
 # Security event contract
 
-Status: merged in [PR #234](https://github.com/wonny-labs/crux/pull/234) for Issue #182, on Host with fakes, and gate #183 has passed. It runs on `native_sim` in the [management composition](native-management-composition.md) and the [services image](native-composition-242.md). The decisions and reasoning are in [the accepted proposal](plans/security-events-contract-proposal.md),
+Status: implemented on Host with fakes. The owner's gate #183 has passed. It runs on `native_sim` in the [management composition](native-management-composition.md) and the [services image](native-composition-242.md). The decisions and reasoning are in [the accepted proposal](plans/security-events-contract-proposal.md),
 with decisions E1 to E6 accepted in the [gate record](https://github.com/wonny-labs/crux/pull/209). This document does not
 repeat the reasoning. It states what
 was built, what was chosen, and what is not known.

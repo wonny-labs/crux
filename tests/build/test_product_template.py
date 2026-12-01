@@ -153,10 +153,8 @@ class TemplateLocationTest(unittest.TestCase):
     def test_the_old_location_is_gone_and_leaves_no_stub(self):
         self.assertFalse((REPO / "samples/product_template").exists())
 
-    def test_the_readme_records_the_move(self):
-        head = "\n".join((TEMPLATE / "README.md").read_text().splitlines()[:8])
-        self.assertIn("samples/product_template", head)
-        self.assertIn("9 November 2026", head)
+    def test_the_documents_do_not_tell_the_story_of_the_move(self):
+        self.assertNotIn("samples/product_template", (TEMPLATE / "README.md").read_text())
         self.assertNotIn("samples/product_template", RELEASE.read_text())
 
     def test_the_copy_command_names_the_new_location(self):

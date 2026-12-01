@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 # Approved behaviour change: the repository is the controller framework module that products import,
 # with one base image, and no longer the reference consumer firmware.
 ROLE = (
-    "Crux Controller is a controller framework for products built on Crux: a Zephyr module that "
+    "The framework is a controller framework for products built on Crux: a Zephyr module that "
     "composes the Crux services of a device, with a base image that runs those services "
     "and no application. Products import the module and add their application."
 )
@@ -66,7 +66,6 @@ class Promises(unittest.TestCase):
         body = text("docs/framework/release.md")
         self.assertIn("never published", body)
         self.assertIn("approval", body)
-        self.assertIn("bf9a0bb1", body)
         self.assertIn("docs/product-composition.md", body)
 
 
@@ -216,7 +215,8 @@ class Tracking(unittest.TestCase):
         self.assertIn("has not happened", body)
 
     def test_the_main_documents_point_at_the_tracking_history(self):
-        for name in ("docs/framework/roadmap.md", "docs/framework/README.md", "docs/framework/glossary.md"):
+        # The roadmap no longer links the tracking history: how the work was tracked is not status.
+        for name in ("docs/framework/README.md", "docs/framework/glossary.md"):
             self.assertIn("history/board-runs-and-tracking.md", text(name), name)
         self.assertIn("Nothing has been filed in Crux", text("docs/framework/roadmap.md"))
 
@@ -302,7 +302,7 @@ class Contributing(unittest.TestCase):
     def test_the_ci_row_names_the_other_jobs_of_ci_yml(self):
         row = next(
             line for line in (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines()
-            if line.startswith("| `ci.yml`")
+            if line.startswith("| `framework-ci.yml`")
         )
         names = self.other_job_names()
         for short in (
@@ -316,7 +316,7 @@ class Contributing(unittest.TestCase):
 
     def test_the_ci_row_and_the_local_commands_name_the_static_analysis_scripts(self):
         lines = (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines()
-        row = next(line for line in lines if line.startswith("| `ci.yml`"))
+        row = next(line for line in lines if line.startswith("| `framework-ci.yml`"))
         for script in ("scripts/framework/check-format.sh", "scripts/framework/analyze_host.py"):
             self.assertTrue((ROOT / script).is_file(), script)
             self.assertIn(f"`{script}`", row, script)

@@ -2,17 +2,14 @@
 
 This page sets up the environment and takes you to a first working command, on x86_64 Linux without a board.
 The Dev Container is the route: one Docker image with the tools of the CI jobs. The [Tutorial](tutorial.md)
-continues from here and builds the base image. This repository builds two configurations of `tests/framework/fixture/image/`:
-
-- `base`: the controller image with every framework service and no application ([definition](glossary.md#framework-and-build-configurations)).
-- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).
+continues from here and builds the base image ([build configurations](glossary.md#framework-and-build-configurations)).
 
 The words west, workspace, Twister, `native_sim`, pin and Dev Container are defined in the
 [glossary](glossary.md).
 
 ## Prerequisites
 
-- An x86_64 Linux machine with Docker Engine. This is the supported route: the `devcontainer` workflow builds the
+- An x86_64 Linux machine with Docker Engine. This is the supported route: the `framework-devcontainer.yml` workflow builds the
   image and runs the checks in it ([what CI runs](dev-container.md#what-the-container-is)). For Windows, see
   [What you need](dev-container.md#what-you-need) in the Dev Container reference.
 - Git, and several GiB of free disk (see [Host notes](#host-notes)).

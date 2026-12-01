@@ -1,6 +1,6 @@
 # Dependencies
 
-**Reader:** anyone who changes what the framework's CI fetches or checks a licence. **Summary:** the framework is part of the Crux repository (ADR-0032) and has no west manifest of its own. Its CI workspace uses [`scripts/framework/ci/west-framework.yml`](../../scripts/framework/ci/west-framework.yml), which imports Crux's own `west.yml` without the wolf projects and keeps picolibc on. This page says what each project is, why it is there and under which licence its project states it is distributed. It is a reading aid, not a licence review: the licence text in each project and the SPDX files of the release dry run are the record.
+**Reader:** anyone who changes what the framework's CI fetches or checks a licence. **Summary:** the framework is part of the Crux repository and has no west manifest of its own. Its CI workspace uses [`scripts/framework/ci/west-framework.yml`](../../scripts/framework/ci/west-framework.yml), which imports Crux's own `west.yml` without the wolf projects and keeps picolibc on. This page says what each project is, why it is there and under which licence its project states it is distributed. It is a reading aid, not a licence review: the licence text in each project and the SPDX files of the release dry run are the record.
 
 ## The workspace manifest
 
