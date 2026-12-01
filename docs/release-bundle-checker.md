@@ -49,7 +49,7 @@ The assembler is dashed because it does not exist in this repository yet. Today 
 | Field | Required | Form | Zephyr or west specific? | Note |
 | --- | --- | --- | --- | --- |
 | `schema_version` | Yes | The integer `1` | No | A change that an older checker would misread raises it |
-| `identity_algorithm` | Yes | A lower-case name that ends in `-v` and a number | No in the field, **yes in the one known value** | `crux-firmware-identity-v1` is the Zephyr and Kconfig algorithm that `scripts/record-build-provenance.py` records (a test holds the name equal). A product that does not build with Zephyr names its own, such as `acme-image-v2`. The checker does not recompute the identity, so it loses no check by not knowing the algorithm |
+| `identity_algorithm` | Yes | A lower-case name that ends in `-v` and a number | No in the field, **yes in the one known value** | `crux-firmware-identity-v2` is the Zephyr and Kconfig algorithm that `scripts/record-build-provenance.py` records (a test holds the name equal; [definition](product-composition.md#identity)). A bundle that names `crux-firmware-identity-v1` holds a value of the earlier definition. A product that does not build with Zephyr names its own, such as `acme-image-v2`. The checker does not recompute the identity, so it loses no check by not knowing the algorithm |
 | `product_version` | Yes | SemVer 2.0 in form, pre-release and build metadata allowed (see [heuristics](#what-is-faked-or-heuristic)) | No | `+N` is allowed and not required |
 | `release_tag` | Yes | Letters, digits, `.`, `_`, `-` | No | Not tied to `vX.Y.Z`: the guide's own example tag is `product-x-1.2.3` |
 | `toolchain_version` | Yes | Letters, digits, `.`, `_`, `-` (the form of `release_tag`) | No | The SDK or toolchain release that built the image, such as a Zephyr SDK version. The controller's manifest still calls this `sdk_version` with an `X.Y.Z` form, and it migrates when it adopts this schema |
@@ -58,7 +58,7 @@ The assembler is dashed because it does not exist in this repository yet. Today 
 | `bundle_hashes` | Yes | Path inside the bundle to SHA-256 | No | Every item except the manifest |
 | `image_sha256` | Yes | SHA-256 | No | The image is not in the bundle. Renamed from `zephyr_bin_sha256` |
 | `firmware_identity` | Yes | SHA-256 | No | Of the canonical JSON of the identity record that `identity_algorithm` defines |
-| `vendor_deliveries` | No | List of `project`, `delivery_tag`, `hash_list_sha256` | Partly: the guide's per-vendor-project record of a west-based product | A product with no vendor project leaves it out |
+| `vendor_deliveries` | No | List of `project`, `delivery_tag`, `hash_list_sha256`. A delivery tag is one or more segments of letters, digits, `.`, `_` and `-`, separated by `/`, such as the guide's `vendor/1.1.0` or `work/1.0.1-acme1` | Partly: the guide's per-vendor-project record of a west-based product | A product with no vendor project leaves it out |
 | `replaced_modules` | No | List of `original`, `replacement` | Partly: the guide's "module replaced under a new name" | A product with no module leaves it out |
 | `extensions` | No | Any object | No | The only place for a product's own fields, such as a security counter. The checker does not look inside it, except for paths and private strings, as for the rest of the file |
 
@@ -91,7 +91,7 @@ The private-string list is optional. Without it the checker prints a warning on 
 | Point | Controller (`f03dc79`) | Here |
 | --- | --- | --- |
 | Required fields | 9, including `security_counter` and a `+N` version | 10, none product-specific |
-| Schema version, algorithm name | None | `schema_version` and `identity_algorithm` (any `-vN` name; `crux-firmware-identity-v1` is the Zephyr one) |
+| Schema version, algorithm name | None | `schema_version` and `identity_algorithm` (any `-vN` name; `crux-firmware-identity-v2` is the Zephyr one) |
 | SDK field | `sdk_version`, `X.Y.Z` | `toolchain_version`, the form of `release_tag`. The controller migrates when it adopts this schema |
 | Default target | `mimxrt1060_evk@B//qspi` in the assembler and the comparison script | None: `target` is required |
 | Unknown top-level field | Refused | Refused, and product fields have `extensions` |

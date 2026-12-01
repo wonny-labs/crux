@@ -8,9 +8,9 @@
 include_guard(GLOBAL)
 include(FetchContent)
 
-set(CRUX_TF_PSA_CRYPTO_REVISION dc575a2ddcc8cb16275d24c42a52eaf79ebe2231)
+set(CRUX_TF_PSA_CRYPTO_REVISION 765af96a20a2b408474dcd950372ba9af4d26b62)
 set(CRUX_TF_PSA_CRYPTO_SHA256
-    1a122bcb91fc7c32060e64feeea29364a7cd894413e0ba89ee200fc5e384f95b)
+    5ffd30eb38f556730dd4d8bf9759d739daa7a7d398ab69875165bf573339b5c6)
 
 # Sets <out_dir> to a TF-PSA-Crypto source tree at the pin, fetching the archive on first use. An
 # offline build finds it in the FetchContent cache, or sets

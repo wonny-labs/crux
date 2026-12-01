@@ -1,7 +1,7 @@
 # Transactional storage on eMMC: design
 
-Status: design approved by the owner for software-only development on 3 November 2026 (session), with the decisions under
-Intent; the decisions below were approved with it and on 4 November 2026 (session). The findings are source readings. Test
+Status: design approved by the owner for software-only development on 3 November 2026, with the decisions under
+Intent; the decisions below were approved with it and on 4 November 2026. The findings are source readings. Test
 results and their limits are recorded in `docs/evidence/emmc-reliance/` and in the pull requests of M14, and none of them is
 physical evidence. This document authorises no physical operation, merge or upstream contribution.
 
@@ -11,19 +11,19 @@ Baseline: main `a80acd7`, Zephyr v4.4.2 `dccb095`, Reliance Edge v3.0 `6706984`.
 
 This document describes a target profile, not any particular product.
 
-**What the owner asked for (3 November 2026, session):** prepare Crux for eMMC with a Reliance file system, alongside
+**What the owner asked for (3 November 2026):** prepare Crux for eMMC with a Reliance file system, alongside
 today's FatFs on microSD, knowing that it may not get all the way. Review it, plan it, create a milestone and issues, and
 develop it. Board tests may come later, but the work should be verified by unit and integration tests, with `native_sim`,
 before the board.
 
-**Owner's answers (same session):**
+**Owner's answers (3 November 2026):**
 
 - The file system is Reliance Edge, not Reliance Nitro.
 - Develop and test against the public GPLv2 source. A product build uses the commercial kit.
 - The scope is the data file system. The boot path is out of scope.
 - The MCU is in the RT1060 series.
 
-**Owner's decisions on changes after `main` moved (4 November 2026, session, "추천안대로 해줘", accepting these three as recommended):**
+**Owner's decisions on changes after `main` moved (4 November 2026, accepting these three as recommended):**
 
 - The RT1060 link may compile the File additions (F18). This is an exception to the contract's condition that target work on
   them stays behind M7. It covers linking only, and nothing runs on a target.
@@ -354,7 +354,7 @@ destination, so its stat-before-rename path applies here as it does on FatFs.
 
 ### Reference composition
 
-`samples/storage_emmc`, project code in the style of `samples/storage_sd`: disk `MMC`, mount `/MMC:`, directories
+`samples/boards/nxp/mimxrt1060_evk/emmc_file`, project code in the style of `samples/boards/nxp/mimxrt1060_evk/sd_card_file`: disk `MMC`, mount `/MMC:`, directories
 `/MMC:/files` and `/MMC:/settings`. It initialises the disk, mounts without format, checks the layout, unmounting if
 anything is missing, then binds the File root. It reports the same kinds of status as the microSD composition. The disk
 name is a build setting, so the same code can run on the EVKB microSD.
@@ -368,7 +368,7 @@ only.** The EVKB has no eMMC, and nothing here claims that the overlay matches a
 system only. The corrections from `tests/native/configuration_settings_file` are promoted to an opt-in build-local copy
 used by the provider and the fixture alike, because the pinned backend hides I/O faults (F11).
 
-- With atomic rename, the `.cmp` recovery step in `samples/storage_sd` should not be needed here, and W4 tests that rather
+- With atomic rename, the `.cmp` recovery step in `samples/boards/nxp/mimxrt1060_evk/sd_card_file` should not be needed here, and W4 tests that rather
   than assuming it.
 - The Settings backend can create directories (`subsys/settings/src/settings_file.c:514-552`), so the provider initialises
   only after the composition's layout check, and a test confirms that order.

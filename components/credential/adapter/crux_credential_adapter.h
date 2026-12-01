@@ -14,8 +14,8 @@
  *
  * Malformed arguments are refused first, then a store that has not started, then an unusable one.
  *
- * On the pilot basis the store is not confidential against someone who can read the medium and the
- * chip ID. See docs/credential-store.md.
+ * On the planned basis the store is not confidential against someone who can read the medium
+ * and the chip ID. See docs/credential-store.md.
  */
 #ifndef CRUX_CREDENTIAL_ADAPTER_H
 #define CRUX_CREDENTIAL_ADAPTER_H
@@ -36,27 +36,6 @@ typedef enum {
     CRUX_CREDENTIAL_RECORD_TLS_CERTIFICATE = 3, /**< Bytes owned by the TLS provider. */
     CRUX_CREDENTIAL_RECORD_SSH_HOST_KEY = 4 /**< A key record, see crux_credential_key_parse(). */
 } crux_credential_record_t;
-
-/** Store results; zero is success and every other value is a refusal or a failure. */
-typedef enum {
-    CRUX_CREDENTIAL_OK = 0,
-    CRUX_CREDENTIAL_ERR_INVALID_ARGUMENT = -1,
-    CRUX_CREDENTIAL_ERR_NOT_READY = -2, /**< Not started, or the store lock could not be taken. */
-    CRUX_CREDENTIAL_ERR_UNUSABLE =
-        -3, /**< State is UNUSABLE. Nothing is read, written or generated. */
-    CRUX_CREDENTIAL_ERR_NOT_FOUND = -4, /**< Record absent from an EMPTY or VALID store. */
-    CRUX_CREDENTIAL_ERR_TOO_LARGE =
-        -5, /**< Buffer too small, a record over its limit, or a full slot. */
-    CRUX_CREDENTIAL_ERR_ENTROPY = -6, /**< No random data for a key or nonce. Nothing was stored. */
-    /**
-     * A save failed. The previous image stays active, except that a failure writing the second slot
-     * for an added record leaves that record active, and it survives a reset (decision S7). Stored
-     * bytes can change either way, and a failed save can win at the next boot if the store could
-     * not then invalidate it.
-     */
-    CRUX_CREDENTIAL_ERR_STORE = -7,
-    CRUX_CREDENTIAL_ERR_READ = -8 /**< A runtime read failed. Store state is unchanged. */
-} crux_credential_result_t;
 
 /** Device key types. SSH user keys are not stored here: they belong to the account record. */
 typedef enum {
@@ -79,20 +58,6 @@ typedef struct {
 #define CRUX_CREDENTIAL_KEY_RECORD_BYTES_MAX 101u
 /** Largest public key from crux_credential_key_public(). */
 #define CRUX_CREDENTIAL_KEY_PUBLIC_BYTES_MAX 65u
-
-/**
- * Classify the two slots and make the store usable. A composition calls this once on every boot
- * path, whether or not the medium mounted, before any other thread uses the store and before
- * crux_access_init(). An unbound root gives UNUSABLE, which lasts until the next reset.
- *
- * @param slot_a File root of the first slot. No file area may name it.
- * @param slot_b File root of the second slot, on a path that does not overlap the first.
- * @retval CRUX_CREDENTIAL_OK The state is EMPTY or VALID.
- * @retval CRUX_CREDENTIAL_ERR_UNUSABLE Started, and the state is UNUSABLE.
- * @retval CRUX_CREDENTIAL_ERR_INVALID_ARGUMENT Equal roots, or a repeated call. Nothing changed.
- * @retval CRUX_CREDENTIAL_ERR_NOT_READY No lock was available. Not started.
- */
-crux_credential_result_t crux_credential_start(crux_file_root_t slot_a, crux_file_root_t slot_b);
 
 /**
  * Copy the roots passed to crux_credential_start(), for the file service's reserved list.
@@ -217,15 +182,26 @@ crux_credential_result_t crux_credential_key_parse(const void *record, size_t le
  * UNUSABLE from then until the next reset, because provisioning needs a store that was EMPTY at
  * start. This does not prove physical erasure: a card's internal mapping can keep old pages.
  *
- * A composition wires this to its own local trigger. The reference offers no command for it,
- * because a serial command without a login would lower limit A7 from "medium and serial" to "serial
- * alone".
+ * A composition wires this to its own local trigger, and reaches it on Zephyr through
+ * <crux/credential_store_zephyr.h>, which states the conditions. The reference offers no command
+ * for it, because a serial command without a login would lower limit A7 from "medium and serial"
+ * to "serial alone".
  *
  * @retval CRUX_CREDENTIAL_OK Both slots are gone.
  * @retval CRUX_CREDENTIAL_ERR_STORE A step failed. The operator repeats it.
  * @retval CRUX_CREDENTIAL_ERR_NOT_READY Not started. Nothing was done.
  */
 crux_credential_result_t crux_credential_erase(void);
+
+/**
+ * Remove the account record from both slots and keep every other record: the TLS key and
+ * certificate and the SSH host key. The state is UNUSABLE from then until the next reset, as after
+ * crux_credential_erase(), and Access then reads EMPTY, which opens first-account setup.
+ *
+ * A composition reaches it on Zephyr through <crux/credential_store_zephyr.h>, which states the
+ * conditions and the results.
+ */
+crux_credential_result_t crux_credential_erase_accounts(void);
 
 #ifdef __cplusplus
 }

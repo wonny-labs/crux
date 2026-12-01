@@ -1,3 +1,4 @@
+#include "../support/child_exit/child_exit.h"
 #include "fake_file.h"
 #include <assert.h>
 #include <stdio.h>
@@ -7,6 +8,7 @@
 
 #define CUT_EXIT 77
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): test helper, (name, text) in fixed order
 static void put(const char *name, const char *text)
 {
     crux_file_t *file = NULL;
@@ -17,6 +19,7 @@ static void put(const char *name, const char *text)
     assert(crux_file_close(&file) == CRUX_FILE_OK);
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): test helper, (name, text) in fixed order
 static void expect(const char *name, const char *text)
 {
     crux_file_t *file = NULL;
@@ -150,7 +153,7 @@ static void test_short_write_and_capacity(void)
 
 static void cut_now(void)
 {
-    _exit(CUT_EXIT);
+    crux_test_child_exit(CUT_EXIT);
 }
 
 /* Each kind of mutation, with bytes written after the only sync. */
@@ -176,7 +179,7 @@ static int run_cut(uint32_t mutations)
     if (child == 0) {
         crux_file_fake_cut_after(mutations, cut_now);
         unsynced_then_synced();
-        _exit(0);
+        crux_test_child_exit(0);
     }
     int status = 0;
     assert(waitpid(child, &status, 0) == child);

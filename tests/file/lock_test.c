@@ -1,3 +1,4 @@
+#include "../support/child_exit/child_exit.h"
 #include "file_port.h"
 #include <assert.h>
 #include <errno.h>
@@ -10,7 +11,9 @@
 #include <unistd.h>
 static bool fail_lock;
 static unsigned value;
+// NOLINTNEXTLINE(bugprone-reserved-identifier): linker --wrap name, fixed by the linker
 int __real_pthread_mutex_lock(pthread_mutex_t *lock);
+// NOLINTNEXTLINE(bugprone-reserved-identifier): linker --wrap name, fixed by the linker
 int __wrap_pthread_mutex_lock(pthread_mutex_t *lock)
 {
     return fail_lock ? EINVAL : __real_pthread_mutex_lock(lock);
@@ -40,7 +43,7 @@ int main(void)
         assert(setrlimit(RLIMIT_CORE, &limit) == 0);
         fail_lock = true;
         crux_file_lock();
-        _exit(0);
+        crux_test_child_exit(0);
     }
     int status;
     assert(waitpid(child, &status, 0) == child);

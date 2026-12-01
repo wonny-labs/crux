@@ -45,10 +45,15 @@ class FixtureFacts(unittest.TestCase):
         self.assertEqual(normalised, FACTS['config']['normalised_sha256'])
         self.assertEqual(RECORDER.normalised_config((FIXTURES / 's2.config').read_bytes()),
                          (FIXTURES / 's2.config').read_bytes())          # the file is already in the recorder's form
-        identity = dict(algorithm=RECORDER.FIRMWARE_IDENTITY_ALGORITHM, target=FACTS['image']['firmware_identity_target'],
+        # The recorded identity is v1 (crux-controller recorded it before v2) and stays so.
+        identity = dict(algorithm='crux-firmware-identity-v1', target=FACTS['image']['firmware_identity_target'],
                         image_sha256=FACTS['image']['sha256'], configuration_sha256=normalised)
-        self.assertEqual(FACTS['image']['firmware_identity_algorithm'], RECORDER.FIRMWARE_IDENTITY_ALGORITHM)
+        self.assertEqual(FACTS['image']['firmware_identity_algorithm'], 'crux-firmware-identity-v1')
         self.assertEqual(RECORDER.firmware_digest(identity), FACTS['image']['firmware_identity'])
+        # The configuration holds no quoted workspace path, so v2 keeps its configuration hash.
+        v2 = RECORDER.firmware_identity_record(FACTS['image']['sha256'], (FIXTURES / 's2.config').read_bytes(),
+                                               FACTS['image']['firmware_identity_target'], '/ws')
+        self.assertEqual(v2['configuration_sha256'], normalised)
 
     def test_the_fixture_names_no_build_workspace_or_personal_path(self):
         for marker in ('/ws/', '/Users/', '/home/'):

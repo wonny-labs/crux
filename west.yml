@@ -4,7 +4,12 @@ manifest:
   # ordinary workspace fetches no GPLv3 stack. See patches/zephyr/README.md.
   # The crux-reliance group is off by default for the same reason: an ordinary
   # workspace does not fetch the GPLv2 Reliance Edge source.
-  group-filter: [-crux-secure-management, -crux-reliance]
+  # The crux-boot group holds MCUboot (Apache-2.0). It is off by default only to
+  # keep an ordinary workspace's fetch small.
+  # The crux-rtt group holds the SEGGER RTT sources, which only development images
+  # use (docs/rtt-development-console.md). It is off so that an ordinary workspace
+  # cannot build RTT at all.
+  group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt]
   remotes:
     - name: zephyrproject-rtos
       url-base: https://github.com/zephyrproject-rtos
@@ -16,7 +21,7 @@ manifest:
     - name: zephyr
       remote: zephyrproject-rtos
       repo-path: zephyr
-      revision: dccb09599635bdff17633fa7e9dab014b91dce90 # v4.4.2
+      revision: 41d10b59730406bbab4ca9f1fbbe9e96aafb4966 # v4.5.0
       import:
         name-allowlist:
           - cmsis
@@ -24,16 +29,42 @@ manifest:
           - hal_nxp
           - littlefs
           - fatfs
-    # These two follow the revisions in Zephyr's own west.yml at the tag above.
+    # MCUboot follows the revision in Zephyr's own west.yml at the tag above.
+    # Zephyr puts mcuboot in its own bootloader group, which its group-filter keeps
+    # active, so a name-allowlist entry would fetch it unless Crux also filtered that
+    # group. It is a plain project in Crux's own optional group instead.
+    - name: mcuboot
+      remote: zephyrproject-rtos
+      revision: 725d63c9d5bc1bb572d802e7a768daf504186daf
+      path: bootloader/mcuboot
+      groups:
+        - crux-boot
+    # SEGGER RTT follows the revision in Zephyr's own west.yml at the tag above. Zephyr
+    # puts segger in its debug group, which Zephyr's group-filter keeps active, so it is
+    # a plain project in Crux's own optional group, as MCUboot is. Licence: the headers of
+    # SEGGER/SEGGER_RTT.c, SEGGER_RTT.h and Config/SEGGER_RTT_Conf.h at this revision grant
+    # redistribution with one condition (keep the copyright notice, the condition and the
+    # disclaimer), a BSD-style licence close to BSD-1-Clause. The repository has no LICENSE file.
+    - name: segger
+      remote: zephyrproject-rtos
+      revision: 50892fdbcf2f570e67baa72b8894a66b16946f72
+      path: modules/debug/segger
+      groups:
+        - crux-rtt
+    # The crypto libraries follow the revisions in Zephyr's own west.yml at the tag above: Mbed TLS
+    # 4.1.1 and TF-PSA-Crypto 1.1.1 (Zephyr's fork tags zephyr_mbedtls_v4.1.1 and
+    # zephyr_tf-psa-crypto_v1.1.1), which hold the fixes of the advisories of 7 July 2026
+    # (docs/dependency-review-mbed-tls-4.1.1.md). A pin that differs from Zephyr's needs a security pin
+    # review under ADR-0006, which scripts/test-psa-crypto.sh checks.
     - name: mbedtls
       remote: zephyrproject-rtos
-      revision: a3e190fe44c78d1ba67f55979e1257328cc7d0d8
+      revision: c43f34b93797e81fd0257c30004dcd0ae332ae51
       path: modules/crypto/mbedtls
       groups:
         - crux-secure-management
     - name: tf-psa-crypto
       remote: zephyrproject-rtos
-      revision: dc575a2ddcc8cb16275d24c42a52eaf79ebe2231
+      revision: 765af96a20a2b408474dcd950372ba9af4d26b62
       path: modules/crypto/tf-psa-crypto
       groups:
         - crux-secure-management
@@ -63,5 +94,5 @@ manifest:
       groups:
         - crux-reliance
   self:
-    path: crux-pilot
+    path: crux
     west-commands: scripts/west-commands.yml

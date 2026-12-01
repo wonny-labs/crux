@@ -5,6 +5,7 @@
 #include <zephyr/drivers/hwinfo.h>
 #include <zephyr/drivers/watchdog.h>
 #include <zephyr/kernel.h>
+#include <zephyr/logging/log_ctrl.h>
 #include <zephyr/sys/reboot.h>
 
 K_MUTEX_DEFINE(system_mutex);
@@ -26,7 +27,8 @@ void system_port_unlock(void)
 
 bool crux_watchdog_is_emulated(void)
 {
-    return false;
+    /* True only when the simulated device of native_sim tests is the bound watchdog. */
+    return IS_ENABLED(CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG);
 }
 
 crux_status_t crux_watchdog_validate_timeout(uint32_t timeout_ms)
@@ -63,7 +65,7 @@ crux_status_t crux_watchdog_impl_start(uint32_t timeout_ms)
     }
     const struct wdt_timeout_cfg cfg = {
         .window = {.min = 0, .max = timeout_ms}, .callback = NULL, .flags = WDT_FLAG_RESET_SOC};
-    /* Pinned RT1060 driver has exactly channel zero. Any other return is
+    /* The pinned nxp,imx-wdog driver has exactly channel zero. Any other return is
      * uncertain installation; common code quarantines, never disables/retries. */
     if (wdt_install_timeout(device, &cfg) != 0) {
         return CRUX_ERR_IO;
@@ -88,6 +90,12 @@ crux_status_t crux_system_reset_status(void)
 
 crux_status_t crux_system_impl_reset(void)
 {
+    /* Deferred logging keeps records for its thread, and a reset would lose them. Panic mode
+     * writes every pending record out synchronously first, and keeps logging synchronous until the
+     * reset. Minimal logging has no deferred records and no log_panic(). */
+#if defined(CONFIG_LOG) && !defined(CONFIG_LOG_MODE_MINIMAL)
+    log_panic();
+#endif
     sys_reboot(SYS_REBOOT_COLD);
     /* Native declaration is nonreturning: no fabricated success result. */
 }

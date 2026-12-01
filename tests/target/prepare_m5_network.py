@@ -32,7 +32,24 @@ PINNED = {
 # Where the build finds each pinned dependency (scripts/test-networking-physical.sh names these directories).
 PINNED_PATHS = {'zephyr': 'zephyr', 'cmsis': 'modules/hal/cmsis', 'cmsis_6': 'modules/hal/cmsis_6',
                 'hal_nxp': 'modules/hal/nxp'}
+# The manifest checkout path of this repository's own images. It is the historical folder name, which records frozen
+# under it keep; the folder of the actual checkout (CHECKOUT_FOLDER) is accepted as well.
 MANIFEST_PATH = 'crux-pilot'
+
+
+def checkout_folder_name(repo):
+    """The folder name of the checkout at ``repo``; for a linked worktree, that of its main checkout."""
+    dotgit = Path(repo) / '.git'
+    if dotgit.is_file():
+        gitdir = Path(repo) / dotgit.read_text().strip().removeprefix('gitdir:').strip()
+        if (gitdir / 'commondir').is_file():
+            common = (gitdir / (gitdir / 'commondir').read_text().strip()).resolve()
+            if common.name == '.git':
+                return common.parent.name
+    return Path(repo).resolve().name
+
+
+CHECKOUT_FOLDER = checkout_folder_name(Path(__file__).resolve().parents[2])
 ROLES = {'binary', 'elf', 'config', 'map', 'dts', 'compilation', 'inputs', 'provenance', 'errno'}
 M5_NAME = 'm5-network-physical'
 # The frozen roles that only some profiles have (ImageProfile.extra_roles), and where the build leaves each file.
@@ -76,17 +93,20 @@ S2_MODULE_PATHS = {'crux-pilot': 'crux-pilot', 'picolibc': 'modules/lib/picolibc
 S2_CAPTURE_SECONDS = 180
 
 
-def firmware_identity_of(image_sha256, config_bytes, target=s2_image.TARGET):
-    """The firmware identity digest as scripts/record-build-provenance.py computes it, from the recorder's own functions."""
-    identity = dict(algorithm=_PROVENANCE.FIRMWARE_IDENTITY_ALGORITHM, target=target, image_sha256=image_sha256,
-                    configuration_sha256=hashlib.sha256(_PROVENANCE.normalised_config(config_bytes)).hexdigest())
-    return _PROVENANCE.firmware_digest(identity)
+def firmware_identity_of(image_sha256, config_bytes, topdir, target=s2_image.TARGET):
+    """The firmware identity digest as scripts/record-build-provenance.py computes it, from the recorder's own functions.
+
+    ``topdir`` is the west workspace of the build, whose prefix in quoted configuration values the definition maps."""
+    return _PROVENANCE.firmware_digest(_PROVENANCE.firmware_identity_record(image_sha256, config_bytes, target, topdir))
 
 
 def s2_check_image(binary, elf, config):
-    """The S2 checks plus the firmware identity, which the manifest records because the binary has no commit tag."""
+    """The S2 checks plus the firmware identity, which the manifest records because the binary has no commit tag.
+
+    The workspace comes from ``build_info.yml``, which the build leaves next to ``zephyr/.config`` and the freeze keeps."""
     facts = s2_image.check_image(binary, elf, config)
-    facts['firmware_identity'] = firmware_identity_of(sha(binary), Path(config).read_bytes())
+    topdir = _PROVENANCE.west_topdir(Path(config).parent.parent)
+    facts['firmware_identity'] = firmware_identity_of(sha(binary), Path(config).read_bytes(), topdir)
     return facts
 
 
@@ -140,7 +160,10 @@ def frozen_inputs(data, profile=None):
             ', '.join(sorted(str(p.get('name')) for p in others)))
     fields = {'name', 'path', 'revision', 'git_commit', 'dirty'}
     require(len({p['name'] for p in others}) == len(others), 'Duplicate other west project')
-    reserved = [PurePosixPath(profile.manifest_path)] + [PurePosixPath(v) for v in pinned_paths.values()]
+    manifest_paths = {profile.manifest_path}
+    if profile.manifest_path == MANIFEST_PATH:
+        manifest_paths.add(CHECKOUT_FOLDER)
+    reserved = [PurePosixPath(v) for v in [*manifest_paths, *pinned_paths.values()]]
     seen = set()
     for project in others:
         revision, path = project.get('revision'), project.get('path')
@@ -159,7 +182,7 @@ def frozen_inputs(data, profile=None):
         seen.add(where)
     for context in contexts:
         require(set(context) == {'name', 'path', 'revision', 'git_commit', 'dirty'} and
-                context['path'] == profile.manifest_path and context['revision'] == 'HEAD' and
+                context['path'] in manifest_paths and context['revision'] == 'HEAD' and
                 context['dirty'] is False and
                 re.fullmatch(r'[0-9a-f]{40}', context['git_commit']) is not None,
                 'Unfrozen/noncanonical workspace manifest context')
@@ -218,6 +241,9 @@ def prepare(build, inputs, output, repo, *, tool_paths=None, profile=None, tool_
     tools = list(default_tools(tool_repo, profile) if tool_paths is None else tool_paths)
     require(tools, 'No frozen runner/tool identities')
     paths = list(files.values()) + (sorted(abi.iterdir()) if profile.errno_suffix else []) + tools + [Path(p) for p in provenance_files.values()]
+    if (build / _PROVENANCE.BUILD_INFO).is_file():
+        # The firmware identity of a profile reads its workspace there, so verify re-hashes it like any frozen file.
+        paths.append(build / _PROVENANCE.BUILD_INFO)
     if 'patched_zephyr' in extra:
         # every file that the record names is frozen too, so that the generic re-hash of verify covers it
         paths += [extra['patched_zephyr'].parent / relative for relative in patched_zephyr.named_files(extra['patched_zephyr'])]
