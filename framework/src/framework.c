@@ -71,8 +71,8 @@
 #include "storage_port.h"
 #include <crux/security_event.h>
 
-/* The versions that the status service reports come from the build (framework/CMakeLists.txt), and a
- * build without them stops here, because the port refuses a start without a valid text. */
+/* The versions that the status service reports come from the build (framework/CMakeLists.txt), and
+ * a build without them stops here, because the port refuses a start without a valid text. */
 #ifndef CRUX_FRAMEWORK_PLATFORM_VERSION
 #error "web management needs CRUX_FRAMEWORK_PLATFORM_VERSION from framework/CMakeLists.txt"
 #endif
@@ -118,8 +118,8 @@
 #include "reboot_port.h"
 #endif
 
-/* The identity of the image, from the build (framework/CMakeLists.txt): another image clears the boot
- * counter (section 5.1). */
+/* The identity of the image, from the build (framework/CMakeLists.txt): another image clears the
+ * boot counter (section 5.1). */
 #ifndef CRUX_FRAMEWORK_IMAGE_ID_TEXT
 #error "health supervision needs CRUX_FRAMEWORK_IMAGE_ID_TEXT from framework/CMakeLists.txt"
 #endif

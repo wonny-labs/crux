@@ -102,7 +102,8 @@ static const char *const serial_commands[] = {
 
 /* The commands of the list that the read-only role may run: Crux's session-only commands and the
  * commands that name status.read. test_15 compares the list with the reader's help, and
- * tests/framework/tooling/test_framework_cli.py derives it from the framework's table and the role. */
+ * tests/framework/tooling/test_framework_cli.py derives it from the framework's table and the role.
+ */
 static const char *const reader_commands[] = {
     "help",
     "logout",

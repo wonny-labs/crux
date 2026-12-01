@@ -6,9 +6,9 @@
  * The decisions of the supervisor (specification sections 4.1 to 4.4): whether the current startup
  * step is within its deadline, whether a task watchdog channel has expired, and so whether the
  * supervisor feeds the hardware watchdog or latches the fault and stops feeding for good. Plain C
- * with ISO C includes only (tests/framework/host/test_supervision.c). The supervisor thread in the adapter
- * zone (framework/ports/zephyr/supervisor_zephyr.c) holds the lock, the clock and the watchdog token, and
- * asks this state what to do once per feed period.
+ * with ISO C includes only (tests/framework/host/test_supervision.c). The supervisor thread in the
+ * adapter zone (framework/ports/zephyr/supervisor_zephyr.c) holds the lock, the clock and the
+ * watchdog token, and asks this state what to do once per feed period.
  *
  * The latch comes first: the poll that finds a fault returns SUPERVISION_LATCH once, and every
  * later poll returns SUPERVISION_STOPPED, so the supervisor writes the record and requests a reset

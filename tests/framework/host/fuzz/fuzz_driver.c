@@ -7,8 +7,8 @@
  * as a regression check). A build with libFuzzer links its own main instead of this file.
  *
  * The seeds are text: the input bytes as pairs of hexadecimal digits, white space ignored, because
- * this repository keeps no binary file (tests/framework/tooling/test_devcontainer.py). The check host-fuzz
- * writes them as raw files for libFuzzer.
+ * this repository keeps no binary file (tests/framework/tooling/test_devcontainer.py). The check
+ * host-fuzz writes them as raw files for libFuzzer.
  */
 
 #include <stdbool.h>

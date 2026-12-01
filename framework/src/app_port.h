@@ -4,8 +4,8 @@
 
 /*
  * The port of the application thread (specification section 3.3, "One caller"), implemented in the
- * adapter zone (framework/ports/zephyr/app_zephyr.c): one framework thread, named "application", in the
- * startup band (priority 8, below the supervisor), that runs the work function of the start
+ * adapter zone (framework/ports/zephyr/app_zephyr.c): one framework thread, named "application", in
+ * the startup band (priority 8, below the supervisor), that runs the work function of the start
  * function for each batch of requests. It calls init, start and stop of the application through the
  * application contract (app_contract.h), so those calls never run at the same time. Requests are
  * bits; requests posted while the work function runs wait for the next batch.

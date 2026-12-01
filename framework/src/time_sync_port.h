@@ -4,10 +4,10 @@
 
 /*
  * The port to the operating system for time synchronisation. The framework core
- * declares it and the adapter zone (framework/ports/zephyr/time_sync_zephyr.c) implements it with Zephyr
- * kernel calls and the Zephyr SNTP library, so framework/src includes no Zephyr, socket or SNTP
- * header: the link joins the two, no include does. This header includes only ISO C and the policy
- * header, which owns the types of an instant and of a query result.
+ * declares it and the adapter zone (framework/ports/zephyr/time_sync_zephyr.c) implements it with
+ * Zephyr kernel calls and the Zephyr SNTP library, so framework/src includes no Zephyr, socket or
+ * SNTP header: the link joins the two, no include does. This header includes only ISO C and the
+ * policy header, which owns the types of an instant and of a query result.
  *
  * The port has one thread, one query at a time and no handle. Calls are made from thread context.
  */
