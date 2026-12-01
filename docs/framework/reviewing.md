@@ -6,7 +6,6 @@ This page is a checklist for the person who reviews a pull request in this repos
 CONTRIBUTING.md says nothing, the page says so and invents no rule.
 
 The words `PASS`, `REVISE`, `ESCALATE`, "owner" and "reviewer" are in the [glossary](glossary.md#people-and-board-procedures).
-If you are the author, [first-change.md](first-change.md) shows the other side of the same process.
 
 ## 1. Who reviews, and what they read
 

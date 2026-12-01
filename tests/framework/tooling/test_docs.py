@@ -215,7 +215,8 @@ class Tracking(unittest.TestCase):
         self.assertIn("has not happened", body)
 
     def test_the_main_documents_point_at_the_tracking_history(self):
-        for name in ("docs/framework/roadmap.md", "docs/framework/README.md", "docs/framework/glossary.md"):
+        # The roadmap no longer links the tracking history: how the work was tracked is not status.
+        for name in ("docs/framework/README.md", "docs/framework/glossary.md"):
             self.assertIn("history/board-runs-and-tracking.md", text(name), name)
         self.assertIn("Nothing has been filed in Crux", text("docs/framework/roadmap.md"))
 
