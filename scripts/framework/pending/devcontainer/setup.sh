@@ -5,12 +5,12 @@
 # each step checks whether it is already done and does nothing then, and a step that was interrupted
 # is done again from its start.
 #
-# The layout is a workspace folder that holds the clone (named crux-controller), the .west folder,
+# The layout is a workspace folder that holds the clone (named crux), the .west folder,
 # zephyr/ and modules/. The workspace folder is bind-mounted at /workspaces/ws. The virtual
 # environment and the Zephyr SDK are in /opt/crux-cache, a named volume of this workspace folder.
 #
 # The steps are those of the base job of .github/workflows/framework-ci.yml with local values: west init -l
-# crux-controller, west update, the Python requirements of Zephyr and west sdk install. West is not
+# crux, west update, the Python requirements of Zephyr and west sdk install. West is not
 # updated again once the workspace exists: after the pin in west.yml moves, run `west update` by
 # hand. The optional Mbed TLS group of web management, which the base image needs, is not switched on
 # here (see docs/framework/native-setup.md).
@@ -32,7 +32,7 @@
 #      a typo must not fall back silently). Nothing at this revision passes the variable into the
 #      container: scripts/framework/dev-shell.sh does not yet. Set it yourself when you run this script by hand.
 #   2. else the file .crux-extra-ca.crt in the workspace folder, the parent folder of the clone (on the
-#      host, for example ~/work/crux-controller-workspace/.crux-extra-ca.crt; in the container
+#      host, for example ~/work/crux-workspace/.crux-extra-ca.crt; in the container
 #      /workspaces/ws/.crux-extra-ca.crt). That folder is already mounted, so this route works for
 #      VS Code and for the command line alike.
 #   3. else no certificate is installed and the script behaves as before.
@@ -48,7 +48,8 @@ set -euo pipefail
 
 exec 1>&2
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The clone is four levels up: <clone>/scripts/framework/pending/devcontainer/setup.sh.
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 workspace="$(dirname "$repo")"
 cache="${CRUX_CACHE_DIR:-/opt/crux-cache}"
 sdk_version="${ZEPHYR_SDK_VERSION:?ZEPHYR_SDK_VERSION is not set}"
@@ -76,11 +77,11 @@ report_failure() {
 trap report_failure EXIT
 
 step "the check of the workspace folder"
-[[ "$(basename "$repo")" == "crux-controller" ]] \
-    || fail "the clone is in a folder named '$(basename "$repo")'. West needs it to be named crux-controller (west.yml, self: path). Clone it as <workspace>/crux-controller."
+[[ "$(basename "$repo")" == "crux" ]] \
+    || fail "the clone is in a folder named '$(basename "$repo")'. West needs it to be named crux (west.yml, self: path). Clone it as <workspace>/crux."
 for marker in .bashrc .profile .ssh .gnupg .gitconfig; do
     [[ ! -e "$workspace/$marker" ]] \
-        || fail "'$workspace' looks like a home directory ($marker is in it). Put the clone in a folder of its own, for example ~/work/crux-controller-workspace/crux-controller, because west init puts .west, zephyr/ and modules/ next to it."
+        || fail "'$workspace' looks like a home directory ($marker is in it). Put the clone in a folder of its own, for example ~/work/crux-workspace/crux, because west init puts .west, zephyr/ and modules/ next to it."
 done
 
 # The container is a throw-away environment, so any directory may be trusted by its Git. The bind
@@ -139,7 +140,7 @@ fi
 # 1. The virtual environment with the pinned tools. A folder that has a python but no pip is what an
 # interrupted creation leaves, so pip is tested too. --clear starts it again from nothing.
 step "the Python virtual environment"
-tools="$repo/.devcontainer/requirements-tools.txt"
+tools="$repo/scripts/framework/pending/devcontainer/requirements-tools.txt"
 venv="$cache/venv"
 if [[ ! -x "$venv/bin/python" || ! -x "$venv/bin/pip" ]]; then
     if [[ -e "$venv" ]]; then
@@ -175,8 +176,8 @@ if [[ ! -d "$workspace/.west" || ! -f "$workspace/.west/config" || ! -d "$worksp
                 say "$workspace/.west has no config file (an interrupted west init); removing it and initialising again"
                 rm -rf "$workspace/.west"
             fi
-            say "west init -l crux-controller"
-            west init -l crux-controller
+            say "west init -l crux"
+            west init -l crux
         fi
         touch "$pending"
         say "west update (the first run fetches several GiB and takes a long time)"

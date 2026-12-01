@@ -182,7 +182,10 @@ class RepositoryFiles(unittest.TestCase):
             i for i, line in enumerate(self.attributes) if line and not line.startswith("#"))])
 
     def test_no_file_is_binary_so_no_binary_pattern_is_needed(self):
-        self.assertEqual([], files_with_nul_bytes(ROOT), "a binary file needs a `binary` line in .gitattributes")
+        # docs/evidence/ is Crux's accepted evidence, kept byte for byte by its own rules (no global text rule
+        # in the root .gitattributes), so its compressed map files are not files of the framework.
+        found = [name for name in files_with_nul_bytes(ROOT) if not name.startswith("docs/evidence/")]
+        self.assertEqual([], found, "a binary file needs a `binary` line in .gitattributes")
         marked = [line.split()[0] for line in self.attributes if line.split()[1:] == ["binary"]]
         self.assertEqual([], marked)
 
@@ -228,19 +231,21 @@ class RepositoryFiles(unittest.TestCase):
 class HostFixture:
     """A throwaway workspace folder with a copy of the files the host-side checks use."""
 
-    def __init__(self, clone="crux-controller", scripts=("check-host.sh",)):
+    # The clone is named as west.yml names it (self: path crux); the scripts sit at their paths in it.
+    def __init__(self, clone="crux", scripts=("check-host.sh",)):
         self.directory = tempfile.TemporaryDirectory()
         self.base = pathlib.Path(self.directory.name).resolve()
         self.workspace = self.base / "ws"
         self.home = self.base / "home"
         self.repo = self.workspace / clone
-        for path in (self.home, self.repo / "scripts/framework/pending/devcontainer", self.repo / "scripts"):
+        for path in (self.home, self.repo / "scripts/framework/pending/devcontainer"):
             path.mkdir(parents=True)
         for name in scripts:
             source = DEVCONTAINER / name
+            target = self.repo / "scripts/framework/pending/devcontainer" / name
             if not source.exists():
                 source = ROOT / "scripts" / "framework" / name
-            target = (self.repo / ("scripts" if source.parent.name == "scripts" else "scripts/framework/pending/devcontainer") / name)
+                target = self.repo / "scripts" / "framework" / name
             shutil.copy(source, target)
 
     def close(self):
@@ -269,21 +274,29 @@ class CheckHostScript(unittest.TestCase):
         self.assertTrue(os.access(self.path, os.X_OK))
 
     def test_it_accepts_the_layout_of_the_documentation_without_a_word(self):
-        for name in ("crux-controller", ".west", "zephyr", "modules", "bootloader", "tools", "crux",
+        for name in ("crux", ".west", "zephyr", "modules", "bootloader", "tools",
                      "twister-out", "twister-out-workload"):
             (self.fixture.workspace / name).mkdir(exist_ok=True)
         result = self.fixture.check_host()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("", result.stdout + result.stderr)
 
-    def test_it_refuses_a_clone_that_is_not_named_crux_controller(self):
-        fixture = HostFixture(clone="crux-controller-main")
-        self.addCleanup(fixture.close)
-        result = fixture.check_host()
-        self.assertEqual(2, result.returncode)
-        self.assertIn("check-host:", result.stderr)
-        self.assertIn("crux-controller-main", result.stderr)
-        self.assertIn("named crux-controller", result.stderr)
+    def test_it_refuses_a_clone_that_is_not_named_crux(self):
+        for clone in ("crux-main", "crux-controller"):
+            with self.subTest(clone=clone):
+                fixture = HostFixture(clone=clone)
+                self.addCleanup(fixture.close)
+                result = fixture.check_host()
+                self.assertEqual(2, result.returncode)
+                self.assertIn("check-host:", result.stderr)
+                self.assertIn(f"named '{clone}'", result.stderr)
+                self.assertIn("It must be named crux (west.yml, self: path)", result.stderr)
+
+    def test_an_old_crux_controller_clone_beside_the_clone_is_a_stranger(self):
+        (self.fixture.workspace / "crux-controller").mkdir()
+        result = self.fixture.check_host()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("crux-controller", result.stderr)
 
     def test_it_refuses_the_home_directory_as_the_parent_folder(self):
         result = self.fixture.check_host(HOME=str(self.fixture.workspace))
@@ -311,19 +324,19 @@ class CheckHostScript(unittest.TestCase):
     def test_it_refuses_the_root_directory_as_the_parent_folder(self):
         # A clone cannot be put in / in a test, so the real check function runs with that path.
         result = subprocess.run(
-            ["bash", "-c", 'source "$1"; check_layout /crux-controller /crux-controller', "check", str(self.path)],
+            ["bash", "-c", 'source "$1"; check_layout /crux /crux', "check", str(self.path)],
             env={"PATH": "/usr/bin:/bin", "HOME": str(self.fixture.home)}, capture_output=True, text=True)
         self.assertEqual(2, result.returncode, result.stderr)
         self.assertIn("directly in the root directory", result.stderr)
 
     def test_it_refuses_a_clone_folder_that_is_a_symbolic_link_hiding_a_home_directory_mount(self):
-        # ~/crux-controller -> /somewhere/crux-controller: the logical parent is the home directory, and
+        # ~/crux -> /somewhere/crux: the logical parent is the home directory, and
         # a mount of <folder>/.. may resolve to it, so the logical parent is compared too.
         real = self.fixture.base / "real"
-        (real / "crux-controller" / "scripts/framework/pending/devcontainer").mkdir(parents=True)
-        shutil.copy(self.path, real / "crux-controller" / "scripts/framework/pending/devcontainer" / "check-host.sh")
-        (self.fixture.home / "crux-controller").symlink_to(real / "crux-controller")
-        script = self.fixture.home / "crux-controller" / "scripts/framework/pending/devcontainer" / "check-host.sh"
+        (real / "crux" / "scripts/framework/pending/devcontainer").mkdir(parents=True)
+        shutil.copy(self.path, real / "crux" / "scripts/framework/pending/devcontainer" / "check-host.sh")
+        (self.fixture.home / "crux").symlink_to(real / "crux")
+        script = self.fixture.home / "crux" / "scripts/framework/pending/devcontainer" / "check-host.sh"
         result = subprocess.run(["bash", str(script)], env={"PATH": "/usr/bin:/bin", "HOME": str(self.fixture.home)},
                                 capture_output=True, text=True)
         self.assertEqual(2, result.returncode, result.stderr)
@@ -414,10 +427,10 @@ class DevcontainerJson(unittest.TestCase):
         self.assertEqual("vscode", self.data["remoteUser"])
         self.assertIs(True, self.data["updateRemoteUserUID"])
 
-    def test_the_workspace_is_the_parent_folder_with_the_clone_named_crux_controller(self):
+    def test_the_workspace_is_the_parent_folder_with_the_clone_named_crux(self):
         self.assertIn("source=${localWorkspaceFolder}/..,", self.data["workspaceMount"])
         target = re.search(r"target=([^,]+)", self.data["workspaceMount"]).group(1)
-        self.assertEqual(f"{target}/crux-controller", self.data["workspaceFolder"])
+        self.assertEqual(f"{target}/crux", self.data["workspaceFolder"])
 
     def test_the_sdk_and_the_virtual_environment_live_in_a_named_volume_of_this_container(self):
         # One volume for each dev container, so that two workspaces with different Zephyr
@@ -433,7 +446,7 @@ class DevcontainerJson(unittest.TestCase):
         self.assertIn("target=/home/vscode/.vscode-server/extensions", " ".join(self.data["mounts"]))
         dockerfile = read(DEVCONTAINER / "Dockerfile")
         self.assertRegex(dockerfile, r'install -d -o "\$USER_UID" -g "\$USER_GID" [^\n]*'
-                                     r'/home/vscode/\scripts/framework/pending/vscode-server/extensions\n')
+                                     r'/home/vscode/\.vscode-server/extensions\n')
 
     PROXY_NAMES = ("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy")
 
@@ -484,7 +497,7 @@ class SetupScript(unittest.TestCase):
 
     def test_west_init_and_update_run_only_when_the_workspace_is_not_initialised(self):
         guard = self.text.index('if [[ ! -d "$workspace/.west"')
-        init = self.text.index("west init -l crux-controller", guard)
+        init = self.text.index("west init -l crux\n", guard)
         update = self.text.index(f"{WEST_UPDATE_LINE}\n", init)
         self.assertLess(guard, init)
         self.assertLess(init, update)
@@ -495,7 +508,7 @@ class SetupScript(unittest.TestCase):
         guard = self.text.index('if [[ ! -d "$workspace/.west"')
         condition = self.text[guard:self.text.index("then", guard)]
         self.assertIn('-f "$pending"', condition)
-        init = self.text.index("west init -l crux-controller", guard)
+        init = self.text.index("west init -l crux\n", guard)
         touch = self.text.index('touch "$pending"', init)
         update = self.text.index(f"{WEST_UPDATE_LINE}\n", touch)
         remove = self.text.index('rm -f "$pending"', update)
@@ -640,7 +653,7 @@ echo "sudo $*" >>"$FAKE_LOG"
 class SetupFixture:
     """A temporary workspace with the real setup.sh, stand-ins for west, python3 and sudo, and a log."""
 
-    def __init__(self, clone="crux-controller"):
+    def __init__(self, clone="crux"):
         self.directory = tempfile.TemporaryDirectory()
         self.base = pathlib.Path(self.directory.name).resolve()
         self.workspace = self.base / "ws"
@@ -745,9 +758,10 @@ class SetupRuns(unittest.TestCase):
     def test_a_fresh_workspace_is_set_up_in_the_order_of_the_base_job(self):
         self.ok()
         calls = self.fixture.calls()
-        steps = ["west init -l crux-controller", "west update", "west sdk install"]
+        steps = ["west init -l crux", "west update", "west sdk install"]
         positions = [next(i for i, call in enumerate(calls) if call.startswith(step)) for step in steps]
         self.assertEqual(sorted(positions), positions)
+        self.assertIn("west init -l crux", calls)  # the clone of west.yml, self: path crux
         self.assertTrue(any(call.startswith("python -m pip install") for call in calls))
         self.assertTrue((self.fixture.sdk_dir / ".crux-installed").is_file())
 
@@ -901,11 +915,12 @@ class SetupRuns(unittest.TestCase):
         self.assertEqual(["*"], listed)
 
     def test_a_clone_with_another_name_is_refused_with_the_old_message(self):
-        fixture = SetupFixture(clone="crux-controller-main")
+        fixture = SetupFixture(clone="crux-controller")
         self.addCleanup(fixture.close)
         result = fixture.run()
         self.assertEqual(1, result.returncode)
-        self.assertIn("the clone is in a folder named 'crux-controller-main'", result.stderr)
+        self.assertIn("the clone is in a folder named 'crux-controller'. West needs it to be named crux "
+                      "(west.yml, self: path).", result.stderr)
         self.assertEqual([], fixture.calls())
 
     def test_a_home_directory_as_the_workspace_is_refused_for_every_marker(self):
@@ -1310,7 +1325,8 @@ class OrganisationCertificateFolder(unittest.TestCase):
         self.assertFalse((CERTS / ".gitignore").exists())
 
     def test_the_root_ignore_file_keeps_everything_but_the_keep_file_and_the_readme_out_of_git(self):
-        rules = read(ROOT / "scripts" / "framework" / "pending" / "gitignore").splitlines()
+        # Git reads the ignore file of the repository root; the parked copy under scripts/framework/pending/ is inert.
+        rules = read(ROOT / ".gitignore").splitlines()
         start = rules.index("scripts/framework/pending/devcontainer/certs/*")
         self.assertEqual(["scripts/framework/pending/devcontainer/certs/*", "!scripts/framework/pending/devcontainer/certs/.gitkeep", "!scripts/framework/pending/devcontainer/certs/README.md"],
                          rules[start:start + 3])
@@ -1340,8 +1356,11 @@ class OrganisationCertificateFolder(unittest.TestCase):
 
     def test_no_certificate_file_is_tracked_anywhere(self):
         # Every developer places their own file locally; none goes into the repository or a copy of it.
+        # The one exception is Crux's own TLS probe test vector (test certificates made for that test, no CA
+        # of an organisation), which this repository held before the framework moved into it.
         self.assertEqual([], self.tracked(":(glob,icase)**/*.crt", ":(glob,icase)**/*.pem",
-                                          ":(glob,icase)**/*.cer", ":(glob,icase)**/*.der"))
+                                          ":(glob,icase)**/*.cer", ":(glob,icase)**/*.der",
+                                          ":(exclude)tests/native/tls_offload_probe/credentials/*"))
 
     def test_no_page_suggests_committing_a_certificate(self):
         pages = [CERTS / "README.md", ROOT / "docs" / "framework" / "dev-container.md", ROOT / "docs" / "framework" / "troubleshooting.md"]
@@ -1354,7 +1373,7 @@ class OrganisationCertificateFolder(unittest.TestCase):
     def test_the_readme_says_what_goes_there_and_points_at_the_one_home(self):
         text = " ".join(read(CERTS / "README.md").split())
         for fragment in (".crt", ".pem", ".cer", "Rebuild Container", "never committed",
-                         "../../docs/dev-container.md#behind-a-proxy-or-with-a-company-certificate"):
+                         "../../../../../docs/framework/dev-container.md#behind-a-proxy-or-with-a-company-certificate"):
             self.assertIn(fragment, text)
 
 

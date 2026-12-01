@@ -7,7 +7,7 @@
 # The dev container mounts the PARENT folder of the clone as the west workspace, and west init puts
 # .west, zephyr/ and modules/ into it. So the parent folder must be a folder of its own:
 #
-#   <workspace>/crux-controller     the clone, named exactly so (west.yml, self: path)
+#   <workspace>/crux     the clone, named exactly so (west.yml, self: path)
 #   <workspace>/.west, zephyr, modules, ...   created by scripts/framework/pending/devcontainer/setup.sh
 #
 # It refuses (exit status 2) when the clone has another name, when the parent folder is the home
@@ -35,11 +35,11 @@ check_layout() {
         resolved_logical="$(cd "$logical_workspace" && pwd -P)"
     fi
 
-    [[ "$(basename "$repo")" == "crux-controller" ]] \
-        || refuse "the clone is in a folder named '$(basename "$repo")'. It must be named crux-controller (west.yml, self: path). Clone it as <workspace>/crux-controller."
+    [[ "$(basename "$repo")" == "crux" ]] \
+        || refuse "the clone is in a folder named '$(basename "$repo")'. It must be named crux (west.yml, self: path). Clone it as <workspace>/crux."
 
     if [[ "$workspace" == "/" || "$logical_workspace" == "/" ]]; then
-        refuse "the clone is directly in the root directory. Put it in a folder of its own, for example ~/work/crux-controller-workspace/crux-controller, because the whole parent folder is mounted into the container."
+        refuse "the clone is directly in the root directory. Put it in a folder of its own, for example ~/work/crux-workspace/crux, because the whole parent folder is mounted into the container."
     fi
 
     if [[ -n "${HOME:-}" && -d "$HOME" ]]; then
@@ -47,14 +47,14 @@ check_layout() {
     fi
     for parent in "$workspace" "$logical_workspace" "$resolved_logical"; do
         if [[ -n "$home_physical" && ( "$parent" == "$home_physical" || "$parent" == "${HOME%/}" ) ]]; then
-            refuse "the parent folder '$parent' is your home directory. Put the clone in a folder of its own, for example ~/work/crux-controller-workspace/crux-controller, because the whole parent folder is mounted into the container and west init puts .west, zephyr/ and modules/ next to the clone."
+            refuse "the parent folder '$parent' is your home directory. Put the clone in a folder of its own, for example ~/work/crux-workspace/crux, because the whole parent folder is mounted into the container and west init puts .west, zephyr/ and modules/ next to the clone."
         fi
     done
 
     for parent in "$workspace" "$logical_workspace"; do
         for marker in .ssh .gnupg .bashrc .profile .gitconfig; do
             if [[ -e "$parent/$marker" ]]; then
-                refuse "the parent folder '$parent' looks like a home directory ($marker is in it). Put the clone in a folder of its own, for example ~/work/crux-controller-workspace/crux-controller, because the whole parent folder is mounted into the container."
+                refuse "the parent folder '$parent' looks like a home directory ($marker is in it). Put the clone in a folder of its own, for example ~/work/crux-workspace/crux, because the whole parent folder is mounted into the container."
             fi
         done
     done
@@ -64,7 +64,7 @@ check_layout() {
     for entry in "$workspace"/*; do
         name="${entry##*/}"
         case "$name" in
-            crux-controller | .west | zephyr | modules | bootloader | tools | crux | twister-out* | .crux-extra-ca.crt) ;;
+            crux | .west | zephyr | modules | bootloader | tools | twister-out* | .crux-extra-ca.crt) ;;
             *) others="$others $name" ;;
         esac
     done
@@ -77,5 +77,6 @@ check_layout() {
 # Run the check unless the file is only sourced (the tests call check_layout with other paths).
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     script_dir="$(dirname "${BASH_SOURCE[0]}")"
-    check_layout "$(cd "$script_dir/.." && pwd -P)" "$(cd "$script_dir/.." && pwd -L)"
+    # The clone is four levels up: <clone>/scripts/framework/pending/devcontainer/check-host.sh.
+    check_layout "$(cd "$script_dir/../../../.." && pwd -P)" "$(cd "$script_dir/../../../.." && pwd -L)"
 fi
