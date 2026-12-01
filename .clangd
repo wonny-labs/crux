@@ -1,5 +1,6 @@
 # clangd configuration: https://clangd.llvm.org/config
-# Sources that only west builds use the compilation database of the native_sim: Build task.
+# Sources that only west builds use the compilation database of the native_sim: Build task. The framework,
+# its applications, its product template and its Twister suites are west-only too; tests/framework/host is Host.
 # The other sources, including Zephyr files that the Host tests also compile, use build/clangd.
 # Every fragment that applies to a path names the same database, so their order does not matter.
 If:
@@ -19,6 +20,10 @@ If:
     - tests/psa_entropy/wolf/.*
     - tests/ssh/cli/(compile|openssh)/.*
     - tests/ssh/sftp/native_sim/.*
+    - framework/.*
+    - applications/.*
+    - templates/framework-product/.*
+    - tests/framework/.*
   PathExclude:
     - (.*/)?host/.*
     - samples/.*/linux/.*
@@ -49,6 +54,10 @@ If:
     - tests/psa_entropy/wolf/.*
     - tests/ssh/cli/(compile|openssh)/.*
     - tests/ssh/sftp/native_sim/.*
+    - framework/.*
+    - applications/.*
+    - templates/framework-product/.*
+    - tests/framework/.*
 CompileFlags:
   CompilationDatabase: build/clangd
 ---

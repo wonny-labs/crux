@@ -12,7 +12,10 @@ clangd or a container.
 import json
 import pathlib
 import re
+import subprocess
 import unittest
+
+import yaml
 
 from test_devcontainer import WEST_UPDATE, SetupFixture
 
@@ -113,6 +116,52 @@ class ClangdGccOnlyFlags(unittest.TestCase):
         # The ownership step after it gives the folder to the user of the container.
         self.assertLess(joined.index("/home/vscode/.config/clangd/config.yaml"),
                         joined.index('chown -R "$USER_UID:$USER_GID" /home/vscode'))
+
+
+class RootClangdRoutesTheFrameworkSources(unittest.TestCase):
+    """Crux's root .clangd (https://clangd.llvm.org/config) applies to the framework's files in this clone.
+
+    The framework, its application, its product template and its Twister suites are built by west only, so
+    they take the native_sim database of Crux's west-only sources; the Host suites under tests/framework/host
+    take build/clangd like Crux's other Host sources. Every fragment that applies names the same database.
+    """
+
+    WEST_ONLY_ROOTS = ("framework", "applications", "templates/framework-product", "tests/framework")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.fragments = list(yaml.safe_load_all((ROOT / ".clangd").read_text()))
+
+    def databases(self, path):
+        found = set()
+        for fragment in self.fragments:
+            condition = fragment.get("If", {})
+            if "PathMatch" in condition and not any(re.fullmatch(p, path) for p in condition["PathMatch"]):
+                continue
+            if any(re.fullmatch(p, path) for p in condition.get("PathExclude", [])):
+                continue
+            if "CompilationDatabase" in fragment["CompileFlags"]:
+                found.add(fragment["CompileFlags"]["CompilationDatabase"])
+        return found
+
+    def sources(self, *roots):
+        listing = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", *[f"{r}/*.c" for r in roots],
+                                  *[f"{r}/*.h" for r in roots]], capture_output=True, text=True, check=True)
+        return listing.stdout.split()
+
+    def test_west_only_framework_sources_use_the_native_sim_database(self):
+        sources = [s for s in self.sources(*self.WEST_ONLY_ROOTS) if not s.startswith("tests/framework/host/")]
+        self.assertGreater(len(sources), 50)
+        for path in sources:
+            with self.subTest(path=path):
+                self.assertEqual({"build/native_sim"}, self.databases(path))
+
+    def test_the_framework_host_suites_use_build_clangd(self):
+        sources = self.sources("tests/framework/host")
+        self.assertTrue(sources)
+        for path in sources:
+            with self.subTest(path=path):
+                self.assertEqual({"build/clangd"}, self.databases(path))
 
 
 class BashCompletion(unittest.TestCase):
