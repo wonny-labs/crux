@@ -1,6 +1,6 @@
 # The first account of the RT1060-EVKB bench image (row C4, decision D3)
 
-Status: **stage 2 row C4** of [the RT1060-EVKB feasibility report](rt1060-management-image-feasibility.md), for review in a Draft PR. Refs #197 and #318. **Nothing here ran on a board.** Every result is a Host test, a host script, a configure-only run, or a compile and link for `mimxrt1060_evk@B//qspi`, and the image still refuses to start (the switch of C1 is untouched). The owner took D3 on 2026-11-08, as recommended: *"the first account on a reachable board comes from a password in an untracked file, hashed into the manifest"* ("추천대로 진행해주고", [decisions](rt1060-management-image-feasibility.md#owner-decisions)). This row does not approve any board stage.
+Status: **stage 2 row C4** of [the RT1060-EVKB feasibility report](rt1060-management-image-feasibility.md), for review in a Draft PR. Refs #197 and #318. **Nothing here ran on a board.** Every result is a Host test, a host script, a configure-only run, or a compile and link for `mimxrt1060_evk@B//qspi`, and the image still refuses to start (the switch of C1 is untouched). The owner took D3 on 2026-11-08, as recommended: *"the first account on a reachable board comes from a password in an untracked file, hashed into the manifest"* ([decisions](rt1060-management-image-feasibility.md#owner-decisions)). This row does not approve any board stage.
 
 ## Result
 
@@ -156,7 +156,7 @@ Four real configurations of the bench image, with the environment variable unset
 | Need | The product's way |
 | --- | --- |
 | The first account | A **serial setup step**: the Command line contract's `!setup` loop ([cli-contract.md](cli-contract.md)) creates it from a password a person types at the console. It exists on Host and is composed in no image yet ([management-in-a-product.md](management-in-a-product.md)). Nothing is in the image. |
-| A user's access without a shared password | **User public keys** for SSH (Ed25519 and ECDSA), which no command or route registers yet: [Issue #318](https://github.com/wonny-labs/crux-pilot/issues/318). |
+| A user's access without a shared password | **User public keys** for SSH (Ed25519 and ECDSA), which no command or route registers yet: [Issue #318](https://github.com/wonny-labs/crux/issues/318). |
 | Never | A password, derived or not, in the image, the repository or a log. `CONFIG_CRUX_BENCH_FIRST_ACCOUNT_FILE` is a **bench test form** under the declaration of C1, accepted on this board and this bench only, like the test host key. |
 
 ## Decisions taken in C4

@@ -4,10 +4,11 @@ The composition is MCUboot RAM load with revert on the RT1060-EVK Rev B (build o
 board-level files live in `zephyr/boot/boards/<board>/` (owner decision of 9 November 2026,
 option B; docs/boot-composition.md). These rules read files only and use the standard library,
 because `host.yml` runs this directory without west or PyYAML. The build itself runs in
-`scripts/test-boot-composition.sh`, wired into the `runtime` shard of `zephyr.yml`.
+`scripts/test-boot-composition.sh`, a check of the `zephyr-runtime` job in `scripts/ci/checks.toml`.
 """
 from pathlib import Path
 import re
+import tomllib
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
@@ -17,6 +18,7 @@ TRIAL = REPO / "docs/evidence/boot-update/trial-inputs"
 PAGE = REPO / "docs/boot-composition.md"
 SCRIPT = REPO / "scripts/test-boot-composition.sh"
 ZEPHYR_WORKFLOW = REPO / ".github/workflows/zephyr.yml"
+CI_CHECKS = REPO / "scripts/ci/checks.toml"
 # The files of the argument set and the trial inputs of #141 build A that they were taken from.
 FILES = {
     "mcuboot.conf": "build-a-mcuboot.conf",
@@ -123,11 +125,117 @@ class BuildCheckTest(unittest.TestCase):
         self.assertNotIn("-name .config", self.code)
 
     def test_the_runtime_shard_runs_the_script(self):
-        text = read(ZEPHYR_WORKFLOW)
-        match = re.search(r"- name: [^\n]*\n(?:(?!      - ).*\n)*?.*scripts/test-boot-composition\.sh", text)
-        self.assertIsNotNone(match, "zephyr.yml does not run scripts/test-boot-composition.sh")
-        step = match.group(0)
-        self.assertIn("if: matrix.shard == 'runtime'", step)
+        checks = tomllib.loads(read(CI_CHECKS))["check"]
+        runs = [c for c in checks if "scripts/test-boot-composition.sh" in c["run"]]
+        self.assertEqual(1, len(runs), "scripts/ci/checks.toml must run scripts/test-boot-composition.sh once")
+        self.assertEqual("zephyr-runtime", runs[0]["job"])
+        if ZEPHYR_WORKFLOW.parent.is_dir():  # a copy without .github/ runs the job through the Jenkinsfile
+            self.assertIn("runtime", read(ZEPHYR_WORKFLOW).split("shard: [", 1)[1].split("]", 1)[0])
+
+class BuildCheckWiringTest(unittest.TestCase):
+    """The board-free checks that read the build output are called by the composition script.
+
+    They were merged as separate tools (scripts/check-boot-config.py, tests/target/check_boot_images.sh) and
+    did nothing in CI until this script called them. The script itself needs Linux, west and a build, so
+    these rules read it as text, like the rules of BuildCheckTest.
+    """
+
+    def setUp(self):
+        self.script = read(SCRIPT)
+        self.code = "\n".join(l for l in self.script.splitlines() if not l.lstrip().startswith("#"))
+
+    def position(self, text):
+        index = self.code.find(text)
+        self.assertNotEqual(-1, index, f"the script does not contain: {text}")
+        return index
+
+    def test_the_script_runs_the_build_configuration_check_on_its_own_build(self):
+        self.assertIn(
+            '"$python" "$repo/scripts/check-boot-config.py" "$build" --image "$image" ||', self.code)
+        self.assertIn("the boot build configuration check failed", self.code)
+
+    def test_the_configuration_check_runs_after_the_configurations_it_reads_exist(self):
+        # It reads both .config files, so it follows the lines that already insist on them.
+        call = self.position("check-boot-config.py")
+        self.assertLess(self.position('[[ -f "$config" ]]'), call)
+        self.assertLess(self.position('[[ -f "$app_config" ]]'), call)
+
+    def test_the_script_requires_the_padded_confirmed_image_of_the_slot_size(self):
+        # docs/secure-boot-board-test-procedure.md section 4 step 4 hands this file to the bench. The
+        # explicit path avoids the search by name that returned a wrong file once (see above).
+        self.assertIn('confirmed="$build/$image/zephyr/zephyr.signed.confirmed.bin"', self.code)
+        self.assertIn("slot_size=3145728", self.code)
+        self.assertIn('[[ -f "$confirmed" ]]', self.code)
+        self.assertIn('"$(stat -c %s "$confirmed")" -eq "$slot_size"', self.code)
+
+    def test_the_slot_size_is_the_one_the_image_check_and_the_procedure_use(self):
+        images = read(REPO / "tests/target/check_boot_images.sh")
+        self.assertIn("slot_size=3145728", images)
+        procedure = read(REPO / "docs/secure-boot-board-test-procedure.md")
+        self.assertIn("`<app-out>/zephyr.signed.confirmed.bin` | 3,145,728 B, the slot size", procedure)
+
+    def test_the_script_runs_the_image_check_on_its_own_build_with_its_own_tools(self):
+        self.assertIn(
+            'CRUX_PYTHON="$python" CRUX_WORKSPACE="$workspace" "$repo/tests/target/check_boot_images.sh" "$build" ||',
+            self.code)
+        self.assertIn("the boot image check failed", self.code)
+        self.assertTrue((REPO / "tests/target/check_boot_images.sh").stat().st_mode & 0o111)
+
+    def test_the_image_check_runs_after_the_images_are_signed_verified_and_confirmed(self):
+        call = self.position("check_boot_images.sh")
+        self.assertLess(self.position("imgtool.py\" verify"), call)
+        self.assertLess(self.position("zephyr.signed.confirmed.bin"), call)
+        self.assertLess(self.position("check-boot-config.py"), call)
+
+    def test_the_new_checks_come_before_the_final_report(self):
+        report = self.position("Boot composition: MCUboot")
+        self.assertLess(self.position("check_boot_images.sh"), report)
+        self.assertLess(self.position("check-boot-config.py"), report)
+
+    def test_the_config_check_header_says_who_calls_it_and_that_the_edit_is_approved(self):
+        header = read(REPO / "scripts/check-boot-config.py").split('"""')[1]
+        self.assertIn("scripts/test-boot-composition.sh calls it", header)
+        self.assertIn("approved by the project owner on 2026-11-16", header)
+        self.assertNotIn("pending", header)
+
+    def test_the_tests_readme_does_not_call_the_wiring_pending(self):
+        readme = read(REPO / "tests/README.md")
+        self.assertNotIn("pending the owner's approval", readme)
+        self.assertIn("check_boot_images.sh", readme)
+        self.assertIn("check-boot-config.py", readme)
+        self.assertIn("recorded in the header of each of those two scripts", readme)
+
+    def test_no_existing_check_of_the_script_was_dropped(self):
+        # The wiring is additive (belt and braces with the inline greps, as the proposal recommends).
+        for line in (
+            "CONFIG_BOOT_RAM_LOAD=y",
+            "CONFIG_BOOT_RAM_LOAD_REVERT=y",
+            "CONFIG_RETENTION_BOOTLOADER_INFO_TYPE_MCUBOOT=y",
+            "expect_refused",
+        ):
+            self.assertIn(line, self.code)
+
+    def test_the_script_still_builds_nothing_extra_and_never_touches_a_board(self):
+        for forbidden in ("west flash", "west debug", "openocd", "pyocd", "JLink", " keygen"):
+            self.assertNotIn(forbidden, self.code)
+
+    def test_the_procedure_no_longer_says_the_ci_check_ignores_the_confirmed_image(self):
+        procedure = read(REPO / "docs/secure-boot-board-test-procedure.md")
+        self.assertNotIn("The CI check does not test for this file", procedure)
+        self.assertIn("zephyr.signed.confirmed.bin", procedure)
+
+    def test_the_documents_say_that_the_composition_script_calls_the_image_check(self):
+        for name in ("docs/boot-image-inspection.md", "docs/boot-overview.md", "docs/boot-composition.md",
+                     "docs/secure-boot-and-update-review.md"):
+            text = read(REPO / name)
+            # The owner approved the protected-path edits on 2026-11-16 (#489); the pages say so and no
+            # longer say that the approval is pending.
+            self.assertIn("approved by the owner on 2026-11-16", text, name)
+            self.assertNotIn("pending the owner's approval", text, name)
+            # The reproducibility check is still unwired, so only the image check's statements are refused.
+            self.assertNotIn("check against the real build output is prepared there and not wired into CI", text, name)
+            self.assertNotIn("`imgtool sign` is prepared and not wired", text, name)
+            self.assertNotIn("**not wired into CI** and has never run on a real build (#467)", text, name)
 
 
 if __name__ == "__main__":

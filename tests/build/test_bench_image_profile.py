@@ -37,9 +37,22 @@ RECORDER = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(RECORDER)
 
 
+TOPDIR = '/workspace'
+
+
+def write_build_info(build, topdir=TOPDIR):
+    """The ``build_info.yml`` that ``west build`` leaves in the build directory; it names the west workspace."""
+    (Path(build) / 'build_info.yml').write_text('west:\n  topdir: %s\n' % json.dumps(str(topdir)))
+
+
 def synthetic_image(root, config=CONFIG, symbols=SYMBOLS):
-    """A synthetic layout whose symbol table holds exactly ``symbols`` (name, size), duplicates included."""
-    binary, elf, cfg = fixture(root, 'network')
+    """A synthetic layout whose symbol table holds exactly ``symbols`` (name, size), duplicates included.
+
+    The files sit where a build leaves them: ``<root>/zephyr/``, next to ``<root>/build_info.yml``."""
+    folder = Path(root) / 'zephyr'
+    folder.mkdir(parents=True, exist_ok=True)
+    write_build_info(root)
+    binary, elf, cfg = fixture(folder, 'network')
     data = bytearray(elf.read_bytes())
     names = b'\0rom_start\0.shstrtab\0.symtab\0'
     offsets = []
@@ -211,10 +224,27 @@ class FirmwareIdentity(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             paths = synthetic_image(Path(tmp))
             facts = bench_image.check_image(*paths, **zephyr_roles(tmp))
-            identity = dict(algorithm=RECORDER.FIRMWARE_IDENTITY_ALGORITHM, target='mimxrt1060_evk@B//qspi',
+            identity = dict(algorithm='crux-firmware-identity-v2', target='mimxrt1060_evk@B//qspi',
                             image_sha256=hashlib.sha256(paths[0].read_bytes()).hexdigest(),
-                            configuration_sha256=hashlib.sha256(RECORDER.normalised_config(paths[2].read_bytes())).hexdigest())
+                            configuration_sha256=hashlib.sha256(
+                                RECORDER.workspace_mapped_config(paths[2].read_bytes(), TOPDIR)).hexdigest())
             self.assertEqual(facts['firmware_identity'], RECORDER.firmware_digest(identity))
+
+    def test_the_workspace_comes_from_build_info_and_its_quoted_paths_do_not_change_the_identity(self):
+        identities = []
+        for topdir in ('/workspace', '/ws/deeper'):
+            with tempfile.TemporaryDirectory() as tmp:
+                paths = synthetic_image(Path(tmp), CONFIG + 'CONFIG_TF_PSA_CRYPTO_MODULE_DIR="%s/modules/crypto"\n' % topdir)
+                write_build_info(tmp, topdir)
+                identities.append(bench_image.check_image(*paths, **zephyr_roles(tmp))['firmware_identity'])
+        self.assertEqual(identities[0], identities[1])
+
+    def test_an_image_without_build_info_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = synthetic_image(Path(tmp))
+            (Path(tmp) / 'build_info.yml').unlink()
+            with self.assertRaisesRegex(ValueError, 'build_info.yml'):
+                bench_image.check_image(*paths, **zephyr_roles(tmp))
 
     def test_the_identity_follows_the_image_and_the_configuration(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -225,11 +255,19 @@ class FirmwareIdentity(unittest.TestCase):
             self.assertNotEqual(bench_image.check_image(binary, elf, config, **roles)['firmware_identity'], first)
 
     def test_the_recorded_configuration_and_image_hash_reproduce_the_recorded_identity(self):
+        """The recorded identity is v1 and stays so; v2 keeps its image and configuration hashes (no quoted path)."""
         recorded = json.loads((EVIDENCE / 'firmware-identity.json').read_text())
         self.assertEqual(FACTS['image']['firmware_identity'], recorded['firmware_identity_digest'])
         self.assertEqual(FACTS['image']['bin_sha256'], recorded['identity']['image_sha256'])
-        got = bench_image.firmware_identity_of(FACTS['image']['bin_sha256'], (EVIDENCE / 'config.txt').read_bytes())
-        self.assertEqual(got, FACTS['image']['firmware_identity'])
+        config = (EVIDENCE / 'config.txt').read_bytes()
+        v1 = dict(algorithm='crux-firmware-identity-v1', target=bench_image.TARGET, image_sha256=FACTS['image']['bin_sha256'],
+                  configuration_sha256=hashlib.sha256(RECORDER.normalised_config(config)).hexdigest())
+        self.assertEqual(RECORDER.firmware_digest(v1), FACTS['image']['firmware_identity'])
+        v2 = RECORDER.firmware_identity_record(FACTS['image']['bin_sha256'], config, bench_image.TARGET, '/ws')
+        self.assertEqual(v2['configuration_sha256'], v1['configuration_sha256'])
+        got = bench_image.firmware_identity_of(FACTS['image']['bin_sha256'], config, '/ws')
+        self.assertEqual(got, RECORDER.firmware_digest(v2))
+        self.assertNotEqual(got, FACTS['image']['firmware_identity'])
 
 
 def plan_pins():

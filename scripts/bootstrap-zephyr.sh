@@ -9,8 +9,9 @@ if [[ $# -gt 1 || ( $# -eq 1 && "${1:-}" != "--install-sdk" ) ]]; then
     printf 'Usage: %s [--install-sdk]\n' "$0" >&2
     exit 2
 fi
-if [[ "$repo" != "$workspace/crux-pilot" ]]; then
-    printf 'Expected repo at %s/crux-pilot; got %s\n' "$workspace" "$repo" >&2
+# crux-pilot is the folder name of older clones, accepted until the consumers have moved.
+if [[ "$repo" != "$workspace/crux" && "$repo" != "$workspace/crux-pilot" ]]; then
+    printf 'Expected repo at %s/crux; got %s\n' "$workspace" "$repo" >&2
     exit 2
 fi
 if ! command -v west >/dev/null 2>&1; then
@@ -21,7 +22,14 @@ fi
 if [[ ! -f "$workspace/.west/config" ]]; then
     (cd "$workspace" && west init -l "$repo")
 fi
-(cd "$workspace" && west update)
+# --narrow fetches only the pinned revisions, not every branch and tag of each project. Git
+# prints no progress when its output is not a terminal, so the fetch looks stuck; -o=--progress
+# forces it, except in CI, where it would fill the log.
+update_args=(--narrow)
+if [[ -z "${CI:-}" ]]; then
+    update_args+=(-o=--progress)
+fi
+(cd "$workspace" && west update "${update_args[@]}")
 "$python_bin" -m pip install --disable-pip-version-check --no-cache-dir \
     -r "$workspace/zephyr/scripts/requirements-base.txt" \
     -r "$workspace/zephyr/scripts/requirements-build-test.txt" \
@@ -36,10 +44,19 @@ if [[ "${1:-}" == "--install-sdk" ]]; then
     if [[ -n "${CRUX_GITHUB_TOKEN:-}" ]]; then
         sdk_args+=(--personal-access-token "$CRUX_GITHUB_TOKEN")
     fi
-    (cd "$workspace/zephyr" && west sdk install "${sdk_args[@]}")
+    # GitHub Releases sometimes answers 5xx for a while (sha256.sum, the SDK archive, the toolchain).
+    # Repeat the install a few times on such a failure only; a checksum mismatch, a 4xx or a TLS
+    # failure stops it. Exception: setup.sh hides the cause of a failed toolchain download, so any
+    # such failure is repeated, a 4xx or a TLS failure included.
+    # A repeat is safe: west downloads into a temporary directory that it removes, and moves the SDK
+    # into place only after the checksum matched; the SDK's setup.sh removes a partial toolchain
+    # download, creates the toolchain directory only after it, and skips a toolchain already there.
+    # No new attempt starts after 600 s. One attempt is not interrupted: on 8 November the toolchain
+    # download of one job ran for 2.6 minutes before it failed.
+    (cd "$workspace/zephyr" && "$python_bin" "$repo/scripts/retry_transient.py" --deadline 600 -- \
+        west sdk install "${sdk_args[@]}")
 elif [[ $# -eq 0 ]]; then
-    printf 'SDK prerequisite: Zephyr SDK v1.0.1; arm-zephyr-eabi toolchain.\n'
-    printf 'After confirming storage headroom, run: scripts/bootstrap-zephyr.sh --install-sdk\n'
+    printf 'Next, with enough free disk, install the Zephyr SDK 1.0.1: scripts/bootstrap-zephyr.sh --install-sdk\n'
 else
     exit 0
 fi

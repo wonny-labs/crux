@@ -1,6 +1,6 @@
 # The web examples end to end on `native_sim`
 
-Status: merged in [PR #293](https://github.com/wonny-labs/crux-pilot/pull/293) for [Issue #220](https://github.com/wonny-labs/crux-pilot/issues/220). Host and
+Status: Host and
 `native_sim` evidence only. **Nothing here ran on a board, and nothing here is device timing, memory or physical
 evidence.** Measuring on RT1060-EVKB is separately approved and is not part of this work. Preact and Angular are examples,
 and Crux promises no product-ready interface.
@@ -25,7 +25,7 @@ deep-link fallback, connection limits, the real session clock, the real `409` an
 | Listener certificate | **The declared test certificate** of #263, as in #242 | Chrome accepts its key alone, [below](#how-the-browser-trusts-the-test-certificate) |
 | Configuration save | **No provider**, decision C6: a save fails with `not_supported`, and a network change gets `501` | The cases that need a successful save are skipped on `native_sim` and say why |
 | Reboot | **Not composed.** #214's service is merged on `main` (479342f) but is not composed in the services image, whose image check holds exactly the 12 component routes. **The reboot flow is mock-only**, and results say so. | Skipped with that reason |
-| The small example project, `samples/web_project` | **Built**: a page and a project route through the public route contract, with no native header | Host: `Web.project_sample` |
+| The small example project, `tests/web/project_sample/project` | **Built**: a page and a project route through the public route contract, with no native header | Host: `Web.project_sample` |
 | Firefox, Safari, Edge | **Not run.** Chrome only. | |
 | Anything on RT1060-EVKB | **Not run, not compiled here** | |
 
@@ -313,14 +313,14 @@ reboot predate the Angular network settings and restart screens of #243. The sha
 
 | Finding | For |
 | --- | --- |
-| Since #288 (47ff265) the Preact configuration screen's `update()` clears the row's `working` flag before the read-back after an update and holds its in-flight flag until the read-back ends, while `busy` reads only `working` and `saving`. So **Save changes** and the other rows' **Update** buttons show as enabled during the read-back, and a click on any of them is dropped with no message: `save()` and `update()` return on the in-flight flag (`config.tsx:177` for `update()`). #289 kept the window inside its `try`/`finally`. Decision 12 of #288 and #289 implies a disabled button. The mock's read-back is too fast to show it; a device's is not. The Angular example is not affected. The shared case now waits for the read-back, which **hides the window rather than fixing it**. Fix: count the read-back as the row's work (keep `working` until `readValue` settles, or a `reading` flag that feeds `busy`), or release the in-flight flag before the read-back; queueing is more than needed. A follow-up mock case must hold the read-back `GET` with `page.route`. | Follow-up PR after #293, by the coordinator |
+| Since #288 (47ff265) the Preact configuration screen's `update()` clears the row's `working` flag before the read-back after an update and holds its in-flight flag until the read-back ends, while `busy` reads only `working` and `saving`. So **Save changes** and the other rows' **Update** buttons show as enabled during the read-back, and a click on any of them is dropped with no message: `save()` and `update()` return on the in-flight flag (`config.tsx:177` for `update()`). #289 kept the window inside its `try`/`finally`. Decision 12 of #288 and #289 implies a disabled button. The mock's read-back is too fast to show it; a device's is not. The Angular example is not affected. The shared case now waits for the read-back, which **hides the window rather than fixing it**. Fix: count the read-back as the row's work (keep `working` until `readValue` settles, or a `reading` flag that feeds `busy`), or release the in-flight flag before the read-back; queueing is more than needed. A follow-up mock case must hold the read-back `GET` with `page.route`. | Follow-up PR after #293 |
 | The services image of #242 has no offload shutdown, so its inactivity timer does nothing on `native_sim`: an idle connection keeps its slot for ever there | #242's image, `native_sim` only |
 | The full login table answers `Retry-After: 1` while it frees after about 17 to 20 s | #186, decision 2, declared |
 | A browser opens one connection for these small examples and reuses it, so the three client slots were never all taken by one page | Load evidence on a target, #197 |
 
 ## The small example project
 
-`samples/web_project` adds a page and an API route of a project's own, with Crux's public contracts and no native header. What it uses, and what a composition writes, are in [its README](../samples/web_project/README.md). The checks below are the evidence.
+`tests/web/project_sample/project` adds a page and an API route of a project's own, with Crux's public contracts and no native header. What it uses, and what a composition writes, are in [its README](../tests/web/project_sample/project/README.md). The checks below are the evidence.
 
 | Check | Level | Result |
 | --- | --- | --- |

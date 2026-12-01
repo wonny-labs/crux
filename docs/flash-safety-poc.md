@@ -2,7 +2,7 @@
 
 > **Status: historical experiment.** A software-only proof of concept, not an adopted design. For the current state see [Component readiness](component-readiness.md).
 
-Experimental, software-only follow-up to [Issue #22](https://github.com/wonny-labs/crux-pilot/issues/22)
+Experimental, software-only follow-up to [Issue #22](https://github.com/wonny-labs/crux/issues/22)
 and the accepted [storage assessment](storage-configuration-assessment.md).
 This is not an adopted Flash driver, partition layout, backend or production recovery policy.
 **Do not program this image.** Its native driver initialization is also unqualified.
@@ -10,7 +10,7 @@ This is not an adopted Flash driver, partition layout, backend or production rec
 ## Implemented experiment
 
 The default build and pinned dependency checkouts are unchanged. The standalone
-`samples/flash_safety_poc` composition generates three private source copies using
+`tests/board_images/flash_safety_check` composition generates three private source copies using
 `scripts/prepare-flash-poc.py`, checks their exact upstream SHA-256 identities,
 and substitutes them only in that composition's native library targets.
 Upstream copyright/licence notices remain in generated copies. No copied third-party
@@ -54,7 +54,7 @@ containers, read-only upstream/cache mounts and no device exposure were used.
 In the documented Linux environment, with `ZEPHYR_BASE` and SDK configured:
 
 ```sh
-scripts/test-flash-poc.sh
+scripts/test-flash-safety-check.sh
 ```
 
 The recorded build used the same west command with an isolated output directory
@@ -118,7 +118,7 @@ permission follows from software tests or this Draft PR.
 
 ## Independent review
 
-Separate Reviewer `/root/flash_probe_review` returned **PASS for the limited
+A separate independent Reviewer returned **PASS for the limited
 software PoC**, independently checking current source transformations, late-error
 tests, ELF bytes/configuration pointer chain and retained build/Host evidence.
 Earlier REVISE findings were corrected and re-reviewed. One macOS lower-harness
@@ -145,7 +145,7 @@ The full PoC target build and ELF tests remain a **documented manual merge gate*
 not an automated GitHub required check or branch-protection rule. For a PR changing
 the generator, sample, test harness, verifier or pinned native inputs:
 
-1. Run `scripts/test-flash-poc.sh` in the documented Linux environment, with the
+1. Run `scripts/test-flash-safety-check.sh` in the documented Linux environment, with the
    pinned workspace and SDK configured. Retain the full command output, input
    hashes, generated configuration/linker/map, ELF/BIN identity and selected
    disassembly. It must pass the fault harness, target build and three ELF tests.
@@ -167,5 +167,5 @@ A GCC CI failure also required expanding a compact `if` statement in generated
 host-test C into braces and separate lines. This changes no test assertions,
 PoC driver behavior or warning policy. The complete manual gate was rerun with
 GCC and the fault harness with Clang; the target ELF remains unchanged. [Review provenance and resolved findings](evidence/flash-safety-poc/review-record.md)
-separate the local subagent review from the later GitHub technical review. Neither
+separate the local independent review from the later GitHub technical review. Neither
 is a production-safety approval or authorisation to merge.

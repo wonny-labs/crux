@@ -1,4 +1,5 @@
 #include "status_test.h"
+#include "../support/child_exit/child_exit.h"
 
 #include <stdlib.h>
 #include <sys/wait.h>
@@ -20,7 +21,7 @@ void run_case(const char *name, void (*body)(void))
     if (child == 0) {
         body();
         fflush(NULL);
-        _exit(access_test_failures == 0 ? 0 : 1);
+        crux_test_child_exit(access_test_failures == 0 ? 0 : 1);
     }
     int status = 0;
     waitpid(child, &status, 0);
@@ -80,7 +81,7 @@ crux_mgmt_status_config_t fixture_config(void)
 {
     crux_mgmt_status_config_t config = {
         .platform_version = "1.2.3",
-        .project_version = "pilot-7",
+        .project_version = "demo-7",
         .boot_reset_cause_status = CRUX_OK,
         .boot_reset_cause = {.supported = CRUX_RESET_CAUSE_POR | CRUX_RESET_CAUSE_WATCHDOG |
                                           CRUX_RESET_CAUSE_PIN,

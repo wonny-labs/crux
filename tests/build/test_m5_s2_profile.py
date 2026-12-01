@@ -19,7 +19,8 @@ import prepare_m5_network as subject
 import program_m5_image as program
 from image_profile import ImageProfile
 from test_m5_image_profile import Fixture, product_profile
-from test_m5_s2_image import CONFIG, FACTS, synthetic_image
+from test_m5_s2_image import CONFIG, FACTS, RECORDER, synthetic_image
+from test_bench_image_profile import TOPDIR, write_build_info
 
 S2_NAME = 's2-controller-physical'
 WEST = FACTS['west']
@@ -57,6 +58,7 @@ class S2Fixture(Fixture):
         binary, elf, config = synthetic_image(self.root / 'image')
         for source, name in ((binary, 'zephyr.bin'), (elf, 'zephyr.elf'), (config, '.config')):
             (folder / name).write_bytes(source.read_bytes())
+        write_build_info(self.build)
         self.set_projects(self.projects())
 
 
@@ -235,9 +237,26 @@ class S2Freeze(S2Fixture):
         self.assertRegex(record['image']['firmware_identity'], r'^[0-9a-f]{64}$')
 
     def test_the_firmware_identity_matches_the_recorded_one_for_the_recorded_image(self):
-        # The recorder's own functions, the real normalised configuration and the recorded image hash.
-        self.assertEqual(subject.firmware_identity_of(FACTS['image']['sha256'], (HERE / 'fixtures/s2-controller/s2.config').read_bytes()),
-                         FACTS['image']['firmware_identity'])
+        # The recorder's own functions, the real normalised configuration and the recorded image hash. The recorded
+        # value is v1; the v2 value keeps its image and configuration hashes and differs only by the algorithm name.
+        config = (HERE / 'fixtures/s2-controller/s2.config').read_bytes()
+        v2 = RECORDER.firmware_identity_record(FACTS['image']['sha256'], config, FACTS['image']['firmware_identity_target'], TOPDIR)
+        self.assertEqual(subject.firmware_identity_of(FACTS['image']['sha256'], config, TOPDIR), RECORDER.firmware_digest(v2))
+        v1 = dict(v2, algorithm='crux-firmware-identity-v1')
+        self.assertEqual(RECORDER.firmware_digest(v1), FACTS['image']['firmware_identity'])
+
+    def test_the_manifest_identity_is_v2_of_the_frozen_image_and_build_info(self):
+        record = self.prepare(self.profile)
+        folder = self.build / 'zephyr'
+        expected = RECORDER.firmware_identity_record(subject.sha(folder / 'zephyr.bin'), (folder / '.config').read_bytes(),
+                                                     'mimxrt1060_evk@B//qspi', TOPDIR)
+        self.assertEqual(record['image']['firmware_identity'], RECORDER.firmware_digest(expected))
+        self.assertIn(str((self.build / 'build_info.yml').resolve()), {a['path'] for a in record['artifacts']})
+
+    def test_an_s2_image_without_build_info_is_refused(self):
+        (self.build / 'build_info.yml').unlink()
+        with self.assertRaisesRegex(ValueError, 'build_info.yml'):
+            self.prepare(self.profile)
 
     def test_the_freeze_is_refused_for_another_profile_and_for_a_changed_pin(self):
         self.prepare(self.profile)

@@ -5,6 +5,7 @@
  * Either half of a test declaration is enough. A product core can start only once, so each
  * declaration runs in a process of its own.
  */
+#include "../support/child_exit/child_exit.h"
 #include "credential_port.h"
 #include "fake_file.h"
 #include "fake_ports.h"
@@ -88,7 +89,7 @@ static void in_a_process(void (*expectation)(const crux_credential_store_info_t 
     if (child == 0) {
         expectation(declaration);
         (void)fflush(stdout);
-        _exit(0);
+        crux_test_child_exit(0);
     }
     int status = 0;
     REQUIRE(waitpid(child, &status, 0) == child);

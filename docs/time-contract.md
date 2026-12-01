@@ -1,8 +1,8 @@
 # Crux Time API contract
 
 Time provides typed clocks, authority state and Gregorian UTC conversion. The
-[accepted redesign](superpowers/specs/2026-10-25-time-redesign.md) replaces the
-original Pilot's whole-second RTC-backed get/set contract. The initial plan and
+[accepted redesign](design/time-design.md) replaces the
+original Time Pilot's whole-second RTC-backed get/set contract. The initial plan and
 [baseline](baseline.md) retain historical evidence; those physical results do
 not qualify this redesigned API or its native system realtime implementation.
 
@@ -56,6 +56,74 @@ padding. [Thread sleep](thread-sync.md#current-thread-sleep) owns native wait
 encoding limits and rechecks one original absolute deadline after early wakes.
 A valid Time comparison deadline can exceed Thread's native finite timeout range.
 
+## Monotonic resolution on Zephyr
+
+This section is for a product that measures short intervals or jitter. It adds
+no interface, option or behaviour.
+
+**What to expect.** On Zephyr the monotonic clock counts kernel ticks
+(`components/time/ports/zephyr/time_clock_zephyr.c`), so two readings differ by
+whole ticks. One tick is 1 / `CONFIG_SYS_CLOCK_TICKS_PER_SEC` seconds. Crux
+promises no finer resolution and offers no high-resolution timestamp: the
+decision on [#635](https://github.com/wonny-labs/crux/issues/635) is to document
+tick sizing instead.
+
+| `CONFIG_SYS_CLOCK_TICKS_PER_SEC` | One tick |
+| --- | --- |
+| 100 | 10 ms |
+| 1,000 | 1 ms |
+| 4,096 | about 244 us |
+| 10,000 | 100 us |
+
+The Zephyr source citations in this section were read at v4.5.0
+(`41d10b59730406bbab4ca9f1fbbe9e96aafb4966`).
+
+**Which rate an image gets.** The kernel defaults are 100 on QEMU and
+`native_sim`, 10,000 with a tickless kernel, and 100 otherwise (`kernel/Kconfig`).
+SoC and board files can override them, and so can the product's configuration.
+Read `CONFIG_SYS_CLOCK_TICKS_PER_SEC` and `CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC`
+(the cycle counter rate, see below) from the image's `zephyr/.config`.
+
+On i.MX RT, the system timer changes both values:
+
+| System timer on `mimxrt1060_evk` | Ticks/s | Cycle counter rate | Where it comes from |
+| --- | --- | --- | --- |
+| SysTick, tickless | 10,000 | 600 MHz | Recorded in the [controller build configuration](../tests/build/fixtures/s2-controller/s2.config), which has `CONFIG_PM` off (a local build, not a board result) |
+| GPT, selected by default with `CONFIG_PM` | 4,096 | 32,768 Hz | `drivers/timer/Kconfig.mcux_gpt`, `soc/nxp/imxrt/Kconfig.defconfig`; the board enables both timers (`boards/nxp/mimxrt1060_evk/mimxrt1060_evk.dtsi`) |
+
+**What the tick rate changes.**
+
+- Intervals and jitter statistics are rounded to whole ticks.
+- `crux_monotonic_deadline_after()` rounds up to the next tick boundary, so a
+  deadline can fall up to one tick later than the requested duration.
+- In a tickless kernel the rate sets the smallest timing step, not necessarily
+  the number or frequency of timer interrupts (`kernel/Kconfig`). Zephyr asks for
+  a rate at which 1 ms is a whole number of ticks.
+- With `CONFIG_TIMEOUT_64BIT=n`, kernel timeouts are 32-bit tick counts, so a
+  higher rate shortens the longest timeout. The default is `y`, and
+  `CONFIG_CRUX_THREAD`, `CONFIG_CRUX_SYNC` and `CONFIG_CRUX_SERIAL` select it.
+- The cost of a higher rate on Crux targets (processor load, power, timer driver
+  limits) is not verified. Measure it on the product's board.
+
+**Finer timing.** Read the hardware cycle counter in the product's own Zephyr
+code, as route 1 of the [composition interface
+rules](composition-interfaces.md#what-a-composition-interface-is) describes:
+
+- `k_cycle_get_32()` or `k_cycle_get_64()`. The 64-bit call needs
+  `CONFIG_TIMER_HAS_64BIT_CYCLE_COUNTER`. Without it, the call returns 0, and
+  asserts if `CONFIG_ASSERT` is enabled (`include/zephyr/kernel.h`). The GPT
+  driver above does not select that symbol.
+- Convert cycles with `sys_clock_hw_cycles_per_sec()`. On platforms where the
+  system timer frequency is not fixed it returns a run-time value, so do not
+  assume a constant (`doc/kernel/services/timing/clocks.rst`).
+- A 32-bit count wraps, so subtract in unsigned 32-bit arithmetic and keep each
+  interval shorter than one wrap: about 7 s at 600 MHz, about 36 hours at
+  32,768 Hz.
+- A slower cycle counter gives coarser steps: one cycle at 32,768 Hz is about
+  31 us.
+- Cycle counts are not `crux_monotonic_time_t` values. Do not mix the two clock
+  domains.
+
 ## Header and build ownership
 
 Follow the [repository dependency rules](../CONTRIBUTING.md#public-headers-and-module-dependencies).
@@ -70,7 +138,7 @@ Follow the [repository dependency rules](../CONTRIBUTING.md#public-headers-and-m
 | `components/time/ports/linux/` | Native monotonic clock, pthread lock and optional CLOCK_REALTIME provider |
 | `components/time/ports/zephyr/` | Native uptime/system realtime/lock and optional RTC adapter |
 | `tests/time/*.h` | Private test controls, excluded from public usage roots |
-| `samples/time/include/` | Sample-owned command interface |
+| `samples/time/shell/common/` | Sample-owned command interface and handler |
 
 External Linux applications select `CRUX_BUILD_TIME=ON` and explicitly choose
 `CRUX_TIME_PROVIDER=memory` or `linux`. Top-level development builds default to
@@ -165,6 +233,130 @@ it. A failed store does not invalidate a successful system realtime update.
 Current RTC storage accepts whole seconds only; normalized nonzero fractions
 return NOT_SUPPORTED before any write rather than being silently truncated.
 Missing/unready RTC returns NOT_READY. No generic public RTC framework is added.
+
+## Loading the RTC at boot (product recipe)
+
+This section is guidance. It restates the contract above and adds no interface, option or
+behaviour.
+
+**Where it belongs.** Crux never loads the RTC. `crux_realtime_init()` leaves Time ready but
+unset, and it never writes a default, adopts native time or loads RTC
+([`<crux/time.h>`](../components/time/include/crux/time.h), and [State and error
+precedence](#state-and-error-precedence)). Whether to load, from which device, whether to trust
+the value and what to do when there is none are application policy
+(`components/time/ports/zephyr/time_rtc_zephyr.h:6-10`; [Private port and link
+selection](#private-port-and-link-selection)). A product therefore reads the RTC in its own Zephyr
+code, in an adapter or in composition, and calls the public Time Authority API. This is route 1
+of [Composition interface rules](composition-interfaces.md): a Zephyr feature that Crux does not
+offer, behind code the product owns, with no Crux change.
+
+**Do not include `time_rtc_zephyr.h`.** It is a private port header, not a composition
+interface. It sits beside the port in `components/time/ports/zephyr/`, and no usage target
+publishes it: `crux::time` exposes only `components/time/include`, and there is no
+published composition target or header under `ports/zephyr/include/crux/` for it, as the
+[composition rules](composition-interfaces.md#the-six-rules) require. Private headers and `ports/`
+include paths are named as not being an escape hatch
+([composition-interfaces.md](composition-interfaces.md#what-is-not-an-escape-hatch)), and Zephyr
+calls stay in adapters ([ADR-0001](decisions/0001-application-boundary-and-api-stability.md), D2).
+Crux's own Zephyr test includes it, which a test may do and a product may not
+(`tests/time/zephyr/main.c`). `CONFIG_CRUX_TIME_RTC` is not needed for this recipe: it only
+compiles that private adapter.
+
+**Recipe.** Run once in thread context, after the devicetree and the RTC driver are up and before
+code that needs valid realtime:
+
+1. `crux_realtime_init()`. `crux_realtime_set()` returns NOT_READY before it.
+2. Check the product's RTC device with `device_is_ready()`, then read it with Zephyr's
+   `rtc_get_time()`. In `struct rtc_time`, `tm_year` counts from 1900 and `tm_mon` runs 0 to 11
+   (`include/zephyr/drivers/rtc.h:62-73`). Zephyr returns -ENODATA when the RTC time has not been
+   set (`rtc.h:267`). Both citations were read at Zephyr v4.4.0 and at v4.4.2, with the same line
+   numbers in each. A provider library named `crux_time_zephyr` exists
+   (`components/time/ports/zephyr/CMakeLists.txt:20`). Its include directories are the Time
+   `include` and `src` directories and the Base `include` directory, not `ports/zephyr`
+   (`CMakeLists.txt:26-30`), and the `crux::time` target links only the portable declarations
+   (`CMakeLists.txt:36-40`).
+3. Fill a `crux_datetime_t` from the fields (year `tm_year + 1900`, month `tm_mon + 1`) and call
+   `crux_realtime_from_utc()`. Crux's own adapter treats the RTC fields as UTC; use the same
+   convention for what the product stores in the RTC.
+4. `crux_realtime_set(&value, CRUX_REALTIME_SOURCE_RTC, false)`. Synchronized is false, because
+   true is accepted only with EXTERNAL.
+
+```c
+/* Product Zephyr adapter, called once from the boot sequence. `rtc` is the
+ * device the product chose (for example DEVICE_DT_GET(DT_ALIAS(rtc))). */
+crux_status_t product_adopt_rtc_at_boot(const struct device *rtc)
+{
+    crux_status_t status = crux_realtime_init();
+    if (status != CRUX_OK) {
+        return status;
+    }
+    if (!device_is_ready(rtc)) {
+        return CRUX_ERR_NOT_READY; /* time stays invalid */
+    }
+
+    struct rtc_time native = {0};
+    int err = rtc_get_time(rtc, &native);
+    if (err == -ENODATA) { /* Zephyr: the RTC time has never been set */
+        return CRUX_ERR_NO_DATA; /* time stays invalid */
+    }
+    if (err != 0) { /* any other driver error is not "never set" */
+        return CRUX_ERR_IO; /* time stays invalid */
+    }
+
+    const crux_datetime_t utc = {
+        .year = native.tm_year + 1900,
+        .month = native.tm_mon + 1,
+        .day = native.tm_mday,
+        .hour = native.tm_hour,
+        .minute = native.tm_min,
+        .second = native.tm_sec,
+        .nanoseconds = (uint32_t)native.tm_nsec,
+    };
+    crux_realtime_t value;
+    status = crux_realtime_from_utc(&utc, &value);
+    if (status != CRUX_OK) {
+        return status; /* INVALID_ARGUMENT or OUT_OF_RANGE: do not set */
+    }
+    return crux_realtime_set(&value, CRUX_REALTIME_SOURCE_RTC, false);
+}
+```
+
+The status codes returned for the two failures of `rtc_get_time()` are product policy, not a Crux
+rule. The snippet keeps `-ENODATA` apart from other errors because only `-ENODATA` means that the
+RTC was never set, and a product that reports every failure as "never set" hides driver faults.
+
+The function needs `<errno.h>`, `<crux/time.h>`, `<crux/time_authority.h>`,
+`<crux/time_calendar.h>`, `<zephyr/device.h>` and `<zephyr/drivers/rtc.h>`. The product's Kconfig
+needs `CONFIG_RTC` with a driver for its device, and `CONFIG_CRUX_TIME=y`, which the
+`crux_realtime_*` calls need and which defaults to y when `CONFIG_RTC` is set
+(`zephyr/Kconfig:9-11`). Crux's own test does a similar sequence with the private adapter's read:
+it sets MANUAL time, stores and reads the RTC, then sets the RTC value with source RTC
+(`tests/time/zephyr/main.c:177-204`).
+
+**Errors and what they leave behind.** The product decides what to do after each one. Crux's part
+is this:
+
+| Step | Failure | State after |
+| --- | --- | --- |
+| Device not ready, or `rtc_get_time()` fails | The product returns without calling set | Time stays unset or invalid. `crux_realtime_now()` returns NO_DATA, and the snapshot is OK with validity false ([State and error precedence](#state-and-error-precedence)) |
+| `crux_realtime_from_utc()` | INVALID_ARGUMENT for malformed fields, OUT_OF_RANGE for a valid date outside 2000 to 2099 | Pure conversion, nothing changed |
+| `crux_realtime_set()` | INVALID_ARGUMENT or OUT_OF_RANGE, NOT_READY before init, NOT_SUPPORTED in an ISR | Rejected before native access, state preserved |
+| `crux_realtime_set()` | The native clock write fails | Validity and synchronization are cleared, and the previous source is kept (the clock might have changed) |
+
+- A date inside 2000 to 2099 passes the range check. An RTC that restarted at a hardware default
+  in that range reads as a valid value, so any plausibility floor is the product's policy. This
+  follows from the supported range above. It is not a statement about any particular RTC part.
+- Success says nothing about RTC persistence, and `CRUX_REALTIME_SOURCE_RTC` records the last
+  establishment, not accuracy ([Time Authority](#time-authority)).
+- Later sources, such as a user or a network time client, call `crux_realtime_set()` with MANUAL or
+  EXTERNAL. Writing the time back to the RTC is also the product's choice, with Zephyr's
+  `rtc_set_time()`. Crux's adapter stores whole seconds only
+  (`time_rtc_zephyr.h:9-10`), so a product that stores fractions owns that decision.
+
+**Not verified.** The snippet was checked only for syntax against the Crux headers and stand-in
+declarations of the two Zephyr headers. It has not been built in a Zephyr image or run on a board.
+Historical RTC measurements do not apply to the redesigned Time API
+([Host command composition](#host-command-composition)).
 
 ## Host command composition
 

@@ -1,5 +1,8 @@
+name: crux
 build:
   kconfig: zephyr/Kconfig
   cmake: zephyr
   settings:
     dts_root: zephyr
+    # Snippets in zephyr/snippets/, for example the development-only crux-rtt-log and crux-rtt-shell.
+    snippet_root: zephyr

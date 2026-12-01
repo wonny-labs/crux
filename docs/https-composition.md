@@ -1,6 +1,6 @@
 # HTTPS composition on the Wolf and Mbed TLS profiles
 
-Status: merged in [PR #277](https://github.com/wonny-labs/crux-pilot/pull/277) for [Issue #185](https://github.com/wonny-labs/crux-pilot/issues/185). Host and
+Status: Host and
 `native_sim` evidence only, an interim result by decision W18. **Nothing here ran on a board.** RT1060-EVKB results are
 compile only, and the handshake time and memory on RT1060 stay open for a separately approved run.
 
@@ -212,7 +212,7 @@ next client served and a share under 0.5. At `4ed6eb9` it only recorded, and was
 **The fix, test image only.** Zephyr's own TCP reports `POLLHUP` once the peer has closed (`sock_is_eof` in
 `sockets_inet.c`), and the server closes a client on `POLLHUP`. `tests/native/web_https/nsos_rdhup.cmake` builds a copy of
 the offload's host side, `nsos_adapt.c`, that also asks `epoll` for `EPOLLRDHUP` and reports it as `POLLHUP`: three
-edits, each on an anchor that must occur once, after a SHA-256 check of the v4.4.2 file. The West checkout is not
+edits, each on an anchor that must occur once, after a SHA-256 check of the v4.5.0 file. The West checkout is not
 edited, and the plain HTTP image keeps the driver as it is. **This is a `native_sim` limit, not a target one.** It is
 worth offering upstream as a one-line change to the driver's map.
 
@@ -283,6 +283,8 @@ the same five headers and body, over one kept connection, 60 requests each.
 | Headers in one value | 9 | 9 | 49.7 ms | 49.8 ms | 51.6 and 52.8 ms |
 | One by one, with `TCP_NODELAY` on the connection | 21 | 21 | 0.6 ms | 0.8 ms | 0.8 and 1.3 ms |
 
+These figures are from Zephyr v4.4.2. Zephyr v4.5.0 assembles the header block in one buffer and gathers it with the body, so both variants make the same number of sends (3 server sends and 7 TCP sends each on Mbed in CI), and `tls_sends_of_a_small_response` now requires them to be equal. The decision stands, with one reason fewer.
+
 **Decision: do not halve the sends.**
 
 | For halving | Against, and why it decides |
@@ -337,7 +339,7 @@ gap: when the #280 late first read's assertion fires first, the case's two later
 free again (`wait_route_free`, in `tests/native/web_http/test_driver.py`), do not run, so a close that sent data would be
 masked in that run. That gap, and Wolf's next-request bound of 2.5 s, loose against the largest wait measured, about 1.0
 to 1.07 s, are declared, and both go away when #280 is fixed. Whether the #280 late first read exists on a target, or with Zephyr's own TCP, is unknown. New issue
-[#280](https://github.com/wonny-labs/crux-pilot/issues/280) tracks it.
+[#280](https://github.com/wonny-labs/crux/issues/280) tracks it.
 
 ## How a product applies the wolfSSL patch
 
@@ -411,17 +413,15 @@ with 1.2 as the minimum, which the patch does not offer at this pin. TLS 1.2 wou
 | 14 | The Wolf arena is declared at the RT1060 compile's 131,072 B, not from a measurement at 16 KiB records | Only small records were measured | #197 |
 | 15 | The no-certificate case expects no listener at all | The TLS layer refuses a tag with no credential, so the service does not start. That fails closed, and no plain fallback exists. | |
 
-## What the later work builds on
+## What a composition still has to do or measure
 
-Written when #186 to #197 were to come. #186, #189 and #190 have merged, so the third column of their rows is history. The row of #187, which has merged too, is gone: its routes are in [the management APIs](web-management-apis.md). The facts in the second column still hold.
-
-| Issue | What it has now | What it had to do |
-| --- | --- | --- |
-| #186, login and sessions | An HTTPS image with the real Access core and the composition behind the adapter, `tests/native/web_https`, and a driver that runs any case over TLS: set `test_driver.TLS`. `https_authenticate` in `src/main.c` is the stand-in to replace. `Origin` over HTTPS is 23 bytes from Firefox. | Real session tokens, CSRF and `Origin` rules, the attempt worker |
-| #189, assets | Over TLS a response stops at the first send that cannot finish within the send timeout, so a slow client gets a cut asset sooner than on plain text | Size assets and the response deadline together, as #266 said. Done in the [packager's budget](web-assets.md#budget-and-the-response-deadline), with no TLS run of its own. |
-| #190, certificate model | The listener takes whatever certificate is under `CRUX_WEB_TLS_SEC_TAG`, and with none it does not listen at all | Put the stored key and certificate under that tag before `crux_web_start` |
-| #197, integrated image | The declared heap formula, the client limit's backlog behaviour, and the Nagle figure | Measure them on RT1060 |
-| #268, trickled headers | Each reconnect also costs a handshake on the server thread, bounded at 2 s | |
+| Area | What holds, and what is open |
+| --- | --- |
+| Login and sessions | `tests/native/web_https` runs an HTTPS image with the real Access core and a driver that runs any case over TLS: set `test_driver.TLS`. `https_authenticate` in `src/main.c` is a test stand-in; Crux's sessions, CSRF and `Origin` checks are in [web sessions](web-session.md). `Origin` over HTTPS is 23 bytes from Firefox. |
+| Assets | Over TLS a response stops at the first send that cannot finish within the send timeout, so a slow client gets a cut asset sooner than on plain text. Size assets and the response deadline together, as in the [packager's budget](web-assets.md#budget-and-the-response-deadline). There is no TLS run of its own. |
+| Certificate | The listener takes whatever certificate is under `CRUX_WEB_TLS_SEC_TAG`, and with none it does not listen at all. Put the stored key and certificate under that tag before `crux_web_start`. |
+| Integrated image | The declared heap formula, the client limit's backlog behaviour and the Nagle figure are not measured on RT1060. |
+| Trickled headers | Each reconnect also costs a handshake on the server thread, bounded at 2 s. |
 
 ## Tests
 

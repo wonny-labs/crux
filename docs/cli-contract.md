@@ -1,7 +1,7 @@
 # Command line contract
 
-Status: merged in [PR #238](https://github.com/wonny-labs/crux-pilot/pull/238) for Issue #181, on Host with fake providers and a scripted transport, and gate #183 has passed. It runs on `native_sim` in [the services image](native-composition-242.md), over a test transport and over SSH in [the integrated image](ssh-integrated-image.md). The serial console has not run on `native_sim` or a board. The decisions and reasoning are in
-[the accepted proposal](plans/cli-contract-proposal.md), which this document does not repeat. L1 to L6 are accepted and AC2 is declined, as [the gate record, PR #209](https://github.com/wonny-labs/crux-pilot/pull/209) says. Where this document and the proposal differ, the choices below say why.
+Status: implemented on Host with fake providers and a scripted transport. The owner's gate #183 has passed. It runs on `native_sim` in [the services image](native-composition-242.md), over a test transport and over SSH in [the integrated image](ssh-integrated-image.md). The serial console has not run on `native_sim` or a board. A product starts it with `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (target `crux::cli_zephyr`, ADR-0004 phase 1b, Experimental), which owns the console thread and the UART of the devicetree alias `crux-serial0`. The decisions and reasoning are in
+[the accepted proposal](plans/cli-contract-proposal.md), which this document does not repeat. L1 to L6 are accepted and AC2 is declined, as [the gate record, PR #209](https://github.com/wonny-labs/crux/pull/209) says. Where this document and the proposal differ, the choices below say why.
 
 Owner: `components/cli`.
 
@@ -205,7 +205,26 @@ The proposal's tables, as implemented:
 | `STORE` | `could not save, a later boot may use either` | Login prompt |
 | `NOT_READY` | `login unavailable` | Login prompt |
 
-A wrong password, an unknown name and a disabled account print the same words. Nothing appears before login. The name is in the line buffer and the password in the context's own buffers, and both are zeroed on every path, which `tests/cli/login.c` and `login_real.c` check by scanning the context.
+A wrong password, an unknown name and a disabled account print the same words. Nothing about the device appears before login, except log text in the shared mode below. The name is in the line buffer and the password in the context's own buffers, and both are zeroed on every path, which `tests/cli/login.c` and `login_real.c` check by scanning the context.
+
+### Console and Logging on one UART
+
+A product chooses with the Kconfig choice `CRUX_CLI_CONSOLE_UART`:
+
+| Symbol | Behaviour |
+| --- | --- |
+| `CRUX_CLI_CONSOLE_UART_DEDICATED` (default) | The console owns the UART of `crux-serial0` alone. Logging uses Zephyr's UART backend on the UART that `zephyr,log-uart` names, which must be another one. |
+| `CRUX_CLI_CONSOLE_UART_SHARED` | One UART. A Crux Logging backend replaces Zephyr's UART backend on the UART of `crux-serial0`, and the console prints what it queues. It needs `CONFIG_CRUX_LOGGING` and `CONFIG_LOG_BACKEND_UART=n`, and the UART's devicetree `current-speed` must equal `CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE` (default 115200); the build refuses anything else. `zephyr,log-uart` is optional, and when chosen it names `crux-serial0`. The choice turns on Logging's own `CONFIG_CRUX_LOGGING_CONSOLE_BACKEND`, so Logging reads no command line symbol. |
+
+In the shared mode, which follows the multiplexing of Zephyr's shell log backend without the Zephyr shell:
+
+- **Before the console's thread starts, while the console has no port open, and after `log_panic()`**, the backend writes each message directly with `uart_poll_out`, as Zephyr's UART backend does. When an open fails (for example a quarantined Serial binding) or the port closes after a failure, and at the panic, it first writes, once and in order, what the console had not shown.
+- **In between**, the backend formats each message and puts it in a queue of `CONFIG_CRUX_LOGGING_CONSOLE_QUEUE_BYTES` (default 2048), whole or not at all. The log thread never waits for the console's output; it waits only while the console switches the mode, and after a port failure while the queue is written out (2048 bytes take about 180 ms at 115200 baud). A message that does not fit is dropped and counted, and the console prints `--- N log messages dropped ---` where the gap is. A message longer than 512 bytes is cut and ends with `...`. A control byte other than LF and TAB is printed as `?`.
+- **The console prints log text only while it waits for input**: it clears the input line (`CR`, `ESC [K`), writes up to about 512 bytes of log text, and redraws the prompt and the typed text. Typed input is read first. A secret is never redrawn, because it is never echoed: at a password prompt only the prompt comes back. Command output is never interleaved, because no read happens while a command prints; log text waits for the next prompt. While the console is idle at a prompt, a line waits at most 100 ms.
+- **Log text can appear before login**, at the login prompt. That is the same physical-access exposure as a separate log UART.
+- **The rate bounds the log text.** Direct output goes at the devicetree's `current-speed`, which is why it must equal the console's rate. An idle console writes about 512 bytes of log text per 100 ms wait, which at 115200 baud is about 3.5 kB/s. A faster sustained rate fills the queue, and the rest is dropped and counted.
+
+Limits: a line longer than a prompt and `CRUX_CLI_LINE_MAX` is not redrawn, and the log text starts on a new line instead. After a panic, if the product's fatal error handler lets the system go on, console output and panic output can interleave. A close that fails and keeps the handle (`CRUX_ERR_BUSY`) keeps log text in the queue until a later close succeeds. When a Serial binding is quarantined because it could not restore the UART's settings, the UART's state is unknown, and direct log text may be garbled. Locks, ISR context and the panic path are described at the top of `components/logging/ports/zephyr/logging_console_backend.c`. Tests: `tests/cli/console_log.c` and `tests/cli/console_shared.c` on the Host, and the fixture `tests/native/cli_console/shared` on `native_sim`, with the refusals, from `tests/native/cli_console/run.sh`. The shared mode is also cross-built for `mimxrt1060_evk@B//qspi`, with the console on LPUART1, by `scripts/test-management-mbed-rt1060.sh build` ([the fixture and its checks](../tests/zephyr/cli_console_shared_compile/run.sh)); a build check only, which flashes and runs nothing ([what has run](component-readiness.md)). That build sets `CONFIG_UART_CONSOLE=n`: the board turns Zephyr's UART console on, which would own the console's UART, and the build refuses it.
 
 ## What #193 uses
 
@@ -251,7 +270,7 @@ This section was written when #234 had landed on `main` and the CLI was to stay 
 
 The provider is a few lines: it translates the port's four outcomes (`INVALID`, `LIMIT`, `DENIED`, `FAILED`) to the matching security event results, picks `cli.line_rejected` or `cli.console_error` by the event type, and passes the channel and the user name, or none for an empty name. It is `components/cli/src/cli_security_events.c`.
 
-The identifiers `cli.line_rejected` and `cli.console_error` exist at 0x0500 and 0x0501, and the emit needs no session and does not wait on storage, as the port requires. An earlier version of this provider, written as a snippet, was compiled once against the public header in a scratch directory. The provider in the tree is `components/cli/src/cli_security_events.c`, the object target `crux_cli_security_events`. `tests/management_providers` tests it, and it runs in the [services image](native-composition-242.md). Only that file changes if the header does, because nothing else in `components/cli` names a security event. An image with no provider does not link.
+The identifiers `cli.line_rejected` and `cli.console_error` exist at 0x0500 and 0x0501, and the emit needs no session and does not wait on storage, as the port requires. The provider in the tree is `components/cli/src/cli_security_events.c`, the object target `crux_cli_security_events`. `tests/management_providers` tests it, and it runs in the [services image](native-composition-242.md). Only that file changes if the header does, because nothing else in `components/cli` names a security event. An image with no provider does not link.
 
 ## Registering the recovery command of #213
 
@@ -274,17 +293,27 @@ It needs a session and its permission, so it cannot run before login. It does no
 | Configuration | `cmake/CruxManagementShell.cmake`, from `zephyr/CMakeLists.txt` for every image | All three image rows | `tests/build/test_management_shell.py` for the logic, `test_cli_composition.py` on real builds |
 | Compilation | `components/cli/ports/zephyr/cli_shell_rule.c` | The management rows | `test_management_shell.py`, compiling it with each symbol |
 | Script | `scripts/check-management-shell.py --config` | All three rows on a built `.config` | Both |
-| Image | The same script, `--elf` | No shell symbol, the shell's sections empty, and all 8 of their markers present, so a stripped image or an empty listing fails | Saved `nm` output, a real ELF on the Host, stripped and not, and real RT1060 and `native_sim` images |
+| Image | The same script, `--elf` | No shell symbol, the shell's sections empty, and all 10 of their markers present, so a stripped image or an empty listing fails | Saved `nm` output, a real ELF on the Host, stripped and not, and real RT1060 and `native_sim` images |
 
 | Image | `CONFIG_SHELL` | Backends |
 | --- | --- | --- |
 | Has `CONFIG_CRUX_CLI`, `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH`, and no `CONFIG_CRUX_DEVELOPMENT_IMAGE` | Must be `n` | None |
 | Has one of those, and is marked | May be `y` | `SHELL_BACKEND_SERIAL` and its options only |
-| Has none of those | May be `y` | Anything except the network backends and `MCUMGR_GRP_SHELL` |
+| Has none of those | May be `y` | Anything except the network backends (Telnet, WebSocket, MQTT and, from Zephyr v4.5.0, SSH) and `MCUMGR_GRP_SHELL`. `SHELL_BACKEND_RTT` also needs the mark, by the [SEGGER RTT rule](#segger-rtt-rule) |
 
 The rule reads `CONFIG_CRUX_WEB` and `CONFIG_CRUX_SSH` by name. Both symbols now exist in `zephyr/Kconfig`, so the rule applies to every image that sets them. Host tests cover the rule's logic for them. No document records the image check running on an image that sets `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH`.
 
 Real builds here cannot set `SHELL_BACKEND_WEBSOCKET` or `MCUMGR_GRP_SHELL`, because they need the mbedtls and zcbor modules. The default workspace, which CI uses, fetches neither, so Kconfig drops those symbols. That holds only for the default workspace: `mbedtls` is pinned in the optional `crux-secure-management` group, and a workspace with that group could set the first. `zcbor` is not pinned at all. Host tests cover those two at each level. A real build covers `SHELL`, the dummy backend, Telnet and MQTT. A marked image on `native_sim` also proves that the image check can fail, because it holds a real shell.
+
+### SEGGER RTT rule
+
+Every image, with or without management, may set `CONFIG_USE_SEGGER_RTT` or any other RTT symbol only with `CONFIG_CRUX_DEVELOPMENT_IMAGE`. `CONFIG_HAS_SEGGER_RTT`, the SoC capability, does not count. The rule narrows the third row of the table above. The mark depends on `CONFIG_CRUX_MODULE`, so an image with `CONFIG_CRUX_MODULE=n` cannot use RTT in a build that loads the Crux module. [The RTT guide](rtt-development-console.md) gives the steps and limits.
+
+| Level | Where | Checks | Tested by |
+| --- | --- | --- | --- |
+| Configuration | `cmake/CruxDevelopmentRtt.cmake`, from `zephyr/CMakeLists.txt` for every image | RTT symbols without the mark | `tests/build/test_development_rtt.py` for the logic, `scripts/test-rtt-development.sh` on real EVKB builds |
+| Script | `scripts/check-release-rtt.py --config` | The same, and by default the mark itself, so a release pipeline fails on a development image. `--allow-development` passes a marked image | Both |
+| Image | The same script, `--elf` | No RTT control block `_SEGGER_RTT` in an unmarked image, and the kernel entry `z_cstart` present, so a stripped image fails | Saved `nm` output, and a real EVKB image in `scripts/test-rtt-development.sh` |
 
 ## Tests
 
@@ -332,6 +361,7 @@ Host tests show contract behaviour. They do not establish behaviour on the wire,
 | A serial close that returns `BUSY` | Keeps the handle and closes it first in the next cycle | Nothing overlaps here, so this should not happen, and opening a second handle would be wrong |
 | Compile rule's form | `#if` and `#error`, not `BUILD_ASSERT` | The proposal said `BUILD_ASSERT`. This file has the same effect and can be tested on the Host with no Zephyr headers. |
 | Session-only check | Compares with a reviewed list, and fails on a difference | The proposal says "lists for review". A list that nothing compares is easy to miss. |
+| SEGGER RTT in an image without the mark | Refused in every image, as in the [SEGGER RTT rule](#segger-rtt-rule). Owner decision E1, 2026-11-28 | L5 allows any non-network shell backend in an image without management. An RTT shell has no login, so anyone with a debug probe on the board gets a shell, and RTT gives the probe a data channel into RAM |
 | `CRUX_CLI_FLAG_FORCED_CHANGE_OK` on a `PERMISSION` command | It still needs its check, and Access denies everything during a forced change | The proposal's order: forced-change rule, then access class |
 
 ## Declared limits

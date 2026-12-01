@@ -1,10 +1,9 @@
 # The wolfSSH provider
 
-Status: merged in [PR #265](https://github.com/wonny-labs/crux-pilot/pull/265) and [PR #292](https://github.com/wonny-labs/crux-pilot/pull/292) for Issue #192. It implements [the SSH provider contract](ssh-provider-contract.md) and the
+Status: It implements [the SSH provider contract](ssh-provider-contract.md) and the
 [CLI and file transfer design](plans/secure-management-cli-sftp-design.md), and does not repeat them. It authorises no
 hardware operation. Every run recorded here is on `native_sim` or is a compile for RT1060-EVKB. No board was operated.
-The real command line and SFTP entry points run on this provider in [the integrated image](ssh-integrated-image.md) of
-[PR #313](https://github.com/wonny-labs/crux-pilot/pull/313), which is the image to read for a product's composition.
+The real command line and SFTP entry points run on this provider in [the integrated image](ssh-integrated-image.md), which is the image to read for a product's composition.
 
 A second change under #192 closes what the first left open: the checks on what a client sends moved into a module that the
 Host tests, with fuzzing and mutants, and the host key now comes from the credential store on its PSA ports in a `native_sim`
@@ -201,6 +200,8 @@ flowchart LR
 | `crux_ssh_wire_subsystem_is_sftp` | Exactly the string `sftp` filling the request | Anything else | The same, inline |
 | `crux_ssh_wire_host_key_form` | 64 bytes for Ed25519, 97 bytes for P-256 with the public part starting `0x04` | Another length or type, or a P-256 public part that is not an uncompressed point | Length only. The point's prefix was caught later, when the parts did not agree. |
 | `crux_ssh_wire_host_key_blob`, `crux_ssh_wire_fingerprint_text` | The public part alone, as OpenSSH shows it | A buffer too small | The same, inline, with SHA-256 still in the provider |
+
+**Access takes the same two types.** Since Issue #316 `crux_access_account_add_key` refuses a P-384 or P-521 blob as `INVALID_ARGUMENT`, so an account cannot hold a user key that this list never offers. The [Access contract](access-contract.md#user-key-types-issue-316) has the profile table and what an old store holding one does.
 
 **What the change narrows.** A malformed blob of an accepted type now counts as a refused attempt with no callback, as an RSA
 key does, where before it reached `key_check` and `crux_access` refused it as an unlisted key. A *signed* request with such a
@@ -424,7 +425,7 @@ For the owner to judge. Each line was checked against the source at this revisio
 
 **Deliberately not built (decided):** a counter or event for refusals before a callback stays unemitted, and the
 [event contract](security-event-contract.md#from-the-ssh-adapter-port) marks the case as reserved until the provider can report it. This is the owner's
-decision of 2026-11-14 on [Issue #317](https://github.com/wonny-labs/crux-pilot/issues/317), option B, and it is not a gap left open. Until then the only trace of a crafted client is
+decision of 2026-11-14 on [Issue #317](https://github.com/wonny-labs/crux/issues/317), option B, and it is not a gap left open. Until then the only trace of a crafted client is
 `ssh.auth_limit`, when its refusals reach the limit.
 
 ## Findings
@@ -473,7 +474,7 @@ The provider wipes a password from wolfSSH's input buffer once the callback retu
 
 ## Rules for an entry point on this provider
 
-Written for the command line and SFTP entry points of #193 and #194, which have since merged. The rules still hold for any entry point.
+The rules hold for any entry point on this provider, including the command line (#193) and SFTP (#194).
 
 | Entry point | What to know |
 | --- | --- |

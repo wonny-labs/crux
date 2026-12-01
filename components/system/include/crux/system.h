@@ -90,12 +90,20 @@ crux_status_t crux_system_reset_cause_clear(void);
 /**
  * Request a system reset; a successful target dispatch does not return.
  * @return Never CRUX_OK. Normal Host returns CRUX_ERR_NOT_SUPPORTED; native failure may hang.
- * Does not flush storage, drain logs or perform application safe-state actions.
+ * On Zephyr with logging enabled (not in minimal mode), it first puts logging into panic mode,
+ * which writes out the records that wait for the deferred logging thread. It does not flush
+ * storage or perform application safe-state actions.
  */
 crux_status_t crux_system_reset(void);
 
 /**
  * Start the boot's single watchdog activation.
+ * The application composition is the only caller and owns the one supervision policy. A reusable
+ * component does not start the watchdog: it receives the token or reports progress to the owner.
+ * A start after a successful activation, a failed native activation attempt or a faulted watchdog
+ * returns CRUX_ERR_INVALID_STATE, so this error alone does not show that another owner started it.
+ * A second caller is found only at run time. crux_system_status_get() shows the watchdog state but
+ * not its owner, and reserves nothing.
  * @param timeout_ms Requested interval; the supported range and step are provider-specific.
  * @param[out] out Caller-owned writable storage; assigned only on success and unchanged
  * on every returned error. Its previous value is not read; NULL is INVALID_ARGUMENT.
