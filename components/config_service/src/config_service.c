@@ -542,8 +542,8 @@ static bool session_sees(size_t index, crux_access_session_t session)
     if (crux_access_permitted(session, entry->read_permission, &can_read) != CRUX_ACCESS_OK) {
         return false;
     }
-    if (entry->write_permission != NULL &&
-        crux_access_permitted(session, entry->write_permission, &can_write) != CRUX_ACCESS_OK) {
+    /* TEMPORARY FAULT for #180: no NULL guard. */
+    if (crux_access_permitted(session, entry->write_permission, &can_write) != CRUX_ACCESS_OK) {
         return false;
     }
     return can_read || can_write;

@@ -167,7 +167,8 @@ static crux_cli_result_t login_once(crux_cli_context_t *context, const crux_cli_
     crux_access_result_t answer =
         crux_access_login_password(context->line, context->reserved.secret[0], password_length,
                                    &serial_origin, &session, &retry_after_ms);
-    clear_input(context);
+    /* TEMPORARY FAULT for #181: the secret only, not the line. */
+    crux_cli_secure_zero(context->reserved.secret, sizeof(context->reserved.secret));
     if (answer == CRUX_ACCESS_ERR_RETRY_LATER) {
         /* The console does not sleep on the delay, because the contract never sleeps. */
         return crux_cli_send_retry(io, no_session, retry_after_ms);
