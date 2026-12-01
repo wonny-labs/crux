@@ -45,7 +45,7 @@
  * passes its deadline is recorded as that deadline, not as an expiry of this channel.
  */
 #define REBOOT_PLANNED_STOP_MS                                                                     \
-    ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_APP_MS +                                           \
+    ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_APP_MS +                                             \
      2u * (uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_STOP_MS)
 #define REBOOT_RELOAD_MS (REBOOT_CALL_MS + REBOOT_PLANNED_STOP_MS)
 

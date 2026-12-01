@@ -28,10 +28,10 @@
 #include <string.h>
 
 #include <crux/access.h>
+#include <crux/app.h>
 #include <crux/config_service.h>
 #include <crux/credential_store.h>
 #include <crux/file.h>
-#include <crux/app.h>
 #include <crux/security_event.h>
 
 #include <crux_access_adapter.h>

@@ -71,7 +71,8 @@ static int fake_init(void *argument)
         }
     }
     if (app.status_in_init) {
-        CHECK(crux_framework_contract_add_status(app.contract, status_table, 2u) == APP_CONTRACT_OK);
+        CHECK(crux_framework_contract_add_status(app.contract, status_table, 2u) ==
+              APP_CONTRACT_OK);
         CHECK(crux_framework_contract_add_parameters(app.contract, parameter_table, 3u) ==
               APP_CONTRACT_OK);
     }
@@ -298,7 +299,8 @@ static int init_with_bad_registrations(void *argument)
     CHECK(crux_framework_contract_add_status(registering, status_table, 2u) == APP_CONTRACT_OK);
     table_twice_result = crux_framework_contract_add_status(registering, status_table, 2u);
     empty_table_result = crux_framework_contract_add_parameters(registering, parameter_table, 0u);
-    CHECK(crux_framework_contract_add_parameters(registering, NULL, 1u) == APP_CONTRACT_ERR_INVALID);
+    CHECK(crux_framework_contract_add_parameters(registering, NULL, 1u) ==
+          APP_CONTRACT_ERR_INVALID);
     return 0;
 }
 

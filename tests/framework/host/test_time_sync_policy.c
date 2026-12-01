@@ -571,7 +571,8 @@ static void the_limits_are_the_ones_that_were_passed_in(void)
     time_sync_input_t input = synchronised_with(after(at(T0, 0), 50 * MS));
     time_sync_limits_t limits = {.threshold_ms = 50u, .max_step_ms = 50u, .stale_age_s = 10u};
 
-    CHECK(crux_framework_time_sync_decide(&input, &limits).action == TIME_SYNC_APPLY_SET); /* at both */
+    CHECK(crux_framework_time_sync_decide(&input, &limits).action ==
+          TIME_SYNC_APPLY_SET); /* at both */
     limits.threshold_ms = 51u;
     limits.max_step_ms = 51u;
     CHECK(crux_framework_time_sync_decide(&input, &limits).action == TIME_SYNC_NO_ACTION);
@@ -611,27 +612,31 @@ static void names_and_levels_are_stable_words(void)
 {
     CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_NO_ACTION), "no-action") == 0);
     CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_APPLY_SET), "apply-set") == 0);
-    CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_REFUSE_RANGE), "refuse-range") == 0);
+    CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_REFUSE_RANGE), "refuse-range") ==
+          0);
     CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_REFUSE_STEP), "refuse-step") == 0);
     CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_MARK_STALE), "mark-stale") == 0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
     CHECK(strcmp(crux_framework_time_sync_action_name((time_sync_action_t)99), "unknown") == 0);
-    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_FIRST_SYNC), "first-sync") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_FIRST_SYNC), "first-sync") ==
+          0);
     CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_RESYNC), "resync") == 0);
     CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_WITHIN_THRESHOLD),
                  "within-threshold") == 0);
-    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_CORRECTION), "correction") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_CORRECTION), "correction") ==
+          0);
     CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_STEP_TOO_LARGE),
                  "step-too-large") == 0);
-    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_OUT_OF_RANGE), "out-of-range") ==
-          0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_OUT_OF_RANGE),
+                 "out-of-range") == 0);
     CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_TIMEOUT), "timeout") == 0);
-    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_KISS_OF_DEATH), "kiss-of-death") ==
-          0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_KISS_OF_DEATH),
+                 "kiss-of-death") == 0);
     CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_ERROR), "error") == 0);
     CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_CLOCK_UNREADABLE),
                  "clock-unreadable") == 0);
-    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_BAD_INPUT), "bad-input") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_BAD_INPUT), "bad-input") ==
+          0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
     CHECK(strcmp(crux_framework_time_sync_reason_name((time_sync_reason_t)99), "unknown") == 0);
 }
@@ -643,19 +648,24 @@ static void a_clock_that_moved_or_a_failure_is_a_warning_and_a_good_answer_is_in
     CHECK(crux_framework_time_sync_decision_level(decide(&input)) ==
           TIME_SYNC_LOG_INFO); /* within threshold */
     input.sample = after(at(T0, 0), 500 * MS);
-    CHECK(crux_framework_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_INFO); /* corrected */
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) ==
+          TIME_SYNC_LOG_INFO); /* corrected */
     input.time_synchronized = false;
-    CHECK(crux_framework_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_INFO); /* resync */
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) ==
+          TIME_SYNC_LOG_INFO); /* resync */
     input.time_synchronized = true;
     input.sample = after(at(T0, 0), 5 * SEC);
     CHECK(crux_framework_time_sync_decision_level(decide(&input)) ==
           TIME_SYNC_LOG_WARN); /* step refused */
     input.sample = at(0, 0);
-    CHECK(crux_framework_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_WARN); /* range */
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) ==
+          TIME_SYNC_LOG_WARN); /* range */
     input.result = TIME_SYNC_SAMPLE_TIMEOUT;
-    CHECK(crux_framework_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_WARN); /* failure */
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) ==
+          TIME_SYNC_LOG_WARN); /* failure */
     input.seconds_since_good = 99999u;
-    CHECK(crux_framework_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_WARN); /* stale */
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) ==
+          TIME_SYNC_LOG_WARN); /* stale */
 }
 
 /* A small model of what the glue does with each decision, to run whole sequences. */

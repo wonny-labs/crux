@@ -9,16 +9,17 @@
  * with ISO C includes only (tests/framework/host/test_app_contract.c).
  *
  * Who calls what (section 3.3):
- *   - one framework thread calls crux_framework_contract_run_init(), crux_framework_contract_start()
- * and crux_framework_contract_stop(), never two at once; the deadline of each call is the caller's
- * (the supervisor enforces it), so nothing here waits or measures time;
+ *   - one framework thread calls crux_framework_contract_run_init(),
+ * crux_framework_contract_start() and crux_framework_contract_stop(), never two at once; the
+ * deadline of each call is the caller's (the supervisor enforces it), so nothing here waits or
+ * measures time;
  *   - any application thread calls crux_framework_contract_feed() and
  * crux_framework_contract_report_fault();
  *   - the supervisor thread calls crux_framework_contract_safe_state() once it has latched
  * a fault;
- *   - any thread reads crux_framework_contract_state() and crux_framework_contract_items_available().
- * The fields that more than one thread reads are atomics; the others belong to the framework
- * thread.
+ *   - any thread reads crux_framework_contract_state() and
+ * crux_framework_contract_items_available(). The fields that more than one thread reads are
+ * atomics; the others belong to the framework thread.
  *
  * A channel requirement is a name and a reload period that init registers; it becomes an active
  * channel through the channel port immediately before start, and the port's handle may change at
@@ -32,8 +33,8 @@
 
 #include "controller_state.h"
 
-/* Most channel requirements of one application; the capacity given to crux_framework_contract_init()
- * is at most this. */
+/* Most channel requirements of one application; the capacity given to
+ * crux_framework_contract_init() is at most this. */
 #define APP_CONTRACT_CHANNELS_MAX 8u
 /* Longest channel name, in bytes without the terminator. */
 #define APP_CONTRACT_NAME_MAX 31u
@@ -104,17 +105,18 @@ typedef struct {
  * free channel capacity, cut to APP_CONTRACT_CHANNELS_MAX.
  */
 void crux_framework_contract_init(app_contract_t *contract, const app_entries_t *entries,
-                            const app_channel_port_t *channels, size_t capacity);
+                                  const app_channel_port_t *channels, size_t capacity);
 
 /* Registrations, inside init only. A channel's index goes to *index. A reload period of zero, a
  * name already registered, a name longer than APP_CONTRACT_NAME_MAX, or one more than the capacity
  * is refused. Status items and parameters are one table each, with at least one entry. */
-app_contract_status_t crux_framework_contract_add_channel(app_contract_t *contract, const char *name,
-                                                         uint32_t reload_ms, size_t *index);
-app_contract_status_t crux_framework_contract_add_status(app_contract_t *contract, const void *items,
-                                                        size_t count);
+app_contract_status_t crux_framework_contract_add_channel(app_contract_t *contract,
+                                                          const char *name, uint32_t reload_ms,
+                                                          size_t *index);
+app_contract_status_t crux_framework_contract_add_status(app_contract_t *contract,
+                                                         const void *items, size_t count);
 app_contract_status_t crux_framework_contract_add_parameters(app_contract_t *contract,
-                                                            const void *parameters, size_t count);
+                                                             const void *parameters, size_t count);
 
 /* Feed the active channel of a registration index. Does nothing while the channel is not active. */
 void crux_framework_contract_feed(app_contract_t *contract, size_t index);
@@ -146,13 +148,13 @@ typedef enum {
 /*
  * Step 12 (operator false, from initialised) and an operator start (operator true, from stopped, or
  * from held when the hold was for a start prerequisite). The decision is
- * crux_framework_app_start_decide(). On a go the requirements are activated in order, then start runs. A
- * failed activation or start runs safe_state, deletes the channels activated in this call, releases
- * the registrations and enters fault. A hold at step 12 enters held; at an operator start the state
- * stays.
+ * crux_framework_app_start_decide(). On a go the requirements are activated in order, then start
+ * runs. A failed activation or start runs safe_state, deletes the channels activated in this call,
+ * releases the registrations and enters fault. A hold at step 12 enters held; at an operator start
+ * the state stays.
  */
 app_run_t crux_framework_contract_start(app_contract_t *contract,
-                                  const app_start_conditions_t *conditions, bool operator);
+                                        const app_start_conditions_t *conditions, bool operator);
 
 typedef enum {
     APP_STOPPED_OK = 0, /* stop succeeded and the clean-up ran */

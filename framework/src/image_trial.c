@@ -72,7 +72,7 @@ static bool application_stable(image_trial_t *trial, const image_health_inputs_t
 }
 
 bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inputs,
-                                  uint64_t now_ms)
+                                        uint64_t now_ms)
 {
     if (trial == NULL || inputs == NULL) {
         return false;
@@ -86,7 +86,8 @@ bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health
 }
 
 image_trial_phase_t crux_framework_image_trial_poll(image_trial_t *trial,
-                                              const image_health_inputs_t *inputs, uint64_t now_ms)
+                                                    const image_health_inputs_t *inputs,
+                                                    uint64_t now_ms)
 {
     if (trial == NULL || inputs == NULL) {
         return IMAGE_TRIAL_NONE;

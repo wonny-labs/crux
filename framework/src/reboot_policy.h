@@ -19,8 +19,8 @@
  * A pass that carried out nothing withdraws nothing: a request posted just before such a pass ends
  * keeps its mark.
  *
- * The port is implemented in the adapter zone (framework/ports/zephyr/reboot_zephyr.c), which knows the
- * reboot thread and writes the retained region; the composition zone registers
+ * The port is implemented in the adapter zone (framework/ports/zephyr/reboot_zephyr.c), which knows
+ * the reboot thread and writes the retained region; the composition zone registers
  * crux_framework_reboot_policy_allow() as the Crux Reboot policy callback
  * (framework/compose/supervision_start.c). Documented but optional: <crux/reboot.h> says that a
  * composition with no worker thread calls crux_reboot_work_once() itself.

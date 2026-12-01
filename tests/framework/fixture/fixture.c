@@ -13,11 +13,11 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include <crux/app.h>
+#include <crux/app_management.h>
 #include <crux/config_service.h>
 #include <crux/configuration.h>
 #include <crux/file.h>
-#include <crux/app.h>
-#include <crux/app_management.h>
 #include <crux/logging.h>
 #include <crux/management_status.h>
 #include <crux/status.h>
@@ -219,7 +219,7 @@ static int fixture_stop(crux_app_context_t *given, crux_app_stop_reason_t reason
     (void)snprintf(text, sizeof text, "stop reason=%s",
                    reason == CRUX_APP_STOP_FAULT      ? "fault"
                    : reason == CRUX_APP_STOP_OPERATOR ? "operator"
-                                                          : "planned reset");
+                                                      : "planned reset");
     say(CRUX_LOG_INFO, text);
     if (behaviour == FIXTURE_STOP_FAILS) {
         say(CRUX_LOG_WARN, "stop returns an error and ends nothing");

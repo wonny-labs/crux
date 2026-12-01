@@ -223,7 +223,8 @@ static void test_a_region_of_another_image_starts_again_and_reports_its_record(v
     crux_framework_boot_region_init(&before, IMAGE_B);
     before.counter = 2u;
 
-    crux_framework_boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "web", 700u, 0u});
+    crux_framework_boot_fault_set(&before,
+                                  &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "web", 700u, 0u});
     fake_reset(&before);
     const recovery_boot_t out = boot(true, BOOT_CAUSE_WATCHDOG);
 
@@ -298,7 +299,7 @@ static void test_the_text_fits_the_buffer_and_ignores_no_buffer(void)
     boot_region_t before = region_with(0u);
 
     crux_framework_boot_fault_set(&before,
-                            &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "network", 1234u, 0u});
+                                  &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "network", 1234u, 0u});
     fake_reset(&before);
     (void)boot(true, BOOT_CAUSE_PIN);
     char text[8];

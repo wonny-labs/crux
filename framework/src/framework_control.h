@@ -51,9 +51,9 @@ void crux_framework_control_reset_abandoned(void);
 /*
  * A factory reset (specification section 5.3), which an authorised operator requests before asking
  * Crux Reboot for the restart: set true marks the next planned reset as a factory reset, and false
- * withdraws the mark when Crux Reboot refused the request. crux_framework_control_planned_reset() then
- * runs the data part (crux_framework_mgmt_port_factory_reset()) on the reboot thread, after the
- * application stopped and before the operator reset marker is written, and clears the mark. Any
+ * withdraws the mark when Crux Reboot refused the request. crux_framework_control_planned_reset()
+ * then runs the data part (crux_framework_mgmt_port_factory_reset()) on the reboot thread, after
+ * the application stopped and before the operator reset marker is written, and clears the mark. Any
  * thread.
  */
 void crux_framework_control_factory_reset(bool requested);

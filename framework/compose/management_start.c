@@ -136,8 +136,8 @@ static void thread_started(const management_port_config_t *config, management_po
 static bool permission_names_agree(void)
 {
     return crux_framework_mgmt_permissions_match(CRUX_ACCESS_PERMISSION_MANAGE,
-                                                CRUX_MGMT_STATUS_PERMISSION_READ,
-                                                CRUX_CONFIG_SERVICE_PERMISSION_SAVE);
+                                                 CRUX_MGMT_STATUS_PERMISSION_READ,
+                                                 CRUX_CONFIG_SERVICE_PERMISSION_SAVE);
 }
 
 static bool management_role_count_fits(const management_policy_t *policy)
@@ -393,7 +393,8 @@ void crux_framework_mgmt_port_certificate(char *text, size_t size)
     }
 }
 
-management_port_status_t crux_framework_mgmt_port_services_start(const management_port_config_t *config)
+management_port_status_t
+crux_framework_mgmt_port_services_start(const management_port_config_t *config)
 {
     crux_reset_cause_t cause = {0};
     char fingerprint[CRUX_TLS_CERTIFICATE_FINGERPRINT_TEXT_SIZE];

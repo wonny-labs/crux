@@ -4,8 +4,8 @@
  * builds it: the framework comes from the Zephyr module of this repository and the Kconfig symbol
  * CONFIG_CRUX_FRAMEWORK, the test calls the start function of <crux/framework.h>,
  * and the CMake file of this scenario names no source or include directory of this repository. The
- * framework mounts the volume of the devicetree entry crux_framework_storage, formats it only when it
- * does not mount and the image has the formatting service, and binds the two directories of the
+ * framework mounts the volume of the devicetree entry crux_framework_storage, formats it only when
+ * it does not mount and the image has the formatting service, and binds the two directories of the
  * credential store as Crux File roots; this scenario shows the two failures of that path that a
  * product can meet, one per image (testcase.yaml):
  *
@@ -34,8 +34,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <crux/file.h>
 #include <crux/app.h>
+#include <crux/file.h>
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/serial/uart_emul.h>

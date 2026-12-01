@@ -66,7 +66,7 @@ bool crux_framework_image_trial_init(image_trial_t *trial, const image_trial_con
  * Call it on every poll, so that it sees each stop. False for a NULL argument.
  */
 bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inputs,
-                                  uint64_t now_ms);
+                                        uint64_t now_ms);
 
 /*
  * One poll of the trial: reads the image state through the port on the first poll of the boot,
@@ -78,7 +78,8 @@ bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health
  * Returns the phase after the poll; IMAGE_TRIAL_NONE for a NULL argument.
  */
 image_trial_phase_t crux_framework_image_trial_poll(image_trial_t *trial,
-                                              const image_health_inputs_t *inputs, uint64_t now_ms);
+                                                    const image_health_inputs_t *inputs,
+                                                    uint64_t now_ms);
 
 /* "none", "waiting", "confirmed", "reset-requested"; "unknown" for a value out of range. */
 const char *crux_framework_image_trial_phase_name(image_trial_phase_t phase);

@@ -4,14 +4,14 @@
 
 /*
  * The port of the retained region (specification section 5.1), implemented in the adapter zone
- * (framework/ports/zephyr/retained_zephyr.c) over the Zephyr retention area that the devicetree node label
- * crux_framework_retained names. The area adds Zephyr's prefix and checksum around the bytes of
- * boot_record.h. An image without that node has no retained region: reads fail and writes do
- * nothing, and the framework keeps the boot counter in RAM for that boot only.
+ * (framework/ports/zephyr/retained_zephyr.c) over the Zephyr retention area that the devicetree
+ * node label crux_framework_retained names. The area adds Zephyr's prefix and checksum around the
+ * bytes of boot_record.h. An image without that node has no retained region: reads fail and writes
+ * do nothing, and the framework keeps the boot counter in RAM for that boot only.
  *
  * The fatal error handler writes through this port too, so no call takes a mutex or waits:
- * crux_framework_retained_port_lock() masks interrupts, and the image builds the retention subsystem and
- * the retained memory driver without their mutexes.
+ * crux_framework_retained_port_lock() masks interrupts, and the image builds the retention
+ * subsystem and the retained memory driver without their mutexes.
  */
 
 #include <stdbool.h>

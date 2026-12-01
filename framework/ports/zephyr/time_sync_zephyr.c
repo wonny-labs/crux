@@ -91,8 +91,9 @@ static void feed(void)
 
 #endif
 
-time_sync_sample_result_t crux_framework_time_sync_port_query(const char *server, uint32_t timeout_ms,
-                                                        time_sync_instant_t *sample)
+time_sync_sample_result_t crux_framework_time_sync_port_query(const char *server,
+                                                              uint32_t timeout_ms,
+                                                              time_sync_instant_t *sample)
 {
     struct sntp_time answer = {0};
 

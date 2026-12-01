@@ -113,7 +113,8 @@ void crux_framework_time_sync_poll(void)
     }
     time_sync_instant_t sample = {0};
     const time_sync_sample_result_t result = crux_framework_time_sync_port_query(
-        CONFIG_CRUX_FRAMEWORK_TIME_SERVER, (uint32_t)CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS, &sample);
+        CONFIG_CRUX_FRAMEWORK_TIME_SERVER, (uint32_t)CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS,
+        &sample);
 
     /* The snapshot and the age are read after the query, so that the clock is compared at the
      * time the answer is used. A snapshot that cannot be read is a failed round: the policy sets
@@ -206,7 +207,8 @@ static void time_sync_run(void)
     crux_framework_time_sync_port_msleep(TIME_SYNC_START_DELAY_MS);
     for (;;) {
         crux_framework_time_sync_poll();
-        crux_framework_time_sync_port_msleep((uint32_t)CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S * 1000u);
+        crux_framework_time_sync_port_msleep((uint32_t)CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S *
+                                             1000u);
     }
 }
 
@@ -222,13 +224,15 @@ int crux_framework_time_sync_start(void)
         say(CRUX_LOG_WARN, "time sync not started: the thread could not be created");
         return CRUX_ERR_INVALID_STATE;
     }
-    (void)snprintf(
-        text, sizeof text,
-        "time sync started server=%s interval=%u s timeout=%u ms stale=%u s "
-        "threshold=%u ms max_step=%u ms",
-        CONFIG_CRUX_FRAMEWORK_TIME_SERVER, (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S,
-        (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS, (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_STALE_AGE_S,
-        (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_THRESHOLD_MS, (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_MAX_STEP_MS);
+    (void)snprintf(text, sizeof text,
+                   "time sync started server=%s interval=%u s timeout=%u ms stale=%u s "
+                   "threshold=%u ms max_step=%u ms",
+                   CONFIG_CRUX_FRAMEWORK_TIME_SERVER,
+                   (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S,
+                   (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS,
+                   (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_STALE_AGE_S,
+                   (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_THRESHOLD_MS,
+                   (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_MAX_STEP_MS);
     say(CRUX_LOG_INFO, text);
     return 0;
 }

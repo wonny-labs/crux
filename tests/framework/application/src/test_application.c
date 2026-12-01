@@ -406,14 +406,16 @@ static bool reader_update_refused(void)
 
 static void boot_contract(void)
 {
-    if (crux_framework_start(fixture_incomplete_descriptor()) == CRUX_FRAMEWORK_ERR_INVALID_DESCRIPTOR) {
+    if (crux_framework_start(fixture_incomplete_descriptor()) ==
+        CRUX_FRAMEWORK_ERR_INVALID_DESCRIPTOR) {
         say("a descriptor without safe_state is refused");
     }
     if (crux_framework_start(fixture_descriptor(FIXTURE_NORMAL)) != CRUX_FRAMEWORK_OK) {
         fail("the start function");
         return;
     }
-    if (crux_framework_start(fixture_descriptor(FIXTURE_NORMAL)) == CRUX_FRAMEWORK_ERR_ALREADY_STARTED) {
+    if (crux_framework_start(fixture_descriptor(FIXTURE_NORMAL)) ==
+        CRUX_FRAMEWORK_ERR_ALREADY_STARTED) {
         say("a second start is refused");
     }
     if (!controller_is(CRUX_FRAMEWORK_STATE_OPERATIONAL) || !worker_counts()) {

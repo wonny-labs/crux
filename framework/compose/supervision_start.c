@@ -76,8 +76,9 @@ typedef void (*text_source_t)(char *text, size_t size);
 /* The text sources, so that an item's context is the address of one: an object pointer, which a
  * function pointer is not. */
 static const text_source_t sources[] = {
-    crux_framework_status_controller,     crux_framework_status_app, crux_framework_status_boot,
-    crux_framework_status_watchdog,       crux_framework_status_last_fault,  crux_framework_status_stack,
+    crux_framework_status_controller,     crux_framework_status_app,
+    crux_framework_status_boot,           crux_framework_status_watchdog,
+    crux_framework_status_last_fault,     crux_framework_status_stack,
 #ifdef CONFIG_CRUX_WEB_MANAGEMENT
     crux_framework_mgmt_port_certificate,
 #endif
@@ -175,7 +176,7 @@ static crux_status_t read_application_item(void *context, crux_mgmt_status_value
 }
 
 const void *crux_framework_compose_status_items(const void *app_items, size_t app_count,
-                                               size_t *count)
+                                                size_t *count)
 {
     const crux_mgmt_status_item_t *given = app_items;
 

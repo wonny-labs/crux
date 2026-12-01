@@ -4,16 +4,17 @@
 
 /*
  * The port of the supervisor (specification sections 4.1 to 4.4), implemented in the adapter zone
- * (framework/ports/zephyr/supervisor_zephyr.c): one thread in the supervisor band that holds the single
- * crux_watchdog_t token, the Zephyr task watchdog with one channel per supervised framework thread
- * and no hardware fallback, and the step deadlines of startup. The decisions are those of
+ * (framework/ports/zephyr/supervisor_zephyr.c): one thread in the supervisor band that holds the
+ * single crux_watchdog_t token, the Zephyr task watchdog with one channel per supervised framework
+ * thread and no hardware fallback, and the step deadlines of startup. The decisions are those of
  * supervision.h.
  *
- * Once per period the thread asks crux_framework_supervision_poll(). It feeds the Crux watchdog only on
- * SUPERVISION_FEED. On SUPERVISION_LATCH it stops feeding first, then writes the fault record
- * (crux_framework_recovery_fault()), and, when the watchdog is not armed, requests a software reset with
- * crux_system_reset(); with an armed watchdog the unfed watchdog resets the device within T. While
- * nothing is latched it calls the tick function of the configuration, on its own thread.
+ * Once per period the thread asks crux_framework_supervision_poll(). It feeds the Crux watchdog
+ * only on SUPERVISION_FEED. On SUPERVISION_LATCH it stops feeding first, then writes the fault
+ * record (crux_framework_recovery_fault()), and, when the watchdog is not armed, requests a
+ * software reset with crux_system_reset(); with an armed watchdog the unfed watchdog resets the
+ * device within T. While nothing is latched it calls the tick function of the configuration, on its
+ * own thread.
  */
 
 #include <stdbool.h>
@@ -43,7 +44,7 @@ typedef enum {
 /* Start the supervisor thread and arm the watchdog with T. *watchdog_status, when not NULL,
  * receives the crux_status_t of crux_watchdog_start(). */
 supervisor_port_status_t crux_framework_supv_port_start(const supervisor_port_config_t *config,
-                                                  int *watchdog_status);
+                                                        int *watchdog_status);
 
 /* A startup step begins and ends; the deadline counts from the begin. Zero: no deadline. */
 void crux_framework_supv_port_step_begin(const char *name, uint32_t deadline_ms);

@@ -72,9 +72,8 @@ typedef struct {
  * framework activates it immediately before start, which feeds it once, and deletes it after a
  * successful stop. The capacity is CONFIG_TASK_WDT_CHANNELS less the framework's own channels.
  */
-crux_app_result_t crux_app_channel_register(crux_app_context_t *context,
-                                                    const char *name, uint32_t reload_ms,
-                                                    crux_app_channel_t *channel);
+crux_app_result_t crux_app_channel_register(crux_app_context_t *context, const char *name,
+                                            uint32_t reload_ms, crux_app_channel_t *channel);
 
 /* Feed a channel from the thread that it supervises. Does nothing while it is not active. */
 void crux_app_channel_feed(crux_app_context_t *context, crux_app_channel_t channel);
@@ -90,7 +89,7 @@ int crux_app_data_root(const crux_app_context_t *context);
  * health is reported here and through the status service; the application decides its response. */
 crux_framework_state_t crux_app_framework_state(const crux_app_context_t *context);
 crux_framework_health_t crux_app_service_health(const crux_app_context_t *context,
-                                              crux_framework_service_t service);
+                                                crux_framework_service_t service);
 
 /*
  * Report a fault of the running application, from any of its threads. The framework handles it on

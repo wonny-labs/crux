@@ -57,7 +57,7 @@ static time_sync_decision_t failure(const time_sync_input_t *input,
 }
 
 time_sync_decision_t crux_framework_time_sync_decide(const time_sync_input_t *input,
-                                               const time_sync_limits_t *limits)
+                                                     const time_sync_limits_t *limits)
 {
     if (input == NULL || limits == NULL || limits->threshold_ms > limits->max_step_ms) {
         return decision_of(TIME_SYNC_NO_ACTION, TIME_SYNC_REASON_BAD_INPUT);

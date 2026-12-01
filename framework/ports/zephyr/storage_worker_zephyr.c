@@ -44,7 +44,8 @@ static void storage_worker_run(void *unused0, void *unused1, void *unused2)
     }
 }
 
-int crux_framework_storage_worker_port_start(void (*tick)(void), uint32_t period_ms, uint32_t reload_ms)
+int crux_framework_storage_worker_port_start(void (*tick)(void), uint32_t period_ms,
+                                             uint32_t reload_ms)
 {
     if (started || tick == NULL || period_ms == 0u || reload_ms <= period_ms) {
         return -1;

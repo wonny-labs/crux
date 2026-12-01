@@ -93,7 +93,8 @@ static bool next_state(app_state_t from, app_event_t event, app_hold_t hold, app
     }
 }
 
-bool crux_framework_app_state_next(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to)
+bool crux_framework_app_state_next(app_state_t from, app_event_t event, app_hold_t hold,
+                                   app_state_t *to)
 {
     app_state_t next = from;
 
@@ -126,7 +127,8 @@ app_start_t crux_framework_app_start_decide(const app_start_inputs_t *inputs, ap
     return decision;
 }
 
-bool crux_framework_boot_success_conditions(crux_framework_controller_state_t state, app_state_t application)
+bool crux_framework_boot_success_conditions(crux_framework_controller_state_t state,
+                                            app_state_t application)
 {
     return state == CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL && application != APP_FAULT &&
            application != APP_HELD;

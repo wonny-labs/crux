@@ -11,14 +11,13 @@
  * The permission names below are copies, because this file has no Crux include. What backs each
  * one: "access.manage"  CRUX_ACCESS_PERMISSION_MANAGE, defined in crux/access.h, which also defines
  *                    "access.self" (not listed here: every role holds it implicitly).
- *   "config.save"    named by the route table of docs/framework/management-in-a-product.md. The macro that
- *                    carries it, CRUX_CONFIG_SERVICE_PERMISSION_SAVE in crux/config_service.h, was
- *                    read from that header at the pinned revision.
- *   "status.read"    CRUX_MGMT_STATUS_PERMISSION_READ in crux/management_status.h, read from that
- *                    header at the pinned revision; no second source states the value.
- * Both readings are backed at run time: the composition checks all three names against the Crux
- * macros with crux_framework_mgmt_permissions_match() at start and refuses on a mismatch, and
- * the management native_sim scenario, which runs that start, passes in CI. The equality is a
+ *   "config.save"    named by the route table of docs/framework/management-in-a-product.md. The
+ * macro that carries it, CRUX_CONFIG_SERVICE_PERMISSION_SAVE in crux/config_service.h, was read
+ * from that header at the pinned revision. "status.read"    CRUX_MGMT_STATUS_PERMISSION_READ in
+ * crux/management_status.h, read from that header at the pinned revision; no second source states
+ * the value. Both readings are backed at run time: the composition checks all three names against
+ * the Crux macros with crux_framework_mgmt_permissions_match() at start and refuses on a mismatch,
+ * and the management native_sim scenario, which runs that start, passes in CI. The equality is a
  * start-time refusal and not a build-time assertion: the composition passes the three Crux macros
  * to crux_framework_mgmt_permissions_match() below and refuses to start on a false answer. Two
  * string literals cannot be compared by the preprocessor or the compiler in ISO C, so no build-time
@@ -112,7 +111,7 @@ bool crux_framework_mgmt_address_parse(const char *text, uint8_t octets[4]);
  * exactly the product's three names above, in that order. A null pointer is a mismatch.
  */
 bool crux_framework_mgmt_permissions_match(const char *access_manage, const char *status_read,
-                                          const char *config_save);
+                                           const char *config_save);
 
 /* The product's policy: the administrator role and the read-only role, and the session limits. */
 const management_policy_t *crux_framework_mgmt_policy_get(void);

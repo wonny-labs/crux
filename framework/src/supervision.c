@@ -25,7 +25,7 @@ void crux_framework_supervision_init(supervision_t *state)
 }
 
 void crux_framework_supervision_begin_step(supervision_t *state, uint64_t now_ms, const char *name,
-                                     uint32_t deadline_ms)
+                                           uint32_t deadline_ms)
 {
     if (state == NULL) {
         return;
@@ -54,7 +54,8 @@ static bool latch_now(supervision_t *state, boot_fault_reason_t reason, const ch
     return true;
 }
 
-bool crux_framework_supervision_latch(supervision_t *state, boot_fault_reason_t reason, const char *name)
+bool crux_framework_supervision_latch(supervision_t *state, boot_fault_reason_t reason,
+                                      const char *name)
 {
     const bool latched = latch_now(state, reason, name);
 
@@ -65,7 +66,7 @@ bool crux_framework_supervision_latch(supervision_t *state, boot_fault_reason_t 
 }
 
 bool crux_framework_supervision_take_report(supervision_t *state, boot_fault_reason_t *reason,
-                                      char name[BOOT_NAME_SIZE])
+                                            char name[BOOT_NAME_SIZE])
 {
     if (state == NULL || !state->report_due) {
         return false;
@@ -87,7 +88,7 @@ static bool step_overdue(const supervision_t *state, uint64_t now_ms)
 }
 
 supervision_action_t crux_framework_supervision_poll(supervision_t *state, uint64_t now_ms,
-                                               const supervision_channels_t *channels)
+                                                     const supervision_channels_t *channels)
 {
     const uint32_t expired = channels != NULL ? channels->expired : 0u;
     const char *const *names = channels != NULL ? channels->names : NULL;

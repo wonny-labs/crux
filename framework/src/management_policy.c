@@ -125,7 +125,7 @@ static bool text_equal(const char *left, const char *right)
 }
 
 bool crux_framework_mgmt_permissions_match(const char *access_manage, const char *status_read,
-                                          const char *config_save)
+                                           const char *config_save)
 {
     return access_manage != NULL && status_read != NULL && config_save != NULL &&
            text_equal(access_manage, MANAGEMENT_PERMISSION_ACCESS_MANAGE) &&

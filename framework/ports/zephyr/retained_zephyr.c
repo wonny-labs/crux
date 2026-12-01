@@ -2,9 +2,9 @@
 
 /*
  * The adapter zone of the retained region (framework/src/retained_port.h): the Zephyr retention
- * area that the devicetree node label crux_framework_retained names, with Zephyr's prefix and checksum
- * around the bytes of boot_record.h. Zephyr's retention write puts the data first, then the prefix,
- * then the checksum, so a write that a reset cuts fails the checksum on the next boot.
+ * area that the devicetree node label crux_framework_retained names, with Zephyr's prefix and
+ * checksum around the bytes of boot_record.h. Zephyr's retention write puts the data first, then
+ * the prefix, then the checksum, so a write that a reset cuts fails the checksum on the next boot.
  *
  * The fatal error handler writes here too, so nothing may take a mutex: the image builds the
  * retention subsystem and the retained memory driver without their mutexes, which the assertions

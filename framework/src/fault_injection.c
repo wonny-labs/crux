@@ -92,7 +92,8 @@ int crux_framework_inject(crux_framework_fault_t fault, const char *name)
 
 bool crux_framework_inject_step_stalls(const char *step)
 {
-    return armed == CRUX_FRAMEWORK_FAULT_STEP_STALL && step != NULL && strcmp(step, armed_name) == 0;
+    return armed == CRUX_FRAMEWORK_FAULT_STEP_STALL && step != NULL &&
+           strcmp(step, armed_name) == 0;
 }
 
 bool crux_framework_inject_thread_stalls(const char *thread)

@@ -168,7 +168,8 @@ static void test_an_invalid_table_runs_nothing(void)
 
     reset();
     CHECK(crux_framework_startup_run(NULL, 1u, report, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
-    CHECK(crux_framework_startup_run(no_name, 2u, report, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
+    CHECK(crux_framework_startup_run(no_name, 2u, report, &summary) ==
+          STARTUP_ERR_INVALID_ARGUMENT);
     CHECK(crux_framework_startup_run(no_run, 2u, report, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
     CHECK(crux_framework_startup_run(no_run, 1u, NULL, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
     CHECK(seen.ran_count == 0u);
@@ -311,7 +312,8 @@ static void test_supervised_steps_check_their_table_and_hooks(void)
           STARTUP_ERR_INVALID_ARGUMENT);
     CHECK(crux_framework_startup_run_steps(NULL, 1u, report, &hooks, NULL) ==
           STARTUP_ERR_INVALID_ARGUMENT);
-    CHECK(crux_framework_startup_run_steps(one, 1u, NULL, &hooks, NULL) == STARTUP_ERR_INVALID_ARGUMENT);
+    CHECK(crux_framework_startup_run_steps(one, 1u, NULL, &hooks, NULL) ==
+          STARTUP_ERR_INVALID_ARGUMENT);
     CHECK(seen.ran_count == 0u && hooked.count == 0u);
     /* Without hooks the steps run as phases do. */
     CHECK(crux_framework_startup_run_steps(one, 1u, report, NULL, NULL) == STARTUP_OK);

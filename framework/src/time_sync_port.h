@@ -30,8 +30,9 @@ typedef enum {
  * otherwise *sample is not changed. The result names the failure: no answer in time, a
  * kiss-o'-death, or anything else. Only one thread may call it at a time.
  */
-time_sync_sample_result_t crux_framework_time_sync_port_query(const char *server, uint32_t timeout_ms,
-                                                        time_sync_instant_t *sample);
+time_sync_sample_result_t crux_framework_time_sync_port_query(const char *server,
+                                                              uint32_t timeout_ms,
+                                                              time_sync_instant_t *sample);
 
 /* Suspend the calling thread for about ms milliseconds. */
 void crux_framework_time_sync_port_msleep(uint32_t ms);

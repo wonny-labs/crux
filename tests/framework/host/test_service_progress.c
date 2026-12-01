@@ -134,7 +134,8 @@ static void test_a_refused_channel_leaves_the_thread_inactive(void)
 {
     reset();
     fake.refuse = true;
-    CHECK(crux_framework_progress_activate(SERVICE_THREAD_EVENT_DRAIN) == SERVICE_PROGRESS_ERR_FULL);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_EVENT_DRAIN) ==
+          SERVICE_PROGRESS_ERR_FULL);
     CHECK(!crux_framework_progress_active(SERVICE_THREAD_EVENT_DRAIN));
     crux_framework_progress_report(SERVICE_THREAD_EVENT_DRAIN);
     CHECK(total_feeds() == 0);
@@ -149,9 +150,11 @@ static void test_unknown_threads_and_no_init(void)
     CHECK(!crux_framework_progress_active(SERVICE_THREAD_COUNT));
     CHECK(fake.adds == 0);
     crux_framework_progress_init(NULL, 20000u);
-    CHECK(crux_framework_progress_activate(SERVICE_THREAD_CONSOLE) == SERVICE_PROGRESS_ERR_ARGUMENT);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_CONSOLE) ==
+          SERVICE_PROGRESS_ERR_ARGUMENT);
     crux_framework_progress_init(&port, 0u);
-    CHECK(crux_framework_progress_activate(SERVICE_THREAD_CONSOLE) == SERVICE_PROGRESS_ERR_ARGUMENT);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_CONSOLE) ==
+          SERVICE_PROGRESS_ERR_ARGUMENT);
     CHECK(fake.adds == 0);
 }
 
@@ -193,7 +196,8 @@ static void test_names(void)
 {
     CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_EVENT_DRAIN), "event drain") == 0);
     CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_WEB_SESSION), "web session") == 0);
-    CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_WEB_MANAGEMENT), "web management") == 0);
+    CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_WEB_MANAGEMENT), "web management") ==
+          0);
     CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_CONSOLE), "console") == 0);
     CHECK(crux_framework_progress_name(SERVICE_THREAD_COUNT) == NULL);
 }

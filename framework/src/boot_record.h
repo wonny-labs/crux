@@ -169,6 +169,6 @@ void crux_framework_boot_stability_init(boot_stability_t *stability);
 
 /* True exactly once: on the first update at which the conditions have held for period_ms. */
 bool crux_framework_boot_stability_update(boot_stability_t *stability, bool conditions_hold,
-                                    uint64_t now_ms, uint64_t period_ms);
+                                          uint64_t now_ms, uint64_t period_ms);
 
 #endif

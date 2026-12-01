@@ -12,9 +12,9 @@
  *
  * The composition zone implements this port in framework/compose/management_start.c. The
  * framework start (framework/src/framework.c) calls it in the base image, and
- * applications/managed_controller/src/composition.c calls it in the management configuration. The order below is a reading of
- * three Crux sources at the pinned revision, and it has not run on a board: the "Boot order"
- * section of docs/framework/management-in-a-product.md, the header
+ * applications/managed_controller/src/composition.c calls it in the management configuration. The
+ * order below is a reading of three Crux sources at the pinned revision, and it has not run on a
+ * board: the "Boot order" section of docs/framework/management-in-a-product.md, the header
  * components/tls_certificate/include/crux/tls_certificate_start.h (start the module once the
  * credential store has started and before any TLS listener), and the header
  * components/web/ports/zephyr/include/crux/web_zephyr.h (services started, TLS material registered
@@ -94,8 +94,9 @@ typedef struct {
      * returned success, so that the framework gives the thread its task watchdog channel (gap C8).
      * NULL for none. */
     void (*thread_started)(management_port_thread_t thread);
-    /* True: the core part also binds the application data root (crux_framework_storage_port_app_bind()),
-     * with the byte limit app_root_max_bytes (gap C15). */
+    /* True: the core part also binds the application data root
+     * (crux_framework_storage_port_app_bind()), with the byte limit app_root_max_bytes (gap C15).
+     */
     bool bind_app_root;
     uint64_t app_root_max_bytes;
     /* The parameter table of the configuration service: an array of crux_config_service_entry_t,
@@ -124,8 +125,10 @@ management_port_status_t crux_framework_mgmt_port_start(const management_port_co
  * MANAGEMENT_PORT_ERR_TLS_CERTIFICATE after it started configuration, status and the event thread,
  * and only web management stays off. Any other refusal leaves the services part off as a whole.
  */
-management_port_status_t crux_framework_mgmt_port_core_start(const management_port_config_t *config);
-management_port_status_t crux_framework_mgmt_port_services_start(const management_port_config_t *config);
+management_port_status_t
+crux_framework_mgmt_port_core_start(const management_port_config_t *config);
+management_port_status_t
+crux_framework_mgmt_port_services_start(const management_port_config_t *config);
 
 /* What happened to the TLS certificate in the core part, as the status service shows it: "not
  * started", "stored", "made at boot" (Crux made the key and a self-signed certificate in this boot,

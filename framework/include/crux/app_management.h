@@ -18,8 +18,8 @@
 
 #include <stddef.h>
 
-#include <crux/config_service.h>
 #include <crux/app.h>
+#include <crux/config_service.h>
 #include <crux/management_status.h>
 
 /*
@@ -29,8 +29,7 @@
  * CONFIG_CRUX_FRAMEWORK_APP_STATUS_ITEMS items.
  */
 crux_app_result_t crux_app_status_register(crux_app_context_t *context,
-                                                   const crux_mgmt_status_item_t *items,
-                                                   size_t count);
+                                           const crux_mgmt_status_item_t *items, size_t count);
 
 /*
  * Register the application's parameter table, once, inside init. The entries follow the rules of
@@ -38,7 +37,7 @@ crux_app_result_t crux_app_status_register(crux_app_context_t *context,
  * CRUX_CONFIG_SERVICE_MAX entries.
  */
 crux_app_result_t crux_app_parameters_register(crux_app_context_t *context,
-                                                       const crux_config_service_entry_t *entries,
-                                                       size_t count);
+                                               const crux_config_service_entry_t *entries,
+                                               size_t count);
 
 #endif

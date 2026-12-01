@@ -32,8 +32,8 @@ static void test_nothing_to_supervise_feeds(void)
 
     crux_framework_supervision_init(&state);
     for (uint64_t now = 0; now < 10000u; now += 1000u) {
-        CHECK(crux_framework_supervision_poll(&state, now, &(supervision_channels_t){names, COUNT, 0u}) ==
-              SUPERVISION_FEED);
+        CHECK(crux_framework_supervision_poll(
+                  &state, now, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_FEED);
     }
 }
 
@@ -43,11 +43,11 @@ static void test_a_step_within_its_deadline_feeds(void)
 
     crux_framework_supervision_init(&state);
     crux_framework_supervision_begin_step(&state, 100u, "web management", 5000u);
-    CHECK(crux_framework_supervision_poll(&state, 5100u, &(supervision_channels_t){names, COUNT, 0u}) ==
-          SUPERVISION_FEED);
+    CHECK(crux_framework_supervision_poll(
+              &state, 5100u, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_FEED);
     crux_framework_supervision_end_step(&state);
-    CHECK(crux_framework_supervision_poll(&state, 999999u, &(supervision_channels_t){names, COUNT, 0u}) ==
-          SUPERVISION_FEED);
+    CHECK(crux_framework_supervision_poll(
+              &state, 999999u, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_FEED);
 }
 
 static void test_a_step_past_its_deadline_latches_once_and_names_the_step(void)
@@ -56,17 +56,17 @@ static void test_a_step_past_its_deadline_latches_once_and_names_the_step(void)
 
     crux_framework_supervision_init(&state);
     crux_framework_supervision_begin_step(&state, 100u, "command line", 5000u);
-    CHECK(crux_framework_supervision_poll(&state, 5101u, &(supervision_channels_t){names, COUNT, 0u}) ==
-          SUPERVISION_LATCH);
+    CHECK(crux_framework_supervision_poll(
+              &state, 5101u, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_LATCH);
     CHECK(state.latched);
     CHECK(state.reason == BOOT_FAULT_DEADLINE);
     CHECK(strcmp(state.name, "command line") == 0);
     /* Feeding stays stopped, and the record is written once. */
-    CHECK(crux_framework_supervision_poll(&state, 5102u, &(supervision_channels_t){names, COUNT, 0u}) ==
-          SUPERVISION_STOPPED);
+    CHECK(crux_framework_supervision_poll(
+              &state, 5102u, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_STOPPED);
     crux_framework_supervision_end_step(&state);
-    CHECK(crux_framework_supervision_poll(&state, 6000u, &(supervision_channels_t){names, COUNT, 0u}) ==
-          SUPERVISION_STOPPED);
+    CHECK(crux_framework_supervision_poll(
+              &state, 6000u, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_STOPPED);
 }
 
 static void test_a_step_without_a_deadline_never_latches(void)
@@ -76,7 +76,7 @@ static void test_a_step_without_a_deadline_never_latches(void)
     crux_framework_supervision_init(&state);
     crux_framework_supervision_begin_step(&state, 0u, "clock", 0u);
     CHECK(crux_framework_supervision_poll(&state, UINT64_C(1) << 40,
-                                    &(supervision_channels_t){names, COUNT, 0u}) ==
+                                          &(supervision_channels_t){names, COUNT, 0u}) ==
           SUPERVISION_FEED);
 }
 
@@ -89,9 +89,9 @@ static void test_an_expired_channel_latches_and_names_the_channel(void)
               &state, 10u, &(supervision_channels_t){names, COUNT, 1u << 1}) == SUPERVISION_LATCH);
     CHECK(state.reason == BOOT_FAULT_CHANNEL);
     CHECK(strcmp(state.name, "reboot") == 0);
-    CHECK(
-        crux_framework_supervision_poll(&state, 20u, &(supervision_channels_t){names, COUNT, 1u << 1}) ==
-        SUPERVISION_STOPPED);
+    CHECK(crux_framework_supervision_poll(&state, 20u,
+                                          &(supervision_channels_t){names, COUNT, 1u << 1}) ==
+          SUPERVISION_STOPPED);
 }
 
 static void test_the_lowest_expired_channel_is_named(void)
@@ -111,8 +111,8 @@ static void test_a_step_deadline_wins_over_a_channel(void)
 
     crux_framework_supervision_init(&state);
     crux_framework_supervision_begin_step(&state, 0u, "web management", 10u);
-    CHECK(crux_framework_supervision_poll(&state, 11u, &(supervision_channels_t){names, COUNT, 1u}) ==
-          SUPERVISION_LATCH);
+    CHECK(crux_framework_supervision_poll(
+              &state, 11u, &(supervision_channels_t){names, COUNT, 1u}) == SUPERVISION_LATCH);
     CHECK(state.reason == BOOT_FAULT_DEADLINE);
 }
 
@@ -135,8 +135,8 @@ static void test_an_outside_latch_stops_feeding_once(void)
     CHECK(crux_framework_supervision_latch(&state, BOOT_FAULT_STOP, "application"));
     CHECK(!crux_framework_supervision_latch(&state, BOOT_FAULT_FATAL, "other"));
     CHECK(state.reason == BOOT_FAULT_STOP);
-    CHECK(crux_framework_supervision_poll(&state, 10u, &(supervision_channels_t){names, COUNT, 0u}) ==
-          SUPERVISION_STOPPED);
+    CHECK(crux_framework_supervision_poll(
+              &state, 10u, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_STOPPED);
 }
 
 /* The supervisor learns of an outside latch once, so that it writes the record, calls safe_state
@@ -158,8 +158,8 @@ static void test_an_outside_latch_is_reported_once(void)
 
     crux_framework_supervision_init(&state);
     crux_framework_supervision_begin_step(&state, 0u, "application", 5u);
-    CHECK(crux_framework_supervision_poll(&state, 6u, &(supervision_channels_t){names, COUNT, 0u}) ==
-          SUPERVISION_LATCH);
+    CHECK(crux_framework_supervision_poll(
+              &state, 6u, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_LATCH);
     CHECK(!crux_framework_supervision_take_report(&state, &reason, name));
     CHECK(!crux_framework_supervision_take_report(NULL, &reason, name));
 }
@@ -170,8 +170,8 @@ static void test_a_long_name_is_cut(void)
 
     crux_framework_supervision_init(&state);
     crux_framework_supervision_begin_step(&state, 0u, "a step name much longer than the field", 1u);
-    CHECK(crux_framework_supervision_poll(&state, 2u, &(supervision_channels_t){names, COUNT, 0u}) ==
-          SUPERVISION_LATCH);
+    CHECK(crux_framework_supervision_poll(
+              &state, 2u, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_LATCH);
     CHECK(strlen(state.name) == BOOT_NAME_SIZE - 1u);
 }
 

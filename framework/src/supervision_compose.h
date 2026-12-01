@@ -20,7 +20,7 @@
  * than the table holds are refused: the result is then NULL.
  */
 const void *crux_framework_compose_status_items(const void *app_items, size_t app_count,
-                                               size_t *count);
+                                                size_t *count);
 
 /*
  * Start Crux Reboot with the framework's callback policy (reboot_policy.h) and no Crux reboot

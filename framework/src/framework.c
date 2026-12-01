@@ -3,9 +3,9 @@
 /*
  * The start function of the controller framework: the step table of the services that the build
  * turns on, run by the portable startup sequence (startup.h), of <crux/framework.h>, and the
- * application interface of <crux/app.h>. Each service is reached through its port, whose implementation is in
- * the composition zone (framework/compose) or the adapter zone (framework/ports/zephyr) of the module, so
- * this file includes no Zephyr header.
+ * application interface of <crux/app.h>. Each service is reached through its port, whose
+ * implementation is in the composition zone (framework/compose) or the adapter zone
+ * (framework/ports/zephyr) of the module, so this file includes no Zephyr header.
  *
  * Steps, with the numbers of specification section 4.1 where a step is one of them:
  *   clock (1)       the Crux monotonic clock answers. Required: without it nothing can be timed.
@@ -124,7 +124,8 @@
 #error "health supervision needs CRUX_FRAMEWORK_IMAGE_ID_TEXT from framework/CMakeLists.txt"
 #endif
 
-_Static_assert(CONFIG_CRUX_FRAMEWORK_WATCHDOG_TIMEOUT_MS >= 2 * CONFIG_CRUX_FRAMEWORK_SUPERVISOR_PERIOD_MS,
+_Static_assert(CONFIG_CRUX_FRAMEWORK_WATCHDOG_TIMEOUT_MS >=
+                   2 * CONFIG_CRUX_FRAMEWORK_SUPERVISOR_PERIOD_MS,
                "the watchdog timeout T must cover the supervisor's period with a margin");
 _Static_assert(CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD >= 1 &&
                    CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD <= BOOT_COUNTER_MAX,
@@ -336,14 +337,15 @@ static void decide_boot(void)
     const boot_decision_t *decision = &fw.boot.decision;
 
     crux_framework_recovery_boot(fw.cause_status == CRUX_OK, fw.cause.causes,
-                           crux_framework_boot_image_id(CRUX_FRAMEWORK_IMAGE_ID_TEXT),
-                           (uint8_t)CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD, &fw.boot);
+                                 crux_framework_boot_image_id(CRUX_FRAMEWORK_IMAGE_ID_TEXT),
+                                 (uint8_t)CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD, &fw.boot);
     atomic_store(&fw.safe_mode, decision->safe_mode);
-    (void)snprintf(
-        text, sizeof text, "boot class=%s counter=%u threshold=%u safe mode=%s %s",
-        crux_framework_boot_class_name(decision->boot_class), (unsigned)decision->region.counter,
-        (unsigned)CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD, atomic_load(&fw.safe_mode) ? "yes" : "no",
-        fw.boot.retained ? "retained region" : "no retained region");
+    (void)snprintf(text, sizeof text, "boot class=%s counter=%u threshold=%u safe mode=%s %s",
+                   crux_framework_boot_class_name(decision->boot_class),
+                   (unsigned)decision->region.counter,
+                   (unsigned)CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD,
+                   atomic_load(&fw.safe_mode) ? "yes" : "no",
+                   fw.boot.retained ? "retained region" : "no retained region");
     say(atomic_load(&fw.safe_mode) || decision->boot_class == BOOT_CLASS_FAULT ? CRUX_LOG_WARN
                                                                                : CRUX_LOG_INFO,
         text);
@@ -474,8 +476,8 @@ static void supervisor_tick(uint64_t now_ms)
     }
     if (crux_framework_boot_stability_update(
             &fw.stability,
-            crux_framework_boot_success_conditions(state, crux_framework_contract_state(&fw.app)), now_ms,
-            STABLE_PERIOD_MS)) {
+            crux_framework_boot_success_conditions(state, crux_framework_contract_state(&fw.app)),
+            now_ms, STABLE_PERIOD_MS)) {
         crux_framework_recovery_clear_counter();
         say(CRUX_LOG_INFO, "successful boot: boot counter cleared");
     }
@@ -505,7 +507,8 @@ static int phase_supervisor(void)
         .latched = supervisor_latched,
     };
     int watchdog_status = 0;
-    const supervisor_port_status_t status = crux_framework_supv_port_start(&config, &watchdog_status);
+    const supervisor_port_status_t status =
+        crux_framework_supv_port_start(&config, &watchdog_status);
 
     if (status == SUPERVISOR_PORT_ERR) {
         return (int)status;
@@ -671,7 +674,8 @@ static app_run_t run_start(bool operator)
 
         (void)snprintf(text, sizeof text,
                        "application held reason=%s",
-                       operator? "start prerequisite" : hold_name(crux_framework_contract_hold(&fw.app)));
+                       operator? "start prerequisite"
+                               : hold_name(crux_framework_contract_hold(&fw.app)));
         say(CRUX_LOG_WARN, text);
         break;
     }
@@ -980,7 +984,7 @@ static int phase_storage_and_access(void)
     if (core_started && application_present()) {
         atomic_store(&fw.data_root, STORAGE_PORT_APP_ROOT);
         if (crux_framework_storage_worker_port_start(storage_tick, STORAGE_WORKER_PERIOD_MS,
-                                               STORAGE_WORKER_RELOAD_MS) != 0) {
+                                                     STORAGE_WORKER_RELOAD_MS) != 0) {
             say(CRUX_LOG_ERROR, "storage worker not started");
         }
     }
@@ -992,8 +996,9 @@ static int phase_management(void)
 {
     /* The application's items and parameters are known now: init has run. */
     const management_port_config_t config = management_config();
-    const management_port_status_t status =
-        core_started ? crux_framework_mgmt_port_services_start(&config) : MANAGEMENT_PORT_ERR_NOT_READY;
+    const management_port_status_t status = core_started
+                                                ? crux_framework_mgmt_port_services_start(&config)
+                                                : MANAGEMENT_PORT_ERR_NOT_READY;
 
     /* A refused TLS certificate turns only web management off (section 4.1). */
     management_services_started =
@@ -1148,8 +1153,8 @@ crux_framework_status_t crux_framework_start(const crux_app_t *app)
 #endif
     started = true;
 
-    const startup_status_t status =
-        crux_framework_startup_run_steps(steps, sizeof steps / sizeof steps[0], report, HOOKS, &summary);
+    const startup_status_t status = crux_framework_startup_run_steps(
+        steps, sizeof steps / sizeof steps[0], report, HOOKS, &summary);
 
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
     /* No step calls start from here on, so a planned reset may go ahead; operator requests open
@@ -1182,14 +1187,15 @@ crux_framework_status_t crux_framework_start(const crux_app_t *app)
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
 void crux_framework_status_controller(char *text, size_t size)
 {
-    (void)snprintf(
-        text, size, "%s",
-        crux_framework_controller_state_name((crux_framework_controller_state_t)atomic_load(&fw.state)));
+    (void)snprintf(text, size, "%s",
+                   crux_framework_controller_state_name(
+                       (crux_framework_controller_state_t)atomic_load(&fw.state)));
 }
 
 void crux_framework_status_app(char *text, size_t size)
 {
-    (void)snprintf(text, size, "%s", crux_framework_app_state_name(crux_framework_contract_state(&fw.app)));
+    (void)snprintf(text, size, "%s",
+                   crux_framework_app_state_name(crux_framework_contract_state(&fw.app)));
 }
 
 bool crux_framework_status_safe_mode(void)
@@ -1352,9 +1358,8 @@ void *crux_app_user_data(const crux_app_context_t *context)
     return context_valid(context) ? context->app->user_data : NULL;
 }
 
-crux_app_result_t crux_app_channel_register(crux_app_context_t *context,
-                                                    const char *name, uint32_t reload_ms,
-                                                    crux_app_channel_t *channel)
+crux_app_result_t crux_app_channel_register(crux_app_context_t *context, const char *name,
+                                            uint32_t reload_ms, crux_app_channel_t *channel)
 {
     size_t index = 0u;
 
@@ -1389,7 +1394,7 @@ crux_framework_state_t crux_app_framework_state(const crux_app_context_t *contex
 }
 
 crux_framework_health_t crux_app_service_health(const crux_app_context_t *context,
-                                              crux_framework_service_t service)
+                                                crux_framework_service_t service)
 {
     (void)context;
     /* The enumeration may be unsigned (short enums on a board), so one comparison covers both ends.
@@ -1410,8 +1415,7 @@ void crux_app_report_fault(crux_app_context_t *context)
 
 #ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
 crux_app_result_t crux_app_status_register(crux_app_context_t *context,
-                                                   const crux_mgmt_status_item_t *items,
-                                                   size_t count)
+                                           const crux_mgmt_status_item_t *items, size_t count)
 {
     if (!context_valid(context)) {
         return CRUX_APP_ERR_INVALID;
@@ -1423,8 +1427,8 @@ crux_app_result_t crux_app_status_register(crux_app_context_t *context,
 }
 
 crux_app_result_t crux_app_parameters_register(crux_app_context_t *context,
-                                                       const crux_config_service_entry_t *entries,
-                                                       size_t count)
+                                               const crux_config_service_entry_t *entries,
+                                               size_t count)
 {
     if (!context_valid(context)) {
         return CRUX_APP_ERR_INVALID;

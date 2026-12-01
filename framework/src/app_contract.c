@@ -32,7 +32,7 @@ static bool channel_port_complete(const app_channel_port_t *channels)
 }
 
 void crux_framework_contract_init(app_contract_t *contract, const app_entries_t *entries,
-                            const app_channel_port_t *channels, size_t capacity)
+                                  const app_channel_port_t *channels, size_t capacity)
 {
     if (contract == NULL) {
         return;
@@ -70,8 +70,9 @@ static bool name_valid(const char *name)
     return false;
 }
 
-app_contract_status_t crux_framework_contract_add_channel(app_contract_t *contract, const char *name,
-                                                         uint32_t reload_ms, size_t *index)
+app_contract_status_t crux_framework_contract_add_channel(app_contract_t *contract,
+                                                          const char *name, uint32_t reload_ms,
+                                                          size_t *index)
 {
     if (contract == NULL || !contract->registration_open) {
         return contract == NULL ? APP_CONTRACT_ERR_INVALID : APP_CONTRACT_ERR_CLOSED;
@@ -117,8 +118,8 @@ static app_contract_status_t register_table(const app_contract_t *contract, cons
     return APP_CONTRACT_OK;
 }
 
-app_contract_status_t crux_framework_contract_add_status(app_contract_t *contract, const void *items,
-                                                        size_t count)
+app_contract_status_t crux_framework_contract_add_status(app_contract_t *contract,
+                                                         const void *items, size_t count)
 {
     if (contract == NULL) {
         return APP_CONTRACT_ERR_INVALID;
@@ -127,7 +128,7 @@ app_contract_status_t crux_framework_contract_add_status(app_contract_t *contrac
 }
 
 app_contract_status_t crux_framework_contract_add_parameters(app_contract_t *contract,
-                                                            const void *parameters, size_t count)
+                                                             const void *parameters, size_t count)
 {
     if (contract == NULL) {
         return APP_CONTRACT_ERR_INVALID;
@@ -231,7 +232,7 @@ static app_run_t start_failed(app_contract_t *contract, app_hold_t hold)
 }
 
 app_run_t crux_framework_contract_start(app_contract_t *contract,
-                                  const app_start_conditions_t *conditions, bool operator)
+                                        const app_start_conditions_t *conditions, bool operator)
 {
     if (contract == NULL || conditions == NULL) {
         return APP_RUN_NOT_NOW;

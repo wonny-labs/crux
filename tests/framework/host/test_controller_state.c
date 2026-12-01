@@ -97,17 +97,22 @@ static void test_the_application_transitions(void)
 {
     app_state_t to = APP_ABSENT;
 
-    CHECK(crux_framework_app_state_next(APP_NOT_INITIALISED, APP_EVENT_INIT_OK, APP_HOLD_NONE, &to));
+    CHECK(
+        crux_framework_app_state_next(APP_NOT_INITIALISED, APP_EVENT_INIT_OK, APP_HOLD_NONE, &to));
     CHECK(to == APP_INITIALISED);
-    CHECK(crux_framework_app_state_next(APP_NOT_INITIALISED, APP_EVENT_INIT_FAILED, APP_HOLD_NONE, &to));
+    CHECK(crux_framework_app_state_next(APP_NOT_INITIALISED, APP_EVENT_INIT_FAILED, APP_HOLD_NONE,
+                                        &to));
     CHECK(to == APP_FAULT);
-    CHECK(crux_framework_app_state_next(APP_NOT_INITIALISED, APP_EVENT_HOLD, APP_HOLD_SAFE_MODE, &to));
+    CHECK(crux_framework_app_state_next(APP_NOT_INITIALISED, APP_EVENT_HOLD, APP_HOLD_SAFE_MODE,
+                                        &to));
     CHECK(to == APP_HELD);
     CHECK(crux_framework_app_state_next(APP_INITIALISED, APP_EVENT_START_OK, APP_HOLD_NONE, &to));
     CHECK(to == APP_RUNNING);
-    CHECK(crux_framework_app_state_next(APP_INITIALISED, APP_EVENT_START_FAILED, APP_HOLD_NONE, &to));
+    CHECK(
+        crux_framework_app_state_next(APP_INITIALISED, APP_EVENT_START_FAILED, APP_HOLD_NONE, &to));
     CHECK(to == APP_FAULT);
-    CHECK(crux_framework_app_state_next(APP_INITIALISED, APP_EVENT_HOLD, APP_HOLD_PREREQUISITE, &to));
+    CHECK(
+        crux_framework_app_state_next(APP_INITIALISED, APP_EVENT_HOLD, APP_HOLD_PREREQUISITE, &to));
     CHECK(to == APP_HELD);
     CHECK(crux_framework_app_state_next(APP_RUNNING, APP_EVENT_STOPPED, APP_HOLD_NONE, &to));
     CHECK(to == APP_STOPPED);
@@ -115,20 +120,25 @@ static void test_the_application_transitions(void)
     CHECK(to == APP_FAULT);
     CHECK(crux_framework_app_state_next(APP_STOPPED, APP_EVENT_START_OK, APP_HOLD_NONE, &to));
     CHECK(to == APP_RUNNING);
-    CHECK(crux_framework_app_state_next(APP_HELD, APP_EVENT_OPERATOR_START, APP_HOLD_PREREQUISITE, &to));
+    CHECK(crux_framework_app_state_next(APP_HELD, APP_EVENT_OPERATOR_START, APP_HOLD_PREREQUISITE,
+                                        &to));
     CHECK(to == APP_RUNNING);
     /* An operator start from a hold for a start prerequisite whose activation or start fails enters
      * fault (section 3.3). */
-    CHECK(crux_framework_app_state_next(APP_HELD, APP_EVENT_START_FAILED, APP_HOLD_PREREQUISITE, &to));
+    CHECK(crux_framework_app_state_next(APP_HELD, APP_EVENT_START_FAILED, APP_HOLD_PREREQUISITE,
+                                        &to));
     CHECK(to == APP_FAULT);
 
     to = APP_ABSENT;
     /* A hold for safe mode or the watchdog leaves only through a reset. */
-    CHECK(!crux_framework_app_state_next(APP_HELD, APP_EVENT_OPERATOR_START, APP_HOLD_SAFE_MODE, &to));
-    CHECK(!crux_framework_app_state_next(APP_HELD, APP_EVENT_OPERATOR_START, APP_HOLD_WATCHDOG, &to));
+    CHECK(!crux_framework_app_state_next(APP_HELD, APP_EVENT_OPERATOR_START, APP_HOLD_SAFE_MODE,
+                                         &to));
+    CHECK(
+        !crux_framework_app_state_next(APP_HELD, APP_EVENT_OPERATOR_START, APP_HOLD_WATCHDOG, &to));
     /* A fault leaves only through a reset. */
     for (int event = APP_EVENT_INIT_OK; event <= APP_EVENT_OPERATOR_START; event++) {
-        CHECK(!crux_framework_app_state_next(APP_FAULT, (app_event_t)event, APP_HOLD_PREREQUISITE, &to));
+        CHECK(!crux_framework_app_state_next(APP_FAULT, (app_event_t)event, APP_HOLD_PREREQUISITE,
+                                             &to));
     }
     /* No application, no transition. */
     CHECK(!crux_framework_app_state_next(APP_ABSENT, APP_EVENT_INIT_OK, APP_HOLD_NONE, &to));
@@ -202,30 +212,39 @@ static void test_a_watchdog_that_does_not_arm_holds_the_application_in_a_product
  * controller is not operational. */
 static void test_the_successful_boot_conditions(void)
 {
-    CHECK(crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_ABSENT));
-    CHECK(crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_RUNNING));
-    CHECK(crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_STOPPED));
-    CHECK(!crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_FAULT));
+    CHECK(
+        crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_ABSENT));
+    CHECK(
+        crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_RUNNING));
+    CHECK(
+        crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_STOPPED));
+    CHECK(
+        !crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_FAULT));
     CHECK(!crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_HELD));
-    for (int state = CRUX_FRAMEWORK_CONTROLLER_STARTING; state <= CRUX_FRAMEWORK_CONTROLLER_RECOVERY; state++) {
+    for (int state = CRUX_FRAMEWORK_CONTROLLER_STARTING;
+         state <= CRUX_FRAMEWORK_CONTROLLER_RECOVERY; state++) {
         if (state != CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL) {
             CHECK(!crux_framework_boot_success_conditions((crux_framework_controller_state_t)state,
-                                                       APP_RUNNING));
+                                                          APP_RUNNING));
             CHECK(!crux_framework_boot_success_conditions((crux_framework_controller_state_t)state,
-                                                       APP_ABSENT));
+                                                          APP_ABSENT));
         }
     }
 }
 
 static void test_the_names(void)
 {
-    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_STARTING), "starting") == 0);
-    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL), "operational") ==
-          0);
-    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_DEGRADED), "degraded") == 0);
-    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_RECOVERY), "recovery") == 0);
+    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_STARTING),
+                 "starting") == 0);
+    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL),
+                 "operational") == 0);
+    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_DEGRADED),
+                 "degraded") == 0);
+    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_RECOVERY),
+                 "recovery") == 0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
-    CHECK(strcmp(crux_framework_controller_state_name((crux_framework_controller_state_t)9), "unknown") == 0);
+    CHECK(strcmp(crux_framework_controller_state_name((crux_framework_controller_state_t)9),
+                 "unknown") == 0);
     CHECK(strcmp(crux_framework_app_state_name(APP_ABSENT), "absent") == 0);
     CHECK(strcmp(crux_framework_app_state_name(APP_NOT_INITIALISED), "not-initialised") == 0);
     CHECK(strcmp(crux_framework_app_state_name(APP_HELD), "held") == 0);

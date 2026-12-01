@@ -74,8 +74,8 @@ static void test_the_region_round_trips_through_its_bytes(void)
     boot_region_t region = region_with(2u);
 
     region.marker = true;
-    crux_framework_boot_fault_set(&region,
-                            &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "command line", 1234u, 0u});
+    crux_framework_boot_fault_set(
+        &region, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "command line", 1234u, 0u});
     const boot_region_t back = round_trip(&region);
 
     CHECK(back.image_id == IMAGE_A);
@@ -237,7 +237,8 @@ static void test_por_together_with_other_bits_is_a_power_cycle(void)
 {
     boot_region_t region = region_with(2u);
 
-    crux_framework_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "time", 5u, 0u});
+    crux_framework_boot_fault_set(&region,
+                                  &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "time", 5u, 0u});
     const boot_decision_t out =
         boot(&region, true, BOOT_CAUSE_POR | BOOT_CAUSE_WATCHDOG | BOOT_CAUSE_SOFTWARE, IMAGE_A);
 
@@ -312,7 +313,8 @@ static void test_a_fatal_record_makes_a_fault_reset(void)
 {
     boot_region_t region = region_with(0u);
 
-    crux_framework_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_FATAL, "supervisor", 77u, 3u});
+    crux_framework_boot_fault_set(&region,
+                                  &(boot_fault_info_t){BOOT_FAULT_FATAL, "supervisor", 77u, 3u});
     const boot_decision_t out = boot(&region, true, BOOT_CAUSE_PIN, IMAGE_A);
 
     CHECK(out.boot_class == BOOT_CLASS_FAULT);
@@ -325,8 +327,8 @@ static void test_a_consumed_record_is_reported_and_counted_once(void)
 {
     boot_region_t region = region_with(0u);
 
-    crux_framework_boot_fault_set(&region,
-                            &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "web management", 10u, 0u});
+    crux_framework_boot_fault_set(
+        &region, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "web management", 10u, 0u});
     const boot_decision_t first = boot(&region, true, BOOT_CAUSE_WATCHDOG, IMAGE_A);
 
     CHECK(first.fault_reported);
@@ -364,7 +366,8 @@ static void test_a_different_image_clears_the_counter_and_reports_the_last_recor
 {
     boot_region_t region = region_with(N);
 
-    crux_framework_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "time", 50u, 0u});
+    crux_framework_boot_fault_set(&region,
+                                  &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "time", 50u, 0u});
     const boot_decision_t update = boot(&region, true, BOOT_CAUSE_WATCHDOG, IMAGE_B);
 
     CHECK(update.boot_class == BOOT_CLASS_NEW_IMAGE);
@@ -402,7 +405,8 @@ static void test_without_a_captured_cause_only_the_record_counts(void)
     CHECK(out.boot_class == BOOT_CLASS_NOT_FAULT);
     CHECK(out.region.counter == 1u);
 
-    crux_framework_boot_fault_set(&in.region, &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "x", 1u, 0u});
+    crux_framework_boot_fault_set(&in.region,
+                                  &(boot_fault_info_t){BOOT_FAULT_DEADLINE, "x", 1u, 0u});
     CHECK(crux_framework_boot_decide(&in, &out));
     CHECK(out.boot_class == BOOT_CLASS_FAULT);
     CHECK(out.region.counter == 2u);

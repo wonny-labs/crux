@@ -116,8 +116,9 @@ static void test_each_condition_keeps_the_verdict_not_healthy(void)
     image_trial_t trial;
 
     /* The controller is not operational. */
-    static const crux_framework_controller_state_t states[] = {
-        CRUX_FRAMEWORK_CONTROLLER_STARTING, CRUX_FRAMEWORK_CONTROLLER_DEGRADED, CRUX_FRAMEWORK_CONTROLLER_RECOVERY};
+    static const crux_framework_controller_state_t states[] = {CRUX_FRAMEWORK_CONTROLLER_STARTING,
+                                                               CRUX_FRAMEWORK_CONTROLLER_DEGRADED,
+                                                               CRUX_FRAMEWORK_CONTROLLER_RECOVERY};
     for (size_t i = 0; i < sizeof states / sizeof states[0]; i++) {
         trial = trial_new();
         inputs = healthy();
@@ -260,7 +261,8 @@ static void test_a_healthy_verdict_leads_to_confirmation(void)
 
     /* Confirmed once: later polls, even past the deadline or unhealthy, do nothing more. */
     inputs.controller = CRUX_FRAMEWORK_CONTROLLER_DEGRADED;
-    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS * 2u) == IMAGE_TRIAL_CONFIRMED);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS * 2u) ==
+          IMAGE_TRIAL_CONFIRMED);
     CHECK(fake.confirms == 1);
     CHECK(fake.resets == 0);
     CHECK(fake.reads == 1);
@@ -274,9 +276,11 @@ static void test_a_verdict_not_healthy_by_the_deadline_requests_a_planned_reset(
     fake_reset(IMAGE_STATE_TEST);
     inputs.controller = CRUX_FRAMEWORK_CONTROLLER_DEGRADED;
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
-    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) ==
+          IMAGE_TRIAL_WAITING);
     CHECK(fake.resets == 0);
-    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) ==
+          IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.resets == 1);
     CHECK(fake.confirms == 0);
 
@@ -310,9 +314,11 @@ static void test_an_operator_stopped_application_runs_into_the_deadline(void)
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
     inputs.application = APP_STOPPED;
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
-    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) ==
+          IMAGE_TRIAL_WAITING);
     CHECK(fake.confirms == 0);
-    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) ==
+          IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.confirms == 0);
     CHECK(fake.resets == 1);
 }
@@ -334,7 +340,8 @@ static void test_a_build_without_web_management_is_confirmed_on_the_same_conditi
     fake_reset(IMAGE_STATE_TEST);
     inputs.configuration_compatible = false;
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
-    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) ==
+          IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.confirms == 0);
 
     /* Without any device management service as well. */
@@ -358,9 +365,11 @@ static void test_a_confirmed_image_or_an_unknown_state_has_no_trial(void)
         fake_reset(states[i]);
         inputs.controller = CRUX_FRAMEWORK_CONTROLLER_DEGRADED;
         CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_NONE);
-        CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS * 2u) == IMAGE_TRIAL_NONE);
+        CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS * 2u) ==
+              IMAGE_TRIAL_NONE);
         inputs = healthy();
-        CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS * 3u) == IMAGE_TRIAL_NONE);
+        CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS * 3u) ==
+              IMAGE_TRIAL_NONE);
         CHECK(fake.confirms == 0);
         CHECK(fake.resets == 0);
         /* The state is read once per boot. */
@@ -378,11 +387,13 @@ static void test_a_failed_confirmation_is_retried_until_the_deadline(void)
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
     CHECK(fake.confirms == 1);
-    CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS + 1000u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS + 1000u) ==
+          IMAGE_TRIAL_WAITING);
     CHECK(fake.confirms == 2);
 
     /* An image that is still not confirmed at the deadline is not kept running unconfirmed. */
-    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) ==
+          IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.resets == 1);
 
     /* A confirmation that succeeds on a retry ends the trial. */
@@ -392,7 +403,8 @@ static void test_a_failed_confirmation_is_retried_until_the_deadline(void)
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
     fake.confirm_fails = false;
-    CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS + 1000u) == IMAGE_TRIAL_CONFIRMED);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS + 1000u) ==
+          IMAGE_TRIAL_CONFIRMED);
     CHECK(fake.confirms == 2);
 }
 
@@ -418,8 +430,8 @@ static void test_the_phase_names(void)
     CHECK(strcmp(crux_framework_image_trial_phase_name(IMAGE_TRIAL_NONE), "none") == 0);
     CHECK(strcmp(crux_framework_image_trial_phase_name(IMAGE_TRIAL_WAITING), "waiting") == 0);
     CHECK(strcmp(crux_framework_image_trial_phase_name(IMAGE_TRIAL_CONFIRMED), "confirmed") == 0);
-    CHECK(strcmp(crux_framework_image_trial_phase_name(IMAGE_TRIAL_RESET_REQUESTED), "reset-requested") ==
-          0);
+    CHECK(strcmp(crux_framework_image_trial_phase_name(IMAGE_TRIAL_RESET_REQUESTED),
+                 "reset-requested") == 0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
     CHECK(strcmp(crux_framework_image_trial_phase_name((image_trial_phase_t)99), "unknown") == 0);
 }

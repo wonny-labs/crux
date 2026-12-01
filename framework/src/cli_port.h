@@ -9,8 +9,8 @@
  * (framework/compose/cli_start.c) implements it with the console composition interface of Crux,
  * so this header names no Crux, Zephyr or composition header and is read and tested without them.
  *
- * crux_framework_cli_port_start() passes the framework's command tables to the Crux registry and then
- * starts the Crux serial console on the UART of the devicetree alias crux-serial0, once, from
+ * crux_framework_cli_port_start() passes the framework's command tables to the Crux registry and
+ * then starts the Crux serial console on the UART of the devicetree alias crux-serial0, once, from
  * thread context. Access must have started before the call: web management starts it
  * (management_port.h), and the start function calls this port only after that phase succeeded. The
  * console's first-account setup gives the first account the role named in the configuration, which

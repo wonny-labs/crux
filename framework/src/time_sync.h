@@ -16,7 +16,8 @@
 /*
  * Prepare the realtime provider of Crux Time (crux_realtime_init, once) and start the clock for
  * the staleness age. Writes no time. Returns 0, or a negative crux_status_t when the provider
- * cannot be prepared; the service is then not ready and crux_framework_time_sync_poll() does nothing.
+ * cannot be prepared; the service is then not ready and crux_framework_time_sync_poll() does
+ * nothing.
  */
 int crux_framework_time_sync_init(void);
 
@@ -28,9 +29,9 @@ int crux_framework_time_sync_init(void);
 void crux_framework_time_sync_poll(void);
 
 /*
- * crux_framework_time_sync_init(), then start the low-priority thread that polls: once shortly after the
- * start and then every CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S seconds. Returns 0, or a negative
- * crux_status_t. A failure leaves the product running without time synchronisation.
+ * crux_framework_time_sync_init(), then start the low-priority thread that polls: once shortly
+ * after the start and then every CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S seconds. Returns 0, or a
+ * negative crux_status_t. A failure leaves the product running without time synchronisation.
  */
 int crux_framework_time_sync_start(void);
 

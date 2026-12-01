@@ -45,7 +45,7 @@ void crux_framework_supervision_init(supervision_t *state);
 
 /* A startup step begins at now_ms; its deadline counts from then. A deadline of zero means none. */
 void crux_framework_supervision_begin_step(supervision_t *state, uint64_t now_ms, const char *name,
-                                     uint32_t deadline_ms);
+                                           uint32_t deadline_ms);
 
 /* The step returned within its deadline, or startup ended. */
 void crux_framework_supervision_end_step(supervision_t *state);
@@ -62,20 +62,21 @@ typedef struct {
  * channel. channels may be NULL for none.
  */
 supervision_action_t crux_framework_supervision_poll(supervision_t *state, uint64_t now_ms,
-                                               const supervision_channels_t *channels);
+                                                     const supervision_channels_t *channels);
 
 /* Latch a fault that the supervisor learns of from elsewhere (an application stop that failed).
  * Returns true when this call latched, false when a fault was latched already. */
-bool crux_framework_supervision_latch(supervision_t *state, boot_fault_reason_t reason, const char *name);
+bool crux_framework_supervision_latch(supervision_t *state, boot_fault_reason_t reason,
+                                      const char *name);
 
 /*
- * The supervisor's side of an outside latch: true once after crux_framework_supervision_latch() latched,
- * with the reason and the name, so that the supervisor writes the record, calls safe_state and
- * resets as it does for a fault that its own poll found. A latch that a poll found was reported by
- * that poll's SUPERVISION_LATCH and is not reported again here.
+ * The supervisor's side of an outside latch: true once after crux_framework_supervision_latch()
+ * latched, with the reason and the name, so that the supervisor writes the record, calls safe_state
+ * and resets as it does for a fault that its own poll found. A latch that a poll found was reported
+ * by that poll's SUPERVISION_LATCH and is not reported again here.
  */
 bool crux_framework_supervision_take_report(supervision_t *state, boot_fault_reason_t *reason,
-                                      char name[BOOT_NAME_SIZE]);
+                                            char name[BOOT_NAME_SIZE]);
 
 /*
  * Whether one watchdog timeout T covers the feed period with a margin: T at least twice the

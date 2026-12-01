@@ -9,9 +9,9 @@
  * marker. Each change is written through the retained port at once (retained_port.h). The rules are
  * those of boot_record.h; this file holds the state.
  *
- * Callers: crux_framework_recovery_boot() once, from the start function; crux_framework_recovery_fault() from
- * the supervisor thread and from the fatal error handler; the others from any thread. No call
- * blocks.
+ * Callers: crux_framework_recovery_boot() once, from the start function;
+ * crux_framework_recovery_fault() from the supervisor thread and from the fatal error handler; the
+ * others from any thread. No call blocks.
  */
 
 #include <stdbool.h>
@@ -31,11 +31,11 @@ typedef struct {
  * causes holds BOOT_CAUSE_* bits and counts only when cause_captured. threshold is N.
  */
 void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
-                            uint8_t threshold, recovery_boot_t *out);
+                                  uint8_t threshold, recovery_boot_t *out);
 
 /* Write a fault record, best effort. */
 void crux_framework_recovery_fault(boot_fault_reason_t reason, const char *name, uint32_t uptime_ms,
-                             uint32_t detail);
+                                   uint32_t detail);
 
 /* The counter to zero: a successful boot or an authorised operator command. */
 void crux_framework_recovery_clear_counter(void);

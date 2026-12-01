@@ -33,13 +33,16 @@ static void test_operator_requests_wait_for_the_end_of_startup(void)
     app_requests_t requests;
 
     crux_framework_requests_init(&requests);
-    CHECK(crux_framework_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_REFUSED_STARTING);
-    CHECK(crux_framework_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_REFUSED_STARTING);
+    CHECK(crux_framework_requests_post(&requests, APP_REQUEST_STOP) ==
+          APP_REQUEST_REFUSED_STARTING);
+    CHECK(crux_framework_requests_post(&requests, APP_REQUEST_START) ==
+          APP_REQUEST_REFUSED_STARTING);
     CHECK(crux_framework_requests_take(&requests) == APP_REQUEST_NONE);
 
     /* A startup that stopped before step 12 ended keeps refusing them. */
     crux_framework_requests_startup_returned(&requests, false);
-    CHECK(crux_framework_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_REFUSED_STARTING);
+    CHECK(crux_framework_requests_post(&requests, APP_REQUEST_START) ==
+          APP_REQUEST_REFUSED_STARTING);
 
     after_startup(&requests);
     CHECK(crux_framework_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_ACCEPTED);

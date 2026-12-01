@@ -39,7 +39,7 @@ static void store(void)
 /* The parameters keep the order of recovery.h, which callers and its host tests name. */
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
-                            uint8_t threshold, recovery_boot_t *out)
+                                  uint8_t threshold, recovery_boot_t *out)
 {
     uint8_t bytes[BOOT_REGION_SIZE];
     boot_input_t in;
@@ -73,7 +73,7 @@ void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t
 }
 
 void crux_framework_recovery_fault(boot_fault_reason_t reason, const char *name, uint32_t uptime_ms,
-                             uint32_t detail)
+                                   uint32_t detail)
 {
     const unsigned int key = crux_framework_retained_port_lock();
 
@@ -128,7 +128,7 @@ void crux_framework_recovery_last_fault_text(char *text, size_t size)
                        fault.name, (unsigned long)fault.uptime_ms);
     } else {
         (void)snprintf(text, size, "%s reason-%lu %lu",
-                       crux_framework_boot_fault_reason_name(fault.reason), (unsigned long)fault.detail,
-                       (unsigned long)fault.uptime_ms);
+                       crux_framework_boot_fault_reason_name(fault.reason),
+                       (unsigned long)fault.detail, (unsigned long)fault.uptime_ms);
     }
 }

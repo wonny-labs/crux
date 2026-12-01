@@ -16,7 +16,7 @@ static bool table_valid(const startup_phase_t *phases, size_t count, startup_rep
 }
 
 startup_status_t crux_framework_startup_run(const startup_phase_t *phases, size_t count,
-                                      startup_report_t report, startup_summary_t *summary)
+                                            startup_report_t report, startup_summary_t *summary)
 {
     startup_summary_t local = {0u, 0u};
     startup_status_t status = STARTUP_OK;
@@ -62,8 +62,9 @@ static bool steps_valid(const startup_step_t *steps, size_t count, startup_repor
 }
 
 startup_status_t crux_framework_startup_run_steps(const startup_step_t *steps, size_t count,
-                                            startup_report_t report, const startup_hooks_t *hooks,
-                                            startup_summary_t *summary)
+                                                  startup_report_t report,
+                                                  const startup_hooks_t *hooks,
+                                                  startup_summary_t *summary)
 {
     startup_summary_t local = {0u, 0u};
     startup_status_t status = STARTUP_OK;

@@ -95,7 +95,8 @@ typedef enum {
  * of a hold that is being entered or left: an operator start leaves held only when the reason was
  * a start prerequisite.
  */
-bool crux_framework_app_state_next(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to);
+bool crux_framework_app_state_next(app_state_t from, app_event_t event, app_hold_t hold,
+                                   app_state_t *to);
 
 typedef enum {
     APP_START_GO = 0,  /* activate the channels and call start */
@@ -126,7 +127,7 @@ app_start_t crux_framework_app_start_decide(const app_start_inputs_t *inputs, ap
  * fault nor held. An absent application (the base image) does not stop it.
  */
 bool crux_framework_boot_success_conditions(crux_framework_controller_state_t state,
-                                         app_state_t application);
+                                            app_state_t application);
 
 /* Lower-case words for the log and the status service; "unknown" for a value out of range. */
 const char *crux_framework_controller_state_name(crux_framework_controller_state_t state);

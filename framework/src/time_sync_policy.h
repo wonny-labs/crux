@@ -145,7 +145,7 @@ time_sync_instant_t crux_framework_time_sync_sntp_instant(time_sync_sntp_answer_
  * NO_ACTION with the reason BAD_INPUT.
  */
 time_sync_decision_t crux_framework_time_sync_decide(const time_sync_input_t *input,
-                                               const time_sync_limits_t *limits);
+                                                     const time_sync_limits_t *limits);
 
 typedef enum {
     TIME_SYNC_LOG_INFO,

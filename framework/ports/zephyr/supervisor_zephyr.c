@@ -205,11 +205,12 @@ static void supervisor_run(void *unused0, void *unused1, void *unused2)
     }
 }
 
-supervisor_port_status_t crux_framework_supv_port_start(const supervisor_port_config_t *configuration,
-                                                  int *watchdog_status)
+supervisor_port_status_t
+crux_framework_supv_port_start(const supervisor_port_config_t *configuration, int *watchdog_status)
 {
     if (started || configuration == NULL ||
-        !crux_framework_supervision_timing_valid(configuration->timeout_ms, configuration->period_ms)) {
+        !crux_framework_supervision_timing_valid(configuration->timeout_ms,
+                                                 configuration->period_ms)) {
         return SUPERVISOR_PORT_ERR;
     }
     started = true;

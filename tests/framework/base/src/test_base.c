@@ -25,9 +25,9 @@
  * bound to the registry at run time: the administrator's help, which lists every registered serial
  * command that the session may run, must name exactly the commands of the list, and the
  * administrator holds every permission that a framework command names
- * (tests/framework/tooling/test_framework_cli.py). Criterion 34 (permission part): an account of the
- * read-only role, which the test makes through Crux Access itself because no command or route of
- * the image makes a second account, sees in help only the commands its role permits, every other
+ * (tests/framework/tooling/test_framework_cli.py). Criterion 34 (permission part): an account of
+ * the read-only role, which the test makes through Crux Access itself because no command or route
+ * of the image makes a second account, sees in help only the commands its role permits, every other
  * registered command is refused as unknown with the volume unchanged, and the one web route whose
  * access class names a permission (POST /api/v1/config/save, config.save) answers 403.
  *
