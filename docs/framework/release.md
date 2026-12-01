@@ -9,7 +9,7 @@ This page does not copy it. It says only what this repository does.
 
 ## Versions
 
-The rules for daily work, such as what `main` carries, are in [CONTRIBUTING.md](CONTRIBUTING.md#versions-releases-and-tags).
+The rules for daily work, such as what `main` carries, are in [CONTRIBUTING.md](contributing.md#versions-releases-and-tags).
 This section holds the release rules.
 
 - `X.Y.Z-dev` is `main` between releases. `X.Y.Z-rc.N` is a release candidate. `X.Y.Z` is a release.

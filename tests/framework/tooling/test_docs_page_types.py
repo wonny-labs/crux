@@ -6,7 +6,7 @@ now. Change history, dates, verification trails and status have their own homes.
 usual lexical markers of those topics and fails only when a page has more of them than its entry in
 fixtures/docs_page_types.json. Fixing a page lowers its entry; an entry is never raised.
 
-Dated pages (docs/framework/findings, docs/framework/history, CHANGELOG.md) are not scanned.
+Dated pages (docs/framework/findings, docs/framework/history, docs/framework/changelog.md) are not scanned.
 """
 
 import json
@@ -23,7 +23,7 @@ OTHER_TYPES = {"record", "history"}
 
 # Folders whose pages are dated and not scanned.
 TYPED_FOLDERS = {"docs/framework/findings/": "record", "docs/framework/history/": "history"}
-UNSCANNED = {"CHANGELOG.md"}
+UNSCANNED = {"docs/framework/changelog.md"}
 
 MONTHS = ("January|February|March|April|May|June|July|August|September|"
           "October|November|December")
@@ -83,7 +83,8 @@ def scanned_pages():
         if (not path or path in UNSCANNED or path.startswith(tuple(TYPED_FOLDERS))
                 or not (ROOT / path).is_file()):
             continue
-        if path.startswith("docs/framework/") or "/" not in path:
+        # The controller's root pages moved into docs/framework/; the root pages are Crux's own.
+        if path.startswith("docs/framework/"):
             yield path
 
 

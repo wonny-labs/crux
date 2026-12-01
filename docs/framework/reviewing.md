@@ -1,7 +1,7 @@
 # Reviewing a change
 
 This page is a checklist for the person who reviews a pull request in this repository. The rules come from
-[CONTRIBUTING.md](../CONTRIBUTING.md), and each item names the section that states its rule. An item marked
+[CONTRIBUTING.md](contributing.md), and each item names the section that states its rule. An item marked
 "Practice." is something the repository's own files show but CONTRIBUTING.md does not state as a rule. Where
 CONTRIBUTING.md says nothing, the page says so and invents no rule.
 

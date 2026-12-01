@@ -5,7 +5,7 @@ image runs and that a product can leave out with its Kconfig switch. It is worke
 (`CRUX_FWK_TIME_SYNC`: an SNTP query that sets the Crux Time realtime clock), because it touches
 every part: a switch, a portable policy with a host test, glue, an adapter, a startup step, a scenario and the checks
 of the base image. Every file named here exists on `main`. Read the [architecture](architecture.md) and the
-[glossary](glossary.md) first if the terms are new, and [CONTRIBUTING.md](../CONTRIBUTING.md) for the rules that apply
+[glossary](glossary.md) first if the terms are new, and [CONTRIBUTING.md](contributing.md) for the rules that apply
 to every change.
 
 Ground rules that shape the order of work:
@@ -187,7 +187,7 @@ the Budget numbers come from CI (a local Twister run is optional); nothing ran o
   name the file, and do not assume a later Crux revision behaves the same.
 
 If the capability needs a newer Crux than the pin, move the pin first, in its own pull request, as described
-in [CONTRIBUTING.md](../CONTRIBUTING.md). A pin move is not folded into a capability.
+in [CONTRIBUTING.md](contributing.md). A pin move is not folded into a capability.
 
 ## 4. Mechanical check list
 
@@ -235,7 +235,7 @@ list can only get shorter. Do not add to it.
 ### 4.2 Format, static analysis and patch style
 
 These three checks run in CI and, for the first two, on your machine
-([CONTRIBUTING.md](../CONTRIBUTING.md#static-analysis-and-coding-standard) has the scope of each):
+([CONTRIBUTING.md](contributing.md#static-analysis-and-coding-standard) has the scope of each):
 
 - `scripts/framework/check-format.sh` fails when a tracked C file differs from what clang-format 18.1.8 produces with
   `.clang-format`. It needs that exact version.
@@ -251,7 +251,7 @@ records and where to read more. It adds no policy.
 **The rule.** `applications/managed_controller/src` and `framework/src` include no Zephyr header. `framework/ports/zephyr` and `framework/compose` include
 only the Zephyr headers on their exact allow-lists. Driver headers (`zephyr/drivers/*`), vendor headers (`fsl_*.h`) and every
 other header that is not on a list fail the boundary check, and there is no exception, waiver or per-file opt-out
-([CONTRIBUTING.md](../CONTRIBUTING.md#the-boundary)).
+([CONTRIBUTING.md](contributing.md#the-boundary)).
 
 **The reason given in the repository.** A boundary that a change can step over says nothing about what a real
 consumer can use, and it would hide the gap that this repository exists to find (CONTRIBUTING.md, "The boundary").
@@ -290,7 +290,7 @@ change of `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_b
 
 ## Files that need a reviewed change
 
-This is a reading aid, collected from [CONTRIBUTING.md](../CONTRIBUTING.md) and from comments in the files.
+This is a reading aid, collected from [CONTRIBUTING.md](contributing.md) and from comments in the files.
 CONTRIBUTING.md is the authority; where this list and it differ, follow it. CONTRIBUTING asks for an
 independent review of a material change, and asks for a separate pull request only for a pin move and for the
 three boundary files together.

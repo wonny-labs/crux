@@ -18,8 +18,8 @@ ROLE = (
     "and no application. Products import the module and add their application."
 )
 DOCS = (
-    "README.md", "SECURITY.md", "RELEASE.md", "CHANGELOG.md", "docs/framework/dependencies.md",
-    "CONTRIBUTING.md",
+    "docs/framework/repository-readme.md", "docs/framework/security.md", "docs/framework/release.md", "docs/framework/changelog.md", "docs/framework/dependencies.md",
+    "docs/framework/contributing.md",
 )
 
 
@@ -31,9 +31,9 @@ class Role(unittest.TestCase):
     # Approved behaviour change: the README is an entry page and leaves the milestone wording out; the
     # role sentence has one home, the role section of CONTRIBUTING.md.
     def test_contributing_states_the_role_sentence_verbatim_and_the_readme_does_not_repeat_it(self):
-        self.assertIn(ROLE, text("CONTRIBUTING.md"))
-        self.assertNotIn("milestone", text("README.md"))
-        self.assertNotIn("exit criterion", text("README.md"))
+        self.assertIn(ROLE, text("docs/framework/contributing.md"))
+        self.assertNotIn("milestone", text("docs/framework/repository-readme.md"))
+        self.assertNotIn("exit criterion", text("docs/framework/repository-readme.md"))
 
     def test_no_document_says_it_is_simply_not_an_exit_criterion(self):
         for name in DOCS:
@@ -53,17 +53,17 @@ class Promises(unittest.TestCase):
         for name in DOCS:
             body = text(name).lower()
             self.assertNotRegex(body, r"\b(5|five)[- ]years?\b", name)
-        for name in ("SECURITY.md", "RELEASE.md"):
+        for name in ("docs/framework/security.md", "docs/framework/release.md"):
             self.assertIn("no support period", text(name).lower(), name)
             self.assertIn("latest release", text(name).lower(), name)
 
     def test_security_policy_names_no_person_and_no_address(self):
-        body = (ROOT / "SECURITY.md").read_text()
+        body = (ROOT / "docs/framework/security.md").read_text()
         self.assertNotRegex(body, r"[\w.+-]+@[\w-]+\.[\w.]+")
         self.assertIn("private vulnerability reporting", body)
 
     def test_release_document_keeps_the_image_out_and_the_tag_with_the_owner(self):
-        body = text("RELEASE.md")
+        body = text("docs/framework/release.md")
         self.assertIn("never published", body)
         self.assertIn("approval", body)
         self.assertIn("bf9a0bb1", body)
@@ -77,7 +77,7 @@ class DisclosurePolicy(unittest.TestCase):
     have a Security section. The values are the maintainers' (approved 2026-11-28 and 2026-11-29)."""
 
     def test_the_policy_states_the_items_of_section_6_3(self):
-        body = text("SECURITY.md")
+        body = text("docs/framework/security.md")
         for heading in ("## Reporting a vulnerability", "## Response times", "## Coordinated disclosure",
                         "## Scope", "## Support"):
             self.assertIn(heading, body)
@@ -86,13 +86,13 @@ class DisclosurePolicy(unittest.TestCase):
         self.assertIn("private security advisory", body)
 
     def test_the_target_times_are_the_approved_values(self):
-        body = text("SECURITY.md")
+        body = text("docs/framework/security.md")
         self.assertIn("| Acknowledge a report | 5 working days |", body)
         self.assertIn("| Assess the report | 10 working days |", body)
         self.assertIn("| Fix or mitigate the vulnerability | 90 calendar days |", body)
 
     def test_the_fix_target_starts_at_receipt_and_the_advisory_comes_with_the_fix(self):
-        body = text("SECURITY.md")
+        body = text("docs/framework/security.md")
         self.assertIn("The 90 days count from the day the maintainers receive the report.", body)
         self.assertIn("The maintainers publish the advisory, with its CVE identifier, together with "
                       "the release that fixes the vulnerability, and no later than day 90.", body)
@@ -100,13 +100,13 @@ class DisclosurePolicy(unittest.TestCase):
 
     def test_the_advisory_template_and_the_security_section_exist(self):
         self.assertTrue((ROOT / "docs" / "framework" / "security-advisory-template.md").is_file())
-        self.assertIn("docs/framework/security-advisory-template.md", text("SECURITY.md"))
+        self.assertIn("docs/framework/security-advisory-template.md", text("docs/framework/security.md"))
         changelog = (ROOT / "docs" / "framework" / "changelog.md").read_text()
         unreleased = changelog.split("\n## Unreleased\n", 1)[1].split("\n## ", 1)[0]
         self.assertIn("\n### Security\n", unreleased)
 
     def test_the_day_90_case_without_a_release_names_its_channel_and_has_a_template_field(self):
-        body = text("SECURITY.md")
+        body = text("docs/framework/security.md")
         self.assertIn("In the Jira channel, if no release is published on day 90, the maintainers publish "
                       "the advisory on day 90 on its own, where releases are published.", body)
         template = (ROOT / "docs" / "framework" / "security-advisory-template.md").read_text()
@@ -120,7 +120,7 @@ class DisclosurePolicy(unittest.TestCase):
         self.assertIn("In the Jira channel, the advisory is published with the release notes", entry)
 
     def test_the_scope_names_the_ci_that_builds_and_claims_no_jenkins_run(self):
-        body = text("SECURITY.md")
+        body = text("docs/framework/security.md")
         self.assertIn("The GitHub Actions workflows build it.", body)
         self.assertIn("No Jenkins run is recorded.", body)
 
@@ -186,7 +186,7 @@ class Dependencies(unittest.TestCase):
         manifest = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
         crux = next(p for p in manifest["projects"] if p["name"] == "crux")
         short = crux["revision"][:8]
-        for name in ("RELEASE.md", "docs/framework/dependencies.md", "CHANGELOG.md"):
+        for name in ("docs/framework/release.md", "docs/framework/dependencies.md", "docs/framework/changelog.md"):
             self.assertIn(short, text(name), name)
 
 
@@ -216,7 +216,7 @@ class CiEvidenceRationale(unittest.TestCase):
         return " ".join(page[start:end if end != -1 else len(page)].split())
 
     def test_the_section_reports_what_contributing_says_now(self):
-        contributing = text("CONTRIBUTING.md")
+        contributing = text("docs/framework/contributing.md")
         self.assertIn("CI is the reference for the Zephyr builds and the Twister runs", contributing)
         self.assertNotIn("describes no local Zephyr build", contributing)
         section = self.section()
@@ -246,28 +246,28 @@ class Contributing(unittest.TestCase):
 
     def build_steps(self):
         # Found in ci.yml alone, independently of the Budget matrix: every job named "<name> build (...)".
-        names = [job["name"] for job in self.workflow("ci.yml")["jobs"].values()]
+        names = [job["name"] for job in self.workflow("framework-ci.yml")["jobs"].values()]
         steps = [m.group(1) for m in (re.match(r"(\S+) build \(", n) for n in names) if m]
         self.assertTrue(steps, "no build job of a configuration found in ci.yml")
         return steps
 
     def budget_steps(self):
-        matrix = self.workflow("budget.yml")["jobs"]["budget"]["strategy"]["matrix"]
+        matrix = self.workflow("framework-budget.yml")["jobs"]["budget"]["strategy"]["matrix"]
         return list(matrix["config"])
 
     def other_job_names(self):
-        return [job["name"] for job in self.workflow("ci.yml")["jobs"].values()]
+        return [job["name"] for job in self.workflow("framework-ci.yml")["jobs"].values()]
 
     def test_the_pin_evidence_step_names_the_identity_definition(self):
         # The release manifest records the firmware_identity with its definition (RELEASE.md), and a
         # reviewer compares both with the previous pin.
-        body = text("CONTRIBUTING.md")
+        body = text("docs/framework/contributing.md")
         section = body[body.index("## The pin and the manifest"):body.index("## Changing behaviour")]
         step = section[section.index(" 3. Put in the pull request"):section.index("`crux-pin-update.yml` keeps")]
         self.assertIn("`firmware_identity_algorithm`", step)
 
     def test_the_ci_row_lists_every_step_build_job(self):
-        body = text("CONTRIBUTING.md")
+        body = text("docs/framework/contributing.md")
         for step in self.build_steps():
             self.assertIn(f"`{step} build`", body, step)
 
@@ -276,7 +276,7 @@ class Contributing(unittest.TestCase):
         self.assertEqual(steps[0], "minimal", "the budget matrix must start at minimal")
         self.assertEqual(len(steps), len(set(steps)))
         listed = ", ".join(f"`{s}`" for s in steps[:-1]) + f" and `{steps[-1]}`"
-        self.assertIn(f"`Budget` for {listed}:", text("CONTRIBUTING.md"))
+        self.assertIn(f"`Budget` for {listed}:", text("docs/framework/contributing.md"))
 
     def test_the_ci_row_names_the_other_jobs_of_ci_yml(self):
         row = next(
@@ -313,7 +313,7 @@ class Contributing(unittest.TestCase):
         steps = self.budget_steps()
         self.assertEqual(set(steps), set(self.build_steps()))
         listed = ", ".join(f"`{s}`" for s in steps[:-1]) + f" and `{steps[-1]}`"
-        self.assertIn(f"The build configurations {listed} are built in CI", text("CONTRIBUTING.md"))
+        self.assertIn(f"The build configurations {listed} are built in CI", text("docs/framework/contributing.md"))
 
 
 class GenericWording(unittest.TestCase):
@@ -323,7 +323,7 @@ class GenericWording(unittest.TestCase):
     is the glossary entry that explains what such numbers mean."""
 
     MAINTAINED = (
-        "CONTRIBUTING.md", "docs/framework/adding-a-capability.md", "docs/framework/architecture.md", "docs/framework/composition-zone.md",
+        "docs/framework/contributing.md", "docs/framework/adding-a-capability.md", "docs/framework/architecture.md", "docs/framework/composition-zone.md",
         "docs/framework/first-change.md", "docs/framework/reviewing.md", "docs/framework/roadmap.md",
     )
     NUMBER = re.compile(
@@ -374,7 +374,7 @@ class ParagraphRules(unittest.TestCase):
             self.assertIn(rule, body, rule)
 
     def test_no_page_has_two_blank_lines_in_a_row(self):
-        names = ["README.md", "CONTRIBUTING.md", "RELEASE.md", "SECURITY.md"]
+        names = ["docs/framework/repository-readme.md", "docs/framework/contributing.md", "docs/framework/release.md", "docs/framework/security.md"]
         names += [str(p.relative_to(ROOT)) for p in sorted((ROOT / "docs" / "framework").glob("*.md"))]
         for name in names:
             self.assertNotIn("\n\n\n", (ROOT / name).read_text(), name)
@@ -387,8 +387,8 @@ class EntryTable(unittest.TestCase):
         part = body[body.index("## Where to read next"):]
         part = part[:part.index("\n## ")]
         rows = [line for line in part.splitlines() if line.startswith("| ") and not line.startswith("| You want")]
-        self.assertEqual("| Find any other page by task | [Documentation map](docs/framework/README.md) |", rows[-1])
-        self.assertEqual(1, sum("docs/framework/README.md" in row for row in rows))
+        self.assertEqual("| Find any other page by task | [Documentation map](README.md) |", rows[-1])
+        self.assertEqual(1, sum("](README.md)" in row for row in rows))
 
 
 if __name__ == "__main__":

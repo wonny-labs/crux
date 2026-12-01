@@ -1,7 +1,7 @@
 # Glossary
 
 Each entry says how this repository uses the word, with the file where the use can be checked. Where
-the repository is not consistent, the entry says so. Start with the [README](../README.md) and the
+the repository is not consistent, the entry says so. Start with the [README](repository-readme.md) and the
 [architecture](architecture.md) if the terms are new. The sections are: product, platform and
 composition; framework and build configurations; boundary and zones; build, pin and evidence; time; people and board
 procedures; terms from outside this repository; and wording that differs between files.
@@ -154,7 +154,7 @@ Zephyr. Crux calls the matching environment the Linux Host; here the same tests 
 **Pin.** The full commit of Crux that `west.yml` imports; the `revision` of the `crux` project
 there is the current pin. It is a commit and never a branch or a tag; no Crux tag exists. `west crux-pins`
 checks it in CI. A pin moves in its own pull request. See the pin section of
-[CONTRIBUTING.md](../CONTRIBUTING.md).
+[CONTRIBUTING.md](contributing.md).
 
 **Hashes and numbers.** Short hashes, pull request numbers and issue numbers (for example "pull request 50",
 "#44") name the history of the public repositories `wonny-labs/crux-controller` and `wonny-labs/crux` on

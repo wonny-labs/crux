@@ -18,7 +18,7 @@ DOCS = ROOT / "docs" / "framework"
 NEW_PAGES = ("docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md")
 # Documents whose wording this change owns. Findings are kept as recorded and are not listed.
 OWNED = (
-    "README.md", "docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md", "docs/framework/history/README.md",
+    "docs/framework/repository-readme.md", "docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md", "docs/framework/history/README.md",
     "docs/framework/adding-a-capability.md", "docs/framework/glossary.md", "docs/framework/architecture.md", "docs/framework/composition-zone.md",
 )
 # Pages that another change writes. A link to one of them is checked as soon as the page, or the
@@ -27,8 +27,8 @@ OWNED = (
 PLANNED_PAGES = {"docs/framework/troubleshooting.md"}
 PLANNED_ANCHORS = set()
 HISTORY = ROOT / "docs" / "framework" / "history"
-FIVE = ("README.md", "docs/framework/roadmap.md", "docs/framework/architecture.md", "docs/framework/getting-started.md",
-        "CONTRIBUTING.md")
+FIVE = ("docs/framework/repository-readme.md", "docs/framework/roadmap.md", "docs/framework/architecture.md", "docs/framework/getting-started.md",
+        "docs/framework/contributing.md")
 
 
 def read(name):
@@ -162,7 +162,7 @@ class Links(unittest.TestCase):
                     self.assertIn(anchor, anchors(path), f"{name}: {target}")
 
     def test_the_new_pages_are_linked_from_the_readme(self):
-        targets = {path for path, _, _ in links("README.md")}
+        targets = {path for path, _, _ in links("docs/framework/repository-readme.md")}
         for name in NEW_PAGES:
             self.assertIn(name, targets, name)
 
@@ -178,7 +178,7 @@ class IndexCoverage(unittest.TestCase):
 
     def test_the_readme_points_at_the_main_pages_for_the_next_read(self):
         # The README task table links the main pages, and the index lists every page.
-        targets = {path for path, _, _ in links("README.md")}
+        targets = {path for path, _, _ in links("docs/framework/repository-readme.md")}
         for name in FIVE[1:]:
             self.assertIn(name, targets, name)
         self.assertIn("docs/framework/tutorial.md", targets)
@@ -189,7 +189,7 @@ class IndexCoverage(unittest.TestCase):
             self.assertIn(str(page.relative_to(ROOT)), pages, page.name)
 
     def test_the_readme_reading_path_points_at_the_index(self):
-        self.assertIn("docs/framework/README.md", {p for p, _, _ in links("README.md")})
+        self.assertIn("docs/framework/README.md", {p for p, _, _ in links("docs/framework/repository-readme.md")})
 
 
 class Glossary(unittest.TestCase):
@@ -217,13 +217,13 @@ class Glossary(unittest.TestCase):
 
     def test_the_owner_entries_agree_with_the_readme_and_security(self):
         glossary = flat("docs/framework/glossary.md")
-        self.assertIn("the repository owner", flat("SECURITY.md"))
+        self.assertIn("the repository owner", flat("docs/framework/security.md"))
         self.assertIn("\"the repository owner\"", glossary)
-        self.assertIn("the repository owner", flat("README.md"))
+        self.assertIn("the repository owner", flat("docs/framework/repository-readme.md"))
 
     def test_the_verdict_entry_matches_contributing(self):
         glossary = flat("docs/framework/glossary.md")
-        contributing = flat("CONTRIBUTING.md")
+        contributing = flat("docs/framework/contributing.md")
         self.assertIn("`PASS`, `REVISE` or `ESCALATE`", contributing)
         for needle in ("`PASS`", "`REVISE`", "`ESCALATE`", "one re-check",
                        "unmet acceptance criterion", "factual error"):
@@ -261,7 +261,7 @@ class Terminology(unittest.TestCase):
 
     def test_the_readme_defines_its_acronyms_where_it_first_uses_them(self):
         # A term that the README does not use needs no definition there; the glossary has them all.
-        body = flat("README.md")
+        body = flat("docs/framework/repository-readme.md")
         rules = {
             "EVKB": r"(evaluation board[^.]{0,40}EVKB|EVKB[^.]{0,60}evaluation board)",
             "SNTP": r"SNTP[^.]{0,5}\(?[^.]{0,20}(network time|Simple Network Time Protocol)",
@@ -285,11 +285,11 @@ class Terminology(unittest.TestCase):
             self.assertLessEqual(definition.start(), first.start() + 140, f"{term} is defined late")
 
     def test_the_long_readme_passages_are_short_sentences(self):
-        body = read("README.md")
+        body = read("docs/framework/repository-readme.md")
         passages = {
             "first paragraphs": " ".join(body.split("\n\n")[1:4]),
-            "status": section("README.md", "Status"),
-            "quick start": section("README.md", "Quick start"),
+            "status": section("docs/framework/repository-readme.md", "Status"),
+            "quick start": section("docs/framework/repository-readme.md", "Quick start"),
         }
         for label, text in passages.items():
             for sentence in sentences(text):
@@ -298,10 +298,10 @@ class Terminology(unittest.TestCase):
     # Approved behaviour change: the README is an entry page. The role sentence lives in CONTRIBUTING.md,
     # the README keeps "no release" in its introduction, and the board record is on the roadmap.
     def test_the_role_sentence_and_the_pinned_readme_facts_stay(self):
-        self.assertIn("Crux Controller is a controller framework for products built on Crux", flat("CONTRIBUTING.md"))
-        text = flat("README.md")
+        self.assertIn("Crux Controller is a controller framework for products built on Crux", flat("docs/framework/contributing.md"))
+        text = flat("docs/framework/repository-readme.md")
         self.assertIn("There is no release.", text)
-        self.assertIn("docs/framework/roadmap.md", text)
+        self.assertIn("](roadmap.md)", text)
         # Behaviour change (issue 138): `base` has a narrow board record, `minimal` has none.
         self.assertIn("No `minimal` image has run on a board.", flat("docs/framework/roadmap.md"))
         self.assertIn("one of boot log lines of the `base` image across resets", flat("docs/framework/roadmap.md"))
@@ -314,8 +314,8 @@ class EntryPageHomes(unittest.TestCase):
                "[Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.")
 
     def test_the_readme_opens_with_what_it_is_its_two_parts_and_its_state(self):
-        intro = " ".join(read("README.md").split("\n## ")[0].split())
-        for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(templates/framework-product/README.md)",
+        intro = " ".join(read("docs/framework/repository-readme.md").split("\n## ")[0].split())
+        for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(../../templates/framework-product/README.md)",
                        "It runs on Zephyr today, as a Zephyr module.", "developers of device products",
                        "not a finished product", "There is no release.",
                        "On a board, only boot log lines of the `base` image across resets are recorded",
@@ -324,15 +324,15 @@ class EntryPageHomes(unittest.TestCase):
         self.assertNotRegex(intro, r"(?i)linux")
 
     def test_the_readme_summarises_what_it_provides_and_links_the_reference(self):
-        part = section("README.md", "What it provides")
+        part = section("docs/framework/repository-readme.md", "What it provides")
         self.assertIn(len(re.findall(r"(?m)^- ", part)), (4, 5))
-        self.assertIn("(docs/framework/capabilities.md)", part)
+        self.assertIn("(capabilities.md)", part)
         self.assertNotIn("|", part)
 
     def test_the_readme_status_is_short_and_links_the_roadmap(self):
-        part = section("README.md", "Status and limits")
+        part = section("docs/framework/repository-readme.md", "Status and limits")
         self.assertLessEqual(len([line for line in part.splitlines()[1:] if line.strip()]), 5)
-        self.assertIn("(docs/framework/roadmap.md)", part)
+        self.assertIn("(roadmap.md)", part)
 
     def test_the_build_configuration_table_is_in_the_capabilities_reference_only(self):
         reference = section("docs/framework/capabilities.md", "Build configurations")
@@ -340,19 +340,19 @@ class EntryPageHomes(unittest.TestCase):
         for needle in ("`base`", "`minimal`", "`framework/src/framework.c`", "`applications/managed_controller/src/composition.c`",
                        "(architecture.md#how-crux-is-consumed)", "(adding-a-capability.md)"):
             self.assertIn(needle, reference, needle)
-        self.assertNotIn("Code to read |", read("README.md"))
+        self.assertNotIn("Code to read |", read("docs/framework/repository-readme.md"))
         for path in re.findall(r"`([\w./]+/[\w./]*)`", reference):
             self.assertTrue((ROOT / path).exists(), path)
 
     def test_the_contributor_rules_and_the_downstream_check_left_the_readme(self):
-        contributing, architecture = flat("CONTRIBUTING.md"), flat("docs/framework/architecture.md")
+        contributing, architecture = flat("docs/framework/contributing.md"), flat("docs/framework/architecture.md")
         self.assertIn("downstream integration project", contributing)
         self.assertIn("CI builds it against the pinned Crux", contributing)
         self.assertIn("a daily build of the base image runs against Crux `main`", contributing)
         self.assertIn("through public headers, public targets and approved composition interfaces only", architecture)
         self.assertIn("a controller framework for building devices", architecture)
         for moved in ("downstream integration project", "composition interfaces only", "adds no public interface"):
-            self.assertNotIn(moved, flat("README.md"), moved)
+            self.assertNotIn(moved, flat("docs/framework/repository-readme.md"), moved)
 
     def test_the_glossary_platform_entry_is_one_line_with_a_link(self):
         entry = re.search(r"(?ms)^\*\*Platform\.\*\*.*?(?=\n\n)", read("docs/framework/glossary.md")).group(0)
@@ -420,10 +420,11 @@ class AddingACapability(unittest.TestCase):
 
 class Changelog(unittest.TestCase):
     def test_the_unreleased_section_records_the_new_pages(self):
-        body = read("CHANGELOG.md")
+        body = read("docs/framework/changelog.md")
         unreleased = body[body.index("## Unreleased"):]
-        for name in ("docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md",
-                     "docs/framework/team-copy.md"):
+        # The change log is kept byte-identical, so it names the controller's paths.
+        for name in ("docs/README.md", "docs/first-change.md", "docs/reviewing.md",
+                     "docs/team-copy.md"):
             self.assertIn(name, unreleased, name)
         self.assertIn("No firmware image changes.", " ".join(unreleased.split()))
 
@@ -458,7 +459,7 @@ class ReviewingProvenance(unittest.TestCase):
                        "Practice: the kinds of result are kept apart",
                        "Practice: failures and skipped checks are listed too"):
             self.assertIn(needle, body, needle)
-        self.assertIn("Extend a check rather than loosen it.", read("CONTRIBUTING.md"))
+        self.assertIn("Extend a check rather than loosen it.", read("docs/framework/contributing.md"))
 
 
 class NewPages(unittest.TestCase):
@@ -469,7 +470,7 @@ class NewPages(unittest.TestCase):
                        "scripts/framework/check-format.sh", "python scripts/framework/check_spdx.py", "<type>: <summary>",
                        "what was checked", "was not run", "tests/framework/host/test_time_sync_policy.c"):
             self.assertIn(needle, body, needle)
-        self.assertIn("CONTRIBUTING.md#build-and-test", " ".join(body.split()))
+        self.assertIn("contributing.md#build-and-test", " ".join(body.split()))
 
     def test_the_first_change_example_message_follows_the_commit_rules(self):
         for subject in re.findall(r"(?m)^git commit -m \"([^\"]+)\"", read("docs/framework/first-change.md")):
@@ -492,7 +493,7 @@ class StaticAnalysisLimits(unittest.TestCase):
     HEADING = "Static analysis and coding standard"
 
     def part(self):
-        return " ".join(section("CONTRIBUTING.md", self.HEADING).split())
+        return " ".join(section("docs/framework/contributing.md", self.HEADING).split())
 
     @staticmethod
     def repository_files():
@@ -513,7 +514,7 @@ class StaticAnalysisLimits(unittest.TestCase):
         return sorted(standard.host_built_sources())
 
     def test_the_section_exists_and_the_map_keeps_no_copy_of_the_limits(self):
-        self.assertRegex(read("CONTRIBUTING.md"), rf"(?m)^## {self.HEADING}$")
+        self.assertRegex(read("docs/framework/contributing.md"), rf"(?m)^## {self.HEADING}$")
         self.assertNotIn("Known limits, not scheduled", read("docs/framework/README.md"))
 
     def test_the_number_of_analysed_sources_agrees_with_the_files(self):
@@ -542,7 +543,7 @@ class StaticAnalysisLimits(unittest.TestCase):
         # The scenarios of tests/framework build the framework's glue, so only parts are untested.
         part = self.part()
         self.assertIn("Parts of the Zephyr-side glue are not run by any test", part)
-        self.assertNotIn("**Zephyr-side glue is not run", read("CONTRIBUTING.md"))
+        self.assertNotIn("**Zephyr-side glue is not run", read("docs/framework/contributing.md"))
         self.assertIn("crux_fwk_start", read("tests/framework/base/src/test_base.c"))
 
     def test_the_untested_glue_statements_are_true(self):
@@ -551,14 +552,14 @@ class StaticAnalysisLimits(unittest.TestCase):
         self.assertNotIn("composition.c", scenarios)
         self.assertIn("composition.c", part)
         self.assertIn("script of the web management page", part)
-        self.assertEqual([], [p for p in (ROOT / "tests").rglob("*.js")])
+        self.assertEqual([], [p for p in (ROOT / "tests" / "framework").rglob("*.js")])
 
     def test_the_board_status_has_one_home_the_roadmap(self):
         # Behaviour change (issue 138): two board records, each with its limit.
         self.assertIn("There are two board records: one of boot log lines of the `base` image across resets, "
                       "and one of the `net` image", flat("docs/framework/roadmap.md"))
         self.assertIn("it ran twice, on one RT1060-EVKB Rev B on one bench", flat("docs/framework/roadmap.md"))
-        self.assertNotIn("ran twice", flat("README.md"))
+        self.assertNotIn("ran twice", flat("docs/framework/repository-readme.md"))
 
 
 class BaseResetButtonRecord(unittest.TestCase):
@@ -591,7 +592,7 @@ class ShellExamples(unittest.TestCase):
         # Backticks inside double quotes run a command in bash and zsh.
         pattern = re.compile(r"^git commit .*-m \"[^\"]*`", re.M)
         offenders = []
-        files = ["README.md", "CONTRIBUTING.md"]
+        files = ["docs/framework/repository-readme.md", "docs/framework/contributing.md"]
         files += [f"docs/framework/{name}" for name in documents()]
         for name in files:
             for block in re.findall(r"```bash\n(.*?)```", read(name), re.S):

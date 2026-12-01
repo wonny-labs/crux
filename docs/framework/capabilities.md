@@ -12,7 +12,7 @@ these services were built, at a named revision: [time synchronisation](findings/
 
 The base image runs the controller framework from the Zephyr module, started by `crux_fwk_start()` of
 `<crux/fwk/framework.h>`, with no application (`applications/managed_controller/src/main.c` passes none). A product does not build `base`: it
-starts from the [application template](../template/README.md), which passes its own descriptor to the same start
+starts from the [application template](../../templates/framework-product/README.md), which passes its own descriptor to the same start
 function.
 
 ## Build configurations

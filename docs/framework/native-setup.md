@@ -16,7 +16,7 @@ could reach the clone, because CRLF line ends break the shell scripts (see
 - A west workspace. The repository is the west manifest repository: it imports `crux` at a pinned
   commit, which brings Zephyr and the Zephyr modules, and adds the test-only project `picolibc`, which the
   `native_sim` scenarios in `tests/framework` select. `docs/framework/dependencies.md` explains the manifest and the pin,
-  and the pin section of [CONTRIBUTING.md](../CONTRIBUTING.md) explains how it moves.
+  and the pin section of [CONTRIBUTING.md](contributing.md) explains how it moves.
 - The Mbed TLS modules of the optional group `crux-secure-management`, which the base image and its scenarios
   need. The group is off in `west.yml`; [Fetch the Mbed TLS modules](#fetch-the-mbed-tls-modules) switches it
   on in your workspace.
@@ -191,7 +191,7 @@ The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_poli
 ## Run the tooling tests and the boundary check
 
 These are Python tests of the scripts, workflows, documents and build files, plus the include check.
-[CONTRIBUTING.md](../CONTRIBUTING.md) describes them as the checks that run locally. They need only PyYAML. From
+[CONTRIBUTING.md](contributing.md) describes them as the checks that run locally. They need only PyYAML. From
 the repository root, with the workspace virtual environment active (or a new one, as CONTRIBUTING shows):
 
 ```bash
@@ -223,4 +223,4 @@ failure that appears only on your machine may be a difference in the host, the t
 how to read the CI logs; it does not cover every difference. Any change to the boundary lists, the
 workflows or the other files that CONTRIBUTING.md treats as reviewed (a reading aid is in
 [adding-a-capability.md](adding-a-capability.md#files-that-need-a-reviewed-change)) is a reviewed change under
-[CONTRIBUTING.md](../CONTRIBUTING.md), not a fix for a local failure.
+[CONTRIBUTING.md](contributing.md), not a fix for a local failure.

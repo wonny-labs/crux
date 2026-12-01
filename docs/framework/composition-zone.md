@@ -183,7 +183,7 @@ calls. The link joins them; no include does.
 The adapter zone may include ISO C headers, public `<crux/NAME.h>` headers except the frozen three, its own tree,
 header files (`.h`) of `framework/src` and the Zephyr headers of `FRAMEWORK_OS_ZEPHYR_HEADERS` in
 `scripts/framework/check_boundary.py`, no wildcard: `zephyr/kernel.h`, `zephyr/net/sntp.h` and the five supervision headers of
-[the section below](#the-supervision-headers-of-frameworkos). It fails on the Sockets profile and other POSIX headers,
+[the section below](#the-supervision-headers-of-frameworkportszephyr). It fails on the Sockets profile and other POSIX headers,
 on `<crux/file_zephyr.h>` and any other composition interface, on every other Zephyr header (`zephyr/sys/printk.h`,
 `zephyr/logging/log.h`, a driver header, any other network header, `zephyr/net/socket.h` included), on a vendor or
 third-party header, and on a quoted include that does not resolve inside the zone or to a `.h` file of

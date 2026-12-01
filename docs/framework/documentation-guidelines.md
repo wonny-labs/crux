@@ -39,20 +39,20 @@ In [CommonMark](https://spec.commonmark.org/0.31.2/#paragraphs) a blank line end
 
 | Type | Pages |
 | --- | --- |
-| Entry | [README](../README.md), [documentation map](README.md), [Getting started](getting-started.md) |
+| Entry | [README](repository-readme.md), [documentation map](README.md), [Getting started](getting-started.md) |
 | Tutorial | [Tutorial](tutorial.md), [First change](first-change.md) |
 | How-to guide | [Set up without the Dev Container](native-setup.md), [Adding a capability](adding-a-capability.md), [Board bring-up](board-bring-up.md) |
-| Reference | [Troubleshooting](troubleshooting.md), [Dev Container](dev-container.md), [Dependencies](dependencies.md), [Composition zone](composition-zone.md), [Roadmap](roadmap.md), [Glossary](glossary.md), [CONTRIBUTING](../CONTRIBUTING.md), [RELEASE](../RELEASE.md), [SECURITY](../SECURITY.md), [Security advisory template](security-advisory-template.md), [Controller framework specification](design/controller-framework-spec.md), [Controller framework platform gaps](design/controller-framework-platform-gaps.md), [Controller framework threat model](design/controller-framework-threat-model.md) |
+| Reference | [Troubleshooting](troubleshooting.md), [Dev Container](dev-container.md), [Dependencies](dependencies.md), [Composition zone](composition-zone.md), [Roadmap](roadmap.md), [Glossary](glossary.md), [CONTRIBUTING](contributing.md), [RELEASE](release.md), [SECURITY](security.md), [Security advisory template](security-advisory-template.md), [Controller framework specification](design/controller-framework-spec.md), [Controller framework platform gaps](design/controller-framework-platform-gaps.md), [Controller framework threat model](design/controller-framework-threat-model.md) |
 | Explanation | [Architecture](architecture.md), [Reviewing](reviewing.md), [Controller framework](design/controller-framework.md) |
-| Dated | [Findings](findings/README.md), [history](history/README.md), [CHANGELOG](../CHANGELOG.md): one activity with its date, revision and limits, never the only home of a current fact |
+| Dated | [Findings](findings/README.md), [history](history/README.md), [CHANGELOG](changelog.md): one activity with its date, revision and limits, never the only home of a current fact |
 
 Each fact has one home; other pages link to it.
 
 | Fact | Home |
 | --- | --- |
-| What changed | [CHANGELOG](../CHANGELOG.md) |
+| What changed | [CHANGELOG](changelog.md) |
 | What ran on a board, and the evidence | [Roadmap](roadmap.md) and the [findings](findings/README.md) |
-| Rules for a change, review verdicts, approvals | [CONTRIBUTING](../CONTRIBUTING.md) |
+| Rules for a change, review verdicts, approvals | [CONTRIBUTING](contributing.md) |
 | Include rules of each source tree | [Composition zone](composition-zone.md) |
 | The pinned Crux revision | `west.yml` |
 | Crux facts and board steps (probe, flash, debug) | the Crux pages at the pinned revision |
@@ -65,9 +65,9 @@ profiles, and the log it expects.
 
 ## Check
 
-[`test_docs_page_types.py`](../tests/tooling/test_docs_page_types.py) fails when a page holds more change,
+[`test_docs_page_types.py`](../../tests/framework/tooling/test_docs_page_types.py) fails when a page holds more change,
 provenance, status or verification markers than its entry in
-[`docs_page_types.json`](../tests/tooling/fixtures/docs_page_types.json). Lower an entry when you fix a page;
+[`docs_page_types.json`](../../tests/framework/tooling/fixtures/docs_page_types.json). Lower an entry when you fix a page;
 never raise one. The test matches text only; review applies the checklist to everything else.
 
 Rationale and sources: the

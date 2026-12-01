@@ -1,6 +1,6 @@
 # Documentation map
 
-This page finds the right page for what you want to do. Start at the [repository README](../README.md) for what
+This page finds the right page for what you want to do. Start at the [repository README](repository-readme.md) for what
 the repository is and the quick start, the [Tutorial](tutorial.md). Each page has one type, listed in
 [All documents](#all-documents), and links to the one page that owns a fact; the
 [documentation guidelines](documentation-guidelines.md) say how.
@@ -14,7 +14,7 @@ the repository is and the quick start, the [Tutorial](tutorial.md). Each page ha
 
 ### I want to change code
 
-[first-change.md](first-change.md), then [CONTRIBUTING.md](../CONTRIBUTING.md). [architecture.md](architecture.md) says
+[first-change.md](first-change.md), then [CONTRIBUTING.md](contributing.md). [architecture.md](architecture.md) says
 which directory holds what; [composition-zone.md](composition-zone.md) explains a failed boundary check.
 
 ### I want to add a capability
@@ -23,12 +23,12 @@ which directory holds what; [composition-zone.md](composition-zone.md) explains 
 
 ### I want to review
 
-[reviewing.md](reviewing.md), the three verdicts in [CONTRIBUTING.md](../CONTRIBUTING.md#review), and the
+[reviewing.md](reviewing.md), the three verdicts in [CONTRIBUTING.md](contributing.md#review), and the
 [files that need a reviewed change](adding-a-capability.md#files-that-need-a-reviewed-change).
 
 ### I want to start a product
 
-[templates/framework-product/README.md](../template/README.md), the application template that a product team copies once, with
+[templates/framework-product/README.md](../../templates/framework-product/README.md), the application template that a product team copies once, with
 [design/controller-framework.md](design/controller-framework.md) for how a product joins the framework.
 
 ### I want to look up how a capability behaves
@@ -49,7 +49,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 - **What building each capability taught, and the decisions taken in it**: the notes in `docs/framework/findings/`
   ([index](findings/README.md)).
 - **What exists and what ran on a board**: [roadmap.md](roadmap.md).
-- **The pinned Crux revision**: the `revision` in `west.yml`. [CHANGELOG.md](../CHANGELOG.md) records each move.
+- **The pinned Crux revision**: the `revision` in `west.yml`. [CHANGELOG.md](changelog.md) records each move.
 - **Tracking**: the issues and pull requests of the public repository. How the work was tracked is in
   [history](history/board-runs-and-tracking.md).
 
@@ -108,10 +108,10 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 
 | Document | Type | What it is |
 |---|---|---|
-| [README.md](../README.md) | Entry | What the repository is, what it provides, the quick start and where to read next. |
-| [CHANGELOG.md](../CHANGELOG.md) | Record | What each change added. |
-| [CONTRIBUTING.md](../CONTRIBUTING.md) | Reference | The boundary, build and test, the CI jobs, the pin, review, and the rules of a public repository. |
-| [RELEASE.md](../RELEASE.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
-| [SECURITY.md](../SECURITY.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
+| [README.md](repository-readme.md) | Entry | What the repository is, what it provides, the quick start and where to read next. |
+| [CHANGELOG.md](changelog.md) | Record | What each change added. |
+| [CONTRIBUTING.md](contributing.md) | Reference | The boundary, build and test, the CI jobs, the pin, review, and the rules of a public repository. |
+| [RELEASE.md](release.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
+| [SECURITY.md](security.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
 | [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
-| [templates/framework-product/README.md](../template/README.md) | How-to guide | Start a product repository from a copy of the application template. |
+| [templates/framework-product/README.md](../../templates/framework-product/README.md) | How-to guide | Start a product repository from a copy of the application template. |

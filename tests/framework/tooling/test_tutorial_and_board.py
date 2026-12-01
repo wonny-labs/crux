@@ -9,6 +9,7 @@ Dev Container files are tested in test_one_container.py. Nothing here starts Doc
 network.
 """
 
+import os
 import pathlib
 import re
 import unittest
@@ -201,7 +202,7 @@ class Tutorial(Common, unittest.TestCase):
         self.assertEqual(["Part A", "Part B", "Part C"], [p[:6] for p in parts])
         self.assertLess(body.index("## Part B"), body.index("## Part C"))
         part_c = section(TUTORIAL, r"Part C")
-        self.assertIn("../README.md#supported-boards", part_c)
+        self.assertIn("repository-readme.md#supported-boards", part_c)
         self.assertIn("-b 'mimxrt1060_evk@B//qspi'", part_c)
         self.assertIn("board-bring-up.md", part_c)
         self.assertIn("roadmap.md", part_c)
@@ -221,13 +222,13 @@ class Tutorial(Common, unittest.TestCase):
         # Getting started.
         part = section(TUTORIAL, r"dev container")
         self.assertIn("re-signs TLS", part)
-        self.assertIn("(../.devcontainer/certs/README.md)", part)
+        self.assertIn("(../../scripts/framework/pending/devcontainer/certs/README.md)", part)
         self.assertIn("getting-started.md#prerequisites", part)
         self.assertIn("PEM or DER, as a `.crt`, `.pem` or `.cer` file", part)
         self.assertLess(part.index("scripts/framework/pending/devcontainer/certs/"), part.index("Reopen in Container"))
 
     def test_it_is_linked_at_the_top_of_the_readme_and_of_the_index(self):
-        for name, before in (("README.md", "## What it provides"), ("docs/framework/README.md", "## Paths by task")):
+        for name, before in (("docs/framework/repository-readme.md", "## What it provides"), ("docs/framework/README.md", "## Paths by task")):
             top = read(name).split(before)[0]
             self.assertRegex(top, r"\]\((?:docs/framework/)?tutorial\.md\)", name)
 
@@ -257,14 +258,16 @@ class BoardPage(Common, unittest.TestCase):
             position = matches[0]
 
     def test_flash_and_debug_steps_are_the_crux_board_pages_and_not_copied(self):
-        # Approved change: the probe, flash, debug and recovery steps have one home, the Crux board pages at the pin.
+        # Approved change: the probe, flash, debug and recovery steps have one home, the Crux board pages.
+        # Since the framework is in the Crux repository, the board page links them in the same tree.
         code = "\n".join(code_blocks(read(BOARD_PAGE)))
         self.assertNotRegex(code, r"(?m)^\s*west (flash|debug|attach)\b")
         self.assertNotIn("JLinkExe", code)
-        pin = re.search(r"revision: ([0-9a-f]{40})", read("west.yml")).group(1)
         body = read(BOARD_PAGE)
-        for page in ("docs/framework/boards/mimxrt1060_evkb.md", "docs/framework/board-jlink-usbipd.md"):
-            self.assertIn(f"https://github.com/wonny-labs/crux/blob/{pin}/{page}", body, page)
+        self.assertNotIn("https://github.com/wonny-labs/crux/blob/", body)
+        for page in ("docs/boards/mimxrt1060_evkb.md", "docs/board-jlink-usbipd.md"):
+            self.assertTrue((ROOT / page).is_file(), page)
+            self.assertIn(f"]({os.path.relpath(page, 'docs/framework')})", body, page)
 
     def test_no_privileged_container_and_the_usb_access_is_narrow(self):
         body = read(BOARD_PAGE)
@@ -332,7 +335,7 @@ class BoardPage(Common, unittest.TestCase):
         # The board page's run list says the recorded Crux run was attached without the option; no step or
         # command of any page uses it.
         for name in (BOARD_PAGE, TUTORIAL, "docs/framework/getting-started.md", "docs/framework/troubleshooting.md",
-                     "docs/framework/dev-container.md", "README.md"):
+                     "docs/framework/dev-container.md", "docs/framework/repository-readme.md"):
             text = read(name)
             if name == BOARD_PAGE:
                 text = text[text.index("## The route"):]
@@ -387,7 +390,7 @@ class ProbeAndCertificateHomes(unittest.TestCase):
         # setup.sh prints a setup: line only when a step does work; step() only records the name.
         setup = read("scripts/framework/pending/devcontainer/setup.sh")
         self.assertRegex(setup, r'step\(\) \{\n    current_step="\$1"\n\}')
-        quick = section("README.md", r"Quick start")
+        quick = section("docs/framework/repository-readme.md", r"Quick start")
         self.assertNotIn("as each step starts", quick)
         self.assertNotIn("names each step as it starts", read("docs/framework/dev-container.md"))
         for line in ("setup: failed during", "bootstrap: workspace   ok", "bootstrap: Zephyr SDK  ok"):

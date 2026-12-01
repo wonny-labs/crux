@@ -15,7 +15,7 @@ Finish [Getting started](getting-started.md#set-up-the-dev-container) first: the
 `West version: v1.4.0`. If your network's proxy re-signs TLS (the symptom is in
 [Getting started](getting-started.md#prerequisites)), put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in
 `scripts/framework/pending/devcontainer/certs/` of the clone before the first **Dev Containers: Reopen in Container** or
-`bash scripts/framework/dev-shell.sh`; the [folder README](../.devcontainer/certs/README.md) gives the steps. Then pick one
+`bash scripts/framework/dev-shell.sh`; the [folder README](../../scripts/framework/pending/devcontainer/certs/README.md) gives the steps. Then pick one
 route for the commands of this page:
 
 - **Command line.** Run each command through `bash scripts/framework/dev-shell.sh`, as written below. The script runs it in
@@ -103,7 +103,7 @@ both.
 Part C builds the base image for a board and hands over to the board route. Building needs no board. Running one
 needs the owner's authorisation ([glossary](glossary.md#people-and-board-procedures)). The
 [roadmap](roadmap.md#what-has-run-on-a-board) records the board runs.
-The [supported boards](../README.md#supported-boards) are listed in the README, and the [board route](board-bring-up.md) runs an image on one.
+The [supported boards](repository-readme.md#supported-boards) are listed in the README, and the [board route](board-bring-up.md) runs an image on one.
 
 ### 5. Build the base image for the RT1060-EVKB
 
@@ -124,4 +124,4 @@ this repository's image, its VS Code tasks and debug profiles and the network an
 
 - Make a first change, from a branch to a pull request: [first-change.md](first-change.md).
 - Look up a failure by its message: [troubleshooting.md](troubleshooting.md).
-- Pick the next page from the [README](../README.md#where-to-read-next).
+- Pick the next page from the [README](repository-readme.md#where-to-read-next).

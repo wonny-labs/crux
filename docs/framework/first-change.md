@@ -5,7 +5,7 @@ and no board: a new case in the host tests. You will write the test first, run t
 machine, commit it, and read what CI and the reviewer do next. The example change is only there to carry the
 steps. You do not need to keep it.
 
-Read the [README](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) first if you have not. Words such as
+Read the [README](repository-readme.md) and [CONTRIBUTING.md](contributing.md) first if you have not. Words such as
 `PASS`, "owner" and "pin" are in the [glossary](glossary.md).
 
 ## 1. What you need
@@ -30,7 +30,7 @@ git switch -c test/time-sync-range-start
 python3 -m venv .venv && . .venv/bin/activate && python -m pip install pyyaml clang-format==18.1.8
 ```
 
-Name the branch as [CONTRIBUTING.md](../CONTRIBUTING.md#commits-and-pull-requests) says.
+Name the branch as [CONTRIBUTING.md](contributing.md#commits-and-pull-requests) says.
 
 ## 3. Write the test first
 
@@ -137,7 +137,7 @@ git push -u origin test/time-sync-range-start
 Then open a pull request from the branch. Ask the owner for permission to push a branch to this repository.
 
 A pull request says what changed, why, what was checked at which revision and by whom, and what was left out
-([CONTRIBUTING.md](../CONTRIBUTING.md#commits-and-pull-requests)). For the example:
+([CONTRIBUTING.md](contributing.md#commits-and-pull-requests)). For the example:
 
 ```text
 test: cover the start of the second before the time range
@@ -150,7 +150,7 @@ What was not run: clang-tidy and checkpatch on my machine (CI runs them), anythi
 
 ## 8. What CI runs for the change
 
-The [workflow table in CONTRIBUTING.md](../CONTRIBUTING.md#build-and-test) lists the jobs and when they run. For this
+The [workflow table in CONTRIBUTING.md](contributing.md#build-and-test) lists the jobs and when they run. For this
 change read `Tooling tests`, `Host tests` (sanitizer off and on), `Boundary check`, `Patch style` and `Static
 analysis`. A change to `applications/managed_controller/`, `zephyr/`, a configuration fragment, an overlay or `tests/framework` takes its evidence from CI,
 and the pull request says so. A build in CI is not a run on a board.
@@ -160,7 +160,7 @@ A red job is a result to read, not a check to relax: extend a check rather than 
 ## 9. Review and merge
 
 A material change gets an independent review, with the verdicts `PASS`, `REVISE` or `ESCALATE`, and merging needs
-the owner's approval: [CONTRIBUTING.md](../CONTRIBUTING.md#review) defines both. The checklist that a reviewer
+the owner's approval: [CONTRIBUTING.md](contributing.md#review) defines both. The checklist that a reviewer
 follows is in [reviewing.md](reviewing.md).
 
 ## 10. Discard the example

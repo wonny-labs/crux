@@ -8,7 +8,7 @@ The page changes no source code; the [architecture](../architecture.md) and the 
 
 ## 1. Scope and conventions
 
-"The pin" is the Crux revision that this repository's [`west.yml`](../../west.yml) pins, which pins Zephyr v4.5.0; these pages do not repeat the commit, and `west.yml` holds it.
+"The pin" is the Crux revision that this repository's [`west.yml`](../../../west.yml) pins, which pins Zephyr v4.5.0; these pages do not repeat the commit, and `west.yml` holds it.
 Every Crux reference in these pages is to the pin unless it names Crux `main`, and the [platform gaps](controller-framework-platform-gaps.md) are checked at the pin.
 A Crux line reference gives the line at the pin, so the line can differ at another revision; a Zephyr line reference belongs to the Zephyr release that its text names.
 A Crux fact holds at the pin unless it carries one of these status words:
@@ -702,7 +702,7 @@ A framework source outside the checked trees would escape the check, so every so
 - Each new header is a separate reviewed boundary change under CONTRIBUTING "The boundary", with its reason in [composition-zone.md](../composition-zone.md) and a case in `tests/framework/tooling/test_boundary.py`.
   The two composition interfaces of the Framework completion stage, `<crux/service_priority_zephyr.h>` and `<crux/credential_store_zephyr.h>`, are in the allow-list; the Framework completion stage pull request adds them as a distinct boundary change, reviewed with it.
 - Not on `main` (proposed, a reviewed boundary change): `zephyr/fs/littlefs.h` for the composition zone, for the LittleFS mount, because Crux's LittleFS File provider mounts nothing by itself (Crux at the pin, `framework/Kconfig:461-486`).
-- On `main`, the adapter zone `framework/ports/zephyr` also allows `zephyr/task_wdt/task_wdt.h`, `zephyr/retention/retention.h` (the framework uses the retention API, not the `retained_mem` driver header), `zephyr/fatal.h`, and `zephyr/device.h` and `zephyr/devicetree.h`, which find the retained region ([composition-zone.md](../composition-zone.md#the-supervision-headers-of-frameworkos)).
+- On `main`, the adapter zone `framework/ports/zephyr` also allows `zephyr/task_wdt/task_wdt.h`, `zephyr/retention/retention.h` (the framework uses the retention API, not the `retained_mem` driver header), `zephyr/fatal.h`, and `zephyr/device.h` and `zephyr/devicetree.h`, which find the retained region ([composition-zone.md](../composition-zone.md#the-supervision-headers-of-frameworkportszephyr)).
 
 The portable core runs in host tests with fake ports, and the Zephyr adapter and composition zones are the only OS-specific code.
 The portable core, the separated OS-specific zones and the host tests hold in every delivery stage, and the framework adds no abstraction for Linux before it has a Linux function to serve.

@@ -1,10 +1,10 @@
 {
   "comment": "Page types and marker allowlist for tests/framework/tooling/test_docs_page_types.py. Lower a count when a page is fixed; never raise one.",
   "types": {
-    "CONTRIBUTING.md": "reference",
-    "README.md": "entry",
-    "RELEASE.md": "reference",
-    "SECURITY.md": "reference",
+    "docs/framework/contributing.md": "reference",
+    "docs/framework/repository-readme.md": "entry",
+    "docs/framework/release.md": "reference",
+    "docs/framework/security.md": "reference",
     "docs/framework/README.md": "entry",
     "docs/framework/adding-a-capability.md": "how-to",
     "docs/framework/architecture.md": "explanation",
@@ -30,11 +30,11 @@
     "docs/framework/tutorial.md": "tutorial"
   },
   "allowlist": {
-    "CONTRIBUTING.md": {
+    "docs/framework/contributing.md": {
       "provenance": 1,
       "verification": 1
     },
-    "RELEASE.md": {
+    "docs/framework/release.md": {
       "status": 1
     },
     "docs/framework/adding-a-capability.md": {

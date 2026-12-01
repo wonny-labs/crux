@@ -18,7 +18,7 @@ As a downstream integration project, it checks Crux against a real consumer: CI 
 - It is not evidence for any Crux security claim. That evidence lives in Crux.
 - The build configurations `minimal` and `base` are built in CI. `base`: the controller image with every
   framework service and no application. `minimal`: a build check of Crux and Zephyr alone, the first build
-  a new board must pass. Both are defined in the [glossary](docs/framework/glossary.md#framework-and-build-configurations).
+  a new board must pass. Both are defined in the [glossary](glossary.md#framework-and-build-configurations).
 - Of the images that `main` builds, only boot log lines of `base` across resets are recorded from a board
   (`docs/framework/findings/base-reset-buttons.md`). The other board record is of the `net` image, which `main` does not
   build (`docs/framework/findings/s2-first-board-run.md`), and a change must not claim otherwise.
@@ -26,7 +26,7 @@ As a downstream integration project, it checks Crux against a real consumer: CI 
 ## The boundary
 
 `scripts/framework/check_boundary.py` checks what the source trees may include. It runs in CI as the
-`Boundary check` job. Details and reasons are in [docs/framework/composition-zone.md](docs/framework/composition-zone.md).
+`Boundary check` job. Details and reasons are in [docs/framework/composition-zone.md](composition-zone.md).
 `<crux/fwk/NAME.h>` are the framework's own interface headers in `framework/include/crux/fwk`, not Crux headers;
 the check reads that path before the Crux rules.
 
@@ -74,12 +74,12 @@ CLANG_TIDY=clang-tidy-18 python3 scripts/framework/analyze_host.py
 ```
 
 CI is the reference for the Zephyr builds and the Twister runs.
-[docs/framework/native-setup.md](docs/framework/native-setup.md) gives the CI commands for a local `native_sim` run,
+[docs/framework/native-setup.md](native-setup.md) gives the CI commands for a local `native_sim` run,
 and a local result does not replace CI. A change to `applications/managed_controller/`, `conf`, overlays or `tests/framework` takes
 its evidence from CI, and the pull request says so.
-The checks are in [`scripts/framework/ci/checks.toml`](scripts/framework/ci/checks.toml), in a job for each job below.
-A workflow installs runner packages with [`scripts/framework/ci/apt-install.sh`](scripts/framework/ci/apt-install.sh), which reads only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
-The workflows in `.github/workflows/` and the [`Jenkinsfile`](Jenkinsfile) only set up a runner and call `scripts/framework/ci/run-tier.sh` ([CI tiers](#ci-tiers)):
+The checks are in [`scripts/framework/ci/checks.toml`](../../scripts/framework/ci/checks.toml), in a job for each job below.
+A workflow installs runner packages with [`scripts/framework/ci/apt-install.sh`](../../scripts/framework/ci/apt-install.sh), which reads only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
+The workflows in `.github/workflows/` and the [`Jenkinsfile`](../../scripts/framework/pending/Jenkinsfile) only set up a runner and call `scripts/framework/ci/run-tier.sh` ([CI tiers](#ci-tiers)):
 
 | Workflow | Jobs | When |
 |---|---|---|
@@ -181,7 +181,7 @@ of your own.
 
 ## Documentation
 
-Every Markdown page follows [docs/framework/documentation-guidelines.md](docs/framework/documentation-guidelines.md): one type per
+Every Markdown page follows [docs/framework/documentation-guidelines.md](documentation-guidelines.md): one type per
 page, one home per fact, current state only. `tests/framework/tooling/test_docs_page_types.py` guards it.
 
 ## Static analysis and coding standard
@@ -218,7 +218,7 @@ read at that commit.
 
 Known gaps, not scheduled: of the 32 sources above, those of `applications/managed_controller/` and of the scenarios other than the application scenario have no clang-tidy analysis.
 
-This repository is a Crux family repository with the tag `fwk` in the [Crux naming registry](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/naming-registry.md), read at that commit: its C names start with `crux_fwk_` and its macros, enumerators and header guards with `CRUX_FWK_`, and `applications/managed_controller/`, `framework/` and `include/` define no other `crux_` or `CRUX_` name. The registry does not cover the header path `<crux/fwk/NAME.h>` or `crux::fwk`, a CMake alias target and not a C++ namespace ([glossary](docs/framework/glossary.md#framework-and-build-configurations)).
+This repository is a Crux family repository with the tag `fwk` in the [Crux naming registry](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/naming-registry.md), read at that commit: its C names start with `crux_fwk_` and its macros, enumerators and header guards with `CRUX_FWK_`, and `applications/managed_controller/`, `framework/` and `include/` define no other `crux_` or `CRUX_` name. The registry does not cover the header path `<crux/fwk/NAME.h>` or `crux::fwk`, a CMake alias target and not a C++ namespace ([glossary](glossary.md#framework-and-build-configurations)).
 Its Kconfig symbols are the enabling symbol `CRUX_FWK` and the options `CRUX_FWK_`; they are this repository's family names under its tag, not Crux platform symbols.
 
 Crux's former controller sample used this repository's former Kconfig prefix, and a Crux test image
@@ -266,18 +266,18 @@ Everything here is public. Do not add:
 
 Hashes only: no firmware image, `.elf` or `.map` file goes into the repository, a release bundle or a
 CI artefact. No workflow uploads an artefact, and a test fails if one starts to. See
-[RELEASE.md](RELEASE.md).
+[RELEASE.md](release.md).
 
 ## Versions, releases and tags
 
 This section applies to people and to automated coding assistants alike. The release steps are in
-[RELEASE.md](RELEASE.md).
+[RELEASE.md](release.md).
 
-- The version follows the rules in [RELEASE.md](RELEASE.md#versions). The number is kept only in
+- The version follows the rules in [RELEASE.md](release.md#versions). The number is kept only in
   `framework/include/crux/fwk/version.h`.
 - `main` carries the next planned release with `-dev`, now `0.1.0-dev`. No pull request outside a release
   task changes the version macros. Code must not test features by version number before 1.0.0.
-- Each pull request records its change and its compatibility effect in [CHANGELOG.md](CHANGELOG.md) under
+- Each pull request records its change and its compatibility effect in [CHANGELOG.md](changelog.md) under
   Unreleased. Mark a breaking change to a public interface in that entry and in the pull request.
 - Builds are told apart by commit SHA. The version string does not order two snapshots of `main`.
 - `tests/framework/tooling/test_version.py` fails when the version parts and the string disagree. CI runs it.
@@ -288,8 +288,8 @@ This section applies to people and to automated coding assistants alike. The rel
 
 ## Security and licence
 
-Report a suspected vulnerability privately as [SECURITY.md](SECURITY.md) describes, and not in a public
+Report a suspected vulnerability privately as [SECURITY.md](security.md) describes, and not in a public
 issue or pull request. A weakness in Crux itself belongs in Crux.
 
-The licence is Apache-2.0 ([LICENSE](LICENSE)). Section 5 of the licence applies to a contribution
+The licence is Apache-2.0 ([LICENSE](../../LICENSE)). Section 5 of the licence applies to a contribution
 that you submit, unless you state otherwise.

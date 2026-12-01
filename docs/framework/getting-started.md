@@ -22,7 +22,7 @@ The words west, workspace, Twister, `native_sim`, pin and Dev Container are defi
   error such as `curl: (60) SSL certificate problem: unable to get local issuer certificate`, or the same from pip,
   Git or west. Put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `scripts/framework/pending/devcontainer/certs/` before the first run, never in a
   commit; [Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate)
-  and the [folder README](../.devcontainer/certs/README.md) give the steps.
+  and the [folder README](../../scripts/framework/pending/devcontainer/certs/README.md) give the steps.
 
 CI is the reference: a local result does not replace the CI result that a pull request cites
 ([why](architecture.md#why-the-evidence-comes-from-ci)). See the

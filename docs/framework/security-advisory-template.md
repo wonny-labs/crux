@@ -2,7 +2,7 @@
 
 Use this text for the private security advisory of a confirmed vulnerability on GitHub, or for the restricted Jira issue where GitHub is not used.
 Copy it into the advisory or the issue and fill every field.
-The response times and the disclosure rules are in [SECURITY.md](../SECURITY.md).
+The response times and the disclosure rules are in [SECURITY.md](security.md).
 
 ## Summary
 

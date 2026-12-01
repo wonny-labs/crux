@@ -375,11 +375,19 @@ def harness_configurations(directory):
 
 class Counts(NativePage):
     FRAMEWORK = ROOT / "tests" / "framework"
+    # Folders of tests/framework that the one-shot Twister run of this page does not run: they moved
+    # in beside the Twister scenarios when the framework joined the Crux repository.
+    NOT_TWISTER = ("host", "tooling", "template", "product_integration")
+
+    def scenario_folders(self):
+        return [d for d in sorted(self.FRAMEWORK.iterdir()) if d.is_dir() and d.name not in self.NOT_TWISTER]
 
     def test_the_framework_directory_has_11_configurations_and_38_test_cases(self):
         # Twister counts each ZTEST case and one case for each console or pytest configuration.
         self.assertEqual(11, len(testcase_ids(self.FRAMEWORK)))
-        self.assertEqual(38, ztest_count(self.FRAMEWORK) + len(harness_configurations(self.FRAMEWORK)))
+        folders = self.scenario_folders()
+        self.assertEqual(11, sum(len(testcase_ids(d)) for d in folders))
+        self.assertEqual(38, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
         self.assertIn("11 of 11 executed test configurations passed", self.text)
         self.assertIn("38 of 38 executed test cases passed", self.text)
 
@@ -545,10 +553,23 @@ class CopyAndLayout(RefPage):
         self.assertIn('workspace="$(dirname "$repo")"', self.shell)
         self.assertIn("${localWorkspaceFolder}/..", read(DEVCONTAINER / "devcontainer.json"))
 
-    def test_no_file_of_the_repository_has_a_carriage_return(self):
-        # The fix for a copy with CRLF line ends strips every CR. That is safe only while no file
-        # of the repository needs one.
-        self.assertEqual([], files_with_carriage_return(ROOT))
+    # Paths of the framework, the files that this suite checked before it joined the Crux repository.
+    FRAMEWORK_PATHS = ("framework/", "applications/managed_controller/", "templates/framework-product/",
+                       "tests/framework/", "scripts/framework/", "docs/framework/", ".github/workflows/framework-")
+
+    def test_no_file_of_the_framework_has_a_carriage_return(self):
+        # A framework file needs no CR, so a CR in one is a line-end defect.
+        found = [n for n in files_with_carriage_return(ROOT) if n.startswith(self.FRAMEWORK_PATHS)]
+        self.assertEqual([], found)
+
+    def test_the_crlf_fix_does_not_rewrite_the_files_of_the_repository(self):
+        # Crux keeps recorded console logs with CR bytes as evidence, so stripping every CR would
+        # change them. The fix is a fresh clone with the LF setting.
+        row = next(line for line in read(ROOT / "docs/framework/troubleshooting.md").splitlines()
+                   if line.startswith("| `env: bash\\r:"))
+        self.assertNotIn("sed -i", row)
+        self.assertNotIn("git add -A", row)
+        self.assertIn("git clone -c core.autocrlf=false", row)
 
     def test_the_hidden_files_that_a_zip_can_lose_exist(self):
         for name in (".clang-format", ".clang-tidy", ".gitignore", "scripts/framework/pending/devcontainer", ".github"):
@@ -657,7 +678,7 @@ class Review(RefPage):
         checked = section(read(SETUP_CHECKS), "What was checked")
         self.assertIn("Actions tab", checked)
         self.assertIn("by hand", checked)
-        workflow = yaml.safe_load(read(WORKFLOWS / "devcontainer.yml"))
+        workflow = yaml.safe_load(read(WORKFLOWS / "framework-devcontainer.yml"))
         paths = workflow[True]["pull_request"]["paths"]
         self.assertNotIn("docs/framework/**", paths)
         self.assertIn("a docs-only", checked)
@@ -824,7 +845,7 @@ class Troubleshooting(unittest.TestCase):
             self.assertTrue((ROOT / "tests" / "framework" / "tooling" / name).is_file(), name)
 
     def test_the_ci_log_section_points_at_the_job_table_and_does_not_copy_it(self):
-        self.assertIn("CONTRIBUTING.md#build-and-test", self.text)
+        self.assertIn("contributing.md#build-and-test", self.text)
         self.assertNotIn("| Workflow | Jobs | When |", self.text)
         for job in ("Tooling tests", "Static analysis", "Boundary check"):
             self.assertIn(job, read(ROOT / "docs" / "framework" / "contributing.md"))
@@ -832,7 +853,7 @@ class Troubleshooting(unittest.TestCase):
     def test_the_job_names_in_the_log_guide_are_jobs_of_the_workflows(self):
         guide = section(self.text, "How to read the CI logs")
         names = []
-        for workflow in ("ci.yml", "budget.yml", "devcontainer.yml"):
+        for workflow in ("framework-ci.yml", "framework-budget.yml", "framework-devcontainer.yml"):
             names += [job["name"] for job in yaml.safe_load(read(WORKFLOWS / workflow))["jobs"].values()]
         quoted = ("Tooling tests", "Static analysis", "Patch style", "Boundary check", "West pins", "Budget",
                   "Dev container", "base build", "minimal build")
@@ -855,10 +876,10 @@ class Readme(unittest.TestCase):
         text = read(README)
         start = text.index("## Quick start")
         paragraph = text[start:text.index("\n## ", start + 1)]
-        self.assertIn("docs/framework/tutorial.md", paragraph)
-        self.assertIn("docs/framework/getting-started.md#set-up-the-dev-container", paragraph)
+        self.assertIn("](tutorial.md)", paragraph)
+        self.assertIn("](getting-started.md#set-up-the-dev-container)", paragraph)
         self.assertIn("bash scripts/framework/dev-shell.sh", paragraph)
-        self.assertIn("docs/framework/troubleshooting.md", paragraph)
+        self.assertIn("](troubleshooting.md)", paragraph)
         self.assertIn("Docker Engine", paragraph)
         self.assertLessEqual(len(paragraph.strip().splitlines()), 16)
 
