@@ -19,6 +19,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import framework_trees  # noqa: E402
+
 REQUIRED_MAJOR = "18"
 SOURCE_PATTERNS = ("*.c", "*.cpp")
 
@@ -39,6 +42,10 @@ def tracked_sources(root):
     )
     # -z keeps a path with a non-ASCII character as it is. Without it git quotes the path.
     names = (os.fsdecode(name) for name in out.stdout.split(b"\0") if name)
+    # Only the framework's paths; Crux's own sources have Crux's analysis (framework_trees.py).
+    trees = tuple(spec.rstrip("/") + "/" for spec in framework_trees.pathspecs(root) if not spec.startswith(":"))
+    if trees:
+        names = (name for name in names if name.startswith(trees))
     paths = (root / name for name in names)
     return sorted({path for path in paths if path.is_file()})
 

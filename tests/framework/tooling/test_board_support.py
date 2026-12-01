@@ -52,17 +52,17 @@ class Readme(unittest.TestCase):
         self.assertEqual(2, len(rows), rows)  # the header and one board
         self.assertIn(f"`{BOARD}`", rows[1])
         self.assertIn("SEGGER J-Link", rows[1])
-        self.assertIn("docs/framework/board-bring-up.md", section)
+        self.assertIn("(board-bring-up.md)", section)
         # The short spelling that CI uses is stated once, as the same board target.
         self.assertIn("`mimxrt1060_evk@B//qspi`", section)
-        self.assertIn("docs/framework/board-bring-up.md#other-boards", section)
+        self.assertIn("(board-bring-up.md#other-boards)", section)
 
     def test_the_readme_table_is_the_only_list_of_boards(self):
         for page in ("docs/framework/tutorial.md", "docs/framework/board-bring-up.md"):
             with self.subTest(page):
                 text = (ROOT / page).read_text()
                 self.assertNotIn("| Board |", text)
-        self.assertIn("../README.md#supported-boards", (ROOT / "docs" / "framework" / "tutorial.md").read_text())
+        self.assertIn("(repository-readme.md#supported-boards)", (ROOT / "docs" / "framework" / "tutorial.md").read_text())
 
     def test_the_board_page_says_what_a_second_board_needs_and_gives_no_steps(self):
         text = (ROOT / "docs" / "framework" / "board-bring-up.md").read_text()

@@ -194,7 +194,7 @@ class BootstrapDispatch(unittest.TestCase):
         start = page.index("## 3. Open the Dev Container with the probe")
         step = " ".join(page[start:page.index("## 4.", start)].split())
         for needle in ("scripts/framework/pending/devcontainer/jlink/packages/", "Rebuild Container Without Cache", "curl: (60)",
-                       "scripts/framework/pending/devcontainer/certs/", "(../.devcontainer/certs/README.md)"):
+                       "scripts/framework/pending/devcontainer/certs/", "(../../scripts/framework/pending/devcontainer/certs/README.md)"):
             self.assertIn(needle, step, needle)
         readme = (ROOT / "scripts/framework/pending/devcontainer" / "certs" / "README.md").read_text()
         self.assertIn("curl: (60)", readme)

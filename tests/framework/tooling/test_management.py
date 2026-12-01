@@ -1157,7 +1157,7 @@ class ManagementStepNote(unittest.TestCase):
         # Approved behaviour change: the README links the findings index, which lists the note.
         for name in ("docs/framework/findings/README.md", "docs/framework/changelog.md", "docs/framework/roadmap.md"):
             self.assertIn("s6-https-management.md", (ROOT / name).read_text(), name)
-        self.assertIn("docs/framework/README.md", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
+        self.assertIn("(README.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
         changelog = " ".join((ROOT / "docs" / "framework" / "changelog.md").read_text().split())
         self.assertIn("No firmware image of S0 to S5 changes.", changelog)
         self.assertIn("built and never run on a board", changelog)
@@ -1298,7 +1298,7 @@ class ManagementFindings(unittest.TestCase):
     # its row and the roadmap its board column. The groundwork note is kept as recorded and still says that S6 was not a step when it was
     # written.
     def test_the_reference_presents_https_management_in_base_and_the_groundwork_note_keeps_its_record(self):
-        self.assertIn("(docs/framework/capabilities.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
+        self.assertIn("(capabilities.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
         reference = (ROOT / "docs" / "framework" / "capabilities.md").read_text()
         # HTTPS management is a service of the base image.
         self.assertRegex(reference, r"(?m)^\|[^|\n]*HTTPS[^|\n]*\|\s*`base`\s*\|")
