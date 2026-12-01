@@ -185,6 +185,7 @@ scripts/test-networking.sh
             ("psa-ports-host", "scripts/test-native-composition.sh host"),
             ("tls-offload-mbed", "scripts/test-tls-offload-probe.sh mbed"),
             ("psa-ports-evkb", "scripts/test-native-composition.sh target-mbed"),
+            ("update-agent-native-sim", "scripts/test-update-agent-native.sh"),
         ],
     },
     "psa-management": {

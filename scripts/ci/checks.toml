@@ -665,6 +665,14 @@ job = "psa-crypto"
 run = "scripts/test-native-composition.sh target-mbed"
 scope = "psa-crypto"
 
+# The update agent over its Zephyr providers and the real MCUboot bootutil on native_sim. It enables
+# the crux-boot west group itself, so it is the last check of this job. Software evidence only.
+[[check]]
+id = "update-agent-native-sim"
+job = "psa-crypto"
+run = "scripts/test-update-agent-native.sh"
+scope = "psa-crypto"
+
 # --- psa-management -----------------------------------------------------------------------------
 # The same rule as psa-crypto: no GPL stack.
 
