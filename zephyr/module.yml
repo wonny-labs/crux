@@ -1,8 +1,0 @@
-# The controller framework of this repository as a Zephyr module. One Kconfig symbol,
-# CONFIG_CRUX_FWK, turns it on; without it the module builds nothing.
-name: crux-controller
-build:
-  depends:
-    - crux
-  cmake: zephyr
-  kconfig: zephyr/Kconfig
