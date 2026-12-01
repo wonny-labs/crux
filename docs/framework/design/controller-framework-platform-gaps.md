@@ -36,8 +36,7 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 | [Web adapter](#other-crux-changes) | A web adapter for the File service | Crux change needed | 3 | Product Ready of a product that offers HTTPS file transfer |
 
 The pin is the Crux revision of [specification section 1](controller-framework-spec.md#1-scope-and-conventions), and these gaps were checked again at it.
-The Framework completion stage adopts the Crux changes of C5, C8 and C15 and the account-only erase of C9, which ends their interim states.
-It uses the LittleFS File provider of C4 for files and the credential store in the `native_sim` storage scenario, but not for configuration saving (C22), and the board images keep the FatFs provider, so the C4 interim state holds.
+The framework uses the LittleFS File provider of C4 for files and the credential store in the `native_sim` storage scenario, but not for configuration saving (C22), and the board images keep the FatFs provider, so the C4 interim state holds.
 The framework does not use the shared UART of C6 or the `require_existing_identity` setting of C9, so their interim states hold.
 The Crux changes of C20 and C22 are at the pin and the framework has not adopted them, so their interim states hold.
 The pin has Zephyr v4.5.0 and therefore no Wolf profile until a patch for Zephyr 4.5 exists ([C7](#c7-ssh-and-tls-profiles)).
@@ -98,7 +97,6 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 - Evidence: both Settings File selections build corrected copies of Zephyr's Settings File backend, and a product build must not reach a file under Crux's `tests/` for them.
 - At the pin: the module prepares the corrected copies with `zephyr/settings_file.cmake` and `zephyr/prepare_settings_file.py` from `patches/zephyr/settings-file-error.patch` and `patches/zephyr/settings-store-error.patch` (`framework/CMakeLists.txt:161-176`; `patches/zephyr/README.md`).
 - Crux change: move those sources out of `tests/`. State: Resolved. Priority 1.
-- Interim state (ended in the Framework completion stage, criterion 32): the product build reaches Crux's `tests/` for the Settings File sources. Replacement criterion: none.
 - Acceptance: criterion 32, at a pin that contains the change.
 
 ### C9. Access and an unusable store
@@ -114,8 +112,6 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 - Evidence: Crux reads the credential store records only through its private adapter (`components/credential/adapter/crux_credential_adapter.h`), so the framework cannot check the TLS key and certificate records before that call.
 - Effect: the framework does not set `require_existing_identity`, so a boot of a prepared volume without the device identity makes a new identity instead of entering the safe mode of [specification section 5.5](controller-framework-spec.md#55-device-preparation-d11).
 - Crux change: a setting of the TLS certificate start that refuses a missing key or certificate and writes nothing to the credential store. State: Resolved. Priority 2.
-- Interim state (ended in the Framework completion stage, which calls `crux_credential_erase_accounts()`): factory reset is only by device preparation. Replacement criterion: none; criterion 42 needs the erase.
-- Interim state (ended in the Framework completion stage, which adopts the identity-keeping erase together with the erase): a factory reset also removes the device identity, and recovery of the prepared identity is device preparation ([specification section 5.5](controller-framework-spec.md#55-device-preparation-d11)). Replacement criterion: none.
 - Interim state: until the framework adopts the setting (RDY4, Product readiness stage), Crux makes a missing device identity at the start of the TLS certificate module in every build ([specification section 4.1](controller-framework-spec.md#41-startup-steps)), and the framework reports a certificate made at boot instead of entering safe mode (specification section 5.5).
 - Replacement criterion: none; RDY4 needs the setting, and the status item `device.certificate` reports a certificate made at boot while this interim state applies.
 
@@ -125,7 +121,6 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 - Effect: the application calls Crux File directly (specification section 3.2), so the framework cannot enforce the size limit of [specification section 5.4](controller-framework-spec.md#54-storage-and-configuration) without a Crux mechanism; the framework owns the rule, and the product sets the limit.
 - At the pin: a root can carry a byte limit, bound with `crux_file_zephyr_bind_root_limited(root, path, max_bytes)` in `<crux/file_zephyr.h>` (Crux `docs/file-contract.md`, "Root byte limits"); the framework binds the application data root with it (`framework/compose/storage_mount.c`).
 - Crux change: a size limit per File root. State: Resolved. Priority 1.
-- Interim state (ended in the Framework completion stage): the application data root has no size limit, and a full volume can stop a configuration save. Replacement criterion: none; criterion 24 needs the change.
 
 ### C20. Removing a configuration parameter
 
@@ -164,7 +159,6 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 - At the pin: `crux_service_progress_register()` (`components/service_priority/ports/zephyr/include/crux/service_priority_zephyr.h`, target `crux::service_priority_zephyr`) registers one function that each started Crux service thread calls once per pass of its loop, at least about once a second when idle: the security event drain, the reboot worker, the network settings worker, the web session and web management workers and the console.
 - Evidence (at the pin): the HTTP server thread and the SSH threads are not Crux service threads and do not report, so they stay indirectly supervised with Zephyr's network and logging threads.
 - Crux change: a supervision hook in Crux service threads. State: Resolved. Priority 1.
-- Interim state (ended in the Framework completion stage, `framework/compose/supervision_start.c`): Crux service threads are supervised indirectly ([specification section 4.3](controller-framework-spec.md#43-runtime-supervision)). Replacement criterion: none.
 - Acceptance: criterion 33, at a pin that contains the change.
 
 ### C11. Simulated watchdog on `native_sim`

@@ -158,10 +158,10 @@ class StaticAnalysisSection(unittest.TestCase):
     def test_the_section_is_short(self):
         self.assertLessEqual(len(section().splitlines()), 45)
 
-    def test_the_measurement_is_dated_and_tied_to_the_merge(self):
+    def test_the_section_names_the_scripts_as_the_source_of_truth(self):
         body = flat(section())
-        self.assertIn("e11e971", body)
-        self.assertIn("18 November 2026", body)
+        self.assertIn("The scripts and workflows named here are the source of truth", body)
+        self.assertNotIn("18 November 2026", body)
 
     def test_format_gate(self):
         body = flat(section())
@@ -181,7 +181,7 @@ class StaticAnalysisSection(unittest.TestCase):
         self.assertIn("warnings are errors", body)
         self.assertIn("the 27 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
-        self.assertIn("32 today", body)
+        self.assertIn("did not analyse, 32:", body)
         self.assertIn("of the 32 sources above", body)
         # Criterion 41, delivery stage 3: the Zephyr sources from the native_sim compile database.
         self.assertIn("`scripts/framework/analyze_zephyr.py`", body)

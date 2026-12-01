@@ -187,7 +187,7 @@ the Budget numbers come from CI (a local Twister run is optional); nothing ran o
   name the file, and do not assume a later Crux revision behaves the same.
 
 If the capability needs a change in a Crux component, make it in that component, under the component's own interface
-decision ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md), M4).
+decision ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md)).
 
 ## 4. Mechanical check list
 

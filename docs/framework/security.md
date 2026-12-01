@@ -1,6 +1,6 @@
 # Security policy
 
-**Status:** temporary home of the framework's security policy, kept until [wonny-labs/crux#654](https://github.com/wonny-labs/crux/pull/654) merges the Crux `SECURITY.md`; then this page is removed.
+This page is for anyone who finds a vulnerability: how to report it, the response times and what the repository promises about support.
 
 ## Reporting a vulnerability
 

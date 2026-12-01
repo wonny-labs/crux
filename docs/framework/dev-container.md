@@ -23,7 +23,7 @@ The container is not the CI runner. It uses Ubuntu's Python 3.12 (not pinned to 
 Zephyr requirement files are not pinned, as in CI.
 
 **Dev Containers: Reopen in Container** on the clone opens Crux's own container, `.devcontainer/` at the repository
-root, not this one. Until a follow-up change merges the two, use this container through
+root, not this one. Use this container through
 `scripts/framework/dev-shell.sh`. Where this page says "the VS Code route", it describes what the framework's
 `devcontainer.json` sets; VS Code does not pick that file up from its present folder.
 
@@ -47,7 +47,7 @@ profiles ([board route](board-bring-up.md#vs-code-tasks-and-debug-profiles)).
 
 `scripts/framework/pending/devcontainer/check-host.sh` checks the folder layout on the host before the container is created.
 `devcontainer.json` names it as its `initializeCommand`, which runs on the host side and needs bash there; no route
-runs it today ([With VS Code](#with-vs-code)). It refuses, with a line that starts `check-host:` and exit status 2, a
+runs it ([With VS Code](#with-vs-code)). It refuses, with a line that starts `check-host:` and exit status 2, a
 clone that is not in a folder named `crux`, a parent folder that is your home directory or `/`, and a
 parent folder that holds `.ssh`, `.gnupg`, `.bashrc`, `.profile` or `.gitconfig`. It only warns when the parent
 folder holds other entries, because the container sees them (`.crux-extra-ca.crt` is not one of them).
@@ -259,7 +259,7 @@ Zephyr SDK and the virtual environment (cmake, ninja, west, clang-format, PyYAML
 Zephyr) are in a Docker volume of this workspace folder, mounted at `/opt/crux-cache`. The variables
 `ZEPHYR_BASE` and `ZEPHYR_SDK_INSTALL_DIR` are set, as the CI steps set them.
 
-The volume names `crux-controller-dev-cache-*` and the image name `crux-controller-dev` are kept for now.
+The volume names `crux-controller-dev-cache-*` and the image name `crux-controller-dev` are the names that `scripts/framework/dev-shell.sh` uses.
 
 The two entry routes keep separate cache volumes for the same folder. `scripts/framework/dev-shell.sh` names its volume
 `crux-controller-dev-cache-<number>`, where the number is a checksum of the workspace folder's path;
@@ -284,7 +284,7 @@ printf '%s' "$HOME/work/crux-workspace" | cksum | cut -d' ' -f1
 `scripts/bootstrap.sh` and not the framework setup. For the commands of this page, use `scripts/framework/dev-shell.sh`
 ([Without VS Code](#without-vs-code)), also from a terminal in VS Code on the WSL side.
 
-The framework's `devcontainer.json` becomes usable from VS Code when a follow-up change merges the two containers.
+VS Code cannot use the framework's `devcontainer.json` from its present folder.
 As that file is written, `check-host.sh` runs first, then the image is built and
 `scripts/framework/pending/devcontainer/setup.sh` runs, with `GH_TOKEN` and the proxy variables passed on.
 

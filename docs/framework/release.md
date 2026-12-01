@@ -1,6 +1,6 @@
 # Release
 
-Status: no release exists and no tag has been made. The release flow is a dry run in GitHub Actions
+The release flow is a dry run in GitHub Actions
 (`.github/workflows/framework-release.yml`). It builds, assembles the bundle and checks it, and it publishes nothing. No Jenkins run is recorded.
 
 The general rules for releasing a product on Crux are in the Crux composition guide, section

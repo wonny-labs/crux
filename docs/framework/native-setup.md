@@ -2,12 +2,11 @@
 
 This how-to sets up the native route: the tools of the CI image installed on an Ubuntu 24.04 x86_64 host, with no
 Docker. Then it fetches the Mbed TLS modules, runs the `native_sim` scenarios of the base image, builds the base image
-for the board, and runs the host tests, the tooling tests and the boundary check with the commands of the CI jobs. The short version and the reasons to prefer the Dev Container are in
-[Getting started](getting-started.md#without-the-dev-container).
+for the board, and runs the host tests, the tooling tests and the boundary check with the commands of the CI jobs.
 
 ## What you need first
 
-This is the native route: Ubuntu 24.04 on x86_64, Python 3.12 and no Docker. On Windows use WSL2 with an Ubuntu
+The native route needs Ubuntu 24.04 on x86_64 and Python 3.12. On Windows use WSL2 with an Ubuntu
 24.04 distribution and work in the Linux file system (your home directory), not under `/mnt/c`: the builds are slow
 there and file modes can differ. Clone with `git clone -c core.autocrlf=false` if your Git for Windows settings
 could reach the clone, because CRLF line ends break the shell scripts (see

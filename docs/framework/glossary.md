@@ -147,14 +147,14 @@ the parent folder of the clone the workspace.
 
 **Dev Container.** The Docker image in `scripts/framework/pending/devcontainer/` with the tools of the CI jobs, an Ubuntu 24.04 userland and
 Python 3.12, plus the script that fetches the workspace and the Zephyr SDK. It is opened through
-`scripts/framework/dev-shell.sh`; VS Code does not open it until a follow-up change merges it with Crux's container
+`scripts/framework/dev-shell.sh`; VS Code does not open it
 ([Getting started](getting-started.md#dev-container)).
 
 **Host tests.** The plain C tests of `tests/framework/host`, built with CMake and run with CTest on the build machine, with no
 Zephyr. Crux calls the matching environment the Linux Host; here the same tests also run on macOS.
 
 **Pin.** A full commit in a west manifest that fixes the revision of a project, never a branch or a tag. Crux's
-`west.yml` pins Zephyr and the modules. The framework pins no Crux commit (ADR-0032); a product pins Crux in its own
+`west.yml` pins Zephyr and the modules. The framework pins no Crux commit; a product pins Crux in its own
 manifest. `west crux-pins` checks the pins in CI ([CONTRIBUTING.md](contributing.md#the-workspace-manifest)).
 
 **Hashes and numbers.** Short hashes, pull request numbers and issue numbers (for example "pull request 50",

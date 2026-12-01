@@ -48,14 +48,12 @@ Around the configurations:
   against static size only. Stack use, heap use and timing are not measured.
 - Release tooling and a dry run of the base image that publishes nothing, a rebuild comparison of the base image at
   another path.
-- The findings notes are listed in the [findings index](findings/README.md).
 
 ## Static size per configuration
 
 The `Budget` job builds each configuration for the RT1060-EVKB and reads the Zephyr memory region table. The
 numbers below are the `FLASH` and `RAM` rows of that table, in bytes used, as the `Budget` jobs print them. They
-were read from the job logs of the `budget` workflow at `b407d2c4` (a revision of the former
-`crux-controller` repository). The region sizes are the ones that the table prints: `FLASH` 8 MB and `RAM` 32 MB. The `Budget`
+were read from the job logs of the `budget` workflow at `b407d2c4`. The region sizes are the ones that the table prints: `FLASH` 8 MB and `RAM` 32 MB. The `Budget`
 jobs of a commit give its current sizes.
 
 | Build configuration | FLASH used (bytes) | FLASH of region | RAM used (bytes) | RAM of region |
@@ -86,8 +84,7 @@ Ethernet link come up without the MDIO correction that the Crux sample applies, 
 TCP exchange with a host peer was echoed; the exchange was informational, not a pass criterion. Two boots on one
 bench are evidence collection, not qualification: they show nothing about another board or bench, a cold power
 cycle, run-time values or a repeated exchange. The record, with its full "Not shown" list, is
-[docs/framework/findings/s2-first-board-run.md](findings/s2-first-board-run.md). The dates of its runs are in
-[history](history/board-runs-and-tracking.md).
+[docs/framework/findings/s2-first-board-run.md](findings/s2-first-board-run.md).
 
 No `minimal` image has run on a board. No release exists, so no released image has run anywhere. A green `native_sim` run is not a board run and a CI build is not a board run.
 
@@ -96,8 +93,7 @@ No `minimal` image has run on a board. No release exists, so no released image h
 Everything below is a Crux management feature or something around one. The licence facts and the SSH and SFTP
 reasons are from [docs/framework/findings/management-has-no-public-composition.md](findings/management-has-no-public-composition.md),
 which was read against an earlier Crux revision (its own "State at the pin" section says so). The
-composition state is from the current code; [docs/framework/findings/s6-https-management.md](findings/s6-https-management.md)
-records how HTTPS management was first composed.
+composition state is from the current code.
 
 The boundary check (`scripts/framework/check_boundary.py`) lets the composition zones include five named Crux composition
 interfaces: `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`,
@@ -123,8 +119,7 @@ What the finding says is out of scope: GPIO, I2C and SPI, direct use
 of Crux Thread, Sync, Queue and Serial, Reliance Edge, and any firmware image in public form. These are
 the recorded positions, not commitments.
 
-Nothing has been filed in Crux, and filing a request there needs the owner's approval. How the work
-was tracked is in [history](history/board-runs-and-tracking.md).
+Nothing has been filed in Crux, and filing a request there needs the owner's approval.
 
 ## Also not done
 

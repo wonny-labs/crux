@@ -1,12 +1,9 @@
 # The composition zone
 
 This page is the reference for the include rules of the source trees: what each tree may include and why. "Composition"
-has four meanings; see the [glossary](glossary.md#product-platform-and-composition). The composition zone of the
-framework module, `framework/compose`, mounts the file system and binds it to Crux File
-(`framework/compose/storage_mount.c` implements the port `framework/src/storage_port.h`), starts HTTPS management (see
-[The web composition](#the-web-composition)) and starts the serial command line (see
-[The serial command line](#the-serial-command-line)). The adapter zone, `framework/ports/zephyr`, holds the OS calls of the
-framework (see [The adapter zone](#the-adapter-zone)).
+has four meanings; see the [glossary](glossary.md#product-platform-and-composition).
+The composition zone `framework/compose` mounts the file system and binds it to Crux File
+(`framework/compose/storage_mount.c` implements the port `framework/src/storage_port.h`).
 
 ## Running the check
 
@@ -124,11 +121,7 @@ The zone also needs `zephyr/net/tls_credentials.h`. Crux expects the product to 
 material under the security tag before it calls `crux_web_start()`, and the credential store is
 Zephyr's. The public Crux headers do not wrap it, so the zone includes the Zephyr header itself.
 
-Nothing else widens. The zone still fails on every other Zephyr header, on the Sockets profile, on
-Crux private or port headers and on any other composition interface. The portable Web headers
-(`<crux/web.h>`, `<crux/web_session.h>`, `<crux/web_management.h>`), `<crux/tls_certificate.h>`
-and `<crux/tls_certificate_start.h>` are ordinary public headers. Every other tree fails on
-`<crux/web_zephyr.h>` and on `zephyr/net/tls_credentials.h`.
+Every other tree fails on `<crux/web_zephyr.h>` and on `zephyr/net/tls_credentials.h`.
 `framework/compose/management_start.c` includes the Zephyr and composition headers named above, and no other entry is
 needed for it. The route sources, the packaged page and the route table are not in the zone: they belong to the
 target `app` and are named by `framework/management/management.cmake`, which `crux_framework_image()` of
@@ -142,8 +135,7 @@ its console as a composition interface: `<crux/cli_zephyr.h>` with the CMake tar
 (built under `CONFIG_CRUX_CLI_CONSOLE`). It declares `crux_cli_serial_start()`, which binds the Crux console,
 with its login and its first-account setup, to the UART that the devicetree alias `crux-serial0` names, so only the
 platform composition of a product calls it. That is the same reason as for `<crux/file_zephyr.h>` and
-`<crux/web_zephyr.h>`, and the same rule follows: the include is allowed in `framework/compose` and fails in
-`tests/framework/fixture/image/src`, `include`, `framework/src` and `framework/ports/zephyr`, with or without `--crux-root`.
+`<crux/web_zephyr.h>`, and the same rule follows: the include is allowed in `framework/compose` and fails in every other tree, with or without `--crux-root`.
 
 The command tables go to `crux_cli_init()` of `<crux/cli.h>`, an ordinary public header. The zone needs no Zephyr
 header for the console: the UART is chosen by the alias in the devicetree, and Crux opens it. The Zephyr allow-list
@@ -157,8 +149,7 @@ Crux publishes the registration as a composition interface: `<crux/service_prior
 `crux::service_priority_zephyr` (built under `CONFIG_CRUX_THREAD`). It declares the identifiers of the
 Crux service threads and `crux_service_progress_register()`, and only the platform composition, which owns the
 watchdog, calls it (gap C8 of the [platform gaps](design/controller-framework-platform-gaps.md)). The same rule follows:
-the include is allowed in `framework/compose` and fails in `tests/framework/fixture/image/src`, `include`, `framework/src` and `framework/ports/zephyr`,
-with or without `--crux-root`. The header includes only `<crux/status.h>`, so the Zephyr allow-list and the frozen
+the include is allowed in `framework/compose` and fails in every other tree, with or without `--crux-root`. The header includes only `<crux/status.h>`, so the Zephyr allow-list and the frozen
 headers do not change. The zone maps the Crux identifiers to the framework's own (`framework/src/service_progress.h`),
 so the portable core names no Crux type.
 
