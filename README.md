@@ -9,7 +9,7 @@ It runs on Zephyr today, as a Zephyr module.
 It is for developers of device products.
 It is in development and is not a finished product.
 There is no release.
-No image built from `main` has run on a board ([Status and limits](#status-and-limits)).
+On a board, only boot log lines of the `base` image across resets are recorded ([Status and limits](#status-and-limits)).
 To try it without a board, follow the [Quick start](#quick-start), which uses the [Tutorial](docs/tutorial.md).
 
 ## Table of Contents

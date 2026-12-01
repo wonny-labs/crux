@@ -54,9 +54,10 @@ that does not say what it covered is hard to use later.
 - [ ] **CI results were read for the head commit.** Practice. A green CI result does not replace review. CI is the
   reference for the Zephyr builds and the Twister runs, and a local result does not replace it (CONTRIBUTING.md,
   "Build and test").
-- [ ] **A claim about a board matches the record.** No image built from `main` has a board record; the only board
-  record is of the `net` image, which `main` does not build, twice, on one bench (CONTRIBUTING.md, "What this repository is, and is not", and
-  `docs/findings/s2-first-board-run.md`). A change must not claim otherwise.
+- [ ] **A claim about a board matches the record.** Of the images that `main` builds, only boot log lines of `base`
+  across resets are recorded (`docs/findings/base-reset-buttons.md`). The other board record is of the `net` image,
+  which `main` does not build, twice, on one bench (`docs/findings/s2-first-board-run.md`). A change must not claim
+  more (CONTRIBUTING.md, "What this repository is, and is not").
 - [ ] **The text is fit for a public repository.** No name of an employer or customer, no proprietary product, runtime
   or private repository, no reference to a private planning document, no memory sizes of a real product, no
   secrets or absolute paths of a personal or build machine, no text that cannot be published under Apache-2.0
