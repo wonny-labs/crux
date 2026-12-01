@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks that the base build job keeps the gate required and publishes no build output.
 
-The base job of ci.yml runs the checks of the job base of scripts/framework/ci/checks.toml (ci_map)."""
+The base job of framework-ci.yml runs the checks of the job base of scripts/framework/ci/checks.toml (ci_map)."""
 
 import pathlib
 import unittest
@@ -16,12 +16,12 @@ BOARD = "mimxrt1060_evk@B//qspi"
 
 
 def load_ci():
-    return yaml.safe_load((WORKFLOWS / "ci.yml").read_text())
+    return yaml.safe_load((WORKFLOWS / "framework-ci.yml").read_text())
 
 
 def base_commands():
     jobs = load_ci()["jobs"]
-    assert "base" in jobs, "ci.yml has no base job"
+    assert "base" in jobs, "framework-ci.yml has no base job"
     return ci_map.commands("base")
 
 
@@ -43,8 +43,9 @@ class BaseBuildJob(unittest.TestCase):
 
     @ci_map.needs_tomllib
     def test_every_firmware_build_requires_the_gate(self):
+        # The framework's workflows; Crux's own workflows have the tests of tests/build.
         runs = []
-        for path in sorted(WORKFLOWS.glob("*.yml")):
+        for path in sorted(WORKFLOWS.glob("framework-*.yml")):
             data = yaml.safe_load(path.read_text())
             for name, job in data["jobs"].items():
                 for step in job["steps"]:
@@ -58,7 +59,7 @@ class BaseBuildJob(unittest.TestCase):
         self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", ci_map.BUDGET.read_text())
 
     def test_no_workflow_uploads_build_output(self):
-        for path in sorted(WORKFLOWS.glob("*.yml")):
+        for path in sorted(WORKFLOWS.glob("framework-*.yml")):
             data = yaml.safe_load(path.read_text())
             for name, job in data["jobs"].items():
                 for step in job["steps"]:

@@ -222,12 +222,18 @@ class NightlyCheck(unittest.TestCase):
         self.assertEqual("", ci_map.prepare_branch(self.JOB).strip())
 
     def test_the_nightly_workflow_has_a_job_for_it(self):
-        data = yaml.safe_load((ROOT / ".github/workflows/scheduled-main.yml").read_text())
+        # framework-ci.yml, which Crux's ci.yml calls on its schedule, runs the job; its checks select
+        # themselves in the nightly tier only. A called workflow's job has no condition, because
+        # Crux's ci-gate fails on a skipped job (tests/build/test_ci_gate.py).
+        data = yaml.safe_load((ROOT / ".github/workflows/framework-ci.yml").read_text())
         job = data["jobs"]["product-integration"]
         steps = {s.get("name"): s for s in job["steps"]}
         self.assertEqual(f'scripts/framework/ci/run-tier.sh "$TIER" --job {self.JOB}',
                          steps["Run the checks of this tier"]["run"].strip())
-        self.assertIn("github.repository == 'wonny-labs/crux-controller'", job["if"])
+        self.assertNotIn("if", job)
+        ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+        self.assertIn("schedule", ci.get("on", ci.get(True)))
+        self.assertEqual("./.github/workflows/framework-ci.yml", ci["jobs"]["framework-ci"]["uses"])
 
     def test_the_jenkinsfile_has_a_stage_for_it(self):
         self.assertIn(f"runJob('{self.JOB}')", (ROOT / "scripts" / "framework" / "pending" / "Jenkinsfile").read_text())

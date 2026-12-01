@@ -84,9 +84,9 @@ EXPECTED_FULL = {
                 "release-check-bundle", "release-print-manifest", "release-vulnerabilities",
                 "release-sbom-scan", "release-not-done"],
 }
+# The job scheduled-main (a build against Crux main) went with the import of the framework into
+# Crux: the framework now builds in the same tree as Crux on every change (owner approval A6, 12-01).
 EXPECTED_NIGHTLY_ONLY = {
-    "scheduled-main": ["scheduled-pin-main", "scheduled-fetch", "scheduled-pins", "scheduled-sdk",
-                       "scheduled-build", "scheduled-outputs", "scheduled-config"],
     "product-integration": ["product-integration-workspace", "product-integration-build",
                             "product-integration-run", "product-integration-sbom",
                             "product-integration-vulnerabilities"],
@@ -103,19 +103,36 @@ EXPECTED_NIGHTLY_EXTRA = {
 EXPECTED_FULL_LAST = {
     "base": ["native-sim-coverage"],
 }
-# The jobs of ci.yml and budget.yml run for every change, documentation-only changes included. The
-# other three workflows run only for the paths of their filter.
+# The jobs of framework-ci.yml and framework-budget.yml run for every change, documentation-only
+# changes included. The checks of the other three workflows run only for the paths of their scope.
+# A called workflow has no path filter (Crux's ci.yml calls every workflow and its ci-gate needs
+# them all), so the scope in the map file is the only filter; these are the path filters that the
+# three workflows had before the import, unchanged.
 PATH_FILTERED = {"devcontainer", "rebuild", "release"}
+SCOPES = {
+    "devcontainer": ["scripts/framework/pending/devcontainer/**", "scripts/framework/dev-shell.sh",
+                     "scripts/framework/bootstrap.sh", "scripts/framework/pending/vscode/**", "west.yml",
+                     ".github/workflows/framework-devcontainer.yml", "scripts/framework/ci/**"],
+    "rebuild": [".github/workflows/framework-rebuild.yml", "scripts/framework/release/**", "scripts/framework/ci/**"],
+    "release": [".github/workflows/framework-release.yml", "scripts/framework/release/**", "west.yml",
+                "scripts/framework/ci/**"],
+}
 EVERY_CHANGE = {job for job in EXPECTED_FULL if job not in PATH_FILTERED}
 # Which workflow runs which jobs of the map file.
+# The nightly jobs product-integration and template were in scheduled-main.yml before the import.
 WORKFLOW_JOBS = {
-    "ci.yml": ["tooling", "pins", "host-OFF", "host-ON", "boundary", "patch-style", "minimal", "base", "static"],
-    "budget.yml": [f"budget-{c}" for c in ("minimal", "base")],
-    "devcontainer.yml": ["devcontainer"],
-    "rebuild.yml": ["rebuild"],
-    "release.yml": ["release"],
-    "scheduled-main.yml": ["scheduled-main", "product-integration", "template"],
+    "framework-ci.yml": ["tooling", "pins", "host-OFF", "host-ON", "boundary", "patch-style", "minimal", "base",
+                         "static", "product-integration", "template"],
+    "framework-budget.yml": [f"budget-{c}" for c in ("minimal", "base")],
+    "framework-devcontainer.yml": ["devcontainer"],
+    "framework-rebuild.yml": ["rebuild"],
+    "framework-release.yml": ["release"],
 }
+# The folder of the clone in the west workspace folder: the name of Crux, whose manifest names its
+# own folder crux (self: path), so that the checks find Crux at ../crux as before the import.
+CLONE = "crux"
+# The west manifest of the framework jobs' workspace (scripts/framework/ci/prepare-job.sh).
+FRAMEWORK_MANIFEST = REPO / "scripts/framework/ci/west-framework.yml"
 # The checks that every fast run selects: the tooling tests, the secret scan and the SPDX headers.
 DOCS_READERS = {"tooling-tests", "secret-scan", "spdx"}
 C_CHECKS = {"format", "static-analysis", "patch-style-fetch-zephyr", "patch-style"}
@@ -208,11 +225,25 @@ class ManifestTest(unittest.TestCase):
 
     def test_every_check_that_uses_the_workspace_moves_there_first(self):
         for check in self.manifest.checks:
-            if "crux-controller/" in check.run and check.job != "devcontainer":
+            if re.search(r"(?<![\w/.-])crux/", check.run) and check.job != "devcontainer":
                 with self.subTest(check=check.id):
                     first = [line for line in check.run.splitlines() if line and not line.startswith("#")]
                     moves = [line for line in first if line.startswith("cd ")]
-                    self.assertTrue(moves, "a check that names crux-controller/ runs from the workspace")
+                    self.assertTrue(moves, "a check that names crux/ runs from the workspace")
+
+    def test_no_check_names_the_old_clone_folder(self):
+        for check in self.manifest.checks:
+            with self.subTest(check=check.id):
+                self.assertNotIn("crux-controller", check.run)
+
+    def test_every_workspace_of_a_check_is_the_framework_workspace(self):
+        # A plain `west init -l crux` would read Crux's west.yml, whose optional group of the Mbed
+        # modules also holds the wolf projects; the framework manifest blocks them by name.
+        for check in self.manifest.checks:
+            for line in check.run.splitlines():
+                if "west init" in line and not line.lstrip().startswith("#"):
+                    with self.subTest(check=check.id, line=line):
+                        self.assertIn("--mf ", line)
 
     def test_every_board_build_requires_the_verified_zephyr_gate(self):
         for check in self.manifest.checks:
@@ -257,12 +288,17 @@ class FullTierScopeTest(unittest.TestCase):
     def test_an_unknown_change_runs_every_full_check(self):
         self.assertEqual(flat(EXPECTED_FULL), {c.id for c in tiers.plan(self.manifest, "full", None).checks})
 
-    def test_each_scope_is_the_path_filter_of_its_workflow_and_the_checks_folder(self):
+    def test_each_scope_is_the_former_path_filter_of_its_workflow_and_the_checks_folder(self):
+        self.assertEqual(PATH_FILTERED, set(self.manifest.scopes))
         for job in sorted(PATH_FILTERED):
             with self.subTest(job=job):
-                on = triggers(workflow(f"{job}.yml"))
-                self.assertEqual(sorted(on["pull_request"]["paths"]), sorted(self.manifest.scopes[job]))
+                self.assertEqual(sorted(SCOPES[job]), sorted(self.manifest.scopes[job]))
+                self.assertIn(f".github/workflows/framework-{job}.yml", self.manifest.scopes[job])
                 self.assertIn("scripts/framework/ci/**", self.manifest.scopes[job])
+                # The scope is the only filter: a path filter on a called workflow does not apply.
+                on = triggers(workflow(f"framework-{job}.yml"))
+                for trigger in on.values():
+                    self.assertNotIn("paths", trigger or {})
 
 
 @needs_selector
@@ -512,7 +548,7 @@ class ChangedFilesTest(unittest.TestCase):
         self.assertFalse(self.docs_only())
 
     def test_a_source_file_moved_into_the_documentation_is_not(self):
-        (self.clone / "docs").mkdir()
+        (self.clone / "docs" / "framework").mkdir(parents=True)
         git(self.clone, "mv", "src/a.c", "docs/framework/a.md")
         commit(self.clone, {})
         self.assertEqual(["docs/framework/a.md", "src/a.c"], self.changed().files)
@@ -759,7 +795,7 @@ class WorkflowTest(unittest.TestCase):
             with self.subTest(workflow=name, job=job_id):
                 run = re.fullmatch(r'scripts/framework/ci/run-tier\.sh "\$TIER" --job ' + target, steps[RUN]["run"].strip())
                 self.assertIsNotNone(run, steps[RUN]["run"])
-                self.assertEqual("crux-controller", steps[RUN]["working-directory"])
+                self.assertEqual(CLONE, steps[RUN]["working-directory"])
                 plan = steps[PLAN]["run"]
                 self.assertIn(f'scripts/framework/ci/run-tier.sh "$TIER" --job {run.group(0).split("--job ")[1]} --plan', plan)
                 self.assertIn(f'scripts/framework/ci/run-tier.sh "$TIER" --job {run.group(0).split("--job ")[1]} --count', plan)
@@ -767,38 +803,71 @@ class WorkflowTest(unittest.TestCase):
                     prepare = steps["Prepare the workspace"]
                     self.assertEqual(f'scripts/framework/ci/prepare-job.sh {run.group(0).split("--job ")[1]}',
                                      prepare["run"].strip())
-                    self.assertEqual("crux-controller", prepare["working-directory"])
+                    self.assertEqual(CLONE, prepare["working-directory"])
 
     def test_every_job_checks_out_the_history_into_the_workspace_folder(self):
         for name, job_id, job in self.jobs():
             with self.subTest(workflow=name, job=job_id):
                 checkout = job["steps"][0]
                 self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
-                self.assertEqual("crux-controller", checkout["with"]["path"])
+                self.assertEqual(CLONE, checkout["with"]["path"])
                 # The selector compares the change with the merge base, so it needs the history.
                 self.assertEqual(0, checkout["with"]["fetch-depth"])
 
     def test_the_tier_comes_from_the_event_or_the_manual_input(self):
+        # Crux's ci.yml starts every run (pull request, merge, schedule, manual) and calls each
+        # workflow with its manual tier and base; the event decides the tier when they are empty.
+        ci_on = triggers(workflow("ci.yml"))
+        self.assertIn("schedule", ci_on)
+        self.assertEqual(["opened", "synchronize", "reopened", "ready_for_review"], ci_on["pull_request"]["types"])
         for name in WORKFLOW_JOBS:
             data = workflow(name)
             on = triggers(data)
             with self.subTest(workflow=name):
-                self.assertIn("schedule", on)
+                self.assertEqual({"workflow_call", "workflow_dispatch"}, set(on))
+                for trigger in ("workflow_call", "workflow_dispatch"):
+                    self.assertEqual({"tier", "base"}, set(on[trigger]["inputs"]))
+                self.assertEqual("string", on["workflow_call"]["inputs"]["tier"]["type"])
+                self.assertEqual("", on["workflow_call"]["inputs"]["tier"]["default"])
                 self.assertEqual("choice", on["workflow_dispatch"]["inputs"]["tier"]["type"])
                 self.assertEqual({"fast", "full", "nightly"}, set(on["workflow_dispatch"]["inputs"]["tier"]["options"]))
-                if "pull_request" in on:
-                    self.assertEqual(["opened", "synchronize", "reopened", "ready_for_review"],
-                                     on["pull_request"]["types"])
+                self.assertEqual("${{ inputs.base }}", data["env"]["CRUX_CI_BASE"])
                 for job in data["jobs"].values():
                     self.assertEqual("${{ inputs.tier || 'auto' }}", job["env"]["TIER"])
 
     def test_only_older_runs_of_a_pull_request_are_cancelled(self):
-        # The scheduled build has no pull request and never cancels a run.
-        self.assertEqual(False, workflow("scheduled-main.yml")["concurrency"]["cancel-in-progress"])
-        for name in set(WORKFLOW_JOBS) - {"scheduled-main.yml"}:
-            data = workflow(name)
+        # A called workflow sees the caller's github.workflow, so a concurrency group of its own would
+        # collide with Crux's ci.yml; ci.yml cancels the older runs of a pull request for all of them.
+        ci = workflow("ci.yml")
+        self.assertEqual("${{ github.event_name == 'pull_request' }}", ci["concurrency"]["cancel-in-progress"])
+        for name in WORKFLOW_JOBS:
             with self.subTest(workflow=name):
-                self.assertEqual("${{ github.event_name == 'pull_request' }}", data["concurrency"]["cancel-in-progress"])
+                self.assertNotIn("concurrency", workflow(name))
+
+    def test_crux_ci_calls_every_workflow_and_its_gate_needs_each_call(self):
+        ci = workflow("ci.yml")["jobs"]
+        calls = {job["uses"]: job_id for job_id, job in ci.items() if "uses" in job}
+        for name in WORKFLOW_JOBS:
+            with self.subTest(workflow=name):
+                job_id = calls.get(f"./.github/workflows/{name}")
+                self.assertIsNotNone(job_id, f"ci.yml does not call {name}")
+                self.assertEqual(name.removesuffix(".yml"), job_id)
+                self.assertEqual({"tier": "${{ inputs.tier }}", "base": "${{ inputs.base }}"}, ci[job_id]["with"])
+                self.assertIn(job_id, ci["ci-gate"]["needs"])
+        self.assertEqual(set(WORKFLOW_JOBS), {p.name for p in WORKFLOWS.glob("framework-*.yml")})
+
+    def test_each_workflow_is_named_for_its_file(self):
+        # The Actions list shows the name; Crux's ci.yml is named ci.
+        for name in WORKFLOW_JOBS:
+            with self.subTest(workflow=name):
+                self.assertEqual(name.removesuffix(".yml"), workflow(name)["name"])
+
+    def test_no_job_is_skipped_by_a_condition(self):
+        # A skipped job counts as success for ci-gate's needs only through the gate's rule; Crux's
+        # gate fails on a skipped job, so a job with a condition would fail every run that skips it.
+        for name, job_id, job in self.jobs():
+            with self.subTest(workflow=name, job=job_id):
+                self.assertNotIn("if", job)
 
     def test_no_workflow_uploads_an_artefact_or_asks_for_write_permission(self):
         for name in WORKFLOW_JOBS:
@@ -836,7 +905,7 @@ class PrepareJobTest(unittest.TestCase):
             (copy / "prepare-job.sh").write_text(ci_map.PREPARE.read_text())
             result = subprocess.run(["bash", str(copy / "prepare-job.sh"), "tooling"], capture_output=True, text=True)
             self.assertEqual(2, result.returncode)
-            self.assertIn("crux-controller", result.stderr)
+            self.assertIn(CLONE, result.stderr)
 
     def test_the_build_jobs_fetch_the_workspace_and_install_the_sdk(self):
         for job in ("minimal", "budget-minimal"):
@@ -855,6 +924,95 @@ class PrepareJobTest(unittest.TestCase):
                 switch = next(i for i in ids if "+crux-secure-management" in ci_map.run(i))
                 self.assertLess(ids.index(switch), ids.index(sdk))
                 self.assertIn("scripts/framework/ci/install-sdk.sh zephyr", ci_map.run(sdk))
+
+
+class FrameworkWorkspaceTest(unittest.TestCase):
+    """The framework jobs' west workspace: Crux's manifest without the wolf projects.
+
+    Before the import, the framework's own manifest imported Crux with a name blocklist. Crux is
+    now the manifest repository, so scripts/framework/ci/west-framework.yml imports Crux's own
+    west.yml through `self: import:` with the same blocklist.
+    """
+
+    WOLF = ["wolfssl", "wolfssh", "wolfpsa"]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = yaml.safe_load(FRAMEWORK_MANIFEST.read_text())["manifest"]
+        cls.crux = yaml.safe_load((REPO / "west.yml").read_text())["manifest"]
+
+    def test_it_imports_the_crux_manifest_without_the_wolf_projects(self):
+        own = self.manifest["self"]
+        self.assertEqual(CLONE, own["path"])
+        self.assertEqual(self.crux["self"]["path"], own["path"])
+        self.assertEqual("west.yml", own["import"]["file"])
+        self.assertLessEqual(set(self.WOLF), set(own["import"]["name-blocklist"]))
+        self.assertNotIn("name-allowlist", own["import"])
+
+    def test_it_keeps_the_west_commands_of_crux(self):
+        self.assertEqual(self.crux["self"]["west-commands"], self.manifest["self"]["west-commands"])
+
+    def test_it_enables_no_optional_group(self):
+        self.assertNotIn("group-filter", self.manifest)
+
+    def test_picolibc_is_the_project_of_crux_and_always_active(self):
+        # The native_sim scenarios need picolibc, which Crux keeps in an optional group that is off.
+        # A self import takes its projects and group filter before this file's, so the import blocks
+        # picolibc and this file lists it again without the group, at Crux's revision.
+        self.assertIn("picolibc", self.manifest["self"]["import"]["name-blocklist"])
+        crux = next(p for p in self.crux["projects"] if p["name"] == "picolibc")
+        own = [p for p in self.manifest["projects"] if p["name"] == "picolibc"]
+        self.assertEqual(1, len(own))
+        self.assertEqual({k: v for k, v in crux.items() if k != "groups"}, own[0])
+        self.assertEqual(["picolibc"], [p["name"] for p in self.manifest["projects"]])
+        remotes = {r["name"]: r for r in self.crux["remotes"]}
+        self.assertEqual([remotes[crux["remote"]]], self.manifest["remotes"])
+
+    def test_prepare_job_initialises_the_workspace_with_it(self):
+        text = ci_map.PREPARE.read_text()
+        inits = [line.strip() for line in text.splitlines() if "west init" in line and not line.strip().startswith("#")]
+        self.assertTrue(inits)
+        for line in inits:
+            self.assertEqual(f"west init -l --mf scripts/framework/ci/west-framework.yml {CLONE}", line)
+
+    @unittest.skipIf(importlib.util.find_spec("west") is None, "west is not installed")
+    def test_west_resolves_it_without_the_wolf_projects(self):
+        # Zephyr's import needs a clone of Zephyr, so the copy of Crux's manifest drops it; every
+        # other project of Crux's manifest resolves as in CI.
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            clone = workspace / CLONE
+            (clone / "scripts/framework/ci").mkdir(parents=True)
+            crux = yaml.safe_load((REPO / "west.yml").read_text())
+            for project in crux["manifest"]["projects"]:
+                project.pop("import", None)
+            crux["manifest"]["self"].pop("west-commands")
+            (clone / "west.yml").write_text(yaml.safe_dump(crux, sort_keys=False))
+            framework = yaml.safe_load(FRAMEWORK_MANIFEST.read_text())
+            framework["manifest"]["self"].pop("west-commands")
+            (clone / "scripts/framework/ci/west-framework.yml").write_text(yaml.safe_dump(framework))
+            git(clone, "init", "-q")
+            west = [sys.executable, "-m", "west"]
+            subprocess.run([*west, "init", "-l", "--mf", "scripts/framework/ci/west-framework.yml", CLONE],
+                           cwd=workspace, check=True, capture_output=True, text=True)
+
+            def listing():
+                out = subprocess.run([*west, "list", "--all", "-f", "{name} {active}"], cwd=workspace,
+                                     check=True, capture_output=True, text=True).stdout
+                return dict(line.split() for line in out.splitlines())
+
+            default = listing()
+            subprocess.run([*west, "config", "--local", "manifest.group-filter", "--", "+crux-secure-management"],
+                           cwd=workspace, check=True)
+            mbed = listing()
+        for name in self.WOLF:
+            self.assertNotIn(name, default)
+            self.assertNotIn(name, mbed)
+        self.assertEqual("active", default["picolibc"])
+        self.assertEqual("inactive", default["mbedtls"])
+        self.assertEqual("active", mbed["mbedtls"])
+        self.assertEqual("active", mbed["tf-psa-crypto"])
+        self.assertEqual("inactive", mbed["reliance-edge"])
 
 
 class InstallSdkTest(unittest.TestCase):
@@ -931,7 +1089,7 @@ class JenkinsTest(unittest.TestCase):
     def test_the_sdk_version_is_the_one_of_the_workflows_and_the_image(self):
         version = re.search(r"SDK_VERSION = '([\d.]+)'", self.jenkinsfile).group(1)
         self.assertIn(f"ENV ZEPHYR_SDK_VERSION={version}", (REPO / "scripts/framework/pending/devcontainer/Dockerfile").read_text())
-        for name in ("ci.yml", "budget.yml", "rebuild.yml", "release.yml", "scheduled-main.yml"):
+        for name in ("framework-ci.yml", "framework-budget.yml", "framework-rebuild.yml", "framework-release.yml"):
             for job in workflow(name)["jobs"].values():
                 if "SDK_VERSION" in job.get("env", {}):
                     self.assertEqual(version, job["env"]["SDK_VERSION"], name)

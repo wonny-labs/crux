@@ -99,17 +99,16 @@ class PatchStyleJob(CannotBeSilenced):
         self.assertEqual("Patch style", job["name"])
         checkout = job["steps"][0]
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
-        self.assertEqual("crux-controller", checkout["with"]["path"])
+        self.assertEqual("crux", checkout["with"]["path"])
         # The whole history, not two commits: scripts/framework/ci/run-tier.sh compares the change with the
         # merge base of its target, and the patch style check uses that same base.
         self.assertEqual(0, checkout["with"]["fetch-depth"])
         runs = "\n".join(s.get("run", "") for s in job["steps"]) + "\n" + ci_map.commands("patch-style")
-        self.assertIn("west init -l crux-controller", runs)
-        # west refuses to update a project that comes through an import, so Zephyr is not
-        # updated by name: west updates crux, and the job fetches only the commit that the
-        # Crux manifest names for Zephyr.
+        self.assertIn("west init -l --mf scripts/framework/ci/west-framework.yml crux", runs)
+        # Zephyr is not updated by name: the job fetches only the commit that the Crux manifest
+        # names for Zephyr. Crux is the manifest repository, which west update does not fetch.
         self.assertNotRegex(runs, r"west update zephyr\b")
-        self.assertRegex(runs, r"west update crux(?![-\w])")
+        self.assertNotRegex(runs, r"west update crux(?![-\w])")
         self.assertIn("west==1.4.0", runs)
 
     def fetch_step(self):
@@ -118,7 +117,7 @@ class PatchStyleJob(CannotBeSilenced):
     def test_the_fetch_step_resolves_the_pinned_zephyr_commit_and_fetches_only_it(self):
         run = self.fetch_step()["run"]
         self.assertTrue(run.lstrip().startswith("set -euo pipefail"))
-        self.assertIn("west init -l crux-controller", run)
+        self.assertIn("west init -l --mf scripts/framework/ci/west-framework.yml crux", run)
         self.assertIn("west list -f '{revision}' zephyr", run)
         self.assertIn("west list -f '{abspath}' zephyr", run)
         self.assertIn("--depth=1 https://github.com/zephyrproject-rtos/zephyr", run)
@@ -144,18 +143,19 @@ class PatchStyleJob(CannotBeSilenced):
             self.assertNotIn("advisory", check)
 
     # The check text is run for real, with a stand-in for checkpatch.pl, in a workspace folder built
-    # to look like what CI checks out: the clone crux-controller beside zephyr.
+    # to look like what CI checks out: the clone crux beside zephyr.
     def make_repo(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         base = pathlib.Path(directory.name).resolve()
-        repo = base / "crux-controller"
+        repo = base / "crux"
         zephyr = base / "zephyr"
         (zephyr / "scripts").mkdir(parents=True)
         (zephyr / "scripts" / "checkpatch.pl").write_text(STAND_IN)
-        (repo / "scripts" / "ci").mkdir(parents=True)
-        shutil.copy2(ROOT / "scripts" / "framework" / "check-patch.sh", repo / "scripts" / "check-patch.sh")
-        shutil.copy2(ROOT / "scripts" / "framework" / "ci" / "check-patch-range.sh", repo / "scripts" / "ci" / "check-patch-range.sh")
+        (repo / "scripts" / "framework" / "ci").mkdir(parents=True)
+        shutil.copy2(ROOT / "scripts" / "framework" / "check-patch.sh", repo / "scripts" / "framework" / "check-patch.sh")
+        shutil.copy2(ROOT / "scripts" / "framework" / "ci" / "check-patch-range.sh",
+                     repo / "scripts" / "framework" / "ci" / "check-patch-range.sh")
         subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
         (repo / "a.c").write_text("int a;\n")
         git(repo, "add", "-A")
@@ -205,7 +205,7 @@ class PatchStyleJob(CannotBeSilenced):
         commit = git(remote, "rev-parse", "HEAD")
         if wrong_remote_commit:
             commit = "1" * 40
-        (base / "crux-controller").mkdir()
+        (base / "crux").mkdir()
         (base / "bin").mkdir()
         zephyr = base / path_name
         if cloned:
@@ -242,7 +242,7 @@ class PatchStyleJob(CannotBeSilenced):
         # The check starts in the repository root and moves to the workspace folder itself.
         result = subprocess.run(
             ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
-            cwd=base / "crux-controller", env=env, capture_output=True, text=True,
+            cwd=base / "crux", env=env, capture_output=True, text=True,
         )
         log = (base / "west.log").read_text() if (base / "west.log").exists() else ""
         return result, zephyr, log
@@ -339,7 +339,7 @@ class PatchStyleJob(CannotBeSilenced):
         self.commit_file(repo, "b.c", "int BAD_BRACES;\n")
         self.commit(repo, "int fine;\n")
         self.commit(repo, "int fine2;\n")
-        clone = base / "clone" / "crux-controller"
+        clone = base / "clone" / "crux"
         subprocess.run(
             ["git", "clone", "-q", "--depth", "1", f"file://{repo}", str(clone)],
             check=True, capture_output=True,
@@ -406,7 +406,7 @@ class KitIncludeStep(CannotBeSilenced):
 
     def test_the_existing_boundary_steps_are_still_there(self):
         runs = ci_map.commands("boundary")
-        self.assertRegex(runs, r"check_boundary\.py --repo crux-controller --crux-root crux(?![-\w])")
+        self.assertRegex(runs, r"check_boundary\.py --repo crux --crux-root crux(?![-\w])")
         self.assertIn('python3 "$script" --product .', runs)
 
     # The step text runs for real with a curl that serves local stand-ins.
@@ -418,7 +418,7 @@ class KitIncludeStep(CannotBeSilenced):
         served = base / "served"
         (served / "style").mkdir(parents=True)
         (base / "bin").mkdir()
-        (base / "crux-controller").mkdir()
+        (base / "crux").mkdir()
         checker = "print('checker')\n"
         (served / "check_domain_includes.py").write_text(checker)
         shim = base / "bin" / "curl"
@@ -441,7 +441,7 @@ class KitIncludeStep(CannotBeSilenced):
         (base / "tmp").mkdir()
         return subprocess.run(
             ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
-            cwd=base / "crux-controller", env=env, capture_output=True, text=True,
+            cwd=base / "crux", env=env, capture_output=True, text=True,
         )
 
     def test_a_passing_wrapper_passes_the_step(self):

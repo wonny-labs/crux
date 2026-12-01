@@ -15,16 +15,17 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "framework" / "ci" / "apt-install.sh"
 WORKFLOWS = ROOT / ".github" / "workflows"
-# The workflow steps run in the west workspace folder, where the clone is crux/ (west.yml, self: path).
-CALL = "crux/scripts/framework/ci/apt-install.sh"
+CALL = "scripts/framework/ci/apt-install.sh"
 # The Ubuntu sources file of the ubuntu-24.04 runner image (actions/runner-images,
 # images/ubuntu/scripts/build/configure-apt-sources.sh).
 UBUNTU_SOURCES = "/etc/apt/sources.list.d/ubuntu.sources"
 
 
 def workflow_steps():
-    """(workflow file name, job id, step) for every step of every workflow."""
-    # The framework's workflows; Crux's own workflows install their packages under Crux's rules.
+    """(workflow file name, job id, step) for every step of every workflow of the framework.
+
+    Crux's own workflows install their packages by their own rules (tests/build/test_ci_apt_sources.py).
+    """
     for path in sorted(WORKFLOWS.glob("framework-*.yml")):
         for job_id, job in yaml.safe_load(path.read_text())["jobs"].items():
             for step in job.get("steps", []):
@@ -119,10 +120,12 @@ class WorkflowsUseTheScript(unittest.TestCase):
                 found.append((name, job_id, step["name"]))
         # The 8 steps that installed packages with apt-get before the script existed and still exist
         # (the six build jobs of the removed configurations had one each), the step of the host job
-        # that installs clang-18 with libFuzzer for the nightly check host-fuzz, and the step of the
-        # template job of scheduled-main.yml.
-        self.assertEqual(10, len(found), found)
-        self.assertEqual(4, sum(1 for name, _, _ in found if name == "ci.yml"), found)
+        # that installs clang-18 with libFuzzer for the nightly check host-fuzz, and the steps of the
+        # nightly jobs product-integration and template, which moved from scheduled-main.yml into
+        # framework-ci.yml. The third job of scheduled-main.yml, the build against Crux main, went
+        # with the import (owner approval A6, 12-01).
+        self.assertEqual(9, len(found), found)
+        self.assertEqual(6, sum(1 for name, _, _ in found if name == "framework-ci.yml"), found)
 
     def test_jenkins_does_not_call_the_script(self):
         # Jenkins runs in the Dev Container image, which installs its packages in the Dockerfile.
