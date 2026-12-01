@@ -37,7 +37,6 @@ import json
 import os
 import pathlib
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -157,17 +156,9 @@ def framework_copy(repo, directory):
 
     The framework is part of the Crux repository (ADR-0032); the product include check covers the
     framework's files, as it covered the framework's own repository before, and not Crux's."""
-    specs = framework_trees.pathspecs(repo)
-    if not specs:
+    target = framework_trees.copy(repo, directory)
+    if target == repo:
         return repo
-    names = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "--", *specs], check=True,
-                           capture_output=True).stdout.decode().split("\0")
-    target = pathlib.Path(directory)
-    for name in filter(None, names):
-        source = repo / name
-        if source.is_file():
-            (target / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target / name)
     subprocess.run(["git", "-C", str(target), "init", "-q"], check=True)
     subprocess.run(["git", "-C", str(target), "add", "-A"], check=True)
     return target

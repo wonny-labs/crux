@@ -13,7 +13,9 @@
 # is uploaded. Label: a secret scan is documented but optional (GitHub documentation, secret
 # scanning; specification section 6.4, Q1). The tool, Gitleaks, is documented but optional (Gitleaks
 # README, read: its dir command and its setup options; no standard names it), as the specification
-# leaves it open (section 6.3).
+# leaves it open (section 6.3). The framework is part of Crux (ADR-0032): the scan covers a copy of
+# the framework's tracked files (scripts/framework/framework_trees.py), as it covered the framework's
+# own repository before, and Crux's own files are outside it.
 set -euo pipefail
 
 GITLEAKS_VERSION=8.30.1
@@ -26,4 +28,7 @@ curl --fail --silent --show-error --location --retry 3 --output "$archive" \
   "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
 echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check --strict -
 tar -xzf "$archive" -C "$tool" gitleaks
+mkdir "$tool/tree"
+root="$(python3 scripts/framework/framework_trees.py --copy "$tool/tree")"
+cd "$root"
 "$tool/gitleaks" dir . --redact --no-banner --verbose --exit-code 1

@@ -291,14 +291,15 @@ class ScriptRules(unittest.TestCase):
             elif isinstance(node, ast.ImportFrom):
                 names.add(node.module.split(".")[0])
         stdlib = {"argparse", "hashlib", "json", "os", "pathlib", "re", "shutil", "subprocess", "sys", "tempfile"}
-        # framework_trees is this repository's own module beside the script, with no imports of its own
-        # beyond pathlib.
+        # framework_trees is this repository's own module beside the script, with only reviewed
+        # standard modules of its own.
         local = {"framework_trees"}
         self.assertTrue(names)
         self.assertEqual(set(), names - stdlib - local, "import outside the reviewed standard modules")
         trees = ast.parse((SCRIPT.parent / "framework_trees.py").read_text())
-        self.assertEqual({"pathlib"}, {alias.name for node in ast.walk(trees) if isinstance(node, ast.Import)
-                                       for alias in node.names})
+        self.assertEqual(set(), {alias.name for node in ast.walk(trees) if isinstance(node, ast.Import)
+                                 for alias in node.names} - stdlib)
+        self.assertFalse([node for node in ast.walk(trees) if isinstance(node, ast.ImportFrom)])
 
 
 def sibling_crux():

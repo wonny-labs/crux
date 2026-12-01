@@ -40,5 +40,24 @@ class GitleaksIgnore(unittest.TestCase):
         self.assertIn(".gitleaksignore", (ROOT / "scripts/framework/ci/secret-scan.sh").read_text())
 
 
+class ScanScope(unittest.TestCase):
+    """The framework is part of Crux (ADR-0032). The scan covers the framework's paths, as it
+    covered the framework's own repository before; Crux's own files are outside its scope."""
+
+    def setUp(self):
+        self.script = (ROOT / "scripts/framework/ci/secret-scan.sh").read_text()
+
+    def test_the_scan_runs_over_the_copy_of_the_framework_files(self):
+        copy = self.script.index("framework_trees.py --copy")
+        scan = self.script.index('gitleaks" dir .')
+        self.assertLess(copy, scan)
+        self.assertIn('cd "$root"', self.script[copy:scan])
+
+    def test_the_scan_starts_in_the_copy_and_not_in_the_checkout(self):
+        lines = [line.strip() for line in self.script.splitlines()]
+        scan = next(i for i, line in enumerate(lines) if line.startswith('"$tool/gitleaks" dir'))
+        self.assertEqual('cd "$root"', lines[scan - 1])
+
+
 if __name__ == "__main__":
     unittest.main()
