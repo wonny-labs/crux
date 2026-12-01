@@ -156,12 +156,17 @@ Required POSIX options enable additional native facilities (e.g. hostname,
 socketpair, full libc, descriptor/poll/select tables); their existence does not
 qualify those APIs for consumers. `CONFIG_CRUX_SOCKETS` requires the options rather
 than recursively selecting a general POSIX profile. Broad `POSIX_API` and NET_TEST
-are not required. Pinned Zephyr's unistd.h hides the existing close declaration
-behind broad POSIX_API. The Zephyr usage target automatically injects a private,
-declaration-only header for standard `close(int)`, with C++ linkage protection.
-It publishes no native include directory and implements no wrapper. Remove this
-workaround once the supported upstream header exposes close for POSIX_DEVICE_IO;
-the native link map must still resolve it to Zephyr device_io.c, not a libc stub.
+are not required. Pinned Zephyr's unistd.h hides the existing `close` and
+`gethostname` declarations behind broad POSIX_API. The Zephyr usage target
+automatically injects a private, declaration-only header for standard `close(int)`
+and `gethostname(char *, size_t)`, with C++ linkage protection, into C and C++
+sources only; assembly sources of the consumer do not receive it. It publishes no
+native include directory and implements no wrapper. The `gethostname` declaration
+only removes a consumer's own declaration: hostname stays outside the qualified
+profile, as stated above. `INADDR_NONE` is not declared; a consumer that needs this
+non-POSIX macro defines it. Remove each declaration once the supported upstream
+header exposes it for POSIX_DEVICE_IO or POSIX_NETWORKING; the native link map must
+still resolve `close` to Zephyr device_io.c, not a libc stub.
 Profile tests check actual Zephyr context allocation and return. Treat the
 forced declaration as a pinned compatibility exception when reviewing native
 dependency enforcement in Issue #24; it does not permit other private consumer
