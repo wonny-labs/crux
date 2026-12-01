@@ -103,7 +103,7 @@ Write the current rule instead of the change:
 
 ## 6. Onboarding and board pages
 
-Onboarding follows the structure of [Zephyr's Getting Started Guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html): one path in which the board is a parameter (`-b <board>`), ending with a build and flash for the reader's board; `native_sim` is one more target. The structure is the rule for Crux and for the product repositories built on it, such as crux-controller and crux-codesys.
+Onboarding follows the structure of [Zephyr's Getting Started Guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html): one path in which the board is a parameter (`-b <board>`), ending with a build and flash for the reader's board; `native_sim` is one more target. The structure is the rule for Crux, for its [family repositories](naming-registry.md#who-may-use-the-crux-prefix), such as crux-controller and crux-codesys, and for product repositories.
 
 | Page | Holds | Leaves out |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ Onboarding follows the structure of [Zephyr's Getting Started Guide](https://doc
 | [Tutorial](tutorial.md) | One path: Part A on the Linux Host, Part B on `native_sim`, Part C on your board with the table of supported boards | Board detail, and status (it links [Component readiness](component-readiness.md)) |
 | Board pages: `docs/boards/<board>.md`, indexed by [`docs/boards/README.md`](boards/README.md) | Everything specific to one board, in the sections Board target, Switches and jumpers, Probe and connection, Flash and debug, Recovery, Board image profiles, Known limits | Anything not specific to that board |
 
-Only the Crux board pages describe a board that Crux supports. A product repository links them and keeps only its own board steps, such as its image, wiring or fixtures. Adding a board is one board page, one row in the board index and one row in the tutorial's board table.
+Only the Crux board pages describe a board that Crux supports. A family or product repository links them and keeps only its own board steps, such as its image, wiring or fixtures. Adding a board is one board page, one row in the board index and one row in the tutorial's board table.
 
 ## Checks
 
