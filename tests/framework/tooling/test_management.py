@@ -53,18 +53,18 @@ class ManagementValidator(unittest.TestCase):
 
     def test_the_policy_names_no_crux_or_zephyr_symbol(self):
         for name in ("management_policy.h", "management_policy.c"):
-            # The framework's own names (crux_fwk_, CRUX_FWK_) are not Crux symbols.
-            self.assertNotRegex(c_code(FRAMEWORK_SRC / name), r"\bcrux_(?!fwk_)|\bCRUX_(?!FWK_)|\bk_|\bCONFIG_|zephyr", name)
+            # The framework's own names (crux_framework_, CRUX_FRAMEWORK_) are not Crux symbols.
+            self.assertNotRegex(c_code(FRAMEWORK_SRC / name), r"\bcrux_(?!framework_)|\bCRUX_(?!FRAMEWORK_)|\bk_|\bCONFIG_|zephyr", name)
 
     def test_the_host_build_runs_the_policy_test_with_the_strict_flags(self):
         text = "\n".join(code_lines(ROOT / "tests" / "framework" / "host" / "CMakeLists.txt"))
         self.assertRegex(
             text,
-            r"add_executable\(test_management_policy test_management_policy\.c "
+            r"add_executable\(crux_framework_management_policy_test test_management_policy\.c "
             r"\.\./\.\./\.\./framework/src/management_policy\.c\)",
         )
-        self.assertRegex(text, r"target_compile_options\(test_management_policy PRIVATE[^)]*-Werror")
-        self.assertRegex(text, r"add_test\(NAME management_policy COMMAND test_management_policy\)")
+        self.assertRegex(text, r"target_compile_options\(crux_framework_management_policy_test PRIVATE[^)]*-Werror")
+        self.assertRegex(text, r"add_test\(NAME management_policy COMMAND crux_framework_management_policy_test\)")
 
     def host_test_literals(self):
         """The text of every C string literal of the host test, as written between the quotes."""
@@ -367,10 +367,10 @@ class ManagementNotBuilt(unittest.TestCase):
         # composition part of health supervision gives the status service the framework's items.
         # Changed with the application interface (specification section 3.2): the application registers
         # its status items and its parameter table with the Crux types, through the public header
-        # framework/include/crux/fwk/framework_management.h.
+        # framework/include/crux/app_management.h.
         allowed = {"applications/managed_controller/src/composition.c", "framework/compose/management_start.c",
                    "framework/src/framework.c", "framework/compose/supervision_start.c",
-                   "framework/include/crux/fwk/framework_management.h"}
+                   "framework/include/crux/app_management.h"}
         paths = [p for tree in ("applications/managed_controller", "framework")
                  for p in (ROOT / tree).rglob("*") if p.suffix in (".c", ".h")]
         for path in sorted(paths):
@@ -430,7 +430,7 @@ class ManagementBuildFiles(unittest.TestCase):
     def test_the_zone_is_added_once_by_the_module(self):
         # The image of applications/managed_controller/ adds no zone; the module adds the composition zone for web management.
         module = "\n".join(code_lines(ROOT / "framework" / "CMakeLists.txt"))
-        self.assertEqual(1, module.count('add_subdirectory("${crux_framework_root}/framework/compose" compose)'))
+        self.assertEqual(1, module.count('add_subdirectory("${crux_framework_root}/framework/compose" crux_framework_compose)'))
         self.assertNotIn("add_subdirectory", self.app_text())
 
     def test_no_build_file_of_the_step_adds_an_include_path(self):
@@ -536,15 +536,15 @@ class ManagementBuildFiles(unittest.TestCase):
         text = self.compose_text()
         self.assertRegex(
             text,
-            r"if\(CONFIG_CRUX_WEB_MANAGEMENT\)\s*target_sources\(compose PRIVATE management_start\.c\)",
+            r"if\(CONFIG_CRUX_WEB_MANAGEMENT\)\s*target_sources\(crux_framework_compose PRIVATE management_start\.c\)",
         )
         self.assertNotIn("CONFIG_CRUX_CONTROLLER_MANAGEMENT", text)
         # The first line still builds the storage source for every step that has a zone.
-        self.assertRegex(text, r"add_library\(compose STATIC storage_mount\.c\)")
+        self.assertRegex(text, r"add_library\(crux_framework_compose STATIC storage_mount\.c\)")
 
     def test_the_zone_links_the_public_service_targets_and_nothing_private(self):
         text = self.compose_text()
-        links = re.findall(r"target_link_libraries\(compose PRIVATE([^)]*)\)", text)
+        links = re.findall(r"target_link_libraries\(crux_framework_compose PRIVATE([^)]*)\)", text)
         names = set(" ".join(links).split())
         expected = {"zephyr_interface", "crux::file_zephyr", "crux::web_zephyr", "crux::web_session",
                     "crux::web_management", "crux::access", "crux::credential_store",
@@ -562,7 +562,7 @@ class ManagementBuildFiles(unittest.TestCase):
         self.assertEqual(expected, names)
 
     def test_the_zone_keeps_the_application_warnings_on_the_management_source(self):
-        self.assertRegex(self.compose_text(), r"target_compile_options\(compose PRIVATE -Wall -Wextra -Werror\)")
+        self.assertRegex(self.compose_text(), r"target_compile_options\(crux_framework_compose PRIVATE -Wall -Wextra -Werror\)")
 
     # Approved behaviour change (delivery stage 2, specification section 5.1): the framework starts Crux
     # Reboot with its own callback policy. The assertion that no build file names reboot becomes: only
@@ -570,7 +570,7 @@ class ManagementBuildFiles(unittest.TestCase):
     # build file names the network settings or the file service.
     def test_no_build_file_names_a_reboot_network_or_file_service_symbol_or_route(self):
         reboot_block = ("    if(CONFIG_CRUX_FRAMEWORK_REBOOT)\n"
-                        "        target_link_libraries(compose PRIVATE crux::reboot)\n"
+                        "        target_link_libraries(crux_framework_compose PRIVATE crux::reboot)\n"
                         "    endif()")
         for path in (self.APP_CMAKE, self.MANAGEMENT_CMAKE, self.COMPOSE_CMAKE):
             text = "\n".join(code_lines(path))

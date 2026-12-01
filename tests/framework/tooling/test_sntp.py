@@ -77,8 +77,8 @@ class SntpPolicy(unittest.TestCase):
     def test_the_policy_names_no_crux_or_zephyr_symbol(self):
         for name in ("time_sync_policy.h", "time_sync_policy.c"):
             code = c_code(FRAMEWORK_SRC / name)
-            # The framework's own names (crux_fwk_, CRUX_FWK_) are not Crux symbols.
-            self.assertNotRegex(code, r"\bcrux_(?!fwk_)|\bCRUX_(?!FWK_)|\bk_|\bCONFIG_|zephyr|\bsntp_", name)
+            # The framework's own names (crux_framework_, CRUX_FRAMEWORK_) are not Crux symbols.
+            self.assertNotRegex(code, r"\bcrux_(?!framework_)|\bCRUX_(?!FRAMEWORK_)|\bk_|\bCONFIG_|zephyr|\bsntp_", name)
 
     def test_the_policy_calls_no_clock_or_network_function(self):
         code = c_code(FRAMEWORK_SRC / "time_sync_policy.c")
@@ -88,11 +88,11 @@ class SntpPolicy(unittest.TestCase):
         text = "\n".join(code_lines(ROOT / "tests" / "framework" / "host" / "CMakeLists.txt"))
         self.assertRegex(
             text,
-            r"add_executable\(test_time_sync_policy test_time_sync_policy\.c "
+            r"add_executable\(crux_framework_time_sync_policy_test test_time_sync_policy\.c "
             r"\.\./\.\./\.\./framework/src/time_sync_policy\.c\)",
         )
-        self.assertRegex(text, r"target_compile_options\(test_time_sync_policy PRIVATE[^)]*-Werror")
-        self.assertRegex(text, r"add_test\(NAME time_sync_policy COMMAND test_time_sync_policy\)")
+        self.assertRegex(text, r"target_compile_options\(crux_framework_time_sync_policy_test PRIVATE[^)]*-Werror")
+        self.assertRegex(text, r"add_test\(NAME time_sync_policy COMMAND crux_framework_time_sync_policy_test\)")
 
     def test_the_host_test_covers_each_rule_and_boundary_of_the_policy(self):
         source = (ROOT / "tests" / "framework" / "host" / "test_time_sync_policy.c").read_text()
@@ -180,8 +180,8 @@ class SntpPort(unittest.TestCase):
             self.assertIn(needle, text, needle)
 
     def test_the_port_names_no_zephyr_or_sntp_or_crux_symbol(self):
-        # The framework's own names (crux_fwk_, CRUX_FWK_) are not Crux symbols.
-        self.assertNotRegex(c_code(self.PORT), r"\bk_|\bsntp_|\bcrux_(?!fwk_)|\bCRUX_(?!FWK_)|\bCONFIG_|zephyr")
+        # The framework's own names (crux_framework_, CRUX_FRAMEWORK_) are not Crux symbols.
+        self.assertNotRegex(c_code(self.PORT), r"\bk_|\bsntp_|\bcrux_(?!framework_)|\bCRUX_(?!FRAMEWORK_)|\bCONFIG_|zephyr")
 
 
 class SntpAdapter(unittest.TestCase):
@@ -409,7 +409,7 @@ class SntpSources(unittest.TestCase):
         self.assertEqual(
             frozenset({"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"}),
             check_boundary.COMPOSITION_ZEPHYR_HEADERS)
-        self.assertEqual(["applications/managed_controller/src", "framework/include", "framework/src", "framework/compose", "framework/ports/zephyr",
+        self.assertEqual(["applications/managed_controller/src", "framework/include", "framework/test/include", "framework/src", "framework/compose", "framework/ports/zephyr",
                           # Added with the fixture application (delivery stage 3); the zone
                           # allow-lists above stay as they were. The application template
                           # (delivery stage 4) adds a rule and no zone header.

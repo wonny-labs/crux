@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 cmake_minimum_required(VERSION 3.20)
-project(crux_fwk_host_tests C)
+project(crux_framework_host_tests C)
 
 option(WORKLOAD_SANITIZE "Build with the address and undefined-behaviour sanitizers" OFF)
 # The coverage report of criterion 41: GCC's --coverage, read by gcovr in the check host-coverage of

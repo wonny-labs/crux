@@ -2,8 +2,9 @@
 """The product must not define identifiers in the namespaces that belong to Crux and to Kconfig.
 
 The platform's product code standard keeps product identifiers out of the ``crux_`` and ``CRUX_``
-namespace, which is the platform's, except for the tag that Crux registers for a family repository.
-This repository's tag is ``fwk``, so its names start with ``crux_fwk_`` or ``CRUX_FWK_``
+namespace, which is the platform's, except for the framework's own area words. They are
+``framework`` and ``app`` (the application interface), so its names start with ``crux_framework_``,
+``CRUX_FRAMEWORK_``, ``crux_app_`` or ``CRUX_APP_``, and the descriptor's tag is ``crux_app``
 (``FAMILY_TAG``). These tests scan the tracked C and header files of the product (``applications/managed_controller/``,
 ``framework/`` and ``include/``) for definitions in the namespace outside that tag: a function,
 variable, type, tag, enumerator or macro that the file introduces. A call of a Crux function, the use of a Crux type and
@@ -44,8 +45,9 @@ sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 import framework_trees  # noqa: E402
 
 CRUX_PREFIX = re.compile(r"^(?:crux_|CRUX_)")
-# The registered tag of this repository inside the Crux namespace.
-FAMILY_TAG = re.compile(r"^(?:crux_fwk_|CRUX_FWK_)")
+# The framework's area words inside the Crux namespace, and the tag of the application descriptor,
+# struct crux_app.
+FAMILY_TAG = re.compile(r"^(?:crux_framework_|CRUX_FRAMEWORK_|crux_app_|CRUX_APP_|crux_app$)")
 CRUX_TREES = (framework_trees.APPLICATION, "framework")
 CONFIG_PREFIX = re.compile(r"^CONFIG_")
 
@@ -412,7 +414,8 @@ class ProductTree(unittest.TestCase):
         files = [str(f.relative_to(ROOT)) for f in tracked(ROOT, CRUX_TREES)]
         self.assertIn("applications/managed_controller/src/composition.c", files)
         self.assertIn("framework/src/time_sync.c", files)
-        self.assertIn("framework/include/crux/fwk/framework.h", files)
+        self.assertIn("framework/include/crux/framework.h", files)
+        self.assertIn("framework/include/crux/app.h", files)
 
     def test_the_product_defines_nothing_in_the_crux_namespace_outside_its_tag(self):
         self.assertEqual([], offenders(tracked(ROOT, CRUX_TREES), ROOT, CRUX_PREFIX, FAMILY_TAG))
@@ -421,13 +424,14 @@ class ProductTree(unittest.TestCase):
         names = {name for file in tracked(ROOT, ("framework/include",))
                  for name, _ in definitions(file.read_text(errors="replace"))}
         for name in ("crux_framework_start", "crux_app_t", "crux_framework_status_t", "CRUX_FRAMEWORK_OK",
-                     "CRUX_VERSION_STRING"):
+                     "CRUX_APP_OK"):
             self.assertIn(name, names)
 
     def test_only_the_exact_tag_is_allowed(self):
-        for name in ("crux_framework_added", "CRUX_FRAMEWORK_ADDED"):
+        for name in ("crux_framework_added", "CRUX_FRAMEWORK_ADDED", "crux_app_added", "CRUX_APP_ADDED", "crux_app"):
             self.assertTrue(FAMILY_TAG.match(name), name)
-        for name in ("crux_added", "crux_fw_added", "crux_frameworkx_added", "crux_fwk", "CRUX_FWKADDED"):
+        for name in ("crux_added", "crux_fw_added", "crux_frameworkx_added", "crux_framework", "CRUX_FRAMEWORKADDED",
+                     "crux_appx_added", "crux_application_added"):
             self.assertFalse(FAMILY_TAG.match(name), name)
 
     def test_a_crux_definition_in_a_copy_of_a_product_file_is_found(self):

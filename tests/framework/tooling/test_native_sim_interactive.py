@@ -83,7 +83,7 @@ class Configuration(unittest.TestCase):
         for key in ("CONFIG_TASK_WDT", "CONFIG_CRUX_SYSTEM", "CONFIG_CRUX_REBOOT", "CONFIG_REBOOT"):
             self.assertEqual("y", self.values.get(key), key)
         self.assertEqual("n", self.values.get("CONFIG_TASK_WDT_HW_FALLBACK"))
-        # The start function runs below the supervisor's priority (<crux/app.h>).
+        # The start function runs below the supervisor's priority (<crux/framework.h>).
         self.assertEqual("8", self.values.get("CONFIG_MAIN_THREAD_PRIORITY"))
         self.assertNotEqual("y", self.values.get("CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION"))
         self.assertIn("startup done phases=7 failed=0", read(f"{SCENARIO}/pytest/test_interactive.py"))

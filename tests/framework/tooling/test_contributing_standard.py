@@ -98,10 +98,10 @@ def product_sources_with_warning_flags():
             if args.startswith("app "):
                 flagged |= c_names(args)
     compose = (ROOT / "framework/compose/CMakeLists.txt").read_text()
-    if f"target_compile_options(compose PRIVATE {flags})" in compose:
+    if f"target_compile_options(crux_framework_compose PRIVATE {flags})" in compose:
         for command in ("add_library", "target_sources"):
             for args in statements(compose, command):
-                if args.startswith("compose "):
+                if args.startswith("crux_framework_compose "):
                     flagged |= c_names(args)
     return flagged
 
@@ -123,7 +123,7 @@ def sources_given_compile_options_by_scenarios():
 class ProductKconfigPrefix(unittest.TestCase):
     def test_the_prefix_is_recorded_as_the_products_own(self):
         body = flat(contributing())
-        self.assertIn("`CRUX_FWK_`", body)
+        self.assertIn("`CRUX_FRAMEWORK_`", body)
         self.assertRegex(body, r"not Crux platform symbols")
 
     def test_the_platform_sample_and_the_refusal_are_stated_with_their_reason(self):
@@ -149,7 +149,7 @@ class ProductKconfigPrefix(unittest.TestCase):
         for line in (ROOT / "applications/managed_controller/Kconfig").read_text().splitlines():
             match = re.match(r"\s*(?:menu)?config (\w+)", line)
             if match:
-                self.assertTrue(match.group(1).startswith("CRUX_FWK_"), line)
+                self.assertTrue(match.group(1).startswith("CRUX_FRAMEWORK_"), line)
 
 
 class StaticAnalysisSection(unittest.TestCase):

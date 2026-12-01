@@ -3,8 +3,8 @@
 # The optional framework, added by the crux module (zephyr/CMakeLists.txt). With CONFIG_CRUX_FRAMEWORK on
 # it builds:
 #   - crux::framework, a CMake alias target (a target name, not a C++ namespace) of the interface
-#     target crux_framework_api, that gives the interface headers of framework/include/ (<crux/app.h>,
-#     <crux/version.h>), and that an image links to its target app;
+#     target crux_framework_api, that gives the interface headers of framework/include/ (<crux/framework.h>,
+#     <crux/app.h>, <crux/app_management.h>), and that an image links to its target app;
 #   - the library crux_framework, with the portable core (framework/src) and the
 #     sources of the adapter zone (framework/ports/zephyr) of the services the build turns on;
 #   - the library crux_framework_compose of the composition zone (framework/compose), linked by the framework
@@ -40,6 +40,12 @@ if(CONFIG_CRUX_FRAMEWORK)
 
     add_library(crux_framework_api INTERFACE)
     target_include_directories(crux_framework_api INTERFACE "${crux_framework_root}/framework/include")
+    # The test-only <crux/framework_test.h> holds the fault injection controls of the native_sim
+    # scenarios, so only an image built with them gets its directory (Crux CONTRIBUTING.md: test
+    # controls stay outside public include roots).
+    if(CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION)
+        target_include_directories(crux_framework_api INTERFACE "${crux_framework_root}/framework/test/include")
+    endif()
     add_library(crux::framework ALIAS crux_framework_api)
     # <crux/app_management.h> takes the Crux types of the status and configuration
     # services, so an image that includes it gets their public headers.
@@ -122,7 +128,7 @@ if(CONFIG_CRUX_FRAMEWORK)
             "CONFIGURATION:CRUX_FRAMEWORK_MANAGEMENT:configuration (web management)"
             "TIME:CRUX_FRAMEWORK_TIME_SYNC:time synchronisation"
             "WEB:CRUX_FRAMEWORK_MANAGEMENT:web management"
-            "COMMAND_LINE:CRUX_FRAMEWORK_CLI_SERIAL:the serial command line")
+            "CLI:CRUX_FRAMEWORK_CLI_SERIAL:the serial command line")
         foreach(entry IN LISTS crux_framework_services)
             string(REPLACE ":" ";" parts "${entry}")
             list(GET parts 0 service)

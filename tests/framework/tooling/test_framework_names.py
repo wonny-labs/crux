@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The public names of the framework use the root crux_fwk_ (issue 140).
+"""The names of the framework use the Crux area words framework and app.
 
-The framework's C names, macros, Kconfig symbols, headers and CMake names moved from the roots
-controller_, CONTROLLER_, CRUX_CONTROLLER_, <controller/...> and controller:: to crux_fwk_,
-CRUX_FWK_, <crux/fwk/...> and crux::framework, with no compatibility alias. These tests fail when an old
-name comes back in a tracked file. The records that keep old names as they were written stay out of
+The framework's C names, macros, Kconfig symbols, headers and CMake names first moved from the roots
+controller_, CONTROLLER_, CRUX_CONTROLLER_, <controller/...> and controller:: (issue 140) and then,
+in Crux, to crux_framework_ and crux_app_, CRUX_FRAMEWORK_ and CRUX_APP_, <crux/framework.h>,
+<crux/app.h> and crux::framework (owner decision of 2026-12-01), with no compatibility alias. A
+public function is crux_app_ if and only if its first parameter is crux_app_context_t *; the other
+names, internal ones included, are crux_framework_. These tests fail when an old controller name
+comes back in a tracked file (scripts/framework/check_retired_prefix.py, check B-4, covers the
+crux-controller prefix). The records that keep old names as they were written stay out of
 the scan: CHANGELOG.md, docs/framework/findings/ and docs/framework/history/. So do the names that are not the
 framework's: the Zephyr module name crux-controller (and with it ZEPHYR_CRUX_CONTROLLER_MODULE),
 Crux's test image symbol CRUX_CONTROLLER_M3, and the Kconfig symbols of removed options that tests
@@ -118,10 +122,26 @@ class OldNamesAreGone(unittest.TestCase):
         found = [f"{name}: {hit}" for name, text in tracked_text_files() for hit in old_names(text)]
         self.assertEqual([], found)
 
-    def test_the_interface_headers_are_under_crux_fwk(self):
-        self.assertFalse((ROOT / "framework" / "include" / "controller").exists())
-        for header in ("framework.h", "framework_management.h", "framework_test.h", "version.h"):
-            self.assertTrue((ROOT / "framework" / "include" / "crux" / "fwk" / header).is_file(), header)
+    def test_the_interface_headers_are_in_the_crux_include_root(self):
+        include = ROOT / "framework" / "include"
+        self.assertFalse((include / "controller").exists())
+        self.assertEqual(["app.h", "app_management.h", "framework.h"],
+                         sorted(p.name for p in (include / "crux").iterdir()))
+
+    def test_the_test_header_is_outside_the_public_include_root(self):
+        self.assertTrue((ROOT / "framework" / "test" / "include" / "crux" / "framework_test.h").is_file())
+        self.assertFalse((ROOT / "framework" / "include" / "crux" / "framework_test.h").exists())
+
+    def test_only_a_fault_injection_build_gets_the_test_header_directory(self):
+        cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
+        uses = [m.start() for m in re.finditer(r"framework/test/include", cmake)]
+        self.assertEqual(1, len(uses), "framework/test/include is given once")
+        block = re.search(r"if\(CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION\)(.*?)endif\(\)", cmake, re.S)
+        self.assertIsNotNone(block)
+        self.assertIn("framework/test/include", block.group(1))
+
+    def test_the_framework_has_no_version_header_of_its_own(self):
+        self.assertEqual([], sorted(p.name for p in (ROOT / "framework").rglob("version.h")))
 
     def test_the_module_defines_the_new_kconfig_symbol(self):
         kconfig = (ROOT / "framework" / "Kconfig").read_text()
@@ -131,16 +151,29 @@ class OldNamesAreGone(unittest.TestCase):
         # The Crux naming registry: the enabling symbol is CRUX_<TAG>, every other symbol CRUX_<TAG>_...
         symbols = re.findall(r"(?m)^\s*(?:menu)?config\s+(\w+)", (ROOT / "framework" / "Kconfig").read_text())
         self.assertIn("CRUX_FRAMEWORK", symbols)
-        self.assertEqual([], [s for s in symbols if s != "CRUX_FRAMEWORK" and not s.startswith("CRUX_FWK_")])
+        self.assertEqual([], [s for s in symbols if s != "CRUX_FRAMEWORK" and not s.startswith("CRUX_FRAMEWORK_")])
 
     def test_the_module_defines_the_new_cmake_target_and_function(self):
         cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
         self.assertIn("add_library(crux::framework ALIAS crux_framework_api)", cmake)
         self.assertIn("function(crux_framework_image)", cmake)
 
-    def test_the_glossary_defines_fwk(self):
+    def test_every_service_of_the_prerequisite_check_names_its_kconfig_symbols(self):
+        # framework/CMakeLists.txt builds CONFIG_CRUX_FRAMEWORK_<kind>_<service> from the list, so a
+        # service word that no Kconfig symbol uses would skip the check without a sign.
+        cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
+        block = re.search(r"set\(crux_framework_services\n(.*?)\"\)\n", cmake, re.S).group(1)
+        services = re.findall(r'"(\w+):', block)
+        self.assertGreater(len(services), 5)
+        symbols = set(re.findall(r"(?m)^config\s+(\w+)", (ROOT / "framework" / "Kconfig").read_text()))
+        missing = [f"CRUX_FRAMEWORK_{kind}_{service}" for service in services
+                   for kind in ("PREREQUISITE", "DEPENDENCY")
+                   if f"CRUX_FRAMEWORK_{kind}_{service}" not in symbols]
+        self.assertEqual([], missing)
+
+    def test_the_glossary_defines_the_area_words(self):
         glossary = (ROOT / "docs" / "framework" / "glossary.md").read_text()
-        self.assertRegex(glossary, r"(?m)^\*\*`?fwk`?\.\*\* Short for \"framework\"")
+        self.assertRegex(glossary, r"(?m)^\*\*Area words `framework` and `app`\.\*\*")
 
 
 class ExternalNameLength(unittest.TestCase):
@@ -154,24 +187,115 @@ class ExternalNameLength(unittest.TestCase):
     def test_every_external_name_is_distinct_in_its_first_31_characters(self):
         self.assertEqual([], not_distinct(external_functions()))
 
-    def test_every_external_name_has_the_tag(self):
+    def test_every_external_name_has_an_area_word(self):
         # k_sys_fatal_error_handler() is Zephyr's name, which the framework implements.
         self.assertEqual([], sorted(n for n in external_functions()
-                                    if not n.startswith("crux_fwk_") and n != "k_sys_fatal_error_handler"))
+                                    if not n.startswith(("crux_framework_", "crux_app_"))
+                                    and n != "k_sys_fatal_error_handler"))
 
     def test_no_external_name_is_longer_than_40_characters(self):
         self.assertEqual([], sorted(n for n in external_functions() if len(n) > LONGEST))
 
     def test_the_scan_reads_declarations_and_skips_static_calls_and_types(self):
         text = ("/* int commented(void); */\n#define MACRO(x) (x)\n"
-                "int crux_framework_one(void);\nconst char *\ncrux_fwk_two(int a)\n{\n    return helper(a);\n}\n"
+                "int crux_framework_one(void);\nconst char *\ncrux_framework_two(int a)\n{\n    return helper(a);\n}\n"
                 "static int hidden(void) { return 0; }\nstatic void\nhidden_two(void)\n{\n}\n"
                 "typedef int (*crux_framework_cb_t)(void);\nvoid crux_framework_three(int (*cb)(void), int b);\n")
         self.assertEqual(["crux_framework_one", "crux_framework_two", "crux_framework_three"], file_scope_functions(text))
 
     def test_two_names_with_the_same_first_31_characters_are_reported(self):
-        names = ["crux_framework_app_contract_register_channel", "crux_framework_app_contract_register_status", "crux_framework_start"]
+        names = ["crux_framework_contract_register_channel", "crux_framework_contract_register_status",
+                 "crux_framework_start"]
         self.assertEqual([names[:2]], not_distinct(names))
+
+
+# Section 2a of the naming standard: framework or app. The registered application-only types.
+APP_TYPES = {"crux_app_t", "crux_app_context_t", "crux_app_channel_t", "crux_app_result_t",
+             "crux_app_stop_reason_t"}
+PUBLIC = ROOT / "framework" / "include" / "crux"
+PROTOTYPE = re.compile(r"\b(crux_\w+)\s*\(([^;{]*?)\)\s*;", re.S)
+TYPEDEF_NAME = re.compile(r"\}\s*(crux_\w+)\s*;|typedef\s+struct\s+\w+\s+(crux_\w+)\s*;")
+DEFINED = re.compile(r"\b(?:crux|CRUX)_\w+")
+
+
+def header_code(path):
+    """The header's text without comments and string literals."""
+    return COMMENT.sub(" ", path.read_text())
+
+
+def prototypes(text):
+    """(name, first parameter) of each function declared in text."""
+    return [(name, params.split(",")[0].strip()) for name, params in PROTOTYPE.findall(text)]
+
+
+def declared_names(text):
+    """Names a header introduces: functions, typedef names, enum constants and macros."""
+    names = {name for name, _ in prototypes(text)}
+    names |= {a or b for a, b in TYPEDEF_NAME.findall(text)}
+    names |= set(re.findall(r"(?m)^\s*(CRUX_\w+)\s*(?:=|,)", text))
+    names |= set(re.findall(r"(?m)^\s*#\s*define\s+(CRUX_\w+)", text))
+    return names
+
+
+def takes_context(first):
+    return re.fullmatch(r"(?:const\s+)?crux_app_context_t\s*\*\s*\w*", first) is not None
+
+
+class FrameworkOrApp(unittest.TestCase):
+    def headers(self, prefix):
+        return sorted(PUBLIC.glob(prefix + "*.h"))
+
+    def test_a_public_function_is_app_exactly_when_it_takes_the_context_first(self):
+        wrong = []
+        for header in self.headers("app") + self.headers("framework"):
+            for name, first in prototypes(header_code(header)):
+                if name.startswith("crux_app_") != takes_context(first):
+                    wrong.append(f"{header.name}: {name}({first})")
+        self.assertEqual([], wrong)
+
+    def test_app_headers_declare_only_app_names(self):
+        for header in self.headers("app"):
+            names = declared_names(header_code(header))
+            self.assertTrue(names, header.name)
+            self.assertEqual([], sorted(n for n in names if not n.startswith(("crux_app_", "CRUX_APP_"))),
+                             header.name)
+
+    def test_framework_headers_declare_only_framework_names(self):
+        for header in self.headers("framework"):
+            text = header_code(header)
+            names = declared_names(text)
+            self.assertTrue(names, header.name)
+            self.assertEqual([], sorted(n for n in names if not n.startswith(("crux_framework_", "CRUX_FRAMEWORK_"))),
+                             header.name)
+            # The descriptor is named by its tag only.
+            self.assertEqual(set(), set(re.findall(r"\bcrux_app_\w*", text)), header.name)
+
+    def test_framework_h_names_the_descriptor_by_its_incomplete_tag(self):
+        text = header_code(PUBLIC / "framework.h")
+        self.assertRegex(text, r"(?m)^struct crux_app;")
+        self.assertIn("crux_framework_start(const struct crux_app *app);", text)
+        self.assertRegex(header_code(PUBLIC / "app.h"), r"typedef struct crux_app \{")
+
+    def test_the_include_direction_is_app_to_framework(self):
+        for header in self.headers("framework"):
+            self.assertNotRegex(header.read_text(), r"#\s*include\s*<crux/app", header.name)
+        self.assertRegex((PUBLIC / "app.h").read_text(), r"#include <crux/framework.h>")
+
+    def test_every_app_type_is_registered(self):
+        types = {n for header in self.headers("app") for n in declared_names(header_code(header))
+                 if n.startswith("crux_app_") and n.endswith("_t")}
+        self.assertEqual(set(), types - APP_TYPES)
+
+    def test_no_build_name_uses_app_as_an_area(self):
+        found = [f"{name}: {hit}" for name, text in tracked_text_files()
+                 for hit in re.findall(r"\bCONFIG_CRUX_APP\w*|\bcrux::app\b|\bcrux\.app\.", text)]
+        self.assertEqual([], found)
+
+    def test_the_rule_finds_a_misplaced_function(self):
+        text = ("int crux_app_framework_state(const crux_app_context_t *context);\n"
+                "int crux_app_wrong(int x);\nint crux_framework_wrong(crux_app_context_t *c, int y);\n")
+        self.assertEqual([True, False, False],
+                         [name.startswith("crux_app_") == takes_context(first) for name, first in prototypes(text)])
 
 
 class Scanner(unittest.TestCase):

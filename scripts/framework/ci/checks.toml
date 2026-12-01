@@ -342,7 +342,7 @@ id = "host-fuzz"
 job = "host-OFF"
 run = '''
 cmake -S tests/framework/host -B build/host-fuzz -G Ninja -DCMAKE_C_COMPILER=clang-18 -DCRUX_HOST_FUZZ=ON
-cmake --build build/host-fuzz --target fuzz_boot_record fuzz_management_text
+cmake --build build/host-fuzz --target crux_framework_fuzz_boot_record crux_framework_fuzz_management_text
 for name in boot_record management_text; do
   rm -rf "build/host-fuzz/seeds-$name"
   mkdir -p "build/host-fuzz/seeds-$name" "build/host-fuzz/corpus-$name"
@@ -353,7 +353,7 @@ source, target = map(pathlib.Path, sys.argv[1:])
 for seed in sorted(source.glob("*.hex")):
     (target / seed.stem).write_bytes(bytes.fromhex(seed.read_text()))
 PY
-  "build/host-fuzz/fuzz_$name" -max_total_time=120 -print_final_stats=1 \
+  "build/host-fuzz/crux_framework_fuzz_$name" -max_total_time=120 -print_final_stats=1 \
     -artifact_prefix=build/host-fuzz/ "build/host-fuzz/corpus-$name" "build/host-fuzz/seeds-$name"
 done
 '''
@@ -453,8 +453,9 @@ python scripts/framework/check_board_names.py
 scope = "always"
 fast = ["product", "management"]
 
-# Check B-4: no file of the repository uses a retired framework name (crux_fwk_, CRUX_FWK_,
-# crux::framework, <crux/fwk/...>). The retained records and the rename tool are left out.
+# Check B-4: no file of the repository uses a retired crux-controller framework name (the old prefix,
+# CMake target or header path that scripts/framework/rename-map.tsv maps). The retained records and the
+# rename tool are left out.
 [[check]]
 id = "retired-prefix-check"
 job = "boundary"
@@ -651,7 +652,7 @@ export ZEPHYR_BASE="$PWD/zephyr"
 set +e
 west build -p always -b native_sim/native/64 --cmake-only -d build-prerequisite-refused \
   crux/tests/framework/application_held -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
-  -DCONFIG_CRUX_FWK_TIME_SYNC=n -DCONFIG_CRUX_FWK_PREREQUISITE_TIME=y \
+  -DCONFIG_CRUX_FRAMEWORK_TIME_SYNC=n -DCONFIG_CRUX_FRAMEWORK_PREREQUISITE_TIME=y \
   > prerequisite-refused.log 2>&1
 status=$?
 set -e

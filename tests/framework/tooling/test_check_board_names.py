@@ -122,14 +122,14 @@ class Names(unittest.TestCase):
 class Scope(unittest.TestCase):
     def test_framework_module_interface_and_base_image_sources_are_read(self):
         files = {"framework/src/a.c": "", "framework/ports/zephyr/b.h": "", "framework/compose/c.c": "",
-                 "zephyr/d.c": "", "framework/include/crux/fwk/framework.h": "",
+                 "zephyr/d.c": "", "framework/include/crux/framework.h": "",
                  "applications/managed_controller/src/main.c": MAIN, "applications/managed_controller/src/composition.h": GUARDED_HEADER,
                  "applications/managed_controller/src/inner.h": "", "applications/managed_controller/src/conditional.h": "", "applications/managed_controller/src/extra.h": "",
                  "applications/managed_controller/src/extra.c": ""}
         with Tree(files) as root:
             self.assertEqual(
                 ["applications/managed_controller/src/composition.c", "applications/managed_controller/src/composition.h", "applications/managed_controller/src/inner.h", "applications/managed_controller/src/main.c",
-                 "framework/compose/c.c", "framework/include/crux/fwk/framework.h",
+                 "framework/compose/c.c", "framework/include/crux/framework.h",
                  "framework/ports/zephyr/b.h", "framework/src/a.c"],
                 relative(root, check_board_names.scope(root)))
 
@@ -179,7 +179,7 @@ class Problems(unittest.TestCase):
         cases = {
             "framework/ports/zephyr/w.c": "/* x */\n/* Crux System on the RT1060-EVKB */\n",
             "framework/src/p.h": "#define LIMIT 1 /* mimxrt1062 */\n",
-            "framework/include/crux/fwk/framework.h": "/* stm32 */\n",
+            "framework/include/crux/framework.h": "/* stm32 */\n",
             "framework/compose/m.c": "#if defined(CONFIG_SOC_MIMXRT1062_CM7)\n#endif\n",
             "applications/managed_controller/src/main.c": MAIN + "/* i.MX RT1060 */\n",
             "applications/managed_controller/src/composition.h": "/* esp32 */\n",
@@ -221,7 +221,7 @@ class ThisRepository(unittest.TestCase):
     def test_the_scope_holds_the_known_files(self):
         names = relative(ROOT, check_board_names.scope(ROOT))
         for name in ("applications/managed_controller/src/main.c", "applications/managed_controller/src/composition.c", "applications/managed_controller/src/composition.h",
-                     "framework/include/crux/fwk/framework.h", "framework/src/framework.c",
+                     "framework/include/crux/framework.h", "framework/src/framework.c",
                      "framework/ports/zephyr/supervisor_zephyr.c", "framework/compose/management_start.c"):
             self.assertIn(name, names)
         for name in ("applications/managed_controller/src/health_policy.h", "applications/managed_controller/src/health.c", "templates/framework-product/app/src/main.c"):

@@ -104,5 +104,11 @@ class Repository(unittest.TestCase):
         self.assertEqual(2, result.returncode, result.stdout + result.stderr)
 
 
+class ThisRepository(unittest.TestCase):
+    def test_the_tree_has_no_old_framework_name(self):
+        result = run(ROOT)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

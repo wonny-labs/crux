@@ -102,8 +102,8 @@ class PrerequisiteRefused(unittest.TestCase):
     @ci_map.needs_tomllib
     def test_the_base_job_checks_the_refusal(self):
         run = ci_map.run("base-prerequisite-refused")
-        self.assertIn("-DCONFIG_CRUX_FWK_PREREQUISITE_TIME=y", run)
-        self.assertIn("-DCONFIG_CRUX_FWK_TIME_SYNC=n", run)
+        self.assertIn("-DCONFIG_CRUX_FRAMEWORK_PREREQUISITE_TIME=y", run)
+        self.assertIn("-DCONFIG_CRUX_FRAMEWORK_TIME_SYNC=n", run)
         self.assertIn("which this build leaves out", run)
 
 

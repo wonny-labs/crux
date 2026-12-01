@@ -80,9 +80,9 @@ class FixtureProduct(unittest.TestCase):
             includes = re.findall(r'#\s*include\s*[<"]([^>"]+)[>"]', path.read_text())
             for name in includes:
                 with self.subTest(path=path.name, include=name):
-                    # The framework's interface headers are <crux/fwk/NAME.h>; any other <crux/...>
-                    # header is a Crux header, which the fixture does not include.
-                    if name.startswith("crux/fwk/"):
+                    # The framework's interface headers are <crux/framework*.h> and <crux/app*.h>; any
+                    # other <crux/...> header is a Crux header, which the fixture does not include.
+                    if re.match(r"crux/(?:framework|app)(?:_\w+)?\.h$", name):
                         self.assertTrue((ROOT / "framework" / "include" / name).is_file(), name)
                     else:
                         self.assertFalse(name.startswith(("crux/", "../")), name)
