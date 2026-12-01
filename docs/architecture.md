@@ -145,7 +145,7 @@ The final composition of [Time](time-contract.md) must select an appropriate imp
 
 Thread and Sync are separate capabilities, frozen for new product code (see [Choosing an API](choosing-an-api.md)); the [Thread/Sync contract](thread-sync.md) defines usage, timeout, ownership, lifetime and provider limits.
 
-Tests remain under top-level `tests/`, grouped by capability or validation purpose. Samples are under `samples/` ([which ones run](../samples/README.md)); the periodic Time scenario and the EVKB probe images are under `tests/`. No `applications/` folder exists; one is added only when a second image with a purpose name is needed ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8). A sample-owned helper is not automatically part of the Crux public API.
+Tests remain under top-level `tests/`, grouped by capability or validation purpose. Samples are under `samples/` ([which ones run](../samples/README.md)); the periodic Time scenario and the EVKB probe images are under `tests/`. A sample-owned helper is not automatically part of the Crux public API.
 
 ### Repository layout
 
@@ -166,19 +166,11 @@ Tests remain under top-level `tests/`, grouped by capability or validation purpo
 
 [Samples](../samples/README.md#files-inside-a-sample) holds the rule for the files inside a sample and the classification of each sample folder.
 
-### Applications (proposal, not adopted)
+### Applications
 
-**Status.** No `applications/` folder exists. One is added only when a second image with a purpose name is needed ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8). `io_controller` and `managed_controller` are the names decided for them. The definition, admission conditions and limit below bind only once adopted. **The move of the earlier `samples/controller` into `applications/io_controller` is not scheduled** (its code is now under `tests/`); see [the status of the move](#status-of-the-move).
+No `applications/` folder exists. One is added only when a second image with a purpose name is needed ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8). The conditions and the limit below are working rules that no decision record has adopted.
 
-An application is a maintained, integrated image of Crux. A sample shows one capability, one framework or one scenario and makes none of the promises below.
-
-| Kind | Where | What it is | What is promised |
-| --- | --- | --- | --- |
-| Application | `applications/<name>` | An integrated image that composes several capabilities into one working whole | Built in CI on every code change. A `README.md` that states its supported configurations, its evidence for Host, `native_sim` and physical results, each on its own, and what it does not show. A named maintenance responsibility |
-| Sample | `samples/<name>` | One capability, framework or scenario through the public contracts | None of these. The [sample layout](../samples/README.md#files-inside-a-sample) applies |
-| Test | `tests/` | A check of a claim | An application's or a sample's run does not replace tests. Tests stay under `tests/` |
-| Project template | `templates/product/` | A repository skeleton that a product copies | Not part of this proposal |
-| Framework | `framework/` | The optional layer that starts and supervises the Crux services ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md)) | Not part of this proposal |
+An application is a maintained, integrated image that composes several capabilities. It is built in CI on every code change. Its `README.md` states its supported configurations, its Host, `native_sim` and physical evidence each on its own, and what it does not show. A named person or team maintains it. A sample shows one capability, framework or scenario and makes none of these promises; a run of either does not replace the tests under `tests/`.
 
 **A new application is admitted only when all three conditions hold:**
 
@@ -186,31 +178,18 @@ An application is a maintained, integrated image of Crux. A sample shows one cap
 | --- | --- | --- |
 | 1 | Its purpose is one that no existing application can serve. A different configuration of an existing application is preferred to a new application. | Each application is a promise that someone keeps |
 | 2 | It meets the definition above: CI on every code change, the README with its separate evidence and its limits, and a named maintenance responsibility | An image without the promise is a sample |
-| 3 | It stays within the limit of three applications for now. A fourth needs the owner's decision to raise the limit. | The CI and the evidence of each application cost upkeep |
-
-The folder name is `applications/`, not `apps/`, because the nRF Connect SDK, which documents [applications](https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/applications.html) apart from samples, uses that name, and Crux documents already say "reference applications" ([CONTRIBUTING](../CONTRIBUTING.md#testing-and-validation)).
+| 3 | It stays within the limit of three applications. A fourth needs the owner's decision to raise the limit. | The CI and the evidence of each application cost upkeep |
 
 The two named applications:
 
-| Name | Purpose | Today |
+| Name | Purpose | Source today |
 | --- | --- | --- |
-| `io_controller` | The basic integrated application: periodic work, I/O, networking, diagnostics and health supervision | `tests/time_periodic` and `tests/board_images/integration_probe` |
-| `managed_controller` | The same, plus secure remote management over HTTPS, SSH and SFTP | Not started as an application: it is the secure remote management work. Its parts are the management components in the [capability inventory](#current-capability-integration), and the [integrated image](ssh-integrated-image.md) is a `native_sim` image built from `tests/native/management_ssh`, not this application |
+| `io_controller` | Periodic work, I/O, networking, diagnostics and health supervision | `tests/time_periodic` and `tests/board_images/integration_probe`. The second is the source of the accepted normal board image (the restore image) and stays where it is |
+| `managed_controller` | The same, plus secure remote management over HTTPS, SSH and SFTP | None. The [integrated image](ssh-integrated-image.md) is a `native_sim` image built from `tests/native/management_ssh`, not this application |
 
-**Names.** A name says what the application is for. It is lowercase `snake_case`, and never `reference`, `minimal`, `poc`, `demo`, `example` or `sample`. Its internal layout is not decided here.
+A name says what the application is for. It is lowercase `snake_case` and never `reference`, `minimal`, `poc`, `demo`, `example` or `sample`. Boot and update are configurations of these two applications, as the probe configurations of `tests/board_images/integration_probe` are today, and do not count towards the limit.
 
-**Boot and update are configurations** of these two applications, selected as the probe configurations of `tests/board_images/integration_probe` are today. They do not count towards the limit.
-
-#### Status of the move
-
-Nothing is moved by this proposal.
-
-| # | Why the move waits | What it needs |
-| --- | --- | --- |
-| 1 | It waits for the first board run of the S2 image (see the [board image profiles](board-image-profiles.md)) | That run |
-| 2 | Scripts under `scripts/` and `.github/workflows/host.yml` name the paths of the earlier `samples/controller` (now `tests/time_periodic`, `tests/boot_fixture` and `tests/board_images/integration_probe`), and all of them are protected paths | The owner's explicit approval of those changes. Among them, `scripts/check-native-interfaces.py` already treats `applications` as a portable root, so the Host and Zephyr compositions of a moved application need a deliberate classification, as `tests/time_periodic/host` and `tests/time_periodic/zephyr` have today |
-| 3 | Files under `docs/evidence/` cite `samples/controller` | They stay unchanged, as retained evidence |
-| 4 | `tests/board_images/integration_probe` is the source of the accepted normal board image (the restore image): `scripts/test-controller-integration.sh` builds it from `tests/board_images/integration_probe`, and the [stage 1 evidence](evidence/networking-physical-stage1/README.md) records it as the normal image for entry and recovery | Proposed: until a move into `applications/` it stays where it is, and its contents are frozen except for fixes. The freeze is part of this proposal, not an owner decision |
+The folder name is `applications/`, not `apps/`, because the nRF Connect SDK, which documents [applications](https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/applications.html) apart from samples, uses that name, and Crux documents already say "reference applications" ([CONTRIBUTING](../CONTRIBUTING.md#testing-and-validation)). The link to the nRF Connect SDK page was not re-checked.
 
 ### Current capability integration
 
