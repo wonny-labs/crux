@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks of board support: the README table of supported boards, the Twister platforms and the one board-specific
-dependency of applications/managed_controller/Kconfig.
+dependency of tests/framework/fixture/image/Kconfig.
 
 The board is an input of scripts/framework/build-board.sh and of the VS Code tasks (test_vscode_board.py). This file checks
 that the boards a reader is told about, the platforms Twister runs and the build agree, and that the Crux symbol
@@ -77,8 +77,8 @@ class Readme(unittest.TestCase):
 class Kconfig(unittest.TestCase):
     def test_no_kconfig_file_names_a_soc_or_board_symbol(self):
         # The SoC-named FatFs dependency left with the file configuration; the RT1060 RAM disk symbol of
-        # the base image is a value of its fragment (applications/managed_controller/conf/base.conf), not a Kconfig dependency.
-        for path in (ROOT / "applications" / "managed_controller" / "Kconfig", ROOT / "framework" / "Kconfig"):
+        # the base image is a value of its fragment (tests/framework/fixture/image/conf/base.conf), not a Kconfig dependency.
+        for path in (ROOT / "tests" / "framework" / "fixture" / "image" / "Kconfig", ROOT / "framework" / "Kconfig"):
             text = path.read_text()
             self.assertNotRegex(text, r"\bCRUX_FILE_FATFS_RT1060\b", path.name)
             self.assertNotRegex(text, r"\bSOC_[A-Z0-9_]+", path.name)

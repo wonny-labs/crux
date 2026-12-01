@@ -21,7 +21,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "framework" / "pin_template.py"
-TEMPLATE_MANIFEST = ROOT / "templates" / "framework-product" / "west.yml"
+TEMPLATE_MANIFEST = ROOT / "tests" / "framework" / "fixture" / "product_template" / "west.yml"
 
 IMPORT = """\
       import:

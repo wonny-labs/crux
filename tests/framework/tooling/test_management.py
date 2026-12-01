@@ -186,7 +186,7 @@ class ManagementPolicy(unittest.TestCase):
 
 class ManagementPort(unittest.TestCase):
     """The port is the product's own header: ISO C and the policy header of this repository, no
-    Crux, Zephyr or composition header, so it can sit in applications/managed_controller/src."""
+    Crux, Zephyr or composition header, so it can sit in tests/framework/fixture/image/src."""
 
     PORT = FRAMEWORK_SRC / "management_port.h"
 
@@ -197,7 +197,7 @@ class ManagementPort(unittest.TestCase):
         self.assertRegex(code, r"management_port_status_t\s+crux_framework_mgmt_port_start\(")
 
     def test_the_port_includes_iso_c_and_the_policy_header_only(self):
-        # The port could include <crux/access.h>, which the boundary allows in applications/managed_controller/src. It does not:
+        # The port could include <crux/access.h>, which the boundary allows in tests/framework/fixture/image/src. It does not:
         # the policy type of this repository is enough, and the composition that implements the
         # port would copy it into the Crux type. So the port needs no Crux header at all.
         allowed = {"<stdbool.h>", "<stddef.h>", "<stdint.h>", '"management_policy.h"'}
@@ -263,7 +263,7 @@ class ManagementPort(unittest.TestCase):
 
     def test_a_zephyr_include_in_the_port_would_be_found_by_the_boundary_check(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = pathlib.Path(directory) / "applications" / "managed_controller" / "src" / "management_port.h"
+            path = pathlib.Path(directory) / "tests" / "framework" / "fixture" / "image" / "src" / "management_port.h"
             path.parent.mkdir(parents=True)
             path.write_text("#include <zephyr/kernel.h>\n")
             found = check_boundary.check(directory)
@@ -285,8 +285,8 @@ class ManagementConfiguration(unittest.TestCase):
     build, so the option's dependencies are pinned here and the resolved configuration is read by
     the CI job."""
 
-    CONF = ROOT / "applications" / "managed_controller" / "conf" / "management.conf"
-    OVERLAY = ROOT / "applications" / "managed_controller" / "boards" / "management.overlay"
+    CONF = ROOT / "tests" / "framework" / "fixture" / "image" / "conf" / "management.conf"
+    OVERLAY = ROOT / "tests" / "framework" / "fixture" / "image" / "boards" / "management.overlay"
 
     def test_the_overlay_has_the_ram_disk_the_fstab_entry_and_the_system_watchdog(self):
         text = "\n".join(line.split("//", 1)[0] for line in self.OVERLAY.read_text().splitlines())
@@ -311,7 +311,7 @@ MANAGEMENT_NAMED = (r"CRUX_CONTROLLER_MANAGEMENT|conf/management|boards/manageme
                     r"|\bmanagement (?:capability|image|fragment|overlay|job|configuration)\b")
 
 class ManagementNotBuilt(unittest.TestCase):
-    """What the build files under applications/managed_controller/ may name. Management is built, so the groundwork's assertions
+    """What the build files under tests/framework/fixture/image/ may name. Management is built, so the groundwork's assertions
     that no file names it were replaced, one by one, by assertions that only the files of management
     do. The findings note of the groundwork names this class by its step id, S6NotBuilt."""
 
@@ -320,7 +320,7 @@ class ManagementNotBuilt(unittest.TestCase):
     def build_text(self):
         parts = []
         for pattern in self.BUILD_FILES:
-            for path in sorted((ROOT / "applications" / "managed_controller").rglob(pattern)):
+            for path in sorted((ROOT / "tests" / "framework" / "fixture" / "image").rglob(pattern)):
                 parts.append(f"{path.relative_to(ROOT)}\n{path.read_text()}")
         self.assertTrue(parts)
         return "\n".join(parts)
@@ -329,9 +329,9 @@ class ManagementNotBuilt(unittest.TestCase):
     # file names them is replaced by one that says which build file names which source.
     def test_each_management_source_is_named_by_the_build_file_that_owns_it(self):
         # The sources live in the framework module's tree. The policy is named by the file that adds
-        # it to the management configuration of applications/managed_controller/ and by the module's build file for the base
+        # it to the management configuration of tests/framework/fixture/image/ and by the module's build file for the base
         # image; the start sequence only by the zone's build file.
-        app = "\n".join(code_lines(ROOT / "applications" / "managed_controller" / "CMakeLists.txt"))
+        app = "\n".join(code_lines(ROOT / "tests" / "framework" / "fixture" / "image" / "CMakeLists.txt"))
         module = "\n".join(code_lines(ROOT / "framework" / "CMakeLists.txt"))
         compose = "\n".join(code_lines(ROOT / "framework" / "compose" / "CMakeLists.txt"))
         self.assertNotIn("management_policy", app)
@@ -340,7 +340,7 @@ class ManagementNotBuilt(unittest.TestCase):
             self.assertNotIn("management_start", text)
         self.assertIn("management_start.c", compose)
         self.assertNotIn("management_policy", compose)
-        for tree in ("applications/managed_controller", "framework"):
+        for tree in ("tests/framework/fixture/image", "framework"):
             for path in sorted((ROOT / tree).rglob("CMakeLists.txt")):
                 self.assertNotIn("management_port", "\n".join(code_lines(path)), str(path))
 
@@ -353,8 +353,8 @@ class ManagementNotBuilt(unittest.TestCase):
 
     def test_only_the_files_of_step_management_name_it(self):
         for pattern in self.BUILD_FILES:
-            for path in sorted((ROOT / "applications" / "managed_controller").rglob(pattern)):
-                relative = path.relative_to(ROOT / "applications" / "managed_controller").as_posix()
+            for path in sorted((ROOT / "tests" / "framework" / "fixture" / "image").rglob(pattern)):
+                relative = path.relative_to(ROOT / "tests" / "framework" / "fixture" / "image").as_posix()
                 if relative in self.MANAGEMENT_FILES:
                     continue
                 self.assertNotRegex(path.read_text(), MANAGEMENT_NAMED, relative)
@@ -368,10 +368,10 @@ class ManagementNotBuilt(unittest.TestCase):
         # Changed with the application interface (specification section 3.2): the application registers
         # its status items and its parameter table with the Crux types, through the public header
         # framework/include/crux/app_management.h.
-        allowed = {"applications/managed_controller/src/composition.c", "framework/compose/management_start.c",
+        allowed = {"tests/framework/fixture/image/src/composition.c", "framework/compose/management_start.c",
                    "framework/src/framework.c", "framework/compose/supervision_start.c",
                    "framework/include/crux/app_management.h"}
-        paths = [p for tree in ("applications/managed_controller", "framework")
+        paths = [p for tree in ("tests/framework/fixture/image", "framework")
                  for p in (ROOT / tree).rglob("*") if p.suffix in (".c", ".h")]
         for path in sorted(paths):
             relative = path.relative_to(ROOT).as_posix()
@@ -385,7 +385,7 @@ class ManagementNotBuilt(unittest.TestCase):
     # The assertion that no file sets them becomes: no fragment but the management one does.
     def test_only_the_management_fragment_sets_the_crux_symbol_for_the_web_or_access(self):
         # The base image (conf/base.conf) runs web management and sets the same symbols.
-        for path in sorted((ROOT / "applications" / "managed_controller").rglob("*.conf")):
+        for path in sorted((ROOT / "tests" / "framework" / "fixture" / "image").rglob("*.conf")):
             if path.name in ("management.conf", "base.conf"):
                 continue
             options = conf_options(path)
@@ -396,7 +396,7 @@ class ManagementNotBuilt(unittest.TestCase):
                 self.assertNotIn(symbol, options, f"{path.name}: {symbol}")
 
     def test_no_overlay_other_than_the_management_one_declares_the_ram_disk(self):
-        for path in sorted((ROOT / "applications" / "managed_controller").rglob("*.overlay")):
+        for path in sorted((ROOT / "tests" / "framework" / "fixture" / "image").rglob("*.overlay")):
             if path.name != "management.overlay":
                 self.assertNotIn("zephyr,ram-disk", path.read_text(), path.name)
 
@@ -406,7 +406,7 @@ class ManagementBuildFiles(unittest.TestCase):
     Crux's own CMake functions, which hand their private include directories to those sources one by
     one. The product adds no include directory, in any build file."""
 
-    APP_CMAKE = ROOT / "applications" / "managed_controller" / "CMakeLists.txt"
+    APP_CMAKE = ROOT / "tests" / "framework" / "fixture" / "image" / "CMakeLists.txt"
     MANAGEMENT_CMAKE = ROOT / "framework" / "management" / "management.cmake"
     ENTROPY_CMAKE = ROOT / "framework" / "management" / "entropy.cmake"
     COMPOSE_CMAKE = ROOT / "framework" / "compose" / "CMakeLists.txt"
@@ -428,7 +428,7 @@ class ManagementBuildFiles(unittest.TestCase):
         return match.group(1)
 
     def test_the_zone_is_added_once_by_the_module(self):
-        # The image of applications/managed_controller/ adds no zone; the module adds the composition zone for web management.
+        # The image of tests/framework/fixture/image/ adds no zone; the module adds the composition zone for web management.
         module = "\n".join(code_lines(ROOT / "framework" / "CMakeLists.txt"))
         self.assertEqual(1, module.count('add_subdirectory("${crux_framework_root}/framework/compose" crux_framework_compose)'))
         self.assertNotIn("add_subdirectory", self.app_text())
@@ -522,12 +522,12 @@ class ManagementBuildFiles(unittest.TestCase):
         self.assertRegex(self.management_text(), r"if\(NOT KERNEL_VERSION_STRING\)")
 
     def test_only_the_zone_library_links_the_web_composition_interface_and_system(self):
-        for path in sorted(ROOT.glob("applications/managed_controller/**/CMakeLists.txt")) + [self.MANAGEMENT_CMAKE]:
+        for path in sorted(ROOT.glob("tests/framework/fixture/image/**/CMakeLists.txt")) + [self.MANAGEMENT_CMAKE]:
             if path.parent.name == "compose":
                 continue
             text = "\n".join(code_lines(path))
             self.assertNotIn("crux::web_zephyr", text, str(path))
-        # The image of applications/managed_controller/ links no Crux service itself; the module links them.
+        # The image of tests/framework/fixture/image/ links no Crux service itself; the module links them.
         self.assertEqual(0, self.app_text().count("crux::system"))
         self.assertIn("crux::web_zephyr", self.compose_text())
         self.assertIn("crux::system", self.compose_text())
@@ -1022,7 +1022,7 @@ class ManagementContributing(unittest.TestCase):
 
     def test_the_boundary_sentence_names_the_two_files_of_the_management_directory(self):
         text = self.text()
-        self.assertIn("`applications/managed_controller/CMakeLists.txt`, `framework/management/management.cmake` and `framework/management/entropy.cmake` are checked for that", text)
+        self.assertIn("`tests/framework/fixture/image/CMakeLists.txt`, `framework/management/management.cmake` and `framework/management/entropy.cmake` are checked for that", text)
 
     def test_the_guide_claims_no_login_and_no_board_run_for_management(self):
         text = self.text()
@@ -1186,7 +1186,7 @@ class ManagementStepNote(unittest.TestCase):
         if shallow != "true":
             result = subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", self.PIN, "HEAD"])
             self.assertEqual(0, result.returncode, f"{self.PIN} is not in the history of HEAD")
-        template = yaml.safe_load((ROOT / "templates" / "framework-product" / "west.yml").read_text())["manifest"]
+        template = yaml.safe_load((ROOT / "tests" / "framework" / "fixture" / "product_template" / "west.yml").read_text())["manifest"]
         crux = next(p for p in template["projects"] if p["name"] == "crux")
         self.assertEqual({"name-blocklist": ["wolfssl", "wolfssh", "wolfpsa"]}, crux["import"])
 

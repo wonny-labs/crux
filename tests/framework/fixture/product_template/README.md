@@ -23,7 +23,7 @@ Run these commands in the folder that holds the clone:
 
 ```sh
 mkdir product-workspace
-cp -R crux/templates/framework-product product-workspace/product
+cp -R crux/tests/framework/fixture/product_template product-workspace/product
 python3 crux/scripts/framework/pin_template.py --crux crux product-workspace/product/west.yml
 cd product-workspace
 git -C product init

@@ -29,7 +29,7 @@ escalate = [
   "**/Kconfig*",
   "**/*.conf",
   "**/*.overlay",
-  "applications/managed_controller/budgets/**",
+  "tests/framework/fixture/image/budgets/**",
   ".clang-format",
   ".clang-tidy",
 ]
@@ -38,12 +38,15 @@ max_components = 3
 
 # Each component lists the paths that belong to it.
 [components]
-product = ["applications/managed_controller/src/**", "framework/src/**", "framework/compose/**", "framework/ports/zephyr/**", "framework/include/**"]
+product = ["tests/framework/fixture/image/src/**", "framework/src/**", "framework/compose/**", "framework/ports/zephyr/**", "framework/include/**"]
 management = ["framework/management/**"]
 # The scenarios of tests/framework; the host and tooling tests are components of their own, and the
-# template and product integration fixtures belong to no component, as before the import.
+# template and product integration fixtures belong to no component, as before the import. The base
+# image and the product template sit in tests/framework/fixture until the starter image change
+# (ADR-0032 M2) and keep their components: the image's sources are product, the template none.
 framework = ["zephyr/**", "tests/framework/**", "!tests/framework/host/**", "!tests/framework/tooling/**",
-             "!tests/framework/template/**", "!tests/framework/product_integration/**"]
+             "!tests/framework/template/**", "!tests/framework/product_integration/**",
+             "!tests/framework/fixture/image/**", "!tests/framework/fixture/product_template/**"]
 host-tests = ["tests/framework/host/**"]
 tooling = ["tests/framework/tooling/**"]
 release = ["scripts/framework/release/**"]
@@ -92,7 +95,7 @@ env = { BOARD = "mimxrt1060_evk@B//qspi" }
 description = "Static analysis: clang-format and clang-tidy"
 
 # The Budget jobs build minimal and the base image and check their static resource use against
-# applications/managed_controller/budgets/limits.json with scripts/framework/ci/budget.sh, which reads CONFIG, CONF, OVERLAY and REQUIRE.
+# tests/framework/fixture/image/budgets/limits.json with scripts/framework/ci/budget.sh, which reads CONFIG, CONF, OVERLAY and REQUIRE.
 [jobs.budget-minimal]
 description = "Budget minimal"
 env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "minimal", CONF = "", OVERLAY = "", REQUIRE = "" }
@@ -122,7 +125,7 @@ env = { BOARD = "mimxrt1060_evk@B//qspi", PRODUCT_VERSION = "0.1.0+1", SECURITY_
 # runs. Its checks make that workspace in the runner's temporary folder.
 [jobs.product-integration]
 description = "Product integration: a fixture product imports the framework, native_sim"
-# The application template check (criterion 47): a copy of templates/framework-product/ joins a west workspace of its
+# The application template check (criterion 47): a copy of tests/framework/fixture/product_template/ joins a west workspace of its
 # own with the framework at the commit under test, builds, runs and runs its first test on
 # native_sim, and the joining steps of its README run against local repositories (criterion 49).
 # Its checks make that workspace in the runner's temporary folder. The board build of the copy
@@ -321,7 +324,7 @@ ctest --test-dir build/host-coverage --output-on-failure
 venv="${RUNNER_TEMP:-/tmp}/coverage-venv"
 python3 -m venv "$venv"
 "$venv/bin/python" -m pip install --quiet gcovr==8.3
-"$venv/bin/gcovr" --root . --filter 'framework/src/' --filter 'applications/managed_controller/src/' \
+"$venv/bin/gcovr" --root . --filter 'framework/src/' --filter 'tests/framework/fixture/image/src/' \
   --exclude 'tests/' --txt-summary --print-summary --fail-under-line 96 build/host-coverage \
   | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 '''
@@ -428,7 +431,7 @@ scope = "always"
 fast = ["product", "management"]
 
 # Criterion 48: the build files of the application template add no source, subdirectory, include
-# path or module from outside templates/framework-product/, and no file of the folder holds an absolute path or a path
+# path or module from outside tests/framework/fixture/product_template/, and no file of the folder holds an absolute path or a path
 # that leaves it. The includes of the template sources are part of boundary-check.
 [[check]]
 id = "template-check"
@@ -441,7 +444,7 @@ fast = ["product", "management"]
 
 # Criterion 30 (requirement PORT1): no C source or header of the framework module (framework/,
 # zephyr/), the application interface (include/) or the base image (the sources that
-# applications/managed_controller/CMakeLists.txt adds outside every block or in the branch of if(CONFIG_CRUX_FRAMEWORK),
+# tests/framework/fixture/image/CMakeLists.txt adds outside every block or in the branch of if(CONFIG_CRUX_FRAMEWORK),
 # and the local headers they include unconditionally) names a board or an SoC. Board files, Kconfig and CMake files are outside (gap C12, decision D9),
 # and so is the application template. The check is lexical, over a list of board and SoC names.
 [[check]]
@@ -474,7 +477,7 @@ run = '''
 cd ..
 export ZEPHYR_BASE="$PWD/zephyr"
 west build -p always -b "$BOARD" -d crux/build/app \
-  crux/applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
 '''
 scope = "always"
 
@@ -553,13 +556,15 @@ crux/scripts/framework/ci/install-sdk.sh zephyr
 scope = "always"
 fast = ["framework", "product", "management"]
 
+# Twister finds every testcase.yaml under tests/framework, so the runs over the scenarios exclude the
+# tag product: the product template's first test, which the template job runs in its own workspace.
 [[check]]
 id = "base-native-sim"
 job = "base"
 run = '''
 cd ..
 export ZEPHYR_BASE="$PWD/zephyr"
-west twister -p native_sim/native/64 -T crux/tests/framework \
+west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
   --inline-logs --clobber-output -O twister-out-base
 '''
 scope = "always"
@@ -693,7 +698,7 @@ run = '''
 cd ..
 export ZEPHYR_BASE="$PWD/zephyr"
 west build -p always -b "$BOARD" -d crux/build/base \
-  crux/applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
   "-DEXTRA_CONF_FILE=conf/base.conf" \
   "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 '''
@@ -784,7 +789,7 @@ scope = "always"
 # no protocol below TLS 1.2, no cipher suite other than an ECDHE suite with authenticated
 # encryption or a TLS 1.3 suite and no TLS 1.3 key exchange without an ephemeral key exchange, Kconfig
 # describes the whole Mbed TLS configuration, and
-# applications/managed_controller/conf/base.conf states the key type of the device identity. An unknown protocol, key exchange or
+# tests/framework/fixture/image/conf/base.conf states the key type of the device identity. An unknown protocol, key exchange or
 # suite symbol fails. Crux, the header root, holds the TF-PSA-Crypto user file of
 # CONFIG_CRUX_PSA_THREADING.
 [[check]]
@@ -793,7 +798,7 @@ job = "base"
 run = '''
 cd ..
 python crux/scripts/framework/check_tls_policy.py --config crux/build/base/zephyr/.config \
-  --reference crux/applications/managed_controller/conf/base.conf --header-root crux
+  --reference crux/tests/framework/fixture/image/conf/base.conf --header-root crux
 '''
 scope = "always"
 
@@ -852,7 +857,7 @@ scripts/framework/ci/match-vulnerabilities.sh build/base/spdx | tee -a "${GITHUB
 '''
 tiers = ["nightly"]
 
-# The board build of the application template (criterion 47): a copy of templates/framework-product/ in a new west
+# The board build of the application template (criterion 47): a copy of tests/framework/fixture/product_template/ in a new west
 # workspace with the framework at the commit under test, built for the board with the Zephyr SDK of
 # this job and the verified Zephyr gate. west update takes the repositories of this job's workspace
 # as its cache (--path-cache), so the copy's workspace has the same revisions without a second
@@ -910,7 +915,7 @@ python3 -m venv "$venv"
 "$venv/bin/python" -m pip install --quiet gcovr==8.3
 mkdir -p "$tools"
 ln -sf "$venv/bin/gcovr" "$tools/gcovr"
-PATH="$tools:$PATH" west twister -p native_sim/native/64 -T crux/tests/framework \
+PATH="$tools:$PATH" west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
   --coverage --coverage-tool gcovr --coverage-formats txt \
   --coverage-basedir "$PWD/crux" --inline-logs --clobber-output -O twister-out-coverage
 report=twister-out-coverage/coverage/coverage.txt
@@ -1171,7 +1176,7 @@ run = '''
 cd ..
 crux/scripts/framework/dev-shell.sh bash -c '
   cd /workspaces/ws
-  west twister -p native_sim/native/64 -T crux/tests/framework \
+  west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
     --inline-logs --clobber-output -O twister-out-base
 '
 '''
@@ -1190,7 +1195,7 @@ crux/scripts/framework/dev-shell.sh bash -s <<'SH'
 set -euo pipefail
 cd /workspaces/ws
 west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux/build/base \
-  crux/applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
   "-DEXTRA_CONF_FILE=conf/base.conf" \
   "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 SH
@@ -1337,7 +1342,7 @@ run = '''
 FIRST="${RUNNER_TEMP:-/tmp}/first"
 cd "$FIRST"
 ZEPHYR_BASE="$PWD/zephyr" west build -p always -b "$BOARD" -d crux/build/base \
-  crux/applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
   "-DEXTRA_CONF_FILE=conf/base.conf" \
   "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 '''
@@ -1368,7 +1373,7 @@ for name in mbedtls tf-psa-crypto; do
   test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
 done
 ZEPHYR_BASE="$PWD/zephyr" west build -p always -b "$BOARD" -d crux/build/base \
-  crux/applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
   "-DEXTRA_CONF_FILE=conf/base.conf" \
   "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 '''
@@ -1579,7 +1584,7 @@ python crux/scripts/record-build-provenance.py --repo crux \
   --workspace . --capture-inputs crux/build/inputs.json
 west spdx --init -d crux/build/base
 west build -p always -b "$BOARD" -d crux/build/base \
-  crux/applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
   "-DEXTRA_CONF_FILE=conf/base.conf" \
   "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 west build -d crux/build/base -t rom_report
@@ -1741,7 +1746,7 @@ tiers = ["nightly"]
 
 # --- template ------------------------------------------------------------------------------------
 # A copy of the application template joins a west workspace of its own by the joining steps of
-# templates/framework-product/README.md, at the commit under test, with Crux at the pin of this repository through the
+# tests/framework/fixture/product_template/README.md, at the commit under test, with Crux at the pin of this repository through the
 # import (criterion 47). tests/framework/template/run.sh does each step and refuses a folder that it did not
 # make. It flashes nothing and operates no board. Locally, from the clone on a Linux host:
 #   scripts/framework/ci/run-tier.sh nightly --job template
@@ -1778,7 +1783,7 @@ tests/framework/template/run.sh test "${RUNNER_TEMP:-/tmp}/template"
 '''
 tiers = ["nightly"]
 
-# Criterion 49: the joining steps of templates/framework-product/README.md, run as written against local repositories.
+# Criterion 49: the joining steps of tests/framework/fixture/product_template/README.md, run as written against local repositories.
 # The tooling job has no west, so the test skips there; here it must run.
 [[check]]
 id = "template-joining-steps"

@@ -34,7 +34,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 PLANNED_PAGES = {"docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md"}
 
 ONE_SHOT_TWISTER = (
-    "west twister -p native_sim/native/64 -T crux/tests/framework "
+    "west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product "
     "--inline-logs --clobber-output -O twister-out-base"
 )
 # The same command as it reads from the repository root, where the tutorial runs it.
@@ -151,7 +151,7 @@ def testcase_ids(directory):
 
 def backticked_repository_paths(text):
     """Tokens in backticks that name a file or folder of this repository."""
-    top = ("scripts/framework/", "docs/framework/", "tests/", "scripts/framework/pending/devcontainer/", ".github/", "budgets/", "applications/managed_controller/", "workload/",
+    top = ("scripts/framework/", "docs/framework/", "tests/", "scripts/framework/pending/devcontainer/", ".github/", "budgets/", "tests/framework/fixture/image/", "workload/",
            "scripts/framework/release/")
     roots = ("west.yml", "CONTRIBUTING.md", "README.md", "RELEASE.md", "CHANGELOG.md", ".clang-format",
              ".clang-tidy", ".gitignore")
@@ -376,15 +376,23 @@ def harness_configurations(directory):
 class Counts(NativePage):
     FRAMEWORK = ROOT / "tests" / "framework"
     # Folders of tests/framework that the one-shot Twister run of this page does not run: they moved
-    # in beside the Twister scenarios when the framework joined the Crux repository.
-    NOT_TWISTER = ("host", "tooling", "template", "product_integration")
+    # in beside the Twister scenarios when the framework joined the Crux repository. fixture holds
+    # the scenarios' fixture application and, until the starter image change, the base image and the
+    # product template, whose first test the run leaves out by its tag product.
+    NOT_TWISTER = ("host", "tooling", "template", "product_integration", "fixture")
+    TEMPLATE = FRAMEWORK / "fixture" / "product_template"
 
     def scenario_folders(self):
         return [d for d in sorted(self.FRAMEWORK.iterdir()) if d.is_dir() and d.name not in self.NOT_TWISTER]
 
+    def twister_ids(self):
+        excluded = testcase_ids(self.TEMPLATE)
+        self.assertEqual(["crux.framework.product.start"], excluded)
+        return [i for i in testcase_ids(self.FRAMEWORK) if i not in excluded]
+
     def test_the_framework_directory_has_11_configurations_and_38_test_cases(self):
         # Twister counts each ZTEST case and one case for each console or pytest configuration.
-        self.assertEqual(11, len(testcase_ids(self.FRAMEWORK)))
+        self.assertEqual(11, len(self.twister_ids()))
         folders = self.scenario_folders()
         self.assertEqual(11, sum(len(testcase_ids(d)) for d in folders))
         self.assertEqual(38, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
@@ -392,7 +400,7 @@ class Counts(NativePage):
         self.assertIn("38 of 38 executed test cases passed", self.text)
 
     def test_the_page_lists_every_twister_id_of_the_framework_directory(self):
-        for identifier in testcase_ids(self.FRAMEWORK):
+        for identifier in self.twister_ids():
             parts = identifier.split(".")
             self.assertIn(".".join(parts[:3]), self.text, identifier)
             if len(parts) > 3:
@@ -554,7 +562,7 @@ class CopyAndLayout(RefPage):
         self.assertIn("${localWorkspaceFolder}/..", read(DEVCONTAINER / "devcontainer.json"))
 
     # Paths of the framework, the files that this suite checked before it joined the Crux repository.
-    FRAMEWORK_PATHS = ("framework/", "applications/managed_controller/", "templates/framework-product/",
+    FRAMEWORK_PATHS = ("framework/", "tests/framework/fixture/image/", "tests/framework/fixture/product_template/",
                        "tests/framework/", "scripts/framework/", "docs/framework/", ".github/workflows/framework-")
 
     def test_no_file_of_the_framework_has_a_carriage_return(self):

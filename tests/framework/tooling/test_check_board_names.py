@@ -4,7 +4,7 @@
 The rules held here:
 
 - the check reads every C source and header of the framework module (framework/ and zephyr/), of the
-  application interface (include/) and of the base image: the sources that applications/managed_controller/CMakeLists.txt adds
+  application interface (include/) and of the base image: the sources that tests/framework/fixture/image/CMakeLists.txt adds
   outside every block or directly in the branch of if(CONFIG_CRUX_FRAMEWORK), with the
   local headers that they include outside every preprocessor conditional;
 - it reads nothing else: the application template, the tests, the configurations built on the
@@ -63,9 +63,9 @@ class Tree:
     def __init__(self, files):
         self._dir = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self._dir.name).resolve()
-        base = {"applications/managed_controller/CMakeLists.txt": APP_CMAKE, "applications/managed_controller/src/main.c": MAIN,
-                "applications/managed_controller/src/composition.c": '#include "composition.h"\n',
-                "applications/managed_controller/src/composition.h": "int c(void);\n"}
+        base = {"tests/framework/fixture/image/CMakeLists.txt": APP_CMAKE, "tests/framework/fixture/image/src/main.c": MAIN,
+                "tests/framework/fixture/image/src/composition.c": '#include "composition.h"\n',
+                "tests/framework/fixture/image/src/composition.h": "int c(void);\n"}
         base.update(files)
         for name, text in base.items():
             path = self.root / name
@@ -123,20 +123,21 @@ class Scope(unittest.TestCase):
     def test_framework_module_interface_and_base_image_sources_are_read(self):
         files = {"framework/src/a.c": "", "framework/ports/zephyr/b.h": "", "framework/compose/c.c": "",
                  "zephyr/d.c": "", "framework/include/crux/framework.h": "",
-                 "applications/managed_controller/src/main.c": MAIN, "applications/managed_controller/src/composition.h": GUARDED_HEADER,
-                 "applications/managed_controller/src/inner.h": "", "applications/managed_controller/src/conditional.h": "", "applications/managed_controller/src/extra.h": "",
-                 "applications/managed_controller/src/extra.c": ""}
+                 "tests/framework/fixture/image/src/main.c": MAIN, "tests/framework/fixture/image/src/composition.h": GUARDED_HEADER,
+                 "tests/framework/fixture/image/src/inner.h": "", "tests/framework/fixture/image/src/conditional.h": "", "tests/framework/fixture/image/src/extra.h": "",
+                 "tests/framework/fixture/image/src/extra.c": ""}
         with Tree(files) as root:
             self.assertEqual(
-                ["applications/managed_controller/src/composition.c", "applications/managed_controller/src/composition.h", "applications/managed_controller/src/inner.h", "applications/managed_controller/src/main.c",
-                 "framework/compose/c.c", "framework/include/crux/framework.h",
-                 "framework/ports/zephyr/b.h", "framework/src/a.c"],
+                ["framework/compose/c.c", "framework/include/crux/framework.h",
+                 "framework/ports/zephyr/b.h", "framework/src/a.c",
+                 "tests/framework/fixture/image/src/composition.c", "tests/framework/fixture/image/src/composition.h",
+                 "tests/framework/fixture/image/src/inner.h", "tests/framework/fixture/image/src/main.c"],
                 relative(root, check_board_names.scope(root)))
 
     def test_the_template_tests_board_files_and_build_files_are_outside(self):
-        files = {"templates/framework-product/app/src/main.c": "", "tests/framework/fixture/src/app.c": "",
-                 "applications/managed_controller/boards/b.overlay": "", "applications/managed_controller/conf/base.conf": "", "framework/Kconfig": "",
-                 "framework/CMakeLists.txt": "", "applications/managed_controller/src/health_policy.h": "", "applications/managed_controller/os/x.c": "",
+        files = {"tests/framework/fixture/product_template/app/src/main.c": "", "tests/framework/fixture/src/app.c": "",
+                 "tests/framework/fixture/image/boards/b.overlay": "", "tests/framework/fixture/image/conf/base.conf": "", "framework/Kconfig": "",
+                 "framework/CMakeLists.txt": "", "tests/framework/fixture/image/src/health_policy.h": "", "tests/framework/fixture/image/os/x.c": "",
                  "framework/management/site/page.js": "", "workload/src/cycle.c": ""}
         with Tree(files) as root:
             names = relative(root, check_board_names.scope(root))
@@ -145,15 +146,15 @@ class Scope(unittest.TestCase):
 
     def test_only_the_top_level_sources_of_the_application_are_the_base_image(self):
         with Tree({}) as root:
-            self.assertEqual(["applications/managed_controller/src/composition.c", "applications/managed_controller/src/main.c"],
+            self.assertEqual(["tests/framework/fixture/image/src/composition.c", "tests/framework/fixture/image/src/main.c"],
                              relative(root, check_board_names.top_level_app_sources(root)))
 
     def test_nested_blocks_of_the_application_build_file_are_skipped(self):
         cmake = ("if(A)\n  foreach(x IN LISTS y)\n    target_sources(app PRIVATE src/x.c)\n  endforeach()\n"
                  "endif()\nfunction(f)\n  target_sources(app PRIVATE src/f.c)\nendfunction()\n"
                  "target_sources(app PRIVATE\n    src/main.c # comment\n)\n")
-        with Tree({"applications/managed_controller/CMakeLists.txt": cmake, "applications/managed_controller/src/x.c": "", "applications/managed_controller/src/f.c": ""}) as root:
-            self.assertEqual(["applications/managed_controller/src/main.c"], relative(root, check_board_names.top_level_app_sources(root)))
+        with Tree({"tests/framework/fixture/image/CMakeLists.txt": cmake, "tests/framework/fixture/image/src/x.c": "", "tests/framework/fixture/image/src/f.c": ""}) as root:
+            self.assertEqual(["tests/framework/fixture/image/src/main.c"], relative(root, check_board_names.top_level_app_sources(root)))
 
     def test_sources_of_the_framework_block_are_the_base_image(self):
         cmake = ("target_sources(app PRIVATE src/main.c)\n"
@@ -162,14 +163,14 @@ class Scope(unittest.TestCase):
                  "    if(CONFIG_OTHER)\n        target_sources(app PRIVATE src/nested.c)\n    endif()\n"
                  "else()\n    target_sources(app PRIVATE src/without_framework.c)\nendif()\n"
                  "if(CONFIG_CRUX_CONTROLLER_WORKLOAD)\n    target_sources(app PRIVATE src/workload.c)\nendif()\n")
-        files = {"applications/managed_controller/CMakeLists.txt": cmake, "applications/managed_controller/src/framework_glue.c": "", "applications/managed_controller/src/nested.c": "",
-                 "applications/managed_controller/src/without_framework.c": "", "applications/managed_controller/src/workload.c": ""}
+        files = {"tests/framework/fixture/image/CMakeLists.txt": cmake, "tests/framework/fixture/image/src/framework_glue.c": "", "tests/framework/fixture/image/src/nested.c": "",
+                 "tests/framework/fixture/image/src/without_framework.c": "", "tests/framework/fixture/image/src/workload.c": ""}
         with Tree(files) as root:
-            self.assertEqual(["applications/managed_controller/src/framework_glue.c", "applications/managed_controller/src/main.c"],
+            self.assertEqual(["tests/framework/fixture/image/src/framework_glue.c", "tests/framework/fixture/image/src/main.c"],
                              relative(root, check_board_names.top_level_app_sources(root)))
 
     def test_no_top_level_source_is_a_problem(self):
-        with Tree({"applications/managed_controller/CMakeLists.txt": "if(A)\ntarget_sources(app PRIVATE src/main.c)\nendif()\n"}) as root:
+        with Tree({"tests/framework/fixture/image/CMakeLists.txt": "if(A)\ntarget_sources(app PRIVATE src/main.c)\nendif()\n"}) as root:
             problems = check_board_names.problems(root)
             self.assertTrue(any("no base image source" in p for p in problems), problems)
 
@@ -181,8 +182,8 @@ class Problems(unittest.TestCase):
             "framework/src/p.h": "#define LIMIT 1 /* mimxrt1062 */\n",
             "framework/include/crux/framework.h": "/* stm32 */\n",
             "framework/compose/m.c": "#if defined(CONFIG_SOC_MIMXRT1062_CM7)\n#endif\n",
-            "applications/managed_controller/src/main.c": MAIN + "/* i.MX RT1060 */\n",
-            "applications/managed_controller/src/composition.h": "/* esp32 */\n",
+            "tests/framework/fixture/image/src/main.c": MAIN + "/* i.MX RT1060 */\n",
+            "tests/framework/fixture/image/src/composition.h": "/* esp32 */\n",
         }
         for name, text in cases.items():
             with self.subTest(name=name), Tree({name: text}) as root:
@@ -191,9 +192,9 @@ class Problems(unittest.TestCase):
                 self.assertTrue(problems[0].startswith(f"{name}:"), problems)
 
     def test_a_name_outside_the_scope_passes(self):
-        files = {"templates/framework-product/app/src/main.c": "/* RT1060 */\n", "applications/managed_controller/src/health_policy.h": "/* RT1060 */\n",
-                 "applications/managed_controller/src/conditional.h": "/* RT1060 */\n", "applications/managed_controller/src/composition.h": GUARDED_HEADER,
-                 "applications/managed_controller/src/inner.h": "", "applications/managed_controller/boards/mimxrt1060_evk.conf": "# RT1060\n",
+        files = {"tests/framework/fixture/product_template/app/src/main.c": "/* RT1060 */\n", "tests/framework/fixture/image/src/health_policy.h": "/* RT1060 */\n",
+                 "tests/framework/fixture/image/src/conditional.h": "/* RT1060 */\n", "tests/framework/fixture/image/src/composition.h": GUARDED_HEADER,
+                 "tests/framework/fixture/image/src/inner.h": "", "tests/framework/fixture/image/boards/mimxrt1060_evk.conf": "# RT1060\n",
                  "framework/Kconfig": "depends on SOC_MIMXRT1062\n", "tests/framework/x.c": "/* RT1060 */\n"}
         with Tree(files) as root:
             self.assertEqual([], check_board_names.problems(root))
@@ -220,11 +221,11 @@ class ThisRepository(unittest.TestCase):
 
     def test_the_scope_holds_the_known_files(self):
         names = relative(ROOT, check_board_names.scope(ROOT))
-        for name in ("applications/managed_controller/src/main.c", "applications/managed_controller/src/composition.c", "applications/managed_controller/src/composition.h",
+        for name in ("tests/framework/fixture/image/src/main.c", "tests/framework/fixture/image/src/composition.c", "tests/framework/fixture/image/src/composition.h",
                      "framework/include/crux/framework.h", "framework/src/framework.c",
                      "framework/ports/zephyr/supervisor_zephyr.c", "framework/compose/management_start.c"):
             self.assertIn(name, names)
-        for name in ("applications/managed_controller/src/health_policy.h", "applications/managed_controller/src/health.c", "templates/framework-product/app/src/main.c"):
+        for name in ("tests/framework/fixture/image/src/health_policy.h", "tests/framework/fixture/image/src/health.c", "tests/framework/fixture/product_template/app/src/main.c"):
             self.assertNotIn(name, names)
 
 

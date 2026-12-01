@@ -37,7 +37,7 @@ import json, os, pathlib, sys
 with open("include-check.log", "a") as log:
     log.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd()}) + "\\n")
 if pathlib.Path("VIOLATION").exists():
-    print("applications/managed_controller/src/x.c:1: forbidden include")
+    print("tests/framework/fixture/image/src/x.c:1: forbidden include")
     sys.exit(1)
 """
 

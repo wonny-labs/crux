@@ -297,9 +297,9 @@ class BoardPage(Common, unittest.TestCase):
         self.assertIn(NET_NOTE.replace("docs/framework/", ""), page)
         for value in ("192.168.77.1", "192.168.77.2", "02:43:52:55:58:20"):
             self.assertIn(value, page, value)
-        self.assertIn('CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"', read("applications/managed_controller/conf/base.conf"))
-        self.assertIn('CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"', read("applications/managed_controller/conf/base.conf"))
-        self.assertIn("local-mac-address = [02 43 52 55 58 20];", read("applications/managed_controller/boards/net.overlay"))
+        self.assertIn('CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"', read("tests/framework/fixture/image/conf/base.conf"))
+        self.assertIn('CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"', read("tests/framework/fixture/image/conf/base.conf"))
+        self.assertIn("local-mac-address = [02 43 52 55 58 20];", read("tests/framework/fixture/image/boards/net.overlay"))
         self.assertIn('default "192.168.77.1"', read("framework/Kconfig"))
 
     @ci_map.needs_tomllib

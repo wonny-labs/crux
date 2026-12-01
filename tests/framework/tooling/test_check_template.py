@@ -194,7 +194,7 @@ class CommandLine(unittest.TestCase):
 
 class ThisRepository(unittest.TestCase):
     def test_the_template_folder_passes_both_checks(self):
-        template = ROOT / "templates" / "framework-product"
+        template = ROOT / "tests" / "framework" / "fixture" / "product_template"
         self.assertTrue(template.is_dir())
         self.assertEqual([], check_template.build_file_problems(template))
         self.assertEqual([], check_template.path_problems(template))

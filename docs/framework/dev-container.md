@@ -322,7 +322,7 @@ Then:
 ```bash
 cd /workspaces/ws
 # every scenario of the base image, as the base job does
-west twister -p native_sim/native/64 -T crux/tests/framework \
+west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
   --inline-logs --clobber-output -O twister-out-base
 # the base scenario only
 west twister -p native_sim/native/64 -T crux/tests/framework/base \
@@ -345,7 +345,7 @@ The board build of the base image, as the `base` job runs it (the SDK is already
 ```bash
 cd /workspaces/ws
 west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux/build/base \
-  crux/applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
   "-DEXTRA_CONF_FILE=conf/base.conf" \
   "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```

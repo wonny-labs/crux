@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# The application template check (criterion 47): a copy of templates/framework-product/ joins a west workspace of its
+# The application template check (criterion 47): a copy of tests/framework/fixture/product_template/ joins a west workspace of its
 # own with the framework at the commit under test, builds and runs on native_sim, runs its first
 # test, and builds for the reference board.
 #
 #   tests/framework/template/run.sh workspace|build|run|test|board|all FOLDER
 #
-#   workspace  make FOLDER a new west workspace by the joining steps of templates/framework-product/README.md: a copy of
-#              templates/framework-product/ as the manifest repository, pinned by scripts/framework/pin_template.py at the commit
+#   workspace  make FOLDER a new west workspace by the joining steps of tests/framework/fixture/product_template/README.md: a copy of
+#              tests/framework/fixture/product_template/ as the manifest repository, pinned by scripts/framework/pin_template.py at the commit
 #              of this clone, a clone of that commit and west init; then, in the order of
 #              tests/framework/product_integration/run.sh, west update with the default groups, the project
 #              list checked, the copy's Mbed TLS group switched on, the list checked again against
@@ -80,8 +80,8 @@ make_workspace() {
     : > "$folder/$marker"
     folder=$(cd "$folder" && pwd)
 
-    # The joining steps of templates/framework-product/README.md, with the clone of this check as Crux.
-    cp -R "$repo/templates/framework-product" "$folder/product"
+    # The joining steps of tests/framework/fixture/product_template/README.md, with the clone of this check as Crux.
+    cp -R "$repo/tests/framework/fixture/product_template" "$folder/product"
     "$python" "$repo/scripts/framework/pin_template.py" --crux "$repo" "$folder/product/west.yml"
     git -C "$folder/product" init --quiet
     git -C "$folder/product" add .

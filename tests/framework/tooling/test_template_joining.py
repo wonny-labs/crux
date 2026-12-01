@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Criterion 49: follow the joining steps of templates/framework-product/README.md with local repositories.
+"""Criterion 49: follow the joining steps of tests/framework/fixture/product_template/README.md with local repositories.
 
 The test copies this repository's template folder and pin script into a local stand-in of the
 framework repository, makes a clone of it as a product team has one, and runs the commands of the
@@ -41,7 +41,7 @@ FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 def joining_steps():
     """The commands of the README section "Start a product", as written."""
-    text = (ROOT / "templates" / "framework-product" / "README.md").read_text()
+    text = (ROOT / "tests" / "framework" / "fixture" / "product_template" / "README.md").read_text()
     section = text.split("\n## Start a product\n", 1)[1].split("\n## ", 1)[0]
     return re.search(r"```sh\n(.*?)\n```", section, re.DOTALL).group(1).splitlines()
 
@@ -120,9 +120,9 @@ class JoiningSteps(unittest.TestCase):
                                  "self": {"path": "crux-controller"}}}
         files = {"west.yml": yaml.safe_dump(manifest, sort_keys=False),
                  "scripts/framework/pin_template.py": (ROOT / "scripts" / "framework" / "pin_template.py").read_text()}
-        for path in sorted((ROOT / "templates" / "framework-product").rglob("*")):
+        for path in sorted((ROOT / "tests" / "framework" / "fixture" / "product_template").rglob("*")):
             if path.is_file():
-                files[f"templates/framework-product/{path.relative_to(ROOT / 'template').as_posix()}"] = path.read_text()
+                files[f"tests/framework/fixture/product_template/{path.relative_to(ROOT / 'template').as_posix()}"] = path.read_text()
         return cls.make_remote("crux-controller", files)
 
     def west(self, *arguments):

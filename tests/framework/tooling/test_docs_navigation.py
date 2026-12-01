@@ -315,7 +315,7 @@ class EntryPageHomes(unittest.TestCase):
 
     def test_the_readme_opens_with_what_it_is_its_two_parts_and_its_state(self):
         intro = " ".join(read("docs/framework/repository-readme.md").split("\n## ")[0].split())
-        for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(../../templates/framework-product/README.md)",
+        for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(../../tests/framework/fixture/product_template/README.md)",
                        "It runs on Zephyr today, as a Zephyr module.", "developers of device products",
                        "not a finished product", "There is no release.",
                        "On a board, only boot log lines of the `base` image across resets are recorded",
@@ -337,7 +337,7 @@ class EntryPageHomes(unittest.TestCase):
     def test_the_build_configuration_table_is_in_the_capabilities_reference_only(self):
         reference = section("docs/framework/capabilities.md", "Build configurations")
         self.assertIn("| Capability | Build configuration | Code to read |", reference)
-        for needle in ("`base`", "`minimal`", "`framework/src/framework.c`", "`applications/managed_controller/src/composition.c`",
+        for needle in ("`base`", "`minimal`", "`framework/src/framework.c`", "`tests/framework/fixture/image/src/composition.c`",
                        "(architecture.md#how-crux-is-consumed)", "(adding-a-capability.md)"):
             self.assertIn(needle, reference, needle)
         self.assertNotIn("Code to read |", read("docs/framework/repository-readme.md"))
@@ -548,7 +548,11 @@ class StaticAnalysisLimits(unittest.TestCase):
 
     def test_the_untested_glue_statements_are_true(self):
         part = self.part()
-        scenarios = " ".join(p.read_text() for p in ROOT.glob("tests/framework/**/CMakeLists.txt"))
+        # The base image and the product template sit in the fixture folder until the starter image
+        # change (ADR-0032 M2); they are not scenarios.
+        fixtures = (ROOT / "tests/framework/fixture/image", ROOT / "tests/framework/fixture/product_template")
+        scenarios = " ".join(p.read_text() for p in ROOT.glob("tests/framework/**/CMakeLists.txt")
+                             if not p.is_relative_to(fixtures[0]) and not p.is_relative_to(fixtures[1]))
         self.assertNotIn("composition.c", scenarios)
         self.assertIn("composition.c", part)
         self.assertIn("script of the web management page", part)

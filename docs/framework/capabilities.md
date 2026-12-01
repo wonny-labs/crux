@@ -11,18 +11,18 @@ these services were built, at a named revision: [time synchronisation](findings/
 [system](findings/s4-system-composition.md) and [HTTPS management](findings/s6-https-management.md).
 
 The base image runs the controller framework from the Zephyr module, started by `crux_framework_start()` of
-`<crux/framework.h>`, with no application (`applications/managed_controller/src/main.c` passes none). A product does not build `base`: it
-starts from the [application template](../../templates/framework-product/README.md), which passes its own descriptor to the same start
+`<crux/framework.h>`, with no application (`tests/framework/fixture/image/src/main.c` passes none). A product does not build `base`: it
+starts from the [application template](../../tests/framework/fixture/product_template/README.md), which passes its own descriptor to the same start
 function.
 
 ## Build configurations
 
-CI builds two [build configurations](glossary.md#framework-and-build-configurations) of `applications/managed_controller/`: `base` and `minimal`.
+CI builds two [build configurations](glossary.md#framework-and-build-configurations) of `tests/framework/fixture/image/`: `base` and `minimal`.
 
 | Capability | Build configuration | Code to read |
 |---|---|---|
 | The controller framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/ports/zephyr/supervisor_zephyr.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `framework/include/crux/framework.h`, `framework/include/crux/app.h` |
-| The clock of Crux Time | `minimal` | `applications/managed_controller/src/composition.c` |
+| The clock of Crux Time | `minimal` | `tests/framework/fixture/image/src/composition.c` |
 
 [Architecture](architecture.md#how-crux-is-consumed) lists each Crux target and header and the file that uses it, and [Adding a capability](adding-a-capability.md) shows how a service is added to the framework.
 
@@ -98,7 +98,7 @@ and cleared.
 
 HTTPS management (`CRUX_FRAMEWORK_MANAGEMENT`) with the Mbed TLS profile of Crux: login and sessions of
 Crux Access, the status service, the configuration service and one packaged page, on `192.168.77.2` port 443
-(`applications/managed_controller/conf/base.conf`). The certificate is self-signed and made on the device at its first start. The medium is a RAM
+(`tests/framework/fixture/image/conf/base.conf`). The certificate is self-signed and made on the device at its first start. The medium is a RAM
 disk, so nothing persists across a reset.
 
 - The start sequence is one file in the composition zone, `framework/compose/management_start.c`, which implements

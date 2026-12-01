@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The devicetree of the product on the reference board, the RT1060-EVKB. The nodes are those of the
- * framework's base image on this board (the overlays of applications/managed_controller/boards of crux-controller at the commit
+ * framework's base image on this board (the overlays of tests/framework/fixture/image/boards of crux-controller at the commit
  * that the copy was made from). The wiring of LPUART3 to a terminal and the retained region's
  * behaviour across resets have not been checked on a board. */
 

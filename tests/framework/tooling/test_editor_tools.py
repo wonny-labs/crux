@@ -126,7 +126,7 @@ class RootClangdRoutesTheFrameworkSources(unittest.TestCase):
     take build/clangd like Crux's other Host sources. Every fragment that applies names the same database.
     """
 
-    WEST_ONLY_ROOTS = ("framework", "applications", "templates/framework-product", "tests/framework")
+    WEST_ONLY_ROOTS = ("framework", "tests/framework/fixture/image", "tests/framework/fixture/product_template", "tests/framework")
 
     @classmethod
     def setUpClass(cls):

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-# The management capability: the build of HTTPS management. This file is included by applications/managed_controller/CMakeLists.txt, inside the
+# The management capability: the build of HTTPS management. This file is included by tests/framework/fixture/image/CMakeLists.txt, inside the
 # management block, after find_package(Zephyr) and project(). It is not a subdirectory, because the
 # route table is generated for the target `app` and the generator sets properties on `app`'s own
 # sources, which have to be in the same directory scope.

@@ -19,7 +19,7 @@ python scripts/framework/check_boundary.py --crux-root ../crux
 python ../crux/templates/product/check_domain_includes.py --product .
 ```
 
-The first command checks the seven trees of `RULES` in the script: `applications/managed_controller/src` (the `main()` of the base image and of
+The first command checks the seven trees of `RULES` in the script: `tests/framework/fixture/image/src` (the `main()` of the base image and of
 `minimal`), the trees of the framework module (`include`, `framework/src`, `framework/compose`, `framework/ports/zephyr`), the
 fixture application `tests/framework/fixture` and the application template `template`, against the public
 `<crux/NAME.h>` headers of the checkout. The second is the product include check, the script
@@ -44,7 +44,7 @@ report a pass.
 Crux publishes the File root binding as a composition interface, `<crux/file_zephyr.h>` with the
 CMake target `crux::file_zephyr` (`docs/file-composition-interface.md` in Crux). It names a provider on purpose and it
 is for the code that also mounts the file system. Portable code stays on `<crux/file.h>`. A boundary that lets the
-portable core or `applications/managed_controller/src` include the interface would let them name a provider, and a boundary without any way to
+portable core or `tests/framework/fixture/image/src` include the interface would let them name a provider, and a boundary without any way to
 include it would leave File unusable. So the include is allowed in one directory and nowhere else. The Web
 composition interface `<crux/web_zephyr.h>`, the console composition interface `<crux/cli_zephyr.h>`, the
 progress composition interface `<crux/service_priority_zephyr.h>` and the erase composition interface
@@ -58,7 +58,7 @@ carry a Zephyr or composition include back into the core.
 
 | Tree | ISO C | Sockets profile | Public `<crux/NAME.h>` | Composition interfaces (`<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`) | Zephyr headers | Own tree | Other trees |
 |---|---|---|---|---|---|---|---|
-| `applications/managed_controller/src` | yes | no | yes, except the frozen three | no, and any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` fails by its name | none | yes | `<crux/framework*.h>` and `<crux/app*.h>` |
+| `tests/framework/fixture/image/src` | yes | no | yes, except the frozen three | no, and any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` fails by its name | none | yes | `<crux/framework*.h>` and `<crux/app*.h>` |
 | `framework/compose` (the composition zone) | yes | no | yes | exactly those five (`COMPOSITION_CRUX_HEADERS`) | the allow-list below, nothing else | yes | header files (`.h`) of `framework/src` (the port headers) |
 | `framework/ports/zephyr` (the adapter zone) | yes | no | yes, except the frozen three | no | `FRAMEWORK_OS_ZEPHYR_HEADERS`, nothing else | yes | header files (`.h`) of `framework/src` (the port headers) |
 
@@ -143,7 +143,7 @@ its console as a composition interface: `<crux/cli_zephyr.h>` with the CMake tar
 with its login and its first-account setup, to the UART that the devicetree alias `crux-serial0` names, so only the
 platform composition of a product calls it. That is the same reason as for `<crux/file_zephyr.h>` and
 `<crux/web_zephyr.h>`, and the same rule follows: the include is allowed in `framework/compose` and fails in
-`applications/managed_controller/src`, `include`, `framework/src` and `framework/ports/zephyr`, with or without `--crux-root`.
+`tests/framework/fixture/image/src`, `include`, `framework/src` and `framework/ports/zephyr`, with or without `--crux-root`.
 
 The command tables go to `crux_cli_init()` of `<crux/cli.h>`, an ordinary public header. The zone needs no Zephyr
 header for the console: the UART is chosen by the alias in the devicetree, and Crux opens it. The Zephyr allow-list
@@ -157,7 +157,7 @@ Crux publishes the registration as a composition interface: `<crux/service_prior
 `crux::service_priority_zephyr` (built under `CONFIG_CRUX_THREAD`). It declares the identifiers of the
 Crux service threads and `crux_service_progress_register()`, and only the platform composition, which owns the
 watchdog, calls it (gap C8 of the [platform gaps](design/controller-framework-platform-gaps.md)). The same rule follows:
-the include is allowed in `framework/compose` and fails in `applications/managed_controller/src`, `include`, `framework/src` and `framework/ports/zephyr`,
+the include is allowed in `framework/compose` and fails in `tests/framework/fixture/image/src`, `include`, `framework/src` and `framework/ports/zephyr`,
 with or without `--crux-root`. The header includes only `<crux/status.h>`, so the Zephyr allow-list and the frozen
 headers do not change. The zone maps the Crux identifiers to the framework's own (`framework/src/service_progress.h`),
 so the portable core names no Crux type.
@@ -189,7 +189,7 @@ on `<crux/file_zephyr.h>` and any other composition interface, on every other Ze
 third-party header, and on a quoted include that does not resolve inside the zone or to a `.h` file of
 `framework/src`.
 
-`applications/managed_controller/src`, `framework/compose`, `framework/src` and `include` keep failing on `zephyr/kernel.h` and on
+`tests/framework/fixture/image/src`, `framework/compose`, `framework/src` and `include` keep failing on `zephyr/kernel.h` and on
 `zephyr/net/sntp.h`, and a quoted include of a `framework/ports/zephyr` header fails in each of them, as a quoted include of a
 composition zone header does.
 
@@ -236,7 +236,7 @@ passes the shape test, as any unknown `<crux/NAME.h>` does (see [Running the che
 ## The trees of the framework module
 
 The controller framework is a Zephyr module of this repository (`zephyr/module.yml`). Its sources live in four
-checked trees, each with a rule of its own in `RULES`. The `main()` of the image has `applications/managed_controller/src`, the fixture application
+checked trees, each with a rule of its own in `RULES`. The `main()` of the image has `tests/framework/fixture/image/src`, the fixture application
 of its scenarios has a sixth tree and the application template a seventh (both below):
 
 | Tree | Holds | May include |
@@ -245,11 +245,11 @@ of its scenarios has a sixth tree and the application template a seventh (both b
 | `framework/src` | The portable core: the startup sequence and the start function, the time synchronisation glue and policy, the management policy, the supervision rules and the port headers | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/framework*.h>` and `<crux/app*.h>`; no Zephyr header and no Sockets profile |
 | `framework/compose` | The composition zone of the module: the storage mount, the start of web management, the start of the serial command line and the status items and commands of health supervision | see [The rules](#the-rules) |
 | `framework/ports/zephyr` | The adapter zone of the module: the SNTP query and its thread, the health supervision (supervisor thread, task watchdog, retained region, fatal error handler, reboot thread), the storage worker and the application thread | see [The adapter zone](#the-adapter-zone) |
-| `applications/managed_controller/src` | `main()` of the base image and of `minimal` | see [The rules](#the-rules) |
+| `tests/framework/fixture/image/src` | `main()` of the base image and of `minimal` | see [The rules](#the-rules) |
 
-A `<crux/framework*.h>` or `<crux/app*.h>` header must name a file of `framework/include/crux/` or `framework/test/include/crux/`. `applications/managed_controller/src` may include it, because
+A `<crux/framework*.h>` or `<crux/app*.h>` header must name a file of `framework/include/crux/` or `framework/test/include/crux/`. `tests/framework/fixture/image/src` may include it, because
 the base image's `main()` calls the start function; it may not include a header of `framework/src`. Neither zone of
-the module may include it, and the two zones reach neither `applications/managed_controller/src` nor each other.
+the module may include it, and the two zones reach neither `tests/framework/fixture/image/src` nor each other.
 
 ### The fixture application
 
@@ -264,19 +264,19 @@ fail. The scenarios' own sources beside it (`tests/framework/<scenario>/src`) ar
 
 ### The application template
 
-The application template (`templates/framework-product/`, specification section 7.5) has a rule of its own, because criterion 48 asks
+The application template (`tests/framework/fixture/product_template/`, specification section 7.5) has a rule of its own, because criterion 48 asks
 that the boundary check cover the template folder and that a copy start with no framework logic. Every file of the
 folder is a template source, its tests included. It may include ISO C headers, `<crux/framework*.h>` and `<crux/app*.h>`, public
 `<crux/NAME.h>` headers except the frozen three and its own tree. Every Zephyr header, the Sockets profile, a header of
 another tree of this repository and every Crux composition interface fail. A `<crux/NAME_zephyr.h>` or
-`<crux/NAME_linux.h>` header fails by its name (`COMPOSITION_NAME`), so the rule holds without `--crux-root`; `applications/managed_controller/src`
+`<crux/NAME_linux.h>` header fails by its name (`COMPOSITION_NAME`), so the rule holds without `--crux-root`; `tests/framework/fixture/image/src`
 has the same name rule. `tests/framework/tooling/test_boundary.py` (`TemplateApplication`) checks it. `scripts/framework/check_template.py`
 checks the template's build files: they add no source or include path from outside the folder.
 
-A C or C++ source or header under `applications/managed_controller/`, `framework/`, `include/`, `zephyr/`, `tests/framework/fixture/` or
-`templates/framework-product/` that lies in none of the checked trees fails the check (`MODULE_TREES` in `scripts/framework/check_boundary.py`), so
+A C or C++ source or header under `tests/framework/fixture/image/`, `framework/`, `include/`, `zephyr/`, `tests/framework/fixture/` or
+`tests/framework/fixture/product_template/` that lies in none of the checked trees fails the check (`MODULE_TREES` in `scripts/framework/check_boundary.py`), so
 a source cannot escape the rules by its place. Build files, the web assets of `framework/management/` and the data
-files of `applications/managed_controller/conf/` and `applications/managed_controller/boards/` are not sources.
+files of `tests/framework/fixture/image/conf/` and `tests/framework/fixture/image/boards/` are not sources.
 
 ### The supervision headers of `framework/ports/zephyr`
 
@@ -295,7 +295,7 @@ hook, so the public interface is not enough for these. `FRAMEWORK_OS_ZEPHYR_HEAD
 | `zephyr/device.h` | The device of the retained region, for the retention API. |
 | `zephyr/devicetree.h` | The lookup of the retained region by its node label `crux_framework_retained`, which the board overlay names. |
 
-`applications/managed_controller/src`, the composition zone, the core and `include` keep failing on each of the five, except
+`tests/framework/fixture/image/src`, the composition zone, the core and `include` keep failing on each of the five, except
 `zephyr/devicetree.h`, which the composition zone already has. `tests/framework/tooling/test_boundary.py`
 (`FrameworkAdapterSupervision`) pins the set and checks both sides.
 
@@ -304,7 +304,7 @@ hook, so the public interface is not enough for these. `FRAMEWORK_OS_ZEPHYR_HEAD
 - The CMake side. The check reads includes only and does not see include paths from CMake. The
   composition zone is built as its own library (`framework/compose/CMakeLists.txt`) that links `crux::file_zephyr`
   privately, so no other target gets an include path from it. `tests/framework/tooling/test_boundary.py`
-  keeps checking that `applications/managed_controller/CMakeLists.txt` adds none, and `tests/framework/tooling/test_file.py` checks that
+  keeps checking that `tests/framework/fixture/image/CMakeLists.txt` adds none, and `tests/framework/tooling/test_file.py` checks that
   only the composition zone's library links the composition interface and that the zone adds no
   include path.
 - Whether a mount works. The check does not run anything.

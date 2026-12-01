@@ -102,7 +102,7 @@ What each one tells you:
   `OK`. It also fails when a document drifts from the statement that a test pins, which matters as soon as you
   change a document.
 - `check_boundary.py` prints `boundary check passed`. It checks the include rules of the source trees. A test file
-  under `tests/framework/host` is outside those trees, but a change to `applications/managed_controller/` or `framework/` is not.
+  under `tests/framework/host` is outside those trees, but a change to `tests/framework/fixture/image/` or `framework/` is not.
 - `check_spdx.py` checks that each first-party C, CMake, Kconfig, Python and shell file starts with the licence
   identifier line. A new file without it fails.
 - `check-format.sh` checks that every C file is formatted as `.clang-format` says, with clang-format 18.1.8. It
@@ -152,7 +152,7 @@ What was not run: clang-tidy and checkpatch on my machine (CI runs them), anythi
 
 The [workflow table in CONTRIBUTING.md](contributing.md#build-and-test) lists the jobs and when they run. For this
 change read `Tooling tests`, `Host tests` (sanitizer off and on), `Boundary check`, `Patch style` and `Static
-analysis`. A change to `applications/managed_controller/`, `zephyr/`, a configuration fragment, an overlay or `tests/framework` takes its evidence from CI,
+analysis`. A change to `tests/framework/fixture/image/`, `zephyr/`, a configuration fragment, an overlay or `tests/framework` takes its evidence from CI,
 and the pull request says so. A build in CI is not a run on a board.
 
 A red job is a result to read, not a check to relax: extend a check rather than loosen it.

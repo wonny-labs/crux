@@ -2,7 +2,7 @@
 
 This page sets up the environment and takes you to a first working command, on x86_64 Linux without a board.
 The Dev Container is the route: one Docker image with the tools of the CI jobs. The [Tutorial](tutorial.md)
-continues from here and builds the base image. This repository builds two configurations of `applications/managed_controller/`:
+continues from here and builds the base image. This repository builds two configurations of `tests/framework/fixture/image/`:
 
 - `base`: the controller image with every framework service and no application ([definition](glossary.md#framework-and-build-configurations)).
 - `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).

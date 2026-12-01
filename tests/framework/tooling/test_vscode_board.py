@@ -2,7 +2,7 @@
 """Checks of the VS Code files: the board tasks, the three Cortex-Debug profiles and scripts/framework/build-board.sh.
 
 The tasks are named by the standard verbs with the target first (Board: Build, Board: Flash, Board: Clean). Board:
-Build runs scripts/framework/build-board.sh for one board and one build configuration of applications/managed_controller/. The script builds in
+Build runs scripts/framework/build-board.sh for one board and one build configuration of tests/framework/fixture/image/. The script builds in
 build/<board folder>/<configuration> and points the link build/current at the folder it has just built, so the
 profiles and Board: Flash use the last board build, whatever its board. Board: Flash checks for the J-Link probe and runs west flash in one process, so a missing probe
 stops it; Board: Debug and Board: Attach run the same check as the hidden preLaunchTask. This repository has no native_sim application to build or run (its native_sim targets are the Twister
@@ -30,7 +30,7 @@ DEVCONTAINER = ROOT / "scripts/framework/pending/devcontainer"
 SCRIPT = ROOT / "scripts" / "framework" / "build-board.sh"
 BUDGET = ROOT / "scripts" / "framework" / "ci" / "budget.sh"
 # The application that the board tasks build, relative to the clone.
-APP = "applications/managed_controller"
+APP = "tests/framework/fixture/image"
 
 # The default board, in full: board, revision, SoC and variant. The Budget job writes the same board with the default
 # SoC left out (mimxrt1060_evk@B//qspi), which Zephyr fills in when it resolves the board.
@@ -554,7 +554,7 @@ class Docs(unittest.TestCase):
         names = subprocess.check_output(["git", "-C", str(ROOT), "ls-files"], text=True).splitlines()
         # The framework's own pages and editor files. Crux's pages keep Crux's task names, and the changelog,
         # history and findings record the old names on purpose.
-        framework = ("docs/framework/", "scripts/framework/", "templates/framework-product/", "applications/",
+        framework = ("docs/framework/", "scripts/framework/", "tests/framework/fixture/product_template/", "tests/framework/fixture/image/",
                      "framework/", "tests/framework/")
         current = [n for n in names
                    if ((n.endswith(".md") and n.startswith(framework))

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Board build of one build configuration of applications/managed_controller/, for the VS Code tasks and debug profiles: base, the base image,
+# Board build of one build configuration of tests/framework/fixture/image/, for the VS Code tasks and debug profiles: base, the base image,
 # or minimal (the usage text defines both).
 #
 #   scripts/framework/build-board.sh [--board <board>] <configuration>   build it in build/<board folder>/<configuration>
@@ -107,7 +107,7 @@ if [[ ! -f "$build/build.ninja" ]]; then
     [[ -z "$overlay" ]] || cmake_args+=("-DEXTRA_DTC_OVERLAY_FILE=$overlay")
 fi
 
-west build --pristine=never -b "$board" -d "$build" applications/managed_controller ${cmake_args[@]+"${cmake_args[@]}"}
+west build --pristine=never -b "$board" -d "$build" tests/framework/fixture/image ${cmake_args[@]+"${cmake_args[@]}"}
 
 if [[ ! -f "$build/zephyr/zephyr.elf" ]]; then
     printf 'build-board: the build produced no %s\n' "$build/zephyr/zephyr.elf" >&2

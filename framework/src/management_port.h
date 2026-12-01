@@ -12,7 +12,7 @@
  *
  * The composition zone implements this port in framework/compose/management_start.c. The
  * framework start (framework/src/framework.c) calls it in the base image, and
- * applications/managed_controller/src/composition.c calls it in the management configuration. The
+ * tests/framework/fixture/image/src/composition.c calls it in the management configuration. The
  * order below is a reading of three Crux sources at the pinned revision, and it has not run on a
  * board: the "Boot order" section of docs/framework/management-in-a-product.md, the header
  * components/tls_certificate/include/crux/tls_certificate_start.h (start the module once the

@@ -72,17 +72,17 @@ class BaseBuildJob(unittest.TestCase):
 class BaseApplication(unittest.TestCase):
     def test_the_crux_module_switch_is_never_turned_off(self):
         # The baseline gate lives in the Crux module. Turning it off would turn the gate off.
-        text = (ROOT / "applications" / "managed_controller" / "prj.conf").read_text()
+        text = (ROOT / "tests" / "framework" / "fixture" / "image" / "prj.conf").read_text()
         self.assertNotIn("CONFIG_CRUX_MODULE=n", text)
         self.assertNotIn("# CONFIG_CRUX_MODULE is not set", text)
 
     def test_application_is_named_for_this_repository(self):
-        cmake = (ROOT / "applications" / "managed_controller" / "CMakeLists.txt").read_text()
+        cmake = (ROOT / "tests" / "framework" / "fixture" / "image" / "CMakeLists.txt").read_text()
         self.assertIn("project(crux_controller)", cmake)
         self.assertNotIn("product_x", cmake)
 
     def test_application_links_only_public_crux_targets_and_the_framework(self):
-        cmake = (ROOT / "applications" / "managed_controller" / "CMakeLists.txt").read_text()
+        cmake = (ROOT / "tests" / "framework" / "fixture" / "image" / "CMakeLists.txt").read_text()
         links = [line for line in cmake.splitlines() if "target_link_libraries" in line]
         self.assertTrue(links)
         for line in links:

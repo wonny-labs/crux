@@ -106,10 +106,10 @@ default filter, and the fetched modules stay on disk.
 ## Run the base image scenarios
 
 One command runs every scenario of the base image, because it points Twister at the whole `tests/framework`
-directory. It is the command of the check `base-native-sim`:
+directory. It is the command of the check `base-native-sim`. `--exclude-tag product` leaves out the product template's own first test, which the template job runs in the template's workspace:
 
 ```bash
-west twister -p native_sim/native/64 -T crux/tests/framework \
+west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
   --inline-logs --clobber-output -O twister-out-base
 ```
 
@@ -151,7 +151,7 @@ The command of the check `base-build`. It needs the SDK and the Mbed TLS modules
 
 ```bash
 west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux/build/base \
-  crux/applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
   "-DEXTRA_CONF_FILE=conf/base.conf" \
   "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```

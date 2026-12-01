@@ -22,7 +22,7 @@ import unittest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-TEMPLATE = ROOT / "templates" / "framework-product"
+TEMPLATE = ROOT / "tests" / "framework" / "fixture" / "product_template"
 APP = TEMPLATE / "app"
 BOARDS = APP / "boards"
 REFERENCE = "mimxrt1060_evk_mimxrt1062_qspi"
@@ -46,7 +46,7 @@ def code(path):
 
 
 def readme_block(heading):
-    """The first ```sh block under a heading of templates/framework-product/README.md, as a list of lines."""
+    """The first ```sh block under a heading of tests/framework/fixture/product_template/README.md, as a list of lines."""
     text = (TEMPLATE / "README.md").read_text()
     section = text.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
     block = re.search(r"```sh\n(.*?)\n```", section, re.DOTALL)
@@ -179,9 +179,9 @@ class Configuration(unittest.TestCase):
                 self.assertEqual(set(), common & set(assignments(path)))
 
     def test_the_reference_board_has_the_values_of_the_base_image(self):
-        # The base image builds for this board in CI (applications/managed_controller/prj.conf with applications/managed_controller/conf/base.conf).
+        # The base image builds for this board in CI (tests/framework/fixture/image/prj.conf with tests/framework/fixture/image/conf/base.conf).
         merged = {**assignments(APP / "prj.conf"), **assignments(BOARDS / f"{REFERENCE}.conf")}
-        base = {**assignments(ROOT / "applications" / "managed_controller" / "prj.conf"), **assignments(ROOT / "applications" / "managed_controller" / "conf" / "base.conf")}
+        base = {**assignments(ROOT / "tests" / "framework" / "fixture" / "image" / "prj.conf"), **assignments(ROOT / "tests" / "framework" / "fixture" / "image" / "conf" / "base.conf")}
         self.assertEqual(base, merged)
 
     def test_the_reference_board_overlay_has_the_roles_of_the_base_image(self):
@@ -216,7 +216,7 @@ class Configuration(unittest.TestCase):
 class Readme(unittest.TestCase):
     def test_the_joining_steps_copy_pin_commit_and_update(self):
         steps = readme_block("Start a product")
-        self.assertEqual("cp -R crux/templates/framework-product product-workspace/product", steps[1])
+        self.assertEqual("cp -R crux/tests/framework/fixture/product_template product-workspace/product", steps[1])
         self.assertIn("crux/scripts/framework/pin_template.py --crux crux", steps[2])
         self.assertEqual(["west init -l product", "west update"], steps[-2:])
         for step in steps:

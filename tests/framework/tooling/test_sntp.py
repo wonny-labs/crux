@@ -106,7 +106,7 @@ class SntpPolicy(unittest.TestCase):
 
 
 class SntpConfiguration(unittest.TestCase):
-    CONF = ROOT / "applications" / "managed_controller" / "conf" / "sntp.conf"
+    CONF = ROOT / "tests" / "framework" / "fixture" / "image" / "conf" / "sntp.conf"
     SYMBOLS = {
         # symbol: (type, default, range)
         "CRUX_FRAMEWORK_TIME_SERVER": ("string", '"192.168.77.1"', None),
@@ -148,7 +148,7 @@ class SntpBuildFiles(unittest.TestCase):
     # module (framework/CMakeLists.txt) builds for the base image.
 
     def text(self):
-        return "\n".join(code_lines(ROOT / "applications" / "managed_controller" / "CMakeLists.txt"))
+        return "\n".join(code_lines(ROOT / "tests" / "framework" / "fixture" / "image" / "CMakeLists.txt"))
 
 
     def test_the_application_links_time_for_every_step(self):
@@ -294,7 +294,7 @@ class SntpSources(unittest.TestCase):
 
     def test_the_glue_is_the_only_caller_of_the_time_authority_in_the_image(self):
         callers = {name: [] for name in self.AUTHORITY_CALLS}
-        for tree in ("applications/managed_controller", "framework"):
+        for tree in ("tests/framework/fixture/image", "framework"):
             for path in sorted((ROOT / tree).rglob("*")):
                 if path.suffix not in (".c", ".h"):
                     continue
@@ -308,7 +308,7 @@ class SntpSources(unittest.TestCase):
         self.assertEqual([], callers["crux_realtime_invalidate"])
 
     def test_no_file_of_the_image_sets_the_native_clock(self):
-        for tree in ("applications/managed_controller", "framework"):
+        for tree in ("tests/framework/fixture/image", "framework"):
             for path in sorted((ROOT / tree).rglob("*")):
                 if path.suffix not in (".c", ".h"):
                     continue
@@ -409,15 +409,15 @@ class SntpSources(unittest.TestCase):
         self.assertEqual(
             frozenset({"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"}),
             check_boundary.COMPOSITION_ZEPHYR_HEADERS)
-        self.assertEqual(["applications/managed_controller/src", "framework/include", "framework/test/include", "framework/src", "framework/compose", "framework/ports/zephyr",
+        self.assertEqual(["tests/framework/fixture/image/src", "framework/include", "framework/test/include", "framework/src", "framework/compose", "framework/ports/zephyr",
                           # Added with the fixture application (delivery stage 3); the zone
                           # allow-lists above stay as they were. The application template
                           # (delivery stage 4) adds a rule and no zone header.
-                          "tests/framework/fixture", "templates/framework-product"],
+                          "tests/framework/fixture", "tests/framework/fixture/product_template"],
                          [rule.directory for rule in check_boundary.RULES])
 
     def test_the_sntp_header_still_fails_outside_the_adapter_zone(self):
-        for tree in ("applications/managed_controller/src", "framework/src", "framework/compose", "framework/include"):
+        for tree in ("tests/framework/fixture/image/src", "framework/src", "framework/compose", "framework/include"):
             with tempfile.TemporaryDirectory() as directory:
                 path = pathlib.Path(directory) / tree / "x.c"
                 path.parent.mkdir(parents=True)

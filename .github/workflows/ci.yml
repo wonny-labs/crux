@@ -76,7 +76,7 @@ jobs:
       tier: ${{ inputs.tier }}
       base: ${{ inputs.base }}
 
-  # The optional framework (framework/, applications/managed_controller, tests/framework). Each
+  # The optional framework (framework/, tests/framework/fixture/image, tests/framework). Each
   # workflow runs the checks of scripts/framework/ci/checks.toml through
   # scripts/framework/ci/run-tier.sh until its jobs join the map file above (ADR-0032).
   framework-ci:

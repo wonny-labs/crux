@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check the TLS policy of a resolved build configuration (criterion 39, requirement SEC7).
 
-    check_tls_policy.py --config BUILD/zephyr/.config --reference applications/managed_controller/conf/base.conf --header-root CRUX
+    check_tls_policy.py --config BUILD/zephyr/.config --reference tests/framework/fixture/image/conf/base.conf --header-root CRUX
 
 The policy (specification section 6.2, SEC7): no protocol below TLS 1.2, and no cipher suite other
 than an ECDHE suite with authenticated encryption or a TLS 1.3 suite; the reference configuration

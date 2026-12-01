@@ -81,7 +81,7 @@ folder. If a check fails, it prints the project that would be fetched and nothin
 runner, builds and runs every scenario of the base image in `tests/framework`, as the `base` job does:
 
 ```bash
-bash scripts/framework/dev-shell.sh west twister -p native_sim/native/64 -T tests/framework --inline-logs --clobber-output -O twister-out-base
+bash scripts/framework/dev-shell.sh west twister -p native_sim/native/64 -T tests/framework --exclude-tag product --inline-logs --clobber-output -O twister-out-base
 ```
 
 It ends like this (the end of each line cut):
@@ -110,7 +110,7 @@ The [supported boards](repository-readme.md#supported-boards) are listed in the 
 This is the cross-build of the base image that the `base` job of CI runs. It needs the Mbed TLS modules of step 3:
 
 ```bash
-bash scripts/framework/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+bash scripts/framework/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
 
 The image is `build/base/zephyr/zephyr.bin` in the clone, next to `zephyr.meta`.

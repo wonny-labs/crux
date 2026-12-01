@@ -81,7 +81,7 @@ def product_sources_with_warning_flags():
     """Basenames of the sources that the application's CMake files build with -Wall -Wextra -Werror."""
     flags = "-Wall -Wextra -Werror"
     flagged = set()
-    app = (ROOT / "applications/managed_controller/CMakeLists.txt").read_text()
+    app = (ROOT / "tests/framework/fixture/image/CMakeLists.txt").read_text()
     if f"target_compile_options(app PRIVATE {flags})" in app:
         for args in statements(app, "target_sources"):
             if args.startswith("app "):
@@ -92,7 +92,7 @@ def product_sources_with_warning_flags():
         for args in statements(module, "zephyr_library_sources"):
             flagged |= c_names(args)
     # The application template, which a product copies.
-    template = (ROOT / "templates/framework-product/app/CMakeLists.txt").read_text()
+    template = (ROOT / "tests/framework/fixture/product_template/app/CMakeLists.txt").read_text()
     if f"target_compile_options(app PRIVATE {flags})" in template:
         for args in statements(template, "target_sources"):
             if args.startswith("app "):
@@ -143,10 +143,10 @@ class ProductKconfigPrefix(unittest.TestCase):
             self.assertIn(symbol, body.replace("CONFIG_", "") if symbol != "CRUX_CONTROLLER_M3" else body)
 
     def test_the_product_defines_no_symbol_of_the_sample(self):
-        self.assertNotIn("config CRUX_CONTROLLER_M3", (ROOT / "applications/managed_controller/Kconfig").read_text())
+        self.assertNotIn("config CRUX_CONTROLLER_M3", (ROOT / "tests/framework/fixture/image/Kconfig").read_text())
 
     def test_every_product_symbol_has_the_prefix(self):
-        for line in (ROOT / "applications/managed_controller/Kconfig").read_text().splitlines():
+        for line in (ROOT / "tests/framework/fixture/image/Kconfig").read_text().splitlines():
             match = re.match(r"\s*(?:menu)?config (\w+)", line)
             if match:
                 self.assertTrue(match.group(1).startswith("CRUX_FRAMEWORK_"), line)
@@ -198,7 +198,10 @@ class StaticAnalysisSection(unittest.TestCase):
         paths = [path.relative_to(ROOT).as_posix() for path in not_analysed()]
         self.assertEqual(32, len(paths))
         flagged = product_sources_with_warning_flags()
-        scenario_paths = {p for p in paths if p.startswith("tests/")}
+        # The base image and the product template are product sources that sit in the fixture folder
+        # until the starter image change (ADR-0032 M2).
+        fixtures = ("tests/framework/fixture/image/", "tests/framework/fixture/product_template/")
+        scenario_paths = {p for p in paths if p.startswith("tests/") and not p.startswith(fixtures)}
         scenario = {pathlib.PurePosixPath(p).name for p in scenario_paths}
         product = {pathlib.PurePosixPath(p).name for p in set(paths) - scenario_paths}
         self.assertEqual(15, len(scenario_paths))

@@ -35,7 +35,7 @@ class ModuleSwitchComment(unittest.TestCase):
     def test_no_file_of_the_application_sets_it(self):
         # The comment says that no file of this repository sets the switch. Comments do not count.
         files = [p for pattern in ("*.conf", "*.overlay", "*.cmake", "CMakeLists.txt")
-                 for p in (ROOT / "applications" / "managed_controller").rglob(pattern)]
+                 for p in (ROOT / "tests" / "framework" / "fixture" / "image").rglob(pattern)]
         files += [p for p in (ROOT / "tests" / "framework").rglob("prj.conf")]
         setters = []
         for path in files:

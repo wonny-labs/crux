@@ -40,7 +40,7 @@ your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in 
 log is the symptom of a missing CA. Then:
 
 ```bash
-bash scripts/framework/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base applications/managed_controller -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+bash scripts/framework/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
 
 The image is `build/base/zephyr/zephyr.bin`, with `zephyr.elf` and `zephyr.meta` next to it. CI uploads no image, so
@@ -179,13 +179,13 @@ is normal.
 
 | Item | Value |
 |---|---|
-| UART log | LPUART1 at 115200 baud (`applications/managed_controller/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay`) |
+| UART log | LPUART1 at 115200 baud (`tests/framework/fixture/image/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay`) |
 | Serial command line | LPUART3 at 115200 baud, the alias `crux-serial0` (same file); with no account, `!setup` at the login prompt creates the first account. No source in this repository says how LPUART3 of this board reaches a terminal (same file, lines 20-21) |
-| Board address | `192.168.77.2/24`, static, no DHCP client (`applications/managed_controller/conf/base.conf`) |
-| MAC address | `02:43:52:55:58:20` (`applications/managed_controller/boards/net.overlay`) |
-| Web management | HTTPS on `192.168.77.2` port 443, with a certificate that the board makes at its first start (`applications/managed_controller/conf/base.conf`) |
+| Board address | `192.168.77.2/24`, static, no DHCP client (`tests/framework/fixture/image/conf/base.conf`) |
+| MAC address | `02:43:52:55:58:20` (`tests/framework/fixture/image/boards/net.overlay`) |
+| Web management | HTTPS on `192.168.77.2` port 443, with a certificate that the board makes at its first start (`tests/framework/fixture/image/conf/base.conf`) |
 | Time server | SNTP at `192.168.77.1`, the default of `CRUX_FRAMEWORK_TIME_SERVER` (`framework/Kconfig`) |
-| Medium | a RAM disk (`applications/managed_controller/boards/management.overlay`), so the accounts, the key and the certificate are made again after each reset |
+| Medium | a RAM disk (`tests/framework/fixture/image/boards/management.overlay`), so the accounts, the key and the certificate are made again after each reset |
 
 ### Reset buttons
 

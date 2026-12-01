@@ -18,7 +18,7 @@ class FileBuildFiles(unittest.TestCase):
     def test_the_zone_library_is_the_only_target_that_links_the_composition_interface(self):
         zone = "\n".join(code_lines(ROOT / "framework" / "compose" / "CMakeLists.txt"))
         self.assertRegex(zone, r"target_link_libraries\(crux_framework_compose PRIVATE[^)]*crux::file_zephyr")
-        for path in sorted(ROOT.glob("applications/managed_controller/**/CMakeLists.txt")):
+        for path in sorted(ROOT.glob("tests/framework/fixture/image/**/CMakeLists.txt")):
             if path.parent.name == "compose":
                 continue
             self.assertNotIn("crux::file_zephyr", "\n".join(code_lines(path)), str(path))

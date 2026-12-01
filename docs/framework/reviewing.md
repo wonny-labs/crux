@@ -105,14 +105,14 @@ a reviewer verifies.
 
 - [ ] **The base image stays the one image.** Practice, from decision D8 of the specification: a capability adds
   no build configuration, CI job or `Budget` row of its own. Offering a second image is a decision of the owner.
-- [ ] **No limit changed to make a build pass.** `applications/managed_controller/budgets/limits.json` holds the rows of `minimal` and `base`; its own
+- [ ] **No limit changed to make a build pass.** `tests/framework/fixture/image/budgets/limits.json` holds the rows of `minimal` and `base`; its own
   comment says that a change there is a reviewed change, and CONTRIBUTING.md says a limit is not changed in the same
   pull request as a pin move to make a bump pass.
 - [ ] **The boundary lists changed together.** A new allowed include means a change of `scripts/framework/check_boundary.py`,
   `tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md` in one pull request that is reviewed as such, with
   the reason why the public interface is not enough (CONTRIBUTING.md, "The boundary"). There is no exception,
   waiver or per-file opt-out.
-- [ ] **No include path in CMake.** `applications/managed_controller/CMakeLists.txt`, `framework/management/management.cmake` and
+- [ ] **No include path in CMake.** `tests/framework/fixture/image/CMakeLists.txt`, `framework/management/management.cmake` and
   `framework/management/entropy.cmake` add none, because the check reads includes only (CONTRIBUTING.md, "The boundary").
 - [ ] **Kconfig dependencies hold in the resolved configuration.** An unmet dependency only prints a warning, and the
   image builds without the service. Look for the checks of the resolved `.config` and `zephyr.dts` in the `base`
@@ -124,7 +124,7 @@ a reviewer verifies.
   rather than loosen it." A new check id goes into `EXPECTED_FULL` in `tests/framework/tooling/test_ci_tiers.py`
   (CONTRIBUTING.md, "CI tiers").
 - [ ] **A driver or HAL question is raised, not settled in passing.** A change that adds GPIO, I2C or SPI use, or a
-  Zephyr driver header in `applications/managed_controller/src`, meets the rules in [adding-a-capability.md](adding-a-capability.md), section 5. The
+  Zephyr driver header in `tests/framework/fixture/image/src`, meets the rules in [adding-a-capability.md](adding-a-capability.md), section 5. The
   roadmap records GPIO, I2C and SPI as out of scope. CONTRIBUTING.md does not rule on them.
 
 ## 6. Evidence in the pull request

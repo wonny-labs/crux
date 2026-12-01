@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The Budget check of one build configuration: build it with the Zephyr baseline gate required,
 # check that the configuration is what was built, then collect its static resource use, check it
-# against applications/managed_controller/budgets/limits.json and summarise it. It prints the numbers to the log, and on GitHub also
+# against tests/framework/fixture/image/budgets/limits.json and summarise it. It prints the numbers to the log, and on GitHub also
 # to the job summary (scripts/framework/pin_evidence.py reads the table from the log for the pin pull request).
 # No image, ELF or map file is uploaded, because the repository publishes hashes only.
 #
@@ -20,7 +20,7 @@ mkdir -p "$build/budget"
 args=(-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON)
 if [ -n "$CONF" ]; then args+=("-DEXTRA_CONF_FILE=$CONF"); fi
 if [ -n "$OVERLAY" ]; then args+=("-DEXTRA_DTC_OVERLAY_FILE=$OVERLAY"); fi
-west build -p always -b "$BOARD" -d "$build" crux/applications/managed_controller -- \
+west build -p always -b "$BOARD" -d "$build" crux/tests/framework/fixture/image -- \
   "${args[@]}" 2>&1 | tee "$build/budget/build.log"
 west build -d "$build" -t rom_report > "$build/budget/rom_report.log" 2>&1
 west build -d "$build" -t ram_report > "$build/budget/ram_report.log" 2>&1
@@ -51,4 +51,4 @@ PY
   echo "Run-time values (stack use, heap peaks, timing) are not measured."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 python crux/scripts/framework/budgets/check.py --measurement measurement.json \
-  --limits crux/applications/managed_controller/budgets/limits.json
+  --limits crux/tests/framework/fixture/image/budgets/limits.json

@@ -138,19 +138,19 @@ class PortAndZone(unittest.TestCase):
 
 class BaseImage(unittest.TestCase):
     def test_the_fragment_turns_on_the_console(self):
-        values = conf_values("applications/managed_controller/conf/base.conf")
+        values = conf_values("tests/framework/fixture/image/conf/base.conf")
         for key in ("CONFIG_CRUX_SERIAL", "CONFIG_CRUX_CLI", "CONFIG_CRUX_CLI_CONSOLE"):
             self.assertEqual("y", values.get(key), key)
         self.assertEqual("n", values.get("CONFIG_SHELL"))
 
     def test_the_console_runs_in_the_device_management_band(self):
-        for path in ("applications/managed_controller/conf/base.conf", "tests/framework/base/prj.conf"):
+        for path in ("tests/framework/fixture/image/conf/base.conf", "tests/framework/base/prj.conf"):
             with self.subTest(path=path):
                 priority = int(conf_values(path)["CONFIG_CRUX_CLI_CONSOLE_PRIORITY"])
                 self.assertTrue(11 <= priority <= 13, priority)
 
     def test_the_board_file_names_the_console_uart(self):
-        text = code_of(read("applications/managed_controller/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay"))
+        text = code_of(read("tests/framework/fixture/image/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay"))
         self.assertRegex(text, r"crux-serial0\s*=\s*&lpuart3\s*;")
         self.assertRegex(text, r"&lpuart3\s*\{[^}]*status\s*=\s*\"okay\"")
         # Logging keeps LPUART1, so the console and the log never share a UART.
@@ -158,7 +158,7 @@ class BaseImage(unittest.TestCase):
         self.assertNotRegex(text, r"crux-serial0\s*=\s*&lpuart1\b")
 
     def test_no_other_board_file_or_fragment_names_the_alias(self):
-        for path in sorted((ROOT / "applications" / "managed_controller").rglob("*")):
+        for path in sorted((ROOT / "tests" / "framework" / "fixture" / "image").rglob("*")):
             if path.suffix not in (".overlay", ".conf") or path.name == "mimxrt1060_evk_mimxrt1062_qspi.overlay":
                 continue
             code = "\n".join(line.split("#", 1)[0] if path.suffix == ".conf" else line
@@ -188,10 +188,10 @@ class ContributingTable(unittest.TestCase):
 
         text = read("docs/framework/contributing.md")
         rows = {line.split("|")[1].strip(): line for line in text.splitlines()
-                if line.startswith(("| `applications/managed_controller/", "| `framework/"))}
+                if line.startswith(("| `tests/framework/fixture/image/", "| `framework/"))}
         for name in sorted(check_boundary.COMPOSITION_CRUX_HEADERS):
             with self.subTest(header=name):
-                for tree in ("`applications/managed_controller/src` (`main()` of `base` and `minimal`)",
+                for tree in ("`tests/framework/fixture/image/src` (`main()` of `base` and `minimal`)",
                              "`framework/compose/` (the composition zone of the module)"):
                     self.assertIn(f"`<{name}>`", rows[tree], tree)
 

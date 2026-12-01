@@ -8,13 +8,15 @@ none of these paths, such as the small fixture trees of the tests, is checked as
 
 import pathlib
 
-# The base image folder; one name so that a later rename changes one line.
-APPLICATION = "applications/managed_controller"
+# The base image and the product template, test fixtures until the starter image change (ADR-0032
+# M2); one name each, so that the later move changes one line. Both lie under tests/framework.
+APPLICATION = "tests/framework/fixture/image"
+TEMPLATE = "tests/framework/fixture/product_template"
 
 TREES = (
     "framework",
     APPLICATION,
-    "templates/framework-product",
+    TEMPLATE,
     "tests/framework",
     "scripts/framework",
     "docs/framework",

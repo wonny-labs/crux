@@ -27,7 +27,7 @@ policy mean this repository's own code, as opposed to the Crux platform code tha
    framework code that does that for File, for HTTPS management and for the serial command line.
 3. A [composition interface](#boundary-and-zones), a Crux header such as `<crux/file_zephyr.h>` that only
    composition code may include.
-4. `applications/managed_controller/src/composition.c`, with `composition_start()`: the clock check of `minimal`. It is not the composition zone
+4. `tests/framework/fixture/image/src/composition.c`, with `composition_start()`: the clock check of `minimal`. It is not the composition zone
    and it includes no composition interface.
 
 ## Framework and build configurations
@@ -50,16 +50,16 @@ prefix that check B-4 refuses, map to these in `scripts/framework/rename-map.tsv
 management over HTTPS, the serial command line, time synchronisation over SNTP and the operator reboot
 (`CRUX_FRAMEWORK_*` in `framework/Kconfig`). A service composes one or more Crux components.
 
-**Build configuration.** A named set of Kconfig fragments and devicetree overlays that builds one image of `applications/managed_controller/`.
+**Build configuration.** A named set of Kconfig fragments and devicetree overlays that builds one image of `tests/framework/fixture/image/`.
 This repository has two, each with a CI build job named after it, its own row in the `Budget` matrix and in
-`applications/managed_controller/budgets/limits.json`, and a row in the [capabilities](capabilities.md#build-configurations) table:
+`tests/framework/fixture/image/budgets/limits.json`, and a row in the [capabilities](capabilities.md#build-configurations) table:
 
 - `base`: the controller image with every framework service and no application; the image that products build on and testers run.
 - `minimal`: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).
 
-`base` is built from `applications/managed_controller/prj.conf` with the fragment `applications/managed_controller/conf/base.conf`, which turns on the framework's symbol,
+`base` is built from `tests/framework/fixture/image/prj.conf` with the fragment `tests/framework/fixture/image/conf/base.conf`, which turns on the framework's symbol,
 and the overlays `boards/net.overlay`, `boards/management.overlay` and `boards/retained.overlay`; `minimal` is
-`applications/managed_controller/prj.conf` alone. `scripts/framework/build-board.sh` builds either. What each one has and has not run is in
+`tests/framework/fixture/image/prj.conf` alone. `scripts/framework/build-board.sh` builds either. What each one has and has not run is in
 [roadmap.md](roadmap.md), and how a service is added is in [adding-a-capability.md](adding-a-capability.md).
 
 **Base image.** The image of the build configuration `base`.
@@ -104,7 +104,7 @@ the Web composition interface `<crux/web_zephyr.h>`, and the place that starts t
 `zephyr/net/tls_credentials.h`. It implements port headers such as `framework/src/storage_port.h`,
 `framework/src/management_port.h` and `framework/src/cli_port.h`.
 "Composition" has [four meanings](#product-platform-and-composition). Here the composition zone holds the
-framework code that does what Crux calls composition (meaning 1). Do not confuse `applications/managed_controller/src/composition.c`, the clock
+framework code that does what Crux calls composition (meaning 1). Do not confuse `tests/framework/fixture/image/src/composition.c`, the clock
 check of `minimal`, with the zone.
 
 **Composition interface.** A Crux header that names a provider and is meant for composition code only,
@@ -131,7 +131,7 @@ publish.
 (`SOCKET_PROFILE` in `scripts/framework/check_boundary.py`: `sys/socket.h`, `netinet/in.h`, `arpa/inet.h`,
 `poll.h`, `fcntl.h`, `unistd.h`, `errno.h`, `time.h`). No tree of this repository may include the ones that are not
 ISO C headers; `errno.h` and `time.h` are also ISO C headers, so they are allowed in every tree. The base image
-turns on the Crux targets `crux::sockets` and `crux::netif` (`applications/managed_controller/conf/base.conf`), which the Crux services use.
+turns on the Crux targets `crux::sockets` and `crux::netif` (`tests/framework/fixture/image/conf/base.conf`), which the Crux services use.
 
 ## Build, pin and evidence
 
@@ -175,7 +175,7 @@ note names the revision it was read at.
 
 **Budget.** The static resource check. The `Budget` job in `.github/workflows/framework-budget.yml` builds `minimal` and
 `base`, reads the memory region table and the ROM and RAM reports, and `scripts/framework/budgets/check.py` compares them
-with `applications/managed_controller/budgets/limits.json`, which declares a minimum percentage of free space per region for each
+with `tests/framework/fixture/image/budgets/limits.json`, which declares a minimum percentage of free space per region for each
 configuration (placeholder values, 25 percent). It measures size only, not stack use, heap use or timing. A new
 configuration needs a row in the limits file first, because the checker fails one that has none.
 
@@ -282,7 +282,7 @@ devicetree names it with the alias `crux-watchdog0`; the `base-config` check of 
 **HWINFO.** Zephyr's hardware information API. Crux System reads the reset cause through it.
 
 **RAM disk.** A Zephyr disk that keeps its data in RAM, so nothing survives a reset. The base image uses it as its
-medium (`CONFIG_DISK_DRIVER_RAM` in `applications/managed_controller/conf/base.conf`).
+medium (`CONFIG_DISK_DRIVER_RAM` in `tests/framework/fixture/image/conf/base.conf`).
 
 **FatFs.** The FAT file system library (ChaN) that the base image's board build uses on the RAM disk.
 
@@ -291,7 +291,7 @@ release dry run produces SPDX files from `west spdx` and parses them (`RELEASE.m
 
 **PHY and MDIO.** The PHY is the Ethernet physical-layer chip on the board. MDIO is the management interface
 through which the Ethernet controller configures it. The Crux reference composition applies an "MDIO completion
-correction" that `applications/managed_controller/conf/base.conf` does not; the board runs of the `net` image, which used the same
+correction" that `tests/framework/fixture/image/conf/base.conf` does not; the board runs of the `net` image, which used the same
 `boards/net.overlay`, show the link coming up without it.
 
 **Friction.** A heading used in findings for a point where using the public Crux interface took extra work, was

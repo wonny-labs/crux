@@ -260,7 +260,7 @@ class Check(unittest.TestCase):
 
 class DeclaredLimits(unittest.TestCase):
     def test_limits_file_declares_minimal_and_base_with_placeholder_margins(self):
-        data = json.loads((ROOT / "applications" / "managed_controller" / "budgets" / "limits.json").read_text())
+        data = json.loads((ROOT / "tests" / "framework" / "fixture" / "image" / "budgets" / "limits.json").read_text())
         self.assertEqual(["minimal", "base"], list(data["min_free_percent"]))
         for step in ("minimal", "base"):
             self.assertEqual(
@@ -270,7 +270,7 @@ class DeclaredLimits(unittest.TestCase):
             self.assertTrue(all(v == 25 for v in data["min_free_percent"][step].values()))
 
     def test_the_base_fixture_passes_the_declared_limits(self):
-        data = json.loads((ROOT / "applications" / "managed_controller" / "budgets" / "limits.json").read_text())
+        data = json.loads((ROOT / "tests" / "framework" / "fixture" / "image" / "budgets" / "limits.json").read_text())
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         build = make_build_dir(pathlib.Path(directory.name) / "build")
@@ -303,7 +303,7 @@ class BudgetWorkflow(unittest.TestCase):
     def test_the_job_covers_the_declared_steps_and_uploads_nothing(self):
         job = self.load()["jobs"]["budget"]
         steps = set(job["strategy"]["matrix"]["config"])
-        data = json.loads((ROOT / "applications" / "managed_controller" / "budgets" / "limits.json").read_text())
+        data = json.loads((ROOT / "tests" / "framework" / "fixture" / "image" / "budgets" / "limits.json").read_text())
         self.assertTrue(steps <= set(data["min_free_percent"]))
         for step in job["steps"]:
             self.assertNotIn("upload-artifact", step.get("uses", ""))
@@ -323,7 +323,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(0, collected.returncode, collected.stderr)
         checked = subprocess.run(
             [sys.executable, str(ROOT / "scripts" / "framework" / "budgets" / "check.py"), "--measurement", str(out),
-             "--limits", str(ROOT / "applications" / "managed_controller" / "budgets" / "limits.json")],
+             "--limits", str(ROOT / "tests" / "framework" / "fixture" / "image" / "budgets" / "limits.json")],
             capture_output=True, text=True,
         )
         self.assertEqual(0, checked.returncode, checked.stdout + checked.stderr)

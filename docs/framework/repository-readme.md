@@ -3,7 +3,7 @@
 Crux Controller is a controller framework for building devices on [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.
 
 - **Framework:** common controller services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
-- **Starter template:** the [application template](../../templates/framework-product/README.md), the starting point of a product repository, copied once.
+- **Starter template:** the [application template](../../tests/framework/fixture/product_template/README.md), the starting point of a product repository, copied once.
 
 It runs on Zephyr today, as a Zephyr module.
 It is for developers of device products.
@@ -69,7 +69,7 @@ CI writes the same board target as `mimxrt1060_evk@B//qspi`, with the default So
 
 A product is a firmware repository outside this one.
 It imports Crux and this module, and adds its own application.
-Start it from the [application template](../../templates/framework-product/README.md), a folder that a product team copies once.
+Start it from the [application template](../../tests/framework/fixture/product_template/README.md), a folder that a product team copies once.
 [`tests/framework/product_integration/west.yml`](../../tests/framework/product_integration/west.yml) is the manifest of a fixture product that imports this repository in that way, and `run.sh` in the same folder builds and runs it on `native_sim`.
 Read the Crux guides at the revision that `west.yml` pins:
 
@@ -84,7 +84,7 @@ Read the Crux guides at the revision that `west.yml` pins:
 |---|---|
 | Understand the source trees, the zones, the threads and how Crux is consumed | [Architecture](architecture.md), with the [glossary](glossary.md) |
 | Know what is built and what has run on a board | [Roadmap](roadmap.md) |
-| Start a product repository on the framework | [Application template](../../templates/framework-product/README.md), with the [controller framework](design/controller-framework.md) page |
+| Start a product repository on the framework | [Application template](../../tests/framework/fixture/product_template/README.md), with the [controller framework](design/controller-framework.md) page |
 | Make a first change, from a branch to a pull request | [First change](first-change.md), then [CONTRIBUTING.md](contributing.md) |
 | Add a capability | [Adding a capability](adding-a-capability.md) and [the composition zone](composition-zone.md) |
 | Review a change | [Reviewing](reviewing.md) |

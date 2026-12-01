@@ -268,7 +268,7 @@ class FullTierScopeTest(unittest.TestCase):
         self.assertEqual(EVERY_CHANGE, self.jobs(["docs/framework/glossary.md", "README.md"]))
 
     def test_a_source_change_runs_ci_and_budget_but_not_the_path_filtered_jobs(self):
-        self.assertEqual(EVERY_CHANGE, self.jobs(["applications/managed_controller/src/policy.c"]))
+        self.assertEqual(EVERY_CHANGE, self.jobs(["tests/framework/fixture/image/src/policy.c"]))
 
     def test_a_release_change_also_runs_the_rebuild_and_the_release_dry_run(self):
         self.assertEqual(EVERY_CHANGE | {"rebuild", "release"}, self.jobs(["scripts/framework/release/assemble_bundle.py"]))
@@ -335,31 +335,31 @@ class FastTierTest(unittest.TestCase):
             ["scripts/framework/include-check-pins.json"],
             ["scripts/framework/build-board.sh"],
             ["west.yml"],
-            ["applications/managed_controller/CMakeLists.txt"],
-            ["applications/managed_controller/Kconfig"],
-            ["applications/managed_controller/prj.conf"],
-            ["applications/managed_controller/conf/net.conf"],
-            ["applications/managed_controller/boards/net.overlay"],
-            ["applications/managed_controller/boards/mimxrt1060_evk_mimxrt1062_qspi_B.conf"],
+            ["tests/framework/fixture/image/CMakeLists.txt"],
+            ["tests/framework/fixture/image/Kconfig"],
+            ["tests/framework/fixture/image/prj.conf"],
+            ["tests/framework/fixture/image/conf/net.conf"],
+            ["tests/framework/fixture/image/boards/net.overlay"],
+            ["tests/framework/fixture/image/boards/mimxrt1060_evk_mimxrt1062_qspi_B.conf"],
             ["framework/compose/CMakeLists.txt"],
             ["framework/management/management.cmake"],
             ["tests/native_sim/workload/prj.conf"],
             ["tests/native_sim/workload/CMakeLists.txt"],
             ["tests/framework/host/CMakeLists.txt"],
-            ["applications/managed_controller/budgets/limits.json"],
+            ["tests/framework/fixture/image/budgets/limits.json"],
             ["scripts/framework/budgets/collect.py"],
             ["scripts/framework/pending/devcontainer/Dockerfile"],
             ["scripts/framework/pending/vscode/settings.json"],
             [".clang-format"],
             [".clang-tidy"],
-            ["applications/managed_controller/src/policy.c", "new_area/b.c"],
+            ["tests/framework/fixture/image/src/policy.c", "new_area/b.c"],
         ]
         for changed in cases:
             with self.subTest(changed=changed):
                 self.assert_falls_back(changed)
 
     def test_a_change_touching_many_components_falls_back(self):
-        self.assert_falls_back(["applications/managed_controller/src/a.c", "tests/framework/host/test_a.c", "tests/native_sim/workload/src/a.c",
+        self.assert_falls_back(["tests/framework/fixture/image/src/a.c", "tests/framework/host/test_a.c", "tests/native_sim/workload/src/a.c",
                                 "tests/framework/tooling/test_x.py"])
 
     def test_an_unknown_or_empty_change_falls_back(self):
@@ -376,7 +376,7 @@ class FastTierTest(unittest.TestCase):
     def test_a_product_source_change_runs_the_quick_checks_and_no_board_build(self):
         # A change of a product source runs the host tests, the boundary checks, the C checks and the
         # Twister run of tests/framework, which builds the framework sources from the module.
-        ids = self.ids(["applications/managed_controller/src/policy.c", "docs/framework/architecture.md"])
+        ids = self.ids(["tests/framework/fixture/image/src/policy.c", "docs/framework/architecture.md"])
         expected = (DOCS_READERS | C_CHECKS
                     | {"host-tests-sanitize-off", "host-coverage", "host-tests-sanitize-on"}
                     | set(EXPECTED_FULL["boundary"]) | BASE_TWISTER)
@@ -441,14 +441,14 @@ class PatternTest(unittest.TestCase):
         self.assertTrue(tiers.matches("docs/framework/a/b.md", ["**.md"]))
         self.assertTrue(tiers.matches("docs/framework/a/b.png", ["docs/framework/**"]))
         self.assertFalse(tiers.matches("docsx/a", ["docs/framework/**"]))
-        self.assertTrue(tiers.matches("applications/managed_controller/Kconfig", ["**/Kconfig*"]))
+        self.assertTrue(tiers.matches("tests/framework/fixture/image/Kconfig", ["**/Kconfig*"]))
         self.assertTrue(tiers.matches("Kconfig", ["**/Kconfig*"]))
-        self.assertTrue(tiers.matches("applications/managed_controller/conf/net.conf", ["**/*.conf"]))
-        self.assertFalse(tiers.matches("applications/managed_controller/src/a.c", ["applications/managed_controller/*.c"]))
+        self.assertTrue(tiers.matches("tests/framework/fixture/image/conf/net.conf", ["**/*.conf"]))
+        self.assertFalse(tiers.matches("tests/framework/fixture/image/src/a.c", ["tests/framework/fixture/image/*.c"]))
 
     def test_a_later_negation_removes_earlier_matches(self):
         patterns = ["**", "!docs/framework/**", "!**.md", "docs/framework/keep-*.md"]
-        self.assertTrue(tiers.matches("applications/managed_controller/src/a.c", patterns))
+        self.assertTrue(tiers.matches("tests/framework/fixture/image/src/a.c", patterns))
         self.assertFalse(tiers.matches("docs/framework/glossary.md", patterns))
         self.assertFalse(tiers.matches("README.md", patterns))
         self.assertTrue(tiers.matches("docs/framework/keep-this.md", patterns))

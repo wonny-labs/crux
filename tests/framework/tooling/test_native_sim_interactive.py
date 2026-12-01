@@ -164,7 +164,7 @@ class Build(unittest.TestCase):
             self.assertIn(call, code)
 
     def test_the_product_application_does_not_use_it(self):
-        for path in (ROOT / "applications" / "managed_controller").rglob("*"):
+        for path in (ROOT / "tests" / "framework" / "fixture" / "image").rglob("*"):
             if path.is_file():
                 text = path.read_text(errors="replace")
                 self.assertNotIn("NET_NATIVE_OFFLOADED_SOCKETS", text, path)
@@ -188,7 +188,7 @@ class OffloadFix(unittest.TestCase):
         self.assertEqual([f"{SCENARIO}/CMakeLists.txt"], users)
 
     def test_no_product_build_file_names_the_driver_or_the_copy(self):
-        for tree in ("applications/managed_controller", "framework", "scripts/framework/release"):
+        for tree in ("tests/framework/fixture/image", "framework", "scripts/framework/release"):
             self.assertTrue((ROOT / tree).is_dir(), tree)
             for path in (ROOT / tree).rglob("*"):
                 if path.is_file():

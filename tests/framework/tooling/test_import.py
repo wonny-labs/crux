@@ -81,6 +81,7 @@ class ImageIdentity(unittest.TestCase):
     def test_the_framework_cmake_reads_no_application_folder(self):
         text = (ROOT / "framework/CMakeLists.txt").read_text(encoding="utf-8")
         self.assertNotIn("applications/", text)
+        self.assertNotIn("tests/framework/fixture", text)
         self.assertNotIn("${crux_framework_root}/budgets", text)
         self.assertIn("${crux_framework_root}/scripts/framework/budgets", text)
 

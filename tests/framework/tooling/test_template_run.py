@@ -4,7 +4,7 @@ the image and the host timeout.
 
 The rules held here:
 
-- the workspace step follows the joining steps of templates/framework-product/README.md with the commit of the clone
+- the workspace step follows the joining steps of tests/framework/fixture/product_template/README.md with the commit of the clone
   that runs it, clones that commit before west update, checks the resolved project list, the
   framework's commit and the template checks of the copy, and refuses a folder that it did not make;
 - the build steps use the verified Zephyr gate; the native_sim build checks that the framework is the
@@ -169,7 +169,7 @@ class Script(unittest.TestCase):
 
     def test_the_workspace_follows_the_joining_steps_with_the_commit_of_the_clone(self):
         self.assertIn("rev-parse HEAD", self.text)
-        self.assertIn('cp -R "$repo/templates/framework-product" "$folder/product"', self.text)
+        self.assertIn('cp -R "$repo/tests/framework/fixture/product_template" "$folder/product"', self.text)
         self.assertIn('scripts/framework/pin_template.py" --crux "$repo"', self.text)
         self.assertIn("west init -l product", self.text)
         self.assertLess(self.text.index("git clone"), self.text.index("west update"))

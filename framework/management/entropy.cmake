@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-# The management capability: the entropy rules of the board image. This file is included by applications/managed_controller/CMakeLists.txt, inside
+# The management capability: the entropy rules of the board image. This file is included by tests/framework/fixture/image/CMakeLists.txt, inside
 # the management block, after find_package(Zephyr) and project(). The native_sim scenario does not
 # include it, because the simulator has a test entropy source and no other one.
 #

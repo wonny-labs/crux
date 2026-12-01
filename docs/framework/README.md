@@ -28,7 +28,7 @@ which directory holds what; [composition-zone.md](composition-zone.md) explains 
 
 ### I want to start a product
 
-[templates/framework-product/README.md](../../templates/framework-product/README.md), the application template that a product team copies once, with
+[tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md), the application template that a product team copies once, with
 [design/controller-framework.md](design/controller-framework.md) for how a product joins the framework.
 
 ### I want to look up how a capability behaves
@@ -114,4 +114,4 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [RELEASE.md](release.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
 | [SECURITY.md](security.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
 | [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
-| [templates/framework-product/README.md](../../templates/framework-product/README.md) | How-to guide | Start a product repository from a copy of the application template. |
+| [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md) | How-to guide | Start a product repository from a copy of the application template. |

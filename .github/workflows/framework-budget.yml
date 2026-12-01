@@ -2,7 +2,7 @@ name: framework-budget
 
 # A thin wrapper: each row runs the job budget-<config> of scripts/framework/ci/checks.toml through
 # scripts/framework/ci/run-tier.sh. scripts/framework/ci/budget.sh builds the configuration with the Zephyr baseline gate
-# required and checks its static resource use against applications/managed_controller/budgets/limits.json. It prints the numbers to
+# required and checks its static resource use against tests/framework/fixture/image/budgets/limits.json. It prints the numbers to
 # the log and to the job summary. No image, ELF or map file is uploaded, because the repository
 # publishes hashes only (CONTRIBUTING.md, CI tiers).
 #

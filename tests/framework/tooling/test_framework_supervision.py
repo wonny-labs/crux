@@ -22,7 +22,7 @@ def c_code(path):
 
 
 def sources():
-    return sorted(p for tree in ("framework", "applications/managed_controller") for p in (ROOT / tree).rglob("*.c"))
+    return sorted(p for tree in ("framework", "tests/framework/fixture/image") for p in (ROOT / tree).rglob("*.c"))
 
 
 class TaskWatchdogChannels(unittest.TestCase):

@@ -55,7 +55,7 @@
     {
       "id": "configuration",
       "type": "pickString",
-      "description": "Build configuration of applications/managed_controller/ to build",
+      "description": "Build configuration of tests/framework/fixture/image/ to build",
       "options": ["minimal", "base"],
       "default": "base"
     }

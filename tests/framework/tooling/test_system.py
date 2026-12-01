@@ -55,7 +55,7 @@ class SystemSources(unittest.TestCase):
         # <zephyr/sys/reboot.h> inside Crux. A product never needs them, and no zone lists them.
         for header in ("zephyr/drivers/watchdog.h", "zephyr/drivers/hwinfo.h",
                        "zephyr/sys/reboot.h", "fsl_wdog.h"):
-            for tree in ("applications/managed_controller/src", "framework/src", "framework/compose", "framework/ports/zephyr", "framework/include"):
+            for tree in ("tests/framework/fixture/image/src", "framework/src", "framework/compose", "framework/ports/zephyr", "framework/include"):
                 with tempfile.TemporaryDirectory() as directory:
                     path = pathlib.Path(directory) / tree / "x.c"
                     path.parent.mkdir(parents=True)
@@ -65,7 +65,7 @@ class SystemSources(unittest.TestCase):
 
     def test_a_private_system_header_fails_in_every_tree(self):
         for name in ("crux/system_zephyr.h", "crux/system_port.h", "system_port.h"):
-            for tree in ("applications/managed_controller/src", "framework/src", "framework/compose", "framework/ports/zephyr"):
+            for tree in ("tests/framework/fixture/image/src", "framework/src", "framework/compose", "framework/ports/zephyr"):
                 with tempfile.TemporaryDirectory() as directory:
                     path = pathlib.Path(directory) / tree / "x.c"
                     path.parent.mkdir(parents=True)

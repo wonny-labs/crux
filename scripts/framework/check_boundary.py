@@ -6,7 +6,7 @@ Seven trees are checked: the sources of the image of ``app``, the four trees of 
 framework module and its interface header, the fixture application of the scenarios and the
 application template.
 
-* ``applications/managed_controller/src`` holds ``main()`` of the base image and of minimal. It may include ISO C headers, public
+* ``tests/framework/fixture/image/src`` holds ``main()`` of the base image and of minimal. It may include ISO C headers, public
   ``<crux/NAME.h>`` headers except the frozen ones, the interface headers of the framework and
   headers of its own tree, and nothing else: no Zephyr header, no Sockets profile, no composition
   interface and no header of ``framework/src``.
@@ -35,12 +35,16 @@ application template.
   framework's health supervision, ``zephyr/task_wdt/task_wdt.h``, ``zephyr/retention/retention.h``,
   ``zephyr/fatal.h``, ``zephyr/device.h`` and ``zephyr/devicetree.h``. It may not include the Sockets
   profile or other POSIX headers, any composition interface, any other Zephyr header, or a vendor or
-  third-party header. Neither zone reaches ``applications/managed_controller/src`` or the other zone. See
+  third-party header. Neither zone reaches ``tests/framework/fixture/image/src`` or the other zone. See
   ``docs/framework/composition-zone.md``.
 
 * ``tests/framework/fixture`` is the fixture application of the scenarios. It may include ISO C
-  headers, the interface headers, public ``<crux/NAME.h>`` headers and ``zephyr/kernel.h``.
-* ``template`` is the application template that a product copies (specification section 7.5). It
+  headers, the interface headers, public ``<crux/NAME.h>`` headers and ``zephyr/kernel.h``. The
+  base image (``tests/framework/fixture/image``) and the product template
+  (``tests/framework/fixture/product_template``) lie inside it as test fixtures until the starter
+  image change (ADR-0032 M2). Each is checked by its own rule only, and the fixture application may
+  not include their headers.
+* ``tests/framework/fixture/product_template`` is the application template that a product copies (specification section 7.5). It
   may include ISO C headers, the interface headers, public ``<crux/NAME.h>`` headers and headers of
   its own tree, and nothing else: no Zephyr header, no Sockets profile, no frozen Crux header and no
   Crux composition interface. A ``<crux/NAME_zephyr.h>`` or ``<crux/NAME_linux.h>`` header fails
@@ -67,7 +71,7 @@ backslash (as C joins them, with nothing in between), reading CRLF line ends, th
 ``%:`` and the trigraph ``??=`` as ``#``, and removing comments. An operand that is not a literal ``<name>`` or ``"name"``
 (a macro, for example) fails, because it cannot be checked. The check does not see include
 paths added by CMake, so the build must not add any; ``tests/framework/tooling/test_boundary.py`` checks
-``applications/managed_controller/CMakeLists.txt`` for that.
+``tests/framework/fixture/image/CMakeLists.txt`` for that.
 """
 
 import argparse
@@ -162,8 +166,8 @@ FIXTURE_ROOT = "tests/framework/fixture"
 FIXTURE_ZEPHYR_HEADERS = frozenset({"zephyr/kernel.h"})
 # The application template (specification section 7.5): every file of the folder is a template
 # source, its tests included.
-TEMPLATE_ROOT = "templates/framework-product"
-MODULE_TREES = ("applications/managed_controller", "framework", FIXTURE_ROOT, TEMPLATE_ROOT)
+TEMPLATE_ROOT = "tests/framework/fixture/product_template"
+MODULE_TREES = ("tests/framework/fixture/image", "framework", FIXTURE_ROOT, TEMPLATE_ROOT)
 SOURCE_SUFFIXES = frozenset(
     ".c .h .inc .cc .cpp .cxx .hh .hpp .hxx .s .S".split()
 )
@@ -194,11 +198,11 @@ class Rule:
 
 
 RULES = (
-    # main() of the base image and of minimal (specification section 7.3, the applications/managed_controller/ tree): ISO C,
+    # main() of the base image and of minimal (specification section 7.3, the tests/framework/fixture/image/ tree): ISO C,
     # public Crux headers (minimal reads the Crux Time clock) and the interface headers of the
     # framework; no Sockets profile, no header of framework/src and no composition interface.
     Rule(
-        "applications/managed_controller/src",
+        "tests/framework/fixture/image/src",
         allow_sockets=False,
         allow_crux=True,
         deny_crux=FROZEN_CRUX_HEADERS,
@@ -354,10 +358,11 @@ def composition_crux_headers(crux_root):
     }
 
 
-def resolves_locally(include, source, tree, extra_roots, headers_only=False):
+def resolves_locally(include, source, tree, extra_roots, headers_only=False, nested=()):
     """True when the quoted header is a file inside the tree, or inside an allowed extra root.
 
-    With headers_only, an extra root counts only for a file whose suffix is .h.
+    With headers_only, an extra root counts only for a file whose suffix is .h. A file inside a
+    nested tree, a checked tree that lies inside this one, is not inside this tree.
     """
     pairs = [(source.parent, tree, False), (tree, tree, False), (tree / "include", tree, False)]
     pairs += [(root, root, headers_only) for root in extra_roots]
@@ -370,17 +375,20 @@ def resolves_locally(include, source, tree, extra_roots, headers_only=False):
             candidate.relative_to(root.resolve())
         except ValueError:
             continue
+        if any(candidate.is_relative_to(inner.resolve()) for inner in nested):
+            continue
         if candidate.is_file() and (not only_headers or candidate.suffix == ".h"):
             return True
     return False
 
 
 def classify(
-    include, angle, source, tree, extra_roots, rule, crux_headers, composition_headers=None, repo=None
+    include, angle, source, tree, extra_roots, rule, crux_headers, composition_headers=None, repo=None,
+    nested=(),
 ):
     """Return a reason when the include is not allowed, otherwise None."""
     if not angle:
-        if resolves_locally(include, source, tree, extra_roots, rule.extra_roots_headers_only):
+        if resolves_locally(include, source, tree, extra_roots, rule.extra_roots_headers_only, nested):
             return None
         return "quoted header is not in this tree (private or port header?)"
     if include in rule.zephyr_allow:
@@ -429,6 +437,17 @@ def classify(
     return "not an ISO C, Sockets profile or public Crux header"
 
 
+def nested_trees(repo, directory):
+    """The checked trees and module trees that lie inside the tree of one rule.
+
+    The base image and the product template lie inside the fixture folder until the starter image
+    change (ADR-0032 M2). Each is checked by its own rule only: the outer rule neither scans nor
+    covers its files, and the outer tree's quoted includes may not name its headers.
+    """
+    names = [rule.directory for rule in RULES] + list(MODULE_TREES)
+    return [repo / name for name in dict.fromkeys(names) if name.startswith(directory + "/")]
+
+
 def check(repo, crux_root=None):
     repo = pathlib.Path(repo)
     crux_headers = public_crux_headers(crux_root) if crux_root else None
@@ -443,7 +462,10 @@ def check(repo, crux_root=None):
         if not tree.is_dir():
             continue
         extra_roots = [repo / name for name in rule.extra_roots]
+        nested = nested_trees(repo, rule.directory)
         for source in sorted(p for p in tree.rglob("*") if p.is_file()):
+            if any(source.is_relative_to(inner) for inner in nested):
+                continue
             relative = source.relative_to(repo).as_posix()
             text = strip_comments(normalise(source.read_bytes().decode("utf-8", errors="replace")))
             for line, logical in logical_lines(text):
@@ -465,7 +487,7 @@ def check(repo, crux_root=None):
                 include = operand.group(1) if angle else operand.group(2)
                 reason = classify(
                     include, angle, source, tree, extra_roots, rule, crux_headers,
-                    composition_headers, repo,
+                    composition_headers, repo, nested,
                 )
                 if reason:
                     violations.append(Violation(relative, line, include, reason))
@@ -475,7 +497,7 @@ def check(repo, crux_root=None):
 
 def uncovered_sources(repo):
     """A violation for each C or C++ source or header of MODULE_TREES that no rule covers."""
-    checked = [repo / rule.directory for rule in RULES]
+    checked = [(repo / rule.directory, nested_trees(repo, rule.directory)) for rule in RULES]
     found = []
     for name in MODULE_TREES:
         top = repo / name
@@ -484,7 +506,11 @@ def uncovered_sources(repo):
         for path in sorted(p for p in top.rglob("*") if p.is_file()):
             if path.suffix not in SOURCE_SUFFIXES:
                 continue
-            if any(path.is_relative_to(tree) for tree in checked):
+            # A module tree inside another (the base image inside the fixture folder) is read once.
+            if any(path.is_relative_to(inner) for inner in nested_trees(repo, name)):
+                continue
+            if any(path.is_relative_to(tree) and not any(path.is_relative_to(n) for n in nested)
+                   for tree, nested in checked):
                 continue
             found.append(
                 Violation(
