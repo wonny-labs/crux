@@ -77,7 +77,7 @@ A product team that consumes Crux as a west module starts with [Secure managemen
 - Dependencies and vulnerabilities: the [dependency review procedure](dependency-review.md) and its records for [Mbed TLS](dependency-review-mbed-tls-4.1.1.md), [the wolf projects](dependency-review-wolf-pins.md) and [FatFs](dependency-review-fatfs-r0.16.md), with [ADR-0006](decisions/0006-cryptographic-dependency-policy.md) for the cryptographic dependency policy.
 - Static analysis and coding rules: [static-analysis coverage](static-analysis-coverage.md), [static analysis of target code](coding-guidelines.md#static-analysis-of-target-code) and the [MISRA C position](coding-guidelines.md#misra-c-position).
 
-Known gap: the repository has no security policy file (`SECURITY.md`) and no recorded route for reporting a vulnerability. Raise it with the maintainer before relying on one.
+To report a vulnerability or to see the supported versions, read the [security policy](../SECURITY.md).
 
 ## Contribute to the platform
 
