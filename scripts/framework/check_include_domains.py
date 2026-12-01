@@ -17,8 +17,8 @@ those two steps (CHECK_COMMIT, CHECK_SHA256, KIT_COMMIT, CHECKER_SHA256, WRAPPER
 checkout without .github, they are read from scripts/framework/include-check-pins.json, which a test keeps
 equal to ci.yml while ci.yml exists.
 
-The Crux checkout is --crux-root, or else the folder crux, then crux-pilot, beside this
-repository (the west workspace layout). The checkout's own revision is not checked: a revision
+The Crux checkout is --crux-root, or else this repository when it holds both files (the
+framework is part of Crux, ADR-0032), or else the folder crux, then crux-pilot, beside it. The checkout's own revision is not checked: a revision
 other than the pinned commit passes when both files are the same.
 
 Usage: python3 scripts/framework/check_include_domains.py [--repo DIR] [--crux-root DIR]
@@ -32,13 +32,18 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import framework_trees  # noqa: E402
 
 CHECKER = "templates/product/check_domain_includes.py"
 WRAPPER = "templates/product/style/check-includes.sh"
-WORKFLOW = pathlib.Path(".github") / "workflows" / "ci.yml"
-DATA_FILE = pathlib.Path("scripts") / "include-check-pins.json"
+WORKFLOW = pathlib.Path(".github") / "workflows" / "framework-ci.yml"
+DATA_FILE = pathlib.Path("scripts") / "framework" / "include-check-pins.json"
 CRUX_FOLDERS = ("crux", "crux-pilot")
 WORKFLOW_KEYS = ("CHECK_COMMIT", "CHECK_SHA256", "KIT_COMMIT", "CHECKER_SHA256", "WRAPPER_SHA256")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -113,6 +118,9 @@ def find_crux_root(repo, given):
         if not root.is_dir():
             raise CheckError(f"the Crux checkout {root} does not exist")
         return root.resolve()
+    # The framework lives in the Crux repository (ADR-0032): the two files are in this tree.
+    if (repo / CHECKER).is_file() and (repo / WRAPPER).is_file():
+        return repo
     for name in CRUX_FOLDERS:
         candidate = repo.parent / name
         if candidate.is_dir():
@@ -139,8 +147,37 @@ def verify(crux_root, pins):
     return paths[CHECKER], paths[WRAPPER]
 
 
-def run(repo, checker, wrapper):
-    """Run the checker, then the wrapper, from the repository root, as the workflow does."""
+def framework_copy(repo, directory):
+    """A Git tree in directory with only the framework's tracked files of repo, at their paths.
+
+    The framework is part of the Crux repository (ADR-0032); the product include check covers the
+    framework's files, as it covered the framework's own repository before, and not Crux's."""
+    specs = framework_trees.pathspecs(repo)
+    if not specs:
+        return repo
+    names = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "--", *specs], check=True,
+                           capture_output=True).stdout.decode().split("\0")
+    target = pathlib.Path(directory)
+    for name in filter(None, names):
+        source = repo / name
+        if source.is_file():
+            (target / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target / name)
+    subprocess.run(["git", "-C", str(target), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(target), "add", "-A"], check=True)
+    return target
+
+
+def run(repo, checker, wrapper, in_tree=False):
+    """Run the checker, then the wrapper, from the repository root, as the workflow does. With the
+    two files in this tree (in_tree), they run over a copy of the framework's files only."""
+    if not in_tree:
+        return run_in(repo, checker, wrapper)
+    with tempfile.TemporaryDirectory() as directory:
+        return run_in(framework_copy(repo, directory), checker, wrapper)
+
+
+def run_in(repo, checker, wrapper):
     environment = dict(os.environ, PYTHON=sys.executable)
     commands = (
         [sys.executable, str(checker), "--product", "."],
@@ -172,7 +209,7 @@ def main(argv=None):
         print(f"check_include_domains: pins from {pins['source']}, Crux checkout {crux_root}",
               flush=True)
         checker, wrapper = verify(crux_root, pins)
-        status = run(repo, checker, wrapper)
+        status = run(repo, checker, wrapper, in_tree=crux_root == repo)
     except CheckError as error:
         print(f"check_include_domains: {error}", file=sys.stderr)
         return 2

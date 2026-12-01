@@ -109,7 +109,9 @@ class Workspace:
 
     def pin(self, checker, wrapper, commit="c" * 40):
         data = {"commit": commit, "files": {CHECKER: checker, WRAPPER: wrapper}}
-        (self.repo / "scripts" / "include-check-pins.json").write_text(json.dumps(data))
+        pins = self.repo / "scripts" / "framework" / "include-check-pins.json"
+        pins.parent.mkdir(parents=True, exist_ok=True)
+        pins.write_text(json.dumps(data))
 
     def run(self, *args):
         return subprocess.run(
@@ -211,7 +213,7 @@ class DefaultCruxRoot(unittest.TestCase):
 class PinSource(unittest.TestCase):
     def write_ci(self, ws, **values):
         (ws.repo / ".github" / "workflows").mkdir(parents=True)
-        (ws.repo / ".github" / "workflows" / "ci.yml").write_text(CI_SNIPPET.format(**values))
+        (ws.repo / ".github" / "workflows" / "framework-ci.yml").write_text(CI_SNIPPET.format(**values))
 
     def test_the_workflow_pins_win_over_the_data_file_when_the_workflow_exists(self):
         ws = Workspace(self)
@@ -246,7 +248,7 @@ class PinSource(unittest.TestCase):
 
     def test_without_the_workflow_and_the_data_file_the_run_fails(self):
         ws = Workspace(self)
-        (ws.repo / "scripts" / "include-check-pins.json").unlink()
+        (ws.repo / "scripts" / "framework" / "include-check-pins.json").unlink()
         result = ws.run("--crux-root", str(ws.crux))
         self.assertEqual(2, result.returncode)
         self.assertIn("include-check-pins.json", result.stderr)
@@ -288,9 +290,15 @@ class ScriptRules(unittest.TestCase):
                 names.update(alias.name.split(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom):
                 names.add(node.module.split(".")[0])
-        stdlib = {"argparse", "hashlib", "json", "os", "pathlib", "re", "subprocess", "sys"}
+        stdlib = {"argparse", "hashlib", "json", "os", "pathlib", "re", "shutil", "subprocess", "sys", "tempfile"}
+        # framework_trees is this repository's own module beside the script, with no imports of its own
+        # beyond pathlib.
+        local = {"framework_trees"}
         self.assertTrue(names)
-        self.assertEqual(set(), names - stdlib, "import outside the reviewed standard modules")
+        self.assertEqual(set(), names - stdlib - local, "import outside the reviewed standard modules")
+        trees = ast.parse((SCRIPT.parent / "framework_trees.py").read_text())
+        self.assertEqual({"pathlib"}, {alias.name for node in ast.walk(trees) if isinstance(node, ast.Import)
+                                       for alias in node.names})
 
 
 def sibling_crux():
@@ -300,9 +308,9 @@ def sibling_crux():
     return None
 
 
-@unittest.skipIf(sibling_crux() is None, "no Crux checkout named crux or crux-pilot beside this repository")
 class RealCheckout(unittest.TestCase):
-    """In a west workspace (the dev container, a local workspace) the real check runs."""
+    """The framework is in the Crux repository (ADR-0032), so the real check reads the two Crux files
+    from this tree, without a checkout beside it."""
 
     def test_the_check_passes_on_this_repository(self):
         result = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True,
