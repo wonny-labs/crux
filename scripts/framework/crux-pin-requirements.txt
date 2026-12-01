@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# The tools of the pin job (.github/workflows/crux-pin-update.yml and templates/framework-product/Jenkinsfile.example) and every
+# The tools of the pin job (.github/workflows/crux-pin-update.yml and scripts/framework/pending/Jenkinsfile.example) and every
 # package they pull in, each with the SHA-256 of every file PyPI has for that release. Install
 # scripts/framework/crux-pin-build-requirements.txt first, then this file with
 #   pip install --require-hashes --no-build-isolation --only-binary :all: --no-binary docopt -r ...

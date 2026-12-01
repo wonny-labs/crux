@@ -17,7 +17,7 @@ import json
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "budgets"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "budgets"))
 
 import collect  # noqa: E402
 

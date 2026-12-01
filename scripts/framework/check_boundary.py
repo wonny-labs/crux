@@ -147,7 +147,7 @@ COMPOSITION_NAME = re.compile(r"^crux/[A-Za-z0-9_]+_(?:zephyr|linux)\.h$")
 
 # The interface headers of the framework: <crux/fwk/NAME.h>, one level, each a file of
 # framework/include/crux/fwk in this repository. A rule names whether its tree may include them.
-FRAMEWORK_API_ROOT = "include"
+FRAMEWORK_API_ROOT = "framework/include"
 FRAMEWORK_API = re.compile(r"^crux/fwk/[A-Za-z0-9_]+\.h$")
 
 # The top-level trees whose C and C++ sources and headers must each sit in a checked tree. A
@@ -158,8 +158,8 @@ FIXTURE_ROOT = "tests/framework/fixture"
 FIXTURE_ZEPHYR_HEADERS = frozenset({"zephyr/kernel.h"})
 # The application template (specification section 7.5): every file of the folder is a template
 # source, its tests included.
-TEMPLATE_ROOT = "template"
-MODULE_TREES = ("app", "framework", FRAMEWORK_API_ROOT, "zephyr", FIXTURE_ROOT, TEMPLATE_ROOT)
+TEMPLATE_ROOT = "templates/framework-product"
+MODULE_TREES = ("applications/managed_controller", "framework", FIXTURE_ROOT, TEMPLATE_ROOT)
 SOURCE_SUFFIXES = frozenset(
     ".c .h .inc .cc .cpp .cxx .hh .hpp .hxx .s .S".split()
 )
@@ -349,6 +349,9 @@ def resolves_locally(include, source, tree, extra_roots, headers_only=False):
     """
     pairs = [(source.parent, tree, False), (tree, tree, False), (tree / "include", tree, False)]
     pairs += [(root, root, headers_only) for root in extra_roots]
+    # A source may also name an extra root's header relative to its own folder ("../../src/x.h"
+    # from framework/ports/zephyr); the header must still lie inside that root.
+    pairs += [(source.parent, root, headers_only) for root in extra_roots]
     for base, root, only_headers in pairs:
         candidate = (base / include).resolve()
         try:

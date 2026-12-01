@@ -43,7 +43,7 @@ class TaskWatchdogChannels(unittest.TestCase):
         self.assertEqual([("supervisor_zephyr.c", "channel_expired")], calls)
 
     def test_the_task_watchdog_has_no_hardware_behind_it(self):
-        code = c_code(ROOT / "framework" / "os" / "supervisor_zephyr.c")
+        code = c_code(ROOT / "framework" / "ports" / "zephyr" / "supervisor_zephyr.c")
         self.assertIn("task_wdt_init(NULL)", code)
         self.assertIn("!IS_ENABLED(CONFIG_TASK_WDT_HW_FALLBACK)", code)
         kconfig = (ROOT / "framework" / "Kconfig").read_text()
@@ -85,7 +85,7 @@ class ImageIdentity(unittest.TestCase):
     def configuration_hash_code(self):
         cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
         found = re.search(r'COMMAND "\$\{PYTHON_EXECUTABLE\}" -c\s+"([^"]*)"\s+'
-                          r'"\$\{crux_fwk_root\}/budgets" "\$\{DOTCONFIG\}" '
+                          r'"\$\{crux_fwk_root\}/scripts/framework/budgets" "\$\{DOTCONFIG\}" '
                           r'"\$\{WEST_TOPDIR\}"', cmake)
         self.assertIsNotNone(found, "the configuration hash is not computed by scripts/framework/budgets/collect.py")
         self.assertNotIn("${", found.group(1))
@@ -143,7 +143,7 @@ class ImageIdentity(unittest.TestCase):
         self.assertIn("RESULT_VARIABLE crux_fwk_config_result", block)
         self.assertIn("if(NOT crux_fwk_config_result EQUAL 0)", block)
         self.assertIn("message(FATAL_ERROR", block)
-        self.assertIn('CMAKE_CONFIGURE_DEPENDS "${crux_fwk_root}/budgets/collect.py"', block)
+        self.assertIn('CMAKE_CONFIGURE_DEPENDS "${crux_fwk_root}/scripts/framework/budgets/collect.py"', block)
 
     # The diagnostic shows the difference of what crux-firmware-identity-v2 hashes: the normalised
     # configurations with each build's own west workspace written as WEST_TOPDIR.

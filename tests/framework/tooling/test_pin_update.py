@@ -19,7 +19,7 @@ import pin_evidence  # noqa: E402
 
 WORKFLOWS = ROOT / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "crux-pin-update.yml"
-JENKINS = ROOT / "templates/framework-product/Jenkinsfile.example"
+JENKINS = ROOT / "scripts/framework/pending/Jenkinsfile.example"
 LOCK = ROOT / "scripts" / "framework" / "crux-pin-requirements.txt"
 BUILD_LOCK = ROOT / "scripts" / "framework" / "crux-pin-build-requirements.txt"
 # docopt is published only as source. It is built with the hashed setuptools of BUILD_LOCK, installed
@@ -472,7 +472,7 @@ class ArchitectureNamesTheFiles(unittest.TestCase):
             self.assertIn(f"`{path.name}`", row)
 
     def test_the_top_level_files_row_names_the_jenkins_example(self):
-        self.assertIn("`templates/framework-product/Jenkinsfile.example`", self.row("| `README.md`, `CONTRIBUTING.md`"))
+        self.assertIn("`scripts/framework/pending/Jenkinsfile.example`", self.row("| `README.md`, `CONTRIBUTING.md`"))
 
 
 class Contributing(unittest.TestCase):
@@ -507,7 +507,7 @@ class AllowList(unittest.TestCase):
 
     def test_the_workflow_and_the_jenkins_example_allow_exactly_the_files_of_the_pin_move(self):
         update = "\n".join(s.get("run", "") for s in yaml.safe_load(WORKFLOW.read_text())["jobs"]["update"]["steps"])
-        for name, text in (("workflow", update), ("templates/framework-product/Jenkinsfile.example", JENKINS.read_text())):
+        for name, text in (("workflow", update), ("scripts/framework/pending/Jenkinsfile.example", JENKINS.read_text())):
             found = allow_paths(text)
             self.assertEqual(len(found), len(set(found)), name)
             self.assertEqual(self.expected(), set(found), name)
@@ -596,7 +596,7 @@ class JenkinsExample(unittest.TestCase):
     def test_it_names_what_the_crux_bot_still_leaves_open_and_what_the_hook_sees(self):
         # The pinned Crux bot checks the commit's staged paths, ignores replace refs and refuses a
         # changed .git/config; the hook still gets every variable but the token's.
-        for name, text in (("workflow", WORKFLOW.read_text()), ("templates/framework-product/Jenkinsfile.example", self.text)):
+        for name, text in (("workflow", WORKFLOW.read_text()), ("scripts/framework/pending/Jenkinsfile.example", self.text)):
             flat = " ".join(text.replace("#", " ").replace("//", " ").split())
             self.assertIn("every variable except the token", flat, name)
             self.assertIn("while the hook runs", flat, name)
@@ -669,7 +669,7 @@ class JenkinsExample(unittest.TestCase):
 
 
 class JenkinsCopyBlock(unittest.TestCase):
-    """Runs the check-and-copy part of the fetch stage, taken verbatim from templates/framework-product/Jenkinsfile.example, on a
+    """Runs the check-and-copy part of the fetch stage, taken verbatim from scripts/framework/pending/Jenkinsfile.example, on a
     local Crux checkout. The part before it (venv, pip, west init and update) needs the network."""
 
     @classmethod

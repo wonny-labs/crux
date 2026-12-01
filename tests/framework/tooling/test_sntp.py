@@ -17,7 +17,7 @@ import fake_crux  # noqa: E402
 
 
 FRAMEWORK_SRC = ROOT / "framework" / "src"
-FRAMEWORK_OS = ROOT / "framework" / "os"
+FRAMEWORK_OS = ROOT / "framework" / "ports" / "zephyr"
 
 
 def c_code(path):

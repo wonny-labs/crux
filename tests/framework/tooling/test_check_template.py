@@ -59,7 +59,7 @@ def path_problems(files):
 
 
 def cmake(body):
-    return {"applications/managed_controller/CMakeLists.txt": CMAKE_HEAD + body, "applications/managed_controller/src/main.c": ""}
+    return {"app/CMakeLists.txt": CMAKE_HEAD + body, "app/src/main.c": ""}
 
 
 class BuildFiles(unittest.TestCase):
@@ -114,10 +114,10 @@ class BuildFiles(unittest.TestCase):
                 self.assertEqual(1, len(build_problems(cmake(command + "\n"))), command)
 
     def test_a_cmake_file_anywhere_in_the_folder_is_read(self):
-        files = {"applications/managed_controller/cmake/extra.cmake": "target_sources(app PRIVATE ../../../x.c)\n"}
+        files = {"app/cmake/extra.cmake": "target_sources(app PRIVATE ../../../x.c)\n"}
         problems = build_problems(files)
         self.assertEqual(1, len(problems))
-        self.assertIn("applications/managed_controller/cmake/extra.cmake:1", problems[0])
+        self.assertIn("app/cmake/extra.cmake:1", problems[0])
 
     def test_find_package_of_zephyr_is_allowed(self):
         self.assertEqual([], build_problems(cmake("")))
@@ -126,10 +126,10 @@ class BuildFiles(unittest.TestCase):
 class Paths(unittest.TestCase):
     def test_a_clean_copy_passes(self):
         files = {"west.yml": "manifest:\n  remotes:\n    - name: wonny-labs\n      url-base: https://github.com/wonny-labs\n",
-                 "applications/managed_controller/boards/native_sim_native_64.overlay": "/delete-node/ &storage_partition;\n/ {\n  chosen { };\n};\n"
+                 "app/boards/native_sim_native_64.overlay": "/delete-node/ &storage_partition;\n/ {\n  chosen { };\n};\n"
                                                   "mount-point = \"/RAM:\";\n",
-                 "applications/managed_controller/src/main.c": "/* A comment. */\n// Another.\n#include <crux/logging.h>\n",
-                 "applications/managed_controller/CMakeLists.txt": CMAKE_HEAD + "target_sources(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main.c)\n",
+                 "app/src/main.c": "/* A comment. */\n// Another.\n#include <crux/logging.h>\n",
+                 "app/CMakeLists.txt": CMAKE_HEAD + "target_sources(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main.c)\n",
                  "README.md": "Run `cp -R crux-controller/template product-workspace/product`.\n"
                               "See [the guide](https://github.com/wonny-labs/crux-controller/blob/main/docs/x.md).\n"}
         self.assertEqual([], path_problems(files))
@@ -143,17 +143,17 @@ class Paths(unittest.TestCase):
                 self.assertIn("west.yml:1", problems[0])
 
     def test_a_relative_path_that_leaves_the_copy_fails(self):
-        problems = path_problems({"applications/managed_controller/src/main.c": '#include "../../../framework/src/x.h"\n'})
+        problems = path_problems({"app/src/main.c": '#include "../../../framework/src/x.h"\n'})
         self.assertEqual(1, len(problems), problems)
         problems = path_problems({"README.md": "See [the page](../docs/x.md).\n"})
         self.assertEqual(1, len(problems), problems)
 
     def test_a_relative_path_inside_the_copy_passes(self):
-        self.assertEqual([], path_problems({"applications/managed_controller/src/main.c": '#include "../common/x.h"\n', "applications/managed_controller/common/x.h": ""}))
+        self.assertEqual([], path_problems({"app/src/main.c": '#include "../common/x.h"\n', "app/common/x.h": ""}))
 
     def test_the_git_folder_and_a_build_folder_are_not_read(self):
         files = {".git/config": "url = /srv/git/product\n", "build/CMakeCache.txt": "/home/user/x/y\n",
-                 "applications/managed_controller/build/zephyr/x.txt": "/home/user/x/y\n"}
+                 "app/build/zephyr/x.txt": "/home/user/x/y\n"}
         self.assertEqual([], path_problems(files))
 
     def test_a_binary_file_is_skipped(self):
@@ -179,7 +179,7 @@ class CommandLine(unittest.TestCase):
     def test_exit_one_and_report_when_violated(self):
         result = self.invoke(cmake("target_sources(app PRIVATE ../../x.c)\n"))
         self.assertEqual(1, result.returncode)
-        self.assertIn("applications/managed_controller/CMakeLists.txt:4", result.stdout)
+        self.assertIn("app/CMakeLists.txt:4", result.stdout)
 
     def test_each_check_runs_alone(self):
         files = {**cmake("target_sources(app PRIVATE src/main.c)\n"), "west.yml": "path: /home/user/x\n"}

@@ -3,7 +3,7 @@
 
 The rules held here:
 
-- the folder has the shape of Crux's templates/product: a west manifest repository with applications/managed_controller/, its
+- the folder has the shape of Crux's templates/product: a west manifest repository with app/, its
   CMake file, prj.conf, main(), the board files of native_sim and of the reference board, and a
   first test;
 - the manifest names the framework, imports its manifest (so Crux comes at the framework's pin),
@@ -83,10 +83,10 @@ class Layout(unittest.TestCase):
                 self.assertIn(path.stem, allowed)
 
     def test_the_folder_has_the_files_of_a_product_repository(self):
-        for name in ("README.md", "west.yml", ".gitignore", "applications/managed_controller/CMakeLists.txt", "applications/managed_controller/prj.conf",
-                     "applications/managed_controller/src/main.c", "applications/managed_controller/testcase.yaml", "applications/managed_controller/boards/native_sim_native_64.conf",
-                     "applications/managed_controller/boards/native_sim_native_64.overlay", f"applications/managed_controller/boards/{REFERENCE}.conf",
-                     f"applications/managed_controller/boards/{REFERENCE}.overlay"):
+        for name in ("README.md", "west.yml", ".gitignore", "app/CMakeLists.txt", "app/prj.conf",
+                     "app/src/main.c", "app/testcase.yaml", "app/boards/native_sim_native_64.conf",
+                     "app/boards/native_sim_native_64.overlay", f"app/boards/{REFERENCE}.conf",
+                     f"app/boards/{REFERENCE}.overlay"):
             with self.subTest(name=name):
                 self.assertTrue((TEMPLATE / name).is_file(), name)
 
