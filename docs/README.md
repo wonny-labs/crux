@@ -66,7 +66,7 @@ A product team that consumes Crux as a west module starts with [Secure managemen
 ## Secure boot and firmware update
 
 1. The [boot overview](boot-overview.md), then the [secure boot and update review](secure-boot-and-update-review.md).
-2. [Boot composition](boot-composition.md) and [taking the composition to an RT1062 product board](boot-porting-rt1062.md) (its eMMC variant is section 4).
+2. [Boot composition](boot-composition.md) and [taking the composition to an RT1062 product board](boot-porting-rt1062.md) (its eMMC variant is section 4), and the [eMMC boot path](boot-emmc-boot-path.md) design for the first-stage image and the RAM-resident bootloader.
 3. Developer tools, not Crux interfaces: the [boot image inspection](boot-image-inspection.md) and the [boot reproducibility check](boot-reproducibility.md). The [HAB status page](boot-hab-status.md) says what exists for HAB.
 4. The [verification ladder](secure-boot-verification-ladder.md): which level of test can prove which claim.
 5. The [board test procedure](secure-boot-board-test-procedure.md) and the [bench session kit](secure-boot-bench-session.md). Neither approves a board operation.
