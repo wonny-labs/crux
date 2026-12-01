@@ -33,6 +33,16 @@ def repo_root():
     return pathlib.Path(out.stdout.strip()).resolve()
 
 
+def in_framework_trees(root, names):
+    """The names under the framework's paths, or all names when root holds none of them.
+
+    Crux's own sources have Crux's analysis (framework_trees.py, ADR-0032)."""
+    trees = tuple(spec.rstrip("/") + "/" for spec in framework_trees.pathspecs(root) if not spec.startswith(":"))
+    if not trees:
+        return names
+    return (name for name in names if name.startswith(trees))
+
+
 def tracked_sources(root):
     """Every C and C++ source that git lists, tracked or new but not ignored, that exists."""
     out = subprocess.run(
@@ -42,10 +52,7 @@ def tracked_sources(root):
     )
     # -z keeps a path with a non-ASCII character as it is. Without it git quotes the path.
     names = (os.fsdecode(name) for name in out.stdout.split(b"\0") if name)
-    # Only the framework's paths; Crux's own sources have Crux's analysis (framework_trees.py).
-    trees = tuple(spec.rstrip("/") + "/" for spec in framework_trees.pathspecs(root) if not spec.startswith(":"))
-    if trees:
-        names = (name for name in names if name.startswith(trees))
+    names = in_framework_trees(root, names)
     paths = (root / name for name in names)
     return sorted({path for path in paths if path.is_file()})
 
@@ -53,7 +60,8 @@ def tracked_sources(root):
 def database_sources(database, root):
     """The sources of this repository in a compile database, each once and in order.
 
-    Files outside the repository and files in a build directory are not this repository's sources.
+    Files outside the repository and files in a build directory are not this repository's sources,
+    and in Crux only the framework's paths are (in_framework_trees).
     """
     root = pathlib.Path(root).resolve()
     found = set()
@@ -67,6 +75,8 @@ def database_sources(database, root):
         except ValueError:
             continue
         if relative.parts and relative.parts[0] == "build":
+            continue
+        if not list(in_framework_trees(root, [relative.as_posix()])):
             continue
         found.add(root / relative)
     return sorted(found)

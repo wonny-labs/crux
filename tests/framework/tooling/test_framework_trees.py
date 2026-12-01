@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The framework's repository-wide checks cover the framework's paths, not all of Crux (ADR-0032)."""
 
+import json
 import pathlib
 import subprocess
 import sys
@@ -87,6 +88,17 @@ class AnalysisScope(unittest.TestCase):
         names = [p.relative_to(ROOT).as_posix() for p in analyze_host.tracked_sources(ROOT)]
         self.assertIn("framework/src/startup.c", names)
         self.assertFalse([n for n in names if n.startswith(("components/", "samples/", "tests/build/"))])
+
+    def test_the_analysed_database_sources_are_framework_sources_only(self):
+        # A Zephyr build of the framework compiles Crux's components too; Crux's own analysis covers them.
+        entries = [{"directory": str(ROOT), "file": str(ROOT / name), "command": "cc"}
+                   for name in ("framework/src/startup.c", "components/thread/ports/zephyr/thread_native.c",
+                                "tests/framework/host/fuzz/fuzz_driver.c")]
+        with tempfile.TemporaryDirectory() as directory:
+            database = pathlib.Path(directory) / "compile_commands.json"
+            database.write_text(json.dumps(entries))
+            names = [p.relative_to(ROOT).as_posix() for p in analyze_host.database_sources(database, ROOT)]
+        self.assertEqual(["framework/src/startup.c", "tests/framework/host/fuzz/fuzz_driver.c"], names)
 
 
 if __name__ == "__main__":

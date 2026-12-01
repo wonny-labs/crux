@@ -12,8 +12,8 @@ native_sim compiles with the host's GCC, whose command lines carry options that 
 The script therefore writes a copy of the database in which each command keeps only what the
 analysis needs: the defines, the include paths, the forced includes (-include and -imacros, which
 carry the Kconfig values), the language standard and the word size, with clang as the compiler.
-Files outside the repository (Zephyr, Crux, generated files) are left out, as analyze_host.py leaves
-them out. The tracked sources that the database does not hold are printed at the end.
+Files outside the framework's paths (Zephyr, Crux's own components, generated files) are left out, as
+analyze_host.py leaves them out. The tracked sources that the database does not hold are printed at the end.
 
 Usage: python3 scripts/framework/analyze_zephyr.py --database BUILD/compile_commands.json [--extra-arg ARG]...
 Environment: CLANG_TIDY names the tool (default clang-tidy-18).
