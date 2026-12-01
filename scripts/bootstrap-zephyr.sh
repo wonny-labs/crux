@@ -45,7 +45,9 @@ if [[ "${1:-}" == "--install-sdk" ]]; then
         sdk_args+=(--personal-access-token "$CRUX_GITHUB_TOKEN")
     fi
     # GitHub Releases sometimes answers 5xx for a while (sha256.sum, the SDK archive, the toolchain).
-    # Repeat the install a few times on such a failure only; a checksum mismatch or a 4xx stops it.
+    # Repeat the install a few times on such a failure only; a checksum mismatch, a 4xx or a TLS
+    # failure stops it. Exception: setup.sh hides the cause of a failed toolchain download, so any
+    # such failure is repeated, a 4xx or a TLS failure included.
     # A repeat is safe: west downloads into a temporary directory that it removes, and moves the SDK
     # into place only after the checksum matched; the SDK's setup.sh removes a partial toolchain
     # download, creates the toolchain directory only after it, and skips a toolchain already there.

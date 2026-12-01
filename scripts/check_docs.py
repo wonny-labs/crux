@@ -146,8 +146,9 @@ def install_tool(policy, root=ROOT):
             return response.read()
 
     # GitHub Releases sometimes answers 5xx for a while. A checksum mismatch is never retried.
-    # The docs-links job has ten minutes in all. No new attempt starts after 180 s of waiting
-    # and failing, so with the 120 s timeout of one attempt the download ends within about 300 s.
+    # The docs-links job has ten minutes in all, and that timeout is the hard bound. No new attempt
+    # starts after 180 s of waiting and failing, so the download ends within about 300 s only if
+    # each attempt ends within its 120 s socket timeout, which limits each read, not the attempt.
     archive_bytes = retry_transient.retry(download, deadline=180)
     if hashlib.sha256(archive_bytes).hexdigest() != digest:
         raise ValueError("lychee release archive SHA-256 mismatch")

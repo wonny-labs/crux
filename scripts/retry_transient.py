@@ -9,7 +9,8 @@ as it was, and the job fails.
 Only transient failures are repeated: HTTP 5xx, a network error or a timeout. A 4xx answer, a
 checksum mismatch, a TLS failure (including a certificate that does not verify) and every other
 error end the run at once, so verification is never weakened. A failed name lookup is a network
-error and is repeated.
+error and is repeated. One exception: the SDK's toolchain download prints no cause, so every
+failure of it is repeated, a 4xx and a TLS failure included (see TRANSIENT_OUTPUT).
 
 As a module:   retry_transient.retry(operation, deadline=S)   # operation() raises on failure
 As a program:  retry_transient.py [--attempts N] [--base-delay S] [--max-delay S] [--deadline S]
@@ -42,8 +43,10 @@ MAX_DELAY = 60    # No single wait is longer than this.
 # What a failed command printed. A line is transient when it names a 5xx answer or a network
 # failure. West prints `Failed to download <url>: 504` and `Failed to fetch: 502, <body>`. The SDK's
 # setup.sh downloads the toolchain with `wget -q`, which hides the status; it prints only
-# `ERROR: GNU toolchain download failed`, and removes the partial file before it exits. That line
-# also covers a 404 or a full disk, which are then repeated up to the bound and fail again.
+# `ERROR: GNU toolchain download failed`, and removes the partial file before it exits. This line
+# is the one exception to the rule above: it also covers a 4xx, a TLS failure and a full disk,
+# which are then repeated up to the bound and fail again. The checksum and TLS checks themselves
+# are not weakened; only the run takes longer before it fails.
 TRANSIENT_OUTPUT = re.compile(
     r"(Failed to (download|fetch)\b[^\n]*?[:,] 5\d\d\b"
     r"|toolchain download failed"

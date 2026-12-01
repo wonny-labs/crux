@@ -288,7 +288,8 @@ class WiringTest(unittest.TestCase):
             self.assertEqual(3, download.call_count)
 
     def test_the_lychee_download_has_a_deadline_inside_the_docs_job_timeout(self):
-        # docs.yml allows the job ten minutes in all.
+        # docs.yml allows the job ten minutes in all; that timeout is the hard bound. The sum below
+        # holds only if each attempt ends within its 120 s socket timeout.
         source = (REPO / "scripts/check_docs.py").read_text()
         match = re.search(r"retry_transient\.retry\(download, deadline=(\d+)\)", source)
         self.assertIsNotNone(match)
