@@ -22,11 +22,16 @@ The container is not the CI runner. It uses Ubuntu's Python 3.12 (not pinned to 
 `python3-venv` (for the virtual environment), `curl` and `sudo` (for the setup script), and PyYAML pinned. The
 Zephyr requirement files are not pinned, as in CI.
 
+**Dev Containers: Reopen in Container** on the clone opens Crux's own container, `.devcontainer/` at the repository
+root, not this one. Until a follow-up change merges the two, use this container through
+`scripts/framework/dev-shell.sh`. Where this page says "the VS Code route", it describes what the framework's
+`devcontainer.json` sets; VS Code does not pick that file up from its present folder.
+
 The files are `scripts/framework/pending/devcontainer/devcontainer.json` (for VS Code), `scripts/framework/pending/devcontainer/Dockerfile` (the image, with the base
 image pinned by digest), `scripts/framework/pending/devcontainer/requirements-tools.txt` (the pinned Python tools),
-`scripts/framework/bootstrap.sh` (the one entry that VS Code runs after the container is created; `CRUX_BOOTSTRAP=host`, `zephyr` or
+`scripts/framework/bootstrap.sh` (the one entry that `devcontainer.json` runs after the container is created; `CRUX_BOOTSTRAP=host`, `zephyr` or
 `all`, the default), `scripts/framework/pending/devcontainer/setup.sh` (the workspace and SDK setup it calls), `scripts/framework/pending/devcontainer/check-host.sh`
-(the check of the folder on the host) and `scripts/framework/dev-shell.sh` (the same without VS Code). The versions follow `ci.yml`, and a tooling test
+(the check of the folder on the host) and `scripts/framework/dev-shell.sh` (the command-line route). The versions follow `ci.yml`, and a tooling test
 compares them. `.gitattributes` pins LF line ends, so that a clone checks the scripts out with LF on every platform.
 For C code, VS Code uses the clangd extension with the image's `clangd-18`, which reads the `compile_commands.json`
 of the last board build of the task **Board: Build** (set in `.clangd`), and `setup.sh` writes the bash Tab
@@ -40,9 +45,9 @@ language server.
 Not run: an image with `gdb` and `ms-vscode.cpptools`, a debug session of the host tests, the VS Code tasks and
 profiles ([board route](board-bring-up.md#vs-code-tasks-and-debug-profiles)).
 
-`scripts/framework/pending/devcontainer/check-host.sh` checks the folder layout on the host before the container is created. VS Code runs it
-as the `initializeCommand` of `devcontainer.json`, on the host side, so it needs bash there: open the folder from
-WSL, as [With VS Code](#with-vs-code) says. It refuses, with a line that starts `check-host:` and exit status 2, a
+`scripts/framework/pending/devcontainer/check-host.sh` checks the folder layout on the host before the container is created.
+`devcontainer.json` names it as its `initializeCommand`, which runs on the host side and needs bash there; no route
+runs it today ([With VS Code](#with-vs-code)). It refuses, with a line that starts `check-host:` and exit status 2, a
 clone that is not in a folder named `crux`, a parent folder that is your home directory or `/`, and a
 parent folder that holds `.ssh`, `.gnupg`, `.bashrc`, `.profile` or `.gitconfig`. It only warns when the parent
 folder holds other entries, because the container sees them (`.crux-extra-ca.crt` is not one of them).
@@ -156,7 +161,7 @@ and the setup then need the root certificate authority (CA) certificate of your 
 for it; each developer places their own file in one of them, and neither is in the repository.
 
 **In the image (preferred).** Place the file in `scripts/framework/pending/devcontainer/certs/` of your clone as a `.crt`, `.pem` or `.cer`
-file, then run **Dev Containers: Rebuild Container**, or `bash scripts/framework/dev-shell.sh` again, which builds the image
+file, then run `bash scripts/framework/dev-shell.sh` again, which builds the image
 again. Git ignores every file there except `README.md` and `.gitkeep`, so the certificate stays on your machine.
 The first RUN step of the Dockerfile, `scripts/framework/pending/devcontainer/install-org-certs.sh`, runs before `apt-get`, the J-Link download
 and every later download. It installs each such file as a `.crt` system certificate: a PEM file (one with a
@@ -273,24 +278,21 @@ printf '%s' "$HOME/work/crux-workspace" | cksum | cut -d' ' -f1
 
 ## With VS Code
 
-Open the clone from a WSL terminal, so that VS Code runs in WSL and finds Docker there:
+**Dev Containers: Reopen in Container** on the clone opens Crux's root `.devcontainer/`, which runs
+`scripts/bootstrap.sh` and not the framework setup. For the commands of this page, use `scripts/framework/dev-shell.sh`
+([Without VS Code](#without-vs-code)), also from a terminal in VS Code on the WSL side.
 
-```bash
-cd ~/work/crux-workspace/crux
-code .
-```
+The framework's `devcontainer.json` becomes usable from VS Code when a follow-up change merges the two containers.
+As that file is written, `check-host.sh` runs first, then the image is built and
+`scripts/framework/pending/devcontainer/setup.sh` runs, with `GH_TOKEN` and the proxy variables passed on.
 
-Run "Dev Containers: Reopen in Container". Before it creates the container, VS Code runs
-`scripts/framework/pending/devcontainer/check-host.sh` on the host side (it needs bash there, which is why the folder is opened from WSL) and
-the creation stops if the layout is refused. Start `code .` from a shell where `GH_TOKEN` and the proxy variables
-are exported if you need them: this route passes them on. The first start builds the image and runs
-`scripts/framework/pending/devcontainer/setup.sh`,
-which does `west init -l --mf scripts/framework/ci/west-framework.yml crux` (the workspace of the CI jobs) and `west update` only when the workspace does not exist yet, installs the
+`setup.sh`, in the container that `dev-shell.sh` starts,
+does `west init -l --mf scripts/framework/ci/west-framework.yml crux` (the workspace of the CI jobs) and `west update` only when the workspace does not exist yet, installs the
 Python requirements of Zephyr and runs `west sdk install` for the SDK version of the CI jobs. That takes a long time
-and downloads several GiB; watch the creation log.
+and downloads several GiB; watch its output.
 The setup runs `west update --narrow -o=--progress`, which fetches only the pinned revisions and prints git's fetch progress, so a long fetch does not look stuck (with `CI` set, it leaves out `-o=--progress`, which would only fill the job log).
-Later starts and rebuilds find all of it already there.
-If the creation fails or is interrupted, run `bash scripts/framework/pending/devcontainer/setup.sh` in a terminal of the container: it carries on, and it runs `west update` again if the first one did not finish.
+Later runs find all of it already there.
+If the setup fails or is interrupted, run the same `dev-shell.sh` command again: it carries on, and it runs `west update` again if the first one did not finish.
 After a change of the pin in `west.yml`, run `west update` by hand: the setup script does not run it again (see [After a pin or SDK change](#after-a-pin-or-sdk-change)).
 
 ## Without VS Code
@@ -376,12 +378,11 @@ Do not reuse a workspace that was made for a `crux-controller` clone: clone `cru
 bash scripts/framework/dev-shell.sh bash -c 'cd /workspaces/ws && west update && cd crux && bash scripts/framework/pending/devcontainer/setup.sh'
 ```
 
-In the VS Code terminal the same is `cd /workspaces/ws && west update`, then
+In a shell that `dev-shell.sh` opened, the same is `cd /workspaces/ws && west update`, then
 `bash crux/scripts/framework/pending/devcontainer/setup.sh`. If `west update` stops half-way, run it again.
 
 A change of the Zephyr SDK version (`ZEPHYR_SDK_VERSION` in `scripts/framework/pending/devcontainer/Dockerfile`) needs the image rebuilt:
-`scripts/framework/dev-shell.sh` rebuilds it on its next run (Docker's layer cache keeps the unchanged layers), and in VS Code
-you run "Dev Containers: Rebuild Container". The setup then installs the new SDK next to the old one in the cache
+`scripts/framework/dev-shell.sh` rebuilds it on its next run (Docker's layer cache keeps the unchanged layers). The setup then installs the new SDK next to the old one in the cache
 volume. The old one is not used any more; delete it to free the space, inside the container:
 
 ```bash

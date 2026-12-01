@@ -11,12 +11,12 @@ framework (see [The adapter zone](#the-adapter-zone)).
 ## Running the check
 
 CI runs two checks in the `Boundary check` job: this repository's `scripts/framework/check_boundary.py`, with the headers
-that the pinned Crux publishes, and the product include check, which comes from Crux. Run them from the
-repository root; the west workspace holds `crux/` beside the clone:
+that Crux publishes, and the product include check, which comes from Crux. Both are in this repository. Run them from
+the repository root:
 
 ```bash
-python scripts/framework/check_boundary.py --crux-root ../crux
-python ../crux/templates/product/check_domain_includes.py --product .
+python scripts/framework/check_boundary.py --crux-root .
+python scripts/framework/check_include_domains.py --checker "$PWD/templates/product/check_domain_includes.py"
 ```
 
 The first command checks the seven trees of `RULES` in the script: `tests/framework/fixture/image/src` (the `main()` of the base image and of
@@ -24,15 +24,15 @@ The first command checks the seven trees of `RULES` in the script: `tests/framew
 fixture application `tests/framework/fixture` and the application template `template`, against the public
 `<crux/NAME.h>` headers of the checkout. The second is the product include check, the script
 `templates/product/check_domain_includes.py` of Crux (see [the glossary](glossary.md#boundary-and-zones)).
-In product mode (`--product`) it reads every C and C++ source under the repository, the tests included, and fails on
+The second command runs it on a copy of the framework's tracked files. In product mode (`--product`) it reads every C
+and C++ source of that copy, the tests included, and fails on
 an include of `<crux/thread.h>`, `<crux/sync.h>`, `<crux/serial.h>` or `<crux/queue.h>`. Its stricter rules apply only
 to a directory named `domain/`, which this repository does not have.
 
 CI downloads that script from a fixed commit of Crux and checks its SHA-256 before it runs it (the step
 `Run the product include check` of the `Boundary check` job). A second step of the job runs the same
-script through the wrapper `check-includes.sh` of Crux, downloaded and checked the same way. The pinned
-Crux contains the same script with the same SHA-256, so a local run uses the pinned copy. Both commands print
-nothing but a pass line on success.
+script through the wrapper `check-includes.sh` of Crux, downloaded and checked the same way. The `devcontainer` job
+checks that the script in this repository has the same SHA-256. Each command ends with a pass line on success.
 
 Without `--crux-root`, `scripts/framework/check_boundary.py` checks the same rules but cannot tell that a `<crux/NAME.h>` name
 is not a public header. The check skips each absent tree as long as at least one of the seven exists. If none exists

@@ -93,7 +93,7 @@ Read the Crux guides at the revision that `west.yml` pins:
 
 ## Contributing
 
-Ask a question or report a problem as an issue at <https://github.com/wonny-labs/crux-controller/issues>.
+Ask a question or report a problem as an issue at <https://github.com/wonny-labs/crux/issues>.
 Changes come as pull requests, under the rules of [CONTRIBUTING.md](contributing.md); [CHANGELOG.md](changelog.md) records each change.
 
 ## Licence, support and ownership

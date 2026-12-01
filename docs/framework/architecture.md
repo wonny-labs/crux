@@ -7,19 +7,19 @@ are used as the [glossary](glossary.md#product-platform-and-composition) explain
 
 ## What the controller is and does
 
-Crux Controller (this repository, `crux-controller`) is a controller framework for building devices on Crux, a reusable embedded software platform that lives in the repository [`crux`](https://github.com/wonny-labs/crux).
+Crux Controller is a controller framework for building devices on Crux, a reusable embedded software platform. It is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux) ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md)).
 The framework is a Zephyr module that products import, with a base image that runs its services and no application.
 The [application template](../../tests/framework/fixture/product_template/README.md) is a folder that a product team copies once into the product repository.
 The framework runs on Zephyr today, and its images are built for one board, the NXP RT1060-EVKB Rev B.
 Crux publishes components such as Time, Logging, a Sockets profile, File and System as public headers and
 CMake targets (`crux::time`, `crux::logging` and so on).
-This repository takes those components the way an outside product would, through public headers, public targets and approved composition interfaces only, and it checks that rule in CI.
+The framework takes those components the way an outside product would, through public headers, public targets and approved composition interfaces only, and it checks that rule in CI.
 Where a product cannot reach something, the gap is written down as a *finding* instead of being
 worked around.
 It is not a product (a product imports it), it adds no Crux interface, and it has no real
 control logic.
 
-The repository builds two images of `tests/framework/fixture/image/`, each for the board and in CI:
+The framework builds two images of `tests/framework/fixture/image/`, each for the board and in CI:
 
 - `base`: the controller image with every framework service and no application ([definition](glossary.md#framework-and-build-configurations)).
 - `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).
@@ -84,8 +84,7 @@ Points that the table cannot carry:
   `sntp_simple()` and nothing else of it, so it includes no socket header.
 - **The frozen-header rule covers every tree but `framework/compose`.** `<crux/thread.h>`, `<crux/sync.h>` and
   `<crux/serial.h>` are public Crux headers, and the framework does not use them: threads come
-  from Zephyr in `framework/ports/zephyr`. The check keeps that from being undone silently. Crux removed `<crux/queue.h>`
-  at the pinned revision, so the check refuses it as a name that Crux does not publish, not as a frozen
+  from Zephyr in `framework/ports/zephyr`. The check keeps that from being undone silently. Crux removed `<crux/queue.h>`, so the check refuses it as a name that Crux does not publish, not as a frozen
   header.
 - **The check reads includes only.** It cannot see include paths that CMake adds, so no build file here
   adds one, and `tests/framework/tooling` checks that. An include whose operand is a macro fails, because it cannot
@@ -96,7 +95,7 @@ Points that the table cannot carry:
 
 ## The controller framework
 
-The controller framework is a Zephyr module of this repository: `zephyr/module.yml`, `framework/Kconfig` and
+The controller framework is part of the Zephyr module `crux`: `zephyr/module.yml`, `framework/Kconfig` and
 `framework/CMakeLists.txt`. The Kconfig symbol `CRUX_FRAMEWORK` turns it on, and each service under it
 (`CRUX_FRAMEWORK_MANAGEMENT`, `CRUX_FRAMEWORK_CLI_SERIAL`, `CRUX_FRAMEWORK_TIME_SYNC`,
 `CRUX_FRAMEWORK_SUPERVISION`, `CRUX_FRAMEWORK_REBOOT`) is on by default when the Crux and Zephyr
@@ -171,9 +170,9 @@ and the images of this repository have none.
 The include rules of these trees are in [composition-zone.md](composition-zone.md#the-trees-of-the-framework-module).
 
 A product imports the framework as a project of its own west workspace. The nightly check `product-integration`
-shows that with a fixture product, `tests/framework/product_integration`: its manifest lists `crux-controller` at the commit
-under test and imports its manifest, so Crux comes at the pin of this repository; its CMake file names no path of
-`crux-controller`, and west finds the module. `tests/framework/product_integration/run.sh` makes the workspace, builds the
+shows that with a fixture product, `tests/framework/product_integration`: its manifest lists `crux` at the commit
+under test and imports its manifest, which brings Zephyr and the modules; its CMake file names no path of
+the framework, and west finds the module. `tests/framework/product_integration/run.sh` makes the workspace, builds the
 fixture for `native_sim` and runs it.
 
 ## How Crux is consumed
@@ -182,21 +181,17 @@ Crux states the general rules for a product in its own guides at the pinned revi
 [Choosing an API](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/choosing-an-api.md)
 (Zephyr, Crux or product code) and
 [Composition interfaces](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/composition-interfaces.md).
-This section shows how this repository applies them.
+This section shows how the framework applies them.
 
-- **Manifest.** `west.yml` makes this repository the west manifest repository. It imports `crux`
-  at a pinned full commit (the `revision` in `west.yml`), never a branch or tag, and adds one
-  test-only project, `picolibc`, for the `native_sim` scenarios. Crux's own manifest brings Zephyr and
-  the Zephyr modules, so this repository does not name them. The import blocks the three GPL or commercial
+- **Manifest.** The framework pins no Crux commit: it is built from the same clone. The CI workspace is that of
+  `scripts/framework/ci/west-framework.yml`, which imports `west.yml` of this repository and adds one
+  test-only project, `picolibc`, for the `native_sim` scenarios. `west.yml` brings Zephyr and
+  the Zephyr modules. The import blocks the three GPL or commercial
   projects (`wolfssl`, `wolfssh`, `wolfpsa`) by name; the optional Crux groups stay off. Details and
   licences are in [dependencies.md](dependencies.md).
-- **Where the pinned revision is recorded.** `west.yml` is the source. The revision is repeated in
-  `tests/framework/tooling/test_manifest.py` (the approved commit), [dependencies.md](dependencies.md),
-  [RELEASE.md](release.md) and [CHANGELOG.md](changelog.md), and a test (`tests/framework/tooling/test_docs.py`)
-  checks that the last three carry the short hash. The `West pins` job runs `west crux-pins`, which must
-  print a `CONTRACT crux` line and no `MISMATCH`. Moving the *pin* is its own small pull request; the
-  steps are in [CONTRIBUTING.md](contributing.md). Notes under `docs/framework/findings/` keep the revision they
-  were read at and are not updated when the pin moves.
+- **Manifest check.** The `West pins` job runs `west crux-pins`, which must
+  print a `CONTRACT crux` line and no `MISMATCH`. Notes under `docs/framework/findings/` keep the revision they
+  were read at.
 - **Crux pieces used.** Each is a public target that the framework library, its composition zone or the image links,
   plus the Kconfig symbol that `tests/framework/fixture/image/conf/base.conf` turns on. `minimal` uses Time only.
 
@@ -213,9 +208,9 @@ This section shows how this repository applies them.
   | Web server, sessions, management | `crux::web`, `crux::web_session`, `crux::web_management`; `crux::web_zephyr` and `<crux/web_zephyr.h>` in the composition zone only | `framework/compose/management_start.c`; the route sources are Crux's own, named in `framework/management/management.cmake` |
   | Command line | `crux::cli`, `<crux/cli.h>`; `crux::cli_zephyr` in the composition zone only | `framework/compose/cli_start.c` |
 
-  The code of this repository includes no Crux Thread, Sync, Queue or Serial header, and no fragment of this
-  repository names their symbols. The Crux services of web management, Access and Reboot need Thread and Sync
-  and select them for themselves, so the base image has them on. This repository adds no Crux public interface.
+  The code of the framework includes no Crux Thread, Sync, Queue or Serial header, and no fragment of the
+  framework names their symbols. The Crux services of web management, Access and Reboot need Thread and Sync
+  and select them for themselves, so the base image has them on. The framework changes no interface of a Crux component.
 - **Build and board.** Every CI build of the image is for `mimxrt1060_evk@B//qspi` with the *baseline
   gate* required. The `native_sim` scenarios are the exception: they run on the simulated board. CI is the reference for the Zephyr builds and Twister runs;
   the [Tutorial](tutorial.md) and [Set up without the Dev Container](native-setup.md) give the CI commands for a
