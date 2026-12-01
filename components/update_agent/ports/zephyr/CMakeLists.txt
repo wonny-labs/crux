@@ -18,7 +18,8 @@ add_library(crux_update_agent_zephyr STATIC
     update_agent_flash.c
     update_agent_nvs.c
     update_agent_psa.c)
-target_include_directories(crux_update_agent_zephyr PUBLIC
+# The private ports and update_agent_zephyr.h stay private: a composition names these directories.
+target_include_directories(crux_update_agent_zephyr PRIVATE
     "${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src" "${CMAKE_CURRENT_LIST_DIR}")
 target_link_libraries(crux_update_agent_zephyr PUBLIC crux_update_agent_api PRIVATE
     crux_image_state_zephyr zephyr_interface MCUBOOT_BOOTUTIL)

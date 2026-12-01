@@ -19,7 +19,8 @@ add_library(crux_image_state_zephyr STATIC
 if(CONFIG_CRUX_IMAGE_STATE_BLINFO)
     target_sources(crux_image_state_zephyr PRIVATE image_state_blinfo.c)
 endif()
-target_include_directories(crux_image_state_zephyr PUBLIC "${CRUX_IMAGE_STATE_COMPONENT_DIR}/src")
+# The private port stays private: a composition that supplies the boot data names src itself.
+target_include_directories(crux_image_state_zephyr PRIVATE "${CRUX_IMAGE_STATE_COMPONENT_DIR}/src")
 target_link_libraries(crux_image_state_zephyr PUBLIC crux_image_state_api PRIVATE zephyr_interface
     MCUBOOT_BOOTUTIL)
 target_compile_options(crux_image_state_zephyr PRIVATE -Wall -Wextra -Werror)
