@@ -1,10 +1,10 @@
 # The wolfSSH provider
 
-Status: merged in [PR #265](https://github.com/wonny-labs/crux-pilot/pull/265) and [PR #292](https://github.com/wonny-labs/crux-pilot/pull/292) for Issue #192. It implements [the SSH provider contract](ssh-provider-contract.md) and the
+Status: merged in [PR #265](https://github.com/wonny-labs/crux/pull/265) and [PR #292](https://github.com/wonny-labs/crux/pull/292) for Issue #192. It implements [the SSH provider contract](ssh-provider-contract.md) and the
 [CLI and file transfer design](plans/secure-management-cli-sftp-design.md), and does not repeat them. It authorises no
 hardware operation. Every run recorded here is on `native_sim` or is a compile for RT1060-EVKB. No board was operated.
 The real command line and SFTP entry points run on this provider in [the integrated image](ssh-integrated-image.md) of
-[PR #313](https://github.com/wonny-labs/crux-pilot/pull/313), which is the image to read for a product's composition.
+[PR #313](https://github.com/wonny-labs/crux/pull/313), which is the image to read for a product's composition.
 
 A second change under #192 closes what the first left open: the checks on what a client sends moved into a module that the
 Host tests, with fuzzing and mutants, and the host key now comes from the credential store on its PSA ports in a `native_sim`
@@ -93,11 +93,13 @@ The slot is free before the socket closes, so a client that sees the close can c
 | `CRUX_SSH_WOLF_LISTENER_STACK_BYTES` | 4096 | The same |
 | `CRUX_SSH_WOLF_WINDOW_BYTES` | 16384 | In place of wolfSSH's 128 KiB, which is most of a connection's heap |
 | `CRUX_SSH_WOLF_PACKET_BYTES` | 16384 | Largest channel packet in either direction |
-| `CRUX_SSH_WOLF_THREAD_PRIORITY` | lowest application priority | Below control work |
+| `CRUX_SSH_WOLF_THREAD_PRIORITY` | lowest application priority | Below control work. The default of the two below |
+| `CRUX_SSH_WOLF_LISTENER_PRIORITY` | `CRUX_SSH_WOLF_THREAD_PRIORITY` | From `CONFIG_CRUX_SSH_LISTENER_PRIORITY` when that is not -1. See [Priority map of Crux threads](thread-sync.md#priority-map-of-crux-threads) |
+| `CRUX_SSH_WOLF_WORKER_PRIORITY` | `CRUX_SSH_WOLF_THREAD_PRIORITY` | From `CONFIG_CRUX_SSH_WORKER_PRIORITY` when that is not -1. Every worker has it, with a time slice |
 | `CRUX_SSH_WOLF_COMMAND_MAX` | 1023 | A longer `exec` is refused |
 | `CRUX_SSH_WOLF_OFFER_MLKEM` | off | Offers `mlkem768x25519-sha256` first, if `CONFIG_WOLFSSL_MLKEM=y` compiled it |
 
-A composition sets these on the target `crux_ssh_wolf_provider`, which `crux_ssh_wolf_settings()` creates. The test image does.
+A composition sets these on the target `crux_ssh_wolf_provider`, which `crux_ssh_wolf_settings()` creates. The test image does. With `CONFIG_CRUX_SSH`, `crux_ssh_wolf_settings()` sets the stack sizes, the window and the two priorities from Kconfig.
 
 **The host key form** is what the issue left to this document: the private part, then the public part. That is seed and public key for
 Ed25519, 64 bytes, and scalar and uncompressed point for ECDSA P-256, 97 bytes. These are the parts of a credential store key record, and
@@ -200,6 +202,8 @@ flowchart LR
 | `crux_ssh_wire_host_key_form` | 64 bytes for Ed25519, 97 bytes for P-256 with the public part starting `0x04` | Another length or type, or a P-256 public part that is not an uncompressed point | Length only. The point's prefix was caught later, when the parts did not agree. |
 | `crux_ssh_wire_host_key_blob`, `crux_ssh_wire_fingerprint_text` | The public part alone, as OpenSSH shows it | A buffer too small | The same, inline, with SHA-256 still in the provider |
 
+**Access takes the same two types.** Since Issue #316 `crux_access_account_add_key` refuses a P-384 or P-521 blob as `INVALID_ARGUMENT`, so an account cannot hold a user key that this list never offers. The [Access contract](access-contract.md#user-key-types-issue-316) has the profile table and what an old store holding one does.
+
 **What the change narrows.** A malformed blob of an accepted type now counts as a refused attempt with no callback, as an RSA
 key does, where before it reached `key_check` and `crux_access` refused it as an unlisted key. A *signed* request with such a
 blob therefore no longer writes a delay entry or an access event: [decision 22](#decisions-for-review) lists which event it
@@ -296,7 +300,7 @@ connection, and the web ones are per HTTP request.
 | --- | --- | --- | --- |
 | Delay after refused attempts | The core's delay, by source, IPv4 address or IPv6 /64 | The same core's delay, by source | Yes: one table, one policy |
 | A second verification on the channel while one runs | Refused as `BUSY` by the core, a denial on the wire that counts | `503 busy` with `Retry-After`, from the web's own queue in front of the core | Partly: SSH relies on the core's rule per channel, and the web also queues |
-| Attempts per connection | `max_auth_attempts`, then the connection ends | Not applicable: one attempt per request | No |
+| Attempts per connection | `max_auth_attempts`, then the connection ends, with an `ssh.auth_limit` event ([#317](ssh-provider-contract.md#security-events-from-the-access-adapter)) | Not applicable: one attempt per request | No |
 | Time to log in | `auth_timeout_ms` from accept | The attempt expires after 20 s | No |
 | Sessions | One per connection, `CRUX_SSH_ACCESS_ATTACHMENT_MAX` attachments | `CRUX_WEB_SESSION_MAX` | The core's session table holds both |
 | Password copies | Wiped in wolfSSH's input buffer after the callback | Cleared in the server's buffers | Each channel's own |
@@ -404,6 +408,7 @@ Each was taken without the owner, and the narrower choice was taken where there 
 | 26 | That image formats a blank disk only when the test passes `format` | So a test can show the store refusing, and no key generated, on a disk that does not mount. A product composition sets its own medium policy. | Always format, as the management composition does |
 | 27 | `Ssh.wire_mutations` uses the build's compiler, and GCC where that compiler lacks the sanitizer runtimes, and fails if neither has them | One mutant reads past a buffer without changing a result, so only a sanitizer kills it. The Dev Container's Clang 18 lacks the runtimes, and its GCC 13 has them. | Drop that mutant, or skip the test |
 | 28 | `scripts/analyze-host.sh` gains the two new Host sources, add-only | So `clang-tidy` covers them in CI, as it covers the rest of `components/ssh` | They go unanalysed in CI |
+| 29 | **The provider reports the limit** through a new optional callback, `auth_limit(context, peer)`, which runs once on the worker when `wolfSSH_accept()` fails with `WS_USER_AUTH_E` before a login and the provider is not stopping (#317) | wolfSSH ends a connection at the limit inside `accept`, in `CountUserAuthFailure` of v1.6.0, and offers no hook. This provider's callbacks never return the hard rejection, and offers no other method, so that error at that point is taken as the limit, except on the two paths named under **Not run**. The callback is optional so that a table without it, and every test table, is unchanged. | The provider counts refusals itself, which would have to match wolfSSH's own count. **Not run:** this path is read from the wolfSSH source and not shown on `native_sim`, which no workflow runs for SSH. It would report a false limit if keyboard-interactive or `WOLFSSH_ALLOW_USERAUTH_NONE` were ever enabled and a callback returned the hard rejection, so a change to those settings must revisit it. **Two more paths could report a false limit, and have not run:** a changed user name, and `user_auth_result` returning `WS_FATAL_ERROR` (as it does when `key_verified` refuses), also end a connection inside `wolfSSH_accept()` before a login. Which error wolfSSH returns on them is not known, and if it is `WS_USER_AUTH_E` the provider reports a limit that was not reached. The case `auth_limit_is_not_reported_for_other_ends` holds both on the fake, and two deliberate defects of the fake (`AUTH_LIMIT_ON_NAME_CHANGE`, `AUTH_LIMIT_ON_VERIFIED_REFUSAL`) show that it can fail. The behaviour of wolfSSH on those two paths stays **unverified** until a `native_sim` image or `scripts/test-ssh-provider.sh` runs it. **The `ssh-rsa` subcase is unverified too:** the case `auth_limit_is_reported_at_the_limit` has a `key_probe` for `ssh-rsa` that reaches the limit through refusals before any callback. It holds only if wolfSSH counts such a refusal as an attempt, which nothing has shown, so a failure there on wolfSSH may be wolfSSH's count and not the report. The conformance cases `auth_limit_*` hold the contract on the fake, and run on this provider with `scripts/test-ssh-provider.sh` when someone runs it. |
 
 ### Decision 22: the trade-off
 
@@ -414,13 +419,15 @@ For the owner to judge. Each line was checked against the source at this revisio
 | Question | Answer |
 | --- | --- |
 | Who loses an event? | Only a crafted client. OpenSSH sends the blob of a key it holds, which is always well formed, so it never reaches this refusal. |
-| Is the audit gap new? | The class is new, the gap is not. Since #265 the provider refuses RSA, DSA, other curves, security keys, certificates, and an empty, overlong or NUL-holding name before any callback and with no event. At `max_auth_attempts`, the refused attempt that reaches the limit gets its callback and event as usual; the end of the connection, and any attempt after the limit, get none. This change adds malformed blobs of the accepted types to that list. |
+| Is the audit gap new? | The class is new, the gap is not. Since #265 the provider refuses RSA, DSA, other curves, security keys, certificates, and an empty, overlong or NUL-holding name before any callback and with no event. At `max_auth_attempts`, a refused attempt that has a callback gets it and its event as usual, and one of these refusals gets neither. #317 changed only how the connection ends: the end now gets `ssh.auth_limit`, also when the attempt that reached the limit was one of these refusals, and any attempt after the limit gets none. That is shown on the fake provider only, and has not run on wolfSSH ([decision 29](#decisions-for-review)). Decision 22, from #192 (PR #292) and before #317, added malformed blobs of the accepted types to that list. |
 | Does it open a guessing channel? | No. A malformed blob can never match a stored key, and `max_auth_attempts`, `auth_timeout_ms` and `max_connections` still bound the attempts of one client. What it loses is the shared delay entry, which counts across connections. |
 | Does it open an enumeration or timing channel? | No. The refusal comes before any account lookup, whatever the name. |
 | How does the web compare? | Its login answers a malformed body with `400 bad_request` and no event. It turns a name that does not fit or holds a NUL into the empty name, which `crux_access` refuses with `LOGIN_FAILURE`, where SSH refuses such a name at the wire with no event. That asymmetry predates this change. |
 
-**Follow-up proposed, not opened:** a counter or event for refusals before a callback, covering every class in the second row,
-so that a crafted client's attempts are visible on both channels. The text is in the pull request.
+**Deliberately not built (decided):** a counter or event for refusals before a callback stays unemitted, and the
+[event contract](security-event-contract.md#from-the-ssh-adapter-port) marks the case as reserved until the provider can report it. This is the owner's
+decision of 2026-11-14 on [Issue #317](https://github.com/wonny-labs/crux/issues/317), option B, and it is not a gap left open. Until then the only trace of a crafted client is
+`ssh.auth_limit`, when its refusals reach the limit.
 
 ## Findings
 

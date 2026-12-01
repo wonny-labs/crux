@@ -19,3 +19,14 @@ __pycache__/
 
 # West state belongs to the parent workspace, but ignore it if misdirected.
 /.west/
+
+# Bench secrets (docs/rt1060-management-image-feasibility.md, row C4). The first-account password file lives outside
+# the repository; these rules only catch a copy made inside it by mistake.
+bench-first-account.password
+*.bench-password
+
+# Your organisation's root CA for the Dev Container (.devcontainer/certs/README.md). Each developer adds
+# their own file locally; no certificate is ever committed.
+.devcontainer/certs/*
+!.devcontainer/certs/.gitkeep
+!.devcontainer/certs/README.md

@@ -46,12 +46,14 @@ IMAGES = {
     "plain_shell": (["SHELL"], True),
     "plain_serial": (["SHELL", "SHELL_BACKEND_SERIAL"], True),
     "plain_dummy": (["SHELL", "SHELL_BACKEND_DUMMY"], True),
+    # L5 alone allows it. cmake/CruxDevelopmentRtt.cmake refuses RTT without the mark (test_development_rtt.py).
     "plain_rtt": (["SHELL", "SHELL_BACKEND_RTT"], True),
     "plain_mark_only": (["CRUX_DEVELOPMENT_IMAGE", "SHELL"], True),
     # In every image: the network backends and MCUmgr's shell group.
     "plain_telnet": (["SHELL", "SHELL_BACKEND_TELNET"], False),
     "plain_websocket": (["SHELL", "SHELL_BACKEND_WEBSOCKET"], False),
     "plain_mqtt": (["SHELL", "SHELL_BACKEND_MQTT"], False),
+    "plain_ssh": (["SHELL", "SHELL_BACKEND_SSH"], False),
     "plain_mcumgr": (["SHELL", "SHELL_BACKEND_DUMMY", "MCUMGR_GRP_SHELL"], False),
     "marked_mcumgr": (["CRUX_CLI", "CRUX_DEVELOPMENT_IMAGE", "SHELL", "MCUMGR_GRP_SHELL"], False),
 }
@@ -120,6 +122,8 @@ NM_CLEAN = """\
 60003000 R _shell_subcmds_list_end
 60003000 R _shell_dynamic_subcmds_list_start
 60003000 R _shell_dynamic_subcmds_list_end
+60003000 R _shell_remote_list_start
+60003000 R _shell_remote_list_end
          U not_linked_shell_thing
 80001000 D crux_cli_builtin_commands
 """
@@ -133,7 +137,7 @@ class ImageCheck(unittest.TestCase):
         self.assertEqual(self.errors(NM_CLEAN), [])
 
     def test_entries_in_a_section_fail(self):
-        for section in ("shell", "shell_root_cmds", "shell_subcmds", "shell_dynamic_subcmds"):
+        for section in ("shell", "shell_root_cmds", "shell_subcmds", "shell_dynamic_subcmds", "shell_remote"):
             with self.subTest(section=section):
                 text = NM_CLEAN.replace(f"60003000 R _{section}_list_end",
                                         f"60003010 R _{section}_list_end")
@@ -144,10 +148,10 @@ class ImageCheck(unittest.TestCase):
         for text in ("", "\n", "60002000 T main\n"):
             with self.subTest(text=text):
                 errors = self.errors(text)
-                self.assertEqual(len([e for e in errors if "marker" in e]), 8, errors)
+                self.assertEqual(len([e for e in errors if "marker" in e]), 10, errors)
 
     def test_a_missing_marker_fails(self):
-        for section in ("shell", "shell_root_cmds", "shell_subcmds", "shell_dynamic_subcmds"):
+        for section in ("shell", "shell_root_cmds", "shell_subcmds", "shell_dynamic_subcmds", "shell_remote"):
             for end in ("start", "end"):
                 marker = f"_{section}_list_{end}"
                 with self.subTest(marker=marker):
@@ -243,7 +247,7 @@ class NmFailure(unittest.TestCase):
 # The shell's section markers, at one address, as the Zephyr linker script places them when empty.
 MARKERS = "".join(f".globl _{section}_list_{end}\\n_{section}_list_{end}:\\n"
                   for section in ("shell", "shell_root_cmds", "shell_subcmds",
-                                  "shell_dynamic_subcmds")
+                                  "shell_dynamic_subcmds", "shell_remote")
                   for end in ("start", "end"))
 
 
@@ -307,6 +311,7 @@ class CompileRule(unittest.TestCase):
         "marked_telnet": (["CRUX_DEVELOPMENT_IMAGE", "SHELL", "SHELL_BACKEND_TELNET"], False),
         "marked_websocket": (["CRUX_DEVELOPMENT_IMAGE", "SHELL", "SHELL_BACKEND_WEBSOCKET"], False),
         "marked_mqtt": (["CRUX_DEVELOPMENT_IMAGE", "SHELL", "SHELL_BACKEND_MQTT"], False),
+        "marked_ssh": (["CRUX_DEVELOPMENT_IMAGE", "SHELL", "SHELL_BACKEND_SSH"], False),
         "marked_mcumgr": (["CRUX_DEVELOPMENT_IMAGE", "SHELL", "MCUMGR_GRP_SHELL"], False),
         "marked_rtt": (["CRUX_DEVELOPMENT_IMAGE", "SHELL", "SHELL_BACKEND_RTT"], False),
         "marked_rpmsg": (["CRUX_DEVELOPMENT_IMAGE", "SHELL", "SHELL_BACKEND_RPMSG"], False),
@@ -430,6 +435,21 @@ class SessionOnlyList(unittest.TestCase):
                                      "--root", str(root)], check=False, text=True,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             self.assertEqual(result.returncode, 1, result.stdout)
+
+    def test_a_template_source_counts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "components/cli").mkdir(parents=True)
+            (root / "templates/product/app/src").mkdir(parents=True)
+            (root / "components/cli/session-only-commands.txt").write_text("", encoding="utf-8")
+            (root / "templates/product/app/src/commands.c").write_text(
+                'CRUX_CLI_COMMAND("open", "any", CRUX_CLI_SESSION_ONLY, 0, 0, 1, f, NULL),\n',
+                encoding="utf-8")
+            result = subprocess.run(["python3", str(REPO / "scripts/check-cli-session-commands.py"),
+                                     "--root", str(root)], check=False, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("session-only command not reviewed: open", result.stdout)
 
 
 if __name__ == "__main__":

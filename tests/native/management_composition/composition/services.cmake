@@ -36,6 +36,7 @@ function(crux_native_management_compose_services)
         "${CRUX_NATIVE_MANAGEMENT_DIR}/crux_native_management_services.c"
         # Web sessions on PSA, and the status, configuration and network routes' helpers.
         ${CRUX_WEB_SESSION_SOURCES} ${CRUX_WEB_SESSION_PSA_PORT}
+        "${component}/web/session/web_session_security_events.c"
         ${CRUX_WEB_MANAGEMENT_SOURCES} ${CRUX_WEB_MANAGEMENT_NETWORK_SOURCES}
         # Network settings, with the no-op apply port: nothing is applied to an interface.
         "${component}/network_settings/src/network_settings.c"
@@ -65,7 +66,7 @@ function(crux_native_management_compose_services)
         "${component}/tls_certificate/src"
         "${component}/cli/include" "${component}/cli/adapter" "${component}/cli/src"
         "${component}/file_service/include" "${component}/file_service/src")
-    target_link_libraries(app PRIVATE crux_web_adapter)
+    target_link_libraries(app PRIVATE crux_web_adapter crux_service_priority_placement)
     target_compile_definitions(app PRIVATE CRUX_NATIVE_MANAGEMENT_SERVICES=1
         CRUX_CLI_LINE_MAX=320 CRUX_CLI_TOKENS_MAX=10)
     if(CRUX_NATIVE_MANAGEMENT_TEST_IMAGE)

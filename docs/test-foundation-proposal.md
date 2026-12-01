@@ -1,7 +1,7 @@
 # Test foundation for Crux consumer applications
 
 Status: **decisions accepted by the owner on 3 November 2026; see [Decisions](#decisions)**
-([Issue #169](https://github.com/wonny-labs/crux-pilot/issues/169)). The boundary below is adopted.
+([Issue #169](https://github.com/wonny-labs/crux/issues/169)). The boundary below is adopted.
 The [consumer test guide](build.md#testing-a-consumer-application), the maintained
 [out-of-tree consumer](../tests/consumer_poc/README.md) and the
 [device-control tool](../tools/device_control/README.md) implement steps 2 to 4 of the
@@ -23,7 +23,7 @@ Nothing here has run on hardware or on Windows, and none of it qualifies a physi
 
 | Part | Implemented | Tested | Not tested |
 | --- | --- | --- | --- |
-| Consumer test guide | [Build guide](build.md#testing-a-consumer-application) and [test guide](../tests/README.md#testing-a-consumer-application) | Its `west build`, `west twister` and harness commands, through `run_poc.sh` on Linux and in `zephyr-software` | Listing Crux in an application's manifest. `ZEPHYR_MODULES` without a workspace, beyond configuring |
+| Consumer test guide | [Build guide](build.md#testing-a-consumer-application) and [test guide](../tests/README.md#testing-a-consumer-application) | Its `west build`, `west twister` and harness commands, through `run_poc.sh` on Linux and in `zephyr-software` | Listing Crux in an application's manifest on `native_sim`: the [Product Composition Guide](product-composition.md) records cross-builds and west-level tests for that route, not a `native_sim` run. `ZEPHYR_MODULES` without a workspace, beyond configuring |
 | Maintained consumer check | `tests/consumer_poc` and `tests/build/test_consumer_poc.py` | Unit and Host integration levels, in Host CI through `tests/build` discovery. `native_sim` and functional levels, in `zephyr-software`, at the `west.yml` pin, with the controlled defect | The consumer workspace layout, which ran at Zephyr v4.4.0 only. CI's workspace already lists Crux, so it cannot show that `EXTRA_ZEPHYR_MODULES` is what supplies it |
 | Device-control tool | `tools/device_control` | Fake transports and scripted tools: Linux in Host CI and macOS by hand. Locking across real processes on both. Real pyserial on one disposable pseudo-terminal | Windows. Any real serial port, probe, reset or flash. No CI job runs it on macOS |
 | Harness findings | [Recorded below](#pytest-twister-harness-findings) | Linux import chain and `native` device, at Zephyr v4.4.0 and then in `zephyr-software` at the `west.yml` pin | Everything else in that section is source reading |
@@ -36,7 +36,7 @@ Nothing here has run on hardware or on Windows, and none of it qualifies a physi
 | --- | --- | --- | --- |
 | Unit | Nothing is required. Portable logic can avoid Crux entirely behind its own port | Tests, framework and doubles | The application's own CTest |
 | Host integration | Root `add_subdirectory()`, explicit provider selection, `crux_assert_portable_consumer()` | Scenarios, timing tolerances, the final executable's composition | [External Linux application](build.md#external-linux-application-using-crux-source) |
-| `native_sim` | Zephyr module, Kconfig, the pinned revision in `west.yml` | Ztest applications, `testcase.yaml`, Devicetree and Kconfig choices | `west build` or `west twister` with `EXTRA_ZEPHYR_MODULES` in a west workspace. Listing Crux in the application's manifest is the proposed packaging route; it is not documented and was not run |
+| `native_sim` | Zephyr module, Kconfig, the pinned revision in `west.yml` | Ztest applications, `testcase.yaml`, Devicetree and Kconfig choices | `west build` or `west twister` with `EXTRA_ZEPHYR_MODULES` in a west workspace. Listing Crux in the application's manifest is documented in the [Product Composition Guide](product-composition.md), whose recorded runs are cross-builds and west-level tests, not a `native_sim` run |
 | Functional | Guidance only, plus the Zephyr revision that fixes the harness version | Oracle, console protocol, scenarios | Upstream `pytest-twister-harness`, standalone |
 | Hardware | The internal [device-control tool](../tools/device_control/README.md), which has not run on hardware | Board profile, fixtures and peers, oracle, the approval to operate, evidence retention | None. `tests/target` is Crux's own suite, not a consumer interface |
 
@@ -45,8 +45,7 @@ about another level, and nothing here qualifies a physical board.
 
 ## Test doubles
 
-- **Crux ships no mock per API and no public fake.** [The messaging contract](messaging-contract.md)
-  keeps private fakes out of the public API, and `CONTRIBUTING.md` keeps test controls out of
+- **Crux ships no mock per API and no public fake.** `CONTRIBUTING.md` keeps test controls out of
   public headers. This proposal does not change either.
 - **An application writes doubles at its own port boundary**, around what it needs, not around
   Crux's surface. The PoC's scripted clock is about a dozen lines and its unit test links no Crux target.
@@ -171,6 +170,9 @@ safety claim. A hardware tool can keep the same small reading surface (`readline
   consumer workspace proves it matters.
 - The module name follows the checkout directory (`crux-pilot`, `crux-src`) because
   `zephyr/module.yml` sets no `name`. A consumer must not depend on `ZEPHYR_<NAME>_*` variables.
+  Update 2026-11-21: no longer true. `zephyr/module.yml` now sets `name: crux` (PR #534), so the
+  generated names no longer depend on the folder; see
+  [Module name](product-composition.md#module-name).
 
 ## Recommended order
 
@@ -204,6 +206,6 @@ The owner accepted every recommendation on 3 November 2026.
 | 7 | Is a reset gate needed separately from flash? | Decided: yes; `AGENTS.md` treats reset as a hardware operation | One combined gate |
 | 8 | Keep `tests/consumer_poc` after this decision? | Decided: keep it, because step 3 is approved | It stays unmaintained and drifts |
 
-The objection from [#60](https://github.com/wonny-labs/crux-pilot/issues/60) was no recurring
+The objection from [#60](https://github.com/wonny-labs/crux/issues/60) was no recurring
 consumer and a duplicated oracle. Here the oracle belongs to the application, so nothing is
 duplicated, but the recurring consumer is still only expected. Step 5 tests that assumption.

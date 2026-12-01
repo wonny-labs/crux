@@ -1,7 +1,7 @@
 # Native-free consumer boundary
 
-This policy was adopted under [Issue #24](https://github.com/wonny-labs/crux-pilot/issues/24)
-and merged in [PR #39](https://github.com/wonny-labs/crux-pilot/pull/39).
+This policy was adopted under [Issue #24](https://github.com/wonny-labs/crux/issues/24)
+and merged in [PR #39](https://github.com/wonny-labs/crux/pull/39).
 It defines portable consumer and native provider boundaries without introducing
 a general HAL or runtime service registry.
 
@@ -21,11 +21,43 @@ runtime consumers must join these roots or explicitly extend the inventory and
 tests before acceptance. Moving a consumer into a provider directory does not
 change its role or make a native dependency permissible.
 
-Existing `samples/controller/zephyr` and `samples/controller/host` contain execution,
+Existing `tests/time_periodic/zephyr`, `tests/board_images/integration_probe` and `tests/time_periodic/host` contain execution,
 diagnostic and qualification composition code. They remain native fixtures for the
 accepted controller scenarios, not evidence that the entire reference application
 already satisfies the future portable consumer boundary. Native access there must
 not become a template for new firmware application or common runtime modules.
+
+## Three layers and ports (ADR-0001)
+
+**Source and status.** This section restates [ADR-0001](decisions/0001-application-boundary-and-api-stability.md),
+Decisions 1 and 2, which the owner accepted on 12 November 2026 (D1 to D3). It refines the dependency policy above
+and changes none of its rules or checks. It prescribes no directory layout and adds no check. The two checks of this
+policy run on Crux's own trees as before. A product's own checks, an include check and a Host build of the domain, are
+the product's. The product template carries an example of the include check, for its domain, and does not carry a Host build script.
+
+**Frozen interfaces.** Thread, Sync and Serial are frozen for new product code (approved 13 November 2026; see [Choosing an API](choosing-an-api.md)). Crux has no queue API ([messaging contract](messaging-contract.md)). The freeze adds no check to this policy, and existing consumers and their probes stay valid. The product template's check (`templates/product/check_domain_includes.py`) rejects `crux/thread.h`, `crux/sync.h`, `crux/queue.h`, `crux/serial.h`, every `<zephyr/...>` header and the composition interfaces `crux/NAME_zephyr.h` and `crux/NAME_linux.h` in a product's domain. Other native headers are caught only by the Host build of the domain. New product code must not use these headers in its domain, although the rules above allow public `<crux/NAME.h>` headers. D10's Build B is exempt ([ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) P2).
+
+The ADR names three layers for product code. Each maps onto a role of the dependency policy:
+
+| ADR layer | Role in the dependency policy | May use | Must not use |
+| --- | --- | --- | --- |
+| Domain | Firmware application and common runtime-porting modules (portable application logic) | ISO C, public `<crux/NAME.h>` headers and `crux::` usage targets, qualified standard profiles such as Sockets, and the product's own port headers | Zephyr, board, vendor or Crux private headers, Crux composition interfaces, Devicetree identifiers |
+| Adapters and platform composition (product-owned) | The part of "project composition" that the product owns | Any Zephyr API, Devicetree, driver or subsystem, Crux public headers, and Crux composition interfaces | Crux private headers and `ports/` include paths |
+| Crux platform services | Portable Crux contracts and shared mechanisms, and Crux-controlled native providers | Inside providers, Zephyr, as today | Product knowledge |
+
+- A **port** is a header that the product owns, written in the product's terms and holding no Zephyr type. The domain calls
+  ports, and an adapter implements them with Zephyr, which is ports and adapters. Crux publishes no product ports, and a
+  port becomes a Crux capability only under [Extending Crux](architecture.md#extending-crux).
+- Zephyr appears only in the declared places: product adapters and platform composition, Crux providers, the Zephyr folders
+  of Crux samples, and tests, plus Crux composition interfaces where a binding needs a Zephyr type. It does not appear in a
+  product's domain or in Crux public headers. The table of places is in the
+  [architecture](architecture.md#three-layers-for-a-product-adr-0001).
+- A composition interface is the one formal route from composition code into a Crux provider. Its rules are in
+  [Composition interface rules](composition-interfaces.md). Private headers and `ports/` include paths are not an
+  alternative: a product never uses them.
+- The ADR recommends that a product enforce the zones with a lexical include check and a Host build of the domain. The lexical
+  check has the limits stated under [Verification and limits](#verification-and-limits). The Host build is a real compile check,
+  since a Zephyr header does not exist there, and it does not replace review.
 
 ## Standard APIs and owned interfaces
 
@@ -40,7 +72,7 @@ add a C++ platform API or a stable compiler-independent ABI.
 There is **no generally qualified consumer POSIX subset**. Linux host adapters
 and execution probes may use POSIX internally without qualifying it for consumers.
 Issue #28's approved bounded BSD/POSIX IPv4 client profile was merged in
-[PR #38](https://github.com/wonny-labs/crux-pilot/pull/38). The
+[PR #38](https://github.com/wonny-labs/crux/pull/38). The
 [networking contract](networking-contract.md) qualifies selected socket
 headers/functions and `clock_gettime(CLOCK_MONOTONIC)` for networking deadlines.
 It does not qualify pthreads, general POSIX use or a general clock service.
@@ -49,7 +81,7 @@ separate. No additional socket wrapper is required by this boundary policy.
 
 ### Qualified PSA Crypto subset
 
-[Issue #142](https://github.com/wonny-labs/crux-pilot/issues/142) qualifies the PSA Crypto API functions below for the private
+[Issue #142](https://github.com/wonny-labs/crux/issues/142) qualifies the PSA Crypto API functions below for the private
 providers of `crux_access` and the credential store. This is a declared subset, with a stated reason for each part, and not a Crux
 cryptographic wrapper or a general claim of PSA Crypto conformance. The composition selects the provider. A portable core, a public
 header and an application do not include `<psa/crypto.h>`: they reach cryptography through their component's private ports. See the
@@ -88,12 +120,14 @@ The usage guard recognises a complete `--sysroot=<path>` compile option only
 when its normalised absolute path exactly equals the selected toolchain's
 `SYSROOT_DIR`. This is not an SDK-prefix or native-header exception. Different
 roots, child paths, compound flag strings, include paths and link options remain
-subject to the existing native checks. New Queue/Time/Thread/Sync combined
-consumer probes cover this distinction on Host, native_sim and EVKB builds.
+subject to the existing native checks. `test_real_messaging_facades_preserve_selected_toolchain_flags`
+in `tests/build/test_consumer_boundary.py` covers this distinction for the Thread and Sync facades
+with a mocked Zephyr toolchain, and the Zephyr module's deferred usage checks apply it in every
+Zephyr build.
 
 ### Scoped #28 integration
 
-The common checker registers exactly `samples/networking/client.{c,h}`,
+The common checker registers exactly `samples/networking/echo_client/common/client.{c,h}`,
 `tests/networking/runtime_port.{c,h}`, `tests/networking_consumer/consumer.h`
 and `tests/networking_consumer/cpp_probe.cpp` under the named networking profile.
 The existing networking checker supplies its stricter include/operation checks;
@@ -120,7 +154,7 @@ consumer. Host independent C/C++ execution, the native C++ compilation probe,
 real Zephyr stack tests and EVKB cross-build complement these bounded checks.
 See [integration evidence](evidence/native-interfaces/assessment.md).
 
-Current owned interfaces include `<crux/status.h>`, `<crux/time.h>`,
+Current owned interfaces include `<crux/status.h>`, `<crux/version.h>`, `<crux/time.h>`,
 `<crux/time_calendar.h>` and `<crux/netif.h>`. Component private ports remain
 implementation details. File/Configuration and subsequent execution/device
 contracts retain their existing review gates.
@@ -173,6 +207,16 @@ requirements and arbitrary compiler/linker flag encodings are outside this bound
 gate; no installed SDK/package is claimed. Source review remains necessary for
 transitive helper includes, aliases and third-party library semantics.
 
+One linker rule is checked by symbol identity (ADR-0005, S6): the guard refuses a
+link-time wrap (`--wrap`) of a symbol named `crux_*`, `__wrap_crux_*` or
+`__real_crux_*` in a target's link options or link libraries, in the spellings
+`-Wl,--wrap=S`, `-Wl,--wrap,S`, `LINKER:--wrap=S`, `-Xlinker --wrap -Xlinker S`
+and the single-dash and abbreviated forms of the linker. A wrap of any other
+symbol, such as a product's own wrap of a Zephyr function, is not refused by this
+rule. It does not see the legacy `LINK_FLAGS` properties, linker flags set outside
+target properties (`CMAKE_EXE_LINKER_FLAGS`), `@response` files or other linker
+options such as `--defsym`.
+
 Static providers retain PRIVATE native requirements at the composition boundary.
 Unqualified consumer/public requirements such as `Threads::Threads`, `pthread`
 and `-pthread` are rejected; a controlled Host provider can still use them privately.
@@ -206,12 +250,19 @@ Flash change, private planning edit or change to historical acceptance follows.
 The [supported Linux Host entry point](build.md#external-linux-application-using-crux-source)
 selects capabilities without modifying parent test policy. Portable source targets
 remain subject to `crux_assert_portable_consumer`. Final application executables declare
-the used public capabilities and may link the documented `crux::queue_linux` composition target. This alias is not a portable usage
-facade or an exception to recursive `LINK_ONLY` checks. The guard rejects the
-composition target and its backing implementation, including application aliases
-and transitive wrappers. This does not inspect all provider-private requirements
+the used public capabilities. No Linux composition-only target exists. This does not inspect all provider-private requirements
 or restrict the supported public capability facades. Zephyr selection and the
 Sockets declaration/selected-sysroot exceptions remain unchanged.
+
+The Zephyr File root binding follows the same pattern. `crux::file_zephyr` (header
+`<crux/file_zephyr.h>`) is a composition interface for a product's platform composition, the code
+that also mounts the file system. It is not a portable usage target, and application code must not
+link it. It names Zephyr on purpose, and `crux::file_zephyr` is rejected by the native-free consumer
+check through the `zephyr` token in its name and through its port include root under
+`components/file/ports/zephyr`. The negative test `tests/build/test_file_zephyr_boundary.py` shows
+that for a direct link, a transitive wrapper and the usage check. The check does not restrict `crux::file`, which stays the portable File target.
+[File root binding](file-composition-interface.md) states the role and its limits, and the general
+[composition interface rules](composition-interfaces.md) of ADR-0001 cover it.
 
 ### System consumer boundary
 

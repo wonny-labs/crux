@@ -1,6 +1,7 @@
 /* A save cut by a power loss between any two of its five writes, from each state the store can be
  * in. After each cut the boot's own decision runs on what the store holds, and a mixed set must
  * never be the one that boots. */
+#include "../support/child_exit/child_exit.h"
 #include "net_test.h"
 
 #include <sys/wait.h>
@@ -244,7 +245,7 @@ static void in_child(void (*body)(size_t, size_t, bool), size_t first, size_t se
     if (child == 0) {
         body(first, second, third);
         fflush(NULL);
-        _exit(access_test_failures == 0 ? 0 : 1);
+        crux_test_child_exit(access_test_failures == 0 ? 0 : 1);
     }
     waitpid(child, &status, 0);
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {

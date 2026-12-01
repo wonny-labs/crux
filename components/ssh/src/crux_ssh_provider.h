@@ -69,10 +69,15 @@ typedef struct {
     crux_ssh_key_type_t host_key_type;
     const uint8_t *host_key; /**< Private key in the form Issue #192 documents. Required. */
     size_t host_key_length;
+    /** Dotted IPv4 text of the one local address to listen on, or NULL for every IPv4 address.
+     * The address must already be on an interface, and a text that is not an IPv4 address makes
+     * start() fail, so that a mistyped address never widens the listener. */
+    const char *bind_address;
 } crux_ssh_config_t;
 
 /**
- * Callbacks into Crux. start() copies this structure, and every member is required.
+ * Callbacks into Crux. start() copies this structure, and every member is required except
+ * auth_limit, which may be NULL.
  *
  * Every callback runs on the thread of its connection, never with a provider lock held, and may
  * block that thread only. Pointers it receives are borrowed for the call, unless stated otherwise.
@@ -172,6 +177,17 @@ typedef struct {
      * connection that never authenticated has no attachment and gets no call.
      */
     void (*connection_closed)(void *context, crux_ssh_attachment_t *attachment);
+
+    /**
+     * A connection ended before it logged in because it reached max_auth_attempts. It runs once
+     * for that connection, on its thread, after the refused attempt that reached the limit. If a
+     * callback handled that attempt, it has returned. If the provider refused the attempt before
+     * any callback, as it does an RSA key, there was none. A connection that logged in, left, timed
+     * out or was ended for any other reason never gets this call. It only reports: the connection
+     * ends whatever the callback does, and no attachment exists. May be NULL, and then the provider
+     * reports nothing.
+     */
+    void (*auth_limit)(void *context, const crux_ssh_peer_t *peer);
 } crux_ssh_callbacks_t;
 
 /**

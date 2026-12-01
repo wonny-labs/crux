@@ -2,6 +2,9 @@
  * @file
  * @brief Permission-checked listing, reading, updating and saving of Configuration parameters.
  *
+ * Status: Experimental (ADR-0001 decision 4). It has no Zephyr composition outside tests/ yet,
+ * and a change is listed in the release notes.
+ *
  * Web and CLI use the same operations, and so the same permissions and text forms. Thread context
  * only. crux_config_service_start() must return before any other operation starts.
  *
@@ -69,7 +72,7 @@ typedef enum {
     CRUX_CONFIG_SERVICE_ERR_NOT_FOUND = -5, /**< Missing, or a parameter the session may not see. */
     CRUX_CONFIG_SERVICE_ERR_WRITE_ONLY = -6, /**< Sensitive, so never readable. */
     CRUX_CONFIG_SERVICE_ERR_REJECTED = -7,   /**< Validator or character rule. Old value kept. */
-    CRUX_CONFIG_SERVICE_ERR_BUSY = -8,       /**< The lock or Sync metadata is held. Retry later. */
+    CRUX_CONFIG_SERVICE_ERR_BUSY = -8,       /**< The service lock is held. Retry later. */
     CRUX_CONFIG_SERVICE_ERR_STORE = -9,      /**< A save failed. See the report. */
     CRUX_CONFIG_SERVICE_ERR_TOO_SMALL = -10  /**< CRUX_CONFIG_SERVICE_TEXT_SIZE is always enough. */
 } crux_config_service_result_t;
@@ -268,6 +271,42 @@ crux_config_service_result_t crux_config_service_try_update(const char *name,
  */
 crux_config_service_result_t
 crux_config_service_save_local(crux_config_service_save_report_t *report);
+
+/**
+ * Withdraw a parameter for the owning application, until the program starts again. One-way: no
+ * call enables it again. No session and no event.
+ *
+ * Afterwards every operation treats the name as missing. A listing leaves it out with no event and
+ * keeps the places of the other entries, so a cursor taken before stays valid. read and update
+ * return CRUX_CONFIG_SERVICE_ERR_NOT_FOUND with no denial, and a sensitive name no longer answers
+ * CRUX_CONFIG_SERVICE_ERR_WRITE_ONLY. try_read and try_update also return
+ * CRUX_CONFIG_SERVICE_ERR_NOT_FOUND.
+ *
+ * An update accepted before the disable keeps its unsaved mark, and the next save still writes it:
+ * the events of a session's save name it, its report leaves it out as a listing does, and the
+ * report of crux_config_service_save_local() counts and names it. That save checks the value
+ * again, so it calls the parameter's validator under the service lock. A save that fails keeps
+ * the mark, and each later save that reaches the parameter calls the validator again, until one
+ * saves it. With no such mark, or once it is saved, the service never calls the validator again.
+ * So the parameter, its storage, its spec and its validation context stay borrowed for the
+ * program's life, as the table does, and no thread calls the Configuration functions on it
+ * directly.
+ *
+ * Polls the lock and never waits on it or on storage. The lock orders it against the other
+ * operations: one that took the lock before keeps its result. A session's save report is built
+ * after the save releases the lock, so it may leave out a parameter disabled just then. No
+ * operation that starts after this returns CRUX_CONFIG_SERVICE_OK reads, changes or validates the
+ * value, except the save of a mark as described above. Disabling twice succeeds.
+ *
+ * @param name The parameter's key.
+ * @retval CRUX_CONFIG_SERVICE_OK Disabled, or already disabled.
+ * @retval CRUX_CONFIG_SERVICE_ERR_INVALID_ARGUMENT name is NULL.
+ * @retval CRUX_CONFIG_SERVICE_ERR_NOT_READY Not started, or a lock failed, which includes a call
+ * from a validator. Nothing changed.
+ * @retval CRUX_CONFIG_SERVICE_ERR_NOT_FOUND No such parameter.
+ * @retval CRUX_CONFIG_SERVICE_ERR_BUSY The lock is held. Nothing changed. Retry later.
+ */
+crux_config_service_result_t crux_config_service_disable(const char *name);
 
 #ifdef __cplusplus
 }
