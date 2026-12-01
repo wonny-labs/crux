@@ -1,10 +1,9 @@
 # The wolfSSH provider
 
-Status: merged in [PR #265](https://github.com/wonny-labs/crux/pull/265) and [PR #292](https://github.com/wonny-labs/crux/pull/292) for Issue #192. It implements [the SSH provider contract](ssh-provider-contract.md) and the
+Status: It implements [the SSH provider contract](ssh-provider-contract.md) and the
 [CLI and file transfer design](plans/secure-management-cli-sftp-design.md), and does not repeat them. It authorises no
 hardware operation. Every run recorded here is on `native_sim` or is a compile for RT1060-EVKB. No board was operated.
-The real command line and SFTP entry points run on this provider in [the integrated image](ssh-integrated-image.md) of
-[PR #313](https://github.com/wonny-labs/crux/pull/313), which is the image to read for a product's composition.
+The real command line and SFTP entry points run on this provider in [the integrated image](ssh-integrated-image.md), which is the image to read for a product's composition.
 
 A second change under #192 closes what the first left open: the checks on what a client sends moved into a module that the
 Host tests, with fuzzing and mutants, and the host key now comes from the credential store on its PSA ports in a `native_sim`
@@ -475,7 +474,7 @@ The provider wipes a password from wolfSSH's input buffer once the callback retu
 
 ## Rules for an entry point on this provider
 
-Written for the command line and SFTP entry points of #193 and #194, which have since merged. The rules still hold for any entry point.
+The rules hold for any entry point on this provider, including the command line (#193) and SFTP (#194).
 
 | Entry point | What to know |
 | --- | --- |

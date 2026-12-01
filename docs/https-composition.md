@@ -1,6 +1,6 @@
 # HTTPS composition on the Wolf and Mbed TLS profiles
 
-Status: merged in [PR #277](https://github.com/wonny-labs/crux/pull/277) for [Issue #185](https://github.com/wonny-labs/crux/issues/185). Host and
+Status: Host and
 `native_sim` evidence only, an interim result by decision W18. **Nothing here ran on a board.** RT1060-EVKB results are
 compile only, and the handshake time and memory on RT1060 stay open for a separately approved run.
 
@@ -413,17 +413,15 @@ with 1.2 as the minimum, which the patch does not offer at this pin. TLS 1.2 wou
 | 14 | The Wolf arena is declared at the RT1060 compile's 131,072 B, not from a measurement at 16 KiB records | Only small records were measured | #197 |
 | 15 | The no-certificate case expects no listener at all | The TLS layer refuses a tag with no credential, so the service does not start. That fails closed, and no plain fallback exists. | |
 
-## What the later work builds on
+## What a composition still has to do or measure
 
-Written when #186 to #197 were to come. #186, #189 and #190 have merged, so the third column of their rows is history. The row of #187, which has merged too, is gone: its routes are in [the management APIs](web-management-apis.md). The facts in the second column still hold.
-
-| Issue | What it has now | What it had to do |
-| --- | --- | --- |
-| #186, login and sessions | An HTTPS image with the real Access core and the composition behind the adapter, `tests/native/web_https`, and a driver that runs any case over TLS: set `test_driver.TLS`. `https_authenticate` in `src/main.c` is the stand-in to replace. `Origin` over HTTPS is 23 bytes from Firefox. | Real session tokens, CSRF and `Origin` rules, the attempt worker |
-| #189, assets | Over TLS a response stops at the first send that cannot finish within the send timeout, so a slow client gets a cut asset sooner than on plain text | Size assets and the response deadline together, as #266 said. Done in the [packager's budget](web-assets.md#budget-and-the-response-deadline), with no TLS run of its own. |
-| #190, certificate model | The listener takes whatever certificate is under `CRUX_WEB_TLS_SEC_TAG`, and with none it does not listen at all | Put the stored key and certificate under that tag before `crux_web_start` |
-| #197, integrated image | The declared heap formula, the client limit's backlog behaviour, and the Nagle figure | Measure them on RT1060 |
-| #268, trickled headers | Each reconnect also costs a handshake on the server thread, bounded at 2 s | |
+| Area | What holds, and what is open |
+| --- | --- |
+| Login and sessions | `tests/native/web_https` runs an HTTPS image with the real Access core and a driver that runs any case over TLS: set `test_driver.TLS`. `https_authenticate` in `src/main.c` is a stand-in that a product replaces with real session tokens, CSRF and `Origin` rules and the attempt worker. `Origin` over HTTPS is 23 bytes from Firefox. |
+| Assets | Over TLS a response stops at the first send that cannot finish within the send timeout, so a slow client gets a cut asset sooner than on plain text. Size assets and the response deadline together, as in the [packager's budget](web-assets.md#budget-and-the-response-deadline). There is no TLS run of its own. |
+| Certificate | The listener takes whatever certificate is under `CRUX_WEB_TLS_SEC_TAG`, and with none it does not listen at all. Put the stored key and certificate under that tag before `crux_web_start`. |
+| Integrated image | The declared heap formula, the client limit's backlog behaviour and the Nagle figure are not measured on RT1060. |
+| Trickled headers | Each reconnect also costs a handshake on the server thread, bounded at 2 s. |
 
 ## Tests
 

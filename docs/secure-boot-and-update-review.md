@@ -1,6 +1,6 @@
 # Secure boot and firmware update: review package
 
-> **Status:** A review package, current on 15 November 2026, with the image-state statements updated on 18 November 2026 for #496. It explains what exists for secure boot and firmware update in this repository and what is still open. It adopts nothing. Decisions are in the pages it points to, each with its status.
+> **Status:** A review package. It explains what exists for secure boot and firmware update in this repository and what is still open. It adopts nothing. Decisions are in the pages it points to, each with its status.
 > **Verified:** The merged build composition for the RT1060-EVK Rev B (MCUboot RAM load with revert, signed with a public test key), by build in CI; the simulator and model results for the eMMC path, by command and `native_sim` run; the desk results, by pinned source and public vendor documents. Each row of section 9 gives its label and file.
 > **Not verified:** Everything that needs a board. No boot experiment has run on any board: no signed image has been booted, no unsigned, wrong-key or modified image has been shown to be refused by the boot ROM or MCUboot, and no confirm, revert, update, power-loss or recovery step has run.
 > **Read this first / then:** the [boot overview](boot-overview.md), then section 1 of this page. Then the [boot composition](boot-composition.md) page, the [secure boot development plan](plans/secure-boot-development-plan.md) and, before any bench work, the board test procedure (`secure-boot-board-test-procedure.md`, not yet run on any board).

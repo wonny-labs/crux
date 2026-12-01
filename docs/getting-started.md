@@ -33,7 +33,7 @@ In a fresh WSL2 distribution set `git config --global user.name` and `user.email
 | The Dev Container | Nothing in the parent folder. It mounts the parent folder (`workspaceMount` is `${localWorkspaceFolder}/..` in [`devcontainer.json`](../.devcontainer/devcontainer.json)) at `/workspace` and opens the repository inside it |
 | `scripts/bootstrap.sh`, which the Dev Container runs (through `scripts/bootstrap-zephyr.sh`) | `.west/`, `zephyr/` and `modules/` in the parent folder. It runs `west init -l` there and then `west update`. `bootloader/` appears only when the optional west group `crux-boot` is enabled (for example by `scripts/test-boot-composition.sh`), because `west.yml` filters that group out by default |
 
-[`bootstrap-zephyr.sh`](../scripts/bootstrap-zephyr.sh) stops with `Expected repo at <workspace>/crux` if the repository folder has another name. For now it also accepts `crux-pilot`, so an existing clone in that folder still works. So:
+[`bootstrap-zephyr.sh`](../scripts/bootstrap-zephyr.sh) stops with `Expected repo at <workspace>/crux` if the repository folder has another name. It also accepts `crux-pilot`, so an existing clone in that folder still works. So:
 
 - Name the clone folder `crux`. A folder such as `crux-main` does not work.
 - Make the parent folder an empty folder that is used only for Crux.
@@ -190,6 +190,6 @@ On native Linux skip step 1. The [J-Link board route](board-jlink-usbipd.md) has
 | Zephyr `native_sim` | Zephyr component and integration tests without hardware |
 | MIMXRT1060-EVKB Rev B (`mimxrt1060_evk@B//qspi`) | First physical target. Results are limited to the documented firmware and configurations |
 | RT1170-EVK Rev A1, Cortex-M7 | Software only: cross-build, probe identification and review. Not verified on hardware |
-| Embedded Linux | Not implemented. It will be designed at the service boundary when a first product needs it |
+| Embedded Linux | Not implemented |
 
 A Host test, a `native_sim` run, a target cross-build and a physical-board run each prove different things, and none implies another. Each board has its own page under [Boards](boards/README.md). [Component readiness](component-readiness.md) records which of them exist for each component.

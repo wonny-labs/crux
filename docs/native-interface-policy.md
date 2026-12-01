@@ -1,8 +1,6 @@
 # Native-free consumer boundary
 
-This policy was adopted under [Issue #24](https://github.com/wonny-labs/crux/issues/24)
-and merged in [PR #39](https://github.com/wonny-labs/crux/pull/39).
-It defines portable consumer and native provider boundaries without introducing
+This policy defines portable consumer and native provider boundaries without introducing
 a general HAL or runtime service registry.
 
 ## Dependency policy

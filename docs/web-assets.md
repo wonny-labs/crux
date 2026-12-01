@@ -1,7 +1,7 @@
 # Packaged web assets
 
-Status: merged in [PR #283](https://github.com/wonny-labs/crux/pull/283) for [Issue #189](https://github.com/wonny-labs/crux/issues/189). Host and
-`native_sim` evidence only, and the `native_sim` run of #189 is plain HTTP on loopback. Both examples were later packaged and served over TLS to Chrome
+Status: Host and
+`native_sim` evidence only, and the `native_sim` run of #189 is plain HTTP on loopback. Both examples were packaged and served over TLS to Chrome
 in [the end-to-end record of #220](e2e-native-220.md). **Nothing here ran on a board, and #189's own image served no asset over TLS.** Every timing below is an emulated container's figure on a loaded machine, and says
 nothing about a target.
 
@@ -23,7 +23,7 @@ interface, and firmware-embedded assets only.
 | Secret and device data check, with an optional deny list | Built, **pattern-based** | Python tests |
 | Hash list for the SBOM | Built | Python tests, compared with the bytes the server sent on `native_sim` |
 | Content policy setting, strict or inline styles | Built | Host, both values |
-| Serving over TLS | **Not run by #189's image.** Same adapter as #185's image, which runs its suite over TLS. Packaged assets over TLS ran later, to Chrome: [#220](e2e-native-220.md#packaging-both-examples). | |
+| Serving over TLS | **Not run by #189's image.** Same adapter as #185's image, which runs its suite over TLS. Packaged assets over TLS ran to Chrome: [#220](e2e-native-220.md#packaging-both-examples). | |
 | Asset size and speed on RT1060 | **Not measured.** The declared client rate is a decision. | |
 | Safari, Chrome, Firefox loading a packaged folder | **Not run by #189.** Chrome loaded both packaged examples over HTTPS in [#220](e2e-native-220.md). Safari and Edge were never run, and Firefox did not load a packaged folder over HTTPS here. | |
 | Angular example folder | **Not packaged by #189.** Packaged in [#220](e2e-native-220.md#packaging-both-examples), under 3,000 ms and refused at 1,500 ms. Its size is from the [implementation design](plans/web-frontend-implementation.md#packaging-budget). | |

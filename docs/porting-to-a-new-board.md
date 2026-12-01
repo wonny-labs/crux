@@ -25,7 +25,7 @@ Crux components are portable C17 behind public contracts. The platform compositi
 | Storage, network and boot choices | Which medium holds files, which interface carries management, which boot loader starts the image | The product, with the composition pages cited in section 3 |
 | Crux bindings | A few Crux Zephyr ports take a device that your devicetree selects and accept it by its driver's compatible. Section 3.3 lists what each accepts | Crux source: adding a driver is a reviewed change, not a product setting |
 
-**What Crux does not provide.** Crux has no hardware abstraction layer and no universal OS layer. Threads, locks, queues, UART, GPIO, I2C, SPI, network drivers and the network stack are Zephyr's, used directly in the product's Zephyr code. Crux supplies platform services (management, configuration, files, time, logging, system health) and the composition rules around them. The rule for each piece of code is in [Choosing an API](choosing-an-api.md). Three older Crux headers (`thread`, `sync`, `serial`) are frozen for new product code, and Crux Queue was removed in favour of Zephyr `k_msgq`.
+**What Crux does not provide.** Crux has no hardware abstraction layer and no universal OS layer. Threads, locks, queues, UART, GPIO, I2C, SPI, network drivers and the network stack are Zephyr's, used directly in the product's Zephyr code. Crux supplies platform services (management, configuration, files, time, logging, system health) and the composition rules around them. The rule for each piece of code is in [Choosing an API](choosing-an-api.md). Three older Crux headers (`thread`, `sync`, `serial`) are frozen for new product code, and Crux has no Queue: use Zephyr `k_msgq`.
 
 ## 2. Prerequisites and the test ladder
 
