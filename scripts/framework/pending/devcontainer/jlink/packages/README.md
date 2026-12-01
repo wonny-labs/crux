@@ -6,4 +6,4 @@ This folder is an override. Put the SEGGER J-Link software package for Linux, th
 
 Instead of a file here, an organisation that hosts a copy after accepting the SEGGER licence itself can set the build arguments `CRUX_JLINK_URL` and `CRUX_JLINK_DEB_SHA256`. A file here wins over the URL, and both win over the download.
 
-The [board route](../../../docs/board-bring-up.md#3-open-the-dev-container-with-the-probe) explains the rest.
+The [board route](../../../../../../docs/framework/board-bring-up.md#3-open-the-dev-container-with-the-probe) explains the rest.

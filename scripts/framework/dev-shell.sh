@@ -26,7 +26,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo="$(cd "$here/.." && pwd)"
+repo="$(cd "$here/../.." && pwd)"
 workspace="$(dirname "$repo")"
 image="${CRUX_DEV_IMAGE:-crux-controller-dev}"
 volume_prefix="crux-controller-dev-cache"
@@ -39,8 +39,8 @@ if ! command -v docker >/dev/null 2>&1; then
     printf 'dev-shell: docker is not installed. Install Docker Engine (docs/framework/getting-started.md, "Dev Container").\n' >&2
     exit 2
 fi
-if [[ "$(basename "$repo")" != "crux-controller" ]]; then
-    printf 'dev-shell: the clone must be in a folder named crux-controller, and it is in %s.\n' "$(basename "$repo")" >&2
+if [[ "$(basename "$repo")" != "crux" ]]; then
+    printf 'dev-shell: the clone must be in a folder named crux, and it is in %s.\n' "$(basename "$repo")" >&2
     exit 2
 fi
 
@@ -59,11 +59,11 @@ done
 docker build --platform linux/amd64 \
     --build-arg "USER_UID=$(id -u)" --build-arg "USER_GID=$(id -g)" \
     ${build_args[@]+"${build_args[@]}"} \
-    -t "$image" "$repo/.devcontainer"
+    -t "$image" "$repo/scripts/framework/pending/devcontainer"
 
 flags=(--rm --platform linux/amd64 --user vscode
     -v "$workspace:/workspaces/ws" -v "$volume:/opt/crux-cache"
-    -w /workspaces/ws/crux-controller)
+    -w /workspaces/ws/crux)
 if [[ -d "$usb_dir" ]]; then
     flags+=(-v "$usb_dir:/dev/bus/usb" --device-cgroup-rule "c 189:* rmw")
 fi

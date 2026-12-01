@@ -70,7 +70,12 @@ class OneConfiguration(unittest.TestCase):
         self.assertRegex(digest or "", r"^[0-9a-f]{64}$")
         holders = subprocess.run(["git", "-C", str(ROOT), "grep", "-l", "-F", digest],
                                  capture_output=True, text=True, check=False).stdout.split()
-        self.assertEqual(["scripts/framework/pending/devcontainer/Dockerfile"], holders)
+        # Crux's own Dev Container pins the same package until the two containers become one; both
+        # Dockerfiles carry the same pair, and no other file does.
+        self.assertEqual([".devcontainer/Dockerfile", "scripts/framework/pending/devcontainer/Dockerfile"], holders)
+        crux = (ROOT / ".devcontainer" / "Dockerfile").read_text()
+        self.assertEqual(version, dockerfile_arg(crux, "CRUX_JLINK_SEGGER_VERSION"))
+        self.assertEqual(digest, dockerfile_arg(crux, "CRUX_JLINK_SEGGER_SHA256"))
         args = self.data["build"]["args"]
         self.assertNotIn("CRUX_JLINK_SEGGER_VERSION", args)
         self.assertNotIn("CRUX_JLINK_SEGGER_SHA256", args)
@@ -96,12 +101,12 @@ class JlinkFolder(unittest.TestCase):
                                  capture_output=True, text=True, check=False).stdout.split()
         self.assertEqual([], [n for n in listing if n.endswith(".deb")])
 
-    def test_the_udev_rule_has_one_home_in_the_pinned_crux_checkout(self):
-        # board-host installs the rule of the Crux checkout; a second copy here would drift from it.
+    def test_the_udev_rule_has_one_home_in_crux_s_dev_container(self):
+        # board-host installs the rule of Crux's Dev Container in this clone; a second copy here would drift from it.
         self.assertFalse((JLINK / "99-crux-jlink.rules").exists())
-        pin = re.search(r"revision: ([0-9a-f]{40})", (ROOT / "west.yml").read_text()).group(1)
+        self.assertTrue((ROOT / ".devcontainer" / "jlink" / "99-crux-jlink.rules").is_file())
         page = (ROOT / "docs" / "framework" / "board-bring-up.md").read_text()
-        self.assertIn(f"crux/blob/{pin}/.devcontainer/jlink/99-crux-jlink.rules", page)
+        self.assertIn(".devcontainer/jlink/99-crux-jlink.rules", page)
         for name in ("install-jlink.sh",):
             self.assertNotIn("from 99-crux-jlink.rules on the Linux host", (JLINK / name).read_text())
 
@@ -354,10 +359,11 @@ class DevShellRuns(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         base = pathlib.Path(self._tmp.name).resolve()
-        self.repo = base / "ws" / "crux-controller"
-        (self.repo / "scripts").mkdir(parents=True)
-        (self.repo / "scripts/framework/pending/devcontainer").mkdir()
-        shutil.copy(ROOT / "scripts" / "framework" / "dev-shell.sh", self.repo / "scripts" / "dev-shell.sh")
+        # The clone as west.yml names it (self: path crux), with the script at its path.
+        self.repo = base / "ws" / "crux"
+        (self.repo / "scripts/framework/pending/devcontainer").mkdir(parents=True)
+        self.script = self.repo / "scripts" / "framework" / "dev-shell.sh"
+        shutil.copy(ROOT / "scripts" / "framework" / "dev-shell.sh", self.script)
         self.usb = base / "usb"
         self.bin = base / "bin"
         self.bin.mkdir()
@@ -371,7 +377,7 @@ class DevShellRuns(unittest.TestCase):
             self.usb.mkdir(exist_ok=True)
         full = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.usb.parent / "home"),
                 "CRUX_BOARD_USB_DIR": str(self.usb), **env}
-        return subprocess.run(["bash", str(self.repo / "scripts" / "dev-shell.sh"), *args],
+        return subprocess.run(["bash", str(self.script), *args],
                               capture_output=True, text=True, env=full, stdin=subprocess.DEVNULL)
 
     def calls(self):
@@ -413,6 +419,23 @@ class DevShellRuns(unittest.TestCase):
     def test_it_is_one_build_and_one_run(self):
         self.run_script("true")
         self.assertEqual(1, len([c for c in self.calls() if c.startswith("build ")]))
+
+    def test_it_builds_the_framework_image_and_works_in_the_clone_named_crux(self):
+        result = self.run_script("true")
+        self.assertEqual(0, result.returncode, result.stderr)
+        build = [c for c in self.calls() if c.startswith("build ")][0]
+        self.assertTrue(build.endswith(f" {self.repo}/scripts/framework/pending/devcontainer"), build)
+        self.assertIn(f"-v {self.repo.parent}:/workspaces/ws ", self.run_line())
+        self.assertIn(" -w /workspaces/ws/crux ", self.run_line())
+
+    def test_a_clone_with_another_name_is_refused(self):
+        other = self.repo.parent / "crux-main"
+        self.repo.rename(other)
+        self.script = other / "scripts" / "framework" / "dev-shell.sh"
+        result = self.run_script("true")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("the clone must be in a folder named crux, and it is in crux-main.", result.stderr)
+        self.assertEqual([], self.calls())
 
     def test_the_hosted_package_settings_reach_the_build_by_name_only(self):
         url = "https://packages.invalid/secret-path/JLink.deb"
