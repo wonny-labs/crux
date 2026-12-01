@@ -2,13 +2,13 @@
 """Criterion 49: follow the joining steps of tests/framework/fixture/product_template/README.md with local repositories.
 
 The test copies this repository's template folder and pin script into a local stand-in of the
-framework repository, makes a clone of it as a product team has one, and runs the commands of the
-README section "Start a product" as written, in a new folder. Git's url.<base>.insteadOf (in a Git
-configuration of the test only) sends the remote of the copy's west.yml to the local repositories,
-so the copy's files stay as the steps leave them and nothing is fetched from the network. The
-stand-in framework's manifest names a stand-in Crux, so the import of the copy resolves too.
+Crux repository, makes a clone of it named crux as a product team has one, and runs the commands of
+the README section "Start a product" as written, in a new folder. Git's url.<base>.insteadOf (in a
+Git configuration of the test only) sends the remote of the copy's west.yml to the local
+repositories, so the copy's files stay as the steps leave them and nothing is fetched from the
+network. The stand-in Crux's manifest names a stand-in module, so the import of the copy resolves too.
 
-It then checks that west update resolved the framework at the full commit that the steps pinned,
+It then checks that west update resolved Crux at the full commit that the steps pinned,
 that the copy records that commit as its template revision, and that no file of the copy holds an
 absolute path or a relative path that leaves the copy (scripts/framework/check_template.py).
 
@@ -56,11 +56,11 @@ class JoiningSteps(unittest.TestCase):
         cls._dir = tempfile.TemporaryDirectory()
         cls.root = pathlib.Path(cls._dir.name)
         cls.env = cls.environment()
-        cls.crux_sha = cls.make_remote("crux", {"README": "a stand-in for Crux\n"})
-        cls.framework_sha = cls.make_framework()
+        cls.module_sha = cls.make_remote("standin-module", {"README": "a stand-in for a module that Crux pins\n"})
+        cls.crux_sha = cls.make_crux()
         cls.work = cls.root / "work"
         cls.work.mkdir()
-        cls.git("clone", "--quiet", str(cls.root / "remotes" / "crux-controller"), str(cls.work / "crux-controller"))
+        cls.git("clone", "--quiet", str(cls.root / "remotes" / "crux"), str(cls.work / "crux"))
         script = cls.root / "steps.sh"
         script.write_text("set -euo pipefail\n" + "\n".join(joining_steps()) + "\n")
         cls.result = subprocess.run(["bash", str(script)], cwd=cls.work, env=cls.env, capture_output=True, text=True)
@@ -111,19 +111,20 @@ class JoiningSteps(unittest.TestCase):
         return cls.git("rev-parse", "HEAD", cwd=path)
 
     @classmethod
-    def make_framework(cls):
-        """The stand-in framework: this repository's template and pin script, and a manifest that
-        names the stand-in Crux at its commit, as the framework's west.yml names Crux."""
+    def make_crux(cls):
+        """The stand-in Crux: this repository's template and pin script, and a manifest that names
+        the stand-in module at its commit, as Crux's west.yml names Zephyr and the modules."""
         manifest = {"manifest": {"version": "1.2",
-                                 "remotes": [{"name": "crux", "url-base": REMOTE_BASE.rstrip("/")}],
-                                 "projects": [{"name": "crux", "remote": "crux", "revision": cls.crux_sha}],
-                                 "self": {"path": "crux-controller"}}}
+                                 "remotes": [{"name": "wonny-labs", "url-base": REMOTE_BASE.rstrip("/")}],
+                                 "projects": [{"name": "standin-module", "remote": "wonny-labs",
+                                               "revision": cls.module_sha}],
+                                 "self": {"path": "crux"}}}
         files = {"west.yml": yaml.safe_dump(manifest, sort_keys=False),
                  "scripts/framework/pin_template.py": (ROOT / "scripts" / "framework" / "pin_template.py").read_text()}
         for path in sorted((ROOT / "tests" / "framework" / "fixture" / "product_template").rglob("*")):
             if path.is_file():
-                files[f"tests/framework/fixture/product_template/{path.relative_to(ROOT / 'template').as_posix()}"] = path.read_text()
-        return cls.make_remote("crux-controller", files)
+                files[path.relative_to(ROOT).as_posix()] = path.read_text()
+        return cls.make_remote("crux", files)
 
     def west(self, *arguments):
         return subprocess.run([WEST, *arguments], cwd=self.workspace, env=self.env, check=True, capture_output=True,
@@ -132,20 +133,20 @@ class JoiningSteps(unittest.TestCase):
     def test_the_steps_run_without_an_error(self):
         self.assertEqual(0, self.result.returncode, self.result.stdout + self.result.stderr)
 
-    def test_the_copy_pins_the_framework_at_the_full_commit_of_the_clone(self):
+    def test_the_copy_pins_crux_at_the_full_commit_of_the_clone(self):
         manifest = yaml.safe_load((self.copy / "west.yml").read_text())["manifest"]
-        project = next(p for p in manifest["projects"] if p["name"] == "crux-controller")
+        project = next(p for p in manifest["projects"] if p["name"] == "crux")
         self.assertRegex(project["revision"], FULL_SHA)
-        self.assertEqual(self.framework_sha, project["revision"])
-        self.assertEqual(self.framework_sha, manifest["self"]["userdata"]["template-revision"])
+        self.assertEqual(self.crux_sha, project["revision"])
+        self.assertEqual(self.crux_sha, manifest["self"]["userdata"]["template-revision"])
 
-    def test_west_update_resolves_the_framework_at_that_commit(self):
-        self.assertEqual(self.framework_sha, self.git("rev-parse", "HEAD", cwd=self.workspace / "crux-controller"))
-        self.assertEqual(self.framework_sha, self.west("list", "crux-controller", "-f", "{sha}"))
-
-    def test_the_import_brings_crux_at_the_commit_of_the_framework(self):
+    def test_west_update_resolves_crux_at_that_commit(self):
+        self.assertEqual(self.crux_sha, self.git("rev-parse", "HEAD", cwd=self.workspace / "crux"))
         self.assertEqual(self.crux_sha, self.west("list", "crux", "-f", "{sha}"))
-        self.assertTrue((self.workspace / "crux" / "README").is_file())
+
+    def test_the_import_brings_the_modules_at_the_commits_that_crux_pins(self):
+        self.assertEqual(self.module_sha, self.west("list", "standin-module", "-f", "{sha}"))
+        self.assertTrue((self.workspace / "standin-module" / "README").is_file())
 
     def test_the_copy_is_a_repository_of_its_own_with_one_commit(self):
         self.assertEqual("1", self.git("rev-list", "--count", "HEAD", cwd=self.copy))
