@@ -5,9 +5,9 @@ The framework is a controller framework for building devices on [Crux](https://g
 - **Framework:** common controller services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
 - **Starter template:** the [application template](../../tests/framework/fixture/product_template/README.md), the starting point of a product repository, copied once.
 
-It runs on Zephyr today, as a Zephyr module.
+It is a Zephyr module.
 It is for developers of device products.
-It is in development and is not a finished product.
+It is not a finished product.
 There is no release.
 On a board, only boot log lines of the `base` image across resets are recorded ([Status and limits](#status-and-limits)).
 To try it without a board, follow the [Quick start](#quick-start), which uses the [Tutorial](tutorial.md).
@@ -40,7 +40,7 @@ Look a failure up by its message in [troubleshooting](troubleshooting.md).
 ## Status and limits
 
 - The GitHub Actions workflows in `.github/workflows` build the [build configurations](capabilities.md#build-configurations) `minimal` and `base` for the board, run the framework's `native_sim` scenarios and measure static size only, not stack use, heap use or timing. The results are the checks of each commit; this page claims none. No run of the Jenkins pipeline in `Jenkinsfile` on a Jenkins server is recorded.
-- The application interface is at the lowest stability tier, and no product uses it yet.
+- The application interface is at the lowest stability tier.
 - It is not evidence for any Crux security claim; that evidence is in Crux.
 
 The [roadmap](roadmap.md) says what is built, what has run on a board and why each limit stands.

@@ -7,17 +7,17 @@ are used as the [glossary](glossary.md#product-platform-and-composition) explain
 
 ## What the controller is and does
 
-The framework is a controller framework for building devices on Crux, a reusable embedded software platform. It is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux) ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md)).
+The framework is a controller framework for building devices on Crux, a reusable embedded software platform. It is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux).
 The framework is a Zephyr module that products import, with a base image that runs its services and no application.
 The [application template](../../tests/framework/fixture/product_template/README.md) is a folder that a product team copies once into the product repository.
-The framework runs on Zephyr today, and its images are built for one board, the NXP RT1060-EVKB Rev B.
+The framework's images are built for one board, the NXP RT1060-EVKB Rev B.
 Crux publishes components such as Time, Logging, a Sockets profile, File and System as public headers and
 CMake targets (`crux::time`, `crux::logging` and so on).
 The framework takes those components the way an outside product would, through public headers, public targets and approved composition interfaces only, and it checks that rule in CI.
 Where a product cannot reach something, the gap is written down as a *finding* instead of being
 worked around.
 It is not a product (a product imports it), and it has no real control logic.
-It adds no interface to a Crux component; its own public headers are a framework interface ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md), M4).
+It adds no interface to a Crux component; its own public headers are a framework interface ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md)).
 
 The framework builds two images of `tests/framework/fixture/image/`, each for the board and in CI:
 
@@ -26,7 +26,6 @@ The framework builds two images of `tests/framework/fixture/image/`, each for th
 
 The base image is `tests/framework/fixture/image/` with the fragment `tests/framework/fixture/image/conf/base.conf` and the board overlays `net.overlay`,
 `management.overlay` and `retained.overlay`; its services are those of [The controller framework](#the-controller-framework).
-The board record of the base image covers only boot log lines across resets; see the [roadmap](roadmap.md).
 
 ## Layers and zones
 

@@ -154,7 +154,7 @@ Python 3.12, plus the script that fetches the workspace and the Zephyr SDK. It i
 Zephyr. Crux calls the matching environment the Linux Host; here the same tests also run on macOS.
 
 **Pin.** A full commit in a west manifest that fixes the revision of a project, never a branch or a tag. Crux's
-`west.yml` pins Zephyr and the modules. The framework pins no Crux commit (ADR-0032); a product pins Crux in its own
+`west.yml` pins Zephyr and the modules. The framework pins no Crux commit; a product pins Crux in its own
 manifest. `west crux-pins` checks the pins in CI ([CONTRIBUTING.md](contributing.md#the-workspace-manifest)).
 
 **Hashes and numbers.** Short hashes, pull request numbers and issue numbers (for example "pull request 50",

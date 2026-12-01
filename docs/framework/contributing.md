@@ -12,8 +12,7 @@ As a downstream integration project, it checks Crux against a real consumer: CI 
 - The framework is a controller framework for products built on Crux: a Zephyr module that composes
   the Crux services of a device, with a base image that runs those services and no
   application. Products import the module and add their application.
-- It is not a product. It adds no interface to a Crux component; its own public headers are a framework interface
-  ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md), M4). A product is a firmware
+- It is not a product. It adds no interface to a Crux component; its own public headers are a framework interface. A product is a firmware
   repository outside this one that imports Crux and the framework module.
 - It is not evidence for any Crux security claim. That evidence lives in Crux.
 - The build configurations `minimal` and `base` are built in CI. `base`: the controller image with every
@@ -90,7 +89,7 @@ The workflows in `.github/workflows/` and the [`Jenkinsfile`](../../scripts/fram
 | `framework-rebuild.yml` | builds the base image twice at different paths and compares `zephyr.bin` and `firmware_identity` | by hand, nightly, and pull requests that change the workflow, `scripts/framework/release/` or `scripts/framework/ci/` |
 | `framework-release.yml` | dry run of the release flow for the base image, publishes nothing | by hand, nightly, and pull requests that change the workflow, `scripts/framework/release/`, `west.yml` or `scripts/framework/ci/` |
 
-Crux's `ci.yml` calls these workflows, and its `ci-gate` job needs them (ADR-0032). Every RT1060-EVKB build requires
+Crux's `ci.yml` calls these workflows, and its `ci-gate` job needs them. Every RT1060-EVKB build requires
 the verified Zephyr baseline (`-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`). A green CI result does not replace
 review, and a build in CI is not a run on a board.
 
@@ -120,7 +119,7 @@ A new check goes into `scripts/framework/ci/checks.toml`, and its id into `EXPEC
 
 ## The workspace manifest
 
-The framework is part of the Crux repository (ADR-0032) and is built from the same clone. Its CI workspace uses
+The framework is part of the Crux repository and is built from the same clone. Its CI workspace uses
 [`scripts/framework/ci/west-framework.yml`](../../scripts/framework/ci/west-framework.yml), which imports
 Crux's own `west.yml` without the wolf projects and keeps picolibc on; [dependencies.md](dependencies.md)
 lists every project and the rules of the optional groups. A revision changes in Crux's `west.yml` under
@@ -157,15 +156,14 @@ page, one home per fact, current state only. `tests/framework/tooling/test_docs_
 
 ## Static analysis and coding standard
 
-Measured on `main` at merge `e11e971`, on 18 November 2026; the counts of sources that are not analysed
-follow the current tree. If the scripts and workflows named here have changed since, they are the source of truth.
+The scripts and workflows named here are the source of truth; the counts of sources that are not analysed follow the current tree.
 
 - **Format.** clang-format 18.1.8 over every tracked C file is a gate: `scripts/framework/check-format.sh`, in the `Static analysis` job of `framework-ci.yml`.
 - **clang-tidy.** clang-tidy 18 with `.clang-tidy` (checks from `bugprone`, `clang-analyzer`,
   `performance` and `portability`; warnings are errors) runs over the 27 sources that the host tests
   build: `scripts/framework/analyze_host.py`, in the same job. `.clang-tidy` also lists
   `readability-identifier-naming` without options, so it checks no naming rule. The script prints the
-  tracked sources that it did not analyse, 32 today: the sources that the host tests do not build,
+  tracked sources that it did not analyse, 32: the sources that the host tests do not build,
   because they need Zephyr or Crux headers or Kconfig values. It does so without failing.
 - **clang-tidy on the Zephyr sources.** `scripts/framework/analyze_zephyr.py` (check `static-analysis-zephyr`, `base build` job) runs the same analysis over this repository's sources in the compile database of the application scenario's `native_sim` build: the framework, the fixture application and the scenario. It drops the GCC options that clang refuses; any finding fails.
 - **The 32 not analysed by the host analysis.** 17 of those 32 are product sources (`tests/framework/fixture/image/`, `framework/`, `tests/framework/fixture/product_template/`), built with

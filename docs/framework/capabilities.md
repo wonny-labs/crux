@@ -5,10 +5,7 @@ its limits.
 It also lists the build configurations and the code to read.
 The base image (`base`) is the controller image with every framework service and no application; the
 startup steps, the supervision rules and the application interface are specified in the
-[specification](design/controller-framework-spec.md), and the [roadmap](roadmap.md) records what is built, what has
-run on a board and what is open. The findings notes record how the earlier build configurations that first composed
-these services were built, at a named revision: [time synchronisation](findings/s5-time-synchronisation.md),
-[system](findings/s4-system-composition.md) and [HTTPS management](findings/s6-https-management.md).
+[specification](design/controller-framework-spec.md).
 
 The base image runs the controller framework from the Zephyr module, started by `crux_framework_start()` of
 `<crux/framework.h>`, with no application (`tests/framework/fixture/image/src/main.c` passes none). A product does not build `base`: it
