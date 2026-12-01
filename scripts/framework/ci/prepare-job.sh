@@ -29,7 +29,7 @@ fetch_workspace() {
 }
 
 install_sdk() {
-    scripts/framework/ci/install-sdk.sh zephyr
+    crux/scripts/framework/ci/install-sdk.sh zephyr
 }
 
 case "$job" in

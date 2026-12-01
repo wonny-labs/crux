@@ -35,7 +35,7 @@ for option in $REQUIRE; do
 done
 
 # Collect, check and summarise.
-python scripts/framework/budgets/collect.py --build-dir "$build" \
+python crux/scripts/framework/budgets/collect.py --build-dir "$build" \
   --config "$CONFIG" --out measurement.json
 {
   echo "### $CONFIG"
@@ -50,5 +50,5 @@ PY
   echo '```'
   echo "Run-time values (stack use, heap peaks, timing) are not measured."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-python scripts/framework/budgets/check.py --measurement measurement.json \
-  --limits applications/managed_controller/budgets/limits.json
+python crux/scripts/framework/budgets/check.py --measurement measurement.json \
+  --limits crux/applications/managed_controller/budgets/limits.json

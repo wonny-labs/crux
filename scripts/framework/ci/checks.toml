@@ -191,7 +191,7 @@ run = '''
 cd ..
 west list --all -f '{name} {active}' > list-default.txt
 cat list-default.txt
-python scripts/framework/check_mbed_only.py --mode default < list-default.txt
+python crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt
 '''
 scope = "always"
 
@@ -204,7 +204,7 @@ cd ..
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
 cat list-mbed.txt
-python scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
 west config --local -d manifest.group-filter
 '''
 scope = "always"
@@ -230,7 +230,7 @@ PY
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-negative.txt
 set +e
-python scripts/framework/check_mbed_only.py --mode mbed < list-negative.txt > check-negative.txt 2>&1
+python crux/scripts/framework/check_mbed_only.py --mode mbed < list-negative.txt > check-negative.txt 2>&1
 status=$?
 set -e
 cat check-negative.txt
@@ -377,7 +377,7 @@ id = "boundary-check"
 job = "boundary"
 run = '''
 cd ..
-python scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
+python crux/scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
 '''
 scope = "always"
 fast = ["product", "management"]
@@ -489,7 +489,7 @@ run = '''
 cd ..
 west list --all -f '{name} {active}' > list-default.txt
 cat list-default.txt
-python scripts/framework/check_mbed_only.py --mode default < list-default.txt
+python crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt
 '''
 scope = "always"
 fast = ["framework", "product", "management"]
@@ -502,7 +502,7 @@ cd ..
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
 cat list-mbed.txt
-python scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
 '''
 scope = "always"
 fast = ["framework", "product", "management"]
@@ -531,7 +531,7 @@ id = "base-sdk"
 job = "base"
 run = '''
 cd ..
-scripts/framework/ci/install-sdk.sh zephyr
+crux/scripts/framework/ci/install-sdk.sh zephyr
 '''
 scope = "always"
 fast = ["framework", "product", "management"]
@@ -663,7 +663,7 @@ west build -p always -b native_sim/native/64 --cmake-only -d build-settings-file
   -DEXTRA_CONF_FILE=settings.conf
 grep -qx "CONFIG_CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS=y" build-settings-file-sources/zephyr/.config \
   || { echo "the build did not select the Settings File provider" >&2; exit 1; }
-python3 scripts/framework/check_settings_sources.py \
+python3 crux/scripts/framework/check_settings_sources.py \
   --compile-commands build-settings-file-sources/compile_commands.json --crux-root crux
 '''
 scope = "always"
@@ -775,8 +775,8 @@ id = "base-tls-policy"
 job = "base"
 run = '''
 cd ..
-python scripts/framework/check_tls_policy.py --config crux-controller/build/base/zephyr/.config \
-  --reference applications/managed_controller/conf/base.conf --header-root crux
+python crux/scripts/framework/check_tls_policy.py --config crux-controller/build/base/zephyr/.config \
+  --reference crux/applications/managed_controller/conf/base.conf --header-root crux
 '''
 scope = "always"
 
@@ -819,8 +819,8 @@ export ZEPHYR_BASE="$PWD/zephyr"
 west spdx --init -d crux-controller/build/base
 west build -d crux-controller/build/base --cmake -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
 west spdx -d crux-controller/build/base
-python scripts/framework/release/parse_spdx.py --dir crux-controller/build/base/spdx
-python scripts/framework/release/check_sbom.py --report --dir crux-controller/build/base/spdx \
+python crux/scripts/framework/release/parse_spdx.py --dir crux-controller/build/base/spdx
+python crux/scripts/framework/release/check_sbom.py --report --dir crux-controller/build/base/spdx \
   | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 '''
 scope = "always"
@@ -911,7 +911,7 @@ grep -q '^framework/' "$report" || { echo "no framework/ row in the table: $repo
 id = "format"
 job = "static"
 run = '''
-./scripts/check-format.sh
+./scripts/framework/check-format.sh
 '''
 scope = "always"
 fast = ["product", "management", "host-tests", "framework"]
@@ -1000,10 +1000,10 @@ job = "budget-base"
 run = '''
 cd ..
 west list --all -f '{name} {active}' > list-default.txt
-python scripts/framework/check_mbed_only.py --mode default < list-default.txt
+python crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
-python scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
 west update
 for name in wolfssl wolfssh wolfpsa; do
   test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
@@ -1016,7 +1016,7 @@ id = "budget-base-sdk"
 job = "budget-base"
 run = '''
 cd ..
-scripts/framework/ci/install-sdk.sh zephyr
+crux/scripts/framework/ci/install-sdk.sh zephyr
 '''
 scope = "always"
 
@@ -1041,7 +1041,7 @@ id = "devcontainer-image"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh west --version
+crux/scripts/framework/dev-shell.sh west --version
 '''
 scope = "devcontainer"
 
@@ -1050,7 +1050,7 @@ id = "devcontainer-tooling-tests"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh python -m unittest discover -s tests/framework/tooling -v
+crux/scripts/framework/dev-shell.sh python -m unittest discover -s tests/framework/tooling -v
 '''
 scope = "devcontainer"
 
@@ -1059,7 +1059,7 @@ id = "devcontainer-format"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh ./scripts/check-format.sh
+crux/scripts/framework/dev-shell.sh ./scripts/framework/check-format.sh
 '''
 scope = "devcontainer"
 
@@ -1068,7 +1068,7 @@ id = "devcontainer-static-analysis"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh python scripts/framework/analyze_host.py
+crux/scripts/framework/dev-shell.sh python scripts/framework/analyze_host.py
 '''
 scope = "devcontainer"
 
@@ -1077,7 +1077,7 @@ id = "devcontainer-host-tests"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh bash -c '
+crux/scripts/framework/dev-shell.sh bash -c '
   set -euo pipefail
   cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
   cmake --build build/host
@@ -1094,9 +1094,9 @@ id = "devcontainer-boundary-check"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh bash -c '
+crux/scripts/framework/dev-shell.sh bash -c '
   cd /workspaces/ws
-  python scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
+  python crux/scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
 '
 '''
 scope = "devcontainer"
@@ -1112,7 +1112,7 @@ cd ..
 set -euo pipefail
 script="$PWD/crux/templates/product/check_domain_includes.py"
 echo "${CHECK_SHA256}  ${script}" | sha256sum --check --strict -
-scripts/framework/dev-shell.sh bash -c '
+crux/scripts/framework/dev-shell.sh bash -c '
   cd /workspaces/ws/crux-controller
   python3 /workspaces/ws/crux/templates/product/check_domain_includes.py --product .
 '
@@ -1127,7 +1127,7 @@ id = "devcontainer-mbed"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh bash -s <<'SH'
+crux/scripts/framework/dev-shell.sh bash -s <<'SH'
 set -euo pipefail
 cd /workspaces/ws
 CHECKS=crux-controller/scripts
@@ -1152,7 +1152,7 @@ id = "devcontainer-native-sim"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh bash -c '
+crux/scripts/framework/dev-shell.sh bash -c '
   cd /workspaces/ws
   west twister -p native_sim/native/64 -T crux-controller/tests/framework \
     --inline-logs --clobber-output -O twister-out-base
@@ -1169,7 +1169,7 @@ id = "devcontainer-base-build"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh bash -s <<'SH'
+crux/scripts/framework/dev-shell.sh bash -s <<'SH'
 set -euo pipefail
 cd /workspaces/ws
 west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux-controller/build/base \
@@ -1185,7 +1185,7 @@ id = "devcontainer-base-outputs"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh bash -s <<'SH'
+crux/scripts/framework/dev-shell.sh bash -s <<'SH'
 set -euo pipefail
 cd /workspaces/ws
 for output in zephyr.bin zephyr.meta; do
@@ -1203,7 +1203,7 @@ id = "devcontainer-base-config"
 job = "devcontainer"
 run = '''
 cd ..
-scripts/framework/dev-shell.sh bash -s <<'SH'
+crux/scripts/framework/dev-shell.sh bash -s <<'SH'
 set -euo pipefail
 cd /workspaces/ws
 build=crux-controller/build/base/zephyr
@@ -1309,7 +1309,7 @@ job = "rebuild"
 run = '''
 cd ..
 FIRST="${RUNNER_TEMP:-/tmp}/first"
-scripts/framework/ci/install-sdk.sh "$FIRST/zephyr"
+crux/scripts/framework/ci/install-sdk.sh "$FIRST/zephyr"
 '''
 scope = "rebuild"
 
@@ -1368,7 +1368,7 @@ printf 'manifest:\n  projects: []\n' > lock-placeholder.yml
 printf 'rebuild comparison\n' > pins-placeholder.txt
 mkdir -p spdx-placeholder
 printf 'SPDXVersion: SPDX-2.3\n' > spdx-placeholder/placeholder.spdx
-python scripts/framework/release/assemble_bundle.py \
+python crux/scripts/framework/release/assemble_bundle.py \
   --build-dir "$FIRST/crux-controller/build/base" \
   --lock lock-placeholder.yml --pins-report pins-placeholder.txt \
   --spdx-dir spdx-placeholder \
@@ -1377,7 +1377,7 @@ python scripts/framework/release/assemble_bundle.py \
   --sdk-version "$SDK_VERSION" --runner-image ubuntu-24.04 --target "$BOARD"
 cat record-bundle/release-manifest.json
 status=0
-python scripts/framework/release/rebuild_compare.py \
+python crux/scripts/framework/release/rebuild_compare.py \
   --record record-bundle/release-manifest.json \
   --build-dir "$SECOND/crux-controller/build/base" --target "$BOARD" || status=$?
 if [ "$status" -ne 0 ]; then
@@ -1470,10 +1470,10 @@ id = "release-tool-tests"
 job = "release"
 run = '''
 cd ..
-python -m unittest discover -s tests/framework/tooling -p 'test_bundle.py' -v
-python -m unittest discover -s tests/framework/tooling -p 'test_spdx.py' -v
-python -m unittest discover -s tests/framework/tooling -p 'test_check_triage.py' -v
-python -m unittest discover -s tests/framework/tooling -p 'test_match_vulnerabilities.py' -v
+python -m unittest discover -s crux/tests/framework/tooling -p 'test_bundle.py' -v
+python -m unittest discover -s crux/tests/framework/tooling -p 'test_spdx.py' -v
+python -m unittest discover -s crux/tests/framework/tooling -p 'test_check_triage.py' -v
+python -m unittest discover -s crux/tests/framework/tooling -p 'test_match_vulnerabilities.py' -v
 '''
 scope = "release"
 
@@ -1534,7 +1534,7 @@ west init -l crux-controller --mf locks/west.frozen.yml
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-frozen.txt
 cat list-frozen.txt
-python scripts/framework/check_mbed_only.py --mode mbed < list-frozen.txt
+python crux/scripts/framework/check_mbed_only.py --mode mbed < list-frozen.txt
 west update
 python -m pip install -r zephyr/scripts/requirements-base.txt
 west crux-pins
@@ -1547,7 +1547,7 @@ job = "release"
 run = '''
 cd ..
 FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
-scripts/framework/ci/install-sdk.sh "$FRESH/zephyr"
+crux/scripts/framework/ci/install-sdk.sh "$FRESH/zephyr"
 '''
 scope = "release"
 
@@ -1584,7 +1584,7 @@ FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
 # SPDX 2.3 and have the document header fields. Prints the package count of
 # each document. Reads the files in place: nothing is copied or uploaded.
 set -o pipefail
-python scripts/framework/release/parse_spdx.py --dir "$FRESH/crux-controller/build/base/spdx" \
+python crux/scripts/framework/release/parse_spdx.py --dir "$FRESH/crux-controller/build/base/spdx" \
   | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 '''
 scope = "release"
@@ -1595,7 +1595,7 @@ job = "release"
 run = '''
 cd ..
 FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
-python scripts/framework/release/assemble_bundle.py \
+python crux/scripts/framework/release/assemble_bundle.py \
   --build-dir "$FRESH/crux-controller/build/base" \
   --lock west.frozen.yml --pins-report pins-report.txt \
   --spdx-dir "$FRESH/crux-controller/build/base/spdx" \
@@ -1612,7 +1612,7 @@ job = "release"
 run = '''
 cd ..
 FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
-python scripts/framework/release/check_bundle.py bundle \
+python crux/scripts/framework/release/check_bundle.py bundle \
   --spdx-dir "$FRESH/crux-controller/build/base/spdx"
 '''
 scope = "release"
@@ -1637,10 +1637,10 @@ run = '''
 cd ..
 FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
 REPORTS="$(mktemp -d)"
-scripts/framework/ci/match-vulnerabilities.sh --json "$REPORTS" \
+crux/scripts/framework/ci/match-vulnerabilities.sh --json "$REPORTS" \
   "$FRESH/crux-controller/build/base/spdx"
-python scripts/framework/release/check_triage.py --matches "$REPORTS" \
-  --triage scripts/framework/release/triage.openvex.json | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+python crux/scripts/framework/release/check_triage.py --matches "$REPORTS" \
+  --triage crux/scripts/framework/release/triage.openvex.json | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 '''
 scope = "release"
 
@@ -1659,7 +1659,7 @@ mkdir extended/spdx
 cp "$FRESH/crux-controller/build/base/spdx/"*.spdx extended/spdx/ 2>/dev/null || true
 cp "$FRESH/crux-controller/build/base/provenance.json" extended/ 2>/dev/null || true
 ls extended/spdx | head
-python scripts/framework/release/check_bundle.py extended 2>&1 | grep 'absolute path' | head -20 || true
+python crux/scripts/framework/release/check_bundle.py extended 2>&1 | grep 'absolute path' | head -20 || true
 '''
 scope = "release"
 
@@ -1770,7 +1770,7 @@ id = "scheduled-sdk"
 job = "scheduled-main"
 run = '''
 cd ..
-scripts/framework/ci/install-sdk.sh zephyr
+crux/scripts/framework/ci/install-sdk.sh zephyr
 '''
 tiers = ["nightly"]
 
