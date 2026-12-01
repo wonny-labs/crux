@@ -38,7 +38,8 @@ TYPED_FOLDERS = {
 
 # Governance files and test fixtures are out of scope; README.md has its own test.
 UNSCANNED = {"README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "docs/baseline.md"}
-UNSCANNED_PREFIXES = (".claude/", "tests/build/fixtures/")
+# The framework's pages have their own page types and check (tests/framework/tooling/test_docs_page_types.py).
+UNSCANNED_PREFIXES = (".claude/", "tests/build/fixtures/", "docs/framework/")
 
 MONTHS = ("January|February|March|April|May|June|July|August|September|"
           "October|November|December")
