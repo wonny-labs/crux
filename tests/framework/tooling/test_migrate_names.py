@@ -155,6 +155,12 @@ class Rewrite(unittest.TestCase):
             "config CRUX_FRAMEWORK_REBOOT\n\tdepends on CRUX_FRAMEWORK && CRUX_FRAMEWORK_SUPERVISION\n",
         )
 
+    def test_kconfig_symbols_in_a_cmake_definition_option(self):
+        self.assertEqual(
+            rewrite("west build -- -DCONFIG_CRUX_FWK_TIME_SYNC=n -DCONFIG_CRUX_FWK_PREREQUISITE_TIME=y\n", "ci.toml"),
+            "west build -- -DCONFIG_CRUX_FRAMEWORK_TIME_SYNC=n -DCONFIG_CRUX_FRAMEWORK_PREREQUISITE_TIME=y\n",
+        )
+
     def test_kconfig_globs_and_templates(self):
         self.assertEqual(
             rewrite('options CONFIG_CRUX_FWK_* and CONFIG_CRUX_FWK_DEADLINE_*; "CONFIG_CRUX_FWK_${kind}"'),

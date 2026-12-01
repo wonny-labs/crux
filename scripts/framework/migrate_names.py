@@ -160,6 +160,9 @@ def _row_pattern(r: Row) -> str:
         return rf"(?<![{WORD}.]){old}(?![{WORD}.])"
     if "-" in r.old:
         return rf"(?<![{WORD}-]){old}(?![{WORD}-])"
+    if r.kind == "kconfig" and r.old.startswith("CONFIG_"):
+        # Also a CMake or compiler definition option: -DCONFIG_CRUX_FWK_X=y.
+        return rf"(?:(?<![{WORD}])|(?<=-D)){old}(?![{WORD}])"
     return rf"(?<![{WORD}]){old}(?![{WORD}])"
 
 
