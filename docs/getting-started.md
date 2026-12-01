@@ -1,6 +1,6 @@
 # Getting started
 
-This page sets up the environment and takes you to a first working build, on native Linux or on Windows with WSL2. It states what the scripts and the Dev Container require, so that the first build does not fail for a reason that is not obvious. The [Tutorial](tutorial.md) continues from here, and the [Build and Integration Guide](build.md) covers the builds in depth.
+Purpose: set up the environment for a first working build, on native Linux or on Windows with WSL2. Then follow the [Tutorial](tutorial.md). The [Build and Integration Guide](build.md) covers the builds in depth.
 
 ## Prerequisites
 
@@ -42,7 +42,7 @@ Three things are involved, and each has one owner:
 
 The script stops with `Expected repo at <workspace>/crux` unless the repository folder is named exactly `crux`. So:
 
-- Name the clone folder `crux`. A folder such as `crux-main` does not work. An existing clone in a folder named `crux-pilot` still works for now.
+- Name the clone folder `crux`. A folder such as `crux-main` does not work.
 - Make the parent folder an empty folder that is used only for Crux.
 - Do not clone directly into your home directory. Its parent would be your whole home directory, which would be mounted into the container and filled with west checkouts.
 
@@ -102,8 +102,7 @@ What the code does about the network:
 These figures are estimates. No minimum has been measured.
 
 - **Container limits.** `devcontainer.json` starts the container with `--memory=4g` and `--cpus=2`. Docker Desktop or WSL2 must offer at least that. Full Zephyr suites are slow at 2 CPUs. CI can run them instead, in the full tier: on GitHub, mark the pull request ready for review; on Jenkins, a change request build runs it, and a draft may not get one ([Drafts on Jenkins](ci.md#drafts-on-jenkins)).
-- **Disk.** Plan for 30 to 40 GiB free before the SDK installation, and more if you keep several build directories. One early run went from 41 GiB to 31 GiB free after the image, the SDK and the west workspace, and to 26 GiB after an image rebuild for the sanitizer runtime ([baseline](baseline.md)). Builds were smaller then, so treat the 10 GiB drop as a lower bound.
-- **WSL2.** The Docker disk lives in a virtual disk file that grows and does not shrink by itself. Check the free space of the Windows drive that holds it.
+- **Disk.** Plan for 30 to 40 GiB free before the SDK installation, and more if you keep several build directories. - **WSL2.** The Docker disk lives in a virtual disk file that grows and does not shrink by itself. Check the free space of the Windows drive that holds it.
 - **Where it goes.** The SDK, the Python virtual environment and the caches are in the Docker volume `crux-host-cache`, mounted at `/opt/crux-cache`. The west checkouts are in the parent folder of the repository. Builds go to `build/` in the repository, which Git ignores.
 
 ## 6. The Dev Container sets itself up

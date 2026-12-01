@@ -1,9 +1,7 @@
 # Tutorial: your first build and run
 
-This tutorial takes you from a working Dev Container to the host tests, the `native_sim` scenarios and a board
-image of the base image. Each step gives the command and what you should see. Part A runs the host tests and the
-checks, Part B runs the `native_sim` scenarios of the base image, and Part C builds the base image for a board and
-points at the board route.
+Purpose: take a working Dev Container to a first run of the host tests, the `native_sim` scenarios and a board image.
+Each step gives the command and what you should see.
 
 `base`: the controller image with every framework service and no application; the image that products build on and
 testers run.

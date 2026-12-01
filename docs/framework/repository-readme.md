@@ -12,17 +12,6 @@ There is no release.
 On a board, only boot log lines of the `base` image across resets are recorded ([Status and limits](#status-and-limits)).
 To try it without a board, follow the [Quick start](#quick-start), which uses the [Tutorial](tutorial.md).
 
-## Table of Contents
-
-- [What it provides](#what-it-provides)
-- [Quick start](#quick-start)
-- [Status and limits](#status-and-limits)
-- [Supported boards](#supported-boards)
-- [Build a product on Crux](#build-a-product-on-crux)
-- [Where to read next](#where-to-read-next)
-- [Contributing](#contributing)
-- [Licence, support and ownership](#licence-support-and-ownership)
-
 ## What it provides
 
 - **Startup:** one start function, `crux_framework_start()`, starts the services in a defined order, and a Kconfig switch leaves a service out.
