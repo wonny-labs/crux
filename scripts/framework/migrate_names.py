@@ -40,6 +40,9 @@ SELF_PATHS = (
     "scripts/framework/migrate_names.py",
     "tests/framework/tooling/test_migrate_names.py",
     "tests/framework/tooling/fixtures/migrate_names/",
+    # Check B-4 and its test spell the old names to find them.
+    "scripts/framework/check_retired_prefix.py",
+    "tests/framework/tooling/test_check_retired_prefix.py",
 )
 PROTECTED = (
     "AGENTS.md", "CLAUDE.md", ".claude/", "CONTRIBUTING.md", ".github/", "scripts/",

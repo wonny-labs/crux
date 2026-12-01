@@ -382,6 +382,8 @@ class TreeRun(unittest.TestCase):
             "docs/framework/changelog.md": "`crux_fwk_start`\n",
             "import-ctl/CHANGELOG.md": "`crux::fwk`\n",
             "docs/naming-registry.md": "| `config CRUX_FWK` | `CONFIG_CRUX_FWK_...` |\n",
+            "scripts/framework/check_retired_prefix.py": "OLD = 'crux_fwk'\n",
+            "tests/framework/tooling/test_check_retired_prefix.py": "crux_fwk_start CRUX_FWK_OK\n",
         }
         write_tree(self.root, files)
         r = run_cli("--map", str(MAP), str(self.root))
