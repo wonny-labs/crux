@@ -13,7 +13,7 @@ Two checks, both lexical:
   generator expression or an absolute path fails, because the check cannot see where it leads. An
   include path (``include_directories`` and its variants, ``-I``, ``-include``) and an extra Zephyr
   module (``EXTRA_ZEPHYR_MODULES``, ``ZEPHYR_EXTRA_MODULES``) fail too. The framework reaches the
-  copy as a Zephyr module of its west workspace, through the target ``crux::fwk``.
+  copy as a Zephyr module of its west workspace, through the target ``crux::framework``.
 * ``paths`` (criterion 49): no text file of the folder holds an absolute path (``/a/b``, a drive
   path such as ``C:\\a``, ``~/``, ``file:/``) or a relative path (``../``) that leaves the folder.
   A URL such as ``https://host/a/b`` is not a path. The folders ``.git`` and ``build`` and files

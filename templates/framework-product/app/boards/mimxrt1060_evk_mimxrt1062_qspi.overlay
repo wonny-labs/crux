@@ -55,7 +55,7 @@
 };
 
 /* The store: a FAT volume on a RAM disk of 524,288 bytes in the SDRAM, through the fstab entry
- * crux_fwk_storage, which the framework mounts and formats at every start. */
+ * crux_framework_storage, which the framework mounts and formats at every start. */
 / {
     ramdisk0 {
         compatible = "zephyr,ram-disk";
@@ -66,7 +66,7 @@
 
     fstab {
         compatible = "zephyr,fstab";
-        crux_fwk_storage: crux-fwk-storage {
+        crux_framework_storage: crux-framework-storage {
             compatible = "zephyr,fstab,fatfs";
             mount-point = "/RAM:";
             disk-access;
@@ -83,7 +83,7 @@
 };
 
 / {
-    crux_fwk_retained_ram: retained-ram@2027ff00 {
+    crux_framework_retained_ram: retained-ram@2027ff00 {
         compatible = "mmio-sram";
         reg = <0x2027ff00 0x100>;
         status = "okay";
@@ -94,7 +94,7 @@
             #address-cells = <1>;
             #size-cells = <1>;
 
-            crux_fwk_retained: retention@0 {
+            crux_framework_retained: retention@0 {
                 compatible = "zephyr,retention";
                 status = "okay";
                 reg = <0x0 0x30>;

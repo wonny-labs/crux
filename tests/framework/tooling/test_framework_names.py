@@ -3,7 +3,7 @@
 
 The framework's C names, macros, Kconfig symbols, headers and CMake names moved from the roots
 controller_, CONTROLLER_, CRUX_CONTROLLER_, <controller/...> and controller:: to crux_fwk_,
-CRUX_FWK_, <crux/fwk/...> and crux::fwk, with no compatibility alias. These tests fail when an old
+CRUX_FWK_, <crux/fwk/...> and crux::framework, with no compatibility alias. These tests fail when an old
 name comes back in a tracked file. The records that keep old names as they were written stay out of
 the scan: CHANGELOG.md, docs/framework/findings/ and docs/framework/history/. So do the names that are not the
 framework's: the Zephyr module name crux-controller (and with it ZEPHYR_CRUX_CONTROLLER_MODULE),
@@ -125,18 +125,18 @@ class OldNamesAreGone(unittest.TestCase):
 
     def test_the_module_defines_the_new_kconfig_symbol(self):
         kconfig = (ROOT / "framework" / "Kconfig").read_text()
-        self.assertRegex(kconfig, r"(?m)^menuconfig CRUX_FWK$")
+        self.assertRegex(kconfig, r"(?m)^menuconfig CRUX_FRAMEWORK$")
 
     def test_every_kconfig_symbol_of_the_module_has_a_registered_form(self):
         # The Crux naming registry: the enabling symbol is CRUX_<TAG>, every other symbol CRUX_<TAG>_...
         symbols = re.findall(r"(?m)^\s*(?:menu)?config\s+(\w+)", (ROOT / "framework" / "Kconfig").read_text())
-        self.assertIn("CRUX_FWK", symbols)
-        self.assertEqual([], [s for s in symbols if s != "CRUX_FWK" and not s.startswith("CRUX_FWK_")])
+        self.assertIn("CRUX_FRAMEWORK", symbols)
+        self.assertEqual([], [s for s in symbols if s != "CRUX_FRAMEWORK" and not s.startswith("CRUX_FWK_")])
 
     def test_the_module_defines_the_new_cmake_target_and_function(self):
         cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
-        self.assertIn("add_library(crux::fwk ALIAS crux_fwk_api)", cmake)
-        self.assertIn("function(crux_fwk_image)", cmake)
+        self.assertIn("add_library(crux::framework ALIAS crux_framework_api)", cmake)
+        self.assertIn("function(crux_framework_image)", cmake)
 
     def test_the_glossary_defines_fwk(self):
         glossary = (ROOT / "docs" / "framework" / "glossary.md").read_text()
@@ -146,7 +146,7 @@ class OldNamesAreGone(unittest.TestCase):
 class ExternalNameLength(unittest.TestCase):
     def test_the_scan_finds_the_external_functions(self):
         names = external_functions()
-        for name in ("crux_fwk_start", "crux_fwk_app_channel_register", "crux_fwk_successful_boot_conditions",
+        for name in ("crux_framework_start", "crux_app_channel_register", "crux_framework_boot_success_conditions",
                      "k_sys_fatal_error_handler"):
             self.assertIn(name, names)
         self.assertGreater(len(names), 150)
@@ -164,13 +164,13 @@ class ExternalNameLength(unittest.TestCase):
 
     def test_the_scan_reads_declarations_and_skips_static_calls_and_types(self):
         text = ("/* int commented(void); */\n#define MACRO(x) (x)\n"
-                "int crux_fwk_one(void);\nconst char *\ncrux_fwk_two(int a)\n{\n    return helper(a);\n}\n"
+                "int crux_framework_one(void);\nconst char *\ncrux_fwk_two(int a)\n{\n    return helper(a);\n}\n"
                 "static int hidden(void) { return 0; }\nstatic void\nhidden_two(void)\n{\n}\n"
-                "typedef int (*crux_fwk_cb_t)(void);\nvoid crux_fwk_three(int (*cb)(void), int b);\n")
-        self.assertEqual(["crux_fwk_one", "crux_fwk_two", "crux_fwk_three"], file_scope_functions(text))
+                "typedef int (*crux_framework_cb_t)(void);\nvoid crux_framework_three(int (*cb)(void), int b);\n")
+        self.assertEqual(["crux_framework_one", "crux_framework_two", "crux_framework_three"], file_scope_functions(text))
 
     def test_two_names_with_the_same_first_31_characters_are_reported(self):
-        names = ["crux_fwk_app_contract_register_channel", "crux_fwk_app_contract_register_status", "crux_fwk_start"]
+        names = ["crux_framework_app_contract_register_channel", "crux_framework_app_contract_register_status", "crux_framework_start"]
         self.assertEqual([names[:2]], not_distinct(names))
 
 
@@ -192,7 +192,7 @@ class Scanner(unittest.TestCase):
     def test_names_that_are_not_the_framework_s_are_left_alone(self):
         text = ("crux-controller ZEPHYR_CRUX_CONTROLLER_MODULE_DIR CONFIG_CRUX_CONTROLLER_M3\n"
                 "CRUX_CONTROLLER_WORKLOAD wonny-labs/crux-controller/blob/main/x.md samples/controller/a.c\n"
-                "the controller framework, the controller state crux_fwk_start CRUX_FWK_OK <crux/fwk/framework.h>\n")
+                "the controller framework, the controller state crux_framework_start CRUX_FRAMEWORK_OK <crux/app.h>\n")
         self.assertEqual([], old_names(text))
 
 

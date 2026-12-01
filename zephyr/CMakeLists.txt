@@ -310,6 +310,6 @@ if(CONFIG_CRUX_SSH)
     endif()
 endif()
 
-# The optional framework (ADR-0032). Added in every build so that crux_fwk_image() exists and
-# refuses a build without CONFIG_CRUX_FWK; the framework's own file builds nothing without it.
+# The optional framework (ADR-0032). Added in every build so that crux_framework_image() exists and
+# refuses a build without CONFIG_CRUX_FRAMEWORK; the framework's own file builds nothing without it.
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../framework" "${CMAKE_CURRENT_BINARY_DIR}/framework")

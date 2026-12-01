@@ -99,7 +99,7 @@ static void test_every_phase_runs_once_in_order_and_is_reported(void)
     startup_summary_t summary = {0};
 
     reset();
-    CHECK(crux_fwk_startup_run(phases, 3u, report, &summary) == STARTUP_OK);
+    CHECK(crux_framework_startup_run(phases, 3u, report, &summary) == STARTUP_OK);
     CHECK(seen.ran_count == 3u);
     CHECK(strcmp(seen.ran[0], "clock") == 0);
     CHECK(strcmp(seen.ran[1], "web") == 0);
@@ -120,7 +120,7 @@ static void test_a_failed_required_phase_stops_startup(void)
     startup_summary_t summary = {0};
 
     reset();
-    CHECK(crux_fwk_startup_run(phases, 2u, report, &summary) == STARTUP_ERR_REQUIRED_PHASE);
+    CHECK(crux_framework_startup_run(phases, 2u, report, &summary) == STARTUP_ERR_REQUIRED_PHASE);
     CHECK(seen.ran_count == 1u);
     CHECK(seen.reported_count == 1u);
     CHECK(strcmp(seen.reported[0], "clock") == 0 && seen.results[0] == -7);
@@ -138,7 +138,7 @@ static void test_a_failed_phase_that_is_not_required_degrades_and_continues(void
     startup_summary_t summary = {0};
 
     reset();
-    CHECK(crux_fwk_startup_run(phases, 3u, report, &summary) == STARTUP_OK);
+    CHECK(crux_framework_startup_run(phases, 3u, report, &summary) == STARTUP_OK);
     CHECK(seen.ran_count == 3u);
     CHECK(strcmp(seen.reported[1], "storage") == 0 && seen.results[1] == -3);
     CHECK(summary.completed == 3u);
@@ -154,7 +154,7 @@ static void test_any_result_other_than_zero_is_a_failure(void)
     startup_summary_t summary = {0};
 
     reset();
-    CHECK(crux_fwk_startup_run(phases, 2u, report, &summary) == STARTUP_ERR_REQUIRED_PHASE);
+    CHECK(crux_framework_startup_run(phases, 2u, report, &summary) == STARTUP_ERR_REQUIRED_PHASE);
     CHECK(seen.ran_count == 1u);
     CHECK(seen.results[0] == 5);
     CHECK(summary.failed == 1u);
@@ -167,10 +167,10 @@ static void test_an_invalid_table_runs_nothing(void)
     startup_summary_t summary = {.completed = 9u, .failed = 9u};
 
     reset();
-    CHECK(crux_fwk_startup_run(NULL, 1u, report, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
-    CHECK(crux_fwk_startup_run(no_name, 2u, report, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
-    CHECK(crux_fwk_startup_run(no_run, 2u, report, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
-    CHECK(crux_fwk_startup_run(no_run, 1u, NULL, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
+    CHECK(crux_framework_startup_run(NULL, 1u, report, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
+    CHECK(crux_framework_startup_run(no_name, 2u, report, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
+    CHECK(crux_framework_startup_run(no_run, 2u, report, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
+    CHECK(crux_framework_startup_run(no_run, 1u, NULL, &summary) == STARTUP_ERR_INVALID_ARGUMENT);
     CHECK(seen.ran_count == 0u);
     CHECK(seen.reported_count == 0u);
     CHECK(summary.completed == 0u && summary.failed == 0u);
@@ -181,8 +181,8 @@ static void test_an_empty_table_and_no_summary_are_accepted(void)
     const startup_phase_t phases[] = {{"clock", clock_ok, true}};
 
     reset();
-    CHECK(crux_fwk_startup_run(NULL, 0u, report, NULL) == STARTUP_OK);
-    CHECK(crux_fwk_startup_run(phases, 1u, report, NULL) == STARTUP_OK);
+    CHECK(crux_framework_startup_run(NULL, 0u, report, NULL) == STARTUP_OK);
+    CHECK(crux_framework_startup_run(phases, 1u, report, NULL) == STARTUP_OK);
     CHECK(seen.ran_count == 1u);
 }
 
@@ -249,7 +249,7 @@ static void test_supervised_steps_run_between_their_hooks_in_order(void)
 
     reset();
     reset_hooked();
-    CHECK(crux_fwk_startup_run_steps(steps, 3u, report, &hooks, &summary) == STARTUP_OK);
+    CHECK(crux_framework_startup_run_steps(steps, 3u, report, &hooks, &summary) == STARTUP_OK);
     CHECK(seen.ran_count == 3u);
     CHECK(seen.reported_count == 3u);
     CHECK(hooked.count == 6u);
@@ -271,7 +271,7 @@ static void test_a_skipped_step_does_not_run_and_is_not_reported_as_a_result(voi
 
     reset();
     reset_hooked();
-    CHECK(crux_fwk_startup_run_steps(steps, 2u, report, &hooks, &summary) == STARTUP_OK);
+    CHECK(crux_framework_startup_run_steps(steps, 2u, report, &hooks, &summary) == STARTUP_OK);
     CHECK(seen.ran_count == 1u);
     CHECK(seen.reported_count == 1u);
     CHECK(hooked.count == 3u);
@@ -289,7 +289,7 @@ static void test_a_failed_required_step_ends_its_hook_and_stops(void)
 
     reset();
     reset_hooked();
-    CHECK(crux_fwk_startup_run_steps(steps, 2u, report, &hooks, &summary) ==
+    CHECK(crux_framework_startup_run_steps(steps, 2u, report, &hooks, &summary) ==
           STARTUP_ERR_REQUIRED_PHASE);
     CHECK(seen.ran_count == 1u);
     CHECK(hooked.count == 2u);
@@ -305,16 +305,16 @@ static void test_supervised_steps_check_their_table_and_hooks(void)
 
     reset();
     reset_hooked();
-    CHECK(crux_fwk_startup_run_steps(no_run, 1u, report, &hooks, NULL) ==
+    CHECK(crux_framework_startup_run_steps(no_run, 1u, report, &hooks, NULL) ==
           STARTUP_ERR_INVALID_ARGUMENT);
-    CHECK(crux_fwk_startup_run_steps(one, 1u, report, &partial, NULL) ==
+    CHECK(crux_framework_startup_run_steps(one, 1u, report, &partial, NULL) ==
           STARTUP_ERR_INVALID_ARGUMENT);
-    CHECK(crux_fwk_startup_run_steps(NULL, 1u, report, &hooks, NULL) ==
+    CHECK(crux_framework_startup_run_steps(NULL, 1u, report, &hooks, NULL) ==
           STARTUP_ERR_INVALID_ARGUMENT);
-    CHECK(crux_fwk_startup_run_steps(one, 1u, NULL, &hooks, NULL) == STARTUP_ERR_INVALID_ARGUMENT);
+    CHECK(crux_framework_startup_run_steps(one, 1u, NULL, &hooks, NULL) == STARTUP_ERR_INVALID_ARGUMENT);
     CHECK(seen.ran_count == 0u && hooked.count == 0u);
     /* Without hooks the steps run as phases do. */
-    CHECK(crux_fwk_startup_run_steps(one, 1u, report, NULL, NULL) == STARTUP_OK);
+    CHECK(crux_framework_startup_run_steps(one, 1u, report, NULL, NULL) == STARTUP_OK);
     CHECK(seen.ran_count == 1u && hooked.count == 0u);
 }
 

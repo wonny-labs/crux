@@ -2,7 +2,7 @@
  *
  * The file backend is a FatFs volume on a RAM disk of 524,288 bytes in the SDRAM, which holds all
  * RAM of this board configuration. It is zero at every start, so nothing survives a reset. The
- * composition zone mounts and formats it through the devicetree entry crux_fwk_storage, the
+ * composition zone mounts and formats it through the devicetree entry crux_framework_storage, the
  * entry of the storage step of the framework, and creates the directories of the store.
  *
  * Crux System needs the alias crux-watchdog0 and an enabled node for the RT1060's WDOG1; health
@@ -26,7 +26,7 @@
 
     fstab {
         compatible = "zephyr,fstab";
-        crux_fwk_storage: crux-fwk-storage {
+        crux_framework_storage: crux-framework-storage {
             compatible = "zephyr,fstab,fatfs";
             mount-point = "/RAM:";
             disk-access;

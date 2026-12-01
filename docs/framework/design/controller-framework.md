@@ -102,9 +102,9 @@ manifest:
 
 Enabling configuration:
 
-- One Kconfig symbol in `prj.conf`, `CONFIG_CRUX_FWK`, turns the framework module on.
+- One Kconfig symbol in `prj.conf`, `CONFIG_CRUX_FRAMEWORK`, turns the framework module on.
 - The build options of [specification section 7.1](controller-framework-spec.md#71-build-options) select the transports, the start prerequisites, the safe-mode threshold and the deadlines.
-- The board files set the devicetree roles: the aliases `crux-serial0` and `crux-watchdog0`, the `chosen` node `zephyr,log-uart` and the node label `crux_fwk_storage` ([specification section 7.2](controller-framework-spec.md#72-boards-and-variants)).
+- The board files set the devicetree roles: the aliases `crux-serial0` and `crux-watchdog0`, the `chosen` node `zephyr,log-uart` and the node label `crux_framework_storage` ([specification section 7.2](controller-framework-spec.md#72-boards-and-variants)).
 
 Build and run commands:
 

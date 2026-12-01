@@ -70,7 +70,7 @@ static bool work_once(void)
     }
     if (fake.work_asks_policy) {
         /* The second check on the calling thread; the reset "returned", so the call returns. */
-        (void)crux_fwk_reboot_policy_allow(&port);
+        (void)crux_framework_reboot_policy_allow(&port);
         return true;
     }
     return false;
@@ -89,7 +89,7 @@ static void test_an_allowed_check_on_the_reboot_thread_writes_the_marker(void)
 {
     reset();
     fake.reboot_thread = true;
-    CHECK(crux_fwk_reboot_policy_allow(&port));
+    CHECK(crux_framework_reboot_policy_allow(&port));
     CHECK(fake.marker);
     CHECK(fake.marker_writes == 1);
 }
@@ -98,7 +98,7 @@ static void test_an_allowed_check_on_another_thread_writes_none(void)
 {
     reset();
     fake.reboot_thread = false;
-    CHECK(crux_fwk_reboot_policy_allow(&port));
+    CHECK(crux_framework_reboot_policy_allow(&port));
     CHECK(!fake.marker);
     CHECK(fake.marker_writes == 0);
 }
@@ -108,10 +108,10 @@ static void test_a_refusal_writes_none(void)
     reset();
     fake.allowed = false;
     fake.reboot_thread = true;
-    CHECK(!crux_fwk_reboot_policy_allow(&port));
+    CHECK(!crux_framework_reboot_policy_allow(&port));
     CHECK(fake.marker_writes == 0);
     fake.reboot_thread = false;
-    CHECK(!crux_fwk_reboot_policy_allow(&port));
+    CHECK(!crux_framework_reboot_policy_allow(&port));
     CHECK(fake.marker_writes == 0);
 }
 
@@ -120,7 +120,7 @@ static void test_the_reboot_thread_clears_a_marker_when_work_once_returns(void)
     reset();
     fake.reboot_thread = true;
     fake.work_asks_policy = true;
-    crux_fwk_reboot_policy_pass(&port);
+    crux_framework_reboot_policy_pass(&port);
     CHECK(fake.work_calls == 1);
     CHECK(!fake.marker);
     CHECK(fake.marker_writes == 2);
@@ -130,7 +130,7 @@ static void test_a_pass_with_no_request_writes_nothing(void)
 {
     reset();
     fake.reboot_thread = true;
-    crux_fwk_reboot_policy_pass(&port);
+    crux_framework_reboot_policy_pass(&port);
     CHECK(fake.work_calls == 1);
     CHECK(fake.marker_writes == 0);
 }
@@ -144,7 +144,7 @@ static void test_a_refused_second_check_withdraws_the_factory_reset_mark(void)
     fake.work_asks_policy = true;
     fake.allowed = false;
     fake.factory_reset_marked = true;
-    crux_fwk_reboot_policy_pass(&port);
+    crux_framework_reboot_policy_pass(&port);
     CHECK(fake.request_ended_calls == 1);
     CHECK(!fake.factory_reset_marked);
     CHECK(fake.marker_writes == 0);
@@ -157,7 +157,7 @@ static void test_a_job_that_fails_before_the_second_check_withdraws_the_mark(voi
     fake.reboot_thread = true;
     fake.work_fails_early = true;
     fake.factory_reset_marked = true;
-    crux_fwk_reboot_policy_pass(&port);
+    crux_framework_reboot_policy_pass(&port);
     CHECK(fake.request_ended_calls == 1);
     CHECK(!fake.factory_reset_marked);
     CHECK(fake.marker_writes == 0);
@@ -169,7 +169,7 @@ static void test_a_reset_that_returned_ends_the_request(void)
     reset();
     fake.reboot_thread = true;
     fake.work_asks_policy = true;
-    crux_fwk_reboot_policy_pass(&port);
+    crux_framework_reboot_policy_pass(&port);
     CHECK(fake.request_ended_calls == 1);
     CHECK(!fake.marker);
 }
@@ -180,8 +180,8 @@ static void test_an_idle_pass_keeps_the_factory_reset_mark(void)
     reset();
     fake.reboot_thread = true;
     fake.factory_reset_marked = true;
-    crux_fwk_reboot_policy_pass(&port);
-    crux_fwk_reboot_policy_pass(&port);
+    crux_framework_reboot_policy_pass(&port);
+    crux_framework_reboot_policy_pass(&port);
     CHECK(fake.work_calls == 2);
     CHECK(fake.request_ended_calls == 0);
     CHECK(fake.factory_reset_marked);
@@ -194,12 +194,12 @@ static void test_an_incomplete_port_refuses(void)
                                          NULL};
 
     reset();
-    CHECK(!crux_fwk_reboot_policy_allow(NULL));
-    CHECK(!crux_fwk_reboot_policy_allow(&none));
-    CHECK(!crux_fwk_reboot_policy_allow(&no_end));
-    crux_fwk_reboot_policy_pass(NULL);
-    crux_fwk_reboot_policy_pass(&none);
-    crux_fwk_reboot_policy_pass(&no_end);
+    CHECK(!crux_framework_reboot_policy_allow(NULL));
+    CHECK(!crux_framework_reboot_policy_allow(&none));
+    CHECK(!crux_framework_reboot_policy_allow(&no_end));
+    crux_framework_reboot_policy_pass(NULL);
+    crux_framework_reboot_policy_pass(&none);
+    crux_framework_reboot_policy_pass(&no_end);
     CHECK(fake.marker_writes == 0);
     CHECK(fake.work_calls == 0);
 }

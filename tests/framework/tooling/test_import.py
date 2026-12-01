@@ -62,18 +62,18 @@ class OneModule(unittest.TestCase):
 
 class Optional(unittest.TestCase):
     def test_the_framework_symbol_defaults_to_off(self):
-        block = kconfig_block((ROOT / "framework/Kconfig").read_text(encoding="utf-8"), "CRUX_FWK")
-        self.assertIsNotNone(block, "framework/Kconfig has no CRUX_FWK entry")
+        block = kconfig_block((ROOT / "framework/Kconfig").read_text(encoding="utf-8"), "CRUX_FRAMEWORK")
+        self.assertIsNotNone(block, "framework/Kconfig has no CRUX_FRAMEWORK entry")
         self.assertRegex(block, r"\bbool\b")
         self.assertNotRegex(block, r"(?m)^\s*default\s+y\b")
         self.assertNotRegex(block, r"(?m)^\s*(?:select|imply)\b")
 
     def test_the_core_only_template_does_not_turn_the_framework_on(self):
-        found = git("grep", "-l", "CRUX_FWK", "--", "templates/product").stdout.split()
+        found = git("grep", "-l", "CRUX_FRAMEWORK", "--", "templates/product").stdout.split()
         self.assertEqual(found, [])
 
     def test_no_crux_kconfig_selects_the_framework(self):
-        found = git("grep", "-n", "-E", r"(select|imply)\s+CRUX_FWK\b", "--", "zephyr", "components").stdout
+        found = git("grep", "-n", "-E", r"(select|imply)\s+CRUX_FRAMEWORK\b", "--", "zephyr", "components").stdout
         self.assertEqual(found, "")
 
 
@@ -81,8 +81,8 @@ class ImageIdentity(unittest.TestCase):
     def test_the_framework_cmake_reads_no_application_folder(self):
         text = (ROOT / "framework/CMakeLists.txt").read_text(encoding="utf-8")
         self.assertNotIn("applications/", text)
-        self.assertNotIn("${crux_fwk_root}/budgets", text)
-        self.assertIn("${crux_fwk_root}/scripts/framework/budgets", text)
+        self.assertNotIn("${crux_framework_root}/budgets", text)
+        self.assertIn("${crux_framework_root}/scripts/framework/budgets", text)
 
 
 if __name__ == "__main__":

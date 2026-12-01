@@ -15,7 +15,7 @@ static bool table_valid(const startup_phase_t *phases, size_t count, startup_rep
     return true;
 }
 
-startup_status_t crux_fwk_startup_run(const startup_phase_t *phases, size_t count,
+startup_status_t crux_framework_startup_run(const startup_phase_t *phases, size_t count,
                                       startup_report_t report, startup_summary_t *summary)
 {
     startup_summary_t local = {0u, 0u};
@@ -61,7 +61,7 @@ static bool steps_valid(const startup_step_t *steps, size_t count, startup_repor
     return true;
 }
 
-startup_status_t crux_fwk_startup_run_steps(const startup_step_t *steps, size_t count,
+startup_status_t crux_framework_startup_run_steps(const startup_step_t *steps, size_t count,
                                             startup_report_t report, const startup_hooks_t *hooks,
                                             startup_summary_t *summary)
 {

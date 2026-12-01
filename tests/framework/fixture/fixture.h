@@ -20,7 +20,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <crux/fwk/framework.h>
+#include <crux/app.h>
 
 typedef enum {
     FIXTURE_NORMAL = 0,
@@ -33,10 +33,10 @@ typedef enum {
 } fixture_behaviour_t;
 
 /* The descriptor, with the behaviour for this boot. */
-const crux_fwk_app_t *fixture_descriptor(fixture_behaviour_t behaviour);
+const crux_app_t *fixture_descriptor(fixture_behaviour_t behaviour);
 
 /* A descriptor without safe_state, which the start function refuses (criterion 5). */
-const crux_fwk_app_t *fixture_incomplete_descriptor(void);
+const crux_app_t *fixture_incomplete_descriptor(void);
 
 /* Ask the worker thread to report a fault of the application (section 4.8). */
 void fixture_report_fault(void);
@@ -63,7 +63,7 @@ int fixture_last_stop_reason(void);
 uint32_t fixture_counter(void);
 
 /* The controller state and a service's health, as the fixture reads them through its context. */
-crux_fwk_state_t fixture_controller_state(void);
-crux_fwk_health_t fixture_health(crux_fwk_service_t service);
+crux_framework_state_t fixture_controller_state(void);
+crux_framework_health_t fixture_health(crux_framework_service_t service);
 
 #endif

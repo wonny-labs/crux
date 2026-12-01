@@ -31,20 +31,20 @@ static void storage_worker_run(void *unused0, void *unused1, void *unused2)
     ARG_UNUSED(unused0);
     ARG_UNUSED(unused1);
     ARG_UNUSED(unused2);
-    const int channel = crux_fwk_supv_port_channel_add("storage", worker_reload_ms);
+    const int channel = crux_framework_supv_port_add_channel("storage", worker_reload_ms);
 
     for (;;) {
-        crux_fwk_supv_port_channel_feed(channel);
-        if (crux_fwk_fault_injection_thread_stalls("storage")) {
-            crux_fwk_supv_port_stall();
+        crux_framework_supv_port_feed_channel(channel);
+        if (crux_framework_inject_thread_stalls("storage")) {
+            crux_framework_supv_port_stall();
         }
         worker_tick();
-        crux_fwk_supv_port_channel_feed(channel);
+        crux_framework_supv_port_feed_channel(channel);
         k_msleep((int32_t)worker_period_ms);
     }
 }
 
-int crux_fwk_storage_worker_port_start(void (*tick)(void), uint32_t period_ms, uint32_t reload_ms)
+int crux_framework_storage_worker_port_start(void (*tick)(void), uint32_t period_ms, uint32_t reload_ms)
 {
     if (started || tick == NULL || period_ms == 0u || reload_ms <= period_ms) {
         return -1;

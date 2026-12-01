@@ -131,7 +131,7 @@ and `<crux/tls_certificate_start.h>` are ordinary public headers. Every other tr
 `<crux/web_zephyr.h>` and on `zephyr/net/tls_credentials.h`.
 `framework/compose/management_start.c` includes the Zephyr and composition headers named above, and no other entry is
 needed for it. The route sources, the packaged page and the route table are not in the zone: they belong to the
-target `app` and are named by `framework/management/management.cmake`, which `crux_fwk_image()` of
+target `app` and are named by `framework/management/management.cmake`, which `crux_framework_image()` of
 `framework/CMakeLists.txt` includes for the image. Crux's route function equips Crux's own route sources with their
 private include directories one source at a time, so no build file here adds an include path.
 
@@ -241,7 +241,7 @@ of its scenarios has a sixth tree and the application template a seventh (both b
 
 | Tree | Holds | May include |
 |---|---|---|
-| `include` | The interface headers `<crux/fwk/framework.h>`, `<crux/fwk/framework_management.h>` and `<crux/fwk/version.h>`, which a product includes | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree |
+| `include` | The interface headers `<crux/app.h>`, `<crux/app_management.h>` and `<crux/version.h>`, which a product includes | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree |
 | `framework/src` | The portable core: the startup sequence and the start function, the time synchronisation glue and policy, the management policy, the supervision rules and the port headers | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/fwk/NAME.h>`; no Zephyr header and no Sockets profile |
 | `framework/compose` | The composition zone of the module: the storage mount, the start of web management, the start of the serial command line and the status items and commands of health supervision | see [The rules](#the-rules) |
 | `framework/ports/zephyr` | The adapter zone of the module: the SNTP query and its thread, the health supervision (supervisor thread, task watchdog, retained region, fatal error handler, reboot thread), the storage worker and the application thread | see [The adapter zone](#the-adapter-zone) |
@@ -293,7 +293,7 @@ hook, so the public interface is not enough for these. `FRAMEWORK_OS_ZEPHYR_HEAD
 | `zephyr/retention/retention.h` | The retained region of the boot counter and the last-fault record, with Zephyr's prefix and checksum over a retained memory device. The framework uses the retention API and not the retained memory driver header. Established mechanism: Zephyr's retention subsystem. |
 | `zephyr/fatal.h` | The framework's `k_sys_fatal_error_handler()`, which writes a minimal record and ends in a reset: Crux's `crux_system_reset()` where the handler runs in thread context, otherwise `k_fatal_halt()`, after which the armed, unfed hardware watchdog resets the device. Established mechanism: Zephyr documents the handler as the place of an application's fatal error policy (`include/zephyr/fatal.h`); the halt that leaves the reset to the watchdog is a project-specific workaround in place of `zephyr/sys/reboot.h`, which is not on the list. |
 | `zephyr/device.h` | The device of the retained region, for the retention API. |
-| `zephyr/devicetree.h` | The lookup of the retained region by its node label `crux_fwk_retained`, which the board overlay names. |
+| `zephyr/devicetree.h` | The lookup of the retained region by its node label `crux_framework_retained`, which the board overlay names. |
 
 `applications/managed_controller/src`, the composition zone, the core and `include` keep failing on each of the five, except
 `zephyr/devicetree.h`, which the composition zone already has. `tests/framework/tooling/test_boundary.py`

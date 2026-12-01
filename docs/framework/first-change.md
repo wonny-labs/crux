@@ -36,7 +36,7 @@ Name the branch as [CONTRIBUTING.md](contributing.md#commits-and-pull-requests) 
 
 The host tests are plain C programs in `tests/framework/host/`. They need no Zephyr. Open `tests/framework/host/test_time_sync_policy.c`.
 Each case is a `static void` function that calls `CHECK(...)`, and `main()` calls every case. The function under
-test is `crux_fwk_time_sync_instant_in_range()` of the framework's time synchronisation policy, `framework/src/time_sync_policy.c`;
+test is `crux_framework_time_sync_instant_valid()` of the framework's time synchronisation policy, `framework/src/time_sync_policy.c`;
 `framework/src/time_sync_policy.h` says that the supported range starts at `TIME_SYNC_MIN_UNIX_SECONDS`
 (946684800, 2000-01-01).
 
@@ -47,7 +47,7 @@ The example case checks that the start of the second before the range is refused
 ```c
 static void the_second_before_the_range_is_refused_at_its_start(void)
 {
-    CHECK(!crux_fwk_time_sync_instant_in_range(at(INT64_C(946684799), 0u)));
+    CHECK(!crux_framework_time_sync_instant_valid(at(INT64_C(946684799), 0u)));
 }
 ```
 
@@ -63,7 +63,7 @@ ctest --test-dir build/host --output-on-failure
 The `time_sync_policy` test fails, and it prints the failing line and a count:
 
 ```text
-FAIL <path>/tests/host/test_time_sync_policy.c:<line>: crux_fwk_time_sync_instant_in_range(at(INT64_C(946684799), 0u))
+FAIL <path>/tests/host/test_time_sync_policy.c:<line>: crux_framework_time_sync_instant_valid(at(INT64_C(946684799), 0u))
 <n> checks, 1 failures
 ```
 

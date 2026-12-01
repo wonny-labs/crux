@@ -9,7 +9,7 @@
  * marker. Each change is written through the retained port at once (retained_port.h). The rules are
  * those of boot_record.h; this file holds the state.
  *
- * Callers: crux_fwk_recovery_boot() once, from the start function; crux_fwk_recovery_fault() from
+ * Callers: crux_framework_recovery_boot() once, from the start function; crux_framework_recovery_fault() from
  * the supervisor thread and from the fatal error handler; the others from any thread. No call
  * blocks.
  */
@@ -30,23 +30,23 @@ typedef struct {
  * Read the region, decide the boot from the captured reset cause, and write the region back.
  * causes holds BOOT_CAUSE_* bits and counts only when cause_captured. threshold is N.
  */
-void crux_fwk_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
+void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
                             uint8_t threshold, recovery_boot_t *out);
 
 /* Write a fault record, best effort. */
-void crux_fwk_recovery_fault(boot_fault_reason_t reason, const char *name, uint32_t uptime_ms,
+void crux_framework_recovery_fault(boot_fault_reason_t reason, const char *name, uint32_t uptime_ms,
                              uint32_t detail);
 
 /* The counter to zero: a successful boot or an authorised operator command. */
-void crux_fwk_recovery_counter_clear(void);
+void crux_framework_recovery_clear_counter(void);
 
 /* Set or clear the operator reset marker. */
-void crux_fwk_recovery_marker(bool set);
+void crux_framework_recovery_marker(bool set);
 
 /* The counter as the region holds it now. */
-uint8_t crux_fwk_recovery_counter(void);
+uint8_t crux_framework_recovery_counter(void);
 
 /* The record that this boot reported in step 1, as "reason name uptime_ms", or "none". */
-void crux_fwk_recovery_last_fault_text(char *text, size_t size);
+void crux_framework_recovery_last_fault_text(char *text, size_t size);
 
 #endif

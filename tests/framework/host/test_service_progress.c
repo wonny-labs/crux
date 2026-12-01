@@ -77,7 +77,7 @@ static void reset(void)
         atomic_init(&fake.feeds[handle], 0);
     }
     silenced = NULL;
-    crux_fwk_progress_init(&port, 20000u);
+    crux_framework_progress_init(&port, 20000u);
 }
 
 static int total_feeds(void)
@@ -95,8 +95,8 @@ static void test_a_thread_that_is_not_started_has_no_channel(void)
 {
     reset();
     for (int thread = 0; thread < SERVICE_THREAD_COUNT; thread++) {
-        CHECK(!crux_fwk_progress_active((service_thread_t)thread));
-        crux_fwk_progress_report((service_thread_t)thread);
+        CHECK(!crux_framework_progress_active((service_thread_t)thread));
+        crux_framework_progress_report((service_thread_t)thread);
     }
     CHECK(fake.adds == 0);
     CHECK(total_feeds() == 0);
@@ -107,15 +107,15 @@ static void test_a_thread_that_is_not_started_has_no_channel(void)
 static void test_activation_adds_one_channel_and_reports_feed_it(void)
 {
     reset();
-    CHECK(crux_fwk_progress_activate(SERVICE_THREAD_WEB_SESSION) == 0);
-    CHECK(crux_fwk_progress_active(SERVICE_THREAD_WEB_SESSION));
-    CHECK(!crux_fwk_progress_active(SERVICE_THREAD_CONSOLE));
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_WEB_SESSION) == 0);
+    CHECK(crux_framework_progress_active(SERVICE_THREAD_WEB_SESSION));
+    CHECK(!crux_framework_progress_active(SERVICE_THREAD_CONSOLE));
     CHECK(fake.adds == 1);
     CHECK(strcmp(fake.names[0], "web session") == 0);
     CHECK(fake.reloads[0] == 20000u);
-    crux_fwk_progress_report(SERVICE_THREAD_WEB_SESSION);
-    crux_fwk_progress_report(SERVICE_THREAD_WEB_SESSION);
-    crux_fwk_progress_report(SERVICE_THREAD_CONSOLE);
+    crux_framework_progress_report(SERVICE_THREAD_WEB_SESSION);
+    crux_framework_progress_report(SERVICE_THREAD_WEB_SESSION);
+    crux_framework_progress_report(SERVICE_THREAD_CONSOLE);
     CHECK(atomic_load(&fake.feeds[0]) == 2);
     CHECK(total_feeds() == 2);
 }
@@ -124,8 +124,8 @@ static void test_activation_adds_one_channel_and_reports_feed_it(void)
 static void test_a_second_activation_changes_nothing(void)
 {
     reset();
-    CHECK(crux_fwk_progress_activate(SERVICE_THREAD_CONSOLE) == 0);
-    CHECK(crux_fwk_progress_activate(SERVICE_THREAD_CONSOLE) == SERVICE_PROGRESS_ERR_ACTIVE);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_CONSOLE) == 0);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_CONSOLE) == SERVICE_PROGRESS_ERR_ACTIVE);
     CHECK(fake.adds == 1);
 }
 
@@ -134,9 +134,9 @@ static void test_a_refused_channel_leaves_the_thread_inactive(void)
 {
     reset();
     fake.refuse = true;
-    CHECK(crux_fwk_progress_activate(SERVICE_THREAD_EVENT_DRAIN) == SERVICE_PROGRESS_ERR_FULL);
-    CHECK(!crux_fwk_progress_active(SERVICE_THREAD_EVENT_DRAIN));
-    crux_fwk_progress_report(SERVICE_THREAD_EVENT_DRAIN);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_EVENT_DRAIN) == SERVICE_PROGRESS_ERR_FULL);
+    CHECK(!crux_framework_progress_active(SERVICE_THREAD_EVENT_DRAIN));
+    crux_framework_progress_report(SERVICE_THREAD_EVENT_DRAIN);
     CHECK(total_feeds() == 0);
 }
 
@@ -144,14 +144,14 @@ static void test_a_refused_channel_leaves_the_thread_inactive(void)
 static void test_unknown_threads_and_no_init(void)
 {
     reset();
-    CHECK(crux_fwk_progress_activate(SERVICE_THREAD_COUNT) == SERVICE_PROGRESS_ERR_ARGUMENT);
-    crux_fwk_progress_report(SERVICE_THREAD_COUNT);
-    CHECK(!crux_fwk_progress_active(SERVICE_THREAD_COUNT));
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_COUNT) == SERVICE_PROGRESS_ERR_ARGUMENT);
+    crux_framework_progress_report(SERVICE_THREAD_COUNT);
+    CHECK(!crux_framework_progress_active(SERVICE_THREAD_COUNT));
     CHECK(fake.adds == 0);
-    crux_fwk_progress_init(NULL, 20000u);
-    CHECK(crux_fwk_progress_activate(SERVICE_THREAD_CONSOLE) == SERVICE_PROGRESS_ERR_ARGUMENT);
-    crux_fwk_progress_init(&port, 0u);
-    CHECK(crux_fwk_progress_activate(SERVICE_THREAD_CONSOLE) == SERVICE_PROGRESS_ERR_ARGUMENT);
+    crux_framework_progress_init(NULL, 20000u);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_CONSOLE) == SERVICE_PROGRESS_ERR_ARGUMENT);
+    crux_framework_progress_init(&port, 0u);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_CONSOLE) == SERVICE_PROGRESS_ERR_ARGUMENT);
     CHECK(fake.adds == 0);
 }
 
@@ -160,17 +160,17 @@ static void test_unknown_threads_and_no_init(void)
 static void test_an_unregistered_progress_function_adds_no_channel(void)
 {
     reset();
-    crux_fwk_progress_withdraw();
+    crux_framework_progress_withdraw();
     for (int thread = 0; thread < (int)SERVICE_THREAD_COUNT; thread++) {
-        CHECK(crux_fwk_progress_activate((service_thread_t)thread) ==
+        CHECK(crux_framework_progress_activate((service_thread_t)thread) ==
               SERVICE_PROGRESS_ERR_NOT_REGISTERED);
-        CHECK(!crux_fwk_progress_active((service_thread_t)thread));
-        crux_fwk_progress_report((service_thread_t)thread);
+        CHECK(!crux_framework_progress_active((service_thread_t)thread));
+        crux_framework_progress_report((service_thread_t)thread);
     }
     CHECK(fake.adds == 0);
     CHECK(total_feeds() == 0);
     reset();
-    CHECK(crux_fwk_progress_activate(SERVICE_THREAD_CONSOLE) == 0);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_CONSOLE) == 0);
     CHECK(fake.adds == 1);
 }
 
@@ -179,11 +179,11 @@ static void test_an_unregistered_progress_function_adds_no_channel(void)
 static void test_a_silenced_thread_stops_feeding(void)
 {
     reset();
-    CHECK(crux_fwk_progress_activate(SERVICE_THREAD_WEB_MANAGEMENT) == 0);
-    CHECK(crux_fwk_progress_activate(SERVICE_THREAD_CONSOLE) == 1);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_WEB_MANAGEMENT) == 0);
+    CHECK(crux_framework_progress_activate(SERVICE_THREAD_CONSOLE) == 1);
     silenced = "web management";
-    crux_fwk_progress_report(SERVICE_THREAD_WEB_MANAGEMENT);
-    crux_fwk_progress_report(SERVICE_THREAD_CONSOLE);
+    crux_framework_progress_report(SERVICE_THREAD_WEB_MANAGEMENT);
+    crux_framework_progress_report(SERVICE_THREAD_CONSOLE);
     CHECK(atomic_load(&fake.feeds[0]) == 0);
     CHECK(atomic_load(&fake.feeds[1]) == 1);
 }
@@ -191,11 +191,11 @@ static void test_a_silenced_thread_stops_feeding(void)
 /* Every thread has a distinct, stable name, which the channel and the fault injection use. */
 static void test_names(void)
 {
-    CHECK(strcmp(crux_fwk_progress_name(SERVICE_THREAD_EVENT_DRAIN), "event drain") == 0);
-    CHECK(strcmp(crux_fwk_progress_name(SERVICE_THREAD_WEB_SESSION), "web session") == 0);
-    CHECK(strcmp(crux_fwk_progress_name(SERVICE_THREAD_WEB_MANAGEMENT), "web management") == 0);
-    CHECK(strcmp(crux_fwk_progress_name(SERVICE_THREAD_CONSOLE), "console") == 0);
-    CHECK(crux_fwk_progress_name(SERVICE_THREAD_COUNT) == NULL);
+    CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_EVENT_DRAIN), "event drain") == 0);
+    CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_WEB_SESSION), "web session") == 0);
+    CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_WEB_MANAGEMENT), "web management") == 0);
+    CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_CONSOLE), "console") == 0);
+    CHECK(crux_framework_progress_name(SERVICE_THREAD_COUNT) == NULL);
 }
 
 /* Reports from several threads at once: every report feeds its own thread's channel, none feeds
@@ -211,7 +211,7 @@ static void *reporter(void *argument)
     while (!atomic_load(&go)) {
     }
     for (int index = 0; index < REPORTS; index++) {
-        crux_fwk_progress_report(thread);
+        crux_framework_progress_report(thread);
     }
     return NULL;
 }
@@ -226,7 +226,7 @@ static void test_concurrent_reports(void)
     reset();
     atomic_store(&go, false);
     for (size_t index = 0; index < 4u; index++) {
-        CHECK(crux_fwk_progress_activate(threads[index]) == (int)index);
+        CHECK(crux_framework_progress_activate(threads[index]) == (int)index);
         CHECK(pthread_create(&ids[index], NULL, reporter, (void *)&threads[index]) == 0);
     }
     atomic_store(&go, true);

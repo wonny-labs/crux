@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of the framework version: <crux/fwk/version.h>, the one place the number is kept.
+"""Tests of the framework version: <crux/version.h>, the one place the number is kept.
 
 The header follows Crux's <crux/version.h> (Crux ADR-0008): Semantic Versioning 2.0.0, and on
 main the next planned release with the pre-release identifier "dev". It is the version of the
@@ -34,7 +34,7 @@ def macros():
 def parts():
     values = macros()
     numbers = [int(values[f"CRUX_FWK_VERSION_{part}"]) for part in ("MAJOR", "MINOR", "PATCH")]
-    prerelease = re.fullmatch(r'"([^"]*)"', values["CRUX_FWK_VERSION_PRERELEASE"]).group(1)
+    prerelease = re.fullmatch(r'"([^"]*)"', values["CRUX_VERSION_PRERELEASE"]).group(1)
     return numbers, prerelease
 
 
@@ -72,7 +72,7 @@ class VersionHeaderTest(unittest.TestCase):
         self.assertIsNotNone(PRERELEASE.fullmatch(prerelease), prerelease)
 
     def test_string_equals_the_parts(self):
-        self.assertEqual(f'"{expected_string()}"', macros()["CRUX_FWK_VERSION_STRING"])
+        self.assertEqual(f'"{expected_string()}"', macros()["CRUX_VERSION_STRING"])
 
     def test_main_carries_the_approved_development_version(self):
         # No release and no tag exist, so main names the next planned release with "dev".
@@ -81,20 +81,20 @@ class VersionHeaderTest(unittest.TestCase):
     def test_no_version_number_macro_before_1_0(self):
         # Before 1.0 the numbers name the target release, so a number cannot tell a snapshot of
         # main from the release. As in Crux, version-number feature checks are not supported.
-        self.assertNotIn("CRUX_FWK_VERSION_NUMBER", HEADER.read_text())
+        self.assertNotIn("CRUX_FRAMEWORK_VERSION_NUMBER", HEADER.read_text())
 
     @unittest.skipUnless(compiler(), "no C compiler")
     def test_header_compiles_alone_and_gives_the_string(self):
         probe = (
-            "#include <crux/fwk/version.h>\n"
+            "#include <crux/version.h>\n"
             "#include <stdio.h>\n"
-            "_Static_assert(CRUX_FWK_VERSION_MAJOR >= 0 && CRUX_FWK_VERSION_MINOR >= 0 &&\n"
-            "               CRUX_FWK_VERSION_PATCH >= 0, \"numeric parts\");\n"
+            "_Static_assert(CRUX_VERSION_MAJOR >= 0 && CRUX_VERSION_MINOR >= 0 &&\n"
+            "               CRUX_VERSION_PATCH >= 0, \"numeric parts\");\n"
             "int main(void)\n{\n"
-            "    printf(\"%d.%d.%d|%s|%s\\n\", CRUX_FWK_VERSION_MAJOR,\n"
-            "           CRUX_FWK_VERSION_MINOR, CRUX_FWK_VERSION_PATCH,\n"
-            "           CRUX_FWK_VERSION_PRERELEASE,\n"
-            "           CRUX_FWK_VERSION_STRING);\n"
+            "    printf(\"%d.%d.%d|%s|%s\\n\", CRUX_VERSION_MAJOR,\n"
+            "           CRUX_VERSION_MINOR, CRUX_VERSION_PATCH,\n"
+            "           CRUX_VERSION_PRERELEASE,\n"
+            "           CRUX_VERSION_STRING);\n"
             "    return 0;\n}\n"
         )
         with tempfile.TemporaryDirectory() as temporary:

@@ -2,8 +2,8 @@
 
 /* The base composition of the controller framework on native_sim, built as a product builds it:
  * the framework comes from the Zephyr module of this repository and the Kconfig symbol
- * CONFIG_CRUX_FWK, the test calls the start function of
- * <crux/fwk/framework.h>, and the CMake file of this scenario names no source or include
+ * CONFIG_CRUX_FRAMEWORK, the test calls the start function of
+ * <crux/app.h>, and the CMake file of this scenario names no source or include
  * directory of the framework (only the shared HTTPS test client and the test-only include of Crux
  * Access's adapter header, for the read-only account). It runs the real Crux services, Zephyr's
  * HTTP server with Mbed TLS and the SNTP library over the loopback interface, and the Crux serial
@@ -47,7 +47,7 @@
 #include "https.h"
 
 #include <crux/access.h>
-#include <crux/fwk/framework.h>
+#include <crux/app.h>
 /* Test-only: the session creation of Crux Access for channel adapters (CMakeLists.txt). */
 #include <crux_access_adapter.h>
 #include <zephyr/device.h>
@@ -119,7 +119,7 @@ static const char *const reader_commands[] = {
  * read at v4.4.0, not at the pin), and ZTEST selects TEST, so the wait is simulated time. */
 #define LOGIN_DELAY_WAIT_S 61
 
-/* The mount point of the volume (app.overlay, entry crux_fwk_storage). */
+/* The mount point of the volume (app.overlay, entry crux_framework_storage). */
 #define VOLUME "/RAM:"
 
 static char log_text[32768];
@@ -363,7 +363,7 @@ ZTEST_SUITE(base, NULL, NULL, NULL, NULL, NULL);
 
 ZTEST(base, test_01_start_runs_every_phase)
 {
-    zassert_equal(crux_fwk_start(NULL), CRUX_FWK_OK);
+    zassert_equal(crux_framework_start(NULL), CRUX_FRAMEWORK_OK);
     const char *log = drain_log();
 
     zassert_not_null(strstr(log, "phase clock ok"), "%s", log);
@@ -403,7 +403,7 @@ ZTEST(base, test_02_phases_run_in_order)
 
 ZTEST(base, test_03_a_second_start_is_refused)
 {
-    zassert_equal(crux_fwk_start(NULL), CRUX_FWK_ERR_ALREADY_STARTED);
+    zassert_equal(crux_framework_start(NULL), CRUX_FRAMEWORK_ERR_ALREADY_STARTED);
 }
 
 ZTEST(base, test_04_the_listener_accepts_a_connection)

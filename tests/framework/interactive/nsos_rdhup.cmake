@@ -35,7 +35,7 @@ if(nsos_spdx EQUAL -1)
 endif()
 
 # Each anchor must appear exactly once. The texts hold semicolons, so they are not a CMake list.
-function(crux_fwk_nsos_edit anchor replacement)
+function(crux_framework_nsos_edit anchor replacement)
     string(FIND "${nsos_text}" "${anchor}" first)
     string(FIND "${nsos_text}" "${anchor}" last REVERSE)
     if(first EQUAL -1 OR NOT first EQUAL last)
@@ -44,9 +44,9 @@ function(crux_fwk_nsos_edit anchor replacement)
     string(REPLACE "${anchor}" "${replacement}" edited "${nsos_text}")
     set(nsos_text "${edited}" PARENT_SCOPE)
 endfunction()
-crux_fwk_nsos_edit("\tMAP_POLL_EPOLL(POLLHUP, EPOLLHUP);\n"
+crux_framework_nsos_edit("\tMAP_POLL_EPOLL(POLLHUP, EPOLLHUP);\n"
     "\tMAP_POLL_EPOLL(POLLHUP, EPOLLHUP);\n\tif (events_to & EPOLLIN) {\n\t\tevents_to |= EPOLLRDHUP;\n\t}\n")
-crux_fwk_nsos_edit("\tMAP_POLL_EPOLL(EPOLLHUP, POLLHUP);\n"
+crux_framework_nsos_edit("\tMAP_POLL_EPOLL(EPOLLHUP, POLLHUP);\n"
     "\tMAP_POLL_EPOLL(EPOLLHUP, POLLHUP);\n\tMAP_POLL_EPOLL(EPOLLRDHUP, POLLHUP);\n")
 set(nsos_copy "${CMAKE_CURRENT_BINARY_DIR}/nsos_adapt_rdhup.c")
 file(WRITE "${nsos_copy}" "/* Changed copy of Zephyr v4.5.0 drivers/net/nsos_adapt.c, made by\n"

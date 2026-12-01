@@ -29,8 +29,8 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-#include <crux/fwk/framework.h>
-#include <crux/fwk/framework_test.h>
+#include <crux/app.h>
+#include <crux/framework_test.h>
 #include <zephyr/kernel.h>
 
 #include "scenario.h"
@@ -114,24 +114,24 @@ int main(void)
 
     switch (boot) {
     case 1:
-        (void)crux_fwk_inject(CRUX_FWK_FAULT_STEP_STALL, "command line");
+        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_STEP_STALL, "command line");
         break;
     case 2:
-        (void)crux_fwk_inject(CRUX_FWK_FAULT_FATAL, NULL);
+        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_FATAL, NULL);
         break;
     case 3:
-        (void)crux_fwk_inject(CRUX_FWK_FAULT_THREAD_STALL, "time");
+        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_THREAD_STALL, "time");
         break;
     case 4:
-        (void)crux_fwk_inject(CRUX_FWK_FAULT_THREAD_STALL, "reboot");
+        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_THREAD_STALL, "reboot");
         break;
     case 6:
-        (void)crux_fwk_inject(CRUX_FWK_FAULT_THREAD_STALL, "web session");
+        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_THREAD_STALL, "web session");
         break;
     default:
         break;
     }
-    if (crux_fwk_start(NULL) != CRUX_FWK_OK) {
+    if (crux_framework_start(NULL) != CRUX_FRAMEWORK_OK) {
         fail("the start function");
     }
     if (boot == 5) {

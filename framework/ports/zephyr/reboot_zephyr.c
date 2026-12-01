@@ -45,8 +45,8 @@
  * passes its deadline is recorded as that deadline, not as an expiry of this channel.
  */
 #define REBOOT_PLANNED_STOP_MS                                                                     \
-    ((uint32_t)CONFIG_CRUX_FWK_DEADLINE_APPLICATION_MS +                                           \
-     2u * (uint32_t)CONFIG_CRUX_FWK_DEADLINE_STOP_MS)
+    ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_APP_MS +                                           \
+     2u * (uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_STOP_MS)
 #define REBOOT_RELOAD_MS (REBOOT_CALL_MS + REBOOT_PLANNED_STOP_MS)
 
 static K_THREAD_STACK_DEFINE(reboot_stack, REBOOT_STACK_BYTES);
@@ -65,18 +65,18 @@ static bool on_reboot_thread(void)
  * ends with the same reset. */
 static bool restart_allowed(void)
 {
-    if (!crux_fwk_control_restart_allowed()) {
+    if (!crux_framework_control_may_restart()) {
         return false;
     }
     if (on_reboot_thread()) {
-        crux_fwk_control_planned_reset();
+        crux_framework_control_planned_reset();
     }
     return true;
 }
 
 static void marker_write(bool set)
 {
-    crux_fwk_recovery_marker(set);
+    crux_framework_recovery_marker(set);
 }
 
 static bool work_once(void)
@@ -85,9 +85,9 @@ static bool work_once(void)
 }
 
 static const reboot_policy_port_t port = {on_reboot_thread, restart_allowed, marker_write,
-                                          work_once, crux_fwk_control_restart_ended};
+                                          work_once, crux_framework_control_restart_ended};
 
-const reboot_policy_port_t *crux_fwk_reboot_policy_port(void)
+const reboot_policy_port_t *crux_framework_reboot_policy_port(void)
 {
     return &port;
 }
@@ -97,22 +97,22 @@ static void reboot_run(void *unused0, void *unused1, void *unused2)
     ARG_UNUSED(unused0);
     ARG_UNUSED(unused1);
     ARG_UNUSED(unused2);
-    const int channel = crux_fwk_supv_port_channel_add("reboot", REBOOT_RELOAD_MS);
+    const int channel = crux_framework_supv_port_add_channel("reboot", REBOOT_RELOAD_MS);
 
     for (;;) {
-        crux_fwk_supv_port_channel_feed(channel);
-        if (crux_fwk_fault_injection_thread_stalls("reboot")) {
-            crux_fwk_supv_port_stall();
+        crux_framework_supv_port_feed_channel(channel);
+        if (crux_framework_inject_thread_stalls("reboot")) {
+            crux_framework_supv_port_stall();
         }
         k_msleep(REBOOT_IDLE_MS);
-        crux_fwk_supv_port_channel_feed(channel);
-        crux_fwk_reboot_policy_pass(&port);
+        crux_framework_supv_port_feed_channel(channel);
+        crux_framework_reboot_policy_pass(&port);
         /* The pass returned, so no reset happened. */
-        crux_fwk_control_reset_abandoned();
+        crux_framework_control_reset_abandoned();
     }
 }
 
-int crux_fwk_reboot_port_start(void)
+int crux_framework_reboot_port_start(void)
 {
     if (started) {
         return -1;

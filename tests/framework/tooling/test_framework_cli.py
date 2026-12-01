@@ -4,7 +4,7 @@
 The framework starts the Crux serial console, with its login and first-account setup, through the
 composition interface <crux/cli_zephyr.h> in the composition zone (framework/compose/cli_start.c),
 behind a port header of the portable core (framework/src/cli_port.h). The service is the Kconfig
-symbol CRUX_FWK_CLI_SERIAL of framework/Kconfig. The board file of the RT1060-EVKB
+symbol CRUX_FRAMEWORK_CLI_SERIAL of framework/Kconfig. The board file of the RT1060-EVKB
 names the console's UART with the alias crux-serial0, and the native_sim scenario of the base
 image types the first-account setup into an emulated UART.
 """
@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 
 import framework_trees  # noqa: E402
-SYMBOL = "CRUX_FWK_CLI_SERIAL"
+SYMBOL = "CRUX_FRAMEWORK_CLI_SERIAL"
 
 
 def read(path):
@@ -57,18 +57,18 @@ class Kconfig(unittest.TestCase):
         self.assertIn("default y", entry)
         self.assertRegex(entry, r"depends on .*CRUX_CLI_CONSOLE")
         # The console logs in against Access, which web management starts.
-        self.assertRegex(entry, r"depends on .*CRUX_FWK_MANAGEMENT")
+        self.assertRegex(entry, r"depends on .*CRUX_FRAMEWORK_MANAGEMENT")
 
     def test_the_service_sits_inside_the_framework_menu(self):
         text = read("framework/Kconfig")
-        start = text.index("if CRUX_FWK\n")
-        end = text.index("endif # CRUX_FWK")
+        start = text.index("if CRUX_FRAMEWORK\n")
+        end = text.index("endif # CRUX_FRAMEWORK")
         self.assertIn(f"config {SYMBOL}\n", text[start:end])
 
     def test_no_service_excludes_another(self):
         code = "\n".join(line for line in read("framework/Kconfig").splitlines()
                          if not line.strip().startswith("#"))
-        self.assertNotRegex(code, r"depends on [^\n]*!CRUX_FWK")
+        self.assertNotRegex(code, r"depends on [^\n]*!CRUX_FRAMEWORK")
 
 
 class PortAndZone(unittest.TestCase):
@@ -77,7 +77,7 @@ class PortAndZone(unittest.TestCase):
         includes = re.findall(r"#\s*include\s*[<\"]([^>\"]+)[>\"]", code)
         for name in includes:
             self.assertFalse(name.startswith(("zephyr/", "crux/")), name)
-        self.assertIn("crux_fwk_cli_port_start(", code)
+        self.assertIn("crux_framework_cli_port_start(", code)
         self.assertIn("setup_role", code)
 
     def test_the_zone_starts_the_registry_and_then_the_console(self):
@@ -175,7 +175,7 @@ class BaseImage(unittest.TestCase):
             self.assertIn(option, config)
         self.assertIn("crux-serial0", config)
         symbols = ci_map.run("base-symbols")
-        for symbol in ("crux_fwk_cli_port_start", "crux_cli_serial_start", "crux_cli_init"):
+        for symbol in ("crux_framework_cli_port_start", "crux_cli_serial_start", "crux_cli_init"):
             self.assertIn(symbol, symbols)
         self.assertIn(f"CONFIG_{SYMBOL}=y", ci_map.job_env("budget-base")["REQUIRE"])
 

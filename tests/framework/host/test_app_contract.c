@@ -65,14 +65,14 @@ static int fake_init(void *argument)
         size_t got = 99u;
 
         app.last_register =
-            crux_fwk_contract_register_channel(app.contract, channel_names[index], 100u, &got);
+            crux_framework_contract_add_channel(app.contract, channel_names[index], 100u, &got);
         if (app.last_register == APP_CONTRACT_OK) {
             CHECK(got == index);
         }
     }
     if (app.status_in_init) {
-        CHECK(crux_fwk_contract_register_status(app.contract, status_table, 2u) == APP_CONTRACT_OK);
-        CHECK(crux_fwk_contract_register_parameters(app.contract, parameter_table, 3u) ==
+        CHECK(crux_framework_contract_add_status(app.contract, status_table, 2u) == APP_CONTRACT_OK);
+        CHECK(crux_framework_contract_add_parameters(app.contract, parameter_table, 3u) ==
               APP_CONTRACT_OK);
     }
     return app.init_result;
@@ -165,39 +165,39 @@ static void reset(app_contract_t *contract, size_t capacity)
     app.channels_in_init = 2u;
     app.status_in_init = true;
     trace_clear();
-    crux_fwk_contract_init(contract, &given, &channel_port, capacity);
+    crux_framework_contract_init(contract, &given, &channel_port, capacity);
 }
 
 static void test_a_descriptor_needs_every_entry(void)
 {
     app_entries_t given = entries();
 
-    CHECK(crux_fwk_app_entries_complete(&given));
-    CHECK(!crux_fwk_app_entries_complete(NULL));
+    CHECK(crux_framework_app_entries_complete(&given));
+    CHECK(!crux_framework_app_entries_complete(NULL));
     given.init = NULL;
-    CHECK(!crux_fwk_app_entries_complete(&given));
+    CHECK(!crux_framework_app_entries_complete(&given));
     given = entries();
     given.start = NULL;
-    CHECK(!crux_fwk_app_entries_complete(&given));
+    CHECK(!crux_framework_app_entries_complete(&given));
     given = entries();
     given.stop = NULL;
-    CHECK(!crux_fwk_app_entries_complete(&given));
+    CHECK(!crux_framework_app_entries_complete(&given));
     given = entries();
     given.safe_state = NULL;
-    CHECK(!crux_fwk_app_entries_complete(&given));
+    CHECK(!crux_framework_app_entries_complete(&given));
 }
 
 static void test_no_descriptor_is_absent(void)
 {
     app_contract_t contract;
 
-    crux_fwk_contract_init(&contract, NULL, &channel_port, 4u);
-    CHECK(crux_fwk_contract_state(&contract) == APP_ABSENT);
-    CHECK(crux_fwk_contract_run_init(&contract) == -1);
-    CHECK(crux_fwk_contract_start(&contract, &go, false) == APP_RUN_NOT_NOW);
-    CHECK(crux_fwk_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_NOT_NOW);
-    CHECK(!crux_fwk_contract_supervisor_safe_state(&contract));
-    CHECK(!crux_fwk_contract_items_available(&contract));
+    crux_framework_contract_init(&contract, NULL, &channel_port, 4u);
+    CHECK(crux_framework_contract_state(&contract) == APP_ABSENT);
+    CHECK(crux_framework_contract_run_init(&contract) == -1);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_NOT_NOW);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_NOT_NOW);
+    CHECK(!crux_framework_contract_safe_state(&contract));
+    CHECK(!crux_framework_contract_items_available(&contract));
 }
 
 static void test_init_then_start_runs_in_order_and_activates_before_start(void)
@@ -206,26 +206,26 @@ static void test_init_then_start_runs_in_order_and_activates_before_start(void)
     size_t count = 0u;
 
     reset(&contract, 4u);
-    CHECK(crux_fwk_contract_state(&contract) == APP_NOT_INITIALISED);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_INITIALISED);
+    CHECK(crux_framework_contract_state(&contract) == APP_NOT_INITIALISED);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_state(&contract) == APP_INITIALISED);
     /* Registration creates no channel. */
     CHECK(strcmp(trace, "init") == 0);
     CHECK(port.adds == 0);
-    CHECK(crux_fwk_contract_requirement_count(&contract) == 2u);
-    CHECK(strcmp(crux_fwk_contract_requirement_name(&contract, 1u), "b") == 0);
-    CHECK(crux_fwk_contract_requirement_name(&contract, 2u) == NULL);
-    CHECK(crux_fwk_contract_status_items(&contract, &count) == status_table && count == 2u);
-    CHECK(crux_fwk_contract_parameters(&contract, &count) == parameter_table && count == 3u);
-    CHECK(crux_fwk_contract_items_available(&contract));
+    CHECK(crux_framework_contract_requirements(&contract) == 2u);
+    CHECK(strcmp(crux_framework_contract_name_requirement(&contract, 1u), "b") == 0);
+    CHECK(crux_framework_contract_name_requirement(&contract, 2u) == NULL);
+    CHECK(crux_framework_contract_status_items(&contract, &count) == status_table && count == 2u);
+    CHECK(crux_framework_contract_parameters(&contract, &count) == parameter_table && count == 3u);
+    CHECK(crux_framework_contract_items_available(&contract));
 
-    CHECK(crux_fwk_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
     CHECK(strcmp(trace, "init add-a add-b start") == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_RUNNING);
+    CHECK(crux_framework_contract_state(&contract) == APP_RUNNING);
     /* A feed goes to the port's handle of that index. */
-    crux_fwk_contract_feed(&contract, 1u);
+    crux_framework_contract_feed(&contract, 1u);
     CHECK(port.last_fed == 11);
-    crux_fwk_contract_feed(&contract, 7u);
+    crux_framework_contract_feed(&contract, 7u);
     CHECK(port.last_fed == 11);
 }
 
@@ -235,16 +235,16 @@ static void test_registration_is_closed_outside_init(void)
     size_t index = 0u;
 
     reset(&contract, 4u);
-    CHECK(crux_fwk_contract_register_channel(&contract, "x", 10u, &index) ==
+    CHECK(crux_framework_contract_add_channel(&contract, "x", 10u, &index) ==
           APP_CONTRACT_ERR_CLOSED);
-    CHECK(crux_fwk_contract_register_status(&contract, status_table, 2u) ==
+    CHECK(crux_framework_contract_add_status(&contract, status_table, 2u) ==
           APP_CONTRACT_ERR_CLOSED);
-    CHECK(crux_fwk_contract_register_parameters(&contract, parameter_table, 1u) ==
+    CHECK(crux_framework_contract_add_parameters(&contract, parameter_table, 1u) ==
           APP_CONTRACT_ERR_CLOSED);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_register_channel(&contract, "x", 10u, &index) ==
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_add_channel(&contract, "x", 10u, &index) ==
           APP_CONTRACT_ERR_CLOSED);
-    CHECK(crux_fwk_contract_requirement_count(&contract) == 2u);
+    CHECK(crux_framework_contract_requirements(&contract) == 2u);
 }
 
 /* Criterion 22, host part: a requirement beyond the capacity and a duplicate name are refused in
@@ -255,21 +255,21 @@ static void test_capacity_and_duplicates_are_refused_in_init(void)
 
     reset(&contract, 2u);
     app.channels_in_init = 3u;
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
     CHECK(app.last_register == APP_CONTRACT_ERR_FULL);
-    CHECK(crux_fwk_contract_requirement_count(&contract) == 2u);
+    CHECK(crux_framework_contract_requirements(&contract) == 2u);
 
     reset(&contract, 0u);
     app.channels_in_init = 1u;
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
     CHECK(app.last_register == APP_CONTRACT_ERR_FULL);
 
     /* The capacity is cut to the table. */
     reset(&contract, 100u);
     app.channels_in_init = APP_CONTRACT_CHANNELS_MAX + 1u;
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
     CHECK(app.last_register == APP_CONTRACT_ERR_FULL);
-    CHECK(crux_fwk_contract_requirement_count(&contract) == APP_CONTRACT_CHANNELS_MAX);
+    CHECK(crux_framework_contract_requirements(&contract) == APP_CONTRACT_CHANNELS_MAX);
 }
 
 static app_contract_t *registering;
@@ -284,21 +284,21 @@ static int init_with_bad_registrations(void *argument)
     size_t index = 0u;
 
     (void)argument;
-    CHECK(crux_fwk_contract_register_channel(registering, "same", 10u, &index) == APP_CONTRACT_OK);
-    duplicate_result = crux_fwk_contract_register_channel(registering, "same", 20u, &index);
-    zero_result = crux_fwk_contract_register_channel(registering, "zero", 0u, &index);
-    long_result = crux_fwk_contract_register_channel(
+    CHECK(crux_framework_contract_add_channel(registering, "same", 10u, &index) == APP_CONTRACT_OK);
+    duplicate_result = crux_framework_contract_add_channel(registering, "same", 20u, &index);
+    zero_result = crux_framework_contract_add_channel(registering, "zero", 0u, &index);
+    long_result = crux_framework_contract_add_channel(
         registering, "a name that is longer than thirty-one bytes", 10u, &index);
-    CHECK(crux_fwk_contract_register_channel(registering, NULL, 10u, &index) ==
+    CHECK(crux_framework_contract_add_channel(registering, NULL, 10u, &index) ==
           APP_CONTRACT_ERR_INVALID);
-    CHECK(crux_fwk_contract_register_channel(registering, "", 10u, &index) ==
+    CHECK(crux_framework_contract_add_channel(registering, "", 10u, &index) ==
           APP_CONTRACT_ERR_INVALID);
-    CHECK(crux_fwk_contract_register_channel(registering, "noindex", 10u, NULL) ==
+    CHECK(crux_framework_contract_add_channel(registering, "noindex", 10u, NULL) ==
           APP_CONTRACT_ERR_INVALID);
-    CHECK(crux_fwk_contract_register_status(registering, status_table, 2u) == APP_CONTRACT_OK);
-    table_twice_result = crux_fwk_contract_register_status(registering, status_table, 2u);
-    empty_table_result = crux_fwk_contract_register_parameters(registering, parameter_table, 0u);
-    CHECK(crux_fwk_contract_register_parameters(registering, NULL, 1u) == APP_CONTRACT_ERR_INVALID);
+    CHECK(crux_framework_contract_add_status(registering, status_table, 2u) == APP_CONTRACT_OK);
+    table_twice_result = crux_framework_contract_add_status(registering, status_table, 2u);
+    empty_table_result = crux_framework_contract_add_parameters(registering, parameter_table, 0u);
+    CHECK(crux_framework_contract_add_parameters(registering, NULL, 1u) == APP_CONTRACT_ERR_INVALID);
     return 0;
 }
 
@@ -309,14 +309,14 @@ static void test_bad_registrations_are_refused(void)
 
     given.init = init_with_bad_registrations;
     registering = &contract;
-    crux_fwk_contract_init(&contract, &given, &channel_port, 4u);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
+    crux_framework_contract_init(&contract, &given, &channel_port, 4u);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
     CHECK(duplicate_result == APP_CONTRACT_ERR_DUPLICATE);
     CHECK(zero_result == APP_CONTRACT_ERR_INVALID);
     CHECK(long_result == APP_CONTRACT_ERR_INVALID);
     CHECK(table_twice_result == APP_CONTRACT_ERR_DUPLICATE);
     CHECK(empty_table_result == APP_CONTRACT_ERR_INVALID);
-    CHECK(crux_fwk_contract_requirement_count(&contract) == 1u);
+    CHECK(crux_framework_contract_requirements(&contract) == 1u);
 }
 
 /* Section 3.3, partial init failure: safe_state, the registrations released, fault, and neither
@@ -328,19 +328,19 @@ static void test_a_failed_init_cleans_up_and_enters_fault(void)
 
     reset(&contract, 4u);
     app.init_result = -5;
-    CHECK(crux_fwk_contract_run_init(&contract) == -5);
+    CHECK(crux_framework_contract_run_init(&contract) == -5);
     CHECK(strcmp(trace, "init safe") == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_FAULT);
-    CHECK(crux_fwk_contract_requirement_count(&contract) == 0u);
-    CHECK(!crux_fwk_contract_items_available(&contract));
-    CHECK(crux_fwk_contract_status_items(&contract, &count) == NULL && count == 0u);
-    CHECK(crux_fwk_contract_parameters(&contract, &count) == NULL && count == 0u);
-    CHECK(crux_fwk_contract_start(&contract, &go, false) == APP_RUN_NOT_NOW);
-    CHECK(crux_fwk_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
-    CHECK(crux_fwk_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_NOT_NOW);
+    CHECK(crux_framework_contract_state(&contract) == APP_FAULT);
+    CHECK(crux_framework_contract_requirements(&contract) == 0u);
+    CHECK(!crux_framework_contract_items_available(&contract));
+    CHECK(crux_framework_contract_status_items(&contract, &count) == NULL && count == 0u);
+    CHECK(crux_framework_contract_parameters(&contract, &count) == NULL && count == 0u);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_NOT_NOW);
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_NOT_NOW);
     CHECK(strcmp(trace, "init safe") == 0);
     /* init runs once per boot. */
-    CHECK(crux_fwk_contract_run_init(&contract) == -1);
+    CHECK(crux_framework_contract_run_init(&contract) == -1);
 }
 
 /* Section 4.4, partial activation: start is not called, safe_state runs, the channels activated in
@@ -352,13 +352,13 @@ static void test_a_failed_activation_deletes_what_it_activated(void)
     reset(&contract, 4u);
     app.channels_in_init = 3u;
     port.fail_at = 3;
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_start(&contract, &go, false) == APP_RUN_FAILED);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_FAILED);
     CHECK(strcmp(trace, "init add-a add-b add-c-refused safe remove-10 remove-11") == 0);
     CHECK(port.active == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_FAULT);
-    CHECK(crux_fwk_contract_requirement_count(&contract) == 0u);
-    CHECK(!crux_fwk_contract_items_available(&contract));
+    CHECK(crux_framework_contract_state(&contract) == APP_FAULT);
+    CHECK(crux_framework_contract_requirements(&contract) == 0u);
+    CHECK(!crux_framework_contract_items_available(&contract));
 }
 
 /* Section 3.3, partial start failure: safe_state, the activated channels deleted, the registrations
@@ -369,12 +369,12 @@ static void test_a_failed_start_cleans_up_and_enters_fault(void)
 
     reset(&contract, 4u);
     app.start_result = -1;
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_start(&contract, &go, false) == APP_RUN_FAILED);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_FAILED);
     CHECK(strcmp(trace, "init add-a add-b start safe remove-10 remove-11") == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_FAULT);
-    CHECK(crux_fwk_contract_requirement_count(&contract) == 0u);
-    CHECK(crux_fwk_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_NOT_NOW);
+    CHECK(crux_framework_contract_state(&contract) == APP_FAULT);
+    CHECK(crux_framework_contract_requirements(&contract) == 0u);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_NOT_NOW);
 }
 
 /* Section 4.4: an operator stop calls stop, then safe_state, then deletes the channels and keeps
@@ -384,28 +384,28 @@ static void test_operator_stop_and_start(void)
     app_contract_t contract;
 
     reset(&contract, 4u);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
     trace_clear();
-    CHECK(crux_fwk_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOPPED_OK);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOPPED_OK);
     CHECK(app.last_reason == APP_STOP_OPERATOR);
     CHECK(strcmp(trace, "stop safe remove-10 remove-11") == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_STOPPED);
-    CHECK(crux_fwk_contract_requirement_count(&contract) == 2u);
-    CHECK(crux_fwk_contract_items_available(&contract));
+    CHECK(crux_framework_contract_state(&contract) == APP_STOPPED);
+    CHECK(crux_framework_contract_requirements(&contract) == 2u);
+    CHECK(crux_framework_contract_items_available(&contract));
     /* A feed while stopped reaches no channel. */
     port.last_fed = -1;
-    crux_fwk_contract_feed(&contract, 0u);
+    crux_framework_contract_feed(&contract, 0u);
     CHECK(port.last_fed == -1);
 
     trace_clear();
-    CHECK(crux_fwk_contract_start(&contract, &go, true) == APP_RUN_STARTED);
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_STARTED);
     CHECK(strcmp(trace, "add-a add-b start") == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_RUNNING);
-    crux_fwk_contract_feed(&contract, 0u);
+    CHECK(crux_framework_contract_state(&contract) == APP_RUNNING);
+    crux_framework_contract_feed(&contract, 0u);
     CHECK(port.last_fed == 12);
     /* A second operator start while running is not a start. */
-    CHECK(crux_fwk_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
 }
 
 /* An operator start from stopped with a start prerequisite that is not healthy does nothing. */
@@ -415,13 +415,13 @@ static void test_operator_start_checks_the_prerequisites(void)
     const app_start_conditions_t unhealthy = {false, false, true, false};
 
     reset(&contract, 4u);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_start(&contract, &go, false) == APP_RUN_STARTED);
-    CHECK(crux_fwk_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOPPED_OK);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOPPED_OK);
     trace_clear();
-    CHECK(crux_fwk_contract_start(&contract, &unhealthy, true) == APP_RUN_HELD);
+    CHECK(crux_framework_contract_start(&contract, &unhealthy, true) == APP_RUN_HELD);
     CHECK(strcmp(trace, "") == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_STOPPED);
+    CHECK(crux_framework_contract_state(&contract) == APP_STOPPED);
 }
 
 /* Step 12 holds for a start prerequisite; an operator start then runs once it is healthy. A hold
@@ -433,30 +433,30 @@ static void test_a_hold_and_the_operator_start_that_ends_it(void)
     const app_start_conditions_t no_watchdog = {false, true, false, false};
 
     reset(&contract, 4u);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_start(&contract, &unhealthy, false) == APP_RUN_HELD);
-    CHECK(crux_fwk_contract_state(&contract) == APP_HELD);
-    CHECK(crux_fwk_contract_hold(&contract) == APP_HOLD_PREREQUISITE);
-    CHECK(crux_fwk_contract_start(&contract, &unhealthy, true) == APP_RUN_HELD);
-    CHECK(crux_fwk_contract_state(&contract) == APP_HELD);
-    CHECK(crux_fwk_contract_start(&contract, &go, true) == APP_RUN_STARTED);
-    CHECK(crux_fwk_contract_state(&contract) == APP_RUNNING);
-    CHECK(crux_fwk_contract_hold(&contract) == APP_HOLD_NONE);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &unhealthy, false) == APP_RUN_HELD);
+    CHECK(crux_framework_contract_state(&contract) == APP_HELD);
+    CHECK(crux_framework_contract_hold(&contract) == APP_HOLD_PREREQUISITE);
+    CHECK(crux_framework_contract_start(&contract, &unhealthy, true) == APP_RUN_HELD);
+    CHECK(crux_framework_contract_state(&contract) == APP_HELD);
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_STARTED);
+    CHECK(crux_framework_contract_state(&contract) == APP_RUNNING);
+    CHECK(crux_framework_contract_hold(&contract) == APP_HOLD_NONE);
 
     reset(&contract, 4u);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_start(&contract, &no_watchdog, false) == APP_RUN_HELD);
-    CHECK(crux_fwk_contract_hold(&contract) == APP_HOLD_WATCHDOG);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &no_watchdog, false) == APP_RUN_HELD);
+    CHECK(crux_framework_contract_hold(&contract) == APP_HOLD_WATCHDOG);
     trace_clear();
-    CHECK(crux_fwk_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
     CHECK(strcmp(trace, "") == 0);
 
     /* With the explicit option, a watchdog that is not armed does not hold (D14). */
     const app_start_conditions_t allowed = {false, true, false, true};
 
     reset(&contract, 4u);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_start(&contract, &allowed, false) == APP_RUN_STARTED);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &allowed, false) == APP_RUN_STARTED);
 }
 
 /* A failed operator start from held enters fault with the clean-up of a partial start. */
@@ -466,13 +466,13 @@ static void test_a_failed_operator_start_from_held_enters_fault(void)
     const app_start_conditions_t unhealthy = {false, false, true, false};
 
     reset(&contract, 4u);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_start(&contract, &unhealthy, false) == APP_RUN_HELD);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &unhealthy, false) == APP_RUN_HELD);
     app.start_result = -2;
     trace_clear();
-    CHECK(crux_fwk_contract_start(&contract, &go, true) == APP_RUN_FAILED);
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_FAILED);
     CHECK(strcmp(trace, "add-a add-b start safe remove-10 remove-11") == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_FAULT);
+    CHECK(crux_framework_contract_state(&contract) == APP_FAULT);
 }
 
 static void test_safe_mode_holds_without_init(void)
@@ -480,14 +480,14 @@ static void test_safe_mode_holds_without_init(void)
     app_contract_t contract;
 
     reset(&contract, 4u);
-    crux_fwk_contract_hold_safe_mode(&contract);
-    CHECK(crux_fwk_contract_state(&contract) == APP_HELD);
-    CHECK(crux_fwk_contract_hold(&contract) == APP_HOLD_SAFE_MODE);
+    crux_framework_contract_hold_safe_mode(&contract);
+    CHECK(crux_framework_contract_state(&contract) == APP_HELD);
+    CHECK(crux_framework_contract_hold(&contract) == APP_HOLD_SAFE_MODE);
     CHECK(strcmp(trace, "") == 0);
-    CHECK(crux_fwk_contract_run_init(&contract) == -1);
-    CHECK(crux_fwk_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
+    CHECK(crux_framework_contract_run_init(&contract) == -1);
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
     /* Not initialised: the supervisor calls no safe_state. */
-    CHECK(!crux_fwk_contract_supervisor_safe_state(&contract));
+    CHECK(!crux_framework_contract_safe_state(&contract));
 }
 
 /* Section 4.8: a reported fault is taken once by the framework thread, then stop runs with the
@@ -498,22 +498,22 @@ static void test_a_reported_fault_stops_and_releases(void)
     app_contract_t contract;
 
     reset(&contract, 4u);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_start(&contract, &go, false) == APP_RUN_STARTED);
-    CHECK(!crux_fwk_contract_take_fault(&contract));
-    crux_fwk_contract_report_fault(&contract);
-    crux_fwk_contract_report_fault(&contract);
-    CHECK(crux_fwk_contract_take_fault(&contract));
-    CHECK(!crux_fwk_contract_take_fault(&contract));
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    CHECK(!crux_framework_contract_take_fault(&contract));
+    crux_framework_contract_report_fault(&contract);
+    crux_framework_contract_report_fault(&contract);
+    CHECK(crux_framework_contract_take_fault(&contract));
+    CHECK(!crux_framework_contract_take_fault(&contract));
     trace_clear();
-    CHECK(crux_fwk_contract_stop(&contract, APP_STOP_FAULT) == APP_STOPPED_OK);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_FAULT) == APP_STOPPED_OK);
     CHECK(app.last_reason == APP_STOP_FAULT);
     CHECK(strcmp(trace, "stop safe remove-10 remove-11") == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_FAULT);
-    CHECK(crux_fwk_contract_requirement_count(&contract) == 0u);
-    CHECK(!crux_fwk_contract_items_available(&contract));
+    CHECK(crux_framework_contract_state(&contract) == APP_FAULT);
+    CHECK(crux_framework_contract_requirements(&contract) == 0u);
+    CHECK(!crux_framework_contract_items_available(&contract));
     /* A fault leaves only through a reset. */
-    CHECK(crux_fwk_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
 }
 
 /* A stop that returns an error is a hang: nothing more runs here, and the state stays running. */
@@ -522,16 +522,16 @@ static void test_a_stop_error_is_a_hang(void)
     app_contract_t contract;
 
     reset(&contract, 4u);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
     app.stop_result = -1;
     trace_clear();
-    CHECK(crux_fwk_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_HANG);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_HANG);
     CHECK(strcmp(trace, "stop") == 0);
-    CHECK(crux_fwk_contract_state(&contract) == APP_RUNNING);
+    CHECK(crux_framework_contract_state(&contract) == APP_RUNNING);
     CHECK(port.active == 2);
     /* The supervisor then calls safe_state, because init succeeded. */
-    CHECK(crux_fwk_contract_supervisor_safe_state(&contract));
+    CHECK(crux_framework_contract_safe_state(&contract));
     CHECK(strcmp(trace, "stop safe") == 0);
 }
 
@@ -540,10 +540,10 @@ static void test_the_supervisor_calls_safe_state_only_after_init(void)
     app_contract_t contract;
 
     reset(&contract, 4u);
-    CHECK(!crux_fwk_contract_supervisor_safe_state(&contract));
+    CHECK(!crux_framework_contract_safe_state(&contract));
     CHECK(app.safe_states == 0);
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_supervisor_safe_state(&contract));
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_safe_state(&contract));
     CHECK(app.safe_states == 1);
 }
 
@@ -555,9 +555,9 @@ static void test_the_tables_stay_until_released(void)
 
     reset(&contract, 4u);
     app.status_in_init = false;
-    CHECK(crux_fwk_contract_run_init(&contract) == 0);
-    CHECK(crux_fwk_contract_status_items(&contract, &count) == NULL && count == 0u);
-    CHECK(crux_fwk_contract_parameters(&contract, NULL) == NULL);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_status_items(&contract, &count) == NULL && count == 0u);
+    CHECK(crux_framework_contract_parameters(&contract, NULL) == NULL);
 }
 
 int main(void)

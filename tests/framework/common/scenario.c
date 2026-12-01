@@ -16,7 +16,7 @@
 #include <zephyr/logging/log_ctrl.h>
 #include <zephyr/sys/printk.h>
 
-#define BOOT_ENV "CRUX_FWK_TEST_BOOT"
+#define BOOT_ENV "CRUX_FRAMEWORK_TEST_BOOT"
 #define LOG_UART DEVICE_DT_GET(DT_NODELABEL(logging_test))
 #define FORWARD_PRIORITY 2
 #define FORWARD_PERIOD_MS 5

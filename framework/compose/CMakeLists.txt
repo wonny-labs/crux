@@ -6,9 +6,9 @@
 # headers of the image (zephyr_interface); the provider itself is selected by Kconfig and
 # appended to the Zephyr link by Crux, not linked here. The one source includes the port header
 # of framework/src with a relative quoted path, so no include directory is added either.
-add_library(compose STATIC storage_mount.c)
-target_link_libraries(compose PRIVATE zephyr_interface crux::file_zephyr)
-target_compile_options(compose PRIVATE -Wall -Wextra -Werror)
+add_library(crux_framework_compose STATIC storage_mount.c)
+target_link_libraries(crux_framework_compose PRIVATE zephyr_interface crux::file_zephyr)
+target_compile_options(crux_framework_compose PRIVATE -Wall -Wextra -Werror)
 
 # Web management: the start sequence of HTTPS management. The source is built only when Crux's web
 # management symbol is on, so that a build without web management compiles the storage source
@@ -18,8 +18,8 @@ target_compile_options(compose PRIVATE -Wall -Wextra -Werror)
 # not here: they belong to the target `app` (framework/management/management.cmake). The service
 # libraries themselves are selected by Kconfig and appended to the Zephyr link by Crux.
 if(CONFIG_CRUX_WEB_MANAGEMENT)
-    target_sources(compose PRIVATE management_start.c)
-    target_link_libraries(compose PRIVATE crux::web_zephyr crux::web_session crux::web_management
+    target_sources(crux_framework_compose PRIVATE management_start.c)
+    target_link_libraries(crux_framework_compose PRIVATE crux::web_zephyr crux::web_session crux::web_management
         crux::access crux::credential_store crux::security_event crux::config_service
         crux::mgmt_status crux::tls_certificate crux::system crux::time crux::logging
         crux::file crux::credential_store_zephyr)
@@ -30,23 +30,23 @@ endif()
 # symbol is on, which needs Crux's console symbol. crux::cli_zephyr, the composition interface of the
 # console start, is linked here and nowhere else; the console itself is selected by Kconfig and
 # appended to the Zephyr link by Crux.
-if(CONFIG_CRUX_FWK_CLI_SERIAL)
-    target_sources(compose PRIVATE cli_start.c)
-    target_link_libraries(compose PRIVATE crux::cli_zephyr crux::cli crux::logging)
+if(CONFIG_CRUX_FRAMEWORK_CLI_SERIAL)
+    target_sources(crux_framework_compose PRIVATE cli_start.c)
+    target_link_libraries(crux_framework_compose PRIVATE crux::cli_zephyr crux::cli crux::logging)
 endif()
 
 # The composition part of health supervision: the framework's status items, its commands of the
 # serial command line and, with Crux Reboot, the reboot service with the framework's callback policy.
 # The framework's reboot thread (framework/ports/zephyr) carries out the requests; no Crux reboot worker starts.
-if(CONFIG_CRUX_FWK_SUPERVISION)
-    target_sources(compose PRIVATE supervision_start.c)
-    target_link_libraries(compose PRIVATE crux::mgmt_status crux::logging)
+if(CONFIG_CRUX_FRAMEWORK_SUPERVISION)
+    target_sources(crux_framework_compose PRIVATE supervision_start.c)
+    target_link_libraries(crux_framework_compose PRIVATE crux::mgmt_status crux::logging)
     # The progress function of the Crux service threads (gap C8): the composition interface exists
     # with Crux Thread, which every Crux service thread needs.
     if(TARGET crux::service_priority_zephyr)
-        target_link_libraries(compose PRIVATE crux::service_priority_zephyr)
+        target_link_libraries(crux_framework_compose PRIVATE crux::service_priority_zephyr)
     endif()
-    if(CONFIG_CRUX_FWK_REBOOT)
-        target_link_libraries(compose PRIVATE crux::reboot)
+    if(CONFIG_CRUX_FRAMEWORK_REBOOT)
+        target_link_libraries(crux_framework_compose PRIVATE crux::reboot)
     endif()
 endif()

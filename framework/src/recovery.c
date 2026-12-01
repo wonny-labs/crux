@@ -22,7 +22,7 @@ _Static_assert((uint32_t)BOOT_CAUSE_CPU_LOCKUP == (uint32_t)CRUX_RESET_CAUSE_CPU
                "CPU_LOCKUP flag");
 
 /* The region as the framework last wrote it, and the record that step 1 reported. Both change
- * only under crux_fwk_retained_port_lock(). */
+ * only under crux_framework_retained_port_lock(). */
 static boot_region_t region;
 static boot_fault_t reported;
 static bool reported_valid;
@@ -32,13 +32,13 @@ static void store(void)
 {
     uint8_t bytes[BOOT_REGION_SIZE];
 
-    crux_fwk_boot_region_encode(&region, bytes);
-    (void)crux_fwk_retained_port_write(bytes, sizeof bytes);
+    crux_framework_boot_region_encode(&region, bytes);
+    (void)crux_framework_retained_port_write(bytes, sizeof bytes);
 }
 
 /* The parameters keep the order of recovery.h, which callers and its host tests name. */
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-void crux_fwk_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
+void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
                             uint8_t threshold, recovery_boot_t *out)
 {
     uint8_t bytes[BOOT_REGION_SIZE];
@@ -51,84 +51,84 @@ void crux_fwk_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image
     in.causes = causes;
     in.image_id = image_id;
     in.threshold = threshold;
-    result.retained = crux_fwk_retained_port_present();
-    in.region_valid = result.retained && crux_fwk_retained_port_read(bytes, sizeof bytes) &&
-                      crux_fwk_boot_region_decode(bytes, &in.region);
+    result.retained = crux_framework_retained_port_present();
+    in.region_valid = result.retained && crux_framework_retained_port_read(bytes, sizeof bytes) &&
+                      crux_framework_boot_region_decode(bytes, &in.region);
     result.region_valid = in.region_valid;
 
-    const unsigned int key = crux_fwk_retained_port_lock();
+    const unsigned int key = crux_framework_retained_port_lock();
 
-    if (!crux_fwk_boot_decide(&in, &result.decision)) {
+    if (!crux_framework_boot_decide(&in, &result.decision)) {
         /* Only a threshold of zero gets here, and Kconfig refuses one: count nothing. */
-        crux_fwk_boot_region_init(&result.decision.region, image_id);
+        crux_framework_boot_region_init(&result.decision.region, image_id);
     }
     region = result.decision.region;
     reported = result.decision.fault;
     reported_valid = result.decision.fault_reported;
     store();
-    crux_fwk_retained_port_unlock(key);
+    crux_framework_retained_port_unlock(key);
     if (out != NULL) {
         *out = result;
     }
 }
 
-void crux_fwk_recovery_fault(boot_fault_reason_t reason, const char *name, uint32_t uptime_ms,
+void crux_framework_recovery_fault(boot_fault_reason_t reason, const char *name, uint32_t uptime_ms,
                              uint32_t detail)
 {
-    const unsigned int key = crux_fwk_retained_port_lock();
+    const unsigned int key = crux_framework_retained_port_lock();
 
     const boot_fault_info_t info = {reason, name, uptime_ms, detail};
 
-    crux_fwk_boot_fault_set(&region, &info);
+    crux_framework_boot_fault_set(&region, &info);
     store();
-    crux_fwk_retained_port_unlock(key);
+    crux_framework_retained_port_unlock(key);
 }
 
-void crux_fwk_recovery_counter_clear(void)
+void crux_framework_recovery_clear_counter(void)
 {
-    const unsigned int key = crux_fwk_retained_port_lock();
+    const unsigned int key = crux_framework_retained_port_lock();
 
-    crux_fwk_boot_counter_clear(&region);
+    crux_framework_boot_counter_clear(&region);
     store();
-    crux_fwk_retained_port_unlock(key);
+    crux_framework_retained_port_unlock(key);
 }
 
-void crux_fwk_recovery_marker(bool set)
+void crux_framework_recovery_marker(bool set)
 {
-    const unsigned int key = crux_fwk_retained_port_lock();
+    const unsigned int key = crux_framework_retained_port_lock();
 
-    crux_fwk_boot_marker_set(&region, set);
+    crux_framework_boot_marker_set(&region, set);
     store();
-    crux_fwk_retained_port_unlock(key);
+    crux_framework_retained_port_unlock(key);
 }
 
-uint8_t crux_fwk_recovery_counter(void)
+uint8_t crux_framework_recovery_counter(void)
 {
-    const unsigned int key = crux_fwk_retained_port_lock();
+    const unsigned int key = crux_framework_retained_port_lock();
     const uint8_t counter = region.counter;
 
-    crux_fwk_retained_port_unlock(key);
+    crux_framework_retained_port_unlock(key);
     return counter;
 }
 
-void crux_fwk_recovery_last_fault_text(char *text, size_t size)
+void crux_framework_recovery_last_fault_text(char *text, size_t size)
 {
     if (text == NULL || size == 0u) {
         return;
     }
-    const unsigned int key = crux_fwk_retained_port_lock();
+    const unsigned int key = crux_framework_retained_port_lock();
     const boot_fault_t fault = reported;
     const bool valid = reported_valid;
 
-    crux_fwk_retained_port_unlock(key);
+    crux_framework_retained_port_unlock(key);
     if (!valid) {
         (void)snprintf(text, size, "none");
     } else if (fault.name[0] != '\0') {
-        (void)snprintf(text, size, "%s %s %lu", crux_fwk_boot_fault_reason_name(fault.reason),
+        (void)snprintf(text, size, "%s %s %lu", crux_framework_boot_fault_reason_name(fault.reason),
                        fault.name, (unsigned long)fault.uptime_ms);
     } else {
         (void)snprintf(text, size, "%s reason-%lu %lu",
-                       crux_fwk_boot_fault_reason_name(fault.reason), (unsigned long)fault.detail,
+                       crux_framework_boot_fault_reason_name(fault.reason), (unsigned long)fault.detail,
                        (unsigned long)fault.uptime_ms);
     }
 }

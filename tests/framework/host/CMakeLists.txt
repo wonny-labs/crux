@@ -13,7 +13,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 if(CRUX_HOST_COVERAGE)
-    # Atomic counter updates: test_service_progress runs threads, and plain
+    # Atomic counter updates: crux_framework_service_progress_test runs threads, and plain
     # updates from several threads can leave negative counts that gcovr refuses (GCC manual,
     # -fprofile-update).
     add_compile_options(--coverage -O0 -fprofile-update=atomic)
@@ -31,88 +31,88 @@ enable_testing()
 # The time synchronisation policy of the framework: ISO C only, so it builds here without Crux or Zephyr
 # headers. The glue that calls the Crux Time authority and the adapter that calls Zephyr's SNTP
 # library are not built on the host.
-add_executable(test_time_sync_policy test_time_sync_policy.c ../../../framework/src/time_sync_policy.c)
-target_include_directories(test_time_sync_policy PRIVATE ../../../framework/src)
-target_compile_options(test_time_sync_policy PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME time_sync_policy COMMAND test_time_sync_policy)
+add_executable(crux_framework_time_sync_policy_test test_time_sync_policy.c ../../../framework/src/time_sync_policy.c)
+target_include_directories(crux_framework_time_sync_policy_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_time_sync_policy_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME time_sync_policy COMMAND crux_framework_time_sync_policy_test)
 
 # The startup step table and the role policy of web management: ISO C only, so they build here
 # without Crux or Zephyr headers.
-add_executable(test_startup test_startup.c ../../../framework/src/startup.c)
-target_include_directories(test_startup PRIVATE ../../../framework/src)
-target_compile_options(test_startup PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME startup COMMAND test_startup)
+add_executable(crux_framework_startup_test test_startup.c ../../../framework/src/startup.c)
+target_include_directories(crux_framework_startup_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_startup_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME startup COMMAND crux_framework_startup_test)
 
-add_executable(test_management_policy test_management_policy.c ../../../framework/src/management_policy.c)
-target_include_directories(test_management_policy PRIVATE ../../../framework/src)
-target_compile_options(test_management_policy PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME management_policy COMMAND test_management_policy)
+add_executable(crux_framework_management_policy_test test_management_policy.c ../../../framework/src/management_policy.c)
+target_include_directories(crux_framework_management_policy_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_management_policy_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME management_policy COMMAND crux_framework_management_policy_test)
 
 # The retained region, the reset classification, the boot counter and safe mode of the framework's
 # health supervision: ISO C only. The glue that reads the reset cause and the retained region is not
 # built on the host.
-add_executable(test_boot_record test_boot_record.c ../../../framework/src/boot_record.c)
-target_include_directories(test_boot_record PRIVATE ../../../framework/src)
-target_compile_options(test_boot_record PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME boot_record COMMAND test_boot_record)
+add_executable(crux_framework_boot_record_test test_boot_record.c ../../../framework/src/boot_record.c)
+target_include_directories(crux_framework_boot_record_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_boot_record_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME boot_record COMMAND crux_framework_boot_record_test)
 
 # The framework's copy of the retained region over the rules above (recovery.h), against a fake
 # retained port in the test. recovery.c includes <crux/system.h> for its reset cause flags only;
 # fakes/ gives those flags, as the host build has no Crux tree.
-add_executable(test_recovery test_recovery.c ../../../framework/src/recovery.c
+add_executable(crux_framework_recovery_test test_recovery.c ../../../framework/src/recovery.c
     ../../../framework/src/boot_record.c)
-target_include_directories(test_recovery PRIVATE ../../../framework/src fakes)
-target_compile_options(test_recovery PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME recovery COMMAND test_recovery)
+target_include_directories(crux_framework_recovery_test PRIVATE ../../../framework/src fakes)
+target_compile_options(crux_framework_recovery_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME recovery COMMAND crux_framework_recovery_test)
 
 # The supervisor's decisions, the controller and application states and the operator reset marker
 # rule of the framework's health supervision: ISO C only. The supervisor thread, the task watchdog
 # and the reboot thread that carry them out are not built on the host.
-add_executable(test_supervision test_supervision.c ../../../framework/src/supervision.c)
-target_include_directories(test_supervision PRIVATE ../../../framework/src)
-target_compile_options(test_supervision PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME supervision COMMAND test_supervision)
+add_executable(crux_framework_supervision_test test_supervision.c ../../../framework/src/supervision.c)
+target_include_directories(crux_framework_supervision_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_supervision_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME supervision COMMAND crux_framework_supervision_test)
 
-add_executable(test_controller_state test_controller_state.c ../../../framework/src/controller_state.c)
-target_include_directories(test_controller_state PRIVATE ../../../framework/src)
-target_compile_options(test_controller_state PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME controller_state COMMAND test_controller_state)
+add_executable(crux_framework_controller_state_test test_controller_state.c ../../../framework/src/controller_state.c)
+target_include_directories(crux_framework_controller_state_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_controller_state_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME controller_state COMMAND crux_framework_controller_state_test)
 
-add_executable(test_reboot_policy test_reboot_policy.c ../../../framework/src/reboot_policy.c)
-target_include_directories(test_reboot_policy PRIVATE ../../../framework/src)
-target_compile_options(test_reboot_policy PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME reboot_policy COMMAND test_reboot_policy)
+add_executable(crux_framework_reboot_policy_test test_reboot_policy.c ../../../framework/src/reboot_policy.c)
+target_include_directories(crux_framework_reboot_policy_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_reboot_policy_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME reboot_policy COMMAND crux_framework_reboot_policy_test)
 
 # The application contract of delivery stage 3: registrations, the channel lifecycle and the order
 # of the application's calls with the clean-up of each failure. ISO C only; the framework thread,
 # the task watchdog and the composition that carry it out are not built on the host.
-add_executable(test_app_contract test_app_contract.c ../../../framework/src/app_contract.c
+add_executable(crux_framework_app_contract_test test_app_contract.c ../../../framework/src/app_contract.c
     ../../../framework/src/controller_state.c)
-target_include_directories(test_app_contract PRIVATE ../../../framework/src)
-target_compile_options(test_app_contract PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME app_contract COMMAND test_app_contract)
+target_include_directories(crux_framework_app_contract_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_app_contract_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME app_contract COMMAND crux_framework_app_contract_test)
 
 # The operator requests of the application thread and the gate of a planned reset: ISO C only.
-add_executable(test_app_requests test_app_requests.c ../../../framework/src/app_requests.c)
-target_include_directories(test_app_requests PRIVATE ../../../framework/src)
-target_compile_options(test_app_requests PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME app_requests COMMAND test_app_requests)
+add_executable(crux_framework_app_requests_test test_app_requests.c ../../../framework/src/app_requests.c)
+target_include_directories(crux_framework_app_requests_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_app_requests_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME app_requests COMMAND crux_framework_app_requests_test)
 
 # The health verdict and the trial deadline of a test image (criterion 25, delivery stage 4), against
 # a fake image state port in the test. ISO C only; no image builds image_trial.c yet, because Crux has
 # no image state provider for Zephyr (gap C10).
-add_executable(test_image_trial test_image_trial.c ../../../framework/src/image_trial.c)
-target_include_directories(test_image_trial PRIVATE ../../../framework/src)
-target_compile_options(test_image_trial PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME image_trial COMMAND test_image_trial)
+add_executable(crux_framework_image_trial_test test_image_trial.c ../../../framework/src/image_trial.c)
+target_include_directories(crux_framework_image_trial_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_image_trial_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME image_trial COMMAND crux_framework_image_trial_test)
 
 # Supervision of the Crux service threads by their progress reports (specification sections 4.3 and
 # 4.4, gap C8; criterion 33, host part), against a fake channel port, with concurrent reporters.
-add_executable(test_service_progress test_service_progress.c ../../../framework/src/service_progress.c)
-target_include_directories(test_service_progress PRIVATE ../../../framework/src)
-target_compile_options(test_service_progress PRIVATE -Wall -Wextra -Wpedantic -Werror)
-target_link_libraries(test_service_progress PRIVATE Threads::Threads)
-add_test(NAME service_progress COMMAND test_service_progress)
+add_executable(crux_framework_service_progress_test test_service_progress.c ../../../framework/src/service_progress.c)
+target_include_directories(crux_framework_service_progress_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_service_progress_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_libraries(crux_framework_service_progress_test PRIVATE Threads::Threads)
+add_test(NAME service_progress COMMAND crux_framework_service_progress_test)
 
 # The fuzz targets of criterion 41 (delivery stage 4), in fuzz/. Every build links each target with
 # fuzz/fuzz_driver.c and runs it over its seed corpus in fuzz/corpus/NAME (hexadecimal text, as the
@@ -140,16 +140,16 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) { (void)data; (void
     endif()
 endif()
 foreach(name boot_record management_text)
-    add_executable(fuzz_${name}_corpus fuzz/fuzz_driver.c ${fuzz_sources_${name}})
-    target_include_directories(fuzz_${name}_corpus PRIVATE ../../../framework/src fuzz)
-    target_compile_options(fuzz_${name}_corpus PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_executable(crux_framework_fuzz_${name}_corpus fuzz/fuzz_driver.c ${fuzz_sources_${name}})
+    target_include_directories(crux_framework_fuzz_${name}_corpus PRIVATE ../../../framework/src fuzz)
+    target_compile_options(crux_framework_fuzz_${name}_corpus PRIVATE -Wall -Wextra -Wpedantic -Werror)
     file(GLOB fuzz_seeds CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/${name}/*.hex)
-    add_test(NAME fuzz_${name}_corpus COMMAND fuzz_${name}_corpus ${fuzz_seeds})
+    add_test(NAME crux_framework_fuzz_${name}_corpus COMMAND crux_framework_fuzz_${name}_corpus ${fuzz_seeds})
     if(CRUX_HOST_FUZZ)
-        add_executable(fuzz_${name} ${fuzz_sources_${name}})
-        target_include_directories(fuzz_${name} PRIVATE ../../../framework/src fuzz)
-        target_compile_options(fuzz_${name} PRIVATE -Wall -Wextra -Wpedantic -Werror -g
+        add_executable(crux_framework_fuzz_${name} ${fuzz_sources_${name}})
+        target_include_directories(crux_framework_fuzz_${name} PRIVATE ../../../framework/src fuzz)
+        target_compile_options(crux_framework_fuzz_${name} PRIVATE -Wall -Wextra -Wpedantic -Werror -g
             -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
-        target_link_options(fuzz_${name} PRIVATE -fsanitize=fuzzer,address,undefined)
+        target_link_options(crux_framework_fuzz_${name} PRIVATE -fsanitize=fuzzer,address,undefined)
     endif()
 endforeach()

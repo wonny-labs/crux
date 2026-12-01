@@ -1079,6 +1079,6 @@ configdefault NET_SOCKETS_TLS_CONNECT_TIMEOUT
 
 rsource "fs/reliance_edge/Kconfig"
 
-# The optional framework (ADR-0032). Its symbol CRUX_FWK is off by default, so a Core-only image
+# The optional framework (ADR-0032). Its symbol CRUX_FRAMEWORK is off by default, so a Core-only image
 # builds what it built before the framework joined this module.
 rsource "../framework/Kconfig"

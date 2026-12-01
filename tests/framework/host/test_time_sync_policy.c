@@ -71,7 +71,7 @@ static time_sync_input_t synchronised_with(time_sync_instant_t sample)
 
 static time_sync_decision_t decide(const time_sync_input_t *input)
 {
-    return crux_fwk_time_sync_decide(input, &defaults);
+    return crux_framework_time_sync_decide(input, &defaults);
 }
 
 static void the_supported_range_is_the_one_of_crux_time(void)
@@ -83,48 +83,48 @@ static void the_supported_range_is_the_one_of_crux_time(void)
 static void the_range_check_has_exact_boundaries(void)
 {
     /* 1999-12-31T23:59:59Z, 2000-01-01T00:00:00Z */
-    CHECK(!crux_fwk_time_sync_instant_in_range(at(INT64_C(946684799), 999999999u)));
-    CHECK(crux_fwk_time_sync_instant_in_range(at(INT64_C(946684800), 0u)));
+    CHECK(!crux_framework_time_sync_instant_valid(at(INT64_C(946684799), 999999999u)));
+    CHECK(crux_framework_time_sync_instant_valid(at(INT64_C(946684800), 0u)));
     /* 2099-12-31T23:59:59Z, 2100-01-01T00:00:00Z */
-    CHECK(crux_fwk_time_sync_instant_in_range(at(INT64_C(4102444799), 999999999u)));
-    CHECK(!crux_fwk_time_sync_instant_in_range(at(INT64_C(4102444800), 0u)));
-    CHECK(crux_fwk_time_sync_instant_in_range(at(T0, 0u)));
-    CHECK(!crux_fwk_time_sync_instant_in_range(at(0, 0u)));
-    CHECK(!crux_fwk_time_sync_instant_in_range(at(-1, 0u)));
-    CHECK(!crux_fwk_time_sync_instant_in_range(at(INT64_MIN, 0u)));
-    CHECK(!crux_fwk_time_sync_instant_in_range(at(INT64_MAX, 0u)));
+    CHECK(crux_framework_time_sync_instant_valid(at(INT64_C(4102444799), 999999999u)));
+    CHECK(!crux_framework_time_sync_instant_valid(at(INT64_C(4102444800), 0u)));
+    CHECK(crux_framework_time_sync_instant_valid(at(T0, 0u)));
+    CHECK(!crux_framework_time_sync_instant_valid(at(0, 0u)));
+    CHECK(!crux_framework_time_sync_instant_valid(at(-1, 0u)));
+    CHECK(!crux_framework_time_sync_instant_valid(at(INT64_MIN, 0u)));
+    CHECK(!crux_framework_time_sync_instant_valid(at(INT64_MAX, 0u)));
     /* A fraction of a second must be normalised. */
-    CHECK(crux_fwk_time_sync_instant_in_range(at(T0, 999999999u)));
-    CHECK(!crux_fwk_time_sync_instant_in_range(at(T0, 1000000000u)));
-    CHECK(!crux_fwk_time_sync_instant_in_range(at(T0, UINT32_MAX)));
+    CHECK(crux_framework_time_sync_instant_valid(at(T0, 999999999u)));
+    CHECK(!crux_framework_time_sync_instant_valid(at(T0, 1000000000u)));
+    CHECK(!crux_framework_time_sync_instant_valid(at(T0, UINT32_MAX)));
 }
 
 static void an_sntp_fraction_becomes_nanoseconds_below_a_second_rounding_down(void)
 {
     /* The Zephyr fraction counts 2^-32 s. */
-    CHECK(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(crux_framework_time_sync_sntp_instant(
               (time_sync_sntp_answer_t){.seconds = T0, .fraction = 0u})
               .nanoseconds == 0u);
-    CHECK(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(crux_framework_time_sync_sntp_instant(
               (time_sync_sntp_answer_t){.seconds = T0, .fraction = 0x80000000u})
               .nanoseconds == 500000000u);
-    CHECK(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(crux_framework_time_sync_sntp_instant(
               (time_sync_sntp_answer_t){.seconds = T0, .fraction = 0x40000000u})
               .nanoseconds == 250000000u);
-    CHECK(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(crux_framework_time_sync_sntp_instant(
               (time_sync_sntp_answer_t){.seconds = T0, .fraction = 0xFFFFFFFFu})
               .nanoseconds == 999999999u);
     /* One tick is 0.2328 ns: it rounds down to 0, and 5 ticks to 1 ns. */
-    CHECK(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(crux_framework_time_sync_sntp_instant(
               (time_sync_sntp_answer_t){.seconds = T0, .fraction = 1u})
               .nanoseconds == 0u);
-    CHECK(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(crux_framework_time_sync_sntp_instant(
               (time_sync_sntp_answer_t){.seconds = T0, .fraction = 4u})
               .nanoseconds == 0u);
-    CHECK(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(crux_framework_time_sync_sntp_instant(
               (time_sync_sntp_answer_t){.seconds = T0, .fraction = 5u})
               .nanoseconds == 1u);
-    CHECK(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(crux_framework_time_sync_sntp_instant(
               (time_sync_sntp_answer_t){.seconds = T0, .fraction = 0x00000001u})
               .seconds == T0);
 }
@@ -135,7 +135,7 @@ static void every_sntp_fraction_in_a_sweep_stays_below_a_second_and_never_decrea
 
     for (uint64_t fraction = 0; fraction <= UINT32_MAX; fraction += 65537u) {
         const uint32_t nanoseconds =
-            crux_fwk_time_sync_instant_from_sntp(
+            crux_framework_time_sync_sntp_instant(
                 (time_sync_sntp_answer_t){.seconds = T0, .fraction = (uint32_t)fraction})
                 .nanoseconds;
 
@@ -147,20 +147,20 @@ static void every_sntp_fraction_in_a_sweep_stays_below_a_second_and_never_decrea
 
 static void sntp_seconds_beyond_the_signed_range_are_clamped_and_then_refused(void)
 {
-    const time_sync_instant_t huge = crux_fwk_time_sync_instant_from_sntp(
+    const time_sync_instant_t huge = crux_framework_time_sync_sntp_instant(
         (time_sync_sntp_answer_t){.seconds = UINT64_MAX, .fraction = 0u});
 
     CHECK(huge.seconds == INT64_MAX);
-    CHECK(!crux_fwk_time_sync_instant_in_range(huge));
-    CHECK(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(!crux_framework_time_sync_instant_valid(huge));
+    CHECK(crux_framework_time_sync_sntp_instant(
               (time_sync_sntp_answer_t){.seconds = (uint64_t)INT64_MAX, .fraction = 0u})
               .seconds == INT64_MAX);
-    CHECK(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(crux_framework_time_sync_sntp_instant(
               (time_sync_sntp_answer_t){.seconds = UINT64_C(946684800), .fraction = 0u})
               .seconds == INT64_C(946684800));
-    CHECK(crux_fwk_time_sync_instant_in_range(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(crux_framework_time_sync_instant_valid(crux_framework_time_sync_sntp_instant(
         (time_sync_sntp_answer_t){.seconds = UINT64_C(946684800), .fraction = 0u})));
-    CHECK(!crux_fwk_time_sync_instant_in_range(crux_fwk_time_sync_instant_from_sntp(
+    CHECK(!crux_framework_time_sync_instant_valid(crux_framework_time_sync_sntp_instant(
         (time_sync_sntp_answer_t){.seconds = UINT64_C(946684799), .fraction = 0u})));
 }
 
@@ -251,9 +251,9 @@ static void the_stale_limit_is_the_one_that_was_passed_in(void)
     input.result = TIME_SYNC_SAMPLE_TIMEOUT;
     input.seconds_since_good = 61u;
     limits.stale_age_s = 60u;
-    CHECK(crux_fwk_time_sync_decide(&input, &limits).action == TIME_SYNC_MARK_STALE);
+    CHECK(crux_framework_time_sync_decide(&input, &limits).action == TIME_SYNC_MARK_STALE);
     limits.stale_age_s = 61u;
-    CHECK(crux_fwk_time_sync_decide(&input, &limits).action == TIME_SYNC_NO_ACTION);
+    CHECK(crux_framework_time_sync_decide(&input, &limits).action == TIME_SYNC_NO_ACTION);
 }
 
 static void stale_is_marked_only_while_the_time_is_valid_and_synchronised(void)
@@ -287,7 +287,7 @@ static void an_unreadable_clock_is_a_failed_round_and_never_sets(void)
     CHECK(!decision.clear_synchronized);
     CHECK(!decision.refresh_good);
     CHECK(decision.delta_ns == 0);
-    CHECK(crux_fwk_time_sync_decision_level(decision) == TIME_SYNC_LOG_WARN);
+    CHECK(crux_framework_time_sync_decision_level(decision) == TIME_SYNC_LOG_WARN);
 
     /* The same answer with a snapshot that was read and reports no time is still a first sync. */
     input.clock_unreadable = false;
@@ -322,7 +322,7 @@ static void an_unreadable_clock_counts_towards_staleness_like_any_failure(void)
     CHECK(decision.reason == TIME_SYNC_REASON_CLOCK_UNREADABLE);
     CHECK(decision.clear_synchronized);
     CHECK(!decision.refresh_good);
-    CHECK(crux_fwk_time_sync_decision_level(decision) == TIME_SYNC_LOG_WARN);
+    CHECK(crux_framework_time_sync_decision_level(decision) == TIME_SYNC_LOG_WARN);
 }
 
 static void
@@ -571,33 +571,33 @@ static void the_limits_are_the_ones_that_were_passed_in(void)
     time_sync_input_t input = synchronised_with(after(at(T0, 0), 50 * MS));
     time_sync_limits_t limits = {.threshold_ms = 50u, .max_step_ms = 50u, .stale_age_s = 10u};
 
-    CHECK(crux_fwk_time_sync_decide(&input, &limits).action == TIME_SYNC_APPLY_SET); /* at both */
+    CHECK(crux_framework_time_sync_decide(&input, &limits).action == TIME_SYNC_APPLY_SET); /* at both */
     limits.threshold_ms = 51u;
     limits.max_step_ms = 51u;
-    CHECK(crux_fwk_time_sync_decide(&input, &limits).action == TIME_SYNC_NO_ACTION);
+    CHECK(crux_framework_time_sync_decide(&input, &limits).action == TIME_SYNC_NO_ACTION);
     limits.threshold_ms = 10u;
     limits.max_step_ms = 49u;
-    CHECK(crux_fwk_time_sync_decide(&input, &limits).action == TIME_SYNC_REFUSE_STEP);
+    CHECK(crux_framework_time_sync_decide(&input, &limits).action == TIME_SYNC_REFUSE_STEP);
     limits.threshold_ms = 0u; /* every answer is applied, even an equal one */
     limits.max_step_ms = 49u;
     input.sample = at(T0, 0);
-    CHECK(crux_fwk_time_sync_decide(&input, &limits).action == TIME_SYNC_APPLY_SET);
+    CHECK(crux_framework_time_sync_decide(&input, &limits).action == TIME_SYNC_APPLY_SET);
 }
 
 static void a_limit_pair_that_makes_no_sense_changes_nothing(void)
 {
     time_sync_input_t input = synchronised_with(after(at(T0, 0), 500 * MS));
     time_sync_limits_t limits = {.threshold_ms = 2000u, .max_step_ms = 1000u, .stale_age_s = 1800u};
-    time_sync_decision_t decision = crux_fwk_time_sync_decide(&input, &limits);
+    time_sync_decision_t decision = crux_framework_time_sync_decide(&input, &limits);
 
     CHECK(decision.action == TIME_SYNC_NO_ACTION);
     CHECK(decision.reason == TIME_SYNC_REASON_BAD_INPUT);
     CHECK(!decision.clear_synchronized);
     CHECK(!decision.refresh_good);
-    decision = crux_fwk_time_sync_decide(NULL, &defaults);
+    decision = crux_framework_time_sync_decide(NULL, &defaults);
     CHECK(decision.action == TIME_SYNC_NO_ACTION);
     CHECK(decision.reason == TIME_SYNC_REASON_BAD_INPUT);
-    decision = crux_fwk_time_sync_decide(&input, NULL);
+    decision = crux_framework_time_sync_decide(&input, NULL);
     CHECK(decision.action == TIME_SYNC_NO_ACTION);
     CHECK(decision.reason == TIME_SYNC_REASON_BAD_INPUT);
     /* An unknown result code never sets either. */
@@ -609,53 +609,53 @@ static void a_limit_pair_that_makes_no_sense_changes_nothing(void)
 
 static void names_and_levels_are_stable_words(void)
 {
-    CHECK(strcmp(crux_fwk_time_sync_action_name(TIME_SYNC_NO_ACTION), "no-action") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_action_name(TIME_SYNC_APPLY_SET), "apply-set") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_action_name(TIME_SYNC_REFUSE_RANGE), "refuse-range") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_action_name(TIME_SYNC_REFUSE_STEP), "refuse-step") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_action_name(TIME_SYNC_MARK_STALE), "mark-stale") == 0);
+    CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_NO_ACTION), "no-action") == 0);
+    CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_APPLY_SET), "apply-set") == 0);
+    CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_REFUSE_RANGE), "refuse-range") == 0);
+    CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_REFUSE_STEP), "refuse-step") == 0);
+    CHECK(strcmp(crux_framework_time_sync_action_name(TIME_SYNC_MARK_STALE), "mark-stale") == 0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
-    CHECK(strcmp(crux_fwk_time_sync_action_name((time_sync_action_t)99), "unknown") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_FIRST_SYNC), "first-sync") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_RESYNC), "resync") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_WITHIN_THRESHOLD),
+    CHECK(strcmp(crux_framework_time_sync_action_name((time_sync_action_t)99), "unknown") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_FIRST_SYNC), "first-sync") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_RESYNC), "resync") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_WITHIN_THRESHOLD),
                  "within-threshold") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_CORRECTION), "correction") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_STEP_TOO_LARGE),
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_CORRECTION), "correction") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_STEP_TOO_LARGE),
                  "step-too-large") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_OUT_OF_RANGE), "out-of-range") ==
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_OUT_OF_RANGE), "out-of-range") ==
           0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_TIMEOUT), "timeout") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_KISS_OF_DEATH), "kiss-of-death") ==
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_TIMEOUT), "timeout") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_KISS_OF_DEATH), "kiss-of-death") ==
           0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_ERROR), "error") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_CLOCK_UNREADABLE),
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_ERROR), "error") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_CLOCK_UNREADABLE),
                  "clock-unreadable") == 0);
-    CHECK(strcmp(crux_fwk_time_sync_reason_name(TIME_SYNC_REASON_BAD_INPUT), "bad-input") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name(TIME_SYNC_REASON_BAD_INPUT), "bad-input") == 0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
-    CHECK(strcmp(crux_fwk_time_sync_reason_name((time_sync_reason_t)99), "unknown") == 0);
+    CHECK(strcmp(crux_framework_time_sync_reason_name((time_sync_reason_t)99), "unknown") == 0);
 }
 
 static void a_clock_that_moved_or_a_failure_is_a_warning_and_a_good_answer_is_information(void)
 {
     time_sync_input_t input = synchronised_with(at(T0, 0));
 
-    CHECK(crux_fwk_time_sync_decision_level(decide(&input)) ==
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) ==
           TIME_SYNC_LOG_INFO); /* within threshold */
     input.sample = after(at(T0, 0), 500 * MS);
-    CHECK(crux_fwk_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_INFO); /* corrected */
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_INFO); /* corrected */
     input.time_synchronized = false;
-    CHECK(crux_fwk_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_INFO); /* resync */
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_INFO); /* resync */
     input.time_synchronized = true;
     input.sample = after(at(T0, 0), 5 * SEC);
-    CHECK(crux_fwk_time_sync_decision_level(decide(&input)) ==
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) ==
           TIME_SYNC_LOG_WARN); /* step refused */
     input.sample = at(0, 0);
-    CHECK(crux_fwk_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_WARN); /* range */
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_WARN); /* range */
     input.result = TIME_SYNC_SAMPLE_TIMEOUT;
-    CHECK(crux_fwk_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_WARN); /* failure */
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_WARN); /* failure */
     input.seconds_since_good = 99999u;
-    CHECK(crux_fwk_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_WARN); /* stale */
+    CHECK(crux_framework_time_sync_decision_level(decide(&input)) == TIME_SYNC_LOG_WARN); /* stale */
 }
 
 /* A small model of what the glue does with each decision, to run whole sequences. */

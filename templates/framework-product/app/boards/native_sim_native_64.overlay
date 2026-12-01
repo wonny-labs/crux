@@ -4,7 +4,7 @@
  * - Crux Logging writes to uart0, which boards/native_sim_native_64.conf connects to standard output.
  * - The Crux serial console owns an emulated UART through the alias crux-serial0, because Crux
  *   Serial accepts only an emulated UART on native_sim. Nothing is attached to it.
- * - The store is a RAM disk with the fstab entry crux_fwk_storage, which the framework mounts and
+ * - The store is a RAM disk with the fstab entry crux_framework_storage, which the framework mounts and
  *   formats at every start. */
 &uart0 {
     current-speed = <115200>;
@@ -41,7 +41,7 @@
 
     fstab {
         compatible = "zephyr,fstab";
-        crux_fwk_storage: crux-fwk-storage {
+        crux_framework_storage: crux-framework-storage {
             compatible = "zephyr,fstab,fatfs";
             mount-point = "/RAM:";
             disk-access;

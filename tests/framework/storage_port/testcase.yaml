@@ -4,13 +4,12 @@ common:
   integration_platforms:
     - native_sim/native/64
   tags:
-    - crux_fwk
     - framework
   timeout: 300
 tests:
   # The blank volume does not mount, and the image has no formatting service.
-  crux_fwk.native_sim.storage_port.no_format:
+  crux.framework.native_sim.storage_port.no_format:
     extra_configs:
       - CONFIG_FILE_SYSTEM_MKFS=n
   # The volume mounts, and a regular file stands where a directory of the credential store goes.
-  crux_fwk.native_sim.storage_port.store_root_refused: {}
+  crux.framework.native_sim.storage_port.store_root_refused: {}

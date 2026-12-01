@@ -5,7 +5,7 @@ The rules held here:
 
 - the check reads every C source and header of the framework module (framework/ and zephyr/), of the
   application interface (include/) and of the base image: the sources that applications/managed_controller/CMakeLists.txt adds
-  outside every block or directly in the branch of if(CONFIG_CRUX_FWK), with the
+  outside every block or directly in the branch of if(CONFIG_CRUX_FRAMEWORK), with the
   local headers that they include outside every preprocessor conditional;
 - it reads nothing else: the application template, the tests, the configurations built on the
   workload, board files, Kconfig and CMake files stay outside, as the criterion says (gap C12, D9);
@@ -157,7 +157,7 @@ class Scope(unittest.TestCase):
 
     def test_sources_of_the_framework_block_are_the_base_image(self):
         cmake = ("target_sources(app PRIVATE src/main.c)\n"
-                 "if(CONFIG_CRUX_FWK)\n"
+                 "if(CONFIG_CRUX_FRAMEWORK)\n"
                  "    target_sources(app PRIVATE src/framework_glue.c)\n"
                  "    if(CONFIG_OTHER)\n        target_sources(app PRIVATE src/nested.c)\n    endif()\n"
                  "else()\n    target_sources(app PRIVATE src/without_framework.c)\nendif()\n"

@@ -55,8 +55,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     }
     text[length] = '\0';
 
-    const bool valid = crux_fwk_mgmt_address_valid(text);
-    const bool parsed = crux_fwk_mgmt_address_parse(text, octets);
+    const bool valid = crux_framework_mgmt_address_valid(text);
+    const bool parsed = crux_framework_mgmt_address_parse(text, octets);
 
     require(valid == parsed);
     if (parsed) {
@@ -65,7 +65,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
         (void)snprintf(again, sizeof again, "%u.%u.%u.%u", (unsigned)octets[0], (unsigned)octets[1],
                        (unsigned)octets[2], (unsigned)octets[3]);
-        require(crux_fwk_mgmt_address_parse(again, octets_again));
+        require(crux_framework_mgmt_address_parse(again, octets_again));
         require(memcmp(octets, octets_again, sizeof octets) == 0);
     } else {
         for (size_t index = 0; index < sizeof octets; index++) {
@@ -73,7 +73,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         }
     }
 
-    if (crux_fwk_mgmt_version_valid(text)) {
+    if (crux_framework_mgmt_version_valid(text)) {
         const size_t text_length = strlen(text);
 
         require(text_length >= 1u && text_length <= MANAGEMENT_VERSION_LENGTH_MAX);

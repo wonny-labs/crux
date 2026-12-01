@@ -10,10 +10,10 @@ target_link_libraries(app PRIVATE crux::time)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
 
 # The base image: the controller framework with no application. The module (zephyr/module.yml)
-# builds the framework when CONFIG_CRUX_FWK is on; the image links its interface
+# builds the framework when CONFIG_CRUX_FRAMEWORK is on; the image links its interface
 # header and adds the route table and the packaged page of web management to its target app.
 # Without the framework the image is minimal: the clock check of src/composition.c.
-if(CONFIG_CRUX_FWK)
-    target_link_libraries(app PRIVATE crux::fwk)
-    crux_fwk_image()
+if(CONFIG_CRUX_FRAMEWORK)
+    target_link_libraries(app PRIVATE crux::framework)
+    crux_framework_image()
 endif()

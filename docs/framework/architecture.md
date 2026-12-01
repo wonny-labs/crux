@@ -97,10 +97,10 @@ Points that the table cannot carry:
 ## The controller framework
 
 The controller framework is a Zephyr module of this repository: `zephyr/module.yml`, `framework/Kconfig` and
-`framework/CMakeLists.txt`. The Kconfig symbol `CRUX_FWK` turns it on, and each service under it
-(`CRUX_FWK_MANAGEMENT`, `CRUX_FWK_CLI_SERIAL`, `CRUX_FWK_TIME_SYNC`,
-`CRUX_FWK_SUPERVISION`, `CRUX_FWK_REBOOT`) is on by default when the Crux and Zephyr
-symbols it needs are on. A product's `main()` calls `crux_fwk_start()` of `<crux/fwk/framework.h>` once;
+`framework/CMakeLists.txt`. The Kconfig symbol `CRUX_FRAMEWORK` turns it on, and each service under it
+(`CRUX_FRAMEWORK_MANAGEMENT`, `CRUX_FRAMEWORK_CLI_SERIAL`, `CRUX_FRAMEWORK_TIME_SYNC`,
+`CRUX_FRAMEWORK_SUPERVISION`, `CRUX_FRAMEWORK_REBOOT`) is on by default when the Crux and Zephyr
+symbols it needs are on. A product's `main()` calls `crux_framework_start()` of `<crux/app.h>` once;
 the start function runs a table of steps with the portable startup sequence of `framework/src/startup.c` and logs the
 name and result of each:
 
@@ -151,19 +151,19 @@ commands are in `framework/compose/supervision_start.c`. The status service show
 counter, the watchdog state, the last-fault record and the thread with the least unused stack. Which reset cause
 the board reports and whether the retained region survives its resets are board facts that no board check has shown
 ([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says what one board has shown). The base image is `applications/managed_controller/` with `applications/managed_controller/conf/base.conf`:
-its `main()` calls the start function, and `applications/managed_controller/CMakeLists.txt` links `crux::fwk` and calls
-`crux_fwk_image()`, which adds the route table and the packaged page to the target `app`. Without
-`CONFIG_CRUX_FWK` the same `main()` builds `minimal`.
+its `main()` calls the start function, and `applications/managed_controller/CMakeLists.txt` links `crux::framework` and calls
+`crux_framework_image()`, which adds the route table and the packaged page to the target `app`. Without
+`CONFIG_CRUX_FRAMEWORK` the same `main()` builds `minimal`.
 
 | Tree | Role |
 |---|---|
-| `include/` | The interface headers `<crux/fwk/framework.h>` and `<crux/fwk/version.h>` |
+| `include/` | The interface headers `<crux/app.h>` and `<crux/version.h>` |
 | `framework/src` | The portable core: startup sequence, start function, time synchronisation glue and policy, management policy, boot counter and reset rules, supervision decisions, controller and application states, application contract and requests, image trial, port headers |
 | `framework/compose` | The composition zone of the module: storage mount, web management start, serial command line start, the status items and commands of health supervision |
 | `framework/ports/zephyr` | The adapter zone of the module: the SNTP query and its thread, the supervisor thread, the task watchdog, the retained region, the fatal error handler, the reboot thread, the storage worker and the application thread |
 | `framework/management/` | The build files and data of the web route table: the packaged page, the reviewed route list, `management.cmake` and `entropy.cmake` |
 
-`<crux/fwk/version.h>` holds the framework version and is the only place it is kept. It follows
+`<crux/version.h>` holds the framework version and is the only place it is kept. It follows
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html): `main` carries the next planned release with
 `-dev`, and no release or tag exists yet. It is not an image's version: an application sets that in a Zephyr
 `VERSION` file next to its `CMakeLists.txt` ([Application version management](https://docs.zephyrproject.org/latest/build/version/index.html)),
@@ -224,7 +224,7 @@ This section shows how this repository applies them.
 
 ## What runs in the image: threads and scheduling
 
-In the base image, `main()` calls `crux_fwk_start()` once and returns; the startup steps of
+In the base image, `main()` calls `crux_framework_start()` once and returns; the startup steps of
 [The controller framework](#the-controller-framework) start the threads below. In `minimal`, `main()` calls
 `composition_start()` in `applications/managed_controller/src/composition.c`, which reads the Crux monotonic clock once and fails if it does not
 answer; no other thread of this repository runs.
@@ -233,8 +233,8 @@ answer; no other thread of this repository runs.
 |---|---|---|---|---|
 | main | Zephyr | 8 (`CONFIG_MAIN_THREAD_PRIORITY` in `applications/managed_controller/conf/base.conf`) | 16384 bytes (`CONFIG_MAIN_STACK_SIZE` in `applications/managed_controller/conf/base.conf`) | Runs the startup steps, then ends. |
 | supervisor | `framework/ports/zephyr/supervisor_zephyr.c` | 7 | 3072 bytes | Feeds the Crux System watchdog while the current step is within its deadline and no task watchdog channel has expired. |
-| application | `framework/ports/zephyr/app_zephyr.c` | 8 | `CONFIG_CRUX_FWK_APP_THREAD_STACK`: 4096 bytes by default | Calls the application's `init`, `start` and `stop`; the base image has no application. |
-| time synchronisation | `framework/ports/zephyr/time_sync_zephyr.c`, through `crux_fwk_time_sync_port_start()` | 10 | `CONFIG_CRUX_FWK_TIME_STACK`: 8192 bytes by default | Waits 5 seconds, then queries the SNTP server once and again after every `CONFIG_CRUX_FWK_TIME_INTERVAL_S` seconds (600 by default); the policy decides whether the answer sets the Crux Time realtime clock. |
+| application | `framework/ports/zephyr/app_zephyr.c` | 8 | `CONFIG_CRUX_FRAMEWORK_APP_THREAD_STACK`: 4096 bytes by default | Calls the application's `init`, `start` and `stop`; the base image has no application. |
+| time synchronisation | `framework/ports/zephyr/time_sync_zephyr.c`, through `crux_framework_time_sync_port_start()` | 10 | `CONFIG_CRUX_FRAMEWORK_TIME_STACK`: 8192 bytes by default | Waits 5 seconds, then queries the SNTP server once and again after every `CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S` seconds (600 by default); the policy decides whether the answer sets the Crux Time realtime clock. |
 | storage worker | `framework/ports/zephyr/storage_worker_zephyr.c` | 10 | 2048 bytes | Runs the storage work of web management off the web threads. |
 | reboot | `framework/ports/zephyr/reboot_zephyr.c` | 12 | 2048 bytes | Carries out a planned reset through Crux Reboot. |
 | web session worker, web management worker, security event drain | Crux services, started by the composition zone | 11 (`applications/managed_controller/conf/base.conf`) | `CRUX_THREAD_STACK_BYTES` of Crux, 8192 by default with the web session | Verify a login (password hashing), run a configuration save, write security events to Logging. Starting values, not measured. |

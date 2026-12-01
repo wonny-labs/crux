@@ -9,8 +9,8 @@
 
 #include <stdio.h>
 
-#include <crux/fwk/framework.h>
-#include <crux/fwk/framework_test.h>
+#include <crux/app.h>
+#include <crux/framework_test.h>
 #include <zephyr/kernel.h>
 
 #include "scenario.h"
@@ -24,9 +24,9 @@ int main(void)
     (void)snprintf(text, sizeof text, "no watchdog scenario boot %d", boot);
     scenario_say(text);
     if (boot == 1) {
-        (void)crux_fwk_inject(CRUX_FWK_FAULT_STEP_STALL, "application");
+        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_STEP_STALL, "application");
     }
-    if (crux_fwk_start(NULL) != CRUX_FWK_OK) {
+    if (crux_framework_start(NULL) != CRUX_FRAMEWORK_OK) {
         scenario_say("no watchdog scenario FAILED: the start function");
     }
     if (boot == 2) {

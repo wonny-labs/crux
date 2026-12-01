@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef CRUX_FWK_CONTROLLER_STATE_H
-#define CRUX_FWK_CONTROLLER_STATE_H
+#ifndef CRUX_FRAMEWORK_CONTROLLER_STATE_H
+#define CRUX_FRAMEWORK_CONTROLLER_STATE_H
 
 /*
  * The states of the controller framework (specification sections 4.5 to 4.7): the health of each
@@ -36,11 +36,11 @@ typedef enum {
 } service_id_t;
 
 typedef enum {
-    CRUX_FWK_CONTROLLER_STARTING = 0,
-    CRUX_FWK_CONTROLLER_OPERATIONAL,
-    CRUX_FWK_CONTROLLER_DEGRADED,
-    CRUX_FWK_CONTROLLER_RECOVERY,
-} crux_fwk_controller_state_t;
+    CRUX_FRAMEWORK_CONTROLLER_STARTING = 0,
+    CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL,
+    CRUX_FRAMEWORK_CONTROLLER_DEGRADED,
+    CRUX_FRAMEWORK_CONTROLLER_RECOVERY,
+} crux_framework_controller_state_t;
 
 typedef struct {
     bool startup_done;      /* startup supervision has ended */
@@ -49,7 +49,7 @@ typedef struct {
     bool watchdog_optional; /* the build allows operation without it (D14) */
     uint32_t required;      /* bit per service_id_t that the product requires */
     service_health_t health[SERVICE_COUNT];
-} crux_fwk_controller_inputs_t;
+} crux_framework_controller_inputs_t;
 
 /*
  * Recovery in safe mode, whatever else holds; starting until startup supervision ends; degraded
@@ -58,8 +58,8 @@ typedef struct {
  * and neither does the application state. A required service that the build left out is a build
  * error elsewhere (section 7.1) and reads as failed here.
  */
-crux_fwk_controller_state_t
-crux_fwk_controller_state_decide(const crux_fwk_controller_inputs_t *inputs);
+crux_framework_controller_state_t
+crux_framework_controller_decide_state(const crux_framework_controller_inputs_t *inputs);
 
 typedef enum {
     APP_ABSENT = 0,
@@ -79,7 +79,7 @@ typedef enum {
     APP_EVENT_HOLD,           /* the framework decided not to start it */
     APP_EVENT_STOPPED,        /* an operator stop's or a planned reset's stop succeeded */
     APP_EVENT_FAULT,          /* the application reported a fault and its stop succeeded */
-    APP_EVENT_OPERATOR_START, /* an operator start that crux_fwk_app_start_decide() allowed */
+    APP_EVENT_OPERATOR_START, /* an operator start that crux_framework_app_start_decide() allowed */
 } app_event_t;
 
 typedef enum {
@@ -95,7 +95,7 @@ typedef enum {
  * of a hold that is being entered or left: an operator start leaves held only when the reason was
  * a start prerequisite.
  */
-bool crux_fwk_app_state_next(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to);
+bool crux_framework_app_state_next(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to);
 
 typedef enum {
     APP_START_GO = 0,  /* activate the channels and call start */
@@ -118,24 +118,24 @@ typedef struct {
  * not a state to start from. *hold receives the reason of a hold and APP_HOLD_NONE otherwise; it
  * may be NULL.
  */
-app_start_t crux_fwk_app_start_decide(const app_start_inputs_t *inputs, app_hold_t *hold);
+app_start_t crux_framework_app_start_decide(const app_start_inputs_t *inputs, app_hold_t *hold);
 
 /*
  * The conditions of a successful boot (section 5.2), which must hold for the stable period before
  * the boot counter is cleared: the controller is operational and the application is neither in
  * fault nor held. An absent application (the base image) does not stop it.
  */
-bool crux_fwk_successful_boot_conditions(crux_fwk_controller_state_t state,
+bool crux_framework_boot_success_conditions(crux_framework_controller_state_t state,
                                          app_state_t application);
 
 /* Lower-case words for the log and the status service; "unknown" for a value out of range. */
-const char *crux_fwk_controller_state_name(crux_fwk_controller_state_t state);
-const char *crux_fwk_app_state_name(app_state_t state);
-const char *crux_fwk_service_health_name(service_health_t health);
+const char *crux_framework_controller_state_name(crux_framework_controller_state_t state);
+const char *crux_framework_app_state_name(app_state_t state);
+const char *crux_framework_service_health_name(service_health_t health);
 
 /* The service's name in the log, the status items and the fault injection of the scenarios:
  * "network", "storage", "access", "configuration", "status", "time", "web", "command-line";
  * "unknown" for a value out of range. */
-const char *crux_fwk_service_id_name(service_id_t service);
+const char *crux_framework_service_id_name(service_id_t service);
 
 #endif

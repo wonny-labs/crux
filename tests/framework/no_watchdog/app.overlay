@@ -23,7 +23,7 @@
         #address-cells = <1>;
         #size-cells = <1>;
 
-        crux_fwk_retained: retention@0 {
+        crux_framework_retained: retention@0 {
             compatible = "zephyr,retention";
             status = "okay";
             reg = <0x0 0x30>;

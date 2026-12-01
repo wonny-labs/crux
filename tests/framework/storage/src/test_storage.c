@@ -31,7 +31,7 @@
 #include <crux/config_service.h>
 #include <crux/credential_store.h>
 #include <crux/file.h>
-#include <crux/fwk/framework.h>
+#include <crux/app.h>
 #include <crux/security_event.h>
 
 #include <crux_access_adapter.h>
@@ -48,7 +48,7 @@
 #define READER_PASSWORD "storage scenario reader"
 #define READER_RESET_PASSWORD "storage scenario reader reset"
 #define WRONG_PASSWORD "not the password at all"
-/* The data root (CONFIG_CRUX_FWK_APP_ROOT_MAX_BYTES is 16384 here) and one LittleFS block.
+/* The data root (CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES is 16384 here) and one LittleFS block.
  */
 #define FILE_BYTES 4096u
 #define FILES_MAX 16
@@ -57,7 +57,7 @@
 #define DRAIN_POLLS 200
 
 static int boot;
-static crux_fwk_app_context_t *app_context;
+static crux_app_context_t *app_context;
 
 static void fail(const char *what)
 {
@@ -78,31 +78,31 @@ static bool expect(const char *text)
 
 /* --- the application: four entries that do nothing but succeed --- */
 
-static int app_init(crux_fwk_app_context_t *context)
+static int app_init(crux_app_context_t *context)
 {
     app_context = context;
     return 0;
 }
 
-static int app_start(crux_fwk_app_context_t *context)
+static int app_start(crux_app_context_t *context)
 {
     (void)context;
     return 0;
 }
 
-static int app_stop(crux_fwk_app_context_t *context, crux_fwk_app_stop_reason_t reason)
+static int app_stop(crux_app_context_t *context, crux_app_stop_reason_t reason)
 {
     (void)context;
     (void)reason;
     return 0;
 }
 
-static void app_safe_state(crux_fwk_app_context_t *context)
+static void app_safe_state(crux_app_context_t *context)
 {
     (void)context;
 }
 
-static const crux_fwk_app_t app = {app_init, app_start, app_stop, app_safe_state, NULL};
+static const crux_app_t app = {app_init, app_start, app_stop, app_safe_state, NULL};
 
 /* --- the power cut of boot 1 --- */
 
@@ -233,7 +233,7 @@ static bool reader_created(void)
 
 static int data_root(void)
 {
-    return crux_fwk_app_data_root(app_context);
+    return crux_app_data_root(app_context);
 }
 
 /* Write files of one block until Crux File refuses one; the count of files written. */
@@ -526,7 +526,7 @@ int main(void)
     scenario_forward_log();
     (void)snprintf(text, sizeof text, "storage scenario boot %d", boot);
     scenario_say(text);
-    if (crux_fwk_start(&app) != CRUX_FWK_OK) {
+    if (crux_framework_start(&app) != CRUX_FRAMEWORK_OK) {
         fail("the start function");
     }
     switch (boot) {

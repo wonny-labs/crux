@@ -4,7 +4,7 @@
 
 #include <stddef.h>
 
-void crux_fwk_app_requests_init(app_requests_t *requests)
+void crux_framework_requests_init(app_requests_t *requests)
 {
     if (requests == NULL) {
         return;
@@ -15,7 +15,7 @@ void crux_fwk_app_requests_init(app_requests_t *requests)
     atomic_store(&requests->reset_planned, false);
 }
 
-void crux_fwk_app_requests_startup_returned(app_requests_t *requests, bool supervision_ended)
+void crux_framework_requests_startup_returned(app_requests_t *requests, bool supervision_ended)
 {
     if (requests == NULL) {
         return;
@@ -26,7 +26,7 @@ void crux_fwk_app_requests_startup_returned(app_requests_t *requests, bool super
     }
 }
 
-app_request_result_t crux_fwk_app_requests_post(app_requests_t *requests, app_request_t request)
+app_request_result_t crux_framework_requests_post(app_requests_t *requests, app_request_t request)
 {
     if (requests == NULL || (request != APP_REQUEST_STOP && request != APP_REQUEST_START)) {
         return APP_REQUEST_INVALID;
@@ -42,7 +42,7 @@ app_request_result_t crux_fwk_app_requests_post(app_requests_t *requests, app_re
     return APP_REQUEST_ACCEPTED;
 }
 
-app_request_t crux_fwk_app_requests_take(app_requests_t *requests)
+app_request_t crux_framework_requests_take(app_requests_t *requests)
 {
     if (requests == NULL) {
         return APP_REQUEST_NONE;
@@ -57,14 +57,14 @@ app_request_t crux_fwk_app_requests_take(app_requests_t *requests)
     return (app_request_t)request;
 }
 
-bool crux_fwk_app_requests_reset_allowed(const app_requests_t *requests)
+bool crux_framework_requests_reset_allowed(const app_requests_t *requests)
 {
     return requests != NULL && atomic_load(&requests->steps_returned);
 }
 
-bool crux_fwk_app_requests_plan_reset(app_requests_t *requests)
+bool crux_framework_requests_plan_reset(app_requests_t *requests)
 {
-    if (!crux_fwk_app_requests_reset_allowed(requests)) {
+    if (!crux_framework_requests_reset_allowed(requests)) {
         return false;
     }
     atomic_store(&requests->reset_planned, true);
@@ -72,7 +72,7 @@ bool crux_fwk_app_requests_plan_reset(app_requests_t *requests)
     return true;
 }
 
-void crux_fwk_app_requests_reset_abandoned(app_requests_t *requests)
+void crux_framework_requests_plan_abandoned(app_requests_t *requests)
 {
     if (requests != NULL) {
         atomic_store(&requests->reset_planned, false);

@@ -14,7 +14,7 @@ static bool port_complete(const reboot_policy_port_t *port)
            port->marker_write != NULL && port->work_once != NULL && port->request_ended != NULL;
 }
 
-bool crux_fwk_reboot_policy_allow(const reboot_policy_port_t *port)
+bool crux_framework_reboot_policy_allow(const reboot_policy_port_t *port)
 {
     if (!port_complete(port) || !port->restart_allowed()) {
         return false;
@@ -26,7 +26,7 @@ bool crux_fwk_reboot_policy_allow(const reboot_policy_port_t *port)
     return true;
 }
 
-void crux_fwk_reboot_policy_pass(const reboot_policy_port_t *port)
+void crux_framework_reboot_policy_pass(const reboot_policy_port_t *port)
 {
     if (!port_complete(port)) {
         return;

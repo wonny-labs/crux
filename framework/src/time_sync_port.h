@@ -30,16 +30,16 @@ typedef enum {
  * otherwise *sample is not changed. The result names the failure: no answer in time, a
  * kiss-o'-death, or anything else. Only one thread may call it at a time.
  */
-time_sync_sample_result_t crux_fwk_time_sync_port_query(const char *server, uint32_t timeout_ms,
+time_sync_sample_result_t crux_framework_time_sync_port_query(const char *server, uint32_t timeout_ms,
                                                         time_sync_instant_t *sample);
 
 /* Suspend the calling thread for about ms milliseconds. */
-void crux_fwk_time_sync_port_sleep_ms(uint32_t ms);
+void crux_framework_time_sync_port_msleep(uint32_t ms);
 
 /*
  * Create the one low-priority thread of sntp, which runs entry once and ends when it returns.
  * TIME_SYNC_PORT_ERROR, with no thread started, when entry is NULL or a thread was started before.
  */
-time_sync_port_status_t crux_fwk_time_sync_port_start(void (*entry)(void));
+time_sync_port_status_t crux_framework_time_sync_port_start(void (*entry)(void));
 
 #endif

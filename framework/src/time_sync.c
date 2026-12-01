@@ -15,7 +15,7 @@
 #include "time_sync_policy.h"
 #include "time_sync_port.h"
 
-#if defined(CONFIG_CRUX_SECURITY_EVENT) && defined(CONFIG_CRUX_FWK)
+#if defined(CONFIG_CRUX_SECURITY_EVENT) && defined(CONFIG_CRUX_FRAMEWORK)
 #include <crux/security_event.h>
 
 #include "framework_events.h"
@@ -33,17 +33,17 @@ _Static_assert(TIME_SYNC_MAX_UNIX_SECONDS_EXCLUSIVE == CRUX_TIME_MAX_UNIX_SECOND
                "range end");
 
 /* The settings must make sense together: a build that breaks one of these fails to compile. */
-_Static_assert(CONFIG_CRUX_FWK_TIME_THRESHOLD_MS <= CONFIG_CRUX_FWK_TIME_MAX_STEP_MS,
+_Static_assert(CONFIG_CRUX_FRAMEWORK_TIME_THRESHOLD_MS <= CONFIG_CRUX_FRAMEWORK_TIME_MAX_STEP_MS,
                "the correction threshold must not exceed the maximum step");
-_Static_assert(CONFIG_CRUX_FWK_TIME_STALE_AGE_S > CONFIG_CRUX_FWK_TIME_INTERVAL_S,
+_Static_assert(CONFIG_CRUX_FRAMEWORK_TIME_STALE_AGE_S > CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S,
                "the stale age must be longer than the interval, or the time would always be stale");
-_Static_assert(CONFIG_CRUX_FWK_TIME_TIMEOUT_MS < CONFIG_CRUX_FWK_TIME_INTERVAL_S * 1000,
+_Static_assert(CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS < CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S * 1000,
                "a query must be over before the next one is due");
 
 static const time_sync_limits_t limits = {
-    .threshold_ms = (uint32_t)CONFIG_CRUX_FWK_TIME_THRESHOLD_MS,
-    .max_step_ms = (uint32_t)CONFIG_CRUX_FWK_TIME_MAX_STEP_MS,
-    .stale_age_s = (uint32_t)CONFIG_CRUX_FWK_TIME_STALE_AGE_S,
+    .threshold_ms = (uint32_t)CONFIG_CRUX_FRAMEWORK_TIME_THRESHOLD_MS,
+    .max_step_ms = (uint32_t)CONFIG_CRUX_FRAMEWORK_TIME_MAX_STEP_MS,
+    .stale_age_s = (uint32_t)CONFIG_CRUX_FRAMEWORK_TIME_STALE_AGE_S,
 };
 
 static struct {
@@ -84,7 +84,7 @@ static int32_t delta_ms_of(int64_t delta_ns)
     return ms < INT32_MIN ? INT32_MIN : (int32_t)ms;
 }
 
-int crux_fwk_time_sync_init(void)
+int crux_framework_time_sync_init(void)
 {
     char text[96];
 
@@ -106,14 +106,14 @@ int crux_fwk_time_sync_init(void)
     return 0;
 }
 
-void crux_fwk_time_sync_poll(void)
+void crux_framework_time_sync_poll(void)
 {
     if (!state.ready) {
         return;
     }
     time_sync_instant_t sample = {0};
-    const time_sync_sample_result_t result = crux_fwk_time_sync_port_query(
-        CONFIG_CRUX_FWK_TIME_SERVER, (uint32_t)CONFIG_CRUX_FWK_TIME_TIMEOUT_MS, &sample);
+    const time_sync_sample_result_t result = crux_framework_time_sync_port_query(
+        CONFIG_CRUX_FRAMEWORK_TIME_SERVER, (uint32_t)CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS, &sample);
 
     /* The snapshot and the age are read after the query, so that the clock is compared at the
      * time the answer is used. A snapshot that cannot be read is a failed round: the policy sets
@@ -136,7 +136,7 @@ void crux_fwk_time_sync_poll(void)
                 .nanoseconds = snapshot.timestamp.nanoseconds},
         .seconds_since_good = age_s,
     };
-    const time_sync_decision_t decision = crux_fwk_time_sync_decide(&input, &limits);
+    const time_sync_decision_t decision = crux_framework_time_sync_decide(&input, &limits);
 
     crux_status_t write_status = CRUX_OK;
     crux_status_t clear_status = CRUX_OK;
@@ -148,7 +148,7 @@ void crux_fwk_time_sync_poll(void)
         /* The one write of the product. Source EXTERNAL is the only one that may carry
          * synchronised = true. */
         write_status = crux_realtime_set(&value, CRUX_REALTIME_SOURCE_EXTERNAL, true);
-#if defined(CONFIG_CRUX_SECURITY_EVENT) && defined(CONFIG_CRUX_FWK)
+#if defined(CONFIG_CRUX_SECURITY_EVENT) && defined(CONFIG_CRUX_FRAMEWORK)
         if (write_status == CRUX_OK) {
             /* A step of the wall time is a security event (specification section 6.2). */
             const crux_security_event_t event = {
@@ -175,13 +175,13 @@ void crux_fwk_time_sync_poll(void)
         (void)snprintf(text, sizeof text,
                        "time set failed status=%d reason=%s: time is not valid, retry at the next "
                        "interval",
-                       (int)write_status, crux_fwk_time_sync_reason_name(decision.reason));
+                       (int)write_status, crux_framework_time_sync_reason_name(decision.reason));
         say(CRUX_LOG_ERROR, text);
         return;
     }
     int length = snprintf(text, sizeof text, "sync action=%s reason=%s age=%us",
-                          crux_fwk_time_sync_action_name(decision.action),
-                          crux_fwk_time_sync_reason_name(decision.reason), (unsigned)age_s);
+                          crux_framework_time_sync_action_name(decision.action),
+                          crux_framework_time_sync_reason_name(decision.reason), (unsigned)age_s);
     if ((decision.reason == TIME_SYNC_REASON_WITHIN_THRESHOLD ||
          decision.reason == TIME_SYNC_REASON_CORRECTION ||
          decision.reason == TIME_SYNC_REASON_STEP_TOO_LARGE) &&
@@ -197,28 +197,28 @@ void crux_fwk_time_sync_poll(void)
         (void)snprintf(text + length, sizeof text - (size_t)length, " clear_status=%d",
                        (int)clear_status);
     }
-    say(to_platform_level(crux_fwk_time_sync_decision_level(decision)), text);
+    say(to_platform_level(crux_framework_time_sync_decision_level(decision)), text);
 }
 
 /* The thread: a first query after a short wait, then one every interval. It never ends. */
 static void time_sync_run(void)
 {
-    crux_fwk_time_sync_port_sleep_ms(TIME_SYNC_START_DELAY_MS);
+    crux_framework_time_sync_port_msleep(TIME_SYNC_START_DELAY_MS);
     for (;;) {
-        crux_fwk_time_sync_poll();
-        crux_fwk_time_sync_port_sleep_ms((uint32_t)CONFIG_CRUX_FWK_TIME_INTERVAL_S * 1000u);
+        crux_framework_time_sync_poll();
+        crux_framework_time_sync_port_msleep((uint32_t)CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S * 1000u);
     }
 }
 
-int crux_fwk_time_sync_start(void)
+int crux_framework_time_sync_start(void)
 {
     char text[200];
-    const int prepared = crux_fwk_time_sync_init();
+    const int prepared = crux_framework_time_sync_init();
 
     if (prepared != 0) {
         return prepared;
     }
-    if (crux_fwk_time_sync_port_start(time_sync_run) != TIME_SYNC_PORT_OK) {
+    if (crux_framework_time_sync_port_start(time_sync_run) != TIME_SYNC_PORT_OK) {
         say(CRUX_LOG_WARN, "time sync not started: the thread could not be created");
         return CRUX_ERR_INVALID_STATE;
     }
@@ -226,9 +226,9 @@ int crux_fwk_time_sync_start(void)
         text, sizeof text,
         "time sync started server=%s interval=%u s timeout=%u ms stale=%u s "
         "threshold=%u ms max_step=%u ms",
-        CONFIG_CRUX_FWK_TIME_SERVER, (unsigned)CONFIG_CRUX_FWK_TIME_INTERVAL_S,
-        (unsigned)CONFIG_CRUX_FWK_TIME_TIMEOUT_MS, (unsigned)CONFIG_CRUX_FWK_TIME_STALE_AGE_S,
-        (unsigned)CONFIG_CRUX_FWK_TIME_THRESHOLD_MS, (unsigned)CONFIG_CRUX_FWK_TIME_MAX_STEP_MS);
+        CONFIG_CRUX_FRAMEWORK_TIME_SERVER, (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S,
+        (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS, (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_STALE_AGE_S,
+        (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_THRESHOLD_MS, (unsigned)CONFIG_CRUX_FRAMEWORK_TIME_MAX_STEP_MS);
     say(CRUX_LOG_INFO, text);
     return 0;
 }

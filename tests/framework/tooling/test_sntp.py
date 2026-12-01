@@ -97,7 +97,7 @@ class SntpPolicy(unittest.TestCase):
     def test_the_host_test_covers_each_rule_and_boundary_of_the_policy(self):
         source = (ROOT / "tests" / "framework" / "host" / "test_time_sync_policy.c").read_text()
         for needle in (
-            "crux_fwk_time_sync_decide", "crux_fwk_time_sync_instant_from_sntp", "TIME_SYNC_APPLY_SET",
+            "crux_framework_time_sync_decide", "crux_framework_time_sync_sntp_instant", "TIME_SYNC_APPLY_SET",
             "TIME_SYNC_REFUSE_RANGE", "TIME_SYNC_REFUSE_STEP", "TIME_SYNC_MARK_STALE",
             "946684799", "946684800", "4102444799", "4102444800", "1800u", "1801u",
             "0x80000000u", "0xFFFFFFFFu", "999999999u", "100 * MS", "1000 * MS",
@@ -109,13 +109,13 @@ class SntpConfiguration(unittest.TestCase):
     CONF = ROOT / "applications" / "managed_controller" / "conf" / "sntp.conf"
     SYMBOLS = {
         # symbol: (type, default, range)
-        "CRUX_FWK_TIME_SERVER": ("string", '"192.168.77.1"', None),
-        "CRUX_FWK_TIME_INTERVAL_S": ("int", "600", (16, 86400)),
-        "CRUX_FWK_TIME_TIMEOUT_MS": ("int", "3000", (100, 30000)),
-        "CRUX_FWK_TIME_STALE_AGE_S": ("int", "1800", (60, 604800)),
-        "CRUX_FWK_TIME_THRESHOLD_MS": ("int", "100", (1, 10000)),
-        "CRUX_FWK_TIME_MAX_STEP_MS": ("int", "1000", (1, 3600000)),
-        "CRUX_FWK_TIME_STACK": ("int", "8192", (2048, 65536)),
+        "CRUX_FRAMEWORK_TIME_SERVER": ("string", '"192.168.77.1"', None),
+        "CRUX_FRAMEWORK_TIME_INTERVAL_S": ("int", "600", (16, 86400)),
+        "CRUX_FRAMEWORK_TIME_TIMEOUT_MS": ("int", "3000", (100, 30000)),
+        "CRUX_FRAMEWORK_TIME_STALE_AGE_S": ("int", "1800", (60, 604800)),
+        "CRUX_FRAMEWORK_TIME_THRESHOLD_MS": ("int", "100", (1, 10000)),
+        "CRUX_FRAMEWORK_TIME_MAX_STEP_MS": ("int", "1000", (1, 3600000)),
+        "CRUX_FRAMEWORK_TIME_STACK": ("int", "8192", (2048, 65536)),
     }
 
     def test_each_setting_has_its_documented_type_default_and_range(self):
@@ -123,14 +123,14 @@ class SntpConfiguration(unittest.TestCase):
             block = kconfig_block(name)
             self.assertRegex(block, rf"^\s*{kind}\b", name)
             self.assertRegex(block, rf"(?m)^\s*default {re.escape(default)}$", name)
-            self.assertRegex(block, r"depends on CRUX_FWK_TIME_SYNC\b", name)
+            self.assertRegex(block, r"depends on CRUX_FRAMEWORK_TIME_SYNC\b", name)
             if bounds:
                 self.assertRegex(block, rf"range {bounds[0]} {bounds[1]}\b", name)
             else:
                 self.assertNotIn("range", block, name)
 
     def test_the_help_of_the_service_option_states_the_limits_in_words(self):
-        text = " ".join(kconfig_block("CRUX_FWK_TIME_SYNC").split())
+        text = " ".join(kconfig_block("CRUX_FRAMEWORK_TIME_SYNC").split())
         for needle in ("unauthenticated", "IPv4", "not persisted", "step"):
             self.assertIn(needle, text, needle)
 
@@ -139,7 +139,7 @@ class SntpConfiguration(unittest.TestCase):
             self.assertIn("help", kconfig_block(name), name)
 
     def test_the_stack_setting_is_a_starting_value_that_was_not_measured(self):
-        text = " ".join(kconfig_block("CRUX_FWK_TIME_STACK").split())
+        text = " ".join(kconfig_block("CRUX_FRAMEWORK_TIME_STACK").split())
         self.assertIn("starting value", text)
         self.assertIn("not measured", text)
 
@@ -174,7 +174,7 @@ class SntpPort(unittest.TestCase):
     def test_the_port_declares_the_query_the_sleep_and_the_thread_start(self):
         text = c_code(self.PORT)
         for needle in (
-            "crux_fwk_time_sync_port_query(", "crux_fwk_time_sync_port_sleep_ms(", "crux_fwk_time_sync_port_start(",
+            "crux_framework_time_sync_port_query(", "crux_framework_time_sync_port_msleep(", "crux_framework_time_sync_port_start(",
             "TIME_SYNC_PORT_OK", "TIME_SYNC_PORT_ERROR",
         ):
             self.assertIn(needle, text, needle)
@@ -223,14 +223,14 @@ class SntpAdapter(unittest.TestCase):
 
     def test_it_converts_the_answer_with_the_policys_function_and_never_writes_a_clock(self):
         code = c_code(self.ADAPTER)
-        self.assertIn("crux_fwk_time_sync_instant_from_sntp(", code)
+        self.assertIn("crux_framework_time_sync_sntp_instant(", code)
         for forbidden in ("sys_clock_settime", "clock_settime", "settimeofday", "crux_realtime"):
             self.assertNotIn(forbidden, code, forbidden)
 
     def test_the_thread_is_low_priority_and_its_stack_comes_from_the_product_option(self):
         code = c_code(self.ADAPTER)
-        self.assertRegex(code, r"#ifdef CONFIG_CRUX_FWK_TIME_STACK")
-        self.assertRegex(code, r"#define TIME_SYNC_STACK_BYTES CONFIG_CRUX_FWK_TIME_STACK")
+        self.assertRegex(code, r"#ifdef CONFIG_CRUX_FRAMEWORK_TIME_STACK")
+        self.assertRegex(code, r"#define TIME_SYNC_STACK_BYTES CONFIG_CRUX_FRAMEWORK_TIME_STACK")
         self.assertRegex(code, r"#define TIME_SYNC_THREAD_PRIORITY 10\b")
         self.assertRegex(code, r"BUILD_ASSERT\(CONFIG_NUM_PREEMPT_PRIORITIES > TIME_SYNC_THREAD_PRIORITY")
         self.assertIn("k_thread_create", code)
@@ -286,7 +286,7 @@ class SntpSources(unittest.TestCase):
 
     def test_the_glue_header_declares_init_poll_and_start(self):
         header = c_code(self.HEADER)
-        for needle in ("crux_fwk_time_sync_init(void)", "crux_fwk_time_sync_poll(void)", "crux_fwk_time_sync_start(void)"):
+        for needle in ("crux_framework_time_sync_init(void)", "crux_framework_time_sync_poll(void)", "crux_framework_time_sync_start(void)"):
             self.assertIn(needle, header, needle)
 
     def test_the_glue_header_includes_no_zephyr_header(self):
@@ -334,10 +334,10 @@ class SntpSources(unittest.TestCase):
 
     def test_the_glue_reads_one_snapshot_after_the_query_and_decides_with_the_policy(self):
         code = c_code(self.GLUE)
-        poll = code[code.index("void crux_fwk_time_sync_poll(void)"):]
-        query = poll.index("crux_fwk_time_sync_port_query(")
+        poll = code[code.index("void crux_framework_time_sync_poll(void)"):]
+        query = poll.index("crux_framework_time_sync_port_query(")
         snapshot = poll.index("crux_realtime_get_snapshot(")
-        decide = poll.index("crux_fwk_time_sync_decide(")
+        decide = poll.index("crux_framework_time_sync_decide(")
         write = poll.index("crux_realtime_set(")
         self.assertLess(query, snapshot)
         self.assertLess(snapshot, decide)
@@ -347,7 +347,7 @@ class SntpSources(unittest.TestCase):
 
     def test_the_glue_sets_only_on_the_apply_set_action(self):
         code = c_code(self.GLUE)
-        poll = code[code.index("void crux_fwk_time_sync_poll(void)"):]
+        poll = code[code.index("void crux_framework_time_sync_poll(void)"):]
         guard = poll.rindex("TIME_SYNC_APPLY_SET", 0, poll.index("crux_realtime_set("))
         self.assertLess(guard, poll.index("crux_realtime_set("))
         self.assertIn("decision.clear_synchronized", poll)
@@ -375,24 +375,24 @@ class SntpSources(unittest.TestCase):
 
     def test_the_policy_result_codes_are_the_only_source_of_the_decision(self):
         code = c_code(self.GLUE)
-        for needle in ("crux_fwk_time_sync_decide(", "crux_fwk_time_sync_decision_level(", "crux_fwk_time_sync_action_name(",
-                       "crux_fwk_time_sync_reason_name("):
+        for needle in ("crux_framework_time_sync_decide(", "crux_framework_time_sync_decision_level(", "crux_framework_time_sync_action_name(",
+                       "crux_framework_time_sync_reason_name("):
             self.assertIn(needle, code, needle)
 
     def test_the_glue_checks_the_settings_against_each_other_at_build_time(self):
         code = c_code(self.GLUE)
-        self.assertRegex(code, r"_Static_assert\(CONFIG_CRUX_FWK_TIME_THRESHOLD_MS\s*<=\s*"
-                               r"CONFIG_CRUX_FWK_TIME_MAX_STEP_MS")
-        self.assertRegex(code, r"_Static_assert\(CONFIG_CRUX_FWK_TIME_STALE_AGE_S\s*>\s*"
-                               r"CONFIG_CRUX_FWK_TIME_INTERVAL_S")
-        self.assertRegex(code, r"_Static_assert\(\(?[^;]*CONFIG_CRUX_FWK_TIME_TIMEOUT_MS[^;]*"
-                               r"CONFIG_CRUX_FWK_TIME_INTERVAL_S")
+        self.assertRegex(code, r"_Static_assert\(CONFIG_CRUX_FRAMEWORK_TIME_THRESHOLD_MS\s*<=\s*"
+                               r"CONFIG_CRUX_FRAMEWORK_TIME_MAX_STEP_MS")
+        self.assertRegex(code, r"_Static_assert\(CONFIG_CRUX_FRAMEWORK_TIME_STALE_AGE_S\s*>\s*"
+                               r"CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S")
+        self.assertRegex(code, r"_Static_assert\(\(?[^;]*CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS[^;]*"
+                               r"CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S")
 
     def test_the_glue_uses_the_product_settings_and_no_literal_server(self):
         code = c_code(self.GLUE)
-        for name in ("CONFIG_CRUX_FWK_TIME_SERVER", "CONFIG_CRUX_FWK_TIME_INTERVAL_S",
-                     "CONFIG_CRUX_FWK_TIME_TIMEOUT_MS", "CONFIG_CRUX_FWK_TIME_STALE_AGE_S",
-                     "CONFIG_CRUX_FWK_TIME_THRESHOLD_MS", "CONFIG_CRUX_FWK_TIME_MAX_STEP_MS"):
+        for name in ("CONFIG_CRUX_FRAMEWORK_TIME_SERVER", "CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S",
+                     "CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS", "CONFIG_CRUX_FRAMEWORK_TIME_STALE_AGE_S",
+                     "CONFIG_CRUX_FRAMEWORK_TIME_THRESHOLD_MS", "CONFIG_CRUX_FRAMEWORK_TIME_MAX_STEP_MS"):
             self.assertIn(name, code, name)
         self.assertNotRegex(code, r"\d+\.\d+\.\d+\.\d+")
 

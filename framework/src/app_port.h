@@ -16,13 +16,13 @@
 typedef void (*app_port_work_t)(uint32_t requests);
 
 /* Start the thread once. Returns 0, or -1 for a second start or a missing work function. */
-int crux_fwk_app_port_start(app_port_work_t work);
+int crux_framework_app_port_start(app_port_work_t work);
 
 /* Ask for the requests and return at once, from any thread. */
-void crux_fwk_app_port_post(uint32_t requests);
+void crux_framework_app_port_post(uint32_t requests);
 
 /* Ask for the requests and wait until the work function has run them. One caller at a time: the
  * start function during startup, and after startup the reboot thread before a planned reset. */
-void crux_fwk_app_port_call(uint32_t requests);
+void crux_framework_app_port_call(uint32_t requests);
 
 #endif

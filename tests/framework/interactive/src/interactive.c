@@ -14,7 +14,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <crux/fwk/framework.h>
+#include <crux/app.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/serial/uart_emul.h>
 #include <zephyr/drivers/uart.h>
@@ -81,5 +81,5 @@ K_THREAD_DEFINE(console_bridge, BRIDGE_STACK, bridge_run, NULL, NULL, NULL, BRID
 
 int main(void)
 {
-    return crux_fwk_start(NULL) == CRUX_FWK_OK ? 0 : -1;
+    return crux_framework_start(NULL) == CRUX_FRAMEWORK_OK ? 0 : -1;
 }

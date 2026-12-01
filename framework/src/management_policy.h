@@ -17,10 +17,10 @@
  *   "status.read"    CRUX_MGMT_STATUS_PERMISSION_READ in crux/management_status.h, read from that
  *                    header at the pinned revision; no second source states the value.
  * Both readings are backed at run time: the composition checks all three names against the Crux
- * macros with crux_fwk_mgmt_permission_names_match() at start and refuses on a mismatch, and
+ * macros with crux_framework_mgmt_permissions_match() at start and refuses on a mismatch, and
  * the management native_sim scenario, which runs that start, passes in CI. The equality is a
  * start-time refusal and not a build-time assertion: the composition passes the three Crux macros
- * to crux_fwk_mgmt_permission_names_match() below and refuses to start on a false answer. Two
+ * to crux_framework_mgmt_permissions_match() below and refuses to start on a false answer. Two
  * string literals cannot be compared by the preprocessor or the compiler in ISO C, so no build-time
  * check does it. The mismatch path of the function has a host test; the composition's refusal on it
  * has no test that runs without Zephyr.
@@ -96,7 +96,7 @@ typedef struct {
  * components/web/ports/zephyr/web_http_server.c at the pinned revision; the behaviour itself is
  * not verified here.
  */
-bool crux_fwk_mgmt_address_valid(const char *text);
+bool crux_framework_mgmt_address_valid(const char *text);
 
 /*
  * The same check, and on success the four parts of the address in order, so that a composition can
@@ -104,18 +104,18 @@ bool crux_fwk_mgmt_address_valid(const char *text);
  * written only when the text is valid, and are left as they were otherwise. A null text or a null
  * destination is refused.
  */
-bool crux_fwk_mgmt_address_parse(const char *text, uint8_t octets[4]);
+bool crux_framework_mgmt_address_parse(const char *text, uint8_t octets[4]);
 
 /*
  * True when the three texts, which the composition reads from the Crux macros for the manage
  * permission of Access, the status read permission and the configuration save permission, are
  * exactly the product's three names above, in that order. A null pointer is a mismatch.
  */
-bool crux_fwk_mgmt_permission_names_match(const char *access_manage, const char *status_read,
+bool crux_framework_mgmt_permissions_match(const char *access_manage, const char *status_read,
                                           const char *config_save);
 
 /* The product's policy: the administrator role and the read-only role, and the session limits. */
-const management_policy_t *crux_fwk_mgmt_policy_get(void);
+const management_policy_t *crux_framework_mgmt_policy_get(void);
 
 /*
  * True when the policy meets the rules that crux_access_init() documents and applies (read in
@@ -126,13 +126,13 @@ const management_policy_t *crux_fwk_mgmt_policy_get(void);
  * allowed. A null policy is refused. This is a host-side check of the data, not a replacement for
  * what Crux does at start.
  */
-bool crux_fwk_mgmt_policy_valid(const management_policy_t *policy);
+bool crux_framework_mgmt_policy_valid(const management_policy_t *policy);
 
 /*
  * True when text is one to MANAGEMENT_VERSION_LENGTH_MAX bytes of printable ASCII (0x20 to 0x7E).
  * That is a subset of what the status service accepts, which also allows other well-formed UTF-8
  * but no control character. The subset keeps the version out of terminal and log trouble.
  */
-bool crux_fwk_mgmt_version_valid(const char *text);
+bool crux_framework_mgmt_version_valid(const char *text);
 
 #endif

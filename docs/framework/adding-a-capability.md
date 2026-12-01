@@ -2,7 +2,7 @@
 
 This is a recipe for adding a *capability* to the controller framework: a service of the Zephyr module that the base
 image runs and that a product can leave out with its Kconfig switch. It is worked through with time synchronisation
-(`CRUX_FWK_TIME_SYNC`: an SNTP query that sets the Crux Time realtime clock), because it touches
+(`CRUX_FRAMEWORK_TIME_SYNC`: an SNTP query that sets the Crux Time realtime clock), because it touches
 every part: a switch, a portable policy with a host test, glue, an adapter, a startup step, a scenario and the checks
 of the base image. Every file named here exists on `main`. Read the [architecture](architecture.md) and the
 [glossary](glossary.md) first if the terms are new, and [CONTRIBUTING.md](contributing.md) for the rules that apply
@@ -89,21 +89,21 @@ the capability has no logic of its own.
 
 ### 2.3 Switch, glue, port, adapter, build, startup step
 
-- **Kconfig.** A `config CRUX_FWK_TIME_SYNC` block inside `if CRUX_FWK` in
+- **Kconfig.** A `config CRUX_FRAMEWORK_TIME_SYNC` block inside `if CRUX_FRAMEWORK` in
   `framework/Kconfig`, `default y`, depending on the Zephyr symbols it needs and selecting nothing. Its settings depend
   on the switch. The fragment `applications/managed_controller/conf/base.conf`, not the switch, turns the Crux and Zephyr symbols on.
 - **Glue.** `framework/src/time_sync.[ch]` is the one place that calls the Crux Time authority. The core includes
   public headers only (`<crux/time.h>`, `<crux/time_authority.h>`, `<crux/logging.h>`).
 - **Port and adapter.** `framework/src/time_sync_port.h` declares the thread start, the sleep and the query in ISO C;
   `framework/ports/zephyr/time_sync_zephyr.c` implements them with `zephyr/kernel.h` and `zephyr/net/sntp.h`.
-- **Build.** In `framework/CMakeLists.txt`, inside `if(CONFIG_CRUX_FWK)`:
+- **Build.** In `framework/CMakeLists.txt`, inside `if(CONFIG_CRUX_FRAMEWORK)`:
 
   ```cmake
-  if(CONFIG_CRUX_FWK_TIME_SYNC)
+  if(CONFIG_CRUX_FRAMEWORK_TIME_SYNC)
       zephyr_library_sources(
-          "${crux_fwk_root}/framework/src/time_sync.c"
-          "${crux_fwk_root}/framework/src/time_sync_policy.c"
-          "${crux_fwk_root}/framework/os/time_sync_zephyr.c")
+          "${crux_framework_root}/framework/src/time_sync.c"
+          "${crux_framework_root}/framework/src/time_sync_policy.c"
+          "${crux_framework_root}/framework/os/time_sync_zephyr.c")
   endif()
   ```
 
@@ -193,7 +193,7 @@ in [CONTRIBUTING.md](contributing.md). A pin move is not folded into a capabilit
 
 Use this at the end. `<NAME>` is the name of the service, short and in capitals.
 
-- [ ] `framework/Kconfig` has `CRUX_FWK_<NAME>` inside `if CRUX_FWK`, `default y`,
+- [ ] `framework/Kconfig` has `CRUX_FWK_<NAME>` inside `if CRUX_FRAMEWORK`, `default y`,
       depending on what it needs and selecting nothing.
 - [ ] `framework/CMakeLists.txt` adds the sources inside the condition of the switch and no include path.
 - [ ] The portable logic is in `framework/src` with a host test in `tests/framework/host`; Zephyr calls are in `framework/ports/zephyr`,

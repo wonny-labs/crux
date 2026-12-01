@@ -5,7 +5,7 @@
  * Zephyr has no retained memory on native_sim that survives the restart of
  * CONFIG_NATIVE_SIM_REBOOT, which runs the program again with execv(). The environment of the
  * process survives that call, so this driver keeps its bytes in the environment variable
- * CRUX_FWK_TEST_RETAINED, as hexadecimal text, and reads them back at the next start. It is a
+ * CRUX_FRAMEWORK_TEST_RETAINED, as hexadecimal text, and reads them back at the next start. It is a
  * project-specific workaround for the scenarios and models no board: whether a board's retained
  * RAM survives its resets is a board fact (specification section 5.6).
  */
@@ -22,7 +22,7 @@
 #include <zephyr/drivers/retained_mem.h>
 #include <zephyr/kernel.h>
 
-#define ENV_NAME "CRUX_FWK_TEST_RETAINED"
+#define ENV_NAME "CRUX_FRAMEWORK_TEST_RETAINED"
 #define AREA_SIZE DT_INST_PROP(0, size)
 
 static uint8_t area[AREA_SIZE];

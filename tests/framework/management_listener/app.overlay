@@ -1,5 +1,5 @@
 /* The devicetree of the base scenario (tests/framework/base/app.overlay), unchanged: Crux Logging on
- * an emulated UART that the test reads, the blank RAM disk of the entry crux_fwk_storage, which
+ * an emulated UART that the test reads, the blank RAM disk of the entry crux_framework_storage, which
  * the framework formats at the start, and the Crux serial console on a second emulated UART. */
 / {
     aliases { crux-serial0 = &serial_test; };
@@ -34,7 +34,7 @@
 
     fstab {
         compatible = "zephyr,fstab";
-        crux_fwk_storage: crux-fwk-storage {
+        crux_framework_storage: crux-framework-storage {
             compatible = "zephyr,fstab,fatfs";
             mount-point = "/RAM:";
             disk-access;

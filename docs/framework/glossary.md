@@ -33,14 +33,14 @@ policy mean this repository's own code, as opposed to the Crux platform code tha
 ## Framework and build configurations
 
 **Controller framework.** The Zephyr module of this repository (`zephyr/module.yml`): the start function
-`crux_fwk_start()` of `<crux/fwk/framework.h>`, which composes the Crux services of a device
-in a defined order. One Kconfig symbol, `CRUX_FWK`, turns it on, and each service has a
+`crux_framework_start()` of `<crux/app.h>`, which composes the Crux services of a device
+in a defined order. One Kconfig symbol, `CRUX_FRAMEWORK`, turns it on, and each service has a
 switch under it (`framework/Kconfig`). Its sources are in `framework/` and its interface headers in `include/`.
 
 **fwk.** Short for "framework": the tag of the controller framework's names inside the Crux namespace. C
 functions and types start with `crux_fwk_`, macros and enumerators with `CRUX_FWK_`, Kconfig symbols with
-`CRUX_FWK`; the interface headers are `<crux/fwk/NAME.h>` and the CMake alias target is `crux::fwk`, a CMake
-target name and not a C++ namespace. The words after the tag stay descriptive (`crux_fwk_app_channel_register()`).
+`CRUX_FRAMEWORK`; the interface headers are `<crux/fwk/NAME.h>` and the CMake alias target is `crux::framework`, a CMake
+target name and not a C++ namespace. The words after the tag stay descriptive (`crux_app_channel_register()`).
 The repository, the Zephyr module and the prose name stay "crux-controller" and "controller framework"
 (`CONTRIBUTING.md`, Static analysis and coding standard).
 

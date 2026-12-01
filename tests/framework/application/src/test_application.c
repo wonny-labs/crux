@@ -46,8 +46,8 @@
 #include <string.h>
 
 #include <crux/access.h>
-#include <crux/fwk/framework.h>
-#include <crux/fwk/framework_test.h>
+#include <crux/app.h>
+#include <crux/framework_test.h>
 #include <crux/tls_certificate_start.h>
 #include <crux/web.h>
 /* Test-only: Crux's session creation for channel adapters, which no product includes, so that this
@@ -214,7 +214,7 @@ static bool command(const char *line, const char *reply)
     return expect(reply) && expect("> ");
 }
 
-static bool controller_is(crux_fwk_state_t state)
+static bool controller_is(crux_framework_state_t state)
 {
     for (int step = 0; step < WAIT_STEPS; step++) {
         if (fixture_controller_state() == state) {
@@ -406,17 +406,17 @@ static bool reader_update_refused(void)
 
 static void boot_contract(void)
 {
-    if (crux_fwk_start(fixture_incomplete_descriptor()) == CRUX_FWK_ERR_INVALID_DESCRIPTOR) {
+    if (crux_framework_start(fixture_incomplete_descriptor()) == CRUX_FRAMEWORK_ERR_INVALID_DESCRIPTOR) {
         say("a descriptor without safe_state is refused");
     }
-    if (crux_fwk_start(fixture_descriptor(FIXTURE_NORMAL)) != CRUX_FWK_OK) {
+    if (crux_framework_start(fixture_descriptor(FIXTURE_NORMAL)) != CRUX_FRAMEWORK_OK) {
         fail("the start function");
         return;
     }
-    if (crux_fwk_start(fixture_descriptor(FIXTURE_NORMAL)) == CRUX_FWK_ERR_ALREADY_STARTED) {
+    if (crux_framework_start(fixture_descriptor(FIXTURE_NORMAL)) == CRUX_FRAMEWORK_ERR_ALREADY_STARTED) {
         say("a second start is refused");
     }
-    if (!controller_is(CRUX_FWK_STATE_OPERATIONAL) || !worker_counts()) {
+    if (!controller_is(CRUX_FRAMEWORK_STATE_OPERATIONAL) || !worker_counts()) {
         fail("an operational controller with a running application");
         return;
     }
@@ -461,7 +461,7 @@ static void boot_contract(void)
         return;
     }
     k_msleep(1500);
-    if (fixture_controller_state() != CRUX_FWK_STATE_OPERATIONAL) {
+    if (fixture_controller_state() != CRUX_FRAMEWORK_STATE_OPERATIONAL) {
         fail("the controller after the operator stop");
         return;
     }
@@ -488,9 +488,9 @@ static void boot_contract(void)
     say("operator start: started again without init");
 
     /* Criterion 23: a runtime dependency fails while the application runs. */
-    (void)crux_fwk_inject(CRUX_FWK_FAULT_SERVICE_DOWN, "configuration");
-    if (!controller_is(CRUX_FWK_STATE_DEGRADED) || !worker_counts() ||
-        fixture_health(CRUX_FWK_SERVICE_CONFIGURATION) != CRUX_FWK_HEALTH_FAILED) {
+    (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_SERVICE_DOWN, "configuration");
+    if (!controller_is(CRUX_FRAMEWORK_STATE_DEGRADED) || !worker_counts() ||
+        fixture_health(CRUX_FRAMEWORK_SERVICE_CONFIGURATION) != CRUX_FRAMEWORK_HEALTH_FAILED) {
         fail("the runtime dependency");
         return;
     }
@@ -500,8 +500,8 @@ static void boot_contract(void)
         return;
     }
     say("the status service shows device.health.configuration failed");
-    (void)crux_fwk_inject(CRUX_FWK_FAULT_SERVICE_UP, "configuration");
-    if (!controller_is(CRUX_FWK_STATE_OPERATIONAL)) {
+    (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_SERVICE_UP, "configuration");
+    if (!controller_is(CRUX_FRAMEWORK_STATE_OPERATIONAL)) {
         fail("the recovered dependency");
         return;
     }
@@ -514,7 +514,7 @@ static void boot_contract(void)
         return;
     }
     k_msleep(1500);
-    if (fixture_controller_state() != CRUX_FWK_STATE_OPERATIONAL) {
+    if (fixture_controller_state() != CRUX_FRAMEWORK_STATE_OPERATIONAL) {
         fail("the controller after the reported fault");
         return;
     }
@@ -544,7 +544,7 @@ static void planned_reset(void)
     /* No scenario_say() until the check is done: its log flush can sleep, and the reboot thread
      * would then reset first. printk() writes at once. */
     if (!fixture_wait_for_stop(10000) ||
-        fixture_last_stop_reason() != (int)CRUX_FWK_APP_STOP_PLANNED_RESET) {
+        fixture_last_stop_reason() != (int)CRUX_APP_STOP_PLANNED_RESET) {
         fail("the stop before the planned reset");
         return;
     }
@@ -563,7 +563,7 @@ static void fault_kept(const char *what, unsigned starts)
     char text[160];
 
     if (!count_reaches(fixture_safe_states, 1u) || fixture_starts() != starts ||
-        !controller_is(CRUX_FWK_STATE_OPERATIONAL)) {
+        !controller_is(CRUX_FRAMEWORK_STATE_OPERATIONAL)) {
         fail(what);
         return;
     }
@@ -593,9 +593,9 @@ static void find_reboot_thread(const struct k_thread *thread, void *unused)
     }
 }
 
-static bool healthy(crux_fwk_service_t service)
+static bool healthy(crux_framework_service_t service)
 {
-    return fixture_health(service) == CRUX_FWK_HEALTH_HEALTHY;
+    return fixture_health(service) == CRUX_FRAMEWORK_HEALTH_HEALTHY;
 }
 
 #define HEALTH_IS(service, value)                                                                  \
@@ -609,17 +609,17 @@ static void tls_certificate_refused(void)
         fail("the wrapped TLS certificate start");
         return;
     }
-    if (!controller_is(CRUX_FWK_STATE_OPERATIONAL) || !count_reaches(fixture_starts, 1u) ||
+    if (!controller_is(CRUX_FRAMEWORK_STATE_OPERATIONAL) || !count_reaches(fixture_starts, 1u) ||
         !worker_counts()) {
         fail("the start with the TLS certificate refused");
         return;
     }
     say("TLS certificate refused: controller operational, application running");
-    const bool services = healthy(CRUX_FWK_SERVICE_CONFIGURATION) &&
-                          healthy(CRUX_FWK_SERVICE_STATUS) &&
-                          healthy(CRUX_FWK_SERVICE_COMMAND_LINE);
+    const bool services = healthy(CRUX_FRAMEWORK_SERVICE_CONFIGURATION) &&
+                          healthy(CRUX_FRAMEWORK_SERVICE_STATUS) &&
+                          healthy(CRUX_FRAMEWORK_SERVICE_CLI);
 
-    if (!services || fixture_health(CRUX_FWK_SERVICE_WEB) != CRUX_FWK_HEALTH_FAILED) {
+    if (!services || fixture_health(CRUX_FRAMEWORK_SERVICE_WEB) != CRUX_FRAMEWORK_HEALTH_FAILED) {
         fail("the health with the TLS certificate refused");
         return;
     }
@@ -636,7 +636,7 @@ static void tls_certificate_refused(void)
     }
     say("TLS certificate refused: no answer on the web port");
     /* The status items come in a fixed order: each service's health in the order of
-     * crux_fwk_service_t. */
+     * crux_framework_service_t. */
     if (!account_and_login()) {
         return;
     }
@@ -654,7 +654,7 @@ static void tls_certificate_refused(void)
 
 static void start_or_fail(fixture_behaviour_t behaviour)
 {
-    if (crux_fwk_start(fixture_descriptor(behaviour)) != CRUX_FWK_OK) {
+    if (crux_framework_start(fixture_descriptor(behaviour)) != CRUX_FRAMEWORK_OK) {
         fail("the start function");
     }
 }
@@ -663,7 +663,7 @@ static void start_or_fail(fixture_behaviour_t behaviour)
 static void stop_by_operator(fixture_behaviour_t behaviour)
 {
     start_or_fail(behaviour);
-    if (!controller_is(CRUX_FWK_STATE_OPERATIONAL) || !account_and_login()) {
+    if (!controller_is(CRUX_FRAMEWORK_STATE_OPERATIONAL) || !account_and_login()) {
         return;
     }
     if (command("application stop", "application stop requested")) {
@@ -702,7 +702,7 @@ int main(void)
         fault_kept("init failed", 0u);
         break;
     case 7:
-        (void)crux_fwk_inject(CRUX_FWK_FAULT_CHANNEL_REFUSED, "monitor");
+        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_CHANNEL_REFUSED, "monitor");
         start_or_fail(FIXTURE_NORMAL);
         fault_kept("activation refused", 0u);
         break;
@@ -711,9 +711,9 @@ int main(void)
         fault_kept("start failed", 1u);
         break;
     case 9:
-        (void)crux_fwk_inject(CRUX_FWK_FAULT_SERVICE_DOWN, "configuration");
+        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_SERVICE_DOWN, "configuration");
         start_or_fail(FIXTURE_NORMAL);
-        if (!controller_is(CRUX_FWK_STATE_DEGRADED) || fixture_starts() != 0u) {
+        if (!controller_is(CRUX_FRAMEWORK_STATE_DEGRADED) || fixture_starts() != 0u) {
             fail("the hold");
             break;
         }
@@ -728,8 +728,8 @@ int main(void)
             break;
         }
         say("operator start with the prerequisite down: held");
-        (void)crux_fwk_inject(CRUX_FWK_FAULT_SERVICE_UP, "configuration");
-        if (!controller_is(CRUX_FWK_STATE_OPERATIONAL) ||
+        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_SERVICE_UP, "configuration");
+        if (!controller_is(CRUX_FRAMEWORK_STATE_OPERATIONAL) ||
             !command("application start", "application start requested") ||
             !count_reaches(fixture_starts, 1u) || !worker_counts()) {
             fail("the operator start after the recovery");
@@ -740,7 +740,7 @@ int main(void)
         break;
     case 10:
         start_or_fail(FIXTURE_NORMAL);
-        if (!controller_is(CRUX_FWK_STATE_OPERATIONAL) || !worker_counts()) {
+        if (!controller_is(CRUX_FRAMEWORK_STATE_OPERATIONAL) || !worker_counts()) {
             fail("the boot after the planned reset");
             break;
         }

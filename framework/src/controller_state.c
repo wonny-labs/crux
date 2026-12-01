@@ -7,27 +7,27 @@ static bool service_ok(service_health_t health)
     return health == SERVICE_HEALTHY;
 }
 
-crux_fwk_controller_state_t
-crux_fwk_controller_state_decide(const crux_fwk_controller_inputs_t *inputs)
+crux_framework_controller_state_t
+crux_framework_controller_decide_state(const crux_framework_controller_inputs_t *inputs)
 {
     if (inputs == NULL) {
-        return CRUX_FWK_CONTROLLER_STARTING;
+        return CRUX_FRAMEWORK_CONTROLLER_STARTING;
     }
     if (inputs->safe_mode) {
-        return CRUX_FWK_CONTROLLER_RECOVERY;
+        return CRUX_FRAMEWORK_CONTROLLER_RECOVERY;
     }
     if (!inputs->startup_done) {
-        return CRUX_FWK_CONTROLLER_STARTING;
+        return CRUX_FRAMEWORK_CONTROLLER_STARTING;
     }
     if (!inputs->watchdog_armed && !inputs->watchdog_optional) {
-        return CRUX_FWK_CONTROLLER_DEGRADED;
+        return CRUX_FRAMEWORK_CONTROLLER_DEGRADED;
     }
     for (int service = 0; service < SERVICE_COUNT; service++) {
         if ((inputs->required & (1u << service)) != 0u && !service_ok(inputs->health[service])) {
-            return CRUX_FWK_CONTROLLER_DEGRADED;
+            return CRUX_FRAMEWORK_CONTROLLER_DEGRADED;
         }
     }
-    return CRUX_FWK_CONTROLLER_OPERATIONAL;
+    return CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL;
 }
 
 static bool next_state(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to)
@@ -93,7 +93,7 @@ static bool next_state(app_state_t from, app_event_t event, app_hold_t hold, app
     }
 }
 
-bool crux_fwk_app_state_next(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to)
+bool crux_framework_app_state_next(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to)
 {
     app_state_t next = from;
 
@@ -104,7 +104,7 @@ bool crux_fwk_app_state_next(app_state_t from, app_event_t event, app_hold_t hol
     return true;
 }
 
-app_start_t crux_fwk_app_start_decide(const app_start_inputs_t *inputs, app_hold_t *hold)
+app_start_t crux_framework_app_start_decide(const app_start_inputs_t *inputs, app_hold_t *hold)
 {
     app_hold_t reason = APP_HOLD_NONE;
     app_start_t decision = APP_START_NOT_NOW;
@@ -126,29 +126,29 @@ app_start_t crux_fwk_app_start_decide(const app_start_inputs_t *inputs, app_hold
     return decision;
 }
 
-bool crux_fwk_successful_boot_conditions(crux_fwk_controller_state_t state, app_state_t application)
+bool crux_framework_boot_success_conditions(crux_framework_controller_state_t state, app_state_t application)
 {
-    return state == CRUX_FWK_CONTROLLER_OPERATIONAL && application != APP_FAULT &&
+    return state == CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL && application != APP_FAULT &&
            application != APP_HELD;
 }
 
-const char *crux_fwk_controller_state_name(crux_fwk_controller_state_t state)
+const char *crux_framework_controller_state_name(crux_framework_controller_state_t state)
 {
     switch (state) {
-    case CRUX_FWK_CONTROLLER_STARTING:
+    case CRUX_FRAMEWORK_CONTROLLER_STARTING:
         return "starting";
-    case CRUX_FWK_CONTROLLER_OPERATIONAL:
+    case CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL:
         return "operational";
-    case CRUX_FWK_CONTROLLER_DEGRADED:
+    case CRUX_FRAMEWORK_CONTROLLER_DEGRADED:
         return "degraded";
-    case CRUX_FWK_CONTROLLER_RECOVERY:
+    case CRUX_FRAMEWORK_CONTROLLER_RECOVERY:
         return "recovery";
     default:
         return "unknown";
     }
 }
 
-const char *crux_fwk_app_state_name(app_state_t state)
+const char *crux_framework_app_state_name(app_state_t state)
 {
     switch (state) {
     case APP_ABSENT:
@@ -170,7 +170,7 @@ const char *crux_fwk_app_state_name(app_state_t state)
     }
 }
 
-const char *crux_fwk_service_health_name(service_health_t health)
+const char *crux_framework_service_health_name(service_health_t health)
 {
     switch (health) {
     case SERVICE_ABSENT:
@@ -186,7 +186,7 @@ const char *crux_fwk_service_health_name(service_health_t health)
     }
 }
 
-const char *crux_fwk_service_id_name(service_id_t service)
+const char *crux_framework_service_id_name(service_id_t service)
 {
     switch (service) {
     case SERVICE_NETWORK:

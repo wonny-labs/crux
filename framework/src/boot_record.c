@@ -68,7 +68,7 @@ static void copy_name(char field[BOOT_NAME_SIZE], const char *name)
     }
 }
 
-void crux_fwk_boot_region_init(boot_region_t *region, uint32_t image_id)
+void crux_framework_boot_region_init(boot_region_t *region, uint32_t image_id)
 {
     if (region == NULL) {
         return;
@@ -78,7 +78,7 @@ void crux_fwk_boot_region_init(boot_region_t *region, uint32_t image_id)
     region->fault.reason = BOOT_FAULT_NONE;
 }
 
-void crux_fwk_boot_region_encode(const boot_region_t *region, uint8_t out[BOOT_REGION_SIZE])
+void crux_framework_boot_region_encode(const boot_region_t *region, uint8_t out[BOOT_REGION_SIZE])
 {
     uint8_t flags = 0u;
 
@@ -101,7 +101,7 @@ void crux_fwk_boot_region_encode(const boot_region_t *region, uint8_t out[BOOT_R
     put32(&out[AT_CHECKSUM], crc32(out, AT_CHECKSUM));
 }
 
-bool crux_fwk_boot_region_decode(const uint8_t in[BOOT_REGION_SIZE], boot_region_t *region)
+bool crux_framework_boot_region_decode(const uint8_t in[BOOT_REGION_SIZE], boot_region_t *region)
 {
     boot_region_t decoded;
 
@@ -124,7 +124,7 @@ bool crux_fwk_boot_region_decode(const uint8_t in[BOOT_REGION_SIZE], boot_region
     return true;
 }
 
-uint32_t crux_fwk_boot_image_id(const char *text)
+uint32_t crux_framework_boot_image_id(const char *text)
 {
     uint32_t hash = 2166136261u;
 
@@ -156,7 +156,7 @@ static bool is_fault_reset(const boot_input_t *in)
     return (causes & (BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_CPU_LOCKUP)) != 0u;
 }
 
-bool crux_fwk_boot_decide(const boot_input_t *in, boot_decision_t *out)
+bool crux_framework_boot_decide(const boot_input_t *in, boot_decision_t *out)
 {
     boot_decision_t decision;
 
@@ -164,7 +164,7 @@ bool crux_fwk_boot_decide(const boot_input_t *in, boot_decision_t *out)
         return false;
     }
     memset(&decision, 0, sizeof decision);
-    crux_fwk_boot_region_init(&decision.region, in->image_id);
+    crux_framework_boot_region_init(&decision.region, in->image_id);
 
     const bool por = in->cause_captured && (in->causes & BOOT_CAUSE_POR) != 0u;
 
@@ -174,7 +174,7 @@ bool crux_fwk_boot_decide(const boot_input_t *in, boot_decision_t *out)
         /* An empty region: the captured cause alone classifies the reset. */
         boot_input_t empty = *in;
 
-        crux_fwk_boot_region_init(&empty.region, in->image_id);
+        crux_framework_boot_region_init(&empty.region, in->image_id);
         if (is_fault_reset(&empty)) {
             decision.boot_class = BOOT_CLASS_FAULT;
             decision.region.counter = 1u;
@@ -207,7 +207,7 @@ bool crux_fwk_boot_decide(const boot_input_t *in, boot_decision_t *out)
     return true;
 }
 
-void crux_fwk_boot_fault_set(boot_region_t *region, const boot_fault_info_t *info)
+void crux_framework_boot_fault_set(boot_region_t *region, const boot_fault_info_t *info)
 {
     if (region == NULL || info == NULL || info->reason == BOOT_FAULT_NONE ||
         !reason_known((uint32_t)info->reason)) {
@@ -221,21 +221,21 @@ void crux_fwk_boot_fault_set(boot_region_t *region, const boot_fault_info_t *inf
     region->fault.consumed = false;
 }
 
-void crux_fwk_boot_counter_clear(boot_region_t *region)
+void crux_framework_boot_counter_clear(boot_region_t *region)
 {
     if (region != NULL) {
         region->counter = 0u;
     }
 }
 
-void crux_fwk_boot_marker_set(boot_region_t *region, bool set)
+void crux_framework_boot_marker_set(boot_region_t *region, bool set)
 {
     if (region != NULL) {
         region->marker = set;
     }
 }
 
-const char *crux_fwk_boot_fault_reason_name(boot_fault_reason_t reason)
+const char *crux_framework_boot_fault_reason_name(boot_fault_reason_t reason)
 {
     switch (reason) {
     case BOOT_FAULT_NONE:
@@ -253,7 +253,7 @@ const char *crux_fwk_boot_fault_reason_name(boot_fault_reason_t reason)
     }
 }
 
-const char *crux_fwk_boot_class_name(boot_class_t boot_class)
+const char *crux_framework_boot_class_name(boot_class_t boot_class)
 {
     switch (boot_class) {
     case BOOT_CLASS_NOT_FAULT:
@@ -269,14 +269,14 @@ const char *crux_fwk_boot_class_name(boot_class_t boot_class)
     }
 }
 
-void crux_fwk_boot_stability_init(boot_stability_t *stability)
+void crux_framework_boot_stability_init(boot_stability_t *stability)
 {
     if (stability != NULL) {
         memset(stability, 0, sizeof *stability);
     }
 }
 
-bool crux_fwk_boot_stability_update(boot_stability_t *stability, bool conditions_hold,
+bool crux_framework_boot_stability_update(boot_stability_t *stability, bool conditions_hold,
                                     uint64_t now_ms, uint64_t period_ms)
 {
     if (stability == NULL || stability->done) {

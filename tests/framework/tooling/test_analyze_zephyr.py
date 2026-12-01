@@ -76,7 +76,7 @@ class CiCheck(unittest.TestCase):
     @ci_map.needs_tomllib
     def test_the_base_job_analyses_the_application_scenario_build(self):
         run = ci_map.run("static-analysis-zephyr")
-        self.assertIn("crux_fwk.native_sim.application", run)
+        self.assertIn("crux.framework.native_sim.application", run)
         self.assertIn("compile_commands.json", run)
         self.assertIn("scripts/framework/analyze_zephyr.py", run)
 
@@ -92,10 +92,10 @@ class PrerequisiteRefused(unittest.TestCase):
 
     def test_the_module_refuses_it_with_a_clear_message(self):
         cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
-        self.assertIn('"TIME:CRUX_FWK_TIME_SYNC:time synchronisation"', cmake)
+        self.assertIn('"TIME:CRUX_FRAMEWORK_TIME_SYNC:time synchronisation"', cmake)
         self.assertIn("which this build leaves out", cmake)
         kconfig = (ROOT / "framework" / "Kconfig").read_text()
-        block = kconfig[kconfig.index("config CRUX_FWK_PREREQUISITE_TIME"):]
+        block = kconfig[kconfig.index("config CRUX_FRAMEWORK_PREREQUISITE_TIME"):]
         block = block[:block.index("\nconfig ")]
         self.assertNotIn("depends on", block)
 

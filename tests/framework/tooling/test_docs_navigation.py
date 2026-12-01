@@ -544,7 +544,7 @@ class StaticAnalysisLimits(unittest.TestCase):
         part = self.part()
         self.assertIn("Parts of the Zephyr-side glue are not run by any test", part)
         self.assertNotIn("**Zephyr-side glue is not run", read("docs/framework/contributing.md"))
-        self.assertIn("crux_fwk_start", read("tests/framework/base/src/test_base.c"))
+        self.assertIn("crux_framework_start", read("tests/framework/base/src/test_base.c"))
 
     def test_the_untested_glue_statements_are_true(self):
         part = self.part()

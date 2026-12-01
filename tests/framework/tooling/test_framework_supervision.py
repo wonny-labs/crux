@@ -52,16 +52,16 @@ class TaskWatchdogChannels(unittest.TestCase):
     @ci_map.needs_tomllib
     def test_the_base_build_refuses_the_development_options_of_supervision(self):
         run = ci_map.run("base-config")
-        for option in ("CONFIG_TASK_WDT_HW_FALLBACK=y", "CONFIG_CRUX_FWK_START_WITHOUT_WATCHDOG=y",
-                       "CONFIG_CRUX_FWK_FAULT_INJECTION=y",
+        for option in ("CONFIG_TASK_WDT_HW_FALLBACK=y", "CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG=y",
+                       "CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION=y",
                        "CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG=y"):
             self.assertIn(option, run)
-        self.assertIn("CONFIG_CRUX_FWK_WATCHDOG_TIMEOUT_MS", run)
+        self.assertIn("CONFIG_CRUX_FRAMEWORK_WATCHDOG_TIMEOUT_MS", run)
         self.assertIn("timeout % 500", run)
 
     def test_fault_injection_cannot_reach_a_board_image(self):
         kconfig = (ROOT / "framework" / "Kconfig").read_text()
-        block = kconfig[kconfig.index("config CRUX_FWK_FAULT_INJECTION"):]
+        block = kconfig[kconfig.index("config CRUX_FRAMEWORK_FAULT_INJECTION"):]
         block = block[:block.index("\nconfig ") if "\nconfig " in block else len(block)]
         self.assertIn("depends on BOARD_NATIVE_SIM", block)
         cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
@@ -75,8 +75,8 @@ class ImageIdentity(unittest.TestCase):
         cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
         self.assertIn('rev-parse HEAD', cmake)
         self.assertIn('-C "${APPLICATION_SOURCE_DIR}"', cmake)
-        self.assertIn('CRUX_FWK_IMAGE_ID_TEXT="${crux_fwk_commit}-${crux_fwk_application_commit}-'
-                      '${crux_fwk_config_hash}"', cmake)
+        self.assertIn('CRUX_FRAMEWORK_IMAGE_ID_TEXT="${crux_framework_commit}-${crux_framework_application_commit}-'
+                      '${crux_framework_config_hash}"', cmake)
 
     # The whole .config differs between workspace paths in its comment lines and in string values
     # that hold module paths (TF_PSA_CRYPTO_MODULE_DIR), so its hash made the image differ at another
@@ -85,7 +85,7 @@ class ImageIdentity(unittest.TestCase):
     def configuration_hash_code(self):
         cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
         found = re.search(r'COMMAND "\$\{PYTHON_EXECUTABLE\}" -c\s+"([^"]*)"\s+'
-                          r'"\$\{crux_fwk_root\}/scripts/framework/budgets" "\$\{DOTCONFIG\}" '
+                          r'"\$\{crux_framework_root\}/scripts/framework/budgets" "\$\{DOTCONFIG\}" '
                           r'"\$\{WEST_TOPDIR\}"', cmake)
         self.assertIsNotNone(found, "the configuration hash is not computed by scripts/framework/budgets/collect.py")
         self.assertNotIn("${", found.group(1))
@@ -139,11 +139,11 @@ class ImageIdentity(unittest.TestCase):
     def test_a_failed_hash_stops_the_build_and_collect_py_is_a_configure_input(self):
         cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
         block = cmake[cmake.index('COMMAND "${PYTHON_EXECUTABLE}" -c'):]
-        block = block[:block.index("CRUX_FWK_IMAGE_ID_TEXT=")]
-        self.assertIn("RESULT_VARIABLE crux_fwk_config_result", block)
-        self.assertIn("if(NOT crux_fwk_config_result EQUAL 0)", block)
+        block = block[:block.index("CRUX_FRAMEWORK_IMAGE_ID_TEXT=")]
+        self.assertIn("RESULT_VARIABLE crux_framework_config_result", block)
+        self.assertIn("if(NOT crux_framework_config_result EQUAL 0)", block)
         self.assertIn("message(FATAL_ERROR", block)
-        self.assertIn('CMAKE_CONFIGURE_DEPENDS "${crux_fwk_root}/scripts/framework/budgets/collect.py"', block)
+        self.assertIn('CMAKE_CONFIGURE_DEPENDS "${crux_framework_root}/scripts/framework/budgets/collect.py"', block)
 
     # The diagnostic shows the difference of what crux-firmware-identity-v2 hashes: the normalised
     # configurations with each build's own west workspace written as WEST_TOPDIR.

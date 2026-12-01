@@ -14,7 +14,7 @@ This section holds the release rules.
 
 - `X.Y.Z-dev` is `main` between releases. `X.Y.Z-rc.N` is a release candidate. `X.Y.Z` is a release.
 - A release is explicit. The owner approves it, and it is made in a release task: the release pull request
-  drops the suffix in `CRUX_FWK_VERSION_PRERELEASE` and `CRUX_FWK_VERSION_STRING`, and moves the
+  drops the suffix in `CRUX_VERSION_PRERELEASE` and `CRUX_VERSION_STRING`, and moves the
   CHANGELOG entries under the release number.
 - The owner approves the merge of the release pull request. The owner then tags that merge commit
   `vX.Y.Z` with an annotated tag. Tags are never moved.

@@ -1423,15 +1423,15 @@ class FrameworkTrees(unittest.TestCase):
         self.assertEqual(["zephyr/kernel.h", "../../../src/startup.h"], reasons(run(files)))
 
     def test_the_interface_header_passes_by_name_where_the_rule_allows_it(self):
-        text = "#include <crux/fwk/framework.h>\n"
+        text = "#include <crux/app.h>\n"
         files = {self.API: "", "applications/managed_controller/src/main.c": text, "framework/src/framework.c": text}
         self.assertEqual([], run(files))
 
     def test_the_interface_header_fails_in_the_zones(self):
-        text = "#include <crux/fwk/framework.h>\n"
+        text = "#include <crux/app.h>\n"
         for tree in ("framework/compose", "framework/ports/zephyr"):
             files = {self.API: "", f"{tree}/x.c": text}
-            self.assertEqual(["crux/fwk/framework.h"], reasons(run(files)), tree)
+            self.assertEqual(["crux/app.h"], reasons(run(files)), tree)
 
     def test_an_interface_name_that_is_not_a_header_of_include_fails(self):
         files = {self.API: "", "applications/managed_controller/src/main.c": "#include <crux/fwk/missing.h>\n"
@@ -1536,7 +1536,7 @@ class FixtureApplication(unittest.TestCase):
         return run({f"tests/framework/fixture/{name}": text})
 
     def test_the_fixture_may_include_the_interface_crux_iso_c_and_zephyr_kernel(self):
-        text = ("#include <crux/fwk/framework.h>\n#include <crux/fwk/framework_management.h>\n"
+        text = ("#include <crux/app.h>\n#include <crux/app_management.h>\n"
                 "#include <crux/file.h>\n#include <stdint.h>\n#include <zephyr/kernel.h>\n"
                 '#include "fixture.h"\n')
         files = {"tests/framework/fixture/fixture.c": text, "tests/framework/fixture/fixture.h": "",
@@ -1581,7 +1581,7 @@ class TemplateApplication(unittest.TestCase):
         return run({f"templates/framework-product/{name}": text, "framework/include/crux/fwk/framework.h": ""})
 
     def test_the_template_may_include_the_interface_crux_iso_c_and_its_own_tree(self):
-        files = {"templates/framework-product/app/src/main.c": ("#include <crux/fwk/framework.h>\n#include <crux/logging.h>\n"
+        files = {"templates/framework-product/app/src/main.c": ("#include <crux/app.h>\n#include <crux/logging.h>\n"
                                              "#include <stddef.h>\n#include \"product.h\"\n"),
                  "templates/framework-product/app/src/product.h": "#include <stdint.h>\n",
                  "framework/include/crux/fwk/framework.h": ""}

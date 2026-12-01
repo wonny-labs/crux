@@ -102,7 +102,7 @@ env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "minimal", CONF = "", OVERLAY
 # Mbed TLS group, which its first check switches on in its own workspace.
 [jobs.budget-base]
 description = "Budget base"
-env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "base", CONF = "conf/base.conf", OVERLAY = "boards/net.overlay;boards/management.overlay;boards/retained.overlay", REQUIRE = "CONFIG_CRUX_FWK=y CONFIG_CRUX_FWK_SUPERVISION=y CONFIG_CRUX_FWK_REBOOT=y CONFIG_CRUX_FWK_MANAGEMENT=y CONFIG_CRUX_FWK_TIME_SYNC=y CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_ACCESS=y CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_CLI_CONSOLE=y" }
+env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "base", CONF = "conf/base.conf", OVERLAY = "boards/net.overlay;boards/management.overlay;boards/retained.overlay", REQUIRE = "CONFIG_CRUX_FRAMEWORK=y CONFIG_CRUX_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_FRAMEWORK_REBOOT=y CONFIG_CRUX_FRAMEWORK_MANAGEMENT=y CONFIG_CRUX_FRAMEWORK_TIME_SYNC=y CONFIG_CRUX_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_ACCESS=y CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_CLI_CONSOLE=y" }
 
 # The Dev container job builds the image of scripts/framework/pending/devcontainer/ and runs checks in it through
 # scripts/framework/dev-shell.sh. The SEGGER download accepts SEGGER's terms of use, and no check uses a
@@ -441,7 +441,7 @@ fast = ["product", "management"]
 
 # Criterion 30 (requirement PORT1): no C source or header of the framework module (framework/,
 # zephyr/), the application interface (include/) or the base image (the sources that
-# applications/managed_controller/CMakeLists.txt adds outside every block or in the branch of if(CONFIG_CRUX_FWK),
+# applications/managed_controller/CMakeLists.txt adds outside every block or in the branch of if(CONFIG_CRUX_FRAMEWORK),
 # and the local headers they include unconditionally) names a board or an SoC. Board files, Kconfig and CMake files are outside (gap C12, decision D9),
 # and so is the application template. The check is lexical, over a list of board and SoC names.
 [[check]]
@@ -454,7 +454,7 @@ scope = "always"
 fast = ["product", "management"]
 
 # Check B-4: no file of the repository uses a retired framework name (crux_fwk_, CRUX_FWK_,
-# crux::fwk, <crux/fwk/...>). The retained records and the rename tool are left out.
+# crux::framework, <crux/fwk/...>). The retained records and the rename tool are left out.
 [[check]]
 id = "retired-prefix-check"
 job = "boundary"
@@ -573,7 +573,7 @@ python - <<'PY'
 import json
 
 report = json.load(open("twister-out-base/twister.json"))
-suites = [suite for suite in report["testsuites"] if "crux_fwk.native_sim.base" in suite["name"]]
+suites = [suite for suite in report["testsuites"] if "crux.framework.native_sim.base" in suite["name"]]
 statuses = [case["status"] for suite in suites for case in suite["testcases"]]
 print([suite["name"] for suite in suites], statuses)
 assert suites, "the base scenario is not in the Twister report"
@@ -583,10 +583,10 @@ assert len(statuses) == 17, statuses
 # harness:
 # each passes when its program printed every line of its testcase.yaml in order, across the restarts
 # of the simulated process.
-for name in ("crux_fwk.native_sim.recovery", "crux_fwk.native_sim.no_watchdog",
-             "crux_fwk.native_sim.application",
-             "crux_fwk.native_sim.application_held",
-             "crux_fwk.native_sim.storage"):
+for name in ("crux.framework.native_sim.recovery", "crux.framework.native_sim.no_watchdog",
+             "crux.framework.native_sim.application",
+             "crux.framework.native_sim.application_held",
+             "crux.framework.native_sim.storage"):
     found = [suite for suite in report["testsuites"] if name in suite["name"]]
     print(name, [suite.get("status") for suite in found])
     assert found, name + " is not in the Twister report"
@@ -609,7 +609,7 @@ import json
 
 report = json.load(open("twister-out-base/twister.json"))
 suites = [suite for suite in report["testsuites"]
-          if "crux_fwk.native_sim.interactive" in suite["name"]]
+          if "crux.framework.native_sim.interactive" in suite["name"]]
 statuses = [suite["status"] for suite in suites]
 print([suite["name"] for suite in suites], statuses)
 assert len(suites) == 1, "the interactive configuration is not in the Twister report once"
@@ -629,7 +629,7 @@ id = "static-analysis-zephyr"
 job = "base"
 run = '''
 cd ..
-database=$(find twister-out-base -path '*crux_fwk.native_sim.application*' \
+database=$(find twister-out-base -path '*crux.framework.native_sim.application*' \
   -name compile_commands.json | head -n 1)
 test -n "$database" || { echo "no compile database of the application scenario" >&2; exit 1; }
 database="$PWD/$database"
@@ -659,7 +659,7 @@ tail -n 20 prerequisite-refused.log
 test "$status" -ne 0 || { echo "the build did not refuse the start prerequisite" >&2; exit 1; }
 # CMake wraps a long message over several lines, so the lines are joined before the search.
 tr -s ' \n' '  ' < prerequisite-refused.log \
-  | grep -q "CONFIG_CRUX_FWK_PREREQUISITE_TIME needs time synchronisation, which this build leaves out" \
+  | grep -q "CONFIG_CRUX_FRAMEWORK_PREREQUISITE_TIME needs time synchronisation, which this build leaves out" \
   || { echo "no clear message for the refused start prerequisite" >&2; exit 1; }
 '''
 scope = "always"
@@ -721,9 +721,9 @@ cd ..
 build=crux/build/base/zephyr
 # An unmet Kconfig dependency only warns, so check what the build resolved, not what
 # the command line asked for.
-for option in CONFIG_CRUX_FWK=y CONFIG_CRUX_FWK_MANAGEMENT=y \
-    CONFIG_CRUX_FWK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_MODULE=y \
-    CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
+for option in CONFIG_CRUX_FRAMEWORK=y CONFIG_CRUX_FRAMEWORK_MANAGEMENT=y \
+    CONFIG_CRUX_FRAMEWORK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_MODULE=y \
+    CONFIG_CRUX_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
     CONFIG_CRUX_CLI_CONSOLE=y CONFIG_CRUX_CLI_CONSOLE_PRIORITY=11 \
     CONFIG_CRUX_LOGGING=y CONFIG_CRUX_TIME=y CONFIG_CRUX_NETIF=y CONFIG_SNTP=y \
     CONFIG_CRUX_PSA_THREADING=y CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS=y CONFIG_MBEDTLS=y \
@@ -732,8 +732,8 @@ for option in CONFIG_CRUX_FWK=y CONFIG_CRUX_FWK_MANAGEMENT=y \
     CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_SYSTEM=y \
     CONFIG_CRUX_FILE_FATFS_RT1060_RAM_DISK=y CONFIG_DISK_DRIVER_RAM=y \
     CONFIG_ENTROPY_MCUX_TRNG=y CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY=y \
-    'CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"' 'CONFIG_CRUX_FWK_TIME_SERVER="192.168.77.1"' \
-    CONFIG_CRUX_FWK_SUPERVISION=y CONFIG_CRUX_FWK_REBOOT=y \
+    'CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"' 'CONFIG_CRUX_FRAMEWORK_TIME_SERVER="192.168.77.1"' \
+    CONFIG_CRUX_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_FRAMEWORK_REBOOT=y \
     CONFIG_CRUX_REBOOT=y CONFIG_TASK_WDT=y CONFIG_RETENTION=y CONFIG_RETAINED_MEM=y \
     CONFIG_MAIN_THREAD_PRIORITY=8 CONFIG_STACK_CANARIES=y CONFIG_HW_STACK_PROTECTION=y \
     CONFIG_RETENTION_MUTEX_FORCE_DISABLE=y CONFIG_RETAINED_MEM_MUTEX_FORCE_DISABLE=y; do
@@ -745,15 +745,15 @@ done
 # handler would take, and a timeout T inside the range of Crux System on this board: 500 to 64000 ms
 # in steps of 500 ms (Crux components/system/ports/zephyr/system_zephyr.c at the pin). The TLS
 # identity option of section 7.1 does not exist yet.
-for option in CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_CRUX_FWK_START_WITHOUT_WATCHDOG=y \
-    CONFIG_CRUX_FWK_FAULT_INJECTION=y CONFIG_RETENTION_MUTEXES=y \
+for option in CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG=y \
+    CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION=y CONFIG_RETENTION_MUTEXES=y \
     CONFIG_RETAINED_MEM_MUTEXES=y CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG=y; do
   ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
 done
-timeout=$(sed -n 's/^CONFIG_CRUX_FWK_WATCHDOG_TIMEOUT_MS=//p' "$build/.config")
+timeout=$(sed -n 's/^CONFIG_CRUX_FRAMEWORK_WATCHDOG_TIMEOUT_MS=//p' "$build/.config")
 test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $((timeout % 500)) -eq 0 ] \
   || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
-grep -q 'crux_fwk_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
+grep -q 'crux_framework_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
 # No other watchdog owner, shell, card, test entropy or plain HTTP.
 for option in CONFIG_CRUX_CONTROLLER_M3=y \
     CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
@@ -763,7 +763,7 @@ for option in CONFIG_CRUX_CONTROLLER_M3=y \
 done
 ! grep -q '^CONFIG_WOLF' "$build/.config" || { echo "unexpected wolf option" >&2; exit 1; }
 grep -Eq 'crux-watchdog0 = &?wdog0' "$build/zephyr.dts" || { echo "no crux-watchdog0 alias" >&2; exit 1; }
-grep -q 'crux_fwk_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
+grep -q 'crux_framework_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
 grep -Eq 'crux-serial0 = &?lpuart3' "$build/zephyr.dts" || { echo "no crux-serial0 alias on lpuart3" >&2; exit 1; }
 # The network of boards/net.overlay and conf/base.conf, and the log UART of the board overlay.
 for option in CONFIG_CRUX_SOCKETS=y CONFIG_NET_CONFIG_SETTINGS=y \
@@ -804,18 +804,18 @@ cd ..
 nm=$(find "$ZEPHYR_SDK_INSTALL_DIR" -name 'arm-zephyr-eabi-nm' -type f | head -n 1)
 test -n "$nm" || { echo "no nm in the SDK" >&2; exit 1; }
 "$nm" crux/build/base/zephyr/zephyr.elf > symbols.txt
-for symbol in crux_fwk_start crux_fwk_startup_run_steps crux_fwk_mgmt_port_start_core \
-    crux_fwk_mgmt_port_start_services crux_fwk_contract_run_init crux_fwk_app_port_start crux_fwk_time_sync_start \
-    crux_fwk_time_sync_port_query crux_web_start crux_access_init crux_mgmt_status_start sntp_simple \
-    crux_fwk_cli_port_start crux_cli_init crux_cli_serial_start crux_cli_console_run \
-    crux_fwk_supv_port_start crux_fwk_boot_decide crux_fwk_recovery_boot k_sys_fatal_error_handler task_wdt_add \
+for symbol in crux_framework_start crux_framework_startup_run_steps crux_framework_mgmt_port_core_start \
+    crux_framework_mgmt_port_services_start crux_framework_contract_run_init crux_framework_app_port_start crux_framework_time_sync_start \
+    crux_framework_time_sync_port_query crux_web_start crux_access_init crux_mgmt_status_start sntp_simple \
+    crux_framework_cli_port_start crux_cli_init crux_cli_serial_start crux_cli_console_run \
+    crux_framework_supv_port_start crux_framework_boot_decide crux_framework_recovery_boot k_sys_fatal_error_handler task_wdt_add \
     retention_write crux_watchdog_start crux_reboot_start crux_reboot_work_once \
-    crux_fwk_reboot_policy_allow crux_fwk_reboot_port_start; do
+    crux_framework_reboot_policy_allow crux_framework_reboot_port_start; do
   grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "not linked: $symbol" >&2; exit 1; }
 done
 # The composition states a callback policy and starts no Crux reboot worker (criterion 18), and no
 # fault injection reaches a board image.
-for symbol in crux_reboot_start_worker crux_fwk_inject; do
+for symbol in crux_reboot_start_worker crux_framework_inject; do
   ! grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "linked: $symbol" >&2; exit 1; }
 done
 '''
@@ -1225,9 +1225,9 @@ cd /workspaces/ws
 build=crux/build/base/zephyr
 # An unmet Kconfig dependency only warns, so check what the build resolved, not what
 # the command line asked for.
-for option in CONFIG_CRUX_FWK=y CONFIG_CRUX_FWK_MANAGEMENT=y \
-    CONFIG_CRUX_FWK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_MODULE=y \
-    CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
+for option in CONFIG_CRUX_FRAMEWORK=y CONFIG_CRUX_FRAMEWORK_MANAGEMENT=y \
+    CONFIG_CRUX_FRAMEWORK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_MODULE=y \
+    CONFIG_CRUX_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
     CONFIG_CRUX_CLI_CONSOLE=y CONFIG_CRUX_CLI_CONSOLE_PRIORITY=11 \
     CONFIG_CRUX_LOGGING=y CONFIG_CRUX_TIME=y CONFIG_CRUX_NETIF=y CONFIG_SNTP=y \
     CONFIG_CRUX_PSA_THREADING=y CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS=y CONFIG_MBEDTLS=y \
@@ -1236,8 +1236,8 @@ for option in CONFIG_CRUX_FWK=y CONFIG_CRUX_FWK_MANAGEMENT=y \
     CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_SYSTEM=y \
     CONFIG_CRUX_FILE_FATFS_RT1060_RAM_DISK=y CONFIG_DISK_DRIVER_RAM=y \
     CONFIG_ENTROPY_MCUX_TRNG=y CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY=y \
-    'CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"' 'CONFIG_CRUX_FWK_TIME_SERVER="192.168.77.1"' \
-    CONFIG_CRUX_FWK_SUPERVISION=y CONFIG_CRUX_FWK_REBOOT=y \
+    'CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"' 'CONFIG_CRUX_FRAMEWORK_TIME_SERVER="192.168.77.1"' \
+    CONFIG_CRUX_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_FRAMEWORK_REBOOT=y \
     CONFIG_CRUX_REBOOT=y CONFIG_TASK_WDT=y CONFIG_RETENTION=y CONFIG_RETAINED_MEM=y \
     CONFIG_MAIN_THREAD_PRIORITY=8 CONFIG_STACK_CANARIES=y CONFIG_HW_STACK_PROTECTION=y \
     CONFIG_RETENTION_MUTEX_FORCE_DISABLE=y CONFIG_RETAINED_MEM_MUTEX_FORCE_DISABLE=y; do
@@ -1249,15 +1249,15 @@ done
 # handler would take, and a timeout T inside the range of Crux System on this board: 500 to 64000 ms
 # in steps of 500 ms (Crux components/system/ports/zephyr/system_zephyr.c at the pin). The TLS
 # identity option of section 7.1 does not exist yet.
-for option in CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_CRUX_FWK_START_WITHOUT_WATCHDOG=y \
-    CONFIG_CRUX_FWK_FAULT_INJECTION=y CONFIG_RETENTION_MUTEXES=y \
+for option in CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG=y \
+    CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION=y CONFIG_RETENTION_MUTEXES=y \
     CONFIG_RETAINED_MEM_MUTEXES=y CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG=y; do
   ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
 done
-timeout=$(sed -n 's/^CONFIG_CRUX_FWK_WATCHDOG_TIMEOUT_MS=//p' "$build/.config")
+timeout=$(sed -n 's/^CONFIG_CRUX_FRAMEWORK_WATCHDOG_TIMEOUT_MS=//p' "$build/.config")
 test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $((timeout % 500)) -eq 0 ] \
   || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
-grep -q 'crux_fwk_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
+grep -q 'crux_framework_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
 # No other watchdog owner, shell, card, test entropy or plain HTTP.
 for option in CONFIG_CRUX_CONTROLLER_M3=y \
     CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
@@ -1267,7 +1267,7 @@ for option in CONFIG_CRUX_CONTROLLER_M3=y \
 done
 ! grep -q '^CONFIG_WOLF' "$build/.config" || { echo "unexpected wolf option" >&2; exit 1; }
 grep -Eq 'crux-watchdog0 = &?wdog0' "$build/zephyr.dts" || { echo "no crux-watchdog0 alias" >&2; exit 1; }
-grep -q 'crux_fwk_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
+grep -q 'crux_framework_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
 grep -Eq 'crux-serial0 = &?lpuart3' "$build/zephyr.dts" || { echo "no crux-serial0 alias on lpuart3" >&2; exit 1; }
 # The network of boards/net.overlay and conf/base.conf, and the log UART of the board overlay.
 for option in CONFIG_CRUX_SOCKETS=y CONFIG_NET_CONFIG_SETTINGS=y \

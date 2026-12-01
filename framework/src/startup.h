@@ -4,7 +4,7 @@
 
 /*
  * The startup sequence of the controller framework: a table of phases that run once each, in the
- * order of the table, on the thread that calls crux_fwk_startup_run(). Plain C with no Crux or
+ * order of the table, on the thread that calls crux_framework_startup_run(). Plain C with no Crux or
  * Zephyr include, so that the host tests run it with fake phases (tests/framework/host/test_startup.c).
  *
  * A phase returns 0 on success; any other value is a failure. Each phase is reported once, with
@@ -46,7 +46,7 @@ typedef enum {
  * NULL table with a count above zero, a phase without a name or a function, or a NULL report is
  * refused and nothing runs. summary may be NULL; when given it is set on every return.
  */
-startup_status_t crux_fwk_startup_run(const startup_phase_t *phases, size_t count,
+startup_status_t crux_framework_startup_run(const startup_phase_t *phases, size_t count,
                                       startup_report_t report, startup_summary_t *summary);
 
 /*
@@ -70,11 +70,11 @@ typedef struct {
 } startup_hooks_t;
 
 /*
- * Run the steps as crux_fwk_startup_run() runs phases, with the hooks around each step. A step left
+ * Run the steps as crux_framework_startup_run() runs phases, with the hooks around each step. A step left
  * out is neither run, reported nor counted. The table and the hooks are checked before any step
- * runs, as crux_fwk_startup_run() checks its table. hooks may be NULL.
+ * runs, as crux_framework_startup_run() checks its table. hooks may be NULL.
  */
-startup_status_t crux_fwk_startup_run_steps(const startup_step_t *steps, size_t count,
+startup_status_t crux_framework_startup_run_steps(const startup_step_t *steps, size_t count,
                                             startup_report_t report, const startup_hooks_t *hooks,
                                             startup_summary_t *summary);
 

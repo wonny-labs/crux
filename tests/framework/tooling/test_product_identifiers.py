@@ -420,14 +420,14 @@ class ProductTree(unittest.TestCase):
     def test_the_framework_names_are_in_its_tag(self):
         names = {name for file in tracked(ROOT, ("framework/include",))
                  for name, _ in definitions(file.read_text(errors="replace"))}
-        for name in ("crux_fwk_start", "crux_fwk_app_t", "crux_fwk_status_t", "CRUX_FWK_OK",
-                     "CRUX_FWK_VERSION_STRING"):
+        for name in ("crux_framework_start", "crux_app_t", "crux_framework_status_t", "CRUX_FRAMEWORK_OK",
+                     "CRUX_VERSION_STRING"):
             self.assertIn(name, names)
 
     def test_only_the_exact_tag_is_allowed(self):
-        for name in ("crux_fwk_added", "CRUX_FWK_ADDED"):
+        for name in ("crux_framework_added", "CRUX_FRAMEWORK_ADDED"):
             self.assertTrue(FAMILY_TAG.match(name), name)
-        for name in ("crux_added", "crux_fw_added", "crux_fwkx_added", "crux_fwk", "CRUX_FWKADDED"):
+        for name in ("crux_added", "crux_fw_added", "crux_frameworkx_added", "crux_fwk", "CRUX_FWKADDED"):
             self.assertFalse(FAMILY_TAG.match(name), name)
 
     def test_a_crux_definition_in_a_copy_of_a_product_file_is_found(self):

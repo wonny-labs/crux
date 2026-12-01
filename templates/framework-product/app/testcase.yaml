@@ -16,6 +16,6 @@ common:
       - "product: init"
       - "product: start"
 tests:
-  product.application.start:
+  crux.framework.product.start:
     tags:
       - product

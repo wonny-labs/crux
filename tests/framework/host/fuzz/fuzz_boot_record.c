@@ -75,8 +75,8 @@ static void require_round_trip(const boot_region_t *region)
     uint8_t bytes[BOOT_REGION_SIZE];
     boot_region_t again;
 
-    crux_fwk_boot_region_encode(region, bytes);
-    require(crux_fwk_boot_region_decode(bytes, &again));
+    crux_framework_boot_region_encode(region, bytes);
+    require(crux_framework_boot_region_decode(bytes, &again));
     require(same_region(region, &again));
 }
 
@@ -99,13 +99,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     }
 
     memset(&in, 0, sizeof in);
-    in.region_valid = crux_fwk_boot_region_decode(bytes, &in.region);
+    in.region_valid = crux_framework_boot_region_decode(bytes, &in.region);
     if (in.region_valid) {
         /* The decode keeps the name terminated. */
         require(memchr(in.region.fault.name, '\0', BOOT_NAME_SIZE) != NULL);
         require_round_trip(&in.region);
     } else {
-        crux_fwk_boot_region_init(&in.region, 0u);
+        crux_framework_boot_region_init(&in.region, 0u);
     }
 
     in.cause_captured = (flags & FLAG_CAUSE_CAPTURED) != 0u;
@@ -118,7 +118,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         in.image_id |= (uint32_t)byte_at(data, size, CONTROL_AT + 3u + index) << (8u * index);
     }
 
-    require(crux_fwk_boot_decide(&in, &out));
+    require(crux_framework_boot_decide(&in, &out));
     require(!out.region.marker);
     require(out.region.image_id == in.image_id);
     require(!out.fault_reported || out.region.fault.consumed);
