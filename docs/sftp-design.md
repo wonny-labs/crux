@@ -1,6 +1,6 @@
 # SFTP over the file service
 
-Status: merged in [PR #264](https://github.com/wonny-labs/crux/pull/264), with the WinSCP runs of [PR #303](https://github.com/wonny-labs/crux/pull/303) and [PR #308](https://github.com/wonny-labs/crux/pull/308), for Issue #194. It runs on Host, on `native_sim` against the provider of #192, and in [the integrated image](ssh-integrated-image.md) of [PR #313](https://github.com/wonny-labs/crux/pull/313). [Gate #183](https://github.com/wonny-labs/crux/issues/183#issuecomment-6617722497) has passed, and the owner approved this work in advance. It authorises no hardware operation.
+Status: implemented. It runs on Host, on `native_sim` against the provider of #192, and in [the integrated image](ssh-integrated-image.md). The owner approved this work in advance under [gate #183](https://github.com/wonny-labs/crux/issues/183#issuecomment-6617722497). It authorises no hardware operation.
 
 This document says what is built, what is faked, what is untested, and which decisions were taken for lack of an answer. The evidence is of six kinds, and none implies another.
 

@@ -416,9 +416,10 @@ class GuideTest(unittest.TestCase):
             with self.subTest(topic=topic):
                 self.assertIn(topic, joined)
 
-    def test_the_guide_states_the_zephyr_version_and_what_changes_at_the_lts_move(self):
+    def test_the_guide_states_the_zephyr_version_and_what_changes_when_the_pin_moves(self):
         self.assertIn("v4.4", self.text)
-        self.assertIn("4.6", self.text)
+        self.assertIn("When a pin moves:", self.text)
+        self.assertNotIn("4.6", self.text)
 
     def test_every_relative_link_resolves(self):
         for target in re.findall(r"\]\((?!https?://|#|mailto:)([^)#\s]+)(?:#[^)\s]*)?\)", self.text):

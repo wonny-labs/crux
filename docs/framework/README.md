@@ -1,9 +1,8 @@
 # Documentation map
 
-This page finds the right page for what you want to do. Start at the [repository README](repository-readme.md) for what
-the repository is and the quick start, the [Tutorial](tutorial.md). Each page has one type, listed in
-[All documents](#all-documents), and links to the one page that owns a fact; the
-[documentation guidelines](documentation-guidelines.md) say how.
+This page finds the right page for what you want to do. The [framework entry page](repository-readme.md) says what the
+framework is and holds the quick start; the [Tutorial](tutorial.md) is the first build and run. Each page has one type, listed in [All documents](#all-documents), and links to
+the one page that owns a fact; the [documentation guidelines](documentation-guidelines.md) say how.
 
 ## Paths by task
 
@@ -42,16 +41,14 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 
 ## Where decisions are recorded
 
-- **Rules for working here**: `CONTRIBUTING.md`. `RELEASE.md` covers tags and releases, and `SECURITY.md` covers
-  vulnerability reports.
+- **Rules for working here**: [CONTRIBUTING.md](contributing.md). [release.md](release.md) covers tags and releases, and
+  [security.md](security.md) covers vulnerability reports.
 - **Boundary rules and the reason for each allow-list entry**: [composition-zone.md](composition-zone.md). The lists
   themselves are in `scripts/framework/check_boundary.py`.
 - **What building each capability taught, and the decisions taken in it**: the notes in `docs/framework/findings/`
   ([index](findings/README.md)).
 - **What exists and what ran on a board**: [roadmap.md](roadmap.md).
-- **The pinned Crux revision**: the `revision` in `west.yml`. [CHANGELOG.md](changelog.md) records each move.
-- **Tracking**: the issues and pull requests of the public repository. How the work was tracked is in
-  [history](history/board-runs-and-tracking.md).
+- **Tracking**: the issues and pull requests of the public repository.
 
 ## All documents
 
@@ -78,7 +75,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [board-bring-up.md](board-bring-up.md) | How-to guide | The RT1060-EVKB Rev B board route. |
 | [design/controller-framework.md](design/controller-framework.md) | Explanation | The controller framework: what it is, who does what, its services and how a product joins it. |
 | [design/controller-framework-spec.md](design/controller-framework-spec.md) | Reference | The controller framework's requirements, application interface, operating model, verification and decisions. |
-| [design/controller-framework-platform-gaps.md](design/controller-framework-platform-gaps.md) | Reference | The Crux constraints on the controller framework at the pin, with the Crux change that lifts each one. |
+| [design/controller-framework-platform-gaps.md](design/controller-framework-platform-gaps.md) | Reference | The Crux constraints on the controller framework, with the Crux change that lifts each one. |
 | [design/controller-framework-threat-model.md](design/controller-framework-threat-model.md) | Reference | The controller framework's assets, interfaces, threats and Annex I applicability. |
 
 ### In `docs/framework/findings/`
@@ -108,10 +105,10 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 
 | Document | Type | What it is |
 |---|---|---|
-| [README.md](repository-readme.md) | Entry | What the repository is, what it provides, the quick start and where to read next. |
-| [CHANGELOG.md](changelog.md) | Record | What each change added. |
-| [CONTRIBUTING.md](contributing.md) | Reference | The boundary, build and test, the CI jobs, the pin, review, and the rules of a public repository. |
-| [RELEASE.md](release.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
-| [SECURITY.md](security.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
+| [repository-readme.md](repository-readme.md) | Entry | What the repository is, what it provides, the quick start and where to read next. |
+| [changelog.md](changelog.md) | Record | What each change added. |
+| [contributing.md](contributing.md) | Reference | The boundary, build and test, the CI jobs, the workspace manifest, review, and the rules of a public repository. |
+| [release.md](release.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
+| [security.md](security.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
 | [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
 | [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md) | How-to guide | Start a product repository from a copy of the application template. |

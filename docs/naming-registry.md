@@ -38,7 +38,7 @@ An area word is the word after `crux_`, as `file` in `crux_file_open`.
 | `framework` | `crux_framework_`, `CRUX_FRAMEWORK_`, `CONFIG_CRUX_FRAMEWORK`, `crux::framework`, `<crux/framework.h>`, Twister ids `crux.framework.*` | The optional framework in `framework/` |
 | `app` | `crux_app_`, `CRUX_APP_`, `<crux/app.h>`, `<crux/app_management.h>`; only for the hosted application (N3) | The framework's application interface |
 
-The area words of the other Core components are registered by the later change that ADR-0032 names as follow-up 7.
+The area words of the other Core components are not registered here; ADR-0032 follow-up 7 registers them in a later change (N2: each component registers one area word).
 
 ## Registered exceptions
 
@@ -46,8 +46,8 @@ The area words of the other Core components are registered by the later change t
 | --- | --- | --- |
 | `CRUX_WEB_MANAGEMENT_API_H`, `CRUX_WEB_SESSION_API_H` | Header guard after the header name | Registered, not renamed (N7) |
 | `consumer_poc.periodic` | Twister id `crux.<area>.*` | Registered, not renamed (N7) |
-| `CRUX_M3_*`, `CRUX_BENCH_*`, `CRUX_MBED_MGMT_*` | Kconfig prefix of tests and samples | Renamed in a later change (N7) |
-| `CONFIG_CRUX_FILE_FATFS_RT1060*` | No board name in a Core Kconfig option | Renamed in a later change (N7) |
+| `CRUX_M3_*`, `CRUX_BENCH_*`, `CRUX_MBED_MGMT_*` | Kconfig prefix of tests and samples | Not renamed yet; N7 renames them in a later change |
+| `CONFIG_CRUX_FILE_FATFS_RT1060*` | No board name in a Core Kconfig option | Not renamed yet; N7 renames them in a later change |
 | `CRUX_APP_EXTENSION` | `app` is the framework's area word | Temporary, until the crux-codesys pull request of N8 merges |
 
 ## Name forms for a family repository
@@ -78,9 +78,9 @@ It never puts a platform area or another repository's tag directly after `crux_`
 | --- | --- | --- |
 | `fwk` | `wonny-labs/crux-controller` | Retired: the framework is part of Crux and uses the platform areas `framework` and `app` |
 | `codesys` | `wonny-labs/crux-codesys` | Registered |
-| `straton` | `crux-straton` | Reserved: the repository is planned |
+| `straton` | `crux-straton` | Reserved; the repository is not created yet (not verified) |
 
-A reserved tag belongs to its planned repository.
+A reserved tag belongs to its repository.
 No other repository uses it.
 
 ## Add a tag

@@ -25,6 +25,7 @@ Run these in the Dev Container, from the repository root. Choose the ones that f
 | Any code change | `scripts/check-format.sh` |
 | Any code change | `scripts/analyze-host.sh` |
 | Any code change | `scripts/check-dependencies.sh` |
+| Controller framework (`framework/`, `tests/framework/`, `scripts/framework/`) | [Framework tutorial, Part A](../docs/framework/tutorial.md#part-a-host-tests) for the host tests, tooling tests and boundary check; [the `native_sim` scenarios](../docs/framework/tutorial.md#part-b-the-native_sim-scenarios) |
 | Documentation | `python3 scripts/check_docs.py` (Python 3.11 or later; the first run needs `python3 scripts/check_docs.py --install` for the pinned link checker) |
 | Zephyr changes | `scripts/check-zephyr-smoke.sh`, and the `scripts/test-<component>.sh` of the component you changed (see the sections below) |
 

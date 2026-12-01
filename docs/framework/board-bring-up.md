@@ -140,9 +140,8 @@ values below, and the VS Code tasks and profiles.
 
 ### VS Code tasks and debug profiles
 
-VS Code does not read these files from their present folder, and it does not open the framework's container yet
-([With VS Code](dev-container.md#with-vs-code)). The tasks and profiles are available after a follow-up change
-merges the two containers; until then use the command line.
+VS Code does not read these files from their present folder, and it does not open the framework's container
+([With VS Code](dev-container.md#with-vs-code)). Use the command line.
 
 The tasks are in [scripts/framework/pending/vscode/tasks.json](../../scripts/framework/pending/vscode/tasks.json) (**Terminal > Run Task**) and the profiles in
 [scripts/framework/pending/vscode/launch.json](../../scripts/framework/pending/vscode/launch.json) (**Run and Debug**). **Board: Build** runs

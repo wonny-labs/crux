@@ -234,7 +234,7 @@ socket API at the pin: `SO_LINGER` is ignored, and nothing further was investiga
 Zephyr calls belong in adapters ([Choosing an API](choosing-an-api.md): Question 1; [route 1 of the
 composition rules](composition-interfaces.md)), and the profile deliberately publishes standard
 interfaces without wrapper functions (see [Boundary and composition](#boundary-and-composition)).
-No Crux wrapper for options is planned. Crux does not qualify those calls: the product owns their
+Crux has no wrapper for options and does not qualify those calls: the product owns their
 tests, and the adapter's use of options outside this profile does not extend the profile.
 
 **Not verified.** None of this was run. The citations are source reads of Zephyr, and the TIME_WAIT

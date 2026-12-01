@@ -33,9 +33,7 @@ cmake -S samples/hello_crux/linux -B build/samples/hello_crux_host -G Ninja -DCR
 cmake --build build/samples/hello_crux_host --target run_hello_crux
 ```
 
-The `run_hello_crux` target builds the program and runs it in your terminal.
-
-It prints `Hello from Crux 0.1.0-dev on host` (the version of your checkout) and `CRUX_HELLO_READY composition=host`. [Its README](../samples/hello_crux/README.md) explains what the sample shows.
+The `run_hello_crux` target prints `Hello from Crux 0.1.0-dev on host` (the version of your checkout) and `CRUX_HELLO_READY composition=host`. [Its README](../samples/hello_crux/README.md) explains what the sample shows.
 
 ### 3. Run the networking sample on the Host
 
@@ -219,7 +217,7 @@ The steps below use the J-Link software in the Dev Container (Linux and WSL2); t
 
 ### 12. Connect the probe to the Dev Container
 
-The J-Link software runs in the Dev Container, so the probe must reach it first. On Windows with WSL2, run `usbipd list` in PowerShell to find the probe's `BUSID` (the J-Link has vendor ID `1366`), run `usbipd bind --busid <BUSID>` once in an administrator PowerShell only if its STATE is `Not shared`, then `usbipd attach --wsl --busid <BUSID>`. On native Linux there is no attach; the Linux-side set-up is in the same place. The procedure is in [Getting started, section 7](getting-started.md#7-if-you-use-a-board). Without it, step 13 fails.
+The J-Link software runs in the Dev Container, so attach the probe to it first, as [Getting started, section 7](getting-started.md#7-if-you-use-a-board) says for Windows with WSL2 (`usbipd`) and for native Linux. Without it, step 13 fails.
 
 ### 13. Check the J-Link connection
 
@@ -263,6 +261,8 @@ In VS Code, press F5 (**Run and Debug**) and pick the profile **Board: Debug**. 
 | Symptom | Check |
 | --- | --- |
 | Downloads in the image build or the container fail with a certificate error (for example `curl: (60) SSL certificate problem`, or the same from pip, Git or west), behind a proxy that re-signs TLS | The image does not trust your organisation's root CA. Add it to `.devcontainer/certs/` and rebuild the container; the [folder README](../.devcontainer/certs/README.md) gives the steps |
+| An archive copy of the repository: `scripts/...` fails with `Permission denied` | The executable bits (`100755`) were lost. `chmod +x scripts/*.sh` covers only part of them. In a real clone, `git ls-files -s \| awk '$1==100755'` lists the files; or clone again |
+| An archive copy of the repository: scripts fail on CRLF line endings | `.gitattributes` applies only to a fresh checkout: clone again; do not convert the files by hand |
 | `hello_crux` fails at configure or build on `native_sim` | Build Zephyr's own `hello_world`: `west build -p always -b native_sim/native/64 -d build/hello ../zephyr/samples/hello_world -t run`. You should see `Hello World! native_sim/native/64`. If this fails too, the Zephyr install is the problem (rerun the Zephyr bootstrap of step 6); if only `hello_crux` fails, the problem is in the Crux module or its configuration |
 | **Board: Flash** reports `required program JLinkExe not found`, or **Board: Debug** reports `spawn JLinkGDBServer ENOENT` | The image has no J-Link software; `scripts/bootstrap.sh status` says so. The usual cause is a download blocked by a proxy that re-signs TLS (the certificate row above); `CRUX_JLINK=0` and a missing placed package are the others. Fixes: [J-Link board route, step 3](board-jlink-usbipd.md#steps) |
 | `No J-Link probe found`; `JLinkExe` or `west flash` reports `Cannot connect to the probe/programmer`; `west flash` stops with `command exited with status 1: ... JLinkExe`; or **Board: Debug** or **Board: Attach** shows `jlink: GDB Server Quit Unexpectedly` | The probe is not attached to the Dev Container: `usbipd list` on Windows does not show it as `Attached`, and `lsusb -d 1366:` in the container lists nothing. Repeat step 12; the attach is lost when the probe re-enumerates or WSL2 restarts. [If a step fails](board-jlink-usbipd.md#if-a-step-fails) lists the other causes |
@@ -274,5 +274,6 @@ In VS Code, press F5 (**Run and Debug**) and pick the profile **Board: Debug**. 
 - [Boards](boards/README.md): every board page.
 - [J-Link board route](board-jlink-usbipd.md): the other ways to debug, `west debug`, `west attach` and the VS Code profile **Board: Attach**.
 - [Choosing an API](choosing-an-api.md): where each kind of product code goes.
+- [Framework tutorial](framework/tutorial.md): the first build and run of the optional controller framework.
 - [Test guide](../tests/README.md): every suite and the checks to run before a pull request.
 - [Documentation map](README.md): every other page, by task.

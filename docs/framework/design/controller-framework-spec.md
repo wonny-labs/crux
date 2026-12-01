@@ -1,14 +1,11 @@
 # Controller framework specification
 
 This page specifies the controller framework: its requirements, application interface, operating model, recovery, build options, application template, verification and decisions.
-The [overview](controller-framework.md) explains what the framework is, who does what and how a product joins it.
-The [platform gaps](controller-framework-platform-gaps.md) hold the Crux and Zephyr constraints C1 to C22 and the Crux interface behind each service.
-The [threat model](controller-framework-threat-model.md) holds the assets, interfaces, threats and Annex I applicability.
 The page changes no source code; the [architecture](../architecture.md) and the [capabilities](../capabilities.md) describe the current images.
 
 ## 1. Scope and conventions
 
-"The pin" is the Crux revision that this repository's [`west.yml`](../../../west.yml) pins, which pins Zephyr v4.5.0; these pages do not repeat the commit, and `west.yml` holds it.
+"The pin" is the Crux revision that these pages describe; the framework pins no Crux commit, and Crux's own [`west.yml`](../../../west.yml) pins Zephyr v4.5.0.
 Every Crux reference in these pages is to the pin unless it names Crux `main`, and the [platform gaps](controller-framework-platform-gaps.md) are checked at the pin.
 A Crux line reference gives the line at the pin, so the line can differ at another revision; a Zephyr line reference belongs to the Zephyr release that its text names.
 A Crux fact holds at the pin unless it carries one of these status words:
@@ -179,7 +176,7 @@ IEC 61508-4 defines "safe state" for functional safety; these pages use the word
 - The interface starts at the lowest stability tier, because no consumer exists to confirm its shape.
 - It is validated against a first real runtime consumer (a product's control software or a third-party application runtime, not the fixture application or the application template) before its tier is raised.
 - This repository defines no stability tiers; the tiers are open, decided at implementation, modelled on Crux ADR-0001 Decision 4.
-- A framework-owned periodic task that calls an application entry point is not part of the first version; if a consumer needs one, it can be added later as an optional helper on top of this interface.
+- A framework-owned periodic task that calls an application entry point is not part of the first version of this interface.
 
 ## 4. Operating model
 
@@ -211,7 +208,7 @@ The configuration and status services, which the step "web management" starts, s
 The controller state changes only when the product selects web management as a required service (section 4.6).
 The command line stays available because it is the operator's path to install or regenerate the certificate; documented but optional (Crux `components/tls_certificate/include/crux/tls_certificate_start.h`: after a refused start, only an install or a regeneration, for example from the serial console, makes a certificate active).
 
-Known deviation (project-specific workaround; no external source), which no delivery stage removes yet: the code starts the command line (step 9) before time synchronisation (step 8), each with its own deadline and failure result (`framework/src/framework.c`, table `steps`).
+Known deviation (project-specific workaround; no external source), which no delivery stage removes: the code starts the command line (step 9) before time synchronisation (step 8), each with its own deadline and failure result (`framework/src/framework.c`, table `steps`).
 
 ```mermaid
 sequenceDiagram
@@ -700,7 +697,7 @@ A framework source outside the checked trees would escape the check, so every so
 
 - On `main`, the trees `tests/framework/fixture/image/src`, `include/`, `framework/src`, `framework/compose` and `framework/ports/zephyr` each have one rule in `RULES`, as have the fixture application's tree `tests/framework/fixture` and the application template's tree `template`; the rest of `tests/` has none. A source file of the module that no rule covers fails the check.
 - Each new header is a separate reviewed boundary change under CONTRIBUTING "The boundary", with its reason in [composition-zone.md](../composition-zone.md) and a case in `tests/framework/tooling/test_boundary.py`.
-  The two composition interfaces of the Framework completion stage, `<crux/service_priority_zephyr.h>` and `<crux/credential_store_zephyr.h>`, are in the allow-list; the Framework completion stage pull request adds them as a distinct boundary change, reviewed with it.
+  The two composition interfaces of the Framework completion stage, `<crux/service_priority_zephyr.h>` and `<crux/credential_store_zephyr.h>`, are in the allow-list.
 - Not on `main` (proposed, a reviewed boundary change): `zephyr/fs/littlefs.h` for the composition zone, for the LittleFS mount, because Crux's LittleFS File provider mounts nothing by itself (Crux at the pin, `framework/Kconfig:461-486`).
 - On `main`, the adapter zone `framework/ports/zephyr` also allows `zephyr/task_wdt/task_wdt.h`, `zephyr/retention/retention.h` (the framework uses the retention API, not the `retained_mem` driver header), `zephyr/fatal.h`, and `zephyr/device.h` and `zephyr/devicetree.h`, which find the retained region ([composition-zone.md](../composition-zone.md#the-supervision-headers-of-frameworkportszephyr)).
 
@@ -726,7 +723,7 @@ Zephyr priorities, where a lower number is a higher priority; a product tunes th
 - The supervisor sits above the startup thread and device management, so a long step, a TLS handshake or key generation cannot starve it.
 - Zephyr mutexes apply priority inheritance and semaphores do not, so a shared resource between bands uses a mutex.
 - Verification checks the bands against the priorities of Zephyr's network threads and measures jitter under network and TLS load on the board (section 8.1).
-- A Zephyr userspace or MPU partition for the application is later work.
+- The framework gives the application no Zephyr userspace or MPU partition.
 
 ### 7.5 Application template (D20)
 
@@ -770,8 +767,7 @@ Each rule is labelled with its basis.
 - 1.0.0 is tagged only when the public interface is declared stable and verified on a board. The meaning of 1.0.0 is *standard* (semver.org, rule 5); the board gate is Decision (D21).
 - Every tag needs the repository owner's approval. Decision (D21).
 
-`main` carries the next planned version with the pre-release suffix `dev`, as Crux does (ADR-0008 in the Crux repository), for example `0.1.0-dev`. No tag or release follows from this. Semantic Versioning allows a hyphenated pre-release identifier (rule 9) and does not define `dev`, so the suffix is Decision (D21). Where the number is kept is decided at implementation, in a separate pull request.
-Open: how a Zephyr module states its version. No source on this point has been read yet; the Zephyr pages read cover applications only.
+`main` carries the next planned version with the pre-release suffix `dev`, as Crux does (ADR-0008 in the Crux repository), for example `0.1.0-dev`. No tag or release follows from this. Semantic Versioning allows a hyphenated pre-release identifier (rule 9) and does not define `dev`, so the suffix is Decision (D21). The number is Crux's, in `<crux/version.h>` (ADR-0032 M1). Open: how a Zephyr module states its version. No source on this point has been read yet; the Zephyr pages read cover applications only.
 
 ## 8. Verification
 
@@ -914,14 +910,9 @@ The interim state of C17 waits for a Crux change that the framework has asked Cr
 | Interim state | Gap | Accepted for Framework Complete |
 |---|---|---|
 | FatFs serves files and the credential store, with no configuration save | C4 | No |
-| The product build reaches Crux's `tests/` for the Settings File sources | [C5](controller-framework-platform-gaps.md#c5-settings-file-sources-under-a-crux-tests-path) | No; ended in the Framework completion stage (criterion 32) |
-| Crux service threads are supervised indirectly | C8 | No; ended in the Framework completion stage (criterion 33) |
-| The application data root has no size limit | [C15](controller-framework-platform-gaps.md#c15-size-limit-of-the-application-data-root) | No; ended in the Framework completion stage (criterion 24) |
 | Application parameters stay readable and writable after a fault releases the registrations | [C20](controller-framework-platform-gaps.md#c20-removing-a-configuration-parameter) | No |
 | The serial console uses a second UART | C6 | Yes; the shared UART is a build option |
 | No SSH and no Wolf profile | C7 | Yes; both are build options |
-| Factory reset only by device preparation | C9 | No; ended in the Framework completion stage, which calls the account-only erase (criterion 42) |
-| A factory reset also removes the device identity (no identity-keeping erase) | C9 | Ended in the Framework completion stage, which calls the account-only erase (criterion 42); RDY4 shows it on the product medium |
 | Crux makes a missing device identity at boot (no setting that requires an existing identity) | C9 | Yes; refusing a missing identity belongs to Product Ready (RDY4) |
 | The images are prepared for MCUboot, with no health-gated confirmation | C10 | Yes; confirmation on the board belongs to Product Ready |
 | Security events reach the log only | [C17](controller-framework-platform-gaps.md#c17-security-event-persistence) | No |

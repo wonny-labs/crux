@@ -1156,9 +1156,10 @@ class ManagementStepNote(unittest.TestCase):
                 self.assertRegex(line[: match.start()], r"wonny-labs/crux-(?:pilot|controller)$",
                                  f"{number}: {line.strip()}")
 
-    def test_the_readme_the_changelog_and_the_roadmap_point_at_the_note(self):
+    def test_the_readme_and_the_changelog_point_at_the_note(self):
         # Approved behaviour change: the README links the findings index, which lists the note.
-        for name in ("docs/framework/findings/README.md", "docs/framework/changelog.md", "docs/framework/roadmap.md"):
+        # The roadmap no longer links the note: how HTTPS management was first composed is history, not status.
+        for name in ("docs/framework/findings/README.md", "docs/framework/changelog.md"):
             self.assertIn("s6-https-management.md", (ROOT / name).read_text(), name)
         self.assertIn("(README.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
         changelog = " ".join((ROOT / "docs" / "framework" / "changelog.md").read_text().split())

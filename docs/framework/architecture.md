@@ -7,17 +7,17 @@ are used as the [glossary](glossary.md#product-platform-and-composition) explain
 
 ## What the controller is and does
 
-Crux Controller is a controller framework for building devices on Crux, a reusable embedded software platform. It is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux) ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md)).
+The framework is a controller framework for building devices on Crux, a reusable embedded software platform. It is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux).
 The framework is a Zephyr module that products import, with a base image that runs its services and no application.
 The [application template](../../tests/framework/fixture/product_template/README.md) is a folder that a product team copies once into the product repository.
-The framework runs on Zephyr today, and its images are built for one board, the NXP RT1060-EVKB Rev B.
+The framework's images are built for one board, the NXP RT1060-EVKB Rev B.
 Crux publishes components such as Time, Logging, a Sockets profile, File and System as public headers and
 CMake targets (`crux::time`, `crux::logging` and so on).
 The framework takes those components the way an outside product would, through public headers, public targets and approved composition interfaces only, and it checks that rule in CI.
 Where a product cannot reach something, the gap is written down as a *finding* instead of being
 worked around.
-It is not a product (a product imports it), it adds no Crux interface, and it has no real
-control logic.
+It is not a product (a product imports it), and it has no real control logic.
+It adds no interface to a Crux component; its own public headers are a framework interface ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md)).
 
 The framework builds two images of `tests/framework/fixture/image/`, each for the board and in CI:
 
@@ -25,9 +25,7 @@ The framework builds two images of `tests/framework/fixture/image/`, each for th
 - `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).
 
 The base image is `tests/framework/fixture/image/` with the fragment `tests/framework/fixture/image/conf/base.conf` and the board overlays `net.overlay`,
-`management.overlay` and `retained.overlay`. Its services are those of [The controller framework](#the-controller-framework):
-health supervision, web management over HTTPS, the serial command line, time synchronisation over SNTP and the
-operator reboot. The board record of the base image covers only boot log lines across resets; see the [roadmap](roadmap.md).
+`management.overlay` and `retained.overlay`; its services are those of [The controller framework](#the-controller-framework).
 
 ## Layers and zones
 
@@ -84,7 +82,7 @@ Points that the table cannot carry:
   `sntp_simple()` and nothing else of it, so it includes no socket header.
 - **The frozen-header rule covers every tree but `framework/compose`.** `<crux/thread.h>`, `<crux/sync.h>` and
   `<crux/serial.h>` are public Crux headers, and the framework does not use them: threads come
-  from Zephyr in `framework/ports/zephyr`. The check keeps that from being undone silently. Crux removed `<crux/queue.h>`, so the check refuses it as a name that Crux does not publish, not as a frozen
+  from Zephyr in `framework/ports/zephyr`. The check keeps that from being undone silently. `<crux/queue.h>` is not a published Crux header, so the check refuses it as an unknown name, not as a frozen
   header.
 - **The check reads includes only.** It cannot see include paths that CMake adds, so no build file here
   adds one, and `tests/framework/tooling` checks that. An include whose operand is a macro fails, because it cannot
@@ -149,8 +147,7 @@ task watchdog, the retained region and the fatal error handler are in `framework
 commands are in `framework/compose/supervision_start.c`. The status service shows the controller state, the boot
 counter, the watchdog state, the last-fault record and the thread with the least unused stack. Which reset cause
 the board reports and whether the retained region survives its resets are board facts that no board check has shown
-([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says what one board has shown). The base image is `tests/framework/fixture/image/` with `tests/framework/fixture/image/conf/base.conf`:
-its `main()` calls the start function, and `tests/framework/fixture/image/CMakeLists.txt` links `crux::framework` and calls
+([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says what one board has shown). The `main()` of the base image calls the start function, and `tests/framework/fixture/image/CMakeLists.txt` links `crux::framework` and calls
 `crux_framework_image()`, which adds the route table and the packaged page to the target `app`. Without
 `CONFIG_CRUX_FRAMEWORK` the same `main()` builds `minimal`.
 
@@ -177,21 +174,18 @@ fixture for `native_sim` and runs it.
 
 ## How Crux is consumed
 
-Crux states the general rules for a product in its own guides at the pinned revision:
-[Choosing an API](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/choosing-an-api.md)
-(Zephyr, Crux or product code) and
-[Composition interfaces](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/composition-interfaces.md).
-This section shows how the framework applies them.
+[Choosing an API](../choosing-an-api.md) (Zephyr, Crux or product code) and
+[Composition interfaces](../composition-interfaces.md) give the general rules for a product. This section shows how the
+framework applies them.
 
-- **Manifest.** The framework pins no Crux commit: it is built from the same clone. The CI workspace is that of
+- **Manifest.** The framework is built from the same clone as Crux. The CI workspace is that of
   `scripts/framework/ci/west-framework.yml`, which imports `west.yml` of this repository and adds one
   test-only project, `picolibc`, for the `native_sim` scenarios. `west.yml` brings Zephyr and
   the Zephyr modules. The import blocks the three GPL or commercial
   projects (`wolfssl`, `wolfssh`, `wolfpsa`) by name; the optional Crux groups stay off. Details and
   licences are in [dependencies.md](dependencies.md).
 - **Manifest check.** The `West pins` job runs `west crux-pins`, which must
-  print a `CONTRACT crux` line and no `MISMATCH`. Notes under `docs/framework/findings/` keep the revision they
-  were read at.
+  print a `CONTRACT crux` line and no `MISMATCH`.
 - **Crux pieces used.** Each is a public target that the framework library, its composition zone or the image links,
   plus the Kconfig symbol that `tests/framework/fixture/image/conf/base.conf` turns on. `minimal` uses Time only.
 
@@ -246,27 +240,24 @@ through the fixture application or the base configuration. They do not boot the 
 
 ## Why the evidence comes from CI
 
-[CONTRIBUTING.md](contributing.md) says that CI is the reference for the Zephyr builds and the Twister runs, that
-[Set up without the Dev Container](native-setup.md) gives the CI commands for a local `native_sim` run, that a local result does not replace CI, and that a
-change to `tests/framework/fixture/image/`, `conf`, overlays or the scenarios takes its evidence from CI, with the pull request saying so.
-It states the rule and gives no reason. What the repository's own files show:
+[CONTRIBUTING.md](contributing.md) says that CI is the reference for the Zephyr builds and the Twister runs, that a local
+result does not replace CI, and that a change to `tests/framework/fixture/image/`, `conf`, overlays or the scenarios
+takes its evidence from CI, with the pull request saying so. It states the rule and gives no reason. What the
+repository's own files show:
 
 - CI is one environment with pinned versions: `ubuntu-24.04` on x86_64, Python 3.12, CMake 3.28.4, Ninja 1.11.1,
   west 1.4.0, the Zephyr SDK 1.0.1 and a fixed package list (`.github/workflows/framework-ci.yml`). A reviewer can open the
   same job logs for every change, and a number in them (a size, a Twister count, an image hash) was produced under
   the same conditions as the one before it.
-- A local environment differs in ways that matter. For example, GCC in CI rejected a comparison between constants of two
-  anonymous enums (`-Werror=enum-compare`) that the Apple clang on a developer's machine had accepted
-  ([adding-a-capability.md](adding-a-capability.md)). CI covers only x86_64 Ubuntu, and so does the job that runs the
-  [Dev Container](getting-started.md#dev-container). Apart from the setup steps listed under
-  the [setup checks record](history/setup-checks.md), arm64 and WSL2 are untested, and nobody has run the Dev Container
-  on WSL2.
+- A local environment differs, for example in the compiler ([adding-a-capability.md](adding-a-capability.md)). CI
+  covers only x86_64 Ubuntu, and so does the job that runs the [Dev Container](getting-started.md#dev-container).
+  Apart from the setup steps listed under the [setup checks record](history/setup-checks.md), arm64 and WSL2 are
+  untested, and nobody has run the Dev Container on WSL2.
 - A Zephyr workspace is large. `west update` and the SDK install take a long time and a lot of disk (see
   [What you need first](native-setup.md#what-you-need-first)), so a local build is optional.
 
-GitHub Actions logs expire (the default retention is 90 days), so the run numbers in the Recorded rows of the
-findings will stop resolving, and so will the logs behind the roadmap table; that is why the results themselves are
-copied into those notes.
+GitHub Actions logs expire ([retention period](https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization), 90 days by default), so the run numbers in the Recorded rows of the findings, and the logs behind the roadmap, will stop resolving.
+That is why the results themselves are copied into those notes.
 
 So the local commands of the [Tutorial](tutorial.md) and of [Set up without the Dev Container](native-setup.md) are a convenience for finding a failure before you push. A local pass does not replace the
 CI result in a pull request, and a local failure that CI does not show is a difference in your host to look at, not
@@ -281,7 +272,7 @@ Top-level directories and files:
 | `tests/framework/fixture/image/` | The Zephyr application, described below. |
 | `framework/`, `zephyr/` | The controller framework (`framework/`) in the Zephyr module that `zephyr/module.yml` describes; see [The controller framework](#the-controller-framework). |
 | `tests/framework/` | The `native_sim` scenarios of the framework and the base image, with the fixture application (they need the Mbed TLS modules); `host/` (C tests of the portable core that run on the build host, and the fuzz targets); `product_integration/`, `template/` and `fixture/product_template/` (the nightly product and template checks); `tooling/` (Python tests of the scripts, workflows, documents and build files). |
-| `scripts/framework/` | `check_board_names.py` (checks that no C source or header of the framework module, the application interface or the base image names a board or an SoC, criterion 30), `check_boundary.py` (the include check), `check_retired_prefix.py` (check B-4: fails on any retired crux-controller framework name outside the retained records), `check_mbed_only.py` (checks that the Crux import cannot activate the GPL stacks), `check_settings_sources.py` (checks that a build with Crux's Settings File provider compiles none of its sources from Crux's `tests/`, criterion 32), `check_template.py` (checks that the build files of the application template add nothing from outside the folder and that no file of a copy holds an absolute path or a path that leaves it), `check_tls_policy.py` (checks the protocols, cipher suites and stated device key type in the resolved configuration of the base image, criterion 39), `pin_template.py` (pins the framework at the full commit of a clone in the manifest of a copy of the application template, see [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md)), `check-format.sh` (clang-format over every C file), `analyze_host.py` (clang-tidy over the host-built sources, then the list of sources it did not analyse), `analyze_zephyr.py` (clang-tidy over this repository's sources in a `native_sim` compile database), `check_spdx.py` (checks that the first-party C, CMake, Kconfig, Python and shell files start with the licence identifier line), `check-patch.sh` (Zephyr's checkpatch, rule BRACES, on the C lines of a Git range; a copy of the checkpatch wrapper that Crux publishes for product repositories), `check_include_domains.py` (runs the product include check and its wrapper from a local Crux checkout after checking their pinned SHA-256, which it reads from `framework-ci.yml` or, without it, from `include-check-pins.json`; see [dependencies.md](dependencies.md#include-check)), `framework_trees.py` (the paths of the framework that its repository-wide checks read), `migrate_names.py` with its table `rename-map.tsv` (renames the crux-controller framework names to the Crux names in this tree or in a product, one table row per name; `--check` lists what is still pending), `bootstrap.sh` (the one entry that prepares a clone: the layout check and the workspace setup, run by the Dev Container after it is created), `build-board.sh` (the board build of `base` or `minimal` for the VS Code tasks and debug profiles, see [the board route](board-bring-up.md#vs-code-tasks-and-debug-profiles)), `dev-shell.sh` (runs a shell or one command in the Dev Container, see the [Dev Container reference](dev-container.md#without-vs-code)), which also passes the USB bus of the host for a J-Link probe (what has been run is listed on [the board page](board-bring-up.md#board-route-for-the-rt1060-evkb-rev-b)), and `run-native-sim.sh` (builds and runs the base image on `native_sim` for use by hand, see [Run the base image on your PC](native-sim-interactive.md)). |
+| `scripts/framework/` | `check_board_names.py` (checks that no C source or header of the framework module, the application interface or the base image names a board or an SoC, criterion 30), `check_boundary.py` (the include check), `check_retired_prefix.py` (check B-4: fails on any retired crux-controller framework name outside the retained records), `check_mbed_only.py` (checks that the Crux import cannot activate the GPL stacks), `check_settings_sources.py` (checks that a build with Crux's Settings File provider compiles none of its sources from Crux's `tests/`, criterion 32), `check_template.py` (checks that the build files of the application template add nothing from outside the folder and that no file of a copy holds an absolute path or a path that leaves it), `check_tls_policy.py` (checks the protocols, cipher suites and stated device key type in the resolved configuration of the base image, criterion 39), `pin_template.py` (pins the framework at the full commit of a clone in the manifest of a copy of the application template, see [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md)), `check-format.sh` (clang-format over every C file), `analyze_host.py` (clang-tidy over the host-built sources, then the list of sources it did not analyse), `analyze_zephyr.py` (clang-tidy over this repository's sources in a `native_sim` compile database), `check_spdx.py` (checks that the first-party C, CMake, Kconfig, Python and shell files start with the licence identifier line), `check-patch.sh` (Zephyr's checkpatch, rule BRACES, on the C lines of a Git range; a copy of the checkpatch wrapper that Crux publishes for product repositories), `check_include_domains.py` (runs the product include check and its wrapper from a local Crux checkout after checking their pinned SHA-256, which it reads from `framework-ci.yml` or, without it, from `include-check-pins.json`; see [dependencies.md](dependencies.md#include-check)), `framework_trees.py` (the paths of the framework that its repository-wide checks read), `migrate_names.py` with its table `rename-map.tsv` (renames framework names to Crux names; `--check` lists those still pending), `bootstrap.sh` (the one entry that prepares a clone: the layout check and the workspace setup, run by the Dev Container after it is created), `build-board.sh` (the board build of `base` or `minimal` for the VS Code tasks and debug profiles, see [the board route](board-bring-up.md#vs-code-tasks-and-debug-profiles)), `dev-shell.sh` (runs a shell or one command in the Dev Container, see the [Dev Container reference](dev-container.md#without-vs-code)), which also passes the USB bus of the host for a J-Link probe (what has been run is listed on [the board page](board-bring-up.md#board-route-for-the-rt1060-evkb-rev-b)), and `run-native-sim.sh` (builds and runs the base image on `native_sim` for use by hand, see [Run the base image on your PC](native-sim-interactive.md)). |
 | `scripts/framework/budgets/` | `collect.py` (reads a build log into a measurement) and `check.py` (compares a measurement with the limits in `tests/framework/fixture/image/budgets/limits.json`, the declared minimum free percent per memory region and configuration). |
 | `scripts/framework/release/` | The release bundle tools: `assemble_bundle.py`, `check_bundle.py`, `check_sbom.py`, `check_triage.py` (checks the OpenVEX triage records in `triage.openvex.json` against the known vulnerabilities of a release), `rebuild_compare.py`, `parse_spdx.py` and `release-manifest.schema.json`. Hashes and identities only; no image is ever published. |
 | `tests/framework/fixture/product_template/` | The application template that a product team copies once to start a product repository: `west.yml` (imports Crux, pinned at a full commit by the joining steps) and `app/` (`main()` with a descriptor, the board files and a first test); see [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md). |
@@ -299,6 +290,5 @@ Inside `tests/framework/fixture/image/`:
 | `boards/` | Devicetree overlays. `mimxrt1060_evk_mimxrt1062_qspi.overlay` sets LPUART1 as the log UART and LPUART3 as `crux-serial0` and is not passed on any CI command line (Zephyr applies a board-named overlay automatically); `net.overlay`, `management.overlay` and `retained.overlay` are passed by CI for the base image. |
 | `src/main.c`, `composition.[ch]` | `main()`, and the clock check of `minimal`. |
 
-The documents under `docs/framework/findings/` record what building each capability or asking a question taught, including the
-build configurations `workload` to `management` (step ids S1 to S6), which `main` does not build. Each statement in them
-is labelled as measured, inferred or open, and they are kept as written.
+The notes under `docs/framework/findings/` record what building each capability taught. Each statement in them is
+labelled as measured, inferred or open.

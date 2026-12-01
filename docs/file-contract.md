@@ -13,7 +13,7 @@ Baseline: main `225cd21b5fff37c31c5dff52570e9f26179682a1`.
    and existing Zephyr facilities. Valid alternative, but needs separate qualified
    headers/types/errno and close/partial-I/O semantics; Networking's approved
    POSIX profile does not grant this profile. No current File consumer requires
-   POSIX source compatibility, so this does not yet offset its qualification cost.
+   POSIX source compatibility, so this does not offset its qualification cost.
 
 This recommendation is specific to #23; it is not a rule to wrap all native APIs.
 The justified operations follow #15 CRUD/sync/recovery and bounded file-position
@@ -504,8 +504,7 @@ the mapping. This requires no upstream or production Flash-driver change.
 
 #23 implements a Linux Host provider and a private deterministic fault provider.
 The [software validation and handoff](file-validation.md) specify the Zephyr mapping.
-A future change may compile a provider against a controlled
-RAM-backed software fixture; this implementation does not enable native QSPI/LittleFS writes.
+This implementation does not enable native QSPI/LittleFS writes.
 Media/partition/format/startup policy remains #14/#15 composition work.
 
 
