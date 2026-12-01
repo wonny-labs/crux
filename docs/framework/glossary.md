@@ -12,7 +12,7 @@ procedures; terms from outside this repository; and wording that differs between
 [controller framework](#framework-and-build-configurations) and adds its application, as the product
 composition guide describes (`docs/product-composition.md` of Crux at the pinned revision). This
 repository is not a product. In source comments and build files, "product code", a "product-owned" header (one
-that this repository's code declares), the "product's" Kconfig symbols (`CRUX_FWK_`) and the "product's"
+that this repository's code declares), the "product's" Kconfig symbols (`CRUX_FRAMEWORK_`) and the "product's"
 policy mean this repository's own code, as opposed to the Crux platform code that `west.yml` imports.
 
 **Platform.** Crux, the embedded software platform in the repository [`crux`](https://github.com/wonny-labs/crux): "the platform" and "a platform milestone" mean Crux and its work, never Zephyr (the RTOS that Crux integrates) or this firmware.
@@ -33,20 +33,22 @@ policy mean this repository's own code, as opposed to the Crux platform code tha
 ## Framework and build configurations
 
 **Controller framework.** The Zephyr module of this repository (`zephyr/module.yml`): the start function
-`crux_framework_start()` of `<crux/app.h>`, which composes the Crux services of a device
+`crux_framework_start()` of `<crux/framework.h>`, which composes the Crux services of a device
 in a defined order. One Kconfig symbol, `CRUX_FRAMEWORK`, turns it on, and each service has a
-switch under it (`framework/Kconfig`). Its sources are in `framework/` and its interface headers in `include/`.
+switch under it (`framework/Kconfig`). Its sources are in `framework/` and its interface headers in `framework/include/`.
 
-**fwk.** Short for "framework": the tag of the controller framework's names inside the Crux namespace. C
-functions and types start with `crux_fwk_`, macros and enumerators with `CRUX_FWK_`, Kconfig symbols with
-`CRUX_FRAMEWORK`; the interface headers are `<crux/fwk/NAME.h>` and the CMake alias target is `crux::framework`, a CMake
-target name and not a C++ namespace. The words after the tag stay descriptive (`crux_app_channel_register()`).
-The repository, the Zephyr module and the prose name stay "crux-controller" and "controller framework"
-(`CONTRIBUTING.md`, Static analysis and coding standard).
+**Area words `framework` and `app`.** The framework's names inside the Crux namespace. A public function whose
+first parameter is the application context (`crux_app_context_t *`) and a type that exists only for the hosted
+application start with `crux_app_` (macros and enumerators `CRUX_APP_`), in `<crux/app.h>` and
+`<crux/app_management.h>`. Every other name, internal names included, starts with `crux_framework_` or
+`CRUX_FRAMEWORK_`: the start function `crux_framework_start()` of `<crux/framework.h>`, the Kconfig symbols
+(`CRUX_FRAMEWORK`), the CMake alias target `crux::framework` (a CMake target name, not a C++ namespace) and the
+Twister ids `crux.framework.*`. Static functions need no prefix. The names that crux-controller used, with the
+prefix that check B-4 refuses, map to these in `scripts/framework/rename-map.tsv`.
 
 **Service.** One part of the framework that a product can leave out with its Kconfig switch: health supervision, web
 management over HTTPS, the serial command line, time synchronisation over SNTP and the operator reboot
-(`CRUX_FWK_*` in `framework/Kconfig`). A service composes one or more Crux components.
+(`CRUX_FRAMEWORK_*` in `framework/Kconfig`). A service composes one or more Crux components.
 
 **Build configuration.** A named set of Kconfig fragments and devicetree overlays that builds one image of `applications/managed_controller/`.
 This repository has two, each with a CI build job named after it, its own row in the `Budget` matrix and in

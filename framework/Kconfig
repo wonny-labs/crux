@@ -10,9 +10,9 @@ menuconfig CRUX_FRAMEWORK
 	depends on CRUX_TIME && CRUX_LOGGING && MULTITHREADING
 	help
 	  Build the controller framework: crux_framework_start() in
-	  <crux/app.h>, which a product's main() calls once to start the Crux
+	  <crux/framework.h>, which a product's main() calls once to start the Crux
 	  services of a device in a defined order, logging each phase through Crux
-	  Logging, and the application interface of specification section 3, which needs health
+	  Logging, and the application interface of specification section 3 (<crux/app.h>), which needs health
 	  supervision.
 
 if CRUX_FRAMEWORK

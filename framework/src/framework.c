@@ -2,8 +2,8 @@
 
 /*
  * The start function of the controller framework: the step table of the services that the build
- * turns on, run by the portable startup sequence (startup.h), and the application interface of
- * <crux/app.h>. Each service is reached through its port, whose implementation is in
+ * turns on, run by the portable startup sequence (startup.h), of <crux/framework.h>, and the
+ * application interface of <crux/app.h>. Each service is reached through its port, whose implementation is in
  * the composition zone (framework/compose) or the adapter zone (framework/ports/zephyr) of the module, so
  * this file includes no Zephyr header.
  *

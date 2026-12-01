@@ -2,7 +2,7 @@
 
 /* The listener of web management in the base composition, built as a product builds it: the
  * framework comes from the Zephyr module of this repository and the Kconfig symbol
- * CONFIG_CRUX_FRAMEWORK, the test calls the start function of <crux/app.h>,
+ * CONFIG_CRUX_FRAMEWORK, the test calls the start function of <crux/framework.h>,
  * and the CMake file of this scenario names no source or include directory of this repository. A
  * TLS client of this test, in the same process, connects to the listener over Zephyr's loopback
  * interface and verifies the server with the certificate that the framework registered.

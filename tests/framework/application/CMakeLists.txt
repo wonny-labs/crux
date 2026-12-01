@@ -3,7 +3,7 @@
 # The application scenario of the controller framework on native_sim: the fixture application of
 # ../fixture with its own main(), prj.conf and descriptor, built with the framework as a Zephyr module,
 # as a product builds it (criterion 4). This file names no source or include directory of the
-# framework; the fixture reaches it through <crux/fwk/NAME.h> and the Kconfig symbols only.
+# framework; the fixture reaches it through <crux/app.h>, <crux/app_management.h> and the Kconfig symbols only.
 
 cmake_minimum_required(VERSION 3.20.0)
 list(APPEND DTS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../common")

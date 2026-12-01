@@ -27,18 +27,19 @@ As a downstream integration project, it checks Crux against a real consumer: CI 
 
 `scripts/framework/check_boundary.py` checks what the source trees may include. It runs in CI as the
 `Boundary check` job. Details and reasons are in [docs/framework/composition-zone.md](composition-zone.md).
-`<crux/fwk/NAME.h>` are the framework's own interface headers in `framework/include/crux/fwk`, not Crux headers;
-the check reads that path before the Crux rules.
+`<crux/framework*.h>` and `<crux/app*.h>` are the framework's own interface headers in `framework/include/crux` (the
+test-only `<crux/framework_test.h>` is in `framework/test/include/crux`), not Crux component headers; the check reads
+those names before the Crux rules.
 
 | Tree | May include | Fails |
 |---|---|---|
-| `applications/managed_controller/src` (`main()` of `base` and `minimal`) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/fwk/NAME.h>` | any Zephyr header, the Sockets profile, `<crux/thread.h>`, `<crux/sync.h>`, `<crux/serial.h>`, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>` and any other `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` composition interface, a header of `framework/` |
+| `applications/managed_controller/src` (`main()` of `base` and `minimal`) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/framework*.h>` and `<crux/app*.h>` | any Zephyr header, the Sockets profile, `<crux/thread.h>`, `<crux/sync.h>`, `<crux/serial.h>`, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>` and any other `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` composition interface, a header of `framework/` |
 | `include/` (the interface headers of the framework) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree | any Zephyr header, the Sockets profile, a composition interface, a header of `framework/` |
-| `framework/src` (the portable core) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/fwk/NAME.h>` | any Zephyr header, the Sockets profile, a composition interface, a header of a zone or of `applications/managed_controller/src` |
-| `framework/compose/` (the composition zone of the module) | ISO C, public `<crux/NAME.h>` headers, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`, `zephyr/fs/fs.h`, `zephyr/devicetree.h`, `zephyr/net/tls_credentials.h`, its own tree, header files (`.h`) of `framework/src` | the Sockets profile, a Crux private or port header, any other Zephyr header, vendor and third-party headers, `<crux/fwk/NAME.h>`, `applications/managed_controller/src` |
-| `framework/ports/zephyr/` (the adapter zone of the module) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `zephyr/kernel.h`, `zephyr/net/sntp.h`, `zephyr/task_wdt/task_wdt.h`, `zephyr/retention/retention.h`, `zephyr/fatal.h`, `zephyr/device.h`, `zephyr/devicetree.h`, its own tree, header files (`.h`) of `framework/src` | the Sockets profile and other POSIX headers, the frozen three, any composition interface, a Crux private or port header, any other Zephyr header, vendor and third-party headers, `<crux/fwk/NAME.h>`, `applications/managed_controller/src` |
-| `tests/framework/fixture` (the fixture application of the scenarios) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `<crux/fwk/NAME.h>`, `zephyr/kernel.h`, its own tree | any other Zephyr header, the Sockets profile, a composition interface, a header of `framework/` |
-| `template` (the application template) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `<crux/fwk/NAME.h>`, its own tree | any Zephyr header, the Sockets profile, any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` composition interface, a header of another tree |
+| `framework/src` (the portable core) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/framework*.h>` and `<crux/app*.h>` | any Zephyr header, the Sockets profile, a composition interface, a header of a zone or of `applications/managed_controller/src` |
+| `framework/compose/` (the composition zone of the module) | ISO C, public `<crux/NAME.h>` headers, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`, `zephyr/fs/fs.h`, `zephyr/devicetree.h`, `zephyr/net/tls_credentials.h`, its own tree, header files (`.h`) of `framework/src` | the Sockets profile, a Crux private or port header, any other Zephyr header, vendor and third-party headers, `<crux/framework*.h>` and `<crux/app*.h>`, `applications/managed_controller/src` |
+| `framework/ports/zephyr/` (the adapter zone of the module) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `zephyr/kernel.h`, `zephyr/net/sntp.h`, `zephyr/task_wdt/task_wdt.h`, `zephyr/retention/retention.h`, `zephyr/fatal.h`, `zephyr/device.h`, `zephyr/devicetree.h`, its own tree, header files (`.h`) of `framework/src` | the Sockets profile and other POSIX headers, the frozen three, any composition interface, a Crux private or port header, any other Zephyr header, vendor and third-party headers, `<crux/framework*.h>` and `<crux/app*.h>`, `applications/managed_controller/src` |
+| `tests/framework/fixture` (the fixture application of the scenarios) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `<crux/framework*.h>` and `<crux/app*.h>`, `zephyr/kernel.h`, its own tree | any other Zephyr header, the Sockets profile, a composition interface, a header of `framework/` |
+| `template` (the application template) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `<crux/framework*.h>` and `<crux/app*.h>`, its own tree | any Zephyr header, the Sockets profile, any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` composition interface, a header of another tree |
 
 A C or C++ source or header under `applications/managed_controller/`, `framework/`, `include/`, `zephyr/`, `tests/framework/fixture` or `template` that is in none of these trees fails.
 
@@ -188,8 +189,8 @@ read at that commit.
 
 Known gaps, not scheduled: of the 32 sources above, those of `applications/managed_controller/` and of the scenarios other than the application scenario have no clang-tidy analysis.
 
-This repository is a Crux family repository with the tag `fwk` in the [Crux naming registry](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/naming-registry.md), read at that commit: its C names start with `crux_fwk_` and its macros, enumerators and header guards with `CRUX_FWK_`, and `applications/managed_controller/`, `framework/` and `include/` define no other `crux_` or `CRUX_` name. The registry does not cover the header path `<crux/fwk/NAME.h>` or `crux::framework`, a CMake alias target and not a C++ namespace ([glossary](glossary.md#framework-and-build-configurations)).
-Its Kconfig symbols are the enabling symbol `CRUX_FRAMEWORK` and the options `CRUX_FWK_`; they are this repository's family names under its tag, not Crux platform symbols.
+The framework's names use the Crux area words `framework` and `app` ([glossary](glossary.md#framework-and-build-configurations)): its C names start with `crux_framework_` or `crux_app_` and its macros, enumerators and header guards with `CRUX_FRAMEWORK_` or `CRUX_APP_`, and `applications/managed_controller/`, `framework/` and `include/` define no other `crux_` or `CRUX_` name. Its headers are `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`, and its CMake alias target is `crux::framework`, a CMake target name and not a C++ namespace.
+Its Kconfig symbols are the enabling symbol `CRUX_FRAMEWORK` and the options `CRUX_FRAMEWORK_`; they are the framework's own symbols, not Crux platform symbols of a component.
 
 Crux's former controller sample used this repository's former Kconfig prefix, and a Crux test image
 (`tests/board_images/integration_probe/Kconfig`) still defines `CONFIG_CRUX_CONTROLLER_M3`. Crux System still refuses a configuration that enables
@@ -243,8 +244,8 @@ CI artefact. No workflow uploads an artefact, and a test fails if one starts to.
 This section applies to people and to automated coding assistants alike. The release steps are in
 [RELEASE.md](release.md).
 
-- The version follows the rules in [RELEASE.md](release.md#versions). The number is kept only in
-  `framework/include/crux/fwk/version.h`.
+- The version follows the rules in [RELEASE.md](release.md#versions). The framework has no version of its own:
+  the number is Crux's, kept only in `<crux/version.h>` of Base.
 - `main` carries the next planned release with `-dev`, now `0.1.0-dev`. No pull request outside a release
   task changes the version macros. Code must not test features by version number before 1.0.0.
 - Each pull request records its change and its compatibility effect in [CHANGELOG.md](changelog.md) under

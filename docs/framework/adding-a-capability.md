@@ -36,9 +36,9 @@ Answer these before writing any file. The answers of time synchronisation are in
    into the composition zone `framework/compose`. (Yes: the Zephyr SNTP library, `zephyr/net/sntp.h`, which is on the
    allow-list of `framework/ports/zephyr`. The port is `framework/src/time_sync_port.h`.)
 3. What Kconfig and Zephyr symbols does the service need, and is it on by default? A switch
-   `CRUX_FWK_<NAME>` in `framework/Kconfig` depends on them and is `default y`, so it is on whenever they
+   `CRUX_FRAMEWORK_<NAME>` in `framework/Kconfig` depends on them and is `default y`, so it is on whenever they
    are; a product leaves it out by turning it off. (`depends on SNTP && NET_UDP && NET_IPV4`; its settings
-   `CRUX_FWK_TIME_*` depend on the switch.)
+   `CRUX_FRAMEWORK_TIME_*` depend on the switch.)
 4. Which Crux pieces does the base image have to provide, as Kconfig and devicetree? They go into
    `applications/managed_controller/conf/base.conf` or a board file. (`CONFIG_SNTP=y` and the network of `boards/net.overlay`.)
 5. Is there logic that can be plain C? Put it in its own file in `framework/src` so that a host test can run it.
@@ -193,7 +193,7 @@ in [CONTRIBUTING.md](contributing.md). A pin move is not folded into a capabilit
 
 Use this at the end. `<NAME>` is the name of the service, short and in capitals.
 
-- [ ] `framework/Kconfig` has `CRUX_FWK_<NAME>` inside `if CRUX_FRAMEWORK`, `default y`,
+- [ ] `framework/Kconfig` has `CRUX_FRAMEWORK_<NAME>` inside `if CRUX_FRAMEWORK`, `default y`,
       depending on what it needs and selecting nothing.
 - [ ] `framework/CMakeLists.txt` adds the sources inside the condition of the switch and no include path.
 - [ ] The portable logic is in `framework/src` with a host test in `tests/framework/host`; Zephyr calls are in `framework/ports/zephyr`,

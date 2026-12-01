@@ -58,7 +58,7 @@ carry a Zephyr or composition include back into the core.
 
 | Tree | ISO C | Sockets profile | Public `<crux/NAME.h>` | Composition interfaces (`<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`) | Zephyr headers | Own tree | Other trees |
 |---|---|---|---|---|---|---|---|
-| `applications/managed_controller/src` | yes | no | yes, except the frozen three | no, and any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` fails by its name | none | yes | `<crux/fwk/NAME.h>` |
+| `applications/managed_controller/src` | yes | no | yes, except the frozen three | no, and any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` fails by its name | none | yes | `<crux/framework*.h>` and `<crux/app*.h>` |
 | `framework/compose` (the composition zone) | yes | no | yes | exactly those five (`COMPOSITION_CRUX_HEADERS`) | the allow-list below, nothing else | yes | header files (`.h`) of `framework/src` (the port headers) |
 | `framework/ports/zephyr` (the adapter zone) | yes | no | yes, except the frozen three | no | `FRAMEWORK_OS_ZEPHYR_HEADERS`, nothing else | yes | header files (`.h`) of `framework/src` (the port headers) |
 
@@ -241,13 +241,13 @@ of its scenarios has a sixth tree and the application template a seventh (both b
 
 | Tree | Holds | May include |
 |---|---|---|
-| `include` | The interface headers `<crux/app.h>`, `<crux/app_management.h>` and `<crux/version.h>`, which a product includes | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree |
-| `framework/src` | The portable core: the startup sequence and the start function, the time synchronisation glue and policy, the management policy, the supervision rules and the port headers | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/fwk/NAME.h>`; no Zephyr header and no Sockets profile |
+| `framework/include` | The interface headers `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`, which a product includes; `framework/test/include` holds the test-only `<crux/framework_test.h>` | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree |
+| `framework/src` | The portable core: the startup sequence and the start function, the time synchronisation glue and policy, the management policy, the supervision rules and the port headers | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/framework*.h>` and `<crux/app*.h>`; no Zephyr header and no Sockets profile |
 | `framework/compose` | The composition zone of the module: the storage mount, the start of web management, the start of the serial command line and the status items and commands of health supervision | see [The rules](#the-rules) |
 | `framework/ports/zephyr` | The adapter zone of the module: the SNTP query and its thread, the health supervision (supervisor thread, task watchdog, retained region, fatal error handler, reboot thread), the storage worker and the application thread | see [The adapter zone](#the-adapter-zone) |
 | `applications/managed_controller/src` | `main()` of the base image and of `minimal` | see [The rules](#the-rules) |
 
-`<crux/fwk/NAME.h>` must name a file of `framework/include/crux/fwk/`, one level deep. `applications/managed_controller/src` may include it, because
+A `<crux/framework*.h>` or `<crux/app*.h>` header must name a file of `framework/include/crux/` or `framework/test/include/crux/`. `applications/managed_controller/src` may include it, because
 the base image's `main()` calls the start function; it may not include a header of `framework/src`. Neither zone of
 the module may include it, and the two zones reach neither `applications/managed_controller/src` nor each other.
 
@@ -256,7 +256,7 @@ the module may include it, and the two zones reach neither `applications/managed
 The fixture application of the `native_sim` scenarios (`tests/framework/fixture`) has a rule of its own,
 because specification section 7.3 asks that every source of the fixture application lie in a checked tree, and
 because it shows that an application reaches the framework only as a product does. It may include ISO C headers,
-`<crux/fwk/NAME.h>`, public `<crux/NAME.h>` headers except the frozen three, its own tree and one Zephyr header,
+`<crux/framework*.h>` and `<crux/app*.h>`, public `<crux/NAME.h>` headers except the frozen three, its own tree and one Zephyr header,
 `zephyr/kernel.h`, for its threads (the application uses Zephyr directly for threads, specification section 3.2).
 A header of the framework's source trees, a composition interface, the Sockets profile and every other Zephyr header
 fail. The scenarios' own sources beside it (`tests/framework/<scenario>/src`) are tests and have no rule.
@@ -266,7 +266,7 @@ fail. The scenarios' own sources beside it (`tests/framework/<scenario>/src`) ar
 
 The application template (`templates/framework-product/`, specification section 7.5) has a rule of its own, because criterion 48 asks
 that the boundary check cover the template folder and that a copy start with no framework logic. Every file of the
-folder is a template source, its tests included. It may include ISO C headers, `<crux/fwk/NAME.h>`, public
+folder is a template source, its tests included. It may include ISO C headers, `<crux/framework*.h>` and `<crux/app*.h>`, public
 `<crux/NAME.h>` headers except the frozen three and its own tree. Every Zephyr header, the Sockets profile, a header of
 another tree of this repository and every Crux composition interface fail. A `<crux/NAME_zephyr.h>` or
 `<crux/NAME_linux.h>` header fails by its name (`COMPOSITION_NAME`), so the rule holds without `--crux-root`; `applications/managed_controller/src`

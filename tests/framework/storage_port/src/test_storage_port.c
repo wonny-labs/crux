@@ -2,7 +2,7 @@
 
 /* The storage start of the base composition when the volume cannot be used, built as a product
  * builds it: the framework comes from the Zephyr module of this repository and the Kconfig symbol
- * CONFIG_CRUX_FRAMEWORK, the test calls the start function of <crux/app.h>,
+ * CONFIG_CRUX_FRAMEWORK, the test calls the start function of <crux/framework.h>,
  * and the CMake file of this scenario names no source or include directory of this repository. The
  * framework mounts the volume of the devicetree entry crux_framework_storage, formats it only when it
  * does not mount and the image has the formatting service, and binds the two directories of the
@@ -20,7 +20,7 @@
  *                       directory is on the volume afterwards; nothing else is added.
  *
  * Both images start the framework in their first case, so a failed step leaves the controller
- * running, and the start function still returns CRUX_FRAMEWORK_OK (<crux/app.h>).
+ * running, and the start function still returns CRUX_FRAMEWORK_OK (<crux/framework.h>).
  *
  * What this scenario cannot show: a volume on a real medium, a damaged file system on one, or a
  * retry: the framework mounts and binds once per boot. The test uses Zephyr's file system API

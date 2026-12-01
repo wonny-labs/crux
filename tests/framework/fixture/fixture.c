@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /*
- * The fixture application (fixture.h). It reaches the framework only through <crux/fwk/NAME.h>,
+ * The fixture application (fixture.h). It reaches the framework only through its interface headers,
  * calls Crux's public interfaces directly for logging, files and configuration, and Zephyr directly
  * for its threads, as an application does (specification section 3.2).
  */

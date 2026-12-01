@@ -2,7 +2,7 @@
 
 /* Time synchronisation in the base composition, built as a product builds it: the framework comes
  * from the Zephyr module of this repository and the Kconfig symbol
- * CONFIG_CRUX_FRAMEWORK, the test calls the start function of <crux/app.h>,
+ * CONFIG_CRUX_FRAMEWORK, the test calls the start function of <crux/framework.h>,
  * and the CMake file of this scenario names no source or include directory of this repository. The
  * framework's own time synchronisation thread polls the SNTP server through Zephyr's SNTP library,
  * over the loopback interface, and sets the Crux Time realtime clock. A UDP responder of this test

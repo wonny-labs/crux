@@ -17,14 +17,14 @@ A change to this page is a pull request to this repository.
 
 `<tag>` is the registered tag in lower case and `<TAG>` is the same tag in upper case.
 
-| Identifier | Form | Example for the tag `fwk` |
+| Identifier | Form | Example for the tag `codesys` |
 | --- | --- | --- |
-| C function, type, exported variable | `crux_<tag>_...` | `crux_fwk_...` |
-| Macro, enum constant, public header guard | `CRUX_<TAG>_...` | `CRUX_FWK_...` |
-| Kconfig enabling symbol in a `Kconfig` file | `CRUX_<TAG>` | `config CRUX_FWK` |
-| Kconfig enabling symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>` | `CONFIG_CRUX_FWK` |
-| Other Kconfig symbol in a `Kconfig` file | `CRUX_<TAG>_...` | `config CRUX_FWK_...` |
-| Other Kconfig symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>_...` | `CONFIG_CRUX_FWK_...` |
+| C function, type, exported variable | `crux_<tag>_...` | `crux_codesys_...` |
+| Macro, enum constant, public header guard | `CRUX_<TAG>_...` | `CRUX_CODESYS_...` |
+| Kconfig enabling symbol in a `Kconfig` file | `CRUX_<TAG>` | `config CRUX_CODESYS` |
+| Kconfig enabling symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>` | `CONFIG_CRUX_CODESYS` |
+| Other Kconfig symbol in a `Kconfig` file | `CRUX_<TAG>_...` | `config CRUX_CODESYS_...` |
+| Other Kconfig symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>_...` | `CONFIG_CRUX_CODESYS_...` |
 
 The upper-case form follows the Crux rule for macros, enum constants and header guards.
 Kconfig adds `CONFIG_` in front of every symbol, so each Kconfig name appears in two rows.
@@ -39,7 +39,7 @@ It never puts a platform area or another repository's tag directly after `crux_`
 
 | Tag | Repository | Status |
 | --- | --- | --- |
-| `fwk` | `wonny-labs/crux-controller` | Registered |
+| `fwk` | `wonny-labs/crux-controller` | Retired: the framework is part of Crux and uses the platform areas `framework` and `app` |
 | `codesys` | `wonny-labs/crux-codesys` | Registered |
 | `straton` | `crux-straton` | Reserved: the repository is planned |
 

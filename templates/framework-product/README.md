@@ -9,7 +9,7 @@ The framework stays a Zephyr module that the copy imports with west at a pinned 
 | File | Purpose |
 | --- | --- |
 | `west.yml` | The west manifest of the product repository: the framework at a full commit SHA, with Crux and Zephyr through the framework's manifest |
-| `app/src/main.c` | `main()`, which passes the product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`) to the start function of `<crux/app.h>` |
+| `app/src/main.c` | `main()`, which passes the product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`) to the start function of `<crux/framework.h>` |
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |

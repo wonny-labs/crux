@@ -184,8 +184,8 @@ CMake 3.20 or newer, Ninja and a C compiler; the virtual environment above provi
 
 The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_policy`, `startup`, `management_policy`,
 `boot_record`, `supervision`, `controller_state`, `reboot_policy`, `app_contract`, `app_requests`, `image_trial` and
-`service_progress`, and the two corpus runs of the fuzz targets, `fuzz_boot_record_corpus` and
-`fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 13 and ends with
+`service_progress`, and the two corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus` and
+`crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 13 and ends with
 `100% tests passed, 0 tests failed out of 13`.
 
 ## Run the tooling tests and the boundary check
