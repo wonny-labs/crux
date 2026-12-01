@@ -83,7 +83,8 @@ class ScheduledJobs(unittest.TestCase):
             with self.subTest(job=name):
                 summary_steps = [s for s in job["steps"] if "job.status" in s.get("run", "")]
                 self.assertEqual(1, len(summary_steps))
-                self.assertEqual("always()", summary_steps[0]["if"])
+                # A pull request or merge run plans no nightly check and writes no summary.
+                self.assertEqual("always() && steps.plan.outputs.checks != '0'", summary_steps[0]["if"])
                 self.assertIn("GITHUB_STEP_SUMMARY", summary_steps[0]["run"])
                 self.assertIs(job["steps"][-1], summary_steps[0])
 

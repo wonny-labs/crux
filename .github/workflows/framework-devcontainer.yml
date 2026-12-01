@@ -1,33 +1,26 @@
-name: devcontainer
+name: framework-devcontainer
 
 # A thin wrapper: scripts/framework/ci/run-tier.sh runs the job devcontainer of scripts/framework/ci/checks.toml, which
 # builds the dev container image from scripts/framework/pending/devcontainer/Dockerfile and runs checks inside it through
-# scripts/framework/dev-shell.sh (CONTRIBUTING.md, CI tiers). west.yml is a trigger because a move of the pin
-# changes the Zephyr requirement files that setup.sh installs, and main is a trigger so that such a
-# change cannot break the container unseen. scripts/framework/ci/ holds the checks.
+# scripts/framework/dev-shell.sh (CONTRIBUTING.md, CI tiers). west.yml is in the job's scope because a move
+# of a pin changes the Zephyr requirement files that setup.sh installs; a merge to main with such a
+# change runs it too. scripts/framework/ci/ holds the checks.
+#
+# Crux's .github/workflows/ci.yml calls this workflow for every pull request, merge to main and
+# nightly run, and its ci-gate job needs it. A called workflow has no trigger, path filter or
+# concurrency group of its own: ci.yml cancels superseded runs, and the scope of a job in
+# scripts/framework/ci/checks.toml selects its checks for a change.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "scripts/framework/pending/devcontainer/**"
-      - "scripts/framework/dev-shell.sh"
-      - "scripts/framework/bootstrap.sh"
-      - "scripts/framework/pending/vscode/**"
-      - "west.yml"
-      - ".github/workflows/framework-devcontainer.yml"
-      - "scripts/framework/ci/**"
-  push:
-    branches: [main]
-    paths:
-      - "scripts/framework/pending/devcontainer/**"
-      - "scripts/framework/dev-shell.sh"
-      - "scripts/framework/bootstrap.sh"
-      - "scripts/framework/pending/vscode/**"
-      - "west.yml"
-      - ".github/workflows/framework-devcontainer.yml"
-      - "scripts/framework/ci/**"
-  schedule:
-    - cron: "17 2 * * *"
+  workflow_call:
+    inputs:
+      tier:
+        description: "Tier to run; empty runs the tier of the event (CONTRIBUTING.md, CI tiers)"
+        type: string
+        default: ""
+      base:
+        description: "Compare the change with this ref or commit; empty leaves the change unknown"
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       tier:
@@ -35,14 +28,16 @@ on:
         type: choice
         options: [full, fast, nightly]
         default: full
-
-# Supersede only older runs of the same pull request. Runs on main and manual runs are unique.
-concurrency:
-  group: devcontainer-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      base:
+        description: "Compare the change with this ref or commit; empty leaves the change unknown"
+        type: string
+        default: ""
 
 permissions:
   contents: read
+
+env:
+  CRUX_CI_BASE: ${{ inputs.base }}
 
 jobs:
   devcontainer:
@@ -55,15 +50,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: crux-controller
+          path: crux
           fetch-depth: 0
       - name: Plan the checks of this tier
         id: plan
-        working-directory: crux-controller
+        working-directory: crux
         run: |
           scripts/framework/ci/run-tier.sh "$TIER" --job devcontainer --plan
           echo "checks=$(scripts/framework/ci/run-tier.sh "$TIER" --job devcontainer --count)" >> "$GITHUB_OUTPUT"
       - name: Run the checks of this tier
         if: steps.plan.outputs.checks != '0'
-        working-directory: crux-controller
+        working-directory: crux
         run: scripts/framework/ci/run-tier.sh "$TIER" --job devcontainer

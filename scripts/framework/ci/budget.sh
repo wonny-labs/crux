@@ -8,19 +8,19 @@
 #
 # The job env of the Budget jobs in scripts/framework/ci/checks.toml gives BOARD, CONFIG (the configuration
 # name), CONF (the fragments), OVERLAY (the overlays) and REQUIRE (the options that the build must
-# have resolved). It runs in the west workspace folder, beside the clone crux-controller.
+# have resolved). It runs in the west workspace folder, beside the clone crux.
 set -eo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../../../.."
 export ZEPHYR_BASE="$PWD/zephyr"
 : "${BOARD:?}" "${CONFIG:?}"
 
 # Build the configuration with the baseline gate required.
-build="crux-controller/build/$CONFIG"
+build="crux/build/$CONFIG"
 mkdir -p "$build/budget"
 args=(-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON)
 if [ -n "$CONF" ]; then args+=("-DEXTRA_CONF_FILE=$CONF"); fi
 if [ -n "$OVERLAY" ]; then args+=("-DEXTRA_DTC_OVERLAY_FILE=$OVERLAY"); fi
-west build -p always -b "$BOARD" -d "$build" crux-controller/app -- \
+west build -p always -b "$BOARD" -d "$build" crux/applications/managed_controller -- \
   "${args[@]}" 2>&1 | tee "$build/budget/build.log"
 west build -d "$build" -t rom_report > "$build/budget/rom_report.log" 2>&1
 west build -d "$build" -t ram_report > "$build/budget/ram_report.log" 2>&1
@@ -28,7 +28,7 @@ west build -d "$build" -t ram_report > "$build/budget/ram_report.log" 2>&1
 # Check that the configuration is what was built.
 # An unmet Kconfig dependency only warns, so an image could build without the capability.
 for option in $REQUIRE; do
-  grep -qxF "$option" "crux-controller/build/$CONFIG/zephyr/.config" || {
+  grep -qxF "$option" "crux/build/$CONFIG/zephyr/.config" || {
     echo "missing $option: the capability was not built" >&2
     exit 1
   }
@@ -41,7 +41,7 @@ python crux/scripts/framework/budgets/collect.py --build-dir "$build" \
   echo "### $CONFIG"
   python - <<'PY'
 import json, sys
-sys.path.insert(0, "crux-controller/budgets")
+sys.path.insert(0, "crux/scripts/framework/budgets")
 import check
 print(check.table(json.load(open("measurement.json"))))
 PY

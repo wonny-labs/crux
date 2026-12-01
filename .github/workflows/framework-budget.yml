@@ -1,17 +1,26 @@
-name: budget
+name: framework-budget
 
 # A thin wrapper: each row runs the job budget-<config> of scripts/framework/ci/checks.toml through
 # scripts/framework/ci/run-tier.sh. scripts/framework/ci/budget.sh builds the configuration with the Zephyr baseline gate
 # required and checks its static resource use against applications/managed_controller/budgets/limits.json. It prints the numbers to
 # the log and to the job summary. No image, ELF or map file is uploaded, because the repository
 # publishes hashes only (CONTRIBUTING.md, CI tiers).
+#
+# Crux's .github/workflows/ci.yml calls this workflow for every pull request, merge to main and
+# nightly run, and its ci-gate job needs it. A called workflow has no trigger, path filter or
+# concurrency group of its own: ci.yml cancels superseded runs, and the scope of a job in
+# scripts/framework/ci/checks.toml selects its checks for a change.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
-  schedule:
-    - cron: "17 2 * * *"
+  workflow_call:
+    inputs:
+      tier:
+        description: "Tier to run; empty runs the tier of the event (CONTRIBUTING.md, CI tiers)"
+        type: string
+        default: ""
+      base:
+        description: "Compare the change with this ref or commit; empty leaves the change unknown"
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       tier:
@@ -19,14 +28,16 @@ on:
         type: choice
         options: [full, fast, nightly]
         default: full
-
-# Supersede only older runs of the same pull request. Runs on main and manual runs are unique.
-concurrency:
-  group: budget-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      base:
+        description: "Compare the change with this ref or commit; empty leaves the change unknown"
+        type: string
+        default: ""
 
 permissions:
   contents: read
+
+env:
+  CRUX_CI_BASE: ${{ inputs.base }}
 
 jobs:
   budget:
@@ -43,14 +54,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: crux-controller
+          path: crux
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Plan the checks of this tier
         id: plan
-        working-directory: crux-controller
+        working-directory: crux
         run: |
           scripts/framework/ci/run-tier.sh "$TIER" --job "budget-${{ matrix.config }}" --plan
           echo "checks=$(scripts/framework/ci/run-tier.sh "$TIER" --job "budget-${{ matrix.config }}" --count)" >> "$GITHUB_OUTPUT"
@@ -72,13 +83,13 @@ jobs:
           key: zephyr-sdk-${{ env.SDK_VERSION }}-arm-zephyr-eabi
       - name: Prepare the workspace
         if: steps.plan.outputs.checks != '0'
-        working-directory: crux-controller
+        working-directory: crux
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/framework/ci/prepare-job.sh "budget-${{ matrix.config }}"
       - name: Run the checks of this tier
         if: steps.plan.outputs.checks != '0'
-        working-directory: crux-controller
+        working-directory: crux
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/framework/ci/run-tier.sh "$TIER" --job "budget-${{ matrix.config }}"

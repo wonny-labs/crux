@@ -1,18 +1,24 @@
-name: release
+name: framework-release
 
 # A thin wrapper: scripts/framework/ci/run-tier.sh runs the job release of scripts/framework/ci/checks.toml, a dry run of
 # the release flow (CONTRIBUTING.md, CI tiers). It publishes nothing: it creates no tag or GitHub
 # Release and uploads no artefact. Publishing waits for the owner's approval of a tag.
+#
+# Crux's .github/workflows/ci.yml calls this workflow for every pull request, merge to main and
+# nightly run, and its ci-gate job needs it. A called workflow has no trigger, path filter or
+# concurrency group of its own: ci.yml cancels superseded runs, and the scope of a job in
+# scripts/framework/ci/checks.toml selects its checks for a change.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - ".github/workflows/framework-release.yml"
-      - "scripts/framework/release/**"
-      - "west.yml"
-      - "scripts/framework/ci/**"
-  schedule:
-    - cron: "17 2 * * *"
+  workflow_call:
+    inputs:
+      tier:
+        description: "Tier to run; empty runs the tier of the event (CONTRIBUTING.md, CI tiers)"
+        type: string
+        default: ""
+      base:
+        description: "Compare the change with this ref or commit; empty leaves the change unknown"
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       tier:
@@ -20,14 +26,16 @@ on:
         type: choice
         options: [full, fast, nightly]
         default: full
-
-# Supersede only older runs of the same pull request. Runs on main and manual runs are unique.
-concurrency:
-  group: release-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      base:
+        description: "Compare the change with this ref or commit; empty leaves the change unknown"
+        type: string
+        default: ""
 
 permissions:
   contents: read
+
+env:
+  CRUX_CI_BASE: ${{ inputs.base }}
 
 jobs:
   dry-run:
@@ -40,14 +48,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: crux-controller
+          path: crux
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Plan the checks of this tier
         id: plan
-        working-directory: crux-controller
+        working-directory: crux
         run: |
           scripts/framework/ci/run-tier.sh "$TIER" --job release --plan
           echo "checks=$(scripts/framework/ci/run-tier.sh "$TIER" --job release --count)" >> "$GITHUB_OUTPUT"
@@ -69,7 +77,7 @@ jobs:
           key: zephyr-sdk-${{ env.SDK_VERSION }}-arm-zephyr-eabi
       - name: Run the checks of this tier
         if: steps.plan.outputs.checks != '0'
-        working-directory: crux-controller
+        working-directory: crux
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/framework/ci/run-tier.sh "$TIER" --job release

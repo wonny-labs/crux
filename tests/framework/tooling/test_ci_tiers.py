@@ -1015,6 +1015,31 @@ class FrameworkWorkspaceTest(unittest.TestCase):
         self.assertEqual("inactive", mbed["reliance-edge"])
 
 
+class ScriptRootTest(unittest.TestCase):
+    """The scripts that find a folder by their own place climb to the right one from scripts/framework/ci/."""
+
+    # Script, and the folder it means: the repository root or the west workspace folder above it.
+    TARGETS = {"check-patch-range.sh": REPO, "prepare-job.sh": REPO, "budget.sh": REPO.parent,
+               "jenkins/run-job.sh": REPO}
+
+    def test_each_climbs_to_its_folder(self):
+        for name, target in self.TARGETS.items():
+            path = REPO / "scripts/framework/ci" / name
+            with self.subTest(script=name):
+                match = re.search(r'dirname "\$\{BASH_SOURCE\[0\]\}"\)((?:/\.\.)+)', path.read_text())
+                self.assertIsNotNone(match)
+                self.assertEqual(target, (path.parent / match.group(1).lstrip("/")).resolve())
+
+    def test_prepare_job_accepts_the_clone_folder(self):
+        # A job that prepares nothing passes the folder check and changes nothing.
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory) / CLONE / "scripts/framework/ci" / "prepare-job.sh"
+            copy.parent.mkdir(parents=True)
+            copy.write_text(ci_map.PREPARE.read_text())
+            result = subprocess.run(["bash", str(copy), "tooling"], capture_output=True, text=True)
+            self.assertEqual(0, result.returncode, result.stderr)
+
+
 class InstallSdkTest(unittest.TestCase):
     SCRIPT = REPO / "scripts/framework/ci/install-sdk.sh"
 

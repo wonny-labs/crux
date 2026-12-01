@@ -251,7 +251,8 @@ class PatchStyleJob(CannotBeSilenced):
         result, zephyr, log = self.run_fetch()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertTrue((zephyr / "scripts" / "checkpatch.pl").is_file())
-        self.assertRegex(log, r"west update crux(?![-\w])")
+        # Crux is the manifest repository: nothing is fetched for it.
+        self.assertNotRegex(log, r"west update crux(?![-\w])")
         self.assertNotIn("west update zephyr", log)
         self.assertNotRegex(log, r"(?m)^west update$")
 

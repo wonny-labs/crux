@@ -6,7 +6,7 @@
 # nightly run, checks the latest commit only. This is the script of the same name of Crux.
 # See CONTRIBUTING.md#ci-tiers.
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 base=${CRUX_CI_DIFF_BASE:-}
 if [[ -z "$base" ]]; then
     if [[ "${CRUX_CI_EVENT:-}" == post-merge ]]; then

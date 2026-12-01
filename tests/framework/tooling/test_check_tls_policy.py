@@ -295,9 +295,9 @@ class CiMap(unittest.TestCase):
         self.assertEqual(ids.index("base-config") + 1, ids.index("base-tls-policy"))
         run = ci_map.run("base-tls-policy")
         self.assertTrue(run.startswith("cd ..\n"), run)
-        self.assertIn("python scripts/framework/check_tls_policy.py", run)
-        self.assertIn("--config crux-controller/build/base/zephyr/.config", run)
-        self.assertIn("--reference applications/managed_controller/conf/base.conf", run)
+        self.assertIn("python crux/scripts/framework/check_tls_policy.py", run)
+        self.assertIn("--config crux/build/base/zephyr/.config", run)
+        self.assertIn("--reference crux/applications/managed_controller/conf/base.conf", run)
         self.assertIn("--header-root crux", run)
         self.assertEqual("always", ci_map.check("base-tls-policy")["scope"])
 

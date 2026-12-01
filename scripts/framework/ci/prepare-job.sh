@@ -6,7 +6,8 @@
 #
 # The GitHub workflows and scripts/framework/ci/jenkins/run-job.sh call it after they installed the job's
 # tools, and only when the tier selected a check of the job. The clone must be the folder
-# crux-controller in the west workspace folder. A job whose checks set up their own workspace, or
+# crux in the west workspace folder. The workspace comes from scripts/framework/ci/west-framework.yml,
+# Crux's manifest without the wolf projects. A job whose checks set up their own workspace, or
 # need none, prepares nothing here. See CONTRIBUTING.md#ci-tiers.
 set -euo pipefail
 job=${1:-}
@@ -14,16 +15,16 @@ if [[ -z "$job" || $# -ne 1 ]]; then
     printf 'Usage: %s JOB (see scripts/framework/ci/run-tier.sh --list-jobs)\n' "$0" >&2
     exit 2
 fi
-repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-if [[ "$(basename "$repo")" != crux-controller ]]; then
-    printf 'error: the clone must be the folder crux-controller in the west workspace folder, and it is %s. See CONTRIBUTING.md#ci-tiers.\n' "$(basename "$repo")" >&2
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+if [[ "$(basename "$repo")" != crux ]]; then
+    printf 'error: the clone must be the folder crux in the west workspace folder, and it is %s. See CONTRIBUTING.md#ci-tiers.\n' "$(basename "$repo")" >&2
     exit 2
 fi
 cd "$(dirname "$repo")"
 
 # The workspace of the product: west init, west update, then the Python requirements of Zephyr.
 fetch_workspace() {
-    west init -l crux-controller
+    west init -l --mf scripts/framework/ci/west-framework.yml crux
     west update
     python -m pip install -r zephyr/scripts/requirements-base.txt "$@"
 }
@@ -33,20 +34,20 @@ install_sdk() {
 }
 
 case "$job" in
-    tooling | host-OFF | host-ON | static | patch-style | devcontainer | rebuild | release | scheduled-main | product-integration | template)
+    tooling | host-OFF | host-ON | static | patch-style | devcontainer | rebuild | release | product-integration | template)
         ;;
     pins)
-        west init -l crux-controller
+        west init -l --mf scripts/framework/ci/west-framework.yml crux
         west update
         ;;
     boundary)
-        west init -l crux-controller
-        west update crux
+        # Crux is the manifest repository, so the checks find it at ../crux without a fetch.
+        west init -l --mf scripts/framework/ci/west-framework.yml crux
         ;;
     base)
         # The default update only. The checks switch the Mbed TLS group on after they checked the
         # project list, fetch the modules with the Zephyr requirements, then install the SDK.
-        west init -l crux-controller
+        west init -l --mf scripts/framework/ci/west-framework.yml crux
         west update
         ;;
     budget-base)

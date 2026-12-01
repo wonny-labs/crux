@@ -52,7 +52,7 @@ class NativeSimCoverage(unittest.TestCase):
         self.assertIn("west twister -p native_sim/native/64 -T crux/tests/framework", self.run_text)
         self.assertRegex(self.run_text, r"west twister .*--coverage(?![-\w])")
         self.assertIn("--coverage-tool gcovr", self.run_text)
-        self.assertIn('--coverage-basedir "$PWD/crux-controller"', self.run_text)
+        self.assertIn('--coverage-basedir "$PWD/crux"', self.run_text)
         self.assertIn("--coverage-formats txt", self.run_text)
 
     def test_it_has_its_own_output_folder(self):

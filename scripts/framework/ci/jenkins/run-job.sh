@@ -7,14 +7,14 @@
 #
 #   scripts/framework/ci/jenkins/run-job.sh JOB      (the tier comes from $TIER, default auto)
 #
-# The repository must be checked out as <workspace>/crux-controller. See CONTRIBUTING.md#ci-tiers.
+# The repository must be checked out as <workspace>/crux. See CONTRIBUTING.md#ci-tiers.
 set -euo pipefail
 job=${1:-}
 if [[ -z "$job" || $# -ne 1 ]]; then
     printf 'Usage: %s JOB (see scripts/framework/ci/run-tier.sh --list-jobs)\n' "$0" >&2
     exit 2
 fi
-repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 cd "$repo"
 tier=${TIER:-auto}
 # The image names the Zephyr folder of the Dev Container layout; the stage's workspace is elsewhere.
