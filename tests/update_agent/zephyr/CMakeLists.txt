@@ -1,0 +1,21 @@
+# The update agent on native_sim over the real providers: MCUboot's bootutil library for the image
+# state, flash areas on Zephyr's flash simulator for the staging slot, NVS for the attempt record and
+# TF-PSA-Crypto for the digest and the signature. No bootloader runs on native_sim, so the suite
+# supplies the boot data and a hand model of the bootloader's select and erase rules between two
+# simulated boots (src/model.c). Software evidence only (ADR-0005): it says nothing about a board.
+#
+# Needs the mcuboot project (crux-boot west group) and TF-PSA-Crypto (crux-secure-management west
+# group); scripts/test-update-agent-native.sh runs it.
+cmake_minimum_required(VERSION 3.20.0)
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(crux_update_agent_native LANGUAGES C)
+
+set(repo "${CMAKE_CURRENT_LIST_DIR}/../../..")
+target_sources(app PRIVATE src/main.c src/image.c src/model.c src/composition.c src/flash_cut.c)
+# The private ports and the providers' composition header, as the Host suites name them.
+target_include_directories(app PRIVATE src
+    ${repo}/components/image_state/src
+    ${repo}/components/update_agent/src
+    ${repo}/components/update_agent/ports/zephyr)
+target_link_libraries(app PRIVATE crux::update_agent MCUBOOT_BOOTUTIL)
+target_compile_options(app PRIVATE -Wall -Wextra -Werror)

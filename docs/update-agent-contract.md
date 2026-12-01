@@ -2,7 +2,7 @@
 
 For integrators and reviewers of `components/update_agent`. It says what the agent does, what the core needs from a composition, and what is verified.
 
-The header carries `Status: Experimental` (row W4 of the [update agent design proposal](plans/update-agent-design-proposal.md)); what that tier means for your code, and what is verified, is in the [readiness table](component-readiness.md#readiness-table). This is pull request 2 of the U8 work package: the agent core, its Host fakes and the Host suites. No Zephyr provider, no attempt-record store on a medium, no PSA verify provider and no `native_sim` run exist yet. There is no board or power-fixture result.
+The header carries `Status: Experimental` (row W4 of the [update agent design proposal](plans/update-agent-design-proposal.md)); what that tier means for your code, and what is verified, is in the [readiness table](component-readiness.md#readiness-table). The agent has a portable core with Host fakes (pull request 2 of the U8 work package), and Zephyr providers with a `native_sim` suite (pull request 3). The CI check `update-agent-native-sim` builds the providers, except the boot data reader over `blinfo_lookup()`, and runs the suite on `native_sim`, with a model in place of the bootloader ([result](#what-is-verified-and-by-what)). There is no board or power-fixture result.
 
 Owner: `components/update_agent`. Public header `<crux/update_agent.h>`, usage target `crux::update_agent`, build option `CRUX_BUILD_UPDATE_AGENT` (needs `CRUX_BUILD_IMAGE_STATE`). The header includes `<stdbool.h>`, `<stddef.h>`, `<stdint.h>` and `<crux/image_state.h>` only.
 
@@ -59,17 +59,36 @@ The core includes `src/update_agent_port.h`, a private header that no usage targ
 
 The source is the caller's: a size and a random-access read. `crux_update_source_memory()` makes one over a buffer.
 
+### Zephyr providers
+
+`CONFIG_CRUX_UPDATE_AGENT` links the core with three providers (`components/update_agent/ports/zephyr`), and `CONFIG_CRUX_IMAGE_STATE` links the image state contract over MCUboot's bootutil library (`components/image_state/ports/zephyr`). Both need the mcuboot project of the `crux-boot` west group, and the agent needs PSA Crypto.
+
+| Port | Provider | Composition input |
+| --- | --- | --- |
+| Slot | Flash areas on `slot0_partition` and `slot1_partition`. Sector size from the flash page layout, checked to be uniform; write block from `flash_area_align()`; the trailer area is every sector from the one that holds the swap information (`boot_swap_info_off()`) to the end. | The two partitions |
+| Record | NVS on `crux_update_record_partition`, one id, the record encoded with a format version, a sequence number and a CRC-32 (`src/update_agent_record_codec.h`) | A dedicated partition of at least two erase sectors (row W3) |
+| Verify | PSA Crypto: SHA-256, and ECDSA P-256 over the digest after the DER signature entry is converted to raw r and s (`src/update_agent_der.h`) | `crux_update_zephyr_public_key()`: an uncompressed P-256 point |
+| Progress | none | `crux_update_port_progress()` |
+| Image state | Slots through `boot_image_load_header()`, `boot_read_swap_state()` and `boot_set_next()`; boot data through `blinfo_lookup()` (`CONFIG_CRUX_IMAGE_STATE_BLINFO`) | `CONFIG_RETENTION_BOOTLOADER_INFO_OUTPUT_FUNCTION`, or the composition's own `crux_image_port_shared_data_get()` |
+
+`components/update_agent/ports/zephyr/update_agent_zephyr.h` declares the composition inputs. How a product obtains the public key is open question Q3 of the proposal.
+
 ## Design choices and their sources
 
 | Choice | Label | Source |
 | --- | --- | --- |
 | Test boot first, confirm by the application, revert by the bootloader | Standard (not verified here) | MCUboot's design, as the [image state contract proposal](plans/image-state-contract-proposal.md) records it. Not read again for this change. |
 | Strictly newer version, checked by the application before any write | Project-specific workaround for a standard requirement (not verified here) | Proposal U3 and owner decisions 4 and 5. The planning record cites RFC 9019 and MCUboot's overwrite-only downgrade prevention; neither was read for this change. |
-| Header and metadata layout: magic `0x96f3b83d`, RAM-load flag `0x20`, metadata magics `0x6907` and `0x6908`, entries of a 16-bit type and a 16-bit length, `SHA256` `0x10`, `ECDSA_SIG` `0x22` | Standard (MCUboot image format) | Verified on pinned source: MCUboot `6d3b3d2c`, `boot/bootutil/include/bootutil/image.h`. Restated in `src/update_agent_image.h`, not copied. |
-| The signed range is header, body and protected area | Standard | Verified on pinned source for the pure-signature path: `boot/bootutil/src/image_validate.c` at `6d3b3d2c`. That the SHA-256 entry covers the same range on the hashed path is Inference (the hashing function was not read). |
+| Header and metadata layout: magic `0x96f3b83d`, RAM-load flag `0x20`, metadata magics `0x6907` and `0x6908`, entries of a 16-bit type and a 16-bit length, `SHA256` `0x10`, `ECDSA_SIG` `0x22` | Standard (MCUboot image format) | Verified on pinned source: MCUboot `725d63c9` (the revision `west.yml` pins), `boot/bootutil/include/bootutil/image.h`. Restated in `src/update_agent_image.h`, not copied. |
+| The signed range is header, body and protected area | Standard | Verified on pinned source for the pure-signature path: `boot/bootutil/src/image_validate.c` at `725d63c9`. That the SHA-256 entry covers the same range on the hashed path is Inference (the hashing function was not read). |
 | The agent looks for the SHA-256 and signature entries in the unprotected area only | Project-specific | The bootloader accepts the signature entry in either area (`image_validate.c`). An image that carries it in the protected area is refused, which is the safe side. |
 | Header written last, magic block last within it | Project-specific | Proposal U4. Whether a real device tears a write as the Host model assumes is Not verified. |
 | Seqlock for the status snapshot, try-lock for the calls | Not verified (no external source read) | The try-lock matches `crux/image_state.h`. A seqlock over atomics is a common reader-never-blocks-writer pattern; no external source was read for it here. |
+| Test request with `boot_set_next(fa, false, false)` on the inactive slot, confirm with `boot_set_next(fa, true, true)` on the running slot | Standard | Verified on pinned source: `boot/bootutil/src/bootutil_public.c` at MCUboot `725d63c9`, the variant built without `MCUBOOT_BOOTUTIL_LIB_FOR_DIRECT_XIP` (magic unset: magic, then swap information as test; magic good: image_ok only when it is unset; magic bad: an error, no write). Zephyr's `boot_write_img_confirmed()` makes the same confirm call (`subsys/dfu/boot/mcuboot.c` at Zephyr `41d10b59`, v4.5.0). `boot_set_pending()` is not used because it always names the secondary slot. |
+| Signature entry as DER `Ecdsa-Sig-Value`, converted to raw r and s for `psa_verify_hash()` | Standard | MCUboot parses this encoding: `bootutil_decode_sig()` in `boot/bootutil/include/bootutil/crypto/ecdsa.h` at `725d63c9`, read. It accepts bytes after the sequence; the agent's parser refuses them. `imgtool` at `725d63c9` pads the entry with zero bytes only with `--pad-sig`, which is off by default (`scripts/imgtool/keys/ecdsa.py` and `main.py`, read), so the agent refuses a padded entry (Inference; no case uses an `imgtool` image). |
+| Attempt record in NVS on a dedicated partition, with its own CRC-32 | Documented but optional | Zephyr NVS (`include/zephyr/kvss/nvs.h` at `41d10b59`, read); the dedicated partition is row W3, the own CRC row U2. |
+| Trailer area from `boot_swap_info_off()`, rounded down to a sector | Project-specific | `boot_swap_info_off()` is public in `bootutil_public.h` at `725d63c9`. The trailer offsets are in `boot/bootutil/src/bootutil_misc.h`: magic at the end, then image_ok, copy_done and swap information, each `BOOT_MAX_ALIGN` lower; the swap size, encryption keys and swap status lie below the swap information. That RAM load without encryption uses none of those lower fields is Inference, not verified. `BOOT_MAX_ALIGN` comes from `CONFIG_MCUBOOT_BOOT_MAX_ALIGN` (Zephyr `modules/Kconfig.mcuboot` at `41d10b59`). If the bootloader is built with another value, its trailer fields lie elsewhere (Inference from these offsets); nothing checks that the two match. |
+| Power cuts on `native_sim` through the flash simulator's write and erase callbacks | Documented but optional | `include/zephyr/drivers/flash/flash_simulator.h` at `41d10b59` (`flash_simulator_set_callbacks()`), read |
 
 ## What is verified, and by what
 
@@ -81,7 +100,18 @@ The source is the caller's: a size and a random-access read. `crux_update_source
 | `UpdateAgent.table` | Every resting state against every event, the refused pairs included; re-entry from inside an attempt is busy; cancel at each phase; each step's failure; a concurrent status reader |
 | `UpdateAgent.power_cut` | Rows PC0 to PC17 with their slot state, outcome and recovery, and a sweep that cuts every medium operation of an attempt as landed, torn and lost |
 | `UpdateAgent.nodiscard`, `UpdateAgent.boundary` | An ignored result fails the build; the public header and the core name no Zephyr, bootloader, NVS or PSA facility |
+| `UpdateAgent.encoding` | The record encoding rejects every single-bit flip, every torn prefix and every field outside its range; the DER signature conversion is strict |
 
 The fakes are not real facilities. The digest is not SHA-256 and the signature is not ECDSA: they stand in for the verify port. The bootloader is the image state contract's hand model, not MCUboot. A pass shows that the agent follows its own tables over these fakes, and nothing more.
 
-**Not verified:** the Zephyr providers, NVS as the record store, PSA verification with known-answer vectors, the real bootloader on `native_sim`, how a real device tears a header, magic or flag write, erase durations and watchdog behaviour, and any board or power-fixture case. These are pull request 3 of the work package and the board items listed in section U7 of the proposal.
+**The `native_sim` suite** (`tests/update_agent/zephyr`, run by `scripts/test-update-agent-native.sh`) runs the agent over the Zephyr providers, MCUboot's bootutil library on the flash simulator, NVS and TF-PSA-Crypto, with images signed by keys generated at run time. It covers a confirmed test boot, a revert, refusals that leave the staging slot untouched, the NVS record with a cut at every byte of a store and a clear, and power cuts at sampled operations of a whole attempt followed by recovery. Between two boots a hand model of the bootloader applies the rules of the Host double; it is not MCUboot's loader and does not validate images. The suite supplies the boot data itself. **Result:** 5 of 5 cases passed, 0 failed, 0 skipped, on `native_sim/native/64` at revision `7cc7a8f4`, in the CI check `update-agent-native-sim` of the `psa-crypto` job ([run 46656074016](https://github.com/wonny-labs/crux/actions/runs/46656074016)). This is software evidence only ([ADR-0005](decisions/0005-native-sim-test-watchdog-for-system-consumers.md)). It shows nothing about a board or a real bootloader.
+
+**Not verified:**
+
+- The Zephyr providers on a board target: no check builds them for any board, and none ran on one.
+- Power cuts at the operations that the suite does not sample.
+- PSA verification with known-answer vectors: no such case exists. The suite signs with keys generated at run time.
+- The boot data through `blinfo_lookup()` (`image_state_blinfo.c`): no check builds or runs it. The suite sets `CONFIG_CRUX_IMAGE_STATE_BLINFO=n`, and no bootloader runs on `native_sim`.
+- An image signed by `imgtool`: the suite builds and signs its own images.
+- NVS garbage collection under a cut.
+- Board items (section U7 of the proposal): the real bootloader's select, erase and validation; how a real device tears a header, magic or flag write; erase durations and watchdog behaviour; any board or power-fixture case.

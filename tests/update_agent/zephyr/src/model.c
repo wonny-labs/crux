@@ -1,0 +1,139 @@
+/*
+ * A hand model of the bootloader for RAM load with revert, run on the flash simulator between two
+ * simulated boots. It applies the same rules as the image state Host double
+ * (image_state_host_boot()): the slot with the highest version and a valid header is tried first,
+ * the lower slot on equal versions; a slot whose magic is not good, or whose copy_done is set
+ * without image_ok, is erased whole; otherwise copy_done is written and the slot runs. It reads and
+ * writes the trailers through bootutil, so it uses the same trailer layout as the providers. It
+ * does not validate the image (the agent's own check is under test), and whether the real
+ * bootloader behaves like this model is Not verified: it needs a board.
+ */
+#include "suite.h"
+
+#include <bootutil/bootutil_public.h>
+#include <bootutil/image.h>
+#include <zephyr/storage/flash_map.h>
+#include <zephyr/ztest.h>
+
+static const uint8_t slot_area[CRUX_IMAGE_SLOT_COUNT] = {
+    PARTITION_ID(slot0_partition),
+    PARTITION_ID(slot1_partition),
+};
+
+static const struct flash_area *open_slot(crux_image_slot_t slot)
+{
+    const struct flash_area *fa = NULL;
+    zassert_ok(flash_area_open(slot_area[slot], &fa), "slot %u does not open", slot);
+    return fa;
+}
+
+static void erase_area(uint8_t id)
+{
+    const struct flash_area *fa = NULL;
+    zassert_ok(flash_area_open(id, &fa), "area %u does not open", id);
+    zassert_ok(flash_area_flatten(fa, 0, fa->fa_size), "area %u does not erase", id);
+    flash_area_close(fa);
+}
+
+void model_erase_all(void)
+{
+    erase_area(slot_area[0]);
+    erase_area(slot_area[1]);
+    erase_area(PARTITION_ID(crux_update_record_partition));
+}
+
+/* copy_done sits one alignment unit above the swap information (bootutil's trailer layout). */
+static void write_copy_done(const struct flash_area *fa)
+{
+    const uint8_t set = BOOT_FLAG_SET;
+    zassert_ok(flash_area_write(fa, (off_t)(boot_swap_info_off(fa) + BOOT_MAX_ALIGN), &set, 1),
+               "copy_done write failed");
+}
+
+void model_install_confirmed(crux_image_slot_t slot, const uint8_t *image, size_t size)
+{
+    erase_area(slot_area[slot]);
+    const struct flash_area *fa = open_slot(slot);
+    zassert_ok(flash_area_write(fa, 0, image, size), "image write failed");
+    /* As a programming tool leaves a confirmed image: magic and image_ok, then copy_done. */
+    zassert_ok(boot_set_next(fa, false, true), "trailer write failed");
+    write_copy_done(fa);
+    flash_area_close(fa);
+}
+
+static int compare(const struct image_version *a, const struct image_version *b)
+{
+    if (a->iv_major != b->iv_major) {
+        return a->iv_major < b->iv_major ? -1 : 1;
+    }
+    if (a->iv_minor != b->iv_minor) {
+        return a->iv_minor < b->iv_minor ? -1 : 1;
+    }
+    if (a->iv_revision != b->iv_revision) {
+        return a->iv_revision < b->iv_revision ? -1 : 1;
+    }
+    return 0;
+}
+
+void model_boot(void)
+{
+    bool tried[CRUX_IMAGE_SLOT_COUNT] = {false, false};
+    struct image_header header[CRUX_IMAGE_SLOT_COUNT];
+    bool valid[CRUX_IMAGE_SLOT_COUNT];
+
+    for (;;) {
+        int best = -1;
+        for (crux_image_slot_t s = 0; s < CRUX_IMAGE_SLOT_COUNT; s++) {
+            const struct flash_area *fa = open_slot(s);
+            valid[s] = boot_image_load_header(fa, &header[s]) == 0;
+            flash_area_close(fa);
+            if (!valid[s] || tried[s]) {
+                continue;
+            }
+            if (best < 0 || compare(&header[s].ih_ver, &header[best].ih_ver) > 0) {
+                best = s;
+            }
+        }
+        if (best < 0) {
+            composition_set_running_slot(false, 0);
+            return;
+        }
+        crux_image_slot_t slot = (crux_image_slot_t)best;
+        tried[slot] = true;
+        const struct flash_area *fa = open_slot(slot);
+        struct boot_swap_state state;
+        zassert_ok(boot_read_swap_state(fa, &state), "trailer read failed");
+        if (state.magic != BOOT_MAGIC_GOOD ||
+            (state.copy_done == BOOT_FLAG_SET && state.image_ok != BOOT_FLAG_SET)) {
+            flash_area_close(fa);
+            erase_area(slot_area[slot]);
+            continue;
+        }
+        if (state.copy_done != BOOT_FLAG_SET) {
+            write_copy_done(fa);
+        }
+        flash_area_close(fa);
+        composition_set_running_slot(true, slot);
+        return;
+    }
+}
+
+bool model_slot_blank(crux_image_slot_t slot)
+{
+    const struct flash_area *fa = open_slot(slot);
+    const uint8_t erased = flash_area_erased_val(fa);
+    uint8_t buffer[256];
+    bool blank = true;
+    for (size_t offset = 0; blank && offset < fa->fa_size; offset += sizeof(buffer)) {
+        size_t n = fa->fa_size - offset < sizeof(buffer) ? fa->fa_size - offset : sizeof(buffer);
+        zassert_ok(flash_area_read(fa, (off_t)offset, buffer, n), "slot read failed");
+        for (size_t i = 0; i < n; i++) {
+            if (buffer[i] != erased) {
+                blank = false;
+                break;
+            }
+        }
+    }
+    flash_area_close(fa);
+    return blank;
+}

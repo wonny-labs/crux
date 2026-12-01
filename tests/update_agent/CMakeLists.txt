@@ -24,6 +24,16 @@ endforeach()
 set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut PROPERTIES
     TIMEOUT 60)
 
+# The record encoding and the signature conversion that the Zephyr providers use. Pure functions
+# of the core library; no fake is needed.
+add_executable(update_agent_encoding test_encoding.c harness.c)
+target_include_directories(update_agent_encoding PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+    ${UPDATE_AGENT_DIR}/src)
+target_link_libraries(update_agent_encoding PRIVATE crux::update_agent)
+target_compile_options(update_agent_encoding PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME UpdateAgent.encoding COMMAND update_agent_encoding)
+set_tests_properties(UpdateAgent.encoding PROPERTIES TIMEOUT 20)
+
 # Usage target: a C and a C++17 consumer name crux::update_agent alone, and the build asserts that
 # the target carries no native include directory, definition or link requirement.
 add_library(update_agent_consumer_c OBJECT consumer.c)

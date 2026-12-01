@@ -1,0 +1,8 @@
+common:
+  platform_allow: [native_sim/native/64]
+  integration_platforms: [native_sim/native/64]
+  timeout: 600
+tests:
+  crux.update_agent.native.tf_psa_crypto:
+    tags: [crux, update_agent, psa-tf-psa-crypto]
+    extra_args: EXTRA_CONF_FILE=tf-psa-crypto.conf

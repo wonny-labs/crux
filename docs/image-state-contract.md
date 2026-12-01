@@ -1,6 +1,6 @@
 # Image state contract
 
-Status: **Experimental.** The first piece of the contract's implementation: the public header, the pure functions, the portable core and a Host test double. No bootloader provider exists, and nothing here ran on a board, in a bootloader or on `native_sim`. The decisions are rows I1 to I7 of the [image state contract proposal](plans/image-state-contract-proposal.md), which the owner approved as Experimental on 15 November 2026 and whose implementation scope the owner approved on 16 November 2026. Rows I8 and I9 are approved too (see the proposal's [Decisions](plans/image-state-contract-proposal.md#decisions)). The first consumer is the [update agent](update-agent-contract.md), on the Host only. It has no Zephyr provider and no `native_sim` case yet; the owner approved the Zephyr provider and the `native_sim` cases as a later work package of the [update agent work package](plans/update-agent-design-proposal.md#owner-decisions).
+Status: **Experimental.** The first piece of the contract's implementation: the public header, the pure functions, the portable core, a Host test double and a Zephyr provider over MCUboot's bootutil library (`components/image_state/ports/zephyr`). The CI check `update-agent-native-sim` builds the provider's bootutil part and runs it on `native_sim`, with a model in place of the bootloader; its boot data reader over `blinfo_lookup()` is not built ([what is verified](#what-is-verified-and-by-what)). Nothing here ran on a board or with a real bootloader. The decisions are rows I1 to I7 of the [image state contract proposal](plans/image-state-contract-proposal.md), which the owner approved as Experimental on 15 November 2026 and whose implementation scope the owner approved on 16 November 2026. Rows I8 and I9 are approved too (see the proposal's [Decisions](plans/image-state-contract-proposal.md#decisions)). The first consumer is the [update agent](update-agent-contract.md), on the Host and on `native_sim`.
 
 Owner: `components/image_state`. Public header `<crux/image_state.h>`, usage target `crux::image_state`. The header includes `<stdbool.h>`, `<stddef.h>` and `<stdint.h>` only. No Zephyr, MCUboot or bootutil header or type is part of it.
 
@@ -49,10 +49,11 @@ A product image never links the Host double. A provider over a real bootloader w
 | O8 | Yes | A cut during staging gives `NOT_BOOTED`. A cut after `requested` was set and before the writes landed gives `REVERTED`. |
 | Scenarios | Yes | Stage, request, reset, start, classify: a full update, an update left unconfirmed, a refused image, and an update from slot 1 |
 
+**Verified on `native_sim`:** case **N1** passed. It is part of the update agent's suite (`tests/update_agent/zephyr`): the Zephyr provider (`components/image_state/ports/zephyr`) over the real bootutil on the flash simulator, with the hand model between resets, for a full update, a revert and refused images. The agent refuses those images before any write; the model does not validate images, so a refusal by a bootloader is not covered. The suite's 5 cases passed, 0 failed, 0 skipped, on `native_sim/native/64` at revision `7cc7a8f4`, in the CI check `update-agent-native-sim` ([run 46656074016](https://github.com/wonny-labs/crux/actions/runs/46656074016)). The suite supplies the boot data itself (`CONFIG_CRUX_IMAGE_STATE_BLINFO=n`), so `image_state_blinfo.c` is not built. This is software evidence only ([ADR-0005](decisions/0005-native-sim-test-watchdog-for-system-consumers.md)).
+
 **Not run, and why:**
 
-- **V2 and N1** are `native_sim` cases. No `native_sim` result exists. They need the Zephyr provider over the real bootutil, which is not built.
-- The `native_sim` column of every other case is not run for the same reason.
+- **V2** (the compare against a hand model of `boot_compare_version`) has no case yet. The `native_sim` column of every other case is not run.
 - **T1 to T7** are target cases. They need a board, the real bootloader, the retained shared data and, for T6 and T7, a power fixture and the eMMC driver. No board, bootloader or target result exists.
 - That the hand model matches the real bootloader, that the shared data survives the jump into the SDRAM-loaded image, and anything about cache ordering are **Not verified**.
 

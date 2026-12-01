@@ -4,9 +4,10 @@
  *
  * Status: Experimental (image state contract proposal, rows I1 to I7; ADR-0001 decision 4). A
  * change is listed in the release notes. It becomes Unstable only under the condition of row I7.
- * The contract has one provider so far, the Host double of this component, which is a test double
- * and not a bootloader. No Zephyr, MCUboot or board provider exists yet, so nothing here says how
- * a real bootloader behaves. See docs/image-state-contract.md.
+ * The contract has two providers: the Host double of this component, which is a test double and
+ * not a bootloader, and a Zephyr provider over MCUboot's bootutil library. Neither has run with a
+ * real bootloader or on a board, so nothing here says how a real bootloader behaves. See
+ * docs/image-state-contract.md.
  *
  * The contract describes one image in two slots, numbered like the bootloader numbers them. It has
  * three operations on state: query (crux_image_boot_record_get() and crux_image_slot_get()), a
