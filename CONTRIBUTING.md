@@ -97,7 +97,7 @@ review, and a build in CI is not a run on a board.
 
 ### CI tiers
 
-CI runs in the three tiers of Crux, with its entry point, tier names, map file format and Jenkins parameters, as the [Crux CI page](https://github.com/wonny-labs/crux/blob/7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9/docs/ci.md) describes.
+CI runs in the three tiers of Crux, with its entry point, tier names, map file format and Jenkins parameters, as the [Crux CI page](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/ci.md) describes.
 `scripts/ci/tiers.py` is a copy of the Crux selector.
 
 | Tier | When | What runs |
@@ -225,7 +225,7 @@ Crux's former controller sample used this repository's former Kconfig prefix, an
 `CONFIG_CRUX_CONTROLLER_M3`, as a further owner of the native watchdog next to `WDT_SHELL`,
 `HWINFO_SHELL` and `TASK_WDT_HW_FALLBACK`, not because of the prefix. The note
 `docs/findings/s4-system-composition.md` records this as read at Crux `37c92b18`, and the same
-check was in the Crux source at `8e3737d2`, `1c4cf284`, `c5439c51`, `ea16f99f`, `ce2eb313`, `13c950bb`, `bd9efbc7`, `62ed69f1`, `05a50475`, `13301954`, `a70e20ea` and `cb0c0847` and is at `7bdd6e2b`
+check was in the Crux source at `8e3737d2`, `1c4cf284`, `c5439c51`, `ea16f99f`, `ce2eb313`, `13c950bb`, `bd9efbc7`, `62ed69f1`, `05a50475`, `13301954`, `a70e20ea`, `cb0c0847` and `7bdd6e2b` and is at `bf9a0bb1`
 (`components/system/ports/zephyr/CMakeLists.txt`). This repository never defines that symbol.
 
 ## Commits and pull requests

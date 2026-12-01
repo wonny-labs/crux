@@ -71,5 +71,5 @@ provenance, status or verification markers than its entry in
 never raise one. The test matches text only; review applies the checklist to everything else.
 
 Rationale and sources: the
-[Crux documentation guidelines](https://github.com/wonny-labs/crux/blob/7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9/docs/documentation-guidelines.md)
+[Crux documentation guidelines](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/documentation-guidelines.md)
 at the pinned revision.

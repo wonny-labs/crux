@@ -60,14 +60,16 @@ QUOTES = (
 # checks that every quote of the pin is in QUOTES or here). west.yml is the Crux tool's. In
 # CHANGELOG.md the entry that records a move is history. CONTRIBUTING.md is a person's: its link to
 # the Crux CI page stands for the copy of the selector in scripts/ci/tiers.py, and its sentence on
-# the include check records where the check was found; both move after that is checked again. The
-# copy tests/framework/interactive/nsos_rdhup.cmake records the Crux revision it was adapted from, and
+# the include check records where the check was found; both move after that is checked again. Its
+# link to the Crux naming registry names the commit the registry was read at. The copy
+# tests/framework/interactive/nsos_rdhup.cmake records the Crux revision it was adapted from, and
 # test_native_sim_interactive.py ties that revision to west.yml on purpose: after a pin move that test
 # fails until a person has compared the copy with the new Crux and moved the three quotes.
 KEPT = (
     ("west.yml", "revision: {full}"),
     ("CHANGELOG.md", "to `{short}`"),
     ("CONTRIBUTING.md", LINK + "docs/ci.md"),
+    ("CONTRIBUTING.md", LINK + "docs/naming-registry.md"),
     ("CONTRIBUTING.md", "and is at `{short}`"),
     ("tests/framework/interactive/nsos_rdhup.cmake", "nsos_rdhup.cmake at {short12}"),
     ("tests/tooling/test_native_sim_interactive.py", "nsos_rdhup.cmake at {short12}"),

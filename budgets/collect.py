@@ -22,11 +22,12 @@ import sys
 
 TARGET = "mimxrt1060_evk@B//qspi"
 
-# The controller's firmware identity, defined in RELEASE.md ("Firmware identity"): Crux's
-# crux-firmware-identity-v1 (scripts/record-build-provenance.py) with the configuration hashed as
-# workspace_mapped_config gives it, so the same sources and configuration built at another workspace
-# path give the same identity. The algorithm name is inside the hashed record, so a v1 and a v2 value
-# of the same build differ, and every record names the algorithm next to the value.
+# The controller's firmware identity, defined in RELEASE.md ("Firmware identity"): Crux's earlier
+# crux-firmware-identity-v1 with the configuration hashed as workspace_mapped_config gives it, so the
+# same sources and configuration built at another workspace path give the same identity. The pinned
+# Crux's scripts/record-build-provenance.py records the same definition. The algorithm name is inside
+# the hashed record, so a v1 and a v2 value of the same build differ, and every record names the
+# algorithm next to the value.
 IDENTITY_ALGORITHM = "crux-firmware-identity-v2"
 BUILD_INFO = "build_info.yml"
 DISABLED_OPTION = re.compile(rb"# CONFIG_[A-Za-z0-9_]+ is not set")
