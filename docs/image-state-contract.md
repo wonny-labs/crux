@@ -32,7 +32,7 @@ There is no permanent request, no staging write or erase, no bootloader update a
 | Host double | `ports/host/image_state_host.c` | Memory slots, a write log, failure injection, and a hand model of the bootloader's select and erase rules |
 | Double's controls | `ports/host/image_state_host.h` | Not under `include/`. Only the targets that test the contract name this directory. |
 
-A product image never links the Host double. A provider over a real bootloader will implement the private port, and Q6 of the record (which directory holds it) stays open.
+A product image never links the Host double. The Zephyr provider implements the private port, and Q6 of the record (which directory holds it) stays open.
 
 ## What is Verified, and by what
 
