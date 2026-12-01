@@ -24,8 +24,8 @@ Replace `<repository-url>` with the address you were given for this repository. 
 folder that the commands below use.
 
 ```bash
-git clone <repository-url> crux-controller
-cd crux-controller
+git clone <repository-url> crux
+cd crux
 git switch -c test/time-sync-range-start
 python3 -m venv .venv && . .venv/bin/activate && python -m pip install pyyaml clang-format==18.1.8
 ```

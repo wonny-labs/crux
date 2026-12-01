@@ -43,7 +43,7 @@ profiles ([board route](board-bring-up.md#vs-code-tasks-and-debug-profiles)).
 `scripts/framework/pending/devcontainer/check-host.sh` checks the folder layout on the host before the container is created. VS Code runs it
 as the `initializeCommand` of `devcontainer.json`, on the host side, so it needs bash there: open the folder from
 WSL, as [With VS Code](#with-vs-code) says. It refuses, with a line that starts `check-host:` and exit status 2, a
-clone that is not in a folder named `crux-controller`, a parent folder that is your home directory or `/`, and a
+clone that is not in a folder named `crux`, a parent folder that is your home directory or `/`, and a
 parent folder that holds `.ssh`, `.gnupg`, `.bashrc`, `.profile` or `.gitconfig`. It only warns when the parent
 folder holds other entries, because the container sees them (`.crux-extra-ca.crt` is not one of them).
 `scripts/framework/dev-shell.sh` does not run it. `setup.sh` has a smaller check of its own in the container: the folder name
@@ -87,7 +87,7 @@ Nothing in the files uses `host.docker.internal`, the Docker socket or a mount o
 The setup contacts these hosts. Only `mcr.microsoft.com` (the `FROM` line of `scripts/framework/pending/devcontainer/Dockerfile`),
 `www.segger.com` (`scripts/framework/pending/devcontainer/jlink/install-jlink.sh`) and the `github.com` remotes of `west.yml` are read from
 the files. The other names are the usual ones and were not looked
-up, and Zephyr's own manifest, which the pinned Crux imports, was not read for this page: it may name
+up, and Zephyr's own manifest, which `west.yml` imports, was not read for this page: it may name
 more hosts. A firewall or proxy must allow them.
 
 | Host | What for | When |
@@ -95,7 +95,7 @@ more hosts. A firewall or proxy must allow them.
 | `mcr.microsoft.com` | the base image named in the Dockerfile, pulled by the Docker daemon | the first image build, and when the digest changes |
 | the Ubuntu package mirrors that the base image is set up with | `apt-get install` of the packages in the Dockerfile | the image build |
 | PyPI (`pypi.org` and its file host) | `pip install` of `scripts/framework/pending/devcontainer/requirements-tools.txt` and of the Zephyr requirement files | the first setup, and when a requirements file changes |
-| `github.com` | `west update`: this repository's manifest projects from `github.com/wonny-labs` and `github.com/zephyrproject-rtos` | the first setup, and `west update` after a pin change |
+| `github.com` | `west update`: this repository's manifest projects from `github.com/zephyrproject-rtos` | the first setup, and `west update` after a pin change |
 | `api.github.com` and the GitHub release downloads | `west sdk install`, the Zephyr SDK | the first setup, and after an SDK version change |
 | `www.segger.com` | the J-Link version pinned in the Dockerfile, downloaded by `scripts/framework/pending/devcontainer/jlink/install-jlink.sh` unless a placed package or `CRUX_JLINK_URL` overrides it, or `CRUX_JLINK=0` skips it. The `devcontainer` CI job sets `CRUX_JLINK=0`, and any other automated image build should do the same, so that it never downloads from SEGGER ([board route](board-bring-up.md#3-open-the-dev-container-with-the-probe)) | the image build |
 | Docker Hub | the `hello-world` check of [Set up the Dev Container](getting-started.md#set-up-the-dev-container) and the `curlimages/curl` test of the proxy section | once each |
@@ -178,7 +178,7 @@ below).
 `.crux-extra-ca.crt`, in the workspace folder, which is the parent folder of the clone and outside the repository:
 
 ```bash
-cp /path/to/company-ca.pem ~/work/crux-controller-workspace/.crux-extra-ca.crt
+cp /path/to/company-ca.pem ~/work/crux-workspace/.crux-extra-ca.crt
 ```
 
 In the container the file is `/workspaces/ws/.crux-extra-ca.crt`. That folder is mounted in both routes, so this
@@ -233,9 +233,9 @@ openssl x509 -noout -issuer -subject -in company.crt
 
 ## Layout
 
-The Dev Container mounts the parent folder of the clone as the west workspace, so that `.west/`, `zephyr/`,
-`modules/`, `crux/` and the other projects of the manifest (several GiB together; no size was measured)
-are on your Linux file system and survive a rebuild of the image. Use a folder of its own, empty apart from the clone, and name the clone `crux-controller`,
+The Dev Container mounts the parent folder of the clone as the west workspace, so that the clone `crux/`, `.west/`,
+`zephyr/`, `modules/` and the other projects of the manifest (several GiB together; no size was measured)
+are on your Linux file system and survive a rebuild of the image. Use a folder of its own, empty apart from the clone, and name the clone `crux`,
 because `west.yml` requires that name. The setup script stops with a message if the clone has another name or if
 the parent folder is a home directory, and the VS Code route checks the layout earlier still, with `check-host.sh`. The reason for an empty folder: `west init -l` puts `.west/` there and
 `west update` fetches the projects of the manifest next to the clone (`west list` shows each path after the
@@ -243,14 +243,16 @@ setup), and the whole folder is bind-mounted, readable and writable, into the co
 exposed to the container and can clash with those folders.
 
 ```bash
-mkdir -p ~/work/crux-controller-workspace && cd ~/work/crux-controller-workspace
-git clone -c core.autocrlf=false https://github.com/wonny-labs/crux-controller.git crux-controller
+mkdir -p ~/work/crux-workspace && cd ~/work/crux-workspace
+git clone -c core.autocrlf=false https://github.com/wonny-labs/crux.git crux
 ```
 
-Inside the container the workspace is `/workspaces/ws` and the repository is `/workspaces/ws/crux-controller`. The
+Inside the container the workspace is `/workspaces/ws` and the repository is `/workspaces/ws/crux`. The
 Zephyr SDK and the virtual environment (cmake, ninja, west, clang-format, PyYAML and the Python requirements of
 Zephyr) are in a Docker volume of this workspace folder, mounted at `/opt/crux-cache`. The variables
 `ZEPHYR_BASE` and `ZEPHYR_SDK_INSTALL_DIR` are set, as the CI steps set them.
+
+The volume names `crux-controller-dev-cache-*` and the image name `crux-controller-dev` are kept for now.
 
 The two entry routes keep separate cache volumes for the same folder. `scripts/framework/dev-shell.sh` names its volume
 `crux-controller-dev-cache-<number>`, where the number is a checksum of the workspace folder's path;
@@ -266,7 +268,7 @@ docker volume rm crux-controller-dev-cache-<number>
 To see which volume the script uses for a folder, compute the number:
 
 ```bash
-printf '%s' "$HOME/work/crux-controller-workspace" | cksum | cut -d' ' -f1
+printf '%s' "$HOME/work/crux-workspace" | cksum | cut -d' ' -f1
 ```
 
 ## With VS Code
@@ -274,7 +276,7 @@ printf '%s' "$HOME/work/crux-controller-workspace" | cksum | cut -d' ' -f1
 Open the clone from a WSL terminal, so that VS Code runs in WSL and finds Docker there:
 
 ```bash
-cd ~/work/crux-controller-workspace/crux-controller
+cd ~/work/crux-workspace/crux
 code .
 ```
 
@@ -294,7 +296,7 @@ After a change of the pin in `west.yml`, run `west update` by hand: the setup sc
 ## Without VS Code
 
 ```bash
-cd ~/work/crux-controller-workspace/crux-controller
+cd ~/work/crux-workspace/crux
 bash scripts/framework/dev-shell.sh            # a shell in the container, in the repository
 bash scripts/framework/dev-shell.sh <command>  # one command, with the repository as working directory
 ```
@@ -307,7 +309,7 @@ rate limit for the SDK download) and the `CRUX_JLINK*` build arguments that are 
 when `/dev/bus/usb` exists (`CRUX_BOARD_USB_DIR` names another folder), and nothing else of your environment; for a proxy or a company certificate see
 [Behind a proxy or with a company certificate](#behind-a-proxy-or-with-a-company-certificate). It does not run
 `scripts/framework/pending/devcontainer/check-host.sh`. It stops with a message if Docker is missing, if you run it as root, or if the clone
-is not in a folder named `crux-controller`; with the daemon down, you get Docker's own error.
+is not in a folder named `crux`; with the daemon down, you get Docker's own error.
 
 ## Commands inside the container
 
@@ -329,7 +331,7 @@ west twister -p native_sim/native/64 -T crux/tests/framework/base \
   --inline-logs --clobber-output -O twister-out-base-only
 ```
 
-From the repository (`/workspaces/ws/crux-controller`):
+From the repository (`/workspaces/ws/crux`):
 
 ```bash
 cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
@@ -351,8 +353,8 @@ west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux/build/base \
 ```
 
 `CLANG_TIDY` is set in the image, as the static analysis job needs it. The stronger boundary check and the product
-include check of [Set up without the Dev Container](native-setup.md) work unchanged from `/workspaces/ws` (the pinned
-Crux contains the product include check). The container mounts the USB bus of the host and can have the J-Link software
+include check of [Set up without the Dev Container](native-setup.md) work unchanged from `/workspaces/ws` (the clone
+contains the product include check). The container mounts the USB bus of the host and can have the J-Link software
 (`scripts/framework/pending/devcontainer/jlink/`), so a probe can be reached from it after the host steps of
 [board-bring-up.md](board-bring-up.md), whose run list says what has been run; a `native_sim` run is not a board run.
 
@@ -362,17 +364,16 @@ push or share the image. Git ignores a placed package file.
 
 ## After a pin or SDK change
 
-A pin change is a new revision of Crux in `west.yml`; it arrives with a `git pull`. The
+A pin change is a new revision of a project in `west.yml`; it arrives with a `git pull`. The
 setup script runs `west update` only for a workspace that does not exist yet, so run it yourself, then run the
 setup script again: it installs Zephyr's Python requirements again when their files changed (the next call of
 `scripts/framework/dev-shell.sh` would run it too).
 
-A workspace that has no `crux/` folder yet needs the same command once, because the commands of these pages expect
-the Crux checkout there. Any other Crux folder in that workspace is then unused and you can remove it. Build once with
-a pristine build directory (`-p always`).
+Do not reuse a workspace that was made for a `crux-controller` clone: clone `crux` into a new workspace folder, as
+[Layout](#layout) says. After a pin change, build once with a pristine build directory (`-p always`).
 
 ```bash
-bash scripts/framework/dev-shell.sh bash -c 'cd /workspaces/ws && west update && cd crux-controller && bash scripts/framework/pending/devcontainer/setup.sh'
+bash scripts/framework/dev-shell.sh bash -c 'cd /workspaces/ws && west update && cd crux && bash scripts/framework/pending/devcontainer/setup.sh'
 ```
 
 In the VS Code terminal the same is `cd /workspaces/ws && west update`, then

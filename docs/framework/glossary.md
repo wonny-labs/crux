@@ -141,8 +141,8 @@ board image passes. It makes the Crux module refuse a Zephyr that is not the ver
 `docs/framework/findings/s3-file-composition.md` (friction 5): CMake prints that the variable was "not used by the
 project" even when the gate passes.
 
-**Workspace.** The west workspace: the parent folder that holds the clone `crux-controller` next to `.west/` and
-the projects that `west.yml` fetches (`zephyr/`, `modules/`, `crux/`). The Dev Container mounts it at
+**Workspace.** The west workspace: the parent folder that holds the clone `crux` next to `.west/` and
+the projects that `west.yml` fetches (`zephyr/`, `modules/`). The Dev Container mounts it at
 `/workspaces/ws`. Crux's Getting started (`docs/framework/getting-started.md` of Crux at the pinned revision) also calls
 the parent folder of the clone the workspace.
 

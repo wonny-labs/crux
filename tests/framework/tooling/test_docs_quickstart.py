@@ -523,7 +523,7 @@ class Proxy(RefPage):
         self.assertIn("CRUX_EXTRA_CA_FILE", self.setup)
         self.assertIn("which is not a readable file", self.setup)
         self.assertIn("which is not a readable file", self.text)
-        self.assertIn("~/work/crux-controller-workspace/.crux-extra-ca.crt", self.proxy)
+        self.assertIn("~/work/crux-workspace/.crux-extra-ca.crt", self.proxy)
         self.assertIn("/workspaces/ws/.crux-extra-ca.crt", self.proxy)
         convert = "openssl x509 -inform der -in company.cer -out company.crt"
         self.assertIn(convert, self.setup)

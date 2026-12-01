@@ -106,7 +106,7 @@ def named_paths(code):
     found = set()
     for token in REPO_PATH.findall(code):
         found.add(token.rstrip(".,;:"))
-    for token in re.findall(r"crux-controller/((?:scripts|\scripts/framework/pending/devcontainer|tests|app)/[\w./-]+)", code):
+    for token in re.findall(r"crux/((?:scripts|\scripts/framework/pending/devcontainer|tests|app)/[\w./-]+)", code):
         found.add(token.rstrip(".,;:"))
     return {p for p in found if "*" not in p and "<" not in p}
 

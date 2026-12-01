@@ -126,10 +126,10 @@ class DisclosurePolicy(unittest.TestCase):
 
 
 class Dependencies(unittest.TestCase):
-    def test_native_setup_says_west_fetches_crux_from_the_remote_of_the_manifest(self):
+    def test_native_setup_says_west_fetches_nothing_for_crux_the_manifest_repository(self):
         page = " ".join(text("docs/framework/native-setup.md").split())
-        self.assertIn("`west update` fetches Crux from the `crux` remote of `west.yml`, and Zephyr and its "
-                      "modules from GitHub.", page)
+        self.assertIn("`west update` fetches Zephyr and its modules from GitHub. It fetches nothing for Crux: the "
+                      "clone is the manifest repository.", page)
 
     def framework_projects(self):
         """The projects of the framework's CI workspace: Crux's west.yml through the self import of
@@ -372,7 +372,7 @@ class GenericWording(unittest.TestCase):
 
     def test_the_first_change_page_clones_from_the_address_you_were_given(self):
         body = text("docs/framework/first-change.md")
-        self.assertIn("git clone <repository-url> crux-controller", body)
+        self.assertIn("git clone <repository-url> crux", body)
         self.assertIn("the address you were given", body)
         self.assertNotIn("git clone https://", body)
         self.assertNotIn("on GitHub", body)

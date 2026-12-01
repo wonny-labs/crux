@@ -31,7 +31,7 @@ could reach the clone, because CRLF line ends break the shell scripts (see
 - Free disk space for Zephyr, its modules and the SDK. Nothing in the repository states a size.
 
 The workspace directory holds the clone, the `.west` directory, `zephyr/`, `modules/` and the virtual
-environment. The clone must be named `crux-controller`, because `west.yml` sets `self: path: crux-controller`
+environment. The clone must be named `crux`, because `west.yml` sets `self: path: crux`
 and a test pins it. Do not clone into your home directory itself: `west init -l` would put `.west`, `zephyr/`
 and `modules/` there.
 
@@ -47,17 +47,18 @@ whether `native_sim/native/64` builds and runs on an arm64 host was not checked.
 
 ```bash
 mkdir -p ~/crux-ws && cd ~/crux-ws
-git clone https://github.com/wonny-labs/crux-controller.git crux-controller
+git clone https://github.com/wonny-labs/crux.git crux
 python3 -m venv .venv && . .venv/bin/activate
 python -m pip install cmake==3.28.4 ninja==1.11.1 west==1.4.0
-west init -l crux-controller
+west init -l --mf scripts/framework/ci/west-framework.yml crux
 west update
 python -m pip install -r zephyr/scripts/requirements-base.txt \
   -r zephyr/scripts/requirements-build-test.txt \
   -r zephyr/scripts/requirements-run-test.txt
 ```
 
-`west update` fetches Crux from the `crux` remote of `west.yml`, and Zephyr and its modules from GitHub.
+`west update` fetches Zephyr and its modules from GitHub. It fetches nothing for Crux: the clone is the manifest
+repository.
 It takes a while and uses a lot of disk.
 
 The SDK step. CI runs it from the `zephyr` directory, with the version and the install base taken from the
@@ -179,7 +180,7 @@ ctest --test-dir build/host-asan --output-on-failure
 
 Use a different build directory for the second run (for example `build/host-asan`) so that it does not reuse the
 first one; CI starts each matrix leg on a fresh runner. These commands run from the repository root
-(`~/crux-ws/crux-controller`; the `Host tests` job checks the repository out without a separate path). They need
+(`~/crux-ws/crux`; the `Host tests` job checks the repository out without a separate path). They need
 CMake 3.20 or newer, Ninja and a C compiler; the virtual environment above provides the first two.
 
 The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_policy`, `startup`, `management_policy`,
@@ -195,7 +196,7 @@ These are Python tests of the scripts, workflows, documents and build files, plu
 the repository root, with the workspace virtual environment active (or a new one, as CONTRIBUTING shows):
 
 ```bash
-cd ~/crux-ws/crux-controller
+cd ~/crux-ws/crux
 python -m pip install pyyaml
 python -m unittest discover -s tests/framework/tooling -v
 python scripts/framework/check_boundary.py
@@ -209,7 +210,8 @@ check from Crux. From the workspace directory:
 ```bash
 cd ~/crux-ws
 python crux/scripts/framework/check_boundary.py --repo crux --crux-root crux
-python crux/templates/product/check_domain_includes.py --product crux-controller
+cd crux
+python scripts/framework/check_include_domains.py --checker "$PWD/templates/product/check_domain_includes.py"
 ```
 
 Run from the wrong directory, `check_boundary.py` finds none of its trees and fails with status 2 and a message;
