@@ -132,7 +132,7 @@ does not set. The composition therefore stops with `CONFIG_CRUX_SSH is not selec
 ## What a consumer uses, and what is test-only
 
 A platform composition, its board and project configuration, its provider selection and its linkage, belongs to the product and not to a Crux
-component. The image therefore gives the parts a composition reuses, in the Zephyr layer, and keeps **one thin test composition** that calls them, as
+component. Crux therefore gives the parts a composition reuses, in the Zephyr layer, and this image is **one thin test composition** that calls them, as
 `tests/native/management_services` does.
 
 | Part | Who uses it | Where |

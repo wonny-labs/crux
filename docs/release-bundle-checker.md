@@ -2,7 +2,7 @@
 
 Status: **PROVISIONAL, a first shape.** The schema and the checker are not frozen before a product's first real release, and nothing here is a compatibility promise. This page authorises no tag, no publication, no release and no hardware operation, and nothing ran on a board or in a Zephyr build.
 
-The [product composition guide](product-composition.md#release-bundle) links this document and names the schema and the checker below as the provisional ones for the release bundle. This document records the first schema and the first checker. The checker is adapted from the one that the public consumer repository `wonny-labs/crux-controller` already uses (`release/check_bundle.py` at commit `f03dc79`, Apache-2.0), so that the platform and its consumers carry one checker. The framework's release scripts still carry a second one ([Not built](#not-built)).
+The [product composition guide](product-composition.md#release-bundle) links this document and names the schema and the checker below as the provisional ones for the release bundle. This document records the first schema and the first checker. The checker is adapted from the one that the public consumer repository `wonny-labs/crux-controller` already uses (`release/check_bundle.py` at commit `f03dc79`, Apache-2.0), so that the platform and its consumers can share one checker. The framework's release scripts still carry a second one ([Not built](#not-built)).
 
 ## Result
 
@@ -148,9 +148,9 @@ Not ported: the assembler (`assemble_bundle.py`, which imports a budget collecto
 | Whether and how to split the guide's bundle table into public product repositories (hashes only) and private products, see [open question 1](#open-owner-questions) | Owner decision |
 | An assembler that writes this manifest, with no budget import and a required `--target`, adapted from the controller's | Approval |
 | `west crux-pins` output and the build record as bundle items, and a bundle step in `templates/product`. The pin report stays an optional item: the checker never requires it, and a product without west leaves it out | Approval |
-| The framework's release scripts in `scripts/framework/release/` (`assemble_bundle.py`, `rebuild_compare.py`, `check_bundle.py`) still use `runner_image` and `zephyr_bin_sha256`. They must adopt this schema (`build_image`, `image_sha256`) so that one checker remains. They are on a protected path | Approval |
+| The framework's release scripts in `scripts/framework/release/` and `release-manifest.schema.json`, which `check_bundle.py` validates against, would adopt this schema's names ([the manifest](#the-manifest)), so that one checker remains. They are on a protected path | Approval |
 | An "included" mode for a private product, if one needs the image inside its bundle | A private product and its own review |
-| Recompute `firmware_identity` from a build directory (the controller's `rebuild_compare.py` is the model) | Approval |
+| Recompute `firmware_identity` from a build directory in this checker. `scripts/framework/release/rebuild_compare.py` already does it, with the old field names | Approval |
 | Widen the path roots and make the match case-insensitive, with a measured false-positive check on a real bundle | A real bundle |
 | A CI step that checks a sample bundle in a product's workflow | A workflow change under `.github/`. The unit tests already run in the Host workflow |
 
