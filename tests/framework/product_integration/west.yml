@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 # The west manifest of the fixture product: a product repository that imports this repository the way
-# a product does, as the manifest repository of its own workspace (west's T2 topology). It lists
-# crux-controller and imports its manifest, which brings Crux at the commit that west.yml of
-# crux-controller pins, its narrowed import and its other projects. The framework is found as a
-# Zephyr module of the workspace; the product names no path of crux-controller.
+# a product does, as the manifest repository of its own workspace (west's T2 topology). It lists crux
+# and imports its manifest without the wolf projects, which brings Zephyr and the modules at the
+# commits that Crux verified. The framework is part of the Zephyr module crux; the product names no
+# path of it.
 #
 # run.sh copies this folder into a new workspace and writes the commit under test into the copy as
-# the revision of crux-controller. The value below is only what a product would start from.
+# the revision of crux. The value below is only what a product would start from.
 manifest:
   version: "1.2"
+
+  # The test-only picolibc of the framework's native_sim scenarios. run.sh switches the Mbed TLS
+  # group on itself, after it has checked the default project list.
+  group-filter: [+crux-framework-test]
 
   remotes:
     - name: wonny-labs
       url-base: https://github.com/wonny-labs
 
   projects:
-    - name: crux-controller
+    - name: crux
       remote: wonny-labs
       revision: main
-      import: true
+      import:
+        name-blocklist:
+          - wolfssl
+          - wolfssh
+          - wolfpsa
 
   self:
     path: product

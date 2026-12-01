@@ -18,13 +18,13 @@ The framework stays a Zephyr module that the copy imports with west at a pinned 
 
 ## Start a product
 
-You need a clone of `crux-controller` at the commit to start from, in a folder named `crux-controller`, and the tools of the framework's [Getting started](https://github.com/wonny-labs/crux-controller/blob/main/docs/getting-started.md) page.
+You need a clone of `crux` at the commit to start from, in a folder named `crux`, and the tools of Crux's [Getting started](https://github.com/wonny-labs/crux/blob/main/docs/getting-started.md) page.
 Run these commands in the folder that holds the clone:
 
 ```sh
 mkdir product-workspace
-cp -R crux-controller/template product-workspace/product
-python3 scripts/framework/pin_template.py --framework crux-controller product-workspace/product/west.yml
+cp -R crux/templates/framework-product product-workspace/product
+python3 crux/scripts/framework/pin_template.py --crux crux product-workspace/product/west.yml
 cd product-workspace
 git -C product init
 git -C product add .
@@ -33,9 +33,9 @@ west init -l product
 west update
 ```
 
-The third command writes the full commit SHA of your clone as the framework's revision in `product/west.yml`.
-The first time, it also writes that SHA as `template-revision` under `self: userdata`, the record of the framework commit that the copy was made from.
-`west update` then fetches the framework at that commit, and Crux, Zephyr and the modules at the commits that the framework's own `west.yml` pins.
+The third command writes the full commit SHA of your clone as the revision of `crux` in `product/west.yml`.
+The first time, it also writes that SHA as `template-revision` under `self: userdata`, the record of the Crux commit that the copy was made from.
+`west update` then fetches Crux, with its framework, at that commit, and Zephyr and the modules at the commits that Crux's own `west.yml` pins.
 
 Build and run, from `product-workspace`:
 
@@ -49,22 +49,22 @@ On `native_sim` the log shows `product: init` and `product: start` after the fra
 `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON` stops the build when the workspace has another Zephyr than the one Crux verified.
 To give the product folder another name, also change `self: path` in `west.yml`.
 
-## Move the framework pin
+## Move the Crux pin
 
 Run the same script against a clone at the new commit, then `west update`:
 
 ```sh
-python3 scripts/framework/pin_template.py --framework crux-controller product-workspace/product/west.yml
+python3 crux/scripts/framework/pin_template.py --crux crux product-workspace/product/west.yml
 ```
 
 It moves the revision and keeps `template-revision`.
-Read the framework's `CHANGELOG.md` between the two commits first: it states the compatibility changes and the upgrade steps.
+Read the Crux commits between the two revisions first (`git -C crux log OLD..NEW`): an incompatible change carries a `BREAKING CHANGE:` footer with its upgrade steps.
 
 ## What reaches a copy
 
-- The framework module reaches the copy when the product moves its pin.
-- Later changes to this template folder never reach a copy. A copy has no Git link to `crux-controller`, as a repository made from a GitHub template repository has none to its template.
-- The copy depends on the framework only through `<crux/fwk/framework.h>` and the other headers of `include/`, the start function, the Kconfig symbol `CONFIG_CRUX_FWK` and the build options. Their changes follow the stability tiers of the specification, section 3.4.
+- The framework reaches the copy, with Crux, when the product moves its pin.
+- Later changes to this template folder never reach a copy. A copy has no Git link to `crux`, as a repository made from a GitHub template repository has none to its template.
+- The copy depends on the framework only through `<crux/fwk/framework.h>` and the other headers of `framework/include/`, the start function, the Kconfig symbol `CONFIG_CRUX_FWK` and the build options. Their changes follow the stability tiers of the specification, section 3.4.
 - `template-revision` tells you which version of this folder to compare when you want to adopt a later template change by hand.
 
 ## Boards

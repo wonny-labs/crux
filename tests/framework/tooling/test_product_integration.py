@@ -4,8 +4,8 @@ imports this repository into a west workspace of its own, builds on native_sim a
 
 The rules held here:
 
-- the fixture is a product: its manifest lists crux-controller and imports its manifest, so Crux
-  comes at the pin of this repository, and its CMake file names no path of crux-controller;
+- the fixture is a product: its manifest lists crux and imports its manifest without the wolf projects, so Zephyr
+  comes at the commits that Crux verified, and its CMake file names no path of Crux;
 - tests/framework/product_integration/manifest.py writes the commit under test into the copy of the manifest,
   and refuses anything else than a full commit and a manifest of that shape;
 - tests/framework/product_integration/run.sh makes a new workspace from the commit under test, refuses to
@@ -52,20 +52,19 @@ class FixtureProduct(unittest.TestCase):
     def test_the_manifest_imports_this_repository_as_a_project(self):
         manifest = fixture_manifest()["manifest"]
         projects = {p["name"]: p for p in manifest["projects"]}
-        self.assertEqual(["crux-controller"], list(projects))
-        self.assertIs(True, projects["crux-controller"]["import"])
+        self.assertEqual(["crux"], list(projects))
+        self.assertEqual(["wolfssl", "wolfssh", "wolfpsa"], projects["crux"]["import"]["name-blocklist"])
         self.assertEqual("product", manifest["self"]["path"])
-        # Crux comes through the import, at the pin of this repository, with its narrowed import.
-        self.assertNotIn("crux", projects)
-        self.assertNotIn("group-filter", manifest)
+        # Only the test-only libc group is on; run.sh switches the Mbed TLS group on itself.
+        self.assertEqual(["+crux-framework-test"], manifest["group-filter"])
 
     def test_the_remote_of_the_project_is_the_one_of_this_repository(self):
+        # This repository is wonny-labs/crux on GitHub (README.md).
         manifest = fixture_manifest()["manifest"]
         remotes = {r["name"]: r["url-base"] for r in manifest["remotes"]}
         project = manifest["projects"][0]
-        own = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
-        crux_base = next(r["url-base"] for r in own["remotes"] if r["name"] == "crux")
-        self.assertEqual(crux_base, remotes[project["remote"]])
+        self.assertEqual("https://github.com/wonny-labs/crux",
+                         f"{remotes[project['remote']]}/{project.get('repo-path', project['name'])}")
 
     def test_the_cmake_file_names_no_path_of_crux_controller(self):
         text = (FIXTURE / "CMakeLists.txt").read_text()
@@ -119,7 +118,7 @@ class ManifestTool(unittest.TestCase):
         manifest = yaml.safe_load(text)["manifest"]
         project = manifest["projects"][0]
         self.assertEqual(SHA, project["revision"])
-        self.assertIs(True, project["import"])
+        self.assertEqual({"name-blocklist": ["wolfssl", "wolfssh", "wolfpsa"]}, project["import"])
         self.assertEqual(fixture_manifest()["manifest"]["remotes"], manifest["remotes"])
         self.assertEqual("product", manifest["self"]["path"])
 
@@ -134,14 +133,15 @@ class ManifestTool(unittest.TestCase):
         text = "manifest:\n  projects:\n    - name: other\n      revision: main\n"
         status, rewritten, error = rewrite(text, SHA)
         self.assertEqual(1, status)
-        self.assertIn("crux-controller", error)
+        self.assertIn("crux", error)
         self.assertEqual(text, rewritten)
 
     def test_a_project_that_does_not_import_the_manifest_is_refused(self):
-        text = "manifest:\n  projects:\n    - name: crux-controller\n      revision: main\n"
-        status, _, error = rewrite(text, SHA)
-        self.assertEqual(1, status)
-        self.assertIn("import", error)
+        for text in ("manifest:\n  projects:\n    - name: crux\n      revision: main\n",
+                     "manifest:\n  projects:\n    - name: crux\n      revision: main\n      import: true\n"):
+            status, _, error = rewrite(text, SHA)
+            self.assertEqual(1, status)
+            self.assertIn("import", error)
 
 
 class RunScript(unittest.TestCase):

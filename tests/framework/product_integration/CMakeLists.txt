@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The fixture product's application on native_sim. It is built in its own west workspace, where
-# crux-controller is a project and so a Zephyr module that west finds: this file names no path,
-# source or include directory of crux-controller and adds no module. It links the interface target
+# crux is a project and so a Zephyr module that west finds: this file names no path, source or
+# include directory of crux and adds no module. It links the interface target
 # of the framework and calls the framework's image function, as a product image does.
 
 cmake_minimum_required(VERSION 3.20.0)

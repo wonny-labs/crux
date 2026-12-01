@@ -45,7 +45,7 @@ done
 mkdir -p "$dir/zephyr"
 printf '%b' "$FAKE_CONFIG" > "$dir/zephyr/.config"
 printf '%b' "$FAKE_DTS" > "$dir/zephyr/zephyr.dts"
-printf '%s:%s\\n' crux-controller "$FAKE_MODULE" > "$dir/zephyr_modules.txt"
+printf '%s:%s\\n' crux "$FAKE_MODULE" > "$dir/zephyr_modules.txt"
 : > "$dir/zephyr/zephyr.bin"
 : > "$dir/zephyr/zephyr.elf"
 """
@@ -124,7 +124,7 @@ class BuildSteps(unittest.TestCase):
         self.addCleanup(self.fakes.close)
 
     def build(self, step, options, dts="crux-watchdog0 crux_fwk_storage crux_fwk_retained\n", module=None):
-        module = module or str(self.fakes.folder / "crux-controller")
+        module = module or str(self.fakes.folder / "crux")
         return self.fakes.run(step, FAKE_CONFIG="\\n".join(options) + "\\n", FAKE_DTS=dts, FAKE_MODULE=module)
 
     def test_the_native_sim_build_passes_with_the_framework_of_the_workspace(self):
@@ -135,7 +135,7 @@ class BuildSteps(unittest.TestCase):
         for missing in NATIVE_OPTIONS:
             with self.subTest(missing=missing):
                 self.assertEqual(1, self.build("build", [o for o in NATIVE_OPTIONS if o != missing]).returncode)
-        self.assertEqual(1, self.build("build", NATIVE_OPTIONS, module="/elsewhere/crux-controller").returncode)
+        self.assertEqual(1, self.build("build", NATIVE_OPTIONS, module="/elsewhere/crux").returncode)
 
     def test_the_board_build_passes_with_the_product_options(self):
         result = self.build("board", BOARD_OPTIONS)
@@ -169,8 +169,8 @@ class Script(unittest.TestCase):
 
     def test_the_workspace_follows_the_joining_steps_with_the_commit_of_the_clone(self):
         self.assertIn("rev-parse HEAD", self.text)
-        self.assertIn('cp -R "$repo/template" "$folder/product"', self.text)
-        self.assertIn('scripts/framework/pin_template.py" --framework "$repo"', self.text)
+        self.assertIn('cp -R "$repo/templates/framework-product" "$folder/product"', self.text)
+        self.assertIn('scripts/framework/pin_template.py" --crux "$repo"', self.text)
         self.assertIn("west init -l product", self.text)
         self.assertLess(self.text.index("git clone"), self.text.index("west update"))
         self.assertIn("checkout --quiet --detach", self.text)
@@ -201,7 +201,7 @@ class Script(unittest.TestCase):
     def test_the_workspace_checks_the_project_list_the_commit_and_the_copy(self):
         body = self.workspace_body()
         update = body.rindex("update_workspace")
-        for needle in ("rev-parse HEAD)\" == \"$sha\"", "west list crux-controller -f '{sha}'",
+        for needle in ("rev-parse HEAD)\" == \"$sha\"", "west list crux -f '{sha}'",
                        "scripts/framework/check_template.py\" --root \"$folder/product\"", "pip install"):
             with self.subTest(needle=needle):
                 self.assertLess(update, body.index(needle))

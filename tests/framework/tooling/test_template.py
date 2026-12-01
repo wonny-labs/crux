@@ -98,24 +98,25 @@ class Manifest(unittest.TestCase):
     def setUp(self):
         self.manifest = yaml.safe_load((TEMPLATE / "west.yml").read_text())["manifest"]
 
-    def test_the_framework_is_the_one_project_and_imports_its_manifest(self):
+    def test_crux_is_the_one_project_and_imports_its_manifest_without_the_wolf_projects(self):
         projects = {p["name"]: p for p in self.manifest["projects"]}
-        self.assertEqual(["crux-controller"], list(projects))
-        self.assertIs(True, projects["crux-controller"]["import"])
+        self.assertEqual(["crux"], list(projects))
+        self.assertEqual(["wolfssl", "wolfssh", "wolfpsa"], projects["crux"]["import"]["name-blocklist"])
         self.assertEqual("product", self.manifest["self"]["path"])
 
     def test_the_remote_is_the_one_of_this_repository(self):
-        own = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
-        crux_base = next(r["url-base"] for r in own["remotes"] if r["name"] == "crux")
+        # This repository is wonny-labs/crux on GitHub (README.md); a copy fetches it from there.
         remotes = {r["name"]: r["url-base"] for r in self.manifest["remotes"]}
-        self.assertEqual(crux_base, remotes[self.manifest["projects"][0]["remote"]])
+        project = self.manifest["projects"][0]
+        self.assertEqual("https://github.com/wonny-labs/crux",
+                         f"{remotes[project['remote']]}/{project.get('repo-path', project['name'])}")
 
     def test_the_template_follows_main_until_the_joining_steps_pin_it(self):
         self.assertEqual("main", self.manifest["projects"][0]["revision"])
         self.assertEqual("none", self.manifest["self"]["userdata"]["template-revision"])
 
-    def test_the_mbed_group_is_on_and_no_other_optional_group(self):
-        self.assertEqual(["+crux-secure-management"], self.manifest["group-filter"])
+    def test_the_mbed_and_framework_test_groups_are_on_and_no_other_optional_group(self):
+        self.assertEqual(["+crux-secure-management", "+crux-framework-test"], self.manifest["group-filter"])
 
 
 class Application(unittest.TestCase):
@@ -215,8 +216,8 @@ class Configuration(unittest.TestCase):
 class Readme(unittest.TestCase):
     def test_the_joining_steps_copy_pin_commit_and_update(self):
         steps = readme_block("Start a product")
-        self.assertEqual("cp -R crux-controller/template product-workspace/product", steps[1])
-        self.assertIn("scripts/framework/pin_template.py --framework crux-controller", steps[2])
+        self.assertEqual("cp -R crux/templates/framework-product product-workspace/product", steps[1])
+        self.assertIn("crux/scripts/framework/pin_template.py --crux crux", steps[2])
         self.assertEqual(["west init -l product", "west update"], steps[-2:])
         for step in steps:
             with self.subTest(step=step):

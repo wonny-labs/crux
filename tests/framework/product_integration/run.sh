@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# The product integration check: the fixture product of this folder imports crux-controller at the
+# The product integration check: the fixture product of this folder imports crux at the
 # commit under test into a west workspace of its own, builds for native_sim and runs.
 #
 #   tests/framework/product_integration/run.sh workspace|build|run|sbom|vulnerabilities|all FOLDER
 #
 #   workspace  make FOLDER a new west workspace: the fixture as its manifest repository (with the
-#              commit of this clone as the revision of crux-controller), a clone of that commit,
+#              commit of this clone as the revision of crux), a clone of that commit,
 #              then west update with the default groups, the project list checked, the Mbed TLS
 #              group switched on, the list checked again and west update for the Mbed modules
 #   build      build the fixture for native_sim/native/64 with the verified Zephyr gate
@@ -80,22 +80,22 @@ make_workspace() {
     git -C "$folder/product" init --quiet
     git -C "$folder/product" add -A
     git -C "$folder/product" -c user.name="product integration" -c user.email="product-integration@localhost" \
-        commit --quiet -m "fixture product at crux-controller $sha"
+        commit --quiet -m "fixture product at crux $sha"
 
     # The commit under test is cloned before west update, so west finds it in place and does not
     # fetch it: the commit may exist only in this clone. A product fetches it from its remote.
-    git clone --quiet --no-checkout "$repo" "$folder/crux-controller"
-    git -C "$folder/crux-controller" checkout --quiet --detach "$sha"
+    git clone --quiet --no-checkout "$repo" "$folder/crux"
+    git -C "$folder/crux" checkout --quiet --detach "$sha"
 
     cd "$folder"
     west init -l product
     west update
     west list --all -f '{name} {active}' > list-default.txt
     cat list-default.txt
-    "$python" scripts/framework/check_mbed_only.py --mode default < list-default.txt
+    "$python" crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt
     west config --local manifest.group-filter -- +crux-secure-management
     west list --all -f '{name} {active}' > list-mbed.txt
-    "$python" scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+    "$python" crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
     west update
     for name in wolfssl wolfssh wolfpsa; do
         [[ ! -e "modules/crypto/$name" ]] || fail "unexpected $name in the workspace"
@@ -103,9 +103,9 @@ make_workspace() {
     for name in mbedtls tf-psa-crypto; do
         [[ -d "modules/crypto/$name" ]] || fail "missing $name in the workspace"
     done
-    [[ "$(git -C crux-controller rev-parse HEAD)" == "$sha" ]] || fail "crux-controller is not at $sha"
+    [[ "$(git -C crux rev-parse HEAD)" == "$sha" ]] || fail "crux is not at $sha"
     "$python" -m pip install --quiet -r zephyr/scripts/requirements-base.txt
-    printf 'ok: a new workspace at %s imports crux-controller at %s\n' "$folder" "$sha"
+    printf 'ok: a new workspace at %s imports crux at %s\n' "$folder" "$sha"
 }
 
 need_workspace() {
@@ -129,8 +129,8 @@ build_image() {
     # The sbom step reads it (west spdx).
     [[ -f "$folder/build/zephyr/zephyr.meta" ]] || fail "missing zephyr.meta, which west spdx needs"
     # The framework comes from the project of the workspace, not from the clone that ran this script.
-    grep -qF "$folder/crux-controller" "$folder/build/zephyr_modules.txt" ||
-        fail "the module crux-controller is not the project of the workspace"
+    grep -qF "$folder/crux" "$folder/build/zephyr_modules.txt" ||
+        fail "the module crux is not the project of the workspace"
     printf 'ok: the fixture product builds for %s with the imported framework\n' "$board"
 }
 
@@ -154,14 +154,14 @@ make_sbom() {
     west spdx --init -d "$folder/build"
     west build -d "$folder/build" --cmake product -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
     west spdx -d "$folder/build"
-    "$python" "$repo/release/parse_spdx.py" --dir "$folder/build/spdx"
-    "$python" "$repo/release/check_sbom.py" --report --dir "$folder/build/spdx"
+    "$python" "$repo/scripts/framework/release/parse_spdx.py" --dir "$folder/build/spdx"
+    "$python" "$repo/scripts/framework/release/check_sbom.py" --report --dir "$folder/build/spdx"
     printf 'ok: the SBOM of the fixture product is in %s\n' "$folder/build/spdx"
 }
 
 match_vulnerabilities() {
     need_workspace
-    "$repo/scripts/ci/match-vulnerabilities.sh" "$folder/build/spdx"
+    "$repo/scripts/framework/ci/match-vulnerabilities.sh" "$folder/build/spdx"
 }
 
 case "$step" in

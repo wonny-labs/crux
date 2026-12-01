@@ -80,9 +80,9 @@ make_workspace() {
     : > "$folder/$marker"
     folder=$(cd "$folder" && pwd)
 
-    # The joining steps of templates/framework-product/README.md, with the clone of this check as the framework.
-    cp -R "$repo/template" "$folder/product"
-    "$python" "$repo/scripts/pin_framework.py" --framework "$repo" "$folder/product/west.yml"
+    # The joining steps of templates/framework-product/README.md, with the clone of this check as Crux.
+    cp -R "$repo/templates/framework-product" "$folder/product"
+    "$python" "$repo/scripts/framework/pin_template.py" --crux "$repo" "$folder/product/west.yml"
     git -C "$folder/product" init --quiet
     git -C "$folder/product" add .
     git -C "$folder/product" -c user.name="template check" -c user.email="template-check@localhost" \
@@ -90,8 +90,8 @@ make_workspace() {
 
     # The commit under test is cloned before west update, so west finds it in place and does not
     # fetch it: the commit may exist only in this clone. A product fetches it from its remote.
-    git clone --quiet --no-checkout "$repo" "$folder/crux-controller"
-    git -C "$folder/crux-controller" checkout --quiet --detach "$sha"
+    git clone --quiet --no-checkout "$repo" "$folder/crux"
+    git -C "$folder/crux" checkout --quiet --detach "$sha"
 
     cd "$folder"
     west init -l product
@@ -104,12 +104,12 @@ make_workspace() {
     update_workspace
     west list --all -f '{name} {active}' > list-default.txt
     cat list-default.txt
-    "$python" scripts/framework/check_mbed_only.py --mode default < list-default.txt
+    "$python" crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt
     west config --local --delete manifest.group-filter
-    # The framework's import keeps the wolf projects out of the resolved manifest.
+    # The import of Crux keeps the wolf projects out of the resolved manifest.
     west list --all -f '{name} {active}' > list-mbed.txt
     cat list-mbed.txt
-    "$python" scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+    "$python" crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
     update_workspace
     for name in wolfssl wolfssh wolfpsa; do
         [[ ! -e "modules/crypto/$name" ]] || fail "unexpected $name in the workspace"
@@ -117,12 +117,12 @@ make_workspace() {
     for name in mbedtls tf-psa-crypto; do
         [[ -d "modules/crypto/$name" ]] || fail "missing $name in the workspace"
     done
-    [[ "$(git -C crux-controller rev-parse HEAD)" == "$sha" ]] || fail "crux-controller is not at $sha"
-    [[ "$(west list crux-controller -f '{sha}')" == "$sha" ]] || fail "west does not resolve crux-controller at $sha"
-    "$python" "$repo/scripts/check_template.py" --root "$folder/product"
+    [[ "$(git -C crux rev-parse HEAD)" == "$sha" ]] || fail "crux is not at $sha"
+    [[ "$(west list crux -f '{sha}')" == "$sha" ]] || fail "west does not resolve crux at $sha"
+    "$python" "$repo/scripts/framework/check_template.py" --root "$folder/product"
     "$python" -m pip install --quiet -r zephyr/scripts/requirements-base.txt \
         -r zephyr/scripts/requirements-build-test.txt -r zephyr/scripts/requirements-run-test.txt
-    printf 'ok: a copy of the template at %s imports crux-controller at %s\n' "$folder/product" "$sha"
+    printf 'ok: a copy of the template at %s imports crux at %s\n' "$folder/product" "$sha"
 }
 
 # West update for the workspace step, with the cache when one is set.
@@ -167,8 +167,8 @@ build_native() {
         CONFIG_CRUX_FWK_SUPERVISION=y CONFIG_CRUX_FWK_MANAGEMENT=y \
         CONFIG_CRUX_FWK_CLI_SERIAL=y CONFIG_CRUX_FWK_TIME_SYNC=y
     # The framework comes from the project of the workspace, not from the clone that ran this script.
-    grep -qF "$folder/crux-controller" "$folder/build/native_sim/zephyr_modules.txt" ||
-        fail "the module crux-controller is not the project of the workspace"
+    grep -qF "$folder/crux" "$folder/build/native_sim/zephyr_modules.txt" ||
+        fail "the module crux is not the project of the workspace"
     printf 'ok: the copy of the template builds for %s with the imported framework\n' "$native"
 }
 

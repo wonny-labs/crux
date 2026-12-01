@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Pin the controller framework in the west manifest of a copy of the application template.
+"""Pin Crux, with its framework, in the west manifest of a copy of the framework product template.
 
-    pin_framework.py --framework CLONE path/to/product/west.yml
+    pin_template.py --crux CLONE path/to/product/west.yml
 
-The revision of the project crux-controller becomes the full commit SHA that the Git clone CLONE
+The revision of the project crux becomes the full commit SHA that the Git clone CLONE
 has checked out. The first pin also writes that SHA as ``template-revision`` in ``self: userdata``,
-the record of the framework commit that the copy was made from; a later pin moves the revision and
+the record of the Crux commit that the copy was made from; a later pin moves the revision and
 keeps the record. The file is changed line by line, so its comments stay. The project must import
-its manifest (``import: true``), so that Crux comes at the commit that the framework verified.
+its manifest with a ``name-blocklist`` of the wolf projects, so that Zephyr and the modules come at
+the commits that Crux verified and no GPL stack is fetched.
 
 A west manifest names a branch, a tag or a SHA as a revision, and only a SHA gives the same
 workspace every time (west manifest documentation, "Revisions"). Exit status 0 on success, 1 for a
@@ -23,7 +24,10 @@ import sys
 
 import yaml
 
-PROJECT = "crux-controller"
+PROJECT = "crux"
+# The GPL and commercial projects of Crux's optional group crux-secure-management, which the
+# import must block by name so that switching the group on activates only the Mbed TLS modules.
+BLOCKED = ("wolfssl", "wolfssh", "wolfpsa")
 RECORD = "template-revision"
 UNSET = "none"
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -83,8 +87,12 @@ def pin(text, sha):
     named = [p for p in projects if isinstance(p, dict) and p.get("name") == PROJECT]
     if len(named) != 1:
         raise ShapeError(f"the manifest lists {len(named)} projects named {PROJECT}, not one")
-    if named[0].get("import") is not True:
-        raise ShapeError(f"the project {PROJECT} does not import its manifest (import: true)")
+    imported = named[0].get("import")
+    if not isinstance(imported, dict) or not isinstance(imported.get("name-blocklist"), list):
+        raise ShapeError(f"the project {PROJECT} does not import its manifest with a name-blocklist")
+    missing = [name for name in BLOCKED if name not in imported["name-blocklist"]]
+    if missing:
+        raise ShapeError(f"the import of {PROJECT} does not block {', '.join(missing)}")
     lines = text.splitlines(keepends=True)
     replace_value(lines, project_lines(lines), "revision", sha)
     record = [i for i, line in enumerate(lines) if (m := KEY.match(line)) and m.group(2) == RECORD]
@@ -104,23 +112,23 @@ def pin(text, sha):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--framework", required=True, type=pathlib.Path,
-                        help="the clone of crux-controller at the commit to pin")
+    parser.add_argument("--crux", required=True, type=pathlib.Path,
+                        help="the clone of crux at the commit to pin")
     parser.add_argument("manifest", type=pathlib.Path)
     args = parser.parse_args(argv)
-    sha = head_of(args.framework)
+    sha = head_of(args.crux)
     if sha is None:
-        print(f"pin_framework.py: {args.framework} is not a Git clone with a commit checked out", file=sys.stderr)
+        print(f"pin_template.py: {args.crux} is not a Git clone with a commit checked out", file=sys.stderr)
         return 2
     try:
         text = args.manifest.read_text()
     except OSError as error:
-        print(f"pin_framework.py: cannot read {args.manifest}: {error}", file=sys.stderr)
+        print(f"pin_template.py: cannot read {args.manifest}: {error}", file=sys.stderr)
         return 2
     try:
         pinned, recorded = pin(text, sha)
     except (ShapeError, yaml.YAMLError, AttributeError, TypeError) as error:
-        print(f"pin_framework.py: {args.manifest}: {error}", file=sys.stderr)
+        print(f"pin_template.py: {args.manifest}: {error}", file=sys.stderr)
         return 1
     args.manifest.write_text(pinned)
     print(f"{PROJECT} at {sha}; the copy was made from {recorded}")

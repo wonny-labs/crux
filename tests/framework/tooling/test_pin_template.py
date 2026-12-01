@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/framework/pin_template.py, which pins the framework in a copy of the application template.
+"""Tests of scripts/framework/pin_template.py, which pins Crux, with its framework, in a copy of the application template.
 
 The rules held here:
 
-- the revision of the project crux-controller becomes the full commit SHA that the given clone has
+- the revision of the project crux becomes the full commit SHA that the given clone has
   checked out, and the first pin also records it as the template revision of the copy;
 - a later pin moves the revision and keeps the recorded template revision;
 - the rest of the file, its comments included, stays as it was;
@@ -23,6 +23,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "framework" / "pin_template.py"
 TEMPLATE_MANIFEST = ROOT / "templates" / "framework-product" / "west.yml"
 
+IMPORT = """\
+      import:
+        name-blocklist:
+          - wolfssl
+          - wolfssh
+          - wolfpsa
+"""
+
 MANIFEST = """\
 manifest:
   version: "1.2"
@@ -31,10 +39,14 @@ manifest:
       url-base: https://github.com/wonny-labs
   projects:
     # A comment that stays.
-    - name: crux-controller
+    - name: crux
       remote: wonny-labs
       revision: main
-      import: true
+      import:
+        name-blocklist:
+          - wolfssl
+          - wolfssh
+          - wolfpsa
   self:
     path: product
     userdata:
@@ -57,7 +69,7 @@ class Workspace:
     def __init__(self, text=MANIFEST):
         self._dir = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self._dir.name)
-        self.clone = self.root / "crux-controller"
+        self.clone = self.root / "crux"
         self.clone.mkdir()
         git("init", "--quiet", cwd=self.clone)
         self.commit()
@@ -72,7 +84,7 @@ class Workspace:
         return git("rev-parse", "HEAD", cwd=self.clone)
 
     def pin(self, framework=None):
-        return subprocess.run([sys.executable, str(SCRIPT), "--framework", str(framework or self.clone),
+        return subprocess.run([sys.executable, str(SCRIPT), "--crux", str(framework or self.clone),
                                str(self.manifest)], capture_output=True, text=True)
 
     def close(self):
@@ -90,7 +102,7 @@ class Pin(unittest.TestCase):
         sha = self.workspace.head()
         manifest = yaml.safe_load(self.workspace.manifest.read_text())["manifest"]
         self.assertEqual(sha, manifest["projects"][0]["revision"])
-        self.assertIs(True, manifest["projects"][0]["import"])
+        self.assertEqual(["wolfssl", "wolfssh", "wolfpsa"], manifest["projects"][0]["import"]["name-blocklist"])
         self.assertEqual(sha, manifest["self"]["userdata"]["template-revision"])
         self.assertIn(sha, result.stdout)
 
@@ -124,10 +136,14 @@ class Refused(unittest.TestCase):
             workspace.close()
 
     def test_a_manifest_without_the_project_is_refused(self):
-        self.assertIn("crux-controller", self.refused(MANIFEST.replace("name: crux-controller", "name: other")))
+        self.assertIn("crux", self.refused(MANIFEST.replace("name: crux", "name: other")))
 
     def test_a_project_that_does_not_import_the_manifest_is_refused(self):
-        self.assertIn("import", self.refused(MANIFEST.replace("      import: true\n", "")))
+        self.assertIn("import", self.refused(MANIFEST.replace(IMPORT, "")))
+        self.assertIn("import", self.refused(MANIFEST.replace(IMPORT, "      import: true\n")))
+
+    def test_an_import_that_lets_a_wolf_project_in_is_refused(self):
+        self.assertIn("wolfpsa", self.refused(MANIFEST.replace("          - wolfpsa\n", "")))
 
     def test_a_project_without_one_revision_line_is_refused(self):
         self.refused(MANIFEST.replace("      revision: main\n", ""))
@@ -157,7 +173,7 @@ class TemplateManifest(unittest.TestCase):
             self.assertEqual(0, result.returncode, result.stderr)
             manifest = yaml.safe_load(workspace.manifest.read_text())["manifest"]
             sha = workspace.head()
-            project = next(p for p in manifest["projects"] if p["name"] == "crux-controller")
+            project = next(p for p in manifest["projects"] if p["name"] == "crux")
             self.assertEqual(sha, project["revision"])
             self.assertEqual(sha, manifest["self"]["userdata"]["template-revision"])
         finally:

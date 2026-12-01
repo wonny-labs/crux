@@ -4,9 +4,9 @@
 
     manifest.py --revision SHA path/to/west.yml
 
-The file is changed in place: the project crux-controller gets the full commit SHA as its revision,
-and nothing else changes. The project must import its manifest (``import: true``), so that Crux
-comes at the pin of crux-controller. Exit status 0 on success, 1 for a manifest of another shape,
+The file is changed in place: the project crux gets the full commit SHA as its revision, and nothing
+else changes. The project must import its manifest with a ``name-blocklist`` of the wolf projects, so
+that Zephyr and the modules come at the commits that Crux verified and no GPL stack is fetched. Exit status 0 on success, 1 for a manifest of another shape,
 2 for a usage error; the file is left as it was on failure.
 """
 
@@ -17,7 +17,8 @@ import sys
 
 import yaml
 
-PROJECT = "crux-controller"
+PROJECT = "crux"
+BLOCKED = ("wolfssl", "wolfssh", "wolfpsa")
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -28,8 +29,12 @@ def rewrite(data, revision):
     if len(found) != 1:
         return [f"the manifest lists {len(found)} projects named {PROJECT}, not one"]
     project = found[0]
-    if project.get("import") is not True:
-        return [f"the project {PROJECT} does not import its manifest (import: true)"]
+    imported = project.get("import")
+    if not isinstance(imported, dict) or not isinstance(imported.get("name-blocklist"), list):
+        return [f"the project {PROJECT} does not import its manifest with a name-blocklist"]
+    missing = [name for name in BLOCKED if name not in imported["name-blocklist"]]
+    if missing:
+        return [f"the import of {PROJECT} does not block {', '.join(missing)}"]
     project["revision"] = revision
     return []
 
