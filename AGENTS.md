@@ -98,10 +98,11 @@ Tests change with behaviour under test-driven development and are not protected.
 Change an existing assertion only when the approved behaviour changes, and never
 weaken or delete a test to make a check pass.
 
-Nothing enforces this list yet. The repository is public, so branch protection
-and required review are available, but `main` has none. Issue #162 tests which
-GitHub controls hold. Branch protection alone cannot check the scope of an
-approval or that the independent review ran.
+Nothing enforces this list yet. A ruleset on `main` blocks deletion and
+force-push and requires a pull request and the `ci-gate` check, but it requires
+no approving review and has no rule for these paths. Issue #162 tests which
+GitHub controls hold. A ruleset alone cannot check the scope of an approval or
+that the independent review ran.
 
 ## Validation and evidence
 
