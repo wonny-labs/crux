@@ -1,0 +1,9 @@
+# Python tools of the dev container, in the virtual environment that scripts/framework/pending/devcontainer/setup.sh creates.
+# The versions of cmake, ninja, west and clang-format are those of the CI jobs (the "Install pinned
+# build tools" step of the base job and the "Static analysis" job); tests/framework/tooling/test_devcontainer.py
+# compares them. CI does not pin pyyaml: it is pinned here so that the container is repeatable.
+cmake==3.28.4
+ninja==1.11.1
+west==1.4.0
+clang-format==18.1.8
+pyyaml==6.0.3

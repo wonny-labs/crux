@@ -56,7 +56,9 @@ GCC_ONLY_FLAGS = {"-fno-reorder-functions", "-fno-defer-pop", "--param=min-pages
 CLANGD_USER_CONFIG = "/home/vscode/.config/clangd/config.yaml"
 # Dated pages record what was true when they were written; they keep the old names.
 DATED = ("docs/evidence/", "docs/history/", "docs/plans/", "docs/superpowers/", "docs/research/",
-         "docs/decisions/", "docs/baseline.md")
+         "docs/decisions/", "docs/baseline.md",
+         # The framework's board records and change log, kept byte-identical by its import (ADR-0032).
+         "docs/framework/findings/", "docs/framework/history/", "docs/framework/changelog.md")
 
 
 def current_pages(root):

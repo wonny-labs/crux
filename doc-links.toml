@@ -36,3 +36,15 @@ reason = "Historical Time Pilot acceptance and execution status."
 [[selection.exclude]]
 path = "docs/m3-validation.md"
 reason = "Closed M3 execution and hardware-validation record."
+
+[[selection.exclude]]
+path = "docs/framework/findings/"
+reason = "Framework board and gap records, kept byte-identical to the imported controller."
+
+[[selection.exclude]]
+path = "docs/framework/history/"
+reason = "Framework history, kept byte-identical to the imported controller."
+
+[[selection.exclude]]
+path = "docs/framework/changelog.md"
+reason = "Framework change log, kept byte-identical to the imported controller."

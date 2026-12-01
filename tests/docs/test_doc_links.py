@@ -95,6 +95,35 @@ class SelectionTests(unittest.TestCase):
             )
 
 
+class RepositoryPolicyTests(unittest.TestCase):
+    """The framework's board records, history and change log stay byte-identical, so the
+    link check skips them; every other framework page is checked."""
+
+    FROZEN = ("docs/framework/findings/", "docs/framework/history/",
+              "docs/framework/changelog.md")
+
+    def setUp(self):
+        policy = docs.load_policy()
+        self.selected, self.excluded = docs.select_paths(
+            docs.tracked_markdown(REPO), policy.get("selection", {})
+        )
+
+    def test_frozen_framework_records_are_excluded(self):
+        for prefix in self.FROZEN:
+            matched = [p for p in docs.tracked_markdown(REPO) if docs._matches(prefix, p)]
+            self.assertTrue(matched, prefix)
+            for path in matched:
+                self.assertTrue(path in self.excluded, path)
+
+    def test_other_framework_pages_are_checked(self):
+        framework = [p for p in docs.tracked_markdown(REPO)
+                     if p.startswith("docs/framework/")
+                     and not any(docs._matches(f, p) for f in self.FROZEN)]
+        self.assertIn("docs/framework/README.md", framework)
+        for path in framework:
+            self.assertTrue(path in self.selected, path)
+
+
 class InstallationTests(unittest.TestCase):
     def test_checksum_mismatch_rejects_install_without_extraction(self):
         with tempfile.TemporaryDirectory() as folder:

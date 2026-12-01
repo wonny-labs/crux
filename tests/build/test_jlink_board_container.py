@@ -126,7 +126,10 @@ class BoardContainerConfigTest(unittest.TestCase):
         digest = dockerfile_arg("CRUX_JLINK_SEGGER_SHA256")
         self.assertRegex(version or "", r"^V[0-9]+[a-z]?$")
         self.assertRegex(digest or "", r"^[0-9a-f]{64}$")
-        holders = subprocess.run(["git", "-C", str(REPO), "grep", "-l", "-F", digest],
+        # The framework's Dev Container waits under scripts/framework/pending/ until it merges into
+        # this one (ADR-0032); it builds nothing from this Dockerfile's pins.
+        holders = subprocess.run(["git", "-C", str(REPO), "grep", "-l", "-F", digest, "--", ".",
+                                  ":!scripts/framework/pending/"],
                                  capture_output=True, text=True).stdout.split()
         self.assertEqual(holders, [".devcontainer/Dockerfile"])
         build_args = self.config["build"]["args"]

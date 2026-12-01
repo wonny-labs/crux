@@ -1,7 +1,7 @@
 # Crux naming registry
 
 This page is for anyone who names code in Crux or in a Crux family repository.
-It lists the tags that family repositories may use after the `crux` prefix, and says how to add a tag.
+It holds the naming rules for Crux names, the registered area words and exceptions, and the tags that family repositories may use after the `crux` prefix, and says how to add a tag.
 Owner: the Crux maintainers.
 A change to this page is a pull request to this repository.
 
@@ -13,18 +13,55 @@ A change to this page is a pull request to this repository.
 | Family repository | A repository listed in [Registered tags](#registered-tags) | Only the forms below, with its own tag |
 | Product | Any other repository that builds on Crux or on a family repository | Never `crux_`, `CRUX_` or `CONFIG_CRUX_`: it uses its own prefix, as the [prefix rule](coding-guidelines.md#rules-for-driver-and-adapter-code) says |
 
+## Rules for Crux names
+
+These rules apply to every Crux platform name, the framework's included.
+[ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) decided them; its reasons stay there.
+An area word is the word after `crux_`, as `file` in `crux_file_open`.
+
+| Code | Rule |
+| --- | --- |
+| N1 | The root stays `crux_`, `CRUX_` and `CONFIG_CRUX_`. |
+| N2 | Each component registers one area word, by default its directory name. A widely used short form is allowed when it is registered. One concept never has two spellings in a family. |
+| N3 | A public function is `crux_app_*` if and only if its first parameter is the application context (`crux_app_context_t *`). Types that exist only for the hosted application are `crux_app_*`. Everything else is `crux_framework_*`. |
+| N4 | The start function is `crux_framework_start()`; it takes the descriptor `struct crux_app` (`crux_app_t`). |
+| N5 | Internal names take `crux_framework_` and `CRUX_FRAMEWORK_`, with no exception. Static functions, static file-scope variables, and names without linkage declared in private headers under `src/` need no prefix. External names are at most 40 characters long and distinct in their first 31 characters; a name that breaks this is reworded. |
+| N6 | Kconfig `CONFIG_CRUX_FRAMEWORK` and `CONFIG_CRUX_FRAMEWORK_*`; CMake target `crux::framework`. |
+| N7 | An existing Core name is renamed only for a broken standard rule or a real defect, in a later change. Other deviations are registered under [Registered exceptions](#registered-exceptions). |
+| N8 | crux-codesys renames its five CMake variables `CRUX_APP_EXTENSION`, `CRUX_EXEC_LOCATION`, `CRUX_DEBUG_SEGV`, `CRUX_SECURITY_STUBS` and `CRUX_TLS_RSA` to `CRUX_CODESYS_*` in the pull request that moves its Crux pin to the merged Crux. Until then, `CRUX_APP_EXTENSION` is a temporary exception to the `app` area word. |
+| N9 | This page records the rules and the registered names. [CONTRIBUTING.md](../CONTRIBUTING.md) points here in one line. |
+
+## Registered area words
+
+| Area word | Names | Used by |
+| --- | --- | --- |
+| `framework` | `crux_framework_`, `CRUX_FRAMEWORK_`, `CONFIG_CRUX_FRAMEWORK`, `crux::framework`, `<crux/framework.h>`, Twister ids `crux.framework.*` | The optional framework in `framework/` |
+| `app` | `crux_app_`, `CRUX_APP_`, `<crux/app.h>`, `<crux/app_management.h>`; only for the hosted application (N3) | The framework's application interface |
+
+The area words of the other Core components are registered by the later change that ADR-0032 names as follow-up 7.
+
+## Registered exceptions
+
+| Name | Rule it departs from | Status |
+| --- | --- | --- |
+| `CRUX_WEB_MANAGEMENT_API_H`, `CRUX_WEB_SESSION_API_H` | Header guard after the header name | Registered, not renamed (N7) |
+| `consumer_poc.periodic` | Twister id `crux.<area>.*` | Registered, not renamed (N7) |
+| `CRUX_M3_*`, `CRUX_BENCH_*`, `CRUX_MBED_MGMT_*` | Kconfig prefix of tests and samples | Renamed in a later change (N7) |
+| `CONFIG_CRUX_FILE_FATFS_RT1060*` | No board name in a Core Kconfig option | Renamed in a later change (N7) |
+| `CRUX_APP_EXTENSION` | `app` is the framework's area word | Temporary, until the crux-codesys pull request of N8 merges |
+
 ## Name forms for a family repository
 
 `<tag>` is the registered tag in lower case and `<TAG>` is the same tag in upper case.
 
-| Identifier | Form | Example for the tag `fwk` |
+| Identifier | Form | Example for the tag `codesys` |
 | --- | --- | --- |
-| C function, type, exported variable | `crux_<tag>_...` | `crux_fwk_...` |
-| Macro, enum constant, public header guard | `CRUX_<TAG>_...` | `CRUX_FWK_...` |
-| Kconfig enabling symbol in a `Kconfig` file | `CRUX_<TAG>` | `config CRUX_FWK` |
-| Kconfig enabling symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>` | `CONFIG_CRUX_FWK` |
-| Other Kconfig symbol in a `Kconfig` file | `CRUX_<TAG>_...` | `config CRUX_FWK_...` |
-| Other Kconfig symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>_...` | `CONFIG_CRUX_FWK_...` |
+| C function, type, exported variable | `crux_<tag>_...` | `crux_codesys_...` |
+| Macro, enum constant, public header guard | `CRUX_<TAG>_...` | `CRUX_CODESYS_...` |
+| Kconfig enabling symbol in a `Kconfig` file | `CRUX_<TAG>` | `config CRUX_CODESYS` |
+| Kconfig enabling symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>` | `CONFIG_CRUX_CODESYS` |
+| Other Kconfig symbol in a `Kconfig` file | `CRUX_<TAG>_...` | `config CRUX_CODESYS_...` |
+| Other Kconfig symbol in C, CMake and `.conf` files | `CONFIG_CRUX_<TAG>_...` | `CONFIG_CRUX_CODESYS_...` |
 
 The upper-case form follows the Crux rule for macros, enum constants and header guards.
 Kconfig adds `CONFIG_` in front of every symbol, so each Kconfig name appears in two rows.
@@ -39,7 +76,7 @@ It never puts a platform area or another repository's tag directly after `crux_`
 
 | Tag | Repository | Status |
 | --- | --- | --- |
-| `fwk` | `wonny-labs/crux-controller` | Registered |
+| `fwk` | `wonny-labs/crux-controller` | Retired: the framework is part of Crux and uses the platform areas `framework` and `app` |
 | `codesys` | `wonny-labs/crux-codesys` | Registered |
 | `straton` | `crux-straton` | Reserved: the repository is planned |
 
@@ -58,8 +95,8 @@ No other repository uses it.
 
 - This page covers C identifiers, macros, header guards and Kconfig symbols.
   It registers no header paths, C++ namespaces, CMake targets, devicetree names, settings keys or operator-facing names.
-- No check enforces this page.
-  The reviewer of a change checks its names against the table.
+- Checks enforce only part of this page: `scripts/framework/check_retired_prefix.py` fails on any name of the retired `fwk` tag, and `tests/framework/tooling/test_framework_names.py` checks the framework's names against N3 and N5.
+  The reviewer of a change checks the other names against the tables.
   In the targets that the consumer boundary check covers, it refuses a link-time wrap of every `crux_*` symbol, so the refusal also covers the names of family repositories there ([verification and limits](native-interface-policy.md#verification-and-limits)).
 
 ## Industry practice
