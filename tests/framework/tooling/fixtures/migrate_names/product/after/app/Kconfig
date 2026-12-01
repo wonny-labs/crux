@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+config PRODUCT_RUNTIME
+	bool "Product runtime on the framework"
+	depends on CRUX_FRAMEWORK_SUPERVISION && !PRODUCT_LEGACY
+	select CRUX_FRAMEWORK_MANAGEMENT
+source "Kconfig.zephyr"
