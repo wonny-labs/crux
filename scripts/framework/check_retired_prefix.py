@@ -10,8 +10,8 @@ crux-fwk..., crux::fwk and the header path crux/fwk/.
 Read: every tracked and every untracked, not ignored, text file of the whole repository. Left out:
 the retained records (docs/evidence/, docs/history/, docs/framework/findings/,
 docs/framework/history/, docs/framework/changelog.md, any CHANGELOG.md), the rename tool that maps
-the old names (scripts/framework/migrate_names.py, rename-map.tsv, its test and fixtures), and this
-check and its test.
+the old names (scripts/framework/migrate_names.py, rename-map.tsv, its test and fixtures), this
+check and its test, and ADR-0032 and its test, which name the retired prefix on purpose.
 
 Usage: python3 scripts/framework/check_retired_prefix.py [--repo DIR]
 Exit status: 0 no old name, 1 findings, 2 the check could not run.
@@ -38,6 +38,10 @@ LEFT_OUT = (
     "tests/framework/tooling/fixtures/migrate_names/",
     "scripts/framework/check_retired_prefix.py",
     "tests/framework/tooling/test_check_retired_prefix.py",
+    # ADR-0032 is accepted and not rewritten: check B-4 names the retired prefix there, and the
+    # record's test checks that the record keeps no such prefix.
+    "docs/decisions/0032-one-repository-for-crux-and-its-framework.md",
+    "tests/build/test_decision_records.py",
 )
 
 

@@ -86,6 +86,21 @@ class Repository(unittest.TestCase):
             result = run(root)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
+    def test_the_decision_record_and_its_test_are_left_out_and_other_records_are_not(self):
+        # ADR-0032 is accepted and not rewritten; it names the retired prefix in check B-4, and its
+        # test checks that the record keeps no such prefix. Another record is still read.
+        old = "a `crux_fwk_` token\n"
+        tmp, root = git_repo({
+            "docs/decisions/0032-one-repository-for-crux-and-its-framework.md": old,
+            "tests/build/test_decision_records.py": old,
+            "docs/decisions/0033-next.md": old,
+        })
+        with tmp:
+            result = run(root)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("docs/decisions/0033-next.md:1: crux_fwk_", result.stdout.splitlines()[0])
+        self.assertEqual(2, len(result.stdout.splitlines()), result.stdout)
+
     def test_a_binary_file_is_skipped(self):
         tmp, root = git_repo({"a.bin": b"\x00crux_fwk_start\xff"})
         with tmp:
