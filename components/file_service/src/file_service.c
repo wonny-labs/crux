@@ -403,14 +403,14 @@ static bool room_reserve_or_clear(crux_access_session_t session, size_t area, ui
         }
         /* A suffix can match the service's own names, and those are not partial files. */
         if (strncmp(name, RESERVED_PREFIX, strlen(RESERVED_PREFIX)) == 0 ||
-            !has_partial_suffix(name, declared->partial_suffix) ||
-            reserve(area, name, NULL) != CRUX_FILE_SERVICE_OK) {
+            !has_partial_suffix(name, declared->partial_suffix)) {
             continue;
         }
-        /* The listing is old by now: a client may have finished this upload since, so only what is
-         * still there under the reservation is this rule's to remove, at its current size. */
+        /* TEMPORARY FAULT for #179: the check before the reservation. */
         if (crux_file_stat(declared->root, name, &info) != CRUX_FILE_OK) {
-            release(area, name);
+            continue;
+        }
+        if (reserve(area, name, NULL) != CRUX_FILE_SERVICE_OK) {
             continue;
         }
         crux_file_result_t removed = crux_file_remove_at(declared->root, name);

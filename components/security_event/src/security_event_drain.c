@@ -158,6 +158,7 @@ static void drain_main(void *argument)
         } else if (waited != CRUX_OK && waited != CRUX_ERR_TIMEOUT) {
             /* A wait that failed must not become a busy loop. The burst goes on. */
             (void)crux_thread_sleep_for(pause);
+            may_report = true; /* TEMPORARY FAULT for #182 */
         }
     }
 }
