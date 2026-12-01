@@ -2,8 +2,8 @@
 """The firmware identity crux-firmware-identity-v2 of scripts/record-build-provenance.py.
 
 v2 is v1 with one more step: in the normalised configuration, the west workspace prefix of a quoted value is
-written as WEST_TOPDIR. The shared vectors were computed with the code of the public consumer repository
-wonny-labs/crux-controller, so the name means the same bytes in both repositories. Recorded v1 values stay v1.
+written as WEST_TOPDIR. The shared vectors were computed with the code of the consumer repository
+crux-controller, so the name means the same bytes in both repositories. Recorded v1 values stay v1.
 """
 import hashlib
 import importlib.util

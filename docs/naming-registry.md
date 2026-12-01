@@ -29,7 +29,8 @@ A change to this page is a pull request to this repository.
 The upper-case form follows the Crux rule for macros, enum constants and header guards.
 Kconfig adds `CONFIG_` in front of every symbol, so each Kconfig name appears in two rows.
 Zephyr asks for a component's Kconfig symbols to share a prefix and warns of conflicts with external modules ([Kconfig style](https://docs.zephyrproject.org/latest/contribute/style/kconfig.html)), so the Kconfig forms carry the tag too.
-The enabling symbol is the tag alone, because Zephyr's Kconfig style starts each option with the name of its enabling symbol.
+The enabling symbol has no suffix after the tag, so that the repository's other Kconfig symbols can start with its name.
+Zephyr's [Kconfig style](https://docs.zephyrproject.org/latest/contribute/style/kconfig.html) asks for that prefix on the options that belong to an enabling symbol.
 
 A family repository uses no other `crux` name: only the enabling symbol and the forms with `<tag>_` or `<TAG>_` above.
 It never puts a platform area or another repository's tag directly after `crux_`, and it never defines an untagged `crux_`, `CRUX_` or `CONFIG_CRUX_` name.
