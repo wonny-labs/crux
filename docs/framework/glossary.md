@@ -147,7 +147,7 @@ the parent folder of the clone the workspace.
 
 **Dev Container.** The Docker image in `scripts/framework/pending/devcontainer/` with the tools of the CI jobs, an Ubuntu 24.04 userland and
 Python 3.12, plus the script that fetches the workspace and the Zephyr SDK. It is opened through
-`scripts/framework/dev-shell.sh`; VS Code does not open it until a follow-up change merges it with Crux's container
+`scripts/framework/dev-shell.sh`; VS Code does not open it
 ([Getting started](getting-started.md#dev-container)).
 
 **Host tests.** The plain C tests of `tests/framework/host`, built with CMake and run with CTest on the build machine, with no

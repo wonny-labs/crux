@@ -1,5 +1,7 @@
 # Security policy
 
+This page is for anyone who finds a vulnerability: how to report it, the response times and what the repository promises about support.
+
 ## Reporting a vulnerability
 
 Report a suspected vulnerability in this repository privately. Use one of these channels:

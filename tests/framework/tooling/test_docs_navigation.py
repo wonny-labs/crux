@@ -316,7 +316,7 @@ class EntryPageHomes(unittest.TestCase):
     def test_the_readme_opens_with_what_it_is_its_two_parts_and_its_state(self):
         intro = " ".join(read("docs/framework/repository-readme.md").split("\n## ")[0].split())
         for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(../../tests/framework/fixture/product_template/README.md)",
-                       "It runs on Zephyr today, as a Zephyr module.", "developers of device products",
+                       "It is a Zephyr module.", "developers of device products",
                        "not a finished product", "There is no release.",
                        "On a board, only boot log lines of the `base` image across resets are recorded",
                        "(#status-and-limits)"):
