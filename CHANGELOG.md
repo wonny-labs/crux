@@ -308,7 +308,7 @@ earlier step ids, S0 to S6.
 
 ### Build and manifest
 
-- The west manifest imports `crux` at a pinned commit (`7bdd6e2b`, which contains the File
+- The west manifest imports `crux` at a pinned commit (`bf9a0bb1`, which contains the File
   composition interface `<crux/file_zephyr.h>`) and adds `picolibc` as a test-only project. A CI job
   checks the pins with `west crux-pins` and has a negative control that must fail.
 - The `crux-pilot` pin moved from `37c92b18` to `dfd3ad7d`, which adds the public management headers
@@ -435,6 +435,18 @@ earlier step ids, S0 to S6.
   states of gaps C20 and C22 stay in force, and Framework Complete is still not declared. The platform gaps page
   records both Crux changes as Resolved and moves its reboot line references to the new pin. No controller code,
   configuration or overlay changes.
+- The Crux pin moved from `7bdd6e2b` to `bf9a0bb1`, a commit of Crux `main`, the merge of its family naming
+  registry (wonny-labs/crux#646), which registers `fwk` as the tag of this repository. The range (#628 to #646)
+  changes no Crux component, Zephyr module file, manifest or product template. Crux's
+  `scripts/record-build-provenance.py` records `crux-firmware-identity-v2` (#633), the definition of RELEASE.md,
+  and refuses a build whose `build_info.yml` names no west `topdir` or another workspace; `budgets/collect.py`
+  gives the same values for the six shared vectors of Crux. The rest is Crux's own CI, tests and documents, and a
+  check in its kit module template, which this repository does not use. The Zephyr revision and every module
+  revision are as before. `scripts/crux-pin-hook` leaves the naming registry link of CONTRIBUTING.md alone, because
+  it names the commit the registry was read at; the adapted `nsos_rdhup.cmake` and the Crux CI page link name the
+  new pin after a comparison with it. Compatibility: the `provenance.json` of the release dry run holds v2, so its
+  identity differs from one written at an earlier pin; the `firmware_identity` of the release manifest and of the
+  `Budget` measurement keeps its definition. No controller code, configuration or overlay changes.
 - The Crux pin moved from `cb0c0847` to `7bdd6e2b`, a commit of Crux `main`. The range adds SEGGER RTT for
   development images only: a fourth optional group, `crux-rtt` (project `segger`), which the Crux manifest filters
   out and which stays off here, and a Crux build rule that refuses RTT in an image without

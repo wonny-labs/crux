@@ -197,10 +197,10 @@ class OffloadFix(unittest.TestCase):
 
     def test_it_states_its_label_provenance_and_removal(self):
         self.assertTrue(self.text.startswith("# SPDX-License-Identifier: Apache-2.0\n"))
-        for words in ("project-specific workaround", "tests/native/web_https/nsos_rdhup.cmake at 7bdd6e2bd284",
+        for words in ("project-specific workaround", "tests/native/web_https/nsos_rdhup.cmake at bf9a0bb1fbc0",
                       "Removal:"):
             self.assertIn(words, self.text)
-        self.assertIn("7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9", read("west.yml"))
+        self.assertIn("bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d", read("west.yml"))
 
 
 class NoSecrets(unittest.TestCase):

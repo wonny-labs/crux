@@ -15,28 +15,30 @@ manifest:
   projects:
     - name: crux
       remote: crux
-      # Commit of Crux main, the merge of its Jenkins CI image change. The range from cb0c0847 adds
-      # SEGGER RTT for development images only: a new optional group crux-rtt (project segger,
-      # revision of Zephyr's own manifest), which the Crux manifest filters out and which stays off
-      # here, Crux snippets crux-rtt-log and crux-rtt-shell, and a build rule that refuses RTT in
-      # any image without CONFIG_CRUX_DEVELOPMENT_IMAGE (no image here sets RTT). The rest of the
-      # range is Crux's own CI (Jenkins stages, CI image, SonarCloud, Host coverage), an SPDX 3.0
-      # SBOM beside the SPDX 2.3 one in its product template, and its Dev Container CA install. It
-      # keeps Zephyr v4.5.0 (41d10b59) and every other project of the Crux manifest: every Zephyr
-      # module, MCUboot (2.5.0), Mbed TLS 4.1.1 and TF-PSA-Crypto 1.1.1 keep their revisions; the
-      # three are in the optional groups crux-boot and crux-secure-management, which stay off here,
-      # as does crux-reliance. picolibc and cmsis keep their revisions. Earlier pins added what
-      # follows. In every image with Zephyr's own TCP, the RFC 6528 initial sequence number and PSA
-      # SHA-256 (here base), Crux builds a copy of tcp.c that refuses a connection when the key or
-      # the hash fails; an image without PSA SHA-256 keeps Zephyr's tcp.c. The range from 13301954
-      # to a70e20ea added the start of the Configuration provider as a composition interface
-      # (<crux/configuration_zephyr.h>), a call that disables a configuration parameter and the
-      # update agent core, which only a build with image state compiles, and fixed a reboot request
-      # that finds a pending one so that it joins it inside the lock. The framework adopts none of
-      # these additions yet (gaps C20 and C22).
+      # Commit of Crux main, the merge of its family naming registry, which registers fwk as the tag
+      # of this repository. The range from 7bdd6e2b changes no component, Zephyr module file,
+      # manifest or product template of Crux. Crux's scripts/record-build-provenance.py records
+      # crux-firmware-identity-v2, the definition that RELEASE.md here describes, and its kit module
+      # template refuses an empty expected line, which this repository does not use. The rest of
+      # the range is Crux's own CI, tests and documents. It keeps Zephyr v4.5.0 (41d10b59) and every
+      # other project of the Crux manifest: every Zephyr module, MCUboot (2.5.0), Mbed TLS 4.1.1 and
+      # TF-PSA-Crypto 1.1.1 keep their revisions; the three are in the optional groups crux-boot and
+      # crux-secure-management, which stay off here, as do crux-reliance and crux-rtt. picolibc and
+      # cmsis keep their revisions. Earlier pins added what follows. The range from cb0c0847 to
+      # 7bdd6e2b added SEGGER RTT for development images only: the optional group crux-rtt (project
+      # segger), which the Crux manifest filters out, Crux snippets crux-rtt-log and crux-rtt-shell,
+      # and a build rule that refuses RTT in any image without CONFIG_CRUX_DEVELOPMENT_IMAGE (no
+      # image here sets RTT). In every image with Zephyr's own TCP, the RFC 6528 initial sequence
+      # number and PSA SHA-256 (here base), Crux builds a copy of tcp.c that refuses a connection
+      # when the key or the hash fails; an image without PSA SHA-256 keeps Zephyr's tcp.c. The range
+      # from 13301954 to a70e20ea added the start of the Configuration provider as a composition
+      # interface (<crux/configuration_zephyr.h>), a call that disables a configuration parameter
+      # and the update agent core, which only a build with image state compiles, and fixed a reboot
+      # request that finds a pending one so that it joins it inside the lock. The framework adopts
+      # none of these additions yet (gaps C20 and C22).
       # The deprecated RT1060 File alias that app/conf/base.conf uses is still defined. No Crux tag
       # exists yet, so this is a commit, not a tag.
-      revision: 7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9
+      revision: bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d
       # The Crux manifest puts Mbed TLS and TF-PSA-Crypto in the same optional group
       # (crux-secure-management) as wolfSSL, wolfSSH and wolfPSA, which are GPL or commercial.
       # Blocking the three wolf projects by name keeps them out of the resolved manifest, so

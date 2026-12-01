@@ -44,11 +44,12 @@ class ManifestIsOptionA(unittest.TestCase):
 
     def test_crux_is_pinned_to_the_approved_commit(self):
         # Moving the pin is a reviewed change of this test and of west.yml together.
-        # The project owner approved this pin update on 29 November 2026. This commit of Crux
+        # The project owner approved this pin update on 30 November 2026. This commit of Crux
         # main keeps Zephyr v4.5.0 and every module revision, and adds the follow-ups up to
-        # wonny-labs/crux#627, among them the optional group crux-rtt (SEGGER RTT), which stays off.
+        # wonny-labs/crux#646, among them the optional group crux-rtt (SEGGER RTT), which stays off,
+        # and crux-firmware-identity-v2 in its provenance script (#633).
         revision = load_manifest()["projects"][0]["revision"]
-        self.assertEqual(revision, "7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9")
+        self.assertEqual(revision, "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d")
 
     def test_every_pinned_crux_link_of_the_readme_uses_the_manifest_revision(self):
         revision = load_manifest()["projects"][0]["revision"]

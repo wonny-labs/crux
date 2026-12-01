@@ -66,7 +66,7 @@ class Promises(unittest.TestCase):
         body = text("RELEASE.md")
         self.assertIn("never published", body)
         self.assertIn("approval", body)
-        self.assertIn("7bdd6e2b", body)
+        self.assertIn("bf9a0bb1", body)
         self.assertIn("docs/product-composition.md", body)
 
 
