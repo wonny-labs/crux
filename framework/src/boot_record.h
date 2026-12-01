@@ -7,7 +7,7 @@
  * counter, the operator reset marker, the image identifier and the last-fault record, the reset
  * classification of specification section 5.1 and the boot counter and safe mode of section 5.2.
  * Plain C with ISO C includes only, so the host tests run every rule
- * (tests/host/test_boot_record.c).
+ * (tests/framework/host/test_boot_record.c).
  *
  * The region is a fixed layout of BOOT_REGION_SIZE bytes, little-endian, with a format byte first
  * and a CRC-32 of the bytes before it last. The adapter zone keeps the bytes in a Zephyr retention

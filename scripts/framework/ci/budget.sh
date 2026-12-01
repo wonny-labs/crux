@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # The Budget check of one build configuration: build it with the Zephyr baseline gate required,
 # check that the configuration is what was built, then collect its static resource use, check it
-# against budgets/limits.json and summarise it. It prints the numbers to the log, and on GitHub also
-# to the job summary (scripts/pin_evidence.py reads the table from the log for the pin pull request).
+# against applications/managed_controller/budgets/limits.json and summarise it. It prints the numbers to the log, and on GitHub also
+# to the job summary (scripts/framework/pin_evidence.py reads the table from the log for the pin pull request).
 # No image, ELF or map file is uploaded, because the repository publishes hashes only.
 #
-# The job env of the Budget jobs in scripts/ci/checks.toml gives BOARD, CONFIG (the configuration
+# The job env of the Budget jobs in scripts/framework/ci/checks.toml gives BOARD, CONFIG (the configuration
 # name), CONF (the fragments), OVERLAY (the overlays) and REQUIRE (the options that the build must
 # have resolved). It runs in the west workspace folder, beside the clone crux-controller.
 set -eo pipefail
@@ -35,7 +35,7 @@ for option in $REQUIRE; do
 done
 
 # Collect, check and summarise.
-python crux-controller/budgets/collect.py --build-dir "$build" \
+python scripts/framework/budgets/collect.py --build-dir "$build" \
   --config "$CONFIG" --out measurement.json
 {
   echo "### $CONFIG"
@@ -50,5 +50,5 @@ PY
   echo '```'
   echo "Run-time values (stack use, heap peaks, timing) are not measured."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-python crux-controller/budgets/check.py --measurement measurement.json \
-  --limits crux-controller/budgets/limits.json
+python scripts/framework/budgets/check.py --measurement measurement.json \
+  --limits applications/managed_controller/budgets/limits.json

@@ -17,11 +17,11 @@ import yaml
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-TUTORIAL = "docs/tutorial.md"
-BOARD_PAGE = "docs/board-bring-up.md"
-CI = ROOT / ".github" / "workflows" / "ci.yml"
-NET_NOTE = "docs/findings/s2-first-board-run.md"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+TUTORIAL = "docs/framework/tutorial.md"
+BOARD_PAGE = "docs/framework/board-bring-up.md"
+CI = ROOT / ".github" / "workflows" / "framework-ci.yml"
+NET_NOTE = "docs/framework/findings/s2-first-board-run.md"
 
 
 def read(name):
@@ -96,7 +96,7 @@ def ci_step_run(job, check_id):
     return ci_map.command(check_id).replace('"$BOARD"', f"'{board}'")
 
 
-REPO_PATH = re.compile(r"(?<![\w/.-])((?:scripts|\.devcontainer|tests|app|docs)/[\w*./@-]+)")
+REPO_PATH = re.compile(r"(?<![\w/.-])((?:scripts|\scripts/framework/pending/devcontainer|tests|app|docs)/[\w*./@-]+)")
 
 
 def named_paths(code):
@@ -104,7 +104,7 @@ def named_paths(code):
     found = set()
     for token in REPO_PATH.findall(code):
         found.add(token.rstrip(".,;:"))
-    for token in re.findall(r"crux-controller/((?:scripts|\.devcontainer|tests|app)/[\w./-]+)", code):
+    for token in re.findall(r"crux-controller/((?:scripts|\scripts/framework/pending/devcontainer|tests|app)/[\w./-]+)", code):
         found.add(token.rstrip(".,;:"))
     return {p for p in found if "*" not in p and "<" not in p}
 
@@ -150,7 +150,7 @@ class Tutorial(Common, unittest.TestCase):
 
     def test_both_container_routes_are_named(self):
         part = section(TUTORIAL, r"dev container")
-        self.assertIn("scripts/dev-shell.sh", part)
+        self.assertIn("scripts/framework/dev-shell.sh", part)
         self.assertIn("Reopen in Container", part)
 
     @ci_map.needs_tomllib
@@ -167,32 +167,32 @@ class Tutorial(Common, unittest.TestCase):
     @ci_map.needs_tomllib
     def test_the_host_tool_and_boundary_commands_are_those_of_ci(self):
         body = norm("\n".join(code_blocks(read(TUTORIAL))))
-        for command in ("cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF",
+        for command in ("cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF",
                         "ctest --test-dir build/host --output-on-failure",
-                        "python -m unittest discover -s tests/tooling",
-                        "python scripts/check_boundary.py --crux-root ../crux"):
+                        "python -m unittest discover -s tests/framework/tooling",
+                        "python scripts/framework/check_boundary.py --crux-root ../crux"):
             self.assertRegex(body, re.escape(command) + r"(?![-\w])", command)
         # CI runs the boundary check from the workspace folder with workspace-relative paths.
-        ci = "python crux-controller/scripts/check_boundary.py --repo crux-controller --crux-root crux"
+        ci = "python scripts/framework/check_boundary.py --repo crux-controller --crux-root crux"
         self.assertRegex(norm(ci_map.run("boundary-check")), re.escape(ci) + r"(?![-\w])")
-        self.assertEqual("python scripts/check_boundary.py --crux-root ../crux",
+        self.assertEqual("python scripts/framework/check_boundary.py --crux-root ../crux",
                          from_root(ci).replace(" --repo crux-controller", "").replace("--crux-root crux",
                                                                                       "--crux-root ../crux"))
 
     def test_the_clone_address_is_generic(self):
         # The tutorial starts from a working Dev Container; the clone is step 3 of Getting started.
         self.assertNotIn("git clone", read(TUTORIAL))
-        for name in (TUTORIAL, "docs/getting-started.md"):
+        for name in (TUTORIAL, "docs/framework/getting-started.md"):
             self.assertNotIn("github.com/wonny-labs", read(name), name)
-        self.assertIn("git clone -c core.autocrlf=false <repository-url> crux-controller", read("docs/getting-started.md"))
+        self.assertIn("git clone -c core.autocrlf=false <repository-url> crux-controller", read("docs/framework/getting-started.md"))
 
     def test_it_points_at_the_detailed_pages_instead_of_copying_them(self):
         targets = {path for path, _, _ in links(TUTORIAL)}
-        for name in ("docs/getting-started.md", "docs/troubleshooting.md", "docs/first-change.md",
-                     "docs/board-bring-up.md"):
+        for name in ("docs/framework/getting-started.md", "docs/framework/troubleshooting.md", "docs/framework/first-change.md",
+                     "docs/framework/board-bring-up.md"):
             self.assertIn(name, targets, name)
         setup = sum(len(read(name).split()) for name in
-                    ("docs/getting-started.md", "docs/dev-container.md", "docs/native-setup.md"))
+                    ("docs/framework/getting-started.md", "docs/framework/dev-container.md", "docs/framework/native-setup.md"))
         self.assertLess(len(read(TUTORIAL).split()), setup / 3)
 
     def test_parts_a_to_c_with_the_no_board_line_and_the_link_to_the_supported_boards(self):
@@ -224,12 +224,12 @@ class Tutorial(Common, unittest.TestCase):
         self.assertIn("(../.devcontainer/certs/README.md)", part)
         self.assertIn("getting-started.md#prerequisites", part)
         self.assertIn("PEM or DER, as a `.crt`, `.pem` or `.cer` file", part)
-        self.assertLess(part.index(".devcontainer/certs/"), part.index("Reopen in Container"))
+        self.assertLess(part.index("scripts/framework/pending/devcontainer/certs/"), part.index("Reopen in Container"))
 
     def test_it_is_linked_at_the_top_of_the_readme_and_of_the_index(self):
-        for name, before in (("README.md", "## What it provides"), ("docs/README.md", "## Paths by task")):
+        for name, before in (("README.md", "## What it provides"), ("docs/framework/README.md", "## Paths by task")):
             top = read(name).split(before)[0]
-            self.assertRegex(top, r"\]\((?:docs/)?tutorial\.md\)", name)
+            self.assertRegex(top, r"\]\((?:docs/framework/)?tutorial\.md\)", name)
 
 
 class BoardPage(Common, unittest.TestCase):
@@ -263,7 +263,7 @@ class BoardPage(Common, unittest.TestCase):
         self.assertNotIn("JLinkExe", code)
         pin = re.search(r"revision: ([0-9a-f]{40})", read("west.yml")).group(1)
         body = read(BOARD_PAGE)
-        for page in ("docs/boards/mimxrt1060_evkb.md", "docs/board-jlink-usbipd.md"):
+        for page in ("docs/framework/boards/mimxrt1060_evkb.md", "docs/framework/board-jlink-usbipd.md"):
             self.assertIn(f"https://github.com/wonny-labs/crux/blob/{pin}/{page}", body, page)
 
     def test_no_privileged_container_and_the_usb_access_is_narrow(self):
@@ -278,7 +278,7 @@ class BoardPage(Common, unittest.TestCase):
 
     def test_the_jlink_software_comes_from_the_pinned_download_or_an_override(self):
         body = norm(read(BOARD_PAGE))
-        self.assertIn(".devcontainer/jlink/packages/", body)
+        self.assertIn("scripts/framework/pending/devcontainer/jlink/packages/", body)
         self.assertIn("CRUX_JLINK_URL", body)
         self.assertIn("CRUX_JLINK_SEGGER_VERSION", body)
         self.assertIn("accepts SEGGER's terms of use", body)
@@ -290,13 +290,13 @@ class BoardPage(Common, unittest.TestCase):
         # which the page links. The values are those of the base image's files.
         page = read(BOARD_PAGE)
         self.assertNotRegex(page, r"\b[0-9a-f]{64}\b")
-        self.assertIn(NET_NOTE.replace("docs/", ""), page)
+        self.assertIn(NET_NOTE.replace("docs/framework/", ""), page)
         for value in ("192.168.77.1", "192.168.77.2", "02:43:52:55:58:20"):
             self.assertIn(value, page, value)
-        self.assertIn('CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"', read("app/conf/base.conf"))
-        self.assertIn('CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"', read("app/conf/base.conf"))
-        self.assertIn("local-mac-address = [02 43 52 55 58 20];", read("app/boards/net.overlay"))
-        self.assertIn('default "192.168.77.1"', read("zephyr/Kconfig"))
+        self.assertIn('CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"', read("applications/managed_controller/conf/base.conf"))
+        self.assertIn('CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"', read("applications/managed_controller/conf/base.conf"))
+        self.assertIn("local-mac-address = [02 43 52 55 58 20];", read("applications/managed_controller/boards/net.overlay"))
+        self.assertIn('default "192.168.77.1"', read("framework/Kconfig"))
 
     @ci_map.needs_tomllib
     def test_the_base_board_build_is_the_one_of_ci(self):
@@ -307,8 +307,8 @@ class BoardPage(Common, unittest.TestCase):
 
     def test_the_page_links_the_dev_container_files_of_the_board_route(self):
         targets = {path for path, _, _ in links(BOARD_PAGE)}
-        for name in (".devcontainer/devcontainer.json", ".devcontainer/jlink/install-jlink.sh",
-                     "scripts/bootstrap.sh", ".vscode/launch.json"):
+        for name in ("scripts/framework/pending/devcontainer/devcontainer.json", "scripts/framework/pending/devcontainer/jlink/install-jlink.sh",
+                     "scripts/framework/bootstrap.sh", "scripts/framework/pending/vscode/launch.json"):
             self.assertIn(name, targets, name)
 
     def test_the_probe_is_connected_before_the_first_jlink_check(self):
@@ -331,8 +331,8 @@ class BoardPage(Common, unittest.TestCase):
     def test_no_current_page_attaches_with_auto_attach(self):
         # The board page's run list says the recorded Crux run was attached without the option; no step or
         # command of any page uses it.
-        for name in (BOARD_PAGE, TUTORIAL, "docs/getting-started.md", "docs/troubleshooting.md",
-                     "docs/dev-container.md", "README.md"):
+        for name in (BOARD_PAGE, TUTORIAL, "docs/framework/getting-started.md", "docs/framework/troubleshooting.md",
+                     "docs/framework/dev-container.md", "README.md"):
             text = read(name)
             if name == BOARD_PAGE:
                 text = text[text.index("## The route"):]
@@ -360,7 +360,7 @@ class BoardPage(Common, unittest.TestCase):
 
     def test_the_page_no_longer_mentions_a_second_container_or_the_board_shell(self):
         body = read(BOARD_PAGE)
-        for word in ("board-shell", "build-base", ".devcontainer/board", "optional board container"):
+        for word in ("board-shell", "build-base", "scripts/framework/pending/devcontainer/board", "optional board container"):
             self.assertNotIn(word, body, word)
 
 
@@ -375,34 +375,34 @@ class ProbeAndCertificateHomes(unittest.TestCase):
             self.assertIn(word, part, word)
         self.assertIn("https://learn.microsoft.com/en-us/windows/wsl/connect-usb", part)
         self.assertIn("https://github.com/dorssel/usbipd-win", part)
-        for name in ("docs/getting-started.md", TUTORIAL, "docs/troubleshooting.md"):
+        for name in ("docs/framework/getting-started.md", TUTORIAL, "docs/framework/troubleshooting.md"):
             self.assertNotIn("`Attached`", read(name), name)
 
     def test_getting_started_points_at_the_probe_step_without_wsl2_steps(self):
-        part = section("docs/getting-started.md", r"If you use a board")
+        part = section("docs/framework/getting-started.md", r"If you use a board")
         self.assertIn("board-bring-up.md#2-connect-the-probe", part)
         self.assertNotIn("usbipd", part)
 
     def test_the_set_up_output_is_quoted_from_the_scripts(self):
         # setup.sh prints a setup: line only when a step does work; step() only records the name.
-        setup = read(".devcontainer/setup.sh")
+        setup = read("scripts/framework/pending/devcontainer/setup.sh")
         self.assertRegex(setup, r'step\(\) \{\n    current_step="\$1"\n\}')
         quick = section("README.md", r"Quick start")
         self.assertNotIn("as each step starts", quick)
-        self.assertNotIn("names each step as it starts", read("docs/dev-container.md"))
+        self.assertNotIn("names each step as it starts", read("docs/framework/dev-container.md"))
         for line in ("setup: failed during", "bootstrap: workspace   ok", "bootstrap: Zephyr SDK  ok"):
             self.assertIn(line, quick, line)
-        self.assertIn("printf 'bootstrap: workspace   ok\\n'", read("scripts/bootstrap.sh"))
-        self.assertIn("printf 'bootstrap: Zephyr SDK  ok\\n'", read("scripts/bootstrap.sh"))
+        self.assertIn("printf 'bootstrap: workspace   ok\\n'", read("scripts/framework/bootstrap.sh"))
+        self.assertIn("printf 'bootstrap: Zephyr SDK  ok\\n'", read("scripts/framework/bootstrap.sh"))
 
     def test_no_stale_untested_pointer_for_the_board_route(self):
-        for name in ("docs/dev-container.md", "docs/architecture.md"):
+        for name in ("docs/framework/dev-container.md", "docs/framework/architecture.md"):
             for line in read(name).splitlines():
                 if "board-bring-up.md" in line:
                     self.assertNotIn("untested", line, name)
 
     def test_troubleshooting_has_a_row_for_a_probe_that_is_not_found(self):
-        rows = [line for line in read("docs/troubleshooting.md").splitlines()
+        rows = [line for line in read("docs/framework/troubleshooting.md").splitlines()
                 if line.startswith("|") and "probe" in line.lower() and "usbipd attach" in line
                 and "twice" not in line]
         self.assertEqual(1, len(rows), rows)
@@ -411,7 +411,7 @@ class ProbeAndCertificateHomes(unittest.TestCase):
 
     def test_the_probe_row_names_the_jlink_failures_of_a_missing_attach(self):
         # The messages are those of Crux's tutorial at the pin; the board tasks here are not run (board page).
-        rows = [line for line in read("docs/troubleshooting.md").splitlines()
+        rows = [line for line in read("docs/framework/troubleshooting.md").splitlines()
                 if line.startswith("|") and "probe" in line.lower() and "usbipd attach" in line
                 and "twice" not in line]
         self.assertEqual(1, len(rows), rows)
@@ -421,32 +421,32 @@ class ProbeAndCertificateHomes(unittest.TestCase):
 
     def test_troubleshooting_has_a_row_for_a_probe_that_is_listed_twice_after_a_reattach(self):
         # Symptom first; the steps were reported from a Windows PC and were not run in this repository.
-        rows = [line for line in read("docs/troubleshooting.md").splitlines()
+        rows = [line for line in read("docs/framework/troubleshooting.md").splitlines()
                 if line.startswith("|") and "twice" in line]
         self.assertEqual(1, len(rows), rows)
         row = rows[0]
         self.assertTrue(row.startswith("| after the probe is detached and attached again, `lsusb -d 1366:`"), row)
         steps = ["`usbipd detach --busid <BUSID>`", "`wsl --shutdown`", "`usbipd attach --wsl --busid <BUSID>`",
-                 "`scripts/bootstrap.sh board-host`"]
+                 "`scripts/framework/bootstrap.sh board-host`"]
         for word in steps + ["`Cannot connect to the probe/programmer`", "sudo", "not in the Dev Container",
                              "not run in this repository"]:
             self.assertIn(word, row, word)
         self.assertEqual(sorted(row.index(s) for s in steps), [row.index(s) for s in steps])
-        board = read("docs/troubleshooting.md")
+        board = read("docs/framework/troubleshooting.md")
         self.assertGreater(board.index(row), board.index("## The board and the probe"))
         self.assertLess(board.index(row), board.index("## Checks that fail locally"))
 
     def test_troubleshooting_has_a_row_for_missing_jlink_software(self):
-        rows = [line for line in read("docs/troubleshooting.md").splitlines()
+        rows = [line for line in read("docs/framework/troubleshooting.md").splitlines()
                 if line.startswith("|") and "`required program JLinkExe not found`" in line]
         self.assertEqual(1, len(rows), rows)
         row = rows[0]
         for word in ("`spawn JLinkGDBServer ENOENT`", "**Board: Flash**", "**Board: Debug**",
-                     "bash scripts/bootstrap.sh status", "Rebuild Container Without Cache",
+                     "bash scripts/framework/bootstrap.sh status", "Rebuild Container Without Cache",
                      "board-bring-up.md#3-open-the-dev-container-with-the-probe", "not run here"):
             self.assertIn(word, row, word)
         self.assertNotIn("usbipd attach", row)
-        board = read("docs/troubleshooting.md")
+        board = read("docs/framework/troubleshooting.md")
         section_start = board.index("## The board and the probe")
         self.assertGreater(board.index(row), section_start)
 
@@ -461,24 +461,24 @@ class ProbeAndCertificateHomes(unittest.TestCase):
 
     def test_the_certificate_symptom_is_generic(self):
         # A certificate error breaks every download, not only the J-Link one.
-        rows = [line for line in read("docs/troubleshooting.md").splitlines()
+        rows = [line for line in read("docs/framework/troubleshooting.md").splitlines()
                 if line.startswith("|") and "SSL certificate problem" in line]
         self.assertEqual(1, len(rows), rows)
-        for word in ("pip", "Git", "west", "`.devcontainer/certs/`", "certs/README.md"):
+        for word in ("pip", "Git", "west", "`scripts/framework/pending/devcontainer/certs/`", "certs/README.md"):
             self.assertIn(word, rows[0], word)
-        for name in ("docs/troubleshooting.md", "docs/getting-started.md", "docs/dev-container.md",
-                     ".devcontainer/certs/README.md"):
+        for name in ("docs/framework/troubleshooting.md", "docs/framework/getting-started.md", "docs/framework/dev-container.md",
+                     "scripts/framework/pending/devcontainer/certs/README.md"):
             for line in read(name).splitlines():
                 if re.search(r"SSL certificate problem|certificate error", line):
                     self.assertNotIn("J-Link", line, name)
-        for name in ("docs/getting-started.md", ".devcontainer/certs/README.md"):
+        for name in ("docs/framework/getting-started.md", "scripts/framework/pending/devcontainer/certs/README.md"):
             text = norm(read(name))
             self.assertIn("`curl: (60) SSL certificate problem", text, name)
             self.assertIn("pip, Git or west", text, name)
 
     def test_the_jlink_version_has_one_home_the_dockerfile_pin(self):
-        self.assertRegex(read(".devcontainer/Dockerfile"), r"(?m)^ARG CRUX_JLINK_SEGGER_VERSION=V\d{3}[a-z]$")
-        names = [n for n in (ROOT / "docs").glob("*.md")] + [ROOT / "README.md"]
+        self.assertRegex(read("scripts/framework/pending/devcontainer/Dockerfile"), r"(?m)^ARG CRUX_JLINK_SEGGER_VERSION=V\d{3}[a-z]$")
+        names = [n for n in (ROOT / "docs" / "framework").glob("*.md")] + [ROOT / "docs" / "framework" / "repository-readme.md"]
         for path in names:
             self.assertNotRegex(path.read_text(), r"\bV\d\.?\d{2}[a-z]\b", path.name)
 
@@ -491,32 +491,32 @@ class BenchSteps(unittest.TestCase):
         return body[body.index(start):body.index(end)]
 
     def test_the_probe_check_runs_the_status_before_lsusb(self):
-        # usbutils (lsusb) is installed with the J-Link package (.devcontainer/jlink/install-jlink.sh), so an
+        # usbutils (lsusb) is installed with the J-Link package (scripts/framework/pending/devcontainer/jlink/install-jlink.sh), so an
         # image without the J-Link software has no lsusb: the status comes first.
-        self.assertIn("usbutils", read(".devcontainer/jlink/install-jlink.sh"))
+        self.assertIn("usbutils", read("scripts/framework/pending/devcontainer/jlink/install-jlink.sh"))
         step = self.step("## 3. Open the Dev Container with the probe", "## 4.")
         self.assertIn("usbutils", step)
-        status = step.index("bash scripts/dev-shell.sh bash scripts/bootstrap.sh status")
-        self.assertLess(status, step.index("bash scripts/dev-shell.sh lsusb"))
+        status = step.index("bash scripts/framework/dev-shell.sh bash scripts/framework/bootstrap.sh status")
+        self.assertLess(status, step.index("bash scripts/framework/dev-shell.sh lsusb"))
 
     def test_the_root_ca_step_comes_before_the_first_dev_container_build(self):
         step = self.step("## 1. Build the image", "## 2.")
-        self.assertLess(step.index(".devcontainer/certs/"), step.index("bash scripts/dev-shell.sh west build"))
+        self.assertLess(step.index("scripts/framework/pending/devcontainer/certs/"), step.index("bash scripts/framework/dev-shell.sh west build"))
 
     def test_troubleshooting_has_a_row_for_a_missing_lsusb(self):
-        rows = [line for line in read("docs/troubleshooting.md").splitlines()
+        rows = [line for line in read("docs/framework/troubleshooting.md").splitlines()
                 if line.startswith("|") and "`lsusb: command not found`" in line]
         self.assertEqual(1, len(rows), rows)
-        for word in ("usbutils", "bash scripts/bootstrap.sh status", "Rebuild Container Without Cache",
+        for word in ("usbutils", "bash scripts/framework/bootstrap.sh status", "Rebuild Container Without Cache",
                      "board-bring-up.md#3-open-the-dev-container-with-the-probe"):
             self.assertIn(word, rows[0], word)
-        board = read("docs/troubleshooting.md")
+        board = read("docs/framework/troubleshooting.md")
         self.assertGreater(board.index(rows[0]), board.index("## The board and the probe"))
         self.assertLess(board.index(rows[0]), board.index("## Checks that fail locally"))
 
     def test_the_jlink_default_stays_auto_and_no_page_says_to_switch_it_off(self):
-        self.assertIn('"CRUX_JLINK": "auto"', read(".devcontainer/devcontainer.json"))
-        for path in sorted((ROOT / "docs").glob("*.md")) + [ROOT / "README.md"]:
+        self.assertIn('"CRUX_JLINK": "auto"', read("scripts/framework/pending/devcontainer/devcontainer.json"))
+        for path in sorted((ROOT / "docs" / "framework").glob("*.md")) + [ROOT / "docs" / "framework" / "repository-readme.md"]:
             self.assertNotRegex(path.read_text(), r"(?i)\bset\s+`?CRUX_JLINK=0", path.name)
 
     def test_the_time_server_steps_give_the_address_the_responder_and_the_windows_port_owner(self):

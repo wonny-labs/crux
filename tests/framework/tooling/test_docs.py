@@ -9,7 +9,7 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 # Approved behaviour change: the repository is the controller framework module that products import,
 # with one base image, and no longer the reference consumer firmware.
 ROLE = (
@@ -18,7 +18,7 @@ ROLE = (
     "and no application. Products import the module and add their application."
 )
 DOCS = (
-    "README.md", "SECURITY.md", "RELEASE.md", "CHANGELOG.md", "docs/dependencies.md",
+    "README.md", "SECURITY.md", "RELEASE.md", "CHANGELOG.md", "docs/framework/dependencies.md",
     "CONTRIBUTING.md",
 )
 
@@ -67,7 +67,7 @@ class Promises(unittest.TestCase):
         self.assertIn("never published", body)
         self.assertIn("approval", body)
         self.assertIn("bf9a0bb1", body)
-        self.assertIn("docs/product-composition.md", body)
+        self.assertIn("docs/framework/product-composition.md", body)
 
 
 class DisclosurePolicy(unittest.TestCase):
@@ -99,9 +99,9 @@ class DisclosurePolicy(unittest.TestCase):
         self.assertIn("The maintainers extend the 90 days only by agreement with the reporter.", body)
 
     def test_the_advisory_template_and_the_security_section_exist(self):
-        self.assertTrue((ROOT / "docs" / "security-advisory-template.md").is_file())
-        self.assertIn("docs/security-advisory-template.md", text("SECURITY.md"))
-        changelog = (ROOT / "CHANGELOG.md").read_text()
+        self.assertTrue((ROOT / "docs" / "framework" / "security-advisory-template.md").is_file())
+        self.assertIn("docs/framework/security-advisory-template.md", text("SECURITY.md"))
+        changelog = (ROOT / "docs" / "framework" / "changelog.md").read_text()
         unreleased = changelog.split("\n## Unreleased\n", 1)[1].split("\n## ", 1)[0]
         self.assertIn("\n### Security\n", unreleased)
 
@@ -109,11 +109,11 @@ class DisclosurePolicy(unittest.TestCase):
         body = text("SECURITY.md")
         self.assertIn("In the Jira channel, if no release is published on day 90, the maintainers publish "
                       "the advisory on day 90 on its own, where releases are published.", body)
-        template = (ROOT / "docs" / "security-advisory-template.md").read_text()
+        template = (ROOT / "docs" / "framework" / "security-advisory-template.md").read_text()
         self.assertIn("\n- Published on day 90 without a release (Jira channel):\n", template)
 
     def test_the_changelog_records_the_reporting_steps_and_the_jira_publication_rule(self):
-        changelog = (ROOT / "CHANGELOG.md").read_text()
+        changelog = (ROOT / "docs" / "framework" / "changelog.md").read_text()
         unreleased = changelog.split("\n## Unreleased\n", 1)[1].split("\n### Controller framework", 1)[0]
         entry = " ".join(unreleased.split())
         self.assertIn("tells the repository owner, with no technical detail", entry)
@@ -127,19 +127,19 @@ class DisclosurePolicy(unittest.TestCase):
 
 class Dependencies(unittest.TestCase):
     def test_native_setup_says_west_fetches_crux_from_the_remote_of_the_manifest(self):
-        page = " ".join(text("docs/native-setup.md").split())
+        page = " ".join(text("docs/framework/native-setup.md").split())
         self.assertIn("`west update` fetches Crux from the `crux` remote of `west.yml`, and Zephyr and its "
                       "modules from GitHub.", page)
 
     def test_every_west_project_is_listed_with_its_revision(self):
         manifest = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
-        page = (ROOT / "docs" / "dependencies.md").read_text()
+        page = (ROOT / "docs" / "framework" / "dependencies.md").read_text()
         for project in manifest["projects"]:
             self.assertIn(f"`{project['name']}`", page, project["name"])
             self.assertIn(str(project["revision"]), page, project["name"])
 
     def test_the_table_lists_the_crux_route_projects_with_full_revisions(self):
-        page = (ROOT / "docs" / "dependencies.md").read_text()
+        page = (ROOT / "docs" / "framework" / "dependencies.md").read_text()
         rows = {}
         for line in page.splitlines():
             cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
@@ -151,7 +151,7 @@ class Dependencies(unittest.TestCase):
             self.assertIsNotNone(rows[name], f"{name} has no 40-digit revision in its row")
 
     def test_the_groups_that_stay_off_are_named(self):
-        page = text("docs/dependencies.md")
+        page = text("docs/framework/dependencies.md")
         self.assertIn("`crux-secure-management`", page)
         self.assertIn("`crux-reliance`", page)
         self.assertIn("`crux-boot`", page)
@@ -159,15 +159,15 @@ class Dependencies(unittest.TestCase):
         self.assertIn("defines four optional groups", page)
 
     def test_the_page_documents_how_the_crux_import_is_narrowed(self):
-        page = text("docs/dependencies.md")
-        for phrase in ("name-blocklist", "scripts/check_mbed_only.py",
+        page = text("docs/framework/dependencies.md")
+        for phrase in ("name-blocklist", "scripts/framework/check_mbed_only.py",
                        "west list --all -f '{name} {active}'", "negative control"):
             self.assertIn(phrase, page, phrase)
         for name in ("wolfssl", "wolfssh", "wolfpsa", "mbedtls", "tf-psa-crypto"):
             self.assertIn(f"`{name}`", page, name)
 
     def test_the_page_states_the_proof_level_and_why_a_blocklist(self):
-        page = text("docs/dependencies.md")
+        page = text("docs/framework/dependencies.md")
         # The jobs that build the base image fetch with the group on, so the sentence names them, and the proof
         # level is still stated.
         for phrase in ("project-list level", "The `base build` job and the `Budget` row of `base`",
@@ -176,7 +176,7 @@ class Dependencies(unittest.TestCase):
         self.assertNotIn("no job fetches or builds with the group on", page)
 
     def test_the_page_names_what_the_group_check_catches_and_what_was_not_run(self):
-        page = text("docs/dependencies.md")
+        page = text("docs/framework/dependencies.md")
         self.assertIn("a project that the group would activate", page)
         self.assertNotIn("a project that Crux adds to the group later", page)
         self.assertIn("records the first fetch with the group on, at `bb3ffefd`", page)
@@ -186,7 +186,7 @@ class Dependencies(unittest.TestCase):
         manifest = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
         crux = next(p for p in manifest["projects"] if p["name"] == "crux")
         short = crux["revision"][:8]
-        for name in ("RELEASE.md", "docs/dependencies.md", "CHANGELOG.md"):
+        for name in ("RELEASE.md", "docs/framework/dependencies.md", "CHANGELOG.md"):
             self.assertIn(short, text(name), name)
 
 
@@ -194,23 +194,23 @@ class Tracking(unittest.TestCase):
     """The pages say where the management finding is tracked, and do not promise a filing."""
 
     def test_the_finding_names_the_issues_that_track_it(self):
-        body = text("docs/findings/management-has-no-public-composition.md")
+        body = text("docs/framework/findings/management-has-no-public-composition.md")
         self.assertNotIn("No issue tracks it yet", body)
         self.assertRegex(body, r"#40\b")
         self.assertRegex(body, r"#44\b")
         self.assertIn("has not happened", body)
 
     def test_the_main_documents_point_at_the_tracking_history(self):
-        for name in ("docs/roadmap.md", "docs/README.md", "docs/glossary.md"):
+        for name in ("docs/framework/roadmap.md", "docs/framework/README.md", "docs/framework/glossary.md"):
             self.assertIn("history/board-runs-and-tracking.md", text(name), name)
-        self.assertIn("Nothing has been filed in Crux", text("docs/roadmap.md"))
+        self.assertIn("Nothing has been filed in Crux", text("docs/framework/roadmap.md"))
 
 
 class CiEvidenceRationale(unittest.TestCase):
     """The architecture page explains why evidence comes from CI, in agreement with CONTRIBUTING.md."""
 
     def section(self):
-        page = (ROOT / "docs" / "architecture.md").read_text()
+        page = (ROOT / "docs" / "framework" / "architecture.md").read_text()
         start = page.index("## Why the evidence comes from CI")
         end = page.find("\n## ", start + 1)
         return " ".join(page[start:end if end != -1 else len(page)].split())
@@ -233,8 +233,8 @@ class CiEvidenceRationale(unittest.TestCase):
         self.assertIn("nobody has run the Dev Container on WSL2", self.section())
         # Getting started names one supported route and does not describe a route that was not run.
         self.assertIn("x86_64 Linux machine with Docker Engine. This is the supported route",
-                      text("docs/getting-started.md"))
-        self.assertNotIn("WSL2", text("docs/getting-started.md"))
+                      text("docs/framework/getting-started.md"))
+        self.assertNotIn("WSL2", text("docs/framework/getting-started.md"))
 
 
 class Contributing(unittest.TestCase):
@@ -280,7 +280,7 @@ class Contributing(unittest.TestCase):
 
     def test_the_ci_row_names_the_other_jobs_of_ci_yml(self):
         row = next(
-            line for line in (ROOT / "CONTRIBUTING.md").read_text().splitlines()
+            line for line in (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines()
             if line.startswith("| `ci.yml`")
         )
         names = self.other_job_names()
@@ -294,9 +294,9 @@ class Contributing(unittest.TestCase):
             )
 
     def test_the_ci_row_and_the_local_commands_name_the_static_analysis_scripts(self):
-        lines = (ROOT / "CONTRIBUTING.md").read_text().splitlines()
+        lines = (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines()
         row = next(line for line in lines if line.startswith("| `ci.yml`"))
-        for script in ("scripts/check-format.sh", "scripts/analyze_host.py"):
+        for script in ("scripts/framework/check-format.sh", "scripts/framework/analyze_host.py"):
             self.assertTrue((ROOT / script).is_file(), script)
             self.assertIn(f"`{script}`", row, script)
             # The local commands are lines of a code block, apart from the table row.
@@ -319,12 +319,12 @@ class Contributing(unittest.TestCase):
 class GenericWording(unittest.TestCase):
     """The maintained documents state facts without the pull request or issue number that brought
     them, and the first-change page does not tie the clone to one hosting address. Records keep
-    their numbers: the changelog, docs/findings/ and docs/history/ are not checked here, and neither
+    their numbers: the changelog, docs/framework/findings/ and docs/framework/history/ are not checked here, and neither
     is the glossary entry that explains what such numbers mean."""
 
     MAINTAINED = (
-        "CONTRIBUTING.md", "docs/adding-a-capability.md", "docs/architecture.md", "docs/composition-zone.md",
-        "docs/first-change.md", "docs/reviewing.md", "docs/roadmap.md",
+        "CONTRIBUTING.md", "docs/framework/adding-a-capability.md", "docs/framework/architecture.md", "docs/framework/composition-zone.md",
+        "docs/framework/first-change.md", "docs/framework/reviewing.md", "docs/framework/roadmap.md",
     )
     NUMBER = re.compile(
         r"pull request \d+|\bPR \d+|crux(?:-pilot)?#\d+|crux-controller#\d+|/pull/\d+|/issues/\d+"
@@ -344,29 +344,29 @@ class GenericWording(unittest.TestCase):
         self.assertEqual([], self.NUMBER.findall(" ".join(self.west_comments().split())))
 
     def test_the_glossary_states_the_queue_removal_without_a_number(self):
-        entry = text("docs/glossary.md")
+        entry = text("docs/framework/glossary.md")
         entry = entry[entry.index("**Frozen headers.**"):]
         entry = entry[: entry.index("**", len("**Frozen headers.**"))]
         self.assertEqual([], self.NUMBER.findall(entry))
 
     def test_the_first_change_page_clones_from_the_address_you_were_given(self):
-        body = text("docs/first-change.md")
+        body = text("docs/framework/first-change.md")
         self.assertIn("git clone <repository-url> crux-controller", body)
         self.assertIn("the address you were given", body)
         self.assertNotIn("git clone https://", body)
         self.assertNotIn("on GitHub", body)
 
     def test_the_documents_say_the_ci_where_the_sentence_is_not_about_github(self):
-        self.assertNotIn("GitHub Actions", text("docs/roadmap.md"))
-        self.assertNotIn("GitHub Actions", text("docs/glossary.md"))
+        self.assertNotIn("GitHub Actions", text("docs/framework/roadmap.md"))
+        self.assertNotIn("GitHub Actions", text("docs/framework/glossary.md"))
 
 
 class ParagraphRules(unittest.TestCase):
     """The guidelines carry Crux's paragraph and blank-line rules, and no page has two blank lines in a row."""
 
     def test_the_guidelines_state_the_paragraph_and_blank_line_rules(self):
-        body = text("docs/documentation-guidelines.md")
-        self.assertIn("\n## Paragraphs and line breaks\n", (ROOT / "docs/documentation-guidelines.md").read_text())
+        body = text("docs/framework/documentation-guidelines.md")
+        self.assertIn("\n## Paragraphs and line breaks\n", (ROOT / "docs/framework/documentation-guidelines.md").read_text())
         for rule in ("one sentence on each line", "Do not reflow text that a change does not otherwise touch",
                      "one blank line between paragraphs and around every heading, list, table and fenced code block",
                      "Never put two blank lines in a row", "https://sembr.org/",
@@ -375,7 +375,7 @@ class ParagraphRules(unittest.TestCase):
 
     def test_no_page_has_two_blank_lines_in_a_row(self):
         names = ["README.md", "CONTRIBUTING.md", "RELEASE.md", "SECURITY.md"]
-        names += [str(p.relative_to(ROOT)) for p in sorted((ROOT / "docs").glob("*.md"))]
+        names += [str(p.relative_to(ROOT)) for p in sorted((ROOT / "docs" / "framework").glob("*.md"))]
         for name in names:
             self.assertNotIn("\n\n\n", (ROOT / name).read_text(), name)
 
@@ -383,12 +383,12 @@ class ParagraphRules(unittest.TestCase):
 class EntryTable(unittest.TestCase):
     def test_the_documentation_map_is_the_last_row_of_where_to_read_next(self):
         # Reader order as in Crux: the task rows first, the map for any other page last.
-        body = (ROOT / "README.md").read_text()
+        body = (ROOT / "docs" / "framework" / "repository-readme.md").read_text()
         part = body[body.index("## Where to read next"):]
         part = part[:part.index("\n## ")]
         rows = [line for line in part.splitlines() if line.startswith("| ") and not line.startswith("| You want")]
-        self.assertEqual("| Find any other page by task | [Documentation map](docs/README.md) |", rows[-1])
-        self.assertEqual(1, sum("docs/README.md" in row for row in rows))
+        self.assertEqual("| Find any other page by task | [Documentation map](docs/framework/README.md) |", rows[-1])
+        self.assertEqual(1, sum("docs/framework/README.md" in row for row in rows))
 
 
 if __name__ == "__main__":

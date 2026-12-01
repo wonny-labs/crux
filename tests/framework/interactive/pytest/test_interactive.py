@@ -3,7 +3,7 @@
 
 Twister builds tests/framework/interactive and starts zephyr.exe in the build folder; the dut
 fixture of Zephyr's pytest plugin reads its standard output, where Crux Logging writes. This file
-then does what docs/native-sim-interactive.md tells a person to do: it opens the console's
+then does what docs/framework/native-sim-interactive.md tells a person to do: it opens the console's
 pseudo-terminal, makes the first account and logs in, and it opens an HTTPS connection to the web
 port on the host's loopback address. Last it restarts the program and checks that the certificate
 and the account came back from the flash file. The password is made here for each run.

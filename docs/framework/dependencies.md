@@ -51,7 +51,7 @@ The Crux manifest defines four optional groups and filters all of them out. This
 
 | Group | What it would fetch | Why it stays off |
 |---|---|---|
-| `crux-secure-management` | With the narrowed import below, the Mbed TLS modules only. In the Crux manifest the group also holds wolfSSL, wolfSSH and wolfPSA, which are available under GPL or commercial terms | Off in `west.yml`, because the wolf projects are not under the Apache-2.0 terms of this repository and stay out by the name blocklist. The base image needs the Mbed TLS modules, so the jobs that build it switch the group on in their own runner, after `scripts/check_mbed_only.py` has checked the resolved project list |
+| `crux-secure-management` | With the narrowed import below, the Mbed TLS modules only. In the Crux manifest the group also holds wolfSSL, wolfSSH and wolfPSA, which are available under GPL or commercial terms | Off in `west.yml`, because the wolf projects are not under the Apache-2.0 terms of this repository and stay out by the name blocklist. The base image needs the Mbed TLS modules, so the jobs that build it switch the group on in their own runner, after `scripts/framework/check_mbed_only.py` has checked the resolved project list |
 | `crux-reliance` | The Reliance Edge file system | Source under GPLv2, left off by the same decision |
 | `crux-boot` | MCUboot (`mcuboot`), Apache-2.0 | Crux filters it out only to keep an ordinary workspace's fetch small; this repository has no boot capability and does not enable it |
 | `crux-rtt` | The SEGGER RTT sources (`segger`), at the revision of Zephyr's own manifest, under a BSD-style licence stated in the source file headers | Crux uses RTT for development images only and refuses it in any image without `CONFIG_CRUX_DEVELOPMENT_IMAGE`; no image of this repository uses RTT, so the group stays off |
@@ -61,7 +61,7 @@ same group as the GPL stacks (`wolfssl`, `wolfssh`, `wolfpsa`), so enabling the 
 all five. `west.yml` therefore imports Crux with `name-blocklist: [wolfssl, wolfssh, wolfpsa]`. West drops
 those three projects from the resolved manifest, and `west config manifest.group-filter --
 +crux-secure-management` would then activate the Mbed pair and nothing else (`crux-reliance` stays off). The
-default jobs do not enable the group. The static check of `scripts/check_mbed_only.py`, which the tooling tests run on `west.yml`, fails when `west.yml` switches on any of the four groups. The script reads `west list --all -f '{name}
+default jobs do not enable the group. The static check of `scripts/framework/check_mbed_only.py`, which the tooling tests run on `west.yml`, fails when `west.yml` switches on any of the four groups. The script reads `west list --all -f '{name}
 {active}'` and fails if a wolf project is listed at all, if Reliance Edge is active, if the Mbed pair is
 active in the default workspace, or if it is not active with the group on. In the group-on state it also
 compares with the default listing: the projects that become active must be exactly the Mbed pair, so a
@@ -73,8 +73,8 @@ The jobs that build an image, and `West pins`, run `west update` on the default 
 The `Boundary check` job fetches only `crux`, and `Patch style` fetches `crux` and the one Zephyr commit that it names, with a plain `west update` as its fallback.
 The `base build` job and the `Budget` row of `base`, the `Dev container` job, the rebuild comparison, the release dry run and the `base build against Crux main` job switch the group on in their own runner or workspace, only after this check has passed on the project list, and then run `west update` and assert that no wolf project is in the workspace.
 All but the `Budget` row also assert that both Mbed modules are on disk; the `Budget` row checks, through `check_mbed_only.py --mode mbed`, that the modules are active in the project list. The fresh workspace of the release dry run, made from the frozen manifest, checks its project list again with `--mode mbed`.
-That enabling the group would clone only the Mbed pair rests on west cloning only active projects; `docs/findings/s6-https-management.md` records the first fetch with the group on, at `bb3ffefd`.
-The nightly product integration and application template checks switch it on in their own workspace after the same check of the project list (`tests/product_integration/run.sh`, `tests/template/run.sh`).
+That enabling the group would clone only the Mbed pair rests on west cloning only active projects; `docs/framework/findings/s6-https-management.md` records the first fetch with the group on, at `bb3ffefd`.
+The nightly product integration and application template checks switch it on in their own workspace after the same check of the project list (`tests/framework/product_integration/run.sh`, `tests/framework/template/run.sh`).
 A fetch with the group on is not run anywhere else.
 A blocklist is used and not an allowlist because an allowlist drops Zephyr and everything it imports if `zephyr` is left out of it, while a blocklist leaves the rest of the import alone; the cost is that it names what is known today, so when a pin moves, read the groups of the new Crux manifest, which the delta check also helps to catch.
 
@@ -90,17 +90,17 @@ moves.
 
 For the product include check, the `Boundary check` job of `ci.yml` downloads
 `templates/product/check_domain_includes.py` and its wrapper `templates/product/style/check-includes.sh`
-from a pinned Crux commit, checks their SHA-256 and runs them on this repository. `scripts/check_include_domains.py` runs the same check
+from a pinned Crux commit, checks their SHA-256 and runs them on this repository. `scripts/framework/check_include_domains.py` runs the same check
 without a download, from the Crux checkout of the west workspace:
 
 ```sh
-python3 scripts/check_include_domains.py                  # Crux in ../crux
-python3 scripts/check_include_domains.py --crux-root DIR  # Crux somewhere else
+python3 scripts/framework/check_include_domains.py                  # Crux in ../crux
+python3 scripts/framework/check_include_domains.py --crux-root DIR  # Crux somewhere else
 ```
 
 It checks both files against the pinned hashes, then runs the checker (`--product .`) and the wrapper
 from the repository root, as the workflow does. A missing file or another hash stops it before
 anything runs (exit 2); a violation fails it. The pins come from `ci.yml` while that file exists; a
-checkout without `.github/` reads them from `scripts/include-check-pins.json`, which
-`tests/tooling/test_check_include_domains.py` keeps equal to `ci.yml`. A repin changes both files
+checkout without `.github/` reads them from `scripts/framework/include-check-pins.json`, which
+`tests/framework/tooling/test_check_include_domains.py` keeps equal to `ci.yml`. A repin changes both files
 together. The tooling tests also run the script when a Crux checkout sits beside the repository.

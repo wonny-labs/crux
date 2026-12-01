@@ -4,7 +4,7 @@
 
 /*
  * The port of the supervisor (specification sections 4.1 to 4.4), implemented in the adapter zone
- * (framework/os/supervisor_zephyr.c): one thread in the supervisor band that holds the single
+ * (framework/ports/zephyr/supervisor_zephyr.c): one thread in the supervisor band that holds the single
  * crux_watchdog_t token, the Zephyr task watchdog with one channel per supervised framework thread
  * and no hardware fallback, and the step deadlines of startup. The decisions are those of
  * supervision.h.

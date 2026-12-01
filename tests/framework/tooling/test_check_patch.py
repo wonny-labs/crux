@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/check-patch.sh, the checkpatch wrapper adopted from the Crux style kit.
+"""Tests of scripts/framework/check-patch.sh, the checkpatch wrapper adopted from the Crux style kit.
 
 Most tests run it against a stand-in for Zephyr's checkpatch.pl, so that the wiring (which lines
 are handed over, the rule set, the exit status, the refusals) is checked on every machine and
@@ -12,8 +12,8 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "check-patch.sh"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "framework" / "check-patch.sh"
 
 # Records its arguments and what it reads, and fails when the diff contains the marker.
 STAND_IN = r"""#!/usr/bin/perl

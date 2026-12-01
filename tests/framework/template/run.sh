@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# The application template check (criterion 47): a copy of template/ joins a west workspace of its
+# The application template check (criterion 47): a copy of templates/framework-product/ joins a west workspace of its
 # own with the framework at the commit under test, builds and runs on native_sim, runs its first
 # test, and builds for the reference board.
 #
-#   tests/template/run.sh workspace|build|run|test|board|all FOLDER
+#   tests/framework/template/run.sh workspace|build|run|test|board|all FOLDER
 #
-#   workspace  make FOLDER a new west workspace by the joining steps of template/README.md: a copy of
-#              template/ as the manifest repository, pinned by scripts/pin_framework.py at the commit
+#   workspace  make FOLDER a new west workspace by the joining steps of templates/framework-product/README.md: a copy of
+#              templates/framework-product/ as the manifest repository, pinned by scripts/framework/pin_template.py at the commit
 #              of this clone, a clone of that commit and west init; then, in the order of
-#              tests/product_integration/run.sh, west update with the default groups, the project
+#              tests/framework/product_integration/run.sh, west update with the default groups, the project
 #              list checked, the copy's Mbed TLS group switched on, the list checked again against
 #              the first, and west update for the Mbed modules (with CRUX_TEMPLATE_WEST_CACHE as
 #              west's --path-cache when it is set); then the framework's commit, the template checks
@@ -25,7 +25,7 @@
 # FOLDER must not exist, be empty, or be a workspace that this script made earlier (it holds the file
 # .template-workspace); anything else is refused and left alone. The script needs Linux (native_sim),
 # git, west, CMake, Ninja, a host C compiler and Python 3 with PyYAML, and the Zephyr SDK for the
-# board step. It flashes nothing and operates no board. scripts/ci/checks.toml runs it in the nightly
+# board step. It flashes nothing and operates no board. scripts/framework/ci/checks.toml runs it in the nightly
 # jobs template (native_sim) and base (the board build); CONTRIBUTING.md, CI tiers.
 set -euo pipefail
 
@@ -80,7 +80,7 @@ make_workspace() {
     : > "$folder/$marker"
     folder=$(cd "$folder" && pwd)
 
-    # The joining steps of template/README.md, with the clone of this check as the framework.
+    # The joining steps of templates/framework-product/README.md, with the clone of this check as the framework.
     cp -R "$repo/template" "$folder/product"
     "$python" "$repo/scripts/pin_framework.py" --framework "$repo" "$folder/product/west.yml"
     git -C "$folder/product" init --quiet
@@ -96,7 +96,7 @@ make_workspace() {
     cd "$folder"
     west init -l product
     # The copy's manifest switches the Mbed TLS group on. Nothing of that group is fetched before
-    # scripts/check_mbed_only.py has checked the resolved list (CONTRIBUTING.md, "The pin and the
+    # scripts/framework/check_mbed_only.py has checked the resolved list (CONTRIBUTING.md, "The pin and the
     # manifest"), so the first update runs with the group off: the local manifest.group-filter
     # option is applied after the manifest's group-filter (west's group filters). Removing the
     # option then leaves the copy's own manifest in force, which is what the second check reads.
@@ -104,12 +104,12 @@ make_workspace() {
     update_workspace
     west list --all -f '{name} {active}' > list-default.txt
     cat list-default.txt
-    "$python" crux-controller/scripts/check_mbed_only.py --mode default < list-default.txt
+    "$python" scripts/framework/check_mbed_only.py --mode default < list-default.txt
     west config --local --delete manifest.group-filter
     # The framework's import keeps the wolf projects out of the resolved manifest.
     west list --all -f '{name} {active}' > list-mbed.txt
     cat list-mbed.txt
-    "$python" crux-controller/scripts/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+    "$python" scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
     update_workspace
     for name in wolfssl wolfssh wolfpsa; do
         [[ ! -e "modules/crypto/$name" ]] || fail "unexpected $name in the workspace"

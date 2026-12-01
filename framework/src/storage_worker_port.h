@@ -8,7 +8,7 @@
  * such as listing the application data root to see whether it reached its size limit (gap C15),
  * never runs on the supervisor or on a thread of device management. The thread feeds its own task
  * watchdog channel "storage" before and after each tick, so a tick that hangs ends in a reset
- * (section 4.4). Implemented in the adapter zone (framework/os/storage_worker_zephyr.c).
+ * (section 4.4). Implemented in the adapter zone (framework/ports/zephyr/storage_worker_zephyr.c).
  */
 
 #include <stdint.h>

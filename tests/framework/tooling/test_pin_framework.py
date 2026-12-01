@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/pin_framework.py, which pins the framework in a copy of the application template.
+"""Tests of scripts/framework/pin_template.py, which pins the framework in a copy of the application template.
 
 The rules held here:
 
@@ -19,9 +19,9 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "pin_framework.py"
-TEMPLATE_MANIFEST = ROOT / "template" / "west.yml"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "framework" / "pin_template.py"
+TEMPLATE_MANIFEST = ROOT / "templates" / "framework-product" / "west.yml"
 
 MANIFEST = """\
 manifest:

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Install the root certificates of an organisation whose proxy inspects TLS (decrypts HTTPS and
 # re-signs it) into the Dev Container image. The Dockerfile runs it as its first step, before any
-# download, with the files that the developer placed in .devcontainer/certs/. Git ignores that
+# download, with the files that the developer placed in scripts/framework/pending/devcontainer/certs/. Git ignores that
 # folder apart from .gitkeep and README.md, so every developer places their own file and none is
-# committed. An empty folder installs nothing. docs/dev-container.md, "Behind a proxy or with a
+# committed. An empty folder installs nothing. docs/framework/dev-container.md, "Behind a proxy or with a
 # company certificate", says how to export and check the file.
 #
 #   install-org-certs.sh <source folder> [<target folder>]
@@ -31,7 +31,7 @@ source_dir=${1:?usage: install-org-certs.sh <source folder> [<target folder>]}
 target_dir=${2:-/usr/local/share/ca-certificates/crux-org}
 openssl=${CRUX_OPENSSL:-openssl}
 convert_hint="Convert a DER file with: openssl x509 -inform der -in company.cer -out company.crt"
-readme=".devcontainer/certs/README.md"
+readme="scripts/framework/pending/devcontainer/certs/README.md"
 
 have_openssl=0
 if command -v "$openssl" >/dev/null 2>&1; then
@@ -50,7 +50,7 @@ skip() {
     printf 'certs: skipping %s\n' "$*" >&2
 }
 refuse() {
-    printf 'error: .devcontainer/certs/%s: %s See %s.\n' "$1" "$2" "$readme" >&2
+    printf 'error: scripts/framework/pending/devcontainer/certs/%s: %s See %s.\n' "$1" "$2" "$readme" >&2
     failed=1
 }
 

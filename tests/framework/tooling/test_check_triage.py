@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of release/check_triage.py, the release check of known vulnerabilities (criterion 36)."""
+"""Tests of scripts/framework/release/check_triage.py, the release check of known vulnerabilities (criterion 36)."""
 
 import contextlib
 import io
@@ -10,8 +10,8 @@ import sys
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "release"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework" / "release"))
 
 import check_triage  # noqa: E402
 
@@ -218,7 +218,7 @@ class KeylessMatch(unittest.TestCase):
         match = self.keyless(vuln="GHSA-wxfj-84xf-7gxv", related=("CVE-2023-26105",))
         with tempfile.TemporaryDirectory() as base:
             fixture = Fixture(base, [match], document())
-            findings = check_triage.check(fixture.matches, ROOT / "release" / "triage.openvex.json")[1]
+            findings = check_triage.check(fixture.matches, ROOT / "scripts" / "framework" / "release" / "triage.openvex.json")[1]
         self.assertEqual([], findings)
 
 
@@ -231,7 +231,7 @@ class TriageDocument(unittest.TestCase):
             self.assertIn(text, str(raised.exception))
 
     def test_the_repository_triage_file_is_a_valid_document(self):
-        check_triage.load_triage(ROOT / "release" / "triage.openvex.json")
+        check_triage.load_triage(ROOT / "scripts" / "framework" / "release" / "triage.openvex.json")
 
     def test_an_unknown_status_is_refused(self):
         self.assert_invalid(document(statement("ignored")), "status")
@@ -285,7 +285,7 @@ class TriageDocument(unittest.TestCase):
 
 
 class CommandLine(unittest.TestCase):
-    SCRIPT = str(ROOT / "release" / "check_triage.py")
+    SCRIPT = str(ROOT / "scripts" / "framework" / "release" / "check_triage.py")
 
     def run_check(self, matches, triage):
         with tempfile.TemporaryDirectory() as base:

@@ -183,7 +183,7 @@ config CRUX_FWK_DEADLINE_STOP_MS
 	  (specification section 4.8). A starting value, not measured on a board.
 	  The reboot thread waits for a planned stop, so the reload period of its
 	  channel grows by twice this value and once the start deadline
-	  (framework/os/reboot_zephyr.c).
+	  (framework/ports/zephyr/reboot_zephyr.c).
 
 config CRUX_FWK_APP_THREAD_STACK
 	int "Stack bytes of the application thread"

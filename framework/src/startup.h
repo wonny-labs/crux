@@ -5,7 +5,7 @@
 /*
  * The startup sequence of the controller framework: a table of phases that run once each, in the
  * order of the table, on the thread that calls crux_fwk_startup_run(). Plain C with no Crux or
- * Zephyr include, so that the host tests run it with fake phases (tests/host/test_startup.c).
+ * Zephyr include, so that the host tests run it with fake phases (tests/framework/host/test_startup.c).
  *
  * A phase returns 0 on success; any other value is a failure. Each phase is reported once, with
  * its name and result, after it returns. A failed phase that is required stops the sequence and

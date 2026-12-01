@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Check the patch style of the C lines that this CI run's change touches, with
-# scripts/check-patch.sh. scripts/ci/run-tier.sh sets CRUX_CI_DIFF_BASE to the commit it compared
+# scripts/framework/check-patch.sh. scripts/framework/ci/run-tier.sh sets CRUX_CI_DIFF_BASE to the commit it compared
 # the change with. A post-merge run must have that base; a run without one, such as a manual or
 # nightly run, checks the latest commit only. This is the script of the same name of Crux.
 # See CONTRIBUTING.md#ci-tiers.
@@ -15,4 +15,4 @@ if [[ -z "$base" ]]; then
     fi
     base=HEAD^
 fi
-exec scripts/check-patch.sh "$base" HEAD
+exec scripts/framework/check-patch.sh "$base" HEAD

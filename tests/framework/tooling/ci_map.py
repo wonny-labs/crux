@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Read the CI map file scripts/ci/checks.toml for the tooling tests.
+"""Read the CI map file scripts/framework/ci/checks.toml for the tooling tests.
 
-A job of a workflow (and a stage of the Jenkinsfile) calls scripts/ci/run-tier.sh, which runs the
+A job of a workflow (and a stage of the Jenkinsfile) calls scripts/framework/ci/run-tier.sh, which runs the
 checks of the job of the same name in the map file. The tests that read what a job runs read
 those checks. Python 3.11 or later reads the file (tomllib); on an older Python the tests that need
 it skip with that reason, and CI runs them on Python 3.12.
@@ -15,13 +15,13 @@ try:
 except ModuleNotFoundError:  # Python 3.10 and older
     tomllib = None
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-MAP = ROOT / "scripts" / "ci" / "checks.toml"
-PREPARE = ROOT / "scripts" / "ci" / "prepare-job.sh"
-BUDGET = ROOT / "scripts" / "ci" / "budget.sh"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+MAP = ROOT / "scripts" / "framework" / "ci" / "checks.toml"
+PREPARE = ROOT / "scripts" / "framework" / "ci" / "prepare-job.sh"
+BUDGET = ROOT / "scripts" / "framework" / "ci" / "budget.sh"
 
 needs_tomllib = unittest.skipIf(
-    tomllib is None, "reading scripts/ci/checks.toml needs Python 3.11 or later (tomllib)")
+    tomllib is None, "reading scripts/framework/ci/checks.toml needs Python 3.11 or later (tomllib)")
 
 # The first lines of a check that moves to the west workspace folder and sets ZEPHYR_BASE there.
 WORKSPACE_LINES = ("cd ..", 'export ZEPHYR_BASE="$PWD/zephyr"')
@@ -72,7 +72,7 @@ def command(check_id):
 
 
 def prepare_branch(job):
-    """The commands that scripts/ci/prepare-job.sh runs for a job, from its case statement."""
+    """The commands that scripts/framework/ci/prepare-job.sh runs for a job, from its case statement."""
     text = PREPARE.read_text()
     lines = text.splitlines()
     for index, line in enumerate(lines):
@@ -86,14 +86,14 @@ def prepare_branch(job):
                         break
                     body.append(following)
                 return "\n".join(body)
-    raise AssertionError(f"scripts/ci/prepare-job.sh has no branch for {job}")
+    raise AssertionError(f"scripts/framework/ci/prepare-job.sh has no branch for {job}")
 
 
 def budget_rows():
     """The Budget configurations in the order of the map file: name -> row.
 
     A row has the keys config, conf, overlay and require of the job env of budget-<name>, which
-    scripts/ci/budget.sh reads, and group "mbed" when a check of the job switches the Mbed TLS
+    scripts/framework/ci/budget.sh reads, and group "mbed" when a check of the job switches the Mbed TLS
     group on.
     """
     rows = {}
@@ -110,7 +110,7 @@ def budget_rows():
 
 
 def ci_sources():
-    """The text files of scripts/ci (the map file and its scripts), without the bytecode that
-    Python writes there when a test loads scripts/ci/tiers.py."""
-    return sorted(p for p in (ROOT / "scripts" / "ci").rglob("*")
+    """The text files of scripts/framework/ci (the map file and its scripts), without the bytecode that
+    Python writes there when a test loads scripts/framework/ci/tiers.py."""
+    return sorted(p for p in (ROOT / "scripts" / "framework" / "ci").rglob("*")
                   if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")

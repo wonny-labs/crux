@@ -9,8 +9,8 @@ import tempfile
 import unittest
 
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 
 import check_boundary  # noqa: E402
 import fake_crux  # noqa: E402
@@ -34,11 +34,11 @@ def code_lines(path):
 
 
 def kconfig_block(name):
-    """The block of a symbol of the framework module's Kconfig (zephyr/Kconfig)."""
-    text = "\n".join(code_lines(ROOT / "zephyr" / "Kconfig"))
+    """The block of a symbol of the framework module's Kconfig (framework/Kconfig)."""
+    text = "\n".join(code_lines(ROOT / "framework" / "Kconfig"))
     block = re.search(rf"^(?:menu)?config {name}\n(.*?)(?=^(?:menu)?config |^configdefault |^menu |^endmenu|^if |^endif|^source |\Z)",
                       text, re.S | re.M)
-    assert block is not None, f"no config {name} in zephyr/Kconfig"
+    assert block is not None, f"no config {name} in framework/Kconfig"
     return block.group(1)
 
 
@@ -70,7 +70,7 @@ class SntpPolicy(unittest.TestCase):
         self.assertNotRegex(code, r"\b(time|clock_gettime|clock_settime|sys_clock_\w+|gettimeofday)\(")
 
     def test_the_host_build_runs_the_policy_test_with_the_strict_flags(self):
-        text = "\n".join(code_lines(ROOT / "tests" / "host" / "CMakeLists.txt"))
+        text = "\n".join(code_lines(ROOT / "tests" / "framework" / "host" / "CMakeLists.txt"))
         self.assertRegex(
             text,
             r"add_executable\(test_time_sync_policy test_time_sync_policy\.c "
@@ -80,7 +80,7 @@ class SntpPolicy(unittest.TestCase):
         self.assertRegex(text, r"add_test\(NAME time_sync_policy COMMAND test_time_sync_policy\)")
 
     def test_the_host_test_covers_each_rule_and_boundary_of_the_policy(self):
-        source = (ROOT / "tests" / "host" / "test_time_sync_policy.c").read_text()
+        source = (ROOT / "tests" / "framework" / "host" / "test_time_sync_policy.c").read_text()
         for needle in (
             "crux_fwk_time_sync_decide", "crux_fwk_time_sync_instant_from_sntp", "TIME_SYNC_APPLY_SET",
             "TIME_SYNC_REFUSE_RANGE", "TIME_SYNC_REFUSE_STEP", "TIME_SYNC_MARK_STALE",
@@ -91,7 +91,7 @@ class SntpPolicy(unittest.TestCase):
 
 
 class SntpConfiguration(unittest.TestCase):
-    CONF = ROOT / "app" / "conf" / "sntp.conf"
+    CONF = ROOT / "applications" / "managed_controller" / "conf" / "sntp.conf"
     SYMBOLS = {
         # symbol: (type, default, range)
         "CRUX_FWK_TIME_SERVER": ("string", '"192.168.77.1"', None),
@@ -130,10 +130,10 @@ class SntpConfiguration(unittest.TestCase):
 
 class SntpBuildFiles(unittest.TestCase):
     # The glue, the policy and the adapter are sources of the framework module's tree, which the
-    # module (zephyr/CMakeLists.txt) builds for the base image.
+    # module (framework/CMakeLists.txt) builds for the base image.
 
     def text(self):
-        return "\n".join(code_lines(ROOT / "app" / "CMakeLists.txt"))
+        return "\n".join(code_lines(ROOT / "applications" / "managed_controller" / "CMakeLists.txt"))
 
 
     def test_the_application_links_time_for_every_step(self):
@@ -382,7 +382,7 @@ class SntpSources(unittest.TestCase):
         self.assertNotRegex(code, r"\d+\.\d+\.\d+\.\d+")
 
     def test_the_glue_and_its_header_pass_the_boundary_check_against_a_crux_that_publishes_time(self):
-        # The headers come from tests/tooling/fake_crux.py, which also lists the Access and web headers
+        # The headers come from tests/framework/tooling/fake_crux.py, which also lists the Access and web headers
         # that the composition zone of the management capability includes, so this fixture publishes them too.
         with tempfile.TemporaryDirectory() as directory:
             crux = fake_crux.publish(directory)
@@ -394,7 +394,7 @@ class SntpSources(unittest.TestCase):
         self.assertEqual(
             frozenset({"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"}),
             check_boundary.COMPOSITION_ZEPHYR_HEADERS)
-        self.assertEqual(["app/src", "include", "framework/src", "framework/compose", "framework/os",
+        self.assertEqual(["applications/managed_controller/src", "include", "framework/src", "framework/compose", "framework/ports/zephyr",
                           # Added with the fixture application (delivery stage 3); the zone
                           # allow-lists above stay as they were. The application template
                           # (delivery stage 4) adds a rule and no zone header.
@@ -402,7 +402,7 @@ class SntpSources(unittest.TestCase):
                          [rule.directory for rule in check_boundary.RULES])
 
     def test_the_sntp_header_still_fails_outside_the_adapter_zone(self):
-        for tree in ("app/src", "framework/src", "framework/compose", "include"):
+        for tree in ("applications/managed_controller/src", "framework/src", "framework/compose", "include"):
             with tempfile.TemporaryDirectory() as directory:
                 path = pathlib.Path(directory) / tree / "x.c"
                 path.parent.mkdir(parents=True)
@@ -412,7 +412,7 @@ class SntpSources(unittest.TestCase):
 
 
 class SntpFindings(unittest.TestCase):
-    NOTE = ROOT / "docs" / "findings" / "s5-time-synchronisation.md"
+    NOTE = ROOT / "docs" / "framework" / "findings" / "s5-time-synchronisation.md"
 
     def words(self, path=None):
         return " ".join((path or self.NOTE).read_text().split())
@@ -468,7 +468,7 @@ class SntpFindings(unittest.TestCase):
         self.assertNotIn("consult", text)
         self.assertIn("The question was whether a product thread may call `crux_realtime_set`", text)
         self.assertIn("not a Crux decision", text)
-        self.assertIn("docs/time-contract.md", text)
+        self.assertIn("docs/framework/time-contract.md", text)
         for needle in ("staleness is the product's", "write failure", "one writer of the native clock",
                        "events"):
             self.assertIn(needle, text, needle)
@@ -513,21 +513,21 @@ class SntpFindings(unittest.TestCase):
     # Approved behaviour change: the board column is on the status page, the roadmap, the findings links are in
     # the findings index, and the row per capability is in the capabilities reference, which the README links.
     def test_the_roadmap_lists_time_synchronisation_in_base_and_never_run_on_a_board(self):
-        self.assertIn("(docs/capabilities.md)", (ROOT / "README.md").read_text())
-        reference = (ROOT / "docs" / "capabilities.md").read_text()
+        self.assertIn("(docs/framework/capabilities.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
+        reference = (ROOT / "docs" / "framework" / "capabilities.md").read_text()
         # Time synchronisation over SNTP is a service of the base image.
         self.assertRegex(reference, r"(?m)^\|[^|\n]*SNTP[^|\n]*\|\s*`base`\s*\|")
-        roadmap = (ROOT / "docs" / "roadmap.md").read_text()
+        roadmap = (ROOT / "docs" / "framework" / "roadmap.md").read_text()
         row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
         self.assertIn("not run", row.group(0))
-        self.assertIn("s5-time-synchronisation.md", (ROOT / "docs" / "findings" / "README.md").read_text())
+        self.assertIn("s5-time-synchronisation.md", (ROOT / "docs" / "framework" / "findings" / "README.md").read_text())
         # Behaviour change (issue 138): `base` has a narrow board record that shows no time synchronisation.
         self.assertIn("No `minimal` image has run on a board.", " ".join(roadmap.split()))
         self.assertIn("one of boot log lines of the `base` image across resets", " ".join(roadmap.split()))
 
     def test_the_changelog_names_sntp_and_its_limits(self):
-        text = " ".join((ROOT / "CHANGELOG.md").read_text().split())
+        text = " ".join((ROOT / "docs" / "framework" / "changelog.md").read_text().split())
         self.assertIn("sntp", text)
         self.assertIn("SNTP", text)
         self.assertIn("unauthenticated", text)

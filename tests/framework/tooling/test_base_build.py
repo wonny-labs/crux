@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks that the base build job keeps the gate required and publishes no build output.
 
-The base job of ci.yml runs the checks of the job base of scripts/ci/checks.toml (ci_map)."""
+The base job of ci.yml runs the checks of the job base of scripts/framework/ci/checks.toml (ci_map)."""
 
 import pathlib
 import unittest
@@ -10,7 +10,7 @@ import yaml
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github" / "workflows"
 BOARD = "mimxrt1060_evk@B//qspi"
 
@@ -50,7 +50,7 @@ class BaseBuildJob(unittest.TestCase):
                 for step in job["steps"]:
                     runs.append((f"{path.name} job {name}", step.get("run", "")))
         runs += [(f"checks.toml check {c['id']}", c["run"]) for c in ci_map.checks()]
-        runs.append(("scripts/ci/budget.sh", ci_map.BUDGET.read_text()))
+        runs.append(("scripts/framework/ci/budget.sh", ci_map.BUDGET.read_text()))
         for where, run in runs:
             if "west build" in run and "-t rom_report" not in run and "-t ram_report" not in run:
                 self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", run, where)
@@ -71,17 +71,17 @@ class BaseBuildJob(unittest.TestCase):
 class BaseApplication(unittest.TestCase):
     def test_the_crux_module_switch_is_never_turned_off(self):
         # The baseline gate lives in the Crux module. Turning it off would turn the gate off.
-        text = (ROOT / "app" / "prj.conf").read_text()
+        text = (ROOT / "applications" / "managed_controller" / "prj.conf").read_text()
         self.assertNotIn("CONFIG_CRUX_MODULE=n", text)
         self.assertNotIn("# CONFIG_CRUX_MODULE is not set", text)
 
     def test_application_is_named_for_this_repository(self):
-        cmake = (ROOT / "app" / "CMakeLists.txt").read_text()
+        cmake = (ROOT / "applications" / "managed_controller" / "CMakeLists.txt").read_text()
         self.assertIn("project(crux_controller)", cmake)
         self.assertNotIn("product_x", cmake)
 
     def test_application_links_only_public_crux_targets_and_the_framework(self):
-        cmake = (ROOT / "app" / "CMakeLists.txt").read_text()
+        cmake = (ROOT / "applications" / "managed_controller" / "CMakeLists.txt").read_text()
         links = [line for line in cmake.splitlines() if "target_link_libraries" in line]
         self.assertTrue(links)
         for line in links:
@@ -90,10 +90,10 @@ class BaseApplication(unittest.TestCase):
 
 
 class FrameworkImageFunction(unittest.TestCase):
-    """crux_fwk_image() of zephyr/CMakeLists.txt adds the web route table to `app`."""
+    """crux_fwk_image() of framework/CMakeLists.txt adds the web route table to `app`."""
 
     def function_body(self):
-        text = (ROOT / "zephyr" / "CMakeLists.txt").read_text()
+        text = (ROOT / "framework" / "CMakeLists.txt").read_text()
         start = text.index("function(crux_fwk_image)")
         return text[start:text.index("endfunction()", start)]
 

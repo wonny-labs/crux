@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check the CI tiers: the map file scripts/ci/checks.toml, the selector scripts/ci/tiers.py (a copy
-of the Crux selector) and the thin CI files that call scripts/ci/run-tier.sh.
+"""Check the CI tiers: the map file scripts/framework/ci/checks.toml, the selector scripts/framework/ci/tiers.py (a copy
+of the Crux selector) and the thin CI files that call scripts/framework/ci/run-tier.sh.
 
 The rules held here:
 
@@ -34,9 +34,9 @@ import yaml
 
 import ci_map
 
-REPO = Path(__file__).resolve().parents[2]
-TIERS_PATH = REPO / "scripts/ci/tiers.py"
-MANIFEST = REPO / "scripts/ci/checks.toml"
+REPO = Path(__file__).resolve().parents[3]
+TIERS_PATH = REPO / "scripts/framework/ci/tiers.py"
+MANIFEST = REPO / "scripts/framework/ci/checks.toml"
 WORKFLOWS = REPO / ".github/workflows"
 
 
@@ -51,7 +51,7 @@ def load_tiers():
 
 
 tiers = load_tiers()
-needs_selector = unittest.skipIf(tiers is None, "scripts/ci/tiers.py needs Python 3.11 or later")
+needs_selector = unittest.skipIf(tiers is None, "scripts/framework/ci/tiers.py needs Python 3.11 or later")
 
 # The checks of the full tier, by job, in run order. Remove an id only with an approved change that
 # removes the check, and say so in the pull request.
@@ -175,7 +175,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(nightly_expected(), by_job(self.plan("nightly", None)))
 
     def test_the_nightly_tier_ignores_the_change(self):
-        self.assertEqual(self.plan("nightly", None), self.plan("nightly", ["docs/a.md"]))
+        self.assertEqual(self.plan("nightly", None), self.plan("nightly", ["docs/framework/a.md"]))
 
     def test_every_job_has_checks_and_every_check_runs_in_full_or_nightly(self):
         self.assertEqual(set(self.manifest.jobs), set(EXPECTED_FULL) | set(EXPECTED_NIGHTLY_ONLY))
@@ -234,25 +234,25 @@ class FullTierScopeTest(unittest.TestCase):
         return set(by_job(tiers.plan(self.manifest, "full", changed).checks))
 
     def test_a_documentation_change_runs_what_ci_yml_and_budget_yml_ran_for_it(self):
-        self.assertEqual(EVERY_CHANGE, self.jobs(["docs/glossary.md", "README.md"]))
+        self.assertEqual(EVERY_CHANGE, self.jobs(["docs/framework/glossary.md", "README.md"]))
 
     def test_a_source_change_runs_ci_and_budget_but_not_the_path_filtered_jobs(self):
-        self.assertEqual(EVERY_CHANGE, self.jobs(["app/src/policy.c"]))
+        self.assertEqual(EVERY_CHANGE, self.jobs(["applications/managed_controller/src/policy.c"]))
 
     def test_a_release_change_also_runs_the_rebuild_and_the_release_dry_run(self):
-        self.assertEqual(EVERY_CHANGE | {"rebuild", "release"}, self.jobs(["release/assemble_bundle.py"]))
+        self.assertEqual(EVERY_CHANGE | {"rebuild", "release"}, self.jobs(["scripts/framework/release/assemble_bundle.py"]))
 
     def test_a_manifest_change_runs_the_dev_container_and_the_release_dry_run(self):
         self.assertEqual(EVERY_CHANGE | {"devcontainer", "release"}, self.jobs(["west.yml"]))
 
     def test_a_dev_container_change_runs_the_dev_container_job(self):
-        for path in (".devcontainer/Dockerfile", "scripts/dev-shell.sh", "scripts/bootstrap.sh",
-                     ".vscode/tasks.json", ".github/workflows/devcontainer.yml"):
+        for path in ("scripts/framework/pending/devcontainer/Dockerfile", "scripts/framework/dev-shell.sh", "scripts/framework/bootstrap.sh",
+                     "scripts/framework/pending/vscode/tasks.json", ".github/workflows/framework-devcontainer.yml"):
             with self.subTest(path=path):
                 self.assertEqual(EVERY_CHANGE | {"devcontainer"}, self.jobs([path]))
 
     def test_a_change_of_the_checks_runs_every_path_filtered_job(self):
-        self.assertEqual(set(EXPECTED_FULL), self.jobs(["scripts/ci/checks.toml"]))
+        self.assertEqual(set(EXPECTED_FULL), self.jobs(["scripts/framework/ci/checks.toml"]))
 
     def test_an_unknown_change_runs_every_full_check(self):
         self.assertEqual(flat(EXPECTED_FULL), {c.id for c in tiers.plan(self.manifest, "full", None).checks})
@@ -262,7 +262,7 @@ class FullTierScopeTest(unittest.TestCase):
             with self.subTest(job=job):
                 on = triggers(workflow(f"{job}.yml"))
                 self.assertEqual(sorted(on["pull_request"]["paths"]), sorted(self.manifest.scopes[job]))
-                self.assertIn("scripts/ci/**", self.manifest.scopes[job])
+                self.assertIn("scripts/framework/ci/**", self.manifest.scopes[job])
 
 
 @needs_selector
@@ -291,56 +291,56 @@ class FastTierTest(unittest.TestCase):
         cases = [
             ["new_area/source.c"],
             ["CODEOWNERS"],
-            [".github/workflows/ci.yml"],
+            [".github/workflows/framework-ci.yml"],
             ["Jenkinsfile"],
-            ["scripts/ci/checks.toml"],
-            ["scripts/ci/tiers.py"],
-            ["scripts/check_boundary.py"],
-            ["scripts/include-check-pins.json"],
-            ["scripts/build-board.sh"],
+            ["scripts/framework/ci/checks.toml"],
+            ["scripts/framework/ci/tiers.py"],
+            ["scripts/framework/check_boundary.py"],
+            ["scripts/framework/include-check-pins.json"],
+            ["scripts/framework/build-board.sh"],
             ["west.yml"],
-            ["app/CMakeLists.txt"],
-            ["app/Kconfig"],
-            ["app/prj.conf"],
-            ["app/conf/net.conf"],
-            ["app/boards/net.overlay"],
-            ["app/boards/mimxrt1060_evk_mimxrt1062_qspi_B.conf"],
+            ["applications/managed_controller/CMakeLists.txt"],
+            ["applications/managed_controller/Kconfig"],
+            ["applications/managed_controller/prj.conf"],
+            ["applications/managed_controller/conf/net.conf"],
+            ["applications/managed_controller/boards/net.overlay"],
+            ["applications/managed_controller/boards/mimxrt1060_evk_mimxrt1062_qspi_B.conf"],
             ["framework/compose/CMakeLists.txt"],
             ["framework/management/management.cmake"],
             ["tests/native_sim/workload/prj.conf"],
             ["tests/native_sim/workload/CMakeLists.txt"],
-            ["tests/host/CMakeLists.txt"],
-            ["budgets/limits.json"],
-            ["budgets/collect.py"],
-            [".devcontainer/Dockerfile"],
-            [".vscode/settings.json"],
+            ["tests/framework/host/CMakeLists.txt"],
+            ["applications/managed_controller/budgets/limits.json"],
+            ["scripts/framework/budgets/collect.py"],
+            ["scripts/framework/pending/devcontainer/Dockerfile"],
+            ["scripts/framework/pending/vscode/settings.json"],
             [".clang-format"],
             [".clang-tidy"],
-            ["app/src/policy.c", "new_area/b.c"],
+            ["applications/managed_controller/src/policy.c", "new_area/b.c"],
         ]
         for changed in cases:
             with self.subTest(changed=changed):
                 self.assert_falls_back(changed)
 
     def test_a_change_touching_many_components_falls_back(self):
-        self.assert_falls_back(["app/src/a.c", "tests/host/test_a.c", "tests/native_sim/workload/src/a.c",
-                                "tests/tooling/test_x.py"])
+        self.assert_falls_back(["applications/managed_controller/src/a.c", "tests/framework/host/test_a.c", "tests/native_sim/workload/src/a.c",
+                                "tests/framework/tooling/test_x.py"])
 
     def test_an_unknown_or_empty_change_falls_back(self):
         self.assert_falls_back(None)
         self.assert_falls_back([])
 
     def test_a_documentation_change_runs_only_the_documentation_readers(self):
-        self.assertEqual(DOCS_READERS, self.ids(["docs/glossary.md", "README.md", "docs/findings/README.md"]))
+        self.assertEqual(DOCS_READERS, self.ids(["docs/framework/glossary.md", "README.md", "docs/framework/findings/README.md"]))
 
     def test_a_tooling_test_or_release_change_runs_only_the_tooling_tests(self):
-        self.assertEqual(DOCS_READERS, self.ids(["tests/tooling/test_docs.py"]))
-        self.assertEqual(DOCS_READERS, self.ids(["release/assemble_bundle.py"]))
+        self.assertEqual(DOCS_READERS, self.ids(["tests/framework/tooling/test_docs.py"]))
+        self.assertEqual(DOCS_READERS, self.ids(["scripts/framework/release/assemble_bundle.py"]))
 
     def test_a_product_source_change_runs_the_quick_checks_and_no_board_build(self):
         # A change of a product source runs the host tests, the boundary checks, the C checks and the
         # Twister run of tests/framework, which builds the framework sources from the module.
-        ids = self.ids(["app/src/policy.c", "docs/architecture.md"])
+        ids = self.ids(["applications/managed_controller/src/policy.c", "docs/framework/architecture.md"])
         expected = (DOCS_READERS | C_CHECKS
                     | {"host-tests-sanitize-off", "host-coverage", "host-tests-sanitize-on"}
                     | set(EXPECTED_FULL["boundary"]) | BASE_TWISTER)
@@ -356,7 +356,7 @@ class FastTierTest(unittest.TestCase):
         self.assertEqual(DOCS_READERS | C_CHECKS | set(base), ids)
 
     def test_a_host_test_change_runs_the_host_tests(self):
-        ids = self.ids(["tests/host/test_policy.c"])
+        ids = self.ids(["tests/framework/host/test_policy.c"])
         self.assertEqual(
             DOCS_READERS | C_CHECKS | {"host-tests-sanitize-off", "host-coverage", "host-tests-sanitize-on"},
             ids)
@@ -394,7 +394,7 @@ class FastTierTest(unittest.TestCase):
                 self.assertLess(len(self.fast(changed).checks), len(self.full(changed).checks))
 
     def test_the_fallback_names_its_reason(self):
-        self.assertIn("scripts/check_boundary.py", self.fast(["scripts/check_boundary.py"]).reason)
+        self.assertIn("scripts/framework/check_boundary.py", self.fast(["scripts/framework/check_boundary.py"]).reason)
         self.assertIn("new_area/source.c", self.fast(["new_area/source.c"]).reason)
 
 
@@ -402,20 +402,20 @@ class FastTierTest(unittest.TestCase):
 class PatternTest(unittest.TestCase):
     def test_patterns_follow_the_workflow_path_filter_rules(self):
         self.assertTrue(tiers.matches("README.md", ["**.md"]))
-        self.assertTrue(tiers.matches("docs/a/b.md", ["**.md"]))
-        self.assertTrue(tiers.matches("docs/a/b.png", ["docs/**"]))
-        self.assertFalse(tiers.matches("docsx/a", ["docs/**"]))
-        self.assertTrue(tiers.matches("app/Kconfig", ["**/Kconfig*"]))
+        self.assertTrue(tiers.matches("docs/framework/a/b.md", ["**.md"]))
+        self.assertTrue(tiers.matches("docs/framework/a/b.png", ["docs/framework/**"]))
+        self.assertFalse(tiers.matches("docsx/a", ["docs/framework/**"]))
+        self.assertTrue(tiers.matches("applications/managed_controller/Kconfig", ["**/Kconfig*"]))
         self.assertTrue(tiers.matches("Kconfig", ["**/Kconfig*"]))
-        self.assertTrue(tiers.matches("app/conf/net.conf", ["**/*.conf"]))
-        self.assertFalse(tiers.matches("app/src/a.c", ["app/*.c"]))
+        self.assertTrue(tiers.matches("applications/managed_controller/conf/net.conf", ["**/*.conf"]))
+        self.assertFalse(tiers.matches("applications/managed_controller/src/a.c", ["applications/managed_controller/*.c"]))
 
     def test_a_later_negation_removes_earlier_matches(self):
-        patterns = ["**", "!docs/**", "!**.md", "docs/keep-*.md"]
-        self.assertTrue(tiers.matches("app/src/a.c", patterns))
-        self.assertFalse(tiers.matches("docs/glossary.md", patterns))
+        patterns = ["**", "!docs/framework/**", "!**.md", "docs/framework/keep-*.md"]
+        self.assertTrue(tiers.matches("applications/managed_controller/src/a.c", patterns))
+        self.assertFalse(tiers.matches("docs/framework/glossary.md", patterns))
         self.assertFalse(tiers.matches("README.md", patterns))
-        self.assertTrue(tiers.matches("docs/keep-this.md", patterns))
+        self.assertTrue(tiers.matches("docs/framework/keep-this.md", patterns))
 
 
 @needs_selector
@@ -423,7 +423,7 @@ class ManifestValidationTest(unittest.TestCase):
     BASE = textwrap.dedent("""\
         version = 1
         [selection]
-        docs = ["docs/**"]
+        docs = ["docs/framework/**"]
         escalate = []
         max_components = 3
         [components]
@@ -501,10 +501,10 @@ class ChangedFilesTest(unittest.TestCase):
 
     def docs_only(self):
         files = self.changed().files
-        return files is not None and tiers.is_docs_only(files, ["docs/**", "**.md"])
+        return files is not None and tiers.is_docs_only(files, ["docs/framework/**", "**.md"])
 
     def test_a_documentation_change_is_documentation_only(self):
-        commit(self.clone, {"docs/data.txt": "d\n", "tests/README.md": "t\n"})
+        commit(self.clone, {"docs/framework/data.txt": "d\n", "tests/README.md": "t\n"})
         self.assertTrue(self.docs_only())
 
     def test_a_source_change_is_not(self):
@@ -513,9 +513,9 @@ class ChangedFilesTest(unittest.TestCase):
 
     def test_a_source_file_moved_into_the_documentation_is_not(self):
         (self.clone / "docs").mkdir()
-        git(self.clone, "mv", "src/a.c", "docs/a.md")
+        git(self.clone, "mv", "src/a.c", "docs/framework/a.md")
         commit(self.clone, {})
-        self.assertEqual(["docs/a.md", "src/a.c"], self.changed().files)
+        self.assertEqual(["docs/framework/a.md", "src/a.c"], self.changed().files)
         self.assertFalse(self.docs_only())
 
     def test_an_empty_change_is_not(self):
@@ -526,9 +526,9 @@ class ChangedFilesTest(unittest.TestCase):
     def test_changes_made_only_on_the_target_branch_are_not_counted(self):
         commit(self.origin, {"src/main-only.c": "int m;\n"})
         git(self.clone, "fetch", "-q", "origin")
-        mine = commit(self.clone, {"docs/mine.md": "m\n"})
+        mine = commit(self.clone, {"docs/framework/mine.md": "m\n"})
         change = self.changed()
-        self.assertEqual(["docs/mine.md"], change.files)
+        self.assertEqual(["docs/framework/mine.md"], change.files)
         self.assertEqual(git(self.clone, "rev-parse", f"{mine}^"), change.diff_base)
 
     def test_a_previous_commit_that_a_shallow_clone_lacks_is_fetched(self):
@@ -592,12 +592,12 @@ class ContextTest(unittest.TestCase):
 
 @needs_selector
 class RunnerTest(unittest.TestCase):
-    """Run a small map file end to end through scripts/ci/run-tier.sh."""
+    """Run a small map file end to end through scripts/framework/ci/run-tier.sh."""
 
     MANIFEST = textwrap.dedent("""\
         version = 1
         [selection]
-        docs = ["docs/**"]
+        docs = ["docs/framework/**"]
         escalate = []
         max_components = 3
         [components]
@@ -637,7 +637,7 @@ class RunnerTest(unittest.TestCase):
         env = {key: value for key, value in os.environ.items()
                if not key.startswith(("GITHUB_", "CHANGE_", "JENKINS_", "CRUX_CI_"))}
         env["CRUX_CI_PYTHON"] = sys.executable
-        command = [str(REPO / "scripts/ci/run-tier.sh"), *arguments, "--manifest", str(self.root / "checks.toml"),
+        command = [str(REPO / "scripts/framework/ci/run-tier.sh"), *arguments, "--manifest", str(self.root / "checks.toml"),
                    "--root", str(self.root)]
         return subprocess.run(command, cwd=self.root, env=env, capture_output=True, text=True, check=False)
 
@@ -648,7 +648,7 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("about-to-fail", result.stdout)
         self.assertNotIn("after-ran", result.stdout)
         self.assertNotIn("other-ran", result.stdout)
-        self.assertIn("scripts/ci/run-tier.sh full --job one --check fails", result.stderr)
+        self.assertIn("scripts/framework/ci/run-tier.sh full --job one --check fails", result.stderr)
         self.assertIn("CONTRIBUTING.md#ci-tiers", result.stderr)
 
     def test_junit_and_logs_are_written(self):
@@ -676,7 +676,7 @@ class RunnerTest(unittest.TestCase):
         env = {key: value for key, value in os.environ.items()
                if not key.startswith(("GITHUB_", "CHANGE_", "JENKINS_", "CRUX_CI_"))}
         env["CRUX_CI_PYTHON"] = sys.executable
-        result = subprocess.run([str(REPO / "scripts/ci/run-tier.sh"), "nightly", "--plan"], cwd=REPO, env=env,
+        result = subprocess.run([str(REPO / "scripts/framework/ci/run-tier.sh"), "nightly", "--plan"], cwd=REPO, env=env,
                                 capture_output=True, text=True, check=False)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(len(flat(nightly_expected())),
@@ -757,15 +757,15 @@ class WorkflowTest(unittest.TestCase):
         for name, job_id, job in self.jobs():
             steps = {s.get("name"): s for s in job["steps"]}
             with self.subTest(workflow=name, job=job_id):
-                run = re.fullmatch(r'scripts/ci/run-tier\.sh "\$TIER" --job ' + target, steps[RUN]["run"].strip())
+                run = re.fullmatch(r'scripts/framework/ci/run-tier\.sh "\$TIER" --job ' + target, steps[RUN]["run"].strip())
                 self.assertIsNotNone(run, steps[RUN]["run"])
                 self.assertEqual("crux-controller", steps[RUN]["working-directory"])
                 plan = steps[PLAN]["run"]
-                self.assertIn(f'scripts/ci/run-tier.sh "$TIER" --job {run.group(0).split("--job ")[1]} --plan', plan)
-                self.assertIn(f'scripts/ci/run-tier.sh "$TIER" --job {run.group(0).split("--job ")[1]} --count', plan)
+                self.assertIn(f'scripts/framework/ci/run-tier.sh "$TIER" --job {run.group(0).split("--job ")[1]} --plan', plan)
+                self.assertIn(f'scripts/framework/ci/run-tier.sh "$TIER" --job {run.group(0).split("--job ")[1]} --count', plan)
                 if "Prepare the workspace" in steps:
                     prepare = steps["Prepare the workspace"]
-                    self.assertEqual(f'scripts/ci/prepare-job.sh {run.group(0).split("--job ")[1]}',
+                    self.assertEqual(f'scripts/framework/ci/prepare-job.sh {run.group(0).split("--job ")[1]}',
                                      prepare["run"].strip())
                     self.assertEqual("crux-controller", prepare["working-directory"])
 
@@ -810,7 +810,7 @@ class WorkflowTest(unittest.TestCase):
     def test_the_pinned_tools_of_the_workflows_are_those_of_the_dev_container(self):
         # The Jenkins jobs take their tools from the dev container's list, so the two must agree.
         pins = dict(re.findall(r"^([A-Za-z0-9_.-]+)==(\S+)$",
-                               (REPO / ".devcontainer/requirements-tools.txt").read_text(), re.MULTILINE))
+                               (REPO / "scripts/framework/pending/devcontainer/requirements-tools.txt").read_text(), re.MULTILINE))
         for name in WORKFLOW_JOBS:
             for tool, version in re.findall(r"\b(cmake|ninja|west|clang-format|pyyaml)==([\d.]+)",
                                             (WORKFLOWS / name).read_text()):
@@ -820,7 +820,7 @@ class WorkflowTest(unittest.TestCase):
 
 @ci_map.needs_tomllib
 class PrepareJobTest(unittest.TestCase):
-    """scripts/ci/prepare-job.sh knows every job and refuses another."""
+    """scripts/framework/ci/prepare-job.sh knows every job and refuses another."""
 
     def test_every_job_of_the_map_file_has_a_branch(self):
         for job in ci_map.data()["jobs"]:
@@ -854,11 +854,11 @@ class PrepareJobTest(unittest.TestCase):
                 ids = ci_map.ids(job)
                 switch = next(i for i in ids if "+crux-secure-management" in ci_map.run(i))
                 self.assertLess(ids.index(switch), ids.index(sdk))
-                self.assertIn("scripts/ci/install-sdk.sh zephyr", ci_map.run(sdk))
+                self.assertIn("scripts/framework/ci/install-sdk.sh zephyr", ci_map.run(sdk))
 
 
 class InstallSdkTest(unittest.TestCase):
-    SCRIPT = REPO / "scripts/ci/install-sdk.sh"
+    SCRIPT = REPO / "scripts/framework/ci/install-sdk.sh"
 
     def run_script(self, env, *arguments):
         return subprocess.run(["bash", str(self.SCRIPT), *arguments], capture_output=True, text=True,
@@ -901,8 +901,8 @@ class JenkinsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.jenkinsfile = (REPO / "Jenkinsfile").read_text()
-        cls.run_job = (REPO / "scripts/ci/jenkins/run-job.sh").read_text()
+        cls.jenkinsfile = (REPO / "scripts" / "framework" / "pending" / "Jenkinsfile").read_text()
+        cls.run_job = (REPO / "scripts/framework/ci/jenkins/run-job.sh").read_text()
         cls.jobs = list(ci_map.data()["jobs"])
 
     def test_every_job_has_a_stage_that_runs_it(self):
@@ -911,26 +911,26 @@ class JenkinsTest(unittest.TestCase):
         self.assertEqual(sorted((job, job) for job in self.jobs), sorted(stages))
 
     def test_the_stages_call_only_the_repository_scripts(self):
-        self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}"], re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile))
-        self.assertIn('scripts/ci/prepare-job.sh "$job"', self.run_job)
-        self.assertIn('exec scripts/ci/run-tier.sh "$tier" --job "$job"', self.run_job)
+        self.assertEqual(["scripts/framework/ci/jenkins/run-job.sh ${job}"], re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile))
+        self.assertIn('scripts/framework/ci/prepare-job.sh "$job"', self.run_job)
+        self.assertIn('exec scripts/framework/ci/run-tier.sh "$tier" --job "$job"', self.run_job)
 
     def test_every_container_stage_builds_the_dev_container_image_without_j_link(self):
         agents = re.findall(r"agent \{ dockerfile \{([^}]*)\}", self.jenkinsfile)
         self.assertEqual(len(self.jobs) - 1, len(agents))
         for agent in agents:
-            self.assertIn("filename 'Dockerfile'; dir '.devcontainer'", agent)
+            self.assertIn("filename 'Dockerfile'; dir 'scripts/framework/pending/devcontainer'", agent)
             self.assertIn("--build-arg CRUX_JLINK=0", agent)
         # The Dev container job builds the image itself, so it runs on an agent with Docker.
         self.assertRegex(self.jenkinsfile, r"stage\('devcontainer'\) \{\n\s+agent \{ node \{ label 'docker'")
 
     def test_the_jenkins_tools_and_pins_come_from_the_repository_files(self):
-        self.assertIn(".devcontainer/requirements-tools.txt", self.run_job)
-        self.assertIn("scripts/include-check-pins.json", self.run_job)
+        self.assertIn("scripts/framework/pending/devcontainer/requirements-tools.txt", self.run_job)
+        self.assertIn("scripts/framework/include-check-pins.json", self.run_job)
 
     def test_the_sdk_version_is_the_one_of_the_workflows_and_the_image(self):
         version = re.search(r"SDK_VERSION = '([\d.]+)'", self.jenkinsfile).group(1)
-        self.assertIn(f"ENV ZEPHYR_SDK_VERSION={version}", (REPO / ".devcontainer/Dockerfile").read_text())
+        self.assertIn(f"ENV ZEPHYR_SDK_VERSION={version}", (REPO / "scripts/framework/pending/devcontainer/Dockerfile").read_text())
         for name in ("ci.yml", "budget.yml", "rebuild.yml", "release.yml", "scheduled-main.yml"):
             for job in workflow(name)["jobs"].values():
                 if "SDK_VERSION" in job.get("env", {}):
@@ -944,7 +944,7 @@ class JenkinsTest(unittest.TestCase):
         for path in WORKFLOWS.glob("*.yml"):
             with self.subTest(workflow=path.name):
                 self.assertNotIn("Jenkinsfile", path.read_text())
-                self.assertNotIn("scripts/ci/jenkins", path.read_text())
+                self.assertNotIn("scripts/framework/ci/jenkins", path.read_text())
 
 
 if __name__ == "__main__":

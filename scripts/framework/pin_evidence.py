@@ -138,11 +138,11 @@ def review_body():
         "- reads the Crux changes above and writes the reason into the commit message, the comment\n"
         "  above the pin in `west.yml` and the `CHANGELOG.md` entry (a commit of a person stops the\n"
         "  bot from refreshing the branch);\n"
-        "- checks the quotes of the pin that the hook leaves alone (`KEPT` in `scripts/crux-pin-hook`:\n"
+        "- checks the quotes of the pin that the hook leaves alone (`KEPT` in `scripts/framework/crux-pin-hook`:\n"
         "  two in `CONTRIBUTING.md`, and the `nsos_rdhup.cmake` copy, whose test fails until it is\n"
         "  compared with the new Crux) and moves them when they still hold at the new pin;\n"
         "- checks that CI is green, the `West pins` job and the `release` dry run included;\n"
-        "- compares the evidence below with the previous pin. A limit in `budgets/limits.json` is\n"
+        "- compares the evidence below with the previous pin. A limit in `applications/managed_controller/budgets/limits.json` is\n"
         "  not changed here to make a bump pass.\n\n"
         + section("pending", None, None).replace(
             "### CI evidence at `pending`", "### CI evidence (filled in when CI has run)")

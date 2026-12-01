@@ -9,7 +9,7 @@ sources" (section 7.2), no wider:
 
 * the framework module: every ``.c`` and ``.h`` file under ``framework/`` and ``zephyr/``;
 * the application interface: every ``.c`` and ``.h`` file under ``include/``;
-* the base image: the sources that ``app/CMakeLists.txt`` adds to the target ``app`` outside every
+* the base image: the sources that ``applications/managed_controller/CMakeLists.txt`` adds to the target ``app`` outside every
   ``if()``, ``foreach()``, ``while()``, ``function()`` and ``macro()`` block or directly in the branch
   of ``if(CONFIG_CRUX_FWK)``, and the local headers
   (``#include "..."``) that they include outside every preprocessor conditional, transitively. An
@@ -19,7 +19,7 @@ sources" (section 7.2), no wider:
 Board files, Kconfig and CMake files are outside: board names there stay under gap C12 until a
 second board enters the scope (decision D9). The application template is outside too: criterion 30
 does not name it, and criteria 47 to 49 cover the template. The sources of the configurations built
-on the workload (``app/src`` files added inside ``if(CONFIG_CRUX_CONTROLLER_WORKLOAD)``) are not the
+on the workload (``applications/managed_controller/src`` files added inside ``if(CONFIG_CRUX_CONTROLLER_WORKLOAD)``) are not the
 base image.
 
 The check is lexical. It reads code and comments alike and fails on a name of the ``NAMES`` list:
@@ -35,11 +35,11 @@ import pathlib
 import re
 import sys
 
-REPO = pathlib.Path(__file__).resolve().parents[1]
+REPO = pathlib.Path(__file__).resolve().parents[2]
 
 MODULE_TREES = ("framework", "zephyr", "include")
 SUFFIXES = (".c", ".h")
-APP_BUILD_FILE = "app/CMakeLists.txt"
+APP_BUILD_FILE = "applications/managed_controller/CMakeLists.txt"
 FRAMEWORK_CONDITION = "CONFIG_CRUX_FWK"
 
 # A name starts after a character that is not a letter or digit (an underscore, a dot, a hyphen or a
@@ -153,7 +153,7 @@ def cmake_commands(text):
 
 
 def top_level_app_sources(repo):
-    """The files that app/CMakeLists.txt adds to the target app for the base image.
+    """The files that applications/managed_controller/CMakeLists.txt adds to the target app for the base image.
 
     Those are the target_sources() calls outside every block, and those inside the branch of
     ``if(CONFIG_CRUX_FWK)`` itself (not its else() or elseif() branches, and not a
@@ -269,7 +269,7 @@ def main(argv=None):
         print(problem, file=sys.stderr)
     if found:
         print("check_board_names: criterion 30 (PORT1): keep board and SoC names in board files; "
-              "see docs/design/controller-framework-spec.md section 7.2", file=sys.stderr)
+              "see docs/framework/design/controller-framework-spec.md section 7.2", file=sys.stderr)
         return 1
     print(f"check_board_names: {len(scope(args.repo))} files name no board or SoC")
     return 0

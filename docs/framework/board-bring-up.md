@@ -30,17 +30,17 @@ the tasks **Board: Build**, **Board: Flash** and **Board: Clean**, and the profi
 
 ## 1. Build the image
 
-The `base` job of `.github/workflows/ci.yml` builds the base image with the baseline gate required. The build needs
+The `base` job of `.github/workflows/framework-ci.yml` builds the base image with the baseline gate required. The build needs
 the Mbed TLS modules, which the Dev Container does not fetch: fetch them once as
 [the Tutorial, step 3](tutorial.md#3-fetch-the-mbed-tls-modules) shows.
 
-The first `scripts/dev-shell.sh` run builds the Dev Container image. If your network's proxy re-signs HTTPS, put
-your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `.devcontainer/certs/` before that build, never in a commit
+The first `scripts/framework/dev-shell.sh` run builds the Dev Container image. If your network's proxy re-signs HTTPS, put
+your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `scripts/framework/pending/devcontainer/certs/` before that build, never in a commit
 ([README](../.devcontainer/certs/README.md) gives the steps); a certificate error such as `curl: (60)` in the build
 log is the symptom of a missing CA. Then:
 
 ```bash
-bash scripts/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+bash scripts/framework/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
 
 The image is `build/base/zephyr/zephyr.bin`, with `zephyr.elf` and `zephyr.meta` next to it. CI uploads no image, so
@@ -78,19 +78,19 @@ in the Crux checkout, not copied here) are on the
 There is one Dev Container, with and without a board. It mounts the USB bus of the host and sets a device
 cgroup rule for it, and its image build installs the J-Link software. Its files:
 
-- [.devcontainer/devcontainer.json](../.devcontainer/devcontainer.json): the VS Code configuration, with the
-  `CRUX_JLINK*` build arguments and `scripts/bootstrap.sh` as the post-create step.
-- [.devcontainer/Dockerfile](../.devcontainer/Dockerfile): pins the J-Link version that the build downloads
+- [scripts/framework/pending/devcontainer/devcontainer.json](../.devcontainer/devcontainer.json): the VS Code configuration, with the
+  `CRUX_JLINK*` build arguments and `scripts/framework/bootstrap.sh` as the post-create step.
+- [scripts/framework/pending/devcontainer/Dockerfile](../.devcontainer/Dockerfile): pins the J-Link version that the build downloads
   (`CRUX_JLINK_SEGGER_VERSION`) and its SHA-256 (`CRUX_JLINK_SEGGER_SHA256`). To move to another J-Link version,
   change the two values together.
-- [.devcontainer/jlink/install-jlink.sh](../.devcontainer/jlink/install-jlink.sh): installs the package from the
-  first of `.devcontainer/jlink/packages/`, `CRUX_JLINK_URL` (checked against `CRUX_JLINK_DEB_SHA256`) and the
+- [scripts/framework/pending/devcontainer/jlink/install-jlink.sh](../.devcontainer/jlink/install-jlink.sh): installs the package from the
+  first of `scripts/framework/pending/devcontainer/jlink/packages/`, `CRUX_JLINK_URL` (checked against `CRUX_JLINK_DEB_SHA256`) and the
   pinned SEGGER download (checked against the pinned SHA-256, before anything is installed). When none gives a
   package that passes its check, it prints a warning and the image is built without the J-Link software;
   `CRUX_JLINK=1` makes that an error and `CRUX_JLINK=0` skips the step, including the download.
-- [scripts/bootstrap.sh](../scripts/bootstrap.sh): `status` says whether the workspace, the SDK and the J-Link
+- [scripts/framework/bootstrap.sh](../scripts/bootstrap.sh): `status` says whether the workspace, the SDK and the J-Link
   software are there.
-- [.vscode/tasks.json](../.vscode/tasks.json) and [.vscode/launch.json](../.vscode/launch.json): the tasks and
+- [scripts/framework/pending/vscode/tasks.json](../.vscode/tasks.json) and [scripts/framework/pending/vscode/launch.json](../.vscode/launch.json): the tasks and
   the Cortex-Debug profiles of [VS Code tasks and debug profiles](#vs-code-tasks-and-debug-profiles).
 
 How the container reaches the probe:
@@ -105,29 +105,29 @@ download endpoint and installs it only if its SHA-256 matches. **The download ac
 you, as clicking the download on SEGGER's page does; if you do not accept them, use one of the overrides below.**
 If the download fails or the SHA-256 does not match, the build prints a warning, installs nothing and finishes without the J-Link software; a plain rebuild can reuse that cached step, so use **Dev Containers: Rebuild Container Without Cache** to try the download again.
 A `curl: (60)` certificate error in the build log is the symptom of a missing organisation root CA in
-`.devcontainer/certs/` ([step 1](#1-build-the-image), [README](../.devcontainer/certs/README.md)).
+`scripts/framework/pending/devcontainer/certs/` ([step 1](#1-build-the-image), [README](../.devcontainer/certs/README.md)).
 Two overrides, in this order, win over the download:
 
-- exactly one `JLink_Linux_<version>_x86_64.deb` in `.devcontainer/jlink/packages/` (Git ignores it);
+- exactly one `JLink_Linux_<version>_x86_64.deb` in `scripts/framework/pending/devcontainer/jlink/packages/` (Git ignores it);
 - a copy that your organisation hosts after accepting the SEGGER licence itself: the build arguments
   `CRUX_JLINK_URL` (an `https://` URL) and `CRUX_JLINK_DEB_SHA256`.
 
-Run **Dev Containers: Rebuild and Reopen in Container**. Without VS Code, `bash scripts/dev-shell.sh`
+Run **Dev Containers: Rebuild and Reopen in Container**. Without VS Code, `bash scripts/framework/dev-shell.sh`
 builds the same image and passes the USB bus too when `/dev/bus/usb` exists (it passes no proxy settings to the
 image build, so behind a proxy that must be reached by the build, use VS Code, which does; see
 [the Dev Container reference](dev-container.md)). Check the J-Link software first, because `lsusb` (package
-`usbutils`) is installed together with it (`.devcontainer/jlink/install-jlink.sh`), so an image without the J-Link
+`usbutils`) is installed together with it (`scripts/framework/pending/devcontainer/jlink/install-jlink.sh`), so an image without the J-Link
 software has no `lsusb` either:
 
 ```bash
-bash scripts/dev-shell.sh bash scripts/bootstrap.sh status
+bash scripts/framework/dev-shell.sh bash scripts/framework/bootstrap.sh status
 ```
 
 Should show: `bootstrap: J-Link software  installed (<path>)`. If it says `J-Link software is not installed`, fix
 the image first ([troubleshooting](troubleshooting.md#the-board-and-the-probe)). Then list the probe:
 
 ```bash
-bash scripts/dev-shell.sh lsusb
+bash scripts/framework/dev-shell.sh lsusb
 ```
 
 Should show: `lsusb` lists the probe with ID `1366:<product>`. If the probe is missing, stop and do not work around it with a privileged container.
@@ -140,9 +140,9 @@ values below, and the VS Code tasks and profiles.
 
 ### VS Code tasks and debug profiles
 
-The tasks are in [.vscode/tasks.json](../.vscode/tasks.json) (**Terminal > Run Task**) and the profiles in
-[.vscode/launch.json](../.vscode/launch.json) (**Run and Debug**). **Board: Build** runs
-[`scripts/build-board.sh`](../scripts/build-board.sh) for the board of the setting `crux.board` and the build configuration you pick: `base` (the default) or `minimal`.
+The tasks are in [scripts/framework/pending/vscode/tasks.json](../.vscode/tasks.json) (**Terminal > Run Task**) and the profiles in
+[scripts/framework/pending/vscode/launch.json](../.vscode/launch.json) (**Run and Debug**). **Board: Build** runs
+[`scripts/framework/build-board.sh`](../scripts/build-board.sh) for the board of the setting `crux.board` and the build configuration you pick: `base` (the default) or `minimal`.
 It builds in `build/<board folder>/<configuration>`, where the board folder is the board target with `_` for each run of characters other than letters, digits, `_`, `.` and `-` (`build/mimxrt1060_evk_B_mimxrt1062_qspi/base`), with the CMake arguments of the `Budget` job.
 After a successful build it points the link `build/current` at that folder; a failed build leaves the link as it was.
 The other tasks and the profiles use the image behind the link, so one set serves every board and configuration.
@@ -161,13 +161,13 @@ On the command line, the script takes `--board <board target>`; without it, it u
 **Board: Flash** runs the probe check in its own command.
 **Board: Debug** and **Board: Attach** run it first as the hidden task **Board: Check probe** (for **Board: Debug**, before **Board: Build**), because a failing `preLaunchTask` stops the session.
 When no J-Link (USB vendor ID `1366`) is visible in the container, the check stops with `No J-Link probe found`, the `usbipd attach` command for Windows with WSL2 and a pointer to [2. Connect the probe](#2-connect-the-probe).
-The board comes from [.vscode/settings.json](../.vscode/settings.json), read through `${config:...}` with the names that Crux's board tasks use: `crux.board`, the board target for **Board: Build** and **Board: Clean**; `crux.boardKey`, the folder name of that board below `build/` (the target with each run of other characters replaced by `_`); and `crux.jlinkDevice`, the J-Link device name of the three profiles. The defaults are the supported board: `mimxrt1060_evk@B/mimxrt1062/qspi`, `mimxrt1060_evk_B_mimxrt1062_qspi` and `MIMXRT1062xxx6A`. Crux's own values for the same board, `mimxrt1060_evk@B//qspi` and `mimxrt1060_evk_B_qspi`, work here too. To use another board, change the three settings together; **Board: Build** asks only for the build configuration, and the profiles ask for nothing. The script derives the folder name from `crux.board` itself, so the three settings must describe one board.
+The board comes from [scripts/framework/pending/vscode/settings.json](../.vscode/settings.json), read through `${config:...}` with the names that Crux's board tasks use: `crux.board`, the board target for **Board: Build** and **Board: Clean**; `crux.boardKey`, the folder name of that board below `build/` (the target with each run of other characters replaced by `_`); and `crux.jlinkDevice`, the J-Link device name of the three profiles. The defaults are the supported board: `mimxrt1060_evk@B/mimxrt1062/qspi`, `mimxrt1060_evk_B_mimxrt1062_qspi` and `MIMXRT1062xxx6A`. Crux's own values for the same board, `mimxrt1060_evk@B//qspi` and `mimxrt1060_evk_B_qspi`, work here too. To use another board, change the three settings together; **Board: Build** asks only for the build configuration, and the profiles ask for nothing. The script derives the folder name from `crux.board` itself, so the three settings must describe one board.
 
 | Build | Optimisation |
 |---|---|
 | **Board: Build**, flashed by **Board: Flash** | Size (`-Os`), Zephyr's default |
 
-`scripts/build-board.sh` and the configuration files set no optimisation level, so Zephyr's default applies.
+`scripts/framework/build-board.sh` and the configuration files set no optimisation level, so Zephyr's default applies.
 A debug optimisation level for the board builds is not decided: **Board: Debug** and the attach profiles debug the `-Os` image of **Board: Build**.
 
 **Board: Debug** flashes the board, so it is a physical operation like **Board: Flash** and needs the
@@ -179,13 +179,13 @@ is normal.
 
 | Item | Value |
 |---|---|
-| UART log | LPUART1 at 115200 baud (`app/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay`) |
+| UART log | LPUART1 at 115200 baud (`applications/managed_controller/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay`) |
 | Serial command line | LPUART3 at 115200 baud, the alias `crux-serial0` (same file); with no account, `!setup` at the login prompt creates the first account. No source in this repository says how LPUART3 of this board reaches a terminal (same file, lines 20-21) |
-| Board address | `192.168.77.2/24`, static, no DHCP client (`app/conf/base.conf`) |
-| MAC address | `02:43:52:55:58:20` (`app/boards/net.overlay`) |
-| Web management | HTTPS on `192.168.77.2` port 443, with a certificate that the board makes at its first start (`app/conf/base.conf`) |
-| Time server | SNTP at `192.168.77.1`, the default of `CRUX_FWK_TIME_SERVER` (`zephyr/Kconfig`) |
-| Medium | a RAM disk (`app/boards/management.overlay`), so the accounts, the key and the certificate are made again after each reset |
+| Board address | `192.168.77.2/24`, static, no DHCP client (`applications/managed_controller/conf/base.conf`) |
+| MAC address | `02:43:52:55:58:20` (`applications/managed_controller/boards/net.overlay`) |
+| Web management | HTTPS on `192.168.77.2` port 443, with a certificate that the board makes at its first start (`applications/managed_controller/conf/base.conf`) |
+| Time server | SNTP at `192.168.77.1`, the default of `CRUX_FWK_TIME_SERVER` (`framework/Kconfig`) |
+| Medium | a RAM disk (`applications/managed_controller/boards/management.overlay`), so the accounts, the key and the certificate are made again after each reset |
 
 ### Reset buttons
 
@@ -227,11 +227,11 @@ server that answers on it. Without one, the time stays not synchronised and the 
    (`framework/src/time_sync.c`).
 
 The board record of the base image holds only a few boot log lines, so this page gives no full expected log. The record of the two runs of the `net`
-image, which `main` does not build, is [docs/findings/s2-first-board-run.md](findings/s2-first-board-run.md).
+image, which `main` does not build, is [docs/framework/findings/s2-first-board-run.md](findings/s2-first-board-run.md).
 
 ## Other boards
 
-`scripts/build-board.sh` and **Board: Build** (with `crux.board`) take any board target, but the fragment and overlays
+`scripts/framework/build-board.sh` and **Board: Build** (with `crux.board`) take any board target, but the fragment and overlays
 of the base image are the RT1060-EVKB's: `boards/net.overlay`, `boards/management.overlay` and
 `boards/retained.overlay` set the Ethernet, RAM disk, watchdog and retained-memory nodes of this board, and
 `conf/base.conf` selects the RT1060 RAM disk provider and the TRNG entropy source. The script passes them for every

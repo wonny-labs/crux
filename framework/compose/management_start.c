@@ -273,7 +273,7 @@ management_port_status_t crux_fwk_mgmt_port_factory_reset(void)
     }
 #ifdef CONFIG_SETTINGS_FILE
     /* The temporary first: a reset in between leaves the settings file, never a temporary alone
-     * (Crux docs/management-in-a-product.md, "Factory reset"). */
+     * (Crux docs/framework/management-in-a-product.md, "Factory reset"). */
     if (!unlinked(CONFIG_SETTINGS_FILE_PATH ".cmp") || !unlinked(CONFIG_SETTINGS_FILE_PATH)) {
         note(CRUX_LOG_ERROR, "factory reset: the settings file could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;

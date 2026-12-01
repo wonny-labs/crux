@@ -19,7 +19,7 @@ Two checks, both lexical:
   A URL such as ``https://host/a/b`` is not a path. The folders ``.git`` and ``build`` and files
   that are not UTF-8 text are not read.
 
-``scripts/check_boundary.py`` checks the includes of the template sources; this script checks what
+``scripts/framework/check_boundary.py`` checks the includes of the template sources; this script checks what
 the boundary check cannot see. The default folder is ``template`` of this repository. Exit status:
 0 when the checks pass, 1 when a check finds a problem, 2 for a usage error.
 """
@@ -30,7 +30,7 @@ import pathlib
 import re
 import sys
 
-REPO = pathlib.Path(__file__).resolve().parents[1]
+REPO = pathlib.Path(__file__).resolve().parents[2]
 
 # The commands whose arguments name files that the build reads or adds.
 FILE_COMMANDS = frozenset(
@@ -179,7 +179,7 @@ def path_problems(root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--root", type=pathlib.Path, default=REPO / "template",
+    parser.add_argument("--root", type=pathlib.Path, default=REPO / "templates" / "framework-product",
                         help="the template folder or a copy (default: template of this repository)")
     parser.add_argument("--check", choices=("build", "paths", "all"), default="all")
     args = parser.parse_args(argv)
@@ -194,7 +194,7 @@ def main(argv=None):
     for problem in problems:
         print(problem)
     if problems:
-        print(f"{len(problems)} template problem(s). See template/README.md.")
+        print(f"{len(problems)} template problem(s). See templates/framework-product/README.md.")
         return 1
     print("template check passed")
     return 0

@@ -6,10 +6,10 @@ import re
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 PUBLIC = (
-    ".devcontainer", ".github", "app", "budgets", "docs", "release", "scripts", "framework", "include",
-    "zephyr", "template", "tests/host", "tests/framework", "tests/product_integration",
+    "scripts/framework/pending/devcontainer", ".github", "app", "budgets", "docs", "release", "scripts", "framework", "include",
+    "zephyr", "template", "tests/framework/host", "tests/framework", "tests/framework/product_integration",
     "README.md", "SECURITY.md", "RELEASE.md", "CHANGELOG.md", "CONTRIBUTING.md",
 )
 PRIVATE_REFERENCE = re.compile(r"\b(?:OD|WD)[0-9]+\b|skeleton plan|work package", re.IGNORECASE)
@@ -33,7 +33,7 @@ class PublicText(unittest.TestCase):
 
     def test_the_contribution_guide_is_scanned_and_exists(self):
         self.assertIn("CONTRIBUTING.md", PUBLIC)
-        self.assertTrue((ROOT / "CONTRIBUTING.md").is_file())
+        self.assertTrue((ROOT / "docs" / "framework" / "contributing.md").is_file())
 
     def test_a_private_reference_in_the_contribution_guide_is_found(self):
         with tempfile.TemporaryDirectory() as directory:

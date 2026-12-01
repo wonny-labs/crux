@@ -3,8 +3,8 @@
 """Check that each known vulnerability of the release SBOM has a triage record that allows a release.
 
 The release check of specification criterion 36. It reads the JSON reports that
-``scripts/ci/match-vulnerabilities.sh --json`` wrote (Grype's JSON output, one file per SPDX
-document) and the triage records in an OpenVEX document (``release/triage.openvex.json``).
+``scripts/framework/ci/match-vulnerabilities.sh --json`` wrote (Grype's JSON output, one file per SPDX
+document) and the triage records in an OpenVEX document (``scripts/framework/release/triage.openvex.json``).
 
 A record covers a match when its vulnerability ``name`` or one of its ``aliases`` equals the id
 of the match or one of Grype's related ids, and one of its products, or a subcomponent of one,

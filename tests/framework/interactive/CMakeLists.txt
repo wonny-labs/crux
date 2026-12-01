@@ -2,7 +2,7 @@
 
 # The base image on native_sim for a person at the host: HTTPS management on the host's loopback
 # address, Crux Logging on standard output and the Crux serial console on a pseudo-terminal
-# (docs/native-sim-interactive.md). It is built as a product builds the base image: the framework is
+# (docs/framework/native-sim-interactive.md). It is built as a product builds the base image: the framework is
 # the Zephyr module of this repository, turned on by CONFIG_CRUX_FWK, and this file
 # names no source or include directory of the framework. It is for development only. The entropy is
 # the simulator's test source, so a key made here protects nothing, and the build refuses any other
@@ -26,7 +26,7 @@ if(NOT CONFIG_CRUX_FWK OR NOT CONFIG_CRUX_FWK_MANAGEMENT
 endif()
 
 # Interim, development only: native_sim's offload reports a client's FIN so that a close without a TLS
-# close_notify does not spin the web server (nsos_rdhup.cmake, docs/native-sim-interactive.md).
+# close_notify does not spin the web server (nsos_rdhup.cmake, docs/framework/native-sim-interactive.md).
 include(${CMAKE_CURRENT_LIST_DIR}/nsos_rdhup.cmake)
 
 target_sources(app PRIVATE src/interactive.c)

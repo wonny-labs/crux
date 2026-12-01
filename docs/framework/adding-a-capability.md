@@ -32,15 +32,15 @@ Answer these before writing any file. The answers of time synchronisation are in
 1. Which Crux component does the capability use, through which public header and target? (Crux Time:
    `<crux/time.h>` and the Time authority `<crux/time_authority.h>`, both from `crux::time`.)
 2. Does the portable core need anything that `framework/src` may not include? If the answer is a Zephyr header, it
-   goes into the adapter zone `framework/os` behind a port header; a composition interface or a provider name goes
+   goes into the adapter zone `framework/ports/zephyr` behind a port header; a composition interface or a provider name goes
    into the composition zone `framework/compose`. (Yes: the Zephyr SNTP library, `zephyr/net/sntp.h`, which is on the
-   allow-list of `framework/os`. The port is `framework/src/time_sync_port.h`.)
+   allow-list of `framework/ports/zephyr`. The port is `framework/src/time_sync_port.h`.)
 3. What Kconfig and Zephyr symbols does the service need, and is it on by default? A switch
-   `CRUX_FWK_<NAME>` in `zephyr/Kconfig` depends on them and is `default y`, so it is on whenever they
+   `CRUX_FWK_<NAME>` in `framework/Kconfig` depends on them and is `default y`, so it is on whenever they
    are; a product leaves it out by turning it off. (`depends on SNTP && NET_UDP && NET_IPV4`; its settings
    `CRUX_FWK_TIME_*` depend on the switch.)
 4. Which Crux pieces does the base image have to provide, as Kconfig and devicetree? They go into
-   `app/conf/base.conf` or a board file. (`CONFIG_SNTP=y` and the network of `boards/net.overlay`.)
+   `applications/managed_controller/conf/base.conf` or a board file. (`CONFIG_SNTP=y` and the network of `boards/net.overlay`.)
 5. Is there logic that can be plain C? Put it in its own file in `framework/src` so that a host test can run it.
    (The decision what an answer may do to the clock: `framework/src/time_sync_policy.[ch]`.)
 6. Where does it start, and what happens when it fails? Startup is a table of steps
@@ -53,32 +53,32 @@ Work in the order of this table. Each row is a small commit with its test first.
 
 | # | What | Files (time synchronisation) | Test written first | What CI does with it |
 |---|---|---|---|---|
-| 1 | Limits and budget | none: the `base` row of `budgets/limits.json` covers the image | none | `Budget base` job: `budgets/check.py` compares the image with the row |
-| 2 | Plain-C policy | `framework/src/time_sync_policy.[ch]`, `tests/host/CMakeLists.txt` | `tests/host/test_time_sync_policy.c` | `Host tests` job, with the sanitizers off and on, and the coverage gate |
-| 3 | Switch, glue, port, adapter, build, startup step | `zephyr/Kconfig`, `framework/src/time_sync.[ch]`, `framework/src/time_sync_port.h`, `framework/os/time_sync_zephyr.c`, `zephyr/CMakeLists.txt`, `framework/src/startup.c` and `framework/src/framework.c` | the tooling tests that read the switch, the build file and the sources (`tests/tooling/test_sntp.py`) | `Tooling tests`; `Boundary check`; the `base` job |
+| 1 | Limits and budget | none: the `base` row of `applications/managed_controller/budgets/limits.json` covers the image | none | `Budget base` job: `scripts/framework/budgets/check.py` compares the image with the row |
+| 2 | Plain-C policy | `framework/src/time_sync_policy.[ch]`, `tests/framework/host/CMakeLists.txt` | `tests/framework/host/test_time_sync_policy.c` | `Host tests` job, with the sanitizers off and on, and the coverage gate |
+| 3 | Switch, glue, port, adapter, build, startup step | `framework/Kconfig`, `framework/src/time_sync.[ch]`, `framework/src/time_sync_port.h`, `framework/ports/zephyr/time_sync_zephyr.c`, `framework/CMakeLists.txt`, `framework/src/startup.c` and `framework/src/framework.c` | the tooling tests that read the switch, the build file and the sources (`tests/framework/tooling/test_sntp.py`) | `Tooling tests`; `Boundary check`; the `base` job |
 | 4 | Scenario on `native_sim` | `tests/framework/time_sync/` (`CMakeLists.txt`, `prj.conf`, `app.overlay`, `testcase.yaml`, `src/test_time_sync.c`) | the scenario itself | The `base` job runs `west twister -p native_sim/native/64 -T crux-controller/tests/framework`, which runs every scenario |
-| 5 | Image checks | `app/conf/base.conf`, `scripts/ci/checks.toml` (the checks `base-config` and `base-symbols`, and the `REQUIRE` value of the job `budget-base`) | `tests/tooling/test_ci_tiers.py` and the tooling tests of the checks | The `base` and `Budget base` jobs |
-| 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/roadmap.md`, `CHANGELOG.md`, the specification and, if Crux taught something, a findings note | the document tests of `tests/tooling` | `Tooling tests` |
+| 5 | Image checks | `applications/managed_controller/conf/base.conf`, `scripts/framework/ci/checks.toml` (the checks `base-config` and `base-symbols`, and the `REQUIRE` value of the job `budget-base`) | `tests/framework/tooling/test_ci_tiers.py` and the tooling tests of the checks | The `base` and `Budget base` jobs |
+| 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/framework/roadmap.md`, `CHANGELOG.md`, the specification and, if Crux taught something, a findings note | the document tests of `tests/framework/tooling` | `Tooling tests` |
 
 The tooling tests are ordinary `unittest` files that read the repository's files as text (Kconfig, CMake,
 `.conf`, the workflows, the documents). That is what lets a capability be written test-first without a Zephyr build.
 
 ### 2.1 Limits and budget
 
-The base image has one row in `budgets/limits.json`, with the placeholder margin of 25 percent free in every region.
+The base image has one row in `applications/managed_controller/budgets/limits.json`, with the placeholder margin of 25 percent free in every region.
 A capability changes the size of the image, and the `Budget base` job measures it. Do not change a limit in the
 same pull request to make a build pass: the file's own comment says a change to it is a reviewed change. A new image
-needs its row first, in its own commit, because `budgets/check.py` fails a configuration that has no row.
+needs its row first, in its own commit, because `scripts/framework/budgets/check.py` fails a configuration that has no row.
 
 ### 2.2 The policy as plain C
 
 `framework/src/time_sync_policy.c` includes ISO C only and names no Crux or Zephyr symbol, so
-`tests/host/CMakeLists.txt` builds it on the host with `-Wall -Wextra -Wpedantic -Werror`. Write the host test
-`tests/host/test_time_sync_policy.c` first. It fails to build without the policy. Run it with and
+`tests/framework/host/CMakeLists.txt` builds it on the host with `-Wall -Wextra -Wpedantic -Werror`. Write the host test
+`tests/framework/host/test_time_sync_policy.c` first. It fails to build without the policy. Run it with and
 without the sanitizers, as CI does:
 
 ```bash
-cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=ON
+cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=ON
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
@@ -90,13 +90,13 @@ the capability has no logic of its own.
 ### 2.3 Switch, glue, port, adapter, build, startup step
 
 - **Kconfig.** A `config CRUX_FWK_TIME_SYNC` block inside `if CRUX_FWK` in
-  `zephyr/Kconfig`, `default y`, depending on the Zephyr symbols it needs and selecting nothing. Its settings depend
-  on the switch. The fragment `app/conf/base.conf`, not the switch, turns the Crux and Zephyr symbols on.
+  `framework/Kconfig`, `default y`, depending on the Zephyr symbols it needs and selecting nothing. Its settings depend
+  on the switch. The fragment `applications/managed_controller/conf/base.conf`, not the switch, turns the Crux and Zephyr symbols on.
 - **Glue.** `framework/src/time_sync.[ch]` is the one place that calls the Crux Time authority. The core includes
   public headers only (`<crux/time.h>`, `<crux/time_authority.h>`, `<crux/logging.h>`).
 - **Port and adapter.** `framework/src/time_sync_port.h` declares the thread start, the sleep and the query in ISO C;
-  `framework/os/time_sync_zephyr.c` implements them with `zephyr/kernel.h` and `zephyr/net/sntp.h`.
-- **Build.** In `zephyr/CMakeLists.txt`, inside `if(CONFIG_CRUX_FWK)`:
+  `framework/ports/zephyr/time_sync_zephyr.c` implements them with `zephyr/kernel.h` and `zephyr/net/sntp.h`.
+- **Build.** In `framework/CMakeLists.txt`, inside `if(CONFIG_CRUX_FWK)`:
 
   ```cmake
   if(CONFIG_CRUX_FWK_TIME_SYNC)
@@ -108,22 +108,22 @@ the capability has no logic of its own.
   ```
 
   No `target_include_directories` beyond the one interface path of `include/`: the boundary check reads includes and
-  cannot see CMake include paths, so `tests/tooling` checks that none is added.
+  cannot see CMake include paths, so `tests/framework/tooling` checks that none is added.
 - **Startup step.** The step table of `framework/src/startup.c` and the start function in `framework/src/framework.c`
   run the step, log its name and result, and go on without the service when it fails. A start prerequisite on a
-  service that the build leaves out fails the build with a clear message (`zephyr/CMakeLists.txt`), and the check
+  service that the build leaves out fails the build with a clear message (`framework/CMakeLists.txt`), and the check
   `base-prerequisite-refused` shows it.
 - **Supervision.** A framework thread gets a task watchdog channel, and the count of channels is checked at build
-  time (`TASK_WDT_CHANNELS` in `zephyr/Kconfig`).
+  time (`TASK_WDT_CHANNELS` in `framework/Kconfig`).
 
 Then run the checks that do not need Zephyr:
 
 ```bash
-python -m unittest discover -s tests/tooling -v
-python scripts/check_boundary.py
+python -m unittest discover -s tests/framework/tooling -v
+python scripts/framework/check_boundary.py
 ```
 
-`scripts/check_boundary.py` with `--crux-root <a Crux checkout at the pin>` is the stronger form
+`scripts/framework/check_boundary.py` with `--crux-root <a Crux checkout at the pin>` is the stronger form
 that CI runs: it also requires every `<crux/NAME.h>` to be a header Crux publishes. If the boundary
 check fails, do not look for an exception. There is none; read
 [composition-zone.md](composition-zone.md).
@@ -140,7 +140,7 @@ is the one the pull request cites; say in the pull request whether the scenario 
 
 ### 2.5 The image checks
 
-The checks of the `base` job in `scripts/ci/checks.toml` read what the board build resolved, because an unmet Kconfig
+The checks of the `base` job in `scripts/framework/ci/checks.toml` read what the board build resolved, because an unmet Kconfig
 dependency only prints a warning: the image would build without the capability.
 
 1. `base-config` checks the resolved `.config` and `zephyr.dts`: add the options that must be on (the switch and the
@@ -150,7 +150,7 @@ dependency only prints a warning: the image would build without the capability.
    add the switch.
 
 The nightly build against Crux `main` and the Dev Container job run the same `base-config` commands, and a tooling test
-compares them. A new check id goes into `EXPECTED_FULL` in `tests/tooling/test_ci_tiers.py`. No job flashes, resets or
+compares them. A new check id goes into `EXPECTED_FULL` in `tests/framework/tooling/test_ci_tiers.py`. No job flashes, resets or
 runs anything on a board, and the `Budget` job uploads nothing: the repository publishes hashes only, and a test fails
 if a workflow uploads an artefact.
 
@@ -161,16 +161,16 @@ if a workflow uploads an artefact.
 - **[architecture.md](architecture.md)**: the startup step, the thread in the thread table, and the Crux piece in the
   table of Crux pieces.
 - **`README.md`**: a new service in its "What it provides" list.
-- **`docs/roadmap.md`**: the status of the service, with `not run` on a board until a finding
+- **`docs/framework/roadmap.md`**: the status of the service, with `not run` on a board until a finding
   records a board run.
-- **The specification** (`docs/design/controller-framework-spec.md`): the requirement or criterion the service meets.
+- **The specification** (`docs/framework/design/controller-framework-spec.md`): the requirement or criterion the service meets.
 - **Findings note**, when using Crux taught something: label each statement Measured (you ran it and name the command),
   Inferred (read from Crux source at the pinned commit, not run) or Open. Results that only CI can produce are written
   as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded. Add a row to
-  `docs/findings/README.md`.
+  `docs/framework/findings/README.md`.
 - **`CHANGELOG.md`**: an entry under Unreleased.
 - **`CONTRIBUTING.md`**: its static analysis section states how many sources the host tests build and how many sources
-  clang-tidy does not analyse, and `tests/tooling/test_contributing_standard.py` checks those counts against the
+  clang-tidy does not analyse, and `tests/framework/tooling/test_contributing_standard.py` checks those counts against the
   repository. A capability that adds C sources changes them.
 
 ## 3. Checks before the pull request, and what to write in it
@@ -193,34 +193,34 @@ in [CONTRIBUTING.md](../CONTRIBUTING.md). A pin move is not folded into a capabi
 
 Use this at the end. `<NAME>` is the name of the service, short and in capitals.
 
-- [ ] `zephyr/Kconfig` has `CRUX_FWK_<NAME>` inside `if CRUX_FWK`, `default y`,
+- [ ] `framework/Kconfig` has `CRUX_FWK_<NAME>` inside `if CRUX_FWK`, `default y`,
       depending on what it needs and selecting nothing.
-- [ ] `zephyr/CMakeLists.txt` adds the sources inside the condition of the switch and no include path.
-- [ ] The portable logic is in `framework/src` with a host test in `tests/host`; Zephyr calls are in `framework/os`,
+- [ ] `framework/CMakeLists.txt` adds the sources inside the condition of the switch and no include path.
+- [ ] The portable logic is in `framework/src` with a host test in `tests/framework/host`; Zephyr calls are in `framework/ports/zephyr`,
       composition calls in `framework/compose`, behind port headers.
 - [ ] The startup step logs its result and the controller runs without the service when it fails.
-- [ ] `app/conf/base.conf` (or a board file) turns on what the service needs, with comments naming the Crux revision
+- [ ] `applications/managed_controller/conf/base.conf` (or a board file) turns on what the service needs, with comments naming the Crux revision
       they were read at.
 - [ ] `tests/framework/<name>/` has a `testcase.yaml` with `platform_allow` and `integration_platforms` set to
       `native_sim/native/64`.
-- [ ] `base-config`, `base-symbols` and the `REQUIRE` value of `budget-base` in `scripts/ci/checks.toml` name the
+- [ ] `base-config`, `base-symbols` and the `REQUIRE` value of `budget-base` in `scripts/framework/ci/checks.toml` name the
       service; new check ids are in `EXPECTED_FULL`.
 - [ ] Every new first-party C, CMake, Kconfig, Python and shell file starts with
-      `SPDX-License-Identifier: Apache-2.0` in the form of section 4.1, and `python scripts/check_spdx.py` passes.
-- [ ] `scripts/check-format.sh` passes, with clang-format 18.1.8.
-- [ ] `CLANG_TIDY=clang-tidy-18 python3 scripts/analyze_host.py` passes. A new plain-C source that the host tests
+      `SPDX-License-Identifier: Apache-2.0` in the form of section 4.1, and `python scripts/framework/check_spdx.py` passes.
+- [ ] `scripts/framework/check-format.sh` passes, with clang-format 18.1.8.
+- [ ] `CLANG_TIDY=clang-tidy-18 python3 scripts/framework/analyze_host.py` passes. A new plain-C source that the host tests
       build is analysed. A new source that needs Zephyr or Crux headers shows up in the list of sources that are not
       analysed, without failing, and the counts in `CONTRIBUTING.md` change.
-- [ ] `scripts/check-patch.sh` (the `Patch style` job: Zephyr's checkpatch, rule BRACES, on the changed C lines)
+- [ ] `scripts/framework/check-patch.sh` (the `Patch style` job: Zephyr's checkpatch, rule BRACES, on the changed C lines)
       passes. It needs a prepared Zephyr checkout in `ZEPHYR_BASE`, so CI is the practical place to run it.
 - [ ] The documents of section 2.6 are updated.
-- [ ] `python -m unittest discover -s tests/tooling` and `python scripts/check_boundary.py` pass.
+- [ ] `python -m unittest discover -s tests/framework/tooling` and `python scripts/framework/check_boundary.py` pass.
 - [ ] The pull request lists each check with its revision and who ran it, and says that CI builds are
       not board runs.
 
 ### 4.1 The licence line
 
-`scripts/check_spdx.py` runs in the `Tooling tests` job (the workflow step `Check SPDX headers`). It requires an exact line
+`scripts/framework/check_spdx.py` runs in the `Tooling tests` job (the workflow step `Check SPDX headers`). It requires an exact line
 at the top of each covered file. Put it on the first line, or on the second line when the first is a shebang:
 
 | Files | The line |
@@ -237,18 +237,18 @@ list can only get shorter. Do not add to it.
 These three checks run in CI and, for the first two, on your machine
 ([CONTRIBUTING.md](../CONTRIBUTING.md#static-analysis-and-coding-standard) has the scope of each):
 
-- `scripts/check-format.sh` fails when a tracked C file differs from what clang-format 18.1.8 produces with
+- `scripts/framework/check-format.sh` fails when a tracked C file differs from what clang-format 18.1.8 produces with
   `.clang-format`. It needs that exact version.
-- `scripts/analyze_host.py` runs clang-tidy 18 over the sources that the host tests build and lists the tracked
+- `scripts/framework/analyze_host.py` runs clang-tidy 18 over the sources that the host tests build and lists the tracked
   sources that it did not analyse. Any finding fails the job.
-- `scripts/check-patch.sh` runs Zephyr's checkpatch with the rule BRACES on the C lines that the change adds.
+- `scripts/framework/check-patch.sh` runs Zephyr's checkpatch with the rule BRACES on the C lines that the change adds.
 
 ## 5. Drivers and HAL: what the rule is and where the reasoning lives
 
 A capability may seem to need a driver or a hardware abstraction layer (HAL). This section says what the repository
 records and where to read more. It adds no policy.
 
-**The rule.** `app/src` and `framework/src` include no Zephyr header. `framework/os` and `framework/compose` include
+**The rule.** `applications/managed_controller/src` and `framework/src` include no Zephyr header. `framework/ports/zephyr` and `framework/compose` include
 only the Zephyr headers on their exact allow-lists. Driver headers (`zephyr/drivers/*`), vendor headers (`fsl_*.h`) and every
 other header that is not on a list fail the boundary check, and there is no exception, waiver or per-file opt-out
 ([CONTRIBUTING.md](../CONTRIBUTING.md#the-boundary)).
@@ -274,17 +274,17 @@ layer, and the repository does not have one.
 and Serial (as the finding recorded them; the pinned Crux has no Queue), Reliance Edge and any firmware image in public form ([roadmap.md](roadmap.md#what-is-not-yet-possible-and-why)).
 These are recorded positions, not commitments. A capability that needs one of them is a scope question: put the need and the
 alternatives in the pull request. CONTRIBUTING.md does not rule on it. A new Zephyr header in a zone is a reviewed
-change of `scripts/check_boundary.py`, `tests/tooling/test_boundary.py` and `docs/composition-zone.md` together.
+change of `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md` together.
 
 **Where the reasoning lives.**
 
 - In this repository: [composition-zone.md](composition-zone.md) ("Why a zone", "The adapter zone"),
-  [architecture.md](architecture.md) ("Why zones exist") and the findings notes in `docs/findings/`.
+  [architecture.md](architecture.md) ("Why zones exist") and the findings notes in `docs/framework/findings/`.
 - In the platform repository, read at the pinned commit `bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d`:
-  [`docs/choosing-an-api.md`](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/choosing-an-api.md)
+  [`docs/framework/choosing-an-api.md`](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/choosing-an-api.md)
   asks three questions in order (an OS or hardware facility, a platform service that Crux provides, the product's own
   behaviour) and sends each kind of code to a place, and
-  [`docs/composition-interfaces.md`](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/composition-interfaces.md)
+  [`docs/framework/composition-interfaces.md`](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/composition-interfaces.md)
   describes the two routes to Zephyr for a product. That guidance is general. The Zephyr headers that this
   repository allows are the lists of its own boundary check.
 
@@ -295,16 +295,16 @@ CONTRIBUTING.md is the authority; where this list and it differ, follow it. CONT
 independent review of a material change, and asks for a separate pull request only for a pin move and for the
 three boundary files together.
 
-- `scripts/check_boundary.py`, `tests/tooling/test_boundary.py` and `docs/composition-zone.md`: change together
+- `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md`: change together
   in one reviewed pull request (CONTRIBUTING, "The boundary").
-- `app/CMakeLists.txt`, `framework/management/management.cmake` and `framework/management/entropy.cmake`: they may add
-  no include path, and a tooling test reads them for that (CONTRIBUTING, "The boundary"). `zephyr/CMakeLists.txt` adds
+- `applications/managed_controller/CMakeLists.txt`, `framework/management/management.cmake` and `framework/management/entropy.cmake`: they may add
+  no include path, and a tooling test reads them for that (CONTRIBUTING, "The boundary"). `framework/CMakeLists.txt` adds
   the one include path of `include/` to the interface target.
-- `west.yml` and `tests/tooling/test_manifest.py`: a pin moves in its own small pull request (CONTRIBUTING, "The
-  pin and the manifest"). `docs/dependencies.md`, `RELEASE.md` and `CHANGELOG.md` are covered only where they
+- `west.yml` and `tests/framework/tooling/test_manifest.py`: a pin moves in its own small pull request (CONTRIBUTING, "The
+  pin and the manifest"). `docs/framework/dependencies.md`, `RELEASE.md` and `CHANGELOG.md` are covered only where they
   quote the pin.
-- `budgets/limits.json`: its own `_comment` says that a change there is a reviewed change; CONTRIBUTING says a
+- `applications/managed_controller/budgets/limits.json`: its own `_comment` says that a change there is a reviewed change; CONTRIBUTING says a
   limit is not changed in a pin-bump pull request.
-- `scripts/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/check_mbed_only.py`, `scripts/build-board.sh`, `scripts/pin_evidence.py` and `CODEOWNERS`: CONTRIBUTING does not state a rule for them.
+- `scripts/framework/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/pin_evidence.py` and `CODEOWNERS`: CONTRIBUTING does not state a rule for them.
   They are listed because they hold the checks, the licence gate of the Mbed TLS group and the ownership, and a reviewer should look at a change to them.
 - `CONTRIBUTING.md` itself.

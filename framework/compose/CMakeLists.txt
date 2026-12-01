@@ -37,7 +37,7 @@ endif()
 
 # The composition part of health supervision: the framework's status items, its commands of the
 # serial command line and, with Crux Reboot, the reboot service with the framework's callback policy.
-# The framework's reboot thread (framework/os) carries out the requests; no Crux reboot worker starts.
+# The framework's reboot thread (framework/ports/zephyr) carries out the requests; no Crux reboot worker starts.
 if(CONFIG_CRUX_FWK_SUPERVISION)
     target_sources(compose PRIVATE supervision_start.c)
     target_link_libraries(compose PRIVATE crux::mgmt_status crux::logging)

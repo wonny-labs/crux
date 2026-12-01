@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/check_spdx.py, the check that first-party files carry the licence identifier.
+"""Tests of scripts/framework/check_spdx.py, the check that first-party files carry the licence identifier.
 
 Every failure mode is shown on a throwaway Git repository: a check that no input can fail would
 prove nothing. One test also mutates a copy of this repository's own tracked files.
@@ -13,8 +13,8 @@ import sys
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "check_spdx.py"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "framework" / "check_spdx.py"
 
 C_HEADER = "/* SPDX-License-Identifier: Apache-2.0 */\n"
 HASH_HEADER = "# SPDX-License-Identifier: Apache-2.0\n"
@@ -230,13 +230,13 @@ class Allowlist(unittest.TestCase):
         self.assertIn("wildcard", result.stderr)
 
     def test_the_built_in_allowlist_names_only_scripts_that_cannot_be_edited_here(self):
-        sys.path.insert(0, str(ROOT / "scripts"))
+        sys.path.insert(0, str(ROOT / "scripts" / "framework"))
         try:
             import check_spdx
         finally:
             sys.path.pop(0)
         self.assertEqual(
-            {"scripts/analyze_host.py", "scripts/check-format.sh"}, set(check_spdx.ALLOWLIST)
+            {"scripts/framework/analyze_host.py", "scripts/framework/check-format.sh"}, set(check_spdx.ALLOWLIST)
         )
 
 
@@ -268,7 +268,7 @@ class ThisRepository(unittest.TestCase):
             )
             result = run(copy)
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
-        self.assertIn("app/src/main.c", result.stderr)
+        self.assertIn("applications/managed_controller/src/main.c", result.stderr)
 
 
 if __name__ == "__main__":

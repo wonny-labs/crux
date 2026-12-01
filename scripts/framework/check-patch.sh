@@ -5,7 +5,7 @@ set -euo pipefail
 # Run Zephyr's checkpatch on the C lines that a Git range changes in a product repository.
 # It runs the checkpatch.pl of the Zephyr checkout that ZEPHYR_BASE names, from the product
 # root. This repository does not copy that tool: it is GPL-2.0 code that stays in Zephyr.
-# Crux's scripts/check-patch.sh does the same for the Crux repository and works in any
+# Crux's scripts/framework/check-patch.sh does the same for the Crux repository and works in any
 # repository too. This copy exists so that a product does not depend on where Crux sits.
 
 usage() {
@@ -16,11 +16,11 @@ Check the changed .c and .h lines of the Git range BASE..HEAD (default HEAD^..HE
 repository that contains the current directory, with Zephyr's checkpatch.pl and --no-tree.
 
 Environment:
-  ZEPHYR_BASE       the prepared Zephyr checkout (scripts/checkpatch.pl required)
+  ZEPHYR_BASE       the prepared Zephyr checkout (scripts/framework/checkpatch.pl required)
   CHECKPATCH_TYPES  the checkpatch message types to check, comma separated (default BRACES)
 
 BRACES alone is the rule set of Crux's own gate. Zephyr's checkpatch expects tab indentation by
-default, so it reports every line of 4-space code (see docs/coding-guidelines.md in Crux).
+default, so it reports every line of 4-space code (see docs/framework/coding-guidelines.md in Crux).
 EOF
 }
 
@@ -41,7 +41,7 @@ head="${2:-HEAD}"
 types="${CHECKPATCH_TYPES:-BRACES}"
 
 if [[ -z "${ZEPHYR_BASE:-}" || ! -f "$ZEPHYR_BASE/scripts/checkpatch.pl" ]]; then
-    printf 'Set ZEPHYR_BASE to the prepared Zephyr checkout (scripts/checkpatch.pl required).\n' >&2
+    printf 'Set ZEPHYR_BASE to the prepared Zephyr checkout (scripts/framework/checkpatch.pl required).\n' >&2
     exit 2
 fi
 for revision in "$base" "$head"; do

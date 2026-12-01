@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Check the folder layout on the host before the dev container is created. VS Code runs it as the
-# initializeCommand of devcontainer.json. (scripts/dev-shell.sh does not call it yet.)
+# initializeCommand of devcontainer.json. (scripts/framework/dev-shell.sh does not call it yet.)
 # It needs only bash and the coreutils, so it also runs in a bare WSL distribution.
 #
 # The dev container mounts the PARENT folder of the clone as the west workspace, and west init puts
 # .west, zephyr/ and modules/ into it. So the parent folder must be a folder of its own:
 #
 #   <workspace>/crux-controller     the clone, named exactly so (west.yml, self: path)
-#   <workspace>/.west, zephyr, modules, ...   created by .devcontainer/setup.sh
+#   <workspace>/.west, zephyr, modules, ...   created by scripts/framework/pending/devcontainer/setup.sh
 #
 # It refuses (exit status 2) when the clone has another name, when the parent folder is the home
 # directory or the root directory, or when the parent folder holds a home directory marker. It only

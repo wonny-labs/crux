@@ -65,11 +65,11 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 
 | Control | Crux at the pin | Source |
 |---|---|---|
-| Failed logins | Delay buckets per source and per name: 5 free attempts, then a window that doubles from 1 s to 60 s, cleared after 15 minutes without a failure; a success clears the name bucket; no account lockout | `docs/access-contract.md` "Bounds"; `components/access/src/access_delay.c` |
+| Failed logins | Delay buckets per source and per name: 5 free attempts, then a window that doubles from 1 s to 60 s, cleared after 15 minutes without a failure; a success clears the name bucket; no account lockout | `docs/framework/access-contract.md` "Bounds"; `components/access/src/access_delay.c` |
 | Login events | `access.login_failed`, `access.delayed`, `access.permission_denied`, account and provisioning events | `components/security_event/src/security_event_ids.inc` |
 | Roles | Named roles with exact permission lists from the product policy, with no wildcards or inheritance; at least one role holds `access.manage`; the last enabled administrator cannot be removed | `components/access/include/crux/access.h` |
-| Sessions | Idle and absolute limits from the product policy; 8 sessions with slot 0 reserved for serial, 3 per account, as compile-time defaults | `access.h`; `docs/access-contract.md` "Bounds" |
-| Password rule | 12 to 128 bytes by default, or a product function; a PBKDF2-HMAC-SHA256 verifier with a default of 10,000 iterations, which the product measures and sets | `access.h`; `docs/access-contract.md` "Bounds" |
+| Sessions | Idle and absolute limits from the product policy; 8 sessions with slot 0 reserved for serial, 3 per account, as compile-time defaults | `access.h`; `docs/framework/access-contract.md` "Bounds" |
+| Password rule | 12 to 128 bytes by default, or a product function; a PBKDF2-HMAC-SHA256 verifier with a default of 10,000 iterations, which the product measures and sets | `access.h`; `docs/framework/access-contract.md` "Bounds" |
 | Web route access | Each route declares an access class, enforced before the handler; `@public` is reserved for the login, its attempt result and static sign-in assets; the session module owns the CSRF and Origin rules | `components/web/include/crux/web.h:32-35`, `:74-80` |
 | Request limits | A body limit per route up to `CRUX_WEB_BODY_BUFFER`, with 413 above it; a request deadline; `CONFIG_HTTP_SERVER_MAX_CLIENTS` and `CONFIG_CRUX_WEB_BACKLOG`; no request rate limit ([C18](#c18-request-rate-limit)) | `web.h`; `components/web/ports/zephyr/web_http_server.c:97-130` |
 | TLS policy | The listener asks for TLS 1.3 alone with `TLS_AES_128_GCM_SHA256`, on both TLS profiles | `web_http_server.c:102-121` |
@@ -78,16 +78,16 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 
 ### C1. One storage provider per image
 
-- Evidence: Crux allows one File provider; the RAM disk provider depends on `!DISK_DRIVER_SDMMC` (`zephyr/Kconfig`), and its CMake stops the build when another File selection is on (`components/file/ports/zephyr/CMakeLists.txt`).
+- Evidence: Crux allows one File provider; the RAM disk provider depends on `!DISK_DRIVER_SDMMC` (`framework/Kconfig`), and its CMake stops the build when another File selection is on (`components/file/ports/zephyr/CMakeLists.txt`).
 - Effect: one provider serves the application data, the credential store and the settings file; the RAM disk is a CI form for runners without a medium.
 - Crux change: none.
 
 ### C4. Configuration saving needs a power-cut-safe file system
 
-- Evidence: Crux's Settings File provider of Configuration exists in two selections (`zephyr/Kconfig:557-589`):
+- Evidence: Crux's Settings File provider of Configuration exists in two selections (`framework/Kconfig:557-589`):
   - `CRUX_CONFIGURATION_SETTINGS_FILE` needs Reliance Edge (west group `crux-reliance`, source under GPLv2, test images only);
   - `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS` refuses, at CMake and in its source, any image that has `FAT_FILESYSTEM_ELM`, because a FatFs rename removes the destination first and can lose the settings file at a power cut.
-- At the pin: `CRUX_FILE_LITTLEFS_BLK_DEV` is a File provider on LittleFS over an SD card or eMMC disk on any board (`zephyr/Kconfig:461-486`); it mounts and formats nothing, so the composition mounts the volume, and `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS` saves Configuration on it, shown on `native_sim` (`zephyr/Kconfig:572-589`).
+- At the pin: `CRUX_FILE_LITTLEFS_BLK_DEV` is a File provider on LittleFS over an SD card or eMMC disk on any board (`framework/Kconfig:461-486`); it mounts and formats nothing, so the composition mounts the volume, and `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS` saves Configuration on it, shown on `native_sim` (`framework/Kconfig:572-589`).
 - Effect: an image with the microSD FatFs provider has no save provider, and an image cannot keep FatFs for files and another file system for settings.
 - Crux change: a LittleFS File provider with Configuration saving on it. State: Resolved. Priority 1.
 - Interim state: the microSD FatFs provider serves files and the credential store, Configuration has no save provider, and the status service reports that parameters are not persistent.
@@ -96,7 +96,7 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 ### C5. Settings File sources under a Crux `tests/` path
 
 - Evidence: both Settings File selections build corrected copies of Zephyr's Settings File backend, and a product build must not reach a file under Crux's `tests/` for them.
-- At the pin: the module prepares the corrected copies with `zephyr/settings_file.cmake` and `zephyr/prepare_settings_file.py` from `patches/zephyr/settings-file-error.patch` and `patches/zephyr/settings-store-error.patch` (`zephyr/CMakeLists.txt:161-176`; `patches/zephyr/README.md`).
+- At the pin: the module prepares the corrected copies with `zephyr/settings_file.cmake` and `zephyr/prepare_settings_file.py` from `patches/zephyr/settings-file-error.patch` and `patches/zephyr/settings-store-error.patch` (`framework/CMakeLists.txt:161-176`; `patches/zephyr/README.md`).
 - Crux change: move those sources out of `tests/`. State: Resolved. Priority 1.
 - Interim state (ended in the Framework completion stage, criterion 32): the product build reaches Crux's `tests/` for the Settings File sources. Replacement criterion: none.
 - Acceptance: criterion 32, at a pin that contains the change.
@@ -121,9 +121,9 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 
 ### C15. Size limit of the application data root
 
-- Evidence: Crux File reports a full volume as `CRUX_FILE_ERR_NO_SPACE` (Crux `docs/file-contract.md`); with one provider and one mount (C1), the application data, the credential store and the settings file share one volume.
+- Evidence: Crux File reports a full volume as `CRUX_FILE_ERR_NO_SPACE` (Crux `docs/framework/file-contract.md`); with one provider and one mount (C1), the application data, the credential store and the settings file share one volume.
 - Effect: the application calls Crux File directly (specification section 3.2), so the framework cannot enforce the size limit of [specification section 5.4](controller-framework-spec.md#54-storage-and-configuration) without a Crux mechanism; the framework owns the rule, and the product sets the limit.
-- At the pin: a root can carry a byte limit, bound with `crux_file_zephyr_bind_root_limited(root, path, max_bytes)` in `<crux/file_zephyr.h>` (Crux `docs/file-contract.md`, "Root byte limits"); the framework binds the application data root with it (`framework/compose/storage_mount.c`).
+- At the pin: a root can carry a byte limit, bound with `crux_file_zephyr_bind_root_limited(root, path, max_bytes)` in `<crux/file_zephyr.h>` (Crux `docs/framework/file-contract.md`, "Root byte limits"); the framework binds the application data root with it (`framework/compose/storage_mount.c`).
 - Crux change: a size limit per File root. State: Resolved. Priority 1.
 - Interim state (ended in the Framework completion stage): the application data root has no size limit, and a full volume can stop a configuration save. Replacement criterion: none; criterion 24 needs the change.
 
@@ -139,7 +139,7 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 ### C22. Settings File initialisation not public
 
 - Evidence: the Settings File provider answers every record read with `NOT_READY` until `crux_config_zephyr_init()` has run (`components/configuration/ports/zephyr/configuration_settings.c:54-59`); the include directory of the provider's private header is `PRIVATE` to `crux_configuration_zephyr` (`components/configuration/ports/zephyr/CMakeLists.txt:41`).
-- At the pin: `crux_config_zephyr_init()` is declared in the composition interface `<crux/configuration_zephyr.h>`, target `crux::configuration_zephyr`, which exists only with a Settings File selection; the private header now only includes it (`components/configuration/ports/zephyr/include/crux/configuration_zephyr.h`, `components/configuration/ports/zephyr/CMakeLists.txt:52-65`, Crux `docs/composition-interfaces.md:59-64`). The framework does not link the target or call the function, and the composition zone does not list the header.
+- At the pin: `crux_config_zephyr_init()` is declared in the composition interface `<crux/configuration_zephyr.h>`, target `crux::configuration_zephyr`, which exists only with a Settings File selection; the private header now only includes it (`components/configuration/ports/zephyr/include/crux/configuration_zephyr.h`, `components/configuration/ports/zephyr/CMakeLists.txt:52-65`, Crux `docs/framework/composition-interfaces.md:59-64`). The framework does not link the target or call the function, and the composition zone does not list the header.
 - Effect: the framework does not call the function, so it does not initialise configuration saving on the LittleFS volume of C4, and the boundary rules of [specification section 7.3](controller-framework-spec.md#73-source-zones-and-os-neutrality) forbid including a private Crux header; files and the credential store do run on LittleFS.
 - Crux change: publish the initialisation as a composition interface, as for the credential store erase. State: Resolved. Priority 1.
 - Interim state, in force until the framework adopts the change: the interim state of C4 and its replacement criterion stay in force for configuration saving. Adopting it adds `<crux/configuration_zephyr.h>` to the composition zone, a boundary change. Replacement criterion: none for Framework Complete; criteria 12 and 24 need the change.
@@ -154,7 +154,7 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 
 ### C3. One watchdog activation per boot
 
-- Evidence: Crux System starts "the boot's single watchdog activation" with one timeout (`components/system/include/crux/system.h:100-108`) and offers no auto-arm, stop or reconfiguration (`zephyr/Kconfig:328-329`); the supported timeout range is provider-specific.
+- Evidence: Crux System starts "the boot's single watchdog activation" with one timeout (`components/system/include/crux/system.h:100-108`) and offers no auto-arm, stop or reconfiguration (`framework/Kconfig:328-329`); the supported timeout range is provider-specific.
 - Effect: startup and runtime supervision share one timeout T, which is chosen once ([specification section 4.1](controller-framework-spec.md#41-startup-steps)).
 - Crux change: none; the framework solves startup supervision with the single Crux watchdog token, unless a board measurement shows that one timeout cannot cover both startup and runtime.
 
@@ -169,7 +169,7 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 
 ### C11. Simulated watchdog on `native_sim`
 
-- Evidence: the simulated watchdog of `native_sim` (`CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG`) restarts the process after a missed feed, which then reads the reset cause SOFTWARE, never WATCHDOG (`zephyr/Kconfig:331-342`).
+- Evidence: the simulated watchdog of `native_sim` (`CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG`) restarts the process after a missed feed, which then reads the reset cause SOFTWARE, never WATCHDOG (`framework/Kconfig:331-342`).
 - Effect: `native_sim` shows only part of the boot counter's watchdog path and never the WATCHDOG cause; host tests and a board show the case with that cause.
 - Crux change: none.
 
@@ -181,7 +181,7 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 - Evidence: `crux_reboot_work_once()` carries out the accepted request on the calling thread: the delay, the bounded wait for events and saves, the second policy check, then the reset; a composition with no worker thread calls it itself (`reboot.h:178-187`, `:225-233`).
 - Evidence: after a second check that allows the restart, the next step is the reset, and the call returns only when no reset happened (`reboot.c:422-428`).
 - Evidence (at the pin): the settle wait inside `crux_reboot_work_once()` reports progress as `CRUX_SERVICE_THREAD_REBOOT_WORKER` on the calling thread (`reboot.c:357-360`), which `service_priority_zephyr.h:19-22` documents as the one exception to its rule that a thread that is not started never reports; the framework's progress function ignores that identifier, a project-specific workaround ([C8](#c8-crux-service-threads-and-supervision)).
-- Effect: the framework starts no Crux reboot worker, and its own reboot thread calls `crux_reboot_work_once()`, so a policy call on that thread is the last step before the reset ([specification section 5.1](controller-framework-spec.md#51-retained-region-and-reset-classification-d4)); documented but optional (`reboot.h:178-182`; Crux `docs/reboot-service.md`, "A final check before the reset").
+- Effect: the framework starts no Crux reboot worker, and its own reboot thread calls `crux_reboot_work_once()`, so a policy call on that thread is the last step before the reset ([specification section 5.1](controller-framework-spec.md#51-retained-region-and-reset-classification-d4)); documented but optional (`reboot.h:178-182`; Crux `docs/framework/reboot-service.md`, "A final check before the reset").
 - Effect: one call can wait for its lock, the delay and the settle wait (1 s, 1 s and 15 s at their defaults, `reboot.c:34-46`), plus the time of its polls, the policy call and its event, so the reboot thread's channel follows the reload rule of [specification section 5.1](controller-framework-spec.md#51-retained-region-and-reset-classification-d4).
 - Crux change: none.
 - Interim state: none.
@@ -199,11 +199,11 @@ Crux refuses every form of it:
 | `components/logging/ports/zephyr/logging_binding.c:61` | The Zephyr shell's serial backend on the logging UART |
 | `components/logging/ports/zephyr/logging_binding.c:50-58` | The Zephyr console on the logging UART, except with logging-only routing (no shell, no console input) |
 | `components/logging/ports/zephyr/CMakeLists.txt:27-37` | `CONFIG_SHELL_LOG_BACKEND` and every log backend other than the UART backend; the exception is the Crux console backend, which replaces the UART backend in the shared console mode, where `CONFIG_LOG_BACKEND_UART` must be off (`components/logging/ports/zephyr/CMakeLists.txt:11-19`, `:51-53`) |
-| `components/cli/ports/zephyr/include/crux/cli_zephyr.h:26-27` | Any Zephyr console, log backend, shell or other Crux Serial user on the console's `crux-serial0` UART, except that Crux Logging may share it in the shared console mode (`zephyr/Kconfig:224-225`) |
-| `zephyr/Kconfig:184` | More than "one explicitly dedicated UART" for Crux Serial |
-| `zephyr/Kconfig:193`, `:270-277` | A Zephyr shell in an image with the Crux command line, unless the image is marked as a development image |
+| `components/cli/ports/zephyr/include/crux/cli_zephyr.h:26-27` | Any Zephyr console, log backend, shell or other Crux Serial user on the console's `crux-serial0` UART, except that Crux Logging may share it in the shared console mode (`framework/Kconfig:224-225`) |
+| `framework/Kconfig:184` | More than "one explicitly dedicated UART" for Crux Serial |
+| `framework/Kconfig:193`, `:270-277` | A Zephyr shell in an image with the Crux command line, unless the image is marked as a development image |
 
-- At the pin: `CONFIG_CRUX_CLI_CONSOLE_UART_SHARED` puts the console and Crux Logging on one UART through a Crux Logging backend that queues log text and lets the console print it while it waits for input (`zephyr/Kconfig:251`); the separate UART stays the default.
+- At the pin: `CONFIG_CRUX_CLI_CONSOLE_UART_SHARED` puts the console and Crux Logging on one UART through a Crux Logging backend that queues log text and lets the console print it while it waits for input (`framework/Kconfig:251`); the separate UART stays the default.
 - Effect: the framework offers no shared UART option yet, so the console needs a second UART; on the RT1060-EVKB that is LPUART3 on header pins, connected with a USB-serial adapter and named by the alias.
 - Crux change: a build option that selects a separate console UART or one UART shared by the console and Crux Logging. State: Resolved. Priority 2.
 - At the pin: Crux Logging accepts the `native_sim` PTY UART as the log UART (`components/logging/ports/zephyr/logging_binding.c`).
@@ -213,11 +213,11 @@ Crux refuses every form of it:
 
 ### C7. SSH and TLS profiles
 
-- Evidence: `CONFIG_CRUX_ACCESS` stops the build without `CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS` (`zephyr/CMakeLists.txt:205-207`; `zephyr/Kconfig:732-756`; Crux `docs/management-in-a-product.md:155`).
+- Evidence: `CONFIG_CRUX_ACCESS` stops the build without `CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS` (`framework/CMakeLists.txt:205-207`; `framework/Kconfig:732-756`; Crux `docs/framework/management-in-a-product.md:155`).
   So Crux Access, and every management service that depends on it (serial console, configuration service, status service, web sessions, web management, TLS certificate, reboot, File service and network settings), needs the Mbed profile of PSA Crypto, and an image on the Wolf profile, which SSH needs, has none of them through the module.
 - Evidence: Crux SSH has a private provider interface only, with no public header and no `crux::` target, so a composition outside Crux needs a Crux composition interface.
-- Evidence: `CONFIG_CRUX_SSH` needs the Wolf profile, and Crux refuses it together with the Mbed TLS module, because two TLS stacks are not a supported image (`zephyr/CMakeLists.txt:293-297`).
-- Evidence: the Wolf profile needs a Zephyr patch for its TLS socket backend, whose application in a product is open in Crux (Crux `docs/management-in-a-product.md:59`); at the pin, whose Zephyr is v4.5.0, the wolfSSL line stays on Zephyr v4.4.2 until a patch for Zephyr 4.5 exists (Crux `patches/zephyr/README.md`).
+- Evidence: `CONFIG_CRUX_SSH` needs the Wolf profile, and Crux refuses it together with the Mbed TLS module, because two TLS stacks are not a supported image (`framework/CMakeLists.txt:293-297`).
+- Evidence: the Wolf profile needs a Zephyr patch for its TLS socket backend, whose application in a product is open in Crux (Crux `docs/framework/management-in-a-product.md:59`); at the pin, whose Zephyr is v4.5.0, the wolfSSL line stays on Zephyr v4.4.2 until a patch for Zephyr 4.5 exists (Crux `patches/zephyr/README.md`).
 - Evidence: wolfSSL and wolfSSH are available under GPL-3.0-or-later or a commercial licence ([dependencies](../dependencies.md), group `crux-secure-management`), and this repository is Apache-2.0.
 - Crux change: Crux Access on the Wolf profile, needed for the Wolf HTTPS profile and for SSH. State: Crux change needed. Priority 2.
 - Crux change: an SSH composition interface. State: deferred by Crux. Priority 3.
@@ -235,7 +235,7 @@ Crux refuses every form of it:
 ### C16. Security counter
 
 - Evidence: Crux's image state contract has query, test request and confirm operations and no security counter (`components/image_state/include/crux/image_state.h`).
-- Evidence (Crux at the pin): MCUboot's downgrade prevention is optional with no default, and the Zephyr port has no non-volatile counter backend; a trusted counter on RT1060 would need fuses (`docs/evidence/boot-update/stage1-pinned-source-findings.md` B13; `docs/boot-update-investigation.md:135`).
+- Evidence (Crux at the pin): MCUboot's downgrade prevention is optional with no default, and the Zephyr port has no non-volatile counter backend; a trusted counter on RT1060 would need fuses (`docs/framework/evidence/boot-update/stage1-pinned-source-findings.md` B13; `docs/framework/boot-update-investigation.md:135`).
 - Crux change: a security counter in the image state contract and its storage, with the secure boot work. State: Crux change needed. Priority 2.
 - Contract items for that work: the stored minimum advances only when an image is confirmed, and a reverted trial image leaves the earlier image bootable; whether MCUboot already advances its counter only at confirmation: not read.
 - Interim state: nothing enforces the image security counter. Replacement criterion: none; RDY7 needs the change.
@@ -259,7 +259,7 @@ Crux refuses every form of it:
 
 ### C19. Credential store at rest
 
-- Evidence: the PSA provider declares the basis `BASIS_DEVICE_ID_KEY` with no confidentiality against the medium and the chip ID; a card moved to another board reads unusable; rollback is not detected; a writer without the chip ID can overwrite both headers so that the store reads empty, which reopens provisioning (`docs/credential-store.md`, "Limits").
+- Evidence: the PSA provider declares the basis `BASIS_DEVICE_ID_KEY` with no confidentiality against the medium and the chip ID; a card moved to another board reads unusable; rollback is not detected; a writer without the chip ID can overwrite both headers so that the store reads empty, which reopens provisioning (`docs/framework/credential-store.md`, "Limits").
 - Effect: SEC9 is a mandatory product record, and first-account setup on the serial command line (SEC1) is the barrier after a blanked store.
 - Crux change: a hardware-bound key basis per SoC. State: Crux change needed when a product's record asks for it. Priority 3.
 
@@ -285,9 +285,9 @@ These refuse a board whose logging UART, serial console UART, watchdog or entrop
 | `components/serial/ports/zephyr/serial_binding.c:15-19` | "Crux Serial unsupported UART resource": only an `nxp,lpuart` node, and the `native_sim` emulated UART, for the alias `crux-serial0` | The serial command line |
 | `components/system/ports/zephyr/system_binding.c:66` | "Crux System unsupported watchdog driver: crux-watchdog0 must be an nxp,imx-wdog node" | Health supervision, device management |
 | `framework/management/entropy.cmake:17-21` (this repository) | Needs `CONFIG_ENTROPY_MCUX_TRNG` | Device management |
-| `app/boards/*.overlay`, `app/conf/base.conf` (this repository) | Name RT1060 nodes and RT1060 Ethernet driver options | Network, health supervision, device management |
+| `applications/managed_controller/boards/*.overlay`, `applications/managed_controller/conf/base.conf` (this repository) | Name RT1060 nodes and RT1060 Ethernet driver options | Network, health supervision, device management |
 
-- Evidence: Crux's FatFs providers on a real medium are chosen by generic disk and devicetree facts, not by a SoC or board name (`zephyr/Kconfig:361-364`), and the board-neutral Reliance Edge provider links source under GPLv2.
+- Evidence: Crux's FatFs providers on a real medium are chosen by generic disk and devicetree facts, not by a SoC or board name (`framework/Kconfig:361-364`), and the board-neutral Reliance Edge provider links source under GPLv2.
 - Crux change: board-neutral driver gates. State: Crux change needed when a second board enters the scope (decision D9). Priority: deferred.
 
 ### C13. Linux providers

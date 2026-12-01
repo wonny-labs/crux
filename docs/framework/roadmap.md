@@ -24,7 +24,7 @@ and the [changelog](../CHANGELOG.md) are the reference when this page and a comm
 - The application interface (descriptor, channels, status items, parameters, data root, operator stop and start) is
   in the module at the lowest stability tier; a fixture application exercises it in `native_sim` scenarios only, and
   no product uses it yet.
-- The application template (`template/`) is a folder that a product team copies once. A copy builds and runs on
+- The application template (`templates/framework-product/`) is a folder that a product team copies once. A copy builds and runs on
   `native_sim` and builds for the board in the nightly checks; it has not run on a board.
 - No readiness level of the [specification](design/controller-framework-spec.md#83-readiness-levels) is declared.
 - There is no release and no tag.
@@ -41,10 +41,10 @@ scenario `tests/framework/recovery` uses it.
 
 Around the configurations:
 
-- The boundary check (`scripts/check_boundary.py`) with `main()` in `app/src`, the zones `framework/compose` and
-  `framework/os`, the portable core `framework/src`, the interface header in `include/`, the fixture application and
+- The boundary check (`scripts/framework/check_boundary.py`) with `main()` in `applications/managed_controller/src`, the zones `framework/compose` and
+  `framework/ports/zephyr`, the portable core `framework/src`, the interface header in `include/`, the fixture application and
   the application template.
-- Declared resource limits for `minimal` and `base` (`budgets/limits.json`), which are placeholders, checked in CI
+- Declared resource limits for `minimal` and `base` (`applications/managed_controller/budgets/limits.json`), which are placeholders, checked in CI
   against static size only. Stack use, heap use and timing are not measured.
 - Release tooling and a dry run of the base image that publishes nothing, a rebuild comparison of the base image at
   another path, and a daily build of the base image against the current Crux `main` that is information only.
@@ -63,7 +63,7 @@ jobs of a commit give its current sizes.
 | `minimal` | 34556 | 0.41 % | 4416 | 0.01 % |
 | `base` | 342556 | 4.08 % | 1275832 | 3.80 % |
 
-**The declared limits are placeholders, and the run-time values are not measured.** `budgets/limits.json` asks
+**The declared limits are placeholders, and the run-time values are not measured.** `applications/managed_controller/budgets/limits.json` asks
 for at least 25 percent free in every region, which is a placeholder and not a derived figure; every
 configuration uses far less than the 75 percent that the limit allows, so a pass says that the image fits the
 placeholder and says nothing about margins in a product. These are static sizes of the linked image. Stack use,
@@ -81,12 +81,12 @@ The retained boot record survived the SW1 reset button and not the SW7 power-on 
 
 The record of the `net` image: it ran twice, on one RT1060-EVKB Rev B on one bench, with the same image and the same
 gated procedure, and the board was restored to the accepted normal image afterwards. The base image reuses its board
-file for the Ethernet nodes (`app/boards/net.overlay`). Both runs saw the
+file for the Ethernet nodes (`applications/managed_controller/boards/net.overlay`). Both runs saw the
 Ethernet link come up without the MDIO correction that the Crux sample applies, ping answered 5 of 5 times, and one
 TCP exchange with a host peer was echoed; the exchange was informational, not a pass criterion. Two boots on one
 bench are evidence collection, not qualification: they show nothing about another board or bench, a cold power
 cycle, run-time values or a repeated exchange. The record, with its full "Not shown" list, is
-[docs/findings/s2-first-board-run.md](findings/s2-first-board-run.md). The dates of its runs are in
+[docs/framework/findings/s2-first-board-run.md](findings/s2-first-board-run.md). The dates of its runs are in
 [history](history/board-runs-and-tracking.md).
 
 No `minimal` image has run on a board. No release exists, so no released image has run anywhere. A green `native_sim` run is not a board run and a CI build is not a board run.
@@ -94,12 +94,12 @@ No `minimal` image has run on a board. No release exists, so no released image h
 ## What is not yet possible, and why
 
 Everything below is a Crux management feature or something around one. The licence facts and the SSH and SFTP
-reasons are from [docs/findings/management-has-no-public-composition.md](findings/management-has-no-public-composition.md),
+reasons are from [docs/framework/findings/management-has-no-public-composition.md](findings/management-has-no-public-composition.md),
 which was read against a Crux revision other than the pin (its own "State at the pin" section says so). The
-composition state is from the code at the current pin; [docs/findings/s6-https-management.md](findings/s6-https-management.md)
+composition state is from the code at the current pin; [docs/framework/findings/s6-https-management.md](findings/s6-https-management.md)
 records how HTTPS management was first composed.
 
-The boundary check (`scripts/check_boundary.py`) lets the composition zones include five named Crux composition
+The boundary check (`scripts/framework/check_boundary.py`) lets the composition zones include five named Crux composition
 interfaces: `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`,
 `<crux/service_priority_zephyr.h>` and `<crux/credential_store_zephyr.h>`. Every other Crux private, port or
 composition header stays blocked, and each new entry is a separate reviewed change

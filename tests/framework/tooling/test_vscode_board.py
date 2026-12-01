@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of the VS Code files: the board tasks, the three Cortex-Debug profiles and scripts/build-board.sh.
+"""Checks of the VS Code files: the board tasks, the three Cortex-Debug profiles and scripts/framework/build-board.sh.
 
 The tasks are named by the standard verbs with the target first (Board: Build, Board: Flash, Board: Clean). Board:
-Build runs scripts/build-board.sh for one board and one build configuration of app/. The script builds in
+Build runs scripts/framework/build-board.sh for one board and one build configuration of applications/managed_controller/. The script builds in
 build/<board folder>/<configuration> and points the link build/current at the folder it has just built, so the
 profiles and Board: Flash use the last board build, whatever its board. Board: Flash checks for the J-Link probe and runs west flash in one process, so a missing probe
 stops it; Board: Debug and Board: Attach run the same check as the hidden preLaunchTask. This repository has no native_sim application to build or run (its native_sim targets are the Twister
-scenarios of tests/native_sim), so there is no native_sim task or profile, and CMake Tools covers tests/host, so
+scenarios of tests/native_sim), so there is no native_sim task or profile, and CMake Tools covers tests/framework/host, so
 there is no Host task. Nothing here starts VS Code, west, a probe or a board: the script runs with a stub west in a
 temporary folder.
 """
@@ -24,11 +24,11 @@ import yaml
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-VSCODE = ROOT / ".vscode"
-DEVCONTAINER = ROOT / ".devcontainer"
-SCRIPT = ROOT / "scripts" / "build-board.sh"
-BUDGET = ROOT / "scripts" / "ci" / "budget.sh"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+VSCODE = ROOT / "scripts/framework/pending/vscode"
+DEVCONTAINER = ROOT / "scripts/framework/pending/devcontainer"
+SCRIPT = ROOT / "scripts" / "framework" / "build-board.sh"
+BUDGET = ROOT / "scripts" / "framework" / "ci" / "budget.sh"
 
 # The default board, in full: board, revision, SoC and variant. The Budget job writes the same board with the default
 # SoC left out (mimxrt1060_evk@B//qspi), which Zephyr fills in when it resolves the board.
@@ -41,7 +41,7 @@ TASKS = ["Board: Build", "Board: Flash", "Board: Clean"]
 HIDDEN = ["Board: Check probe", "Board: Check probe and build"]
 PROBE_CHECK = ("grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to the "
                "Dev Container (on Windows with WSL2: usbipd attach --wsl --busid <BUSID>). "
-               "See docs/board-bring-up.md, 2. Connect the probe.' >&2; exit 1; }")
+               "See docs/framework/board-bring-up.md, 2. Connect the probe.' >&2; exit 1; }")
 FLASH = f"exec west flash -d {LINK} --runner jlink"
 PROFILES = ["Board: Debug", "Board: Attach", "Board: Attach (external)"]
 OLD_NAMES = ["Build firmware", "Board: Build and flash", "Board: Flash and run to main", "Board: Attach (no reset)",
@@ -59,7 +59,7 @@ def budget_rows():
 
 
 def budget_build():
-    """The board and the fixed CMake arguments of the build in scripts/ci/budget.sh."""
+    """The board and the fixed CMake arguments of the build in scripts/framework/ci/budget.sh."""
     boards = {ci_map.job_env(f"budget-{name}")["BOARD"] for name in ci_map.budget_rows()}
     assert len(boards) == 1, boards
     fixed = BUDGET.read_text().split("args=(", 1)[1].split(")", 1)[0].split()
@@ -133,7 +133,7 @@ class LaunchProfiles(unittest.TestCase):
 
 
 class Settings(unittest.TestCase):
-    """The board settings, with the names and the meaning that Crux's .vscode/settings.json gives them."""
+    """The board settings, with the names and the meaning that Crux's scripts/framework/pending/vscode/settings.json gives them."""
 
     def test_the_board_the_key_and_the_j_link_device_are_settings_with_crux_s_names(self):
         settings = load(VSCODE / "settings.json")
@@ -175,14 +175,14 @@ class Tasks(unittest.TestCase):
     def test_build_runs_the_board_build_script_for_the_chosen_board_and_configuration(self):
         task = self.tasks["Board: Build"]
         self.assertEqual("bash", task["command"])
-        self.assertEqual(["scripts/build-board.sh", "--board", "${config:crux.board}", "${input:configuration}"],
+        self.assertEqual(["scripts/framework/build-board.sh", "--board", "${config:crux.board}", "${input:configuration}"],
                          task["args"])
         self.assertEqual("build", task["group"])
         self.assertEqual("$gcc", task["problemMatcher"])
 
     @ci_map.needs_tomllib
     def test_the_only_prompt_is_the_build_configuration(self):
-        # base is the image of docs/board-bring-up.md and of the tutorial. The board is a setting.
+        # base is the image of docs/framework/board-bring-up.md and of the tutorial. The board is a setting.
         inputs = {i["id"]: i for i in self.document["inputs"]}
         self.assertEqual(["configuration"], list(inputs))
         self.assertEqual("pickString", inputs["configuration"]["type"])
@@ -216,7 +216,7 @@ class Tasks(unittest.TestCase):
     def test_clean_runs_the_clean_of_the_script_for_the_chosen_board(self):
         task = self.tasks["Board: Clean"]
         self.assertEqual("bash", task["command"])
-        self.assertEqual(["scripts/build-board.sh", "--board", "${config:crux.board}", "--clean"], task["args"])
+        self.assertEqual(["scripts/framework/build-board.sh", "--board", "${config:crux.board}", "--clean"], task["args"])
         self.assertEqual("clean", task["group"])
 
     def test_nothing_flashes_unless_board_flash_is_chosen(self):
@@ -263,7 +263,7 @@ class FlashTask(unittest.TestCase):
         self.assertIn("on Windows with WSL2:", result.stderr)
         # One line: the failure, one action and the page to read.
         self.assertEqual(1, len(result.stderr.strip().splitlines()))
-        self.assertIn("See docs/board-bring-up.md", result.stderr)
+        self.assertIn("See docs/framework/board-bring-up.md", result.stderr)
         self.assertFalse(self.log.exists())
 
     def test_with_a_probe_it_runs_west_flash(self):
@@ -275,7 +275,7 @@ class FlashTask(unittest.TestCase):
 
 
 class BuildBoardScript(unittest.TestCase):
-    """scripts/build-board.sh with a stub west, in a copy of the scripts folder."""
+    """scripts/framework/build-board.sh with a stub west, in a copy of the scripts folder."""
 
     # A board that is not supported, used only to show how the folder follows the board name.
     OTHER = "example_board@2.1/example_soc/cpu0"
@@ -510,7 +510,7 @@ class Extension(unittest.TestCase):
 
     def test_one_troubleshooting_row_for_the_first_activation_popup(self):
         # One row: Reload Window once, and how to reset the extensions volume. No test trail in it.
-        rows = [line for line in (ROOT / "docs" / "troubleshooting.md").read_text().splitlines()
+        rows = [line for line in (ROOT / "docs" / "framework" / "troubleshooting.md").read_text().splitlines()
                 if "Cannot activate the 'Cortex-Debug' extension" in line]
         self.assertEqual(1, len(rows), rows)
         self.assertIn("Reload Window", rows[0])
@@ -523,10 +523,10 @@ class Extension(unittest.TestCase):
 
 class Docs(unittest.TestCase):
     def test_the_board_page_names_every_task_and_profile_and_says_that_debug_flashes(self):
-        body = " ".join((ROOT / "docs" / "board-bring-up.md").read_text().split())
+        body = " ".join((ROOT / "docs" / "framework" / "board-bring-up.md").read_text().split())
         for name in TASKS + PROFILES:
             self.assertIn(f"**{name}**", body, name)
-        self.assertIn("scripts/build-board.sh", body)
+        self.assertIn("scripts/framework/build-board.sh", body)
         self.assertIn(LINK, body)
         self.assertRegex(body, r"\*\*Board: Debug\*\*[^.]*flashes")
         # Board: Flash and the two J-Link profiles stop without a probe, with the message of the check.
@@ -537,7 +537,7 @@ class Docs(unittest.TestCase):
 
     def test_the_board_page_has_one_table_of_the_build_optimisation(self):
         # Only the board route: this repository has no Host preset and no native_sim application.
-        text = (ROOT / "docs" / "board-bring-up.md").read_text()
+        text = (ROOT / "docs" / "framework" / "board-bring-up.md").read_text()
         section = text[text.index("### VS Code tasks and debug profiles"):text.index("## The base image on the bench")]
         self.assertEqual(1, section.count("| Build | Optimisation |"))
         self.assertIn("| **Board: Build**, flashed by **Board: Flash** | Size (`-Os`), Zephyr's default |", section)
@@ -550,8 +550,8 @@ class Docs(unittest.TestCase):
     def test_no_current_file_names_an_old_task_profile_or_build_path(self):
         names = subprocess.check_output(["git", "-C", str(ROOT), "ls-files"], text=True).splitlines()
         current = [n for n in names
-                   if (n.endswith(".md") or n.startswith((".vscode/", ".clangd")))
-                   and not n.startswith(("docs/history/", "docs/findings/")) and n != "CHANGELOG.md"]
+                   if (n.endswith(".md") or n.startswith(("scripts/framework/pending/vscode/", ".clangd")))
+                   and not n.startswith(("docs/framework/history/", "docs/framework/findings/")) and n != "CHANGELOG.md"]
         self.assertTrue(current)
         for name in current:
             text = (ROOT / name).read_text()

@@ -3,7 +3,7 @@
 
 The rules held here:
 
-- the folder has the shape of Crux's templates/product: a west manifest repository with app/, its
+- the folder has the shape of Crux's templates/product: a west manifest repository with applications/managed_controller/, its
   CMake file, prj.conf, main(), the board files of native_sim and of the reference board, and a
   first test;
 - the manifest names the framework, imports its manifest (so Crux comes at the framework's pin),
@@ -21,8 +21,8 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-TEMPLATE = ROOT / "template"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+TEMPLATE = ROOT / "templates" / "framework-product"
 APP = TEMPLATE / "app"
 BOARDS = APP / "boards"
 REFERENCE = "mimxrt1060_evk_mimxrt1062_qspi"
@@ -46,7 +46,7 @@ def code(path):
 
 
 def readme_block(heading):
-    """The first ```sh block under a heading of template/README.md, as a list of lines."""
+    """The first ```sh block under a heading of templates/framework-product/README.md, as a list of lines."""
     text = (TEMPLATE / "README.md").read_text()
     section = text.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
     block = re.search(r"```sh\n(.*?)\n```", section, re.DOTALL)
@@ -83,10 +83,10 @@ class Layout(unittest.TestCase):
                 self.assertIn(path.stem, allowed)
 
     def test_the_folder_has_the_files_of_a_product_repository(self):
-        for name in ("README.md", "west.yml", ".gitignore", "app/CMakeLists.txt", "app/prj.conf",
-                     "app/src/main.c", "app/testcase.yaml", "app/boards/native_sim_native_64.conf",
-                     "app/boards/native_sim_native_64.overlay", f"app/boards/{REFERENCE}.conf",
-                     f"app/boards/{REFERENCE}.overlay"):
+        for name in ("README.md", "west.yml", ".gitignore", "applications/managed_controller/CMakeLists.txt", "applications/managed_controller/prj.conf",
+                     "applications/managed_controller/src/main.c", "applications/managed_controller/testcase.yaml", "applications/managed_controller/boards/native_sim_native_64.conf",
+                     "applications/managed_controller/boards/native_sim_native_64.overlay", f"applications/managed_controller/boards/{REFERENCE}.conf",
+                     f"applications/managed_controller/boards/{REFERENCE}.overlay"):
             with self.subTest(name=name):
                 self.assertTrue((TEMPLATE / name).is_file(), name)
 
@@ -178,9 +178,9 @@ class Configuration(unittest.TestCase):
                 self.assertEqual(set(), common & set(assignments(path)))
 
     def test_the_reference_board_has_the_values_of_the_base_image(self):
-        # The base image builds for this board in CI (app/prj.conf with app/conf/base.conf).
+        # The base image builds for this board in CI (applications/managed_controller/prj.conf with applications/managed_controller/conf/base.conf).
         merged = {**assignments(APP / "prj.conf"), **assignments(BOARDS / f"{REFERENCE}.conf")}
-        base = {**assignments(ROOT / "app" / "prj.conf"), **assignments(ROOT / "app" / "conf" / "base.conf")}
+        base = {**assignments(ROOT / "applications" / "managed_controller" / "prj.conf"), **assignments(ROOT / "applications" / "managed_controller" / "conf" / "base.conf")}
         self.assertEqual(base, merged)
 
     def test_the_reference_board_overlay_has_the_roles_of_the_base_image(self):
@@ -216,7 +216,7 @@ class Readme(unittest.TestCase):
     def test_the_joining_steps_copy_pin_commit_and_update(self):
         steps = readme_block("Start a product")
         self.assertEqual("cp -R crux-controller/template product-workspace/product", steps[1])
-        self.assertIn("crux-controller/scripts/pin_framework.py --framework crux-controller", steps[2])
+        self.assertIn("scripts/framework/pin_template.py --framework crux-controller", steps[2])
         self.assertEqual(["west init -l product", "west update"], steps[-2:])
         for step in steps:
             with self.subTest(step=step):

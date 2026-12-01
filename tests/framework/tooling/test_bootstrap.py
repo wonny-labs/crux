@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of scripts/bootstrap.sh, the one entry that the Dev Container runs after it is created.
+"""Checks of scripts/framework/bootstrap.sh, the one entry that the Dev Container runs after it is created.
 
 The script is a dispatcher: CRUX_BOOTSTRAP=host runs the layout check, zephyr runs the workspace setup, all
 (the default) runs both in that order. The tests run the real script in a temporary clone against stand-ins
@@ -15,8 +15,8 @@ import tempfile
 import unittest
 import unittest.mock
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "bootstrap.sh"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "framework" / "bootstrap.sh"
 
 
 class BootstrapDispatch(unittest.TestCase):
@@ -25,11 +25,11 @@ class BootstrapDispatch(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.repo = pathlib.Path(self._tmp.name) / "crux-controller"
         (self.repo / "scripts").mkdir(parents=True)
-        (self.repo / ".devcontainer").mkdir()
+        (self.repo / "scripts/framework/pending/devcontainer").mkdir()
         shutil.copy(SCRIPT, self.repo / "scripts" / "bootstrap.sh")
         self.log = pathlib.Path(self._tmp.name) / "calls.log"
         for name in ("check-host.sh", "setup.sh"):
-            stub = self.repo / ".devcontainer" / name
+            stub = self.repo / "scripts/framework/pending/devcontainer" / name
             stub.write_text(f'#!/usr/bin/env bash\necho "{name}" >> "{self.log}"\n'
                             f'[[ -z "${{STUB_FAIL:-}}" || "{name}" != "$STUB_FAIL" ]] || exit 7\n')
 
@@ -92,11 +92,11 @@ class BootstrapDispatch(unittest.TestCase):
     def test_failed_setup_is_reported_with_the_rerun_line(self):
         result = self.run_script("zephyr", STUB_FAIL="setup.sh")
         self.assertEqual(7, result.returncode)
-        self.assertIn("rerun: CRUX_BOOTSTRAP=zephyr bash scripts/bootstrap.sh", result.stderr)
+        self.assertIn("rerun: CRUX_BOOTSTRAP=zephyr bash scripts/framework/bootstrap.sh", result.stderr)
         # One line: the failure, the one action (the rerun) and the page to read.
         report = [line for line in result.stderr.splitlines() if line.startswith("bootstrap:")]
-        self.assertEqual(["bootstrap: zephyr failed (exit 7); rerun: CRUX_BOOTSTRAP=zephyr bash scripts/bootstrap.sh. "
-                          "See docs/troubleshooting.md."], report)
+        self.assertEqual(["bootstrap: zephyr failed (exit 7); rerun: CRUX_BOOTSTRAP=zephyr bash scripts/framework/bootstrap.sh. "
+                          "See docs/framework/troubleshooting.md."], report)
 
     def test_standard_output_stays_clean(self):
         self.assertEqual("", self.run_script().stdout)
@@ -104,7 +104,7 @@ class BootstrapDispatch(unittest.TestCase):
     def test_keep_going_reports_the_failure_and_exits_zero(self):
         result = self.run_script_args("--keep-going", "zephyr", STUB_FAIL="setup.sh")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("rerun: CRUX_BOOTSTRAP=zephyr bash scripts/bootstrap.sh", result.stderr)
+        self.assertIn("rerun: CRUX_BOOTSTRAP=zephyr bash scripts/framework/bootstrap.sh", result.stderr)
         self.assertIn("The Dev Container is usable", result.stderr)
 
     def test_keep_going_does_not_run_the_setup_after_a_failed_layout_check(self):
@@ -178,7 +178,7 @@ class BootstrapDispatch(unittest.TestCase):
     # Approved behaviour change: the notice is one line with the failure, one action and the page
     # step, as in Crux. The overrides and the organisation CA are on that page step.
     JLINK_NOTICE = ("J-Link software is not installed: board flashing and debugging need it. "
-                    "See docs/board-bring-up.md, step 3.")
+                    "See docs/framework/board-bring-up.md, step 3.")
 
     def test_status_gives_one_line_with_the_page_step_in_a_container_without_the_software(self):
         flag = self.repo.parent / "dockerenv"
@@ -186,16 +186,16 @@ class BootstrapDispatch(unittest.TestCase):
         result = self.run_script_args("status", CRUX_DOCKERENV=str(flag))
         jlink = [line for line in result.stderr.splitlines() if "J-Link" in line]
         self.assertEqual([self.JLINK_NOTICE], jlink)
-        self.assertNotIn(".devcontainer/jlink/packages/", result.stderr)
+        self.assertNotIn("scripts/framework/pending/devcontainer/jlink/packages/", result.stderr)
 
     def test_the_page_step_of_the_notice_has_the_overrides_and_the_organisation_ca(self):
-        page = (ROOT / "docs" / "board-bring-up.md").read_text()
+        page = (ROOT / "docs" / "framework" / "board-bring-up.md").read_text()
         start = page.index("## 3. Open the Dev Container with the probe")
         step = " ".join(page[start:page.index("## 4.", start)].split())
-        for needle in (".devcontainer/jlink/packages/", "Rebuild Container Without Cache", "curl: (60)",
-                       ".devcontainer/certs/", "(../.devcontainer/certs/README.md)"):
+        for needle in ("scripts/framework/pending/devcontainer/jlink/packages/", "Rebuild Container Without Cache", "curl: (60)",
+                       "scripts/framework/pending/devcontainer/certs/", "(../.devcontainer/certs/README.md)"):
             self.assertIn(needle, step, needle)
-        readme = (ROOT / ".devcontainer" / "certs" / "README.md").read_text()
+        readme = (ROOT / "scripts/framework/pending/devcontainer" / "certs" / "README.md").read_text()
         self.assertIn("curl: (60)", readme)
         self.assertIn("Rebuild Container", readme)
 
@@ -210,7 +210,7 @@ class BootstrapDispatch(unittest.TestCase):
         result = self.run_script_args("board-host")
         self.assertEqual(1, result.returncode)
         self.assertIn("Open the Dev Container once, then run this again.", result.stderr)
-        self.assertIn("See docs/troubleshooting.md.", result.stderr)
+        self.assertIn("See docs/framework/troubleshooting.md.", result.stderr)
         self.assertEqual(1, len(result.stdout.strip().splitlines()) + len(result.stderr.strip().splitlines()))
 
     def test_board_host_runs_the_step_of_the_crux_checkout(self):
@@ -229,11 +229,11 @@ class BootstrapWiring(unittest.TestCase):
         self.assertIn("set -euo pipefail", text)
 
     def test_dev_container_runs_it_after_creation(self):
-        data = json.loads((ROOT / ".devcontainer" / "devcontainer.json").read_text())
-        self.assertEqual("bash scripts/bootstrap.sh --keep-going", data["postCreateCommand"])
+        data = json.loads((ROOT / "scripts/framework/pending/devcontainer" / "devcontainer.json").read_text())
+        self.assertEqual("bash scripts/framework/bootstrap.sh --keep-going", data["postCreateCommand"])
 
     def test_dev_shell_runs_it_before_the_command(self):
-        self.assertIn("bash scripts/bootstrap.sh", (ROOT / "scripts" / "dev-shell.sh").read_text())
+        self.assertIn("bash scripts/framework/bootstrap.sh", (ROOT / "scripts" / "framework" / "dev-shell.sh").read_text())
 
 
 if __name__ == "__main__":

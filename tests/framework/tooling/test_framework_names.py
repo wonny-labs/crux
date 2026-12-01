@@ -5,7 +5,7 @@ The framework's C names, macros, Kconfig symbols, headers and CMake names moved 
 controller_, CONTROLLER_, CRUX_CONTROLLER_, <controller/...> and controller:: to crux_fwk_,
 CRUX_FWK_, <crux/fwk/...> and crux::fwk, with no compatibility alias. These tests fail when an old
 name comes back in a tracked file. The records that keep old names as they were written stay out of
-the scan: CHANGELOG.md, docs/findings/ and docs/history/. So do the names that are not the
+the scan: CHANGELOG.md, docs/framework/findings/ and docs/framework/history/. So do the names that are not the
 framework's: the Zephyr module name crux-controller (and with it ZEPHYR_CRUX_CONTROLLER_MODULE),
 Crux's test image symbol CRUX_CONTROLLER_M3, and the Kconfig symbols of removed options that tests
 and notes name as history.
@@ -16,10 +16,10 @@ import re
 import subprocess
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 # Files that keep old names on purpose: records, and this file, which spells the old roots.
-KEPT = ("CHANGELOG.md", "docs/findings/", "docs/history/", "tests/tooling/test_framework_names.py")
+KEPT = ("CHANGELOG.md", "docs/framework/findings/", "docs/framework/history/", "tests/framework/tooling/test_framework_names.py")
 
 OLD_NAMES = re.compile(
     r"\bcontroller_(?:framework|app)_\w*"
@@ -113,27 +113,27 @@ class OldNamesAreGone(unittest.TestCase):
         self.assertEqual([], found)
 
     def test_the_interface_headers_are_under_crux_fwk(self):
-        self.assertFalse((ROOT / "include" / "controller").exists())
+        self.assertFalse((ROOT / "framework" / "include" / "controller").exists())
         for header in ("framework.h", "framework_management.h", "framework_test.h", "version.h"):
-            self.assertTrue((ROOT / "include" / "crux" / "fwk" / header).is_file(), header)
+            self.assertTrue((ROOT / "framework" / "include" / "crux" / "fwk" / header).is_file(), header)
 
     def test_the_module_defines_the_new_kconfig_symbol(self):
-        kconfig = (ROOT / "zephyr" / "Kconfig").read_text()
+        kconfig = (ROOT / "framework" / "Kconfig").read_text()
         self.assertRegex(kconfig, r"(?m)^menuconfig CRUX_FWK$")
 
     def test_every_kconfig_symbol_of_the_module_has_a_registered_form(self):
         # The Crux naming registry: the enabling symbol is CRUX_<TAG>, every other symbol CRUX_<TAG>_...
-        symbols = re.findall(r"(?m)^\s*(?:menu)?config\s+(\w+)", (ROOT / "zephyr" / "Kconfig").read_text())
+        symbols = re.findall(r"(?m)^\s*(?:menu)?config\s+(\w+)", (ROOT / "framework" / "Kconfig").read_text())
         self.assertIn("CRUX_FWK", symbols)
         self.assertEqual([], [s for s in symbols if s != "CRUX_FWK" and not s.startswith("CRUX_FWK_")])
 
     def test_the_module_defines_the_new_cmake_target_and_function(self):
-        cmake = (ROOT / "zephyr" / "CMakeLists.txt").read_text()
+        cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
         self.assertIn("add_library(crux::fwk ALIAS crux_fwk_api)", cmake)
         self.assertIn("function(crux_fwk_image)", cmake)
 
     def test_the_glossary_defines_fwk(self):
-        glossary = (ROOT / "docs" / "glossary.md").read_text()
+        glossary = (ROOT / "docs" / "framework" / "glossary.md").read_text()
         self.assertRegex(glossary, r"(?m)^\*\*`?fwk`?\.\*\* Short for \"framework\"")
 
 

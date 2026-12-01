@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks the scheduled build against Crux main: it is read-only, publishes nothing and
 keeps the pinned tool versions and the gate of ci.yml. The workflow job runs the checks of the
-nightly job scheduled-main of scripts/ci/checks.toml."""
+nightly job scheduled-main of scripts/framework/ci/checks.toml."""
 
 import pathlib
 import re
@@ -12,7 +12,7 @@ import yaml
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github" / "workflows"
 PATH = WORKFLOWS / "scheduled-main.yml"
 
@@ -31,7 +31,7 @@ def commands(job):
 
 
 def checks():
-    """The steps of the job as they run: its checks in scripts/ci/checks.toml."""
+    """The steps of the job as they run: its checks in scripts/framework/ci/checks.toml."""
     return ci_map.checks("scheduled-main")
 
 

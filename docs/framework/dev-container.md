@@ -9,7 +9,7 @@ the [board page](board-bring-up.md#board-route-for-the-rt1060-evkb-rev-b).
 ## What the container is
 
 CI runs it: the workflow `devcontainer.yml` builds the same image on an Ubuntu 24.04 x86_64 runner,
-runs `scripts/dev-shell.sh` and, inside the container, the tooling tests, the format check, the static analysis, the host tests (sanitizers off and on), both boundary
+runs `scripts/framework/dev-shell.sh` and, inside the container, the tooling tests, the format check, the static analysis, the host tests (sanitizers off and on), both boundary
 checks, and, after it has fetched the Mbed TLS modules as the `base` job does, the `native_sim` scenarios of
 [the base image](native-setup.md#run-the-base-image-scenarios) and the RT1060-EVKB cross-build of the base image (with
 the baseline gate required) with its output and configuration checks, using the Zephyr SDK that `setup.sh` installs. That is a run of the image and the scripts, not of VS Code or of WSL2 (see the
@@ -22,11 +22,11 @@ The container is not the CI runner. It uses Ubuntu's Python 3.12 (not pinned to 
 `python3-venv` (for the virtual environment), `curl` and `sudo` (for the setup script), and PyYAML pinned. The
 Zephyr requirement files are not pinned, as in CI.
 
-The files are `.devcontainer/devcontainer.json` (for VS Code), `.devcontainer/Dockerfile` (the image, with the base
-image pinned by digest), `.devcontainer/requirements-tools.txt` (the pinned Python tools),
-`scripts/bootstrap.sh` (the one entry that VS Code runs after the container is created; `CRUX_BOOTSTRAP=host`, `zephyr` or
-`all`, the default), `.devcontainer/setup.sh` (the workspace and SDK setup it calls), `.devcontainer/check-host.sh`
-(the check of the folder on the host) and `scripts/dev-shell.sh` (the same without VS Code). The versions follow `ci.yml`, and a tooling test
+The files are `scripts/framework/pending/devcontainer/devcontainer.json` (for VS Code), `scripts/framework/pending/devcontainer/Dockerfile` (the image, with the base
+image pinned by digest), `scripts/framework/pending/devcontainer/requirements-tools.txt` (the pinned Python tools),
+`scripts/framework/bootstrap.sh` (the one entry that VS Code runs after the container is created; `CRUX_BOOTSTRAP=host`, `zephyr` or
+`all`, the default), `scripts/framework/pending/devcontainer/setup.sh` (the workspace and SDK setup it calls), `scripts/framework/pending/devcontainer/check-host.sh`
+(the check of the folder on the host) and `scripts/framework/dev-shell.sh` (the same without VS Code). The versions follow `ci.yml`, and a tooling test
 compares them. `.gitattributes` pins LF line ends, so that a clone checks the scripts out with LF on every platform.
 For C code, VS Code uses the clangd extension with the image's `clangd-18`, which reads the `compile_commands.json`
 of the last board build of the task **Board: Build** (set in `.clangd`), and `setup.sh` writes the bash Tab
@@ -40,18 +40,18 @@ language server.
 Not run: an image with `gdb` and `ms-vscode.cpptools`, a debug session of the host tests, the VS Code tasks and
 profiles ([board route](board-bring-up.md#vs-code-tasks-and-debug-profiles)).
 
-`.devcontainer/check-host.sh` checks the folder layout on the host before the container is created. VS Code runs it
+`scripts/framework/pending/devcontainer/check-host.sh` checks the folder layout on the host before the container is created. VS Code runs it
 as the `initializeCommand` of `devcontainer.json`, on the host side, so it needs bash there: open the folder from
 WSL, as [With VS Code](#with-vs-code) says. It refuses, with a line that starts `check-host:` and exit status 2, a
 clone that is not in a folder named `crux-controller`, a parent folder that is your home directory or `/`, and a
 parent folder that holds `.ssh`, `.gnupg`, `.bashrc`, `.profile` or `.gitconfig`. It only warns when the parent
 folder holds other entries, because the container sees them (`.crux-extra-ca.crt` is not one of them).
-`scripts/dev-shell.sh` does not run it. `setup.sh` has a smaller check of its own in the container: the folder name
+`scripts/framework/dev-shell.sh` does not run it. `setup.sh` has a smaller check of its own in the container: the folder name
 and the markers of a home directory.
 
-`.devcontainer/setup.sh` prints to the standard error stream, also what pip, west and git print, so that a command
-which `scripts/dev-shell.sh` runs after it keeps a clean standard output.
-It prints a `setup:` line for each piece of work that a step does, almost nothing for a step that is already done (the west workspace step reminds you to run `west update` after the pin in `west.yml` moves), and when a step fails it prints `setup: failed during <step>; rerun: bash .devcontainer/setup.sh. See docs/troubleshooting.md.`.
+`scripts/framework/pending/devcontainer/setup.sh` prints to the standard error stream, also what pip, west and git print, so that a command
+which `scripts/framework/dev-shell.sh` runs after it keeps a clean standard output.
+It prints a `setup:` line for each piece of work that a step does, almost nothing for a step that is already done (the west workspace step reminds you to run `west update` after the pin in `west.yml` moves), and when a step fails it prints `setup: failed during <step>; rerun: bash scripts/framework/pending/devcontainer/setup.sh. See docs/framework/troubleshooting.md.`.
 It does again what an
 interrupt left half done: a virtual environment without pip, a `.west` folder from an interrupted `west init`, and
 an SDK folder without its install marker.
@@ -84,8 +84,8 @@ Nothing in the files uses `host.docker.internal`, the Docker socket or a mount o
 
 ## Network and prerequisites
 
-The setup contacts these hosts. Only `mcr.microsoft.com` (the `FROM` line of `.devcontainer/Dockerfile`),
-`www.segger.com` (`.devcontainer/jlink/install-jlink.sh`) and the `github.com` remotes of `west.yml` are read from
+The setup contacts these hosts. Only `mcr.microsoft.com` (the `FROM` line of `scripts/framework/pending/devcontainer/Dockerfile`),
+`www.segger.com` (`scripts/framework/pending/devcontainer/jlink/install-jlink.sh`) and the `github.com` remotes of `west.yml` are read from
 the files. The other names are the usual ones and were not looked
 up, and Zephyr's own manifest, which the pinned Crux imports, was not read for this page: it may name
 more hosts. A firewall or proxy must allow them.
@@ -94,15 +94,15 @@ more hosts. A firewall or proxy must allow them.
 |---|---|---|
 | `mcr.microsoft.com` | the base image named in the Dockerfile, pulled by the Docker daemon | the first image build, and when the digest changes |
 | the Ubuntu package mirrors that the base image is set up with | `apt-get install` of the packages in the Dockerfile | the image build |
-| PyPI (`pypi.org` and its file host) | `pip install` of `.devcontainer/requirements-tools.txt` and of the Zephyr requirement files | the first setup, and when a requirements file changes |
+| PyPI (`pypi.org` and its file host) | `pip install` of `scripts/framework/pending/devcontainer/requirements-tools.txt` and of the Zephyr requirement files | the first setup, and when a requirements file changes |
 | `github.com` | `west update`: this repository's manifest projects from `github.com/wonny-labs` and `github.com/zephyrproject-rtos` | the first setup, and `west update` after a pin change |
 | `api.github.com` and the GitHub release downloads | `west sdk install`, the Zephyr SDK | the first setup, and after an SDK version change |
-| `www.segger.com` | the J-Link version pinned in the Dockerfile, downloaded by `.devcontainer/jlink/install-jlink.sh` unless a placed package or `CRUX_JLINK_URL` overrides it, or `CRUX_JLINK=0` skips it. The `devcontainer` CI job sets `CRUX_JLINK=0`, and any other automated image build should do the same, so that it never downloads from SEGGER ([board route](board-bring-up.md#3-open-the-dev-container-with-the-probe)) | the image build |
+| `www.segger.com` | the J-Link version pinned in the Dockerfile, downloaded by `scripts/framework/pending/devcontainer/jlink/install-jlink.sh` unless a placed package or `CRUX_JLINK_URL` overrides it, or `CRUX_JLINK=0` skips it. The `devcontainer` CI job sets `CRUX_JLINK=0`, and any other automated image build should do the same, so that it never downloads from SEGGER ([board route](board-bring-up.md#3-open-the-dev-container-with-the-probe)) | the image build |
 | Docker Hub | the `hello-world` check of [Set up the Dev Container](getting-started.md#set-up-the-dev-container) and the `curlimages/curl` test of the proxy section | once each |
 
 The SDK install uses GitHub release downloads, and an anonymous request limit of the GitHub API can apply (not
 verified for this setup). If the install fails with a rate-limit error, set a GitHub token before the run; both
-`scripts/dev-shell.sh` and the VS Code route pass `GH_TOKEN` on to the container when it is set. Read it without
+`scripts/framework/dev-shell.sh` and the VS Code route pass `GH_TOKEN` on to the container when it is set. Read it without
 echoing it, and keep it out of files:
 
 ```bash
@@ -129,10 +129,10 @@ Which route passes what, as the files are written (none of it was run behind a p
   (not verified), so export them in a WSL shell and start `code .` from that shell. A VS Code server that
   already runs in WSL keeps its old environment: close all VS Code windows of that distribution, or run
   `wsl --shutdown`, first.
-- `scripts/dev-shell.sh` passes `GH_TOKEN` and `CI` when they are set, your user and group ids and any `CRUX_JLINK*` variable that is set (as build arguments, by name), and no proxy variable.
+- `scripts/framework/dev-shell.sh` passes `GH_TOKEN` and `CI` when they are set, your user and group ids and any `CRUX_JLINK*` variable that is set (as build arguments, by name), and no proxy variable.
   A proxy variable that you export in your shell does not reach its container.
   For this route use Docker's own client configuration: the `proxies` section of `~/.docker/config.json` makes the Docker command line add the variables to the build and to the container (general knowledge, not verified).
-- Inside the container, `.devcontainer/setup.sh` exports both cases of every proxy variable that is set, for pip,
+- Inside the container, `scripts/framework/pending/devcontainer/setup.sh` exports both cases of every proxy variable that is set, for pip,
   west, git and curl, and prints their names and never the values.
 
 `proxy.example.com:3128` is a placeholder for your proxy, in a shell from which you start VS Code:
@@ -155,10 +155,10 @@ same from pip, Git or west. The image build
 and the setup then need the root certificate authority (CA) certificate of your organisation. There are two places
 for it; each developer places their own file in one of them, and neither is in the repository.
 
-**In the image (preferred).** Place the file in `.devcontainer/certs/` of your clone as a `.crt`, `.pem` or `.cer`
-file, then run **Dev Containers: Rebuild Container**, or `bash scripts/dev-shell.sh` again, which builds the image
+**In the image (preferred).** Place the file in `scripts/framework/pending/devcontainer/certs/` of your clone as a `.crt`, `.pem` or `.cer`
+file, then run **Dev Containers: Rebuild Container**, or `bash scripts/framework/dev-shell.sh` again, which builds the image
 again. Git ignores every file there except `README.md` and `.gitkeep`, so the certificate stays on your machine.
-The first RUN step of the Dockerfile, `.devcontainer/install-org-certs.sh`, runs before `apt-get`, the J-Link download
+The first RUN step of the Dockerfile, `scripts/framework/pending/devcontainer/install-org-certs.sh`, runs before `apt-get`, the J-Link download
 and every later download. It installs each such file as a `.crt` system certificate: a PEM file (one with a
 `BEGIN CERTIFICATE` line) as it is, without Windows line ends, and a DER file converted to PEM with
 `openssl x509 -inform der`. A PEM file with several certificates is installed as one file per certificate. A file
@@ -206,7 +206,7 @@ knowledge, not checked against these files):
 - The Docker daemon needs its own proxy setting for its own pulls, such as the base image: the `proxies` key of
   `/etc/docker/daemon.json`, or a systemd drop-in for the `docker` service. That setting covers the daemon's pulls,
   not the `apt-get` steps of the image build: those run in a container and get the proxy from build arguments (the
-  VS Code route passes them) or from the client configuration in the next item. A user of `scripts/dev-shell.sh`
+  VS Code route passes them) or from the client configuration in the next item. A user of `scripts/framework/dev-shell.sh`
   needs both, so do not stop after `daemon.json`. If the proxy re-signs HTTPS, the daemon also needs the CA in the distribution's trust store
   (`/usr/local/share/ca-certificates/`, then `sudo update-ca-certificates` and a restart of Docker).
 - The Docker command line can add the proxy variables to builds and containers itself, from the `proxies`
@@ -252,7 +252,7 @@ Zephyr SDK and the virtual environment (cmake, ninja, west, clang-format, PyYAML
 Zephyr) are in a Docker volume of this workspace folder, mounted at `/opt/crux-cache`. The variables
 `ZEPHYR_BASE` and `ZEPHYR_SDK_INSTALL_DIR` are set, as the CI steps set them.
 
-The two entry routes keep separate cache volumes for the same folder. `scripts/dev-shell.sh` names its volume
+The two entry routes keep separate cache volumes for the same folder. `scripts/framework/dev-shell.sh` names its volume
 `crux-controller-dev-cache-<number>`, where the number is a checksum of the workspace folder's path;
 `devcontainer.json` names its volume `crux-controller-dev-cache-<id>`, with an id that the Dev Containers extension
 chooses. Using both routes on one folder downloads the SDK twice, and moving or renaming the folder starts a new
@@ -279,40 +279,40 @@ code .
 ```
 
 Run "Dev Containers: Reopen in Container". Before it creates the container, VS Code runs
-`.devcontainer/check-host.sh` on the host side (it needs bash there, which is why the folder is opened from WSL) and
+`scripts/framework/pending/devcontainer/check-host.sh` on the host side (it needs bash there, which is why the folder is opened from WSL) and
 the creation stops if the layout is refused. Start `code .` from a shell where `GH_TOKEN` and the proxy variables
 are exported if you need them: this route passes them on. The first start builds the image and runs
-`.devcontainer/setup.sh`,
+`scripts/framework/pending/devcontainer/setup.sh`,
 which does `west init -l crux-controller` and `west update` only when the workspace does not exist yet, installs the
 Python requirements of Zephyr and runs `west sdk install` for the SDK version of the CI jobs. That takes a long time
 and downloads several GiB; watch the creation log.
 The setup runs `west update --narrow -o=--progress`, which fetches only the pinned revisions and prints git's fetch progress, so a long fetch does not look stuck (with `CI` set, it leaves out `-o=--progress`, which would only fill the job log).
 Later starts and rebuilds find all of it already there.
-If the creation fails or is interrupted, run `bash .devcontainer/setup.sh` in a terminal of the container: it carries on, and it runs `west update` again if the first one did not finish.
+If the creation fails or is interrupted, run `bash scripts/framework/pending/devcontainer/setup.sh` in a terminal of the container: it carries on, and it runs `west update` again if the first one did not finish.
 After a change of the pin in `west.yml`, run `west update` by hand: the setup script does not run it again (see [After a pin or SDK change](#after-a-pin-or-sdk-change)).
 
 ## Without VS Code
 
 ```bash
 cd ~/work/crux-controller-workspace/crux-controller
-bash scripts/dev-shell.sh            # a shell in the container, in the repository
-bash scripts/dev-shell.sh <command>  # one command, with the repository as working directory
+bash scripts/framework/dev-shell.sh            # a shell in the container, in the repository
+bash scripts/framework/dev-shell.sh <command>  # one command, with the repository as working directory
 ```
 
-The script builds the image, runs `scripts/bootstrap.sh zephyr` (which runs `.devcontainer/setup.sh`) and then your
+The script builds the image, runs `scripts/framework/bootstrap.sh zephyr` (which runs `scripts/framework/pending/devcontainer/setup.sh`) and then your
 command, as the same numeric user as
 yours, so that the files it writes into the workspace belong to you. It passes `GH_TOKEN` (set it to avoid GitHub's
 rate limit for the SDK download) and the `CRUX_JLINK*` build arguments that are set (a hosted J-Link package, see
 [the board route](board-bring-up.md#3-open-the-dev-container-with-the-probe)), mounts the USB bus of the host
 when `/dev/bus/usb` exists (`CRUX_BOARD_USB_DIR` names another folder), and nothing else of your environment; for a proxy or a company certificate see
 [Behind a proxy or with a company certificate](#behind-a-proxy-or-with-a-company-certificate). It does not run
-`.devcontainer/check-host.sh`. It stops with a message if Docker is missing, if you run it as root, or if the clone
+`scripts/framework/pending/devcontainer/check-host.sh`. It stops with a message if Docker is missing, if you run it as root, or if the clone
 is not in a folder named `crux-controller`; with the daemon down, you get Docker's own error.
 
 ## Commands inside the container
 
-Run them in the container's terminal, or one at a time through `bash scripts/dev-shell.sh <command>` (for a command
-that starts in the workspace folder, `bash scripts/dev-shell.sh bash -c 'cd /workspaces/ws && <command>'`, as in
+Run them in the container's terminal, or one at a time through `bash scripts/framework/dev-shell.sh <command>` (for a command
+that starts in the workspace folder, `bash scripts/framework/dev-shell.sh bash -c 'cd /workspaces/ws && <command>'`, as in
 the [Tutorial](tutorial.md)). The scenarios run from the workspace directory, as in [Set up without the Dev Container](native-setup.md).
 
 The base image and its scenarios need the Mbed TLS modules, which `setup.sh` does not fetch. Fetch them once with
@@ -332,12 +332,12 @@ west twister -p native_sim/native/64 -T crux-controller/tests/framework/base \
 From the repository (`/workspaces/ws/crux-controller`):
 
 ```bash
-cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
+cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
 cmake --build build/host && ctest --test-dir build/host --output-on-failure
-python -m unittest discover -s tests/tooling -v
-bash scripts/check-format.sh
-python scripts/analyze_host.py
-cd .. && python crux-controller/scripts/check_boundary.py --repo crux-controller --crux-root crux
+python -m unittest discover -s tests/framework/tooling -v
+bash scripts/framework/check-format.sh
+python scripts/framework/analyze_host.py
+cd .. && python scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
 ```
 
 The board build of the base image, as the `base` job runs it (the SDK is already installed):
@@ -353,10 +353,10 @@ west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux-controller/build/base \
 `CLANG_TIDY` is set in the image, as the static analysis job needs it. The stronger boundary check and the product
 include check of [Set up without the Dev Container](native-setup.md) work unchanged from `/workspaces/ws` (the pinned
 Crux contains the product include check). The container mounts the USB bus of the host and can have the J-Link software
-(`.devcontainer/jlink/`), so a probe can be reached from it after the host steps of
+(`scripts/framework/pending/devcontainer/jlink/`), so a probe can be reached from it after the host steps of
 [board-bring-up.md](board-bring-up.md), whose run list says what has been run; a `native_sim` run is not a board run.
 
-The J-Link software that the build installs, downloaded or placed in `.devcontainer/jlink/packages/`, goes into the
+The J-Link software that the build installs, downloaded or placed in `scripts/framework/pending/devcontainer/jlink/packages/`, goes into the
 image you build on your own machine, and so the licensed SEGGER software stays in that local image layer: do not
 push or share the image. Git ignores a placed package file.
 
@@ -365,21 +365,21 @@ push or share the image. Git ignores a placed package file.
 A pin change is a new revision of Crux in `west.yml`; it arrives with a `git pull`. The
 setup script runs `west update` only for a workspace that does not exist yet, so run it yourself, then run the
 setup script again: it installs Zephyr's Python requirements again when their files changed (the next call of
-`scripts/dev-shell.sh` would run it too).
+`scripts/framework/dev-shell.sh` would run it too).
 
 A workspace that has no `crux/` folder yet needs the same command once, because the commands of these pages expect
 the Crux checkout there. Any other Crux folder in that workspace is then unused and you can remove it. Build once with
 a pristine build directory (`-p always`).
 
 ```bash
-bash scripts/dev-shell.sh bash -c 'cd /workspaces/ws && west update && cd crux-controller && bash .devcontainer/setup.sh'
+bash scripts/framework/dev-shell.sh bash -c 'cd /workspaces/ws && west update && cd crux-controller && bash scripts/framework/pending/devcontainer/setup.sh'
 ```
 
 In the VS Code terminal the same is `cd /workspaces/ws && west update`, then
-`bash crux-controller/.devcontainer/setup.sh`. If `west update` stops half-way, run it again.
+`bash scripts/framework/pending/devcontainer/setup.sh`. If `west update` stops half-way, run it again.
 
-A change of the Zephyr SDK version (`ZEPHYR_SDK_VERSION` in `.devcontainer/Dockerfile`) needs the image rebuilt:
-`scripts/dev-shell.sh` rebuilds it on its next run (Docker's layer cache keeps the unchanged layers), and in VS Code
+A change of the Zephyr SDK version (`ZEPHYR_SDK_VERSION` in `scripts/framework/pending/devcontainer/Dockerfile`) needs the image rebuilt:
+`scripts/framework/dev-shell.sh` rebuilds it on its next run (Docker's layer cache keeps the unchanged layers), and in VS Code
 you run "Dev Containers: Rebuild Container". The setup then installs the new SDK next to the old one in the cache
 volume. The old one is not used any more; delete it to free the space, inside the container:
 
@@ -398,7 +398,7 @@ next to the clone only if you also want a new `west init`.
 ## If the Dev Container fails
 
 Look the message up in [troubleshooting.md](troubleshooting.md#setup-and-the-dev-container). It has every message of
-`scripts/dev-shell.sh`, `.devcontainer/setup.sh` and `.devcontainer/check-host.sh`, with the cause and the fix. After a
+`scripts/framework/dev-shell.sh`, `scripts/framework/pending/devcontainer/setup.sh` and `scripts/framework/pending/devcontainer/check-host.sh`, with the cause and the fix. After a
 fix, run the same command again: the setup skips what is done. To start from nothing, remove the cache volume (see
 [Layout](#layout)). CI is still the reference for a pull request, and the [route without the Dev Container](native-setup.md) stays valid on
 Ubuntu 24.04.

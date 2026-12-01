@@ -4,7 +4,7 @@
  * The storage step of the composition zone: the one place that mounts a file system and binds it
  * to Crux File. It implements the port that framework/src declares, with the composition interface
  * that Crux publishes for this (<crux/file_zephyr.h>) and the Zephyr headers on the zone's
- * allow-list in docs/composition-zone.md. The volume is the devicetree entry labelled
+ * allow-list in docs/framework/composition-zone.md. The volume is the devicetree entry labelled
  * crux_fwk_storage, a "zephyr,fstab,fatfs" node or a "zephyr,fstab,littlefs" node on a flash
  * partition, so Zephyr itself declares the file system object and this file needs no vendor or file
  * system library header.
@@ -196,7 +196,7 @@ storage_port_status_t crux_fwk_storage_port_bind_app(unsigned long long max_byte
 }
 
 /* A size rounded up to whole allocation units, and at least one unit, as Crux File counts a file
- * against the limit (Crux docs/file-contract.md, "Root byte limits"). */
+ * against the limit (Crux docs/framework/file-contract.md, "Root byte limits"). */
 static uint64_t counted(uint64_t size, uint64_t unit)
 {
     const uint64_t units = size == 0u ? 1u : (size + unit - 1u) / unit;

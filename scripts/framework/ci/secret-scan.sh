@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Scan the files of the checkout for secrets, and fail on a finding.
 #
-#   scripts/ci/secret-scan.sh
+#   scripts/framework/ci/secret-scan.sh
 #
 # The secret scan of specification criterion 41 (requirement Q1), on every change: Gitleaks, at a
 # pinned release whose archive is checked against its SHA-256, scans the working tree with its
 # default rules (private keys, API tokens, passwords in known formats) and prints each finding with
 # the secret redacted. A finding fails the check. There is no .gitleaks.toml, so no rule is turned
 # off; .gitleaksignore at the repository root lists the fingerprints of reviewed false positives,
-# and tests/tooling/test_secret_scan.py keeps that list fixed. Run from the repository root. Nothing
+# and tests/framework/tooling/test_secret_scan.py keeps that list fixed. Run from the repository root. Nothing
 # is uploaded. Label: a secret scan is documented but optional (GitHub documentation, secret
 # scanning; specification section 6.4, Q1). The tool, Gitleaks, is documented but optional (Gitleaks
 # README, read: its dir command and its setup options; no standard names it), as the specification

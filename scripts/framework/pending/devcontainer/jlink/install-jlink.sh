@@ -5,7 +5,7 @@
 #
 # The package comes from the first of these places that is given:
 #   1. a JLink_Linux_<version>_x86_64.deb that the developer downloaded from
-#      SEGGER, accepting its licence, and placed in .devcontainer/jlink/packages/;
+#      SEGGER, accepting its licence, and placed in scripts/framework/pending/devcontainer/jlink/packages/;
 #   2. CRUX_JLINK_URL: a copy that an organisation hosts after accepting the
 #      SEGGER licence itself. It is empty in this repository, needs
 #      CRUX_JLINK_DEB_SHA256 and must be an https:// URL;
@@ -45,7 +45,7 @@ expected=$(printf '%s' "${CRUX_JLINK_DEB_SHA256:-}" | tr 'A-F' 'a-f')
 segger_version=${CRUX_JLINK_SEGGER_VERSION:-}
 segger_sha256=$(printf '%s' "${CRUX_JLINK_SEGGER_SHA256:-}" | tr 'A-F' 'a-f')
 
-overrides="To add it, place JLink_Linux_<version>_x86_64.deb from SEGGER in .devcontainer/jlink/packages/
+overrides="To add it, place JLink_Linux_<version>_x86_64.deb from SEGGER in scripts/framework/pending/devcontainer/jlink/packages/
 or set the build arguments CRUX_JLINK_URL and CRUX_JLINK_DEB_SHA256 to a copy that your
 organisation hosts, then run Dev Containers: Rebuild Container."
 
@@ -68,7 +68,7 @@ if [ -z "$deb" ]; then
         deb=$1
     elif [ "$#" -gt 1 ]; then
         echo "error: place exactly one SEGGER J-Link package (JLink_Linux_<version>_x86_64.deb)" \
-             "in .devcontainer/jlink/packages/, or name one with CRUX_JLINK_DEB" >&2
+             "in scripts/framework/pending/devcontainer/jlink/packages/, or name one with CRUX_JLINK_DEB" >&2
         exit 1
     elif [ -n "$url" ]; then
         if [ -z "$expected" ]; then
@@ -112,13 +112,13 @@ if [ -z "$deb" ]; then
         echo "warning: no SEGGER J-Link package; the image is built without the J-Link software." \
              "Host and native_sim work without it; flashing and debugging a board need it. To add it," \
              "download JLink_Linux_<version>_x86_64.deb from SEGGER, accept its licence, place the file" \
-             "in .devcontainer/jlink/packages/ and run Dev Containers: Rebuild Container, or set the" \
+             "in scripts/framework/pending/devcontainer/jlink/packages/ and run Dev Containers: Rebuild Container, or set the" \
              "build arguments CRUX_JLINK_URL and CRUX_JLINK_DEB_SHA256 to a copy that your" \
              "organisation hosts" >&2
         exit 0
     else
         echo "error: no SEGGER J-Link package. Either download JLink_Linux_<version>_x86_64.deb" \
-             "from SEGGER, accept its licence and place the file in .devcontainer/jlink/packages/," \
+             "from SEGGER, accept its licence and place the file in scripts/framework/pending/devcontainer/jlink/packages/," \
              "or set the build arguments CRUX_JLINK_URL and CRUX_JLINK_DEB_SHA256 to a copy" \
              "that your organisation hosts" >&2
         exit 1
@@ -127,12 +127,12 @@ fi
 
 case "$deb" in
     */* | .* | -*)
-        echo "error: CRUX_JLINK_DEB must be a plain file name in .devcontainer/jlink/packages/" >&2
+        echo "error: CRUX_JLINK_DEB must be a plain file name in scripts/framework/pending/devcontainer/jlink/packages/" >&2
         exit 1
         ;;
 esac
 if [ ! -f "$deb" ]; then
-    echo "error: .devcontainer/jlink/packages/$deb not found" >&2
+    echo "error: scripts/framework/pending/devcontainer/jlink/packages/$deb not found" >&2
     exit 1
 fi
 
@@ -147,7 +147,7 @@ fi
 # `udevadm trigger` and fails the install when udevadm is missing, as it is in
 # this image. The container needs no udev: the probe's device node gets its
 # permissions from the udev rule of the Crux checkout (crux/.devcontainer/jlink/
-# 99-crux-jlink.rules), which `scripts/bootstrap.sh board-host` installs on the Linux host. So a no-op udevadm is
+# 99-crux-jlink.rules), which `scripts/framework/bootstrap.sh board-host` installs on the Linux host. So a no-op udevadm is
 # put where dpkg's maintainer scripts look for it, /usr/sbin (a stub in
 # /usr/local/bin was not found in the first run), for the install only. It is
 # removed right after the install and, through the trap, when the install fails.

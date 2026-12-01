@@ -4,7 +4,7 @@
 The Dev Container is one configuration. It always has the USB bus of the host and a device cgroup rule, and it
 installs the SEGGER J-Link software from a placed package, a hosted copy or the version pinned in the Dockerfile,
 downloaded from SEGGER. Nothing here starts Docker, a probe or the network: the install script runs with
-stand-ins for curl, apt-get and usermod, and scripts/dev-shell.sh runs against a stand-in for docker.
+stand-ins for curl, apt-get and usermod, and scripts/framework/dev-shell.sh runs against a stand-in for docker.
 """
 
 import hashlib
@@ -17,8 +17,8 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-DEVCONTAINER = ROOT / ".devcontainer"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+DEVCONTAINER = ROOT / "scripts/framework/pending/devcontainer"
 JLINK = DEVCONTAINER / "jlink"
 SEGGER_ENDPOINT = "https://www.segger.com/downloads/jlink/"
 
@@ -39,7 +39,7 @@ class OneConfiguration(unittest.TestCase):
         self.assertEqual([], sorted(p.name for p in DEVCONTAINER.rglob("devcontainer.json")
                                     if p != DEVCONTAINER / "devcontainer.json"))
         self.assertFalse((DEVCONTAINER / "board").exists())
-        self.assertFalse((ROOT / "scripts" / "board-shell.sh").exists())
+        self.assertFalse((ROOT / "scripts" / "framework" / "board-shell.sh").exists())
 
     def test_the_usb_bus_and_the_device_cgroup_rule_are_there_and_nothing_wider(self):
         args = self.data["runArgs"]
@@ -70,14 +70,14 @@ class OneConfiguration(unittest.TestCase):
         self.assertRegex(digest or "", r"^[0-9a-f]{64}$")
         holders = subprocess.run(["git", "-C", str(ROOT), "grep", "-l", "-F", digest],
                                  capture_output=True, text=True, check=False).stdout.split()
-        self.assertEqual([".devcontainer/Dockerfile"], holders)
+        self.assertEqual(["scripts/framework/pending/devcontainer/Dockerfile"], holders)
         args = self.data["build"]["args"]
         self.assertNotIn("CRUX_JLINK_SEGGER_VERSION", args)
         self.assertNotIn("CRUX_JLINK_SEGGER_SHA256", args)
 
     def test_bootstrap_runs_after_creation_and_prints_its_status_on_attach(self):
-        self.assertEqual("bash scripts/bootstrap.sh --keep-going", self.data["postCreateCommand"])
-        self.assertEqual("bash scripts/bootstrap.sh status", self.data["postAttachCommand"])
+        self.assertEqual("bash scripts/framework/bootstrap.sh --keep-going", self.data["postCreateCommand"])
+        self.assertEqual("bash scripts/framework/bootstrap.sh status", self.data["postAttachCommand"])
         self.assertEqual("${localEnv:CRUX_BOOTSTRAP:all}", self.data["containerEnv"]["CRUX_BOOTSTRAP"])
 
     def test_the_name_does_not_claim_a_hardware_result(self):
@@ -85,14 +85,14 @@ class OneConfiguration(unittest.TestCase):
         self.assertNotIn("tested on hardware", self.data["name"].lower())
 
     def test_the_layout_check_still_runs_on_the_host_before_the_container_is_created(self):
-        self.assertEqual("bash .devcontainer/check-host.sh", self.data["initializeCommand"])
+        self.assertEqual("bash scripts/framework/pending/devcontainer/check-host.sh", self.data["initializeCommand"])
 
 
 class JlinkFolder(unittest.TestCase):
     def test_the_package_folder_tracks_only_its_readme_and_ignore_file(self):
         ignore = (JLINK / "packages" / ".gitignore").read_text().split()
         self.assertIn("*", ignore)
-        listing = subprocess.run(["git", "-C", str(ROOT), "ls-files", ".devcontainer/jlink"],
+        listing = subprocess.run(["git", "-C", str(ROOT), "ls-files", "scripts/framework/pending/devcontainer/jlink"],
                                  capture_output=True, text=True, check=False).stdout.split()
         self.assertEqual([], [n for n in listing if n.endswith(".deb")])
 
@@ -100,7 +100,7 @@ class JlinkFolder(unittest.TestCase):
         # board-host installs the rule of the Crux checkout; a second copy here would drift from it.
         self.assertFalse((JLINK / "99-crux-jlink.rules").exists())
         pin = re.search(r"revision: ([0-9a-f]{40})", (ROOT / "west.yml").read_text()).group(1)
-        page = (ROOT / "docs" / "board-bring-up.md").read_text()
+        page = (ROOT / "docs" / "framework" / "board-bring-up.md").read_text()
         self.assertIn(f"crux/blob/{pin}/.devcontainer/jlink/99-crux-jlink.rules", page)
         for name in ("install-jlink.sh",):
             self.assertNotIn("from 99-crux-jlink.rules on the Linux host", (JLINK / name).read_text())
@@ -168,7 +168,7 @@ class InstallScriptDecisions(unittest.TestCase):
     def test_one_without_a_package_fails_and_names_where_to_put_it(self):
         result = self.run_script(CRUX_JLINK="1")
         self.assertEqual(1, result.returncode)
-        self.assertIn(".devcontainer/jlink/packages/", result.stderr)
+        self.assertIn("scripts/framework/pending/devcontainer/jlink/packages/", result.stderr)
 
     def test_a_url_needs_the_checksum_and_https(self):
         result = self.run_script(CRUX_JLINK_URL="https://example.invalid/x.deb")
@@ -300,7 +300,7 @@ cp "{self.server}/${{url##*/}}" "$out"''')
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("warning: the J-Link download from SEGGER failed", result.stderr)
         self.assertIn("built without the J-Link software", result.stderr)
-        self.assertIn(".devcontainer/jlink/packages/", result.stderr)
+        self.assertIn("scripts/framework/pending/devcontainer/jlink/packages/", result.stderr)
         calls = self.calls()
         self.assertIn("curl ", calls)
         self.assertNotIn("apt-get", calls)
@@ -348,7 +348,7 @@ cp "{self.server}/${{url##*/}}" "$out"''')
 
 
 class DevShellRuns(unittest.TestCase):
-    """scripts/dev-shell.sh against a stand-in for docker, in a throwaway workspace."""
+    """scripts/framework/dev-shell.sh against a stand-in for docker, in a throwaway workspace."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -356,8 +356,8 @@ class DevShellRuns(unittest.TestCase):
         base = pathlib.Path(self._tmp.name).resolve()
         self.repo = base / "ws" / "crux-controller"
         (self.repo / "scripts").mkdir(parents=True)
-        (self.repo / ".devcontainer").mkdir()
-        shutil.copy(ROOT / "scripts" / "dev-shell.sh", self.repo / "scripts" / "dev-shell.sh")
+        (self.repo / "scripts/framework/pending/devcontainer").mkdir()
+        shutil.copy(ROOT / "scripts" / "framework" / "dev-shell.sh", self.repo / "scripts" / "dev-shell.sh")
         self.usb = base / "usb"
         self.bin = base / "bin"
         self.bin.mkdir()
@@ -437,7 +437,7 @@ class DevShellRuns(unittest.TestCase):
     def test_it_runs_the_bootstrap_entry_for_the_workspace_before_the_command(self):
         self.run_script("west", "--version")
         run = self.run_line()
-        self.assertIn("bash scripts/bootstrap.sh zephyr", run)
+        self.assertIn("bash scripts/framework/bootstrap.sh zephyr", run)
         self.assertTrue(run.endswith("west --version"), run)
 
     def test_it_passes_no_proxy_variable_to_the_build(self):

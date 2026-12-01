@@ -3,7 +3,7 @@
 # The product integration check: the fixture product of this folder imports crux-controller at the
 # commit under test into a west workspace of its own, builds for native_sim and runs.
 #
-#   tests/product_integration/run.sh workspace|build|run|sbom|vulnerabilities|all FOLDER
+#   tests/framework/product_integration/run.sh workspace|build|run|sbom|vulnerabilities|all FOLDER
 #
 #   workspace  make FOLDER a new west workspace: the fixture as its manifest repository (with the
 #              commit of this clone as the revision of crux-controller), a clone of that commit,
@@ -12,15 +12,15 @@
 #   build      build the fixture for native_sim/native/64 with the verified Zephyr gate
 #   run        run the image with a time limit and check that every case passed
 #   sbom       the SPDX documents of the built image (west spdx), their syntax check and the element
-#              check of release/check_sbom.py, which reports and does not gate (criterion 35)
+#              check of scripts/framework/release/check_sbom.py, which reports and does not gate (criterion 35)
 #   vulnerabilities  those documents against a public vulnerability database, report only
-#              (scripts/ci/match-vulnerabilities.sh; criterion 36)
+#              (scripts/framework/ci/match-vulnerabilities.sh; criterion 36)
 #   all        workspace, build and run in order
 #
 # FOLDER must not exist, be empty, or be a workspace that this script made earlier (it holds the file
 # .product-integration); anything else is refused and left alone. The script needs Linux (native_sim),
 # git, west, CMake, Ninja, a host C compiler and Python 3 with PyYAML; the workspace step installs the
-# Python requirements of Zephyr. It flashes nothing and operates no board. scripts/ci/checks.toml runs
+# Python requirements of Zephyr. It flashes nothing and operates no board. scripts/framework/ci/checks.toml runs
 # it as the nightly job product-integration (CONTRIBUTING.md, CI tiers).
 set -euo pipefail
 
@@ -92,10 +92,10 @@ make_workspace() {
     west update
     west list --all -f '{name} {active}' > list-default.txt
     cat list-default.txt
-    "$python" crux-controller/scripts/check_mbed_only.py --mode default < list-default.txt
+    "$python" scripts/framework/check_mbed_only.py --mode default < list-default.txt
     west config --local manifest.group-filter -- +crux-secure-management
     west list --all -f '{name} {active}' > list-mbed.txt
-    "$python" crux-controller/scripts/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+    "$python" scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
     west update
     for name in wolfssl wolfssh wolfpsa; do
         [[ ! -e "modules/crypto/$name" ]] || fail "unexpected $name in the workspace"

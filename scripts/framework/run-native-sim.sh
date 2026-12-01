@@ -4,16 +4,16 @@
 # Build the interactive native_sim configuration of the base image (tests/framework/interactive) and
 # run it in this terminal, for development only. The log appears here; HTTPS management listens on
 # https://127.0.0.1:8443 of this machine, and the Crux serial console is the pseudo-terminal
-# build/native-sim/console. How to use it: docs/native-sim-interactive.md.
+# build/native-sim/console. How to use it: docs/framework/native-sim-interactive.md.
 #
-# Usage: bash scripts/run-native-sim.sh [--no-build] [--reset]
+# Usage: bash scripts/framework/run-native-sim.sh [--no-build] [--reset]
 #   --no-build  run the image that was built last
 #   --reset     delete the flash file first, with its accounts, settings, key and certificate
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 build="$repo/build/native-sim"
-page="docs/native-sim-interactive.md"
+page="docs/framework/native-sim-interactive.md"
 do_build=1
 reset=0
 

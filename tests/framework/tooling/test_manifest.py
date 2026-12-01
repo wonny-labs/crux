@@ -10,8 +10,8 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 
 import check_mbed_only  # noqa: E402
 import ci_map  # noqa: E402
@@ -53,14 +53,14 @@ class ManifestIsOptionA(unittest.TestCase):
 
     def test_every_pinned_crux_link_of_the_readme_uses_the_manifest_revision(self):
         revision = load_manifest()["projects"][0]["revision"]
-        text = (ROOT / "README.md").read_text()
+        text = (ROOT / "docs" / "framework" / "repository-readme.md").read_text()
         links = re.findall(r"github\.com/wonny-labs/crux/blob/([0-9a-f]{40})/", text)
         self.assertTrue(links, "README.md has no pinned Crux link")
         self.assertEqual({revision}, set(links))
 
     def test_the_findings_index_names_the_manifest_revision_as_the_current_pin(self):
         revision = load_manifest()["projects"][0]["revision"]
-        text = (ROOT / "docs" / "findings" / "README.md").read_text()
+        text = (ROOT / "docs" / "framework" / "findings" / "README.md").read_text()
         match = re.search(r"The current pin is `([0-9a-f]{40})`", text)
         self.assertIsNotNone(match)
         self.assertEqual(revision, match.group(1))
@@ -109,7 +109,7 @@ def listing(mbed_active, wolf_active=None):
 
 def run_check(mode, text):
     return subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "check_mbed_only.py"), "--mode", mode],
+        [sys.executable, str(ROOT / "scripts" / "framework" / "check_mbed_only.py"), "--mode", mode],
         input=text, capture_output=True, text=True,
     )
 
@@ -227,17 +227,17 @@ class MbedOnlyListing(unittest.TestCase):
             base = pathlib.Path(directory) / "default.txt"
             base.write_text(listing(False))
             ok = subprocess.run(
-                [sys.executable, str(ROOT / "scripts" / "check_mbed_only.py"), "--mode", "mbed",
+                [sys.executable, str(ROOT / "scripts" / "framework" / "check_mbed_only.py"), "--mode", "mbed",
                  "--baseline", str(base)], input=listing(True), capture_output=True, text=True)
             self.assertEqual(0, ok.returncode, ok.stdout + ok.stderr)
             bad = subprocess.run(
-                [sys.executable, str(ROOT / "scripts" / "check_mbed_only.py"), "--mode", "mbed",
+                [sys.executable, str(ROOT / "scripts" / "framework" / "check_mbed_only.py"), "--mode", "mbed",
                  "--baseline", str(base)], input=listing(True) + "newstack active\n",
                 capture_output=True, text=True)
             self.assertEqual(1, bad.returncode)
             self.assertIn("newstack", bad.stdout)
             wrong_mode = subprocess.run(
-                [sys.executable, str(ROOT / "scripts" / "check_mbed_only.py"), "--mode", "default",
+                [sys.executable, str(ROOT / "scripts" / "framework" / "check_mbed_only.py"), "--mode", "default",
                  "--baseline", str(base)], input=listing(False), capture_output=True, text=True)
             self.assertEqual(2, wrong_mode.returncode)
 
@@ -276,7 +276,7 @@ class MbedOnlyListing(unittest.TestCase):
             path = pathlib.Path(directory) / "list.txt"
             path.write_text(listing(False))
             result = subprocess.run(
-                [sys.executable, str(ROOT / "scripts" / "check_mbed_only.py"),
+                [sys.executable, str(ROOT / "scripts" / "framework" / "check_mbed_only.py"),
                  "--mode", "default", "--listing", str(path)],
                 capture_output=True, text=True,
             )
@@ -286,8 +286,8 @@ class MbedOnlyListing(unittest.TestCase):
 
 @ci_map.needs_tomllib
 class PinsJobChecksTheResolvedWorkspace(unittest.TestCase):
-    """The West pins job fetches the workspace with scripts/ci/prepare-job.sh, then runs the checks
-    of the job pins of scripts/ci/checks.toml in order; NAMES names each step's check."""
+    """The West pins job fetches the workspace with scripts/framework/ci/prepare-job.sh, then runs the checks
+    of the job pins of scripts/framework/ci/checks.toml in order; NAMES names each step's check."""
 
     NAMES = {
         "pins-contract": "Contract check",
@@ -299,7 +299,7 @@ class PinsJobChecksTheResolvedWorkspace(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]
+        jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "framework-ci.yml").read_text())["jobs"]
         names = [step.get("name", "") for step in jobs["pins"]["steps"]]
         assert names.index("Prepare the workspace") < names.index("Run the checks of this tier")
         fetch = "".join(line.strip() + "\n" for line in ci_map.prepare_branch("pins").splitlines() if line.strip())

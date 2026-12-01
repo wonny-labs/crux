@@ -1,16 +1,16 @@
 name: release
 
-# A thin wrapper: scripts/ci/run-tier.sh runs the job release of scripts/ci/checks.toml, a dry run of
+# A thin wrapper: scripts/framework/ci/run-tier.sh runs the job release of scripts/framework/ci/checks.toml, a dry run of
 # the release flow (CONTRIBUTING.md, CI tiers). It publishes nothing: it creates no tag or GitHub
 # Release and uploads no artefact. Publishing waits for the owner's approval of a tag.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - ".github/workflows/release.yml"
-      - "release/**"
+      - ".github/workflows/framework-release.yml"
+      - "scripts/framework/release/**"
       - "west.yml"
-      - "scripts/ci/**"
+      - "scripts/framework/ci/**"
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
@@ -49,12 +49,12 @@ jobs:
         id: plan
         working-directory: crux-controller
         run: |
-          scripts/ci/run-tier.sh "$TIER" --job release --plan
-          echo "checks=$(scripts/ci/run-tier.sh "$TIER" --job release --count)" >> "$GITHUB_OUTPUT"
+          scripts/framework/ci/run-tier.sh "$TIER" --job release --plan
+          echo "checks=$(scripts/framework/ci/run-tier.sh "$TIER" --job release --count)" >> "$GITHUB_OUTPUT"
       - name: Install host packages
         if: steps.plan.outputs.checks != '0'
         run: |
-          crux-controller/scripts/ci/apt-install.sh --no-install-recommends \
+          scripts/framework/ci/apt-install.sh --no-install-recommends \
             build-essential ca-certificates device-tree-compiler file gperf git \
             libmagic1 pkg-config wget xz-utils
       - name: Install pinned build tools
@@ -72,4 +72,4 @@ jobs:
         working-directory: crux-controller
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/ci/run-tier.sh "$TIER" --job release
+        run: scripts/framework/ci/run-tier.sh "$TIER" --job release

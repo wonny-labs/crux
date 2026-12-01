@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check the ignore file of the secret scan (scripts/ci/secret-scan.sh).
+"""Check the ignore file of the secret scan (scripts/framework/ci/secret-scan.sh).
 
 Gitleaks skips a finding whose fingerprint (file:rule:line for a scan of a folder) is in
 .gitleaksignore at the repository root (Gitleaks README, section .gitleaksignore). The file is a
@@ -10,13 +10,13 @@ line it was written for, so that a moved line fails this test instead of hiding 
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 IGNORE = ROOT / ".gitleaksignore"
 
 # Fingerprint -> text that the named line must contain. crux.boardKey is the name that Crux's VS Code
 # tasks read, so it cannot be renamed, and its value is the board's build folder, not a secret.
 ALLOWED = {
-    ".vscode/settings.json:generic-api-key:3": '"crux.boardKey": "',
+    "scripts/framework/pending/vscode/settings.json:generic-api-key:3": '"crux.boardKey": "',
 }
 
 
@@ -37,7 +37,7 @@ class GitleaksIgnore(unittest.TestCase):
                 self.assertIn(text, lines[int(line) - 1])
 
     def test_the_scan_script_names_the_ignore_file(self):
-        self.assertIn(".gitleaksignore", (ROOT / "scripts/ci/secret-scan.sh").read_text())
+        self.assertIn(".gitleaksignore", (ROOT / "scripts/framework/ci/secret-scan.sh").read_text())
 
 
 if __name__ == "__main__":

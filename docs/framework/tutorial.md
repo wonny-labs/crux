@@ -14,15 +14,15 @@ Finish [Getting started](getting-started.md#set-up-the-dev-container) first: the
 `crux-controller` under a parent folder of its own, and a first run of the Dev Container that ends with
 `West version: v1.4.0`. If your network's proxy re-signs TLS (the symptom is in
 [Getting started](getting-started.md#prerequisites)), put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in
-`.devcontainer/certs/` of the clone before the first **Dev Containers: Reopen in Container** or
-`bash scripts/dev-shell.sh`; the [folder README](../.devcontainer/certs/README.md) gives the steps. Then pick one
+`scripts/framework/pending/devcontainer/certs/` of the clone before the first **Dev Containers: Reopen in Container** or
+`bash scripts/framework/dev-shell.sh`; the [folder README](../.devcontainer/certs/README.md) gives the steps. Then pick one
 route for the commands of this page:
 
-- **Command line.** Run each command through `bash scripts/dev-shell.sh`, as written below. The script runs it in
+- **Command line.** Run each command through `bash scripts/framework/dev-shell.sh`, as written below. The script runs it in
   the Dev Container with the repository as the working directory.
 - **VS Code** with the Dev Containers extension. Open the clone folder and run
   **Dev Containers: Reopen in Container**. In its terminal, run the commands without the
-  `bash scripts/dev-shell.sh` prefix.
+  `bash scripts/framework/dev-shell.sh` prefix.
 
 Every command runs from the repository root.
 
@@ -33,13 +33,13 @@ Every command runs from the repository root.
 Plain C tests of the portable code, with no Zephyr, from the repository root:
 
 ```bash
-bash scripts/dev-shell.sh bash -c 'cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF && cmake --build build/host && ctest --test-dir build/host --output-on-failure'
+bash scripts/framework/dev-shell.sh bash -c 'cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF && cmake --build build/host && ctest --test-dir build/host --output-on-failure'
 ```
 
 A pass ends with `100% tests passed`. CI also runs them with the sanitizers on, in another build folder:
 
 ```bash
-bash scripts/dev-shell.sh bash -c 'cmake -S tests/host -B build/host-asan -G Ninja -DWORKLOAD_SANITIZE=ON && cmake --build build/host-asan && ctest --test-dir build/host-asan --output-on-failure'
+bash scripts/framework/dev-shell.sh bash -c 'cmake -S tests/framework/host -B build/host-asan -G Ninja -DWORKLOAD_SANITIZE=ON && cmake --build build/host-asan && ctest --test-dir build/host-asan --output-on-failure'
 ```
 
 [Run the host tests](native-setup.md#run-the-host-tests) has the details.
@@ -50,13 +50,13 @@ The tooling tests read the repository's scripts, workflows, build files and docu
 checks the include rules of the source trees against the headers of the pinned Crux:
 
 ```bash
-bash scripts/dev-shell.sh python -m unittest discover -s tests/tooling
-bash scripts/dev-shell.sh python scripts/check_boundary.py --crux-root ../crux
+bash scripts/framework/dev-shell.sh python -m unittest discover -s tests/framework/tooling
+bash scripts/framework/dev-shell.sh python scripts/framework/check_boundary.py --crux-root ../crux
 ```
 
 The tests end with `Ran <n> tests in <t>s` and `OK` (or `OK (skipped=<m>)`), and the check prints
 `boundary check passed`. The other checks of CI (format, static analysis, SPDX) run through the same script, for
-example `bash scripts/dev-shell.sh bash scripts/check-format.sh`;
+example `bash scripts/framework/dev-shell.sh bash scripts/framework/check-format.sh`;
 [Commands inside the container](dev-container.md#commands-inside-the-container) lists them.
 
 ## Part B. The `native_sim` scenarios
@@ -69,7 +69,7 @@ the `base` job of CI: they check that switching the group on would fetch only th
 in the workspace and fetch them. Run them once per workspace:
 
 ```bash
-bash scripts/dev-shell.sh bash -c 'cd .. && west list --all -f "{name} {active}" > list-default.txt && python crux-controller/scripts/check_mbed_only.py --mode default < list-default.txt && west config --local manifest.group-filter -- +crux-secure-management && west list --all -f "{name} {active}" > list-mbed.txt && python crux-controller/scripts/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt && west update'
+bash scripts/framework/dev-shell.sh bash -c 'cd .. && west list --all -f "{name} {active}" > list-default.txt && python scripts/framework/check_mbed_only.py --mode default < list-default.txt && west config --local manifest.group-filter -- +crux-secure-management && west list --all -f "{name} {active}" > list-mbed.txt && python scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt && west update'
 ```
 
 It ends without an error, and `modules/crypto/mbedtls` and `modules/crypto/tf-psa-crypto` exist in the workspace
@@ -81,7 +81,7 @@ folder. If a check fails, it prints the project that would be fetched and nothin
 runner, builds and runs every scenario of the base image in `tests/framework`, as the `base` job does:
 
 ```bash
-bash scripts/dev-shell.sh west twister -p native_sim/native/64 -T tests/framework --inline-logs --clobber-output -O twister-out-base
+bash scripts/framework/dev-shell.sh west twister -p native_sim/native/64 -T tests/framework --inline-logs --clobber-output -O twister-out-base
 ```
 
 It ends like this (the end of each line cut):
@@ -110,7 +110,7 @@ The [supported boards](../README.md#supported-boards) are listed in the README, 
 This is the cross-build of the base image that the `base` job of CI runs. It needs the Mbed TLS modules of step 3:
 
 ```bash
-bash scripts/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+bash scripts/framework/dev-shell.sh west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
 ```
 
 The image is `build/base/zephyr/zephyr.bin` in the clone, next to `zephyr.meta`.

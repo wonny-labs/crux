@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run the Crux product include check from a local Crux checkout, with the hashes that CI pins.
 
-The Boundary check job of .github/workflows/ci.yml downloads two files of Crux from a pinned
+The Boundary check job of .github/workflows/framework-ci.yml downloads two files of Crux from a pinned
 commit, checks their SHA-256 and runs them on this repository:
 
     templates/product/check_domain_includes.py   run as: python3 <file> --product .
@@ -12,16 +12,16 @@ This script does the same without a download. It takes both files from a Crux ch
 each against its pinned SHA-256 and runs them in that order from the root of this repository. A
 file that is missing or has another hash stops the run before anything is executed.
 
-The pins have one source. When .github/workflows/ci.yml exists, they are read from the env of
+The pins have one source. When .github/workflows/framework-ci.yml exists, they are read from the env of
 those two steps (CHECK_COMMIT, CHECK_SHA256, KIT_COMMIT, CHECKER_SHA256, WRAPPER_SHA256). In a
-checkout without .github, they are read from scripts/include-check-pins.json, which a test keeps
+checkout without .github, they are read from scripts/framework/include-check-pins.json, which a test keeps
 equal to ci.yml while ci.yml exists.
 
 The Crux checkout is --crux-root, or else the folder crux, then crux-pilot, beside this
 repository (the west workspace layout). The checkout's own revision is not checked: a revision
 other than the pinned commit passes when both files are the same.
 
-Usage: python3 scripts/check_include_domains.py [--repo DIR] [--crux-root DIR]
+Usage: python3 scripts/framework/check_include_domains.py [--repo DIR] [--crux-root DIR]
 Exit status: 0 the check passed, 1 or the checker's status when it reports violations,
 2 the check could not run (pins unreadable, Crux checkout or file missing, hash differs).
 """
@@ -159,7 +159,7 @@ def run(repo, checker, wrapper):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    default_repo = pathlib.Path(__file__).resolve().parents[1]
+    default_repo = pathlib.Path(__file__).resolve().parents[2]
     parser.add_argument("--repo", default=default_repo, type=pathlib.Path,
                         help="root of this repository (default: the one holding this script)")
     parser.add_argument("--crux-root", default=None,

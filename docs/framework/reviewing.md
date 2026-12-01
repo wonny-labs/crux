@@ -55,17 +55,17 @@ that does not say what it covered is hard to use later.
   reference for the Zephyr builds and the Twister runs, and a local result does not replace it (CONTRIBUTING.md,
   "Build and test").
 - [ ] **A claim about a board matches the record.** Of the images that `main` builds, only boot log lines of `base`
-  across resets are recorded (`docs/findings/base-reset-buttons.md`). The other board record is of the `net` image,
-  which `main` does not build, twice, on one bench (`docs/findings/s2-first-board-run.md`). A change must not claim
+  across resets are recorded (`docs/framework/findings/base-reset-buttons.md`). The other board record is of the `net` image,
+  which `main` does not build, twice, on one bench (`docs/framework/findings/s2-first-board-run.md`). A change must not claim
   more (CONTRIBUTING.md, "What this repository is, and is not").
 - [ ] **The text is fit for a public repository.** No name of an employer or customer, no proprietary product, runtime
   or private repository, no reference to a private planning document, no memory sizes of a real product, no
   secrets or absolute paths of a personal or build machine, no text that cannot be published under Apache-2.0
-  (CONTRIBUTING.md, "Content rules"). `tests/tooling/test_public_text.py` fails on the usual forms of the planning references
+  (CONTRIBUTING.md, "Content rules"). `tests/framework/tooling/test_public_text.py` fails on the usual forms of the planning references
   and does not catch the rest. Read for those yourself.
 - [ ] **Hashes only.** No firmware image, `.elf` or `.map` file goes into the repository, a release bundle or a CI
   artefact (CONTRIBUTING.md, "Content rules", and `RELEASE.md`).
-- [ ] **The tooling tests pass.** Practice: run `python -m unittest discover -s tests/tooling` on the head commit, or read the
+- [ ] **The tooling tests pass.** Practice: run `python -m unittest discover -s tests/framework/tooling` on the head commit, or read the
   `Tooling tests` job (CONTRIBUTING.md, "Build and test"). Several documents are pinned by these tests.
 
 ## 4. Documentation changes
@@ -78,17 +78,17 @@ rules. These items are practice, taken from how the tests and the findings are w
   name something that exists.
 - [ ] **No claim about an environment that nobody ran.** The [setup checks record](history/setup-checks.md) lists
   the local runs, and CI shows the rest. A document that says "works on" a system cites a recorded run (the pull
-  request that adds the claim records a new run, or a new record page under `docs/history/` does) or does not say it.
+  request that adds the claim records a new run, or a new record page under `docs/framework/history/` does) or does not say it.
 - [ ] **No claim that a CI build is a board run,** and no claim that a `native_sim` pass shows board behaviour
   (CONTRIBUTING.md, "Commits and pull requests", and the glossary entry for `native_sim`).
 - [ ] **No private names.** The same rule as in section 3 (CONTRIBUTING.md, "Content rules"), applied to quoted approvals and to examples.
 - [ ] **The pinned text and its pin changed together.** Several tests pin sentences, for example the role sentence in
-  `README.md` (`tests/tooling/test_docs.py`). Change a pin only together with the text, and only when the approved
+  `README.md` (`tests/framework/tooling/test_docs.py`). Change a pin only together with the text, and only when the approved
   behaviour changes ("Changing behaviour"). The tooling tests show which sentence is pinned.
-- [ ] **The links resolve.** `tests/tooling/test_docs_navigation.py` checks the links of the index, of the pages that
+- [ ] **The links resolve.** `tests/framework/tooling/test_docs_navigation.py` checks the links of the index, of the pages that
   it names and of the edited pages. Check the others by opening them.
 - [ ] **A finding is kept as written.** A later result is added as a dated update or a banner, and the earlier
-  reading is not rewritten (`docs/findings/README.md`). Each statement in a finding carries a label that fits its
+  reading is not rewritten (`docs/framework/findings/README.md`). Each statement in a finding carries a label that fits its
   evidence (see the glossary entry "Finding"): **Measured** (run, with the command or CI job named), **Inferred** (read
   from source at a named revision and not run), **Recorded** (a CI result read from the logs at a named revision) or
   **Open** (not known). The label set differs between notes, so check the note's own definitions.
@@ -105,26 +105,26 @@ a reviewer verifies.
 
 - [ ] **The base image stays the one image.** Practice, from decision D8 of the specification: a capability adds
   no build configuration, CI job or `Budget` row of its own. Offering a second image is a decision of the owner.
-- [ ] **No limit changed to make a build pass.** `budgets/limits.json` holds the rows of `minimal` and `base`; its own
+- [ ] **No limit changed to make a build pass.** `applications/managed_controller/budgets/limits.json` holds the rows of `minimal` and `base`; its own
   comment says that a change there is a reviewed change, and CONTRIBUTING.md says a limit is not changed in the same
   pull request as a pin move to make a bump pass.
-- [ ] **The boundary lists changed together.** A new allowed include means a change of `scripts/check_boundary.py`,
-  `tests/tooling/test_boundary.py` and `docs/composition-zone.md` in one pull request that is reviewed as such, with
+- [ ] **The boundary lists changed together.** A new allowed include means a change of `scripts/framework/check_boundary.py`,
+  `tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md` in one pull request that is reviewed as such, with
   the reason why the public interface is not enough (CONTRIBUTING.md, "The boundary"). There is no exception,
   waiver or per-file opt-out.
-- [ ] **No include path in CMake.** `app/CMakeLists.txt`, `framework/management/management.cmake` and
+- [ ] **No include path in CMake.** `applications/managed_controller/CMakeLists.txt`, `framework/management/management.cmake` and
   `framework/management/entropy.cmake` add none, because the check reads includes only (CONTRIBUTING.md, "The boundary").
 - [ ] **Kconfig dependencies hold in the resolved configuration.** An unmet dependency only prints a warning, and the
   image builds without the service. Look for the checks of the resolved `.config` and `zephyr.dts` in the `base`
-  job (`base-config`, `base-symbols`) and for the `REQUIRE` list of the `budget-base` job in `scripts/ci/checks.toml`,
+  job (`base-config`, `base-symbols`) and for the `REQUIRE` list of the `budget-base` job in `scripts/framework/ci/checks.toml`,
   each extended for the new service. Practice.
-- [ ] **The service is tested where its code is.** Its portable part has host tests in `tests/host`, and its Zephyr
+- [ ] **The service is tested where its code is.** Its portable part has host tests in `tests/framework/host`, and its Zephyr
   part runs in a scenario of `tests/framework`, which the `base` job runs (CONTRIBUTING.md, "Changing behaviour").
 - [ ] **Existing checks are extended, not loosened.** CONTRIBUTING.md, "Changing behaviour", says: "Extend a check
-  rather than loosen it." A new check id goes into `EXPECTED_FULL` in `tests/tooling/test_ci_tiers.py`
+  rather than loosen it." A new check id goes into `EXPECTED_FULL` in `tests/framework/tooling/test_ci_tiers.py`
   (CONTRIBUTING.md, "CI tiers").
 - [ ] **A driver or HAL question is raised, not settled in passing.** A change that adds GPIO, I2C or SPI use, or a
-  Zephyr driver header in `app/src`, meets the rules in [adding-a-capability.md](adding-a-capability.md), section 5. The
+  Zephyr driver header in `applications/managed_controller/src`, meets the rules in [adding-a-capability.md](adding-a-capability.md), section 5. The
   roadmap records GPIO, I2C and SPI as out of scope. CONTRIBUTING.md does not rule on them.
 
 ## 6. Evidence in the pull request
@@ -151,7 +151,7 @@ git diff --name-only --no-renames origin/main...HEAD
 ```
 
 CONTRIBUTING.md asks for a separate pull request only for a pin move, and for the three boundary files to change
-together. It states no rule for `.github/workflows/*.yml`, `scripts/check_mbed_only.py` and `CODEOWNERS`. Those are in
+together. It states no rule for `.github/workflows/*.yml`, `scripts/framework/check_mbed_only.py` and `CODEOWNERS`. Those are in
 the list because they hold the checks, the licence gate of the Mbed TLS group and the ownership, so read a change to
 them with care.
 
@@ -161,16 +161,16 @@ GitHub branch protection or required reviews are set for `main` is not recorded 
 ## 8. What the owner's approval must cover
 
 CONTRIBUTING.md, "Review" and "Releases, tags and forks", reserve to the owner: merging a pull request, tags,
-GitHub Releases and forks. A `PASS` or a green CI result does not give any of them. `docs/board-bring-up.md` reserves
+GitHub Releases and forks. A `PASS` or a green CI result does not give any of them. `docs/framework/board-bring-up.md` reserves
 any run on a board, and `RELEASE.md` reserves a tag.
 
 CONTRIBUTING.md does not say how an approval is recorded or how wide it is. The files of the repository show this
 practice:
 
 - The approval names what it covers: this pull request, this tag, this run. `RELEASE.md` says that a tag needs the
-  approval "given for that tag", and `docs/board-bring-up.md` says that an earlier approval does not carry over to a
+  approval "given for that tag", and `docs/framework/board-bring-up.md` says that an earlier approval does not carry over to a
   new task.
-- A pin move records the approved commit in `west.yml` and in `tests/tooling/test_manifest.py`, together with the
+- A pin move records the approved commit in `west.yml` and in `tests/framework/tooling/test_manifest.py`, together with the
   date of the approval.
 - A review `PASS` informs the owner's decision and does not replace it.
 

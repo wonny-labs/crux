@@ -34,7 +34,7 @@ Name the branch as [CONTRIBUTING.md](../CONTRIBUTING.md#commits-and-pull-request
 
 ## 3. Write the test first
 
-The host tests are plain C programs in `tests/host/`. They need no Zephyr. Open `tests/host/test_time_sync_policy.c`.
+The host tests are plain C programs in `tests/framework/host/`. They need no Zephyr. Open `tests/framework/host/test_time_sync_policy.c`.
 Each case is a `static void` function that calls `CHECK(...)`, and `main()` calls every case. The function under
 test is `crux_fwk_time_sync_instant_in_range()` of the framework's time synchronisation policy, `framework/src/time_sync_policy.c`;
 `framework/src/time_sync_policy.h` says that the supported range starts at `TIME_SYNC_MIN_UNIX_SECONDS`
@@ -55,7 +55,7 @@ Now watch the test fail, so that you know it can. The policy already refuses tha
 once. Make it fail on purpose: delete the `!`, and run the host tests:
 
 ```bash
-cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
+cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
@@ -80,7 +80,7 @@ CI runs the host tests twice, with the address and undefined-behaviour sanitizer
 directory for the second run:
 
 ```bash
-cmake -S tests/host -B build/host-asan -G Ninja -DWORKLOAD_SANITIZE=ON
+cmake -S tests/framework/host -B build/host-asan -G Ninja -DWORKLOAD_SANITIZE=ON
 cmake --build build/host-asan
 ctest --test-dir build/host-asan --output-on-failure
 ```
@@ -90,10 +90,10 @@ ctest --test-dir build/host-asan --output-on-failure
 Run these from the repository root, with the virtual environment active:
 
 ```bash
-python -m unittest discover -s tests/tooling
-python scripts/check_boundary.py
-python scripts/check_spdx.py
-scripts/check-format.sh
+python -m unittest discover -s tests/framework/tooling
+python scripts/framework/check_boundary.py
+python scripts/framework/check_spdx.py
+scripts/framework/check-format.sh
 ```
 
 What each one tells you:
@@ -102,7 +102,7 @@ What each one tells you:
   `OK`. It also fails when a document drifts from the statement that a test pins, which matters as soon as you
   change a document.
 - `check_boundary.py` prints `boundary check passed`. It checks the include rules of the source trees. A test file
-  under `tests/host` is outside those trees, but a change to `app/` or `framework/` is not.
+  under `tests/framework/host` is outside those trees, but a change to `applications/managed_controller/` or `framework/` is not.
 - `check_spdx.py` checks that each first-party C, CMake, Kconfig, Python and shell file starts with the licence
   identifier line. A new file without it fails.
 - `check-format.sh` checks that every C file is formatted as `.clang-format` says, with clang-format 18.1.8. It
@@ -110,9 +110,9 @@ What each one tells you:
 
 Three more checks run in CI and need tools that step 1 does not install:
 
-- clang-tidy 18 over the sources that the host tests build, which include the files in `tests/host`:
-  `CLANG_TIDY=clang-tidy-18 python3 scripts/analyze_host.py`. Run it on Linux or in the Dev Container.
-- Zephyr's checkpatch on the changed C lines, `scripts/check-patch.sh`. It needs a prepared Zephyr checkout in
+- clang-tidy 18 over the sources that the host tests build, which include the files in `tests/framework/host`:
+  `CLANG_TIDY=clang-tidy-18 python3 scripts/framework/analyze_host.py`. Run it on Linux or in the Dev Container.
+- Zephyr's checkpatch on the changed C lines, `scripts/framework/check-patch.sh`. It needs a prepared Zephyr checkout in
   `ZEPHYR_BASE`.
 - The Zephyr builds and the Twister scenarios. A change to a host test does not touch them, and CI runs them
   anyway.
@@ -124,7 +124,7 @@ The types in use are `feat`, `fix`, `docs`, `test`, `build`, `ci`, `refactor` an
 the body when it is not obvious:
 
 ```bash
-git add tests/host/test_time_sync_policy.c
+git add tests/framework/host/test_time_sync_policy.c
 git commit -m "test: cover the start of the second before the time range" -m "The range check was tested at the last nanosecond before the range, not at the start of that second."
 ```
 
@@ -142,7 +142,7 @@ A pull request says what changed, why, what was checked at which revision and by
 ```text
 test: cover the start of the second before the time range
 
-What changed: one case in tests/host/test_time_sync_policy.c; 1999-12-31T23:59:59.000000000Z is out of range.
+What changed: one case in tests/framework/host/test_time_sync_policy.c; 1999-12-31T23:59:59.000000000Z is out of range.
 Why: the host tests checked that second only at its last nanosecond.
 Checked: host tests, sanitizers off and on, at <short SHA>: me. CI at <short SHA>: this pull request.
 What was not run: clang-tidy and checkpatch on my machine (CI runs them), anything on a board.
@@ -152,7 +152,7 @@ What was not run: clang-tidy and checkpatch on my machine (CI runs them), anythi
 
 The [workflow table in CONTRIBUTING.md](../CONTRIBUTING.md#build-and-test) lists the jobs and when they run. For this
 change read `Tooling tests`, `Host tests` (sanitizer off and on), `Boundary check`, `Patch style` and `Static
-analysis`. A change to `app/`, `zephyr/`, a configuration fragment, an overlay or `tests/framework` takes its evidence from CI,
+analysis`. A change to `applications/managed_controller/`, `zephyr/`, a configuration fragment, an overlay or `tests/framework` takes its evidence from CI,
 and the pull request says so. A build in CI is not a run on a board.
 
 A red job is a result to read, not a check to relax: extend a check rather than loosen it.

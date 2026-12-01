@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of the setup pages: the facts in docs/getting-started.md and docs/troubleshooting.md that a
+"""Checks of the setup pages: the facts in docs/framework/getting-started.md and docs/framework/troubleshooting.md that a
 file of this repository can disprove.
 
 They read files only. They do not start Docker, use the network or run the scripts. A statement about
@@ -17,21 +17,21 @@ import yaml
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-PAGE = ROOT / "docs" / "getting-started.md"
-TROUBLE = ROOT / "docs" / "troubleshooting.md"
-README = ROOT / "README.md"
-TUTORIAL = ROOT / "docs" / "tutorial.md"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+PAGE = ROOT / "docs" / "framework" / "getting-started.md"
+TROUBLE = ROOT / "docs" / "framework" / "troubleshooting.md"
+README = ROOT / "docs" / "framework" / "repository-readme.md"
+TUTORIAL = ROOT / "docs" / "framework" / "tutorial.md"
 # Getting started (PAGE) links the Dev Container reference and the how-to for the route without it.
-DEVREF = ROOT / "docs" / "dev-container.md"
-NATIVE = ROOT / "docs" / "native-setup.md"
-SETUP_CHECKS = ROOT / "docs" / "history" / "setup-checks.md"
-DEVCONTAINER = ROOT / ".devcontainer"
+DEVREF = ROOT / "docs" / "framework" / "dev-container.md"
+NATIVE = ROOT / "docs" / "framework" / "native-setup.md"
+SETUP_CHECKS = ROOT / "docs" / "framework" / "history" / "setup-checks.md"
+DEVCONTAINER = ROOT / "scripts/framework/pending/devcontainer"
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 # Pages of the documentation set that other changes add. A link to one of them resolves in the
 # final tree, so a link check of this page does not insist on the file.
-PLANNED_PAGES = {"docs/README.md", "docs/first-change.md", "docs/reviewing.md"}
+PLANNED_PAGES = {"docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md"}
 
 ONE_SHOT_TWISTER = (
     "west twister -p native_sim/native/64 -T crux-controller/tests/framework "
@@ -151,8 +151,8 @@ def testcase_ids(directory):
 
 def backticked_repository_paths(text):
     """Tokens in backticks that name a file or folder of this repository."""
-    top = ("scripts/", "docs/", "tests/", ".devcontainer/", ".github/", "budgets/", "app/", "workload/",
-           "release/")
+    top = ("scripts/framework/", "docs/framework/", "tests/", "scripts/framework/pending/devcontainer/", ".github/", "budgets/", "applications/managed_controller/", "workload/",
+           "scripts/framework/release/")
     roots = ("west.yml", "CONTRIBUTING.md", "README.md", "RELEASE.md", "CHANGELOG.md", ".clang-format",
              ".clang-tidy", ".gitignore")
     paths = set()
@@ -177,7 +177,7 @@ class Page(unittest.TestCase):
         cls.ref = read(DEVREF)
         cls.native = read(NATIVE)
         cls.setup = read(DEVCONTAINER / "setup.sh")
-        cls.shell = read(ROOT / "scripts" / "dev-shell.sh")
+        cls.shell = read(ROOT / "scripts" / "framework" / "dev-shell.sh")
 
 
 class RefPage(Page):
@@ -250,7 +250,7 @@ class Structure(Page):
         for earlier in ("Fetch the Mbed TLS modules", "Run the base image scenarios", "Run the host tests",
                         "Run the tooling tests and the boundary check", "If something fails"):
             self.assertIn(earlier, native_titles, earlier)
-        self.assertIn("why-the-evidence-comes-from-ci", anchors(read(ROOT / "docs" / "architecture.md")))
+        self.assertIn("why-the-evidence-comes-from-ci", anchors(read(ROOT / "docs" / "framework" / "architecture.md")))
         self.assertIn("architecture.md#why-the-evidence-comes-from-ci", self.text)
         # The dated record of the local runs is a history page of its own, linked from this page.
         self.assertNotIn("What has been checked", titles)
@@ -311,13 +311,13 @@ class QuickStart(Page):
         self.assertIn("empty", self.quick)
 
     def test_the_exec_bit_restore_covers_the_scripts_that_the_container_needs(self):
-        for name in ("scripts/dev-shell.sh", ".devcontainer/setup.sh"):
+        for name in ("scripts/framework/dev-shell.sh", "scripts/framework/pending/devcontainer/setup.sh"):
             self.assertTrue((ROOT / name).is_file(), name)
-        self.assertTrue(list((ROOT / "scripts").glob("*.sh")))
+        self.assertTrue(list((ROOT / "scripts" / "framework").glob("*.sh")))
         self.assertTrue(list(DEVCONTAINER.glob("*.sh")))
 
     def test_the_first_run_command_and_what_done_looks_like(self):
-        self.assertIn("bash scripts/dev-shell.sh west --version", self.commands())
+        self.assertIn("bash scripts/framework/dev-shell.sh west --version", self.commands())
         # The setup script prints this line last, and `west --version` then prints its own.
         self.assertIn("printf 'setup: workspace %s, Zephyr SDK %s, %s\\n'", self.setup)
         sdk = re.search(r"ENV ZEPHYR_SDK_VERSION=(\S+)", read(DEVCONTAINER / "Dockerfile")).group(1)
@@ -327,7 +327,7 @@ class QuickStart(Page):
     @ci_map.needs_tomllib
     def test_the_one_shot_twister_command_is_the_one_that_ci_and_the_container_job_run(self):
         commands = "\n".join(code_blocks(self.tutorial))
-        self.assertIn("bash scripts/dev-shell.sh " + ROOT_TWISTER, commands)
+        self.assertIn("bash scripts/framework/dev-shell.sh " + ROOT_TWISTER, commands)
         # dev-shell.sh runs a command with the repository as working directory, so the tutorial
         # needs no change into the workspace folder, which the container job does.
         self.assertIn("-w /workspaces/ws/crux-controller", self.shell)
@@ -338,9 +338,9 @@ class QuickStart(Page):
 
     @ci_map.needs_tomllib
     def test_the_tooling_tests_run_through_the_script_as_the_container_job_runs_them(self):
-        self.assertIn("bash scripts/dev-shell.sh python -m unittest discover -s tests/tooling",
+        self.assertIn("bash scripts/framework/dev-shell.sh python -m unittest discover -s tests/framework/tooling",
                       "\n".join(code_blocks(self.tutorial)))
-        self.assertIn("dev-shell.sh python -m unittest discover -s tests/tooling",
+        self.assertIn("dev-shell.sh python -m unittest discover -s tests/framework/tooling",
                       norm(ci_map.commands("devcontainer")))
 
     def test_one_scenario_has_a_command_and_its_directory_exists(self):
@@ -350,11 +350,11 @@ class QuickStart(Page):
     def test_the_quick_start_says_where_the_outputs_are(self):
         self.assertIn("twister-out", self.tutorial)
         self.assertIn("build/", self.tutorial)
-        self.assertIn("build/", read(ROOT / ".gitignore"))
+        self.assertIn("build/", read(ROOT / "scripts" / "framework" / "pending" / "gitignore"))
 
     def test_every_script_named_in_a_command_of_the_page_exists(self):
         for block in code_blocks(self.text) + code_blocks(self.ref) + code_blocks(self.native):
-            for token in re.findall(r"(?<![\w/.-])((?:scripts|\.devcontainer)/[\w*./-]+)", block):
+            for token in re.findall(r"(?<![\w/.-])((?:scripts|\scripts/framework/pending/devcontainer)/[\w*./-]+)", block):
                 if "*" in token:
                     self.assertTrue(list(ROOT.glob(token)), token)
                 else:
@@ -395,15 +395,15 @@ class QuotedFailureLines(unittest.TestCase):
     """Each quoted failure line of the setup and bootstrap scripts is one that the script's printf can print."""
 
     QUOTES = (
-        ("docs/dev-container.md", ".devcontainer/setup.sh",
-         "setup: failed during <step>; rerun: bash .devcontainer/setup.sh. See docs/troubleshooting.md."),
-        ("docs/troubleshooting.md", "scripts/bootstrap.sh",
-         "bootstrap: zephyr failed (exit N); rerun: CRUX_BOOTSTRAP=zephyr bash scripts/bootstrap.sh. "
-         "See docs/troubleshooting.md."),
-        ("docs/troubleshooting.md", "scripts/bootstrap.sh",
-         "bootstrap: ... does not exist. Open the Dev Container once, then run this again. See docs/troubleshooting.md."),
-        ("docs/troubleshooting.md", ".devcontainer/setup.sh",
-         "setup: failed during <step>; rerun: bash .devcontainer/setup.sh. See docs/troubleshooting.md."),
+        ("docs/framework/dev-container.md", "scripts/framework/pending/devcontainer/setup.sh",
+         "setup: failed during <step>; rerun: bash scripts/framework/pending/devcontainer/setup.sh. See docs/framework/troubleshooting.md."),
+        ("docs/framework/troubleshooting.md", "scripts/framework/bootstrap.sh",
+         "bootstrap: zephyr failed (exit N); rerun: CRUX_BOOTSTRAP=zephyr bash scripts/framework/bootstrap.sh. "
+         "See docs/framework/troubleshooting.md."),
+        ("docs/framework/troubleshooting.md", "scripts/framework/bootstrap.sh",
+         "bootstrap: ... does not exist. Open the Dev Container once, then run this again. See docs/framework/troubleshooting.md."),
+        ("docs/framework/troubleshooting.md", "scripts/framework/pending/devcontainer/setup.sh",
+         "setup: failed during <step>; rerun: bash scripts/framework/pending/devcontainer/setup.sh. See docs/framework/troubleshooting.md."),
     )
 
     @staticmethod
@@ -475,7 +475,7 @@ class Proxy(RefPage):
 
     def test_the_certificate_error_row_names_both_formats_for_the_certs_folder(self):
         row = next(line for line in read(TROUBLE).splitlines() if line.startswith("| a certificate error in a download"))
-        self.assertIn("(PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `.devcontainer/certs/`", row)
+        self.assertIn("(PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `scripts/framework/pending/devcontainer/certs/`", row)
 
     def test_the_vs_code_route_passes_the_proxy_variables_and_the_page_says_so(self):
         config = __import__("json").loads(self.json)
@@ -487,17 +487,17 @@ class Proxy(RefPage):
 
     def test_dev_shell_passes_no_proxy_variable_and_no_certificate_and_the_page_does_not_say_it_does(self):
         # If the script starts to pass them, this test fails and the page has to change with it.
-        message = ("a change to dev-shell.sh adds these features: update docs/getting-started.md and "
-                   "docs/troubleshooting.md in the same change")
+        message = ("a change to dev-shell.sh adds these features: update docs/framework/getting-started.md and "
+                   "docs/framework/troubleshooting.md in the same change")
         self.assertNotIn("proxy", self.shell_lower, message)
         self.assertNotIn("CRUX_EXTRA_CA_FILE", self.shell, message)
         self.assertNotIn("check-host", self.shell, message)
         self.assertIn("-e GH_TOKEN", self.shell)
         self.assertIn("-e CI", self.shell)
-        self.assertRegex(self.proxy, r"`scripts/dev-shell\.sh` passes `GH_TOKEN` and `CI` when they are set, your user and group ids and any "
+        self.assertRegex(self.proxy, r"`scripts/framework/dev-shell\.sh` passes `GH_TOKEN` and `CI` when they are set, your user and group ids and any "
                          r"`CRUX_JLINK\*`")
-        for phrase in ("passes it into the image build", "Give `scripts/dev-shell.sh` the certificate",
-                       "mounted read-only", "a message of `scripts/dev-shell.sh` that the daemon",
+        for phrase in ("passes it into the image build", "Give `scripts/framework/dev-shell.sh` the certificate",
+                       "mounted read-only", "a message of `scripts/framework/dev-shell.sh` that the daemon",
                        "dev-shell.sh` passes it", "dev-shell.sh` runs the host check"):
             for page in (self.page, self.ref, self.native):
                 self.assertNotIn(phrase, page)
@@ -551,13 +551,13 @@ class CopyAndLayout(RefPage):
         self.assertEqual([], files_with_carriage_return(ROOT))
 
     def test_the_hidden_files_that_a_zip_can_lose_exist(self):
-        for name in (".clang-format", ".clang-tidy", ".gitignore", ".devcontainer", ".github"):
+        for name in (".clang-format", ".clang-tidy", ".gitignore", "scripts/framework/pending/devcontainer", ".github"):
             self.assertTrue((ROOT / name).exists(), name)
 
     def test_the_recipe_after_a_pin_or_sdk_change(self):
         after = section(self.text, "After a pin or SDK change")
         self.assertIn("west update", after)
-        self.assertIn("bash .devcontainer/setup.sh", after)
+        self.assertIn("bash scripts/framework/pending/devcontainer/setup.sh", after)
         self.assertIn("rebuil", after)
         self.assertIn("/opt/crux-cache/sdk", after)
         dockerfile = read(DEVCONTAINER / "Dockerfile")
@@ -582,9 +582,9 @@ class OnMain(RefPage):
 
     def test_check_host_is_in_the_file_list_and_described(self):
         container = section(self.text, "What the container is")
-        self.assertIn("`.devcontainer/check-host.sh`", container)
+        self.assertIn("`scripts/framework/pending/devcontainer/check-host.sh`", container)
         self.assertIn("initializeCommand", container)
-        self.assertIn('"initializeCommand": "bash .devcontainer/check-host.sh"',
+        self.assertIn('"initializeCommand": "bash scripts/framework/pending/devcontainer/check-host.sh"',
                       read(DEVCONTAINER / "devcontainer.json"))
         script = read(DEVCONTAINER / "check-host.sh")
         for marker in (".ssh", ".gnupg", ".bashrc", ".profile", ".gitconfig"):
@@ -594,10 +594,10 @@ class OnMain(RefPage):
         self.assertIn("warn", container)
 
     def test_the_step_failure_message_and_the_rerun_command_are_the_ones_of_setup(self):
-        self.assertIn("setup: failed during %s; rerun: bash .devcontainer/setup.sh", self.setup)
+        self.assertIn("setup: failed during %s; rerun: bash scripts/framework/pending/devcontainer/setup.sh", self.setup)
         for page in (self.text, read(TROUBLE)):
             self.assertIn("setup: failed during", page)
-        self.assertIn("rerun: bash .devcontainer/setup.sh", self.text)
+        self.assertIn("rerun: bash scripts/framework/pending/devcontainer/setup.sh", self.text)
 
     def test_the_sdk_marker_and_the_one_time_reinstall_are_described(self):
         self.assertIn(".crux-installed", self.setup)
@@ -614,7 +614,7 @@ class OnMain(RefPage):
         self.assertIn("standard error", layout)
 
     def test_the_line_ends_are_pinned_by_gitattributes_and_the_page_says_a_clone_has_lf(self):
-        self.assertIn("* text=auto eol=lf", read(ROOT / ".gitattributes"))
+        self.assertIn("* text=auto eol=lf", read(ROOT / "scripts" / "framework" / "pending" / "gitattributes"))
         self.assertIn(".gitattributes", read(TROUBLE))
 
     def test_the_page_does_not_call_a_changed_behaviour_planned(self):
@@ -659,7 +659,7 @@ class Review(RefPage):
         self.assertIn("by hand", checked)
         workflow = yaml.safe_load(read(WORKFLOWS / "devcontainer.yml"))
         paths = workflow[True]["pull_request"]["paths"]
-        self.assertNotIn("docs/**", paths)
+        self.assertNotIn("docs/framework/**", paths)
         self.assertIn("a docs-only", checked)
 
     def test_the_runs_of_the_checks_name_their_revision(self):
@@ -759,33 +759,33 @@ class Troubleshooting(unittest.TestCase):
 
     def test_every_message_that_the_page_quotes_is_in_the_file_that_prints_it(self):
         messages = {
-            "scripts/check-format.sh": ("but clang-format", "is required", "cannot run"),
-            "scripts/check_boundary.py": ("run from the repository root or pass --repo",
+            "scripts/framework/check-format.sh": ("but clang-format", "is required", "cannot run"),
+            "scripts/framework/check_boundary.py": ("run from the repository root or pass --repo",
                                           "boundary violation(s)", "no checked tree under",
                                           "not a public Crux header at the pinned revision"),
-            "scripts/analyze_host.py": ("cannot run cmake", "Not analysed",
+            "scripts/framework/analyze_host.py": ("cannot run cmake", "Not analysed",
                                         "is version", "cannot run"),
-            "scripts/check_spdx.py": ("needs the first line",),
-            "budgets/check.py": ("unknown build configuration, no limits are declared for it",
+            "scripts/framework/check_spdx.py": ("needs the first line",),
+            "scripts/framework/budgets/check.py": ("unknown build configuration, no limits are declared for it",
                                  "measured but no limit is declared",
                                  "a limit is declared but the region was not measured"),
-            "scripts/ci/budget.sh": ("the capability was not built",),
-            "scripts/dev-shell.sh": ("the clone must be in a folder named crux-controller",),
-            ".devcontainer/setup.sh": ("the clone is in a folder named", "looks like a home directory",
+            "scripts/framework/ci/budget.sh": ("the capability was not built",),
+            "scripts/framework/dev-shell.sh": ("the clone must be in a folder named crux-controller",),
+            "scripts/framework/pending/devcontainer/setup.sh": ("the clone is in a folder named", "looks like a home directory",
                                        "failed during", "which is not a readable file",
                                        "is not a PEM certificate", "is incomplete",
                                        "no install marker"),
-            ".devcontainer/install-org-certs.sh": ("holds a private key",
+            "scripts/framework/pending/devcontainer/install-org-certs.sh": ("holds a private key",
                                                    "is neither a PEM nor a DER certificate",
                                                    "is not a valid certificate",
                                                    "no organisation CA was installed",
                                                    "only .crt, .pem and .cer files are installed",
                                                    "update-ca-certificates is not in the base image"),
-            ".devcontainer/check-host.sh": ("the clone is in a folder named", "is your home directory",
+            "scripts/framework/pending/devcontainer/check-host.sh": ("the clone is in a folder named", "is your home directory",
                                             "looks like a home directory",
                                             "the clone is directly in the root directory",
                                             "also holds"),
-            "tests/tooling/test_text_accuracy.py": ("does not name these scripts",),
+            "tests/framework/tooling/test_text_accuracy.py": ("does not name these scripts",),
         }
         for name, fragments in messages.items():
             source = read(ROOT / name)
@@ -794,21 +794,21 @@ class Troubleshooting(unittest.TestCase):
                 self.assertIn(fragment, self.text, f"troubleshooting.md: {fragment}")
 
     def test_the_format_check_version_is_the_one_of_the_script_and_the_tool_pins(self):
-        required = re.search(r'required_version="([^"]+)"', read(ROOT / "scripts" / "check-format.sh")).group(1)
+        required = re.search(r'required_version="([^"]+)"', read(ROOT / "scripts" / "framework" / "check-format.sh")).group(1)
         self.assertEqual(required, re.search(r"^clang-format==(\S+)$",
                                              read(DEVCONTAINER / "requirements-tools.txt"), re.M).group(1))
         self.assertIn(f"clang-format {required}", self.text)
         self.assertIn(f"clang-format=={required}", self.text)
 
     def test_the_boundary_exit_codes_are_the_ones_of_the_script(self):
-        source = read(ROOT / "scripts" / "check_boundary.py")
+        source = read(ROOT / "scripts" / "framework" / "check_boundary.py")
         self.assertIn("return 2", source)
         self.assertIn("return 1", source)
         self.assertIn("exit status 2", self.text)
 
     def test_the_boundary_line_format_is_the_one_that_the_script_prints(self):
         self.assertIn('print(f"{v.path}:{v.line}: {v.include}: {v.reason}")',
-                      read(ROOT / "scripts" / "check_boundary.py"))
+                      read(ROOT / "scripts" / "framework" / "check_boundary.py"))
         self.assertIn("path:line: include: reason", self.text)
 
     @ci_map.needs_tomllib
@@ -821,13 +821,13 @@ class Troubleshooting(unittest.TestCase):
     def test_the_doc_pinned_tests_it_names_exist(self):
         for name in ("test_text_accuracy.py",):
             self.assertIn(name, self.text)
-            self.assertTrue((ROOT / "tests" / "tooling" / name).is_file(), name)
+            self.assertTrue((ROOT / "tests" / "framework" / "tooling" / name).is_file(), name)
 
     def test_the_ci_log_section_points_at_the_job_table_and_does_not_copy_it(self):
         self.assertIn("CONTRIBUTING.md#build-and-test", self.text)
         self.assertNotIn("| Workflow | Jobs | When |", self.text)
         for job in ("Tooling tests", "Static analysis", "Boundary check"):
-            self.assertIn(job, read(ROOT / "CONTRIBUTING.md"))
+            self.assertIn(job, read(ROOT / "docs" / "framework" / "contributing.md"))
 
     def test_the_job_names_in_the_log_guide_are_jobs_of_the_workflows(self):
         guide = section(self.text, "How to read the CI logs")
@@ -844,7 +844,7 @@ class Troubleshooting(unittest.TestCase):
         self.assertIn("PEP 668", self.text)
         self.assertIn("externally-managed-environment", self.text)
         self.assertIn("-Werror=enum-compare", self.text)
-        self.assertIn("-Werror=enum-compare", read(ROOT / "docs" / "adding-a-capability.md"))
+        self.assertIn("-Werror=enum-compare", read(ROOT / "docs" / "framework" / "adding-a-capability.md"))
 
     def test_the_text_has_no_private_planning_reference(self):
         self.assertIsNone(re.search(r"\b(?:OD|WD)[0-9]+\b|skeleton plan|work package", self.text, re.I))
@@ -855,10 +855,10 @@ class Readme(unittest.TestCase):
         text = read(README)
         start = text.index("## Quick start")
         paragraph = text[start:text.index("\n## ", start + 1)]
-        self.assertIn("docs/tutorial.md", paragraph)
-        self.assertIn("docs/getting-started.md#set-up-the-dev-container", paragraph)
-        self.assertIn("bash scripts/dev-shell.sh", paragraph)
-        self.assertIn("docs/troubleshooting.md", paragraph)
+        self.assertIn("docs/framework/tutorial.md", paragraph)
+        self.assertIn("docs/framework/getting-started.md#set-up-the-dev-container", paragraph)
+        self.assertIn("bash scripts/framework/dev-shell.sh", paragraph)
+        self.assertIn("docs/framework/troubleshooting.md", paragraph)
         self.assertIn("Docker Engine", paragraph)
         self.assertLessEqual(len(paragraph.strip().splitlines()), 16)
 

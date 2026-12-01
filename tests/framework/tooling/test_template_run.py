@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of tests/template/run.sh, the template check of criterion 47, with fakes in place of west,
+"""Checks of tests/framework/template/run.sh, the template check of criterion 47, with fakes in place of west,
 the image and the host timeout.
 
 The rules held here:
 
-- the workspace step follows the joining steps of template/README.md with the commit of the clone
+- the workspace step follows the joining steps of templates/framework-product/README.md with the commit of the clone
   that runs it, clones that commit before west update, checks the resolved project list, the
   framework's commit and the template checks of the copy, and refuses a folder that it did not make;
 - the build steps use the verified Zephyr gate; the native_sim build checks that the framework is the
@@ -25,8 +25,8 @@ import unittest
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-RUN = ROOT / "tests" / "template" / "run.sh"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+RUN = ROOT / "tests" / "framework" / "template" / "run.sh"
 NATIVE_OPTIONS = ("CONFIG_ZEPHYR_CRUX_MODULE=y", "CONFIG_CRUX_FWK=y",
                   "CONFIG_CRUX_FWK_SUPERVISION=y", "CONFIG_CRUX_FWK_MANAGEMENT=y",
                   "CONFIG_CRUX_FWK_CLI_SERIAL=y", "CONFIG_CRUX_FWK_TIME_SYNC=y")
@@ -170,7 +170,7 @@ class Script(unittest.TestCase):
     def test_the_workspace_follows_the_joining_steps_with_the_commit_of_the_clone(self):
         self.assertIn("rev-parse HEAD", self.text)
         self.assertIn('cp -R "$repo/template" "$folder/product"', self.text)
-        self.assertIn('scripts/pin_framework.py" --framework "$repo"', self.text)
+        self.assertIn('scripts/framework/pin_template.py" --framework "$repo"', self.text)
         self.assertIn("west init -l product", self.text)
         self.assertLess(self.text.index("git clone"), self.text.index("west update"))
         self.assertIn("checkout --quiet --detach", self.text)
@@ -180,7 +180,7 @@ class Script(unittest.TestCase):
         return self.text[start:self.text.index("\n}\n", start)]
 
     def test_the_project_list_is_checked_before_the_mbed_modules_are_fetched(self):
-        # The order of tests/product_integration/run.sh (CONTRIBUTING.md, "The pin and the
+        # The order of tests/framework/product_integration/run.sh (CONTRIBUTING.md, "The pin and the
         # manifest"): the copy's manifest switches the group on, so the first update runs with the
         # group off, and nothing of the group is fetched before both checks passed.
         body = self.workspace_body()
@@ -202,7 +202,7 @@ class Script(unittest.TestCase):
         body = self.workspace_body()
         update = body.rindex("update_workspace")
         for needle in ("rev-parse HEAD)\" == \"$sha\"", "west list crux-controller -f '{sha}'",
-                       "scripts/check_template.py\" --root \"$folder/product\"", "pip install"):
+                       "scripts/framework/check_template.py\" --root \"$folder/product\"", "pip install"):
             with self.subTest(needle=needle):
                 self.assertLess(update, body.index(needle))
         self.assertLess(body.index("--mode mbed"), update)
@@ -255,7 +255,7 @@ class NightlyChecks(unittest.TestCase):
             with self.subTest(check=check["id"]):
                 self.assertEqual(["nightly"], check.get("tiers"))
         for step in ("workspace", "build", "run", "test"):
-            self.assertIn(f'tests/template/run.sh {step} "${{RUNNER_TEMP:-/tmp}}/template"',
+            self.assertIn(f'tests/framework/template/run.sh {step} "${{RUNNER_TEMP:-/tmp}}/template"',
                           ci_map.run(f"template-{step}"))
         self.assertIn("CRUX_TEMPLATE_REQUIRE_WEST=1", ci_map.run("template-joining-steps"))
         self.assertIn("test_template_joining", ci_map.run("template-joining-steps"))
@@ -268,7 +268,7 @@ class NightlyChecks(unittest.TestCase):
             with self.subTest(check=check_id):
                 self.assertEqual(["nightly"], ci_map.check(check_id).get("tiers"))
         self.assertIn("CRUX_TEMPLATE_WEST_CACHE", ci_map.run("template-board-workspace"))
-        self.assertIn('tests/template/run.sh board "${RUNNER_TEMP:-/tmp}/template-reference"',
+        self.assertIn('tests/framework/template/run.sh board "${RUNNER_TEMP:-/tmp}/template-reference"',
                       ci_map.run("template-board-build"))
         # Crux's consumer boundary check refuses an include path with a native word after a
         # separator (cmake/CruxConsumerBoundary.cmake), so the workspace folder holds none.
@@ -285,7 +285,7 @@ class NightlyChecks(unittest.TestCase):
         self.assertEqual("boundary", check["job"])
         self.assertEqual("always", check["scope"])
         self.assertNotIn("tiers", check)
-        self.assertIn("python scripts/check_template.py", check["run"])
+        self.assertIn("python scripts/framework/check_template.py", check["run"])
 
     def test_the_job_template_prepares_nothing_outside_its_checks(self):
         self.assertEqual("", ci_map.prepare_branch("template").strip())

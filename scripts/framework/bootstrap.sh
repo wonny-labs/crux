@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # The one entry that prepares a clone for work. The Dev Container runs it after it is created
-# (postCreateCommand: scripts/bootstrap.sh --keep-going) and prints its status when VS Code attaches
-# (postAttachCommand: scripts/bootstrap.sh status). scripts/dev-shell.sh runs it before every command, and you
+# (postCreateCommand: scripts/framework/bootstrap.sh --keep-going) and prints its status when VS Code attaches
+# (postAttachCommand: scripts/framework/bootstrap.sh status). scripts/framework/dev-shell.sh runs it before every command, and you
 # can run it again at any time: the steps below check what is done and do nothing then.
 #
-#   scripts/bootstrap.sh [--keep-going] [all|host|zephyr|status|board-host]
+#   scripts/framework/bootstrap.sh [--keep-going] [all|host|zephyr|status|board-host]
 #
-#   host        the check of the folder layout (.devcontainer/check-host.sh)
-#   zephyr      the workspace, the Python tools and the Zephyr SDK (.devcontainer/setup.sh)
+#   host        the check of the folder layout (scripts/framework/pending/devcontainer/check-host.sh)
+#   zephyr      the workspace, the Python tools and the Zephyr SDK (scripts/framework/pending/devcontainer/setup.sh)
 #   all         both, in that order (the default; the variable CRUX_BOOTSTRAP=host|zephyr|all sets another one)
 #   status      say whether the workspace and the SDK are there and whether the J-Link software is installed;
 #               it installs nothing
@@ -21,7 +21,7 @@
 # --keep-going the first failed step stops it with that step's exit status. With --keep-going a failed step is
 # reported with the command that runs it again, and the exit status is 0, so a failed download never keeps the
 # Dev Container from opening. Everything it prints goes to the standard error stream, so a command that
-# scripts/dev-shell.sh runs after it keeps a clean standard output. Nothing here flashes, resets or talks to a
+# scripts/framework/dev-shell.sh runs after it keeps a clean standard output. Nothing here flashes, resets or talks to a
 # board.
 set -euo pipefail
 
@@ -65,12 +65,12 @@ in_container() {
 
 if [[ "$mode" == board-host ]]; then
     if in_container; then
-        printf 'bootstrap: run "scripts/bootstrap.sh board-host" on the Linux system that has the probe (the WSL2 distribution or native Linux), not in the Dev Container.\n'
+        printf 'bootstrap: run "scripts/framework/bootstrap.sh board-host" on the Linux system that has the probe (the WSL2 distribution or native Linux), not in the Dev Container.\n'
         exit 2
     fi
     crux_entry="$workspace/crux/scripts/bootstrap.sh"
     if [[ ! -f "$crux_entry" ]]; then
-        printf 'bootstrap: %s does not exist. Open the Dev Container once, then run this again. See docs/troubleshooting.md.\n' "$crux_entry"
+        printf 'bootstrap: %s does not exist. Open the Dev Container once, then run this again. See docs/framework/troubleshooting.md.\n' "$crux_entry"
         exit 1
     fi
     exec bash "$crux_entry" board-host
@@ -80,18 +80,18 @@ if [[ "$mode" == status ]]; then
     if [[ -f "$workspace/.west/config" && -d "$workspace/zephyr" ]]; then
         printf 'bootstrap: workspace   ok\n'
     else
-        printf 'bootstrap: workspace   not set up   rerun: CRUX_BOOTSTRAP=zephyr bash scripts/bootstrap.sh\n'
+        printf 'bootstrap: workspace   not set up   rerun: CRUX_BOOTSTRAP=zephyr bash scripts/framework/bootstrap.sh\n'
     fi
     sdk="${ZEPHYR_SDK_INSTALL_DIR:-}"
     if [[ -n "$sdk" && -f "$sdk/.crux-installed" ]]; then
         printf 'bootstrap: Zephyr SDK  ok\n'
     else
-        printf 'bootstrap: Zephyr SDK  not installed   rerun: CRUX_BOOTSTRAP=zephyr bash scripts/bootstrap.sh\n'
+        printf 'bootstrap: Zephyr SDK  not installed   rerun: CRUX_BOOTSTRAP=zephyr bash scripts/framework/bootstrap.sh\n'
     fi
     if command -v JLinkExe >/dev/null 2>&1; then
         printf 'bootstrap: J-Link software  installed (%s)\n' "$(command -v JLinkExe)"
     elif in_container; then
-        printf 'J-Link software is not installed: board flashing and debugging need it. See docs/board-bring-up.md, step 3.\n'
+        printf 'J-Link software is not installed: board flashing and debugging need it. See docs/framework/board-bring-up.md, step 3.\n'
     fi
     exit 0
 fi
@@ -103,7 +103,7 @@ run_step() {
     if ((status == 0)); then
         return 0
     fi
-    printf 'bootstrap: %s failed (exit %s); rerun: CRUX_BOOTSTRAP=%s bash scripts/bootstrap.sh. See docs/troubleshooting.md.\n' \
+    printf 'bootstrap: %s failed (exit %s); rerun: CRUX_BOOTSTRAP=%s bash scripts/framework/bootstrap.sh. See docs/framework/troubleshooting.md.\n' \
         "$name" "$status" "$name"
     if ((keep_going == 0)); then
         exit "$status"

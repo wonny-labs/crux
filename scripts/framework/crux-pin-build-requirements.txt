@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # The build tool of the pin job, with the SHA-256 of every file PyPI has for that release. docopt in
-# scripts/crux-pin-requirements.txt is published only as source, and building it needs setuptools.
+# scripts/framework/crux-pin-requirements.txt is published only as source, and building it needs setuptools.
 # The job installs this file first, with --require-hashes, and then the main lock with
 # --no-build-isolation, so that pip builds docopt with this setuptools instead of fetching an
 # unhashed one into a build environment of its own. Same rules as the main lock for a change.

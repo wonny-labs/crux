@@ -28,7 +28,7 @@ which directory holds what; [composition-zone.md](composition-zone.md) explains 
 
 ### I want to start a product
 
-[template/README.md](../template/README.md), the application template that a product team copies once, with
+[templates/framework-product/README.md](../template/README.md), the application template that a product team copies once, with
 [design/controller-framework.md](design/controller-framework.md) for how a product joins the framework.
 
 ### I want to look up how a capability behaves
@@ -45,8 +45,8 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 - **Rules for working here**: `CONTRIBUTING.md`. `RELEASE.md` covers tags and releases, and `SECURITY.md` covers
   vulnerability reports.
 - **Boundary rules and the reason for each allow-list entry**: [composition-zone.md](composition-zone.md). The lists
-  themselves are in `scripts/check_boundary.py`.
-- **What building each capability taught, and the decisions taken in it**: the notes in `docs/findings/`
+  themselves are in `scripts/framework/check_boundary.py`.
+- **What building each capability taught, and the decisions taken in it**: the notes in `docs/framework/findings/`
   ([index](findings/README.md)).
 - **What exists and what ran on a board**: [roadmap.md](roadmap.md).
 - **The pinned Crux revision**: the `revision` in `west.yml`. [CHANGELOG.md](../CHANGELOG.md) records each move.
@@ -55,7 +55,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 
 ## All documents
 
-### In `docs/`
+### In `docs/framework/`
 
 | Document | Type | What it is |
 |---|---|---|
@@ -81,7 +81,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [design/controller-framework-platform-gaps.md](design/controller-framework-platform-gaps.md) | Reference | The Crux constraints on the controller framework at the pin, with the Crux change that lifts each one. |
 | [design/controller-framework-threat-model.md](design/controller-framework-threat-model.md) | Reference | The controller framework's assets, interfaces, threats and Annex I applicability. |
 
-### In `docs/findings/`
+### In `docs/framework/findings/`
 
 | Document | Type | What it is |
 |---|---|---|
@@ -96,7 +96,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [findings/s6-https-management-gaps.md](findings/s6-https-management-gaps.md) | Record | Groundwork for the former `management` configuration: the three gaps found by reading. |
 | [findings/s6-https-management.md](findings/s6-https-management.md) | Record | The former `management` configuration: what the product wrote, the CI results and what is open. |
 
-### In `docs/history/`
+### In `docs/framework/history/`
 
 | Document | Type | What it is |
 |---|---|---|
@@ -104,7 +104,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [history/board-runs-and-tracking.md](history/board-runs-and-tracking.md) | History | The board-run summary, the approval wording and the tracking notes. |
 | [history/setup-checks.md](history/setup-checks.md) | History | The local setup runs and the Dev Container job timing behind Getting started. |
 
-### Outside `docs/`
+### Outside `docs/framework/`
 
 | Document | Type | What it is |
 |---|---|---|
@@ -114,4 +114,4 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [RELEASE.md](../RELEASE.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
 | [SECURITY.md](../SECURITY.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
 | [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
-| [template/README.md](../template/README.md) | How-to guide | Start a product repository from a copy of the application template. |
+| [templates/framework-product/README.md](../template/README.md) | How-to guide | Start a product repository from a copy of the application template. |

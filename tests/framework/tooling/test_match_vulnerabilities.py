@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/ci/match-vulnerabilities.sh with stub commands (criterion 36).
+"""Tests of scripts/framework/ci/match-vulnerabilities.sh with stub commands (criterion 36).
 
 curl, sha256sum and tar are stubs on PATH, and the stub tar puts a fake grype in place, so the
 script runs without a download. The pinned hash check is tested as text.
@@ -12,8 +12,8 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "ci" / "match-vulnerabilities.sh"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "framework" / "ci" / "match-vulnerabilities.sh"
 
 FAKE_GRYPE = r"""#!/bin/bash
 # Prints a table, or a JSON report when asked for --output json; FAIL_ON names a document to fail.
@@ -76,7 +76,7 @@ class MatchVulnerabilities(unittest.TestCase):
         self.assertEqual([], report["matches"])
         self.assertEqual("app.spdx", report["source"])
         self.assertNotIn("--output table", self.calls.read_text())
-        self.assertIn("release/check_triage.py", result.stdout)
+        self.assertIn("scripts/framework/release/check_triage.py", result.stdout)
 
     def test_a_document_grype_cannot_read_fails_in_both_modes(self):
         for args in ((), ("--json", str(self.base / "out"))):

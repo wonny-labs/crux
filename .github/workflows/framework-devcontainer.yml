@@ -1,31 +1,31 @@
 name: devcontainer
 
-# A thin wrapper: scripts/ci/run-tier.sh runs the job devcontainer of scripts/ci/checks.toml, which
-# builds the dev container image from .devcontainer/Dockerfile and runs checks inside it through
-# scripts/dev-shell.sh (CONTRIBUTING.md, CI tiers). west.yml is a trigger because a move of the pin
+# A thin wrapper: scripts/framework/ci/run-tier.sh runs the job devcontainer of scripts/framework/ci/checks.toml, which
+# builds the dev container image from scripts/framework/pending/devcontainer/Dockerfile and runs checks inside it through
+# scripts/framework/dev-shell.sh (CONTRIBUTING.md, CI tiers). west.yml is a trigger because a move of the pin
 # changes the Zephyr requirement files that setup.sh installs, and main is a trigger so that such a
-# change cannot break the container unseen. scripts/ci/ holds the checks.
+# change cannot break the container unseen. scripts/framework/ci/ holds the checks.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - ".devcontainer/**"
-      - "scripts/dev-shell.sh"
-      - "scripts/bootstrap.sh"
-      - ".vscode/**"
+      - "scripts/framework/pending/devcontainer/**"
+      - "scripts/framework/dev-shell.sh"
+      - "scripts/framework/bootstrap.sh"
+      - "scripts/framework/pending/vscode/**"
       - "west.yml"
-      - ".github/workflows/devcontainer.yml"
-      - "scripts/ci/**"
+      - ".github/workflows/framework-devcontainer.yml"
+      - "scripts/framework/ci/**"
   push:
     branches: [main]
     paths:
-      - ".devcontainer/**"
-      - "scripts/dev-shell.sh"
-      - "scripts/bootstrap.sh"
-      - ".vscode/**"
+      - "scripts/framework/pending/devcontainer/**"
+      - "scripts/framework/dev-shell.sh"
+      - "scripts/framework/bootstrap.sh"
+      - "scripts/framework/pending/vscode/**"
       - "west.yml"
-      - ".github/workflows/devcontainer.yml"
-      - "scripts/ci/**"
+      - ".github/workflows/framework-devcontainer.yml"
+      - "scripts/framework/ci/**"
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
@@ -61,9 +61,9 @@ jobs:
         id: plan
         working-directory: crux-controller
         run: |
-          scripts/ci/run-tier.sh "$TIER" --job devcontainer --plan
-          echo "checks=$(scripts/ci/run-tier.sh "$TIER" --job devcontainer --count)" >> "$GITHUB_OUTPUT"
+          scripts/framework/ci/run-tier.sh "$TIER" --job devcontainer --plan
+          echo "checks=$(scripts/framework/ci/run-tier.sh "$TIER" --job devcontainer --count)" >> "$GITHUB_OUTPUT"
       - name: Run the checks of this tier
         if: steps.plan.outputs.checks != '0'
         working-directory: crux-controller
-        run: scripts/ci/run-tier.sh "$TIER" --job devcontainer
+        run: scripts/framework/ci/run-tier.sh "$TIER" --job devcontainer

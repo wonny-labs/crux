@@ -2,7 +2,7 @@
 """Checks that CI runs the Crux product include check from a verified, immutable download.
 
 The Boundary check job downloads check_domain_includes.py from a commit URL and verifies its
-SHA-256 before it runs: the check product-include-check of scripts/ci/checks.toml, with the pins
+SHA-256 before it runs: the check product-include-check of scripts/framework/ci/checks.toml, with the pins
 of the job env in ci.yml. The revision of Crux that west.yml pins contains the same file with
 the same hash. These tests read the workflow and the map file only. They do not use the network.
 """
@@ -15,8 +15,8 @@ import yaml
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-CI = ROOT / ".github" / "workflows" / "ci.yml"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+CI = ROOT / ".github" / "workflows" / "framework-ci.yml"
 URL = re.compile(
     r"https://raw\.githubusercontent\.com/wonny-labs/crux/"
     r"(?P<commit>\$\{CHECK_COMMIT\}|[0-9a-f]{40})/templates/product/check_domain_includes\.py"
@@ -87,7 +87,7 @@ class ProductIncludeCheckStep(unittest.TestCase):
         self.assertIn("set -euo pipefail", self.run)
 
     def test_the_check_runs_in_product_mode_from_the_repository_root_without_exceptions(self):
-        # scripts/ci/run-tier.sh starts every check in the repository root, and this one stays there.
+        # scripts/framework/ci/run-tier.sh starts every check in the repository root, and this one stays there.
         self.assertNotRegex(self.run, r"(^|\n)\s*cd ")
         self.assertRegex(self.run, r'python3 "\$script" --product \.(\n|$)')
         for option in ("--domain", "--exclude"):

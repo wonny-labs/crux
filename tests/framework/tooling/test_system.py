@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks of Crux System as the framework uses it through the boundary, and of the findings notes of the
-former system configuration (docs/findings/s4-system-composition.md and its wording)."""
+former system configuration (docs/framework/findings/s4-system-composition.md and its wording)."""
 
 import pathlib
 import re
@@ -9,8 +9,8 @@ import tempfile
 import unittest
 
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 
 import check_boundary  # noqa: E402
 import fake_crux  # noqa: E402
@@ -29,7 +29,7 @@ class SystemSources(unittest.TestCase):
     """Crux System through the boundary: the framework uses <crux/system.h> only."""
 
     def test_the_sources_pass_the_boundary_check_against_a_crux_that_publishes_system(self):
-        # The headers come from tests/tooling/fake_crux.py, which also lists the Access and web headers
+        # The headers come from tests/framework/tooling/fake_crux.py, which also lists the Access and web headers
         # that the composition zone includes, so this fixture publishes them too.
         with tempfile.TemporaryDirectory() as directory:
             crux = fake_crux.publish(directory)
@@ -40,7 +40,7 @@ class SystemSources(unittest.TestCase):
         # <zephyr/sys/reboot.h> inside Crux. A product never needs them, and no zone lists them.
         for header in ("zephyr/drivers/watchdog.h", "zephyr/drivers/hwinfo.h",
                        "zephyr/sys/reboot.h", "fsl_wdog.h"):
-            for tree in ("app/src", "framework/src", "framework/compose", "framework/os", "include"):
+            for tree in ("applications/managed_controller/src", "framework/src", "framework/compose", "framework/ports/zephyr", "include"):
                 with tempfile.TemporaryDirectory() as directory:
                     path = pathlib.Path(directory) / tree / "x.c"
                     path.parent.mkdir(parents=True)
@@ -50,7 +50,7 @@ class SystemSources(unittest.TestCase):
 
     def test_a_private_system_header_fails_in_every_tree(self):
         for name in ("crux/system_zephyr.h", "crux/system_port.h", "system_port.h"):
-            for tree in ("app/src", "framework/src", "framework/compose", "framework/os"):
+            for tree in ("applications/managed_controller/src", "framework/src", "framework/compose", "framework/ports/zephyr"):
                 with tempfile.TemporaryDirectory() as directory:
                     path = pathlib.Path(directory) / tree / "x.c"
                     path.parent.mkdir(parents=True)
@@ -65,7 +65,7 @@ class SystemSources(unittest.TestCase):
 
 
 class SystemFindings(unittest.TestCase):
-    NOTE = ROOT / "docs" / "findings" / "s4-system-composition.md"
+    NOTE = ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md"
 
     def test_the_findings_note_exists_and_uses_the_three_labels(self):
         text = self.NOTE.read_text()
@@ -109,18 +109,18 @@ class SystemFindings(unittest.TestCase):
     # Approved behaviour change: the board column is on the status page, the roadmap, the findings links are in
     # the findings index, and the row per capability is in the capabilities reference, which the README links.
     def test_the_roadmap_lists_the_watchdog_in_base_and_never_run_on_a_board(self):
-        self.assertIn("(docs/capabilities.md)", (ROOT / "README.md").read_text())
-        reference = (ROOT / "docs" / "capabilities.md").read_text()
+        self.assertIn("(docs/framework/capabilities.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
+        reference = (ROOT / "docs" / "framework" / "capabilities.md").read_text()
         # The watchdog of health supervision is a service of the base image.
         self.assertRegex(reference, r"(?m)^\|[^|\n]*watchdog[^|\n]*\|\s*`base`\s*\|")
-        roadmap = (ROOT / "docs" / "roadmap.md").read_text()
+        roadmap = (ROOT / "docs" / "framework" / "roadmap.md").read_text()
         row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
         self.assertIn("not run", row.group(0))
-        self.assertIn("s4-system-composition.md", (ROOT / "docs" / "findings" / "README.md").read_text())
+        self.assertIn("s4-system-composition.md", (ROOT / "docs" / "framework" / "findings" / "README.md").read_text())
 
     def test_the_changelog_names_system(self):
-        self.assertIn("`system`", (ROOT / "CHANGELOG.md").read_text())
+        self.assertIn("`system`", (ROOT / "docs" / "framework" / "changelog.md").read_text())
 
     def test_the_manifest_pins_the_approved_commit(self):
         manifest = (ROOT / "west.yml").read_text()
@@ -135,7 +135,7 @@ class SystemStartFailureWording(unittest.TestCase):
         return " ".join(pathlib.Path(path).read_text().split())
 
     def test_the_findings_row_for_a_failed_start_no_longer_says_it_always_means_no_watchdog(self):
-        text = self.words(ROOT / "docs" / "findings" / "s4-system-composition.md")
+        text = self.words(ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md")
         row = re.search(r"\| A start that fails \|[^|]*\|", text)
         self.assertIsNotNone(row)
         self.assertNotIn("the workload runs without a watchdog", row.group(0))
@@ -143,7 +143,7 @@ class SystemStartFailureWording(unittest.TestCase):
         self.assertIn("CRUX_ERR_NOT_SUPPORTED", row.group(0))
 
     def test_the_note_records_the_possible_reset_loop_and_the_supervision_it_needs(self):
-        text = self.words(ROOT / "docs" / "findings" / "s4-system-composition.md")
+        text = self.words(ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md")
         self.assertIn("keep resetting", text)
         self.assertIn("supervised and time-limited", text)
         self.assertIn("armed before workload_thread_start", text)
@@ -151,17 +151,17 @@ class SystemStartFailureWording(unittest.TestCase):
 
 class SystemWordingFixes(unittest.TestCase):
     def test_the_findings_note_carries_no_line_counts_that_a_later_edit_makes_wrong(self):
-        text = (ROOT / "docs" / "findings" / "s4-system-composition.md").read_text()
+        text = (ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md").read_text()
         self.assertNotIn("| Lines |", text)
         self.assertNotIn("wc -l", text)
 
     def test_the_findings_note_carries_no_line_counts_of_the_overlay_and_the_fragment(self):
-        text = " ".join((ROOT / "docs" / "findings" / "s4-system-composition.md").read_text().split())
+        text = " ".join((ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md").read_text().split())
         self.assertNotRegex(text, r"\d+ lines each")
         self.assertIn("The composition proper is the fragment and the overlay.", text)
 
     def test_the_findings_say_which_refused_feeds_fault_and_which_do_not(self):
-        text = " ".join((ROOT / "docs" / "findings" / "s4-system-composition.md").read_text().split())
+        text = " ".join((ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md").read_text().split())
         self.assertIn("without moving the lifecycle to faulted", text)
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@
  * The trial of a test image (specification section 6.1, D7): the framework's health verdict, and
  * the confirmation or planned reset that the update component carries out on that verdict through
  * the image state port (image_state_port.h). Plain C with ISO C includes only
- * (tests/host/test_image_trial.c). No image builds it yet: Crux has no image state provider for
+ * (tests/framework/host/test_image_trial.c). No image builds it yet: Crux has no image state provider for
  * Zephyr (gap C10).
  *
  * Times are milliseconds of the monotonic clock since the start of the boot, which the caller

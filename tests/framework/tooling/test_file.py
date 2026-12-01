@@ -6,7 +6,7 @@ import pathlib
 import unittest
 
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 
 def code_lines(path):
@@ -18,7 +18,7 @@ class FileBuildFiles(unittest.TestCase):
     def test_the_zone_library_is_the_only_target_that_links_the_composition_interface(self):
         zone = "\n".join(code_lines(ROOT / "framework" / "compose" / "CMakeLists.txt"))
         self.assertRegex(zone, r"target_link_libraries\(compose PRIVATE[^)]*crux::file_zephyr")
-        for path in sorted(ROOT.glob("app/**/CMakeLists.txt")):
+        for path in sorted(ROOT.glob("applications/managed_controller/**/CMakeLists.txt")):
             if path.parent.name == "compose":
                 continue
             self.assertNotIn("crux::file_zephyr", "\n".join(code_lines(path)), str(path))
@@ -35,7 +35,7 @@ class FileBuildFiles(unittest.TestCase):
 
 
 class FileFindings(unittest.TestCase):
-    NOTE = ROOT / "docs" / "findings" / "s3-file-composition.md"
+    NOTE = ROOT / "docs" / "framework" / "findings" / "s3-file-composition.md"
 
     def test_the_findings_note_exists_and_uses_both_labels(self):
         text = self.NOTE.read_text()

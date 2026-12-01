@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""scripts/analyze_zephyr.py: clang-tidy over this repository's sources of a native_sim build.
+"""scripts/framework/analyze_zephyr.py: clang-tidy over this repository's sources of a native_sim build.
 
 Criterion 41, delivery stage 3: clang-tidy also analyses the Zephyr sources from the native_sim compile
 database. The script keeps the options that the analysis needs and drops the GCC options that clang
-does not accept; the base job runs it on the application scenario's build (scripts/ci/checks.toml).
+does not accept; the base job runs it on the application scenario's build (scripts/framework/ci/checks.toml).
 """
 
 import json
@@ -12,9 +12,9 @@ import sys
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
-sys.path.insert(0, str(ROOT / "tests" / "tooling"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
+sys.path.insert(0, str(ROOT / "tests" / "framework" / "tooling"))
 
 import analyze_zephyr  # noqa: E402
 import ci_map  # noqa: E402
@@ -78,11 +78,11 @@ class CiCheck(unittest.TestCase):
         run = ci_map.run("static-analysis-zephyr")
         self.assertIn("crux_fwk.native_sim.application", run)
         self.assertIn("compile_commands.json", run)
-        self.assertIn("scripts/analyze_zephyr.py", run)
+        self.assertIn("scripts/framework/analyze_zephyr.py", run)
 
     def test_the_script_finds_its_repository_from_its_own_place(self):
         # CI starts the check in the workspace folder, which is no Git repository.
-        script = (ROOT / "scripts" / "analyze_zephyr.py").read_text()
+        script = (ROOT / "scripts" / "framework" / "analyze_zephyr.py").read_text()
         self.assertIn("pathlib.Path(__file__).resolve().parents[1]", script)
         self.assertNotIn("analyze_host.repo_root()", script)
 
@@ -91,10 +91,10 @@ class PrerequisiteRefused(unittest.TestCase):
     """Criterion 27: a start prerequisite on a service that the build leaves out fails the build."""
 
     def test_the_module_refuses_it_with_a_clear_message(self):
-        cmake = (ROOT / "zephyr" / "CMakeLists.txt").read_text()
+        cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
         self.assertIn('"TIME:CRUX_FWK_TIME_SYNC:time synchronisation"', cmake)
         self.assertIn("which this build leaves out", cmake)
-        kconfig = (ROOT / "zephyr" / "Kconfig").read_text()
+        kconfig = (ROOT / "framework" / "Kconfig").read_text()
         block = kconfig[kconfig.index("config CRUX_FWK_PREREQUISITE_TIME"):]
         block = block[:block.index("\nconfig ")]
         self.assertNotIn("depends on", block)

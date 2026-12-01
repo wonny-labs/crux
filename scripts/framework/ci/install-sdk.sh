@@ -4,7 +4,7 @@
 # `west sdk install`, run in the given Zephyr folder. An SDK that is already there (restored from a
 # cache) is kept. GH_TOKEN, when set, is passed to west for the download.
 #
-#   scripts/ci/install-sdk.sh ZEPHYR_FOLDER
+#   scripts/framework/ci/install-sdk.sh ZEPHYR_FOLDER
 set -euo pipefail
 zephyr=${1:-}
 if [[ -z "$zephyr" || $# -ne 1 ]]; then

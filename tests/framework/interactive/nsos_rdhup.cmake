@@ -12,9 +12,9 @@
 #
 # Provenance: adapted from Crux tests/native/web_https/nsos_rdhup.cmake at bf9a0bb1fbc0 (the pinned
 # Crux, Apache-2.0), without its --no-rdhup test switch. Crux documents the limit in
-# docs/https-composition.md, "Abrupt close and the CPU spin".
+# docs/framework/https-composition.md, "Abrupt close and the CPU spin".
 # Removal: replace this file with the version that Crux publishes for products, or drop it when
-# Zephyr's driver reports EPOLLRDHUP itself. docs/native-sim-interactive.md, "Limits", says the same.
+# Zephyr's driver reports EPOLLRDHUP itself. docs/framework/native-sim-interactive.md, "Limits", says the same.
 
 if(NOT CONFIG_BOARD_NATIVE_SIM OR NOT CONFIG_NET_NATIVE_OFFLOADED_SOCKETS)
     message(FATAL_ERROR "nsos_rdhup.cmake is for native_sim with offloaded sockets only")

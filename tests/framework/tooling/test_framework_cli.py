@@ -4,7 +4,7 @@
 The framework starts the Crux serial console, with its login and first-account setup, through the
 composition interface <crux/cli_zephyr.h> in the composition zone (framework/compose/cli_start.c),
 behind a port header of the portable core (framework/src/cli_port.h). The service is the Kconfig
-symbol CRUX_FWK_CLI_SERIAL of zephyr/Kconfig. The board file of the RT1060-EVKB
+symbol CRUX_FWK_CLI_SERIAL of framework/Kconfig. The board file of the RT1060-EVKB
 names the console's UART with the alias crux-serial0, and the native_sim scenario of the base
 image types the first-account setup into an emulated UART.
 """
@@ -15,7 +15,7 @@ import unittest
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 SYMBOL = "CRUX_FWK_CLI_SERIAL"
 
 
@@ -30,9 +30,9 @@ def code_of(text):
 
 
 def kconfig_entry(name):
-    text = read("zephyr/Kconfig")
+    text = read("framework/Kconfig")
     match = re.search(rf"^config {name}\n(.*?)(?=^\S)", text, flags=re.DOTALL | re.MULTILINE)
-    assert match, f"zephyr/Kconfig has no config {name}"
+    assert match, f"framework/Kconfig has no config {name}"
     return match.group(1)
 
 
@@ -56,13 +56,13 @@ class Kconfig(unittest.TestCase):
         self.assertRegex(entry, r"depends on .*CRUX_FWK_MANAGEMENT")
 
     def test_the_service_sits_inside_the_framework_menu(self):
-        text = read("zephyr/Kconfig")
+        text = read("framework/Kconfig")
         start = text.index("if CRUX_FWK\n")
         end = text.index("endif # CRUX_FWK")
         self.assertIn(f"config {SYMBOL}\n", text[start:end])
 
     def test_no_service_excludes_another(self):
-        code = "\n".join(line for line in read("zephyr/Kconfig").splitlines()
+        code = "\n".join(line for line in read("framework/Kconfig").splitlines()
                          if not line.strip().startswith("#"))
         self.assertNotRegex(code, r"depends on [^\n]*!CRUX_FWK")
 
@@ -131,19 +131,19 @@ class PortAndZone(unittest.TestCase):
 
 class BaseImage(unittest.TestCase):
     def test_the_fragment_turns_on_the_console(self):
-        values = conf_values("app/conf/base.conf")
+        values = conf_values("applications/managed_controller/conf/base.conf")
         for key in ("CONFIG_CRUX_SERIAL", "CONFIG_CRUX_CLI", "CONFIG_CRUX_CLI_CONSOLE"):
             self.assertEqual("y", values.get(key), key)
         self.assertEqual("n", values.get("CONFIG_SHELL"))
 
     def test_the_console_runs_in_the_device_management_band(self):
-        for path in ("app/conf/base.conf", "tests/framework/base/prj.conf"):
+        for path in ("applications/managed_controller/conf/base.conf", "tests/framework/base/prj.conf"):
             with self.subTest(path=path):
                 priority = int(conf_values(path)["CONFIG_CRUX_CLI_CONSOLE_PRIORITY"])
                 self.assertTrue(11 <= priority <= 13, priority)
 
     def test_the_board_file_names_the_console_uart(self):
-        text = code_of(read("app/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay"))
+        text = code_of(read("applications/managed_controller/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay"))
         self.assertRegex(text, r"crux-serial0\s*=\s*&lpuart3\s*;")
         self.assertRegex(text, r"&lpuart3\s*\{[^}]*status\s*=\s*\"okay\"")
         # Logging keeps LPUART1, so the console and the log never share a UART.
@@ -151,7 +151,7 @@ class BaseImage(unittest.TestCase):
         self.assertNotRegex(text, r"crux-serial0\s*=\s*&lpuart1\b")
 
     def test_no_other_board_file_or_fragment_names_the_alias(self):
-        for path in sorted((ROOT / "app").rglob("*")):
+        for path in sorted((ROOT / "applications" / "managed_controller").rglob("*")):
             if path.suffix not in (".overlay", ".conf") or path.name == "mimxrt1060_evk_mimxrt1062_qspi.overlay":
                 continue
             code = "\n".join(line.split("#", 1)[0] if path.suffix == ".conf" else line
@@ -176,15 +176,15 @@ class BaseImage(unittest.TestCase):
 class ContributingTable(unittest.TestCase):
     def test_the_boundary_table_names_every_composition_interface(self):
         import sys
-        sys.path.insert(0, str(ROOT / "scripts"))
+        sys.path.insert(0, str(ROOT / "scripts" / "framework"))
         import check_boundary
 
         text = read("CONTRIBUTING.md")
         rows = {line.split("|")[1].strip(): line for line in text.splitlines()
-                if line.startswith(("| `app/", "| `framework/"))}
+                if line.startswith(("| `applications/managed_controller/", "| `framework/"))}
         for name in sorted(check_boundary.COMPOSITION_CRUX_HEADERS):
             with self.subTest(header=name):
-                for tree in ("`app/src` (`main()` of `base` and `minimal`)",
+                for tree in ("`applications/managed_controller/src` (`main()` of `base` and `minimal`)",
                              "`framework/compose/` (the composition zone of the module)"):
                     self.assertIn(f"`<{name}>`", rows[tree], tree)
 

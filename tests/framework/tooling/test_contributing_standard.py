@@ -4,7 +4,7 @@ of the product's Kconfig symbols, and the section on static analysis and the cod
 the facts that were measured on main at merge e11e971.
 
 The numbers in the section are pinned against the repository itself, so they cannot drift without a
-failing test: the host-built sources are read from tests/host/CMakeLists.txt and the tracked sources
+failing test: the host-built sources are read from tests/framework/host/CMakeLists.txt and the tracked sources
 come from git."""
 
 import pathlib
@@ -15,8 +15,8 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 
 import analyze_host  # noqa: E402
 import check_spdx  # noqa: E402
@@ -30,7 +30,7 @@ HEADING = "## Static analysis and coding standard"
 
 
 def contributing():
-    return (ROOT / "CONTRIBUTING.md").read_text()
+    return (ROOT / "docs" / "framework" / "contributing.md").read_text()
 
 
 def section():
@@ -51,16 +51,16 @@ def without_cmake_comments(text):
 
 
 def host_built_sources():
-    """The sources of this repository that tests/host builds, read from its CMake files."""
+    """The sources of this repository that tests/framework/host builds, read from its CMake files."""
     sources = set()
-    host = without_cmake_comments((ROOT / "tests/host/CMakeLists.txt").read_text())
+    host = without_cmake_comments((ROOT / "tests/framework/host/CMakeLists.txt").read_text())
     for name in re.findall(r"(?<![\w./-])([\w./-]+\.c)\b", host):
-        sources.add((ROOT / "tests/host" / name).resolve())
+        sources.add((ROOT / "tests/framework/host" / name).resolve())
     return sources
 
 
 def tracked_c_sources():
-    """The sources that scripts/analyze_host.py lists: tracked, or new and not ignored."""
+    """The sources that scripts/framework/analyze_host.py lists: tracked, or new and not ignored."""
     return {path.resolve() for path in analyze_host.tracked_sources(ROOT)}
 
 
@@ -81,18 +81,18 @@ def product_sources_with_warning_flags():
     """Basenames of the sources that the application's CMake files build with -Wall -Wextra -Werror."""
     flags = "-Wall -Wextra -Werror"
     flagged = set()
-    app = (ROOT / "app/CMakeLists.txt").read_text()
+    app = (ROOT / "applications/managed_controller/CMakeLists.txt").read_text()
     if f"target_compile_options(app PRIVATE {flags})" in app:
         for args in statements(app, "target_sources"):
             if args.startswith("app "):
                 flagged |= c_names(args)
     # The framework library of the module, for the base image.
-    module = (ROOT / "zephyr/CMakeLists.txt").read_text()
+    module = (ROOT / "framework/CMakeLists.txt").read_text()
     if f"zephyr_library_compile_options({flags})" in module:
         for args in statements(module, "zephyr_library_sources"):
             flagged |= c_names(args)
     # The application template, which a product copies.
-    template = (ROOT / "template/app/CMakeLists.txt").read_text()
+    template = (ROOT / "templates/framework-product/app/CMakeLists.txt").read_text()
     if f"target_compile_options(app PRIVATE {flags})" in template:
         for args in statements(template, "target_sources"):
             if args.startswith("app "):
@@ -108,7 +108,7 @@ def product_sources_with_warning_flags():
 
 def scenario_cmake_files():
     return sorted([*(ROOT / "tests").glob("framework/*/CMakeLists.txt"),
-                   ROOT / "tests" / "product_integration" / "CMakeLists.txt"])
+                   ROOT / "tests" / "framework" / "product_integration" / "CMakeLists.txt"])
 
 
 def sources_given_compile_options_by_scenarios():
@@ -132,21 +132,21 @@ class ProductKconfigPrefix(unittest.TestCase):
         self.assertIn("refuses", body)
         self.assertIn("as a further owner of the native watchdog", body)
         self.assertIn("not because of the prefix", body)
-        self.assertIn("docs/findings/s4-system-composition.md", body)
+        self.assertIn("docs/framework/findings/s4-system-composition.md", body)
         self.assertIn("37c92b18", body)
         self.assertIn("8e3737d2", body)
         self.assertNotIn("at the pinned commit", body)
         self.assertNotRegex(body, r"same prefix, so")
-        finding = (ROOT / "docs/findings/s4-system-composition.md").read_text()
+        finding = (ROOT / "docs/framework/findings/s4-system-composition.md").read_text()
         for symbol in ("CRUX_CONTROLLER_M3", "WDT_SHELL", "HWINFO_SHELL", "TASK_WDT_HW_FALLBACK"):
             self.assertIn(symbol, finding)
             self.assertIn(symbol, body.replace("CONFIG_", "") if symbol != "CRUX_CONTROLLER_M3" else body)
 
     def test_the_product_defines_no_symbol_of_the_sample(self):
-        self.assertNotIn("config CRUX_CONTROLLER_M3", (ROOT / "app/Kconfig").read_text())
+        self.assertNotIn("config CRUX_CONTROLLER_M3", (ROOT / "applications/managed_controller/Kconfig").read_text())
 
     def test_every_product_symbol_has_the_prefix(self):
-        for line in (ROOT / "app/Kconfig").read_text().splitlines():
+        for line in (ROOT / "applications/managed_controller/Kconfig").read_text().splitlines():
             match = re.match(r"\s*(?:menu)?config (\w+)", line)
             if match:
                 self.assertTrue(match.group(1).startswith("CRUX_FWK_"), line)
@@ -168,7 +168,7 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         self.assertIn("clang-format 18.1.8", body)
         self.assertIn("every tracked C file", body)
-        self.assertIn("`scripts/check-format.sh`", body)
+        self.assertIn("`scripts/framework/check-format.sh`", body)
 
     def test_tidy_scope_and_the_not_analysed_list_match_the_repository(self):
         body = flat(section())
@@ -181,11 +181,11 @@ class StaticAnalysisSection(unittest.TestCase):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
         self.assertIn("the 27 sources", body)
-        self.assertIn("`scripts/analyze_host.py`", body)
+        self.assertIn("`scripts/framework/analyze_host.py`", body)
         self.assertIn("32 today", body)
         self.assertIn("of the 32 sources above", body)
         # Criterion 41, delivery stage 3: the Zephyr sources from the native_sim compile database.
-        self.assertIn("`scripts/analyze_zephyr.py`", body)
+        self.assertIn("`scripts/framework/analyze_zephyr.py`", body)
         self.assertIn("`static-analysis-zephyr`", body)
         self.assertIn("the sources that the host tests do not build", body)
         self.assertIn("Zephyr or Crux headers or Kconfig values", body)
@@ -224,7 +224,7 @@ class StaticAnalysisSection(unittest.TestCase):
 
     def test_identifier_naming_is_listed_without_options(self):
         body = flat(section())
-        tidy = (ROOT / ".clang-tidy").read_text()
+        tidy = (ROOT / "scripts" / "framework" / "pending" / ".clang-tidy").read_text()
         self.assertRegex(tidy, r"(?m)^\s*readability-identifier-naming\s*$")
         self.assertNotIn("CheckOptions", tidy)
         self.assertIn("`readability-identifier-naming` without options", body)
@@ -236,14 +236,14 @@ class StaticAnalysisSection(unittest.TestCase):
 
     def test_other_checks_are_named_with_where_they_run(self):
         body = flat(section())
-        self.assertIn("`scripts/check_boundary.py`", body)
+        self.assertIn("`scripts/framework/check_boundary.py`", body)
         self.assertIn("`Boundary check`", body)
-        self.assertIn("`.github/workflows/budget.yml`", body)
+        self.assertIn("`.github/workflows/framework-budget.yml`", body)
         self.assertIn("`Static analysis`", body)
 
     # Approved behaviour change (criterion 41, delivery stage 2): the host-test coverage is reported by
     # gcovr in the check host-coverage. Approved behaviour change (criterion 41, Framework MVP part,
-    # 2026-11-28): the check gates at a threshold, which tests/tooling/test_host_coverage_gate.py holds,
+    # 2026-11-28): the check gates at a threshold, which tests/framework/tooling/test_host_coverage_gate.py holds,
     # and the text says so. Approved change (2026-11-30): the check native-sim-coverage reports the
     # native_sim line coverage without a threshold, and the text says so. The other tools stay out.
     def test_what_is_not_measured_or_linted_is_stated_and_true(self):
@@ -261,7 +261,7 @@ class StaticAnalysisSection(unittest.TestCase):
         self.assertIn("in the job summary, without a threshold", body)
         self.assertIn("low coverage never fails the check; a failing run does", body)
         row = next(
-            line for line in (ROOT / "CONTRIBUTING.md").read_text().splitlines()
+            line for line in (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines()
             if line.startswith("| `ci.yml`")
         )
         self.assertIn("`native-sim-coverage`", row)
@@ -269,7 +269,7 @@ class StaticAnalysisSection(unittest.TestCase):
         workflows = " ".join(
             p.read_text().lower() for p in (ROOT / ".github/workflows").glob("*.yml")
         )
-        # The checks of the workflows are in the CI map file and the scripts of scripts/ci.
+        # The checks of the workflows are in the CI map file and the scripts of scripts/framework/ci.
         workflows += " ".join(p.read_text().lower() for p in ci_map.ci_sources())
         for tool in ("lcov", "ruff", "flake8", "pylint", "shellcheck", "yamllint"):
             self.assertNotIn(tool, workflows)
@@ -304,7 +304,7 @@ def ci_row():
 
 class CiJobTable(unittest.TestCase):
     def setUp(self):
-        workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+        workflow = yaml.safe_load((ROOT / ".github/workflows/framework-ci.yml").read_text())
         self.jobs = workflow["jobs"]
 
     def test_the_row_names_every_job_of_ci_yml(self):
@@ -319,15 +319,15 @@ class CiJobTable(unittest.TestCase):
         self.assertIn("`Patch style`", row)
         self.assertIn("checkpatch", row)
         self.assertIn("BRACES", row)
-        self.assertIn("`scripts/check-patch.sh`", row)
+        self.assertIn("`scripts/framework/check-patch.sh`", row)
 
     @ci_map.needs_tomllib
     def test_the_spdx_step_is_in_the_tooling_job(self):
         self.assertIn("spdx", ci_map.ids("tooling"))
-        self.assertEqual("python scripts/check_spdx.py\n", ci_map.run("spdx"))
+        self.assertEqual("python scripts/framework/check_spdx.py\n", ci_map.run("spdx"))
         row = ci_row()
         self.assertIn("`spdx`", row)
-        self.assertIn("`scripts/check_spdx.py`", row)
+        self.assertIn("`scripts/framework/check_spdx.py`", row)
 
     @ci_map.needs_tomllib
     def test_the_kit_step_is_in_the_boundary_job(self):
@@ -340,23 +340,23 @@ class CiJobTable(unittest.TestCase):
 class SpdxAndPatchStyleFacts(unittest.TestCase):
     def test_the_section_states_the_spdx_check_as_the_script_defines_it(self):
         body = flat(section())
-        self.assertIn("`scripts/check_spdx.py`", body)
+        self.assertIn("`scripts/framework/check_spdx.py`", body)
         self.assertIn("first-party C, CMake, Kconfig, Python and shell files", body)
-        script = (ROOT / "scripts/check_spdx.py").read_text()
+        script = (ROOT / "scripts/framework/check_spdx.py").read_text()
         for suffix in ('".c"', '".h"', '".py"', '".sh"', '".cmake"', '"CMakeLists.txt"', '"Kconfig"'):
             self.assertIn(suffix, script)
 
     def test_the_section_states_the_checkpatch_gate_as_the_script_defines_it(self):
         body = flat(section())
-        self.assertIn("`scripts/check-patch.sh`", body)
+        self.assertIn("`scripts/framework/check-patch.sh`", body)
         self.assertIn("BRACES", body)
         self.assertIn("changed C lines", body)
-        script = (ROOT / "scripts/check-patch.sh").read_text()
+        script = (ROOT / "scripts/framework/check-patch.sh").read_text()
         self.assertIn('types="${CHECKPATCH_TYPES:-BRACES}"', script)
         self.assertIn("'*.c' '*.h'", script)
-        # The Patch style job runs scripts/ci/check-patch-range.sh, which runs the script.
-        self.assertIn("scripts/ci/check-patch-range.sh", (ROOT / "scripts/ci/checks.toml").read_text())
-        self.assertIn("exec scripts/check-patch.sh", (ROOT / "scripts/ci/check-patch-range.sh").read_text())
+        # The Patch style job runs scripts/framework/ci/check-patch-range.sh, which runs the script.
+        self.assertIn("scripts/framework/ci/check-patch-range.sh", (ROOT / "scripts/framework/ci/checks.toml").read_text())
+        self.assertIn("exec scripts/framework/check-patch.sh", (ROOT / "scripts/framework/ci/check-patch-range.sh").read_text())
 
     def test_the_not_done_line_still_holds_for_python_shell_yaml_and_cmake(self):
         # Header and brace checks are not linting of the languages: no linter is configured.
@@ -365,7 +365,7 @@ class SpdxAndPatchStyleFacts(unittest.TestCase):
 
 class ContentRules(unittest.TestCase):
     """The section that says what may not be added is called "Content rules", keeps the employer
-    and private-repository items of the public repository, and docs/reviewing.md points at it."""
+    and private-repository items of the public repository, and docs/framework/reviewing.md points at it."""
 
     HEADING = "## Content rules"
 
@@ -384,14 +384,14 @@ class ContentRules(unittest.TestCase):
         body = self.body()
         for needle in ("Everything here is public.", "a name of an employer or customer",
                        "a proprietary product or runtime", "a private repository",
-                       "a reference to a private planning document", "tests/tooling/test_public_text.py",
+                       "a reference to a private planning document", "tests/framework/tooling/test_public_text.py",
                        "the memory sizes of a real product", "secrets, keys or credentials",
                        "an absolute path of a personal or build machine", "Apache-2.0",
                        "no firmware image, `.elf` or `.map` file"):
             self.assertIn(needle, body, needle)
 
     def test_the_review_checklist_points_at_the_section(self):
-        reviewing = (ROOT / "docs" / "reviewing.md").read_text()
+        reviewing = (ROOT / "docs" / "framework" / "reviewing.md").read_text()
         self.assertIn('"Content rules"', reviewing)
         self.assertNotIn('"A public repository"', reviewing)
 

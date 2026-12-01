@@ -2,7 +2,7 @@
 
 This page sets up the environment and takes you to a first working command, on x86_64 Linux without a board.
 The Dev Container is the route: one Docker image with the tools of the CI jobs. The [Tutorial](tutorial.md)
-continues from here and builds the base image. This repository builds two configurations of `app/`:
+continues from here and builds the base image. This repository builds two configurations of `applications/managed_controller/`:
 
 - `base`: the controller image with every framework service and no application ([definition](glossary.md#framework-and-build-configurations)).
 - `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).
@@ -20,7 +20,7 @@ The words west, workspace, Twister, `native_sim`, pin and Dev Container are defi
   [Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate).
 - If your network's proxy re-signs TLS, downloads in the image build or in the container fail with a certificate
   error such as `curl: (60) SSL certificate problem: unable to get local issuer certificate`, or the same from pip,
-  Git or west. Put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `.devcontainer/certs/` before the first run, never in a
+  Git or west. Put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `scripts/framework/pending/devcontainer/certs/` before the first run, never in a
   commit; [Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate)
   and the [folder README](../.devcontainer/certs/README.md) give the steps.
 
@@ -55,17 +55,17 @@ the first run already pulls an image.
    cd crux-controller
    ```
 
-3. First run. This builds the image, then runs `.devcontainer/setup.sh` in the container: it creates the virtual
+3. First run. This builds the image, then runs `scripts/framework/pending/devcontainer/setup.sh` in the container: it creates the virtual
    environment, fetches Zephyr and the modules with `west init -l` and `west update`, installs the Python
    requirements of Zephyr and installs the Zephyr SDK. It downloads several GiB (see
    [Network and prerequisites](dev-container.md#network-and-prerequisites)). Later runs find all of it already there.
 
    ```bash
-   bash scripts/dev-shell.sh west --version
+   bash scripts/framework/dev-shell.sh west --version
    ```
 
    It is done when the command returns with status 0 after these lines (the SDK and west versions are those of
-   `.devcontainer/Dockerfile` and `.devcontainer/requirements-tools.txt`):
+   `scripts/framework/pending/devcontainer/Dockerfile` and `scripts/framework/pending/devcontainer/requirements-tools.txt`):
 
    ```text
    setup: workspace /workspaces/ws, Zephyr SDK 1.0.1, West version: v1.4.0
@@ -75,7 +75,7 @@ the first run already pulls an image.
    If it stops, the last line names the step:
 
    ```text
-   setup: failed during <step>; rerun: bash .devcontainer/setup.sh. See docs/troubleshooting.md.
+   setup: failed during <step>; rerun: bash scripts/framework/pending/devcontainer/setup.sh. See docs/framework/troubleshooting.md.
    ```
 
    Read the lines above it, fix the cause and run the same command again: the setup carries on where it stopped.

@@ -6,7 +6,7 @@
  * The port of the image state (specification section 6.1), implemented by the update component
  * over Crux's image state contract. Crux has no image state provider for Zephyr yet (gap C10), so
  * no image implements this port and no image builds image_trial.c; the host tests implement it with
- * a fake (tests/host/test_image_trial.c).
+ * a fake (tests/framework/host/test_image_trial.c).
  *
  * The partition layout, the image format and the confirmation call come from Crux's secure boot
  * work; this port names none of them. With MCUboot, a test image that is not confirmed is reverted

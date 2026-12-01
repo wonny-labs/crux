@@ -6,7 +6,7 @@
  * The application contract of the controller framework (specification sections 3 and 4.4 to 4.8):
  * the registrations that an application makes in init, the task watchdog channel lifecycle, and
  * the calls of init, start, stop and safe_state with the clean-up that each failure needs. Plain C
- * with ISO C includes only (tests/host/test_app_contract.c).
+ * with ISO C includes only (tests/framework/host/test_app_contract.c).
  *
  * Who calls what (section 3.3):
  *   - one framework thread calls crux_fwk_contract_run_init(), crux_fwk_contract_start()

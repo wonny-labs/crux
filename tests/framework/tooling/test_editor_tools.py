@@ -5,7 +5,7 @@ clangd (the binary in the image and the VS Code extension) is the language serve
 reads the compile database of the last board build of the VS Code task. The C/C++ extension is installed for its
 debugger (CMake Tools debugs with it) with its IntelliSense off, and gdb is in the image. The west completion
 script comes from the west of the virtual environment, which lives in the cache volume and not in the image, so
-.devcontainer/setup.sh writes it on every run into bash-completion's user folder. Nothing here starts VS Code,
+scripts/framework/pending/devcontainer/setup.sh writes it on every run into bash-completion's user folder. Nothing here starts VS Code,
 clangd or a container.
 """
 
@@ -16,8 +16,8 @@ import unittest
 
 from test_devcontainer import WEST_UPDATE, SetupFixture
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-DEVCONTAINER = ROOT / ".devcontainer"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+DEVCONTAINER = ROOT / "scripts/framework/pending/devcontainer"
 CLANG_VERSION = "1:18.1.3-1ubuntu1"
 
 
@@ -64,19 +64,19 @@ class Clangd(unittest.TestCase):
         self.assertTrue((ROOT / ".clang-format").is_file())
 
     def test_clangd_reads_the_compile_database_of_the_last_board_build(self):
-        # The folder is the link that scripts/build-board.sh points at its last build, the one the profiles use.
-        config = (ROOT / ".clangd").read_text()
+        # The folder is the link that scripts/framework/build-board.sh points at its last build, the one the profiles use.
+        config = (ROOT / "scripts" / "framework" / "pending" / "clangd").read_text()
         match = re.search(r"(?m)^  CompilationDatabase: (\S+)$", config)
         self.assertIsNotNone(match, config)
         self.assertIn("CompileFlags:", config)
-        tasks = {t["label"]: t for t in json.loads((ROOT / ".vscode" / "tasks.json").read_text())["tasks"]}
+        tasks = {t["label"]: t for t in json.loads((ROOT / "scripts/framework/pending/vscode" / "tasks.json").read_text())["tasks"]}
         # Board: Flash is one bash command that ends in `exec west flash -d <folder> ...`.
         flash = tasks["Board: Flash"]["args"][-1].split("exec west flash", 1)[1].split()
         self.assertEqual(match.group(1), flash[flash.index("-d") + 1])
-        self.assertIn(match.group(1).split("/")[-1], (ROOT / "scripts" / "build-board.sh").read_text())
+        self.assertIn(match.group(1).split("/")[-1], (ROOT / "scripts" / "framework" / "build-board.sh").read_text())
 
 
-# The GCC options that Zephyr adds to this repository's board build (zephyr/CMakeLists.txt and
+# The GCC options that Zephyr adds to this repository's board build (framework/CMakeLists.txt and
 # cmake/compiler/gcc/compiler_flags.cmake and target_arm.cmake) and that clang rejects or ignores, plus
 # -fno-freestanding of native_sim builds, so that the list stays equal to Crux's.
 GCC_ONLY = ["-fno-reorder-functions", "-fno-defer-pop", "--param=min-pagesize=0", "-fno-freestanding",
@@ -97,7 +97,7 @@ def remove_list(text):
 
 class ClangdGccOnlyFlags(unittest.TestCase):
     def test_the_repository_config_removes_the_gcc_only_flags_for_every_file(self):
-        fragments = (ROOT / ".clangd").read_text().split("\n---\n")
+        fragments = (ROOT / "scripts" / "framework" / "pending" / "clangd").read_text().split("\n---\n")
         unconditional = [f for f in fragments if "Remove:" in f]
         self.assertEqual(1, len(unconditional))
         self.assertNotIn("If:", unconditional[0])

@@ -4,7 +4,7 @@
 
 /*
  * The framework's policy for Crux Reboot and the operator reset marker (specification section 5.1,
- * gap C14). Plain C with ISO C includes only (tests/host/test_reboot_policy.c).
+ * gap C14). Plain C with ISO C includes only (tests/framework/host/test_reboot_policy.c).
  *
  * The framework starts no Crux reboot worker. Its own reboot thread calls crux_reboot_work_once(),
  * which carries out an accepted request on the calling thread and asks the policy a second time
@@ -19,7 +19,7 @@
  * A pass that carried out nothing withdraws nothing: a request posted just before such a pass ends
  * keeps its mark.
  *
- * The port is implemented in the adapter zone (framework/os/reboot_zephyr.c), which knows the
+ * The port is implemented in the adapter zone (framework/ports/zephyr/reboot_zephyr.c), which knows the
  * reboot thread and writes the retained region; the composition zone registers
  * crux_fwk_reboot_policy_allow() as the Crux Reboot policy callback
  * (framework/compose/supervision_start.c). Documented but optional: <crux/reboot.h> says that a
@@ -51,7 +51,7 @@ bool crux_fwk_reboot_policy_allow(const reboot_policy_port_t *port);
  * call request_ended when the call carried out a request that ended without a reset. */
 void crux_fwk_reboot_policy_pass(const reboot_policy_port_t *port);
 
-/* The port of this image (framework/os/reboot_zephyr.c). */
+/* The port of this image (framework/ports/zephyr/reboot_zephyr.c). */
 const reboot_policy_port_t *crux_fwk_reboot_policy_port(void);
 
 #endif

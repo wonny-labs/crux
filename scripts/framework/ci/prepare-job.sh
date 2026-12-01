@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Prepare the west workspace of one CI job of scripts/ci/checks.toml before its checks run:
+# Prepare the west workspace of one CI job of scripts/framework/ci/checks.toml before its checks run:
 #
-#   scripts/ci/prepare-job.sh JOB
+#   scripts/framework/ci/prepare-job.sh JOB
 #
-# The GitHub workflows and scripts/ci/jenkins/run-job.sh call it after they installed the job's
+# The GitHub workflows and scripts/framework/ci/jenkins/run-job.sh call it after they installed the job's
 # tools, and only when the tier selected a check of the job. The clone must be the folder
 # crux-controller in the west workspace folder. A job whose checks set up their own workspace, or
 # need none, prepares nothing here. See CONTRIBUTING.md#ci-tiers.
 set -euo pipefail
 job=${1:-}
 if [[ -z "$job" || $# -ne 1 ]]; then
-    printf 'Usage: %s JOB (see scripts/ci/run-tier.sh --list-jobs)\n' "$0" >&2
+    printf 'Usage: %s JOB (see scripts/framework/ci/run-tier.sh --list-jobs)\n' "$0" >&2
     exit 2
 fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -29,7 +29,7 @@ fetch_workspace() {
 }
 
 install_sdk() {
-    crux-controller/scripts/ci/install-sdk.sh zephyr
+    scripts/framework/ci/install-sdk.sh zephyr
 }
 
 case "$job" in
@@ -58,7 +58,7 @@ case "$job" in
         install_sdk
         ;;
     *)
-        printf 'error: scripts/ci/prepare-job.sh does not know job %s. Add its set-up here. See CONTRIBUTING.md#ci-tiers.\n' "$job" >&2
+        printf 'error: scripts/framework/ci/prepare-job.sh does not know job %s. Add its set-up here. See CONTRIBUTING.md#ci-tiers.\n' "$job" >&2
         exit 2
         ;;
 esac

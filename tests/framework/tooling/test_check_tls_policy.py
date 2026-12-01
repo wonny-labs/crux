@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/check_tls_policy.py, the TLS policy check of criterion 39 (requirement SEC7).
+"""Tests of scripts/framework/check_tls_policy.py, the TLS policy check of criterion 39 (requirement SEC7).
 
 The rules held here, on the resolved .config of a build:
 
@@ -27,10 +27,10 @@ import sys
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "check_tls_policy.py"
-sys.path.insert(0, str(ROOT / "scripts"))
-sys.path.insert(0, str(ROOT / "tests" / "tooling"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "framework" / "check_tls_policy.py"
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
+sys.path.insert(0, str(ROOT / "tests" / "framework" / "tooling"))
 
 import check_tls_policy  # noqa: E402
 import ci_map  # noqa: E402
@@ -263,14 +263,14 @@ class Command(unittest.TestCase):
 
     def test_a_missing_config_is_a_usage_error(self):
         result = subprocess.run([sys.executable, str(SCRIPT), "--config", "/nonexistent/.config",
-                                 "--reference", str(ROOT / "app/conf/base.conf"), "--header-root", str(ROOT)],
+                                 "--reference", str(ROOT / "applications/managed_controller/conf/base.conf"), "--header-root", str(ROOT)],
                                 capture_output=True, text=True)
         self.assertEqual(2, result.returncode, result.stdout + result.stderr)
 
 
 class ThisRepository(unittest.TestCase):
     def test_the_base_configuration_states_the_key_type(self):
-        text = (ROOT / "app/conf/base.conf").read_text()
+        text = (ROOT / "applications/managed_controller/conf/base.conf").read_text()
         self.assertEqual("ECDSA P-256", check_tls_policy.stated_key_type(text))
         for line in ("CONFIG_PSA_WANT_ECC_SECP_R1_256=y", "CONFIG_PSA_WANT_ALG_ECDSA=y",
                      "CONFIG_PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE=y"):
@@ -278,7 +278,7 @@ class ThisRepository(unittest.TestCase):
 
     def test_the_base_configuration_requests_only_allowed_symbols(self):
         # The requested values only; the resolved .config is checked in CI.
-        config = (ROOT / "app/conf/base.conf").read_text()
+        config = (ROOT / "applications/managed_controller/conf/base.conf").read_text()
         values = check_tls_policy.parse_config(config)
         for symbol in values:
             if symbol.startswith("CONFIG_MBEDTLS_CIPHERSUITE_"):
@@ -295,9 +295,9 @@ class CiMap(unittest.TestCase):
         self.assertEqual(ids.index("base-config") + 1, ids.index("base-tls-policy"))
         run = ci_map.run("base-tls-policy")
         self.assertTrue(run.startswith("cd ..\n"), run)
-        self.assertIn("python crux-controller/scripts/check_tls_policy.py", run)
+        self.assertIn("python scripts/framework/check_tls_policy.py", run)
         self.assertIn("--config crux-controller/build/base/zephyr/.config", run)
-        self.assertIn("--reference crux-controller/app/conf/base.conf", run)
+        self.assertIn("--reference applications/managed_controller/conf/base.conf", run)
         self.assertIn("--header-root crux", run)
         self.assertEqual("always", ci_map.check("base-tls-policy")["scope"])
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Prepare the workspace inside the dev container. VS Code runs it after the container is created
-# (postCreateCommand) and scripts/dev-shell.sh runs it before every command. It is safe to run again:
+# (postCreateCommand) and scripts/framework/dev-shell.sh runs it before every command. It is safe to run again:
 # each step checks whether it is already done and does nothing then, and a step that was interrupted
 # is done again from its start.
 #
@@ -9,18 +9,18 @@
 # zephyr/ and modules/. The workspace folder is bind-mounted at /workspaces/ws. The virtual
 # environment and the Zephyr SDK are in /opt/crux-cache, a named volume of this workspace folder.
 #
-# The steps are those of the base job of .github/workflows/ci.yml with local values: west init -l
+# The steps are those of the base job of .github/workflows/framework-ci.yml with local values: west init -l
 # crux-controller, west update, the Python requirements of Zephyr and west sdk install. West is not
 # updated again once the workspace exists: after the pin in west.yml moves, run `west update` by
 # hand. The optional Mbed TLS group of web management, which the base image needs, is not switched on
-# here (see docs/native-setup.md).
+# here (see docs/framework/native-setup.md).
 #
 # Completion markers: a finished SDK install writes $ZEPHYR_SDK_INSTALL_DIR/.crux-installed, and the
 # west workspace counts as initialised only with .west/config. A folder without its marker is what an
 # interrupted run leaves behind, so it is removed (the message says which) and made again.
 #
 # Network: when http_proxy, https_proxy or no_proxy is set (either case), both cases are exported for
-# pip, west, git and curl. devcontainer.json passes them from the host environment; scripts/dev-shell.sh
+# pip, west, git and curl. devcontainer.json passes them from the host environment; scripts/framework/dev-shell.sh
 # does not pass them yet. A host proxy on 127.0.0.1 or localhost is not reachable from the container,
 # and proxy values in containerEnv are visible with `docker inspect`.
 #
@@ -30,7 +30,7 @@
 # and git (SSL_CERT_FILE, REQUESTS_CA_BUNDLE, PIP_CERT, GIT_SSL_CAINFO). The file is, in this order:
 #   1. the file that CRUX_EXTRA_CA_FILE names, if the variable is set (an unreadable file is an error:
 #      a typo must not fall back silently). Nothing at this revision passes the variable into the
-#      container: scripts/dev-shell.sh does not yet. Set it yourself when you run this script by hand.
+#      container: scripts/framework/dev-shell.sh does not yet. Set it yourself when you run this script by hand.
 #   2. else the file .crux-extra-ca.crt in the workspace folder, the parent folder of the clone (on the
 #      host, for example ~/work/crux-controller-workspace/.crux-extra-ca.crt; in the container
 #      /workspaces/ws/.crux-extra-ca.crt). That folder is already mounted, so this route works for
@@ -38,11 +38,11 @@
 #   3. else no certificate is installed and the script behaves as before.
 # The name of the source is printed, never the contents of the certificate.
 # The script sets these variables for its own steps; a terminal that you open later in the container gets
-# them from the image (.devcontainer/Dockerfile). The system bundle itself holds the certificate for curl,
+# them from the image (scripts/framework/pending/devcontainer/Dockerfile). The system bundle itself holds the certificate for curl,
 # git and apt.
 #
 # Everything it prints goes to the standard error stream, also what pip, west and git print, so a
-# command that scripts/dev-shell.sh runs after it keeps a clean standard output. When a step fails it
+# command that scripts/framework/dev-shell.sh runs after it keeps a clean standard output. When a step fails it
 # prints which one, and how to run the script again.
 set -euo pipefail
 
@@ -70,7 +70,7 @@ fail() {
 report_failure() {
     local status=$?
     if ((status != 0)); then
-        printf 'setup: failed during %s; rerun: bash .devcontainer/setup.sh. See docs/troubleshooting.md.\n' "$current_step"
+        printf 'setup: failed during %s; rerun: bash scripts/framework/pending/devcontainer/setup.sh. See docs/framework/troubleshooting.md.\n' "$current_step"
     fi
 }
 trap report_failure EXIT

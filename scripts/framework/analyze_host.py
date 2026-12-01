@@ -2,12 +2,12 @@
 """Run clang-tidy over the sources that the host tests build, then list what it did not analyse.
 
 The file list is not written by hand. It is every translation unit of this repository in the
-compile database of the host tests (tests/host). Every tracked C or C++ source that is not in that
+compile database of the host tests (tests/framework/host). Every tracked C or C++ source that is not in that
 database, such as the sources that need Zephyr or Crux headers, is printed at the end, so a new
 source cannot skip the analysis without showing up in the list. The check configuration is
 .clang-tidy, where every finding is an error.
 
-Usage: python3 scripts/analyze_host.py [--build-dir DIR] [--extra-arg ARG]...
+Usage: python3 scripts/framework/analyze_host.py [--build-dir DIR] [--extra-arg ARG]...
 Environment: CLANG_TIDY names the tool (default clang-tidy-18).
 """
 
@@ -91,7 +91,7 @@ def configure(root, build_dir):
 
     Returns the database path, or None when the configure step fails.
     """
-    command = ["cmake", "-S", str(root / "tests/host"), "-B", str(build_dir), "-G", "Ninja",
+    command = ["cmake", "-S", str(root / "tests/framework/host"), "-B", str(build_dir), "-G", "Ninja",
                "-DWORKLOAD_SANITIZE=OFF", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
     try:
         status = subprocess.run(command).returncode
@@ -99,7 +99,7 @@ def configure(root, build_dir):
         print(f"analyze_host: cannot run cmake: {error}", file=sys.stderr)
         return None
     if status != 0:
-        print(f"analyze_host: the cmake configure of tests/host failed (exit status {status}).",
+        print(f"analyze_host: the cmake configure of tests/framework/host failed (exit status {status}).",
               file=sys.stderr)
         return None
     return build_dir / "compile_commands.json"

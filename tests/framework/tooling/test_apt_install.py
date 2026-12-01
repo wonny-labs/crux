@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks scripts/ci/apt-install.sh, which installs the host packages of a GitHub-hosted Ubuntu
+"""Checks scripts/framework/ci/apt-install.sh, which installs the host packages of a GitHub-hosted Ubuntu
 runner from the Ubuntu archive alone, and that every workflow installs its packages through it.
 A third-party source of the runner image (for example packages.microsoft.com) then cannot fail a
 job. The script runs against stand-ins for sudo and apt-get; no network is used."""
@@ -12,10 +12,10 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "ci" / "apt-install.sh"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "framework" / "ci" / "apt-install.sh"
 WORKFLOWS = ROOT / ".github" / "workflows"
-CALL = "crux-controller/scripts/ci/apt-install.sh"
+CALL = "scripts/framework/ci/apt-install.sh"
 # The Ubuntu sources file of the ubuntu-24.04 runner image (actions/runner-images,
 # images/ubuntu/scripts/build/configure-apt-sources.sh).
 UBUNTU_SOURCES = "/etc/apt/sources.list.d/ubuntu.sources"
@@ -124,8 +124,8 @@ class WorkflowsUseTheScript(unittest.TestCase):
 
     def test_jenkins_does_not_call_the_script(self):
         # Jenkins runs in the Dev Container image, which installs its packages in the Dockerfile.
-        for path in (ROOT / "Jenkinsfile", ROOT / "scripts" / "ci" / "jenkins" / "run-job.sh",
-                     ROOT / "scripts" / "ci" / "checks.toml"):
+        for path in (ROOT / "scripts" / "framework" / "pending" / "Jenkinsfile", ROOT / "scripts" / "framework" / "ci" / "jenkins" / "run-job.sh",
+                     ROOT / "scripts" / "framework" / "ci" / "checks.toml"):
             self.assertNotIn("apt-install.sh", path.read_text(), path)
 
 

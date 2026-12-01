@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/check_settings_sources.py: criterion 32 (gap C5)."""
+"""Tests of scripts/framework/check_settings_sources.py: criterion 32 (gap C5)."""
 
 import json
 import pathlib
@@ -8,8 +8,8 @@ import sys
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "check_settings_sources.py"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "framework" / "check_settings_sources.py"
 NAMES = ("settings_file.c", "settings_line.c", "settings_store.c")
 
 

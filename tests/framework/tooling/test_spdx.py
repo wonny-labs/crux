@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of release/parse_spdx.py, the parser for the tag-value SPDX files of west spdx."""
+"""Tests of scripts/framework/release/parse_spdx.py, the parser for the tag-value SPDX files of west spdx."""
 
 import pathlib
 import subprocess
@@ -7,8 +7,8 @@ import sys
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "release"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework" / "release"))
 
 import ci_map  # noqa: E402
 import parse_spdx  # noqa: E402
@@ -173,7 +173,7 @@ class ParseInvalid(unittest.TestCase):
 class CommandLine(unittest.TestCase):
     def run_tool(self, *args):
         return subprocess.run(
-            [sys.executable, str(ROOT / "release" / "parse_spdx.py"), *args],
+            [sys.executable, str(ROOT / "scripts" / "framework" / "release" / "parse_spdx.py"), *args],
             capture_output=True, text=True,
         )
 
@@ -231,13 +231,13 @@ class CommandLine(unittest.TestCase):
 
 
 class WorkflowStep(unittest.TestCase):
-    """release.yml runs the checks of the job release of scripts/ci/checks.toml in order."""
+    """release.yml runs the checks of the job release of scripts/framework/ci/checks.toml in order."""
 
     @ci_map.needs_tomllib
     def test_the_release_dry_run_parses_the_spdx_files_after_west_spdx_and_uploads_nothing(self):
         import yaml
 
-        data = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text())
+        data = yaml.safe_load((ROOT / ".github" / "workflows" / "framework-release.yml").read_text())
         steps = data["jobs"]["dry-run"]["steps"]
         commands = [check["run"] for check in ci_map.checks("release")]
         spdx_at = next(i for i, c in enumerate(commands) if "west spdx -d" in c)

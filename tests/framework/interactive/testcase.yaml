@@ -7,7 +7,7 @@ common:
     - crux_fwk
     - framework
 tests:
-  # Builds the interactive configuration and starts it as scripts/run-native-sim.sh does; the pytest
+  # Builds the interactive configuration and starts it as scripts/framework/run-native-sim.sh does; the pytest
   # file then answers on the web port, makes the first account through the console's pseudo-terminal
   # and checks that the account and the certificate outlive a restart.
   crux_fwk.native_sim.interactive:

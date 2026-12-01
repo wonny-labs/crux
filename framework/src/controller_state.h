@@ -6,7 +6,7 @@
  * The states of the controller framework (specification sections 4.5 to 4.7): the health of each
  * framework service, the controller state built from it, the application lifecycle and the decision
  * whether the framework starts the application. Plain C with ISO C includes only
- * (tests/host/test_controller_state.c).
+ * (tests/framework/host/test_controller_state.c).
  *
  * The application contract (app_contract.h) moves the application along these transitions; the
  * base image has no application (APP_ABSENT).

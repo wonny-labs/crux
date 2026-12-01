@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of release/check_sbom.py, the element check of the SBOM (criterion 35)."""
+"""Tests of scripts/framework/release/check_sbom.py, the element check of the SBOM (criterion 35)."""
 
 import contextlib
 import io
@@ -8,8 +8,8 @@ import sys
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "release"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework" / "release"))
 
 import check_sbom  # noqa: E402
 

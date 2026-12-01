@@ -3,11 +3,11 @@
 # Run a shell, or one command, in the dev container without VS Code. It needs Docker Engine and
 # nothing else of Docker (no Docker Desktop): Docker Engine inside a WSL2 distribution is enough.
 #
-#   scripts/dev-shell.sh                      an interactive shell in the repository
-#   scripts/dev-shell.sh <command> [args...]  one command, with the repository as working directory
+#   scripts/framework/dev-shell.sh                      an interactive shell in the repository
+#   scripts/framework/dev-shell.sh <command> [args...]  one command, with the repository as working directory
 #
-# It builds the image of .devcontainer/Dockerfile, mounts the parent folder of the clone as the
-# west workspace at /workspaces/ws, and runs scripts/bootstrap.sh zephyr (which runs .devcontainer/setup.sh) before the command. The first run
+# It builds the image of scripts/framework/pending/devcontainer/Dockerfile, mounts the parent folder of the clone as the
+# west workspace at /workspaces/ws, and runs scripts/framework/bootstrap.sh zephyr (which runs scripts/framework/pending/devcontainer/setup.sh) before the command. The first run
 # fetches Zephyr, the west modules and the Zephyr SDK (a long time, several GiB); later runs find
 # them in the workspace folder and in a Docker volume of that workspace folder, named
 # crux-controller-dev-cache-<number>. Each workspace folder has its own, so that two workspaces with
@@ -15,14 +15,14 @@
 #
 # The container gets the USB bus of the host when /dev/bus/usb exists (CRUX_BOARD_USB_DIR names another folder),
 # with a device cgroup rule for USB devices (character major 189) and nothing else; it is never privileged.
-# The SEGGER J-Link software is installed from a file in .devcontainer/jlink/packages/, from CRUX_JLINK_URL
-# with CRUX_JLINK_DEB_SHA256, or else from the version pinned in .devcontainer/Dockerfile, which the build
+# The SEGGER J-Link software is installed from a file in scripts/framework/pending/devcontainer/jlink/packages/, from CRUX_JLINK_URL
+# with CRUX_JLINK_DEB_SHA256, or else from the version pinned in scripts/framework/pending/devcontainer/Dockerfile, which the build
 # downloads from SEGGER. Any CRUX_JLINK* variable set in the environment is passed by name only;
 # CRUX_JLINK=0 skips the J-Link software.
 #
 # CRUX_DEV_IMAGE overrides the image name. GH_TOKEN, when set, is passed to the container for the
 # SDK download, and CI, when set, is passed by name so that the setup in the container sees a CI run.
-# See docs/dev-container.md, "Network and prerequisites".
+# See docs/framework/dev-container.md, "Network and prerequisites".
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,7 +36,7 @@ if [[ "$(id -u)" -eq 0 ]]; then
     exit 2
 fi
 if ! command -v docker >/dev/null 2>&1; then
-    printf 'dev-shell: docker is not installed. Install Docker Engine (docs/getting-started.md, "Dev Container").\n' >&2
+    printf 'dev-shell: docker is not installed. Install Docker Engine (docs/framework/getting-started.md, "Dev Container").\n' >&2
     exit 2
 fi
 if [[ "$(basename "$repo")" != "crux-controller" ]]; then
@@ -70,7 +70,7 @@ fi
 if [[ -t 0 && -t 1 ]]; then
     flags+=(-it)
 elif [[ ! -t 0 ]]; then
-    # A piped command, for example: scripts/dev-shell.sh bash -s < script.sh
+    # A piped command, for example: scripts/framework/dev-shell.sh bash -s < script.sh
     flags+=(-i)
 fi
 if [[ -n "${GH_TOKEN:-}" ]]; then
@@ -84,4 +84,4 @@ if (($# == 0)); then
     set -- bash
 fi
 exec docker run "${flags[@]}" "$image" \
-    bash -c 'bash scripts/bootstrap.sh zephyr </dev/null && exec "$@"' dev-shell "$@"
+    bash -c 'bash scripts/framework/bootstrap.sh zephyr </dev/null && exec "$@"' dev-shell "$@"

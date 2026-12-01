@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check the TLS policy of a resolved build configuration (criterion 39, requirement SEC7).
 
-    check_tls_policy.py --config BUILD/zephyr/.config --reference app/conf/base.conf --header-root CRUX
+    check_tls_policy.py --config BUILD/zephyr/.config --reference applications/managed_controller/conf/base.conf --header-root CRUX
 
 The policy (specification section 6.2, SEC7): no protocol below TLS 1.2, and no cipher suite other
 than an ECDHE suite with authenticated encryption or a TLS 1.3 suite; the reference configuration
@@ -259,7 +259,7 @@ def main(argv=None):
     for problem in found:
         print(problem, file=sys.stderr)
     if found:
-        print("check_tls_policy: criterion 39 (SEC7) fails; see docs/design/controller-framework-spec.md "
+        print("check_tls_policy: criterion 39 (SEC7) fails; see docs/framework/design/controller-framework-spec.md "
               "section 6.2", file=sys.stderr)
         return 1
     print(f"check_tls_policy: {args.config} meets the TLS policy; device identity key type "

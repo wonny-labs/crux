@@ -29,7 +29,7 @@
         }
       ],
       "status": "fixed",
-      "status_notes": "The FatFs sources are Zephyr's fork zephyrproject-rtos/fatfs at 4f60a12c, the revision of Zephyr v4.5.0 (41d10b59) that the pinned Crux revision uses. It carries upstream FatFs R0.16 patch-2 (fork commit 1df06d03): mount_volume() rejects fasize >= 0x200000 before the multiply (ff.c line 3596). The base image, which the release dry run builds, builds FatFs (CONFIG_FAT_FILESYSTEM_ELM=y in app/conf/base.conf, target modules__fatfs), so this fix is what applies."
+      "status_notes": "The FatFs sources are Zephyr's fork zephyrproject-rtos/fatfs at 4f60a12c, the revision of Zephyr v4.5.0 (41d10b59) that the pinned Crux revision uses. It carries upstream FatFs R0.16 patch-2 (fork commit 1df06d03): mount_volume() rejects fasize >= 0x200000 before the multiply (ff.c line 3596). The base image, which the release dry run builds, builds FatFs (CONFIG_FAT_FILESYSTEM_ELM=y in applications/managed_controller/conf/base.conf, target modules__fatfs), so this fix is what applies."
     },
     {
       "vulnerability": {

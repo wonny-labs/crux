@@ -12,9 +12,9 @@
  *
  * The composition zone implements this port in framework/compose/management_start.c. The
  * framework start (framework/src/framework.c) calls it in the base image, and
- * app/src/composition.c calls it in the management configuration. The order below is a reading of
+ * applications/managed_controller/src/composition.c calls it in the management configuration. The order below is a reading of
  * three Crux sources at the pinned revision, and it has not run on a board: the "Boot order"
- * section of docs/management-in-a-product.md, the header
+ * section of docs/framework/management-in-a-product.md, the header
  * components/tls_certificate/include/crux/tls_certificate_start.h (start the module once the
  * credential store has started and before any TLS listener), and the header
  * components/web/ports/zephyr/include/crux/web_zephyr.h (services started, TLS material registered

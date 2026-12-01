@@ -4,7 +4,7 @@
  * The start function of the controller framework: the step table of the services that the build
  * turns on, run by the portable startup sequence (startup.h), and the application interface of
  * <crux/fwk/framework.h>. Each service is reached through its port, whose implementation is in
- * the composition zone (framework/compose) or the adapter zone (framework/os) of the module, so
+ * the composition zone (framework/compose) or the adapter zone (framework/ports/zephyr) of the module, so
  * this file includes no Zephyr header.
  *
  * Steps, with the numbers of specification section 4.1 where a step is one of them:
@@ -71,13 +71,13 @@
 #include "storage_port.h"
 #include <crux/security_event.h>
 
-/* The versions that the status service reports come from the build (zephyr/CMakeLists.txt), and a
+/* The versions that the status service reports come from the build (framework/CMakeLists.txt), and a
  * build without them stops here, because the port refuses a start without a valid text. */
 #ifndef CRUX_FWK_PLATFORM_VERSION
-#error "web management needs CRUX_FWK_PLATFORM_VERSION from zephyr/CMakeLists.txt"
+#error "web management needs CRUX_FWK_PLATFORM_VERSION from framework/CMakeLists.txt"
 #endif
 #ifndef CRUX_FWK_PROJECT_VERSION
-#error "web management needs CRUX_FWK_PROJECT_VERSION from zephyr/CMakeLists.txt"
+#error "web management needs CRUX_FWK_PROJECT_VERSION from framework/CMakeLists.txt"
 #endif
 #endif
 
@@ -118,10 +118,10 @@
 #include "reboot_port.h"
 #endif
 
-/* The identity of the image, from the build (zephyr/CMakeLists.txt): another image clears the boot
+/* The identity of the image, from the build (framework/CMakeLists.txt): another image clears the boot
  * counter (section 5.1). */
 #ifndef CRUX_FWK_IMAGE_ID_TEXT
-#error "health supervision needs CRUX_FWK_IMAGE_ID_TEXT from zephyr/CMakeLists.txt"
+#error "health supervision needs CRUX_FWK_IMAGE_ID_TEXT from framework/CMakeLists.txt"
 #endif
 
 _Static_assert(CONFIG_CRUX_FWK_WATCHDOG_TIMEOUT_MS >= 2 * CONFIG_CRUX_FWK_SUPERVISOR_PERIOD_MS,
@@ -201,7 +201,7 @@ _Static_assert(CHANNELS_LIMIT >= CHANNELS_FRAMEWORK,
                "CONFIG_TASK_WDT_CHANNELS is below the framework's own channels (section 4.4)");
 
 /* The start prerequisites and runtime dependencies of the build (section 7.1), one bit per
- * service_id_t. zephyr/CMakeLists.txt refuses a build that selects a service it leaves out. */
+ * service_id_t. framework/CMakeLists.txt refuses a build that selects a service it leaves out. */
 static const uint32_t prerequisites = 0u
 #ifdef CONFIG_CRUX_FWK_PREREQUISITE_NETWORK
                                       | (1u << SERVICE_NETWORK)

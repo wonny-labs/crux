@@ -5,8 +5,8 @@ tests/framework/interactive builds the controller framework with no application 
 the base scenario does, and makes it reachable from the host for a person: HTTPS management on the
 host's loopback address through native_sim's offloaded sockets, Crux Logging on the program's
 standard output, and the Crux serial console on a pseudo-terminal through a bridge to the emulated
-UART that Crux Serial accepts on native_sim. scripts/run-native-sim.sh builds and runs it, and
-docs/native-sim-interactive.md is the how-to page. The configuration is for development only: it
+UART that Crux Serial accepts on native_sim. scripts/framework/run-native-sim.sh builds and runs it, and
+docs/framework/native-sim-interactive.md is the how-to page. The configuration is for development only: it
 builds for native_sim alone, with the simulator's test entropy source.
 """
 
@@ -18,10 +18,10 @@ import unittest
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCENARIO = "tests/framework/interactive"
-SCRIPT = "scripts/run-native-sim.sh"
-PAGE = "docs/native-sim-interactive.md"
+SCRIPT = "scripts/framework/run-native-sim.sh"
+PAGE = "docs/framework/native-sim-interactive.md"
 PORT = "8443"
 OFFLOAD_FIX = f"{SCENARIO}/nsos_rdhup.cmake"
 # Zephyr v4.5.0 drivers/net/nsos_adapt.c, the file that the interim copy edits.
@@ -144,7 +144,7 @@ class Build(unittest.TestCase):
             self.assertIn(call, code)
 
     def test_the_product_application_does_not_use_it(self):
-        for path in (ROOT / "app").rglob("*"):
+        for path in (ROOT / "applications" / "managed_controller").rglob("*"):
             if path.is_file():
                 text = path.read_text(errors="replace")
                 self.assertNotIn("NET_NATIVE_OFFLOADED_SOCKETS", text, path)
@@ -273,9 +273,9 @@ class Script(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_the_how_to_page_gives_the_command_and_is_in_the_map(self):
         page = read(PAGE)
-        self.assertIn("bash scripts/run-native-sim.sh", page)
+        self.assertIn("bash scripts/framework/run-native-sim.sh", page)
         self.assertIn(f"https://127.0.0.1:{PORT}", page)
-        self.assertIn("(native-sim-interactive.md)", read("docs/README.md"))
+        self.assertIn("(native-sim-interactive.md)", read("docs/framework/README.md"))
 
     def test_the_page_states_the_abrupt_close_limit_and_its_interim_fix(self):
         page = " ".join(read(PAGE).split())

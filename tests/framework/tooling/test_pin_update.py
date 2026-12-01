@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of the automated pin update: scripts/pin_evidence.py, which writes the body of the pin pull
+"""Checks of the automated pin update: scripts/framework/pin_evidence.py, which writes the body of the pin pull
 request and puts the CI evidence of step 3 into it, the GitHub workflow crux-pin-update.yml and the
 Jenkins example. The Crux scripts that the workflow calls are not in this repository."""
 
@@ -12,21 +12,21 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 
 import pin_evidence  # noqa: E402
 
 WORKFLOWS = ROOT / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "crux-pin-update.yml"
-JENKINS = ROOT / "Jenkinsfile.example"
-LOCK = ROOT / "scripts" / "crux-pin-requirements.txt"
-BUILD_LOCK = ROOT / "scripts" / "crux-pin-build-requirements.txt"
+JENKINS = ROOT / "templates/framework-product/Jenkinsfile.example"
+LOCK = ROOT / "scripts" / "framework" / "crux-pin-requirements.txt"
+BUILD_LOCK = ROOT / "scripts" / "framework" / "crux-pin-build-requirements.txt"
 # docopt is published only as source. It is built with the hashed setuptools of BUILD_LOCK, installed
 # first, and without build isolation, so pip fetches no unhashed build tool. Nothing else may build.
-INSTALLS = ("install -q --require-hashes -r crux-controller/scripts/crux-pin-build-requirements.txt",
+INSTALLS = ("install -q --require-hashes -r scripts/framework/crux-pin-build-requirements.txt",
             "install -q --require-hashes --no-build-isolation --only-binary :all: --no-binary docopt "
-            "-r crux-controller/scripts/crux-pin-requirements.txt")
+            "-r scripts/framework/crux-pin-requirements.txt")
 
 
 def pip_installs(text):
@@ -123,7 +123,7 @@ class BudgetTables(unittest.TestCase):
         self.assertEqual(2, tables["base"][0][1])
 
     def test_the_table_that_budgets_check_prints_is_read_back(self):
-        sys.path.insert(0, str(ROOT / "budgets"))
+        sys.path.insert(0, str(ROOT / "scripts" / "framework" / "budgets"))
         import check
 
         measurement = {"config": "file", "regions": {
@@ -141,7 +141,7 @@ class BudgetTables(unittest.TestCase):
 class Body(unittest.TestCase):
     def test_the_review_text_says_what_a_person_checks_and_holds_the_empty_section(self):
         body = pin_evidence.review_body()
-        for needle in ("CHANGELOG.md", "west.yml", "budgets/limits.json", "does not merge", "`KEPT`"):
+        for needle in ("CHANGELOG.md", "west.yml", "applications/managed_controller/budgets/limits.json", "does not merge", "`KEPT`"):
             self.assertIn(needle, body)
         self.assertIn(pin_evidence.START, body)
         self.assertIn(pin_evidence.END, body)
@@ -203,7 +203,7 @@ class Evidence(unittest.TestCase):
 
 class CommandLine(unittest.TestCase):
     def run_script(self, *args):
-        return subprocess.run([sys.executable, str(ROOT / "scripts" / "pin_evidence.py"), *args],
+        return subprocess.run([sys.executable, str(ROOT / "scripts" / "framework" / "pin_evidence.py"), *args],
                               capture_output=True, text=True)
 
     def test_body_then_evidence_through_the_command_line(self):
@@ -365,7 +365,7 @@ class Workflow(unittest.TestCase):
 
     def test_the_review_text_is_appended_and_the_branch_is_the_bot_branch(self):
         update = self.commands("update")
-        self.assertIn("scripts/pin_evidence.py body", update)
+        self.assertIn("scripts/framework/pin_evidence.py body", update)
         self.assertIn("--append-body", update)
         self.assertIn(f"--branch {BRANCH}", update)
         self.assertNotIn("crux-pin/update", self.text)
@@ -385,7 +385,7 @@ class Workflow(unittest.TestCase):
             self.assertIn(needle, condition)
         self.assertIn("workflow_run", self.jobs["update"]["if"])
         evidence = self.commands("evidence")
-        self.assertIn("scripts/pin_evidence.py evidence", evidence)
+        self.assertIn("scripts/framework/pin_evidence.py evidence", evidence)
         self.assertIn("gh pr edit", evidence)
         self.assertIn('"$EVENT_HEAD" != "$head"', evidence)
 
@@ -421,7 +421,7 @@ class Workflow(unittest.TestCase):
 
 
 class HashLock(unittest.TestCase):
-    """scripts/crux-pin-requirements.txt: every tool of the pin job and its dependencies, with hashes."""
+    """scripts/framework/crux-pin-requirements.txt: every tool of the pin job and its dependencies, with hashes."""
 
     def requirements(self, lock=LOCK):
         text = re.sub(r"\\\n", " ", lock.read_text())
@@ -438,7 +438,7 @@ class HashLock(unittest.TestCase):
         # west, PyYAML and what west 1.4.0 pulls in, in the versions the dev container pins.
         self.assertEqual({"colorama", "docopt", "packaging", "pykwalify", "python-dateutil", "pyyaml",
                           "ruamel.yaml", "tzdata", "west"}, set(found))
-        tools = dict(re.findall(r"(?m)^([a-z0-9.-]+)==(\S+)$", (ROOT / ".devcontainer" / "requirements-tools.txt").read_text()))
+        tools = dict(re.findall(r"(?m)^([a-z0-9.-]+)==(\S+)$", (ROOT / "scripts/framework/pending/devcontainer" / "requirements-tools.txt").read_text()))
         for name in ("west", "pyyaml"):
             self.assertEqual(tools[name], found[name], name)
 
@@ -461,10 +461,10 @@ class HashLock(unittest.TestCase):
 class ArchitectureNamesTheFiles(unittest.TestCase):
     @staticmethod
     def row(start):
-        for line in (ROOT / "docs" / "architecture.md").read_text().splitlines():
+        for line in (ROOT / "docs" / "framework" / "architecture.md").read_text().splitlines():
             if line.startswith(start):
                 return line
-        raise AssertionError(f"docs/architecture.md has no row {start}")
+        raise AssertionError(f"docs/framework/architecture.md has no row {start}")
 
     def test_the_workflows_row_names_every_workflow(self):
         row = self.row("| `.github/workflows/` |")
@@ -472,23 +472,23 @@ class ArchitectureNamesTheFiles(unittest.TestCase):
             self.assertIn(f"`{path.name}`", row)
 
     def test_the_top_level_files_row_names_the_jenkins_example(self):
-        self.assertIn("`Jenkinsfile.example`", self.row("| `README.md`, `CONTRIBUTING.md`"))
+        self.assertIn("`templates/framework-product/Jenkinsfile.example`", self.row("| `README.md`, `CONTRIBUTING.md`"))
 
 
 class Contributing(unittest.TestCase):
     def test_the_pin_paragraph_says_what_stays_manual_and_the_jenkins_gap(self):
-        text = " ".join((ROOT / "CONTRIBUTING.md").read_text().split())
+        text = " ".join((ROOT / "docs" / "framework" / "contributing.md").read_text().split())
         self.assertNotIn("does the rest of steps 1 and 2", text)
         self.assertIn("stay manual", text)
         self.assertIn("no evidence step", text)
 
 
 def hook_quotes():
-    """The QUOTES table of scripts/crux-pin-hook, which has no .py suffix to import by."""
+    """The QUOTES table of scripts/framework/crux-pin-hook, which has no .py suffix to import by."""
     import importlib.machinery
     import importlib.util
 
-    loader = importlib.machinery.SourceFileLoader("crux_pin_hook", str(ROOT / "scripts" / "crux-pin-hook"))
+    loader = importlib.machinery.SourceFileLoader("crux_pin_hook", str(ROOT / "scripts" / "framework" / "crux-pin-hook"))
     spec = importlib.util.spec_from_loader("crux_pin_hook", loader)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
@@ -507,7 +507,7 @@ class AllowList(unittest.TestCase):
 
     def test_the_workflow_and_the_jenkins_example_allow_exactly_the_files_of_the_pin_move(self):
         update = "\n".join(s.get("run", "") for s in yaml.safe_load(WORKFLOW.read_text())["jobs"]["update"]["steps"])
-        for name, text in (("workflow", update), ("Jenkinsfile.example", JENKINS.read_text())):
+        for name, text in (("workflow", update), ("templates/framework-product/Jenkinsfile.example", JENKINS.read_text())):
             found = allow_paths(text)
             self.assertEqual(len(found), len(set(found)), name)
             self.assertEqual(self.expected(), set(found), name)
@@ -551,7 +551,7 @@ class AllowList(unittest.TestCase):
 class BudgetLogHasTheTables(unittest.TestCase):
     def test_the_budget_check_prints_its_summary_to_the_log_as_well(self):
         # pin_evidence.py reads the budget tables from the job log; a job summary alone is not in it.
-        text = (ROOT / "scripts" / "ci" / "budget.sh").read_text()
+        text = (ROOT / "scripts" / "framework" / "ci" / "budget.sh").read_text()
         self.assertIn('} | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"', text)
         self.assertNotIn('>> "${GITHUB_STEP_SUMMARY', text)
         self.assertIn("check.table", text)
@@ -560,7 +560,7 @@ class BudgetLogHasTheTables(unittest.TestCase):
     def test_the_release_dry_run_prints_the_manifest(self):
         import tomllib
 
-        checks = tomllib.loads((ROOT / "scripts" / "ci" / "checks.toml").read_text())["check"]
+        checks = tomllib.loads((ROOT / "scripts" / "framework" / "ci" / "checks.toml").read_text())["check"]
         runs = "\n".join(c["run"] for c in checks if c.get("job") == "release")
         self.assertIn("cat bundle/release-manifest.json", runs)
 
@@ -596,7 +596,7 @@ class JenkinsExample(unittest.TestCase):
     def test_it_names_what_the_crux_bot_still_leaves_open_and_what_the_hook_sees(self):
         # The pinned Crux bot checks the commit's staged paths, ignores replace refs and refuses a
         # changed .git/config; the hook still gets every variable but the token's.
-        for name, text in (("workflow", WORKFLOW.read_text()), ("Jenkinsfile.example", self.text)):
+        for name, text in (("workflow", WORKFLOW.read_text()), ("templates/framework-product/Jenkinsfile.example", self.text)):
             flat = " ".join(text.replace("#", " ").replace("//", " ").split())
             self.assertIn("every variable except the token", flat, name)
             self.assertIn("while the hook runs", flat, name)
@@ -611,12 +611,12 @@ class JenkinsExample(unittest.TestCase):
     def test_it_is_an_example_and_not_part_of_the_ci_pipeline(self):
         self.assertIn("Example only", "\n".join(self.text.splitlines()[:5]))
         self.assertIn("`Jenkinsfile`", "\n".join(self.text.splitlines()[:10]))
-        self.assertNotIn("crux-pin", (ROOT / "Jenkinsfile").read_text())
+        self.assertNotIn("crux-pin", (ROOT / "scripts" / "framework" / "pending" / "Jenkinsfile").read_text())
 
     def test_it_runs_the_bot_of_the_pinned_crux_in_the_dev_container_image_on_a_schedule(self):
-        for needle in ("cron(", "dockerfile", ".devcontainer", '/venv/bin/west" update crux',
+        for needle in ("cron(", "dockerfile", "scripts/framework/pending/devcontainer", '/venv/bin/west" update crux',
                        '"$T/scripts/crux-pin-bot.py" --host bitbucket-cloud',
-                       "scripts/pin_evidence.py body", "--append-body", f"--branch {BRANCH}",
+                       "scripts/framework/pin_evidence.py body", "--append-body", f"--branch {BRANCH}",
                        "CRUX_PIN_TOKEN"):
             self.assertIn(needle, self.text)
         for word in ("git clone", "crux-pin/update", "crux/scripts/crux-pin-bot.py --host", "../.venv"):
@@ -648,8 +648,8 @@ class JenkinsExample(unittest.TestCase):
                  "export GIT_NO_REPLACE_OBJECTS=1",
                  'test "$(git -C crux rev-parse HEAD)" = "$rev"',
                  'status="$(git -C crux status --porcelain --ignored)"', 'test -z "$status"',
-                 'git -C crux cat-file -e "$rev:scripts/crux-pin-bot.py"',
-                 'git -C crux show "$rev:scripts/$script" > "$T/scripts/$script"']
+                 'git -C crux cat-file -e "$rev:scripts/framework/crux-pin-bot.py"',
+                 'git -C crux show "$rev:scripts/framework/$script" > "$T/scripts/$script"']
         at = [fetch.index(step) for step in steps]
         self.assertEqual(sorted(at), at)
         self.assertIn(f"for script in {' '.join(PIN_SCRIPTS)}; do", fetch)
@@ -669,7 +669,7 @@ class JenkinsExample(unittest.TestCase):
 
 
 class JenkinsCopyBlock(unittest.TestCase):
-    """Runs the check-and-copy part of the fetch stage, taken verbatim from Jenkinsfile.example, on a
+    """Runs the check-and-copy part of the fetch stage, taken verbatim from templates/framework-product/Jenkinsfile.example, on a
     local Crux checkout. The part before it (venv, pip, west init and update) needs the network."""
 
     @classmethod
@@ -750,7 +750,7 @@ class JenkinsCopyBlock(unittest.TestCase):
                 self.assertIn("not a full commit SHA", result.stderr)
 
     def test_a_pin_without_the_bot_says_to_move_it_by_hand(self):
-        self.git("rm", "-q", "scripts/crux-pin-bot.py")
+        self.git("rm", "-q", "scripts/framework/crux-pin-bot.py")
         self.git("commit", "-qm", "no bot")
         self.fake_west(self.git("rev-parse", "HEAD"))
         result = self.run_block()
@@ -760,9 +760,9 @@ class JenkinsCopyBlock(unittest.TestCase):
     def test_a_replace_ref_does_not_change_the_copied_scripts(self):
         planted = subprocess.run(["git", "-C", str(self.crux), "hash-object", "-w", "--stdin"], input="# planted\n",
                                  env=self.env, check=True, capture_output=True, text=True).stdout.strip()
-        original = self.git("rev-parse", f"{self.rev}:scripts/crux-pin-bot.py")
+        original = self.git("rev-parse", f"{self.rev}:scripts/framework/crux-pin-bot.py")
         self.git("replace", original, planted)
-        self.assertEqual("# planted", self.git("show", f"{self.rev}:scripts/crux-pin-bot.py"))
+        self.assertEqual("# planted", self.git("show", f"{self.rev}:scripts/framework/crux-pin-bot.py"))
         result = self.run_block()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("# crux-pin-bot.py of the pinned Crux\n", self.copied("crux-pin-bot.py"))

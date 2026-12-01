@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of budgets/collect.py and budgets/check.py."""
+"""Tests of scripts/framework/budgets/collect.py and scripts/framework/budgets/check.py."""
 
 import hashlib
 import json
@@ -10,9 +10,9 @@ import sys
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
-sys.path.insert(0, str(ROOT / "budgets"))
+sys.path.insert(0, str(ROOT / "scripts" / "framework" / "budgets"))
 
 import check  # noqa: E402
 import collect  # noqa: E402
@@ -260,7 +260,7 @@ class Check(unittest.TestCase):
 
 class DeclaredLimits(unittest.TestCase):
     def test_limits_file_declares_minimal_and_base_with_placeholder_margins(self):
-        data = json.loads((ROOT / "budgets" / "limits.json").read_text())
+        data = json.loads((ROOT / "applications" / "managed_controller" / "budgets" / "limits.json").read_text())
         self.assertEqual(["minimal", "base"], list(data["min_free_percent"]))
         for step in ("minimal", "base"):
             self.assertEqual(
@@ -270,7 +270,7 @@ class DeclaredLimits(unittest.TestCase):
             self.assertTrue(all(v == 25 for v in data["min_free_percent"][step].values()))
 
     def test_the_base_fixture_passes_the_declared_limits(self):
-        data = json.loads((ROOT / "budgets" / "limits.json").read_text())
+        data = json.loads((ROOT / "applications" / "managed_controller" / "budgets" / "limits.json").read_text())
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         build = make_build_dir(pathlib.Path(directory.name) / "build")
@@ -278,32 +278,32 @@ class DeclaredLimits(unittest.TestCase):
 
 
 class BudgetWorkflow(unittest.TestCase):
-    """budget.yml runs one Budget job of scripts/ci/checks.toml per configuration; each runs
-    scripts/ci/budget.sh, which holds the build, the configuration check and the summary."""
+    """budget.yml runs one Budget job of scripts/framework/ci/checks.toml per configuration; each runs
+    scripts/framework/ci/budget.sh, which holds the build, the configuration check and the summary."""
 
     def load(self):
         import yaml
 
-        return yaml.safe_load((ROOT / ".github" / "workflows" / "budget.yml").read_text())
+        return yaml.safe_load((ROOT / ".github" / "workflows" / "framework-budget.yml").read_text())
 
     def commands(self):
         job = self.load()["jobs"]["budget"]
         steps = "\n".join(step.get("run", "") for step in job["steps"])
-        return steps + "\n" + (ROOT / "scripts" / "ci" / "budget.sh").read_text()
+        return steps + "\n" + (ROOT / "scripts" / "framework" / "ci" / "budget.sh").read_text()
 
     def test_every_step_is_built_with_the_gate_required(self):
         self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", self.commands())
 
     def test_the_job_collects_checks_and_summarises(self):
         commands = self.commands()
-        self.assertIn("budgets/collect.py", commands)
-        self.assertIn("budgets/check.py", commands)
+        self.assertIn("scripts/framework/budgets/collect.py", commands)
+        self.assertIn("scripts/framework/budgets/check.py", commands)
         self.assertIn("GITHUB_STEP_SUMMARY", commands)
 
     def test_the_job_covers_the_declared_steps_and_uploads_nothing(self):
         job = self.load()["jobs"]["budget"]
         steps = set(job["strategy"]["matrix"]["config"])
-        data = json.loads((ROOT / "budgets" / "limits.json").read_text())
+        data = json.loads((ROOT / "applications" / "managed_controller" / "budgets" / "limits.json").read_text())
         self.assertTrue(steps <= set(data["min_free_percent"]))
         for step in job["steps"]:
             self.assertNotIn("upload-artifact", step.get("uses", ""))
@@ -316,14 +316,14 @@ class CommandLine(unittest.TestCase):
         build = make_build_dir(pathlib.Path(directory.name) / "build")
         out = pathlib.Path(directory.name) / "base.json"
         collected = subprocess.run(
-            [sys.executable, str(ROOT / "budgets" / "collect.py"), "--build-dir", str(build),
+            [sys.executable, str(ROOT / "scripts" / "framework" / "budgets" / "collect.py"), "--build-dir", str(build),
              "--config", "base", "--out", str(out)],
             capture_output=True, text=True,
         )
         self.assertEqual(0, collected.returncode, collected.stderr)
         checked = subprocess.run(
-            [sys.executable, str(ROOT / "budgets" / "check.py"), "--measurement", str(out),
-             "--limits", str(ROOT / "budgets" / "limits.json")],
+            [sys.executable, str(ROOT / "scripts" / "framework" / "budgets" / "check.py"), "--measurement", str(out),
+             "--limits", str(ROOT / "applications" / "managed_controller" / "budgets" / "limits.json")],
             capture_output=True, text=True,
         )
         self.assertEqual(0, checked.returncode, checked.stdout + checked.stderr)
@@ -333,7 +333,7 @@ class CommandLine(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         build = make_build_dir(pathlib.Path(directory.name) / "build", topdir=None)
         collected = subprocess.run(
-            [sys.executable, str(ROOT / "budgets" / "collect.py"), "--build-dir", str(build),
+            [sys.executable, str(ROOT / "scripts" / "framework" / "budgets" / "collect.py"), "--build-dir", str(build),
              "--config", "base"],
             capture_output=True, text=True,
         )
@@ -350,7 +350,7 @@ class CommandLine(unittest.TestCase):
         )
         limits_path.write_text(json.dumps(limits({"base": {"FLASH": 25}})))
         result = subprocess.run(
-            [sys.executable, str(ROOT / "budgets" / "check.py"), "--measurement",
+            [sys.executable, str(ROOT / "scripts" / "framework" / "budgets" / "check.py"), "--measurement",
              str(measurement_path), "--limits", str(limits_path)],
             capture_output=True, text=True,
         )

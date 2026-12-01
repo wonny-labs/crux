@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of release/assemble_bundle.py, release/check_bundle.py and release/rebuild_compare.py."""
+"""Tests of scripts/framework/release/assemble_bundle.py, scripts/framework/release/check_bundle.py and scripts/framework/release/rebuild_compare.py."""
 
 import hashlib
 import json
@@ -9,9 +9,9 @@ import sys
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "release"))
-sys.path.insert(0, str(ROOT / "budgets"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework" / "release"))
+sys.path.insert(0, str(ROOT / "scripts" / "framework" / "budgets"))
 
 import assemble_bundle  # noqa: E402
 import check_bundle  # noqa: E402
@@ -264,7 +264,7 @@ class CheckBundle(unittest.TestCase):
         with tempfile.TemporaryDirectory() as base:
             bundle = make_bundle(base)
             spdx = pathlib.Path(base) / "spdx"
-            script = str(ROOT / "release" / "check_bundle.py")
+            script = str(ROOT / "scripts" / "framework" / "release" / "check_bundle.py")
             command = [sys.executable, script, str(bundle), "--spdx-dir", str(spdx)]
             clean = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(0, clean.returncode, clean.stderr)
@@ -276,7 +276,7 @@ class CheckBundle(unittest.TestCase):
     def test_command_line_warns_when_no_spdx_folder_is_given(self):
         with tempfile.TemporaryDirectory() as base:
             bundle = make_bundle(base)
-            script = str(ROOT / "release" / "check_bundle.py")
+            script = str(ROOT / "scripts" / "framework" / "release" / "check_bundle.py")
             result = subprocess.run([sys.executable, script, str(bundle)], capture_output=True, text=True)
             self.assertIn("SPDX files were not checked", result.stderr)
 
@@ -401,7 +401,7 @@ class CheckBundle(unittest.TestCase):
     def test_command_line_warns_when_no_private_string_list_is_given(self):
         with tempfile.TemporaryDirectory() as base:
             bundle = make_bundle(base)
-            script = str(ROOT / "release" / "check_bundle.py")
+            script = str(ROOT / "scripts" / "framework" / "release" / "check_bundle.py")
             result = subprocess.run([sys.executable, script, str(bundle)], capture_output=True, text=True)
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertIn("no private-string list", result.stderr)
@@ -416,7 +416,7 @@ class CheckBundle(unittest.TestCase):
             write_manifest(bundle, manifest)
             names = pathlib.Path(base) / "private.txt"
             names.write_text("# a comment\n\nthrowaway-private-name\n")
-            script = str(ROOT / "release" / "check_bundle.py")
+            script = str(ROOT / "scripts" / "framework" / "release" / "check_bundle.py")
             clean = subprocess.run([sys.executable, script, str(bundle)], capture_output=True, text=True)
             self.assertEqual(0, clean.returncode, clean.stderr)
             found = subprocess.run(

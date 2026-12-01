@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Criterion 49: follow the joining steps of template/README.md with local repositories.
+"""Criterion 49: follow the joining steps of templates/framework-product/README.md with local repositories.
 
 The test copies this repository's template folder and pin script into a local stand-in of the
 framework repository, makes a clone of it as a product team has one, and runs the commands of the
@@ -10,11 +10,11 @@ stand-in framework's manifest names a stand-in Crux, so the import of the copy r
 
 It then checks that west update resolved the framework at the full commit that the steps pinned,
 that the copy records that commit as its template revision, and that no file of the copy holds an
-absolute path or a relative path that leaves the copy (scripts/check_template.py).
+absolute path or a relative path that leaves the copy (scripts/framework/check_template.py).
 
 The test needs west and Git. Without west it skips with that reason, unless
 CRUX_TEMPLATE_REQUIRE_WEST=1 is set, as in the nightly check template-joining-steps of
-scripts/ci/checks.toml: there a missing west fails the test.
+scripts/framework/ci/checks.toml: there a missing west fails the test.
 """
 
 import os
@@ -28,8 +28,8 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 
 import check_template  # noqa: E402
 
@@ -41,7 +41,7 @@ FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 def joining_steps():
     """The commands of the README section "Start a product", as written."""
-    text = (ROOT / "template" / "README.md").read_text()
+    text = (ROOT / "templates" / "framework-product" / "README.md").read_text()
     section = text.split("\n## Start a product\n", 1)[1].split("\n## ", 1)[0]
     return re.search(r"```sh\n(.*?)\n```", section, re.DOTALL).group(1).splitlines()
 
@@ -119,10 +119,10 @@ class JoiningSteps(unittest.TestCase):
                                  "projects": [{"name": "crux", "remote": "crux", "revision": cls.crux_sha}],
                                  "self": {"path": "crux-controller"}}}
         files = {"west.yml": yaml.safe_dump(manifest, sort_keys=False),
-                 "scripts/pin_framework.py": (ROOT / "scripts" / "pin_framework.py").read_text()}
-        for path in sorted((ROOT / "template").rglob("*")):
+                 "scripts/framework/pin_template.py": (ROOT / "scripts" / "framework" / "pin_template.py").read_text()}
+        for path in sorted((ROOT / "templates" / "framework-product").rglob("*")):
             if path.is_file():
-                files[f"template/{path.relative_to(ROOT / 'template').as_posix()}"] = path.read_text()
+                files[f"templates/framework-product/{path.relative_to(ROOT / 'template').as_posix()}"] = path.read_text()
         return cls.make_remote("crux-controller", files)
 
     def west(self, *arguments):

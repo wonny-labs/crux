@@ -11,9 +11,9 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 
 import check_boundary  # noqa: E402
 import ci_map  # noqa: E402
@@ -37,7 +37,7 @@ def code_lines(path):
 
 class ManagementValidator(unittest.TestCase):
     """The bind address text is checked by plain C, so the host builds and tests it. Crux's guide
-    (docs/management-in-a-product.md at the pinned revision) says Zephyr's HTTP server falls back to
+    (docs/framework/management-in-a-product.md at the pinned revision) says Zephyr's HTTP server falls back to
     every address for a text that is not an address, so a composition that sets one checks the text;
     the validator is that check."""
 
@@ -56,7 +56,7 @@ class ManagementValidator(unittest.TestCase):
             self.assertNotRegex(c_code(FRAMEWORK_SRC / name), r"\bcrux_(?!fwk_)|\bCRUX_(?!FWK_)|\bk_|\bCONFIG_|zephyr", name)
 
     def test_the_host_build_runs_the_policy_test_with_the_strict_flags(self):
-        text = "\n".join(code_lines(ROOT / "tests" / "host" / "CMakeLists.txt"))
+        text = "\n".join(code_lines(ROOT / "tests" / "framework" / "host" / "CMakeLists.txt"))
         self.assertRegex(
             text,
             r"add_executable\(test_management_policy test_management_policy\.c "
@@ -67,7 +67,7 @@ class ManagementValidator(unittest.TestCase):
 
     def host_test_literals(self):
         """The text of every C string literal of the host test, as written between the quotes."""
-        source = (ROOT / "tests" / "host" / "test_management_policy.c").read_text()
+        source = (ROOT / "tests" / "framework" / "host" / "test_management_policy.c").read_text()
         return set(re.findall(r'"((?:[^"\\\n]|\\.)*)"', source))
 
     def test_the_host_test_covers_each_rule_of_the_address_text(self):
@@ -93,7 +93,7 @@ class ManagementValidator(unittest.TestCase):
                 self.assertIn(text, literals, text)
 
     def test_the_host_test_covers_the_public_functions_and_the_port_header(self):
-        source = (ROOT / "tests" / "host" / "test_management_policy.c").read_text()
+        source = (ROOT / "tests" / "framework" / "host" / "test_management_policy.c").read_text()
         for needle in ("crux_fwk_mgmt_address_valid", "crux_fwk_mgmt_address_parse",
                        "crux_fwk_mgmt_policy_valid", "crux_fwk_mgmt_version_valid", "management_port.h"):
             self.assertIn(needle, source, needle)
@@ -101,7 +101,7 @@ class ManagementValidator(unittest.TestCase):
     def test_the_permission_name_check_is_plain_c_and_has_a_host_test_of_the_mismatch_path(self):
         header = c_code(FRAMEWORK_SRC / "management_policy.h")
         self.assertRegex(header, r"bool crux_fwk_mgmt_permission_names_match\(const char \*access_manage,\s*const char \*status_read,\s*const char \*config_save\);")
-        source = (ROOT / "tests" / "host" / "test_management_policy.c").read_text()
+        source = (ROOT / "tests" / "framework" / "host" / "test_management_policy.c").read_text()
         self.assertIn("crux_fwk_mgmt_permission_names_match", source)
         for mismatch in ("access.manag", "status.reed", "config.savee"):
             self.assertIn(mismatch, source, mismatch)
@@ -155,14 +155,14 @@ class ManagementPolicy(unittest.TestCase):
     def test_the_header_says_where_each_permission_string_was_confirmed(self):
         text = self.header()
         for needle in ("access.manage", "crux/access.h", "config.save",
-                       "docs/management-in-a-product.md", "status.read",
+                       "docs/framework/management-in-a-product.md", "status.read",
                        "read from that header at the pinned revision",
                        "crux_fwk_mgmt_permission_names_match() at start"):
             self.assertIn(needle, text, needle)
 
     def test_the_header_labels_what_it_has_not_verified_in_a_source(self):
         text = self.header()
-        self.assertIn("docs/management-in-a-product.md", text)
+        self.assertIn("docs/framework/management-in-a-product.md", text)
         self.assertIn("components/web/ports/zephyr/web_http_server.c", text)
         self.assertIn("not verified", text)
 
@@ -185,7 +185,7 @@ class ManagementPolicy(unittest.TestCase):
 
 class ManagementPort(unittest.TestCase):
     """The port is the product's own header: ISO C and the policy header of this repository, no
-    Crux, Zephyr or composition header, so it can sit in app/src."""
+    Crux, Zephyr or composition header, so it can sit in applications/managed_controller/src."""
 
     PORT = FRAMEWORK_SRC / "management_port.h"
 
@@ -196,7 +196,7 @@ class ManagementPort(unittest.TestCase):
         self.assertRegex(code, r"management_port_status_t\s+crux_fwk_mgmt_port_start\(")
 
     def test_the_port_includes_iso_c_and_the_policy_header_only(self):
-        # The port could include <crux/access.h>, which the boundary allows in app/src. It does not:
+        # The port could include <crux/access.h>, which the boundary allows in applications/managed_controller/src. It does not:
         # the policy type of this repository is enough, and the composition that implements the
         # port would copy it into the Crux type. So the port needs no Crux header at all.
         allowed = {"<stdbool.h>", "<stddef.h>", "<stdint.h>", '"management_policy.h"'}
@@ -248,7 +248,7 @@ class ManagementPort(unittest.TestCase):
 
     def test_the_start_order_cites_its_sources_by_file_name_only(self):
         comment = self.start_order_comment()
-        self.assertIn("docs/management-in-a-product.md", comment)
+        self.assertIn("docs/framework/management-in-a-product.md", comment)
         self.assertIn("web_zephyr.h", comment)
         self.assertNotRegex(comment, r"(?i)\bline[s]? [0-9]+|:[0-9]+\b|/Users/|/home/")
 
@@ -284,8 +284,8 @@ class ManagementConfiguration(unittest.TestCase):
     build, so the option's dependencies are pinned here and the resolved configuration is read by
     the CI job."""
 
-    CONF = ROOT / "app" / "conf" / "management.conf"
-    OVERLAY = ROOT / "app" / "boards" / "management.overlay"
+    CONF = ROOT / "applications" / "managed_controller" / "conf" / "management.conf"
+    OVERLAY = ROOT / "applications" / "managed_controller" / "boards" / "management.overlay"
 
     def test_the_overlay_has_the_ram_disk_the_fstab_entry_and_the_system_watchdog(self):
         text = "\n".join(line.split("//", 1)[0] for line in self.OVERLAY.read_text().splitlines())
@@ -310,7 +310,7 @@ MANAGEMENT_NAMED = (r"CRUX_CONTROLLER_MANAGEMENT|conf/management|boards/manageme
                     r"|\bmanagement (?:capability|image|fragment|overlay|job|configuration)\b")
 
 class ManagementNotBuilt(unittest.TestCase):
-    """What the build files under app/ may name. Management is built, so the groundwork's assertions
+    """What the build files under applications/managed_controller/ may name. Management is built, so the groundwork's assertions
     that no file names it were replaced, one by one, by assertions that only the files of management
     do. The findings note of the groundwork names this class by its step id, S6NotBuilt."""
 
@@ -319,7 +319,7 @@ class ManagementNotBuilt(unittest.TestCase):
     def build_text(self):
         parts = []
         for pattern in self.BUILD_FILES:
-            for path in sorted((ROOT / "app").rglob(pattern)):
+            for path in sorted((ROOT / "applications" / "managed_controller").rglob(pattern)):
                 parts.append(f"{path.relative_to(ROOT)}\n{path.read_text()}")
         self.assertTrue(parts)
         return "\n".join(parts)
@@ -328,10 +328,10 @@ class ManagementNotBuilt(unittest.TestCase):
     # file names them is replaced by one that says which build file names which source.
     def test_each_management_source_is_named_by_the_build_file_that_owns_it(self):
         # The sources live in the framework module's tree. The policy is named by the file that adds
-        # it to the management configuration of app/ and by the module's build file for the base
+        # it to the management configuration of applications/managed_controller/ and by the module's build file for the base
         # image; the start sequence only by the zone's build file.
-        app = "\n".join(code_lines(ROOT / "app" / "CMakeLists.txt"))
-        module = "\n".join(code_lines(ROOT / "zephyr" / "CMakeLists.txt"))
+        app = "\n".join(code_lines(ROOT / "applications" / "managed_controller" / "CMakeLists.txt"))
+        module = "\n".join(code_lines(ROOT / "framework" / "CMakeLists.txt"))
         compose = "\n".join(code_lines(ROOT / "framework" / "compose" / "CMakeLists.txt"))
         self.assertNotIn("management_policy", app)
         self.assertIn("framework/src/management_policy.c", module)
@@ -352,8 +352,8 @@ class ManagementNotBuilt(unittest.TestCase):
 
     def test_only_the_files_of_step_management_name_it(self):
         for pattern in self.BUILD_FILES:
-            for path in sorted((ROOT / "app").rglob(pattern)):
-                relative = path.relative_to(ROOT / "app").as_posix()
+            for path in sorted((ROOT / "applications" / "managed_controller").rglob(pattern)):
+                relative = path.relative_to(ROOT / "applications" / "managed_controller").as_posix()
                 if relative in self.MANAGEMENT_FILES:
                     continue
                 self.assertNotRegex(path.read_text(), MANAGEMENT_NAMED, relative)
@@ -366,10 +366,10 @@ class ManagementNotBuilt(unittest.TestCase):
         # composition part of health supervision gives the status service the framework's items.
         # Changed with the application interface (specification section 3.2): the application registers
         # its status items and its parameter table with the Crux types, through the public header
-        # include/crux/fwk/framework_management.h.
-        allowed = {"app/src/composition.c", "framework/compose/management_start.c",
+        # framework/include/crux/fwk/framework_management.h.
+        allowed = {"applications/managed_controller/src/composition.c", "framework/compose/management_start.c",
                    "framework/src/framework.c", "framework/compose/supervision_start.c",
-                   "include/crux/fwk/framework_management.h"}
+                   "framework/include/crux/fwk/framework_management.h"}
         paths = [p for tree in ("app", "framework", "include")
                  for p in (ROOT / tree).rglob("*") if p.suffix in (".c", ".h")]
         for path in sorted(paths):
@@ -384,7 +384,7 @@ class ManagementNotBuilt(unittest.TestCase):
     # The assertion that no file sets them becomes: no fragment but the management one does.
     def test_only_the_management_fragment_sets_the_crux_symbol_for_the_web_or_access(self):
         # The base image (conf/base.conf) runs web management and sets the same symbols.
-        for path in sorted((ROOT / "app").rglob("*.conf")):
+        for path in sorted((ROOT / "applications" / "managed_controller").rglob("*.conf")):
             if path.name in ("management.conf", "base.conf"):
                 continue
             options = conf_options(path)
@@ -395,7 +395,7 @@ class ManagementNotBuilt(unittest.TestCase):
                 self.assertNotIn(symbol, options, f"{path.name}: {symbol}")
 
     def test_no_overlay_other_than_the_management_one_declares_the_ram_disk(self):
-        for path in sorted((ROOT / "app").rglob("*.overlay")):
+        for path in sorted((ROOT / "applications" / "managed_controller").rglob("*.overlay")):
             if path.name != "management.overlay":
                 self.assertNotIn("zephyr,ram-disk", path.read_text(), path.name)
 
@@ -405,7 +405,7 @@ class ManagementBuildFiles(unittest.TestCase):
     Crux's own CMake functions, which hand their private include directories to those sources one by
     one. The product adds no include directory, in any build file."""
 
-    APP_CMAKE = ROOT / "app" / "CMakeLists.txt"
+    APP_CMAKE = ROOT / "applications" / "managed_controller" / "CMakeLists.txt"
     MANAGEMENT_CMAKE = ROOT / "framework" / "management" / "management.cmake"
     ENTROPY_CMAKE = ROOT / "framework" / "management" / "entropy.cmake"
     COMPOSE_CMAKE = ROOT / "framework" / "compose" / "CMakeLists.txt"
@@ -427,8 +427,8 @@ class ManagementBuildFiles(unittest.TestCase):
         return match.group(1)
 
     def test_the_zone_is_added_once_by_the_module(self):
-        # The image of app/ adds no zone; the module adds the composition zone for web management.
-        module = "\n".join(code_lines(ROOT / "zephyr" / "CMakeLists.txt"))
+        # The image of applications/managed_controller/ adds no zone; the module adds the composition zone for web management.
+        module = "\n".join(code_lines(ROOT / "framework" / "CMakeLists.txt"))
         self.assertEqual(1, module.count('add_subdirectory("${crux_fwk_root}/framework/compose" compose)'))
         self.assertNotIn("add_subdirectory", self.app_text())
 
@@ -503,7 +503,7 @@ class ManagementBuildFiles(unittest.TestCase):
         self.assertRegex(entropy, r"CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY")
         # The module includes it for the image after the management file, and only without the test
         # entropy source of native_sim.
-        module = "\n".join(code_lines(ROOT / "zephyr" / "CMakeLists.txt"))
+        module = "\n".join(code_lines(ROOT / "framework" / "CMakeLists.txt"))
         self.assertRegex(module, r"if\(NOT CONFIG_FAKE_ENTROPY_NATIVE_SIM\)\s*include\([^)]*management/entropy\.cmake")
         # The management file, which the scenarios include too, holds none of it.
         self.assertNotIn("Entropy", self.management_text())
@@ -521,12 +521,12 @@ class ManagementBuildFiles(unittest.TestCase):
         self.assertRegex(self.management_text(), r"if\(NOT KERNEL_VERSION_STRING\)")
 
     def test_only_the_zone_library_links_the_web_composition_interface_and_system(self):
-        for path in sorted(ROOT.glob("app/**/CMakeLists.txt")) + [self.MANAGEMENT_CMAKE]:
+        for path in sorted(ROOT.glob("applications/managed_controller/**/CMakeLists.txt")) + [self.MANAGEMENT_CMAKE]:
             if path.parent.name == "compose":
                 continue
             text = "\n".join(code_lines(path))
             self.assertNotIn("crux::web_zephyr", text, str(path))
-        # The image of app/ links no Crux service itself; the module links them.
+        # The image of applications/managed_controller/ links no Crux service itself; the module links them.
         self.assertEqual(0, self.app_text().count("crux::system"))
         self.assertIn("crux::web_zephyr", self.compose_text())
         self.assertIn("crux::system", self.compose_text())
@@ -978,7 +978,7 @@ class ManagementWorkflows(unittest.TestCase):
         self.assertNotIn("group-filter", manifest)
 
     def test_the_pins_job_comment_no_longer_says_that_no_job_fetches_with_the_group_on(self):
-        self.assertNotIn("no job fetches or builds with", (ROOT / ".github" / "workflows" / "ci.yml").read_text())
+        self.assertNotIn("no job fetches or builds with", (ROOT / ".github" / "workflows" / "framework-ci.yml").read_text())
         # The comment sits above the Mbed-only checks of the pins job in the CI map file.
         text = ci_map.MAP.read_text()
         self.assertNotIn("no job fetches or builds with", text)
@@ -997,7 +997,7 @@ class ManagementContributing(unittest.TestCase):
     """The contribution guide says what CI does for the management capability, and no more."""
 
     def text(self):
-        return " ".join((ROOT / "CONTRIBUTING.md").read_text().split())
+        return " ".join((ROOT / "docs" / "framework" / "contributing.md").read_text().split())
 
     # Behaviour change (issue 138): the guide names the two board records and their limit.
     def test_the_role_section_lists_the_builds_of_ci_and_claims_no_more_than_the_board_records(self):
@@ -1010,14 +1010,14 @@ class ManagementContributing(unittest.TestCase):
     def test_the_optional_group_sentence_names_the_two_places_that_switch_it_on_and_the_check(self):
         text = self.text()
         self.assertIn("The optional groups of the Crux manifest stay off in `west.yml` and in every job except `base build`, the `Budget` row of `base`, the `Dev container`, rebuild, release dry run and `base build against Crux main` jobs, which build the base image, and the `product integration` and `application template` jobs of `scheduled-main.yml`.", " ".join(text.split()))
-        self.assertIn("only after `scripts/check_mbed_only.py` has checked the resolved project list", text)
-        self.assertIn("`tests/product_integration/run.sh` and `tests/template/run.sh` switch it on in their workspace step, after the same check of the list with the group off", text)
+        self.assertIn("only after `scripts/framework/check_mbed_only.py` has checked the resolved project list", text)
+        self.assertIn("`tests/framework/product_integration/run.sh` and `tests/framework/template/run.sh` switch it on in their workspace step, after the same check of the list with the group off", text)
         self.assertIn("The other projects of that group are not under the Apache-2.0 terms of this repository, and the narrowed import in `west.yml` keeps them out.", text)
         self.assertNotIn("The optional groups of the Crux manifest stay off, `crux-secure-management` among them", text)
 
     def test_the_boundary_sentence_names_the_two_files_of_the_management_directory(self):
         text = self.text()
-        self.assertIn("`app/CMakeLists.txt`, `framework/management/management.cmake` and `framework/management/entropy.cmake` are checked for that", text)
+        self.assertIn("`applications/managed_controller/CMakeLists.txt`, `framework/management/management.cmake` and `framework/management/entropy.cmake` are checked for that", text)
 
     def test_the_guide_claims_no_login_and_no_board_run_for_management(self):
         text = self.text()
@@ -1027,7 +1027,7 @@ class ManagementContributing(unittest.TestCase):
 class ManagementStepNote(unittest.TestCase):
     """The note of the step itself. It claims no CI result and says which results are open."""
 
-    NOTE = ROOT / "docs" / "findings" / "s6-https-management.md"
+    NOTE = ROOT / "docs" / "framework" / "findings" / "s6-https-management.md"
     # The note records its results at the pin it was written at; the manifest has moved on since.
     NOTE_PIN = "8e3737d25d048b14a00c01da00494f58a62958c6"
     PIN = "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d"
@@ -1076,7 +1076,7 @@ class ManagementStepNote(unittest.TestCase):
     def test_the_note_says_that_a_client_side_refusal_cannot_be_fully_excluded_in_process(self):
         text = self.words()
         self.assertIn("a refusal on the client side cannot be fully excluded in one process", text)
-        self.assertIn("docs/https-composition.md", text)
+        self.assertIn("docs/framework/https-composition.md", text)
         self.assertIn("openssl s_client", text)
         self.assertIn("positive control", text)
 
@@ -1112,10 +1112,10 @@ class ManagementStepNote(unittest.TestCase):
     def test_the_note_names_each_decision_test_and_the_test_exists(self):
         text = self.text()
         # The note names the classes by their step id (S6...); the class names carry the build
-        # configuration name instead, as the mapping in docs/findings/README.md says.
+        # configuration name instead, as the mapping in docs/framework/findings/README.md says.
         names = set(re.findall(r"`(S6[A-Za-z]+)(?:\.(test_[a-z0-9_]+))?`", text))
         self.assertGreaterEqual(len(names), 5)
-        module = (ROOT / "tests" / "tooling" / "test_management.py").read_text()
+        module = (ROOT / "tests" / "framework" / "tooling" / "test_management.py").read_text()
         # Two decision tests checked the fragment and the option of the management configuration,
         # which was removed with them; the note stays as it was recorded.
         removed = {"test_the_fragment_names_no_thread_sync_or_queue_symbol_because_the_services_select_them",
@@ -1130,7 +1130,7 @@ class ManagementStepNote(unittest.TestCase):
         text = self.words()
         for needle in ("tests/zephyr/entropy_boot", "no private include workaround", "<crux/cli_zephyr.h>",
                        "2,000 ms", "select them for themselves", "no request has been filed",
-                       "docs/architecture.md"):
+                       "docs/framework/architecture.md"):
             self.assertIn(needle.lower(), text.lower(), needle)
 
     def test_the_note_lists_what_the_scenario_cannot_show_and_what_is_not_verified(self):
@@ -1153,18 +1153,18 @@ class ManagementStepNote(unittest.TestCase):
 
     def test_the_readme_the_changelog_and_the_roadmap_point_at_the_note(self):
         # Approved behaviour change: the README links the findings index, which lists the note.
-        for name in ("docs/findings/README.md", "CHANGELOG.md", "docs/roadmap.md"):
+        for name in ("docs/framework/findings/README.md", "CHANGELOG.md", "docs/framework/roadmap.md"):
             self.assertIn("s6-https-management.md", (ROOT / name).read_text(), name)
-        self.assertIn("docs/README.md", (ROOT / "README.md").read_text())
-        changelog = " ".join((ROOT / "CHANGELOG.md").read_text().split())
+        self.assertIn("docs/framework/README.md", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
+        changelog = " ".join((ROOT / "docs" / "framework" / "changelog.md").read_text().split())
         self.assertIn("No firmware image of S0 to S5 changes.", changelog)
         self.assertIn("built and never run on a board", changelog)
 
     def test_the_documents_no_longer_say_that_no_step_selects_thread_and_sync_or_that_no_web_source_exists(self):
-        zone = " ".join((ROOT / "docs" / "composition-zone.md").read_text().split())
+        zone = " ".join((ROOT / "docs" / "framework" / "composition-zone.md").read_text().split())
         self.assertNotIn("no source there does so yet", zone)
         self.assertNotIn("A composition source that uses them is a separate change", zone)
-        architecture = " ".join((ROOT / "docs" / "architecture.md").read_text().split())
+        architecture = " ".join((ROOT / "docs" / "framework" / "architecture.md").read_text().split())
         self.assertNotIn("Thread, Sync, Queue and Serial are not used.", architecture)
         self.assertIn("select them for themselves", architecture)
 
@@ -1184,7 +1184,7 @@ class ManagementStepNote(unittest.TestCase):
 
 
 class ManagementFindings(unittest.TestCase):
-    NOTE = ROOT / "docs" / "findings" / "s6-https-management-gaps.md"
+    NOTE = ROOT / "docs" / "framework" / "findings" / "s6-https-management-gaps.md"
     PIN = "8e3737d25d048b14a00c01da00494f58a62958c6"
     PREVIOUS_PIN = "dfd3ad7d4380b06a47d8c8b5b9f0ce46fbba0576"
 
@@ -1221,14 +1221,14 @@ class ManagementFindings(unittest.TestCase):
     def test_the_note_covers_the_locks_gap_with_the_symbol_and_its_state(self):
         text = self.words()
         for needle in ("CONFIG_CRUX_PSA_THREADING", "Experimental", "off by default",
-                       "zephyr/Kconfig", "open at the previous pin", "addressed at 8e3737d2"):
+                       "framework/Kconfig", "open at the previous pin", "addressed at 8e3737d2"):
             self.assertIn(needle, text, needle)
 
     def test_the_note_covers_the_first_account_gap(self):
         text = self.words()
         for needle in ("<crux/cli_zephyr.h>", "crux_cli_serial_start", "crux_access_provision_first_account",
-                       "COMPOSITION_CRUX_HEADERS", "reviewed change", "scripts/check_boundary.py",
-                       "tests/tooling/test_boundary.py", "docs/composition-zone.md"):
+                       "COMPOSITION_CRUX_HEADERS", "reviewed change", "scripts/framework/check_boundary.py",
+                       "tests/framework/tooling/test_boundary.py", "docs/framework/composition-zone.md"):
             self.assertIn(needle, text, needle)
 
     def test_the_note_covers_the_route_sources_gap_without_a_workaround(self):
@@ -1243,12 +1243,12 @@ class ManagementFindings(unittest.TestCase):
                        "crux-secure-management", "runner of the S6 and budget jobs only",
                        "never in `west.yml`", "check_mbed_only.py",
                        "the Crux services select them for themselves", "product code includes none",
-                       "app/Kconfig", "docs/architecture.md", "S1 to S5 only"):
+                       "applications/managed_controller/Kconfig", "docs/framework/architecture.md", "S1 to S5 only"):
             self.assertIn(needle, text, needle)
 
     def test_the_note_states_the_timeout_limit_of_one_silent_client(self):
         text = self.words()
-        for needle in ("2,000 ms", "one silent client", "every other client", "docs/https-composition.md"):
+        for needle in ("2,000 ms", "one silent client", "every other client", "docs/framework/https-composition.md"):
             self.assertIn(needle, text, needle)
 
     def test_the_libc_default_is_not_presented_as_read_in_an_exported_file(self):
@@ -1266,7 +1266,7 @@ class ManagementFindings(unittest.TestCase):
         text = self.words()
         # The note names the class by its step id; the class carries the configuration name.
         self.assertIn("S6NotBuilt", text)
-        self.assertIn("class ManagementNotBuilt(", (ROOT / "tests" / "tooling" / "test_management.py").read_text())
+        self.assertIn("class ManagementNotBuilt(", (ROOT / "tests" / "framework" / "tooling" / "test_management.py").read_text())
         self.assertIn("approved behaviour change", text)
 
     def test_the_note_lists_what_is_not_verified(self):
@@ -1294,11 +1294,11 @@ class ManagementFindings(unittest.TestCase):
     # its row and the roadmap its board column. The groundwork note is kept as recorded and still says that S6 was not a step when it was
     # written.
     def test_the_reference_presents_https_management_in_base_and_the_groundwork_note_keeps_its_record(self):
-        self.assertIn("(docs/capabilities.md)", (ROOT / "README.md").read_text())
-        reference = (ROOT / "docs" / "capabilities.md").read_text()
+        self.assertIn("(docs/framework/capabilities.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
+        reference = (ROOT / "docs" / "framework" / "capabilities.md").read_text()
         # HTTPS management is a service of the base image.
         self.assertRegex(reference, r"(?m)^\|[^|\n]*HTTPS[^|\n]*\|\s*`base`\s*\|")
-        roadmap = (ROOT / "docs" / "roadmap.md").read_text()
+        roadmap = (ROOT / "docs" / "framework" / "roadmap.md").read_text()
         row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
         # Behaviour change (issue 138): the column names the boot log record; no service has run on a board.
@@ -1308,7 +1308,7 @@ class ManagementFindings(unittest.TestCase):
         self.assertIn("not a step", self.words())
 
     def test_the_changelog_records_the_groundwork_and_that_no_image_changes(self):
-        text = " ".join((ROOT / "CHANGELOG.md").read_text().split())
+        text = " ".join((ROOT / "docs" / "framework" / "changelog.md").read_text().split())
         self.assertIn("S6", text)
         self.assertIn("s6-https-management-gaps.md", text)
         self.assertIn("no firmware image", text)

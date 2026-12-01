@@ -6,7 +6,7 @@ Seven trees are checked: the sources of the image of ``app``, the four trees of 
 framework module and its interface header, the fixture application of the scenarios and the
 application template.
 
-* ``app/src`` holds ``main()`` of the base image and of minimal. It may include ISO C headers, public
+* ``applications/managed_controller/src`` holds ``main()`` of the base image and of minimal. It may include ISO C headers, public
   ``<crux/NAME.h>`` headers except the frozen ones, the interface headers of the framework and
   headers of its own tree, and nothing else: no Zephyr header, no Sockets profile, no composition
   interface and no header of ``framework/src``.
@@ -25,8 +25,8 @@ application template.
   (``.h``) of ``framework/src``: the port headers that the core declares and the zone implements.
   Such a header is scanned under the ``framework/src`` rules, so the zone's own includes are what the
   rule restricts. It may not include the Sockets profile, a Crux private or port header, any other
-  Zephyr header or a vendor or third-party header. See ``docs/composition-zone.md``.
-* ``framework/os`` is the adapter zone of the module, where OS facilities use Zephyr directly. It may
+  Zephyr header or a vendor or third-party header. See ``docs/framework/composition-zone.md``.
+* ``framework/ports/zephyr`` is the adapter zone of the module, where OS facilities use Zephyr directly. It may
   include ISO C headers, public ``<crux/NAME.h>`` headers except the frozen ones, headers of its own
   tree, the header files of ``framework/src`` and the Zephyr headers of
   ``FRAMEWORK_OS_ZEPHYR_HEADERS``: ``zephyr/kernel.h``, ``zephyr/net/sntp.h`` (for the library's
@@ -34,8 +34,8 @@ application template.
   framework's health supervision, ``zephyr/task_wdt/task_wdt.h``, ``zephyr/retention/retention.h``,
   ``zephyr/fatal.h``, ``zephyr/device.h`` and ``zephyr/devicetree.h``. It may not include the Sockets
   profile or other POSIX headers, any composition interface, any other Zephyr header, or a vendor or
-  third-party header. Neither zone reaches ``app/src`` or the other zone. See
-  ``docs/composition-zone.md``.
+  third-party header. Neither zone reaches ``applications/managed_controller/src`` or the other zone. See
+  ``docs/framework/composition-zone.md``.
 
 * ``tests/framework/fixture`` is the fixture application of the scenarios. It may include ISO C
   headers, the interface headers, public ``<crux/NAME.h>`` headers and ``zephyr/kernel.h``.
@@ -44,7 +44,7 @@ application template.
   its own tree, and nothing else: no Zephyr header, no Sockets profile, no frozen Crux header and no
   Crux composition interface. A ``<crux/NAME_zephyr.h>`` or ``<crux/NAME_linux.h>`` header fails
   by its name (``COMPOSITION_NAME``), listed in ``COMPOSITION_CRUX_HEADERS`` or not, so the rule
-  holds without ``--crux-root``. ``scripts/check_template.py`` checks the template's build files.
+  holds without ``--crux-root``. ``scripts/framework/check_template.py`` checks the template's build files.
 
 A C or C++ source or header file under ``app``, ``framework``, ``include``, ``zephyr``, the fixture
 application or the template that no rule covers
@@ -52,7 +52,7 @@ fails, so a source of the module cannot escape the check by its place (``MODULE_
 
 Every tree but ``framework/compose`` also fails on the three frozen Crux headers, ``crux/thread.h``,
 ``crux/sync.h`` and ``crux/serial.h`` (``FROZEN_CRUX_HEADERS``), although they are public headers.
-The framework uses Zephyr directly for threads, in ``framework/os`` behind a port header of
+The framework uses Zephyr directly for threads, in ``framework/ports/zephyr`` behind a port header of
 ``framework/src``, so the check keeps a later change from bringing the Crux contracts back. Crux no
 longer publishes ``crux/queue.h``, so it is not on the list: with ``--crux-root`` it fails in every
 tree as a name that is not a public Crux header.
@@ -65,8 +65,8 @@ the case this catches). The check reads every file under each tree, whatever its
 backslash (as C joins them, with nothing in between), reading CRLF line ends, the digraph
 ``%:`` and the trigraph ``??=`` as ``#``, and removing comments. An operand that is not a literal ``<name>`` or ``"name"``
 (a macro, for example) fails, because it cannot be checked. The check does not see include
-paths added by CMake, so the build must not add any; ``tests/tooling/test_boundary.py`` checks
-``app/CMakeLists.txt`` for that.
+paths added by CMake, so the build must not add any; ``tests/framework/tooling/test_boundary.py`` checks
+``applications/managed_controller/CMakeLists.txt`` for that.
 """
 
 import argparse
@@ -82,25 +82,25 @@ ISO_C = frozenset(
     "time.h uchar.h wchar.h wctype.h".split()
 )
 
-# The headers that docs/networking-contract.md of Crux lists for the profile, besides ISO C. No
+# The headers that docs/framework/networking-contract.md of Crux lists for the profile, besides ISO C. No
 # tree may include them; the list names them so that the message says why one fails.
 SOCKET_PROFILE = frozenset(
     "sys/socket.h netinet/in.h arpa/inet.h poll.h fcntl.h unistd.h errno.h time.h".split()
 )
 
-# The composition zone's exact allow-list of Zephyr headers (docs/composition-zone.md justifies
+# The composition zone's exact allow-list of Zephyr headers (docs/framework/composition-zone.md justifies
 # each one). There are no wildcards: a name is a header or it is not. Adding a name is a reviewed
-# change of this file, of tests/tooling/test_boundary.py and of that document.
+# change of this file, of tests/framework/tooling/test_boundary.py and of that document.
 COMPOSITION_ZEPHYR_HEADERS = frozenset(
     {"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"}
 )
 
-# The exact allow-list of Zephyr headers of the adapter zone of the framework module, framework/os
-# (docs/composition-zone.md justifies each one): the kernel, the SNTP library, and the headers of the
+# The exact allow-list of Zephyr headers of the adapter zone of the framework module, framework/ports/zephyr
+# (docs/framework/composition-zone.md justifies each one): the kernel, the SNTP library, and the headers of the
 # framework's health supervision: the task watchdog, the retention API over the retained region, the
 # fatal error handler, and the devicetree lookup of the retained region. There are no wildcards: a
 # name is a header or it is not. Adding a name is a reviewed change of this file, of
-# tests/tooling/test_boundary.py and of that document.
+# tests/framework/tooling/test_boundary.py and of that document.
 FRAMEWORK_OS_ZEPHYR_HEADERS = frozenset(
     {
         "zephyr/kernel.h",
@@ -114,10 +114,10 @@ FRAMEWORK_OS_ZEPHYR_HEADERS = frozenset(
 )
 
 # The public Crux headers that the product no longer uses. Threads come from Zephyr directly, in
-# framework/os behind a port header of framework/src (ADR-0002 of Crux), so every tree but the
+# framework/ports/zephyr behind a port header of framework/src (ADR-0002 of Crux), so every tree but the
 # composition zone fails on these headers and the migration cannot be undone silently. Crux removed
 # crux/queue.h, so it is not listed: --crux-root refuses it as a name that Crux does not publish.
-# Adding or removing a name is a reviewed change of this file and of tests/tooling/test_boundary.py.
+# Adding or removing a name is a reviewed change of this file and of tests/framework/tooling/test_boundary.py.
 FROZEN_CRUX_HEADERS = frozenset({"crux/thread.h", "crux/sync.h", "crux/serial.h"})
 
 # The composition interfaces of Crux that the zone may include. A composition header is
@@ -146,7 +146,7 @@ CRUX_PUBLIC = re.compile(r"^crux/[A-Za-z0-9_]+\.h$")
 COMPOSITION_NAME = re.compile(r"^crux/[A-Za-z0-9_]+_(?:zephyr|linux)\.h$")
 
 # The interface headers of the framework: <crux/fwk/NAME.h>, one level, each a file of
-# include/crux/fwk in this repository. A rule names whether its tree may include them.
+# framework/include/crux/fwk in this repository. A rule names whether its tree may include them.
 FRAMEWORK_API_ROOT = "include"
 FRAMEWORK_API = re.compile(r"^crux/fwk/[A-Za-z0-9_]+\.h$")
 
@@ -189,11 +189,11 @@ class Rule:
 
 
 RULES = (
-    # main() of the base image and of minimal (specification section 7.3, the app/ tree): ISO C,
+    # main() of the base image and of minimal (specification section 7.3, the applications/managed_controller/ tree): ISO C,
     # public Crux headers (minimal reads the Crux Time clock) and the interface headers of the
     # framework; no Sockets profile, no header of framework/src and no composition interface.
     Rule(
-        "app/src",
+        "applications/managed_controller/src",
         allow_sockets=False,
         allow_crux=True,
         deny_crux=FROZEN_CRUX_HEADERS,
@@ -234,7 +234,7 @@ RULES = (
     # query use Zephyr directly here, behind the port headers of the core (header files only). No
     # composition interface and no Sockets profile.
     Rule(
-        "framework/os",
+        "framework/ports/zephyr",
         allow_sockets=False,
         allow_crux=True,
         extra_roots=("framework/src",),
@@ -383,7 +383,7 @@ def classify(
             return "nested framework path, not an interface header <crux/fwk/NAME.h>"
         root = pathlib.Path(repo) if repo is not None else tree.parent
         if not (root / FRAMEWORK_API_ROOT / include).is_file():
-            return "not an interface header of include/crux/fwk"
+            return "not an interface header of framework/include/crux/fwk"
         return None
     if include.startswith("crux/"):
         if not rule.allow_crux:
@@ -391,7 +391,7 @@ def classify(
         if include in rule.deny_crux:
             return (
                 "frozen Crux header (Thread, Sync and Serial are not used by the product): "
-                "use Zephyr directly in framework/os behind a port header of framework/src"
+                "use Zephyr directly in framework/ports/zephyr behind a port header of framework/src"
             )
         if rule.deny_composition_names and COMPOSITION_NAME.match(include):
             return "Crux composition interface (<crux/NAME_zephyr.h> or <crux/NAME_linux.h>), not for this tree"

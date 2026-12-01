@@ -14,8 +14,8 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-INCLUDE = ROOT / "include"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+INCLUDE = ROOT / "framework" / "include"
 HEADER = INCLUDE / "crux" / "fwk" / "version.h"
 PARTS = ("MAJOR", "MINOR", "PATCH", "PRERELEASE", "STRING")
 PRERELEASE = re.compile(r"(dev|rc\.(0|[1-9][0-9]*))?")

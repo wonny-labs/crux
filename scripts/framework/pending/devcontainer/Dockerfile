@@ -1,26 +1,26 @@
 # Build environment of Crux Controller for a developer who cannot use Ubuntu 24.04 natively, for
 # example on Windows with WSL2 and Docker Engine (no Docker Desktop). It carries the host packages
-# and tools that the CI jobs of .github/workflows/ci.yml install on ubuntu-24.04. The workspace
+# and tools that the CI jobs of .github/workflows/framework-ci.yml install on ubuntu-24.04. The workspace
 # (Zephyr, the west modules), the virtual environment and the Zephyr SDK are not part of the image:
-# .devcontainer/setup.sh fetches them into the bind-mounted workspace and the named volume, so a
+# scripts/framework/pending/devcontainer/setup.sh fetches them into the bind-mounted workspace and the named volume, so a
 # rebuilt image does not download them again.
 #
 # The base image is pinned by digest (a multi-architecture index). To move it, resolve the new
 # digest of the tag and change it here in a reviewed pull request.
-# tests/tooling/test_devcontainer.py checks that the base image is pinned by digest, and
+# tests/framework/tooling/test_devcontainer.py checks that the base image is pinned by digest, and
 # it compares the SDK version and the tool versions with ci.yml.
 FROM mcr.microsoft.com/devcontainers/base:ubuntu-24.04@sha256:d94c97dd9cacf183d0a6fd12a8e87b526e9e928307674ae9c94139139c0c6eae
 
 ARG DEBIAN_FRONTEND=noninteractive
 
 # The user id and group id of the host user. The Dev Containers extension adjusts the user itself
-# (updateRemoteUserUID in devcontainer.json), so it leaves these at 1000. scripts/dev-shell.sh passes the
+# (updateRemoteUserUID in devcontainer.json), so it leaves these at 1000. scripts/framework/dev-shell.sh passes the
 # ids of the caller, so that files written to the bind-mounted workspace belong to that user.
 ARG USER_UID=1000
 ARG USER_GID=1000
 
 # Proxy settings of the host, for the apt-get below: devcontainer.json passes them as build arguments
-# when the host has them (scripts/dev-shell.sh does not yet). They are not declared here on purpose. Docker
+# when the host has them (scripts/framework/dev-shell.sh does not yet). They are not declared here on purpose. Docker
 # predefines the proxy build arguments (HTTP_PROXY, http_proxy, HTTPS_PROXY, https_proxy, NO_PROXY,
 # no_proxy), so they reach the RUN steps without an ARG line, and a predefined argument is left out
 # of the image history; a declared ARG would show a proxy URL with credentials there. They are never
@@ -28,12 +28,12 @@ ARG USER_GID=1000
 # of every container.
 
 # Root certificates of an organisation whose proxy inspects TLS, for every download below. The files
-# that a developer placed in .devcontainer/certs/ (Git ignores them; an empty folder installs nothing)
-# are installed by .devcontainer/install-org-certs.sh, before apt-get, the J-Link download and the
+# that a developer placed in scripts/framework/pending/devcontainer/certs/ (Git ignores them; an empty folder installs nothing)
+# are installed by scripts/framework/pending/devcontainer/install-org-certs.sh, before apt-get, the J-Link download and the
 # setup. The folder and the script are bind-mounted into that one RUN step (BuildKit), so the image
 # stores the installed certificates and no other file of the folder. The variables point the tools of
 # the image and of every container at the system bundle, which ca-certificates builds; they change
-# nothing when the folder is empty. See docs/dev-container.md, "Behind a proxy or with a company
+# nothing when the folder is empty. See docs/framework/dev-container.md, "Behind a proxy or with a company
 # certificate".
 ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
     CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
@@ -80,7 +80,7 @@ RUN apt-get update \
 
 # clangd user config: Zephyr and Crux headers sit outside the repository, where .clangd does not apply.
 # It removes the GCC options that Zephyr adds to the board build; keep the list equal to the
-# unconditional fragment of .clangd (tests/tooling/test_editor_tools.py checks it). The next step gives
+# unconditional fragment of .clangd (tests/framework/tooling/test_editor_tools.py checks it). The next step gives
 # /home/vscode to the user of the container.
 RUN install -d /home/vscode/.config/clangd \
     && printf '%s\n' \
@@ -101,7 +101,7 @@ RUN if [ "$USER_GID" != "$(id -g vscode)" ]; then groupmod -o --gid "$USER_GID" 
     && install -d -o "$USER_UID" -g "$USER_GID" /home/vscode/.vscode-server /home/vscode/.vscode-server/extensions
 
 # The Zephyr SDK version of the CI jobs. The SDK and the virtual environment are installed by
-# .devcontainer/setup.sh into /opt/crux-cache, which is a named volume.
+# scripts/framework/pending/devcontainer/setup.sh into /opt/crux-cache, which is a named volume.
 ENV ZEPHYR_SDK_VERSION=1.0.1
 ENV ZEPHYR_SDK_INSTALL_DIR=/opt/crux-cache/sdk/zephyr-sdk-${ZEPHYR_SDK_VERSION} \
     ZEPHYR_BASE=/workspaces/ws/zephyr \
@@ -109,8 +109,8 @@ ENV ZEPHYR_SDK_INSTALL_DIR=/opt/crux-cache/sdk/zephyr-sdk-${ZEPHYR_SDK_VERSION} 
     CLANG_TIDY=clang-tidy-18 \
     PATH=/opt/crux-cache/venv/bin:${PATH}
 
-# SEGGER J-Link software for flashing and debugging a board (docs/board-bring-up.md). The package comes from
-# the first of: a file the developer placed in .devcontainer/jlink/packages/; CRUX_JLINK_URL, a copy that an
+# SEGGER J-Link software for flashing and debugging a board (docs/framework/board-bring-up.md). The package comes from
+# the first of: a file the developer placed in scripts/framework/pending/devcontainer/jlink/packages/; CRUX_JLINK_URL, a copy that an
 # organisation hosts, checked against CRUX_JLINK_DEB_SHA256; the version pinned below, downloaded from
 # SEGGER's download endpoint and checked against the pinned SHA-256. That download accepts SEGGER's terms of
 # use (see jlink/install-jlink.sh). CRUX_JLINK=auto (devcontainer.json) installs it and, when none of the

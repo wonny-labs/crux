@@ -1,8 +1,8 @@
 name: budget
 
-# A thin wrapper: each row runs the job budget-<config> of scripts/ci/checks.toml through
-# scripts/ci/run-tier.sh. scripts/ci/budget.sh builds the configuration with the Zephyr baseline gate
-# required and checks its static resource use against budgets/limits.json. It prints the numbers to
+# A thin wrapper: each row runs the job budget-<config> of scripts/framework/ci/checks.toml through
+# scripts/framework/ci/run-tier.sh. scripts/framework/ci/budget.sh builds the configuration with the Zephyr baseline gate
+# required and checks its static resource use against applications/managed_controller/budgets/limits.json. It prints the numbers to
 # the log and to the job summary. No image, ELF or map file is uploaded, because the repository
 # publishes hashes only (CONTRIBUTING.md, CI tiers).
 on:
@@ -52,12 +52,12 @@ jobs:
         id: plan
         working-directory: crux-controller
         run: |
-          scripts/ci/run-tier.sh "$TIER" --job "budget-${{ matrix.config }}" --plan
-          echo "checks=$(scripts/ci/run-tier.sh "$TIER" --job "budget-${{ matrix.config }}" --count)" >> "$GITHUB_OUTPUT"
+          scripts/framework/ci/run-tier.sh "$TIER" --job "budget-${{ matrix.config }}" --plan
+          echo "checks=$(scripts/framework/ci/run-tier.sh "$TIER" --job "budget-${{ matrix.config }}" --count)" >> "$GITHUB_OUTPUT"
       - name: Install host packages
         if: steps.plan.outputs.checks != '0'
         run: |
-          crux-controller/scripts/ci/apt-install.sh --no-install-recommends \
+          scripts/framework/ci/apt-install.sh --no-install-recommends \
             build-essential ca-certificates device-tree-compiler file gperf git \
             libmagic1 pkg-config wget xz-utils
       - name: Install pinned build tools
@@ -75,10 +75,10 @@ jobs:
         working-directory: crux-controller
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/ci/prepare-job.sh "budget-${{ matrix.config }}"
+        run: scripts/framework/ci/prepare-job.sh "budget-${{ matrix.config }}"
       - name: Run the checks of this tier
         if: steps.plan.outputs.checks != '0'
         working-directory: crux-controller
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/ci/run-tier.sh "$TIER" --job "budget-${{ matrix.config }}"
+        run: scripts/framework/ci/run-tier.sh "$TIER" --job "budget-${{ matrix.config }}"

@@ -29,7 +29,7 @@
     "source=crux-controller-dev-cache-${devcontainerId},target=/opt/crux-cache,type=volume",
     "source=crux-controller-vscode-extensions,target=/home/vscode/.vscode-server/extensions,type=volume"
   ],
-  "initializeCommand": "bash .devcontainer/check-host.sh",
+  "initializeCommand": "bash scripts/framework/pending/devcontainer/check-host.sh",
   "containerEnv": {
     "CRUX_BOOTSTRAP": "${localEnv:CRUX_BOOTSTRAP:all}",
     "HTTP_PROXY": "${localEnv:HTTP_PROXY}",
@@ -44,8 +44,8 @@
   },
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
-  "postCreateCommand": "bash scripts/bootstrap.sh --keep-going",
-  "postAttachCommand": "bash scripts/bootstrap.sh status",
+  "postCreateCommand": "bash scripts/framework/bootstrap.sh --keep-going",
+  "postAttachCommand": "bash scripts/framework/bootstrap.sh status",
   "customizations": {
     "vscode": {
       "extensions": [

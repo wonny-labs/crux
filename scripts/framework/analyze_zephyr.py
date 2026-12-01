@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run clang-tidy over this repository's sources in a native_sim compile database.
 
-The host analysis (scripts/analyze_host.py) covers the sources that the host tests build. The
+The host analysis (scripts/framework/analyze_host.py) covers the sources that the host tests build. The
 sources that need Zephyr (the framework's adapter and composition zones, the fixture application and
 the scenarios) are compiled only in a Zephyr build, so this script reads the compile database of a
 native_sim build (CMake writes compile_commands.json in every Zephyr build directory) and analyses
@@ -15,7 +15,7 @@ carry the Kconfig values), the language standard and the word size, with clang a
 Files outside the repository (Zephyr, Crux, generated files) are left out, as analyze_host.py leaves
 them out. The tracked sources that the database does not hold are printed at the end.
 
-Usage: python3 scripts/analyze_zephyr.py --database BUILD/compile_commands.json [--extra-arg ARG]...
+Usage: python3 scripts/framework/analyze_zephyr.py --database BUILD/compile_commands.json [--extra-arg ARG]...
 Environment: CLANG_TIDY names the tool (default clang-tidy-18).
 """
 
@@ -98,7 +98,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     # The repository of this script, wherever it runs from (CI runs it from the workspace folder).
-    root = pathlib.Path(__file__).resolve().parents[1]
+    root = pathlib.Path(__file__).resolve().parents[2]
     tool = os.environ.get("CLANG_TIDY", f"clang-tidy-{analyze_host.REQUIRED_MAJOR}")
     version = analyze_host.check_tool(tool)
     try:

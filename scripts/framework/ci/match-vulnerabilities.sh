@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Match the SPDX documents of a folder against a public vulnerability database.
 #
-#   scripts/ci/match-vulnerabilities.sh SPDX_FOLDER                 report: a table per document
-#   scripts/ci/match-vulnerabilities.sh --json OUT_FOLDER SPDX_FOLDER   write Grype JSON reports
+#   scripts/framework/ci/match-vulnerabilities.sh SPDX_FOLDER                 report: a table per document
+#   scripts/framework/ci/match-vulnerabilities.sh --json OUT_FOLDER SPDX_FOLDER   write Grype JSON reports
 #
 # Specification criterion 36 (requirement V2): Grype, at a pinned release whose archive is checked
 # against its SHA-256, reads each tag-value SPDX document that west spdx wrote and matches its
@@ -11,9 +11,9 @@
 # security advisories and distribution feeds) and downloads at run time.
 #
 # The default mode is the nightly part (delivery stage 2): each match is printed, and
-# release/check_sbom.py, which the same job runs, prints each package without a purl or CPE, which
+# scripts/framework/release/check_sbom.py, which the same job runs, prints each package without a purl or CPE, which
 # Grype cannot match. The --json mode is for the release check (delivery stage 4): it writes Grype's
-# JSON output for each document to OUT_FOLDER/<document>.grype.json, and release/check_triage.py
+# JSON output for each document to OUT_FOLDER/<document>.grype.json, and scripts/framework/release/check_triage.py
 # then fails on a match without an accepted triage record. In both modes the script itself exits 0
 # whatever it finds, and fails only when the tool cannot run. Nothing is uploaded.
 #
@@ -68,7 +68,7 @@ for document in "${documents[@]}"; do
   fi
 done
 if [[ -n "$json_dir" ]]; then
-  echo "Reports written: release/check_triage.py decides the release (criterion 36, delivery stage 4)."
+  echo "Reports written: scripts/framework/release/check_triage.py decides the release (criterion 36, delivery stage 4)."
 else
   echo "Report only: no match fails this nightly check (criterion 36, delivery stage 2)."
 fi

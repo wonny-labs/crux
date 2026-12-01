@@ -4,7 +4,7 @@
 
 /*
  * The port of the retained region (specification section 5.1), implemented in the adapter zone
- * (framework/os/retained_zephyr.c) over the Zephyr retention area that the devicetree node label
+ * (framework/ports/zephyr/retained_zephyr.c) over the Zephyr retention area that the devicetree node label
  * crux_fwk_retained names. The area adds Zephyr's prefix and checksum around the bytes of
  * boot_record.h. An image without that node has no retained region: reads fail and writes do
  * nothing, and the framework keeps the boot counter in RAM for that boot only.

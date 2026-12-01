@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Stop new drift from docs/documentation-guidelines.md.
+"""Stop new drift from docs/framework/documentation-guidelines.md.
 
 Every current-state page (entry, tutorial, how-to guide, reference and explanation) states what is true
 now. Change history, dates, verification trails and status have their own homes. This test looks for the
 usual lexical markers of those topics and fails only when a page has more of them than its entry in
 fixtures/docs_page_types.json. Fixing a page lowers its entry; an entry is never raised.
 
-Dated pages (docs/findings, docs/history, CHANGELOG.md) are not scanned.
+Dated pages (docs/framework/findings, docs/framework/history, CHANGELOG.md) are not scanned.
 """
 
 import json
@@ -15,14 +15,14 @@ import re
 import subprocess
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 FIXTURE = pathlib.Path(__file__).resolve().parent / "fixtures" / "docs_page_types.json"
 
 CURRENT_TYPES = {"entry", "tutorial", "how-to", "reference", "explanation"}
 OTHER_TYPES = {"record", "history"}
 
 # Folders whose pages are dated and not scanned.
-TYPED_FOLDERS = {"docs/findings/": "record", "docs/history/": "history"}
+TYPED_FOLDERS = {"docs/framework/findings/": "record", "docs/framework/history/": "history"}
 UNSCANNED = {"CHANGELOG.md"}
 
 MONTHS = ("January|February|March|April|May|June|July|August|September|"
@@ -36,14 +36,14 @@ RULES = {
         r"|\b(?:moved|renamed) from\b|\bpreviously\b|\bno longer\b|\bformerly\b"
         r"|\bwill be (?:frozen|removed|deprecated)\b",
         re.IGNORECASE,
-        "change history: CHANGELOG or docs/history/",
+        "change history: CHANGELOG or docs/framework/history/",
     ),
     "provenance": (
         r"\bmerged in \[?(?:PR|pull request)\b|\bfor review in a Draft PR\b"
         rf"|\b(?:on|since|until|of) \d{{1,2}} (?:{MONTHS}) 20\d\d\b"
         rf"|\b(?:{MONTHS}) \d{{1,2}},? 20\d\d\b",
         re.IGNORECASE,
-        "provenance and dates: the pull request, the issue, CHANGELOG or docs/history/",
+        "provenance and dates: the pull request, the issue, CHANGELOG or docs/framework/history/",
     ),
     "status": (
         r"^Status:|\bExperimental\b|\bUnstable\b|\bto be removed\b|\bdeprecated\b",
@@ -56,7 +56,7 @@ RULES = {
         r"|\b(?:untested|unverified|unrun)\b|\bnot (?:yet )?(?:tested|verified|reproduced)\b"
         r"|\bgeneral knowledge\b|\b(?:ran|run) once on\b|\bnot yet (?:run|possible|decided)\b",
         re.IGNORECASE,
-        "verification trails and routes not run: docs/history/setup-checks.md or the issue",
+        "verification trails and routes not run: docs/framework/history/setup-checks.md or the issue",
     ),
 }
 
@@ -83,7 +83,7 @@ def scanned_pages():
         if (not path or path in UNSCANNED or path.startswith(tuple(TYPED_FOLDERS))
                 or not (ROOT / path).is_file()):
             continue
-        if path.startswith("docs/") or "/" not in path:
+        if path.startswith("docs/framework/") or "/" not in path:
             yield path
 
 
@@ -151,7 +151,7 @@ class DocsPageTypesTest(unittest.TestCase):
     def test_each_rule_finds_its_marker(self):
         samples = {
             "history": ["The queue header was removed", "It previously used NVS",
-                        "The option is no longer read", "This page moved from docs/old.md"],
+                        "The option is no longer read", "This page moved from docs/framework/old.md"],
             "provenance": ["Approved on 23 November 2026", "Measured on November 18, 2026",
                            "Status: merged in [PR #210](x)"],
             "status": ["Status: proposal", "The symbol is deprecated"],
@@ -173,9 +173,9 @@ class DocsPageTypesTest(unittest.TestCase):
         self.assertEqual([], findings("x.md", "The route was not run", "record"))
 
     def test_typed_folders_and_unclassified_pages(self):
-        self.assertEqual("reference", page_type("docs/new-page.md", {}))
-        self.assertEqual("history", page_type("docs/history/x.md", {}))
-        self.assertEqual("record", page_type("docs/findings/x.md", {"docs/findings/x.md": "how-to"}))
+        self.assertEqual("reference", page_type("docs/framework/new-page.md", {}))
+        self.assertEqual("history", page_type("docs/framework/history/x.md", {}))
+        self.assertEqual("record", page_type("docs/framework/findings/x.md", {"docs/framework/findings/x.md": "how-to"}))
 
 
 if __name__ == "__main__":

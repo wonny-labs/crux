@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Plan and run one CI tier from scripts/ci/checks.toml.
+"""Plan and run one CI tier from scripts/framework/ci/checks.toml.
 
-This is the selector of Crux (its scripts/ci/tiers.py at 62ed69f1), copied unchanged except
-for the names of this repository's documentation. Use it through scripts/ci/run-tier.sh;
+This is the selector of Crux (its scripts/framework/ci/tiers.py at 62ed69f1), copied unchanged except
+for the names of this repository's documentation. Use it through scripts/framework/ci/run-tier.sh;
 CONTRIBUTING.md (section "CI tiers") and the Crux CI page linked there describe the tiers, the
 selection rules and the options. The same code decides on every CI system: it reads plain git and environment values,
 never a CI service's API. Only the standard library is used (Python 3.11 or later).
@@ -399,7 +399,7 @@ def run_job(manifest, job, checks, root, tier, change, event, rerun):
 # --- command line -------------------------------------------------------------------------------
 
 def _parser():
-    parser = argparse.ArgumentParser(prog="scripts/ci/run-tier.sh",
+    parser = argparse.ArgumentParser(prog="scripts/framework/ci/run-tier.sh",
                                      description=f"Run one CI tier. See {DOC}.")
     parser.add_argument("tier", help="fast, full, nightly, or auto (decided from the CI environment)")
     parser.add_argument("--job", action="append", default=[], help="run only this job (repeatable)")
@@ -416,8 +416,8 @@ def _parser():
 def main(argv=None):
     parser = _parser()
     args = parser.parse_args(argv)
-    root = Path(args.root or Path(__file__).resolve().parents[2])
-    manifest_path = Path(args.manifest or root / "scripts/ci/checks.toml")
+    root = Path(args.root or Path(__file__).resolve().parents[3])
+    manifest_path = Path(args.manifest or root / "scripts/framework/ci/checks.toml")
     try:
         manifest = load_manifest(manifest_path)
         if args.list_jobs:
@@ -433,7 +433,7 @@ def main(argv=None):
         known = {c.id for c in manifest.checks}
         unknown_checks = [c for c in args.check if c not in known]
         if unknown_checks:
-            raise UsageError(f"unknown check {unknown_checks[0]}: see scripts/ci/checks.toml")
+            raise UsageError(f"unknown check {unknown_checks[0]}: see scripts/framework/ci/checks.toml")
         base = args.base if args.base is not None else os.environ.get("CRUX_CI_BASE") or auto_base
         change = Change(None, note="nightly runs every check") if tier == "nightly" else changed_files(root, base)
         if args.check:
@@ -464,7 +464,7 @@ def main(argv=None):
         print("No checks selected.")
         return 0
     status = 0
-    rerun = f"scripts/ci/run-tier.sh {tier}"
+    rerun = f"scripts/framework/ci/run-tier.sh {tier}"
     for job in jobs:
         job_checks = [c for c in checks if c.job == job]
         if not job_checks:

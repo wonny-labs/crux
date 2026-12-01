@@ -15,7 +15,7 @@ could reach the clone, because CRLF line ends break the shell scripts (see
 
 - A west workspace. The repository is the west manifest repository: it imports `crux` at a pinned
   commit, which brings Zephyr and the Zephyr modules, and adds the test-only project `picolibc`, which the
-  `native_sim` scenarios in `tests/framework` select. `docs/dependencies.md` explains the manifest and the pin,
+  `native_sim` scenarios in `tests/framework` select. `docs/framework/dependencies.md` explains the manifest and the pin,
   and the pin section of [CONTRIBUTING.md](../CONTRIBUTING.md) explains how it moves.
 - The Mbed TLS modules of the optional group `crux-secure-management`, which the base image and its scenarios
   need. The group is off in `west.yml`; [Fetch the Mbed TLS modules](#fetch-the-mbed-tls-modules) switches it
@@ -82,16 +82,16 @@ with these two variables set, unless a section says to use the repository root. 
 
 The base image and its scenarios use the Mbed TLS profile of Crux. The modules are in the optional group
 `crux-secure-management`, which is off in `west.yml` because the same group of the Crux manifest also holds GPL and
-commercial stacks. The `base` job switches the group on in its own runner, after `scripts/check_mbed_only.py` has
+commercial stacks. The `base` job switches the group on in its own runner, after `scripts/framework/check_mbed_only.py` has
 checked that only the Mbed TLS modules would be fetched. Run the same steps (the checks `base-mbed-default`,
-`base-mbed-group-on` and `base-mbed-fetch` in `scripts/ci/checks.toml`) once in your workspace:
+`base-mbed-group-on` and `base-mbed-fetch` in `scripts/framework/ci/checks.toml`) once in your workspace:
 
 ```bash
 west list --all -f '{name} {active}' > list-default.txt
-python crux-controller/scripts/check_mbed_only.py --mode default < list-default.txt
+python scripts/framework/check_mbed_only.py --mode default < list-default.txt
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
-python crux-controller/scripts/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
 west update
 for name in wolfssl wolfssh wolfpsa; do test ! -e "modules/crypto/$name" || echo "unexpected $name"; done
 for name in mbedtls tf-psa-crypto; do test -d "modules/crypto/$name" || echo "missing $name"; done
@@ -163,16 +163,16 @@ The image is `crux-controller/build/base/zephyr/zephyr.bin`, next to `zephyr.met
 
 These are plain C tests of the portable core of the framework, built with CMake on the build host.
 They need no Zephyr. The `Host tests` job runs them twice, once with the sanitizers off and once on. The
-commands, copied from the checks `host-tests-sanitize-off` and `host-tests-sanitize-on` of `scripts/ci/checks.toml`:
+commands, copied from the checks `host-tests-sanitize-off` and `host-tests-sanitize-on` of `scripts/framework/ci/checks.toml`:
 
 ```bash
-cmake -S tests/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
+cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
 
 ```bash
-cmake -S tests/host -B build/host-asan -G Ninja -DWORKLOAD_SANITIZE=ON
+cmake -S tests/framework/host -B build/host-asan -G Ninja -DWORKLOAD_SANITIZE=ON
 cmake --build build/host-asan
 ctest --test-dir build/host-asan --output-on-failure
 ```
@@ -182,10 +182,10 @@ first one; CI starts each matrix leg on a fresh runner. These commands run from 
 (`~/crux-ws/crux-controller`; the `Host tests` job checks the repository out without a separate path). They need
 CMake 3.20 or newer, Ninja and a C compiler; the virtual environment above provides the first two.
 
-The host tests are the programs `tests/host/test_*.c`: `time_sync_policy`, `startup`, `management_policy`,
+The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_policy`, `startup`, `management_policy`,
 `boot_record`, `supervision`, `controller_state`, `reboot_policy`, `app_contract`, `app_requests`, `image_trial` and
 `service_progress`, and the two corpus runs of the fuzz targets, `fuzz_boot_record_corpus` and
-`fuzz_management_text_corpus` (`tests/host/CMakeLists.txt`). CTest lists these 13 and ends with
+`fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 13 and ends with
 `100% tests passed, 0 tests failed out of 13`.
 
 ## Run the tooling tests and the boundary check
@@ -197,8 +197,8 @@ the repository root, with the workspace virtual environment active (or a new one
 ```bash
 cd ~/crux-ws/crux-controller
 python -m pip install pyyaml
-python -m unittest discover -s tests/tooling -v
-python scripts/check_boundary.py
+python -m unittest discover -s tests/framework/tooling -v
+python scripts/framework/check_boundary.py
 ```
 
 A pass ends the test run with `Ran <n> tests` and `OK`, and the check prints `boundary check passed`.
@@ -208,7 +208,7 @@ check from Crux. From the workspace directory:
 
 ```bash
 cd ~/crux-ws
-python crux-controller/scripts/check_boundary.py --repo crux-controller --crux-root crux
+python scripts/framework/check_boundary.py --repo crux-controller --crux-root crux
 python crux/templates/product/check_domain_includes.py --product crux-controller
 ```
 

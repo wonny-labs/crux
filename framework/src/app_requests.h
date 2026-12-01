@@ -4,7 +4,7 @@
 
 /*
  * The operator requests of the application thread and the gate of a planned reset (specification
- * sections 3.3 and 4.8). Plain C with ISO C includes only (tests/host/test_app_requests.c).
+ * sections 3.3 and 4.8). Plain C with ISO C includes only (tests/framework/host/test_app_requests.c).
  *
  * Rules:
  *   - An operator stop or start is accepted once startup supervision has ended in step 12. Until

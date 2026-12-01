@@ -17,8 +17,8 @@ import re
 import sys
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tests" / "tooling"))
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests" / "framework" / "tooling"))
 
 import ci_map  # noqa: E402
 
@@ -46,7 +46,7 @@ class HostCoverageGate(unittest.TestCase):
     def test_the_check_still_measures_the_same_sources(self):
         # The filter of workload/ left with the workload library (approved removal, decision M4).
         for part in ("-DCRUX_HOST_COVERAGE=ON", "gcovr==8.3", "--filter 'framework/src/'",
-                     "--filter 'app/src/'", "--exclude 'tests/'",
+                     "--filter 'applications/managed_controller/src/'", "--exclude 'tests/'",
                      "--txt-summary", "--print-summary"):
             self.assertIn(part, self.run_text)
 

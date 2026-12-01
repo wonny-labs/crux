@@ -11,7 +11,7 @@
  * The permission names below are copies, because this file has no Crux include. What backs each
  * one: "access.manage"  CRUX_ACCESS_PERMISSION_MANAGE, defined in crux/access.h, which also defines
  *                    "access.self" (not listed here: every role holds it implicitly).
- *   "config.save"    named by the route table of docs/management-in-a-product.md. The macro that
+ *   "config.save"    named by the route table of docs/framework/management-in-a-product.md. The macro that
  *                    carries it, CRUX_CONFIG_SERVICE_PERMISSION_SAVE in crux/config_service.h, was
  *                    read from that header at the pinned revision.
  *   "status.read"    CRUX_MGMT_STATUS_PERMISSION_READ in crux/management_status.h, read from that
@@ -92,7 +92,7 @@ typedef struct {
  *
  * Zephyr's HTTP server falls back to every address for a text that is not an address, so a
  * composition that wants one interface checks the text itself, and this is that check. This is
- * stated in docs/management-in-a-product.md and in a comment of
+ * stated in docs/framework/management-in-a-product.md and in a comment of
  * components/web/ports/zephyr/web_http_server.c at the pinned revision; the behaviour itself is
  * not verified here.
  */

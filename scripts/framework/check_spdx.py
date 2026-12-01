@@ -18,7 +18,7 @@ ALLOWLIST holds the files that predate the check and still lack the header. An e
 path, never a pattern. An entry for a file that is gone or that now has the header is an error, so
 the list can only get shorter.
 
-Usage: python3 scripts/check_spdx.py [--repo DIR] [--allowlist FILE]
+Usage: python3 scripts/framework/check_spdx.py [--repo DIR] [--allowlist FILE]
 Exit status: 0 all covered files pass, 1 findings, 2 the check could not run.
 """
 
@@ -39,8 +39,8 @@ COVERED_NAMES = ("CMakeLists.txt", "Kconfig")
 # Files that predate the check. Both are existing check scripts, and changing one needs the
 # project owner's approval of a protected path, so they are listed here and not edited.
 ALLOWLIST = (
-    "scripts/analyze_host.py",
-    "scripts/check-format.sh",
+    "scripts/framework/analyze_host.py",
+    "scripts/framework/check-format.sh",
 )
 
 

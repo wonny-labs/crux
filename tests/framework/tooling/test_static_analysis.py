@@ -14,8 +14,8 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPTS = ROOT / "scripts"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPTS = ROOT / "scripts" / "framework"
 sys.path.insert(0, str(SCRIPTS))
 
 import analyze_host  # noqa: E402
@@ -156,8 +156,8 @@ class Fixture:
 
 class FormatScript(unittest.TestCase):
     def setUp(self):
-        self.assertTrue((SCRIPTS / "check-format.sh").is_file(), "scripts/check-format.sh is missing")
-        self.text = read("scripts/check-format.sh")
+        self.assertTrue((SCRIPTS / "check-format.sh").is_file(), "scripts/framework/check-format.sh is missing")
+        self.text = read("scripts/framework/check-format.sh")
 
     def fixture(self, files, **kwargs):
         fixture = Fixture(files, **kwargs)
@@ -176,10 +176,10 @@ class FormatScript(unittest.TestCase):
         files = {
             "workload/src/a.c": "int a;\n",
             "workload/include/a.h": "int a;\n",
-            "app/src/b.c": "int b;\n",
-            "app/os/c.c": "int c;\n",
+            "applications/managed_controller/src/b.c": "int b;\n",
+            "applications/managed_controller/os/c.c": "int c;\n",
             "tests/native_sim/workload/src/d.c": "int d;\n",
-            "docs/notes.md": "not code\n",
+            "docs/framework/notes.md": "not code\n",
         }
         fixture = self.fixture(files)
         result = fixture.run("check-format.sh")
@@ -189,30 +189,30 @@ class FormatScript(unittest.TestCase):
         self.assertEqual(sorted(name for name in files if name.endswith((".c", ".h"))), checked)
 
     def test_a_file_with_a_non_ascii_name_is_checked(self):
-        fixture = self.fixture({"app/src/a.c": "int a;\n", "app/src/\u00e4.c": "int b;\n"})
+        fixture = self.fixture({"applications/managed_controller/src/a.c": "int a;\n", "applications/managed_controller/src/\u00e4.c": "int b;\n"})
         result = fixture.run("check-format.sh")
         self.assertEqual(0, result.returncode, result.stderr)
         names = [pathlib.Path(a).name for a in fixture.arguments() if a.endswith(".c")]
         self.assertEqual(["a.c", "\u00e4.c"], sorted(names))
 
     def test_a_new_file_is_checked_without_a_change_to_the_script(self):
-        fixture = self.fixture({"app/src/old.c": "int a;\n"})
-        (fixture.root / "app/src/new.c").write_text("int b;\n")
+        fixture = self.fixture({"applications/managed_controller/src/old.c": "int a;\n"})
+        (fixture.root / "applications/managed_controller/src/new.c").write_text("int b;\n")
         fixture.run("check-format.sh")
-        self.assertTrue(any(a.endswith("app/src/new.c") for a in fixture.arguments()))
+        self.assertTrue(any(a.endswith("applications/managed_controller/src/new.c") for a in fixture.arguments()))
 
     def test_the_formatter_runs_as_a_check_that_fails_on_a_difference(self):
-        fixture = self.fixture({"app/src/a.c": "int a;\n"})
+        fixture = self.fixture({"applications/managed_controller/src/a.c": "int a;\n"})
         fixture.run("check-format.sh")
         self.assertIn("--dry-run", fixture.arguments())
         self.assertIn("--Werror", fixture.arguments())
 
     def test_a_formatting_difference_fails_the_script(self):
-        fixture = self.fixture({"app/src/a.c": "int a;\n"}, exit_status=1)
+        fixture = self.fixture({"applications/managed_controller/src/a.c": "int a;\n"}, exit_status=1)
         self.assertEqual(1, fixture.run("check-format.sh").returncode)
 
     def test_another_formatter_version_fails_with_a_clear_message(self):
-        fixture = self.fixture({"app/src/a.c": "int a;\n"}, version="17.0.6")
+        fixture = self.fixture({"applications/managed_controller/src/a.c": "int a;\n"}, version="17.0.6")
         result = fixture.run("check-format.sh")
         self.assertNotEqual(0, result.returncode)
         self.assertIn(CLANG_FORMAT_VERSION, result.stderr)
@@ -278,20 +278,20 @@ def tree(case, tracked, analysed, **kwargs):
 
 class CompileDatabase(unittest.TestCase):
     def test_the_files_come_from_the_database_resolved_against_their_directory(self):
-        fixture = tree(self, ["app/src/a.c", "workload/src/b.c"],
+        fixture = tree(self, ["applications/managed_controller/src/a.c", "workload/src/b.c"],
                        ["../../app/src/a.c", "@/workload/src/b.c"])
         found = analyze_host.database_sources(fixture.database, fixture.root)
-        self.assertEqual([fixture.root / "app/src/a.c", fixture.root / "workload/src/b.c"], found)
+        self.assertEqual([fixture.root / "applications/managed_controller/src/a.c", fixture.root / "workload/src/b.c"], found)
 
     def test_files_outside_the_repository_and_in_the_build_directory_are_dropped(self):
-        fixture = tree(self, ["app/src/a.c"], ["../../app/src/a.c", "/usr/include/x.c",
+        fixture = tree(self, ["applications/managed_controller/src/a.c"], ["../../app/src/a.c", "/usr/include/x.c",
                                                 "generated.c", "../../build/analyze/gen.c"])
         found = analyze_host.database_sources(fixture.database, fixture.root)
-        self.assertEqual([fixture.root / "app/src/a.c"], found)
+        self.assertEqual([fixture.root / "applications/managed_controller/src/a.c"], found)
 
     def test_a_file_listed_twice_is_listed_once(self):
-        fixture = tree(self, ["app/src/a.c"], ["../../app/src/a.c", "../../app/src/a.c"])
-        self.assertEqual([fixture.root / "app/src/a.c"],
+        fixture = tree(self, ["applications/managed_controller/src/a.c"], ["../../app/src/a.c", "../../app/src/a.c"])
+        self.assertEqual([fixture.root / "applications/managed_controller/src/a.c"],
                          analyze_host.database_sources(fixture.database, fixture.root))
 
 
@@ -299,42 +299,42 @@ class NotAnalysed(unittest.TestCase):
     def test_every_tracked_source_outside_the_database_is_listed(self):
         fixture = tree(
             self,
-            ["app/src/a.c", "app/os/z.c", "tests/native_sim/workload/src/t.c", "app/src/a.h", "README.md"],
+            ["applications/managed_controller/src/a.c", "applications/managed_controller/os/z.c", "tests/native_sim/workload/src/t.c", "applications/managed_controller/src/a.h", "README.md"],
             ["../../app/src/a.c"],
         )
         tracked = analyze_host.tracked_sources(fixture.root)
         analysed = analyze_host.database_sources(fixture.database, fixture.root)
         self.assertEqual(
-            ["app/os/z.c", "tests/native_sim/workload/src/t.c"],
+            ["applications/managed_controller/os/z.c", "tests/native_sim/workload/src/t.c"],
             [p.relative_to(fixture.root).as_posix()
              for p in analyze_host.not_analysed(tracked, analysed)],
         )
 
     def test_nothing_is_left_when_every_source_is_in_the_database(self):
-        fixture = tree(self, ["app/src/a.c"], ["../../app/src/a.c"])
+        fixture = tree(self, ["applications/managed_controller/src/a.c"], ["../../app/src/a.c"])
         tracked = analyze_host.tracked_sources(fixture.root)
         analysed = analyze_host.database_sources(fixture.database, fixture.root)
         self.assertEqual([], analyze_host.not_analysed(tracked, analysed))
 
     def test_a_source_with_a_non_ascii_name_is_listed_by_its_real_path(self):
-        fixture = tree(self, ["app/src/a.c", "app/src/\u00e4.c"], ["../../app/src/a.c"])
+        fixture = tree(self, ["applications/managed_controller/src/a.c", "applications/managed_controller/src/\u00e4.c"], ["../../app/src/a.c"])
         result = fixture.run()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("  app/src/\u00e4.c", result.stdout.splitlines())
+        self.assertIn("  applications/managed_controller/src/\u00e4.c", result.stdout.splitlines())
 
     def test_a_new_untracked_source_is_listed_too(self):
-        fixture = tree(self, ["app/src/a.c"], ["../../app/src/a.c"])
-        (fixture.root / "app/src/new.c").write_text("int n;\n")
+        fixture = tree(self, ["applications/managed_controller/src/a.c"], ["../../app/src/a.c"])
+        (fixture.root / "applications/managed_controller/src/new.c").write_text("int n;\n")
         listed = analyze_host.tracked_sources(fixture.root)
-        self.assertIn(fixture.root / "app/src/new.c", listed)
+        self.assertIn(fixture.root / "applications/managed_controller/src/new.c", listed)
 
 
 class AnalyzeScript(unittest.TestCase):
     def setUp(self):
-        self.text = read("scripts/analyze_host.py")
+        self.text = read("scripts/framework/analyze_host.py")
 
     def test_the_configure_command_exports_the_compile_database_of_the_host_tests(self):
-        for fragment in ("tests/host", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", "-DWORKLOAD_SANITIZE=OFF"):
+        for fragment in ("tests/framework/host", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", "-DWORKLOAD_SANITIZE=OFF"):
             self.assertIn(fragment, self.text)
 
     def test_there_is_no_hand_written_list_of_sources(self):
@@ -342,16 +342,16 @@ class AnalyzeScript(unittest.TestCase):
         self.assertNotRegex(self.text, r"\b\w+\.c\b")
 
     def test_only_the_files_of_the_database_go_to_clang_tidy(self):
-        fixture = tree(self, ["app/src/a.c", "workload/src/b.c", "app/os/z.c"],
+        fixture = tree(self, ["applications/managed_controller/src/a.c", "workload/src/b.c", "applications/managed_controller/os/z.c"],
                        ["../../app/src/a.c", "../../workload/src/b.c"])
         result = fixture.run()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(["app/src/a.c", "workload/src/b.c"], fixture.tidy_files())
+        self.assertEqual(["applications/managed_controller/src/a.c", "workload/src/b.c"], fixture.tidy_files())
         arguments = fixture.log.read_text().splitlines()
         self.assertEqual(str(fixture.build), arguments[arguments.index("-p") + 1])
 
     def test_the_not_analysed_list_is_printed_last_and_names_every_missing_source(self):
-        fixture = tree(self, ["app/src/a.c", "app/os/z.c", "tests/native_sim/workload/src/t.c"],
+        fixture = tree(self, ["applications/managed_controller/src/a.c", "applications/managed_controller/os/z.c", "tests/native_sim/workload/src/t.c"],
                        ["../../app/src/a.c"])
         result = fixture.run()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
@@ -359,18 +359,18 @@ class AnalyzeScript(unittest.TestCase):
         self.assertLess(output.index("tidy ran"), output.index("Not analysed"))
         tail = output[output.index("Not analysed"):]
         self.assertIn("2 ", tail.splitlines()[0])
-        self.assertIn("app/os/z.c", tail)
+        self.assertIn("applications/managed_controller/os/z.c", tail)
         self.assertIn("tests/native_sim/workload/src/t.c", tail)
-        self.assertNotIn("app/src/a.c", tail)
+        self.assertNotIn("applications/managed_controller/src/a.c", tail)
 
     def test_a_finding_fails_the_script_and_the_list_is_still_printed(self):
-        fixture = tree(self, ["app/src/a.c", "app/os/z.c"], ["../../app/src/a.c"], tidy_status=1)
+        fixture = tree(self, ["applications/managed_controller/src/a.c", "applications/managed_controller/os/z.c"], ["../../app/src/a.c"], tidy_status=1)
         result = fixture.run()
         self.assertEqual(1, result.returncode)
-        self.assertIn("app/os/z.c", result.stdout)
+        self.assertIn("applications/managed_controller/os/z.c", result.stdout)
 
     def test_another_clang_tidy_major_version_fails_with_a_clear_message(self):
-        fixture = tree(self, ["app/src/a.c"], ["../../app/src/a.c"], tidy_version="17.0.6")
+        fixture = tree(self, ["applications/managed_controller/src/a.c"], ["../../app/src/a.c"], tidy_version="17.0.6")
         result = fixture.run()
         self.assertNotEqual(0, result.returncode)
         self.assertIn("18", result.stderr)
@@ -378,14 +378,14 @@ class AnalyzeScript(unittest.TestCase):
         self.assertEqual([], fixture.tidy_files())
 
     def test_an_empty_database_fails_instead_of_analysing_nothing(self):
-        fixture = tree(self, ["app/src/a.c"], [])
+        fixture = tree(self, ["applications/managed_controller/src/a.c"], [])
         result = fixture.run()
         self.assertNotEqual(0, result.returncode)
         self.assertIn("no source", result.stderr)
-        self.assertIn("app/src/a.c", result.stdout, "the not-analysed list is still printed")
+        self.assertIn("applications/managed_controller/src/a.c", result.stdout, "the not-analysed list is still printed")
 
     def test_a_failed_configure_still_prints_the_list_and_fails(self):
-        fixture = tree(self, ["app/src/a.c", "app/os/z.c"], ["../../app/src/a.c"])
+        fixture = tree(self, ["applications/managed_controller/src/a.c", "applications/managed_controller/os/z.c"], ["../../app/src/a.c"])
         bin_dir = fixture.root.parent / "bin"
         bin_dir.mkdir()
         cmake = bin_dir / "cmake"
@@ -400,7 +400,7 @@ class AnalyzeScript(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn("configure", result.stderr)
         self.assertIn("Not analysed (2 ", result.stdout)
-        self.assertIn("app/os/z.c", result.stdout)
+        self.assertIn("applications/managed_controller/os/z.c", result.stdout)
         self.assertEqual([], fixture.tidy_files())
 
 
@@ -410,7 +410,7 @@ class CiJob(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.workflow = yaml.safe_load(read(".github/workflows/ci.yml"))
+        cls.workflow = yaml.safe_load(read(".github/workflows/framework-ci.yml"))
         cls.matches = [job for job in cls.workflow["jobs"].values()
                        if job.get("name") == "Static analysis"]
 
@@ -419,7 +419,7 @@ class CiJob(unittest.TestCase):
         return self.matches[0]
 
     def commands(self):
-        # The job installs the tools, then runs the checks of the job static of scripts/ci/checks.toml.
+        # The job installs the tools, then runs the checks of the job static of scripts/framework/ci/checks.toml.
         steps = "\n".join(step.get("run", "") for step in self.job()["steps"])
         return steps + "\n" + ci_map.commands("static")
 
@@ -434,13 +434,13 @@ class CiJob(unittest.TestCase):
         self.assertIn(f"pip install clang-format=={CLANG_FORMAT_VERSION}", self.commands())
 
     def test_clang_tidy_is_installed_at_the_pinned_package_version(self):
-        # scripts/ci/apt-install.sh runs `apt-get install -y` with the arguments (test_apt_install.py).
-        self.assertIn(f"scripts/ci/apt-install.sh {CLANG_TIDY_PACKAGE}", self.commands())
+        # scripts/framework/ci/apt-install.sh runs `apt-get install -y` with the arguments (test_apt_install.py).
+        self.assertIn(f"scripts/framework/ci/apt-install.sh {CLANG_TIDY_PACKAGE}", self.commands())
 
     def test_both_scripts_run_in_the_job(self):
         commands = self.commands()
-        self.assertIn("scripts/check-format.sh", commands)
-        self.assertIn("scripts/analyze_host.py", commands)
+        self.assertIn("scripts/framework/check-format.sh", commands)
+        self.assertIn("scripts/framework/analyze_host.py", commands)
 
     def test_a_finding_fails_the_job(self):
         job = self.job()
@@ -453,7 +453,7 @@ class CiJob(unittest.TestCase):
     def test_the_job_does_not_add_permissions_or_upload_anything(self):
         job = self.job()
         self.assertNotIn("permissions", job)
-        self.assertNotIn("actions/upload-artifact", read(".github/workflows/ci.yml"))
+        self.assertNotIn("actions/upload-artifact", read(".github/workflows/framework-ci.yml"))
 
 
 if __name__ == "__main__":

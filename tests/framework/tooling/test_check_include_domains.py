@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of scripts/check_include_domains.py, the local run of the Crux product include check.
+"""Checks of scripts/framework/check_include_domains.py, the local run of the Crux product include check.
 
 The Boundary check job of ci.yml downloads check_domain_includes.py and the style kit wrapper
 check-includes.sh from a Crux commit and checks their SHA-256 before it runs them. A checkout
@@ -23,10 +23,10 @@ import unittest
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "check_include_domains.py"
-PINS = ROOT / "scripts" / "include-check-pins.json"
-CI = ROOT / ".github" / "workflows" / "ci.yml"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "framework" / "check_include_domains.py"
+PINS = ROOT / "scripts" / "framework" / "include-check-pins.json"
+CI = ROOT / ".github" / "workflows" / "framework-ci.yml"
 CHECKER = "templates/product/check_domain_includes.py"
 WRAPPER = "templates/product/style/check-includes.sh"
 
@@ -37,7 +37,7 @@ import json, os, pathlib, sys
 with open("include-check.log", "a") as log:
     log.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd()}) + "\\n")
 if pathlib.Path("VIOLATION").exists():
-    print("app/src/x.c:1: forbidden include")
+    print("applications/managed_controller/src/x.c:1: forbidden include")
     sys.exit(1)
 """
 
@@ -80,7 +80,7 @@ def load_script():
 
 def ci_pins():
     """The pins of the two include checks in ci.yml, read with a YAML parser: the env of the
-    Boundary check job, which passes them to its checks in scripts/ci/checks.toml."""
+    Boundary check job, which passes them to its checks in scripts/framework/ci/checks.toml."""
     job = yaml.safe_load(CI.read_text())["jobs"]["boundary"]
     env = {k: str(v) for k, v in job.get("env", {}).items()}
     for step in job["steps"]:
@@ -252,7 +252,7 @@ class PinSource(unittest.TestCase):
         self.assertIn("include-check-pins.json", result.stderr)
 
 
-@unittest.skipUnless(CI.is_file(), "no .github/workflows/ci.yml in this checkout")
+@unittest.skipUnless(CI.is_file(), "no .github/workflows/framework-ci.yml in this checkout")
 class DataFileFollowsTheWorkflow(unittest.TestCase):
     """While ci.yml exists it is the source; the data file is its copy for checkouts without it."""
 

@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of the product integration check: a fixture product under tests/product_integration that
+"""Checks of the product integration check: a fixture product under tests/framework/product_integration that
 imports this repository into a west workspace of its own, builds on native_sim and runs.
 
 The rules held here:
 
 - the fixture is a product: its manifest lists crux-controller and imports its manifest, so Crux
   comes at the pin of this repository, and its CMake file names no path of crux-controller;
-- tests/product_integration/manifest.py writes the commit under test into the copy of the manifest,
+- tests/framework/product_integration/manifest.py writes the commit under test into the copy of the manifest,
   and refuses anything else than a full commit and a manifest of that shape;
-- tests/product_integration/run.sh makes a new workspace from the commit under test, refuses to
+- tests/framework/product_integration/run.sh makes a new workspace from the commit under test, refuses to
   reuse a folder that it did not make, checks the resolved project list before it fetches the Mbed
   TLS modules, and builds with the verified Zephyr gate;
-- the check is the nightly job product-integration of scripts/ci/checks.toml, with a job of
+- the check is the nightly job product-integration of scripts/framework/ci/checks.toml, with a job of
   scheduled-main.yml and a Jenkins stage, and it runs no other tier.
 """
 
@@ -27,8 +27,8 @@ import yaml
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-FIXTURE = ROOT / "tests" / "product_integration"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+FIXTURE = ROOT / "tests" / "framework" / "product_integration"
 MANIFEST_TOOL = FIXTURE / "manifest.py"
 RUN = FIXTURE / "run.sh"
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -84,7 +84,7 @@ class FixtureProduct(unittest.TestCase):
                     # The framework's interface headers are <crux/fwk/NAME.h>; any other <crux/...>
                     # header is a Crux header, which the fixture does not include.
                     if name.startswith("crux/fwk/"):
-                        self.assertTrue((ROOT / "include" / name).is_file(), name)
+                        self.assertTrue((ROOT / "framework" / "include" / name).is_file(), name)
                     else:
                         self.assertFalse(name.startswith(("crux/", "../")), name)
 
@@ -101,7 +101,7 @@ class FixtureProduct(unittest.TestCase):
     def test_the_product_writes_the_build_metadata_that_west_spdx_needs(self):
         # Zephyr deletes zephyr.meta when CONFIG_BUILD_OUTPUT_META is off, and west spdx then stops
         # with "cannot find a valid zephyr.meta" (Zephyr v4.5.0, doc/develop/west/zephyr-cmds.rst and
-        # scripts/pylib/zspdx/walker.py).
+        # scripts/framework/pylib/zspdx/walker.py).
         self.assertIn("CONFIG_BUILD_OUTPUT_META=y", (FIXTURE / "prj.conf").read_text().splitlines())
         # The build step checks it too, so a missing option fails before the SBOM step.
         self.assertIn("CONFIG_BUILD_OUTPUT_META=y", RUN.read_text())
@@ -215,7 +215,7 @@ class NightlyCheck(unittest.TestCase):
         for check in checks:
             with self.subTest(check=check["id"]):
                 self.assertEqual(["nightly"], check.get("tiers"))
-                self.assertIn("tests/product_integration/run.sh", check["run"])
+                self.assertIn("tests/framework/product_integration/run.sh", check["run"])
                 self.assertIn("${RUNNER_TEMP:-/tmp}/product-integration", check["run"])
 
     def test_the_job_prepares_nothing_outside_its_checks(self):
@@ -225,12 +225,12 @@ class NightlyCheck(unittest.TestCase):
         data = yaml.safe_load((ROOT / ".github/workflows/scheduled-main.yml").read_text())
         job = data["jobs"]["product-integration"]
         steps = {s.get("name"): s for s in job["steps"]}
-        self.assertEqual(f'scripts/ci/run-tier.sh "$TIER" --job {self.JOB}',
+        self.assertEqual(f'scripts/framework/ci/run-tier.sh "$TIER" --job {self.JOB}',
                          steps["Run the checks of this tier"]["run"].strip())
         self.assertIn("github.repository == 'wonny-labs/crux-controller'", job["if"])
 
     def test_the_jenkinsfile_has_a_stage_for_it(self):
-        self.assertIn(f"runJob('{self.JOB}')", (ROOT / "Jenkinsfile").read_text())
+        self.assertIn(f"runJob('{self.JOB}')", (ROOT / "scripts" / "framework" / "pending" / "Jenkinsfile").read_text())
 
 
 if __name__ == "__main__":

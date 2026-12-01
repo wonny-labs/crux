@@ -4,7 +4,7 @@
 * text=auto eol=lf
 *.sh text eol=lf
 *.py text eol=lf
-.devcontainer/** text eol=lf
+scripts/framework/pending/devcontainer/** text eol=lf
 *.cmake text eol=lf
 CMakeLists.txt text eol=lf
 Kconfig text eol=lf

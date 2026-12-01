@@ -25,7 +25,7 @@
  * bound to the registry at run time: the administrator's help, which lists every registered serial
  * command that the session may run, must name exactly the commands of the list, and the
  * administrator holds every permission that a framework command names
- * (tests/tooling/test_framework_cli.py). Criterion 34 (permission part): an account of the
+ * (tests/framework/tooling/test_framework_cli.py). Criterion 34 (permission part): an account of the
  * read-only role, which the test makes through Crux Access itself because no command or route of
  * the image makes a second account, sees in help only the commands its role permits, every other
  * registered command is refused as unknown with the volume unchanged, and the one web route whose
@@ -102,7 +102,7 @@ static const char *const serial_commands[] = {
 
 /* The commands of the list that the read-only role may run: Crux's session-only commands and the
  * commands that name status.read. test_15 compares the list with the reader's help, and
- * tests/tooling/test_framework_cli.py derives it from the framework's table and the role. */
+ * tests/framework/tooling/test_framework_cli.py derives it from the framework's table and the role. */
 static const char *const reader_commands[] = {
     "help",
     "logout",

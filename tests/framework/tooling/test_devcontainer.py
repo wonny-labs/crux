@@ -20,8 +20,8 @@ import yaml
 
 import ci_map
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-DEVCONTAINER = ROOT / ".devcontainer"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+DEVCONTAINER = ROOT / "scripts/framework/pending/devcontainer"
 WORKFLOWS = ROOT / ".github" / "workflows"
 CI = WORKFLOWS / "ci.yml"
 WORKFLOW = WORKFLOWS / "devcontainer.yml"
@@ -124,7 +124,7 @@ class Dockerfile(unittest.TestCase):
     def test_the_image_does_not_bake_in_secrets_or_the_workspace(self):
         for word in ("ADD ", "docker.sock", "host.docker.internal"):
             self.assertNotIn(word, self.text)
-        # The only COPY line takes the J-Link folder of the build context (.devcontainer/), never the
+        # The only COPY line takes the J-Link folder of the build context (scripts/framework/pending/devcontainer/), never the
         # workspace. The certificate folder is bind-mounted, not copied (OrganisationCertificatesInTheImage).
         self.assertEqual(["COPY jlink/ /tmp/crux-jlink/"], re.findall(r"(?m)^COPY .*$", self.text))
 
@@ -166,11 +166,11 @@ class RepositoryFiles(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.attributes = read(ROOT / ".gitattributes").splitlines()
-        cls.ignore = read(ROOT / ".gitignore").splitlines()
+        cls.attributes = read(ROOT / "scripts" / "framework" / "pending" / "gitattributes").splitlines()
+        cls.ignore = read(ROOT / "scripts" / "framework" / "pending" / "gitignore").splitlines()
 
     def test_gitattributes_normalises_text_and_pins_lf_for_the_files_the_container_runs(self):
-        for line in ("* text=auto eol=lf", "*.sh text eol=lf", "*.py text eol=lf", ".devcontainer/** text eol=lf",
+        for line in ("* text=auto eol=lf", "*.sh text eol=lf", "*.py text eol=lf", "scripts/framework/pending/devcontainer/** text eol=lf",
                      "*.cmake text eol=lf", "CMakeLists.txt text eol=lf", "Kconfig text eol=lf",
                      "*.yml text eol=lf", "*.md text eol=lf"):
             self.assertIn(line, self.attributes)
@@ -216,10 +216,10 @@ class RepositoryFiles(unittest.TestCase):
             self.assertIn(line, self.ignore)
 
     def test_the_container_files_use_lf_line_endings(self):
-        # Every file under .devcontainer, including the J-Link folder. A J-Link package that a developer put
-        # into .devcontainer/jlink/packages/ is a local binary, ignored by Git.
+        # Every file under scripts/framework/pending/devcontainer, including the J-Link folder. A J-Link package that a developer put
+        # into scripts/framework/pending/devcontainer/jlink/packages/ is a local binary, ignored by Git.
         files = sorted(p for p in DEVCONTAINER.rglob("*") if p.is_file() and p.suffix != ".deb")
-        files += [ROOT / "scripts" / "dev-shell.sh", ROOT / "scripts" / "bootstrap.sh"]
+        files += [ROOT / "scripts" / "framework" / "dev-shell.sh", ROOT / "scripts" / "framework" / "bootstrap.sh"]
         self.assertIn(DEVCONTAINER / "Dockerfile", files)
         for path in files:
             self.assertNotIn(b"\r", path.read_bytes(), path.name)
@@ -234,13 +234,13 @@ class HostFixture:
         self.workspace = self.base / "ws"
         self.home = self.base / "home"
         self.repo = self.workspace / clone
-        for path in (self.home, self.repo / ".devcontainer", self.repo / "scripts"):
+        for path in (self.home, self.repo / "scripts/framework/pending/devcontainer", self.repo / "scripts"):
             path.mkdir(parents=True)
         for name in scripts:
             source = DEVCONTAINER / name
             if not source.exists():
-                source = ROOT / "scripts" / name
-            target = (self.repo / ("scripts" if source.parent.name == "scripts" else ".devcontainer") / name)
+                source = ROOT / "scripts" / "framework" / name
+            target = (self.repo / ("scripts" if source.parent.name == "scripts" else "scripts/framework/pending/devcontainer") / name)
             shutil.copy(source, target)
 
     def close(self):
@@ -250,7 +250,7 @@ class HostFixture:
         # Only bash and the coreutils of the host: this is what a WSL distribution is sure to have.
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
         environment.update(env)
-        return subprocess.run(["bash", str(self.repo / ".devcontainer" / "check-host.sh")],
+        return subprocess.run(["bash", str(self.repo / "scripts/framework/pending/devcontainer" / "check-host.sh")],
                               env=environment, capture_output=True, text=True)
 
 
@@ -320,10 +320,10 @@ class CheckHostScript(unittest.TestCase):
         # ~/crux-controller -> /somewhere/crux-controller: the logical parent is the home directory, and
         # a mount of <folder>/.. may resolve to it, so the logical parent is compared too.
         real = self.fixture.base / "real"
-        (real / "crux-controller" / ".devcontainer").mkdir(parents=True)
-        shutil.copy(self.path, real / "crux-controller" / ".devcontainer" / "check-host.sh")
+        (real / "crux-controller" / "scripts/framework/pending/devcontainer").mkdir(parents=True)
+        shutil.copy(self.path, real / "crux-controller" / "scripts/framework/pending/devcontainer" / "check-host.sh")
         (self.fixture.home / "crux-controller").symlink_to(real / "crux-controller")
-        script = self.fixture.home / "crux-controller" / ".devcontainer" / "check-host.sh"
+        script = self.fixture.home / "crux-controller" / "scripts/framework/pending/devcontainer" / "check-host.sh"
         result = subprocess.run(["bash", str(script)], env={"PATH": "/usr/bin:/bin", "HOME": str(self.fixture.home)},
                                 capture_output=True, text=True)
         self.assertEqual(2, result.returncode, result.stderr)
@@ -365,8 +365,8 @@ class CommentsDescribeWhatIsTrue(unittest.TestCase):
     def test_no_comment_says_that_dev_shell_passes_proxies_mounts_the_certificate_or_runs_the_host_check(self):
         for name in ("Dockerfile", "check-host.sh", "setup.sh"):
             text = " ".join(read(DEVCONTAINER / name).replace("# ", " ").split())
-            for phrase in ("and scripts/dev-shell.sh pass", "scripts/dev-shell.sh mounts it",
-                           "scripts/dev-shell.sh runs it before it builds"):
+            for phrase in ("and scripts/framework/dev-shell.sh pass", "scripts/framework/dev-shell.sh mounts it",
+                           "scripts/framework/dev-shell.sh runs it before it builds"):
                 self.assertNotIn(phrase, text, f"{name}: {phrase}")
 
     def test_the_setup_header_names_the_route_that_works_and_the_proxy_limits(self):
@@ -433,7 +433,7 @@ class DevcontainerJson(unittest.TestCase):
         self.assertIn("target=/home/vscode/.vscode-server/extensions", " ".join(self.data["mounts"]))
         dockerfile = read(DEVCONTAINER / "Dockerfile")
         self.assertRegex(dockerfile, r'install -d -o "\$USER_UID" -g "\$USER_GID" [^\n]*'
-                                     r'/home/vscode/\.vscode-server/extensions\n')
+                                     r'/home/vscode/\scripts/framework/pending/vscode-server/extensions\n')
 
     PROXY_NAMES = ("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy")
 
@@ -452,7 +452,7 @@ class DevcontainerJson(unittest.TestCase):
 
     def test_the_layout_is_checked_on_the_host_before_the_container_is_created(self):
         command = self.data["initializeCommand"]
-        self.assertEqual("bash .devcontainer/check-host.sh", command)  # bash, so a lost execute bit does not matter
+        self.assertEqual("bash scripts/framework/pending/devcontainer/check-host.sh", command)  # bash, so a lost execute bit does not matter
         self.assertTrue((DEVCONTAINER / "check-host.sh").is_file())
 
     def test_the_mounts_are_the_cache_and_the_extensions_and_the_run_arguments_add_only_the_usb_bus(self):
@@ -466,8 +466,8 @@ class DevcontainerJson(unittest.TestCase):
                           "/dev/bus/usb:/dev/bus/usb"], self.data["runArgs"])
 
     def test_the_bootstrap_entry_runs_after_creation(self):
-        # scripts/bootstrap.sh runs setup.sh; tests/tooling/test_bootstrap.py tests the entry.
-        self.assertEqual("bash scripts/bootstrap.sh --keep-going", self.data["postCreateCommand"])
+        # scripts/framework/bootstrap.sh runs setup.sh; tests/framework/tooling/test_bootstrap.py tests the entry.
+        self.assertEqual("bash scripts/framework/bootstrap.sh --keep-going", self.data["postCreateCommand"])
 
     def test_the_workspace_target_is_the_one_of_the_dockerfile_environment(self):
         target = re.search(r"target=([^,]+)", self.data["workspaceMount"]).group(1)
@@ -503,11 +503,11 @@ class SetupScript(unittest.TestCase):
         self.assertLess(update, remove)
 
     def test_the_setup_does_not_read_the_standard_input_of_the_caller(self):
-        self.assertIn("</dev/null", read(ROOT / "scripts" / "dev-shell.sh"))
+        self.assertIn("</dev/null", read(ROOT / "scripts" / "framework" / "dev-shell.sh"))
 
     def test_it_runs_the_sdk_install_of_the_base_job_with_the_same_toolchain(self):
-        # The base job installs the SDK with scripts/ci/install-sdk.sh (its check base-sdk).
-        run = (ROOT / "scripts" / "ci" / "install-sdk.sh").read_text()
+        # The base job installs the SDK with scripts/framework/ci/install-sdk.sh (its check base-sdk).
+        run = (ROOT / "scripts" / "framework" / "ci" / "install-sdk.sh").read_text()
         self.assertIn("--gnu-toolchains arm-zephyr-eabi", run)
         self.assertIn("--gnu-toolchains arm-zephyr-eabi", self.text)
         self.assertIn('sdk_version="${ZEPHYR_SDK_VERSION:?', self.text)
@@ -650,10 +650,10 @@ class SetupFixture:
         self.bin = self.base / "bin"
         self.log = self.base / "calls.log"
         self.sdk_dir = self.cache / "sdk" / "zephyr-sdk-1.0.1"
-        for path in (self.repo / ".devcontainer", self.cache, self.home, self.bin):
+        for path in (self.repo / "scripts/framework/pending/devcontainer", self.cache, self.home, self.bin):
             path.mkdir(parents=True)
         for name in ("setup.sh", "requirements-tools.txt"):
-            shutil.copy(DEVCONTAINER / name, self.repo / ".devcontainer" / name)
+            shutil.copy(DEVCONTAINER / name, self.repo / "scripts/framework/pending/devcontainer" / name)
         self.log.write_text("")
         (self.base / "venv-python").write_text(STUB_VENV_PYTHON)
         for name, text in (("python3", STUB_PYTHON3), ("west", STUB_WEST), ("sudo", STUB_SUDO)):
@@ -685,7 +685,7 @@ class SetupFixture:
             "FAKE_VENV_PYTHON": str(self.base / "venv-python"),
         }
         environment.update(env)
-        script = self.repo / ".devcontainer" / "setup.sh"
+        script = self.repo / "scripts/framework/pending/devcontainer" / "setup.sh"
         return subprocess.run(["bash", str(script)], env=environment, stdin=subprocess.DEVNULL,
                               capture_output=True, text=True)
 
@@ -738,7 +738,7 @@ class SetupRuns(unittest.TestCase):
 
     def test_the_first_update_keeps_ci_logs_free_of_progress_lines(self):
         # With CI set, git progress would only fill the job log, so the option is left out, as Crux's
-        # scripts/bootstrap-zephyr.sh does.
+        # scripts/framework/bootstrap-zephyr.sh does.
         self.ok(CI="true")
         self.assertEqual(["west update --narrow"], self.fixture.calls("west update"))
 
@@ -805,8 +805,8 @@ class SetupRuns(unittest.TestCase):
         result = self.fixture.run(FAKE_SDK_FAIL="1")
         self.assertNotEqual(0, result.returncode)
         self.assertFalse((self.fixture.sdk_dir / ".crux-installed").exists())
-        self.assertIn("setup: failed during the Zephyr SDK install; rerun: bash .devcontainer/setup.sh. "
-                      "See docs/troubleshooting.md.\n", result.stderr)
+        self.assertIn("setup: failed during the Zephyr SDK install; rerun: bash scripts/framework/pending/devcontainer/setup.sh. "
+                      "See docs/framework/troubleshooting.md.\n", result.stderr)
         # The next run starts again and succeeds, because the partial directory has no marker.
         self.ok()
         self.assertFalse((self.fixture.sdk_dir / "partial").exists())
@@ -860,7 +860,7 @@ class SetupRuns(unittest.TestCase):
     def test_a_failed_pip_install_names_the_step(self):
         result = self.fixture.run(FAKE_PIP_FAIL="1")
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("setup: failed during the Python virtual environment; rerun: bash .devcontainer/setup.sh",
+        self.assertIn("setup: failed during the Python virtual environment; rerun: bash scripts/framework/pending/devcontainer/setup.sh",
                       result.stderr)
 
     def test_an_interrupted_west_init_without_config_is_started_again(self):
@@ -880,7 +880,7 @@ class SetupRuns(unittest.TestCase):
     def test_a_failed_update_is_run_again_by_the_next_run(self):
         result = self.fixture.run(FAKE_UPDATE_FAIL="1")
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("setup: failed during the west workspace; rerun: bash .devcontainer/setup.sh",
+        self.assertIn("setup: failed during the west workspace; rerun: bash scripts/framework/pending/devcontainer/setup.sh",
                       result.stderr)
         self.assertTrue((self.fixture.workspace / ".west" / "crux-devcontainer-update.pending").exists())
         self.ok()
@@ -1008,7 +1008,7 @@ class SetupNetwork(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("CRUX_EXTRA_CA_FILE", result.stderr)
         self.assertIn("not a readable file", result.stderr)
-        self.assertIn("setup: failed during the network settings; rerun: bash .devcontainer/setup.sh",
+        self.assertIn("setup: failed during the network settings; rerun: bash scripts/framework/pending/devcontainer/setup.sh",
                       result.stderr)
         self.assertEqual([], self.fixture.calls())
 
@@ -1095,7 +1095,7 @@ class SetupNetwork(unittest.TestCase):
 class DevShell(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.path = ROOT / "scripts" / "dev-shell.sh"
+        cls.path = ROOT / "scripts" / "framework" / "dev-shell.sh"
         cls.text = read(cls.path)
 
     def test_the_script_is_executable_and_stops_on_error(self):
@@ -1104,7 +1104,7 @@ class DevShell(unittest.TestCase):
         self.assertIn("set -euo pipefail", self.text)
 
     def test_it_builds_the_same_dockerfile_and_runs_the_same_setup(self):
-        self.assertIn(".devcontainer", self.text)
+        self.assertIn("scripts/framework/pending/devcontainer", self.text)
         self.assertIn("setup.sh", self.text)
         self.assertIn("--platform linux/amd64", self.text)
 
@@ -1131,7 +1131,7 @@ class DevShell(unittest.TestCase):
 
 @ci_map.needs_tomllib
 class DevcontainerWorkflow(unittest.TestCase):
-    """devcontainer.yml runs the checks of the job devcontainer of scripts/ci/checks.toml."""
+    """devcontainer.yml runs the checks of the job devcontainer of scripts/framework/ci/checks.toml."""
 
     @classmethod
     def setUpClass(cls):
@@ -1149,8 +1149,8 @@ class DevcontainerWorkflow(unittest.TestCase):
         self.assertEqual(self.on["pull_request"]["paths"], self.on["push"]["paths"])
         paths = self.on["pull_request"]["paths"]
         # west.yml moves the pin, and with it the Zephyr requirement files that setup.sh installs.
-        for path in (".devcontainer/**", "scripts/dev-shell.sh", "scripts/bootstrap.sh", ".vscode/**", "west.yml",
-                     ".github/workflows/devcontainer.yml"):
+        for path in ("scripts/framework/pending/devcontainer/**", "scripts/framework/dev-shell.sh", "scripts/framework/bootstrap.sh", "scripts/framework/pending/vscode/**", "west.yml",
+                     ".github/workflows/framework-devcontainer.yml"):
             self.assertIn(path, paths)
 
     def test_the_permissions_are_read_only_and_set_once(self):
@@ -1159,7 +1159,7 @@ class DevcontainerWorkflow(unittest.TestCase):
 
     def test_the_image_build_skips_the_j_link_software(self):
         # The SEGGER download accepts SEGGER's terms of use, so CI does not run it: the job sets
-        # CRUX_JLINK=0, which scripts/dev-shell.sh passes to the build by name.
+        # CRUX_JLINK=0, which scripts/framework/dev-shell.sh passes to the build by name.
         self.assertEqual("0", str(ci_map.job_env("devcontainer")["CRUX_JLINK"]))
 
     def test_it_uploads_nothing_and_starts_no_hardware_command(self):
@@ -1173,8 +1173,8 @@ class DevcontainerWorkflow(unittest.TestCase):
         self.assertTrue(used <= allowed, used - allowed)
 
     def test_it_runs_the_checks_inside_the_container_through_the_script(self):
-        self.assertIn("scripts/dev-shell.sh", self.commands)
-        self.assertIn("python -m unittest discover -s tests/tooling", self.commands)
+        self.assertIn("scripts/framework/dev-shell.sh", self.commands)
+        self.assertIn("python -m unittest discover -s tests/framework/tooling", self.commands)
         self.assertRegex(self.commands, r"check_boundary\.py --repo crux-controller --crux-root crux(?![-\w])")
         self.assertIn("west twister -p native_sim/native/64 -T crux-controller/tests/framework", self.commands)
         self.assertIn("--inline-logs --clobber-output", self.commands)
@@ -1248,7 +1248,7 @@ def env_values(text):
 
 
 class OrganisationCertificatesInTheImage(unittest.TestCase):
-    """The root certificates of an organisation whose proxy inspects TLS, placed in .devcontainer/certs/."""
+    """The root certificates of an organisation whose proxy inspects TLS, placed in scripts/framework/pending/devcontainer/certs/."""
 
     BUNDLE_VARIABLES = ("REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "SSL_CERT_FILE", "GIT_SSL_CAINFO", "PIP_CERT",
                         "NODE_EXTRA_CA_CERTS")
@@ -1310,9 +1310,9 @@ class OrganisationCertificateFolder(unittest.TestCase):
         self.assertFalse((CERTS / ".gitignore").exists())
 
     def test_the_root_ignore_file_keeps_everything_but_the_keep_file_and_the_readme_out_of_git(self):
-        rules = read(ROOT / ".gitignore").splitlines()
-        start = rules.index(".devcontainer/certs/*")
-        self.assertEqual([".devcontainer/certs/*", "!.devcontainer/certs/.gitkeep", "!.devcontainer/certs/README.md"],
+        rules = read(ROOT / "scripts" / "framework" / "pending" / "gitignore").splitlines()
+        start = rules.index("scripts/framework/pending/devcontainer/certs/*")
+        self.assertEqual(["scripts/framework/pending/devcontainer/certs/*", "!scripts/framework/pending/devcontainer/certs/.gitkeep", "!scripts/framework/pending/devcontainer/certs/README.md"],
                          rules[start:start + 3])
 
     def test_git_ignores_a_certificate_placed_in_the_folder(self):
@@ -1320,11 +1320,11 @@ class OrganisationCertificateFolder(unittest.TestCase):
             self.skipTest("not a Git checkout")
         for name in ("org-root.crt", "org-root.cer", "org-root.pem", "nested/org.crt"):
             result = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", "--no-index",
-                                     f".devcontainer/certs/{name}"], check=False)
+                                     f"scripts/framework/pending/devcontainer/certs/{name}"], check=False)
             self.assertEqual(0, result.returncode, name)
         for name in ("README.md", ".gitkeep"):
             result = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", "--no-index",
-                                     f".devcontainer/certs/{name}"], check=False)
+                                     f"scripts/framework/pending/devcontainer/certs/{name}"], check=False)
             self.assertEqual(1, result.returncode, name)
 
     def tracked(self, *paths):
@@ -1335,8 +1335,8 @@ class OrganisationCertificateFolder(unittest.TestCase):
         return sorted(listing.split())
 
     def test_the_folder_tracks_only_its_keep_file_and_readme(self):
-        self.assertEqual([".devcontainer/certs/.gitkeep", ".devcontainer/certs/README.md"],
-                         self.tracked(".devcontainer/certs"))
+        self.assertEqual(["scripts/framework/pending/devcontainer/certs/.gitkeep", "scripts/framework/pending/devcontainer/certs/README.md"],
+                         self.tracked("scripts/framework/pending/devcontainer/certs"))
 
     def test_no_certificate_file_is_tracked_anywhere(self):
         # Every developer places their own file locally; none goes into the repository or a copy of it.
@@ -1344,11 +1344,11 @@ class OrganisationCertificateFolder(unittest.TestCase):
                                           ":(glob,icase)**/*.cer", ":(glob,icase)**/*.der"))
 
     def test_no_page_suggests_committing_a_certificate(self):
-        pages = [CERTS / "README.md", ROOT / "docs" / "dev-container.md", ROOT / "docs" / "troubleshooting.md"]
+        pages = [CERTS / "README.md", ROOT / "docs" / "framework" / "dev-container.md", ROOT / "docs" / "framework" / "troubleshooting.md"]
         for page in pages:
             text = " ".join(read(page).split()).lower()
             for phrase in ("commit the certificate", "commit your certificate", "commit the ca",
-                           "git add .devcontainer/certs", "add the certificate to the repository"):
+                           "git add scripts/framework/pending/devcontainer/certs", "add the certificate to the repository"):
                 self.assertNotIn(phrase, text, page.name)
 
     def test_the_readme_says_what_goes_there_and_points_at_the_one_home(self):
@@ -1513,12 +1513,12 @@ class InstallOrgCertsScript(unittest.TestCase):
     def test_a_file_that_is_neither_pem_nor_der_stops_the_build(self):
         (self.source / "org-root.crt").write_bytes(b"\x30\x82\x01\x0a\x02\x82")
         result = self.run_script()
-        self.assert_stopped(result, "error: .devcontainer/certs/org-root.crt: is neither a PEM nor a DER certificate.")
+        self.assert_stopped(result, "error: scripts/framework/pending/devcontainer/certs/org-root.crt: is neither a PEM nor a DER certificate.")
 
     def test_a_pem_block_that_does_not_parse_stops_the_build(self):
         (self.source / "org-root.crt").write_text("-----BEGIN CERTIFICATE-----\nMIIBbroken\n-----END CERTIFICATE-----\n")
         result = self.run_script()
-        self.assert_stopped(result, "error: .devcontainer/certs/org-root.crt: is not a valid certificate.")
+        self.assert_stopped(result, "error: scripts/framework/pending/devcontainer/certs/org-root.crt: is not a valid certificate.")
 
     def test_a_file_with_another_ending_is_skipped_with_a_hint(self):
         (self.source / "org-root.der").write_text(self.PEM)
@@ -1532,7 +1532,7 @@ class InstallOrgCertsScript(unittest.TestCase):
     def test_a_file_that_holds_a_private_key_stops_the_build(self):
         (self.source / "bundle.pem").write_text(self.PEM + pem_block("PRIVATE KEY", "MIIE"))
         result = self.run_script()
-        self.assert_stopped(result, "error: .devcontainer/certs/bundle.pem: holds a private key. "
+        self.assert_stopped(result, "error: scripts/framework/pending/devcontainer/certs/bundle.pem: holds a private key. "
                                     "Put only the CA certificate here, never a key.")
         self.assertNotIn("MIIE", result.stdout + result.stderr)
 
@@ -1555,27 +1555,27 @@ class InstallOrgCertsScript(unittest.TestCase):
     def test_a_pem_marker_that_is_not_on_a_line_of_its_own_stops_the_build_without_openssl(self):
         (self.source / "odd.crt").write_text("  -----BEGIN CERTIFICATE-----\nMIIB\n  -----END CERTIFICATE-----\n")
         result = self.run_script(openssl=str(self.base / "no-openssl"))
-        self.assert_stopped(result, "error: .devcontainer/certs/odd.crt: holds no certificate block that can be read.")
+        self.assert_stopped(result, "error: scripts/framework/pending/devcontainer/certs/odd.crt: holds no certificate block that can be read.")
         self.assertNotIn("mv:", result.stderr)
 
     def test_a_broken_block_after_a_good_one_stops_the_build(self):
         broken = "-----BEGIN CERTIFICATE-----\nMIIBbroken\n-----END CERTIFICATE-----\n"
         (self.source / "chain.crt").write_text(self.PEM + broken)
         result = self.run_script()
-        self.assert_stopped(result, "error: .devcontainer/certs/chain.crt: certificate 2 of 2 is not a valid certificate.")
+        self.assert_stopped(result, "error: scripts/framework/pending/devcontainer/certs/chain.crt: certificate 2 of 2 is not a valid certificate.")
 
     def test_a_pem_block_that_is_not_a_certificate_stops_the_build(self):
         key = "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQ\n-----END PUBLIC KEY-----\n"
         (self.source / "mixed.pem").write_text(self.PEM + key)
         result = self.run_script()
-        self.assert_stopped(result, "error: .devcontainer/certs/mixed.pem: holds a PEM block that is not a certificate.")
+        self.assert_stopped(result, "error: scripts/framework/pending/devcontainer/certs/mixed.pem: holds a PEM block that is not a certificate.")
 
     def test_a_private_key_stops_the_build_whatever_the_file_ending(self):
         for name in ("org.key", "notes.txt"):
             with self.subTest(name):
                 (self.source / name).write_text(pem_block("EC PRIVATE KEY", "MHcC"))
                 result = self.run_script()
-                self.assert_stopped(result, f"error: .devcontainer/certs/{name}: holds a private key.")
+                self.assert_stopped(result, f"error: scripts/framework/pending/devcontainer/certs/{name}: holds a private key.")
                 (self.source / name).unlink()
 
     def test_a_bad_file_installs_nothing_even_next_to_a_good_one(self):
@@ -1628,10 +1628,10 @@ class Documentation(unittest.TestCase):
     def setUpClass(cls):
         # Getting started states what is untested and sets the container up; the Dev Container
         # reference holds what the container is and what it needs.
-        cls.page = read(ROOT / "docs" / "getting-started.md")
+        cls.page = read(ROOT / "docs" / "framework" / "getting-started.md")
         cls.section = cls.page[cls.page.index("## Prerequisites"):cls.page.index("## Without the Dev Container")]
-        cls.ref = read(ROOT / "docs" / "dev-container.md")
-        cls.readme = read(ROOT / "README.md")
+        cls.ref = read(ROOT / "docs" / "framework" / "dev-container.md")
+        cls.readme = read(ROOT / "docs" / "framework" / "repository-readme.md")
 
     def test_the_section_names_the_supported_route_and_only_x86_64_ran_in_ci(self):
         self.assertIn("This is the supported route", self.section)
@@ -1668,7 +1668,7 @@ class Documentation(unittest.TestCase):
         self.assertIn("cross-build", self.ref)
 
     def test_the_section_covers_a_failed_setup_and_the_wsl_resources(self):
-        self.assertIn("bash .devcontainer/setup.sh", self.section)
+        self.assertIn("bash scripts/framework/pending/devcontainer/setup.sh", self.section)
         self.assertIn(".wslconfig", self.ref)
         self.assertIn("processors", self.ref)
 
