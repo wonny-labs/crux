@@ -23,7 +23,7 @@
       "const": 1
     },
     "identity_algorithm": {
-      "description": "The name of the algorithm that gave firmware_identity, ending in -v and a number. crux-firmware-identity-v1 is the Zephyr and Kconfig algorithm of scripts/record-build-provenance.py. A product that does not build with Zephyr names its own. The checker does not recompute the identity.",
+      "description": "The name of the algorithm that gave firmware_identity, ending in -v and a number. crux-firmware-identity-v2 is the Zephyr and Kconfig algorithm of scripts/record-build-provenance.py; a value of crux-firmware-identity-v1 is of the earlier definition and differs for the same build. A product that does not build with Zephyr names its own. The checker does not recompute the identity.",
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9.-]*-v[0-9]+$"
     },

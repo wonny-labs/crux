@@ -1,6 +1,6 @@
 # Web contract and private HTTP adapter
 
-Status: merged in [PR #266](https://github.com/wonny-labs/crux-pilot/pull/266) for Issue #184. Nothing here has run on a board. #184's own image uses plain HTTP, and the adapter runs over TLS in [HTTPS composition](https-composition.md) (#185) and [the services image](native-composition-242.md) (#242).
+Status: merged in [PR #266](https://github.com/wonny-labs/crux/pull/266) for Issue #184. Nothing here has run on a board. #184's own image uses plain HTTP, and the adapter runs over TLS in [HTTPS composition](https-composition.md) (#185) and [the services image](native-composition-242.md) (#242).
 
 Owner: `components/web`. Public header `<crux/web.h>`, usage target `crux::web`. Adapter header `crux_web_adapter.h`,
 internal target `crux_web_adapter`.
@@ -16,7 +16,7 @@ internal target `crux_web_adapter`.
 | Wildcard resources on RT1060 | Compile and link only | Mbed TLS and wolfSSL profiles, not run |
 | Login, sessions, CSRF and `Origin` rules | **Built** in #186: see [web-session.md](web-session.md). This suite still uses stand-ins. | Host, and `native_sim` in `tests/native/web_session` |
 | Status, configuration and account routes | **Built** in #187: see [web-management-apis.md](web-management-apis.md). Host, and served over HTTPS by [the services image](native-composition-242.md) on `native_sim`. | Host, `native_sim` |
-| Network settings routes | **Built** in #213: see [network-settings-service.md](network-settings-service.md). Host, and served by [the services image](native-composition-242.md) on `native_sim`, with no saving on the target until #16. | Host, `native_sim` |
+| Network settings routes | **Built** in #213: see [network-settings-service.md](network-settings-service.md). Host, and served by [the services image](native-composition-242.md) on `native_sim`, which links no Configuration provider. | Host, `native_sim` |
 | Reboot routes | **Built** in #214: see [reboot-service.md](reboot-service.md). Host only: **no image composes it**, not even [the services image](native-composition-242.md), and nothing calls a real reset. A composition that leaves the service out has no reboot route. | Host |
 | Access core on Zephyr | **Faked on `native_sim`** by a double, until #242. The real core and its fake ports run on Host | |
 | Socket shutdown on `native_sim` | **Shimmed in the test image**, see [below](#three-limits-of-native_sim-found-here) | |
@@ -181,8 +181,10 @@ test image uses shortened settings, in the first row. The revision and raw outpu
 
 ### The slow reader bound
 
-The send timeout bounds one send, and not a response. The server makes about twenty sends for a small response: the status
-line, three for each header, an end of headers, three for a chunk and a terminator. All are in one callback, and the thread
+The send timeout bounds one send, and not a response. At Zephyr v4.4.2 the server made about twenty sends for a small
+response: the status line, three for each header, an end of headers, three for a chunk and a terminator. Zephyr v4.5.0
+assembles the header block in a 128-byte buffer, sends each full buffer, and passes the rest with a chunk and the
+terminator in one `sendmsg()`, so a small `/api/v1/status` response takes two sends on `native_sim`. All are in one callback, and the thread
 serves nobody else until they finish. So the bound, **for one callback, is the number of sends times the send timeout**,
 and with pieces, the response deadline plus that.
 
@@ -222,9 +224,9 @@ any of them has changed:
 | Any of them, after another client's response | The store's generation | The core has built a response since |
 
 **The generation is what keeps another client's bytes out**, because once the core has built any other response no piece of
-the old one is sent. `data_len` and the URL's length catch the ordinary re-entries, but not every one. Zephyr v4.4.2 removes
-dot segments from the whole URL buffer when headers complete, so a split request for `/../21` appended to `/probe/fail/21`
-folds back to `/probe/fail/21`, with the same length and content. After another client's response the generation closes it,
+the old one is sent. `data_len` and the URL's length catch the ordinary re-entries, but not every one. Zephyr removes
+dot segments from the whole URL buffer when headers complete (v4.4.2 and v4.5.0), so a split request for `/../1` appended to
+`/probe/fail/1` folds back to `/probe/fail/1`, with the same length and content. After another client's response the generation closes it,
 and with the generation check removed, 2,048 bytes of that client's body arrive. Alone, nothing tells it from the server's own
 piece loop, and the client's old response resumes past the piece whose send failed: 3,072 of its 4,096 bytes arrive, in a
 broken chunked stream.
@@ -260,7 +262,7 @@ reading the body and answers again; every byte restarts the inactivity timer. So
 `POST` to a path with no resource with a large `Content-Length`, then one byte per period, and reads the answers, holds a
 slot with no time limit, and three such clients block the interface as trickled headers did. This is read from the
 server's source at the pin and has not been run. Bounding it is a change beyond the decided option, recorded for a decision in
-[Issue #529](https://github.com/wonny-labs/crux-pilot/issues/529).
+[Issue #529](https://github.com/wonny-labs/crux/issues/529).
 
 ### Flow control for large transfers
 

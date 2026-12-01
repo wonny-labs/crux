@@ -1,6 +1,6 @@
 # `native_sim` management composition
 
-Status: merged in [PR #263](https://github.com/wonny-labs/crux-pilot/pull/263), the first part of [Issue #242](https://github.com/wonny-labs/crux-pilot/issues/242), which stays open. Decision W17 makes PSA a prerequisite of real HTTPS on `native_sim`, and W18 makes Host and `native_sim` completion an interim result, with physical evidence tracked apart.
+Status: merged in [PR #263](https://github.com/wonny-labs/crux/pull/263), the first part of [Issue #242](https://github.com/wonny-labs/crux/issues/242), which stays open. Decision W17 makes PSA a prerequisite of real HTTPS on `native_sim`, and W18 makes Host and `native_sim` completion an interim result, with physical evidence tracked apart.
 
 The second part of #242, every other management service composed on these providers behind HTTPS, is in [Every management service on `native_sim`](native-composition-242.md).
 
@@ -20,7 +20,7 @@ Nothing here is physical evidence. `native_sim` results use the host's TCP stack
 | First credential | **Declared test step**: serial provisioning called directly, in place of the console of #181 | Named in results |
 | TLS certificate | **Declared test certificate**, in place of #190 | Named in results |
 | Entropy, confidentiality | **Declared test-only** and simulation, below | |
-| Configuration save | **No provider**, `configuration_no_provider`, by decision C6 until #16. A save returns `ERR_STORE` with `NOT_SUPPORTED`. | `native_sim` |
+| Configuration save | **No provider**, `configuration_no_provider`: this image links no Configuration provider (decision C6). A save returns `ERR_STORE` with `NOT_SUPPORTED`. | `native_sim` |
 | Logging | The Crux provider on an **emulated UART**: a line counts as delivered when `crux_log_write` returns `CRUX_OK`, and nothing reads the wire | `native_sim` |
 | Reset causes, watchdog | Real System on `native_sim`. `system.watchdog_state` reads `not_supported`. | `native_sim` |
 | HTTPS listener, login routes, TLS certificate from the store | **Not built here**: #185, #186 and #190 are in other documents, and [the services image](native-composition-242.md) composes them | |
@@ -136,7 +136,7 @@ Connection limits, timing and memory here come from the host's stack and the sim
 
 | # | Limit | Profile | Seen as |
 | --- | --- | --- | --- |
-| 1 | **A TCP close with no `close_notify` is invisible to `poll`.** A host socket reports a peer's FIN as `POLLIN` alone, where Zephyr's native sockets add `POLLHUP`. `mbedtls_ssl_read` turns the end of the stream into a length of 0, which the TLS layer reads as "a partial record, try again". So `zsock_poll` with no timeout returns 0, at once and every time, for as long as that client stays. | Mbed | `raw_poll_after_abrupt_close`: the server never saw the close, and the image's CPU share rose from about 0.02 to between 0.55 and about 0.9 across runs, locally and in CI. In a debugging trace, not retained, the simulated clock also stopped while this ran, because a `native_sim` thread that never sleeps stops it. A `recv` finds the end of the stream at once, which is how the probe's server gets past it: `abrupt_closes` passes. |
+| 1 | **A TCP close with no `close_notify` is invisible to `poll`.** A host socket reports a peer's FIN as `POLLIN` alone, where Zephyr's native sockets add `POLLHUP`. `mbedtls_ssl_read` turns the end of the stream into a length of 0, which the TLS layer reads as "a partial record, try again". So `zsock_poll` with no timeout returns 0, at once and every time, for as long as that client stays. | Mbed | `raw_poll_after_abrupt_close`: the server never saw the close, and the image's CPU share rose from about 0.02 to between 0.55 and about 0.9 across runs, locally and in CI. In a debugging trace, not retained, the simulated clock also stopped while this ran, because a `native_sim` thread that never sleeps stops it. A `recv` finds the end of the stream at once, which is how the probe's server gets past it: `abrupt_closes` passes. These runs were on Zephyr v4.4.2. On v4.5.0 the offload reports the host readiness at every poll update, also when its signal did not fire (Zephyr commits `35977a277356` and `db19d19ba695`), so the TLS layer asks for a retry at once, every time. In a debugging trace, not retained, the poll then spun without returning 0 and the simulated clock stopped. The probe image therefore builds the offload copy of [the HTTPS composition](https-composition.md#abrupt-close-and-the-cpu-spin) that reports the FIN as `POLLHUP`, and turns it off in the no-sweep step to show the raw offload. With `POLLHUP`, `abrupt_closes` on v4.5.0 does not exercise the server's sweep on an empty poll. |
 | 2 | wolfSSL peeks instead, and reports it | Wolf | The same step: the close is seen, and CPU stays at 0.01 to 0.03 |
 | 3 | The handshake runs inside `accept`, on the caller's thread, for non-blocking sockets too. A client that connects and says nothing holds a one-thread server for `NET_SOCKETS_TLS_CONNECT_TIMEOUT`, default 10 s. | Both | `stalled_client`: a second client waited 9.6 s and 9.5 s, and then worked |
 | 4 | A 120,000 B Mbed TLS heap held 3 connections at a 16 KiB record size. **The fourth `accept` fails with `EINVAL`**, not `ENOMEM`. The socket layer maps a failed certificate parse to it, which fits a full heap, and heap use was not measured. Held connections keep working, and later ones work once these close. | Mbed | `concurrent_connections`, and `PROBE accept ... errno=22` |
@@ -274,7 +274,7 @@ The same run does not show: a client over HTTP, power loss, a real card, or entr
 | --- | --- |
 | Entropy | **Test-only.** `fake_entropy_native_sim`, which `composition.cmake` requires, so that a change needs review. Any key here repeats for the same seed. The private keys these runs generate are test keys, and they appear only in the file on the host. |
 | Credential confidentiality | **Simulation.** The device key comes from a 4-byte identifier that `--device_id` or `gethostid()` sets. It is not secret on `native_sim`, and it is not secret on a target either. `status` reports `device_id_key`, `software`, not confidential. |
-| The disk | A file on the host, and it belongs to the test, so the composition formats a blank one. The pilot's composition does not: a blank card reads `UNUSABLE`. |
+| The disk | A file on the host, and it belongs to the test, so the composition formats a blank one. A board composition does not: a blank card reads `UNUSABLE`. |
 
 ### Locks on the Mbed profile
 
@@ -297,7 +297,7 @@ Each is a statement about `native_sim`, and none is device evidence.
 | The simulated clock does not count a thread's computing, so no duration here means anything for a device | Before the setting below, `test_03_login`, with real PBKDF2, reported 0 ms |
 | The drain runs at low priority, and a thread that never sleeps lets nothing else run. A burst with no pause fills the ring. | The first run: `stats.dropped` was not 0, until the test paused between steps. A real client's requests leave room. |
 | Stack, heap and memory are the host's. wolfSSL's allocation is the host's `malloc`. | No figure is recorded |
-| CI runs the Mbed profile only, because a default workflow must not select the wolf stacks. The Wolf profile's results are local, and [#247](https://github.com/wonny-labs/crux-pilot/issues/247) now covers the probe, port cases and composition too. | The `psa-crypto` workflow |
+| CI runs the Mbed profile only, because a default workflow must not select the wolf stacks. The Wolf profile's results are local, and [#247](https://github.com/wonny-labs/crux/issues/247) now covers the probe, port cases and composition too. | The `psa-crypto` workflow |
 | **A Ztest image over the offload needs `CONFIG_NATIVE_SIM_SLOWDOWN_TO_REAL_TIME`.** Its simulated clock otherwise runs as fast as it can, while the host's TCP stack keeps real time. | Twice in CI, on a fast runner and not locally: the server's handshake timed out at 10 simulated seconds, `-110`, with the client connected. A delayed ACK is the likely cause and was not traced. The setting cleared it. #185 and #186 must keep it. |
 | `native_sim/native`, the 32-bit width, was not run | Not run |
 
@@ -329,7 +329,7 @@ Each is a statement about `native_sim`, and none is device evidence.
 | 4 | The PSA providers are source files that a composition lists, and they have no CMake target in the root build | Decision 1 of the PSA design: the root build holds no PSA | Add targets when a Host composition needs them |
 | 5 | The device ID goes through one small function, `crux_credential_psa_device_id`, and `hwinfo` stays in `ports/zephyr` | The provider then runs on Host under sanitizers, and it keeps `hwinfo` out of portable code | None for a composition |
 | 6 | The composition lives under `tests/native`, and not in a component or the Zephyr module | Nothing yet says what a product's composition is, and the Kconfig integration has no owner. Later issues include its CMake. | Move it when a product composition exists |
-| 7 | The composition has no save provider, so `config.save` gives `ERR_STORE` with `NOT_SUPPORTED` | Decision C6, until #16. The Settings backends need a patched backend on this pin. | Add a provider when #16 decides |
+| 7 | The composition has no save provider, so `config.save` gives `ERR_STORE` with `NOT_SUPPORTED` | Decision C6: this image links no Configuration provider. The Settings backends need a patched backend on this pin. | Link the Settings File provider |
 | 8 | Port cases, and also [the existing suites through a shim](#the-existing-suites-on-the-real-ports) on Host only, behind an option that the root build leaves off | The shim keeps the fakes' hooks, and so leaves these suites' assertions unchanged. wolfPSA and `native_sim` would need their suites ported. | Run them on `native_sim` |
 | 9 | The core locks were test composition code. **This change (PR #485) moved them into the module as `CONFIG_CRUX_PSA_THREADING` (Experimental, `zephyr/psa_threading`)**; only the Mbed profile builds them, `composition.cmake` refuses that profile without the option, and the lock counter stays test code | The design asks for a way, and a product needs one to enable Access (platform gap B1). The probe stays without them, on one thread. | A product composition adopts the option (#185) |
 | 10 | A role, `guest`, holds a permission no service names | So that "unpermitted" can be shown on status, where every other role holds `status.read` | None |

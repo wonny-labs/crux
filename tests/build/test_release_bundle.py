@@ -39,6 +39,7 @@ CHECKER = load("check_release_bundle", SCRIPT)
 IMAGE = b"\x10\x20\x30\x40" * 16
 CONFIG = b"CONFIG_LOG=y\n# a comment\n# CONFIG_SHELL is not set\n\nCONFIG_MAIN_STACK_SIZE=4096\n"
 TARGET = "example_board@1//qspi"
+TOPDIR = "/workspace"  # the west workspace that build_info.yml of the build would name
 LOCK = "manifest:\n  projects:\n    - name: crux-pilot\n      revision: db5adca\n"
 PINS = "CONTRACT crux-pilot db5adca28bd3\nOK zephyr dccb09599635\n"
 HASH_A = "a" * 64
@@ -58,7 +59,7 @@ def firmware_identity(base, image=IMAGE, config=CONFIG, target=TARGET):
     build.mkdir(exist_ok=True)
     (build / "zephyr.bin").write_bytes(image)
     (build / ".config").write_bytes(config)
-    identity = PROVENANCE.firmware_identity(build, target)
+    identity = PROVENANCE.firmware_identity(build, target, TOPDIR)
     return identity, PROVENANCE.firmware_digest(identity)
 
 
@@ -154,7 +155,7 @@ class SchemaFile(BundleTestCase):
         description = properties["identity_algorithm"]["description"]
         self.assertIn("Zephyr", description)
         self.assertIn("Kconfig", description)
-        self.assertEqual("crux-firmware-identity-v1", PROVENANCE.FIRMWARE_IDENTITY_ALGORITHM)
+        self.assertEqual("crux-firmware-identity-v2", PROVENANCE.FIRMWARE_IDENTITY_ALGORITHM)
         self.assertIn(PROVENANCE.FIRMWARE_IDENTITY_ALGORITHM, description)
         self.assertNotIn("enum", properties["identity_algorithm"])
 

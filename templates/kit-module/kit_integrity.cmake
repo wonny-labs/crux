@@ -11,7 +11,7 @@
 #     HASH_DIR ${CMAKE_CURRENT_LIST_DIR}/kit-hashes
 #     EXPECT_LINE ${CONFIG_ACMECO_KIT_A_LINE})
 #
-# Rules, all recommendations of docs/vendor-kits.md in crux-pilot:
+# Rules, all recommendations of docs/vendor-kits.md in crux:
 # - The kit is read from DEFAULT_PATH, the west project path, unless the
 #   environment variable named by ENV_VAR is set. That override is for local
 #   development only: it is printed as a warning, and refused in a release build.
@@ -22,7 +22,8 @@
 # - The kit tree must match one committed list, HASH_DIR/<line>/<delivery>.sha256.
 #   The match is printed. An unknown delivery warns in development and fails a
 #   release build, or any build configured with -DKIT_REQUIRE_KNOWN_DELIVERY=ON.
-# - EXPECT_LINE, when given, must equal the line of the matched list.
+# - EXPECT_LINE, when given, must equal the line of the matched list. EXPECT_LINE
+#   without a value, as from an empty Kconfig symbol, is an error.
 #
 # Results, in the caller's scope: KIT_INTEGRITY_LINE, KIT_INTEGRITY_DELIVERY
 # (or "unknown"), KIT_INTEGRITY_DIGEST, KIT_INTEGRITY_PATH and
@@ -38,11 +39,33 @@ set(KIT_INTEGRITY_TOOL "${CMAKE_CURRENT_LIST_DIR}/kit_hashes.py")
 
 function(kit_integrity_check)
   cmake_parse_arguments(KIT "" "NAME;ENV_VAR;DEFAULT_PATH;HASH_DIR;EXPECT_LINE" "" ${ARGN})
+  # Read on every call: CMake reports a -D variable that nothing read as unused.
+  set(require_known OFF)
+  if(PRODUCT_RELEASE_BUILD OR KIT_REQUIRE_KNOWN_DELIVERY)
+    set(require_known ON)
+  endif()
+
   foreach(required NAME ENV_VAR DEFAULT_PATH HASH_DIR)
     if(NOT KIT_${required})
+      if(required STREQUAL "DEFAULT_PATH")
+        # Zephyr's spelling of a module name in ZEPHYR_<NAME>_MODULE_DIR.
+        string(REGEX REPLACE "[^a-zA-Z0-9]" "_" module "${KIT_NAME}")
+        string(TOUPPER "${module}" module)
+        message(FATAL_ERROR "${KIT_NAME}: no kit path: DEFAULT_PATH has no value. Check that the "
+                            "variable passed to it, such as ZEPHYR_${module}_MODULE_DIR, is set "
+                            "(docs/vendor-kits.md in crux).")
+      endif()
       message(FATAL_ERROR "kit_integrity_check: ${required} is required")
     endif()
   endforeach()
+
+  # An empty value leaves EXPECT_LINE without one, which must not skip the line check.
+  list(FIND KIT_KEYWORDS_MISSING_VALUES EXPECT_LINE no_line)
+  if(NOT no_line EQUAL -1)
+    message(FATAL_ERROR "${KIT_NAME}: EXPECT_LINE has no value. Check that the variable passed "
+                        "to it, such as the Kconfig line symbol, is set "
+                        "(docs/vendor-kits.md in crux).")
+  endif()
 
   if(PRODUCT_RELEASE_BUILD)
     foreach(var ZEPHYR_MODULES EXTRA_ZEPHYR_MODULES ZEPHYR_EXTRA_MODULES)
@@ -81,7 +104,7 @@ function(kit_integrity_check)
     find_program(python NAMES python3 python REQUIRED)
   endif()
   set(expect)
-  if(KIT_EXPECT_LINE)
+  if(NOT "${KIT_EXPECT_LINE}" STREQUAL "")
     set(expect --expect-line "${KIT_EXPECT_LINE}")
   endif()
   execute_process(
@@ -101,7 +124,7 @@ function(kit_integrity_check)
     set(digest "${CMAKE_MATCH_1}")
     set(text "${KIT_NAME}: unknown delivery at ${kit_path} (${kit_source}): its hash list "
              "${digest} matches no list in ${KIT_HASH_DIR}")
-    if(PRODUCT_RELEASE_BUILD OR KIT_REQUIRE_KNOWN_DELIVERY)
+    if(require_known)
       message(FATAL_ERROR ${text})
     endif()
     message(WARNING ${text} ". Development only: this build is not a release candidate.")

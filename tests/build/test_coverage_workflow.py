@@ -1,9 +1,11 @@
 """Check that the advisory coverage workflow stays advisory.
 
 The workflow measures how much of the component sources the Host and `native_sim` tests
-execute. It must never gate a change, send data out of the repository, or change the CI time
-of a pull request. These rules read the workflow text and the scripts it runs. Only the
-standard library is used because `host.yml` runs this directory without PyYAML.
+execute. `ci.yml` calls it: the Host job runs in the full tier, so every ready pull request
+measures Host coverage, and the `native_sim` job runs in the nightly tier only (ADR-0009 T11).
+No figure or report may gate a change, and nothing may leave the repository; only a failed
+coverage build or test fails its job. These rules read the workflow text and the scripts it
+runs. Only the standard library is used because `host.yml` runs this directory without PyYAML.
 """
 from pathlib import Path
 import re
@@ -13,6 +15,8 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO / ".github/workflows/coverage.yml"
 HOST = REPO / ".github/workflows/host.yml"
+CI = REPO / ".github/workflows/ci.yml"
+NO_GITHUB = "this copy has no .github/workflows; see docs/ci.md#copies-without-github"
 SCRIPTS = [REPO / "scripts/coverage-host.sh", REPO / "scripts/coverage-native-sim.sh"]
 JOBS = ("host", "native-sim")
 # Only GitHub's own actions may run; nothing here can upload to another service.
@@ -55,26 +59,43 @@ def trigger_block(workflow):
     return lines[start + 1:end]
 
 
+@unittest.skipUnless(WORKFLOW.parent.is_dir(), NO_GITHUB)  # a missing coverage.yml fails
 class CoverageWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.workflow = WORKFLOW.read_text()
         cls.triggers = trigger_block(cls.workflow)
 
-    def test_triggers_are_manual_weekly_and_main_push(self):
+    def test_ci_yml_calls_it_and_a_manual_run_measures_both(self):
+        # ci.yml starts it for pull requests, merges and the nightly schedule, with the tier and
+        # base of the run (test_ci_gate.py). Run alone by hand, it defaults to the nightly tier,
+        # so that both jobs measure.
         events = [line.strip().rstrip(":") for line in self.triggers if re.match(r"  \S", line)]
-        self.assertEqual({"workflow_dispatch", "schedule", "push"}, set(events))
-        cron = re.findall(r"- cron: \"([^\"]+)\"", "\n".join(self.triggers))
-        self.assertEqual(1, len(cron), "one weekly schedule")
-        fields = cron[0].split()
-        self.assertEqual(5, len(fields))
-        self.assertNotEqual("*", fields[4], "the schedule names a weekday, so it runs weekly")
-        self.assertEqual(["*", "*"], fields[2:4], "day of month and month stay open: weekly, not monthly")
-        self.assertIn("    branches: [main]", self.triggers)
+        self.assertEqual({"workflow_call", "workflow_dispatch"}, set(events))
+        self.assertIn("    uses: ./.github/workflows/coverage.yml\n", CI.read_text())
+        dispatch = "\n".join(self.triggers)
+        dispatch = dispatch[dispatch.index("  workflow_dispatch:"):]
+        self.assertIn("        default: nightly", dispatch)
+        self.assertNotRegex(self.workflow, r"github\.event_name")
 
-    def test_pull_requests_do_not_start_it(self):
-        self.assertNotIn("pull_request", "\n".join(self.triggers))
-        self.assertNotRegex(self.workflow, r"github\.event_name == 'pull_request'")
+    def test_the_tier_plan_gates_every_later_step(self):
+        # The map file decides when each job measures: coverage-host in the full and nightly
+        # tiers outside documentation-only changes, coverage-native-sim in the nightly tier only
+        # (tests/build/test_ci_tiers.py). A job with no check selected skips its steps after the
+        # plan and succeeds, as the other called workflows do.
+        for job, map_job in zip(JOBS, ("coverage-host", "coverage-native-sim")):
+            job_steps = steps(job_text(self.workflow, job))
+            plans = [i for i, s in enumerate(job_steps) if "id: plan" in s["text"]]
+            with self.subTest(job=job):
+                self.assertEqual([1], plans, "the plan follows the checkout")
+                self.assertIn(f'scripts/ci/run-tier.sh "$TIER" --job {map_job} --count', job_steps[1]["text"])
+                self.assertIn("fetch-depth: 0", job_steps[0]["text"], "the plan compares commits")
+                for step in job_steps[2:]:
+                    with self.subTest(step=step["title"]):
+                        self.assertIn("steps.plan.outputs.checks != '0'", step["text"])
+            with self.subTest(env=job):
+                self.assertIn("      TIER: ${{ inputs.tier || 'auto' }}", "\n".join(job_text(self.workflow, job)))
+        self.assertIn("\nenv:\n  CRUX_CI_BASE: ${{ inputs.base }}\n", self.workflow)
 
     def test_token_is_read_only(self):
         self.assertIn("\npermissions:\n  contents: read\n", self.workflow)
@@ -136,7 +157,7 @@ class CoverageWorkflowTest(unittest.TestCase):
             with self.subTest(job=job):
                 report = [s for s in steps(job_text(self.workflow, job)) if "id: report" in s["text"]]
                 self.assertEqual(1, len(report))
-                self.assertIn("if: ${{ !cancelled() }}", report[0]["text"])
+                self.assertIn("if: ${{ !cancelled() && steps.plan.outputs.checks != '0' }}", report[0]["text"])
 
     def test_jobs_have_a_time_limit(self):
         for job in JOBS:

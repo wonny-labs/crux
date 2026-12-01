@@ -61,7 +61,7 @@ Two committed lists with the same content are an error when the tree matches the
 [`templates/kit-module/`](../templates/kit-module/README.md) holds a reference of the check, tested by `tests/build/test_vendor_kit_template.py`:
 
 - `kit_hashes.py generate <kit-dir>` prints the list of a tree. `kit_hashes.py check <kit-dir> --lists kit-hashes [--expect-line 1.x]` prints `MATCH line=... delivery=... digest=...` and exits 0, or `UNKNOWN digest=...` and exits 1. It needs Python 3.9 or later and nothing else.
-- `kit_integrity.cmake` defines `kit_integrity_check(NAME ... ENV_VAR ... DEFAULT_PATH ... HASH_DIR ... [EXPECT_LINE ...])`, which runs the check, applies the [path rule](#the-kit-path-rule) and the release rule, and sets `KIT_INTEGRITY_LINE`, `KIT_INTEGRITY_DELIVERY`, `KIT_INTEGRITY_DIGEST`, `KIT_INTEGRITY_PATH` and `KIT_INTEGRITY_SOURCE` for the caller, for example to write them into a generated header or the build directory.
+- `kit_integrity.cmake` defines `kit_integrity_check(NAME ... ENV_VAR ... DEFAULT_PATH ... HASH_DIR ... [EXPECT_LINE ...])`, which runs the check, applies the [path rule](#the-kit-path-rule) and the release rule, and sets `KIT_INTEGRITY_LINE`, `KIT_INTEGRITY_DELIVERY`, `KIT_INTEGRITY_DIGEST`, `KIT_INTEGRITY_PATH` and `KIT_INTEGRITY_SOURCE` for the caller, for example to write them into a generated header or the build directory. `EXPECT_LINE` without a value is a configure error.
 
 The check runs at configure time. In a CMake project the function makes every kit file and hash list a configure dependency, and watches for added or removed files with `CONFIGURE_DEPENDS` globs, so a reused development build directory runs CMake, and the check, again when the kit changes. A release from a fresh workspace configures anyway. The function runs the tool with `Python3_EXECUTABLE`, which Zephyr's `cmake/modules/python.cmake` sets, else `PYTHON_EXECUTABLE`, else `python3` from the path. Both files are a template, not a Crux interface, and neither has been run inside a Zephyr build.
 
@@ -145,7 +145,7 @@ manifest:
     - name: acme
       url-base: https://git.example/scm/acme
   projects:
-    - name: crux-pilot
+    - name: crux
       remote: crux
       revision: <Crux SHA>
       import: true
@@ -256,7 +256,7 @@ The existing templates use option A. Option B came from the reference product wo
 | --- | --- | --- |
 | Layering | Product imports the organisation manifest, which imports Crux | Product imports Crux and the organisation layer; the organisation layer holds modules and kits and does not import Crux, or imports it filtered out with a `name-allowlist` |
 | Baseline | One Zephyr baseline per organisation, and the shared module's CI tests exactly that | Each product moves its baseline on its own; a shared module's CI covers only the baseline it was run on |
-| Risk | A product that also names `crux-pilot` overrides the organisation's pin; visible in the product manifest | Products drift apart, and a module tag may not have been built against a product's baseline |
+| Risk | A product that also names `crux` overrides the organisation's pin; visible in the product manifest | Products drift apart, and a module tag may not have been built against a product's baseline |
 
 This page does not change the accepted guidance. B is listed for the owner's decision. In both, give the organisation's projects a name prefix, because west project names are global; put a product entry before the import when an override is intended; and consume driver and kit modules as Zephyr modules (`board_root`, `dts_root`, module CMake), never by including their files from product sources. Adding or changing a module that takes part in an image build changes `firmware_identity` ([Identity](product-composition.md#identity)), so treat it as a pin move with identity evidence.
 
@@ -284,7 +284,7 @@ Sources opened on 2026-11-17. "Verified" means the statement was read on that pa
 | Soft-fork commits carry an `Upstream-Status` trailer: `Backport abc123`, `Submitted <link>`, `Inappropriate product-specific` | Yocto: `Upstream-Status:` with `Pending`, `Submitted [where]`, `Backport [version]`, `Denied`, `Inactive-Upstream [...]` or `Inappropriate [reason]`, the reason being only `oe specific` or `upstream ticket <link>`; a CVE fix also carries a `CVE:` tag | [Yocto recipe style guide](https://docs.yoctoproject.org/contributor-guide/recipe-style-guide.html#patch-upstream-status): verified | Differs in form: the guide's values are unbracketed and its `Inappropriate` reason is free text. The guide's form is its own, borrowed from Yocto, not Yocto's exact form |
 | Build record, frozen lock and fresh-workspace builds | Reproducible builds: the same source, environment and instructions give bit-identical artefacts, and the producer names the relevant environment attributes. SLSA Build L1 asks for provenance that names the output by digest; L2 adds a hosted build platform and signed provenance | [reproducible-builds.org, definition](https://reproducible-builds.org/docs/definition/) and [SLSA v1.0 requirements](https://slsa.dev/spec/v1.0/requirements): verified | Close to SLSA L1 in substance; the build record is not signed, so not L2 |
 | SBOM from `west spdx`, reduced before it goes outward | NTIA published minimum elements for an SBOM | [NTIA minimum elements](https://www.ntia.gov/report/2021/minimum-elements-software-bill-materials-sbom): only the landing page was opened; the list of elements is in a PDF that was not read. **Not verified** | Not compared |
-| Zephyr baseline 4.4.2 | Zephyr: a release about every six months; an LTS release every 2.5 to 3 years, maintained for about five years | [Zephyr release process](https://docs.zephyrproject.org/latest/project/release_process.html): verified. How long a regular release is maintained is not stated on that page | See the gaps below |
+| Zephyr baseline 4.5.0 | Zephyr: a release about every six months; an LTS release every 2.5 to 3 years, maintained for about five years | [Zephyr release process](https://docs.zephyrproject.org/latest/project/release_process.html): verified. How long a regular release is maintained is not stated on that page | See the gaps below |
 
 ### Gaps, as recommendations
 
@@ -317,7 +317,7 @@ Not done here. Each needs the owner's approval for that path.
 
 **What was run**
 
-- `tests/build/test_vendor_kit_template.py`: the hash tool on invented trees, including a comparison with the `find`, `sort` and `sha256sum` (or `shasum -a 256`) pipeline; the CMake function in CMake script mode (`cmake -P`) for the known, unknown, override, release (including `ZEPHYR_MODULES`), Python selection and line cases; the function in a minimal CMake project (Unix Makefiles generator), to show that kit files and hash lists become configure dependencies with a `CONFIGURE_DEPENDS` glob; and structure checks of this page and the release record. A rebuild of that project after a kit change was not run.
+- `tests/build/test_vendor_kit_template.py`: the hash tool on invented trees, including a comparison with the `find`, `sort` and `sha256sum` (or `shasum -a 256`) pipeline; the CMake function in CMake script mode (`cmake -P`) for the known, unknown, override, release (including `ZEPHYR_MODULES`), Python selection and line cases; the function in a minimal CMake project, to show that kit files and hash lists become configure dependencies with a `CONFIGURE_DEPENDS` glob (Unix Makefiles generator) and, where `ninja` is installed, that a rebuild repeats the check after a changed, added or removed kit file or a changed hash list (Ninja generator); and structure checks of this page and the release record.
 - `tests/build/test_release_bundle.py`: the schema accepts `vendor/1.1.0` and `work/1.0.1-acme1` and still refuses empty, absolute and dot segments.
 
 **What was not run**

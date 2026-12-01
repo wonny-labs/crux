@@ -3,6 +3,7 @@
  * crypto underneath, reached through the fake provider. It holds what the port owes the file
  * service. What wolfSSH does with a result is shown by tests/ssh/sftp/openssh, not here.
  */
+#include "../../support/child_exit/child_exit.h"
 #include "access_test.h"
 #include "crux_ssh_attachment.h"
 #include "crux_ssh_callbacks.h"
@@ -1513,7 +1514,7 @@ static void run_case(const char *name, void (*body)(void))
         access_test_failures = 0;
         body();
         fflush(stdout);
-        _exit(access_test_failures == 0 ? 0 : 1);
+        crux_test_child_exit(access_test_failures == 0 ? 0 : 1);
     }
     int status = 0;
     CHECK(waitpid(child, &status, 0) == child);

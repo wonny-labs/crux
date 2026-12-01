@@ -1,7 +1,9 @@
 # Portable Logging
 
-The [approved design](superpowers/specs/2026-10-24-logging-design.md) defines
+The [approved design](design/logging-design.md) defines
 `<crux/logging.h>` and `crux::logging`. The component depends publicly on Base.
+
+Which code calls `crux_log_write`, and which uses Zephyr logging or `printk`, is in [Logging](coding-guidelines.md#logging).
 
 Submit completed text with `crux_log_write(level, tag, text)`; configure the
 process/boot-local threshold with `crux_log_set_level(maximum_level)`. Defaults
@@ -43,11 +45,23 @@ The initial Zephyr provider maps to native LOG_ERR/WRN/INF/DBG with an explicit
 DEBUG source ceiling, visible severity, a native line boundary and the common Crux filter. It requires deferred native
 processing, UART TEXT output, autostart, drop-new, no capacity wait, no runtime
 native filter or extra backend. An explicit single enabled chosen log UART is
-required. Native_sim uses a dedicated UART emulator separate from its harness
-Console. The approved revision-B EVKB LPUART1 profile (the EVKB accepts no other log UART),
-and any other RT1062 board under the same conditions (any enabled LPUART, accepted by SoC and
-devicetree), compiles UART_CONSOLE as the
+required. On `native_sim` it is a UART emulator or Zephyr's native PTY UART
+(`zephyr,native-pty-uart`), such as `uart0`, the board's Console. For `uart0` the
+product overlay names it in `zephyr,log-uart` and sets `current-speed = <115200>`
+(the board's value is a placeholder), and the image sets `LOG_BACKEND_NATIVE_POSIX=n`
+and follows the Console rule below. By default the log appears on that UART's
+pseudo-terminal. For stdout, set `CONFIG_UART_NATIVE_PTY_0_ON_STDINOUT=y` (the first
+PTY UART) or run the executable with `-uart_stdinout`. Of these three ways,
+`crux.logging.native_pty` tests only the Kconfig option.
+On any board the log UART is the enabled node that the devicetree chooses, of a reviewed
+UART driver selected by compatible (`nxp,lpuart`); no board, SoC or revision is checked. The
+EVKB composition chooses LPUART1.
+An image whose log UART is also the Console compiles UART_CONSOLE as the
 pinned backend's prerequisite but disables direct Console stdout, input and
 subsystem helpers, early Console and Shell; printk routes through native Logging.
-Build checks reject other Console-sharing configurations. See validation evidence
+Build checks reject other Console-sharing configurations. A second shape: with
+`CRUX_CLI_CONSOLE_UART_SHARED` the serial console's own backend replaces the UART backend
+(`LOG_BACKEND_UART=n`) on the UART of `crux-serial0`, with the same drop-new rule and the
+console's line redraw; see [the command line contract](cli-contract.md#console-and-logging-on-one-uart).
+See validation evidence
 before adopting a board composition. No physical verification is implied.

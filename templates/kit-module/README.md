@@ -1,8 +1,6 @@
 # Kit module template: integrity check
 
-Two reference files for a Zephyr module that compiles a vendor kit. They implement the kit integrity check and the kit path rule of [Vendor kits across repositories](../../docs/vendor-kits.md). They are a template, not a Crux interface, and a recommended convention that is Experimental. The kit `kit-a`, the variable `KIT_A_PATH` and the prefix `acmeco` are invented.
-
-**Status: tested in CMake script mode and with Python only.** `tests/build/test_vendor_kit_template.py` runs both files on invented kit trees. Neither has run inside a Zephyr build.
+Two reference files for a Zephyr module that compiles a vendor kit. They implement the kit integrity check and the kit path rule of [Vendor kits across repositories](../../docs/vendor-kits.md). They are a template, not a Crux interface. The kit `kit-a`, the variable `KIT_A_PATH` and the prefix `acmeco` are invented.
 
 | File | Purpose |
 | --- | --- |
@@ -43,6 +41,8 @@ kit_integrity_check(NAME kit-a ENV_VAR KIT_A_PATH
 ```
 
 `ZEPHYR_KIT_A_MODULE_DIR` exists when the kit carries a `zephyr/module.yml` named `kit-a`. Otherwise pass the kit's west project path.
+
+`EXPECT_LINE` without a value, for example from an unset or empty `CONFIG_ACMECO_KIT_A_LINE`, is a configure error. Leave the keyword out to skip the line check.
 
 | Build | Unknown delivery | `KIT_A_PATH` set | `ZEPHYR_MODULES`, `EXTRA_ZEPHYR_MODULES` or `ZEPHYR_EXTRA_MODULES` set, in CMake or the environment |
 | --- | --- | --- | --- |
