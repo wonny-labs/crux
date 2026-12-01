@@ -300,9 +300,8 @@ three boundary files together.
 - `applications/managed_controller/CMakeLists.txt`, `framework/management/management.cmake` and `framework/management/entropy.cmake`: they may add
   no include path, and a tooling test reads them for that (CONTRIBUTING, "The boundary"). `framework/CMakeLists.txt` adds
   the one include path of `include/` to the interface target.
-- `west.yml` and `tests/framework/tooling/test_manifest.py`: a pin moves in its own small pull request (CONTRIBUTING, "The
-  pin and the manifest"). `docs/framework/dependencies.md`, `RELEASE.md` and `CHANGELOG.md` are covered only where they
-  quote the pin.
+- `scripts/framework/ci/west-framework.yml` and `tests/framework/tooling/test_manifest.py`: the workspace manifest of the
+  framework's CI (CONTRIBUTING, "The workspace manifest"); `docs/framework/dependencies.md` lists its projects.
 - `applications/managed_controller/budgets/limits.json`: its own `_comment` says that a change there is a reviewed change; CONTRIBUTING says a
   limit is not changed in a pin-bump pull request.
 - `scripts/framework/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/pin_evidence.py` and `CODEOWNERS`: CONTRIBUTING does not state a rule for them.

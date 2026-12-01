@@ -131,10 +131,20 @@ class Dependencies(unittest.TestCase):
         self.assertIn("`west update` fetches Crux from the `crux` remote of `west.yml`, and Zephyr and its "
                       "modules from GitHub.", page)
 
+    def framework_projects(self):
+        """The projects of the framework's CI workspace: Crux's west.yml through the self import of
+        scripts/framework/ci/west-framework.yml, without its blocklist, plus that file's projects."""
+        own = yaml.safe_load((ROOT / "scripts" / "framework" / "ci" / "west-framework.yml").read_text())["manifest"]
+        imported = own["self"]["import"]
+        crux = yaml.safe_load((ROOT / imported["file"]).read_text())["manifest"]
+        blocked = set(imported["name-blocklist"])
+        projects = [p for p in crux["projects"] if p["name"] not in blocked] + own["projects"]
+        self.assertTrue(projects)
+        return projects
+
     def test_every_west_project_is_listed_with_its_revision(self):
-        manifest = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
         page = (ROOT / "docs" / "framework" / "dependencies.md").read_text()
-        for project in manifest["projects"]:
+        for project in self.framework_projects():
             self.assertIn(f"`{project['name']}`", page, project["name"])
             self.assertIn(str(project["revision"]), page, project["name"])
 
@@ -146,9 +156,14 @@ class Dependencies(unittest.TestCase):
             if len(cells) == 5 and cells[0].startswith("`"):
                 match = re.search(r"`([0-9a-f]{40})`", cells[1])
                 rows[cells[0].strip("`")] = match.group(1) if match else None
-        for name in ("zephyr", "cmsis", "cmsis_6", "hal_nxp", "littlefs", "fatfs", "crux", "picolibc"):
+        for name in ("zephyr", "cmsis", "cmsis_6", "hal_nxp", "littlefs", "fatfs", "picolibc", "mbedtls",
+                     "tf-psa-crypto"):
             self.assertIn(name, rows)
             self.assertIsNotNone(rows[name], f"{name} has no 40-digit revision in its row")
+        # A row of a project that the workspace fetches names the revision it is fetched at.
+        for project in self.framework_projects():
+            if project["name"] in rows:
+                self.assertEqual(project["revision"].split()[0], rows[project["name"]], project["name"])
 
     def test_the_groups_that_stay_off_are_named(self):
         page = text("docs/framework/dependencies.md")
@@ -156,7 +171,8 @@ class Dependencies(unittest.TestCase):
         self.assertIn("`crux-reliance`", page)
         self.assertIn("`crux-boot`", page)
         self.assertIn("`crux-rtt`", page)
-        self.assertIn("defines four optional groups", page)
+        self.assertIn("`crux-framework-test`", page)
+        self.assertIn("defines five optional groups", page)
 
     def test_the_page_documents_how_the_crux_import_is_narrowed(self):
         page = text("docs/framework/dependencies.md")
@@ -182,13 +198,12 @@ class Dependencies(unittest.TestCase):
         self.assertIn("records the first fetch with the group on, at `bb3ffefd`", page)
         self.assertNotIn("which was not run here", page)
 
-    def test_the_pinned_crux_revision_matches_the_manifest(self):
-        manifest = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
-        crux = next(p for p in manifest["projects"] if p["name"] == "crux")
-        short = crux["revision"][:8]
-        for name in ("docs/framework/release.md", "docs/framework/dependencies.md", "docs/framework/changelog.md"):
-            self.assertIn(short, text(name), name)
-
+    def test_the_page_names_the_workspace_manifest_and_the_crux_manifest_it_imports(self):
+        # The framework no longer pins Crux (ADR-0032); its CI workspace imports Crux's own west.yml.
+        page = " ".join(text("docs/framework/dependencies.md").split())
+        self.assertIn("`scripts/framework/ci/west-framework.yml`", page)
+        self.assertIn("imports Crux's own `west.yml`", page)
+        self.assertNotIn("bf9a0bb1", page)
 
 class Tracking(unittest.TestCase):
     """The pages say where the management finding is tracked, and do not promise a filing."""
@@ -258,13 +273,19 @@ class Contributing(unittest.TestCase):
     def other_job_names(self):
         return [job["name"] for job in self.workflow("framework-ci.yml")["jobs"].values()]
 
-    def test_the_pin_evidence_step_names_the_identity_definition(self):
-        # The release manifest records the firmware_identity with its definition (RELEASE.md), and a
-        # reviewer compares both with the previous pin.
-        body = text("docs/framework/contributing.md")
-        section = body[body.index("## The pin and the manifest"):body.index("## Changing behaviour")]
-        step = section[section.index(" 3. Put in the pull request"):section.index("`crux-pin-update.yml` keeps")]
-        self.assertIn("`firmware_identity_algorithm`", step)
+    def test_the_release_page_names_the_identity_definition_that_the_dry_run_prints(self):
+        # The release manifest records the firmware_identity with its definition, and a reviewer
+        # compares identities only under the same definition. The pin procedure that asked for this
+        # is gone with the framework's crux pin (ADR-0032); the release dry run prints the manifest.
+        body = text("docs/framework/release.md")
+        bundle = body[body.index("## What the bundle holds"):body.index("## Firmware identity")]
+        self.assertIn("`firmware_identity_algorithm`", bundle)
+        import ci_map
+        check = next(c for c in ci_map.data()["check"] if c["id"] == "release-print-manifest")
+        self.assertEqual("release", check["job"])
+        self.assertIn("cat bundle/release-manifest.json", check["run"])
+        source = text("scripts/framework/release/assemble_bundle.py")
+        self.assertIn('"firmware_identity_algorithm": collect.IDENTITY_ALGORITHM', source)
 
     def test_the_ci_row_lists_every_step_build_job(self):
         body = text("docs/framework/contributing.md")

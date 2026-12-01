@@ -1010,11 +1010,14 @@ class ManagementContributing(unittest.TestCase):
         self.assertIn("and a change must not claim otherwise", text)
 
     def test_the_optional_group_sentence_names_the_two_places_that_switch_it_on_and_the_check(self):
-        text = self.text()
-        self.assertIn("The optional groups of the Crux manifest stay off in `west.yml` and in every job except `base build`, the `Budget` row of `base`, the `Dev container`, rebuild, release dry run and `base build against Crux main` jobs, which build the base image, and the `product integration` and `application template` jobs of `scheduled-main.yml`.", " ".join(text.split()))
+        text = " ".join(self.text().split())
+        self.assertIn("The optional groups stay off in every job except `base build`, the `Budget` row of `base`, the "
+                      "`Dev container`, rebuild and release dry run jobs, which build the base image, and the nightly "
+                      "`product integration` and `application template` jobs.", text)
         self.assertIn("only after `scripts/framework/check_mbed_only.py` has checked the resolved project list", text)
-        self.assertIn("`tests/framework/product_integration/run.sh` and `tests/framework/template/run.sh` switch it on in their workspace step, after the same check of the list with the group off", text)
-        self.assertIn("The other projects of that group are not under the Apache-2.0 terms of this repository, and the narrowed import in `west.yml` keeps them out.", text)
+        self.assertIn("switch `crux-secure-management` on in their own runner or workspace", text)
+        self.assertIn("The other projects of that group are not under the Apache-2.0 terms of this repository, and the "
+                      "name blocklist keeps them out.", text)
         self.assertNotIn("The optional groups of the Crux manifest stay off, `crux-secure-management` among them", text)
 
     def test_the_boundary_sentence_names_the_two_files_of_the_management_directory(self):

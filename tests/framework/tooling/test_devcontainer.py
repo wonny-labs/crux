@@ -1158,13 +1158,13 @@ class DevcontainerWorkflow(unittest.TestCase):
         cls.commands = ci_map.commands("devcontainer")
 
     def test_it_runs_on_the_files_that_decide_the_container_and_by_hand(self):
-        # The nightly tier runs it on a schedule as well.
-        self.assertEqual({"pull_request", "push", "schedule", "workflow_dispatch"}, set(self.on))
-        self.assertEqual(["main"], self.on["push"]["branches"])
-        self.assertEqual(self.on["pull_request"]["paths"], self.on["push"]["paths"])
-        paths = self.on["pull_request"]["paths"]
-        # west.yml moves the pin, and with it the Zephyr requirement files that setup.sh installs.
-        for path in ("scripts/framework/pending/devcontainer/**", "scripts/framework/dev-shell.sh", "scripts/framework/bootstrap.sh", "scripts/framework/pending/vscode/**", "west.yml",
+        # Crux's ci.yml calls it for pull requests, merges and the nightly tier (ADR-0032); a person
+        # can still start it by hand. The scope of its job in the map file is its path filter.
+        self.assertEqual({"workflow_call", "workflow_dispatch"}, set(self.on))
+        paths = ci_map.data()["scopes"]["devcontainer"]
+        # west.yml moves Zephyr, and with it the Zephyr requirement files that setup.sh installs.
+        for path in ("scripts/framework/pending/devcontainer/**", "scripts/framework/dev-shell.sh",
+                     "scripts/framework/bootstrap.sh", "scripts/framework/pending/vscode/**", "west.yml",
                      ".github/workflows/framework-devcontainer.yml"):
             self.assertIn(path, paths)
 

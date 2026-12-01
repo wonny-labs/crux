@@ -137,8 +137,8 @@ a reviewer verifies.
   a CI build is not described as a run on a board.
 - [ ] A check that did not run is described as not run (CONTRIBUTING.md, "Commits and pull requests"). Practice:
   failures and skipped checks are listed too.
-- [ ] For a pin move: the hashes are in the pull request (CONTRIBUTING.md, "The pin and the manifest"), and nothing
-  in the pull request publishes an image (CONTRIBUTING.md, "Content rules").
+- [ ] For a change that moves the base image: the hashes are in the pull request (CONTRIBUTING.md, "The workspace
+  manifest"), and nothing in the pull request publishes an image (CONTRIBUTING.md, "Content rules").
 
 ## 7. Files that need a reviewed change
 
