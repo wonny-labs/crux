@@ -63,7 +63,7 @@ EXPECTED_FULL = {
     "host-OFF": ["host-tests-sanitize-off", "host-coverage"],
     "host-ON": ["host-tests-sanitize-on"],
     "boundary": ["boundary-check", "product-include-check", "kit-include-check", "template-check",
-                 "board-name-check"],
+                 "board-name-check", "retired-prefix-check"],
     "patch-style": ["patch-style-fetch-zephyr", "patch-style"],
     "minimal": ["minimal-build", "minimal-outputs"],
     "base": ["base-mbed-default", "base-mbed-group-on", "base-mbed-fetch", "base-sdk", "base-native-sim",

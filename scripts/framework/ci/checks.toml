@@ -453,6 +453,17 @@ python scripts/framework/check_board_names.py
 scope = "always"
 fast = ["product", "management"]
 
+# Check B-4: no file of the repository uses a retired framework name (crux_fwk_, CRUX_FWK_,
+# crux::fwk, <crux/fwk/...>). The retained records and the rename tool are left out.
+[[check]]
+id = "retired-prefix-check"
+job = "boundary"
+run = '''
+python scripts/framework/check_retired_prefix.py
+'''
+scope = "always"
+fast = ["product", "management"]
+
 # --- minimal -------------------------------------------------------------------------------------
 
 [[check]]
