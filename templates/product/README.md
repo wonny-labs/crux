@@ -1,7 +1,5 @@
 # Product template
 
-This template moved from `samples/product_template` to `templates/product` on 9 November 2026. Update a copy or a link that names the old path.
-
 A starting point for a product repository built on Crux. The repository is its own west manifest repository. Crux and Zephyr are projects in its workspace.
 
 The [Product Composition Guide](https://github.com/wonny-labs/crux/blob/main/docs/product-composition.md) (`docs/product-composition.md` in `crux`) explains the choices.
