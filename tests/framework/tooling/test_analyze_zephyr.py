@@ -83,7 +83,7 @@ class CiCheck(unittest.TestCase):
     def test_the_script_finds_its_repository_from_its_own_place(self):
         # CI starts the check in the workspace folder, which is no Git repository.
         script = (ROOT / "scripts" / "framework" / "analyze_zephyr.py").read_text()
-        self.assertIn("pathlib.Path(__file__).resolve().parents[1]", script)
+        self.assertIn("pathlib.Path(__file__).resolve().parents[2]", script)
         self.assertNotIn("analyze_host.repo_root()", script)
 
 

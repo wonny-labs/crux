@@ -122,7 +122,8 @@ def main(argv=None):
         # Headers of this repository only, as .clang-tidy asks: its filter alone would also match the
         # generated headers of a build folder whose path holds "tests".
         header_filter = f"^{re.escape(str(root))}/(workload|app|tests)/"
-        command = [tool, "-p", directory, "--quiet", f"--header-filter={header_filter}"]
+        command = [tool, "-p", directory, "--quiet", f"--header-filter={header_filter}",
+                   f"--config-file={root / analyze_host.TIDY_CONFIG}"]
         command += [f"--extra-arg={arg}" for arg in args.extra_arg]
         status = subprocess.run(command + [str(path) for path in sources]).returncode
     missing = analyze_host.not_analysed(analyze_host.tracked_sources(root), sources)

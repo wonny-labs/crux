@@ -86,6 +86,9 @@ def check_tool(tool):
     return version
 
 
+TIDY_CONFIG = "scripts/framework/pending/.clang-tidy"
+
+
 def configure(root, build_dir):
     """Configure the host tests, without building them, to get their compile database.
 
@@ -141,7 +144,8 @@ def main(argv=None):
         return 1
 
     print(f"analyze_host: clang-tidy {version}, {len(sources)} sources from {database}", flush=True)
-    command = [tool, "-p", str(database.parent), "--quiet"]
+    # The framework's reviewed configuration, not Crux's root .clang-tidy, until the two merge.
+    command = [tool, "-p", str(database.parent), "--quiet", f"--config-file={root / TIDY_CONFIG}"]
     command += [f"--extra-arg={arg}" for arg in args.extra_arg]
     status = subprocess.run(command + [str(path) for path in sources]).returncode
 
