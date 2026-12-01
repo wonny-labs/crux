@@ -318,6 +318,30 @@ static void a_partial_that_moved_during_the_rule_is_not_counted_as_removed(void)
     assert(crux_file_service_close(&t) == CRUX_FILE_SERVICE_OK);
 }
 
+static crux_file_service_result_t rename_during_the_check;
+
+static void client_finishes_during_the_check(void)
+{
+    rename_during_the_check = crux_file_service_rename(SESSION_ALL, "data", "x.filepart", "x");
+}
+
+/* The rule reserves a partial file before it checks it, so a client cannot finish that upload while
+ * the rule decides. The file the rule removes is then the one it checked. */
+static void a_partial_is_reserved_during_the_rules_check(void)
+{
+    fill_with_a_partial_and_a_file();
+    test_start();
+    crux_file_service_transfer_t *t = open_new("data", "z", CRUX_FILE_SERVICE_OPEN_DIRECT_CREATE);
+    rename_during_the_check = CRUX_FILE_SERVICE_OK;
+    crux_file_fake_on_call(CRUX_FILE_FAKE_STAT, 0, client_finishes_during_the_check);
+    write_all(t, 0, AREA_MAX_FILE);
+    assert(rename_during_the_check == CRUX_FILE_SERVICE_ERR_BUSY);
+    assert(!crux_file_fake_exists(ROOT_DATA, "x.filepart") &&
+           !crux_file_fake_exists(ROOT_DATA, "x"));
+    assert(events_of(CRUX_FILE_SERVICE_EVENT_PARTIAL_REMOVED) == 1);
+    assert(crux_file_service_close(&t) == CRUX_FILE_SERVICE_OK);
+}
+
 static void partial_shrinks(void)
 {
     crux_file_t *file = NULL;
@@ -623,7 +647,8 @@ void test_capacity(void)
     run_case("partial_in_use", a_partial_in_use_is_never_removed);
     run_case("partial_with_reader", a_partial_with_a_reader_is_never_removed);
     run_case("partial_moved", a_partial_that_moved_during_the_rule_is_not_counted_as_removed);
-    run_case("partial_shrank", the_stale_rule_counts_the_current_size);
+    run_case("partial_reserved", a_partial_is_reserved_during_the_rules_check);
+    run_case("partial_shrank",the_stale_rule_counts_the_current_size);
     run_case("partial_check_failed", a_failed_check_removes_no_partial);
     run_case("partial_gone", a_partial_removed_by_another_caller_frees_room_with_no_event);
     run_case("file_gone", a_file_removed_by_another_caller_records_no_removal);
