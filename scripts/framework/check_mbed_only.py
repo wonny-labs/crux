@@ -31,7 +31,7 @@ import sys
 WOLF_PROJECTS = ("wolfssl", "wolfssh", "wolfpsa")
 MBED_PROJECTS = ("mbedtls", "tf-psa-crypto")
 RELIANCE_PROJECT = "reliance-edge"
-OPTIONAL_GROUPS = ("crux-secure-management", "crux-reliance", "crux-boot", "crux-rtt")
+OPTIONAL_GROUPS = ("crux-secure-management", "crux-reliance", "crux-boot", "crux-rtt", "crux-framework-test")
 # A listing that lacks these did not resolve the Crux and Zephyr manifests, so it proves nothing.
 REQUIRED_ACTIVE = ("crux", "zephyr")
 MODES = ("default", "mbed")
@@ -51,13 +51,17 @@ def parse_listing(text):
     return projects
 
 
-def check_listing(text, mode):
-    """Return a list of problems with a `west list --all` listing, empty when it passes."""
+def check_listing(text, mode, crux_is_manifest=False):
+    """Return a list of problems with a `west list --all` listing, empty when it passes.
+
+    With crux_is_manifest, Crux is the manifest repository of the workspace (the framework's CI
+    workspace, ADR-0032), which west lists as `manifest`, not as a project `crux`."""
     if mode not in MODES:
         raise ValueError(f"unknown mode {mode!r}, expected one of {MODES}")
     projects = parse_listing(text)
     problems = []
-    for name in REQUIRED_ACTIVE:
+    required = tuple("manifest" if name == "crux" and crux_is_manifest else name for name in REQUIRED_ACTIVE)
+    for name in required:
         if projects.get(name) is not True:
             problems.append(f"{name} is not an active project: the manifest did not resolve")
     for name in WOLF_PROJECTS:
@@ -104,7 +108,12 @@ def check_manifest(manifest):
             problems.append(f"{entry[1:]} is enabled in the manifest: optional groups stay off")
     crux = next((p for p in manifest.get("projects", []) if p.get("name") == "crux"), None)
     if crux is None:
-        return problems + ["the manifest has no crux project"]
+        # The framework's CI workspace has Crux as its manifest repository and imports Crux's own
+        # west.yml from self (ADR-0032).
+        own = manifest.get("self") or {}
+        if "import" not in own:
+            return problems + ["the manifest has no crux project and no self import of Crux's west.yml"]
+        crux = own
     imported = crux.get("import")
     if not isinstance(imported, dict):
         return problems + ["the crux import is not narrowed: it has no name filter"]
@@ -133,6 +142,10 @@ def main(argv=None):
     parser.add_argument(
         "--listing", help="file with `west list --all -f '{name} {active}'`; default stdin"
     )
+    parser.add_argument(
+        "--crux-is-manifest", action="store_true",
+        help="Crux is the manifest repository of the workspace, listed as `manifest`",
+    )
     args = parser.parse_args(argv)
     if args.baseline and args.mode != "mbed":
         print("check_mbed_only: --baseline needs --mode mbed", file=sys.stderr)
@@ -143,7 +156,7 @@ def main(argv=None):
                 text = handle.read()
         else:
             text = sys.stdin.read()
-        problems = check_listing(text, args.mode)
+        problems = check_listing(text, args.mode, args.crux_is_manifest)
         if args.baseline:
             with open(args.baseline) as handle:
                 problems += check_group_delta(handle.read(), text)

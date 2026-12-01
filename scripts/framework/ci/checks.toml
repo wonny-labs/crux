@@ -193,7 +193,7 @@ run = '''
 cd ..
 west list --all -f '{name} {active}' > list-default.txt
 cat list-default.txt
-python crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
 '''
 scope = "always"
 
@@ -206,7 +206,7 @@ cd ..
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
 cat list-mbed.txt
-python crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
 west config --local -d manifest.group-filter
 '''
 scope = "always"
@@ -232,7 +232,7 @@ PY
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-negative.txt
 set +e
-python crux/scripts/framework/check_mbed_only.py --mode mbed < list-negative.txt > check-negative.txt 2>&1
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed < list-negative.txt > check-negative.txt 2>&1
 status=$?
 set -e
 cat check-negative.txt
@@ -494,7 +494,7 @@ run = '''
 cd ..
 west list --all -f '{name} {active}' > list-default.txt
 cat list-default.txt
-python crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
 '''
 scope = "always"
 fast = ["framework", "product", "management"]
@@ -507,7 +507,7 @@ cd ..
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
 cat list-mbed.txt
-python crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
 '''
 scope = "always"
 fast = ["framework", "product", "management"]
@@ -1005,10 +1005,10 @@ job = "budget-base"
 run = '''
 cd ..
 west list --all -f '{name} {active}' > list-default.txt
-python crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
-python crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
 west update
 for name in wolfssl wolfssh wolfpsa; do
   test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
@@ -1137,10 +1137,10 @@ set -euo pipefail
 cd /workspaces/ws
 CHECKS=crux/scripts/framework
 west list --all -f '{name} {active}' > list-default.txt
-python "$CHECKS"/check_mbed_only.py --mode default < list-default.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
-python "$CHECKS"/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
 west update
 for name in wolfssl wolfssh wolfpsa; do
   test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
@@ -1293,10 +1293,10 @@ west init -l --mf scripts/framework/ci/west-framework.yml crux
 west update
 CHECKS="$FIRST/crux/scripts/framework"
 west list --all -f '{name} {active}' > list-default.txt
-python "$CHECKS"/check_mbed_only.py --mode default < list-default.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
-python "$CHECKS"/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
 west update
 for name in wolfssl wolfssh wolfpsa; do
   test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
@@ -1344,10 +1344,10 @@ west init -l --mf scripts/framework/ci/west-framework.yml crux
 west update
 CHECKS="$SECOND/crux/scripts/framework"
 west list --all -f '{name} {active}' > list-default.txt
-python "$CHECKS"/check_mbed_only.py --mode default < list-default.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
-python "$CHECKS"/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
 west update
 for name in wolfssl wolfssh wolfpsa; do
   test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
@@ -1491,10 +1491,10 @@ west init -l --mf scripts/framework/ci/west-framework.yml crux
 west update
 CHECKS="$PWD/crux/scripts/framework"
 west list --all -f '{name} {active}' > list-default.txt
-python "$CHECKS"/check_mbed_only.py --mode default < list-default.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
-python "$CHECKS"/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
 west update
 for name in wolfssl wolfssh wolfpsa; do
   test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
@@ -1539,7 +1539,7 @@ west init -l --mf locks/west.frozen.yml crux
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-frozen.txt
 cat list-frozen.txt
-python crux/scripts/framework/check_mbed_only.py --mode mbed < list-frozen.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed < list-frozen.txt
 west update
 python -m pip install -r zephyr/scripts/requirements-base.txt
 west crux-pins
