@@ -342,7 +342,8 @@ class CompositionFilesTest(unittest.TestCase):
         self.assertGreaterEqual(ram[0], 0x20210000, "the low 64 KiB of OCRAM2 must stay free")
 
     def test_the_application_shares_the_retained_region_and_writes_no_confirmed_image(self):
-        self.assertEqual(node_reg(read("mcuboot.overlay"), "retained_sram"), node_reg(read("app.overlay"), "retained_sram"))
+        self.assertEqual(node_reg(read("mcuboot.overlay"), "retained_sram"),
+                         node_reg(read("app.overlay"), "retained_sram"))
         lines = conf_lines("app.conf")
         self.assertIn("CONFIG_MCUBOOT_GENERATE_CONFIRMED_IMAGE=n", lines)
         self.assertIn("CONFIG_RETENTION_BOOTLOADER_INFO_TYPE_MCUBOOT=y", lines)
