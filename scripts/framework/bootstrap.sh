@@ -14,7 +14,7 @@
 #               it installs nothing
 #   board-host  only for a board: prepare the Linux system that the J-Link probe is attached to (the WSL2
 #               distribution or native Linux) so that the Dev Container can open the probe. It is the step of
-#               the Crux checkout in the workspace folder (crux/scripts/bootstrap.sh board-host) and is
+#               Crux's own entry in this clone (scripts/bootstrap.sh board-host) and is
 #               never run automatically. Run it outside the container.
 #
 # It only chooses and orders; the work, its markers and its messages stay in the scripts it calls. Without
@@ -27,7 +27,7 @@ set -euo pipefail
 
 exec 1>&2
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 workspace="$(dirname "$repo")"
 
 usage() {
@@ -68,9 +68,10 @@ if [[ "$mode" == board-host ]]; then
         printf 'bootstrap: run "scripts/framework/bootstrap.sh board-host" on the Linux system that has the probe (the WSL2 distribution or native Linux), not in the Dev Container.\n'
         exit 2
     fi
-    crux_entry="$workspace/crux/scripts/bootstrap.sh"
+    # Crux's own entry in this clone prepares the probe host (udev rule, J-Link checks).
+    crux_entry="$repo/scripts/bootstrap.sh"
     if [[ ! -f "$crux_entry" ]]; then
-        printf 'bootstrap: %s does not exist. Open the Dev Container once, then run this again. See docs/framework/troubleshooting.md.\n' "$crux_entry"
+        printf 'bootstrap: %s does not exist. Check out the whole crux repository. See docs/framework/troubleshooting.md.\n' "$crux_entry"
         exit 1
     fi
     exec bash "$crux_entry" board-host
@@ -99,7 +100,7 @@ fi
 failed=""
 run_step() {
     local name="$1" script="$2" status=0
-    bash "$repo/.devcontainer/$script" || status=$?
+    bash "$repo/scripts/framework/pending/devcontainer/$script" || status=$?
     if ((status == 0)); then
         return 0
     fi

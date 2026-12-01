@@ -23,10 +23,11 @@ class BootstrapDispatch(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.repo = pathlib.Path(self._tmp.name) / "crux-controller"
-        (self.repo / "scripts").mkdir(parents=True)
-        (self.repo / "scripts/framework/pending/devcontainer").mkdir()
-        shutil.copy(SCRIPT, self.repo / "scripts" / "bootstrap.sh")
+        # The clone as west.yml names it (self: path crux), with the script and the two it calls at their paths.
+        self.repo = pathlib.Path(self._tmp.name) / "crux"
+        (self.repo / "scripts/framework/pending/devcontainer").mkdir(parents=True)
+        self.script = self.repo / "scripts" / "framework" / "bootstrap.sh"
+        shutil.copy(SCRIPT, self.script)
         self.log = pathlib.Path(self._tmp.name) / "calls.log"
         for name in ("check-host.sh", "setup.sh"):
             stub = self.repo / "scripts/framework/pending/devcontainer" / name
@@ -38,7 +39,7 @@ class BootstrapDispatch(unittest.TestCase):
         env.update(extra)
         if value is not None:
             env["CRUX_BOOTSTRAP"] = value
-        return subprocess.run(["bash", str(self.repo / "scripts" / "bootstrap.sh")],
+        return subprocess.run(["bash", str(self.script)],
                               capture_output=True, text=True, env=env)
 
     def hermetic_path(self, *front):
@@ -55,7 +56,7 @@ class BootstrapDispatch(unittest.TestCase):
         env["PATH"] = self.hermetic_path()
         env["CRUX_DOCKERENV"] = "/nonexistent"
         env.update(extra)
-        return subprocess.run(["bash", str(self.repo / "scripts" / "bootstrap.sh"), *args],
+        return subprocess.run(["bash", str(self.script), *args],
                               capture_output=True, text=True, env=env)
 
     def calls(self):
@@ -206,16 +207,17 @@ class BootstrapDispatch(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         self.assertIn("not in the Dev Container", result.stderr)
 
-    def test_board_host_without_the_crux_checkout_says_to_open_the_container_once(self):
+    def test_board_host_without_the_crux_entry_says_the_clone_is_incomplete(self):
+        # The Crux entry is part of this clone since the framework moved into crux; nothing fetches it later.
         result = self.run_script_args("board-host")
         self.assertEqual(1, result.returncode)
-        self.assertIn("Open the Dev Container once, then run this again.", result.stderr)
+        self.assertIn(f"{self.repo}/scripts/bootstrap.sh does not exist. Check out the whole crux repository.",
+                      result.stderr)
         self.assertIn("See docs/framework/troubleshooting.md.", result.stderr)
         self.assertEqual(1, len(result.stdout.strip().splitlines()) + len(result.stderr.strip().splitlines()))
 
-    def test_board_host_runs_the_step_of_the_crux_checkout(self):
-        crux = self.repo.parent / "crux" / "scripts"
-        crux.mkdir(parents=True)
+    def test_board_host_runs_the_step_of_the_crux_entry_of_this_clone(self):
+        crux = self.repo / "scripts"
         (crux / "bootstrap.sh").write_text(f'#!/usr/bin/env bash\necho "crux $*" >> "{self.log}"\n')
         result = self.run_script_args("board-host")
         self.assertEqual(0, result.returncode, result.stderr)
