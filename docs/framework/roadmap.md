@@ -36,7 +36,7 @@ and the [changelog](changelog.md) are the reference when this page and a commit 
 | `minimal` | The clock of Crux Time answers | A CI build for the board. No scenario. | not run |
 | `base` | The base image: the controller framework from the Zephyr module, with web management over HTTPS, the serial command line on LPUART3 (alias `crux-serial0`), time synchronisation over SNTP and health supervision with WDOG1 and a retained region in OCRAM2, on a static IPv4 network, on a RAM disk; operator commands on the serial command line (`status`, `application stop` and `start`, `reboot`, `recovery clear` and `exit`, `factory reset`) | One `native_sim` image with seventeen ordered cases that builds the framework from the module and runs its start function (each step reported, a second start refused, the listener accepting a connection, on an emulated UART the console's prompt, a refused login without accounts, the first-account setup, a refused second setup and a login that runs a command, the start order and degraded state of supervision with no watchdog, an HTTPS login of the first account, every registered serial command typed without a login before and after the first account, each refused with the volume unchanged, and a read-only account refused every command and the one web route that its role does not permit); two `native_sim` scenarios over several restarts of the simulated process (a stalled step, a fatal error, stalled framework threads, safe mode and its exit; a software reset with no watchdog); `native_sim` scenarios `application` (the application interface, operator stop and start, faults and deadlines with a fixture application, a refused TLS certificate), `application_held` (no start without a watchdog), `storage` (the data root limit, the factory reset with a power cut, failed logins), `storage_port` (a volume that does not mount without the formatting service, and a file where a store directory goes, each failing the storage step without formatting the volume), `time_sync` (the framework's own thread against a UDP responder: refused answers, the first answer, the threshold, a correction, a refused step, the re-synchronisation and a stale clock), `management_listener` (the served certificate, a TLS 1.2-only client refused, plain HTTP not answered, the page files, and a poll without the request header refused) and `interactive` (from the host: HTTPS over TLS 1.3, the first account and login on the console, and the certificate and the account kept over a restart); host tests of the startup sequence, the reset rules, the supervision decisions, the states, the time synchronisation policy and the management policy; and a CI build for the board with the Mbed TLS group switched on in its own runner. | boot log lines across resets only ([finding](findings/base-reset-buttons.md)); services not run |
 
-The pinned Crux has a simulated `native_sim` watchdog (`CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG`); the framework
+Crux has a simulated `native_sim` watchdog (`CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG`); the framework
 scenario `tests/framework/recovery` uses it.
 
 Around the configurations:
@@ -47,15 +47,15 @@ Around the configurations:
 - Declared resource limits for `minimal` and `base` (`tests/framework/fixture/image/budgets/limits.json`), which are placeholders, checked in CI
   against static size only. Stack use, heap use and timing are not measured.
 - Release tooling and a dry run of the base image that publishes nothing, a rebuild comparison of the base image at
-  another path, and a daily build of the base image against the current Crux `main` that is information only.
+  another path.
 - The findings notes are listed in the [findings index](findings/README.md).
 
 ## Static size per configuration
 
 The `Budget` job builds each configuration for the RT1060-EVKB and reads the Zephyr memory region table. The
 numbers below are the `FLASH` and `RAM` rows of that table, in bytes used, as the `Budget` jobs print them. They
-were read from the job logs of the `budget` workflow at `b407d2c4` (a revision of the public repository, at the
-current Crux pin). The region sizes are the ones that the table prints: `FLASH` 8 MB and `RAM` 32 MB. The `Budget`
+were read from the job logs of the `budget` workflow at `b407d2c4` (a revision of the former
+`crux-controller` repository). The region sizes are the ones that the table prints: `FLASH` 8 MB and `RAM` 32 MB. The `Budget`
 jobs of a commit give its current sizes.
 
 | Build configuration | FLASH used (bytes) | FLASH of region | RAM used (bytes) | RAM of region |
@@ -67,7 +67,7 @@ jobs of a commit give its current sizes.
 for at least 25 percent free in every region, which is a placeholder and not a derived figure; every
 configuration uses far less than the 75 percent that the limit allows, so a pass says that the image fits the
 placeholder and says nothing about margins in a product. These are static sizes of the linked image. Stack use,
-heap peaks and timing are not measured by any job. The sizes change with the pinned Crux revision, with Kconfig
+heap peaks and timing are not measured by any job. The sizes change with the Crux code, with Kconfig
 and with the code.
 
 ## What has run on a board
@@ -95,8 +95,8 @@ No `minimal` image has run on a board. No release exists, so no released image h
 
 Everything below is a Crux management feature or something around one. The licence facts and the SSH and SFTP
 reasons are from [docs/framework/findings/management-has-no-public-composition.md](findings/management-has-no-public-composition.md),
-which was read against a Crux revision other than the pin (its own "State at the pin" section says so). The
-composition state is from the code at the current pin; [docs/framework/findings/s6-https-management.md](findings/s6-https-management.md)
+which was read against an earlier Crux revision (its own "State at the pin" section says so). The
+composition state is from the current code; [docs/framework/findings/s6-https-management.md](findings/s6-https-management.md)
 records how HTTPS management was first composed.
 
 The boundary check (`scripts/framework/check_boundary.py`) lets the composition zones include five named Crux composition

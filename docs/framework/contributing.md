@@ -1,19 +1,18 @@
-# Contributing to Crux Controller
+# Contributing to the framework
 
 This guide covers source, tests, documentation, build configuration and CI workflows in this
 repository. It is short on purpose. For what the repository is, read the [README](README.md) first.
 
 ## What this repository is, and is not
 
-Crux Controller is built on [Crux](https://github.com/wonny-labs/crux) (the `crux`
-repository) and uses Crux only through its public and approved composition interfaces, so that a gap in
-those interfaces shows up here and is reported to Crux as an issue.
-As a downstream integration project, it checks Crux against a real consumer: CI builds it against the pinned Crux, and a daily build of the base image runs against Crux `main` ([Build and test](#build-and-test)).
+The framework is the optional layer in `framework/` and uses the Crux components only through their public and approved
+composition interfaces, so that a gap in those interfaces shows up here and is reported as an issue.
+As a downstream integration project, it checks Crux against a real consumer: CI builds it against the Crux components of the same clone ([Build and test](#build-and-test)).
 
-- Crux Controller is a controller framework for products built on Crux: a Zephyr module that composes
+- The framework is a controller framework for products built on Crux: a Zephyr module that composes
   the Crux services of a device, with a base image that runs those services and no
   application. Products import the module and add their application.
-- It is not a product and not Crux, and it adds no Crux public interface. A product is a firmware
+- It is not a product, and it adds no Crux public interface. A product is a firmware
   repository outside this one that imports Crux and the framework module.
 - It is not evidence for any Crux security claim. That evidence lives in Crux.
 - The build configurations `minimal` and `base` are built in CI. `base`: the controller image with every
@@ -84,11 +83,11 @@ The workflows in `.github/workflows/` and the [`Jenkinsfile`](../../scripts/fram
 
 | Workflow | Jobs | When |
 |---|---|---|
-| `ci.yml` | `Tooling tests` (with the checks `secret-scan`: `scripts/framework/ci/secret-scan.sh`, and `spdx`: `scripts/framework/check_spdx.py`), `West pins`, `Host tests` (sanitizer off and on; with sanitizer off also the coverage gate `host-coverage`, and every night the libFuzzer targets of `tests/framework/host/fuzz` with `host-fuzz`), `minimal build` (`tests/framework/fixture/image/prj.conf` alone), `base build` (the base image: it fetches the Mbed TLS modules, with the group switched on in its own runner, then runs Twister on `native_sim` for the scenarios in `tests/framework`, which build the framework from the Zephyr module, clang-tidy over the application scenario's sources with `scripts/framework/analyze_zephyr.py`, a configure that must refuse a start prerequisite on a left-out service, then the RT1060-EVKB build and its SBOM with `scripts/framework/release/check_sbom.py`, and every night its known vulnerabilities with `scripts/framework/ci/match-vulnerabilities.sh` and the RT1060-EVKB build of a copy of the application template with `tests/framework/template/run.sh`, and last, outside the fast tier, the `native_sim` line coverage report `native-sim-coverage`), `Boundary check` (with the include check script of the Crux style kit as a further check, and `scripts/framework/check_template.py` over the build files and paths of `tests/framework/fixture/product_template/`), `Patch style` (Zephyr's checkpatch, rule BRACES, on the changed C lines, with `scripts/framework/check-patch.sh`), `Static analysis` (clang-format 18.1.8 over every tracked C file with `scripts/framework/check-format.sh`, then clang-tidy 18 over the host-built sources with `scripts/framework/analyze_host.py`, which prints the list of tracked sources not analysed; any difference or finding fails the job), and every night `product integration` (a fixture product imports this repository into a west workspace of its own and runs on `native_sim`, with the SBOM and the known vulnerabilities of its image) and `application template` (a copy of `tests/framework/fixture/product_template/` joins its own workspace by the steps of its README and runs on `native_sim`) (names shortened) | pull requests, pushes to `main`, nightly |
-| `budget.yml` | `Budget` for `minimal` and `base`: static resource use against `tests/framework/fixture/image/budgets/limits.json` (the `base` row fetches the Mbed TLS modules in its own runner) | pull requests, pushes to `main`, nightly |
-| `devcontainer.yml` | `Dev container`: builds the image of `scripts/framework/pending/devcontainer/` and runs in it, through `scripts/framework/dev-shell.sh`, the tooling tests, the format check, the static analysis, the host tests (sanitizer off and on), both boundary checks, and, after it switched the Mbed TLS group on as the `base build` job does, the `native_sim` scenarios of `tests/framework` and the RT1060-EVKB cross-build of the base image with its output and configuration checks. Its pins are those of `ci.yml`, and `tests/framework/tooling/test_devcontainer.py` compares them | pull requests and pushes to `main` that change `scripts/framework/pending/devcontainer/`, `scripts/framework/dev-shell.sh`, `scripts/framework/bootstrap.sh`, `scripts/framework/pending/vscode/`, `west.yml`, `scripts/framework/ci/` or the workflow, nightly, and by hand |
-| `rebuild.yml` | builds the base image twice at different paths and compares `zephyr.bin` and `firmware_identity` | by hand, nightly, and pull requests that change the workflow, `scripts/framework/release/` or `scripts/framework/ci/` |
-| `release.yml` | dry run of the release flow for the base image, publishes nothing | by hand, nightly, and pull requests that change the workflow, `scripts/framework/release/`, `west.yml` or `scripts/framework/ci/` |
+| `framework-ci.yml` | `Tooling tests` (with the checks `secret-scan`: `scripts/framework/ci/secret-scan.sh`, and `spdx`: `scripts/framework/check_spdx.py`), `West pins`, `Host tests` (sanitizer off and on; with sanitizer off also the coverage gate `host-coverage`, and every night the libFuzzer targets of `tests/framework/host/fuzz` with `host-fuzz`), `minimal build` (`tests/framework/fixture/image/prj.conf` alone), `base build` (the base image: it fetches the Mbed TLS modules, with the group switched on in its own runner, then runs Twister on `native_sim` for the scenarios in `tests/framework`, which build the framework from the Zephyr module, clang-tidy over the application scenario's sources with `scripts/framework/analyze_zephyr.py`, a configure that must refuse a start prerequisite on a left-out service, then the RT1060-EVKB build and its SBOM with `scripts/framework/release/check_sbom.py`, and every night its known vulnerabilities with `scripts/framework/ci/match-vulnerabilities.sh` and the RT1060-EVKB build of a copy of the application template with `tests/framework/template/run.sh`, and last, outside the fast tier, the `native_sim` line coverage report `native-sim-coverage`), `Boundary check` (with the include check script of the Crux style kit as a further check, and `scripts/framework/check_template.py` over the build files and paths of `tests/framework/fixture/product_template/`), `Patch style` (Zephyr's checkpatch, rule BRACES, on the changed C lines, with `scripts/framework/check-patch.sh`), `Static analysis` (clang-format 18.1.8 over every tracked C file with `scripts/framework/check-format.sh`, then clang-tidy 18 over the host-built sources with `scripts/framework/analyze_host.py`, which prints the list of tracked sources not analysed; any difference or finding fails the job), and every night `product integration` (a fixture product imports this repository into a west workspace of its own and runs on `native_sim`, with the SBOM and the known vulnerabilities of its image) and `application template` (a copy of `tests/framework/fixture/product_template/` joins its own workspace by the steps of its README and runs on `native_sim`) (names shortened) | pull requests, pushes to `main`, nightly |
+| `framework-budget.yml` | `Budget` for `minimal` and `base`: static resource use against `tests/framework/fixture/image/budgets/limits.json` (the `base` row fetches the Mbed TLS modules in its own runner) | pull requests, pushes to `main`, nightly |
+| `framework-devcontainer.yml` | `Dev container`: builds the image of `scripts/framework/pending/devcontainer/` and runs in it, through `scripts/framework/dev-shell.sh`, the tooling tests, the format check, the static analysis, the host tests (sanitizer off and on), both boundary checks, and, after it switched the Mbed TLS group on as the `base build` job does, the `native_sim` scenarios of `tests/framework` and the RT1060-EVKB cross-build of the base image with its output and configuration checks. Its pins are those of `framework-ci.yml`, and `tests/framework/tooling/test_devcontainer.py` compares them | pull requests and pushes to `main` that change `scripts/framework/pending/devcontainer/`, `scripts/framework/dev-shell.sh`, `scripts/framework/bootstrap.sh`, `scripts/framework/pending/vscode/`, `west.yml`, `scripts/framework/ci/` or the workflow, nightly, and by hand |
+| `framework-rebuild.yml` | builds the base image twice at different paths and compares `zephyr.bin` and `firmware_identity` | by hand, nightly, and pull requests that change the workflow, `scripts/framework/release/` or `scripts/framework/ci/` |
+| `framework-release.yml` | dry run of the release flow for the base image, publishes nothing | by hand, nightly, and pull requests that change the workflow, `scripts/framework/release/`, `west.yml` or `scripts/framework/ci/` |
 
 Crux's `ci.yml` calls these workflows, and its `ci-gate` job needs them (ADR-0032). Every RT1060-EVKB build requires
 the verified Zephyr baseline (`-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`). A green CI result does not replace
@@ -96,14 +95,14 @@ review, and a build in CI is not a run on a board.
 
 ### CI tiers
 
-CI runs in the three tiers of Crux, with its entry point, tier names, map file format and Jenkins parameters, as the [Crux CI page](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/ci.md) describes.
+CI runs in the three tiers of Crux, with its entry point, tier names, map file format and Jenkins parameters, as the [Crux CI page](../ci.md) describes.
 `scripts/framework/ci/tiers.py` is a copy of the Crux selector.
 
 | Tier | When | What runs |
 |---|---|---|
 | `fast` | on GitHub, every push to a draft pull request; a Jenkins branch build | the tooling tests, and the checks of the parts of the repository that the change touches; a change to a CI, build or script file, `west.yml`, a CMake, Kconfig, `.conf` or overlay file, `budgets/`, a path outside the parts, or more than three parts runs `full` instead |
 | `full` | on GitHub, a pull request that is ready for review and every push to it; a push to `main`; every Jenkins change request, drafts included, because Jenkins has no draft state | every check of the table above, under the path filters of its workflow |
-| `nightly` | daily on `main` | every check whatever the change, the build against Crux `main`, and the product integration check: a fixture product (`tests/framework/product_integration`) imports this repository at the commit under test into a west workspace of its own and builds and runs on `native_sim`, and the application template check (`tests/framework/template/run.sh`): a copy of `tests/framework/fixture/product_template/` does the same by its joining steps and also builds for the RT1060-EVKB |
+| `nightly` | daily on `main` | every check whatever the change, and the product integration check: a fixture product (`tests/framework/product_integration`) imports this repository at the commit under test into a west workspace of its own and builds and runs on `native_sim`, and the application template check (`tests/framework/template/run.sh`): a copy of `tests/framework/fixture/product_template/` does the same by its joining steps and also builds for the RT1060-EVKB |
 
 The parts and their checks are the `[components]` and `fast` entries of `scripts/framework/ci/checks.toml`.
 On GitHub, mark a draft pull request ready for review to run the `full` tier. A Jenkins change request runs `full` without that step.
@@ -120,7 +119,7 @@ A new check goes into `scripts/framework/ci/checks.toml`, and its id into `EXPEC
 
 ## The workspace manifest
 
-The framework is part of the Crux repository (ADR-0032) and pins no Crux commit. Its CI workspace uses
+The framework is part of the Crux repository (ADR-0032) and is built from the same clone. Its CI workspace uses
 [`scripts/framework/ci/west-framework.yml`](../../scripts/framework/ci/west-framework.yml), which imports
 Crux's own `west.yml` without the wolf projects and keeps picolibc on; [dependencies.md](dependencies.md)
 lists every project and the rules of the optional groups. A revision changes in Crux's `west.yml` under
@@ -160,7 +159,7 @@ page, one home per fact, current state only. `tests/framework/tooling/test_docs_
 Measured on `main` at merge `e11e971`, on 18 November 2026; the counts of sources that are not analysed
 follow the current tree. If the scripts and workflows named here have changed since, they are the source of truth.
 
-- **Format.** clang-format 18.1.8 over every tracked C file is a gate: `scripts/framework/check-format.sh`, in the `Static analysis` job of `ci.yml`.
+- **Format.** clang-format 18.1.8 over every tracked C file is a gate: `scripts/framework/check-format.sh`, in the `Static analysis` job of `framework-ci.yml`.
 - **clang-tidy.** clang-tidy 18 with `.clang-tidy` (checks from `bugprone`, `clang-analyzer`,
   `performance` and `portability`; warnings are errors) runs over the 27 sources that the host tests
   build: `scripts/framework/analyze_host.py`, in the same job. `.clang-tidy` also lists
@@ -195,10 +194,10 @@ Its Kconfig symbols are the enabling symbol `CRUX_FRAMEWORK` and the options `CR
 Crux's former controller sample used this repository's former Kconfig prefix, and a Crux test image
 (`tests/board_images/integration_probe/Kconfig`) still defines `CONFIG_CRUX_CONTROLLER_M3`. Crux System still refuses a configuration that enables
 `CONFIG_CRUX_CONTROLLER_M3`, as a further owner of the native watchdog next to `WDT_SHELL`,
-`HWINFO_SHELL` and `TASK_WDT_HW_FALLBACK`, not because of the prefix. The note
-`docs/framework/findings/s4-system-composition.md` records this as read at Crux `37c92b18`, and the same
-check was in the Crux source at `8e3737d2`, `1c4cf284`, `c5439c51`, `ea16f99f`, `ce2eb313`, `13c950bb`, `bd9efbc7`, `62ed69f1`, `05a50475`, `13301954`, `a70e20ea`, `cb0c0847` and `7bdd6e2b` and is at `bf9a0bb1`
-(`components/system/ports/zephyr/CMakeLists.txt`). This repository never defines that symbol.
+`HWINFO_SHELL` and `TASK_WDT_HW_FALLBACK`, not because of the prefix
+(`components/system/ports/zephyr/CMakeLists.txt`). The note
+`docs/framework/findings/s4-system-composition.md` records this as read at Crux `37c92b18`. The framework never defines
+that symbol.
 
 ## Commits and pull requests
 
@@ -237,21 +236,21 @@ Everything here is public. Do not add:
 
 Hashes only: no firmware image, `.elf` or `.map` file goes into the repository, a release bundle or a
 CI artefact. No workflow uploads an artefact, and a test fails if one starts to. See
-[RELEASE.md](release.md).
+[release.md](release.md).
 
 ## Versions, releases and tags
 
 This section applies to people and to automated coding assistants alike. The release steps are in
-[RELEASE.md](release.md).
+[release.md](release.md).
 
-- The version follows the rules in [RELEASE.md](release.md#versions). The framework has no version of its own:
+- The version follows the rules in [release.md](release.md#versions). The framework has no version of its own:
   the number is Crux's, kept only in `<crux/version.h>` of Base.
 - `main` carries the next planned release with `-dev`, now `0.1.0-dev`. No pull request outside a release
   task changes the version macros. Code must not test features by version number before 1.0.0.
-- Each pull request records its change and its compatibility effect in [CHANGELOG.md](changelog.md) under
+- Each pull request records its change and its compatibility effect in [changelog.md](changelog.md) under
   Unreleased. Mark a breaking change to a public interface in that entry and in the pull request.
 - Builds are told apart by commit SHA. The version string does not order two snapshots of `main`.
-- `tests/framework/tooling/test_version.py` fails when the version parts and the string disagree. CI runs it.
+- `tests/build/test_version.py` fails when the version parts and the string disagree. CI runs it.
 - Change the version files only in a release task. Create no tag and no GitHub Release, and do not treat a
   green check as approval. Tags, GitHub Releases and forks of this repository need the owner's approval.
   No workflow tags or publishes; they run with `contents: read`. No support period is promised, and only
@@ -259,7 +258,7 @@ This section applies to people and to automated coding assistants alike. The rel
 
 ## Security and licence
 
-Report a suspected vulnerability privately as [SECURITY.md](security.md) describes, and not in a public
+Report a suspected vulnerability privately as [security.md](security.md) describes, and not in a public
 issue or pull request. A weakness in Crux itself belongs in Crux.
 
 The licence is Apache-2.0 ([LICENSE](../../LICENSE)). Section 5 of the licence applies to a contribution

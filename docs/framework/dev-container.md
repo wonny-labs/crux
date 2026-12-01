@@ -8,7 +8,7 @@ the [board page](board-bring-up.md#board-route-for-the-rt1060-evkb-rev-b).
 
 ## What the container is
 
-CI runs it: the workflow `devcontainer.yml` builds the same image on an Ubuntu 24.04 x86_64 runner,
+CI runs it: the workflow `framework-devcontainer.yml` builds the same image on an Ubuntu 24.04 x86_64 runner,
 runs `scripts/framework/dev-shell.sh` and, inside the container, the tooling tests, the format check, the static analysis, the host tests (sanitizers off and on), both boundary
 checks, and, after it has fetched the Mbed TLS modules as the `base` job does, the `native_sim` scenarios of
 [the base image](native-setup.md#run-the-base-image-scenarios) and the RT1060-EVKB cross-build of the base image (with
@@ -31,7 +31,7 @@ The files are `scripts/framework/pending/devcontainer/devcontainer.json` (for VS
 image pinned by digest), `scripts/framework/pending/devcontainer/requirements-tools.txt` (the pinned Python tools),
 `scripts/framework/bootstrap.sh` (the one entry that `devcontainer.json` runs after the container is created; `CRUX_BOOTSTRAP=host`, `zephyr` or
 `all`, the default), `scripts/framework/pending/devcontainer/setup.sh` (the workspace and SDK setup it calls), `scripts/framework/pending/devcontainer/check-host.sh`
-(the check of the folder on the host) and `scripts/framework/dev-shell.sh` (the command-line route). The versions follow `ci.yml`, and a tooling test
+(the check of the folder on the host) and `scripts/framework/dev-shell.sh` (the command-line route). The versions follow `framework-ci.yml`, and a tooling test
 compares them. `.gitattributes` pins LF line ends, so that a clone checks the scripts out with LF on every platform.
 For C code, VS Code uses the clangd extension with the image's `clangd-18`, which reads the `compile_commands.json`
 of the last board build of the task **Board: Build** (set in `.clangd`), and `setup.sh` writes the bash Tab

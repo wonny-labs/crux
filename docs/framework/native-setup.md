@@ -13,10 +13,10 @@ there and file modes can differ. Clone with `git clone -c core.autocrlf=false` i
 could reach the clone, because CRLF line ends break the shell scripts (see
 [troubleshooting.md](troubleshooting.md)). CI runs on x86_64 only.
 
-- A west workspace. The repository is the west manifest repository: it imports `crux` at a pinned
-  commit, which brings Zephyr and the Zephyr modules, and adds the test-only project `picolibc`, which the
-  `native_sim` scenarios in `tests/framework` select. `docs/framework/dependencies.md` explains the manifest and the pin,
-  and the pin section of [CONTRIBUTING.md](contributing.md) explains how it moves.
+- A west workspace. The repository is the west manifest repository. Its framework manifest,
+  `scripts/framework/ci/west-framework.yml`, imports the repository's own `west.yml` (a self import), which brings
+  Zephyr and the Zephyr modules, and adds the test-only project `picolibc`, which the `native_sim` scenarios in
+  `tests/framework` select. [dependencies.md](dependencies.md) explains the manifest.
 - The Mbed TLS modules of the optional group `crux-secure-management`, which the base image and its scenarios
   need. The group is off in `west.yml`; [Fetch the Mbed TLS modules](#fetch-the-mbed-tls-modules) switches it
   on in your workspace.
@@ -89,10 +89,10 @@ checked that only the Mbed TLS modules would be fetched. Run the same steps (the
 
 ```bash
 west list --all -f '{name} {active}' > list-default.txt
-python crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
 west config --local manifest.group-filter -- +crux-secure-management
 west list --all -f '{name} {active}' > list-mbed.txt
-python crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
 west update
 for name in wolfssl wolfssh wolfpsa; do test ! -e "modules/crypto/$name" || echo "unexpected $name"; done
 for name in mbedtls tf-psa-crypto; do test -d "modules/crypto/$name" || echo "missing $name"; done
@@ -184,10 +184,10 @@ first one; CI starts each matrix leg on a fresh runner. These commands run from 
 CMake 3.20 or newer, Ninja and a C compiler; the virtual environment above provides the first two.
 
 The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_policy`, `startup`, `management_policy`,
-`boot_record`, `supervision`, `controller_state`, `reboot_policy`, `app_contract`, `app_requests`, `image_trial` and
+`boot_record`, `recovery`, `supervision`, `controller_state`, `reboot_policy`, `app_contract`, `app_requests`, `image_trial` and
 `service_progress`, and the two corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus` and
-`crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 13 and ends with
-`100% tests passed, 0 tests failed out of 13`.
+`crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 14 and ends with
+`100% tests passed, 0 tests failed out of 14`.
 
 ## Run the tooling tests and the boundary check
 
@@ -204,7 +204,7 @@ python scripts/framework/check_boundary.py
 
 A pass ends the test run with `Ran <n> tests` and `OK`, and the check prints `boundary check passed`.
 
-CI runs a stronger form of the boundary check, against the headers of the pinned Crux, and a second
+CI runs a stronger form of the boundary check, against the Crux headers of the clone, and a second
 check from Crux. From the workspace directory:
 
 ```bash

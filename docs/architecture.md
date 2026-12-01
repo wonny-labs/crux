@@ -1,12 +1,12 @@
 # Crux architecture
 
-Purpose: explain the component boundaries of `crux` so that developers can extend the code. This is an implementation overview, not a product architecture or a replacement for the API contracts.
+Purpose: the component boundaries of `crux`, for developers who extend the code. This is an implementation overview, not a product architecture or a replacement for the API contracts.
 
 For setup and initial builds, start with the [README](../README.md). For contribution rules, use [CONTRIBUTING](../CONTRIBUTING.md). Current supported behaviour is defined by the public headers, adopted capability contracts, and recorded validation evidence. Historical proposals do not override implemented contracts.
 
 ## Scope and support boundaries
 
-Crux is a reusable embedded software platform organised around small, component-owned capabilities, primarily using C17. A capability may instead qualify a standard API where that is the more appropriate boundary. It aims to let portable firmware and runtime-adapter code reuse the same selected interfaces across supported environments while the underlying operating systems retain responsibility for kernels, drivers and board support.
+Crux is a reusable embedded software platform organised around small, component-owned capabilities, primarily using C17. A capability may instead qualify a standard API where that is the more appropriate boundary. The operating system keeps responsibility for kernels, drivers and board support.
 
 The current development environments are a Linux Host build and Zephyr, including `native_sim` and the documented RT1060-EVKB Rev B QSPI configuration. Linux Host is a development and test environment, **not** a qualified Embedded Linux product variant. An EVKB cross-build is not proof of physical operation. A component is supported on a given environment only to the extent stated by its contract and validation record. Do not infer that every component has a Zephyr provider or has passed physical qualification.
 
@@ -35,7 +35,7 @@ flowchart TB
 
 **Platform composition** is the board/project-specific configuration, initialisation and linkage that select OS-specific implementations and bind device resources. An application may contain both portable logic and platform composition code. These are responsibilities, not mandatory directories or additional abstraction layers. Here, **native** refers to OS-, SoC-, board- or vendor-specific APIs, resources and implementations, not a separate Crux architecture layer. The **native-free boundary** applies to portable application logic and common runtime consumers, not to platform composition.
 
-The diagram distinguishes two supported consumer paths. Crux-owned APIs use component implementations, some of which need no OS-specific port. A qualified standard API instead calls the selected OS facilities directly: Sockets uses its bounded POSIX profile and `crux::sockets` usage target, without an intervening Crux socket implementation. Neither path authorizes arbitrary native APIs in portable logic.
+Neither consumer path in the diagram authorises arbitrary native APIs in portable logic.
 
 | Role | Owns | Boundary |
 | --- | --- | --- |
@@ -50,9 +50,7 @@ Consumers of Crux-owned APIs include `<crux/...>` headers and use their public C
 
 ### Three layers for a product (ADR-0001)
 
-**Source and status.** This subsection restates [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), Decisions 1 and 2, accepted by the owner on 12 November 2026 (D1 to D3). The domain is the "portable application logic", adapters are part of "platform composition", and the native-free boundary is unchanged. It prescribes no directory layout and adds no check. The two existing checks stay (`scripts/check-native-interfaces.py` and `cmake/CruxConsumerBoundary.cmake`). The product template carries an example include check for its domain (`templates/product/check_domain_includes.py`). A Host build of the domain is exercised by Crux's template test and is not yet a script that a product copies.
-
-For product code, the ADR names three layers:
+**Status.** [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), Decisions 1 and 2, is accepted. The domain is the "portable application logic", adapters are part of "platform composition", and the native-free boundary is unchanged. It prescribes no directory layout and adds no check. The two existing checks stay (`scripts/check-native-interfaces.py` and `cmake/CruxConsumerBoundary.cmake`). The product template carries an example include check for its domain (`templates/product/check_domain_includes.py`). A Host build of the domain is exercised by Crux's template test and is not yet a script that a product copies.
 
 | Layer | Owns | May use | Must not use | Tested by |
 | --- | --- | --- | --- | --- |
@@ -60,9 +58,9 @@ For product code, the ADR names three layers:
 | Adapters and platform composition (product-owned) | The implementation of each port. Mounting, Devicetree, Kconfig, device initialisation | Any Zephyr API, Devicetree, drivers and subsystems. Crux public headers. Crux composition interfaces | Crux private headers and `ports/` include paths | `native_sim` with Zephyr emulators where they exist, and the board |
 | Crux platform services | Public contracts, usage targets, providers | Inside providers, Zephyr, as today | Product knowledge | Crux's own Host, `native_sim` and board evidence |
 
-A **port** is a header that the product owns, in the domain's tree, written in the product's terms (a temperature, a valve position, a measurement period) and not in a device's terms such as a register or a bus. It holds no Zephyr type. An adapter implements it, and a Host fake implements it in tests. Crux publishes no product ports. A port becomes a Crux capability only under [Extending Crux](#extending-crux) and the rule against pass-through wrappers of native APIs in [AGENTS.md](../AGENTS.md#engineering-approach). This is ports and adapters: the domain calls ports, and adapters implement them with Zephyr, so a product needing a Zephyr feature that Crux does not offer writes an adapter and needs no change in Crux.
+A **port** is a header that the product owns, in the domain's tree, written in the product's terms (a temperature, a valve position, a measurement period) and not in a device's terms such as a register or a bus. It holds no Zephyr type. An adapter implements it, and a Host fake implements it in tests. Crux publishes no product ports. A port becomes a Crux capability only under [Extending Crux](#extending-crux) and the rule against pass-through wrappers of native APIs in [AGENTS.md](../AGENTS.md#engineering-approach). A product that needs a Zephyr feature that Crux does not offer writes an adapter.
 
-**Which API to use.** The [developer rule in Choosing an API](choosing-an-api.md) turns the layers into three questions: OS and hardware facilities use Zephyr directly in the product's adapters, platform services use Crux, and product behaviour is plain C in the domain behind product-owned ports. Thread, Sync and Serial are frozen for new product code (approved 13 November 2026): no new features, no real-time extension, existing users keep working, and the deprecation decision waits. In the layer table above, the domain's "public `<crux/NAME.h>` headers" therefore means the non-frozen ones. The product template's include check rejects the three frozen headers and `<crux/queue.h>` in the domain.
+**Which API to use.** Follow the [developer rule in Choosing an API](choosing-an-api.md). Thread, Sync and Serial are frozen for new product code: no new features, no real-time extension, existing users keep working, and the deprecation decision waits. In the layer table above, the domain's "public `<crux/NAME.h>` headers" therefore means the non-frozen ones. The product template's include check rejects the three frozen headers and `<crux/queue.h>` in the domain.
 
 Where Zephyr is allowed (Decision 2):
 
@@ -79,7 +77,7 @@ In a product, the ADR recommends two checks: a lexical include check per zone, a
 
 ### Current platform structure (ADR-0002)
 
-**Source and status.** This subsection draws the structure that [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) accepted on 13 November 2026. It adds no interface and no check.
+**Status.** The structure is accepted in [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md).
 
 ```mermaid
 flowchart TB
@@ -114,11 +112,11 @@ flowchart TB
     ZEP --> HW
 ```
 
-The domain reaches the platform only through Crux's public contracts and service APIs, never Zephyr, and the Linux providers let its tests run on a Host without Zephyr. The adapters use Zephyr threads, locks, queues, devices and buses directly and do not go through Crux (dashed). Of the 12 management services, 10 use Crux Sync. `cli` uses Thread and Serial instead, and `ssh` uses native threads and none of the three frozen APIs. The Linux providers serve the services' Host tests. Sockets has no Crux Linux provider, as it uses the standard socket API of the C library. Embedded Linux has no provider yet: [ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md) (R5) records that an integration is expected and will be designed at the service boundary when its first product is defined, with no date set. The dashed edge marks where it would attach.
+The domain reaches the platform only through Crux's public contracts and service APIs, never Zephyr. The adapters use Zephyr threads, locks, queues, devices and buses directly (dashed). Of the 12 management services, 10 use Crux Sync; `cli` uses Thread and Serial instead, and `ssh` uses native threads and none of the three frozen APIs. The Linux providers serve the services' Host tests. Sockets has no Crux Linux provider, as it uses the standard socket API of the C library.
 
-**Direction.** ADR-0002 decided that Zephyr is the execution layer: products use it directly for OS and hardware facilities, and Crux keeps its services and public contracts. An Embedded Linux integration is expected, with no date, and will be designed at the service boundary when its first product is defined (ADR-0003 R5). Until then the Linux providers remain test providers.
+Zephyr is the execution layer: products use it directly for OS and hardware facilities, and Crux keeps its services and public contracts. Embedded Linux has no provider yet. An integration is expected, with no date set, and will be designed at the service boundary when its first product is defined ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md), R5); the dashed edge marks where it would attach. Until then the Linux providers remain test providers.
 
-**Thread and Sync.** [ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md) accepted option O4 on 14 November 2026: Crux's own services keep a narrow Crux Thread and Sync, with Zephyr and Linux providers, and do not move to Zephyr kernel objects. Making them internal to Crux is a later change that needs the owner's approval. Until then they stay frozen for new product code, and product code uses the OS natively.
+Crux's own services keep a narrow Crux Thread and Sync, with Zephyr and Linux providers, and do not move to Zephyr kernel objects ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md)). Making them internal to Crux needs the owner's approval. Until then they stay frozen for new product code, and product code uses the OS natively.
 
 ## Component ownership and source layout
 
@@ -147,11 +145,11 @@ composition code or a final application executable links it. `crux::file_zephyr`
 provider; see [File root binding](file-composition-interface.md). The general rules for composition interfaces, adopted with
 [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), are in [Composition interface rules](composition-interfaces.md).
 
-For a concrete example, [Time](time-contract.md) owns typed clocks, optional [CPU Busy-wait](time-busy-wait.md) and authority state, with a controlled memory realtime implementation separately from Linux/Zephyr system realtime and an optional Zephyr RTC adapter. The final composition must select an appropriate implementation rather than silently falling back to a test provider.
+The final composition of [Time](time-contract.md) must select an appropriate implementation rather than silently falling back to a test provider. A difference between Host and Zephyr providers must not change the portable Time API.
 
-Thread and Sync are separate component-owned capabilities, frozen for new product code (see [Choosing an API](choosing-an-api.md)). `<crux/thread.h>` and `crux::thread` provide bounded joinable workers; `<crux/sync.h>` and `crux::sync` provide nonrecursive mutexes and counting semaphores. Sync uses native OS identity without depending on Crux Thread. Each owns its private metadata protection and deadline handling. The [Thread/Sync contract](thread-sync.md) defines current usage, Timeout, Ownership, Lifetime and provider limits, with links to historical decisions and validation evidence.
+Thread and Sync are separate capabilities, frozen for new product code (see [Choosing an API](choosing-an-api.md)); the [Thread/Sync contract](thread-sync.md) defines usage, timeout, ownership, lifetime and provider limits.
 
-Tests remain under top-level `tests/`, grouped by capability or validation purpose. Samples are under `samples/` ([which ones run](../samples/README.md)); the periodic Time scenario and the EVKB probe images are under `tests/`. No `applications/` folder exists yet. The owner decided on 9 November 2026 to give maintained integrated applications their own top-level folder, [`applications/`](#applications-proposal-not-adopted), beside `samples/`. A sample-owned helper is not automatically part of the Crux public API.
+Tests remain under top-level `tests/`, grouped by capability or validation purpose. Samples are under `samples/` ([which ones run](../samples/README.md)); the periodic Time scenario and the EVKB probe images are under `tests/`. No `applications/` folder exists; one is added only when a second image with a purpose name is needed ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8). A sample-owned helper is not automatically part of the Crux public API.
 
 ### Repository layout
 
@@ -160,6 +158,7 @@ Tests remain under top-level `tests/`, grouped by capability or validation purpo
 | `components/` | Public interfaces, shared implementations and OS-specific ports |
 | `samples/` | Capability examples, board-only images and web front ends ([which ones run](../samples/README.md)) |
 | `zephyr/` | Out-of-tree Zephyr module integration |
+| `framework/` | The optional [controller framework](framework/repository-readme.md) above the components |
 | `templates/` | Copy-and-start skeletons for product, hardware and kit repositories |
 | `tests/` | Host, Zephyr, build-policy and target tests |
 | `web/` | Management API specification and browser examples ([web guide](../web/README.md)) |
@@ -173,7 +172,7 @@ Tests remain under top-level `tests/`, grouped by capability or validation purpo
 
 ### Applications (proposal, not adopted)
 
-**Status.** The owner decided on 9 November 2026 the folder `applications/` and the names `io_controller` and `managed_controller`. The definition, admission conditions and limit below bind only once adopted. The folder does not exist yet. **The move of `samples/controller` into `applications/io_controller` is not scheduled** (its code is now under `tests/`); see [the status of the move](#status-of-the-move).
+**Status.** No `applications/` folder exists. One is added only when a second image with a purpose name is needed ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8). `io_controller` and `managed_controller` are the names decided for them. The definition, admission conditions and limit below bind only once adopted. **The move of `samples/controller` into `applications/io_controller` is not scheduled** (its code is now under `tests/`); see [the status of the move](#status-of-the-move).
 
 An application is a maintained, integrated image of Crux. A sample shows one capability, one framework or one scenario and makes none of the promises below.
 
@@ -183,17 +182,17 @@ An application is a maintained, integrated image of Crux. A sample shows one cap
 | Sample | `samples/<name>` | One capability, framework or scenario through the public contracts | None of these. The [sample layout](../samples/README.md#files-inside-a-sample) applies |
 | Test | `tests/` | A check of a claim | An application's or a sample's run does not replace tests. Tests stay under `tests/` |
 | Project template | `templates/product/` | A repository skeleton that a product copies | Not part of this proposal |
-| Out-of-tree reference | The separate `crux-controller` repository | A product-shaped repository that consumes Crux as a west project | It is not an application of this repository and stays outside it |
+| Framework | `framework/` | The optional layer that starts and supervises the Crux services ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md)) | Not part of this proposal |
 
 **A new application is admitted only when all three conditions hold:**
 
-| # | Condition | Why |
-| --- | --- | --- |
-| 1 | Its purpose is one that no existing application can serve. A different configuration of an existing application is preferred to a new application. | Each application is a promise that someone keeps |
-| 2 | It meets the definition above: CI on every code change, the README with its separate evidence and its limits, and a named maintenance responsibility | An image without the promise is a sample |
-| 3 | It stays within the limit of three applications for now. A fourth needs the owner's decision to raise the limit. | The CI and the evidence of each application cost upkeep |
+| # | Condition |
+| --- | --- |
+| 1 | Its purpose is one that no existing application can serve. A different configuration of an existing application is preferred to a new application. |
+| 2 | It meets the definition above: CI on every code change, the README with its separate evidence and its limits, and a named maintenance responsibility |
+| 3 | It stays within the limit of three applications for now. A fourth needs the owner's decision to raise the limit. |
 
-The two applications decided so far:
+The two proposed applications:
 
 | Name | Purpose | Today |
 | --- | --- | --- |
@@ -202,40 +201,11 @@ The two applications decided so far:
 
 **Names.** A name says what the application is for. It is lowercase `snake_case`, and never `reference`, `minimal`, `poc`, `demo`, `example` or `sample`. Its internal layout is not decided here.
 
-**Boot and update are configurations.** Boot (the boot platform foundation and verified boot work) and update (the secure firmware update and recovery work) are configurations of these two applications, selected as the probe configurations of `tests/board_images/integration_probe` are today. They are not applications of their own, so they do not use up the limit.
-
-```mermaid
-flowchart TB
-    comp["components/<br/>public contracts and usage targets"]
-    samples["samples/<br/>one capability each"]
-    apps["applications/ (decided, not yet created)<br/>io_controller, managed_controller"]
-    tmpl["templates/product/<br/>skeleton that a product copies"]
-    tests["tests/<br/>checks of capabilities, samples and applications"]
-    ctrl["crux-controller (separate repository)<br/>out-of-tree product-shaped reference"]
-    prod["a product repository"]
-    samples -->|"public headers, usage targets"| comp
-    apps -->|"public headers, usage targets"| comp
-    ctrl -->|"west project, imports the manifest"| comp
-    tmpl -->|"copied into"| prod
-    prod -->|"west project"| comp
-    tests -. exercise .-> comp
-    tests -. exercise .-> samples
-    tests -. exercise .-> apps
-```
-
-**Why `applications/` and not `apps/`.** `apps/` was considered. The name `applications/` was chosen because the Zephyr-based SDK that separates the two kinds uses that name, and because this project's documents already say "reference applications" ([CONTRIBUTING](../CONTRIBUTING.md#testing-and-validation), the [native-free consumer policy](native-interface-policy.md)). The native-free checker, `scripts/check-native-interfaces.py`, already lists `applications` as a designated portable root.
-
-Other platforms:
-
-| Platform | What it does | Source |
-| --- | --- | --- |
-| nRF Connect SDK | Keeps `applications/` and `samples/` side by side. Its applications include a fully integrated software stack, and its samples each show a single feature or library. | [Applications](https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/applications.html) |
-| Zephyr | Its repository has `samples/` and `tests/` and no applications folder. Its sample guideline says that running a sample must not replace the tests. | [Sample definition and criteria](https://docs.zephyrproject.org/latest/samples/sample_definition_and_criteria.html) |
-| Pigweed | Its Sense showcase repository uses `apps/`. | No link recorded |
+**Boot and update are configurations** of these two applications, selected as the probe configurations of `tests/board_images/integration_probe` are today. They do not count towards the limit.
 
 #### Status of the move
 
-The folder and the names are decided. The move is not, and nothing is moved by this proposal.
+Nothing is moved by this proposal.
 
 | # | Why the move waits | What it needs |
 | --- | --- | --- |
@@ -288,9 +258,7 @@ The root `CMakeLists.txt` supports the Linux Host development build. The `zephyr
 
 Public targets such as `crux::time`, `crux::thread` and `crux::sync` are consumer-facing usage contracts. OS-specific implementation targets, their private include paths and link dependencies belong to the selected composition. **A public target is not an installed SDK package, nor does every component use an identical provider-linkage pattern.** Follow the [supported source-tree consumer contract](build.md#external-linux-application-using-crux-source). Do not manually add private provider paths to an application to bypass a missing integration capability.
 
-Host and Zephyr may compose providers differently. For example, a controlled Host Time composition uses memory, an explicitly selected Linux composition uses CLOCK_REALTIME, and Zephyr uses system realtime with optional independent RTC source/storage. This difference must not change the portable Time API.
-
-Thread and Sync are independently selectable in Host and Zephyr builds. Thread depends on Time for typed monotonic sleep; Host compositions explicitly select Time and its provider, while Zephyr Thread selects Time without an RTC requirement. The [contract's build selection and provider limits](thread-sync.md#build-selection-and-provider-limits) document their component-owned switches and resource settings. Consumer code should depend only on the capabilities it uses.
+Thread and Sync are independently selectable in Host and Zephyr builds. Thread depends on Time for typed monotonic sleep; Host compositions explicitly select Time and its provider, while Zephyr Thread selects Time without an RTC requirement. The [contract's build selection and provider limits](thread-sync.md#build-selection-and-provider-limits) document their component-owned switches and resource settings. Consumer code depends only on the capabilities it uses.
 
 See the [Build and Integration Guide](build.md) for supported Linux Host and Zephyr build paths, external application examples, provider selection and troubleshooting. These workflows do not establish an installed SDK or general OS, board or toolchain compatibility.
 
@@ -371,13 +339,6 @@ Use [CONTRIBUTING](../CONTRIBUTING.md) for code, PR and review requirements and 
 
 ## Further reading
 
-The [capability inventory](#current-capability-integration) links to component-specific API contracts and validation records. For cross-cutting information, use:
-
-- [Build and Integration Guide](build.md)
-- [Choosing an API for product code](choosing-an-api.md)
-- [GPIO contract](gpio-contract.md)
-- [Native-free consumer policy](native-interface-policy.md)
-- [ADR-0001: application boundary and public API stability](decisions/0001-application-boundary-and-api-stability.md) and [composition interface rules](composition-interfaces.md)
 - [Test organisation and commands](../tests/README.md)
 - Periodic scenario and EVKB probe images: [`tests/time_periodic/README.md`](../tests/time_periodic/README.md) and [`tests/board_images/integration_probe/README.md`](../tests/board_images/integration_probe/README.md)
 

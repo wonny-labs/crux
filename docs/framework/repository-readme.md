@@ -1,6 +1,6 @@
-# Crux Controller
+# Controller framework
 
-Crux Controller is a controller framework for building devices on [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.
+The framework is a controller framework for building devices on [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.
 
 - **Framework:** common controller services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
 - **Starter template:** the [application template](../../tests/framework/fixture/product_template/README.md), the starting point of a product repository, copied once.
@@ -60,12 +60,12 @@ A product is a firmware repository outside this one.
 It imports Crux and this module, and adds its own application.
 Start it from the [application template](../../tests/framework/fixture/product_template/README.md), a folder that a product team copies once.
 [`tests/framework/product_integration/west.yml`](../../tests/framework/product_integration/west.yml) is the manifest of a fixture product that imports this repository in that way, and `run.sh` in the same folder builds and runs it on `native_sim`.
-Read the Crux guides at the revision that `west.yml` pins:
+Read these Crux guides:
 
-- [Choosing an API](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/choosing-an-api.md)
-- [Composition interfaces](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/composition-interfaces.md)
-- [Product Composition Guide](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/product-composition.md), with its [product template](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/templates/product/README.md)
-- [Component readiness](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/component-readiness.md)
+- [Choosing an API](../choosing-an-api.md)
+- [Composition interfaces](../composition-interfaces.md)
+- [Product Composition Guide](../product-composition.md), with its [product template](../../templates/product/README.md)
+- [Component readiness](../component-readiness.md)
 
 ## Where to read next
 
@@ -83,11 +83,11 @@ Read the Crux guides at the revision that `west.yml` pins:
 ## Contributing
 
 Ask a question or report a problem as an issue at <https://github.com/wonny-labs/crux/issues>.
-Changes come as pull requests, under the rules of [CONTRIBUTING.md](contributing.md); [CHANGELOG.md](changelog.md) records each change.
+Changes come as pull requests, under the rules of [contributing.md](contributing.md); [changelog.md](changelog.md) records each change.
 
 ## Licence, support and ownership
 
-- Licence: Apache-2.0. See `LICENSE`.
-- Ownership: the repository owner, the account in `CODEOWNERS` ([glossary](glossary.md#people-and-board-procedures)).
-- Support and private security reports: `SECURITY.md`.
-- Releases: `RELEASE.md`.
+- Licence: Apache-2.0. See [LICENSE](../../LICENSE).
+- Ownership: the repository owner ([glossary](glossary.md#people-and-board-procedures)).
+- Support and private security reports: [security.md](security.md).
+- Releases: [release.md](release.md).

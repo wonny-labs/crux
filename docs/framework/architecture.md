@@ -7,7 +7,7 @@ are used as the [glossary](glossary.md#product-platform-and-composition) explain
 
 ## What the controller is and does
 
-Crux Controller is a controller framework for building devices on Crux, a reusable embedded software platform. It is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux) ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md)).
+The framework is a controller framework for building devices on Crux, a reusable embedded software platform. It is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux) ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md)).
 The framework is a Zephyr module that products import, with a base image that runs its services and no application.
 The [application template](../../tests/framework/fixture/product_template/README.md) is a folder that a product team copies once into the product repository.
 The framework runs on Zephyr today, and its images are built for one board, the NXP RT1060-EVKB Rev B.
@@ -25,9 +25,8 @@ The framework builds two images of `tests/framework/fixture/image/`, each for th
 - `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).
 
 The base image is `tests/framework/fixture/image/` with the fragment `tests/framework/fixture/image/conf/base.conf` and the board overlays `net.overlay`,
-`management.overlay` and `retained.overlay`. Its services are those of [The controller framework](#the-controller-framework):
-health supervision, web management over HTTPS, the serial command line, time synchronisation over SNTP and the
-operator reboot. The board record of the base image covers only boot log lines across resets; see the [roadmap](roadmap.md).
+`management.overlay` and `retained.overlay`; its services are those of [The controller framework](#the-controller-framework).
+The board record of the base image covers only boot log lines across resets; see the [roadmap](roadmap.md).
 
 ## Layers and zones
 
@@ -149,8 +148,7 @@ task watchdog, the retained region and the fatal error handler are in `framework
 commands are in `framework/compose/supervision_start.c`. The status service shows the controller state, the boot
 counter, the watchdog state, the last-fault record and the thread with the least unused stack. Which reset cause
 the board reports and whether the retained region survives its resets are board facts that no board check has shown
-([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says what one board has shown). The base image is `tests/framework/fixture/image/` with `tests/framework/fixture/image/conf/base.conf`:
-its `main()` calls the start function, and `tests/framework/fixture/image/CMakeLists.txt` links `crux::framework` and calls
+([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says what one board has shown). The `main()` of the base image calls the start function, and `tests/framework/fixture/image/CMakeLists.txt` links `crux::framework` and calls
 `crux_framework_image()`, which adds the route table and the packaged page to the target `app`. Without
 `CONFIG_CRUX_FRAMEWORK` the same `main()` builds `minimal`.
 
@@ -177,21 +175,18 @@ fixture for `native_sim` and runs it.
 
 ## How Crux is consumed
 
-Crux states the general rules for a product in its own guides at the pinned revision:
-[Choosing an API](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/choosing-an-api.md)
-(Zephyr, Crux or product code) and
-[Composition interfaces](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/composition-interfaces.md).
-This section shows how the framework applies them.
+[Choosing an API](../choosing-an-api.md) (Zephyr, Crux or product code) and
+[Composition interfaces](../composition-interfaces.md) give the general rules for a product. This section shows how the
+framework applies them.
 
-- **Manifest.** The framework pins no Crux commit: it is built from the same clone. The CI workspace is that of
+- **Manifest.** The framework is built from the same clone as Crux. The CI workspace is that of
   `scripts/framework/ci/west-framework.yml`, which imports `west.yml` of this repository and adds one
   test-only project, `picolibc`, for the `native_sim` scenarios. `west.yml` brings Zephyr and
   the Zephyr modules. The import blocks the three GPL or commercial
   projects (`wolfssl`, `wolfssh`, `wolfpsa`) by name; the optional Crux groups stay off. Details and
   licences are in [dependencies.md](dependencies.md).
 - **Manifest check.** The `West pins` job runs `west crux-pins`, which must
-  print a `CONTRACT crux` line and no `MISMATCH`. Notes under `docs/framework/findings/` keep the revision they
-  were read at.
+  print a `CONTRACT crux` line and no `MISMATCH`.
 - **Crux pieces used.** Each is a public target that the framework library, its composition zone or the image links,
   plus the Kconfig symbol that `tests/framework/fixture/image/conf/base.conf` turns on. `minimal` uses Time only.
 
@@ -246,25 +241,21 @@ through the fixture application or the base configuration. They do not boot the 
 
 ## Why the evidence comes from CI
 
-[CONTRIBUTING.md](contributing.md) says that CI is the reference for the Zephyr builds and the Twister runs, that
-[Set up without the Dev Container](native-setup.md) gives the CI commands for a local `native_sim` run, that a local result does not replace CI, and that a
-change to `tests/framework/fixture/image/`, `conf`, overlays or the scenarios takes its evidence from CI, with the pull request saying so.
-It states the rule and gives no reason. What the repository's own files show:
+[CONTRIBUTING.md](contributing.md) says that CI is the reference for the Zephyr builds and the Twister runs, that a local
+result does not replace CI, and that a change to `tests/framework/fixture/image/`, `conf`, overlays or the scenarios
+takes its evidence from CI, with the pull request saying so. It states the rule and gives no reason. What the
+repository's own files show:
 
 - CI is one environment with pinned versions: `ubuntu-24.04` on x86_64, Python 3.12, CMake 3.28.4, Ninja 1.11.1,
   west 1.4.0, the Zephyr SDK 1.0.1 and a fixed package list (`.github/workflows/framework-ci.yml`). A reviewer can open the
   same job logs for every change, and a number in them (a size, a Twister count, an image hash) was produced under
   the same conditions as the one before it.
-- A local environment differs in ways that matter. For example, GCC in CI rejected a comparison between constants of two
-  anonymous enums (`-Werror=enum-compare`) that the Apple clang on a developer's machine had accepted
-  ([adding-a-capability.md](adding-a-capability.md)). CI covers only x86_64 Ubuntu, and so does the job that runs the
-  [Dev Container](getting-started.md#dev-container). Apart from the setup steps listed under
-  the [setup checks record](history/setup-checks.md), arm64 and WSL2 are untested, and nobody has run the Dev Container
-  on WSL2.
+- A local environment differs, for example in the compiler ([adding-a-capability.md](adding-a-capability.md)). CI
+  covers only x86_64 Ubuntu, and so does the job that runs the [Dev Container](getting-started.md#dev-container).
+  Apart from the setup steps listed under the [setup checks record](history/setup-checks.md), arm64 and WSL2 are
+  untested, and nobody has run the Dev Container on WSL2.
 - A Zephyr workspace is large. `west update` and the SDK install take a long time and a lot of disk (see
   [What you need first](native-setup.md#what-you-need-first)), so a local build is optional.
-
-GitHub Actions logs expire after 90 days by default, so the results are copied into the findings and the roadmap.
 
 So the local commands of the [Tutorial](tutorial.md) and of [Set up without the Dev Container](native-setup.md) are a convenience for finding a failure before you push. A local pass does not replace the
 CI result in a pull request, and a local failure that CI does not show is a difference in your host to look at, not

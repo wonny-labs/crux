@@ -10,10 +10,10 @@ procedures; terms from outside this repository; and wording that differs between
 
 **Product.** Crux's sense: a firmware repository outside this repository that is built on Crux, imports the
 [controller framework](#framework-and-build-configurations) and adds its application, as the product
-composition guide describes (`docs/product-composition.md` of Crux at the pinned revision). This
+[product composition guide](../product-composition.md) describes. This
 repository is not a product. In source comments and build files, "product code", a "product-owned" header (one
 that this repository's code declares), the "product's" Kconfig symbols (`CRUX_FRAMEWORK_`) and the "product's"
-policy mean this repository's own code, as opposed to the Crux platform code that `west.yml` imports.
+policy mean this repository's own code, as opposed to the Crux platform code.
 
 **Platform.** Crux, the embedded software platform in the repository [`crux`](https://github.com/wonny-labs/crux): "the platform" and "a platform milestone" mean Crux and its work, never Zephyr (the RTOS that Crux integrates) or this firmware.
 
@@ -21,7 +21,7 @@ policy mean this repository's own code, as opposed to the Crux platform code tha
 
 1. Crux's word, for the board- or project-specific configuration and initialisation that choose OS
    implementations and bind hardware resources (Kconfig, providers, device bindings). The concepts glossary of
-   Crux defines it (`docs/framework/README.md` at the pinned revision). The finding titles that say "composing File"
+   Crux defines it ([architecture](../architecture.md#architecture-model)). The finding titles that say "composing File"
    or "composing Crux System" use the verb in this sense.
 2. The [composition zone](#boundary-and-zones), the directory `framework/compose`, where this repository holds the
    framework code that does that for File, for HTTPS management and for the serial command line.
@@ -68,7 +68,7 @@ and the overlays `boards/net.overlay`, `boards/management.overlay` and `boards/r
 base image shows a product how to do with Crux. The notes in `docs/framework/findings/` and `docs/framework/history/` use the word for
 the build configurations from `workload` to `management`, which `main` does not build.
 
-**Step.** In a CI workflow, one entry of a job (`ci.yml`, `budget.yml`). In `RELEASE.md` the table "Step, Tool,
+**Step.** In a CI workflow, one entry of a job (`framework-ci.yml`, `framework-budget.yml`). In [release.md](release.md) the table "Step, Tool,
 What fails the run" lists the actions of the release dry run. The notes in `docs/framework/findings/` and `docs/framework/history/`
 also use step ids, S0 to S6, for the build configurations of that time; the [findings index](findings/README.md)
 maps each id to its name.
@@ -122,9 +122,8 @@ it; the linker joins the two sides.
 (`FROZEN_CRUX_HEADERS` in `scripts/framework/check_boundary.py`). Every tree but the composition zone fails on them although
 they are public, because the framework uses Zephyr directly for threads. Crux marks these headers
 "frozen for new product code": no new features, existing users keep working, and any deprecation waits for a
-separate decision (concepts glossary, `docs/framework/README.md` of Crux at the pinned revision). This
-repository's rule goes further and refuses them in every tree but the composition zone. Crux publishes no `<crux/queue.h>` at
-the pinned revision, so it is not on the list; the check refuses it with `--crux-root` as a name that Crux does not
+separate decision ([Choosing an API](../choosing-an-api.md)). This
+repository's rule goes further and refuses them in every tree but the composition zone. Crux publishes no `<crux/queue.h>`, so it is not on the list; the check refuses it with `--crux-root` as a name that Crux does not
 publish.
 
 **Sockets profile.** The set of standard POSIX socket headers that Crux's networking contract lists
@@ -137,13 +136,13 @@ turns on the Crux targets `crux::sockets` and `crux::netif` (`tests/framework/fi
 
 **Baseline gate.** The CMake option `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`, which every CI build of the
 board image passes. It makes the Crux module refuse a Zephyr that is not the verified baseline
-(`RELEASE.md`, the Build row). The gate is in Crux, not here. One quirk is recorded in
+([release.md](release.md), the Build row). The gate is in Crux, not here. One quirk is recorded in
 `docs/framework/findings/s3-file-composition.md` (friction 5): CMake prints that the variable was "not used by the
 project" even when the gate passes.
 
 **Workspace.** The west workspace: the parent folder that holds the clone `crux` next to `.west/` and
 the projects that `west.yml` fetches (`zephyr/`, `modules/`). The Dev Container mounts it at
-`/workspaces/ws`. Crux's Getting started (`docs/framework/getting-started.md` of Crux at the pinned revision) also calls
+`/workspaces/ws`. Crux's [Getting started](../getting-started.md#2-folder-layout) also calls
 the parent folder of the clone the workspace.
 
 **Dev Container.** The Docker image in `scripts/framework/pending/devcontainer/` with the tools of the CI jobs, an Ubuntu 24.04 userland and
@@ -154,10 +153,9 @@ Python 3.12, plus the script that fetches the workspace and the Zephyr SDK. It i
 **Host tests.** The plain C tests of `tests/framework/host`, built with CMake and run with CTest on the build machine, with no
 Zephyr. Crux calls the matching environment the Linux Host; here the same tests also run on macOS.
 
-**Pin.** The full commit of Crux that `west.yml` imports; the `revision` of the `crux` project
-there is the current pin. It is a commit and never a branch or a tag; no Crux tag exists. `west crux-pins`
-checks it in CI. A pin moves in its own pull request. See the pin section of
-[CONTRIBUTING.md](contributing.md).
+**Pin.** A full commit in a west manifest that fixes the revision of a project, never a branch or a tag. Crux's
+`west.yml` pins Zephyr and the modules. The framework pins no Crux commit (ADR-0032); a product pins Crux in its own
+manifest. `west crux-pins` checks the pins in CI ([CONTRIBUTING.md](contributing.md#the-workspace-manifest)).
 
 **Hashes and numbers.** Short hashes, pull request numbers and issue numbers (for example "pull request 50",
 "#44") name the history of the public repositories `wonny-labs/crux-controller` and `wonny-labs/crux` on
@@ -199,7 +197,7 @@ scenario is a ztest application or runs on Twister's console or pytest harness, 
 ## Time
 
 **Time Authority.** The part of a product that owns the realtime clock of Crux Time. Crux's Time contract
-(`docs/time-contract.md` of Crux at the pinned revision) says that the designated product Time Authority
+([time contract](../time-contract.md)) says that the designated product Time Authority
 coordinates native clock changes with any external time manager and owns source selection and stale
 synchronisation callbacks, and that the authority header is not a runtime permission mechanism. That is why
 Crux provides no SNTP client: the product chooses the time source ([composition-zone.md](composition-zone.md)).
@@ -208,16 +206,14 @@ In code, `framework/src/time_sync.c` is the one file that calls the Crux Time au
 
 ## People and board procedures
 
-**Owner.** Whoever owns this repository on GitHub: the account in `CODEOWNERS`. The documents reserve to the
-owner: merging a pull request, tags, GitHub Releases and forks (`CONTRIBUTING.md`), the release approval in
-`RELEASE.md`, filing a request in Crux, and any run on a board (`docs/framework/board-bring-up.md`). A review
-`PASS` or a green CI result informs these decisions and does not make them. No rule reserves a change of the pinned
-Crux revision to the owner; in practice the owner has approved each one (`west.yml` and
-`tests/framework/tooling/test_manifest.py` record the approval of the current pin). "The project owner" and "the
-repository owner" (the wording of `RELEASE.md` and `SECURITY.md`) mean the same role.
+**Owner.** Whoever owns this repository on GitHub. The documents reserve to the owner: merging a pull request, tags,
+GitHub Releases and forks (`CONTRIBUTING.md`), the release approval in [release.md](release.md), filing a request in
+Crux, and any run on a board ([board page](board-bring-up.md)). A review `PASS` or a green CI result informs these
+decisions and does not make them. "The project owner" and "the repository owner" (the wording of
+[release.md](release.md) and [security.md](security.md)) mean the same role.
 
 **Maintainer.** Not a separate role. The board-run note of the `net` image (`docs/framework/findings/s2-first-board-run.md`) says "the repository maintainer" and means the owner.
-No document gives rights to a "maintainer", and `CODEOWNERS` lists one account for every file.
+No document gives rights to a "maintainer".
 
 **Reviewer.** Someone who did not write the change and who reads the actual files and the check results, as
 `CONTRIBUTING.md`, section "Review", describes. The checklist is in [reviewing.md](reviewing.md).
@@ -235,7 +231,7 @@ merging a pull request needs the owner's approval. A review finding is not the s
 `docs/framework/findings/` (see Finding above).
 
 **Files that need a reviewed change.** This repository's term for the files whose change a reviewer must look at
-with care, because they hold the checks, the boundary lists, the pin, the limits or the rules. The list is in
+with care, because they hold the checks, the boundary lists, the manifests, the limits or the rules. The list is in
 [adding-a-capability.md](adding-a-capability.md#files-that-need-a-reviewed-change). `CONTRIBUTING.md` is the authority for
 that list, and it states a rule for some of the files and none for the others. Other projects call such files
 "protected"; this repository does not use that word.
@@ -288,7 +284,7 @@ medium (`CONFIG_DISK_DRIVER_RAM` in `tests/framework/fixture/image/conf/base.con
 **FatFs.** The FAT file system library (ChaN) that the base image's board build uses on the RAM disk.
 
 **SBOM and SPDX.** A software bill of materials lists the components of a build; SPDX is a file format for it. The
-release dry run produces SPDX files from `west spdx` and parses them (`RELEASE.md`).
+release dry run produces SPDX files from `west spdx` and parses them ([release.md](release.md)).
 
 **PHY and MDIO.** The PHY is the Ethernet physical-layer chip on the board. MDIO is the management interface
 through which the Ethernet controller configures it. The Crux reference composition applies an "MDIO completion

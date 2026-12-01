@@ -58,7 +58,7 @@ Work in the order of this table. Each row is a small commit with its test first.
 | 3 | Switch, glue, port, adapter, build, startup step | `framework/Kconfig`, `framework/src/time_sync.[ch]`, `framework/src/time_sync_port.h`, `framework/ports/zephyr/time_sync_zephyr.c`, `framework/CMakeLists.txt`, `framework/src/startup.c` and `framework/src/framework.c` | the tooling tests that read the switch, the build file and the sources (`tests/framework/tooling/test_sntp.py`) | `Tooling tests`; `Boundary check`; the `base` job |
 | 4 | Scenario on `native_sim` | `tests/framework/time_sync/` (`CMakeLists.txt`, `prj.conf`, `app.overlay`, `testcase.yaml`, `src/test_time_sync.c`) | the scenario itself | The `base` job runs `west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product`, which runs every scenario |
 | 5 | Image checks | `tests/framework/fixture/image/conf/base.conf`, `scripts/framework/ci/checks.toml` (the checks `base-config` and `base-symbols`, and the `REQUIRE` value of the job `budget-base`) | `tests/framework/tooling/test_ci_tiers.py` and the tooling tests of the checks | The `base` and `Budget base` jobs |
-| 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/framework/roadmap.md`, `CHANGELOG.md`, the specification and, if Crux taught something, a findings note | the document tests of `tests/framework/tooling` | `Tooling tests` |
+| 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/framework/roadmap.md`, `docs/framework/changelog.md`, the specification and, if Crux taught something, a findings note | the document tests of `tests/framework/tooling` | `Tooling tests` |
 
 The tooling tests are ordinary `unittest` files that read the repository's files as text (Kconfig, CMake,
 `.conf`, the workflows, the documents). That is what lets a capability be written test-first without a Zephyr build.
@@ -123,7 +123,7 @@ python -m unittest discover -s tests/framework/tooling -v
 python scripts/framework/check_boundary.py
 ```
 
-`scripts/framework/check_boundary.py` with `--crux-root <a Crux checkout at the pin>` is the stronger form
+`scripts/framework/check_boundary.py` with `--crux-root <a Crux checkout>` is the stronger form
 that CI runs: it also requires every `<crux/NAME.h>` to be a header Crux publishes. If the boundary
 check fails, do not look for an exception. There is none; read
 [composition-zone.md](composition-zone.md).
@@ -165,10 +165,10 @@ if a workflow uploads an artefact.
   records a board run.
 - **The specification** (`docs/framework/design/controller-framework-spec.md`): the requirement or criterion the service meets.
 - **Findings note**, when using Crux taught something: label each statement Measured (you ran it and name the command),
-  Inferred (read from Crux source at the pinned commit, not run) or Open. Results that only CI can produce are written
+  Inferred (read from Crux source, not run) or Open. Results that only CI can produce are written
   as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded. Add a row to
   `docs/framework/findings/README.md`.
-- **`CHANGELOG.md`**: an entry under Unreleased.
+- **[changelog.md](changelog.md)**: an entry under Unreleased.
 - **`CONTRIBUTING.md`**: its static analysis section states how many sources the host tests build and how many sources
   clang-tidy does not analyse, and `tests/framework/tooling/test_contributing_standard.py` checks those counts against the
   repository. A capability that adds C sources changes them.
@@ -183,11 +183,11 @@ the Budget numbers come from CI (a local Twister run is optional); nothing ran o
 - A local compile with the host compiler is necessary and not sufficient. Once, GCC in CI rejected a
   comparison between constants of two different anonymous enums (`-Werror=enum-compare`) that the local Apple clang
   accepted.
-- The Crux behaviour you rely on is read from the pinned source. Say so in the findings (Inferred),
+- The Crux behaviour you rely on is read from the source. Say so in the findings (Inferred),
   name the file, and do not assume a later Crux revision behaves the same.
 
-If the capability needs a newer Crux than the pin, move the pin first, in its own pull request, as described
-in [CONTRIBUTING.md](contributing.md). A pin move is not folded into a capability.
+If the capability needs a change in a Crux component, make it in that component, under the component's own interface
+decision ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md), M4).
 
 ## 4. Mechanical check list
 
@@ -271,7 +271,7 @@ than adding a layer of your own. A port header covers one service for one zone. 
 layer, and the repository does not have one.
 
 **Out of scope.** The roadmap records GPIO, I2C and SPI as out of scope, with direct use of Crux Thread, Sync, Queue
-and Serial (as the finding recorded them; the pinned Crux has no Queue), Reliance Edge and any firmware image in public form ([roadmap.md](roadmap.md#what-is-not-yet-possible-and-why)).
+and Serial (as the finding recorded them; Crux has no Queue), Reliance Edge and any firmware image in public form ([roadmap.md](roadmap.md#what-is-not-yet-possible-and-why)).
 These are recorded positions, not commitments. A capability that needs one of them is a scope question: put the need and the
 alternatives in the pull request. CONTRIBUTING.md does not rule on it. A new Zephyr header in a zone is a reviewed
 change of `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md` together.
@@ -280,11 +280,11 @@ change of `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_b
 
 - In this repository: [composition-zone.md](composition-zone.md) ("Why a zone", "The adapter zone"),
   [architecture.md](architecture.md) ("Why zones exist") and the findings notes in `docs/framework/findings/`.
-- In the platform repository, read at the pinned commit `bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d`:
-  [`docs/choosing-an-api.md`](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/choosing-an-api.md)
+- In the Crux documents:
+  [`docs/choosing-an-api.md`](../choosing-an-api.md)
   asks three questions in order (an OS or hardware facility, a platform service that Crux provides, the product's own
   behaviour) and sends each kind of code to a place, and
-  [`docs/composition-interfaces.md`](https://github.com/wonny-labs/crux/blob/bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d/docs/composition-interfaces.md)
+  [`docs/composition-interfaces.md`](../composition-interfaces.md)
   describes the two routes to Zephyr for a product. That guidance is general. The Zephyr headers that this
   repository allows are the lists of its own boundary check.
 
@@ -292,8 +292,8 @@ change of `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_b
 
 This is a reading aid, collected from [CONTRIBUTING.md](contributing.md) and from comments in the files.
 CONTRIBUTING.md is the authority; where this list and it differ, follow it. CONTRIBUTING asks for an
-independent review of a material change, and asks for a separate pull request only for a pin move and for the
-three boundary files together.
+independent review of a material change, and asks for the
+three boundary files to change together.
 
 - `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md`: change together
   in one reviewed pull request (CONTRIBUTING, "The boundary").
@@ -303,7 +303,7 @@ three boundary files together.
 - `scripts/framework/ci/west-framework.yml` and `tests/framework/tooling/test_manifest.py`: the workspace manifest of the
   framework's CI (CONTRIBUTING, "The workspace manifest"); `docs/framework/dependencies.md` lists its projects.
 - `tests/framework/fixture/image/budgets/limits.json`: its own `_comment` says that a change there is a reviewed change; CONTRIBUTING says a
-  limit is not changed in a pin-bump pull request.
-- `scripts/framework/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/pin_evidence.py` and `CODEOWNERS`: CONTRIBUTING does not state a rule for them.
-  They are listed because they hold the checks, the licence gate of the Mbed TLS group and the ownership, and a reviewer should look at a change to them.
+  limit is not changed in the same pull request to make a change pass.
+- `scripts/framework/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/pin_evidence.py`: CONTRIBUTING does not state a rule for them.
+  They are listed because they hold the checks, the licence gate of the Mbed TLS group, and a reviewer should look at a change to them.
 - `CONTRIBUTING.md` itself.

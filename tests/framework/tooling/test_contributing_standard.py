@@ -134,7 +134,6 @@ class ProductKconfigPrefix(unittest.TestCase):
         self.assertIn("not because of the prefix", body)
         self.assertIn("docs/framework/findings/s4-system-composition.md", body)
         self.assertIn("37c92b18", body)
-        self.assertIn("8e3737d2", body)
         self.assertNotIn("at the pinned commit", body)
         self.assertNotRegex(body, r"same prefix, so")
         finding = (ROOT / "docs/framework/findings/s4-system-composition.md").read_text()
@@ -265,7 +264,7 @@ class StaticAnalysisSection(unittest.TestCase):
         self.assertIn("low coverage never fails the check; a failing run does", body)
         row = next(
             line for line in (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines()
-            if line.startswith("| `ci.yml`")
+            if line.startswith("| `framework-ci.yml`")
         )
         self.assertIn("`native-sim-coverage`", row)
         self.assertIn("Python, shell, YAML and CMake", body)
@@ -300,9 +299,9 @@ class StaticAnalysisSection(unittest.TestCase):
 
 def ci_row():
     for line in contributing().splitlines():
-        if line.startswith("| `ci.yml` |"):
+        if line.startswith("| `framework-ci.yml` |"):
             return flat(line)
-    raise AssertionError("the ci.yml row of the workflow table is missing")
+    raise AssertionError("the framework-ci.yml row of the workflow table is missing")
 
 
 class CiJobTable(unittest.TestCase):

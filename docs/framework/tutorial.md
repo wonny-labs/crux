@@ -3,9 +3,6 @@
 Purpose: take a working Dev Container to a first run of the host tests, the `native_sim` scenarios and a board image.
 Each step gives the command and what you should see.
 
-`base`: the controller image with every framework service and no application; the image that products build on and
-testers run.
-
 ## Prerequisites and the Dev Container
 
 Finish [Getting started](getting-started.md#set-up-the-dev-container) first: the clone in a folder named
@@ -42,7 +39,7 @@ bash scripts/framework/dev-shell.sh bash -c 'cmake -S tests/framework/host -B bu
 ### 2. Tooling tests and the boundary check
 
 The tooling tests read the repository's scripts, workflows, build files and documents. The boundary check
-checks the include rules of the source trees against the headers of the pinned Crux:
+checks the include rules of the source trees against the Crux headers of the clone:
 
 ```bash
 bash scripts/framework/dev-shell.sh python -m unittest discover -s tests/framework/tooling
@@ -64,7 +61,7 @@ the `base` job of CI: they check that switching the group on would fetch only th
 in the workspace and fetch them. Run them once per workspace:
 
 ```bash
-bash scripts/framework/dev-shell.sh bash -c 'cd .. && west list --all -f "{name} {active}" > list-default.txt && python crux/scripts/framework/check_mbed_only.py --mode default < list-default.txt && west config --local manifest.group-filter -- +crux-secure-management && west list --all -f "{name} {active}" > list-mbed.txt && python crux/scripts/framework/check_mbed_only.py --mode mbed --baseline list-default.txt < list-mbed.txt && west update'
+bash scripts/framework/dev-shell.sh bash -c 'cd .. && west list --all -f "{name} {active}" > list-default.txt && python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt && west config --local manifest.group-filter -- +crux-secure-management && west list --all -f "{name} {active}" > list-mbed.txt && python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt && west update'
 ```
 
 It ends without an error, and `modules/crypto/mbedtls` and `modules/crypto/tf-psa-crypto` exist in the workspace
@@ -90,15 +87,15 @@ All 11 Twister ids of the [scenario table](native-setup.md#run-the-base-image-sc
 passed. A lower count means that a scenario did not run.
 
 The command runs in the clone (`dev-shell.sh` starts there), so `-T tests/framework` is relative to the clone. Twister writes its output to `twister-out-base` in the clone, with a build folder for each scenario, and
-`--inline-logs` prints the output of a failed scenario. The host tests build under `build/`. `.gitignore` excludes
-both.
+`--inline-logs` prints the output of a failed scenario. The host tests build under `build/`, which `.gitignore`
+excludes. It does not exclude `twister-out-base`: do not commit that folder.
 
 ## Part C. Run on your board
 
-Part C builds the base image for a board and hands over to the board route. Building needs no board. Running one
-needs the owner's authorisation ([glossary](glossary.md#people-and-board-procedures)). The
-[roadmap](roadmap.md#what-has-run-on-a-board) records the board runs.
-The [supported boards](repository-readme.md#supported-boards) are listed in the README, and the [board route](board-bring-up.md) runs an image on one.
+Building needs no board. Running an image on one needs the owner's authorisation
+([glossary](glossary.md#people-and-board-procedures)); see the [board route](board-bring-up.md),
+the [supported boards](repository-readme.md#supported-boards) and
+[what has run on a board](roadmap.md#what-has-run-on-a-board).
 
 ### 5. Build the base image for the RT1060-EVKB
 
