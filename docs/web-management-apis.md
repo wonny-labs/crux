@@ -265,7 +265,7 @@ Local runs in container `crux-187`, image `crux-pilot-devcontainer:local` under 
 
 | Check | Level | Result |
 | --- | --- | --- |
-| `Web.*`, 13 suites: the three of #184, the four of #186 and the six of this change, debug preset, clang 18 | Host | Pass |
+| `Web.*`, 13 suites: the three of #184, the four of #186 and the six of the management APIs, debug preset, clang 18 | Host | Pass |
 | The same management and session suites on GCC 13 with `-fsanitize=address,undefined` | Host, sanitizer | Pass, with `-fsanitize=address,undefined -fno-omit-frame-pointer -Wno-format-truncation`. GCC 13 needs the last flag: `-Werror=format-truncation` fails `config.c` and #186's `sessions.c` otherwise. This container's clang has no ASan runtime, so `host-sanitize` was **not** run locally, and CI's host workflow runs it. |
 | First run of the management suites with every route answering `503 not_ready` | Host, red | status 6 of 9 cases failed, config 24 of 36, save 16 of 19, fuzz 3 of 9. `Web.management_account` passed, because it tests routes that #186 already built. The routes source existed in the worktree before the first run, and was swapped for that placeholder to record the red. |
 | clang-tidy 18 on the management sources and suites | Host | No finding |
@@ -311,9 +311,9 @@ Local runs in container `crux-187`, image `crux-pilot-devcontainer:local` under 
 | 12 | The query string is ignored | Nothing here reads one | Refuse a query |
 | 13 | `GET /api/v1/config/save` and `PUT` get the server's plain `405`, so no parameter is named `save` | The contract (#184) declares it, and the specification says so | A path other than `save` |
 | 14 | The mock reuses `networkProvider` for a save, and `savePolls` counts reads of the configuration list as well as of the network state | One switch for "no Configuration provider", as on a device | A second setting |
-| 15 | `scripts/test-web.sh` is edited to build and tidy the new suites | A protected path, edited only to add targets and sources, as the test runner of a component that this change adds. No suite, board, option or warning flag is removed. | Leave CI to the full host preset alone |
+| 15 | `scripts/test-web.sh` is edited to build and tidy the new suites | A protected path, edited only to add targets and sources, as the test runner of a component that was added with it. No suite, board, option or warning flag is removed. | Leave CI to the full host preset alone |
 | 16 | `tests/web/session/session_test.c` gains `session_test_setup_web`, the web half of its setup | The management suites boot Access with their own accounts. Its other behaviour is unchanged. | Copy the fixture |
-| 17 | `web/tools/test/boundary.test.ts` failed two tests on `main`, and was left alone in #187. **Fixed by #282.** | They fail before this change: `cmake/CruxWebRoutes.cmake`, `tests/mgmt_status/CMakeLists.txt` and four sources in `components/` already name `web/api`. New files avoid the pattern. | Fix the earlier files in this change |
+| 17 | `web/tools/test/boundary.test.ts` failed two tests on `main`, and was left alone in #187. **Fixed by #282.** | They failed before the management APIs: `cmake/CruxWebRoutes.cmake`, `tests/mgmt_status/CMakeLists.txt` and four sources in `components/` already name `web/api`. New files avoid the pattern. | Fix the earlier files in the management APIs' work |
 
 ## What the composition and #243 need
 

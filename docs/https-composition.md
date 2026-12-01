@@ -9,7 +9,7 @@ under amd64 emulation, on a loaded machine. It says nothing about a target.
 
 ## Acceptance criteria of #185
 
-**Not every criterion is met.** Accepting this pull request with criterion 1 partly met and #280 open, or holding it until
+**Not every criterion is met.** Whether to accept criterion 1 as partly met with #280 open, or to hold until
 the #280 late first read is explained, is the owner's decision, listed under [approvals needed](#approvals-needed).
 
 | # | Criterion | State | Evidence |
@@ -352,7 +352,7 @@ to 1.07 s, are declared, and both go away when #280 is fixed. Whether the #280 l
 | **B. Recommended for a product: the product's own West manifest pins a Zephyr fork with the patch applied**, at the merged tree that `scripts/test-web.sh` checks, `1d00f38` | One reviewed commit, no download at build time, and the licence question stays with the product, which needs a commercial wolfSSL licence anyway |
 | C. Zephyr's `west patch` with the patch in a product repository | Fine once its terms are confirmed. Crux cannot hold it here. |
 
-**Decided here: A for every Crux check, and B recorded as the recommendation.** Nothing in this pull request adopts B,
+**Decided here: A for every Crux check, and B recorded as the recommendation.** Nothing here adopts B,
 because it is a product decision and the owner's.
 
 ## Limits found here
@@ -372,7 +372,7 @@ because it is a product decision and the owner's.
 | # | Approval | Options |
 | --- | --- | --- |
 | A1 | **Criterion 1 with one case open on Wolf** | Accept the issue's software result as partly met with #280 open, or have the #280 late first read explained first |
-| A2 | **TLS 1.3 only**, a security and compatibility decision, below | Keep TLS 1.3 only, the narrower choice and this pull request's default, or the alternative below |
+| A2 | **TLS 1.3 only**, a security and compatibility decision, below | Keep TLS 1.3 only, the narrower choice and the current default, or the alternative below |
 | A3 | How a product applies the wolfSSL patch | [Above](#how-a-product-applies-the-wolfssl-patch) |
 | A4 | A separately approved physical run | RT1060 handshake time, memory, and the connect timeout's target value, criterion 3 |
 
@@ -391,7 +391,7 @@ published support, not tested here:
 **Alternative:** TLS 1.2 and 1.3 on both profiles. On Mbed that is the server's own `NET_IPPROTO_TLS_1_2`, which Mbed
 TLS reads as a minimum. On Wolf it needs the wolfSSL socket patch changed to use a method that allows both versions
 with 1.2 as the minimum, which the patch does not offer at this pin. TLS 1.2 would then need its own declared suite,
-`ECDHE-ECDSA-AES128-GCM-SHA256`. **This pull request keeps TLS 1.3 only, as the narrower choice**, until the owner decides.
+`ECDHE-ECDSA-AES128-GCM-SHA256`. **The composition keeps TLS 1.3 only, as the narrower choice**, until the owner decides.
 
 ## Decisions for review
 

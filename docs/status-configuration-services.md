@@ -297,7 +297,7 @@ Each is open to review, and a changed choice is small while nothing depends on i
 | What a disabled parameter is to a session | Hidden: a missing name, not read-only | The consumer that asked for the call confirmed it. |
 | The application's calls after a disable | `try_read` and `try_update` return `NOT_FOUND` | The consumer confirmed that refusing them is acceptable. The validator and its context can go quiet once no update accepted before the disable is left unsaved. |
 | An update accepted before a disable | Still saved by the next save | Nothing accepted is lost, and the mask and the save loop stay unchanged |
-| Re-enabling | Not offered: one-way until the program starts again | `disable` stays one-way |
+| Re-enabling | Not offered: one-way until the program starts again | An enable call would be an addition, so it would break no caller. |
 | The disable's lock | Polls and returns `ERR_BUSY` | As the application's other calls; the consumer confirmed that a retry on `BUSY` is acceptable |
 | Removing a parameter and ending the borrow | Not offered | The table, its indices and the cursors are read with no lock, so removal needs every operation drained first. No consumer needs the memory back. |
 | Events | None for a disable | It takes no session, like `try_update`, and the application knows what it disabled |
