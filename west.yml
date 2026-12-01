@@ -9,7 +9,9 @@ manifest:
   # The crux-rtt group holds the SEGGER RTT sources, which only development images
   # use (docs/rtt-development-console.md). It is off so that an ordinary workspace
   # cannot build RTT at all.
-  group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt]
+  # The crux-framework-test group holds picolibc, which only the native_sim scenarios of the
+  # optional framework (tests/framework) use. It is off so that a Core-only workspace fetches nothing new.
+  group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt, -crux-framework-test]
   remotes:
     - name: zephyrproject-rtos
       url-base: https://github.com/zephyrproject-rtos
@@ -87,6 +89,15 @@ manifest:
       path: modules/crypto/wolfpsa
       groups:
         - crux-secure-management
+    # Test-only. The native_sim scenarios of tests/framework need an embedded libc, because the
+    # Crux web adapter refuses the external libc of native_sim. The revision is the one in Zephyr's
+    # own west.yml at the tag above. SDK builds of a target use the toolchain's Picolibc instead.
+    - name: picolibc
+      remote: zephyrproject-rtos
+      revision: 01254932e8e81085817ed61fd858648584ffe37c
+      path: modules/lib/picolibc
+      groups:
+        - crux-framework-test
     - name: reliance-edge
       remote: tuxera
       revision: 6706984258c5bb61c778fe8ca2edd04b559efb78 # v3.0

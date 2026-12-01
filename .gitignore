@@ -30,3 +30,8 @@ bench-first-account.password
 .devcontainer/certs/*
 !.devcontainer/certs/.gitkeep
 !.devcontainer/certs/README.md
+# The same for the framework's Dev Container until it merges into Crux's
+# (scripts/framework/pending/devcontainer/certs/README.md).
+scripts/framework/pending/devcontainer/certs/*
+!scripts/framework/pending/devcontainer/certs/.gitkeep
+!scripts/framework/pending/devcontainer/certs/README.md
