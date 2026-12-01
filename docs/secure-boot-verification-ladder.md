@@ -62,7 +62,7 @@ Summary first. "Next" is who runs the next step: **automation** (CI and local ru
 | C4 | Test request, confirm and revert | L0 for the logic; L1 for real bootutil; L3 for real flash | Verified by command (models only) | Automation, then the board owner |
 | C5 | Power-cut safety | L2 for ordering; L3 for real NOR; L4 or L5 for eMMC | Verified by command (models only) | Automation, then the board owner |
 | C6 | Recovery path | L3 | Not verified | Board owner; product team for the product |
-| C7 | HAB, open configuration | L0 for structure; L3 for ROM behaviour on NOR; L5 for the eMMC layout | Verified by command (structure checker, synthetic images) | Approval for keys and a tool run first, then automation |
+| C7 | HAB, open configuration | L0 for structure; L3 for ROM behaviour on NOR; L5 for the eMMC layout | Verified by command (signing test and structure checker, synthetic images) | Automation for the synthetic test; approval for signing the real image and for the board |
 | C8 | HAB, closed configuration | L5, on a board that may be locked | Not verified (not started) | Product team |
 | C9a | eMMC software: slots, flush, flash API | L2 for the stack logic; L4 for a real device | Verified by command (models only) | Automation; board owner for L4 |
 | C9b | eMMC boot from the boot partition, provisioning | L5 | Not verified (not started) | Product team |
@@ -134,9 +134,9 @@ Summary first. "Next" is who runs the next step: **automation** (CI and local ru
 | Item | Content |
 | --- | --- |
 | Lowest level | **L0** for the structure of a signed first-stage image: offline signing with throwaway keys, then a structure check. **L3** for what the ROM reports on the NOR layout, as a separately approved task. **L5** for the eMMC layout, because the CSF placement for an SD or eMMC image is not established. |
-| Current state | The structure checker is on `main` and **Verified by command** on synthetic images only ([HAB status](boot-hab-status.md)); it has never run on an image from a vendor tool. The signing step, any key, any tool run and any board result do not exist. The [HAB open-configuration plan](plans/hab-open-configuration-plan.md) is Proposed. No HAB signing test is on `main`. |
+| Current state | The structure checker is on `main` and **Verified by command** on synthetic images only ([HAB status](boot-hab-status.md)); the software signing test signs a synthetic image with SPSDK and per-run throwaway keys and runs the checker on the output, in CI (**Verified by command**; see the HAB status page for the pin and the limits). Signing the real first-stage image, a stored key and any board result do not exist. The [HAB open-configuration plan](plans/hab-open-configuration-plan.md) is Proposed. |
 | Evidence | [HAB status](boot-hab-status.md), [HAB open-configuration plan](plans/hab-open-configuration-plan.md). |
-| Next step | An explicit approval for throwaway keys and a pinned tool run, then automation. A HAB event read on the EVKB is a separate hardware approval for the board owner. |
+| Next step | Approvals for the throwaway key set, the tool run and signing the real Zephyr-built first-stage image (plan section 8, O1 to O3), then that run, which tests whether SPSDK accepts an image with an FCB and an IVT. A HAB event read on the EVKB is a separate hardware approval for the board owner. |
 | Stays unproven at that level | In open configuration the ROM runs the image even when authentication fails (**Verified by public vendor document**), so a boot proves nothing about a signature, and a signed first stage adds reporting and no root of trust (Inference). Whether SPSDK accepts a Zephyr image that already has an FCB and an IVT is Not verified. |
 
 ### C8. HAB, closed configuration

@@ -59,7 +59,7 @@ The four board files hold only this placement: MCUboot's RAM moved to OCRAM2, it
 **Keys: the public test key for builds; a private development key for bench tests (decision 18).**
 
 - The sysbuild default key at v4.4.2 is MCUboot's published test key `root-ec-p256.pem`. The CI check uses it and the build log warns that it is for debug use. **It is public. Images signed with it must never be programmed to a board.** It signs no release (**Verified by build**, [boot composition](boot-composition.md)).
-- This repository holds no signing key and no script or build step that generates an image-signing key; a tester generates a private development key at the bench (decision 18). A test checks that no key or certificate file sits beside the board files (**Verified in repository**). A product passes its own key with `-DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE`.
+- This repository holds no signing key and no script or build step that generates an MCUboot signing key; a tester generates a private development key at the bench (decision 18). The [HAB signing test](boot-hab-status.md#software-signing-test-throwaway-keys-no-board) creates and deletes throwaway HAB keys on each run. A test checks that no key or certificate file sits beside the board files (**Verified in repository**). A product passes its own key with `-DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE`.
 - The Zephyr MCUboot port holds exactly one key, so a leaked signing key can only be answered by a new bootloader with another key (**Verified on pinned source**; the upstream statement of the problem is an open proposal, not a shipped feature).
 - For board tests, the project owner decided on 2 November 2026 that a fixed development key is generated outside the repository, in a directory that is not shared, when a hardware test is approved, and that only its public key is committed then ([boot and update investigation, owner decision 18](boot-update-investigation.md)). No such key exists yet.
 - `imgtool` is Apache-2.0. It imports `cryptography`, `cbor2`, `intelhex` and `click`; the Python of the unmodified Dev Container bootstrap has no `cryptography` and no `cbor2`, so a signing build needs its own environment (**Inference**, WP1a finding F5).
@@ -191,7 +191,8 @@ The plan defines trust levels, declared per result and never implied ([plan, sec
 | Rejection of an oversized or misaligned image | Verified by command for the inspector's `fit` decision on synthetic images (a model decision). Not verified for `imgtool` and MCUboot: the check against the real images and `imgtool sign` is called by the composition script (approved by the owner on 2026-11-16, #489) and has not run on a real build | Host tests only | [boot image inspection](boot-image-inspection.md) |
 | Reproducibility of the committed composition | Not verified. The comparison logic is Verified by command on synthetic build trees; the check of two real builds is prepared and not wired | Host tests only | [boot reproducibility](boot-reproducibility.md) |
 | RT1170-EVK composition | Not verified | Not built | none |
-| HAB structure, closed configuration, eMMC hardware | Not verified | Not started | none |
+| HAB structure of SPSDK-signed synthetic images (NOR and SD/eMMC layouts) | Verified by command | CI `hab-signing` job, synthetic input, throwaway per-run keys; not a signature verification | [HAB status](boot-hab-status.md#software-signing-test-throwaway-keys-no-board) |
+| HAB on a real first-stage image or a board, closed configuration, eMMC hardware | Not verified | Not started | none |
 
 ## 10. Open decisions for the team
 

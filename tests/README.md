@@ -102,7 +102,7 @@ It checks the bootloader and application configuration, that the signed image ve
 
 ## Physical UART: `target/`
 
-`scripts/test-target.sh` runs a pytest suite on macOS against the already flashed EVKB QSPI sample, and exits on any other system. It never flashes. Its fixture validates the ELF against a provenance manifest and requires a retained GDB download and section-comparison log for that image. Stop VS Code debugging, J-Link GDB Server and all serial monitors first. The suite supports only the verified EVKB QSPI setup.
+`scripts/test-target.sh` runs a pytest suite on macOS against the already flashed EVKB QSPI sample, and exits on any other system. It never flashes. Its fixture validates the ELF against a provenance manifest and requires a retained GDB download and section-comparison log for that image. Stop VS Code debugging, J-Link GDB Server and all serial monitors first. The suite supports only the verified EVKB QSPI setup. Create the venv with Python 3.10 or later, because the pinned pytest needs it; the `/usr/bin/python3` of macOS is Python 3.9.
 
 ```sh
 python3 -m venv build/tools/m4-venv
@@ -412,5 +412,7 @@ The [`coverage.yml`](../.github/workflows/coverage.yml) workflow measures how ma
 | `native_sim` | `scripts/coverage-native-sim.sh run` then `report` | The Time, Logging, System and FatFs File Twister suites on `native_sim/native/64`, through gcovr |
 
 The instrumented Host run skips `Ssh.cli_entry_symbols` by name, because `--coverage` adds `llvm_gcda_*` and `llvm_gcov_init` references that the test rejects; it runs in the normal Host job. Each job writes a per-component table to the run summary and uploads an HTML report, `coverage.json`, a text report and `summary.md` as an artifact. `scripts/coverage-summary.py` builds the table; `tests/build/test_coverage_summary.py` and `tests/build/test_coverage_workflow.py` test it and keep the workflow advisory. To run the report step locally, install gcovr 8.3 by hand; the Dev Container has `llvm-cov-18` but not gcovr. The Jenkins pipeline runs the Host part on every build ([Jenkins stages](../docs/ci.md#stages)). A build or test failure fails the job, and on GitHub `ci-gate`; a report-step tool failure only leaves a warning.
+
+A Host test that ends a forked child without exit handlers calls `crux_test_child_exit()` from [`support/child_exit/child_exit.h`](support/child_exit/child_exit.h), not `_exit()`, so that the coverage counts of that case are written. A child that ends by a signal, such as an expected abort, still records no counts.
 
 Not measured: hardware runs, the Python and shell checks, suites outside the list above, consumer suites that `host.yml` builds in separate trees, test sources, and Zephyr, kernel, vendor and fetched library code. The figures show which code the tests execute, not whether the tests check it.

@@ -38,8 +38,9 @@ static crux_cli_result_t scan_memory(crux_cli_call_t *call, size_t argc, const c
     scans += 1;
     password_seen_in_session =
         cli_test_contains(&cli_test_context, sizeof(cli_test_context), PASSWORD);
+    /* Only the name's tail: the command's own line overwrites the start of a line not cleared. */
     name_seen_in_session =
-        cli_test_contains(&cli_test_context, sizeof(cli_test_context), "a-longer-account-name");
+        cli_test_contains(&cli_test_context, sizeof(cli_test_context), "account-name");
     return CRUX_CLI_OK;
 }
 
@@ -126,7 +127,8 @@ static void login_table(void)
     CHECK(cli_fake_access.logout_calls == 1);
 
     /* Nothing typed at login stays in memory while the session runs. The name is longer than the
-     * command that scans for it, so overwriting the start of the line would not hide it. */
+     * command that scans for it, and the scan looks for its tail, which the command does not
+     * overwrite. */
     cli_test_begin_table(scanning_table, 1);
     scans = 0;
     password_seen_in_session = name_seen_in_session = true;

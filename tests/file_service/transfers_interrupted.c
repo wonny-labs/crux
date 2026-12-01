@@ -1,3 +1,4 @@
+#include "../support/child_exit/child_exit.h"
 #include "service_test.h"
 #include <stdio.h>
 #include <unistd.h>
@@ -861,7 +862,7 @@ static void after_a_cut_with_the_same_size(void)
         expect_raw(ROOT_WEB, "more", "abcd");
         expect_raw(ROOT_WEB, ".crux-up-0", upload_content);
         assert(crux_file_fake_exists(ROOT_WEB, ".crux-co-0"));
-        _exit(CUT_EXIT + 1);
+        crux_test_child_exit(CUT_EXIT + 1);
     }
     assert(!temporaries_remain());
 }
@@ -904,7 +905,7 @@ static void leave_a_half_commit(void)
     /* Sync, the sidecar's create, truncate, write and sync, then the removal of the target. */
     crux_file_fake_cut_after(6, cut_now);
     (void)crux_file_service_commit(SESSION_ALL, &t);
-    _exit(1);
+    crux_test_child_exit(1);
 }
 
 static void start_with_a_cut(void)

@@ -141,9 +141,9 @@ Public `crux::sockets`/`crux::netif` usage graphs, Host portable client/runtime
 objects and independently configured C/C++ consumers use the CMake guard.
 Zephyr registers the Netif implementation independently from its public facade,
 so its native STATIC provider requirements do not propagate through `LINK_ONLY`.
-The existing declaration-only `close` workaround is permitted solely for the
-`crux_sockets` interface compile option, canonical header path and reviewed header
-SHA-256. Different targets, extra flags, other private paths or modified content
+The existing declaration-only `close` and `gethostname` workaround is permitted
+solely for the `crux_sockets` interface compile option, canonical header path and
+reviewed header SHA-256. Different targets, extra flags, other private paths or modified content
 remain rejected; this is not a provider-header exception. Revisit/remove this
 pinned exception when the supported upstream declaration changes.
 

@@ -22,7 +22,7 @@ import patched_zephyr
 import prepare_m5_network as subject
 from image_profile import ImageProfile, KNOWN_EXTRA_ROLES
 from frozen_zephyr_fixtures import Frozen
-from test_bench_image_profile import CONFIG, synthetic_image
+from test_bench_image_profile import CONFIG, synthetic_image, write_build_info
 from test_m5_image_profile import Fixture
 
 
@@ -48,6 +48,7 @@ class BenchFixture(Fixture):
         binary, elf, config = synthetic_image(self.root / 'image')
         for source, name in ((binary, 'zephyr.bin'), (elf, 'zephyr.elf'), (config, '.config')):
             (folder / name).write_bytes(source.read_bytes())
+        write_build_info(self.build)
         self.set_projects(self.projects())
         self.frozen = Frozen(self.root)                        # build/bench-manifest.json and build/patched-zephyr/
 
@@ -81,6 +82,13 @@ class Freezes(BenchFixture):
         for relative in list(named) + ['patched-zephyr.json']:
             self.assertIn(str((self.build / 'patched-zephyr' / relative).resolve()), frozen, relative)
         self.assertIn(str((self.build / 'bench-manifest.json').resolve()), frozen)
+
+    def test_build_info_is_frozen_because_the_firmware_identity_reads_its_workspace(self):
+        record = self.prepare()
+        self.assertIn(str((self.build / 'build_info.yml').resolve()), {a['path'] for a in record['artifacts']})
+        write_build_info(self.build, '/elsewhere')
+        with self.assertRaises(ValueError):
+            self.verify()
 
     def test_the_image_facts_carry_the_patched_zephyr_facts_into_the_manifest_digest(self):
         record = self.prepare()

@@ -42,6 +42,8 @@ kit_integrity_check(NAME kit-a ENV_VAR KIT_A_PATH
 
 `ZEPHYR_KIT_A_MODULE_DIR` exists when the kit carries a `zephyr/module.yml` named `kit-a`. Otherwise pass the kit's west project path.
 
+`EXPECT_LINE` without a value, for example from an unset or empty `CONFIG_ACMECO_KIT_A_LINE`, is a configure error. Leave the keyword out to skip the line check.
+
 | Build | Unknown delivery | `KIT_A_PATH` set | `ZEPHYR_MODULES`, `EXTRA_ZEPHYR_MODULES` or `ZEPHYR_EXTRA_MODULES` set, in CMake or the environment |
 | --- | --- | --- | --- |
 | Development | Warning | Warning, the path is printed, the check runs on that tree | Not checked |
