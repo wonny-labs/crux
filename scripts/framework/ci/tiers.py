@@ -4,7 +4,7 @@
 
 This is the selector of Crux (its scripts/framework/ci/tiers.py at 62ed69f1), copied unchanged except
 for the names of this repository's documentation. Use it through scripts/framework/ci/run-tier.sh;
-CONTRIBUTING.md (section "CI tiers") and the Crux CI page linked there describe the tiers, the
+docs/framework/contributing.md (section "CI tiers") and the Crux CI page linked there describe the tiers, the
 selection rules and the options. The same code decides on every CI system: it reads plain git and environment values,
 never a CI service's API. Only the standard library is used (Python 3.11 or later).
 """
@@ -23,7 +23,7 @@ import tomllib
 import xml.etree.ElementTree as ET
 
 TIERS = ("fast", "full", "nightly")
-DOC = "CONTRIBUTING.md#ci-tiers"
+DOC = "docs/framework/contributing.md#ci-tiers"
 CHECK_KEYS = {"id", "job", "run", "scope", "fast", "tiers", "advisory"}
 JOB_KEYS = {"description", "env"}
 ZERO_SHA = re.compile(r"^0+$")

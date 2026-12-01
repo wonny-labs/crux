@@ -2,7 +2,7 @@ name: framework-rebuild
 
 # A thin wrapper: scripts/framework/ci/run-tier.sh runs the job rebuild of scripts/framework/ci/checks.toml, which builds
 # the base image twice, in two fresh workspaces at different paths, and compares zephyr.bin and
-# firmware_identity (CONTRIBUTING.md, CI tiers). It publishes nothing and uploads no artefact.
+# firmware_identity (docs/framework/contributing.md, CI tiers). It publishes nothing and uploads no artefact.
 #
 # Crux's .github/workflows/ci.yml calls this workflow for every pull request, merge to main and
 # nightly run, and its ci-gate job needs it. A called workflow has no trigger, path filter or
@@ -12,7 +12,7 @@ on:
   workflow_call:
     inputs:
       tier:
-        description: "Tier to run; empty runs the tier of the event (CONTRIBUTING.md, CI tiers)"
+        description: "Tier to run; empty runs the tier of the event (docs/framework/contributing.md, CI tiers)"
         type: string
         default: ""
       base:
@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       tier:
-        description: "Tier to run (CONTRIBUTING.md, CI tiers)"
+        description: "Tier to run (docs/framework/contributing.md, CI tiers)"
         type: choice
         options: [full, fast, nightly]
         default: full

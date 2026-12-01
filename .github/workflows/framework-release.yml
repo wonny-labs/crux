@@ -1,7 +1,7 @@
 name: framework-release
 
 # A thin wrapper: scripts/framework/ci/run-tier.sh runs the job release of scripts/framework/ci/checks.toml, a dry run of
-# the release flow (CONTRIBUTING.md, CI tiers). It publishes nothing: it creates no tag or GitHub
+# the release flow (docs/framework/contributing.md, CI tiers). It publishes nothing: it creates no tag or GitHub
 # Release and uploads no artefact. Publishing waits for the owner's approval of a tag.
 #
 # Crux's .github/workflows/ci.yml calls this workflow for every pull request, merge to main and
@@ -12,7 +12,7 @@ on:
   workflow_call:
     inputs:
       tier:
-        description: "Tier to run; empty runs the tier of the event (CONTRIBUTING.md, CI tiers)"
+        description: "Tier to run; empty runs the tier of the event (docs/framework/contributing.md, CI tiers)"
         type: string
         default: ""
       base:
@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       tier:
-        description: "Tier to run (CONTRIBUTING.md, CI tiers)"
+        description: "Tier to run (docs/framework/contributing.md, CI tiers)"
         type: choice
         options: [full, fast, nightly]
         default: full

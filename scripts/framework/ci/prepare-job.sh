@@ -8,7 +8,7 @@
 # tools, and only when the tier selected a check of the job. The clone must be the folder
 # crux in the west workspace folder. The workspace comes from scripts/framework/ci/west-framework.yml,
 # Crux's manifest without the wolf projects. A job whose checks set up their own workspace, or
-# need none, prepares nothing here. See CONTRIBUTING.md#ci-tiers.
+# need none, prepares nothing here. See docs/framework/contributing.md#ci-tiers.
 set -euo pipefail
 job=${1:-}
 if [[ -z "$job" || $# -ne 1 ]]; then
@@ -17,7 +17,7 @@ if [[ -z "$job" || $# -ne 1 ]]; then
 fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 if [[ "$(basename "$repo")" != crux ]]; then
-    printf 'error: the clone must be the folder crux in the west workspace folder, and it is %s. See CONTRIBUTING.md#ci-tiers.\n' "$(basename "$repo")" >&2
+    printf 'error: the clone must be the folder crux in the west workspace folder, and it is %s. See docs/framework/contributing.md#ci-tiers.\n' "$(basename "$repo")" >&2
     exit 2
 fi
 cd "$(dirname "$repo")"
@@ -59,7 +59,7 @@ case "$job" in
         install_sdk
         ;;
     *)
-        printf 'error: scripts/framework/ci/prepare-job.sh does not know job %s. Add its set-up here. See CONTRIBUTING.md#ci-tiers.\n' "$job" >&2
+        printf 'error: scripts/framework/ci/prepare-job.sh does not know job %s. Add its set-up here. See docs/framework/contributing.md#ci-tiers.\n' "$job" >&2
         exit 2
         ;;
 esac

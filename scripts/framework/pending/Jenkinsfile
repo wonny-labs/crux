@@ -1,4 +1,4 @@
-// CI on Jenkins: a thin wrapper around scripts/framework/ci/run-tier.sh (CONTRIBUTING.md, CI tiers).
+// CI on Jenkins: a thin wrapper around scripts/framework/ci/run-tier.sh (docs/framework/contributing.md, CI tiers).
 //
 // A Multibranch Pipeline builds branches and change requests. The tier comes from the build:
 // a branch build runs fast, a change request full, the default branch full after a merge, and the
@@ -28,7 +28,7 @@ pipeline {
     agent none
     parameters {
         choice(name: 'TIER', choices: ['auto', 'fast', 'full', 'nightly'],
-               description: 'CI tier (CONTRIBUTING.md, CI tiers). auto decides from the build.')
+               description: 'CI tier (docs/framework/contributing.md, CI tiers). auto decides from the build.')
     }
     triggers {
         cron(env.BRANCH_NAME == 'main' ? 'H 2 * * *' : '')

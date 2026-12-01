@@ -4,7 +4,7 @@ name: framework-budget
 # scripts/framework/ci/run-tier.sh. scripts/framework/ci/budget.sh builds the configuration with the Zephyr baseline gate
 # required and checks its static resource use against tests/framework/fixture/image/budgets/limits.json. It prints the numbers to
 # the log and to the job summary. No image, ELF or map file is uploaded, because the repository
-# publishes hashes only (CONTRIBUTING.md, CI tiers).
+# publishes hashes only (docs/framework/contributing.md, CI tiers).
 #
 # Crux's .github/workflows/ci.yml calls this workflow for every pull request, merge to main and
 # nightly run, and its ci-gate job needs it. A called workflow has no trigger, path filter or
@@ -14,7 +14,7 @@ on:
   workflow_call:
     inputs:
       tier:
-        description: "Tier to run; empty runs the tier of the event (CONTRIBUTING.md, CI tiers)"
+        description: "Tier to run; empty runs the tier of the event (docs/framework/contributing.md, CI tiers)"
         type: string
         default: ""
       base:
@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       tier:
-        description: "Tier to run (CONTRIBUTING.md, CI tiers)"
+        description: "Tier to run (docs/framework/contributing.md, CI tiers)"
         type: choice
         options: [full, fast, nightly]
         default: full

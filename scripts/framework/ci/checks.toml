@@ -1,5 +1,5 @@
 # The CI checks of this repository and the rules that pick them for each tier.
-# scripts/framework/ci/run-tier.sh reads this file; CONTRIBUTING.md (section "CI tiers") describes the tiers,
+# scripts/framework/ci/run-tier.sh reads this file; docs/framework/contributing.md (section "CI tiers") describes the tiers,
 # and the format is that of the Crux map file (the Crux page linked from there).
 #
 # Every check runs with `bash -eo pipefail -c <run>` from the repository root, which is the folder

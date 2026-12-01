@@ -122,7 +122,7 @@ a reviewer verifies.
   part runs in a scenario of `tests/framework`, which the `base` job runs (CONTRIBUTING.md, "Changing behaviour").
 - [ ] **Existing checks are extended, not loosened.** CONTRIBUTING.md, "Changing behaviour", says: "Extend a check
   rather than loosen it." A new check id goes into `EXPECTED_FULL` in `tests/framework/tooling/test_ci_tiers.py`
-  (CONTRIBUTING.md, "CI tiers").
+  ([contributing.md, "CI tiers"](contributing.md#ci-tiers)).
 - [ ] **A driver or HAL question is raised, not settled in passing.** A change that adds GPIO, I2C or SPI use, or a
   Zephyr driver header in `tests/framework/fixture/image/src`, meets the rules in [adding-a-capability.md](adding-a-capability.md), section 5. The
   roadmap records GPIO, I2C and SPI as out of scope. CONTRIBUTING.md does not rule on them.

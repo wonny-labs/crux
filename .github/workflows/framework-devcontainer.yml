@@ -2,7 +2,7 @@ name: framework-devcontainer
 
 # A thin wrapper: scripts/framework/ci/run-tier.sh runs the job devcontainer of scripts/framework/ci/checks.toml, which
 # builds the dev container image from scripts/framework/pending/devcontainer/Dockerfile and runs checks inside it through
-# scripts/framework/dev-shell.sh (CONTRIBUTING.md, CI tiers). west.yml is in the job's scope because a move
+# scripts/framework/dev-shell.sh (docs/framework/contributing.md, CI tiers). west.yml is in the job's scope because a move
 # of a pin changes the Zephyr requirement files that setup.sh installs; a merge to main with such a
 # change runs it too. scripts/framework/ci/ holds the checks.
 #
@@ -14,7 +14,7 @@ on:
   workflow_call:
     inputs:
       tier:
-        description: "Tier to run; empty runs the tier of the event (CONTRIBUTING.md, CI tiers)"
+        description: "Tier to run; empty runs the tier of the event (docs/framework/contributing.md, CI tiers)"
         type: string
         default: ""
       base:
@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       tier:
-        description: "Tier to run (CONTRIBUTING.md, CI tiers)"
+        description: "Tier to run (docs/framework/contributing.md, CI tiers)"
         type: choice
         options: [full, fast, nightly]
         default: full

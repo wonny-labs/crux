@@ -685,7 +685,7 @@ class RunnerTest(unittest.TestCase):
         self.assertNotIn("after-ran", result.stdout)
         self.assertNotIn("other-ran", result.stdout)
         self.assertIn("scripts/framework/ci/run-tier.sh full --job one --check fails", result.stderr)
-        self.assertIn("CONTRIBUTING.md#ci-tiers", result.stderr)
+        self.assertIn("docs/framework/contributing.md#ci-tiers", result.stderr)
 
     def test_junit_and_logs_are_written(self):
         self.run_tier("full", "--job", "one")
@@ -1128,6 +1128,24 @@ class JenkinsTest(unittest.TestCase):
             with self.subTest(workflow=path.name):
                 self.assertNotIn("Jenkinsfile", path.read_text())
                 self.assertNotIn("scripts/framework/ci/jenkins", path.read_text())
+
+
+class TierSectionReferences(unittest.TestCase):
+    """The tiers are described in docs/framework/contributing.md; Crux's CONTRIBUTING.md has no such
+    section, so every pointer to it names the framework guide (ADR-0032)."""
+
+    def test_every_pointer_to_the_ci_tiers_section_names_the_framework_guide(self):
+        root = Path(__file__).resolve().parents[3]
+        guide = root / "docs" / "framework" / "contributing.md"
+        self.assertRegex(guide.read_text(), r"(?m)^#+ CI tiers$")
+        self.assertNotRegex((root / "CONTRIBUTING.md").read_text(), r"(?m)^#+ CI tiers$")
+        names = subprocess.run(
+            ["git", "-C", str(root), "grep", "-l", "-E",
+             r"CONTRIBUTING\.md(#ci-tiers|, CI tiers| \(section .CI tiers)", "--",
+             ".", ":!docs/framework/findings", ":!docs/framework/history",
+             ":!docs/framework/changelog.md", ":!docs/evidence"],
+            capture_output=True, text=True).stdout.split()
+        self.assertEqual([], names)
 
 
 if __name__ == "__main__":
