@@ -330,7 +330,7 @@ class QuickStart(Page):
         self.assertIn("bash scripts/framework/dev-shell.sh " + ROOT_TWISTER, commands)
         # dev-shell.sh runs a command with the repository as working directory, so the tutorial
         # needs no change into the workspace folder, which the container job does.
-        self.assertIn("-w /workspaces/ws/crux-controller", self.shell)
+        self.assertIn("-w /workspaces/ws/crux)", self.shell)
         # The container job and the base job run the checks of the CI map file.
         container_job = norm(ci_map.commands("devcontainer"))
         self.assertIn("cd /workspaces/ws " + ONE_SHOT_TWISTER, container_job)
@@ -791,7 +791,7 @@ class Troubleshooting(unittest.TestCase):
                                  "measured but no limit is declared",
                                  "a limit is declared but the region was not measured"),
             "scripts/framework/ci/budget.sh": ("the capability was not built",),
-            "scripts/framework/dev-shell.sh": ("the clone must be in a folder named crux-controller",),
+            "scripts/framework/dev-shell.sh": ("the clone must be in a folder named crux,",),
             "scripts/framework/pending/devcontainer/setup.sh": ("the clone is in a folder named", "looks like a home directory",
                                        "failed during", "which is not a readable file",
                                        "is not a PEM certificate", "is incomplete",
