@@ -86,6 +86,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | Document | Type | What it is |
 |---|---|---|
 | [findings/README.md](findings/README.md) | Entry (index) | The map from step ids to build configurations, and a table of all notes. |
+| [findings/base-reset-buttons.md](findings/base-reset-buttons.md) | Record | Which reset button kept the retained boot record of `base` on one board. |
 | [findings/file-binding-has-no-public-header.md](findings/file-binding-has-no-public-header.md) | Record | A product could not bind the File provider with public means. |
 | [findings/management-has-no-public-composition.md](findings/management-has-no-public-composition.md) | Record | Which management features had no public composition, and the licence limits. |
 | [findings/s2-first-board-run.md](findings/s2-first-board-run.md) | Record | The two runs of the former `net` image on one board and bench. |

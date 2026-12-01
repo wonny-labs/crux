@@ -2,8 +2,9 @@
 
 This file follows the idea of [Keep a Changelog](https://keepachangelog.com/). There is no release
 yet and no tag, so everything below is unreleased: it is what the `main` branch contains. No image built
-from `main` has run on a board; the only board record is of the `net` image, which `main` does not build (see
-`docs/findings/s2-first-board-run.md`). Entries below the first section name the build configurations by their
+from `main` has been shown on a board beyond boot log lines of `base` across resets (see
+`docs/findings/base-reset-buttons.md`); the other board record is of the `net` image, which `main` does not build
+(`docs/findings/s2-first-board-run.md`). Entries below the first section name the build configurations by their
 earlier step ids, S0 to S6.
 
 ## Unreleased
@@ -11,8 +12,10 @@ earlier step ids, S0 to S6.
 ### Board reset buttons
 
 - [Board bring-up](docs/board-bring-up.md#reset-buttons) says which reset button of the RT1060-EVKB keeps the retained
-  boot record, and specification section 5.6 states what one board has shown (issue 138). Documents only; no
-  compatibility effect.
+  boot record (issue 138).
+- A [finding](docs/findings/base-reset-buttons.md) records what one board showed (issue 137), and the pages that said
+  that no `base` image had run on a board now say what that record covers.
+- Documents and the tests that pin their text only; no compatibility effect.
 
 ### Public names
 

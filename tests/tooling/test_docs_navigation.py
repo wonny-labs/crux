@@ -302,7 +302,9 @@ class Terminology(unittest.TestCase):
         text = flat("README.md")
         self.assertIn("There is no release.", text)
         self.assertIn("docs/roadmap.md", text)
-        self.assertIn("No `minimal` or `base` image has run on a board.", flat("docs/roadmap.md"))
+        # Behaviour change (issue 138): `base` has a narrow board record, `minimal` has none.
+        self.assertIn("No `minimal` image has run on a board.", flat("docs/roadmap.md"))
+        self.assertIn("one of boot log lines of the `base` image across resets", flat("docs/roadmap.md"))
 
 
 class EntryPageHomes(unittest.TestCase):
@@ -316,7 +318,8 @@ class EntryPageHomes(unittest.TestCase):
         for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(template/README.md)",
                        "It runs on Zephyr today, as a Zephyr module.", "developers of device products",
                        "not a finished product", "There is no release.",
-                       "No image built from `main` has run on a board", "(#status-and-limits)"):
+                       "On a board, only boot log lines of the `base` image across resets are recorded",
+                       "(#status-and-limits)"):
             self.assertIn(needle, intro, needle)
         self.assertNotRegex(intro, r"(?i)linux")
 
@@ -551,10 +554,34 @@ class StaticAnalysisLimits(unittest.TestCase):
         self.assertEqual([], [p for p in (ROOT / "tests").rglob("*.js")])
 
     def test_the_board_status_has_one_home_the_roadmap(self):
-        self.assertIn("No image built from `main` has run on a board. The only board record is of the `net` image",
-                      flat("docs/roadmap.md"))
+        # Behaviour change (issue 138): two board records, each with its limit.
+        self.assertIn("There are two board records: one of boot log lines of the `base` image across resets, "
+                      "and one of the `net` image", flat("docs/roadmap.md"))
         self.assertIn("it ran twice, on one RT1060-EVKB Rev B on one bench", flat("docs/roadmap.md"))
         self.assertNotIn("ran twice", flat("README.md"))
+
+
+class BaseResetButtonRecord(unittest.TestCase):
+    """The board record of the base image says what was seen and what was not (issue 138)."""
+
+    NOTE = "docs/findings/base-reset-buttons.md"
+
+    def test_the_note_names_its_revision_board_and_log_lines(self):
+        text = flat(self.NOTE)
+        for needle in ("23c682d3bb8d2b3147e58e69d3aad66bbc78505f",
+                       "revision not confirmed", "issues/137", "`reset cause=0x002`", "`boot class=normal counter=0",
+                       "`boot class=power counter=0", "`reset cause=0x024`"):
+            self.assertIn(needle, text, needle)
+
+    def test_the_note_claims_no_watchdog_or_software_reset_result(self):
+        part = " ".join(section(self.NOTE, "Not shown").split())
+        for needle in ("watchdog reset", "software reset", "removal of the supply", "non-zero boot counter",
+                       "jumper J6", "network"):
+            self.assertIn(needle, part, needle)
+
+    def test_the_rule_pages_link_the_record(self):
+        for page in ("docs/board-bring-up.md", "docs/design/controller-framework-spec.md", "docs/roadmap.md"):
+            self.assertIn("findings/base-reset-buttons.md", read(page).replace("(../findings/", "(findings/"), page)
 
 
 class ShellExamples(unittest.TestCase):

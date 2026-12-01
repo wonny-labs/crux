@@ -11,8 +11,8 @@ owner's explicit authorisation for each task (for example one run of one image),
 safe setup; an earlier approval does not carry over to a new task. If the authorisation is missing or unclear, stop
 before touching the board.
 
-**What has been run**: no image built from `main` has a board record. The only board record of this repository is of the
-`net` image, which `main` does not build ([roadmap](roadmap.md#what-has-run-on-a-board)).
+**What has been run**: the board records of this repository are of boot log lines of the base image across resets, and
+of the `net` image, which `main` does not build ([roadmap](roadmap.md#what-has-run-on-a-board)).
 [Crux's J-Link and usbipd guide](https://github.com/wonny-labs/crux/blob/7bdd6e2bd2840080085e0de0f4fb8e10fa1b2cf9/docs/board-jlink-usbipd.md)
 records, on Windows with WSL2, a usbipd attach without `--auto-attach`, `west flash` and **Board: Debug** in Crux's Dev Container, and a connection check, `west flash` and `west debugserver` with an earlier, separate board Dev Container configuration.
 
@@ -194,10 +194,11 @@ On one board both buttons logged `reset cause=0x002` (pin reset), so tell them a
 
 | Button | In the NXP MIMXRT1060-EVKB Board User Manual (MIMXRT1060-EVKBUM Rev. 0, section 1.7) | Retained record at the next boot |
 |---|---|---|
-| SW1 | Asserts reset to the SoC; how it gets there depends on jumper J6 (section 1.9) | Kept; `boot class=normal` (once) |
-| SW7 | Power-on reset: resets the system power except the SNVS domain | Lost; `boot class=power` (twice) |
+| SW1 | Asserts reset to the SoC; how it gets there depends on jumper J6 (section 1.9) | Kept: `boot class=normal` |
+| SW7 | Power-on reset: resets the system power except the SNVS domain | Lost: `boot class=power` |
 
-The manual says nothing about the retained region, so the last column comes from one board only ([issue 137](https://github.com/wonny-labs/crux-controller/issues/137)).
+The manual says nothing about the retained region.
+The last column and these log lines come from one board, whose revision is not confirmed ([finding](findings/base-reset-buttons.md)).
 
 ### Time server on the bench
 
@@ -225,7 +226,7 @@ server that answers on it. Without one, the time stays not synchronised and the 
    fails, the round logs `time set failed status=<status> reason=<reason> ...` instead
    (`framework/src/time_sync.c`).
 
-No board record of the base image exists, so this page gives no expected log. The record of the two runs of the `net`
+The board record of the base image holds only a few boot log lines, so this page gives no full expected log. The record of the two runs of the `net`
 image, which `main` does not build, is [docs/findings/s2-first-board-run.md](findings/s2-first-board-run.md).
 
 ## Other boards
@@ -239,13 +240,13 @@ the script do not support yet.
 
 ## Known limits
 
-- The base image has no board record ([roadmap](roadmap.md#what-has-run-on-a-board)).
-- A first run of the base image on a board needs a person present and a time limit decided before the board is
+- The board record of the base image shows none of its services ([roadmap](roadmap.md#what-has-run-on-a-board)).
+- A run of the base image on a board needs a person present and a time limit decided before the board is
   programmed. The image arms the hardware watchdog (WDOG1, alias `crux-watchdog0`) through health supervision: a
   startup step past its deadline or a hung framework thread ends in a reset ([architecture](architecture.md)), and a
   fault in the services of safe mode is left to a boot loader or the product's recovery path (specification R3),
   which the base image does not have, so the board can reset in a loop until it is recovered as the Crux board page
   describes. A debug session that halts the core also stops the feed, so the board may reset.
-- Nothing persists across a reset, because the medium is a RAM disk.
+- Nothing on the medium persists across a reset, because it is a RAM disk.
 - The SNTP default `192.168.77.1` needs a responder on UDP port 123 on the host peer, or the time stays not
   synchronised ([Time server on the bench](#time-server-on-the-bench)).

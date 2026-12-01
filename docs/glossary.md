@@ -165,8 +165,9 @@ of an issue.
 about this repository's use of Crux. Each statement in a finding carries a label, and the label set differs by note: Measured, Inferred and Open
 (the `file` note, where "Measured" means that a CI job produced the result), Measured, Inferred, Recorded and Open
 (the `system` and `sntp` notes, where "Measured" means that it was run locally while the note was written), Verified,
-Inferred and Not verified (the `management` groundwork note), Verified, Inferred, Recorded and Open (the `management` composition note), and
-Measured and Not shown (the `net` board-run note). "Recorded" is a CI result read from the job logs at a named revision. A finding is kept as written: when the pin or the facts
+Inferred and Not verified (the `management` groundwork note), Verified, Inferred, Recorded and Open (the `management` composition note),
+Measured and Not shown (the `net` board-run note), and Recorded and Not shown (the `base` reset-button note, where
+"Recorded" means stated in the issue that reported the run). In the other notes, "Recorded" is a CI result read from the job logs at a named revision. A finding is kept as written: when the pin or the facts
 move, a later result is added as a dated update or a banner and the recorded reading is not rewritten, so each
 note names the revision it was read at.
 
@@ -181,7 +182,7 @@ instead of hardware: no Ethernet PHY, no microSD card, no hardware watchdog and 
 CI runs the scenarios in `tests/framework`, which need the Mbed TLS modules of the Crux manifest, with Twister for
 `native_sim/native/64`. Each scenario builds the framework from the module; none boots the board image. A
 `native_sim` pass is not evidence about the board: the reset cause and the retained region of the board are
-facts that no board run has shown.
+facts that no board check has shown.
 
 **EVKB.** Short for the board the repository targets, written "NXP RT1060-EVKB Rev B" in prose and
 "RT1060-EVKB" in CI job names. CI passes it to `west build` as `mimxrt1060_evk@B//qspi`. In Zephyr's board naming that is the board

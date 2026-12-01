@@ -27,7 +27,7 @@ The repository builds two images of `app/`, each for the board and in CI:
 The base image is `app/` with the fragment `app/conf/base.conf` and the board overlays `net.overlay`,
 `management.overlay` and `retained.overlay`. Its services are those of [The controller framework](#the-controller-framework):
 health supervision, web management over HTTPS, the serial command line, time synchronisation over SNTP and the
-operator reboot. The base image has no board record yet; see the [roadmap](roadmap.md).
+operator reboot. The board record of the base image covers only boot log lines across resets; see the [roadmap](roadmap.md).
 
 ## Layers and zones
 
@@ -149,7 +149,8 @@ tests (`framework/src/boot_record.c`, `supervision.c`, `controller_state.c`, `re
 task watchdog, the retained region and the fatal error handler are in `framework/os`, and the status items and
 commands are in `framework/compose/supervision_start.c`. The status service shows the controller state, the boot
 counter, the watchdog state, the last-fault record and the thread with the least unused stack. Which reset cause
-the board reports and whether the retained region survives its resets are board facts that no board run has shown. The base image is `app/` with `app/conf/base.conf`:
+the board reports and whether the retained region survives its resets are board facts that no board check has shown
+([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says what one board has shown). The base image is `app/` with `app/conf/base.conf`:
 its `main()` calls the start function, and `app/CMakeLists.txt` links `crux::fwk` and calls
 `crux_fwk_image()`, which adds the route table and the packaged page to the target `app`. Without
 `CONFIG_CRUX_FWK` the same `main()` builds `minimal`.
