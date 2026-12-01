@@ -12,6 +12,7 @@ builds for native_sim alone, with the simulator's test entropy source.
 
 import pathlib
 import re
+import sys
 import stat
 import subprocess
 import unittest
@@ -19,6 +20,9 @@ import unittest
 import ci_map
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
+
+import framework_trees  # noqa: E402
 SCENARIO = "tests/framework/interactive"
 SCRIPT = "scripts/framework/run-native-sim.sh"
 PAGE = "docs/framework/native-sim-interactive.md"
@@ -48,6 +52,20 @@ def conf_values(path):
             values[key] = value
     return values
 
+
+
+def assert_crux_commit_in_history(case, sha):
+    """The Crux commit that a record names is part of this repository's history (ADR-0032 M7).
+
+    The framework used to pin Crux at that commit in its own west.yml; with the framework in this
+    repository the pin is gone and the commit is an ancestor instead."""
+    shallow = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--is-shallow-repository"],
+                             capture_output=True, text=True).stdout.strip()
+    if shallow == "true":
+        case.skipTest("shallow clone: the ancestry needs the full history (fetch-depth: 0)")
+    result = subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", sha, "HEAD"],
+                            capture_output=True, text=True)
+    case.assertEqual(0, result.returncode, f"{sha} is not in the history of HEAD")
 
 class Configuration(unittest.TestCase):
     def setUp(self):
@@ -159,15 +177,16 @@ class OffloadFix(unittest.TestCase):
         self.code = code_of(self.text)
 
     def test_only_the_interactive_configuration_includes_it(self):
-        tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True, capture_output=True,
-                                 text=True).stdout.split()
+        # The framework's own paths; Crux's tests/native has its own copy of the fix.
+        tracked = subprocess.run(["git", "ls-files", "--", *framework_trees.pathspecs(ROOT)], cwd=ROOT,
+                                 check=True, capture_output=True, text=True).stdout.split()
         users = [path for path in tracked
                  if (path.endswith((".cmake", "CMakeLists.txt", ".conf", ".yml", ".yaml", ".toml", ".sh"))
                      and path != OFFLOAD_FIX and "nsos_rdhup" in read(path))]
         self.assertEqual([f"{SCENARIO}/CMakeLists.txt"], users)
 
     def test_no_product_build_file_names_the_driver_or_the_copy(self):
-        for tree in ("app", "framework", "zephyr", "include", "release"):
+        for tree in ("applications/managed_controller", "framework", "scripts/framework/release"):
             self.assertTrue((ROOT / tree).is_dir(), tree)
             for path in (ROOT / tree).rglob("*"):
                 if path.is_file():
@@ -200,7 +219,7 @@ class OffloadFix(unittest.TestCase):
         for words in ("project-specific workaround", "tests/native/web_https/nsos_rdhup.cmake at bf9a0bb1fbc0",
                       "Removal:"):
             self.assertIn(words, self.text)
-        self.assertIn("bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d", read("west.yml"))
+        assert_crux_commit_in_history(self, "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d")
 
 
 class NoSecrets(unittest.TestCase):

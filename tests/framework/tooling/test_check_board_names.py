@@ -129,8 +129,8 @@ class Scope(unittest.TestCase):
         with Tree(files) as root:
             self.assertEqual(
                 ["applications/managed_controller/src/composition.c", "applications/managed_controller/src/composition.h", "applications/managed_controller/src/inner.h", "applications/managed_controller/src/main.c",
-                 "framework/compose/c.c", "framework/ports/zephyr/b.h", "framework/src/a.c",
-                 "framework/include/crux/fwk/framework.h", "zephyr/d.c"],
+                 "framework/compose/c.c", "framework/include/crux/fwk/framework.h",
+                 "framework/ports/zephyr/b.h", "framework/src/a.c"],
                 relative(root, check_board_names.scope(root)))
 
     def test_the_template_tests_board_files_and_build_files_are_outside(self):
@@ -180,7 +180,7 @@ class Problems(unittest.TestCase):
             "framework/ports/zephyr/w.c": "/* x */\n/* Crux System on the RT1060-EVKB */\n",
             "framework/src/p.h": "#define LIMIT 1 /* mimxrt1062 */\n",
             "framework/include/crux/fwk/framework.h": "/* stm32 */\n",
-            "zephyr/m.c": "#if defined(CONFIG_SOC_MIMXRT1062_CM7)\n#endif\n",
+            "framework/compose/m.c": "#if defined(CONFIG_SOC_MIMXRT1062_CM7)\n#endif\n",
             "applications/managed_controller/src/main.c": MAIN + "/* i.MX RT1060 */\n",
             "applications/managed_controller/src/composition.h": "/* esp32 */\n",
         }

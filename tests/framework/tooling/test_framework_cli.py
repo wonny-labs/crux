@@ -11,11 +11,15 @@ image types the first-account setup into an emulated UART.
 
 import pathlib
 import re
+import sys
 import unittest
 
 import ci_map
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
+
+import framework_trees  # noqa: E402
 SYMBOL = "CRUX_FWK_CLI_SERIAL"
 
 
@@ -90,7 +94,10 @@ class PortAndZone(unittest.TestCase):
         self.assertIsNotNone(block, "framework/compose/CMakeLists.txt builds cli_start.c under the symbol")
         self.assertIn("cli_start.c", block.group(1))
         self.assertIn("crux::cli_zephyr", block.group(1))
-        for path in sorted(ROOT.rglob("CMakeLists.txt")) + sorted(ROOT.rglob("*.cmake")):
+        # The framework's own paths (framework_trees.py); Crux's components and tests use the target.
+        trees = [ROOT / t for t in framework_trees.TREES if (ROOT / t).is_dir()]
+        for path in sorted(p for tree in trees for pattern in ("CMakeLists.txt", "*.cmake")
+                           for p in tree.rglob(pattern)):
             relative = path.relative_to(ROOT).as_posix()
             if relative.startswith(("build/", "framework/compose/")):
                 continue
@@ -179,7 +186,7 @@ class ContributingTable(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "scripts" / "framework"))
         import check_boundary
 
-        text = read("CONTRIBUTING.md")
+        text = read("docs/framework/contributing.md")
         rows = {line.split("|")[1].strip(): line for line in text.splitlines()
                 if line.startswith(("| `applications/managed_controller/", "| `framework/"))}
         for name in sorted(check_boundary.COMPOSITION_CRUX_HEADERS):

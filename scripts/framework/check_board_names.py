@@ -37,7 +37,7 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
-MODULE_TREES = ("framework", "zephyr", "include")
+MODULE_TREES = ("framework",)
 SUFFIXES = (".c", ".h")
 APP_BUILD_FILE = "applications/managed_controller/CMakeLists.txt"
 FRAMEWORK_CONDITION = "CONFIG_CRUX_FWK"

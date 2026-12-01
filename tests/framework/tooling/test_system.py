@@ -6,6 +6,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import subprocess
 import unittest
 
 
@@ -25,6 +26,20 @@ def includes(path):
     return re.findall(r"^\s*#\s*include\s*([<\"][^>\"]+[>\"])", c_code(path), re.M)
 
 
+
+def assert_crux_commit_in_history(case, sha):
+    """The Crux commit that a record names is part of this repository's history (ADR-0032 M7).
+
+    The framework used to pin Crux at that commit in its own west.yml; with the framework in this
+    repository the pin is gone and the commit is an ancestor instead."""
+    shallow = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--is-shallow-repository"],
+                             capture_output=True, text=True).stdout.strip()
+    if shallow == "true":
+        case.skipTest("shallow clone: the ancestry needs the full history (fetch-depth: 0)")
+    result = subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", sha, "HEAD"],
+                            capture_output=True, text=True)
+    case.assertEqual(0, result.returncode, f"{sha} is not in the history of HEAD")
+
 class SystemSources(unittest.TestCase):
     """Crux System through the boundary: the framework uses <crux/system.h> only."""
 
@@ -40,7 +55,7 @@ class SystemSources(unittest.TestCase):
         # <zephyr/sys/reboot.h> inside Crux. A product never needs them, and no zone lists them.
         for header in ("zephyr/drivers/watchdog.h", "zephyr/drivers/hwinfo.h",
                        "zephyr/sys/reboot.h", "fsl_wdog.h"):
-            for tree in ("applications/managed_controller/src", "framework/src", "framework/compose", "framework/ports/zephyr", "include"):
+            for tree in ("applications/managed_controller/src", "framework/src", "framework/compose", "framework/ports/zephyr", "framework/include"):
                 with tempfile.TemporaryDirectory() as directory:
                     path = pathlib.Path(directory) / tree / "x.c"
                     path.parent.mkdir(parents=True)
@@ -122,9 +137,8 @@ class SystemFindings(unittest.TestCase):
     def test_the_changelog_names_system(self):
         self.assertIn("`system`", (ROOT / "docs" / "framework" / "changelog.md").read_text())
 
-    def test_the_manifest_pins_the_approved_commit(self):
-        manifest = (ROOT / "west.yml").read_text()
-        self.assertIn("revision: bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d", manifest)
+    def test_the_crux_commit_of_the_note_is_in_the_history(self):
+        assert_crux_commit_in_history(self, "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d")
 
 
 class SystemStartFailureWording(unittest.TestCase):

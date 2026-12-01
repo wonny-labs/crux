@@ -34,15 +34,19 @@ Known limits, not scheduled to be fixed:
 import pathlib
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
+
+import framework_trees  # noqa: E402
 
 CRUX_PREFIX = re.compile(r"^(?:crux_|CRUX_)")
 # The registered tag of this repository inside the Crux namespace.
 FAMILY_TAG = re.compile(r"^(?:crux_fwk_|CRUX_FWK_)")
-CRUX_TREES = ("app", "framework", "include")
+CRUX_TREES = (framework_trees.APPLICATION, "framework")
 CONFIG_PREFIX = re.compile(r"^CONFIG_")
 
 TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9][A-Za-z0-9_.]*|\S")
@@ -414,7 +418,7 @@ class ProductTree(unittest.TestCase):
         self.assertEqual([], offenders(tracked(ROOT, CRUX_TREES), ROOT, CRUX_PREFIX, FAMILY_TAG))
 
     def test_the_framework_names_are_in_its_tag(self):
-        names = {name for file in tracked(ROOT, ("include",))
+        names = {name for file in tracked(ROOT, ("framework/include",))
                  for name, _ in definitions(file.read_text(errors="replace"))}
         for name in ("crux_fwk_start", "crux_fwk_app_t", "crux_fwk_status_t", "CRUX_FWK_OK",
                      "CRUX_FWK_VERSION_STRING"):
@@ -483,13 +487,13 @@ class ConfigDefinitions(unittest.TestCase):
 
 class ConfigNamespace(unittest.TestCase):
     def test_the_scan_covers_headers_sources_and_tests(self):
-        files = [str(f.relative_to(ROOT)) for f in tracked(ROOT, (".",))]
+        files = [str(f.relative_to(ROOT)) for f in tracked(ROOT, framework_trees.pathspecs(ROOT))]
         for expected in ("applications/managed_controller/src/composition.h", "applications/managed_controller/src/composition.c",
                          "tests/framework/host/test_startup.c", "tests/framework/storage/src/test_storage.c"):
             self.assertIn(expected, files)
 
     def test_no_tracked_c_or_header_file_defines_a_config_identifier(self):
-        self.assertEqual([], offenders(tracked(ROOT, (".",)), ROOT, CONFIG_PREFIX))
+        self.assertEqual([], offenders(tracked(ROOT, framework_trees.pathspecs(ROOT)), ROOT, CONFIG_PREFIX))
 
     def test_a_config_definition_in_a_copy_of_a_header_is_found(self):
         original = (ROOT / "applications/managed_controller/src/composition.h").read_text()

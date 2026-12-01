@@ -6,6 +6,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import subprocess
 import unittest
 
 
@@ -41,6 +42,20 @@ def kconfig_block(name):
     assert block is not None, f"no config {name} in framework/Kconfig"
     return block.group(1)
 
+
+
+def assert_crux_commit_in_history(case, sha):
+    """The Crux commit that a record names is part of this repository's history (ADR-0032 M7).
+
+    The framework used to pin Crux at that commit in its own west.yml; with the framework in this
+    repository the pin is gone and the commit is an ancestor instead."""
+    shallow = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--is-shallow-repository"],
+                             capture_output=True, text=True).stdout.strip()
+    if shallow == "true":
+        case.skipTest("shallow clone: the ancestry needs the full history (fetch-depth: 0)")
+    result = subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", sha, "HEAD"],
+                            capture_output=True, text=True)
+    case.assertEqual(0, result.returncode, f"{sha} is not in the history of HEAD")
 
 class SntpPolicy(unittest.TestCase):
     """The policy is plain C: it includes ISO C only, so the host builds it with no Crux or
@@ -176,8 +191,8 @@ class SntpAdapter(unittest.TestCase):
         found = includes(self.ADAPTER)
         self.assertIn("<zephyr/kernel.h>", found)
         self.assertIn("<zephyr/net/sntp.h>", found)
-        self.assertIn('"../src/time_sync_port.h"', found)
-        self.assertIn('"../src/time_sync_policy.h"', found)
+        self.assertIn('"../../src/time_sync_port.h"', found)
+        self.assertIn('"../../src/time_sync_policy.h"', found)
 
     def test_it_includes_no_socket_posix_or_crux_header(self):
         for name in includes(self.ADAPTER):
@@ -187,7 +202,7 @@ class SntpAdapter(unittest.TestCase):
                              name.startswith("<arpa") or name == "<netdb.h>", name)
             self.assertTrue(
                 name in ("<errno.h>", "<stdint.h>", "<stdbool.h>", "<stddef.h>", "<zephyr/kernel.h>",
-                         "<zephyr/net/sntp.h>") or name.startswith('"../src/'),
+                         "<zephyr/net/sntp.h>") or name.startswith('"../../src/'),
                 name,
             )
 
@@ -279,7 +294,7 @@ class SntpSources(unittest.TestCase):
 
     def test_the_glue_is_the_only_caller_of_the_time_authority_in_the_image(self):
         callers = {name: [] for name in self.AUTHORITY_CALLS}
-        for tree in ("app", "framework", "include"):
+        for tree in ("applications/managed_controller", "framework"):
             for path in sorted((ROOT / tree).rglob("*")):
                 if path.suffix not in (".c", ".h"):
                     continue
@@ -293,7 +308,7 @@ class SntpSources(unittest.TestCase):
         self.assertEqual([], callers["crux_realtime_invalidate"])
 
     def test_no_file_of_the_image_sets_the_native_clock(self):
-        for tree in ("app", "framework", "include"):
+        for tree in ("applications/managed_controller", "framework"):
             for path in sorted((ROOT / tree).rglob("*")):
                 if path.suffix not in (".c", ".h"):
                     continue
@@ -394,15 +409,15 @@ class SntpSources(unittest.TestCase):
         self.assertEqual(
             frozenset({"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"}),
             check_boundary.COMPOSITION_ZEPHYR_HEADERS)
-        self.assertEqual(["applications/managed_controller/src", "include", "framework/src", "framework/compose", "framework/ports/zephyr",
+        self.assertEqual(["applications/managed_controller/src", "framework/include", "framework/src", "framework/compose", "framework/ports/zephyr",
                           # Added with the fixture application (delivery stage 3); the zone
                           # allow-lists above stay as they were. The application template
                           # (delivery stage 4) adds a rule and no zone header.
-                          "tests/framework/fixture", "template"],
+                          "tests/framework/fixture", "templates/framework-product"],
                          [rule.directory for rule in check_boundary.RULES])
 
     def test_the_sntp_header_still_fails_outside_the_adapter_zone(self):
-        for tree in ("applications/managed_controller/src", "framework/src", "framework/compose", "include"):
+        for tree in ("applications/managed_controller/src", "framework/src", "framework/compose", "framework/include"):
             with tempfile.TemporaryDirectory() as directory:
                 path = pathlib.Path(directory) / tree / "x.c"
                 path.parent.mkdir(parents=True)
@@ -468,7 +483,7 @@ class SntpFindings(unittest.TestCase):
         self.assertNotIn("consult", text)
         self.assertIn("The question was whether a product thread may call `crux_realtime_set`", text)
         self.assertIn("not a Crux decision", text)
-        self.assertIn("docs/framework/time-contract.md", text)
+        self.assertIn("docs/time-contract.md", text)
         for needle in ("staleness is the product's", "write failure", "one writer of the native clock",
                        "events"):
             self.assertIn(needle, text, needle)
@@ -532,9 +547,8 @@ class SntpFindings(unittest.TestCase):
         self.assertIn("SNTP", text)
         self.assertIn("unauthenticated", text)
 
-    def test_the_manifest_pins_the_approved_commit(self):
-        manifest = (ROOT / "west.yml").read_text()
-        self.assertIn("revision: bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d", manifest)
+    def test_the_crux_commit_of_the_note_is_in_the_history(self):
+        assert_crux_commit_in_history(self, "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d")
 
 
 if __name__ == "__main__":

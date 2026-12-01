@@ -14,12 +14,16 @@ and notes name as history.
 import pathlib
 import re
 import subprocess
+import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
+
+import framework_trees  # noqa: E402
 
 # Files that keep old names on purpose: records, and this file, which spells the old roots.
-KEPT = ("CHANGELOG.md", "docs/framework/findings/", "docs/framework/history/", "tests/framework/tooling/test_framework_names.py")
+KEPT = ("docs/framework/changelog.md", "docs/framework/findings/", "docs/framework/history/", "tests/framework/tooling/test_framework_names.py")
 
 OLD_NAMES = re.compile(
     r"\bcontroller_(?:framework|app)_\w*"
@@ -36,7 +40,9 @@ OLD_NAMES = re.compile(
 
 
 def tracked_text_files():
-    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], check=True, capture_output=True)
+    # The framework's paths only; Crux's own files have Crux's naming checks.
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", *framework_trees.pathspecs(ROOT)],
+                         check=True, capture_output=True)
     for name in sorted(n.decode() for n in out.stdout.split(b"\0") if n):
         path = ROOT / name
         if name.startswith(KEPT) or not path.is_file() or path.is_symlink():
@@ -91,7 +97,7 @@ def file_scope_functions(text):
 
 
 def external_functions():
-    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "framework", "include"],
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "framework"],
                          check=True, capture_output=True)
     found = set()
     for name in (n.decode() for n in out.stdout.split(b"\0") if n):

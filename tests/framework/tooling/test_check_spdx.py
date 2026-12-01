@@ -262,7 +262,7 @@ class ThisRepository(unittest.TestCase):
                     shutil.copy2(source, copy / name)
             git(copy, "add", "-A")
             self.assertEqual(0, run(copy).returncode, "the copy must pass before the mutation")
-            target = copy / "app" / "src" / "main.c"
+            target = copy / "applications" / "managed_controller" / "src" / "main.c"
             target.write_text(
                 target.read_text().replace("/* SPDX-License-Identifier: Apache-2.0 */\n", "", 1)
             )

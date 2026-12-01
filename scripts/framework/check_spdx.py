@@ -8,6 +8,7 @@ when the first is a shebang, is exactly
     /* SPDX-License-Identifier: Apache-2.0 */     files with the suffix .c or .h
     # SPDX-License-Identifier: Apache-2.0         the other covered files
 
+Only the framework's paths are read (framework_trees.py); Crux's own files have Crux's checks.
 Covered files are the tracked and the untracked, not ignored, files named CMakeLists.txt or
 Kconfig, and the files with the suffix .c, .h, .py, .sh or .cmake. Configuration (.conf), device
 tree overlays, documents, JSON, YAML and the web assets of the management page are not covered:
@@ -27,6 +28,9 @@ import os
 import pathlib
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import framework_trees  # noqa: E402
 
 IDENTIFIER = "SPDX-License-Identifier: Apache-2.0"
 C_HEADER = f"/* {IDENTIFIER} */"
@@ -58,7 +62,8 @@ def list_files(repo):
     """Tracked and untracked, not ignored, files of the repository that still exist."""
     try:
         output = subprocess.run(
-            ["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            ["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+             "--", *framework_trees.pathspecs(repo)],
             check=True, capture_output=True,
         ).stdout
     except (OSError, subprocess.CalledProcessError) as error:

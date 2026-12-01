@@ -5,6 +5,7 @@ of it yet. Written test first, one slice at a time. Nothing here builds or runs 
 
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -262,7 +263,7 @@ class ManagementPort(unittest.TestCase):
 
     def test_a_zephyr_include_in_the_port_would_be_found_by_the_boundary_check(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = pathlib.Path(directory) / "app" / "src" / "management_port.h"
+            path = pathlib.Path(directory) / "applications" / "managed_controller" / "src" / "management_port.h"
             path.parent.mkdir(parents=True)
             path.write_text("#include <zephyr/kernel.h>\n")
             found = check_boundary.check(directory)
@@ -339,7 +340,7 @@ class ManagementNotBuilt(unittest.TestCase):
             self.assertNotIn("management_start", text)
         self.assertIn("management_start.c", compose)
         self.assertNotIn("management_policy", compose)
-        for tree in ("app", "framework", "zephyr"):
+        for tree in ("applications/managed_controller", "framework"):
             for path in sorted((ROOT / tree).rglob("CMakeLists.txt")):
                 self.assertNotIn("management_port", "\n".join(code_lines(path)), str(path))
 
@@ -370,7 +371,7 @@ class ManagementNotBuilt(unittest.TestCase):
         allowed = {"applications/managed_controller/src/composition.c", "framework/compose/management_start.c",
                    "framework/src/framework.c", "framework/compose/supervision_start.c",
                    "framework/include/crux/fwk/framework_management.h"}
-        paths = [p for tree in ("app", "framework", "include")
+        paths = [p for tree in ("applications/managed_controller", "framework")
                  for p in (ROOT / tree).rglob("*") if p.suffix in (".c", ".h")]
         for path in sorted(paths):
             relative = path.relative_to(ROOT).as_posix()
@@ -974,8 +975,9 @@ class ManagementWorkflows(unittest.TestCase):
             self.assertEqual(name in ("pins", "base", "budget-base", "devcontainer", "rebuild", "release",
                                       "scheduled-main"),
                              "+crux-secure-management" in text, name)
-        manifest = (ROOT / "west.yml").read_text()
-        self.assertNotIn("group-filter", manifest)
+        # Crux's manifest lists the group only to keep it off.
+        manifest = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
+        self.assertNotIn("+crux-secure-management", manifest.get("group-filter", []))
 
     def test_the_pins_job_comment_no_longer_says_that_no_job_fetches_with_the_group_on(self):
         self.assertNotIn("no job fetches or builds with", (ROOT / ".github" / "workflows" / "framework-ci.yml").read_text())
@@ -1076,7 +1078,7 @@ class ManagementStepNote(unittest.TestCase):
     def test_the_note_says_that_a_client_side_refusal_cannot_be_fully_excluded_in_process(self):
         text = self.words()
         self.assertIn("a refusal on the client side cannot be fully excluded in one process", text)
-        self.assertIn("docs/framework/https-composition.md", text)
+        self.assertIn("docs/https-composition.md", text)
         self.assertIn("openssl s_client", text)
         self.assertIn("positive control", text)
 
@@ -1130,7 +1132,7 @@ class ManagementStepNote(unittest.TestCase):
         text = self.words()
         for needle in ("tests/zephyr/entropy_boot", "no private include workaround", "<crux/cli_zephyr.h>",
                        "2,000 ms", "select them for themselves", "no request has been filed",
-                       "docs/framework/architecture.md"):
+                       "docs/architecture.md"):
             self.assertIn(needle.lower(), text.lower(), needle)
 
     def test_the_note_lists_what_the_scenario_cannot_show_and_what_is_not_verified(self):
@@ -1153,7 +1155,7 @@ class ManagementStepNote(unittest.TestCase):
 
     def test_the_readme_the_changelog_and_the_roadmap_point_at_the_note(self):
         # Approved behaviour change: the README links the findings index, which lists the note.
-        for name in ("docs/framework/findings/README.md", "CHANGELOG.md", "docs/framework/roadmap.md"):
+        for name in ("docs/framework/findings/README.md", "docs/framework/changelog.md", "docs/framework/roadmap.md"):
             self.assertIn("s6-https-management.md", (ROOT / name).read_text(), name)
         self.assertIn("docs/framework/README.md", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
         changelog = " ".join((ROOT / "docs" / "framework" / "changelog.md").read_text().split())
@@ -1168,20 +1170,22 @@ class ManagementStepNote(unittest.TestCase):
         self.assertNotIn("Thread, Sync, Queue and Serial are not used.", architecture)
         self.assertIn("select them for themselves", architecture)
 
-    def test_the_manifest_comment_says_who_switches_the_group_on_and_the_group_stays_off(self):
-        manifest = (ROOT / "west.yml").read_text()
-        words = " ".join(manifest.replace("#", " ").split())
-        self.assertIn("only the jobs that build the base image switch the group on", words)
-        self.assertNotIn("no job enables the group or fetches with it on", words)
-        self.assertNotIn("group-filter", "\n".join(l for l in manifest.splitlines() if not l.strip().startswith("#")))
-
-    def test_west_yml_changed_in_comments_only(self):
+    def test_the_mbed_group_stays_off_in_the_crux_manifest(self):
+        # The framework's own manifest is gone (ADR-0032); Crux's manifest keeps the group off, and a
+        # job or product switches it on for itself.
         data = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
-        crux = next(p for p in data["projects"] if p["name"] == "crux")
-        self.assertEqual(self.PIN, crux["revision"])
-        self.assertEqual({"name-blocklist": ["wolfssl", "wolfssh", "wolfpsa"]}, crux["import"])
-        self.assertEqual(["crux", "picolibc"], [p["name"] for p in data["projects"]])
+        self.assertIn("-crux-secure-management", data["group-filter"])
+        self.assertNotIn("+crux-secure-management", data["group-filter"])
 
+    def test_the_crux_commit_of_the_note_is_in_the_history_and_products_block_the_wolf_projects(self):
+        shallow = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--is-shallow-repository"],
+                                 capture_output=True, text=True).stdout.strip()
+        if shallow != "true":
+            result = subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", self.PIN, "HEAD"])
+            self.assertEqual(0, result.returncode, f"{self.PIN} is not in the history of HEAD")
+        template = yaml.safe_load((ROOT / "templates" / "framework-product" / "west.yml").read_text())["manifest"]
+        crux = next(p for p in template["projects"] if p["name"] == "crux")
+        self.assertEqual({"name-blocklist": ["wolfssl", "wolfssh", "wolfpsa"]}, crux["import"])
 
 class ManagementFindings(unittest.TestCase):
     NOTE = ROOT / "docs" / "framework" / "findings" / "s6-https-management-gaps.md"
@@ -1221,14 +1225,14 @@ class ManagementFindings(unittest.TestCase):
     def test_the_note_covers_the_locks_gap_with_the_symbol_and_its_state(self):
         text = self.words()
         for needle in ("CONFIG_CRUX_PSA_THREADING", "Experimental", "off by default",
-                       "framework/Kconfig", "open at the previous pin", "addressed at 8e3737d2"):
+                       "zephyr/Kconfig", "open at the previous pin", "addressed at 8e3737d2"):
             self.assertIn(needle, text, needle)
 
     def test_the_note_covers_the_first_account_gap(self):
         text = self.words()
         for needle in ("<crux/cli_zephyr.h>", "crux_cli_serial_start", "crux_access_provision_first_account",
-                       "COMPOSITION_CRUX_HEADERS", "reviewed change", "scripts/framework/check_boundary.py",
-                       "tests/framework/tooling/test_boundary.py", "docs/framework/composition-zone.md"):
+                       "COMPOSITION_CRUX_HEADERS", "reviewed change", "scripts/check_boundary.py",
+                       "tests/tooling/test_boundary.py", "docs/composition-zone.md"):
             self.assertIn(needle, text, needle)
 
     def test_the_note_covers_the_route_sources_gap_without_a_workaround(self):
@@ -1243,12 +1247,12 @@ class ManagementFindings(unittest.TestCase):
                        "crux-secure-management", "runner of the S6 and budget jobs only",
                        "never in `west.yml`", "check_mbed_only.py",
                        "the Crux services select them for themselves", "product code includes none",
-                       "applications/managed_controller/Kconfig", "docs/framework/architecture.md", "S1 to S5 only"):
+                       "app/Kconfig", "docs/architecture.md", "S1 to S5 only"):
             self.assertIn(needle, text, needle)
 
     def test_the_note_states_the_timeout_limit_of_one_silent_client(self):
         text = self.words()
-        for needle in ("2,000 ms", "one silent client", "every other client", "docs/framework/https-composition.md"):
+        for needle in ("2,000 ms", "one silent client", "every other client", "docs/https-composition.md"):
             self.assertIn(needle, text, needle)
 
     def test_the_libc_default_is_not_presented_as_read_in_an_exported_file(self):

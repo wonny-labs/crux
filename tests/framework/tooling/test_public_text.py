@@ -3,15 +3,20 @@
 
 import pathlib
 import re
+import sys
 import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-PUBLIC = (
-    "scripts/framework/pending/devcontainer", ".github", "app", "budgets", "docs", "release", "scripts", "framework", "include",
-    "zephyr", "template", "tests/framework/host", "tests/framework", "tests/framework/product_integration",
-    "README.md", "SECURITY.md", "RELEASE.md", "CHANGELOG.md", "CONTRIBUTING.md",
-)
+sys.path.insert(0, str(ROOT / "scripts" / "framework"))
+
+import framework_trees  # noqa: E402
+# The framework's paths (framework_trees.py); Crux's own pages have Crux's own checks.
+# As before the move, the tooling tests and the template check, which spell the markers, are not.
+PUBLIC = tuple(t for t in framework_trees.TREES if t != "tests/framework") + tuple(
+    p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "tests" / "framework").iterdir())
+    if p.is_dir() and p.name not in ("tooling", "template")) + tuple(
+    p.relative_to(ROOT).as_posix() for p in sorted((ROOT / ".github" / "workflows").glob("framework-*.yml")))
 PRIVATE_REFERENCE = re.compile(r"\b(?:OD|WD)[0-9]+\b|skeleton plan|work package", re.IGNORECASE)
 
 
@@ -32,7 +37,7 @@ class PublicText(unittest.TestCase):
         self.assertEqual([], scan(ROOT, PUBLIC))
 
     def test_the_contribution_guide_is_scanned_and_exists(self):
-        self.assertIn("CONTRIBUTING.md", PUBLIC)
+        self.assertIn("docs/framework", PUBLIC)
         self.assertTrue((ROOT / "docs" / "framework" / "contributing.md").is_file())
 
     def test_a_private_reference_in_the_contribution_guide_is_found(self):
