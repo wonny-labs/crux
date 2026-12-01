@@ -50,7 +50,7 @@ Consumers of Crux-owned APIs include `<crux/...>` headers and use their public C
 
 ### Three layers for a product (ADR-0001)
 
-**Status.** [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), Decisions 1 and 2, is accepted. The domain is the "portable application logic", adapters are part of "platform composition", and the native-free boundary is unchanged. It prescribes no directory layout and adds no check. The two existing checks stay (`scripts/check-native-interfaces.py` and `cmake/CruxConsumerBoundary.cmake`). The product template carries an example include check for its domain (`templates/product/check_domain_includes.py`). A Host build of the domain is exercised by Crux's template test and is not yet a script that a product copies.
+**Status.** [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), Decisions 1 and 2, is accepted. The domain is the "portable application logic", adapters are part of "platform composition", and the native-free boundary is unchanged. It refines the roles above and replaces none of the roles. It prescribes no directory layout and adds no check. The two existing checks stay (`scripts/check-native-interfaces.py` and `cmake/CruxConsumerBoundary.cmake`). The product template carries an example include check for its domain (`templates/product/check_domain_includes.py`). A Host build of the domain is exercised by Crux's template test and is not yet a script that a product copies.
 
 | Layer | Owns | May use | Must not use | Tested by |
 | --- | --- | --- | --- | --- |
@@ -60,7 +60,7 @@ Consumers of Crux-owned APIs include `<crux/...>` headers and use their public C
 
 A **port** is a header that the product owns, in the domain's tree, written in the product's terms (a temperature, a valve position, a measurement period) and not in a device's terms such as a register or a bus. It holds no Zephyr type. An adapter implements it, and a Host fake implements it in tests. Crux publishes no product ports. A port becomes a Crux capability only under [Extending Crux](#extending-crux) and the rule against pass-through wrappers of native APIs in [AGENTS.md](../AGENTS.md#engineering-approach). A product that needs a Zephyr feature that Crux does not offer writes an adapter.
 
-**Which API to use.** Follow the [developer rule in Choosing an API](choosing-an-api.md). Thread, Sync and Serial are frozen for new product code: no new features, no real-time extension, existing users keep working, and the deprecation decision waits. In the layer table above, the domain's "public `<crux/NAME.h>` headers" therefore means the non-frozen ones. The product template's include check rejects the three frozen headers and `<crux/queue.h>` in the domain.
+**Which API to use.** Follow the [developer rule in Choosing an API](choosing-an-api.md). Thread, Sync and Serial are frozen for new product code: no new features, no real-time extension, existing users keep working, and the deprecation decision waits. In the layer table above, the domain's "public `<crux/NAME.h>` headers" therefore means the non-frozen ones. The product template's include check rejects the three frozen headers in the domain. It also rejects `<crux/queue.h>`, which Crux does not publish.
 
 Where Zephyr is allowed (Decision 2):
 
@@ -77,7 +77,7 @@ In a product, the ADR recommends two checks: a lexical include check per zone, a
 
 ### Current platform structure (ADR-0002)
 
-**Status.** The structure is accepted in [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md).
+**Status.** The structure is accepted in [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md). This subsection adds no interface and no check.
 
 ```mermaid
 flowchart TB
@@ -172,7 +172,7 @@ Tests remain under top-level `tests/`, grouped by capability or validation purpo
 
 ### Applications (proposal, not adopted)
 
-**Status.** No `applications/` folder exists. One is added only when a second image with a purpose name is needed ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8). `io_controller` and `managed_controller` are the names decided for them. The definition, admission conditions and limit below bind only once adopted. **The move of `samples/controller` into `applications/io_controller` is not scheduled** (its code is now under `tests/`); see [the status of the move](#status-of-the-move).
+**Status.** No `applications/` folder exists. One is added only when a second image with a purpose name is needed ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8). `io_controller` and `managed_controller` are the names decided for them. The definition, admission conditions and limit below bind only once adopted. **The move of the earlier `samples/controller` into `applications/io_controller` is not scheduled** (its code is now under `tests/`); see [the status of the move](#status-of-the-move).
 
 An application is a maintained, integrated image of Crux. A sample shows one capability, one framework or one scenario and makes none of the promises below.
 
@@ -186,13 +186,15 @@ An application is a maintained, integrated image of Crux. A sample shows one cap
 
 **A new application is admitted only when all three conditions hold:**
 
-| # | Condition |
-| --- | --- |
-| 1 | Its purpose is one that no existing application can serve. A different configuration of an existing application is preferred to a new application. |
-| 2 | It meets the definition above: CI on every code change, the README with its separate evidence and its limits, and a named maintenance responsibility |
-| 3 | It stays within the limit of three applications for now. A fourth needs the owner's decision to raise the limit. |
+| # | Condition | Why |
+| --- | --- | --- |
+| 1 | Its purpose is one that no existing application can serve. A different configuration of an existing application is preferred to a new application. | Each application is a promise that someone keeps |
+| 2 | It meets the definition above: CI on every code change, the README with its separate evidence and its limits, and a named maintenance responsibility | An image without the promise is a sample |
+| 3 | It stays within the limit of three applications for now. A fourth needs the owner's decision to raise the limit. | The CI and the evidence of each application cost upkeep |
 
-The two proposed applications:
+The folder name is `applications/`, not `apps/`, because the nRF Connect SDK, which documents [applications](https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/applications.html) apart from samples, uses that name, and Crux documents already say "reference applications" ([CONTRIBUTING](../CONTRIBUTING.md#testing-and-validation)).
+
+The two named applications:
 
 | Name | Purpose | Today |
 | --- | --- | --- |
@@ -211,7 +213,7 @@ Nothing is moved by this proposal.
 | --- | --- | --- |
 | 1 | It waits for the first board run of the S2 image (see the [board image profiles](board-image-profiles.md)) | That run |
 | 2 | Scripts under `scripts/` and `.github/workflows/host.yml` name the paths of the earlier `samples/controller` (now `tests/time_periodic`, `tests/boot_fixture` and `tests/board_images/integration_probe`), and all of them are protected paths | The owner's explicit approval of those changes. Among them, `scripts/check-native-interfaces.py` already treats `applications` as a portable root, so the Host and Zephyr compositions of a moved application need a deliberate classification, as `tests/time_periodic/host` and `tests/time_periodic/zephyr` have today |
-| 3 | Under `docs/evidence/`, 99 files cite `samples/controller` | They stay unchanged, as retained evidence |
+| 3 | Files under `docs/evidence/` cite `samples/controller` | They stay unchanged, as retained evidence |
 | 4 | `tests/board_images/integration_probe` is the source of the accepted normal board image (the restore image): `scripts/test-controller-integration.sh` builds it from `tests/board_images/integration_probe`, and the [stage 1 evidence](evidence/networking-physical-stage1/README.md) records it as the normal image for entry and recovery | Proposed: until a move into `applications/` it stays where it is, and its contents are frozen except for fixes. The freeze is part of this proposal, not an owner decision |
 
 ### Current capability integration

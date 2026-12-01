@@ -81,7 +81,7 @@ start makes a new key and has no account. `west build -p always` or deleting `bu
 | Supervision | The base image's health supervision with no watchdog and no retained region, so the watchdog is not armed and the boot counter is in RAM (see [Limits](#limits)) | Project-specific workaround | `framework/Kconfig`, `CRUX_FRAMEWORK_SUPERVISION` |
 | Entropy seed | The run command passes a new `--seed` from `/dev/urandom` each run, because the test source repeats for the same seed | Documented but optional | native_sim page, "Entropy device" |
 | Browser | VS Code forwards the container's port to the host. A forwarded port looks like `localhost` to the image, so the `127.0.0.1` listener accepts it; a port that Docker publishes does not. | Documented but optional | VS Code documentation, [Developing inside a Container](https://code.visualstudio.com/docs/devcontainers/containers), "Forwarding or publishing a port" |
-| Abrupt close | The build makes a copy of native_sim's offload driver (`nsos_adapt.c`) that reports a client's FIN as `POLLHUP`, so a close without a TLS `close_notify` does not spin the web server. See [Limits](#limits). | Project-specific workaround | `tests/framework/interactive/nsos_rdhup.cmake`, adapted from Crux `tests/native/web_https/nsos_rdhup.cmake`; Crux `docs/https-composition.md`, "Abrupt close and the CPU spin", |
+| Abrupt close | The build makes a copy of native_sim's offload driver (`nsos_adapt.c`) that reports a client's FIN as `POLLHUP`, so a close without a TLS `close_notify` does not spin the web server. See [Limits](#limits). | Project-specific workaround | `tests/framework/interactive/nsos_rdhup.cmake`, adapted from Crux `tests/native/web_https/nsos_rdhup.cmake`; Crux `docs/https-composition.md`, "Abrupt close and the CPU spin" |
 | Production guard | The build refuses any board but `native_sim` with its test entropy, and any listener address but `127.0.0.1`. A board image of the framework includes `framework/management/entropy.cmake`, which refuses a test entropy source. The driver copy refuses any build but `native_sim` with offloaded sockets, and only this configuration includes it; `tests/framework/tooling/test_native_sim_interactive.py` fails if a product build file names it. | Project-specific workaround: the guards are this repository's own, no upstream mechanism keeps a test configuration out of product builds | `tests/framework/interactive/CMakeLists.txt`, `tests/framework/interactive/nsos_rdhup.cmake`, `framework/CMakeLists.txt` |
 
 The `base` job of CI builds and runs the same configuration as the Twister scenario
@@ -110,7 +110,7 @@ Its result is in the `base` job of each CI run.
 - **A client that closes TCP without a TLS `close_notify`**, as Python's `ssl` module and many browsers do. Over the
   offloaded sockets with Mbed TLS this spins the web server and stops the simulated clock: neither the web port nor
   the console answers, and only a restart of the image recovers it (Crux `docs/https-composition.md`, "Abrupt close
-  and the CPU spin",). This configuration avoids it with an interim copy of the offload driver,
+  and the CPU spin"). This configuration avoids it with an interim copy of the offload driver,
   `tests/framework/interactive/nsos_rdhup.cmake`. It is a project-specific workaround outside the composition
   interfaces that Crux publishes, used by this configuration only. Replace it with the version that Crux publishes
   for products, or drop it when Zephyr's driver reports the close itself. The build stops if Zephyr's

@@ -16,8 +16,8 @@ CMake targets (`crux::time`, `crux::logging` and so on).
 The framework takes those components the way an outside product would, through public headers, public targets and approved composition interfaces only, and it checks that rule in CI.
 Where a product cannot reach something, the gap is written down as a *finding* instead of being
 worked around.
-It is not a product (a product imports it), it adds no Crux interface, and it has no real
-control logic.
+It is not a product (a product imports it), and it has no real control logic.
+It adds no interface to a Crux component; its own public headers are a framework interface ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md), M4).
 
 The framework builds two images of `tests/framework/fixture/image/`, each for the board and in CI:
 
@@ -256,6 +256,9 @@ repository's own files show:
   untested, and nobody has run the Dev Container on WSL2.
 - A Zephyr workspace is large. `west update` and the SDK install take a long time and a lot of disk (see
   [What you need first](native-setup.md#what-you-need-first)), so a local build is optional.
+
+GitHub Actions logs expire ([retention period](https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization), 90 days by default), so the run numbers in the Recorded rows of the findings, and the logs behind the roadmap, will stop resolving.
+That is why the results themselves are copied into those notes.
 
 So the local commands of the [Tutorial](tutorial.md) and of [Set up without the Dev Container](native-setup.md) are a convenience for finding a failure before you push. A local pass does not replace the
 CI result in a pull request, and a local failure that CI does not show is a difference in your host to look at, not

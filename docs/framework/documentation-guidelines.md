@@ -56,7 +56,7 @@ Each fact has one home; other pages link to it.
 | Include rules of each source tree | [Composition zone](composition-zone.md) |
 | Crux facts and board steps (probe, flash, debug) | the Crux pages in `docs/` |
 
-## Product repository
+## Board pages
 
 The framework is built on Crux. It links the Crux board pages and keeps only its own board
 steps: its image, its build command, the connection of the probe to its Dev Container, its VS Code tasks and debug
