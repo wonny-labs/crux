@@ -2,7 +2,7 @@
 
 Status: **Proposed**. It amends [ADR-0001](0001-application-boundary-and-api-stability.md) and [ADR-0004](0004-product-composition-of-management-services.md) as stated under [Decisions](#decisions). The owner's acceptance, with their words, date and place, will be added to this line.
 
-**Reader:** Crux maintainers and anyone who builds a product on Crux. **Decision:** the controller framework, today the separate repository `wonny-labs/crux-controller`, moves into this repository as an optional layer under `framework/`, with its full Git history. Crux stays usable without it. Its public names are renamed once, before any release tag.
+**Reader:** Crux maintainers and anyone who builds a product on Crux. **Decision:** the controller framework, today the separate repository `wonny-labs/crux-controller`, moves into this repository as an optional layer under `framework/`, with its full Git history. Crux stays usable without it. Its names are renamed once, before any release tag, to a set the owner has still to choose (M3).
 
 ## Context
 
@@ -28,11 +28,11 @@ Status: **Proposed**. It amends [ADR-0001](0001-application-boundary-and-api-sta
 | --- | --- | --- |
 | M1 | One repository, one Zephyr module `crux`, one version. `<crux/version.h>` is the only version; the framework's own version header is removed. ADR-0008 applies unchanged. | Zephyr describes a module by one `zephyr/module.yml` at the repository root. Two versions for one tree would mislead. |
 | M2 | Layout. `framework/` (public headers in `framework/include/crux/`, sources, OS port in `framework/ports/zephyr/`, build helpers in `framework/cmake/`); the base image in `applications/managed_controller/`; the framework product template in `templates/framework-product/`; tests in `tests/framework/`; documents in `docs/framework/`. | A separate root shows that the framework is a layer above the components and lets a path-based check enforce the direction. `ports/<os>/` and `applications/` follow existing Crux rules and owner decisions. |
-| M3 | Public names use the areas `framework` and `app`: `crux_framework_start()`, `crux_app_*`, `CONFIG_CRUX_FRAMEWORK*`, `crux::framework`, `<crux/framework.h>`, `<crux/app.h>`. Internal names, which no public header declares, keep `crux_fwk_`. | Zephyr prefixes public APIs by area (https://docs.zephyrproject.org/latest/contribute/style/naming.html, *standard*). The longer prefix would break the 31-character rule for external identifiers in 13 internal name groups; the short internal prefix is a *project-specific workaround*. |
+| M3 | **Pending: the owner has not decided the names.** The public and internal names of the framework (function prefix, Kconfig prefix, CMake target and header names) are renamed once, before any tag, to one consistent set that the owner chooses. Until then the imported names stay unchanged. | Zephyr prefixes public APIs by area (https://docs.zephyrproject.org/latest/contribute/style/naming.html, *standard*). External identifiers must stay distinct in their first 31 characters (C99 and later, *standard*), which limits long prefixes. |
 | M4 | A new interface category, **framework interface**, amends ADR-0001. F1: optional by Kconfig, default `n`. F2: depends only on public headers, public targets and composition interfaces. F3: no component depends on it. F4: its public headers are free of native headers, like any public header. F5: Experimental until a product has validated it on a board. F6: a gap is fixed in the Core component under that component's own interface decision, never by private reach-through. | ADR-0001 rule 4 governs composition interfaces. The framework consumes them and is not one of them, so it needs its own rules. |
 | M5 | Amends ADR-0004 C1. Start order and supervision live only in the framework, built on Route A interfaces. Route A stays the way a product composes the services itself. The out-of-tree consumer test becomes check B-1. | Route A rejected a Crux-owned start order in Core. An optional layer outside `components/` keeps Core free of it. |
 | M6 | No compatibility promise before the first tag: no aliases, no compatibility header. The rename carries a `BREAKING CHANGE:` footer, a machine-readable name map and a migration script for products. | ADR-0001 4.3 gives Experimental interfaces no deprecation period before `v1.0`; no tag exists (ADR-0008). |
-| M7 | The history is imported with a move commit and `git merge --allow-unrelated-histories`, merged only with a merge commit (never squash or rebase). The old repository is frozen and archived only after the last product that pins it has moved to Crux; it is never deleted. Company copies are frozen, never rewritten. | The merge keeps every original commit SHA as an ancestor of `main` (git-merge documentation, https://git-scm.com/docs/git-merge, *documented*). |
+| M7 | The history is imported with a move commit and `git merge --allow-unrelated-histories`, merged only with a merge commit (never squash or rebase). The old repository is frozen and archived only after the last product that pins it has moved to Crux; it is never deleted. Company copies are frozen, never rewritten. The old repository's security policy is not imported; it is input to the Crux security policy. | The merge keeps every original commit SHA as an ancestor of `main` (git-merge documentation, https://git-scm.com/docs/git-merge, *documented*). |
 | M8 | This record supersedes the repository-boundary part of decision D3 of 7 November 2026, recorded outside this repository, and the "out-of-tree reference" row of the [architecture](../architecture.md). | Both assume a separate framework repository. |
 
 ### Boundary checks that replace the separate repository
@@ -41,8 +41,8 @@ Status: **Proposed**. It amends [ADR-0001](0001-application-boundary-and-api-sta
 | --- | --- |
 | B-1 | An out-of-tree build of `templates/framework-product/`, copied outside the repository, needs anything but public headers, public targets and composition interfaces |
 | B-2 | A file under `framework/` includes a private header or a `ports/` include path, or links a target other than `crux::` targets |
-| B-3 | A file under `components/` includes a framework header, uses `crux_fwk_` or links `crux::framework` |
-| B-4 | The template or a product fixture uses a `crux_fwk_` name or a `framework/src` path |
+| B-3 | A file under `components/` includes a framework header, uses a framework name or links the framework target |
+| B-4 | The template or a product fixture uses a framework-internal name or a `framework/src` path |
 
 The existing Core boundary checks stay unchanged.
 
@@ -58,7 +58,7 @@ The existing Core boundary checks stay unchanged.
 
 Each is its own reviewed change.
 
-1. Import the history and set up the layout; rename the public names (one pull request, separate commits, merged with a merge commit).
+1. Import the history and set up the layout, then rename to the names of M3 (one pull request, separate commits, merged with a merge commit).
 2. Consolidate CI and tooling into the one tier map, which ends the ADR-0009 R6 departure.
 3. Add the boundary checks B-1 to B-4.
 4. Update the documents: architecture, naming registry, composition interfaces, contributing rules, glossary and the framework guide.
