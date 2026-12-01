@@ -1,11 +1,13 @@
 /*
  * The dedicated attempt record partition of row W3, in the unused upper half of native_sim's
  * 2 MiB flash simulator: two 4 KiB erase sectors, the minimum for NVS. The slots are native_sim's
- * own slot0_partition and slot1_partition.
+ * own slot0_partition and slot1_partition. Zephyr 4.5 gives a partition its flash area identifier
+ * only through the zephyr,mapped-partition compatible, which native_sim's own partitions carry.
  */
 &flash0 {
 	partitions {
 		crux_update_record_partition: partition@100000 {
+			compatible = "zephyr,mapped-partition";
 			label = "crux-update-record";
 			reg = <0x00100000 0x00002000>;
 		};
