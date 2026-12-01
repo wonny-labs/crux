@@ -11,7 +11,7 @@
 #   --reset     delete the flash file first, with its accounts, settings, key and certificate
 set -euo pipefail
 
-repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 build="$repo/build/native-sim"
 page="docs/framework/native-sim-interactive.md"
 do_build=1

@@ -12,9 +12,11 @@ builds for native_sim alone, with the simulator's test entropy source.
 
 import pathlib
 import re
-import sys
+import shutil
 import stat
 import subprocess
+import sys
+import tempfile
 import unittest
 
 import ci_map
@@ -287,6 +289,21 @@ class Script(unittest.TestCase):
 
     def test_the_console_pty_gets_a_fixed_name(self):
         self.assertIn("--uart_1_attach_uart_cmd=", self.text)
+
+    def test_it_runs_the_image_of_the_build_folder_of_the_clone_root(self):
+        # The script sits two levels below the clone root; --no-build starts build/native-sim of that root.
+        with tempfile.TemporaryDirectory() as directory:
+            clone = pathlib.Path(directory).resolve() / "crux"
+            (clone / "scripts" / "framework").mkdir(parents=True)
+            shutil.copy(ROOT / SCRIPT, clone / SCRIPT)
+            image = clone / "build" / "native-sim" / "zephyr" / "zephyr.exe"
+            image.parent.mkdir(parents=True)
+            image.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n')
+            image.chmod(0o755)
+            result = subprocess.run(["bash", str(clone / SCRIPT), "--no-build"], capture_output=True, text=True,
+                                    cwd=directory)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn(f"--flash={clone}/build/native-sim/flash.bin", result.stdout)
 
 
 class Page(unittest.TestCase):
