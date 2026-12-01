@@ -200,7 +200,9 @@ class BootstrapDispatch(unittest.TestCase):
         self.assertNotIn("Dev Containers: Rebuild", step)
         readme = (ROOT / "scripts/framework/pending/devcontainer" / "certs" / "README.md").read_text()
         self.assertIn("curl: (60)", readme)
-        self.assertIn("Rebuild Container", readme)
+        self.assertIn("bash scripts/framework/dev-shell.sh", readme)
+        self.assertNotIn("Rebuild Container", readme)
+        self.assertNotIn("Reopen in Container", readme)
 
     def test_board_host_is_refused_in_the_container(self):
         flag = self.repo.parent / "dockerenv"

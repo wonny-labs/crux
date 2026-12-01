@@ -47,7 +47,7 @@ segger_sha256=$(printf '%s' "${CRUX_JLINK_SEGGER_SHA256:-}" | tr 'A-F' 'a-f')
 
 overrides="To add it, place JLink_Linux_<version>_x86_64.deb from SEGGER in scripts/framework/pending/devcontainer/jlink/packages/
 or set the build arguments CRUX_JLINK_URL and CRUX_JLINK_DEB_SHA256 to a copy that your
-organisation hosts, then run Dev Containers: Rebuild Container."
+organisation hosts, then run bash scripts/framework/dev-shell.sh again."
 
 # The SEGGER route could not give a package: auto builds the image without
 # J-Link, 1 stops the build.
@@ -112,7 +112,7 @@ if [ -z "$deb" ]; then
         echo "warning: no SEGGER J-Link package; the image is built without the J-Link software." \
              "Host and native_sim work without it; flashing and debugging a board need it. To add it," \
              "download JLink_Linux_<version>_x86_64.deb from SEGGER, accept its licence, place the file" \
-             "in scripts/framework/pending/devcontainer/jlink/packages/ and run Dev Containers: Rebuild Container, or set the" \
+             "in scripts/framework/pending/devcontainer/jlink/packages/ and run bash scripts/framework/dev-shell.sh again, or set the" \
              "build arguments CRUX_JLINK_URL and CRUX_JLINK_DEB_SHA256 to a copy that your" \
              "organisation hosts" >&2
         exit 0

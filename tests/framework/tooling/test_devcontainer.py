@@ -1386,9 +1386,11 @@ class OrganisationCertificateFolder(unittest.TestCase):
 
     def test_the_readme_says_what_goes_there_and_points_at_the_one_home(self):
         text = " ".join(read(CERTS / "README.md").split())
-        for fragment in (".crt", ".pem", ".cer", "Rebuild Container", "never committed",
+        for fragment in (".crt", ".pem", ".cer", "bash scripts/framework/dev-shell.sh", "never committed",
                          "../../../../../docs/framework/dev-container.md#behind-a-proxy-or-with-a-company-certificate"):
             self.assertIn(fragment, text)
+        for fragment in ("Rebuild Container", "Reopen in Container"):
+            self.assertNotIn(fragment, text)
 
 
 def pem_block(label, body):
