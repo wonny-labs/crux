@@ -1,0 +1,26 @@
+/* The Ethernet composition of this board, for the network of the base image.
+ *
+ * Taken as a product-owned copy of the network overlay of Crux
+ * (samples/boards/nxp/mimxrt1060_evk/common/network.overlay at the pinned revision; it was the reference
+ * controller's m3-network.overlay before it moved), with another locally administered MAC address.
+ * Used by the base image, through EXTRA_DTC_OVERLAY_FILE. It is
+ * configuration, not code.
+ */
+/ {
+    aliases {
+        /delete-property/ led0;
+    };
+};
+
+/* GPIO1.9 belongs exclusively to the PHY reset in this composition. */
+/delete-node/ &green_led;
+
+&enet_mac {
+    /delete-property/ zephyr,random-mac-address;
+    local-mac-address = [02 43 52 55 58 20];
+};
+
+/* Use the native 500 ms PHY monitor. */
+&phy {
+    /delete-property/ int-gpios;
+};

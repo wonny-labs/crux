@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# The image of app/ adds no option of its own: the base image is the framework module's options
+# (zephyr/Kconfig) with the fragment conf/base.conf, and minimal is prj.conf alone.
+
+source "Kconfig.zephyr"

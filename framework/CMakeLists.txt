@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# The controller framework as a Zephyr module. With CONFIG_CRUX_FWK on it builds:
+#   - crux::fwk, a CMake alias target (a target name, not a C++ namespace) of the interface
+#     target crux_fwk_api, that gives the interface headers of include/ (<crux/fwk/framework.h>,
+#     <crux/fwk/version.h>), and that an image links to its target app;
+#   - the library crux_fwk, with the portable core (framework/src) and the
+#     sources of the adapter zone (framework/os) of the services the build turns on;
+#   - the library compose of the composition zone (framework/compose), linked by the framework
+#     library only, so that no other target gets the composition interfaces of Crux.
+# The boundary check (scripts/check_boundary.py) reads the includes of these trees; this file adds
+# no include path to them beyond the interface headers, and a source includes the headers of the
+# core with a relative quoted path.
+#
+# crux_fwk_image() is defined whatever the configuration, and an image calls it
+# from its own CMakeLists.txt: the route table and the packaged page of web management belong to the
+# image's target app, because Crux generates the route table for the target that compiles the route
+# sources, in that target's directory scope.
+
+function(crux_fwk_image)
+    if(NOT CONFIG_CRUX_FWK)
+        message(FATAL_ERROR "crux_fwk_image() needs CONFIG_CRUX_FWK")
+    endif()
+    if(CONFIG_CRUX_FWK_MANAGEMENT)
+        include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../framework/management/management.cmake")
+        # The generated route table includes <crux/web.h>, so the target that compiles it links the
+        # public target of the web API, as the management configuration of app/ does.
+        target_link_libraries(app PRIVATE crux::web)
+        # A key made from a test source means nothing, so a board image refuses one. The
+        # native_sim simulator has only its test source, and only the tests run there.
+        if(NOT CONFIG_FAKE_ENTROPY_NATIVE_SIM)
+            include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../framework/management/entropy.cmake")
+        endif()
+    endif()
+endfunction()
+
+if(CONFIG_CRUX_FWK)
+    get_filename_component(crux_fwk_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+
+    add_library(crux_fwk_api INTERFACE)
+    target_include_directories(crux_fwk_api INTERFACE "${crux_fwk_root}/include")
+    add_library(crux::fwk ALIAS crux_fwk_api)
+    # <crux/fwk/framework_management.h> takes the Crux types of the status and configuration
+    # services, so an image that includes it gets their public headers.
+    if(CONFIG_CRUX_FWK_MANAGEMENT)
+        target_link_libraries(crux_fwk_api INTERFACE crux::mgmt_status crux::config_service)
+    endif()
+
+    zephyr_library_named(crux_fwk)
+    zephyr_library_sources(
+        "${crux_fwk_root}/framework/src/framework.c"
+        "${crux_fwk_root}/framework/src/startup.c")
+    zephyr_library_compile_options(-Wall -Wextra -Werror)
+    zephyr_library_link_libraries(crux_fwk_api crux::time crux::logging)
+
+    if(NOT KERNEL_VERSION_STRING)
+        message(FATAL_ERROR "The controller framework reports the Zephyr version to the status service, "
+                            "and the build gave none (KERNEL_VERSION_STRING)")
+    endif()
+
+    if(CONFIG_CRUX_FWK_MANAGEMENT)
+        zephyr_library_sources(
+            "${crux_fwk_root}/framework/src/management_policy.c"
+            "${crux_fwk_root}/framework/src/service_progress.c")
+        zephyr_library_compile_definitions(
+            CRUX_FWK_PLATFORM_VERSION="zephyr-${KERNEL_VERSION_STRING}"
+            CRUX_FWK_PROJECT_VERSION="crux-controller-framework")
+        add_subdirectory("${crux_fwk_root}/framework/compose" compose)
+        # crux::security_event: the framework's own events (framework/src/framework_events.h).
+        zephyr_library_link_libraries(compose crux::security_event)
+    endif()
+
+    if(CONFIG_CRUX_FWK_TIME_SYNC)
+        zephyr_library_sources(
+            "${crux_fwk_root}/framework/src/time_sync.c"
+            "${crux_fwk_root}/framework/src/time_sync_policy.c"
+            "${crux_fwk_root}/framework/os/time_sync_zephyr.c")
+        if(CONFIG_CRUX_SECURITY_EVENT)
+            zephyr_library_link_libraries(crux::security_event)
+        endif()
+    endif()
+
+    # Health supervision: the portable rules (boot record, supervision, states), the framework's
+    # copy of the retained region, and the adapter zone's supervisor thread, retained region and
+    # fatal error handler, and the application contract with its thread. The image identity is the
+    # commit of this repository, the commit of the application's repository (the product's, whose
+    # update may change only its application code) and the hash of the resolved configuration
+    # without its comment lines and with the workspace directory mapped, so another image or another
+    # configuration clears the boot counter, and the same sources and configuration built at another
+    # path give the same image (project-specific workaround: the specification asks for an
+    # identifier of the image and names no source for it; uncommitted changes do not change the
+    # identity).
+    if(CONFIG_CRUX_FWK_SUPERVISION)
+        zephyr_library_sources(
+            "${crux_fwk_root}/framework/src/app_contract.c"
+            "${crux_fwk_root}/framework/src/app_requests.c"
+            "${crux_fwk_root}/framework/src/boot_record.c"
+            "${crux_fwk_root}/framework/src/controller_state.c"
+            "${crux_fwk_root}/framework/src/recovery.c"
+            "${crux_fwk_root}/framework/src/supervision.c"
+            "${crux_fwk_root}/framework/os/app_zephyr.c"
+            "${crux_fwk_root}/framework/os/fatal_zephyr.c"
+            "${crux_fwk_root}/framework/os/retained_zephyr.c"
+            "${crux_fwk_root}/framework/os/supervisor_zephyr.c")
+        if(CONFIG_CRUX_FWK_MANAGEMENT)
+            zephyr_library_sources("${crux_fwk_root}/framework/os/storage_worker_zephyr.c")
+        endif()
+        zephyr_library_link_libraries(crux::system)
+        # The network's health comes from Crux NetIf where the image has it (section 4.7).
+        if(CONFIG_CRUX_NETIF)
+            zephyr_library_link_libraries(crux::netif)
+        endif()
+        # A start prerequisite or runtime dependency on a service that the build leaves out fails
+        # the build (section 7.1). Kconfig only warns about an assignment whose dependency is not
+        # met, so the symbols have no dependency and the check is here, as Crux's testcases turn an
+        # unsatisfied dependency into an error in CMake.
+        set(crux_fwk_services
+            "NETWORK:CRUX_NETIF:network (Crux NetIf)"
+            "STORAGE:CRUX_FWK_MANAGEMENT:storage (web management)"
+            "ACCESS:CRUX_FWK_MANAGEMENT:Access (web management)"
+            "CONFIGURATION:CRUX_FWK_MANAGEMENT:configuration (web management)"
+            "TIME:CRUX_FWK_TIME_SYNC:time synchronisation"
+            "WEB:CRUX_FWK_MANAGEMENT:web management"
+            "COMMAND_LINE:CRUX_FWK_CLI_SERIAL:the serial command line")
+        foreach(entry IN LISTS crux_fwk_services)
+            string(REPLACE ":" ";" parts "${entry}")
+            list(GET parts 0 service)
+            list(GET parts 1 needed)
+            list(GET parts 2 words)
+            foreach(kind PREREQUISITE DEPENDENCY)
+                if(CONFIG_CRUX_FWK_${kind}_${service} AND NOT CONFIG_${needed})
+                    message(FATAL_ERROR "CONFIG_CRUX_FWK_${kind}_${service} needs ${words}, "
+                                        "which this build leaves out (CONFIG_${needed} is not set)")
+                endif()
+            endforeach()
+        endforeach()
+        find_package(Git QUIET)
+        set(crux_fwk_commit "unknown")
+        if(GIT_FOUND)
+            execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${crux_fwk_root}" rev-parse HEAD
+                OUTPUT_VARIABLE crux_fwk_commit OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET RESULT_VARIABLE crux_fwk_git_result)
+            if(NOT crux_fwk_git_result EQUAL 0)
+                set(crux_fwk_commit "unknown")
+            endif()
+        endif()
+        set(crux_fwk_application_commit "unknown")
+        if(GIT_FOUND)
+            execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${APPLICATION_SOURCE_DIR}" rev-parse HEAD
+                OUTPUT_VARIABLE crux_fwk_application_commit OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET RESULT_VARIABLE crux_fwk_git_result)
+            if(NOT crux_fwk_git_result EQUAL 0)
+                set(crux_fwk_application_commit "unknown")
+            endif()
+        endif()
+        # The hash of the normalised configuration (budgets/collect.py workspace_mapped_config):
+        # without comment or blank lines, but with the "# CONFIG_X is not set" lines, and with the
+        # west workspace directory written as WEST_TOPDIR in the values. The comments of .config and
+        # some string values (TF_PSA_CRYPTO_MODULE_DIR) name workspace paths, so without this the
+        # image would differ at another path. Zephyr maps the same directory for -fmacro-prefix-map.
+        execute_process(COMMAND "${PYTHON_EXECUTABLE}" -c
+            "import hashlib, sys
+sys.path.insert(0, sys.argv[1])
+import collect
+config = open(sys.argv[2], 'rb').read()
+topdir = sys.argv[3] if len(sys.argv) > 3 else ''
+print(hashlib.sha256(collect.workspace_mapped_config(config, topdir)).hexdigest())"
+            "${crux_fwk_root}/budgets" "${DOTCONFIG}" "${WEST_TOPDIR}"
+            OUTPUT_VARIABLE crux_fwk_config_hash OUTPUT_STRIP_TRAILING_WHITESPACE
+            RESULT_VARIABLE crux_fwk_config_result)
+        if(NOT crux_fwk_config_result EQUAL 0)
+            message(FATAL_ERROR "The image identity needs the hash of the configuration, "
+                                "and budgets/collect.py gave none (${crux_fwk_config_result})")
+        endif()
+        set_property(DIRECTORY APPEND PROPERTY
+            CMAKE_CONFIGURE_DEPENDS "${crux_fwk_root}/budgets/collect.py")
+        zephyr_library_compile_definitions(
+            CRUX_FWK_IMAGE_ID_TEXT="${crux_fwk_commit}-${crux_fwk_application_commit}-${crux_fwk_config_hash}")
+        if(CONFIG_CRUX_FWK_REBOOT)
+            zephyr_library_sources(
+                "${crux_fwk_root}/framework/src/reboot_policy.c"
+                "${crux_fwk_root}/framework/os/reboot_zephyr.c")
+            zephyr_library_link_libraries(crux::reboot)
+        endif()
+        if(CONFIG_CRUX_FWK_FAULT_INJECTION)
+            if(NOT CONFIG_BOARD_NATIVE_SIM)
+                message(FATAL_ERROR "fault injection is for the native_sim scenarios only")
+            endif()
+            zephyr_library_sources("${crux_fwk_root}/framework/src/fault_injection.c")
+        endif()
+    endif()
+endif()

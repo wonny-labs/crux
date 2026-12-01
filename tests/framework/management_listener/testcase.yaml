@@ -1,0 +1,11 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+  tags:
+    - crux_fwk
+    - framework
+tests:
+  crux_fwk.native_sim.management_listener:
+    timeout: 300
