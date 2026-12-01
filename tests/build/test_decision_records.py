@@ -104,6 +104,30 @@ class Adr0032AmendmentTest(unittest.TestCase):
                 self.assertIn(f"| {code} |", names)
                 self.assertIn(code, taken)
 
+    def test_adr_0032_keeps_the_test_header_out_of_the_public_root(self):
+        text = (DECISIONS / ADR_0032).read_text(encoding="utf-8")
+        m3 = [r for r in text.splitlines() if r.startswith("| M3 |")][0]
+        public = m3.split("in `framework/include/crux/`", 1)[0]
+        self.assertNotIn("framework_test.h", public.rsplit("Public headers", 1)[1])
+        self.assertIn("test-only include root", m3)
+
+    def test_adr_0032_n7_registers_guards_and_test_id_with_the_owner_words(self):
+        text = (DECISIONS / ADR_0032).read_text(encoding="utf-8")
+        (n7,) = [r for r in text.splitlines() if r.startswith("| N7 |")]
+        for name in (
+            "CRUX_WEB_MANAGEMENT_API_H",
+            "CRUX_WEB_SESSION_API_H",
+            "consumer_poc.periodic",
+            "header guard와 test 이름은 이번에 등록만",
+        ):
+            with self.subTest(name=name):
+                self.assertIn(name, n7)
+
+    def test_adr_0032_n5_leaves_private_header_names_unprefixed(self):
+        text = (DECISIONS / ADR_0032).read_text(encoding="utf-8")
+        (n5,) = [r for r in text.splitlines() if r.startswith("| N5 |")]
+        self.assertIn("private headers under `src/`", n5)
+
     def test_adr_0032_internal_names_have_no_short_prefix_exception(self):
         text = (DECISIONS / ADR_0032).read_text(encoding="utf-8")
         self.assertNotIn("keep `crux_fwk_`", text)
@@ -119,7 +143,7 @@ class Adr0032AmendmentTest(unittest.TestCase):
         ):
             with self.subTest(name=name):
                 self.assertIn(name, text)
-        for retired in ("managed_controller", "templates/framework-product"):
+        for retired in ("applications/managed_controller", "templates/framework-product"):
             with self.subTest(retired=retired):
                 self.assertNotIn(retired, text)
 
