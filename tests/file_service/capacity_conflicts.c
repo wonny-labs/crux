@@ -648,7 +648,7 @@ void test_capacity(void)
     run_case("partial_with_reader", a_partial_with_a_reader_is_never_removed);
     run_case("partial_moved", a_partial_that_moved_during_the_rule_is_not_counted_as_removed);
     run_case("partial_reserved", a_partial_is_reserved_during_the_rules_check);
-    run_case("partial_shrank",the_stale_rule_counts_the_current_size);
+    run_case("partial_shrank", the_stale_rule_counts_the_current_size);
     run_case("partial_check_failed", a_failed_check_removes_no_partial);
     run_case("partial_gone", a_partial_removed_by_another_caller_frees_room_with_no_event);
     run_case("file_gone", a_file_removed_by_another_caller_records_no_removal);
