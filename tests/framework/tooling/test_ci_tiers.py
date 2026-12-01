@@ -993,17 +993,24 @@ class FrameworkWorkspaceTest(unittest.TestCase):
             (clone / "scripts/framework/ci/west-framework.yml").write_text(yaml.safe_dump(framework))
             git(clone, "init", "-q")
             west = [sys.executable, "-m", "west"]
-            subprocess.run([*west, "init", "-l", "--mf", "scripts/framework/ci/west-framework.yml", CLONE],
-                           cwd=workspace, check=True, capture_output=True, text=True)
+            # The dev container sets ZEPHYR_BASE to its own workspace, and west then searches for the
+            # workspace there and refuses to initialise this one; WEST_* settings could also point west
+            # elsewhere. West here sees only the temporary workspace.
+            env = {key: value for key, value in os.environ.items() if not key.startswith(("ZEPHYR_", "WEST_"))}
+
+            def run(*arguments):
+                result = subprocess.run([*west, *arguments], cwd=workspace, env=env, capture_output=True, text=True)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                return result.stdout
+
+            run("init", "-l", "--mf", "scripts/framework/ci/west-framework.yml", CLONE)
 
             def listing():
-                out = subprocess.run([*west, "list", "--all", "-f", "{name} {active}"], cwd=workspace,
-                                     check=True, capture_output=True, text=True).stdout
+                out = run("list", "--all", "-f", "{name} {active}")
                 return dict(line.split() for line in out.splitlines())
 
             default = listing()
-            subprocess.run([*west, "config", "--local", "manifest.group-filter", "--", "+crux-secure-management"],
-                           cwd=workspace, check=True)
+            run("config", "--local", "manifest.group-filter", "--", "+crux-secure-management")
             mbed = listing()
         for name in self.WOLF:
             self.assertNotIn(name, default)
