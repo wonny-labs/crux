@@ -27,7 +27,7 @@ An area word is the word after `crux_`, as `file` in `crux_file_open`.
 | N4 | The start function is `crux_framework_start()`; it takes the descriptor `struct crux_app` (`crux_app_t`). |
 | N5 | Internal names take `crux_framework_` and `CRUX_FRAMEWORK_`, with no exception. Static functions, static file-scope variables, and names without linkage declared in private headers under `src/` need no prefix. External names are at most 40 characters long and distinct in their first 31 characters; a name that breaks this is reworded. |
 | N6 | Kconfig `CONFIG_CRUX_FRAMEWORK` and `CONFIG_CRUX_FRAMEWORK_*`; CMake target `crux::framework`. |
-| N7 | An existing Core name is renamed only for a broken standard rule or a real defect, in a later change. Other deviations are registered under [Registered exceptions](#registered-exceptions). |
+| N7 | An existing Core name is renamed only for a broken standard rule or a real defect. Other deviations are registered under [Registered exceptions](#registered-exceptions). |
 | N8 | crux-codesys renames its five CMake variables `CRUX_APP_EXTENSION`, `CRUX_EXEC_LOCATION`, `CRUX_DEBUG_SEGV`, `CRUX_SECURITY_STUBS` and `CRUX_TLS_RSA` to `CRUX_CODESYS_*` in the pull request that moves its Crux pin to the merged Crux. Until then, `CRUX_APP_EXTENSION` is a temporary exception to the `app` area word. |
 | N9 | This page records the rules and the registered names. [CONTRIBUTING.md](../CONTRIBUTING.md) points here in one line. |
 
@@ -38,7 +38,7 @@ An area word is the word after `crux_`, as `file` in `crux_file_open`.
 | `framework` | `crux_framework_`, `CRUX_FRAMEWORK_`, `CONFIG_CRUX_FRAMEWORK`, `crux::framework`, `<crux/framework.h>`, Twister ids `crux.framework.*` | The optional framework in `framework/` |
 | `app` | `crux_app_`, `CRUX_APP_`, `<crux/app.h>`, `<crux/app_management.h>`; only for the hosted application (N3) | The framework's application interface |
 
-The area words of the other Core components are registered by the later change that ADR-0032 names as follow-up 7.
+The area words of the other Core components are not registered here.
 
 ## Registered exceptions
 
@@ -46,8 +46,8 @@ The area words of the other Core components are registered by the later change t
 | --- | --- | --- |
 | `CRUX_WEB_MANAGEMENT_API_H`, `CRUX_WEB_SESSION_API_H` | Header guard after the header name | Registered, not renamed (N7) |
 | `consumer_poc.periodic` | Twister id `crux.<area>.*` | Registered, not renamed (N7) |
-| `CRUX_M3_*`, `CRUX_BENCH_*`, `CRUX_MBED_MGMT_*` | Kconfig prefix of tests and samples | Renamed in a later change (N7) |
-| `CONFIG_CRUX_FILE_FATFS_RT1060*` | No board name in a Core Kconfig option | Renamed in a later change (N7) |
+| `CRUX_M3_*`, `CRUX_BENCH_*`, `CRUX_MBED_MGMT_*` | Kconfig prefix of tests and samples | Registered, not renamed (N7) |
+| `CONFIG_CRUX_FILE_FATFS_RT1060*` | No board name in a Core Kconfig option | Registered, not renamed (N7) |
 | `CRUX_APP_EXTENSION` | `app` is the framework's area word | Temporary, until the crux-codesys pull request of N8 merges |
 
 ## Name forms for a family repository
@@ -80,7 +80,7 @@ It never puts a platform area or another repository's tag directly after `crux_`
 | `codesys` | `wonny-labs/crux-codesys` | Registered |
 | `straton` | `crux-straton` | Reserved |
 
-A reserved tag belongs to its planned repository.
+A reserved tag belongs to its repository.
 No other repository uses it.
 
 ## Add a tag

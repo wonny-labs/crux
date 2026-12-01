@@ -35,7 +35,7 @@ ADR-0001 is Accepted. A tier has not yet been assigned to each interface, and on
 
 ## Readiness table
 
-**Frozen for new product code.** `thread`, `sync` and `serial` are frozen for new product code (see [Choosing an API](choosing-an-api.md); `queue` was frozen too and is now removed, see its row): no new features and no real-time extension, existing users keep working, and no deprecation has been decided. Use Zephyr threads, locks, message queues and UART drivers instead. `gpio`, `i2c` and `spi` are frozen as Experimental by [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), with deprecation planned at the first tag and removal in the next tagged release; neither step is done, and new product code uses Zephyr's GPIO, I2C and SPI APIs. The freeze is not a tier. These rows keep their provisional tier and evidence.
+**Frozen for new product code.** `thread`, `sync` and `serial` are frozen for new product code (see [Choosing an API](choosing-an-api.md)): no new features and no real-time extension, existing users keep working, and no deprecation has been decided. Use Zephyr threads, locks, message queues and UART drivers instead. `gpio`, `i2c` and `spi` are frozen as Experimental by [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), with deprecation planned at the first tag and removal in the next tagged release; neither step is done, and new product code uses Zephyr's GPIO, I2C and SPI APIs. The freeze is not a tier. These rows keep their provisional tier and evidence.
 
 One row per directory under `components/`, plus the row of the removed `queue`, then the file variants and the main compositions. E1 to E4 are the levels above.
 

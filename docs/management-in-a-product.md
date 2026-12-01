@@ -210,7 +210,7 @@ Every figure is a `native_sim` or source figure, unless the row says otherwise. 
 
 ## Ties to Logging and System
 
-These are limits of the current code that a product whose board has another UART or watchdog driver, or one that wants another log or watchdog arrangement, meets before anything else. A design proposal to remove these ties is in progress; until a change is adopted and merged, plan around the limits below.
+These are limits of the current code that a product whose board has another UART or watchdog driver, or one that wants another log or watchdog arrangement, meets before anything else. Plan around the limits below.
 
 - **Access needs Crux Logging.** `CONFIG_CRUX_ACCESS` refuses an image without `CONFIG_CRUX_LOGGING` (`zephyr/CMakeLists.txt:192-195`), because the security events write their records through it.
 - **Logging has two shapes.** The second one shares the console's UART ([shared mode](cli-contract.md#console-and-logging-on-one-uart)). The default requires deferred mode with the UART backend, autostart and text output (`components/logging/ports/zephyr/CMakeLists.txt:8-13`) and refuses the other log backends, including RTT, network, file and semihost, and several other options (`CMakeLists.txt:15-25`). The binding accepts only the `native_sim` UART emulator or an enabled `nxp,lpuart` node, on any board, at 115200 baud, 8N1, no flow control (`components/logging/ports/zephyr/logging_binding.c`).
@@ -313,7 +313,7 @@ The authority is the [identifier table](security-event-contract.md#what-exists).
 
 ### Registering a user key
 
-**A product registers SSH user keys itself, and this section says how; a command-line command and a web API that do it come later, only when a consumer needs one** ([Issue #318](https://github.com/wonny-labs/crux/issues/318)). No such command or route exists today. Only test code calls `crux_access_account_add_key` today; no product or image code does. The test composition's call is the example below.
+**A product registers SSH user keys itself, and this section says how. No command-line command or web API registers keys** ([Issue #318](https://github.com/wonny-labs/crux/issues/318)). No such command or route exists today. Only test code calls `crux_access_account_add_key` today; no product or image code does. The test composition's call is the example below.
 
 | Question | Answer, from `components/access/include/crux/access.h`, `components/access/src/access_accounts.c` and the test composition |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Release bundle schema and checker
 
-Status: **PROVISIONAL, a first shape**, for review in a Draft PR. Refs #301, item 1. The schema and the checker are not frozen before a product's first real release, and nothing here is a compatibility promise. This change authorises no tag, no publication, no release and no hardware operation, and nothing ran on a board or in a Zephyr build.
+Status: **PROVISIONAL, a first shape.** The schema and the checker are not frozen before a product's first real release, and nothing here is a compatibility promise. This page authorises no tag, no publication, no release and no hardware operation, and nothing ran on a board or in a Zephyr build.
 
 The [product composition guide](product-composition.md#release-bundle) links this document and names the schema and the checker below as the provisional ones for the release bundle. This document records the first schema and the first checker. The checker is adapted from the one that the public consumer repository `wonny-labs/crux-controller` already uses (`release/check_bundle.py` at commit `f03dc79`, Apache-2.0), so that the platform and its consumers do not carry two checkers.
 
@@ -8,11 +8,10 @@ The [product composition guide](product-composition.md#release-bundle) links thi
 
 | What | Where | State |
 | --- | --- | --- |
-| Manifest schema, version 1 | [`docs/schemas/release-manifest.schema.json`](schemas/release-manifest.schema.json) | New, provisional |
-| Checker | [`scripts/check-release-bundle.py`](../scripts/check-release-bundle.py) | New, provisional |
-| Tests | `tests/build/test_release_bundle.py`, run by the existing `python3 -m unittest discover -s tests/build` step of the Host workflow | New |
-| Assembler, `west crux-pins` output as a bundle item, template step | | **Not in this change** ([follow-ups](#follow-ups)) |
-| The guide's release table | [`product-composition.md`](product-composition.md#release-bundle) | **Updated** in the same Draft PR: it links this document, names the schema and the checker, and says that the checker enforces hashes only. The table itself is not split |
+| Manifest schema, version 1 | [`docs/schemas/release-manifest.schema.json`](schemas/release-manifest.schema.json) | Provisional |
+| Checker | [`scripts/check-release-bundle.py`](../scripts/check-release-bundle.py) | Provisional |
+| Tests | `tests/build/test_release_bundle.py`, run by the existing `python3 -m unittest discover -s tests/build` step of the Host workflow | Run in the Host workflow |
+| Assembler, `west crux-pins` output as a bundle item, template step | | **Not built** ([list](#not-built)) |
 
 Run the checker on a bundle folder:
 
@@ -28,8 +27,8 @@ A bundle is a folder of text items and one `release-manifest.json` that lists th
 
 ```mermaid
 flowchart LR
-    subgraph build[Product build, not part of this change]
-        B[Zephyr example: zephyr.bin, .config, build record] --> A[Assembler: follow-up]
+    subgraph build[Product build, not part of the checker]
+        B[Zephyr example: zephyr.bin, .config, build record] --> A[Assembler: not built]
     end
     A --> D[(Bundle folder: text items + release-manifest.json)]
     D --> C{{check-release-bundle.py}}
@@ -53,10 +52,10 @@ The assembler is dashed because it does not exist in this repository yet. Today 
 | `product_version` | Yes | SemVer 2.0 in form, pre-release and build metadata allowed (see [heuristics](#what-is-faked-or-heuristic)) | No | `+N` is allowed and not required |
 | `release_tag` | Yes | Letters, digits, `.`, `_`, `-` | No | Not tied to `vX.Y.Z`: the guide's own example tag is `product-x-1.2.3` |
 | `toolchain_version` | Yes | Letters, digits, `.`, `_`, `-` (the form of `release_tag`) | No | The SDK or toolchain release that built the image, such as a Zephyr SDK version. The controller's manifest still calls this `sdk_version` with an `X.Y.Z` form, and it migrates when it adopts this schema |
-| `build_image` | Yes | A container or runner image, or build host, as a name, tag or digest | No | Never a path. Renamed from the controller's `runner_image` |
+| `build_image` | Yes | A container or runner image, or build host, as a name, tag or digest | No | Never a path. |
 | `target` | Yes | The build target the product names | No in the field, **yes in the example** | The Zephyr form is a board target, for example `board@rev//variant`. **No default** |
 | `bundle_hashes` | Yes | Path inside the bundle to SHA-256 | No | Every item except the manifest |
-| `image_sha256` | Yes | SHA-256 | No | The image is not in the bundle. Renamed from `zephyr_bin_sha256` |
+| `image_sha256` | Yes | SHA-256 | No | The image is not in the bundle |
 | `firmware_identity` | Yes | SHA-256 | No | Of the canonical JSON of the identity record that `identity_algorithm` defines |
 | `vendor_deliveries` | No | List of `project`, `delivery_tag`, `hash_list_sha256`. A delivery tag is one or more segments of letters, digits, `.`, `_` and `-`, separated by `/`, such as the guide's `vendor/1.1.0` or `work/1.0.1-acme1` | Partly: the guide's per-vendor-project record of a west-based product | A product with no vendor project leaves it out |
 | `replaced_modules` | No | List of `original`, `replacement` | Partly: the guide's "module replaced under a new name" | A product with no module leaves it out |
@@ -126,7 +125,7 @@ Not ported: the assembler (`assemble_bundle.py`, which imports a budget collecto
 ## What is faked or heuristic
 
 - **The path scan is a pattern, not a proof.** It looks for a fixed list of system roots after a slash at the start of a word or after a compiler flag, for Windows drive and UNC paths and for `file://`. Measured on this checker, these forms **pass**: `/Applications/x/y`, `/Library/x/y`, `/System/x/y`, `/lib/x/y`, `/bin/x/y`, `/work/app/src`, `/workspace/app/x`, `/runner/work/x`, `/sdk/zephyr/x`, `~/work/app/x`, `C:Users\x`, `//Users/x/y`, `/Users\x\y`, a lower-case `/users/x/y` and a percent-encoded path. A path with only the root and no further part, such as `/home`, passes too.
-- **Hashes show integrity, not origin.** The manifest is not signed. Anyone who can edit the folder can edit the manifest and the hashes together. Signing is not part of this change.
+- **Hashes show integrity, not origin.** The manifest is not signed. Anyone who can edit the folder can edit the manifest and the hashes together. Signing is not part of the checker.
 - **The identity is not recomputed.** The image is not in the bundle, so the checker only checks that `firmware_identity` has the form of a SHA-256. Recomputing it needs the build directory, as the controller's comparison script does.
 - **The "no image" rules are structural.** An image that is valid UTF-8 without a NUL byte, is not byte-equal to `image_sha256`, and has no listed suffix passes. So does an image that is encoded as text, for example in base64. The path and private-string scans read text only.
 - **The schema validator is a subset.** It applies `type` (object, string, integer, array), `required`, `properties`, `additionalProperties`, `pattern`, `minimum`, `const`, `enum` and `items`. It is not a JSON Schema implementation. `pattern` uses Python regular expressions. The SemVer pattern accepts leading zeros and empty identifiers, such as `1.2.3-rc..1`, which SemVer does not.
@@ -136,22 +135,21 @@ Not ported: the assembler (`assemble_bundle.py`, which imports a budget collecto
 ## What is untested
 
 - A real product bundle. The tests use invented items. A real build record, SBOM or licence set may contain a form that the path scan refuses or a text that the private-string list matches, and none was tried.
-- Windows (symbolic links and path forms), and Python versions other than 3.9 and 3.12 on macOS. The Host workflow has not run these tests for this change yet.
+- Windows (symbolic links and path forms), and Python versions other than 3.9 and 3.12 on macOS. The Host workflow has not run these tests on those systems.
 - Large items: the checker reads each item into memory.
 - Whether the guide's table and this checker agree for a private product: see [open questions](#open-owner-questions).
 
-## Follow-ups
+## Not built
 
-| Follow-up | Needs |
+| Item | Needs |
 | --- | --- |
 | Whether and how to split the guide's bundle table into public product repositories (hashes only) and private products, see [open question 1](#open-owner-questions) | Owner decision |
 | An assembler that writes this manifest, with no budget import and a required `--target`, adapted from the controller's | Approval |
 | `west crux-pins` output and the build record as bundle items, and a bundle step in `templates/product`. The pin report stays an optional item: the checker never requires it, and a product without west leaves it out | Approval |
-| The controller calls this script by a pinned commit once it is merged, and moves its product fields under `extensions` | The controller's owner. Nothing was posted or changed there |
 | An "included" mode for a private product, if one needs the image inside its bundle | A private product and its own review |
 | Recompute `firmware_identity` from a build directory (the controller's `rebuild_compare.py` is the model) | Approval |
 | Widen the path roots and make the match case-insensitive, with a measured false-positive check on a real bundle | A real bundle |
-| A CI step that checks a sample bundle in a product's workflow | A workflow change under `.github/`, which this change does not make. The unit tests already run in the Host workflow |
+| A CI step that checks a sample bundle in a product's workflow | A workflow change under `.github/`. The unit tests already run in the Host workflow |
 
 ## Open owner questions
 

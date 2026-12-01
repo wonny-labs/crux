@@ -1,6 +1,6 @@
 # File service contract
 
-Status: merged in [PR #232](https://github.com/wonny-labs/crux/pull/232), implemented on Host with fakes, Issue #179. It also runs on FatFs in [the services image](native-composition-242.md) and over SFTP in [the integrated image](ssh-integrated-image.md). The owner [accepted decisions F1 to F6 on 3 November 2026](https://github.com/wonny-labs/crux/pull/209#issuecomment-6616400894), with F4 for now, and approved the headers, fakes and Host tests. Target and physical work stays behind the reference composition work and needs its own approval. The reasoning, the threat table and the WinSCP evidence are in [the proposal, PR #206](https://github.com/wonny-labs/crux/pull/206).
+Status: implemented on Host with fakes. It also runs on FatFs in [the services image](native-composition-242.md) and over SFTP in [the integrated image](ssh-integrated-image.md). The owner [accepted decisions F1 to F6 on 3 November 2026](https://github.com/wonny-labs/crux/pull/209#issuecomment-6616400894), with F4 for now, and approved the headers, fakes and Host tests. Target and physical work stays behind the reference composition work and needs its own approval. The reasoning, the threat table and the WinSCP evidence are in [the proposal, PR #206](https://github.com/wonny-labs/crux/pull/206).
 
 Owner: `components/file_service/include/crux/file_service.h`; usage target `crux::file_service`. C17 implementation, C++17 consumption through `extern "C"`.
 

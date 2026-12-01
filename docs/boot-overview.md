@@ -1,6 +1,6 @@
 # Boot overview: secure boot and update for Crux
 
-> **Status:** Orientation page, current on 15 November 2026, with the image-state rows updated on 18 November 2026 for #496. It decides nothing. Decisions are in the pages it points to, each with its status.
+> **Status:** Orientation page. It decides nothing. Decisions are in the pages it points to, each with its status.
 > **Verified:** What is merged and built (section 4), by build in CI; the evidence is in the [boot composition](boot-composition.md) page and the [WP1a evidence record](evidence/boot-composition/wp1a-evidence.md).
 > **Not verified:** Everything that needs a board. No boot experiment has run on any board: no signed image has been booted, no unsigned, wrong-key or modified image has been shown to be refused by the boot ROM or MCUboot, and no confirm, revert or update has run.
 > **Read this first / then:** this page, then the [secure boot and update review](secure-boot-and-update-review.md) for what exists and what is open, the [boot composition](boot-composition.md) page for the current recipe, the [secure boot development plan](plans/secure-boot-development-plan.md) for phases and open decisions, and the [board test procedure](secure-boot-board-test-procedure.md) before any bench work. To take the composition to another i.MX RT1062 board, read [boot-porting-rt1062.md](boot-porting-rt1062.md).
@@ -20,7 +20,7 @@ The first board is the NXP RT1060-EVK Rev B with 8 MiB of QSPI NOR flash. The RT
 
 The [plan](plans/secure-boot-development-plan.md) has six phases. Two work items carry them: boot platform foundation and verified boot ([#296](https://github.com/wonny-labs/crux/issues/296)) and secure firmware update and recovery ([#297](https://github.com/wonny-labs/crux/issues/297)). eMMC work cross-references transactional storage on eMMC.
 
-| Phase | What | Where it stands (15 November 2026, image state 18 November 2026, update agent 28 November 2026) |
+| Phase | What | Where it stands |
 | --- | --- | --- |
 | 0 | Investigations of boot and update, eMMC, and bootloader update | Done, as desk results and build-only trial builds |
 | 1 | The boot platform work on the RT1060-EVK Rev B: MCUboot in the manifest, composition recipe, board files, a build check, then board evidence | The merged parts of WP1a are listed below. Board evidence is not started. A design note on recovery options is a Draft (#459, not merged). RT1170 build-only evidence is set aside: its design note (#445) and starting files (#460, Draft) are not merged |
@@ -29,7 +29,7 @@ The [plan](plans/secure-boot-development-plan.md) has six phases. Two work items
 | 4 | HAB signing structure in the open (unlocked) configuration | Not started. Software only so far: a structure checker and a signing test that signs a synthetic image with per-run throwaway keys in CI. No real first-stage image is signed, no key is stored and no board result exists; see the [HAB status page](boot-hab-status.md) and the [HAB open-configuration plan](plans/hab-open-configuration-plan.md) (Proposed) |
 | 5 | Closed configuration and production: fuses, key custody, lockdown | Not started. Needs owner decisions first |
 
-**WP1a** is the first work package of the boot platform work (tasks 0 to 7 of #296). Merged so far: the re-baseline, MCUboot in the manifest, the layout of the composition files and the baseline of the reference configurations (the checks that existing controller builds do not change), recorded in [the WP1a evidence record](evidence/boot-composition/wp1a-evidence.md), and then the four board files and the CI build check, described in the boot composition page. Rejection of an oversized or misaligned image by `imgtool` and MCUboot, and reproducibility of the build, are Not verified; the inspector's `fit` decision on synthetic images is Verified by command ([boot image inspection](boot-image-inspection.md)). **No WP1b is defined in this repository**, and the later tasks of #296 are not yet split into numbered work packages.
+**WP1a** is the first work package of the boot platform work (tasks 0 to 7 of #296). It holds the re-baseline, MCUboot in the manifest, the layout of the composition files and the baseline of the reference configurations (the checks that existing controller builds do not change), recorded in [the WP1a evidence record](evidence/boot-composition/wp1a-evidence.md), and then the four board files and the CI build check, described in the boot composition page. Rejection of an oversized or misaligned image by `imgtool` and MCUboot, and reproducibility of the build, are Not verified; the inspector's `fit` decision on synthetic images is Verified by command ([boot image inspection](boot-image-inspection.md)). **No WP1b is defined in this repository.**
 
 ## 3. Which page answers which question
 
@@ -48,7 +48,7 @@ The [plan](plans/secure-boot-development-plan.md) has six phases. Two work items
 | How does a product add MCUboot to its manifest? | [Product composition guide](product-composition.md) |
 | What may Crux depend on for cryptography? | [ADR-0006](decisions/0006-cryptographic-dependency-policy.md) |
 
-## 4. What is merged and what is not (15 November 2026, image state 18 November 2026)
+## 4. What is merged and what is not
 
 Merged:
 
@@ -64,7 +64,7 @@ Not merged or not started:
 - A bootloader provider for the image-state contract, and providers for the update agent (only its Host core exists).
 - The eMMC flash-API driver prototype (Draft, not for merge without an owner decision).
 - Any run on a board: boot, refusal of bad images, confirm, revert, update, power loss.
-- RT1170-EVK build-only evidence (set aside for now), the recovery path (a Draft note only), HAB signing, closed configuration.
+- RT1170-EVK build-only evidence (set aside), the recovery path (a Draft note only), HAB signing, closed configuration.
 - A choice of MCUboot's cryptographic backend. It is an owner decision under ADR-0006.
 
 ## 5. Rules that apply to this work
