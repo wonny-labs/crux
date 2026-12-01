@@ -751,7 +751,7 @@ class SetupRuns(unittest.TestCase):
 
     def test_the_first_update_keeps_ci_logs_free_of_progress_lines(self):
         # With CI set, git progress would only fill the job log, so the option is left out, as Crux's
-        # scripts/framework/bootstrap-zephyr.sh does.
+        # scripts/bootstrap-zephyr.sh does.
         self.ok(CI="true")
         self.assertEqual(["west update --narrow"], self.fixture.calls("west update"))
 
@@ -1191,7 +1191,7 @@ class DevcontainerWorkflow(unittest.TestCase):
         self.assertIn("scripts/framework/dev-shell.sh", self.commands)
         self.assertIn("python -m unittest discover -s tests/framework/tooling", self.commands)
         self.assertRegex(self.commands, r"check_boundary\.py --repo crux-controller --crux-root crux(?![-\w])")
-        self.assertIn("west twister -p native_sim/native/64 -T crux-controller/tests/framework", self.commands)
+        self.assertIn("west twister -p native_sim/native/64 -T crux/tests/framework", self.commands)
         self.assertIn("--inline-logs --clobber-output", self.commands)
 
     def test_the_twister_step_matches_the_one_of_the_base_job(self):

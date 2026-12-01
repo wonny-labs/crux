@@ -133,7 +133,7 @@ class LaunchProfiles(unittest.TestCase):
 
 
 class Settings(unittest.TestCase):
-    """The board settings, with the names and the meaning that Crux's scripts/framework/pending/vscode/settings.json gives them."""
+    """The board settings, with the names and the meaning that Crux's .vscode/settings.json gives them."""
 
     def test_the_board_the_key_and_the_j_link_device_are_settings_with_crux_s_names(self):
         settings = load(VSCODE / "settings.json")

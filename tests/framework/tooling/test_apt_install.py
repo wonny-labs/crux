@@ -15,7 +15,8 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "framework" / "ci" / "apt-install.sh"
 WORKFLOWS = ROOT / ".github" / "workflows"
-CALL = "scripts/framework/ci/apt-install.sh"
+# The workflow steps run in the west workspace folder, where the clone is crux/ (west.yml, self: path).
+CALL = "crux/scripts/framework/ci/apt-install.sh"
 # The Ubuntu sources file of the ubuntu-24.04 runner image (actions/runner-images,
 # images/ubuntu/scripts/build/configure-apt-sources.sh).
 UBUNTU_SOURCES = "/etc/apt/sources.list.d/ubuntu.sources"
@@ -23,7 +24,8 @@ UBUNTU_SOURCES = "/etc/apt/sources.list.d/ubuntu.sources"
 
 def workflow_steps():
     """(workflow file name, job id, step) for every step of every workflow."""
-    for path in sorted(WORKFLOWS.glob("*.yml")):
+    # The framework's workflows; Crux's own workflows install their packages under Crux's rules.
+    for path in sorted(WORKFLOWS.glob("framework-*.yml")):
         for job_id, job in yaml.safe_load(path.read_text())["jobs"].items():
             for step in job.get("steps", []):
                 yield path.name, job_id, step
