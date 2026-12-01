@@ -102,3 +102,6 @@ Four approved designs live under `design/`. They are current contracts: [Time de
 
 [Component readiness](component-readiness.md) gives each component's stability tier. The [glossary](glossary.md) defines the terms and decision codes that the pages use.
 
+## Status and limits
+
+Crux is not production-qualified, not an installable SDK, and has no release or tag: products pin a source revision. Per-component evidence is in [Component readiness](component-readiness.md).

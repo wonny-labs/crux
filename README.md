@@ -4,7 +4,7 @@
 
 It is for application developers who compose a product on Crux, and for platform contributors who extend Crux itself.
 
-Crux is not production-qualified, is not an installable SDK and has no release or tag: a product pins a source revision. [Component readiness](docs/component-readiness.md) gives the state of each component.
+Crux is in development, not production-qualified and has no release; [Component readiness](docs/component-readiness.md) gives the state of each component.
 
 ## What it provides
 
