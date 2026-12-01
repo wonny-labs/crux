@@ -173,6 +173,11 @@ if(CONFIG_CRUX_FS_RELIANCE_EDGE)
         "${CMAKE_CURRENT_BINARY_DIR}/fs_reliance_edge")
 endif()
 
+if(CONFIG_CRUX_FLASH_DISK)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/drivers/flash"
+        "${CMAKE_CURRENT_BINARY_DIR}/drivers_flash")
+endif()
+
 # Either Settings File selection of Configuration: on Reliance Edge (CRUX_CONFIGURATION_SETTINGS_FILE)
 # or on another mounted file system, never FatFs (CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS).
 if(CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER)

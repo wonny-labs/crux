@@ -390,6 +390,14 @@ job = "zephyr-storage"
 scope = "not-docs"
 run = "ZEPHYR_BASE=\"$CRUX_WORKSPACE/zephyr\" python3 tests/native/flash_safety/test_driver.py"
 
+# The prototype flash-API driver over the MMC disk against the eMMC simulator, its build guards and
+# the trailer replay through it. Software evidence only: no board, no eMMC device.
+[[check]]
+id = "emmc-flash-disk-native-sim"
+job = "zephyr-storage"
+scope = "not-docs"
+run = "scripts/test-emmc-flash-disk.sh"
+
 [[check]]
 id = "zephyr-time-evkb"
 job = "zephyr-storage"
