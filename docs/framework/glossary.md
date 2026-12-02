@@ -141,14 +141,12 @@ board image passes. It makes the Crux module refuse a Zephyr that is not the ver
 project" even when the gate passes.
 
 **Workspace.** The west workspace: the parent folder that holds the clone `crux` next to `.west/` and
-the projects that `west.yml` fetches (`zephyr/`, `modules/`). The Dev Container mounts it at
-`/workspaces/ws`. Crux's [Getting started](../getting-started.md#2-folder-layout) also calls
-the parent folder of the clone the workspace.
+the projects that the manifest fetches (`zephyr/`, `modules/`). The Dev Container mounts it at
+`/workspace`, as Crux's [Getting started](../getting-started.md#2-folder-layout) describes.
 
-**Dev Container.** The Docker image in `scripts/framework/pending/devcontainer/` with the tools of the CI jobs, an Ubuntu 24.04 userland and
-Python 3.12, plus the script that fetches the workspace and the Zephyr SDK. It is opened through
-`scripts/framework/dev-shell.sh`; VS Code does not open it
-([Getting started](getting-started.md#dev-container)).
+**Dev Container.** Crux's development container, `.devcontainer/`: an Ubuntu 24.04 image with the build tools, and
+`scripts/bootstrap.sh`, which sets up the workspace and the Zephyr SDK. VS Code opens it with **Dev Containers:
+Reopen in Container**. The framework has no container of its own ([Getting started](getting-started.md#dev-container)).
 
 **Host tests.** The plain C tests of `tests/framework/host`, built with CMake and run with CTest on the build machine, with no
 Zephyr. Crux calls the matching environment the Linux Host; here the same tests also run on macOS.

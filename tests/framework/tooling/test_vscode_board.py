@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of the VS Code files: the board tasks, the three Cortex-Debug profiles and scripts/framework/build-board.sh.
+"""Checks of the framework image entries of .vscode/: three tasks, two Cortex-Debug profiles and scripts/framework/build-board.sh.
 
-The tasks are named by the standard verbs with the target first (Board: Build, Board: Flash, Board: Clean). Board:
-Build runs scripts/framework/build-board.sh for one board and one build configuration of tests/framework/fixture/image/. The script builds in
+The framework's board tasks sit in Crux's .vscode/ next to Crux's own (tests/build/test_vscode_workspace.py), with
+the target first: Framework image: Build, Flash and Clean. Framework image: Build runs scripts/framework/build-board.sh
+for the board of crux.board and one build configuration of tests/framework/fixture/image/. The script builds in
 build/<board folder>/<configuration> and points the link build/current at the folder it has just built, so the
-profiles and Board: Flash use the last board build, whatever its board. Board: Flash checks for the J-Link probe and runs west flash in one process, so a missing probe
-stops it; Board: Debug and Board: Attach run the same check as the hidden preLaunchTask. This repository has no native_sim application to build or run (its native_sim targets are the Twister
-scenarios of tests/native_sim), so there is no native_sim task or profile, and CMake Tools covers tests/framework/host, so
-there is no Host task. Nothing here starts VS Code, west, a probe or a board: the script runs with a stub west in a
-temporary folder.
+profiles and Framework image: Flash use the last framework image build, whatever its board. Framework image: Flash
+runs Crux's probe check and west flash in one process, so a missing probe stops it; the two profiles run Crux's
+hidden Board: Check probe first. Nothing here starts VS Code, west, a probe or a board: the script runs with a stub
+west in a temporary folder.
 """
 
 import json
@@ -25,8 +25,8 @@ import yaml
 import ci_map
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-VSCODE = ROOT / "scripts/framework/pending/vscode"
-DEVCONTAINER = ROOT / "scripts/framework/pending/devcontainer"
+VSCODE = ROOT / ".vscode"
+DEVCONTAINER = ROOT / ".devcontainer"
 SCRIPT = ROOT / "scripts" / "framework" / "build-board.sh"
 BUDGET = ROOT / "scripts" / "framework" / "ci" / "budget.sh"
 # The application that the board tasks build, relative to the clone.
@@ -39,13 +39,17 @@ BOARD_FOLDER = "mimxrt1060_evk_B_mimxrt1062_qspi"
 JLINK_DEVICE = "MIMXRT1062xxx6A"
 LINK = "build/current"
 ELF = f"${{workspaceFolder}}/{LINK}/zephyr/zephyr.elf"
-TASKS = ["Board: Build", "Board: Flash", "Board: Clean"]
-HIDDEN = ["Board: Check probe", "Board: Check probe and build"]
-PROBE_CHECK = ("grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to the "
-               "Dev Container (on Windows with WSL2: usbipd attach --wsl --busid <BUSID>). "
-               "See docs/framework/board-bring-up.md, 2. Connect the probe.' >&2; exit 1; }")
-FLASH = f"exec west flash -d {LINK} --runner jlink"
-PROFILES = ["Board: Debug", "Board: Attach", "Board: Attach (external)"]
+PREFIX = "Framework image: "
+TASKS = ["Framework image: Build", "Framework image: Flash", "Framework image: Clean"]
+HIDDEN = ["Framework image: Check probe and build"]
+# Crux's hidden probe check, which the framework entries reuse: one check and one message in .vscode/.
+CRUX_CHECK = "Board: Check probe"
+FLASH = f"exec west flash -d {LINK} -r jlink"
+PROFILES = ["Framework image: Debug", "Framework image: Attach"]
+# Crux's board settings, which the framework entries read.
+SETTINGS_BOARD = "mimxrt1060_evk@B//qspi"
+# The board's build folder, which crux.boardKey holds. A constant named like a key fails the secret scan.
+SETTINGS_BOARD_FOLDER = "mimxrt1060_evk_B_qspi"
 OLD_NAMES = ["Build firmware", "Board: Build and flash", "Board: Flash and run to main", "Board: Attach (no reset)",
              "crux-controller/build/net", "mimxrt1060_evk_B_qspi--current"]
 GDB = "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb"
@@ -72,13 +76,22 @@ def text_of(task):
     return " ".join([task.get("command", ""), *task.get("args", [])])
 
 
+def framework_entries(entries, key):
+    return [entry for entry in entries if entry[key].startswith(PREFIX)]
+
+
+def crux_probe_check():
+    tasks = {t["label"]: t for t in load(VSCODE / "tasks.json")["tasks"]}
+    return tasks[CRUX_CHECK]["args"][1]
+
+
 class LaunchProfiles(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.by_name = {c["name"]: c for c in load(VSCODE / "launch.json")["configurations"]}
+        cls.by_name = {c["name"]: c for c in framework_entries(load(VSCODE / "launch.json")["configurations"], "name")}
         cls.tasks = {t["label"] for t in load(VSCODE / "tasks.json")["tasks"]}
 
-    def test_exactly_the_three_board_profiles(self):
+    def test_exactly_the_two_framework_image_profiles(self):
         # One profile set for every build configuration, never one per configuration.
         self.assertEqual(PROFILES, list(self.by_name))
 
@@ -92,36 +105,27 @@ class LaunchProfiles(unittest.TestCase):
                 self.assertEqual("${workspaceFolder}", profile["cwd"])
 
     def test_the_jlink_profiles_use_swd_and_auto_speed(self):
-        for name in ("Board: Debug", "Board: Attach"):
+        for name in PROFILES:
             profile = self.by_name[name]
             self.assertEqual("jlink", profile["servertype"])
             self.assertEqual("swd", profile["interface"])
             self.assertEqual(["-speed", "auto"], profile["serverArgs"])
 
     def test_debug_checks_the_probe_builds_then_downloads_and_runs_to_main(self):
-        profile = self.by_name["Board: Debug"]
+        profile = self.by_name["Framework image: Debug"]
         self.assertEqual("launch", profile["request"])
-        self.assertEqual("Board: Check probe and build", profile["preLaunchTask"])
+        self.assertEqual("Framework image: Check probe and build", profile["preLaunchTask"])
         self.assertEqual("main", profile["runToEntryPoint"])
 
-    def test_the_attach_profiles_neither_build_reset_nor_download(self):
-        for name in ("Board: Attach", "Board: Attach (external)"):
-            profile = self.by_name[name]
-            self.assertEqual("attach", profile["request"])
-            for key in ("runToEntryPoint", "overrideLaunchCommands", "overrideResetCommands"):
-                self.assertNotIn(key, profile, name)
+    def test_the_attach_profile_neither_builds_resets_nor_downloads(self):
+        profile = self.by_name["Framework image: Attach"]
+        self.assertEqual("attach", profile["request"])
+        for key in ("runToEntryPoint", "overrideLaunchCommands", "overrideResetCommands"):
+            self.assertNotIn(key, profile)
 
-    def test_attach_checks_the_probe_first_and_attach_external_checks_nothing(self):
+    def test_attach_checks_the_probe_first_with_crux_s_check(self):
         # A failing preLaunchTask stops the debug session before the GDB server starts.
-        self.assertEqual("Board: Check probe", self.by_name["Board: Attach"]["preLaunchTask"])
-        # The external GDB server may run where the probe is, so VS Code checks nothing.
-        self.assertNotIn("preLaunchTask", self.by_name["Board: Attach (external)"])
-
-    def test_attach_external_uses_a_gdb_server_that_vs_code_does_not_start(self):
-        profile = self.by_name["Board: Attach (external)"]
-        self.assertEqual("external", profile["servertype"])
-        self.assertEqual("localhost:2331", profile["gdbTarget"])
-        self.assertNotIn("serverArgs", profile)
+        self.assertEqual(CRUX_CHECK, self.by_name["Framework image: Attach"]["preLaunchTask"])
 
     def test_the_profiles_ask_nothing_and_read_the_j_link_device_from_the_settings(self):
         # No inputs: the board, its key and the J-Link device are the settings of Crux's convention.
@@ -135,12 +139,12 @@ class LaunchProfiles(unittest.TestCase):
 
 
 class Settings(unittest.TestCase):
-    """The board settings, with the names and the meaning that Crux's .vscode/settings.json gives them."""
+    """The board settings of Crux's .vscode/settings.json, which the framework entries read."""
 
-    def test_the_board_the_key_and_the_j_link_device_are_settings_with_crux_s_names(self):
+    def test_the_board_the_key_and_the_j_link_device_are_crux_s_settings(self):
         settings = load(VSCODE / "settings.json")
-        self.assertEqual(BOARD, settings["crux.board"])
-        self.assertEqual(BOARD_FOLDER, settings["crux.boardKey"])
+        self.assertEqual(SETTINGS_BOARD, settings["crux.board"])
+        self.assertEqual(SETTINGS_BOARD_FOLDER, settings["crux.boardKey"])
         self.assertEqual(JLINK_DEVICE, settings["crux.jlinkDevice"])
 
     def test_the_key_is_the_build_folder_of_the_board_under_crux_s_rule(self):
@@ -150,8 +154,9 @@ class Settings(unittest.TestCase):
         # Crux's own default pair gives the same key, so the settings of one repository work in the other.
         self.assertEqual("mimxrt1060_evk_B_qspi", re.sub(r"[^A-Za-z0-9_.-]+", "_", "mimxrt1060_evk@B//qspi"))
 
-    def test_tasks_and_profiles_use_only_these_settings_and_the_configuration_prompt(self):
-        text = (VSCODE / "tasks.json").read_text() + (VSCODE / "launch.json").read_text()
+    def test_the_framework_entries_use_only_these_settings_and_the_configuration_prompt(self):
+        text = json.dumps(framework_entries(load(VSCODE / "tasks.json")["tasks"], "label")
+                          + framework_entries(load(VSCODE / "launch.json")["configurations"], "name"))
         for used in re.findall(r"\$\{config:([^}]+)\}", text):
             self.assertIn(used, load(VSCODE / "settings.json"), used)
         self.assertEqual(["${input:configuration}"], sorted(set(re.findall(r"\$\{input:[^}]+\}", text))))
@@ -161,21 +166,22 @@ class Tasks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.document = load(VSCODE / "tasks.json")
-        cls.tasks = {t["label"]: t for t in cls.document["tasks"]}
+        cls.tasks = {t["label"]: t for t in framework_entries(cls.document["tasks"], "label")}
 
-    def test_exactly_the_three_board_tasks_and_the_two_hidden_checks(self):
-        self.assertEqual(TASKS, [t["label"] for t in self.document["tasks"] if not t.get("hide")])
-        self.assertEqual(HIDDEN, [t["label"] for t in self.document["tasks"] if t.get("hide")])
+    def test_exactly_the_three_framework_image_tasks_and_the_one_hidden_check(self):
+        entries = framework_entries(self.document["tasks"], "label")
+        self.assertEqual(TASKS, [t["label"] for t in entries if not t.get("hide")])
+        self.assertEqual(HIDDEN, [t["label"] for t in entries if t.get("hide")])
         for task in self.tasks.values():
             if "command" not in task:
-                continue  # Board: Check probe and build only runs two tasks in turn.
+                continue  # Framework image: Check probe and build only runs two tasks in turn.
             with self.subTest(task["label"]):
                 self.assertEqual("process", task["type"])
                 self.assertEqual("${workspaceFolder}", task["options"]["cwd"])
                 self.assertNotIn("runOn", task.get("runOptions", {}))
 
     def test_build_runs_the_board_build_script_for_the_chosen_board_and_configuration(self):
-        task = self.tasks["Board: Build"]
+        task = self.tasks["Framework image: Build"]
         self.assertEqual("bash", task["command"])
         self.assertEqual(["scripts/framework/build-board.sh", "--board", "${config:crux.board}", "${input:configuration}"],
                          task["args"])
@@ -186,16 +192,16 @@ class Tasks(unittest.TestCase):
     def test_the_only_prompt_is_the_build_configuration(self):
         # base is the image of docs/framework/board-bring-up.md and of the tutorial. The board is a setting.
         inputs = {i["id"]: i for i in self.document["inputs"]}
-        self.assertEqual(["configuration"], list(inputs))
+        self.assertIn("configuration", inputs)
         self.assertEqual("pickString", inputs["configuration"]["type"])
         self.assertEqual(list(budget_rows()), inputs["configuration"]["options"])
         self.assertEqual("base", inputs["configuration"]["default"])
 
     def test_flash_checks_the_probe_then_flashes_the_last_board_build_in_one_process(self):
         # One bash process: a dependsOn task that fails does not stop the task that depends on it.
-        task = self.tasks["Board: Flash"]
+        task = self.tasks["Framework image: Flash"]
         self.assertEqual("bash", task["command"])
-        self.assertEqual(["-c", f"{PROBE_CHECK}; {FLASH}"], task["args"])
+        self.assertEqual(["-c", f"{crux_probe_check()}; {FLASH}"], task["args"])
         self.assertNotIn("dependsOn", task)
         # No "Executing task" line above the output.
         self.assertIs(False, task["presentation"]["echo"])
@@ -203,36 +209,35 @@ class Tasks(unittest.TestCase):
         self.assertNotIn("--speed", text_of(task))
         self.assertNotIn("--erase", text_of(task))
 
-    def test_the_hidden_check_stops_without_a_probe(self):
-        task = self.tasks["Board: Check probe"]
-        self.assertEqual("bash", task["command"])
-        self.assertEqual(["-c", PROBE_CHECK], task["args"])
-        self.assertNotIn("west", PROBE_CHECK)
+    def test_crux_s_hidden_check_stops_without_a_probe_and_runs_no_west(self):
+        self.assertIn("grep -qsx 1366 /sys/bus/usb/devices/*/idVendor", crux_probe_check())
+        self.assertNotIn("west", crux_probe_check())
 
     def test_the_hidden_check_and_build_runs_the_check_then_the_build(self):
-        task = self.tasks["Board: Check probe and build"]
-        self.assertEqual(["Board: Check probe", "Board: Build"], task["dependsOn"])
+        task = self.tasks["Framework image: Check probe and build"]
+        self.assertEqual([CRUX_CHECK, "Framework image: Build"], task["dependsOn"])
         self.assertEqual("sequence", task["dependsOrder"])
         self.assertNotIn("command", task)
 
     def test_clean_runs_the_clean_of_the_script_for_the_chosen_board(self):
-        task = self.tasks["Board: Clean"]
+        task = self.tasks["Framework image: Clean"]
         self.assertEqual("bash", task["command"])
         self.assertEqual(["scripts/framework/build-board.sh", "--board", "${config:crux.board}", "--clean"], task["args"])
         self.assertEqual("clean", task["group"])
 
-    def test_nothing_flashes_unless_board_flash_is_chosen(self):
+    def test_nothing_flashes_unless_framework_image_flash_is_chosen(self):
         for label, task in self.tasks.items():
-            if label != "Board: Flash":
+            if label != "Framework image: Flash":
                 self.assertNotIn("west flash", text_of(task), label)
 
-    def test_no_host_or_native_sim_task(self):
-        for label in self.tasks:
-            self.assertTrue(label.startswith("Board: "), label)
+    def test_no_framework_entry_builds_for_native_sim_or_the_host(self):
+        # CMake Tools covers tests/framework/host, and the native_sim targets are Twister scenarios.
+        for label, task in self.tasks.items():
+            self.assertNotIn("native_sim", text_of(task), label)
 
 
 class FlashTask(unittest.TestCase):
-    """The command of Board: Flash, run by bash with a stub west and a stand-in for /sys/bus/usb/devices."""
+    """The command of Framework image: Flash, run by bash with a stub west and a stand-in for /sys/bus/usb/devices."""
 
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -249,7 +254,7 @@ class FlashTask(unittest.TestCase):
 
     def run_flash(self):
         tasks = {t["label"]: t for t in load(VSCODE / "tasks.json")["tasks"]}
-        script = tasks["Board: Flash"]["args"][1].replace("/sys/bus/usb/devices", str(self.devices))
+        script = tasks["Framework image: Flash"]["args"][1].replace("/sys/bus/usb/devices", str(self.devices))
         env = dict(os.environ, PATH=f"{self.stubs}:{os.environ['PATH']}")
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env)
 
@@ -260,12 +265,9 @@ class FlashTask(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("No J-Link probe found", result.stderr)
         self.assertIn("usbipd attach --wsl --busid <BUSID>", result.stderr)
-        # Native Linux has no WSL2: the message names WSL2 only for the Windows case.
-        self.assertNotIn("Attach it to WSL2", result.stderr)
-        self.assertIn("on Windows with WSL2:", result.stderr)
-        # One line: the failure, one action and the page to read.
+        # One line: Crux's message, with the failure, one action and the page to read.
         self.assertEqual(1, len(result.stderr.strip().splitlines()))
-        self.assertIn("See docs/framework/board-bring-up.md", result.stderr)
+        self.assertIn("(Getting started, section 7)", result.stderr)
         self.assertFalse(self.log.exists())
 
     def test_with_a_probe_it_runs_west_flash(self):
@@ -273,7 +275,7 @@ class FlashTask(unittest.TestCase):
         (self.devices / "1-2" / "idVendor").write_text("1366\n")
         result = self.run_flash()
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["flash", "-d", LINK, "--runner", "jlink"], self.log.read_text().splitlines())
+        self.assertEqual(["flash", "-d", LINK, "-r", "jlink"], self.log.read_text().splitlines())
 
 
 class BuildBoardScript(unittest.TestCase):
@@ -511,17 +513,16 @@ class Extension(unittest.TestCase):
             self.assertIn(dependency, extensions)
             self.assertLess(extensions.index(dependency), position, dependency)
 
-    def test_one_troubleshooting_row_for_the_first_activation_popup(self):
-        # One row: Reload Window once, and how to reset the extensions volume. No test trail in it.
-        rows = [line for line in (ROOT / "docs" / "framework" / "troubleshooting.md").read_text().splitlines()
+    def test_the_first_activation_popup_has_one_home_in_crux_s_board_guide(self):
+        # The one Dev Container has one troubleshooting row for it; the framework's page links it.
+        crux = [line for line in (ROOT / "docs" / "board-jlink-usbipd.md").read_text().splitlines()
                 if "Cannot activate the 'Cortex-Debug' extension" in line]
-        self.assertEqual(1, len(rows), rows)
-        self.assertIn("Reload Window", rows[0])
-        self.assertIn("docker volume rm crux-controller-vscode-extensions", rows[0])
-        # Docker refuses to remove a volume that a stopped container still uses, so the row says to remove it.
-        self.assertIn("remove the Dev Container's container", rows[0])
-        for trail in ("not yet tested", "not tested", "should not"):
-            self.assertNotIn(trail, rows[0])
+        self.assertEqual(1, len(crux), crux)
+        self.assertIn("Reload Window", crux[0])
+        page = (ROOT / "docs" / "framework" / "troubleshooting.md").read_text()
+        self.assertNotIn("Cannot activate the 'Cortex-Debug' extension", page)
+        self.assertNotIn("crux-controller-vscode-extensions", page)
+        self.assertIn("(../board-jlink-usbipd.md", page)
 
 
 class Docs(unittest.TestCase):
@@ -531,10 +532,10 @@ class Docs(unittest.TestCase):
             self.assertIn(f"**{name}**", body, name)
         self.assertIn("scripts/framework/build-board.sh", body)
         self.assertIn(LINK, body)
-        self.assertRegex(body, r"\*\*Board: Debug\*\*[^.]*flashes")
-        # Board: Flash and the two J-Link profiles stop without a probe, with the message of the check.
+        self.assertRegex(body, r"\*\*Framework image: Debug\*\*[^.]*flashes")
+        # Framework image: Flash and the two profiles stop without a probe, with the message of Crux's check.
         self.assertIn("No J-Link probe found", body)
-        self.assertIn("**Board: Check probe**", body)
+        self.assertIn(f"**{CRUX_CHECK}**", body)
         # The base configuration needs the Mbed TLS group, which the Dev Container does not switch on.
         self.assertRegex(body, r"`base`[^.]*Mbed TLS group")
 
@@ -543,7 +544,8 @@ class Docs(unittest.TestCase):
         text = (ROOT / "docs" / "framework" / "board-bring-up.md").read_text()
         section = text[text.index("### VS Code tasks and debug profiles"):text.index("## The base image on the bench")]
         self.assertEqual(1, section.count("| Build | Optimisation |"))
-        self.assertIn("| **Board: Build**, flashed by **Board: Flash** | Size (`-Os`), Zephyr's default |", section)
+        self.assertIn("| **Framework image: Build**, flashed by **Framework image: Flash** | Size (`-Os`), Zephyr's default |",
+                      section)
         self.assertIn("A debug optimisation level for the board builds is not decided", section)
         for other in ("native_sim", "host-debug", "Linux Host"):
             self.assertNotIn(other, section, other)
@@ -552,13 +554,13 @@ class Docs(unittest.TestCase):
 
     def test_no_current_file_names_an_old_task_profile_or_build_path(self):
         names = subprocess.check_output(["git", "-C", str(ROOT), "ls-files"], text=True).splitlines()
-        # The framework's own pages and editor files. Crux's pages keep Crux's task names, and the changelog,
-        # history and findings record the old names on purpose.
+        # The framework's own pages and editor files. Crux's pages and .vscode/ keep Crux's task names and build
+        # paths, and the changelog, history and findings record the old names on purpose.
         framework = ("docs/framework/", "scripts/framework/", "tests/framework/fixture/product_template/", "tests/framework/fixture/image/",
                      "framework/", "tests/framework/")
         current = [n for n in names
                    if ((n.endswith(".md") and n.startswith(framework))
-                       or n.startswith(("scripts/framework/pending/vscode/", "scripts/framework/pending/clangd")))
+                       or n.startswith("scripts/framework/pending/clangd"))
                    and not n.startswith(("docs/framework/history/", "docs/framework/findings/"))
                    and n != "docs/framework/changelog.md"]
         self.assertIn("scripts/framework/pending/clangd", current)

@@ -10,12 +10,11 @@ not board evidence.
 
 ## Before you start
 
-- The framework's Dev Container, started with `bash scripts/framework/dev-shell.sh`
-  ([Getting started](getting-started.md)). The browser step needs VS Code's port forwarding, and VS Code does not
-  open this container ([With VS Code](dev-container.md#with-vs-code)); see [Limits](#limits) for a terminal without VS Code.
-- The Mbed TLS modules in the workspace, once. They are in the optional group `crux-secure-management`. Run the
-  steps of [Fetch the Mbed TLS modules](native-setup.md#fetch-the-mbed-tls-modules) in the container's terminal,
-  from `/workspaces/ws`. Leave the group on while you use this page.
+- The Dev Container, opened in VS Code ([Getting started](getting-started.md)). The browser step needs VS Code's port
+  forwarding; see [Limits](#limits) for a terminal without VS Code.
+- The framework's west manifest and the Mbed TLS modules in the workspace, once: steps 3 and 4 of the
+  [Tutorial](tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest), in the container's terminal. Leave the
+  group on while you use this page.
 
 ## Build and run
 
@@ -103,8 +102,8 @@ Its result is in the `base` job of each CI run.
   Expect those routes to need fixes; report what you find in an issue.
 - **Hosts.** The Dev Container is an x86_64 (amd64) Linux image. On an arm64 host (Apple silicon, arm64 Linux)
   Docker runs it under emulation.
-- **Without VS Code.** `bash scripts/framework/dev-shell.sh bash scripts/framework/run-native-sim.sh` builds and runs the image, and the
-  serial command line needs a second shell in the same container (`docker exec`). The browser on the host cannot
+- **Without VS Code.** In a shell of the running Dev Container (`docker exec`), `bash scripts/framework/run-native-sim.sh` builds and runs
+  the image, and the serial command line needs a second shell in the same container. The browser on the host cannot
   reach the listener: it binds `127.0.0.1` inside the container, which Docker's port publishing does not reach.
 - **A client that closes TCP without a TLS `close_notify`**, as Python's `ssl` module and many browsers do. Over the
   offloaded sockets with Mbed TLS this spins the web server and stops the simulated clock: neither the web port nor

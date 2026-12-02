@@ -63,7 +63,7 @@ ctest --test-dir build/host --output-on-failure
 The `time_sync_policy` test fails, and it prints the failing line and a count:
 
 ```text
-FAIL <path>/tests/host/test_time_sync_policy.c:<line>: crux_framework_time_sync_instant_valid(at(INT64_C(946684799), 0u))
+FAIL <path>/tests/framework/host/test_time_sync_policy.c:<line>: crux_framework_time_sync_instant_valid(at(INT64_C(946684799), 0u))
 <n> checks, 1 failures
 ```
 

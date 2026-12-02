@@ -13,11 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 IGNORE = ROOT / ".gitleaksignore"
 
-# Fingerprint -> text that the named line must contain. crux.boardKey is the name that Crux's VS Code
-# tasks read, so it cannot be renamed, and its value is the board's build folder, not a secret.
-ALLOWED = {
-    "scripts/framework/pending/vscode/settings.json:generic-api-key:3": '"crux.boardKey": "',
-}
+# Fingerprint -> text that the named line must contain. None is needed: the one entry named the parked
+# VS Code settings of the framework, which .vscode/settings.json replaces outside the scanned trees.
+ALLOWED = {}
 
 
 def entries():

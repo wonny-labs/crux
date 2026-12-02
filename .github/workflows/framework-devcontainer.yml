@@ -1,10 +1,10 @@
 name: framework-devcontainer
 
 # A thin wrapper: scripts/framework/ci/run-tier.sh runs the job devcontainer of scripts/framework/ci/checks.toml, which
-# builds the dev container image from scripts/framework/pending/devcontainer/Dockerfile and runs checks inside it through
-# scripts/framework/dev-shell.sh (docs/framework/contributing.md, CI tiers). west.yml is in the job's scope because a move
-# of a pin changes the Zephyr requirement files that setup.sh installs; a merge to main with such a
-# change runs it too. scripts/framework/ci/ holds the checks.
+# builds the image of Crux's Dev Container (.devcontainer/) and runs checks inside it through
+# scripts/framework/ci/devcontainer-exec.sh (docs/framework/contributing.md, CI tiers). west.yml is in the job's scope
+# because a move of a pin changes the Zephyr requirement files that scripts/bootstrap-zephyr.sh installs; a merge to
+# main with such a change runs it too. scripts/framework/ci/ holds the checks.
 #
 # Crux's .github/workflows/ci.yml calls this workflow for every pull request, merge to main and
 # nightly run, and its ci-gate job needs it. A called workflow has no trigger, path filter or

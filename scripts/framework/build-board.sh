@@ -11,7 +11,7 @@
 # CRUX_BOARD_TARGET (the name that Crux's scripts use), else west's own setting build.board (`west config
 # build.board`), else the default board below. The board folder is the board name with each run of characters other
 # than letters, digits, '_', '.' and '-' replaced by one '_' (Crux's rule for its board key, so crux.boardKey of
-# scripts/framework/pending/vscode/settings.json is this folder name); board_folder() below is the only place that derives it. The folder
+# .vscode/settings.json is this folder name); board_folder() below is the only place that derives it. The folder
 # follows the spelling given: mimxrt1060_evk@B//qspi and mimxrt1060_evk@B/mimxrt1062/qspi name the same board target
 # but get different folders. west's build.dir-fmt is not used for it: its {board} keeps the '/' of the
 # qualifiers and it has no field for the build configuration. A board folder holds the file .board-build; the script
@@ -22,7 +22,7 @@
 # baseline gate required; a tooling test compares them. They are passed only when the build folder has no build
 # system yet: extra arguments make west configure again, and the folder keeps them in its CMake cache, so a later
 # run is an incremental build. After a successful build, the link build/current points at the folder just built,
-# and the VS Code profiles and the task Board: Flash use the image behind it; west flash reads the board from that
+# and the VS Code profiles and the task Framework image: Flash use the image behind it; west flash reads the board from that
 # build. A failed build leaves the link as it was. The script runs from the repository root wherever it is started.
 # It never flashes or touches a board.
 set -euo pipefail

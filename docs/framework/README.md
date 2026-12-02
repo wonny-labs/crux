@@ -8,7 +8,7 @@ the one page that owns a fact; the [documentation guidelines](documentation-guid
 
 ### I want to run it
 
-[Getting started](getting-started.md) first, then the [Tutorial](tutorial.md). The [Dev Container reference](dev-container.md) and [Set up without the Dev Container](native-setup.md) hold the setup details;
+[Getting started](getting-started.md) first, then the [Tutorial](tutorial.md). Crux's [Getting started](../getting-started.md) and [Set up without the Dev Container](native-setup.md) hold the setup details;
 [native-sim-interactive.md](native-sim-interactive.md) runs the base image by hand without a board, [troubleshooting.md](troubleshooting.md) is for a failure, and [board-bring-up.md](board-bring-up.md) for a board.
 
 ### I want to change code
@@ -61,7 +61,6 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [roadmap.md](roadmap.md) | Reference | What is built on `main`, the static size per build configuration and what has run on a board. |
 | [tutorial.md](tutorial.md) | Tutorial | The first build and run: the host tests, the `native_sim` scenarios and the board image. |
 | [getting-started.md](getting-started.md) | Entry | Prerequisites, the Dev Container set-up and a first command. |
-| [dev-container.md](dev-container.md) | Reference | The Dev Container in detail: requirements, hosts, proxies, layout, VS Code and commands. |
 | [native-sim-interactive.md](native-sim-interactive.md) | How-to guide | Run the base image on `native_sim` and operate it by hand: the serial command line in a terminal, web management in a browser. |
 | [native-setup.md](native-setup.md) | How-to guide | Set up on Ubuntu 24.04 without the Dev Container, run the scenarios and checks, and build the base image. |
 | [troubleshooting.md](troubleshooting.md) | Reference | A failure looked up by its message: cause, fix and the page that explains more. |

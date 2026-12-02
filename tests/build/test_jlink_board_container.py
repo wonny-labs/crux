@@ -126,10 +126,8 @@ class BoardContainerConfigTest(unittest.TestCase):
         digest = dockerfile_arg("CRUX_JLINK_SEGGER_SHA256")
         self.assertRegex(version or "", r"^V[0-9]+[a-z]?$")
         self.assertRegex(digest or "", r"^[0-9a-f]{64}$")
-        # The framework's Dev Container waits under scripts/framework/pending/ until it merges into
-        # this one (ADR-0032); it builds nothing from this Dockerfile's pins.
-        holders = subprocess.run(["git", "-C", str(REPO), "grep", "-l", "-F", digest, "--", ".",
-                                  ":!scripts/framework/pending/"],
+        # The framework uses this Dev Container (ADR-0032), so no other file pins the package.
+        holders = subprocess.run(["git", "-C", str(REPO), "grep", "-l", "-F", digest],
                                  capture_output=True, text=True).stdout.split()
         self.assertEqual(holders, [".devcontainer/Dockerfile"])
         build_args = self.config["build"]["args"]
@@ -319,12 +317,13 @@ class BoardDebugProfilesTest(unittest.TestCase):
             self.assertLess(extensions.index(dependency), position, dependency)
 
     def test_each_debug_extension_serves_a_profile(self):
-        # Cortex-Debug runs every board profile and the C/C++ extension (cppdbg) the native_sim
-        # profile; no other debug front-end is installed.
+        # Cortex-Debug runs every board profile, Crux's and the framework image's, and the C/C++
+        # extension (cppdbg) the native_sim profile; no other debug front-end is installed.
         extensions = load(DEVCONTAINER / "devcontainer.json")["customizations"]["vscode"]["extensions"]
         types = {name: profile["type"] for name, profile in self.launch.items()}
-        self.assertEqual({t for n, t in types.items() if n.startswith("Board:")}, {"cortex-debug"})
-        self.assertEqual({t for n, t in types.items() if not n.startswith("Board:")}, {"cppdbg"})
+        board = ("Board:", "Framework image:")
+        self.assertEqual({t for n, t in types.items() if n.startswith(board)}, {"cortex-debug"})
+        self.assertEqual({t for n, t in types.items() if not n.startswith(board)}, {"cppdbg"})
         self.assertIn("marus25.cortex-debug", extensions)
         self.assertIn("ms-vscode.cpptools", extensions)
         self.assertNotIn("Arm.vscode-cmsis-debugger", extensions)

@@ -22,11 +22,10 @@ PAGE = ROOT / "docs" / "framework" / "getting-started.md"
 TROUBLE = ROOT / "docs" / "framework" / "troubleshooting.md"
 README = ROOT / "docs" / "framework" / "repository-readme.md"
 TUTORIAL = ROOT / "docs" / "framework" / "tutorial.md"
-# Getting started (PAGE) links the Dev Container reference and the how-to for the route without it.
-DEVREF = ROOT / "docs" / "framework" / "dev-container.md"
+# Getting started (PAGE) links Crux's Getting started for the Dev Container and the how-to for the route without it.
 NATIVE = ROOT / "docs" / "framework" / "native-setup.md"
 SETUP_CHECKS = ROOT / "docs" / "framework" / "history" / "setup-checks.md"
-DEVCONTAINER = ROOT / "scripts/framework/pending/devcontainer"
+TOOLS = ROOT / "scripts" / "framework" / "ci" / "requirements-tools.txt"
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 # Pages of the documentation set that other changes add. A link to one of them resolves in the
@@ -151,7 +150,7 @@ def testcase_ids(directory):
 
 def backticked_repository_paths(text):
     """Tokens in backticks that name a file or folder of this repository."""
-    top = ("scripts/framework/", "docs/framework/", "tests/", "scripts/framework/pending/devcontainer/", ".github/", "budgets/", "tests/framework/fixture/image/", "workload/",
+    top = ("scripts/framework/", "docs/framework/", "tests/", ".devcontainer/", ".github/", "budgets/", "tests/framework/fixture/image/", "workload/",
            "scripts/framework/release/")
     roots = ("west.yml", "CONTRIBUTING.md", "README.md", "RELEASE.md", "CHANGELOG.md", ".clang-format",
              ".clang-tidy", ".gitignore")
@@ -172,22 +171,8 @@ class Page(unittest.TestCase):
         cls.page = cls.text
         cls.dev = section(cls.text, "Dev Container")
         cls.quick = section(cls.text, "Set up the Dev Container")
-        # The run steps of the first setup are steps 3 to 6 of the tutorial.
         cls.tutorial = read(TUTORIAL)
-        cls.ref = read(DEVREF)
         cls.native = read(NATIVE)
-        cls.setup = read(DEVCONTAINER / "setup.sh")
-        cls.shell = read(ROOT / "scripts" / "framework" / "dev-shell.sh")
-
-
-class RefPage(Page):
-    """Checks of the Dev Container reference, which holds the container details."""
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        cls.text = cls.ref
-        cls.dev = section(cls.ref, "What you need")
 
 
 class NativePage(Page):
@@ -214,11 +199,10 @@ class Structure(Page):
         self.assertIn("What you need first", [title for _, title, _ in headings(self.native)])
 
     def test_the_page_is_environment_and_first_command_only(self):
-        # Getting started stays short; the details live on the reference and the how-to.
-        self.assertLessEqual(len(self.text.splitlines()), 250)
+        # Getting started stays short; the container details live on Crux's Getting started and the how-to.
+        self.assertLessEqual(len(self.text.splitlines()), 100)
         self.assertLessEqual(len(section(self.text, "Without the Dev Container").splitlines()), 40)
-        for title in ("Host notes", "If you use a board"):
-            self.assertIn(title, [t for _, t, _ in headings(self.text)], title)
+        self.assertIn("If you use a board", [t for _, t, _ in headings(self.text)])
         board = section(self.text, "If you use a board")
         for word in ("J-Link", "board-bring-up.md", "Crux board page"):
             self.assertIn(word, board, word)
@@ -233,7 +217,7 @@ class Structure(Page):
         self.assertIn("native-setup.md", native)
         self.assertIn("Ubuntu 24.04", native)
         self.assertIn("West version: v1.4.0", native)
-        self.assertIn("West version: v1.4.0", self.quick)
+        self.assertIn("bootstrap: zephyr  ok", self.quick)
 
     def test_the_opening_says_what_a_macos_user_can_do_natively(self):
         opening = section(self.text, "Without the Dev Container")
@@ -258,7 +242,7 @@ class Structure(Page):
         self.assertIn("## What was checked", read(SETUP_CHECKS))
 
     def test_every_numbered_list_counts_up_by_one(self):
-        for text in (self.page, self.ref, self.native):
+        for text in (self.page, self.native):
             self.check_numbered_lists(text)
 
     def check_numbered_lists(self, text):
@@ -279,68 +263,45 @@ class Structure(Page):
             elif line.strip() and not line.startswith((" ", "\t")):
                 previous = None
 
-    def test_the_sections_that_the_task_names_exist(self):
-        titles = {title for _, title, _ in headings(self.ref)}
-        for title in ("Network and prerequisites", "Behind a proxy or with a company certificate",
-                      "Layout", "After a pin or SDK change",
-                      "If the Dev Container fails"):
-            self.assertIn(title, titles)
-        # The guide describes a clone.
-        self.assertNotIn("From a copy without Git history", titles)
-
     def test_the_headings_that_other_files_link_to_still_exist(self):
         for anchor in ("dev-container", "set-up-the-dev-container"):
             self.assertIn(anchor, anchors(self.text))
         for anchor in ("what-you-need-first", "fetch-the-mbed-tls-modules", "run-the-base-image-scenarios"):
             self.assertIn(anchor, anchors(self.native))
-        for anchor in ("commands-inside-the-container", "behind-a-proxy-or-with-a-company-certificate", "layout"):
-            self.assertIn(anchor, anchors(self.ref))
 
 
 class QuickStart(Page):
     def commands(self):
         return "\n".join(code_blocks(self.quick))
 
-    def test_the_docker_steps_are_there(self):
-        commands = self.commands()
-        self.assertIn('sudo usermod -aG docker "$USER"', commands)
-        self.assertIn("docker run --rm hello-world", commands)
+    def test_the_container_set_up_is_crux_s_and_the_page_does_not_repeat_it(self):
+        # Docker, the clone, its folder layout and the first build of the container have one home.
+        self.assertIn("(../getting-started.md)", self.quick)
+        self.assertIn("(../getting-started.md#2-folder-layout)", self.quick)
+        for gone in ("docker run --rm hello-world", "git clone", "dev-shell.sh"):
+            self.assertNotIn(gone, self.text, gone)
 
-    def test_the_sources_go_in_a_folder_named_crux_controller_under_a_parent_of_its_own(self):
-        self.assertIn("~/work/crux-workspace/crux", self.quick)
-        self.assertIn("empty", self.quick)
-
-    def test_the_exec_bit_restore_covers_the_scripts_that_the_container_needs(self):
-        for name in ("scripts/framework/dev-shell.sh", "scripts/framework/pending/devcontainer/setup.sh"):
-            self.assertTrue((ROOT / name).is_file(), name)
-        self.assertTrue(list((ROOT / "scripts" / "framework").glob("*.sh")))
-        self.assertTrue(list(DEVCONTAINER.glob("*.sh")))
-
-    def test_the_first_run_command_and_what_done_looks_like(self):
-        self.assertIn("bash scripts/framework/dev-shell.sh west --version", self.commands())
-        # The setup script prints this line last, and `west --version` then prints its own.
-        self.assertIn("printf 'setup: workspace %s, Zephyr SDK %s, %s\\n'", self.setup)
-        sdk = re.search(r"ENV ZEPHYR_SDK_VERSION=(\S+)", read(DEVCONTAINER / "Dockerfile")).group(1)
-        west = re.search(r"^west==(\S+)$", read(DEVCONTAINER / "requirements-tools.txt"), re.M).group(1)
-        self.assertIn(f"setup: workspace /workspaces/ws, Zephyr SDK {sdk}, West version: v{west}", self.quick)
+    def test_the_ready_check_and_what_done_looks_like(self):
+        self.assertIn("scripts/bootstrap.sh status", self.commands())
+        # Crux's status prints "bootstrap: " and the step padded to seven characters, then its state.
+        script = read(ROOT / "scripts" / "bootstrap.sh")
+        self.assertIn("line=$(printf '%-7s %s' \"$name\" \"$result\")", script)
+        self.assertIn("bootstrap: zephyr  ok", self.quick)
 
     @ci_map.needs_tomllib
     def test_the_one_shot_twister_command_is_the_one_that_ci_and_the_container_job_run(self):
         commands = "\n".join(code_blocks(self.tutorial))
-        self.assertIn("bash scripts/framework/dev-shell.sh " + ROOT_TWISTER, commands)
-        # dev-shell.sh runs a command with the repository as working directory, so the tutorial
-        # needs no change into the workspace folder, which the container job does.
-        self.assertIn("-w /workspaces/ws/crux)", self.shell)
-        # The container job and the base job run the checks of the CI map file.
+        self.assertIn(ROOT_TWISTER, commands)
+        self.assertNotIn("dev-shell.sh", commands)
+        # The container job runs it from the workspace folder, like the base job.
         container_job = norm(ci_map.commands("devcontainer"))
-        self.assertIn("cd /workspaces/ws " + ONE_SHOT_TWISTER, container_job)
+        self.assertIn("cd .. " + ONE_SHOT_TWISTER, container_job)
         self.assertEqual(ONE_SHOT_TWISTER, norm(ci_map.command("base-native-sim")))
 
     @ci_map.needs_tomllib
-    def test_the_tooling_tests_run_through_the_script_as_the_container_job_runs_them(self):
-        self.assertIn("bash scripts/framework/dev-shell.sh python -m unittest discover -s tests/framework/tooling",
-                      "\n".join(code_blocks(self.tutorial)))
-        self.assertIn("dev-shell.sh python -m unittest discover -s tests/framework/tooling",
+    def test_the_tooling_tests_run_as_the_container_job_runs_them(self):
+        self.assertIn("python -m unittest discover -s tests/framework/tooling", "\n".join(code_blocks(self.tutorial)))
+        self.assertIn("devcontainer-exec.sh python -m unittest discover -s tests/framework/tooling",
                       norm(ci_map.commands("devcontainer")))
 
     def test_one_scenario_has_a_command_and_its_directory_exists(self):
@@ -350,11 +311,11 @@ class QuickStart(Page):
     def test_the_quick_start_says_where_the_outputs_are(self):
         self.assertIn("twister-out", self.tutorial)
         self.assertIn("build/", self.tutorial)
-        self.assertIn("build/", read(ROOT / "scripts" / "framework" / "pending" / "gitignore"))
+        self.assertIn("/build/", read(ROOT / ".gitignore"))
 
     def test_every_script_named_in_a_command_of_the_page_exists(self):
-        for block in code_blocks(self.text) + code_blocks(self.ref) + code_blocks(self.native):
-            for token in re.findall(r"(?<![\w/.-])((?:scripts|\scripts/framework/pending/devcontainer)/[\w*./-]+)", block):
+        for block in code_blocks(self.text) + code_blocks(self.native) + code_blocks(self.tutorial):
+            for token in re.findall(r"(?<![\w/.-])((?:scripts|\.devcontainer)/[\w*./-]+)", block):
                 if "*" in token:
                     self.assertTrue(list(ROOT.glob(token)), token)
                 else:
@@ -408,18 +369,12 @@ class Counts(NativePage):
 
 
 class QuotedFailureLines(unittest.TestCase):
-    """Each quoted failure line of the setup and bootstrap scripts is one that the script's printf can print."""
+    """Each quoted failure line of Crux's bootstrap script is one that the script's printf can print."""
 
     QUOTES = (
-        ("docs/framework/dev-container.md", "scripts/framework/pending/devcontainer/setup.sh",
-         "setup: failed during <step>; rerun: bash scripts/framework/pending/devcontainer/setup.sh. See docs/framework/troubleshooting.md."),
-        ("docs/framework/troubleshooting.md", "scripts/framework/bootstrap.sh",
-         "bootstrap: zephyr failed (exit N); rerun: CRUX_BOOTSTRAP=zephyr bash scripts/framework/bootstrap.sh. "
-         "See docs/framework/troubleshooting.md."),
-        ("docs/framework/troubleshooting.md", "scripts/framework/bootstrap.sh",
-         "bootstrap: ... does not exist. Check out the whole crux repository. See docs/framework/troubleshooting.md."),
-        ("docs/framework/troubleshooting.md", "scripts/framework/pending/devcontainer/setup.sh",
-         "setup: failed during <step>; rerun: bash scripts/framework/pending/devcontainer/setup.sh. See docs/framework/troubleshooting.md."),
+        ("docs/framework/troubleshooting.md", "scripts/bootstrap.sh",
+         "bootstrap: zephyr FAILED (exit N). Log: /opt/crux-cache/bootstrap/zephyr.log. "
+         "Rerun: scripts/bootstrap.sh zephyr. See docs/getting-started.md, section 6."),
     )
 
     @staticmethod
@@ -436,130 +391,8 @@ class QuotedFailureLines(unittest.TestCase):
             self.assertTrue(any(f.fullmatch(quote) for f in self.formats(script)), f"{page}: {quote}")
 
 
-class WindowsVsCode(RefPage):
-    def test_what_you_need_turns_off_the_wayland_socket_mount(self):
-        # Crux's getting-started page has the same step; the setting is per user, not per repository.
-        for needle in ("Dev › Containers: Mount Wayland Socket", "user settings", "wayland-0",
-                       "Dev Containers: Rebuild Container"):
-            self.assertIn(needle, self.dev)
-
-
-class Network(RefPage):
-    def test_the_page_names_the_registry_host_of_the_dockerfile(self):
-        base = re.search(r"^FROM (\S+?)/", read(DEVCONTAINER / "Dockerfile"), re.M).group(1)
-        self.assertIn(f"`{base}`", section(self.text, "Network and prerequisites"))
-
-    def test_the_page_names_the_hosts_of_the_manifest_and_the_package_installs(self):
-        hosts = section(self.text, "Network and prerequisites")
-        for remote in re.findall(r"url-base: https://([\w.-]+)/", read(ROOT / "west.yml")):
-            self.assertIn(f"`{remote}`", hosts)
-        self.assertIn("pip install", self.setup)
-        self.assertIn("PyPI", hosts)
-        self.assertIn("apt-get install", read(DEVCONTAINER / "Dockerfile"))
-        self.assertIn("api.github.com", hosts)
-
-    def test_the_token_variable_is_the_one_that_the_scripts_pass_on(self):
-        self.assertIn("GH_TOKEN", self.shell)
-        self.assertIn("GH_TOKEN", self.setup)
-        self.assertIn("`GH_TOKEN`", section(self.text, "Network and prerequisites"))
-
-    def test_the_wsl_resource_guidance_is_kept(self):
-        self.assertIn(".wslconfig", self.dev)
-        self.assertIn("processors", self.dev)
-
-    def test_the_offline_case_is_not_claimed(self):
-        self.assertRegex(section(self.text, "Network and prerequisites"), r"(?i)offline.*not tested")
-
-
-class Proxy(RefPage):
-    """The page describes what the files do at this revision, and no more."""
-
-    def setUp(self):
-        self.proxy = section(self.text, "Behind a proxy or with a company certificate")
-        self.shell_lower = self.shell.lower()
-        self.json = read(DEVCONTAINER / "devcontainer.json")
-
-    def test_the_section_names_the_variables_the_files_and_the_host_side_settings(self):
-        for name in ("http_proxy", "https_proxy", "no_proxy", "CRUX_EXTRA_CA_FILE", ".crux-extra-ca.crt",
-                     "~/.docker/config.json", "GH_TOKEN"):
-            self.assertIn(f"`{name}`", self.proxy)
-        self.assertIn("docker run --rm curlimages/curl -I https://github.com", self.proxy)
-        self.assertIn("general knowledge", self.proxy)
-
-    def test_the_section_asks_it_for_a_pem_or_der_certificate(self):
-        self.assertNotIn("certificate as a PEM file;", " ".join(self.proxy.split()))
-
-    def test_the_certificate_error_row_names_both_formats_for_the_certs_folder(self):
-        row = next(line for line in read(TROUBLE).splitlines() if line.startswith("| a certificate error in a download"))
-        self.assertIn("(PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `scripts/framework/pending/devcontainer/certs/`", row)
-
-    def test_the_vs_code_route_passes_the_proxy_variables_and_the_page_says_so(self):
-        config = __import__("json").loads(self.json)
-        for name in ("http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"):
-            self.assertEqual("${localEnv:" + name + "}", config["build"]["args"][name])
-            self.assertEqual("${localEnv:" + name + "}", config["containerEnv"][name])
-        self.assertEqual("${localEnv:GH_TOKEN}", config["remoteEnv"]["GH_TOKEN"])
-        self.assertRegex(self.proxy, r"VS Code route passes")
-
-    def test_dev_shell_passes_no_proxy_variable_and_no_certificate_and_the_page_does_not_say_it_does(self):
-        # If the script starts to pass them, this test fails and the page has to change with it.
-        message = ("a change to dev-shell.sh adds these features: update docs/framework/getting-started.md and "
-                   "docs/framework/troubleshooting.md in the same change")
-        self.assertNotIn("proxy", self.shell_lower, message)
-        self.assertNotIn("CRUX_EXTRA_CA_FILE", self.shell, message)
-        self.assertNotIn("check-host", self.shell, message)
-        self.assertIn("-e GH_TOKEN", self.shell)
-        self.assertIn("-e CI", self.shell)
-        self.assertRegex(self.proxy, r"`scripts/framework/dev-shell\.sh` passes `GH_TOKEN` and `CI` when they are set, your user and group ids and any "
-                         r"`CRUX_JLINK\*`")
-        for phrase in ("passes it into the image build", "Give `scripts/framework/dev-shell.sh` the certificate",
-                       "mounted read-only", "a message of `scripts/framework/dev-shell.sh` that the daemon",
-                       "dev-shell.sh` passes it", "dev-shell.sh` runs the host check"):
-            for page in (self.page, self.ref, self.native):
-                self.assertNotIn(phrase, page)
-
-    def test_setup_handles_the_ca_file_and_the_variable_as_the_page_says(self):
-        self.assertIn(".crux-extra-ca.crt", self.setup)
-        self.assertIn("CRUX_EXTRA_CA_FILE", self.setup)
-        self.assertIn("which is not a readable file", self.setup)
-        self.assertIn("which is not a readable file", self.text)
-        self.assertIn("~/work/crux-workspace/.crux-extra-ca.crt", self.proxy)
-        self.assertIn("/workspaces/ws/.crux-extra-ca.crt", self.proxy)
-        convert = "openssl x509 -inform der -in company.cer -out company.crt"
-        self.assertIn(convert, self.setup)
-        self.assertIn(convert, self.proxy)
-        for word in ("PEM", "both routes"):
-            self.assertIn(word, self.proxy)
-        self.assertIn(".crux-extra-ca.crt", read(DEVCONTAINER / "check-host.sh"))
-
-    def test_the_proxy_variables_are_exported_by_setup_and_only_their_names_are_printed(self):
-        self.assertIn("http_proxy:HTTP_PROXY https_proxy:HTTPS_PROXY no_proxy:NO_PROXY", self.setup)
-        self.assertRegex(self.proxy, r"names[^.]*never (the )?values|never (the )?values")
-        self.assertIn("127.0.0.1", self.proxy)
-        self.assertIn("docker inspect", self.proxy)
-
-    def test_the_dockerfile_declares_no_proxy_argument_as_the_page_may_say(self):
-        dockerfile = read(DEVCONTAINER / "Dockerfile")
-        self.assertNotRegex(dockerfile, r"(?m)^ARG\s+(?i:http_proxy|https_proxy|no_proxy)")
-
-
-class CopyAndLayout(RefPage):
-    def test_the_layout_section_explains_the_mount_and_the_two_cache_volumes(self):
-        layout = section(self.text, "Layout")
-        for word in (".west", "zephyr/", "modules/", "crux/", "empty", "/workspaces/ws"):
-            self.assertIn(word, layout)
-        self.assertIn("docker volume ls --filter name=crux-controller-dev-cache", layout)
-        self.assertIn("docker volume rm", layout)
-
-    def test_the_volume_prefix_is_the_one_of_the_script_and_of_devcontainer_json(self):
-        prefix = re.search(r'^volume_prefix="([^"]+)"', self.shell, re.M).group(1)
-        self.assertEqual("crux-controller-dev-cache", prefix)
-        self.assertIn(f"source={prefix}-${{devcontainerId}}", read(DEVCONTAINER / "devcontainer.json"))
-        self.assertIn(f"{prefix}-<", self.text)
-
-    def test_the_workspace_is_the_parent_folder_of_the_clone(self):
-        self.assertIn('workspace="$(dirname "$repo")"', self.shell)
-        self.assertIn("${localWorkspaceFolder}/..", read(DEVCONTAINER / "devcontainer.json"))
+class Repository(Page):
+    """Line ends and the hidden files that a copy can lose, for the framework's files."""
 
     # Paths of the framework, the files that this suite checked before it joined the Crux repository.
     FRAMEWORK_PATHS = ("framework/", "tests/framework/fixture/image/", "tests/framework/fixture/product_template/",
@@ -580,74 +413,15 @@ class CopyAndLayout(RefPage):
         self.assertIn("git clone -c core.autocrlf=false", row)
 
     def test_the_hidden_files_that_a_zip_can_lose_exist(self):
-        for name in (".clang-format", ".clang-tidy", ".gitignore", "scripts/framework/pending/devcontainer", ".github"):
+        for name in (".clang-format", ".clang-tidy", ".gitignore", ".gitattributes", ".devcontainer", ".github"):
             self.assertTrue((ROOT / name).exists(), name)
 
-    def test_the_recipe_after_a_pin_or_sdk_change(self):
-        after = section(self.text, "After a pin or SDK change")
-        self.assertIn("west update", after)
-        self.assertIn("bash scripts/framework/pending/devcontainer/setup.sh", after)
-        self.assertIn("rebuil", after)
-        self.assertIn("/opt/crux-cache/sdk", after)
-        dockerfile = read(DEVCONTAINER / "Dockerfile")
-        self.assertIn("ZEPHYR_SDK_INSTALL_DIR=/opt/crux-cache/sdk/zephyr-sdk-${ZEPHYR_SDK_VERSION}", dockerfile)
-        self.assertIn("west update", self.setup)
-
-    def test_the_failure_section_points_at_troubleshooting_which_names_the_cases(self):
-        # The failure list lives in troubleshooting.md only; this page points there.
-        self.assertIn("troubleshooting.md", section(self.text, "If the Dev Container fails"))
-        trouble = read(TROUBLE)
-        for word in ("daemon", "docker.sock", "bash\\r", "Permission denied", ".git"):
-            self.assertIn(word, trouble)
-        # The messages that the pages quote from the scripts are in the scripts.
-        self.assertIn("the clone is in a folder named", self.setup)
-        self.assertIn("the clone is in a folder named", trouble)
-        self.assertIn("looks like a home directory", self.setup)
-        self.assertIn("looks like a home directory", trouble)
-
-
-class OnMain(RefPage):
-    """Statements about setup.sh, check-host.sh and the repository files that exist at this revision."""
-
-    def test_check_host_is_in_the_file_list_and_described(self):
-        container = section(self.text, "What the container is")
-        self.assertIn("`scripts/framework/pending/devcontainer/check-host.sh`", container)
-        self.assertIn("initializeCommand", container)
-        self.assertIn('"initializeCommand": "bash scripts/framework/pending/devcontainer/check-host.sh"',
-                      read(DEVCONTAINER / "devcontainer.json"))
-        script = read(DEVCONTAINER / "check-host.sh")
-        for marker in (".ssh", ".gnupg", ".bashrc", ".profile", ".gitconfig"):
-            self.assertIn(marker, script)
-            self.assertIn(f"`{marker}`", container)
-        self.assertIn("exit status 2", script)
-        self.assertIn("warn", container)
-
-    def test_the_step_failure_message_and_the_rerun_command_are_the_ones_of_setup(self):
-        self.assertIn("setup: failed during %s; rerun: bash scripts/framework/pending/devcontainer/setup.sh", self.setup)
-        for page in (self.text, read(TROUBLE)):
-            self.assertIn("setup: failed during", page)
-        self.assertIn("rerun: bash scripts/framework/pending/devcontainer/setup.sh", self.text)
-
-    def test_the_sdk_marker_and_the_one_time_reinstall_are_described(self):
-        self.assertIn(".crux-installed", self.setup)
-        after = section(self.text, "After a pin or SDK change")
-        self.assertIn("`.crux-installed`", after)
-        self.assertIn("once", after)
-        self.assertIn("several GiB", after)
-
-    def test_setup_recovers_what_the_page_says_it_recovers(self):
-        self.assertIn("an interrupted west init", self.setup)
-        self.assertIn("is incomplete", self.setup)
-        self.assertIn("exec 1>&2", self.setup)
-        layout = section(self.text, "What the container is")
-        self.assertIn("standard error", layout)
-
     def test_the_line_ends_are_pinned_by_gitattributes_and_the_page_says_a_clone_has_lf(self):
-        self.assertIn("* text=auto eol=lf", read(ROOT / "scripts" / "framework" / "pending" / "gitattributes"))
+        self.assertIn("*.sh text eol=lf", read(ROOT / ".gitattributes"))
         self.assertIn(".gitattributes", read(TROUBLE))
 
     def test_the_page_does_not_call_a_changed_behaviour_planned(self):
-        for page in (self.page, self.ref, self.native):
+        for page in (self.page, self.native, self.tutorial):
             self.assertNotIn("planned", page.lower())
 
 
@@ -677,11 +451,11 @@ class CarriageReturnScan(unittest.TestCase):
             self.assertEqual(["crlf.txt"], files_with_carriage_return(root))
 
 
-class Review(RefPage):
+class Review(Page):
     """Statements that a review of the first version found false or unsafe."""
 
     def test_no_sentence_promises_a_dev_container_result_for_every_revision(self):
-        for page in (self.page, self.ref, self.native):
+        for page in (self.page, self.native, self.tutorial):
             self.assertNotIn("for the revision that you are reading", page)
         checked = section(read(SETUP_CHECKS), "What was checked")
         self.assertIn("Actions tab", checked)
@@ -698,30 +472,6 @@ class Review(RefPage):
         self.assertIn("not a published commit", checked)
         self.assertNotIn("at that revision", checked)
 
-    def test_the_quick_start_sends_a_proxy_user_to_the_host_part_first(self):
-        text = self.text
-        start = self.quick
-        self.assertIn("Behind a company proxy?", start)
-        self.assertLess(start.index("Behind a company proxy?"), start.index("1. Install Docker Engine"))
-        self.assertIn("(dev-container.md#behind-a-proxy-or-with-a-company-certificate)", start)
-
-    def test_the_daemon_proxy_does_not_cover_the_apt_steps_of_the_build(self):
-        proxy = section(self.text, "Behind a proxy or with a company certificate")
-        self.assertIn("not the `apt-get` steps of the image build", proxy)
-        self.assertIn("daemon.json", proxy)
-
-    def test_the_vs_code_environment_is_labelled_and_a_running_server_is_mentioned(self):
-        proxy = section(self.text, "Behind a proxy or with a company certificate")
-        self.assertIn("keeps its old environment", proxy)
-        self.assertIn("wsl --shutdown", proxy)
-        self.assertRegex(proxy, r"environment of the process that starts VS Code[^.]*not verified")
-
-    def test_docker_hub_is_listed_for_both_pulls_of_the_page(self):
-        hosts = section(self.text, "Network and prerequisites")
-        row = next(line for line in hosts.splitlines() if line.startswith("| Docker Hub"))
-        self.assertIn("hello-world", row)
-        self.assertIn("curlimages/curl", row)
-
     def test_the_wsl_daemon_start_failure_row_is_there_and_labelled(self):
         row = next(line for line in read(TROUBLE).splitlines() if "iptables" in line)
         self.assertIn("general knowledge", row)
@@ -731,7 +481,7 @@ class Review(RefPage):
 class MarkdownLinks(unittest.TestCase):
     """Relative links and anchors of the files that this page set owns resolve."""
 
-    FILES = (PAGE, DEVREF, NATIVE, TROUBLE)
+    FILES = (PAGE, NATIVE, TROUBLE, TUTORIAL)
 
     def test_the_relative_links_and_anchors_resolve(self):
         problems = []
@@ -800,21 +550,7 @@ class Troubleshooting(unittest.TestCase):
                                  "measured but no limit is declared",
                                  "a limit is declared but the region was not measured"),
             "scripts/framework/ci/budget.sh": ("the capability was not built",),
-            "scripts/framework/dev-shell.sh": ("the clone must be in a folder named crux,",),
-            "scripts/framework/pending/devcontainer/setup.sh": ("the clone is in a folder named", "looks like a home directory",
-                                       "failed during", "which is not a readable file",
-                                       "is not a PEM certificate", "is incomplete",
-                                       "no install marker"),
-            "scripts/framework/pending/devcontainer/install-org-certs.sh": ("holds a private key",
-                                                   "is neither a PEM nor a DER certificate",
-                                                   "is not a valid certificate",
-                                                   "no organisation CA was installed",
-                                                   "only .crt, .pem and .cer files are installed",
-                                                   "update-ca-certificates is not in the base image"),
-            "scripts/framework/pending/devcontainer/check-host.sh": ("the clone is in a folder named", "is your home directory",
-                                            "looks like a home directory",
-                                            "the clone is directly in the root directory",
-                                            "also holds"),
+            "scripts/bootstrap-zephyr.sh": ("Expected repo at",),
             "tests/framework/tooling/test_text_accuracy.py": ("does not name these scripts",),
         }
         for name, fragments in messages.items():
@@ -825,8 +561,7 @@ class Troubleshooting(unittest.TestCase):
 
     def test_the_format_check_version_is_the_one_of_the_script_and_the_tool_pins(self):
         required = re.search(r'required_version="([^"]+)"', read(ROOT / "scripts" / "framework" / "check-format.sh")).group(1)
-        self.assertEqual(required, re.search(r"^clang-format==(\S+)$",
-                                             read(DEVCONTAINER / "requirements-tools.txt"), re.M).group(1))
+        self.assertEqual(required, re.search(r"^clang-format==(\S+)$", read(TOOLS), re.M).group(1))
         self.assertIn(f"clang-format {required}", self.text)
         self.assertIn(f"clang-format=={required}", self.text)
 
@@ -887,9 +622,9 @@ class Readme(unittest.TestCase):
         paragraph = text[start:text.index("\n## ", start + 1)]
         self.assertIn("](tutorial.md)", paragraph)
         self.assertIn("](getting-started.md#set-up-the-dev-container)", paragraph)
-        self.assertIn("bash scripts/framework/dev-shell.sh", paragraph)
+        self.assertIn("Dev Container", paragraph)
+        self.assertNotIn("dev-shell.sh", paragraph)
         self.assertIn("](troubleshooting.md)", paragraph)
-        self.assertIn("Docker Engine", paragraph)
         self.assertLessEqual(len(paragraph.strip().splitlines()), 16)
 
 
