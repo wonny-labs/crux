@@ -32,8 +32,10 @@ Zephyr `684c9e8f32e4373a21098559f748f06915f950c9`, NXP HAL
 `2c2f28ac333e995d7279777409817c4b4f92c1ec`; SDK 1.0.1/GNU Arm 14.3.0.
 The manifest and native source, not current upstream defaults, govern this assessment.
 
-This assessment builds on earlier records of ROM image placement and writable storage, of the selected
-execution model and of the board runs of the periodic and the integrated controller; Git history keeps them.
+Earlier records, kept in Git history, established three facts that this assessment reuses: the standalone XIP image
+starts at `0x60000000` and the linker exposes the whole 8 MiB Flash region, so the declared partitions do not fence
+image growth away from a future data area; the controller uses composition-local native Zephyr execution; and the
+periodic and the integrated controller ran on the RT1060-EVKB.
 Its original references to unmerged/unfinished controller work are
 historical: that integration is now accepted. Its Flash writes, persistence and
 concurrent-storage behaviour were never qualified. Historical Time Pilot

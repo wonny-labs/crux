@@ -75,6 +75,14 @@ class OneRulebook(unittest.TestCase):
     def test_no_workflow_claim_is_false(self):
         self.assertNotIn("No workflow uploads an artefact", flat("docs/framework/contributing.md"))
         self.assertNotIn("No workflow uploads an artefact", flat("CONTRIBUTING.md"))
+        # Seven Crux workflows upload check reports and logs; only the framework workflows upload nothing.
+        # A sentence about workflows that upload nothing must say that it means the framework workflows.
+        claim = re.compile(r"(?i)\bno workflow\b[^.;]*\bupload|\bif (?:a|one) (?:workflow )?starts to\b|\bif a workflow uploads\b")
+        for page in ("CONTRIBUTING.md", "docs/framework/contributing.md", "docs/framework/release.md",
+                     "docs/framework/adding-a-capability.md", "docs/framework/design/controller-framework-spec.md"):
+            for sentence in re.split(r"(?<=[.;])\s", flat(page)):
+                if claim.search(sentence):
+                    self.assertRegex(sentence, r"framework(?: workflows|-\*\.yml)", f"{page}: {sentence}")
 
 
 class ReleaseNotesNotChangeLog(unittest.TestCase):
@@ -104,6 +112,18 @@ REMOVED = (
     "docs/framework/findings/file-binding-has-no-public-header.md",
     "docs/framework/history/board-runs-and-tracking.md",
 )
+# Paths of removed record pages whose names carry retired project wording, stored as SHA-256 of the
+# repository-relative path so that this file does not repeat those names.
+REMOVED_PATH_HASHES = {
+    "0a260cba061de2d8286377e84f0874a5c898fa4d3140973e92872abf5760a9be",
+    "14d9b6c205675db336bd915dd905473db4ef11f08c3ed92c59466e9ecc3bea07",
+    "42858443ae9b5c1c8bfc5db5a5c41d2b0389ba0bb9473976264ec94646690c86",
+    "50ac4d37b86d75a336113125df6f9af0faa138fb0cd502458b82069fb79493d8",
+    "52911e26b003618ee1764c03863d0af04e1fb78fb1aaf834e643c77b94a4a18b",
+    "6f2d3059631eb3bd231070a744a77506f2b5a54e931ed0daa2694d6f9675bbdf",
+    "78948d6086180036a43c0e459a77ef7b62edaaa00af1f52a031ca7c3b975691a",
+    "aa30eb4af7f62967b1dca19bcbd5d0c6b687161ddd48ab0873369509ba476525",
+}
 # Protected records that keep their text unchanged (AGENTS.md, "Protected paths").
 FROZEN = ("docs/evidence/", "docs/baseline.md", "docs/implementation-status.md")
 PERMALINK = re.compile(r"\[([^\]]*)\]\(https://github\.com/wonny-labs/crux/blob/[0-9a-f]{7,40}/([^)#]+)[^)]*\)")
@@ -130,6 +150,12 @@ class NoHistoryCopies(unittest.TestCase):
     def test_no_top_level_page_is_named_after_a_tracking_number(self):
         names = [p.name for p in (REPO / "docs").glob("*.md") if re.search(r"(^|-)m\d+(-|\.md$)", p.name)]
         self.assertEqual([], names)
+
+    def test_no_removed_record_page_is_back(self):
+        import hashlib
+        back = [p.relative_to(REPO).as_posix() for p in (REPO / "docs").rglob("*.md")
+                if hashlib.sha256(p.relative_to(REPO).as_posix().encode()).hexdigest() in REMOVED_PATH_HASHES]
+        self.assertEqual([], back)
 
     def test_the_removed_pages_are_gone(self):
         for path in REMOVED:

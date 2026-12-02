@@ -77,13 +77,14 @@ runner image name and a security counter of 0 or more. It has no default target.
 **The firmware image, `.elf` and `.map` files are never published**: not in the bundle, not as a
 CI artefact, not on a release page. `scripts/check-release-bundle.py` refuses a bundle that holds an image, an
 `.elf` or `.map` file, a file that starts like an ELF, an Intel HEX or S-record dump, or an archive,
-and an item with an absolute path of a build machine. No workflow in this repository uploads an
-artefact, and a test (`tests/framework/tooling/test_base_build.py`) fails if one starts to.
+and an item with an absolute path of a build machine. The framework workflows (`framework-*.yml`)
+upload no artefact, and a test (`tests/framework/tooling/test_base_build.py`) fails if one of them starts to; other
+Crux workflows upload check reports and logs.
 
 The SPDX files from `west spdx` stay outside the bundle, because they hold absolute build paths.
 `scripts/check-release-bundle.py --spdx-dir` recomputes the hash of each `.spdx` file and fails when a file
 differs from `spdx_hashes`, or when a file is missing on either side. How the SPDX files are kept with
-the internal release record is not decided, because no workflow uploads an artefact.
+the internal release record is not decided, because the framework workflows upload no artefact.
 
 ## Firmware identity
 

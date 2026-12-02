@@ -151,8 +151,8 @@ dependency only prints a warning: the image would build without the capability.
 
 The nightly build against Crux `main` and the Dev Container job run the same `base-config` commands, and a tooling test
 compares them. A new check id goes into `EXPECTED_FULL` in `tests/framework/tooling/test_ci_tiers.py`. No job flashes, resets or
-runs anything on a board, and the `Budget` job uploads nothing: the repository publishes hashes only, and a test fails
-if a workflow uploads an artefact.
+runs anything on a board, and the `Budget` job uploads nothing: the framework publishes hashes only, and a test fails
+if a framework workflow (`framework-*.yml`) uploads an artefact.
 
 ### 2.6 The documents
 

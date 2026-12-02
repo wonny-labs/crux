@@ -529,7 +529,7 @@ The framework reuses a Crux mechanism for the SBOM, matching or signing where Cr
   A module's source package takes the module's revision as its version and has a download location when the module has a URL.
   A module gets an identifier, on its `-deps` package, only when its `zephyr/module.yml` declares `security: external-references`, so such a package has a supplier only when a CPE is among those references.
   So the release step fills, from a table in this repository, the supplier of each package without a CPE, and adds the missing identifiers, before the completeness check of criterion 35.
-  The SBOM is kept with the internal release record outside GitHub, and the release manifest ties it to the release by the hash of each SPDX file (`spdx_hashes`); no workflow of this repository uploads it.
+  The SBOM is kept with the internal release record outside GitHub, and the release manifest ties it to the release by the hash of each SPDX file (`spdx_hashes`); none of the framework workflows (`framework-*.yml`) uploads it.
 - **Vulnerability matching** (V2): the tool is open, decided at implementation; a package without a CPE or purl is reported, not skipped; each match gets a triage record with a VEX status before a release, and the release check fails on a match with the status affected and no fix, or the status under investigation, while the nightly run only reports.
 - **Disclosure policy** (V3): the policy states the scope, the private reporting channel, the target times for acknowledgement and fix, coordinated disclosure, advisory and CVE publication, and the supported versions; the target times are values that the repository's maintainers set.
   This repository gives no support period; a product supplies its own (H2, D19).
