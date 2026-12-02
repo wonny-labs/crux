@@ -25,7 +25,7 @@ The [plan](plans/secure-boot-development-plan.md) has six phases. Two work items
 | 0 | Investigations of boot and update, eMMC, and bootloader update | Done, as desk results and build-only trial builds |
 | 1 | The boot platform work on the RT1060-EVK Rev B: MCUboot in the manifest, composition recipe, board files, a build check, then board evidence | The merged parts of WP1a are listed below. Board evidence is not started. A design note on recovery options is a Draft (#459, not merged). RT1170 build-only evidence is set aside: its design note (#445) and starting files (#460, Draft) are not merged |
 | 2 | Update path: image-state contract, update agent, version policy, boot-result record | Image-state contract: Experimental code is merged (#496, #632): the public header, the pure functions, the portable core, a Host test double and a Zephyr provider over bootutil. It is tested on Host and on `native_sim`, with a model in place of the bootloader. There is no real-bootloader or board result. See the [image state contract](image-state-contract.md). Update agent: a portable core with Host tests, and Zephyr providers with a `native_sim` suite. There is no board result; see the [update agent contract](update-agent-contract.md). The boot-result record is not started. An earlier Draft prototype (#462) is still open and is not the merged code |
-| 3 | eMMC media path | The MCUboot trailer replay on the eMMC simulator is merged. A flash-API driver exists only as a Draft prototype that is not merged. Nothing runs on eMMC hardware |
+| 3 | eMMC media path | The MCUboot trailer replay on the eMMC simulator is merged. A flash-API driver over the MMC disk is merged as a prototype (#435), off by default, tested on `native_sim` against the simulator. Its adoption (plan D2) is not taken. MCUboot has not run on it, and nothing runs on eMMC hardware |
 | 4 | HAB signing structure in the open (unlocked) configuration | Not started. Software only so far: a structure checker and a signing test that signs a synthetic image with per-run throwaway keys in CI. No real first-stage image is signed, no key is stored and no board result exists; see the [HAB status page](boot-hab-status.md) and the [HAB open-configuration plan](plans/hab-open-configuration-plan.md) (Proposed) |
 | 5 | Closed configuration and production: fuses, key custody, lockdown | Not started. Needs owner decisions first |
 
@@ -55,14 +55,15 @@ Merged:
 - MCUboot as an optional west group, `crux-boot`, in `west.yml`. It is fetched only when a workspace turns the group on.
 - The [boot composition](boot-composition.md) page, the four board files for the RT1060-EVK Rev B in `zephyr/boot/boards/mimxrt1060_evk_mimxrt1062_qspi_B/`, and a CI step that builds MCUboot and the controller sample with sysbuild, signs the application with the public test key and checks the signature with `imgtool verify`. It also checks that a key of another type and an image changed after signing are refused by the signing tool.
 - The three investigation records and the plan, as records. They adopt only the owner decisions they list.
-- The trailer replay of MCUboot sequences on the eMMC simulator.
+- The trailer replay of MCUboot sequences on the eMMC simulator, and the prototype flash-API driver over the MMC disk (#435, `CONFIG_CRUX_FLASH_DISK`, off by default).
+- The update agent (#620 portable core, #632 Zephyr providers; `native_sim` suite, no board result). See the [update agent contract](update-agent-contract.md).
 - The image-state contract (#496): `components/image_state`, build option `CRUX_BUILD_IMAGE_STATE`, public header `crux/image_state.h` (Experimental). Evidence level: Host tests (`tests/image_state`, run by the Host checks and by CI) against a Host test double, and the Zephyr provider over bootutil in the update agent's `native_sim` suite, with a model in place of the bootloader. Not run in a real bootloader or on a board. See the [image state contract](image-state-contract.md).
 - Software-only tools for the RT1060 path: the [boot image inspector](boot-image-inspection.md) with its `fit` decision for oversized or misaligned images (#466, #472), a check of the CI-built images against it that the composition script calls (approved by the owner on 2026-11-16, #489) and that has never run on a real build (#467), and the [porting guide](boot-porting-rt1062.md) for another i.MX RT1062 board (#468).
 
 Not merged or not started:
 
 - Any run of the image-state provider against a real bootloader.
-- The eMMC flash-API driver prototype (Draft, not for merge without an owner decision).
+- Adoption of the eMMC flash-API driver (plan D2). The prototype is merged and off by default.
 - Any run on a board: boot, refusal of bad images, confirm, revert, update, power loss.
 - RT1170-EVK build-only evidence (set aside), the recovery path (a Draft note only), HAB signing, closed configuration.
 - A choice of MCUboot's cryptographic backend. It is an owner decision under ADR-0006.

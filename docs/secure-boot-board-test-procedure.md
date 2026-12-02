@@ -26,7 +26,7 @@ This procedure tests, on a real RT1060-EVK Rev B, what the [boot composition](bo
 
 **What it deliberately does not do.** No fuse is written or read, no HAB signing or check, no closed configuration, no RT1170, no eMMC. The repository holds no signing key and has no MCUboot key generation step (the HAB signing test makes only throwaway per-run HAB keys). The tester generates a private development key at the bench with `imgtool`, outside every repository (decision 18 of the [boot and update investigation](boot-update-investigation.md)), and two throwaway keys for T3; the commands in section 4 do this.
 
-**What cannot be tested yet.** The update agent of the update work does not exist, and the controller sample has no update or confirm code and links no Flash driver ([boot and update investigation](boot-update-investigation.md), Stage 5: "Not exercised: the controller sample has no update or confirm code and no Flash driver"). So no case here can write an image from the application, set a test request, confirm an image, or cut power during such a write. These are T7. Images are placed with the probe's tools (decision 13 of the investigation).
+**What cannot be tested yet.** The update agent exists, tested on Host and on `native_sim`, and no check builds it for a board. The controller sample does not use it: it has no update or confirm code and links no Flash driver ([boot and update investigation](boot-update-investigation.md), Stage 5: "Not exercised: the controller sample has no update or confirm code and no Flash driver"). So no case here can write an image from the application, set a test request, confirm an image, or cut power during such a write. These are T7. Images are placed with the probe's tools (decision 13 of the investigation).
 
 ## 2. Safety and approvals
 
@@ -466,7 +466,7 @@ uhubctl -l <hub> -p <port> -a on
 
 ### T7 Update by the application and power cut during the update: prepared for later
 
-**Not runnable.** It needs the update work ([#297](https://github.com/wonny-labs/crux/issues/297)) and more than this repository has. List of what it will need, from the [investigation](boot-update-investigation.md) and the [plan](plans/secure-boot-development-plan.md): an image-state contract decision; an update agent with a state machine that writes the inactive slot and marks it (under rank 1 application code that opens the inactive slot from `BLINFO_RUNNING_SLOT` and calls `boot_set_next`, or padded images); a Flash driver and write path in the application with its own review of the FlexSPI closure (#22, #165); confirm code (`image_ok` written on the active slot); the version policy; the boot-result record; a way to deliver an image; a programmable power fixture with timing by write phase; and a separate approval. Cases to prepare: update, test, confirm; update, no confirm, revert; cut at each write phase. Results of T1 to T6 are inputs to that design.
+**Not runnable.** It needs the update work ([#297](https://github.com/wonny-labs/crux/issues/297)) and more than this repository has. List of what it will need, from the [investigation](boot-update-investigation.md) and the [plan](plans/secure-boot-development-plan.md): the update agent and the image-state contract ([update agent contract](update-agent-contract.md)) composed into an application image for the board, with its Zephyr providers built for that board and the boot data read from the bootloader (under rank 1 the application opens the inactive slot from `BLINFO_RUNNING_SLOT` and calls `boot_set_next`, or images are padded); a Flash driver and write path in the application with its own review of the FlexSPI closure (#22, #165); confirm code (`image_ok` written on the active slot); the version policy; the boot-result record; a way to deliver an image; a programmable power fixture with timing by write phase; and a separate approval. Cases to prepare: update, test, confirm; update, no confirm, revert; cut at each write phase. Results of T1 to T6 are inputs to that design.
 
 ## 8. Evidence to capture and how to record it
 
@@ -502,4 +502,4 @@ Copy this table to your record. Before a run, copy the prediction from the case 
 | T5c boot 1 | | | | | |
 | T5c boot 2 | | | | | |
 | T6 cuts | | | | | |
-| T7 | Not runnable yet: needs the update agent work | | | | |
+| T7 | Not runnable yet: needs the update agent on a board, an image transport, a flash write path and a power fixture | | | | |

@@ -1,6 +1,6 @@
 # eMMC backend prototype: a flash-API driver over the MMC disk
 
-> **Status:** Draft prototype, not adopted and not for merge without an owner decision; the owner decides D1 to D9 below, each with a recommendation.
+> **Status:** Prototype, merged (#435) and off by default. Not adopted; the owner decides D1 to D9 below, each with a recommendation.
 > **Verified:** By `native_sim` run against the eMMC simulator (a model): the driver cases in four profiles, the build guard tests, and the power-cut replay over the driver's real write trace (P1 to P6); commands and results are in this page.
 > **Not verified:** Any eMMC device or board; MCUboot running on top of the driver; the size and RAM of an RT1060 bootloader with the driver (no cross-build was made); the device's timeouts; the five prepared mutants (not run).
 > **Read this first / then:** [boot overview](boot-overview.md), then the [eMMC boot and update feasibility](boot-emmc-investigation.md) record and the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md), then "What it is", "What was not done" and "Open decisions for the owner".
@@ -90,7 +90,7 @@ Each has a recommendation. None is taken here.
 
 ## How to run the tests
 
-The tests need `native_sim` and a Zephyr v4.4.2 tree. In a west workspace with the module discovered:
+The tests need `native_sim` and a Zephyr tree at the revision that `west.yml` pins. The results above ran on v4.4.2; a run on the pinned revision is not recorded on this page. In a west workspace with the module discovered:
 
 ```sh
 west build -b native_sim/native/64 tests/native/emmc_flash_disk

@@ -16,7 +16,7 @@ A narrow contract for one image in two slots, numbered like the bootloader numbe
 
 `crux_image_start()` derives the boot record. It **fails closed**: with no boot data, no running slot or an unsupported running trailer it fails, and every other call then returns `CRUX_IMAGE_ERR_NOT_READY`. It never guesses the running slot.
 
-Two pure functions need no provider: `crux_image_version_compare()` (major, minor, revision, the build number ignored) and `crux_image_outcome()`. "Reverted" is an outcome that the second function derives from the boot record and an attempt record of slot, version and whether the request was made. The contract stores nothing, and the update agent that will keep the attempt record is a separate design.
+Two pure functions need no provider: `crux_image_version_compare()` (major, minor, revision, the build number ignored) and `crux_image_outcome()`. "Reverted" is an outcome that the second function derives from the boot record and an attempt record of slot, version and whether the request was made. The contract stores nothing. The [update agent](update-agent-contract.md) keeps the attempt record.
 
 There is no permanent request, no staging write or erase, no bootloader update and no events.
 
@@ -81,4 +81,4 @@ The record fixes the decisions and leaves some details open. The implementation 
 - A request that fails after the magic write leaves the slot `PENDING_TEST`, and a repeat returns `OK` without writing. Whether a slot without the swap information boots as a test is a property of the real bootloader and is **Not verified**. The Host model does not read the swap information.
 - The Host model does not erase an image whose load fails, as the real loader does. It models a validation failure only.
 - The contract checks no permission. A management adapter checks access before the update agent calls it.
-- Where the attempt record lives and how it survives a power cut is the update agent's design (Q2 of the record, open).
+- Where the attempt record lives and how it survives a power cut is the update agent's design: NVS on a dedicated partition ([update agent contract](update-agent-contract.md)).
