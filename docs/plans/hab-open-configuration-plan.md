@@ -92,7 +92,7 @@ A new check script (for example `tests/target/check_hab_signing.sh`) would sign 
 
 ### Block F: eMMC layout
 
-Waits for the validation target (D3) and the adoption decision (D2). It reuses Blocks B to D with `--medium emmc` and IVT `0x400`. Open point: the SDK guide's signed-image examples use `0x1000` while the manual gives `0x400` for SD and eMMC; the manual copy is read as authoritative and the guide's examples as NOR (Inference, vendor documents V8).
+Waits for the rest of plan issue B (the build path exists for the reference board; the size budget, `--max-size`, is a product input, decision D8), the validation target (D3) and the adoption decision (D2). It reuses Blocks B to D with `--medium emmc` and IVT `0x400`. Open point: the SDK guide's signed-image examples use `0x1000` while the manual gives `0x400` for SD and eMMC; the manual copy is read as authoritative and the guide's examples as NOR (Inference, vendor documents V8).
 
 ### Block G: hardware block H-HAB-1, a HAB event read in open configuration
 
