@@ -79,7 +79,7 @@ CI artefact, not on a release page. `scripts/check-release-bundle.py` refuses a 
 `.elf` or `.map` file, a file that starts like an ELF, an Intel HEX or S-record dump, or an archive,
 and an item with an absolute path of a build machine. The framework workflows (`framework-*.yml`)
 upload no artefact, and a test (`tests/framework/tooling/test_base_build.py`) fails if one of them starts to; other
-Crux workflows upload check reports and logs.
+Crux workflows upload check reports, logs, screenshots and the web client SBOM.
 
 The SPDX files from `west spdx` stay outside the bundle, because they hold absolute build paths.
 `scripts/check-release-bundle.py --spdx-dir` recomputes the hash of each `.spdx` file and fails when a file

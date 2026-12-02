@@ -75,7 +75,7 @@ class OneRulebook(unittest.TestCase):
     def test_no_workflow_claim_is_false(self):
         self.assertNotIn("No workflow uploads an artefact", flat("docs/framework/contributing.md"))
         self.assertNotIn("No workflow uploads an artefact", flat("CONTRIBUTING.md"))
-        # Seven Crux workflows upload check reports and logs; only the framework workflows upload nothing.
+        # Seven Crux workflows upload check reports, logs, screenshots and the web client SBOM; only the framework workflows upload nothing.
         # A sentence about workflows that upload nothing must say that it means the framework workflows.
         claim = re.compile(r"(?i)\bno workflow\b[^.;]*\bupload|\bif (?:a|one) (?:workflow )?starts to\b|\bif a workflow uploads\b")
         for page in ("CONTRIBUTING.md", "docs/framework/contributing.md", "docs/framework/release.md",

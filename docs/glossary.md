@@ -6,7 +6,6 @@ This page defines the terms and decision codes that the Crux documentation uses.
 | --- | --- |
 | **Portable component** | A Crux component, under `components/`, written in C17 and independent of Zephyr, board and vendor headers. OS-specific code usually sits in its `ports/` directory |
 | **Framework** | The optional layer in `framework/` above the components: it starts the Crux services in a fixed order, supervises their health and hosts one application. Its public headers form the framework interface category ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M4). Its own terms are in the [framework glossary](framework/glossary.md) |
-| **Pilot** | The first phase of this repository, when it validated the Crux architecture with a Time implementation. Records and some older pages use the word for that phase and for the repository's former name |
 | **Public header** | A header under a component's `include/crux/`, included as `<crux/NAME.h>`. It is the interface a product uses |
 | **Usage target** | The CMake target a consumer links to use a component, such as `crux::time`. A usage target is not an installed package or a binary SDK |
 | **Composition** (platform composition) | The board- or project-specific configuration and initialisation that choose OS implementations and bind hardware resources, such as Kconfig, providers and device bindings. A **composition interface** is the one formal way composition code reaches a provider that must be bound to Zephyr resources ([rules](composition-interfaces.md)) |

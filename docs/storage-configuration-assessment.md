@@ -36,9 +36,9 @@ Earlier records, kept in Git history, established three facts that this assessme
 starts at `0x60000000` and the linker exposes the whole 8 MiB Flash region, so the declared partitions do not fence
 image growth away from a future data area; the controller uses composition-local native Zephyr execution; and the
 periodic and the integrated controller ran on the RT1060-EVKB.
-Its original references to unmerged/unfinished controller work are
-historical: that integration is now accepted. Its Flash writes, persistence and
-concurrent-storage behaviour were never qualified. Historical Time Pilot
+Those records described the controller integration as unfinished; it is now accepted.
+Those board runs did not qualify Flash writes, persistence or
+concurrent-storage behaviour. Historical Time Pilot
 milestone identifiers are distinct from the current roadmap.
 
 The [verification record](evidence/storage-configuration/verification.json) and
