@@ -404,6 +404,16 @@ job = "zephyr-storage"
 scope = "not-docs"
 run = "scripts/test-zephyr-time.sh \"$CRUX_BOARD_TARGET\""
 
+# The eMMC boot composition (docs/boot-emmc-boot-path.md) builds MCUboot with the flash-disk
+# driver above. The script enables the optional west group crux-boot itself, so it is the last
+# check of this job. Build only: the EVKB has no eMMC, the application is signed with MCUboot's
+# published public test key, and nothing is programmed or booted. No output is uploaded.
+[[check]]
+id = "boot-composition-emmc"
+job = "zephyr-storage"
+scope = "not-docs"
+run = "scripts/test-boot-composition-emmc.sh"
+
 # --- zephyr-file --------------------------------------------------------------------------------
 
 [[check]]

@@ -10,6 +10,7 @@
     "docs/boards/mimxrt1060_evkb.md": "how-to",
     "docs/boot-bootloader-update-investigation.md": "record",
     "docs/boot-composition.md": "reference",
+    "docs/boot-emmc-boot-path.md": "explanation",
     "docs/boot-emmc-investigation.md": "record",
     "docs/boot-hab-status.md": "record",
     "docs/boot-image-inspection.md": "how-to",
