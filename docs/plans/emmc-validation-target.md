@@ -42,7 +42,7 @@ A note on what the EVKB socket might do. Whether the ROM can boot an eMMC from t
 
 **Option 3, both, with the adapter as the first and partial step.** This is the plan's recommendation for D3 and the one #298 names as the first, partial step. Reason: the adapter is the only route to real-device results for the MMC stack, the cache and the slot handling while no product-class board exists, and it needs no board support in this repository. It cannot answer the ROM and HAB questions, so the product-class board stays the target for those. Choosing option 1 alone would leave the ROM boot path unvalidated for good, and choosing option 2 alone would delay every device result until a board exists.
 
-An alternative that this record does not recommend: **option 2 alone**, if the owner prefers to spend no effort on an adapter whose working with the RT1060 is not shown. The cost is that no real-device result exists until the board does, and the Draft driver prototype (#435) and the replay results stay simulator-only until then.
+An alternative that this record does not recommend: **option 2 alone**, if the owner prefers to spend no effort on an adapter whose working with the RT1060 is not shown. The cost is that no real-device result exists until the board does, and the prototype driver (#435, off by default) and the replay results stay simulator-only until then.
 
 ## Departure from #298 on adapters
 

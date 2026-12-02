@@ -81,4 +81,4 @@ The record fixes the decisions and leaves some details open. The implementation 
 - A request that fails after the magic write leaves the slot `PENDING_TEST`, and a repeat returns `OK` without writing. Whether a slot without the swap information boots as a test is a property of the real bootloader and is **Not verified**. The Host model does not read the swap information.
 - The Host model does not erase an image whose load fails, as the real loader does. It models a validation failure only.
 - The contract checks no permission. A management adapter checks access before the update agent calls it.
-- Where the attempt record lives and how it survives a power cut is the update agent's design (Q2 of the record, open).
+- Where the attempt record lives and how it survives a power cut is the update agent's design: NVS on a dedicated partition ([update agent contract](update-agent-contract.md)).
