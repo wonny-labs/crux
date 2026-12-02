@@ -472,7 +472,7 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 | --- | --- | --- |
 | `NetworkSettings.*`, 10 suites with 144 cases, `Web.network_*`, 5 suites, and `ManagementProviders.events`, debug preset, clang 18 | Host | Pass |
 | The same CTest entries on GCC 13 with `-fsanitize=address,undefined -fno-omit-frame-pointer -Wno-format-truncation` | Host, sanitizer | Pass. The local clang has no sanitizer runtime, so `host-sanitize` itself was **not** run locally, and CI's host workflow runs it. |
-| The whole host build and `ctest`, 294 tests of which 15 are this change's | Host | Pass, with the new suites included |
+| The whole host build and `ctest`, 294 tests of which 15 are the network settings suites | Host | Pass, with the new suites included |
 | clang-tidy 18 on the component, the web sources and every new suite | Host | No finding after six fixes |
 | `clang-format` 18 on every changed C and C++ file | Host | Clean |
 | `check-native-interfaces.py`, `check-web-routes.py`, `check-web-boundary.py`, `check-mgmt-services-boundary.py`, `check-cli-boundary.py` | Host | Pass |
@@ -504,7 +504,7 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 | 15 | The content-type check and the body read loop are repeated in the network source | #187's file stays unchanged | Move them to a shared file |
 | 16 | The network routes are separate sources, so a composition without them compiles none of this | They need `crux::network_settings`, which the other routes do not | Add them to the existing list |
 | 17 | No Zephyr apply port | It cannot be compiled here, and the last criterion needs separately approved physical evidence anyway | Write it untested |
-| 18 | `scripts/test-web.sh` gains the targets and the tidy path of the new suites, and `scripts/test-network-settings.sh` is new | A protected path, edited only to add targets and a source directory, as the test runner of a component that this change adds. No suite, board, option or warning flag is removed. | Leave the suites to the full host preset alone |
+| 18 | `scripts/test-web.sh` gains the targets and the tidy path of the new suites, and `scripts/test-network-settings.sh` is new | A protected path, edited only to add targets and a source directory, as the test runner of a component added in the same work. No suite, board, option or warning flag is removed. | Leave the suites to the full host preset alone |
 | 19 | `tests/configuration/fault_provider.c` gains a log of the written keys | Additive, and the only way to see the order of the writes | A provider of its own |
 | 20 | The top-level `CMakeLists.txt` gains the option `CRUX_BUILD_NETWORK_SETTINGS`, on by default as the other components are | The component list | None |
 | 21 | The web network sources include `web_management_internal.h`, which includes the status header | The writer functions are there, and `crux_mgmt_status_api` is headers only | Split the writer out |

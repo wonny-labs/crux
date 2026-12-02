@@ -32,6 +32,8 @@ void model_erase_all(void);
 void model_install_confirmed(crux_image_slot_t slot, const uint8_t *image, size_t size);
 void model_boot(void);
 bool model_slot_blank(crux_image_slot_t slot);
+/** The model's version rule, over bootutil's struct image_version: -1, 0 or 1 (case V2). */
+int model_version_compare(const crux_image_version_t *a, const crux_image_version_t *b);
 
 /* flash_cut.c: freezes the flash simulator after a number of byte writes and unit erases. */
 void flash_cut_init(void);

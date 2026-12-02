@@ -188,6 +188,7 @@ scripts/test-networking.sh
             ("tls-offload-mbed", "scripts/test-tls-offload-probe.sh mbed"),
             ("psa-ports-evkb", "scripts/test-native-composition.sh target-mbed"),
             ("update-agent-native-sim", "scripts/test-update-agent-native.sh"),
+            ("update-agent-header-privacy", "scripts/check-update-agent-headers.sh"),
         ],
     },
     "psa-management": {

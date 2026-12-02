@@ -691,6 +691,15 @@ job = "psa-crypto"
 run = "scripts/test-update-agent-native.sh"
 scope = "psa-crypto"
 
+# Build only: the bootutil headers and the private headers of the image state and update agent
+# components stay off every include path that their Zephyr targets export, and the boot data reader
+# over blinfo_lookup() compiles. It enables the crux-boot west group itself, like the check above.
+[[check]]
+id = "update-agent-header-privacy"
+job = "psa-crypto"
+run = "scripts/check-update-agent-headers.sh"
+scope = "psa-crypto"
+
 # --- psa-management -----------------------------------------------------------------------------
 # The same rule as psa-crypto: no GPL stack.
 

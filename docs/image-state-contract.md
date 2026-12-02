@@ -1,6 +1,6 @@
 # Image state contract
 
-Status: **Experimental.** The first piece of the contract's implementation: the public header, the pure functions, the portable core, a Host test double and a Zephyr provider over MCUboot's bootutil library (`components/image_state/ports/zephyr`). The CI check `update-agent-native-sim` builds the provider's bootutil part and runs it on `native_sim`, with a model in place of the bootloader; its boot data reader over `blinfo_lookup()` is not built ([what is verified](#what-is-verified-and-by-what)). Nothing here ran on a board or with a real bootloader. The decisions are rows I1 to I7 of the [image state contract proposal](plans/image-state-contract-proposal.md), which the owner approved as Experimental on 15 November 2026 and whose implementation scope the owner approved on 16 November 2026. Rows I8 and I9 are approved too (see the proposal's [Decisions](plans/image-state-contract-proposal.md#decisions)). The first consumer is the [update agent](update-agent-contract.md), on the Host and on `native_sim`.
+Status: **Experimental.** The first piece of the contract's implementation: the public header, the pure functions, the portable core, a Host test double and a Zephyr provider over MCUboot's bootutil library (`components/image_state/ports/zephyr`). The CI check `update-agent-native-sim` builds the provider's bootutil part and runs it on `native_sim`, with a model in place of the bootloader; the check `update-agent-header-privacy` compiles its boot data reader over `blinfo_lookup()`, which nothing runs ([what is verified](#what-is-verified-and-by-what)). Nothing here ran on a board or with a real bootloader. The decisions are rows I1 to I7 of the [image state contract proposal](plans/image-state-contract-proposal.md), which the owner approved as Experimental on 15 November 2026 and whose implementation scope the owner approved on 16 November 2026. Rows I8 and I9 are approved too (see the proposal's [Decisions](plans/image-state-contract-proposal.md#decisions)). The first consumer is the [update agent](update-agent-contract.md), on the Host and on `native_sim`.
 
 Owner: `components/image_state`. Public header `<crux/image_state.h>`, usage target `crux::image_state`. The header includes `<stdbool.h>`, `<stddef.h>` and `<stdint.h>` only. No Zephyr, MCUboot or bootutil header or type is part of it.
 
@@ -16,7 +16,7 @@ A narrow contract for one image in two slots, numbered like the bootloader numbe
 
 `crux_image_start()` derives the boot record. It **fails closed**: with no boot data, no running slot or an unsupported running trailer it fails, and every other call then returns `CRUX_IMAGE_ERR_NOT_READY`. It never guesses the running slot.
 
-Two pure functions need no provider: `crux_image_version_compare()` (major, minor, revision, the build number ignored) and `crux_image_outcome()`. "Reverted" is an outcome that the second function derives from the boot record and an attempt record of slot, version and whether the request was made. The contract stores nothing, and the update agent that will keep the attempt record is a separate design.
+Two pure functions need no provider: `crux_image_version_compare()` (major, minor, revision, the build number ignored) and `crux_image_outcome()`. "Reverted" is an outcome that the second function derives from the boot record and an attempt record of slot, version and whether the request was made. The contract stores nothing. The [update agent](update-agent-contract.md) keeps the attempt record.
 
 There is no permanent request, no staging write or erase, no bootloader update and no events.
 
@@ -32,7 +32,7 @@ There is no permanent request, no staging write or erase, no bootloader update a
 | Host double | `ports/host/image_state_host.c` | Memory slots, a write log, failure injection, and a hand model of the bootloader's select and erase rules |
 | Double's controls | `ports/host/image_state_host.h` | Not under `include/`. Only the targets that test the contract name this directory. |
 
-A product image never links the Host double. A provider over a real bootloader will implement the private port, and Q6 of the record (which directory holds it) stays open.
+A product image never links the Host double. The Zephyr provider implements the private port, and Q6 of the record (which directory holds it) stays open.
 
 ## What is Verified, and by what
 
@@ -49,15 +49,15 @@ A product image never links the Host double. A provider over a real bootloader w
 | O8 | Yes | A cut during staging gives `NOT_BOOTED`. A cut after `requested` was set and before the writes landed gives `REVERTED`. |
 | Scenarios | Yes | Stage, request, reset, start, classify: a full update, an update left unconfirmed, a refused image, and an update from slot 1 |
 
-**Verified on `native_sim`:** case **N1** passed. It is part of the update agent's suite (`tests/update_agent/zephyr`): the Zephyr provider (`components/image_state/ports/zephyr`) over the real bootutil on the flash simulator, with the hand model between resets, for a full update, a revert and refused images. The agent refuses those images before any write; the model does not validate images, so a refusal by a bootloader is not covered. The suite's 5 cases passed, 0 failed, 0 skipped, on `native_sim/native/64` at revision `7cc7a8f4`, in the CI check `update-agent-native-sim` ([run 46656074016](https://github.com/wonny-labs/crux/actions/runs/46656074016)). The suite supplies the boot data itself (`CONFIG_CRUX_IMAGE_STATE_BLINFO=n`), so `image_state_blinfo.c` is not built. This is software evidence only ([ADR-0005](decisions/0005-native-sim-test-watchdog-for-system-consumers.md)).
+**Verified on `native_sim`:** cases **N1** and **V2** passed, in the update agent's suite (`tests/update_agent/zephyr`, CI check `update-agent-native-sim`; revision and run in the [evidence record](evidence/update-agent/package-results.md)). N1: the Zephyr provider (`components/image_state/ports/zephyr`) over the real bootutil on the flash simulator, with the hand model between resets, for a full update, a revert and refused images. The agent refuses those images before any write; the model does not validate images, so a refusal by a bootloader is not covered. V2: the vectors of V1 give the same order under the contract's rule and under the hand model's transcription of `boot_compare_version()`, which is the rule by which the model picks a slot. The suite supplies the boot data itself (`CONFIG_CRUX_IMAGE_STATE_BLINFO=n`), so `image_state_blinfo.c` does not run. This is software evidence only ([ADR-0005](decisions/0005-native-sim-test-watchdog-for-system-consumers.md)).
 
 **Not run, and why:**
 
-- **V2** (the compare against a hand model of `boot_compare_version`) has no case yet. The `native_sim` column of every other case is not run.
+- The `native_sim` column of every case other than N1 and V2.
 - **T1 to T7** are target cases. They need a board, the real bootloader, the retained shared data and, for T6 and T7, a power fixture and the eMMC driver. No board, bootloader or target result exists.
 - That the hand model matches the real bootloader, that the shared data survives the jump into the SDRAM-loaded image, and anything about cache ordering are **Not verified**.
 
-**The build checks:** the usage target `crux::image_state` carries no native include directory, definition or link requirement (the repository's consumer boundary check, on a C and a C++17 consumer), a discarded result warns, and `ImageState.boundary` reads the sources and fails if the public header includes anything beyond the three standard headers or if the header, the portable core or the private port names a Zephyr, MCUboot, bootutil or flash-area facility in code.
+**The build checks:** the usage target `crux::image_state` carries no native include directory, definition or link requirement (the repository's consumer boundary check, on a C and a C++17 consumer), a discarded result warns, and `ImageState.boundary` reads the sources and fails if the public header includes anything beyond the three standard headers or if the header, the portable core or the private port names a Zephyr, MCUboot, bootutil or flash-area facility in code. On Zephyr, the build-only check `update-agent-header-privacy` (`tests/update_agent/zephyr_headers`) compiles a probe against each Zephyr target of this component and of the update agent with only the include directories that the target exports, and fails if a bootutil header or a private header is reachable; the same build compiles `image_state_blinfo.c`. Zephyr itself adds the bootutil include directories to every Zephyr library when its bootloader information is enabled, so the check covers what the Crux targets export, not what an application sees.
 
 ## Choices where the record is silent
 
@@ -81,4 +81,4 @@ The record fixes the decisions and leaves some details open. The implementation 
 - A request that fails after the magic write leaves the slot `PENDING_TEST`, and a repeat returns `OK` without writing. Whether a slot without the swap information boots as a test is a property of the real bootloader and is **Not verified**. The Host model does not read the swap information.
 - The Host model does not erase an image whose load fails, as the real loader does. It models a validation failure only.
 - The contract checks no permission. A management adapter checks access before the update agent calls it.
-- Where the attempt record lives and how it survives a power cut is the update agent's design (Q2 of the record, open).
+- Where the attempt record lives and how it survives a power cut is the update agent's design: NVS on a dedicated partition ([update agent contract](update-agent-contract.md)).

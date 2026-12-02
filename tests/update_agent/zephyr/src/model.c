@@ -61,6 +61,11 @@ void model_install_confirmed(crux_image_slot_t slot, const uint8_t *image, size_
     flash_area_close(fa);
 }
 
+/*
+ * MCUboot's boot_compare_version() (boot/bootutil/src/bootutil_loader.c at the pinned revision)
+ * without MCUBOOT_VERSION_CMP_USE_BUILD_NUMBER, which is off by default: major, minor, revision,
+ * and the build number ignored.
+ */
 static int compare(const struct image_version *a, const struct image_version *b)
 {
     if (a->iv_major != b->iv_major) {
@@ -73,6 +78,18 @@ static int compare(const struct image_version *a, const struct image_version *b)
         return a->iv_revision < b->iv_revision ? -1 : 1;
     }
     return 0;
+}
+
+static struct image_version to_image_version(const crux_image_version_t *v)
+{
+    return (struct image_version){v->major, v->minor, v->revision, v->build};
+}
+
+int model_version_compare(const crux_image_version_t *a, const crux_image_version_t *b)
+{
+    const struct image_version left = to_image_version(a);
+    const struct image_version right = to_image_version(b);
+    return compare(&left, &right);
 }
 
 void model_boot(void)

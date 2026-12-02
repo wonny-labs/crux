@@ -38,7 +38,7 @@ An area word is the word after `crux_`, as `file` in `crux_file_open`.
 | `framework` | `crux_framework_`, `CRUX_FRAMEWORK_`, `CONFIG_CRUX_FRAMEWORK`, `crux::framework`, `<crux/framework.h>`, Twister ids `crux.framework.*` | The optional framework in `framework/` |
 | `app` | `crux_app_`, `CRUX_APP_`, `<crux/app.h>`, `<crux/app_management.h>`; only for the hosted application (N3) | The framework's application interface |
 
-The area words of the other Core components are not registered here; ADR-0032 follow-up 7 registers them in a later change (N2: each component registers one area word).
+The area words of the other Core components are not registered here (N2: each component registers one area word).
 
 ## Registered exceptions
 

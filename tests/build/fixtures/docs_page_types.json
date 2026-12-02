@@ -48,7 +48,6 @@
     "docs/file-native-validation.md": "record",
     "docs/file-service-contract.md": "reference",
     "docs/file-validation.md": "record",
-    "docs/first-hour.md": "tutorial",
     "docs/flash-safety-acceptance.md": "record",
     "docs/flash-safety-poc.md": "record",
     "docs/flash-xip-evidence.md": "record",
@@ -140,10 +139,8 @@
     "docs/writing-a-product-driver.md": "how-to",
     "patches/zephyr/README.md": "reference",
     "samples/README.md": "how-to",
-    "samples/messaging/README.md": "how-to",
     "samples/time/shell/README.md": "how-to",
     "samples/web/angular/README.md": "how-to",
-    "samples/web_project/README.md": "how-to",
     "templates/hardware-module/README.md": "how-to",
     "templates/kit-module/README.md": "how-to",
     "templates/organisation-manifest/README.md": "how-to",
@@ -381,9 +378,6 @@
     },
     "docs/writing-a-product-driver.md": {
       "status": 3
-    },
-    "samples/messaging/README.md": {
-      "status": 1
     },
     "templates/product/README.md": {
       "status": 7
