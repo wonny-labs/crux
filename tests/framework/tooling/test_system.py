@@ -83,8 +83,8 @@ class SystemFindings(unittest.TestCase):
     """Approved change (owner decision of 2 December 2026): the findings note of the former system
     configuration is deleted, and with it the tests that read it."""
 
-    # Approved behaviour change: the board column is on the status page, the roadmap, the findings links are in
-    # the findings index, and the row per capability is in the capabilities reference, which the README links.
+    # Approved behaviour change: the board column is on the status page, the roadmap, and the row per capability
+    # is in the capabilities reference, which the README links.
     def test_the_roadmap_lists_the_watchdog_in_base_and_never_run_on_a_board(self):
         self.assertIn("(capabilities.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
         reference = (ROOT / "docs" / "framework" / "capabilities.md").read_text()

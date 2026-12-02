@@ -358,11 +358,15 @@ variant. Zephyr cross-builds do not establish physical board behavior.
   metadata (Thread under a lock, Sync with atomics) and deadline helpers. Small private duplication avoids a
   shared provider dependency; Sync relies on native identity, not a Crux worker.
 
-The detailed alternatives, original pin/source references, planning-input
-identities and human approval, including the PR #36 poll-contention clarification,
-are in PR #36. The raw probes behind the POSIX assessment are in the
-[retained evidence](evidence/m5-execution/README.md) (`posix-extra`). These are historical rationale
-and evidence, not additional current usage contracts.
+The original proposal, with its detailed alternatives, original pin/source references
+and planning-input identities, is in Git history: `docs/execution-contract-proposal.md`
+of the pre-cleanup snapshot in the table under
+[Validation and traceability](#validation-and-traceability). The project owner approved
+that contract as recommended, and later confirmed for the PR #36 review that a poll
+returns `CRUX_ERR_BUSY` immediately when private metadata admission is contended. The
+POSIX probe sources and output are in the [retained evidence](evidence/m5-execution/README.md)
+(`posix-extra`). These are historical rationale and evidence, not additional current
+usage contracts.
 
 ## Validation and traceability
 
@@ -380,7 +384,7 @@ worst-case stack headroom, fairness, bounded inversion or stuck-worker recovery.
 | --- | --- |
 | [PR #36](https://github.com/wonny-labs/crux/pull/36) and [retained evidence](evidence/m5-execution/README.md) | Original combined Execution implementation, qualification revisions, failures, follow-up corrections and measurements; results apply only to those inputs |
 | [PR #52](https://github.com/wonny-labs/crux/pull/52), reviewed HEAD `210a7cdd`, merged as `2b33fbcd50e3fc3ff77b955791e36aaa32b5f554` | Thread/Sync separation, current ownership and independent consumer evidence |
-| [Pre-cleanup snapshot](https://github.com/wonny-labs/crux/tree/ab3a7f545d62b619a09801fccde8d6d22792c396/docs) | Original document paths/content before this consolidation; archived files link to their exact original versions |
+| [Pre-cleanup snapshot](https://github.com/wonny-labs/crux/tree/ab3a7f545d62b619a09801fccde8d6d22792c396/docs) | Original document paths/content before this consolidation, including `docs/execution-contract-proposal.md` |
 
 Historical Issue #24/#25 dependency statements and earlier test totals are retained
 with their original revisions, not asserted as current issue status. This document

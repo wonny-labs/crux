@@ -89,8 +89,9 @@ content rules above, these items are practice, taken from how the tests and the 
 - [ ] **A board record is kept as written.** A later result is added as a dated update or a banner, and the earlier
   reading is not rewritten (the records under `docs/evidence/framework/`). Each statement in a record carries a label that fits its
   evidence (see the glossary entry "Finding"): **Measured** (run, with the command or CI job named), **Inferred** (read
-  from source at a named revision and not run), **Recorded** (a CI result read from the logs at a named revision) or
-  **Open** (not known). The label set differs between records, so check the record's own definitions.
+  from source at a named revision and not run), **Recorded** (a CI result read from the logs at a named revision, or,
+  in the `base` record, stated in the issue that reported the run), **Open** (not known) or **Not shown** (the record
+  does not show it). The label set differs between records, so check the record's own definitions.
 - [ ] **Dates and "now" are tied to a record or absent.** A date belongs to a recorded result. A phrase such as
   "currently" or "at the time of writing" becomes false later. Practice only.
 

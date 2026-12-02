@@ -23,5 +23,6 @@ Because the text is unchanged, two things in the records still refer to their fi
   `main` no longer builds. A file, job or option named with a step id corresponds to the one with the configuration
   name: `app/conf/s2.conf` to `app/conf/net.conf`, and the CI job `S2 build` to `net build`.
 
-The records name Crux's repository by its former name; its commit hashes did not change. The labels **Measured**,
-**Recorded** and **Not shown** are defined in each record.
+The `net` record names Crux's repository by its former name; its commit hashes did not change. Each record defines
+the labels it uses: **Measured** and **Not shown** in the `net` record, **Recorded** and **Not shown** in the `base`
+record.
