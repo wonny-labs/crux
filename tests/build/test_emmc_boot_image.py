@@ -329,6 +329,14 @@ class CompositionFilesTest(unittest.TestCase):
             self.assertEqual(0, value % page)
         self.assertLessEqual(start0 + size0, start1)
 
+    def test_the_flash_disk_node_has_address_0_like_a_device_that_is_not_memory_mapped(self):
+        # MCUboot's flash_device_base() adds the partition's reg to the reg of the partition's
+        # grandparent (DT_FIXED_PARTITION_ADDR), so the driver node needs an address. As for an
+        # SPI NOR on its chip select, it is 0 under a parent with #size-cells = <0>.
+        for name in ("mcuboot.overlay", "app.overlay"):
+            text = read(name)
+            self.assertRegex(text, r"#size-cells = <0>;\s*\n\s*emmc_flash: flash-disk@0 \{\s*\n\s*reg = <0>;", name)
+
     def test_the_bootloader_ram_window_and_retained_region_are_disjoint(self):
         overlay = read("mcuboot.overlay")
         conf = dict(line.split("=", 1) for line in conf_lines("mcuboot.conf"))

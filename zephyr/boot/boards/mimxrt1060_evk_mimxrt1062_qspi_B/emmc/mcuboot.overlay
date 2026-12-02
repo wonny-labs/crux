@@ -21,26 +21,35 @@
 
 / {
 	/* Slots in the eMMC user area, on 4 KiB pages of the flash-disk driver. Same in both images,
-	 * so that imgtool and MCUboot use the same slot size. The 3 MiB size is provisional. */
-	emmc_flash: emmc_flash {
-		compatible = "crux,flash-disk";
-		disk-name = "MMC";
-		write-block-size = <512>;
-		erase-block-size = <4096>;
-		status = "okay";
+	 * so that imgtool and MCUboot use the same slot size. The 3 MiB size is provisional.
+	 * MCUboot adds each partition's reg to the address of the driver node (DT_FIXED_PARTITION_ADDR),
+	 * so the node has address 0 under a parent with no size, as an SPI NOR has on its chip select:
+	 * the device is not memory mapped. */
+	emmc_flash_disks {
+		#address-cells = <1>;
+		#size-cells = <0>;
 
-		partitions {
-			compatible = "fixed-partitions";
-			#address-cells = <1>;
-			#size-cells = <1>;
+		emmc_flash: flash-disk@0 {
+			reg = <0>;
+			compatible = "crux,flash-disk";
+			disk-name = "MMC";
+			write-block-size = <512>;
+			erase-block-size = <4096>;
+			status = "okay";
 
-			slot0_partition: partition@0 {
-				label = "image-0";
-				reg = <0x00000000 0x00300000>;
-			};
-			slot1_partition: partition@300000 {
-				label = "image-1";
-				reg = <0x00300000 0x00300000>;
+			partitions {
+				compatible = "fixed-partitions";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				slot0_partition: partition@0 {
+					label = "image-0";
+					reg = <0x00000000 0x00300000>;
+				};
+				slot1_partition: partition@300000 {
+					label = "image-1";
+					reg = <0x00300000 0x00300000>;
+				};
 			};
 		};
 	};
