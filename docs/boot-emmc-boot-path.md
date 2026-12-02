@@ -4,7 +4,8 @@ This page is for developers who compose MCUboot for an i.MX RT1062 board that bo
 
 > **Status:** Design, build only. Owner: the project owner. It adds no eMMC support claim and no exit criterion to the boot or update work ([plan, section 2](plans/secure-boot-development-plan.md)).
 > **Verified:** The post-build tool and the layout rules by tests on synthetic images (`tests/build/test_emmc_boot_image.py`). The statements about Zephyr were read in the pinned Zephyr v4.5.0 source (`41d10b597304`).
-> **Not verified:** A cross-build of this composition, and anything on a board: that the boot ROM accepts the image, runs the DCD before the copy, or leaves the RAM region free, and that MCUboot reads slots on an eMMC.
+> **Verified by build:** the `boot-composition-emmc` CI check cross-builds this composition, makes the eMMC image, and runs the structure checker and `imgtool verify`.
+> **Not verified:** Anything on a board: that the boot ROM accepts the image, runs the DCD before the copy, or leaves the RAM region free, and that MCUboot reads slots on an eMMC.
 > **Read this first / then:** the [eMMC investigation](boot-emmc-investigation.md) (sections 1, 2 and 4), the [boot composition](boot-composition.md), then this page, then the [backend prototype](boot-emmc-backend-prototype.md).
 
 Labels follow the boot records: **Verified on pinned source**, **Verified by public vendor document** (the reference manual statements as the [eMMC evidence](evidence/boot-emmc/vendor-documents.md) records them, rows R and V), **Inference**, **Not verified**. Each design choice also carries one of **standard**, **documented but optional** or **project-specific workaround**.
@@ -35,7 +36,7 @@ The device image is written so that its byte 0 is the first byte the boot ROM re
 - Zephyr has no SD or eMMC boot device. The board's DCD source is compiled only with `CONFIG_BOOT_FLEXSPI_NOR` (`boards/nxp/mimxrt1060_evk/dcd/dcd.c`), so the NOR boot device stays selected and only the IVT offset moves. The Kconfig prompt of `IMAGE_VECTOR_TABLE_OFFSET` allows that.
 - Without XIP, Zephyr fills the boot data `length` with `_image_ram_size`, which runs from the start of the data section to the end of the RAM sections. It does not cover the code, so a ROM copy of that length would load part of the image (Inference from `soc.c` and the linker script). The tool replaces it with the image size.
 
-**Rejected:** SPSDK `nxpimage` (documented but optional, the vendor's tool) would build the header from a plain binary. It adds a large Python dependency to every build and needs the DCD as a separate binary. The [HAB plan](plans/hab-open-configuration-plan.md) (Block F) uses SPSDK for signing, on top of an image like this one. A Zephyr change that adds SD and eMMC boot devices is the upstream route; carrying it as a patch of the SoC layer costs more than one post-build step, so it is left for an upstream proposal.
+**Rejected:** SPSDK `nxpimage` (documented but optional, the vendor's tool) would build the header from a plain binary. That it adds a large Python dependency to every build and needs the DCD as a separate binary is Not verified (the SPSDK documentation was not read for this page). The [HAB plan](plans/hab-open-configuration-plan.md) (Block F) uses SPSDK for signing, on top of an image like this one. A Zephyr change that adds SD and eMMC boot devices is the upstream route; carrying it as a patch of the SoC layer costs more than one post-build step, so it is left for an upstream proposal. Zephyr's `NXP_FLEXSPI_ROM_RAMLOADER` builds an image that the ROM copies to RAM, but only from the FlexSPI boot device (`soc/nxp/common/Kconfig.rom_loader`, Verified on pinned source), so it does not serve eMMC.
 
 ## RAM placement
 
@@ -48,7 +49,7 @@ The device image is written so that its byte 0 is the first byte the boot ROM re
 
 - **MCUboot runs entirely from RAM.** The ROM loads it, so it cannot execute in place (investigation, section 4). On-chip RAM keeps its own placement independent of the DCD order (Inference, investigation section 4). **Label:** standard; the vendor's own RAM-loaded flashloader uses a RAM start address with IVT offset `0x400` (evidence B-18).
 - **The low 64 KiB of OCRAM2 stay free.** Where the ROM keeps its data while it copies the image is not in the repository's records. A vendor-flow hint shows a downloaded flashloader at `0x20208200` (evidence B-14). **Label:** project-specific precaution, Not verified. Moving MCUboot is one build input, the `reg` of its RAM node.
-- **No overlap.** MCUboot's RAM, the executable window and the retained region must be disjoint, and the image must fit MCUboot's RAM. `make_emmc_boot_image.py layout` checks this on the two `.config` files of a build; a unit test checks it on the composition files.
+- **No overlap.** `make_emmc_boot_image.py layout` reads the two `.config` files of a build and checks that MCUboot's RAM overlaps neither the executable window nor the application's RAM, that the application's RAM starts inside the window, and that the image fits MCUboot's RAM. A unit test checks the composition files: MCUboot's RAM node, the retained region and the executable window are disjoint.
 
 ## Slots
 
@@ -65,7 +66,9 @@ MCUboot reads and writes its slots through the `crux,flash-disk` driver ([backen
 | `CONFIG_MCUBOOT_GENERATE_CONFIRMED_IMAGE` of the application | `n` | The pinned `imgtool` allows an alignment of 32 at most, so a padded image cannot carry a trailer for a 512-byte write block (prototype D4). The build writes only the unconfirmed `zephyr.signed.bin`. |
 | `zephyr,flash` of the application | the board's NOR, unchanged | `imgtool` takes `--align` from it; the driver's 512 would be refused. |
 
-**Label:** documented but optional (Zephyr's flash map and MCUboot's chosen flash controller are the documented hooks); the driver itself is the Crux prototype. Slot sizes are the NOR composition's 3 MiB and are provisional.
+`zephyr.signed.hex` of the application carries the slot's disk offset (the partition `reg`, passed as `--hex-addr` by `cmake/mcuboot.cmake`) as its address, not a CPU address.
+
+**Label:** documented but optional for fixed partitions under the chosen `zephyr,flash-controller`. Project-specific workaround for `zephyr,flash` on the driver node, its `reg = <0>` and the hand-set sector count: each satisfies an assumption of the pinned port about memory-mapped flash. The driver is the Crux prototype. Slot sizes are the NOR composition's 3 MiB and are provisional.
 
 ## Build interface
 
@@ -106,6 +109,6 @@ python3 <crux>/zephyr/boot/make_emmc_boot_image.py layout \
 | --- | --- | --- |
 | 1 | Does the boot ROM use OCRAM2 while it copies the image, and does the 64 KiB gap avoid it? | The full reference manual or a board |
 | 2 | Does the ROM accept a Zephyr-built header with the NOR boot device selected, and run the DCD before the copy? | A board with an eMMC (investigation X4) |
-| 3 | Does MCUboot's port work with slots on the driver while the bootloader runs from RAM? | A cross-build, then a board |
+| 3 | Does MCUboot's port work with slots on the driver while the bootloader runs from RAM? | A board with an eMMC |
 | 4 | A board without a FlexSPI NOR node cannot select the NOR boot device, so it gets no boot header, and the application has no NOR for `imgtool`'s alignment. | A product board definition |
-| 5 | The size and RAM of MCUboot with the SD/MMC stack and the driver | A cross-build (prototype D5) |
+| 5 | Both slots start at user-area offset 0, which departs from the prototype's recommendation of slots on 8 MiB multiples (D4). If the ROM boots from the user partition, slot 0 would collide with the first-stage image, and a partition table could collide too. Where do the slots go? | The product's eMMC layout (plan, decision D8) |
