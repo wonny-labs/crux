@@ -421,7 +421,7 @@ class AddingACapability(unittest.TestCase):
 
 class Changelog(unittest.TestCase):
     def test_the_unreleased_section_records_the_new_pages(self):
-        # Approved change (one documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8);
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
         # the index, not a change log, records the new pages.
         self.assertFalse((ROOT / "docs/framework/changelog.md").exists())
         index = read("docs/framework/README.md")
@@ -459,7 +459,7 @@ class ReviewingProvenance(unittest.TestCase):
                        "Practice: the kinds of result are kept apart",
                        "Practice: failures and skipped checks are listed too"):
             self.assertIn(needle, body, needle)
-        # Approved change (one documentation set, 2026-12-02): the rule lives in the one rulebook.
+        # Approved change (one documentation set): the rule lives in the one rulebook.
         self.assertIn("Extend a check rather than loosen it.", read("CONTRIBUTING.md"))
 
 

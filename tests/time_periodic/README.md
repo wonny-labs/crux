@@ -26,7 +26,7 @@ tests cover failed initialisation and retry, unset, read failure and recovery. N
 the 10-second runner and join limits are liveness bounds. Zephyr runs one pre-emptive priority 5 worker with a static
 4096-byte stack and no kernel heap; Linux runs the same behaviour in its main thread with `CLOCK_MONOTONIC` absolute
 sleeps. Both `native_sim` configurations must complete all 20 cycles with system realtime, and the finite host process
-must exit successfully. The [execution investigation](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/execution-profile.md) records the decision.
+must exit successfully. An earlier investigation chose this composition-local native Zephyr execution, with no Crux execution API.
 
 ### Build and run without hardware
 
@@ -57,4 +57,4 @@ west twister -T tests/time_periodic/zephyr -p native_sim/native/64
 
 The EVKB build (`-b 'mimxrt1060_evk@B//qspi'`) is a cross-build in this repository's checks.
 
-Physical results for the basic scenario are in the [physical verification record](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/m2-physical-verification.md); integrated device, network and watchdog results are in the [controller validation record](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/m3-validation.md).
+The basic scenario and the integrated device, network and watchdog behaviour ran on the RT1060-EVKB on earlier code; the integrated record is linked from the [integration probe README](../board_images/integration_probe/README.md).

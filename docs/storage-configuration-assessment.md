@@ -32,10 +32,9 @@ Zephyr `684c9e8f32e4373a21098559f748f06915f950c9`, NXP HAL
 `2c2f28ac333e995d7279777409817c4b4f92c1ec`; SDK 1.0.1/GNU Arm 14.3.0.
 The manifest and native source, not current upstream defaults, govern this assessment.
 
-Reuse the [foundation storage assessment](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/platform-m1-readiness.md#rom-image-placement-and-writable-storage),
-[execution profile](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/execution-profile.md), [physical periodic-controller record](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/m2-physical-verification.md),
-and [accepted integrated-controller handoff](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/m3-validation.md#final-integrated-physical-handoff).
-The milestone's original references to unmerged/unfinished controller work are
+This assessment builds on earlier records of ROM image placement and writable storage, of the selected
+execution model and of the board runs of the periodic and the integrated controller; Git history keeps them.
+Its original references to unmerged/unfinished controller work are
 historical: that integration is now accepted. Its Flash writes, persistence and
 concurrent-storage behaviour were never qualified. Historical Time Pilot
 milestone identifiers are distinct from the current roadmap.

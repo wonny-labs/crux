@@ -208,7 +208,7 @@ class CoverageWorkflowTest(unittest.TestCase):
         self.assertEqual(r"^Ssh\.cli_entry_symbols$", match.group(1), "exactly one test, by full name")
         self.assertIn("Ssh.cli_entry_symbols", (REPO / "tests/ssh/cli/CMakeLists.txt").read_text())
         self.assertIn("llvm_gcda", script, "the script says why the test is excluded")
-        # Approved change (one documentation set, 2026-12-02): the per-suite text moved to tests/suites.md.
+        # Approved change (one documentation set): the per-suite text moved to tests/suites.md.
         readme = (REPO / "tests/suites.md").read_text()
         section = readme[readme.index("## Advisory test coverage"):]
         self.assertIn("Ssh.cli_entry_symbols", section, "tests/suites.md documents the exclusion")

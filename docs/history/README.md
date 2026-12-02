@@ -1,6 +1,6 @@
 # Development history
 
-Status: **historical.** This folder holds the project's development history: how Crux was built and checked while this repository was its development and architecture-validation Pilot. It keeps approval and run records, evidence tables with their row identifiers and superseded proposals. Earlier wording of the main documents is in Git history, not here. Nothing here is current guidance, with one exception: the [open questions of the first secure boot bench session](secure-boot-first-bench-session-notes.md#open-questions-for-the-first-bench-session) are still open, and the maintained procedure and bench kit link them as such.
+Status: **historical.** This folder holds records of how Crux was built and checked. It keeps approval and run records, evidence tables with their row identifiers and superseded proposals. Earlier wording of the main documents is in Git history, not here. Nothing here is current guidance, with one exception: the [open questions of the first secure boot bench session](secure-boot-first-bench-session-notes.md#open-questions-for-the-first-bench-session) are still open, and the maintained procedure and bench kit link them as such.
 
 For current behaviour start at the [repository README](../../README.md) and the [documentation map](../README.md).
 
@@ -24,22 +24,19 @@ These records stay at their paths because other pages and checks name them:
 
 | Page or folder | What it is |
 | --- | --- |
-| [`implementation-status.md`](../implementation-status.md) | Acceptance and execution status of the Time Pilot milestones M0 to M5 |
-| [`baseline.md`](../baseline.md) | Frozen build and physical evidence of the original Time Pilot, with exact commands and results |
+| [`implementation-status.md`](../implementation-status.md) | Acceptance and execution status of the first Time implementation, phases M0 to M5 |
+| [`baseline.md`](../baseline.md) | Frozen build and physical evidence of the first Time implementation, with exact commands and results |
 | [`physical-verification-plan.md`](../physical-verification-plan.md) | Unexecuted plan, never an approval, for physical checks of GPIO, I2C and SPI |
 | [`flash-safety-poc.md`](../flash-safety-poc.md) | Isolated proof of concept for Flash safety |
 | [`plans/`](../plans/README.md) | Plans, designs and proposals; read each file's own status line |
 | `evidence/` | Frozen validation records and review artefacts |
-| `superpowers/plans/` | Execution plans of earlier work |
 
 ## Terms of the development history
 
 | Term | Meaning |
 | --- | --- |
-| **The Pilot** | The original Time Pilot, the first phase of this repository, and later the name of the repository as the development and architecture-validation Pilot of Crux |
-| **Pilot milestones M0 to M5** | Milestones of the original Time Pilot plan. Their acceptance identifiers, such as `M5-03`, appear in `baseline.md`, `implementation-status.md` and the Pilot plans |
-| **Platform milestones** | The GitHub milestones of this repository, for example M4 for storage and configuration services, M8 for the boot platform and M11 for HTTPS web management. They reuse some numbers of the Pilot milestones: a page that cites `baseline.md` or a Pilot plan means the Pilot milestone, and a page that cites issue numbers means the platform milestone |
+| **M0 to M5 in `baseline.md` and `implementation-status.md`** | Phases of the first Time implementation plan, with acceptance identifiers such as `M5-03`. GitHub tracking numbers of this repository reuse some of these numbers: a page that cites those two records means the phase, and a page that cites issue numbers means the GitHub number |
 | **Build A and Build B** | The two builds of the phase 1 experiment in ADR-0001 (decision D10): Build A uses plain Zephyr, Build B uses Crux with an adapter |
-| **WP1a** | The first work package of milestone M8 (boot platform), tasks 0 to 7 of issue #296 |
+| **WP1a** | The first work package of the boot platform work, tasks 0 to 7 of issue #296 |
 | **Evidence row identifiers** (E12, B65, F8, D165 ...) | A letter and a number that name one row of an evidence table, a findings list or a decision list in a record. They identify the row in that record only |
 | **Draft PR, reviewer PASS** | Substantive changes arrive as Draft pull requests with recorded validation evidence and an independent review. A review PASS does not authorise a merge |

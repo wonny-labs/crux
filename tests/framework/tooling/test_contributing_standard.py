@@ -132,7 +132,7 @@ class ProductKconfigPrefix(unittest.TestCase):
         self.assertIn("refuses", body)
         self.assertIn("as a further owner of the native watchdog", body)
         self.assertIn("not because of the prefix", body)
-        # Approved change (one documentation set, 2026-12-02): the finding note is deleted, so the
+        # Approved change (one documentation set): the finding note is deleted, so the
         # statement is checked against the source it cites instead of the note.
         self.assertIn("`components/system/ports/zephyr/CMakeLists.txt`", body)
         self.assertNotIn("at the pinned commit", body)
@@ -369,7 +369,7 @@ class SpdxAndPatchStyleFacts(unittest.TestCase):
 class ContentRules(unittest.TestCase):
     """The section that says what may not be added is called "Content rules", keeps the employer
     and private-repository items of the public repository, and docs/framework/reviewing.md points at it.
-    Approved change (one documentation set, 2026-12-02): the section moved to the one rulebook,
+    Approved change (one documentation set): the section moved to the one rulebook,
     the repository's CONTRIBUTING.md."""
 
     HEADING = "## Content rules"

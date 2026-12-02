@@ -52,8 +52,8 @@ use them only under the independently reviewed physical/recovery plan. Ordinary
 boot does neither. Add `without_test_commands.conf` after `device_health_probe.conf` (semicolon-separated in
 `EXTRA_CONF_FILE`) for a normal image without Shell/test commands.
 
-The standalone health probe is not the qualified integrated composition. See [the validation record](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/m3-validation.md)
-for identified firmware, tests and support limits.
+The standalone health probe is not the qualified integrated composition. The firmware identities, tests and support limits of the qualified
+composition are only in the [integrated board-run record](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/m3-validation.md), kept in Git history.
 
 ## Network probe
 
@@ -100,5 +100,5 @@ Shell commands and leaves watchdog arming and network traffic off at boot. `scri
 builds `build/zephyr/controller-integrated-{probe,normal}-evkb/` and does not flash, reset or communicate with hardware.
 Physical operation requires a separately authorised procedure, verified firmware and the isolated network fixture. The
 qualified integrated build selects the [opt-in native MDIO correction](../../../patches/zephyr/README.md); the
-uncorrected network probe build is not qualified by its results. See [the validation record](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/m3-validation.md)
-for the tested composition, settings, results and limits.
+uncorrected network probe build is not qualified by its results. The integrated board-run record linked above holds
+the tested composition, settings, results and limits.

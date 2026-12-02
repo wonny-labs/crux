@@ -4,7 +4,7 @@ Crux carries a few corrections to Zephyr at the pinned revision `41d10b59730406b
 
 | Patch | Zephyr file | Option | Prepare script | Test | Record |
 | --- | --- | --- | --- | --- | --- |
-| `nxp-enet-mdio-completion.patch` | `drivers/ethernet/mdio/mdio_nxp_enet.c` | `CONFIG_CRUX_M3_MDIO_COMPLETION_FIX` | `scripts/prepare-nxp-mdio.py` | `tests/native/mdio_completion/test_driver.py` | [Controller validation](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/m3-validation.md) |
+| `nxp-enet-mdio-completion.patch` | `drivers/ethernet/mdio/mdio_nxp_enet.c` | `CONFIG_CRUX_M3_MDIO_COMPLETION_FIX` | `scripts/prepare-nxp-mdio.py` | `tests/native/mdio_completion/test_driver.py` | [Integrated board runs](../../tests/board_images/integration_probe/README.md) |
 | wolfSSL TLS socket backend (not stored here) | `subsys/net/lib/sockets/sockets_tls.c` and eight more | build-local copy | `scripts/prepare-wolf-tls-zephyr.sh` | [TLS probe](../../docs/native-management-composition.md#tls-probe) | [Dependency review](../../docs/dependency-review-wolf-pins.md) |
 | `mbedtls-entropy-fail-closed.patch` | `modules/mbedtls/zephyr_entropy.c` | image calls `crux_mbedtls_fail_closed_entropy()` (entropy driver route) | `scripts/prepare-mbedtls-entropy.py` | `tests/psa_entropy` | [PSA qualification](../../docs/psa-crypto-qualification.md#entropy-failure) |
 | `mmc-cache-flush.patch` | `subsys/sd/mmc.c` | `CONFIG_CRUX_MMC_CACHE_FLUSH` | `scripts/prepare-mmc-cache-flush.py` | `tests/native/emmc_stack/test_prepare.py` | [eMMC composition](../../docs/emmc-reliance-composition.md) |

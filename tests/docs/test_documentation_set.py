@@ -1,6 +1,6 @@
 """One documentation set for Crux and its framework (ADR-0032 follow-up 6).
 
-These tests pin the owner decisions of 2 December 2026 for the documentation clean-up: one rulebook
+These tests pin the owner decisions for the documentation clean-up: one rulebook
 (CONTRIBUTING.md), the merge method that the repository uses, release notes instead of a change log
 (ADR-0008 O8), no copies of history in the maintained tree, and the guides that a newcomer needs.
 """
@@ -86,42 +86,82 @@ class ReleaseNotesNotChangeLog(unittest.TestCase):
         self.assertNotIn("changelog.md", flat("docs/framework/README.md"))
 
 
-DELETED = (
-    "docs/history/pilot-readme.md",
-    "docs/history/pilot-docs-index.md",
-    "docs/history/restructure-edited-lines.md",
-    "docs/history/tests-readme-before-trim.md",
-    "docs/history/tests-readmes-before-trim.md",
-    "docs/history/patches-web-readmes-before-trim.md",
-    "docs/m2-physical-verification.md",
-    "docs/m3-validation.md",
-    "docs/m5-pilot-validation-plan.md",
-    "docs/platform-m1-readiness.md",
-    "docs/storage-pilot-software-handoff.md",
+# The records that docs/history/ keeps: owner approvals, run records and superseded proposals. A copy of
+# an earlier page version does not belong here; Git keeps those.
+KEPT_HISTORY = {
+    "README.md", "adr-0001-record.md", "adr-0002-record.md", "adr-0003-record.md", "adr-0005-record.md",
+    "adr-0032-record.md", "component-readiness-record.md", "execution-contract-proposal.md",
+    "execution-validation.md", "management-in-a-product-record.md", "rt1060-bench-freeze-and-capture-record.md",
+    "secure-boot-first-bench-session-notes.md", "secure-boot-product-board-handoff.md",
+    "secure-boot-verification-ladder-record.md", "secure-management-board-test-procedure.md",
+}
+# Top-level pages with a historical status line that stay: protected scripts or tests name them.
+KEPT_HISTORICAL_PAGES = {"docs/flash-safety-poc.md", "docs/messaging-validation.md", "docs/physical-verification-plan.md"}
+REMOVED = (
     "docs/nvs-capacity-investigation.md",
     "docs/nvs-startup-read-investigation.md",
-    "docs/execution-profile.md",
     "docs/plans/codex-start-instructions.md",
     "docs/framework/findings/file-binding-has-no-public-header.md",
     "docs/framework/history/board-runs-and-tracking.md",
 )
+# Protected records that keep their text unchanged (AGENTS.md, "Protected paths").
+FROZEN = ("docs/evidence/", "docs/baseline.md", "docs/implementation-status.md")
+PERMALINK = re.compile(r"\[([^\]]*)\]\(https://github\.com/wonny-labs/crux/blob/[0-9a-f]{7,40}/([^)#]+)[^)]*\)")
+
+
+def tracked_markdown():
+    import subprocess
+    names = subprocess.check_output(["git", "-C", str(REPO), "ls-files", "*.md"], text=True).split()
+    return [n for n in names if not n.startswith(FROZEN) and (REPO / n).is_file()]
 
 
 class NoHistoryCopies(unittest.TestCase):
-    def test_the_deleted_pages_are_gone(self):
-        for path in DELETED:
+    def test_the_history_folder_keeps_only_records(self):
+        self.assertEqual(KEPT_HISTORY, {p.name for p in (REPO / "docs/history").glob("*.md")})
+
+    def test_no_top_level_page_is_a_historical_record(self):
+        historical = set()
+        for page in (REPO / "docs").glob("*.md"):
+            head = "\n".join(page.read_text(encoding="utf-8").splitlines()[:6])
+            if re.search(r"(?i)status:?\**:? *\**historical", head):
+                historical.add(page.relative_to(REPO).as_posix())
+        self.assertEqual(KEPT_HISTORICAL_PAGES, historical)
+
+    def test_no_top_level_page_is_named_after_a_tracking_number(self):
+        names = [p.name for p in (REPO / "docs").glob("*.md") if re.search(r"(^|-)m\d+(-|\.md$)", p.name)]
+        self.assertEqual([], names)
+
+    def test_the_removed_pages_are_gone(self):
+        for path in REMOVED:
             self.assertFalse((REPO / path).exists(), path)
 
-    def test_the_link_policy_names_no_deleted_path(self):
-        policy = read("doc-links.toml")
-        for path in ("docs/m3-validation.md", "docs/framework/changelog.md", "byte-identical"):
-            self.assertNotIn(path, policy)
+    def test_the_link_policy_excludes_only_paths_that_exist(self):
+        for path in re.findall(r'(?m)^path = "([^"]+)"', read("doc-links.toml")):
+            self.assertTrue((REPO / path).exists(), path)
+        self.assertNotIn("byte-identical", read("doc-links.toml"))
+
+    def test_a_reader_page_states_facts_instead_of_linking_removed_pages(self):
+        # One permalink to a removed page stays: the record that holds the firmware identities and limits
+        # of the integrated board runs, linked once from the image it qualifies.
+        # Research notes cite their sources at a named commit, and historical pages keep their links.
+        found = []
+        for name in tracked_markdown():
+            if name.startswith("docs/research/") or name in KEPT_HISTORICAL_PAGES:
+                continue
+            for text, target in PERMALINK.findall(read(name)):
+                if not (REPO / target).exists():
+                    found.append((name, text))
+        self.assertEqual([("tests/board_images/integration_probe/README.md", "integrated board-run record")], found)
+
+    def test_the_history_index_lists_only_paths_that_exist(self):
+        for name in re.findall(r"(?m)^\| \[?`([^`]+)`", read("docs/history/README.md")):
+            self.assertTrue((REPO / "docs/history" / name).exists() or (REPO / "docs" / name).exists(), name)
 
     def test_the_adr_0032_status_line_is_short_and_english(self):
         status = next(line for line in read("docs/decisions/0032-one-repository-for-crux-and-its-framework.md").splitlines()
                       if line.startswith("Status:"))
         self.assertNotRegex(status, r"[가-힣]")
-        self.assertIn("1 December 2026", status)
+        self.assertTrue(status.startswith("Status: **Accepted**"), status)
         self.assertIn("history/adr-0032-record.md", status)
         record = read("docs/history/adr-0032-record.md")
         self.assertIn("나머지는 모두 동의하는데", record)

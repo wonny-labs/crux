@@ -1159,7 +1159,7 @@ class ManagementStepNote(unittest.TestCase):
     def test_the_index_points_at_the_note_and_the_note_states_what_it_did_not_change(self):
         # Approved behaviour change: the README links the findings index, which lists the note.
         # The roadmap no longer links the note: how HTTPS management was first composed is history, not status.
-        # Approved change (one documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8);
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
         # the findings index is the one page that points at the note.
         self.assertIn("s6-https-management.md", (ROOT / "docs/framework/findings/README.md").read_text())
         self.assertIn("(README.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
@@ -1319,7 +1319,7 @@ class ManagementFindings(unittest.TestCase):
         self.assertIn("not a step", self.words())
 
     def test_the_index_lists_the_groundwork_and_the_note_says_no_image_changes(self):
-        # Approved change (one documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8);
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
         # the findings index lists the groundwork note, and the note says that no image changes.
         index = " ".join((ROOT / "docs/framework/findings/README.md").read_text().split())
         self.assertIn("S6", index)

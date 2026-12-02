@@ -191,7 +191,7 @@ class SpdxOutputTest(unittest.TestCase):
         self.assertNotIn("spdx --init", runner)
 
     def test_the_tool_is_listed_in_the_test_guide(self):
-        # Approved change (one documentation set, 2026-12-02): the per-suite text moved to tests/suites.md.
+        # Approved change (one documentation set): the per-suite text moved to tests/suites.md.
         guide = (REPO / "tests/suites.md").read_text()
         self.assertIn("| `scripts/check-spdx-output.py` |", guide)
 

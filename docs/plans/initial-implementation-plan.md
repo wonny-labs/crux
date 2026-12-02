@@ -30,8 +30,7 @@ This file is a specification, not a record of completed builds or tests. Creatin
 ### Current execution boundary
 
 The checkout is `<workspace>/crux-pilot`; the parent `crux-workspace`
-is a west workspace, not a Git repository. The M0–M1 text in
-`docs/plans/codex-start-instructions.md` (removed from the tree; [at commit 35465084](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/plans/codex-start-instructions.md)) is a historical handoff. `AGENTS.md` and
+is a west workspace, not a Git repository. The first start handoff is retired. `AGENTS.md` and
 `docs/implementation-status.md` identify the active software scope and execution boundaries.
 
 ## 2. Scope and fixed choices

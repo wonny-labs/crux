@@ -20,7 +20,7 @@ ROLE = (
     "those services and no application. Products import `crux` and add their application."
 )
 DOCS = (
-    # Approved change (one documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8).
+    # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8).
     "docs/framework/repository-readme.md", "docs/framework/security.md", "docs/framework/release.md", "docs/framework/dependencies.md",
     "docs/framework/contributing.md",
 )
@@ -103,7 +103,7 @@ class DisclosurePolicy(unittest.TestCase):
     def test_the_advisory_template_and_the_security_section_exist(self):
         self.assertTrue((ROOT / "docs" / "framework" / "security-advisory-template.md").is_file())
         self.assertIn("docs/framework/security-advisory-template.md", text("docs/framework/security.md"))
-        # Approved change (one documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8);
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
         # the security policy itself is the record, and CONTRIBUTING.md points at it.
         self.assertIn("docs/framework/security.md", text("CONTRIBUTING.md"))
 
@@ -115,7 +115,7 @@ class DisclosurePolicy(unittest.TestCase):
         self.assertIn("\n- Published on day 90 without a release (Jira channel):\n", template)
 
     def test_the_policy_states_the_reporting_steps_and_the_jira_publication_rule(self):
-        # Approved change (one documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8);
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
         # the reporting steps and the publication rule are checked in their home, the security policy.
         entry = text("docs/framework/security.md")
         self.assertIn("Tell the repository owner that you have a report. Give no technical detail.", entry)
@@ -219,7 +219,7 @@ class Tracking(unittest.TestCase):
 
     def test_the_main_documents_point_at_the_tracking_history(self):
         # The roadmap no longer links the tracking history: how the work was tracked is not status.
-        # Approved change (one documentation set, 2026-12-02): the tracking history page is deleted, so
+        # Approved change (one documentation set): the tracking history page is deleted, so
         # no page links it; the roadmap keeps the one current fact.
         for name in ("docs/framework/README.md", "docs/framework/glossary.md"):
             self.assertNotIn("history/board-runs-and-tracking.md", text(name), name)

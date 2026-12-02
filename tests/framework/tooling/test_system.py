@@ -135,7 +135,7 @@ class SystemFindings(unittest.TestCase):
         self.assertIn("s4-system-composition.md", (ROOT / "docs" / "framework" / "findings" / "README.md").read_text())
 
     def test_the_findings_index_names_system(self):
-        # Approved change (one documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8);
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
         # the findings index names the former system configuration.
         self.assertIn("`system`", (ROOT / "docs" / "framework" / "findings" / "README.md").read_text())
 
