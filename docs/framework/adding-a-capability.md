@@ -254,7 +254,8 @@ other header that is not on a list fail the boundary check, and there is no exce
 ([CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework)).
 
 **The reason given in the repository.** A boundary that a change can step over says nothing about what a real
-consumer can use, and it would hide the gap that this repository exists to find (CONTRIBUTING.md, "The boundary").
+consumer can use, and it would hide the gap that this repository exists to find (CONTRIBUTING.md, "The framework", and
+[framework checks, "The boundary"](contributing.md#the-boundary)).
 [composition-zone.md](composition-zone.md#the-allow-list-of-zephyr-headers) lists the Zephyr headers that are left
 off on purpose, each with its reason. For drivers it says that a driver or network detail in the composition zone
 "would be a second product layer, not a composition".
@@ -266,8 +267,8 @@ The framework's own Zephyr use is the kernel, the SNTP library and the supervisi
 file system in the composition zone, behind port headers that the core declares
 ([architecture.md](architecture.md#layers-and-zones)).
 
-**No layer of its own.** CONTRIBUTING.md, "Changing behaviour", says to reuse what Zephyr and Crux provide rather
-than adding a layer of your own. A port header covers one service for one zone. It is not a general hardware
+**No layer of its own.** CONTRIBUTING.md, "Making changes", says to reuse suitable native Zephyr facilities and
+existing components rather than introducing speculative abstraction layers. A port header covers one service for one zone. It is not a general hardware
 layer, and the repository does not have one.
 
 **Out of scope.** The roadmap records GPIO, I2C and SPI as out of scope, with direct use of Crux Thread, Sync, Queue

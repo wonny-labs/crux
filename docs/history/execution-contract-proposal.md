@@ -28,8 +28,8 @@ claims about an existing proprietary runtime or all future products.
 
 ## Basis and continuity
 
-The [M2 investigation](../execution-profile.md), its source probes in
-`tests/execution`, and [physical evidence](../m2-physical-verification.md) established
+The [M2 investigation](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/execution-profile.md), its source probes in
+`tests/execution`, and [physical evidence](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/m2-physical-verification.md) established
 a composition-local native Zephyr profile. The portable controller core did not
 need execution APIs, so M2 deliberately introduced none. That rationale remains
 valid for the existing controller. Issue #25 adds a different qualification need:

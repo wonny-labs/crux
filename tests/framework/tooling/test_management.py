@@ -1156,13 +1156,18 @@ class ManagementStepNote(unittest.TestCase):
                 self.assertRegex(line[: match.start()], r"wonny-labs/crux-(?:pilot|controller)$",
                                  f"{number}: {line.strip()}")
 
-    def test_the_readme_and_the_changelog_point_at_the_note(self):
+    def test_the_index_points_at_the_note_and_the_note_states_what_it_did_not_change(self):
         # Approved behaviour change: the README links the findings index, which lists the note.
         # The roadmap no longer links the note: how HTTPS management was first composed is history, not status.
         # Approved change (one documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8);
         # the findings index is the one page that points at the note.
         self.assertIn("s6-https-management.md", (ROOT / "docs/framework/findings/README.md").read_text())
         self.assertIn("(README.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
+        # The two facts that the change log entry held, checked in the note itself: no image of S0 to S5
+        # changed, and nothing ran on a board.
+        note = " ".join(self.text().split())
+        self.assertIn("S0 to S5 are identical to main", note)
+        self.assertIn("Anything on a board", note)
 
     def test_the_documents_no_longer_say_that_no_step_selects_thread_and_sync_or_that_no_web_source_exists(self):
         zone = " ".join((ROOT / "docs" / "framework" / "composition-zone.md").read_text().split())
@@ -1313,7 +1318,7 @@ class ManagementFindings(unittest.TestCase):
             row.group(0))
         self.assertIn("not a step", self.words())
 
-    def test_the_changelog_records_the_groundwork_and_that_no_image_changes(self):
+    def test_the_index_lists_the_groundwork_and_the_note_says_no_image_changes(self):
         # Approved change (one documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8);
         # the findings index lists the groundwork note, and the note says that no image changes.
         index = " ".join((ROOT / "docs/framework/findings/README.md").read_text().split())

@@ -96,7 +96,7 @@ make_workspace() {
     cd "$folder"
     west init -l product
     # The copy's manifest switches the Mbed TLS group on. Nothing of that group is fetched before
-    # scripts/framework/check_mbed_only.py has checked the resolved list (CONTRIBUTING.md, "The pin and the
+    # scripts/framework/check_mbed_only.py has checked the resolved list (framework checks, "The workspace
     # manifest"), so the first update runs with the group off: the local manifest.group-filter
     # option is applied after the manifest's group-filter (west's group filters). Removing the
     # option then leaves the copy's own manifest in force, which is what the second check reads.

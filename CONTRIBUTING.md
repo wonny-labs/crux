@@ -99,7 +99,7 @@ Use a short-lived branch based on the current default branch for substantive cod
 
 Keep branch names descriptive. No mandatory prefix list is defined. Before requesting review, inspect the complete diff, remove temporary changes and confirm the reported validation results.
 
-**Merge method:** Merge a reviewed pull request with a merge commit, as the history of `main` shows. Every commit of the pull request and the pull request title follow the commit message convention below. Keep each commit buildable and testable where practical. These are repository practices, not claims that GitHub merge rules or branch protection have been configured.
+**Merge method:** Merge a reviewed pull request with a merge commit, as the recent history of `main` shows. Every commit of the pull request and the pull request title follow the commit message convention below. Keep each commit buildable and testable where practical. These are repository practices, not claims that GitHub merge rules or branch protection have been configured.
 
 Requirements in this guide apply even when GitHub settings do not enforce them. Automated gates are limited to checks configured in the repository workflows; recommendations and proposals are not claims about configured enforcement.
 
@@ -130,7 +130,7 @@ Use one of the following types.
 | `chore` | Repository maintenance that fits none of the above |
 | `revert` | Reverting an earlier commit or change |
 
-Begin the summary with a concise, lowercase imperative verb. Preserve the usual capitalisation of proper names and acronyms, and omit the final full stop. Aim for fewer than 72 characters, including the type. Describe the change rather than the work undertaken.
+Write commit messages and pull requests in English. Begin the summary with a concise, lowercase imperative verb. Preserve the usual capitalisation of proper names and acronyms, and omit the final full stop. Aim for fewer than 72 characters, including the type. Describe the change rather than the work undertaken.
 
 **Scope policy.** Scopes are optional. Use an existing owning component name when it makes the subject clearer, such as `fix(serial)` or `test(thread)`. Omit scopes for cross-component or repository-wide changes and when they add no value. Do not invent scopes from filenames, issue numbers or incidental implementation details. Introducing new non-component scope conventions or enforcing scopes requires a separate decision.
 
@@ -215,7 +215,7 @@ Use repository scripts for local validation. The workflows in `.github/workflows
 Everything in this repository is public. Do not add:
 
 - a name of an employer or customer, a proprietary product or runtime, or a private repository, or a link to one;
-- a reference to a private planning document (`tests/framework/tooling/test_public_text.py` fails on the usual forms);
+- a reference to a private planning document (`tests/framework/tooling/test_public_text.py` fails on the usual forms, in the framework trees only; read for the rest yourself);
 - the memory sizes of a real product, secrets, keys or credentials, or an absolute path of a personal or build machine;
 - code or text that you are not allowed to publish under Apache-2.0.
 
@@ -226,18 +226,18 @@ check reports and logs.
 
 ## Versions and releases
 
-Crux follows [ADR-0008](docs/decisions/0008-versioning-and-release-rules.md). The framework has no version of its own (ADR-0032 M1).
+This section applies to people and to automated coding assistants alike. Crux follows [ADR-0008](docs/decisions/0008-versioning-and-release-rules.md). The framework has no version of its own (ADR-0032 M1).
 
-- `main` carries the next planned release with `-dev`, now `0.1.0-dev`, only in `<crux/version.h>`. No pull request outside a release task changes the version macros, and `tests/build/test_version.py` fails when the version parts and the string disagree. Code must not test features by version number before 1.0.0.
+- `main` carries the next planned release with `-dev`, now `0.1.0-dev`, only in `<crux/version.h>`. No pull request outside a release task changes the version macros, and `tests/build/test_version.py`, which CI runs, fails when the version parts and the string disagree. Code must not test features by version number before 1.0.0.
 - Builds are told apart by commit SHA. The version string does not order two snapshots of `main`.
 - Release notes per tag replace a change log: no running change log is kept in `docs/` (ADR-0008 O8). Mark a breaking change to a public interface with a `BREAKING CHANGE:` footer and in the pull request.
-- Tags, GitHub Releases and forks of this repository need the owner's approval. A green check is not that approval. No workflow tags or publishes. No support period is promised; only the latest release, if one exists, is supported.
+- Tags, GitHub Releases and forks of this repository need the owner's approval. A green check is not that approval. No workflow tags or publishes; the framework workflows run with `contents: read` ([framework release page](docs/framework/release.md#tags)). No support period is promised; only the latest release, if one exists, is supported.
 
 The framework's release dry run and bundle are described in the [framework release page](docs/framework/release.md).
 
 ## Security and licence
 
-Report a suspected vulnerability privately, never in a public issue or pull request. Until the Crux security policy lands (#654), the recorded route is the framework security policy, [docs/framework/security.md](docs/framework/security.md) (ADR-0032 M7).
+Report a suspected vulnerability privately, never in a public issue or pull request. Until the Crux security policy lands (#654), the only recorded reporting route is the framework security policy, [docs/framework/security.md](docs/framework/security.md). That page is scoped to the framework and sends a weakness in Crux itself to the Crux repository, which is now this repository; whether it covers all of Crux until then awaits the owner's confirmation.
 
 The licence is Apache-2.0 ([LICENSE](LICENSE)). Section 5 of the licence applies to a contribution that you submit, unless you state otherwise.
 

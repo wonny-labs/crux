@@ -216,11 +216,11 @@ decisions and does not make them. "The project owner" and "the repository owner"
 No document gives rights to a "maintainer".
 
 **Reviewer.** Someone who did not write the change and who reads the actual files and the check results, as
-`CONTRIBUTING.md`, section "Review", describes. The checklist is in [reviewing.md](reviewing.md).
+`CONTRIBUTING.md`, section "Pull requests and review", describes. The checklist is in [reviewing.md](reviewing.md).
 
-**PASS, REVISE and ESCALATE.** The three results of an independent review, defined in `CONTRIBUTING.md`,
-section "Review". A blocking finding is an unmet acceptance criterion, a broken rule of that guide or a factual
-error.
+**PASS, REVISE and ESCALATE.** The three results of an independent review, defined in `AGENTS.md`, section
+"Independent review and historical decisions", which `CONTRIBUTING.md`, section "Pull requests and review", links. A
+blocking finding is an unmet acceptance criterion, a broken rule of `AGENTS.md` or a factual error.
 
 - `PASS`: there is no blocking finding.
 - `REVISE`: there are blocking findings that the author can fix. The author fixes them and gets one re-check.

@@ -180,7 +180,7 @@ class Script(unittest.TestCase):
         return self.text[start:self.text.index("\n}\n", start)]
 
     def test_the_project_list_is_checked_before_the_mbed_modules_are_fetched(self):
-        # The order of tests/framework/product_integration/run.sh (CONTRIBUTING.md, "The pin and the
+        # The order of tests/framework/product_integration/run.sh (framework checks, "The workspace
         # manifest"): the copy's manifest switches the group on, so the first update runs with the
         # group off, and nothing of the group is fetched before both checks passed.
         body = self.workspace_body()

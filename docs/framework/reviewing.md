@@ -27,7 +27,7 @@ are tied to a revision, and a review that names none cannot be compared with the
 | `REVISE` | There are blocking findings that the author can fix. The author fixes them and gets one re-check. |
 | `ESCALATE` | The owner has to decide. |
 
-A blocking finding is an unmet acceptance criterion, a broken rule of CONTRIBUTING.md or a factual error. Other
+A blocking finding is an unmet acceptance criterion, a broken rule of AGENTS.md or CONTRIBUTING.md, or a factual error. Other
 findings go in the pull request. A `PASS` does not grant merge, scope, hardware or release authority.
 
 When the re-check still finds a blocking problem, the verdict is `ESCALATE`, which sends the decision to the owner
@@ -44,7 +44,7 @@ that does not say what it covered is hard to use later.
 - [ ] **No check is reported as passing that did not run.** A CI build is not described as a run on a board
   (CONTRIBUTING.md, "Pull requests and review").
 - [ ] **The commit subjects follow the format.** `<type>: <summary>` in English, a lowercase imperative verb, no
-  final full stop, under 72 characters, with a type from the list in CONTRIBUTING.md ("Commit messages").
+  final full stop, aiming for fewer than 72 characters, with a type from the list in CONTRIBUTING.md ("Commit messages").
 - [ ] **One logical change.** CONTRIBUTING.md, "Making changes", asks for one coherent purpose in a pull
   request.
 - [ ] **Tests came first.** New behaviour and fixes have a test that the author watched fail. No test or check was
@@ -154,7 +154,9 @@ CONTRIBUTING.md asks for the three boundary files to change together. `.github/w
 `scripts/framework/check_mbed_only.py` are protected paths of [AGENTS.md](../../AGENTS.md#protected-paths), because they
 hold the checks and the licence gate of the Mbed TLS group: a change to them needs an approval that covers it.
 
-Nothing enforces the list, and `main` has no branch protection (AGENTS.md, "Protected paths").
+Nothing enforces the list. A ruleset on `main` blocks deletion and force-push and requires a pull request and the
+`ci-gate` check, but it requires no approving review and has no rule for the protected paths (AGENTS.md, "Protected
+paths").
 
 ## 8. What the owner's approval must cover
 
