@@ -28,30 +28,35 @@ mkdir -p "$out"
     -T "$repo/tests/native/emmc_flash_disk" -T "$repo/tests/native/emmc_flash_disk_init" \
     -O "$out/twister" --inline-logs)
 
-# A filtered or build-only run must not pass: every configuration must run and pass, each with at
-# least one executed case. Cases that do not apply to a profile skip themselves.
+# A filtered or build-only run must not pass: every configuration must run and pass with exactly
+# the expected number of passed and skipped cases, so that a dropped or newly skipped case fails.
+# Cases that do not apply to a profile skip themselves. Update the counts with the tests.
 python3 - "$out/twister/twister.json" <<'PY'
 import json
 import sys
 
-expected = {
-    'crux.emmc.flash_disk.cached',
-    'crux.emmc.flash_disk.nocache',
-    'crux.emmc.flash_disk.read_only',
-    'crux.emmc.flash_disk.flush_control',
-    'crux.emmc.flash_disk.init_partition_beyond_disk',
+expected = {  # configuration: (passed, skipped)
+    'crux.emmc.flash_disk.cached': (20, 2),
+    'crux.emmc.flash_disk.nocache': (18, 4),
+    'crux.emmc.flash_disk.read_only': (11, 11),
+    'crux.emmc.flash_disk.flush_control': (18, 4),
+    'crux.emmc.flash_disk.init_partition_beyond_disk': (1, 0),
 }
 suites = json.load(open(sys.argv[1]))['testsuites']
 found = {s['name'].rsplit('/', 1)[-1]: s for s in suites}
-if len(suites) != len(found) or set(found) != expected:
+if len(suites) != len(found) or set(found) != set(expected):
     sys.exit(f'unexpected or missing configurations: {sorted(found)}')
 for name, suite in sorted(found.items()):
     cases = suite.get('testcases', [])
     passed = [c for c in cases if c.get('status') == 'passed']
-    if (suite.get('status') != 'passed' or not suite.get('runnable') or not passed or
-            any(c.get('status') not in ('passed', 'skipped') for c in cases)):
+    skipped = [c for c in cases if c.get('status') == 'skipped']
+    if (suite.get('status') != 'passed' or not suite.get('runnable') or
+            len(passed) + len(skipped) != len(cases)):
         sys.exit(f'{name}: the cases did not all execute and pass')
-    print(f'{name}: {len(passed)} passed, {len(cases) - len(passed)} skipped')
+    if (len(passed), len(skipped)) != expected[name]:
+        sys.exit(f'{name}: expected {expected[name][0]} passed and {expected[name][1]} skipped, '
+                 f'got {len(passed)} passed and {len(skipped)} skipped')
+    print(f'{name}: {len(passed)} passed, {len(skipped)} skipped')
 PY
 
 # The build refuses what the driver cannot make safe. The test skips itself without cmake or
@@ -62,7 +67,9 @@ grep -Eq '^OK$' "$out/build_guards.log"
 
 # The replay harness without a build, then the replay over the driver and the control without
 # the flush, which must lose an acknowledged confirm.
-python3 "$repo/tests/native/emmc_flash_replay/test_driver_replay.py" -v
+python3 "$repo/tests/native/emmc_flash_replay/test_driver_replay.py" -v 2>&1 | tee "$out/replay_harness.log"
+grep -Eq '^Ran 5 tests in ' "$out/replay_harness.log"
+grep -Eq '^OK$' "$out/replay_harness.log"
 (cd "$workspace" && west build -p always -b native_sim/native/64 -d "$out/replay" \
     "$repo/tests/native/emmc_flash_replay")
 (cd "$workspace" && west build -p always -b native_sim/native/64 -d "$out/replay-control" \
