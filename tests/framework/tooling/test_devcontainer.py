@@ -96,6 +96,7 @@ class ContainerToolPins(unittest.TestCase):
         self.assertEqual(formatter.group(1), pins.get("clang-format"))
 
 
+@ci_map.needs_tomllib
 class DevcontainerWorkflow(unittest.TestCase):
     """framework-devcontainer.yml runs the checks of the job devcontainer of scripts/framework/ci/checks.toml."""
 
