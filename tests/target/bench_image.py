@@ -159,6 +159,6 @@ def bench_profile():
     """The bench image profile. Not registered: see the module docstring and docs/board-image-profiles.md."""
     return ImageProfile(name=NAME, manifest_path=MANIFEST_PATH, pinned=PINNED, pinned_paths=PINNED_PATHS,
                         check_image=check_image, commit_tag=False, errno_suffix=None,
-                        tool_scripts=('record-build-provenance.py', 'freeze-patched-zephyr.sh'), capture='raw',
+                        tool_scripts=('record-build-provenance.py', 'firmware_identity.py', 'freeze-patched-zephyr.sh'), capture='raw',
                         capture_seconds=BENCH_CAPTURE_SECONDS, extra_roles=('bench_manifest', 'patched_zephyr'),
                         watch_seconds=BENCH_WATCH_SECONDS)

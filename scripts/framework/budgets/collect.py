@@ -20,17 +20,11 @@ import pathlib
 import re
 import sys
 
-TARGET = "mimxrt1060_evk@B//qspi"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
-# The controller's firmware identity, defined in RELEASE.md ("Firmware identity"): Crux's earlier
-# crux-firmware-identity-v1 with the configuration hashed as workspace_mapped_config gives it, so the
-# same sources and configuration built at another workspace path give the same identity. The pinned
-# Crux's scripts/framework/record-build-provenance.py records the same definition. The algorithm name is inside
-# the hashed record, so a v1 and a v2 value of the same build differ, and every record names the
-# algorithm next to the value.
-IDENTITY_ALGORITHM = "crux-firmware-identity-v2"
-BUILD_INFO = "build_info.yml"
-DISABLED_OPTION = re.compile(rb"# CONFIG_[A-Za-z0-9_]+ is not set")
+import firmware_identity  # noqa: E402  crux-firmware-identity-v2 (docs/product-composition.md, "Identity")
+
+TARGET = "mimxrt1060_evk@B//qspi"
 
 UNITS = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}
 REGION_LINE = re.compile(
@@ -84,72 +78,6 @@ def parse_report_total(text):
     return int(match[1])
 
 
-def normalised_config(content):
-    kept = [
-        line
-        for line in content.splitlines()
-        if line and (not line.startswith(b"#") or DISABLED_OPTION.fullmatch(line))
-    ]
-    return b"".join(line + b"\n" for line in kept)
-
-
-def workspace_mapped_config(content, topdir):
-    """Return the normalised configuration with the west workspace written as WEST_TOPDIR.
-
-    Some Kconfig string values hold absolute paths inside the workspace (Zephyr's
-    TF_PSA_CRYPTO_MODULE_DIR and TF_PSA_CRYPTO_DISPATCH_DIR), so the normalised configuration
-    differs between workspace paths. Every value is kept; only the workspace prefix is replaced,
-    with the token that Zephyr's -fmacro-prefix-map uses for the same directory. An empty topdir
-    maps nothing.
-    """
-    config = normalised_config(content)
-    root = (topdir.encode() if isinstance(topdir, str) else topdir).rstrip(b"/")
-    if not root:
-        return config
-    return config.replace(b'"' + root + b"/", b'"WEST_TOPDIR/').replace(
-        b'"' + root + b'"', b'"WEST_TOPDIR"'
-    )
-
-
-def west_topdir(build_dir):
-    """Return the west workspace of a build, as west build recorded it in build_info.yml.
-
-    Zephyr's llext-edk.cmake reads WEST_TOPDIR back from the same key. A build without it (not made
-    by west build) is an error, so that no identity is computed with the workspace path left in.
-    """
-    path = pathlib.Path(build_dir) / BUILD_INFO
-    try:
-        text = path.read_text()
-    except FileNotFoundError:
-        raise ValueError(f"no {BUILD_INFO} in the build directory: build it with west build") from None
-    import yaml  # PyYAML: a Zephyr requirement; imported here so the image identity does not need it
-
-    try:
-        info = yaml.safe_load(text)
-    except yaml.YAMLError as error:
-        raise ValueError(f"{BUILD_INFO} does not parse: {error}") from None
-    west = info.get("west") if isinstance(info, dict) else None
-    topdir = west.get("topdir") if isinstance(west, dict) else None
-    if not isinstance(topdir, str) or not topdir:
-        raise ValueError(f"{BUILD_INFO} names no west topdir: build it with west build")
-    return topdir
-
-
-def firmware_identity(image_sha256, config_bytes, target, topdir):
-    """crux-firmware-identity-v2 of a build whose west workspace is topdir."""
-    identity = {
-        "algorithm": IDENTITY_ALGORITHM,
-        "target": target,
-        "image_sha256": image_sha256,
-        "configuration_sha256": hashlib.sha256(
-            workspace_mapped_config(config_bytes, topdir)
-        ).hexdigest(),
-    }
-    return hashlib.sha256(
-        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
-
-
 def configured_values(config_bytes):
     values = {}
     for raw in config_bytes.decode(errors="replace").splitlines():
@@ -165,7 +93,7 @@ def collect(build_dir, config_name, target=TARGET):
     image = (build / "zephyr" / "zephyr.bin").read_bytes()
     config = (build / "zephyr" / ".config").read_bytes()
     image_sha256 = hashlib.sha256(image).hexdigest()
-    topdir = west_topdir(build)
+    topdir = firmware_identity.west_topdir(build)
     return {
         "config": config_name,
         "regions": parse_regions((logs / "build.log").read_text()),
@@ -173,8 +101,8 @@ def collect(build_dir, config_name, target=TARGET):
         "ram_report": parse_report_total((logs / "ram_report.log").read_text()),
         "zephyr_bin_size": len(image),
         "zephyr_bin_sha256": image_sha256,
-        "firmware_identity": firmware_identity(image_sha256, config, target, topdir),
-        "firmware_identity_algorithm": IDENTITY_ALGORITHM,
+        "firmware_identity": firmware_identity.firmware_identity(image_sha256, config, target, topdir),
+        "firmware_identity_algorithm": firmware_identity.ALGORITHM,
         "configured": configured_values(config),
     }
 

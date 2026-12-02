@@ -491,7 +491,7 @@ MCUboot reverts a test image that is not confirmed only when the device next res
 - **Trial deadline** (update component, on the framework's verdict): when the verdict is not healthy by the trial deadline (Kconfig, counted on the monotonic clock from the start of the boot), the update component requests a planned reset, and the boot loader reverts the image at that reset; the configuration rules after a rollback are in section 5.4.
   This planned reset carries no operator reset marker, so it counts as a fault reset, which has no effect because the reverted image clears the counter (section 5.1).
 - **Anti-rollback** (U1): the update component refuses to request a test boot of an image whose security counter is below the running image's, and the boot loader refuses such an image through MCUboot's downgrade prevention with a security counter, which MCUboot leaves optional and off by default.
-  The counter's storage comes from Crux's secure boot work ([C16](controller-framework-platform-gaps.md#c16-security-counter)), and the release manifest carries the counter (`security_counter` in `scripts/framework/release/release-manifest.schema.json`).
+  The counter's storage comes from Crux's secure boot work ([C16](controller-framework-platform-gaps.md#c16-security-counter)), and the release manifest carries the counter (`extensions.security_counter` in `docs/schemas/release-manifest.schema.json`).
 - **Update transport** (D17): open, decided with Crux's secure boot work at product readiness.
 
 The verdict needs no particular device management service: a build without web management is confirmed on the same conditions.

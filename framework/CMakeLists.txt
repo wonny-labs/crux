@@ -160,27 +160,10 @@ if(CONFIG_CRUX_FRAMEWORK)
                 set(crux_framework_application_commit "unknown")
             endif()
         endif()
-        # The hash of the normalised configuration (scripts/framework/budgets/collect.py workspace_mapped_config):
-        # without comment or blank lines, but with the "# CONFIG_X is not set" lines, and with the
-        # west workspace directory written as WEST_TOPDIR in the values. The comments of .config and
-        # some string values (TF_PSA_CRYPTO_MODULE_DIR) name workspace paths, so without this the
-        # image would differ at another path. Zephyr maps the same directory for -fmacro-prefix-map.
-        execute_process(COMMAND "${PYTHON_EXECUTABLE}" -c
-            "import hashlib, sys
-sys.path.insert(0, sys.argv[1])
-import collect
-config = open(sys.argv[2], 'rb').read()
-topdir = sys.argv[3] if len(sys.argv) > 3 else ''
-print(hashlib.sha256(collect.workspace_mapped_config(config, topdir)).hexdigest())"
-            "${crux_framework_root}/scripts/framework/budgets" "${DOTCONFIG}" "${WEST_TOPDIR}"
-            OUTPUT_VARIABLE crux_framework_config_hash OUTPUT_STRIP_TRAILING_WHITESPACE
-            RESULT_VARIABLE crux_framework_config_result)
-        if(NOT crux_framework_config_result EQUAL 0)
-            message(FATAL_ERROR "The image identity needs the hash of the configuration, "
-                                "and scripts/framework/budgets/collect.py gave none (${crux_framework_config_result})")
-        endif()
-        set_property(DIRECTORY APPEND PROPERTY
-            CMAKE_CONFIGURE_DEPENDS "${crux_framework_root}/scripts/framework/budgets/collect.py")
+        # The configuration hash of crux-firmware-identity-v2, so that the image is the same when built at
+        # another path (framework/cmake/image_identity.cmake).
+        include("${crux_framework_root}/framework/cmake/image_identity.cmake")
+        crux_framework_configuration_hash(crux_framework_config_hash "${crux_framework_root}" "${DOTCONFIG}" "${WEST_TOPDIR}")
         zephyr_library_compile_definitions(
             CRUX_FRAMEWORK_IMAGE_ID_TEXT="${crux_framework_commit}-${crux_framework_application_commit}-${crux_framework_config_hash}")
         if(CONFIG_CRUX_FRAMEWORK_REBOOT)
