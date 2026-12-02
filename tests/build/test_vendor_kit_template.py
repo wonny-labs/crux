@@ -508,7 +508,7 @@ class GuideTest(unittest.TestCase):
                 self.assertIn(anchor, anchors)
 
     def test_the_guide_covers_each_topic(self):
-        for phrase in ("vendor-1.x", "work-1.x", "vendor-2.x", "work-2.x", "vendor/<delivery>",
+        for phrase in ("upstream/1.x", "work-1.x", "upstream/2.x", "work-2.x", "upstream/<delivery>",
                        "work/<delivery>-<org><n>", "kit-hashes/<line>/<delivery>.sha256",
                        "PRODUCT_RELEASE_BUILD", "KIT_A_PATH", "EXTRA_ZEPHYR_MODULES",
                        "Upstream-Status", "group-filter", "Where this follows or differs from common practice",
