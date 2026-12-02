@@ -12,7 +12,7 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 # Approved behaviour change: the repository is the framework module that products import,
 # with one base image, and no longer the reference consumer firmware.
-# Approved behaviour change (batch 49, N1 and D1): the sentence says "the framework", not "a controller
+# Approved behaviour change: the sentence says "the framework", not "a controller
 # framework", and names the one Zephyr module `crux` that products import.
 ROLE = (
     "The framework is the optional layer of Crux for building products: it is part of the Zephyr "

@@ -74,28 +74,8 @@ product/                 the west manifest repository
     boards/<board>.overlay
 ```
 
-The manifest below is the reference configuration on Crux's Mbed TLS profile: it imports the Crux manifest, which brings in Zephyr, and blocks the three wolf projects.
+The manifest of the application template, [`tests/framework/fixture/product_template/west.yml`](../../../tests/framework/fixture/product_template/west.yml), is the one home of the reference configuration on Crux's Mbed TLS profile: it imports the Crux manifest, which brings in Zephyr, and blocks the three wolf projects.
 A product on the Wolf profile needs another manifest ([C7](controller-framework-platform-gaps.md#c7-ssh-and-tls-profiles)).
-`<crux-repository>` is a placeholder for the Crux repository named in this repository's [`west.yml`](../../../west.yml).
-
-```yaml
-manifest:
-  remotes:
-    - name: crux
-      url-base: https://github.com/wonny-labs
-  projects:
-    - name: crux                # Crux, at a pinned commit
-      repo-path: <crux-repository>  # placeholder
-      remote: crux
-      revision: <commit>
-      import:
-        name-blocklist:
-          - wolfssl
-          - wolfssh
-          - wolfpsa
-  self:
-    path: product
-```
 
 Enabling configuration:
 
