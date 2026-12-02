@@ -307,7 +307,7 @@ The lists keep the first 100 entries; the counts are exact.
 - **No capture oracle, no expected UART output.** (The raw capture above records; it judges nothing.) The expected output of S2 (Crux Logging lines, `net: exchange ok cycle=<n>`, failure lines with `result=-2` or `-3`) comes from the crux-controller plan and no capture of the image exists. No oracle or check of it is written; it needs a first real capture. The Ethernet link may not come up at all (static 192.168.77.2/24, no gateway, no DHCP, no MDIO correction): unknown.
 - **The capture oracle stays per image.** `m5_network_oracle.py`, `capture_m5_network.py` and the M5 phase protocol are untouched.
 - **Driver labels are unchanged.** The step label `program-m5` and the status `M5_PROGRAMMED_VERIFIED_STARTED` still name the M5 image, so the evidence of an S2 program step will say `m5`. S2 is the first profile that needs a neutral label, and the S2 change leaves it open: the labels appear in the plans and approvals that name operations, so renaming them is a decision for the owner and a separate change.
-- **`scripts/record-build-provenance.py` is not modified.** It is protected. How it records a product repository (`--repo`) is the input of the later profile PRs.
+- **`scripts/record-build-provenance.py` keeps its interface.** It is protected. How it records a product repository (`--repo`) is the input of the later profile PRs.
 
 ## Decisions taken for lack of an answer
 
@@ -343,7 +343,7 @@ Software only; nothing here ran on a board and nothing authorises a programming,
 | Piece | Where |
 |---|---|
 | `check_image(binary, elf, config)`: the shared geometry check, the Board, declaration and forms, Entropy, Network, Buffers, No card and Report groups, the still-refused list, and the stack symbols of the linked image as a multiset (`worker_stacks` is two symbols of one name). It returns the facts and the firmware identity, and raises `ValueError` on a mismatch. It reads only the BIN, the ELF and the `.config` | `tests/target/bench_image.py` (new) |
-| `bench_profile()`: the factory, with the ten pinned projects of the plan, no modules, `commit_tag=False`, no errno evidence, `record-build-provenance.py` as the only tool script (the bench freeze script does not exist), `capture='raw'` | `tests/target/bench_image.py` |
+| `bench_profile()`: the factory, with the ten pinned projects of the plan, no modules, `commit_tag=False`, no errno evidence, the tool scripts `record-build-provenance.py`, `firmware_identity.py` (the identity module that the recorder imports) and `freeze-patched-zephyr.sh`, `capture='raw'` | `tests/target/bench_image.py` |
 | Tests: one subtest per group, the M5 constants, the identity, the pinned set compared with the table of the plan, not registered, the window | `tests/build/test_bench_image_profile.py` (18 cases) |
 | Fixtures: an unchanged 56-line extract of the resolved `.config` of the recorded build and its measured symbol sizes | `tests/build/fixtures/bench-image/` |
 

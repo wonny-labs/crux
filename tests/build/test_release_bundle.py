@@ -363,6 +363,13 @@ class ExpectedIdentityAlgorithm(BundleTestCase):
                 problems = CHECKER.check(make_bundle(base, identity_algorithm=value), identity_algorithm=expected)
                 self.assertRefused(problems, "identity_algorithm", expected)
 
+    def test_a_manifest_without_the_algorithm_is_refused_whatever_the_schema(self):
+        schema = self.base / "loose.schema.json"
+        schema.write_text(json.dumps({"type": "object"}))
+        problems = CHECKER.check(self.bundle(identity_algorithm=None), schema_path=schema,
+                                 identity_algorithm=IDENTITY.ALGORITHM)
+        self.assertRefused(problems, "identity_algorithm", IDENTITY.ALGORITHM)
+
     def test_the_command_line_takes_the_expected_algorithm(self):
         bundle = self.bundle(identity_algorithm="crux-firmware-identity-v1")
         self.assertEqual(0, run_cli(str(bundle)).returncode)

@@ -141,7 +141,7 @@ description = "Application template: a copy joins its own workspace, native_sim,
 id = "tooling-tests"
 job = "tooling"
 run = '''
-python -m unittest discover -s tests/framework/tooling -v
+CRUX_FRAMEWORK_REQUIRE_CMAKE=1 python -m unittest discover -s tests/framework/tooling -v
 '''
 scope = "always"
 fast = "always"
@@ -1295,7 +1295,7 @@ scope = "devcontainer"
 
 # --- rebuild -------------------------------------------------------------------------------------
 # Builds the base image twice, in two fresh workspaces at different paths, and compares zephyr.bin
-# and firmware_identity (crux-firmware-identity-v2, RELEASE.md). Each workspace switches the Mbed TLS group on after
+# and firmware_identity (crux-firmware-identity-v2, docs/product-composition.md "Identity"). Each workspace switches the Mbed TLS group on after
 # scripts/framework/check_mbed_only.py has checked its project list, as the base job does. A difference fails the job. It publishes nothing and uploads no
 # artefact. When a release record exists, the second build can be compared with that record
 # instead (see scripts/framework/release/rebuild_compare.py).

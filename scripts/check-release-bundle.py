@@ -304,8 +304,8 @@ def check(bundle_dir, private_strings=(), schema_path=DEFAULT_SCHEMA, spdx_dir=N
     if isinstance(manifest, dict):
         if spdx_dir is not None:
             check_spdx(manifest, spdx_dir, problems)
-        recorded = manifest.get("identity_algorithm")
-        if identity_algorithm is not None and "identity_algorithm" in manifest and recorded != identity_algorithm:
+        recorded = manifest.get("identity_algorithm", "missing")
+        if identity_algorithm is not None and recorded != identity_algorithm:
             problems.append(f"{MANIFEST}.identity_algorithm: {recorded!r}, the release expects {identity_algorithm!r}")
     return problems
 

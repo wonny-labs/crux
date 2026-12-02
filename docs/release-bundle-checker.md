@@ -32,7 +32,7 @@ A bundle is a folder of text items and one `release-manifest.json` that lists th
 ```mermaid
 flowchart LR
     subgraph build[Product build, not part of the checker]
-        B[Zephyr example: zephyr.bin, .config, build record] --> A[Assembler: not built]
+        B[Zephyr example: zephyr.bin, .config, build record] --> A[Assembler: the product's own]
     end
     A --> D[(Bundle folder: text items + release-manifest.json)]
     D --> C{{check-release-bundle.py}}
@@ -43,11 +43,11 @@ flowchart LR
     B -. image and ELF stay out .-> X[Not in a bundle of a public product repository]
 ```
 
-The assembler is dashed because it does not exist in this repository yet. Today a product writes its own bundle, as the controller does. `zephyr.bin`, `.config`, `west.lock.yml` and `west crux-pins` appear in this document only as examples of a Zephyr and west product. The checker requires no west file and names no Zephyr file: a bundle of any text items passes if its manifest and hashes are right.
+The assembler sits outside the checker. There is no generic product assembler in this repository: a product writes its own bundle. The framework's release has its own assembler, `scripts/framework/release/assemble_bundle.py`, for the base image. `zephyr.bin`, `.config`, `west.lock.yml` and `west crux-pins` appear in this document only as examples of a Zephyr and west product. The checker requires no west file and names no Zephyr file: a bundle of any text items passes if its manifest and hashes are right.
 
 ## The manifest
 
-`additionalProperties` is `false` at the top level and in each `vendor_deliveries` and `replaced_modules` entry, so a typo is refused and a product cannot add a top-level field without a schema change. `bundle_hashes` is a map whose values must be SHA-256, and `extensions` is free-form.
+`additionalProperties` is `false` at the top level and in each `vendor_deliveries` and `replaced_modules` entry, so a typo is refused and a product cannot add a top-level field without a schema change. `bundle_hashes` is a map whose values must be SHA-256. In `extensions`, only `security_counter` is typed, when present; the rest is free-form.
 
 | Field | Required | Form | Zephyr or west specific? | Note |
 | --- | --- | --- | --- | --- |
@@ -68,7 +68,7 @@ The assembler is dashed because it does not exist in this repository yet. Today 
 
 The framework's assembler writes these names. Its options `--sdk-version` and `--runner-image` fill `toolchain_version` and `build_image`, and its security counter goes to `extensions.security_counter`.
 
-Left out on purpose: a support-period field (the wording is an open owner question), `security_counter` and the `+N` build suffix (product extensions), and any default target.
+Left out on purpose: a support-period field (the wording is an open owner question), the `+N` build suffix as a requirement, a top-level `security_counter` (a product field under `extensions`), and any default target.
 
 ## What the checker refuses
 
@@ -120,7 +120,7 @@ Not ported: the assembler (`assemble_bundle.py`, which imports a budget collecto
 | The private-string list stays optional, with a warning | Owner | As in the controller |
 | Schema and checker are provisional | Owner | Not frozen before a product's first real release |
 | `release_tag`, `product_version` and `build_image` are looser than the controller's | Author | The guide's example tag is not `vX.Y.Z`, and a container image is not a runner name. Recorded for review |
-| `extensions` is an unconstrained object | Author | The smallest way to keep the top level strict. Its content is not validated |
+| `extensions` is an open object; only `security_counter` is typed, when present | Author | The smallest way to keep the top level strict. Its other content is not validated |
 | `schema_version` is a fixed value. `identity_algorithm` is a pattern, not a list | Author, after an independent review | One schema version exists, and a checker that does not know it refuses it. A product without Zephyr must be able to name its own algorithm, and the checker never recomputes an identity, so a pattern loses no check |
 | `sdk_version` becomes `toolchain_version`, and `target` and `build_image` are described without Zephyr | Author, after an independent review | So that a product with no west or Zephyr can reuse the format. Strictness is unchanged: unknown fields are refused |
 | `firmware_identity` is the digest, not the record | Author | The record's `image_sha256` is already a field, and the digest is what `firmware_digest` in the build record script gives |

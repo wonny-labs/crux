@@ -4,6 +4,7 @@ watchdog runs without a hardware fallback, every task watchdog channel has a cal
 image's build test refuses the options that a product build must not have."""
 
 import hashlib
+import os
 import pathlib
 import re
 import shutil
@@ -15,6 +16,8 @@ import unittest
 import ci_map
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+# The tooling check of CI sets this, so that the CMake tests of the image identity cannot skip there.
+REQUIRE_CMAKE = os.environ.get("CRUX_FRAMEWORK_REQUIRE_CMAKE") == "1"
 
 
 def c_code(path):
@@ -102,6 +105,8 @@ class ImageIdentity(unittest.TestCase):
     def run_helper(self, content=None, topdir=""):
         """Run the helper's function in CMake script mode on a .config, as the image build calls it."""
         if not shutil.which("cmake"):
+            if REQUIRE_CMAKE:
+                raise AssertionError("cmake is not installed, and CRUX_FRAMEWORK_REQUIRE_CMAKE=1 requires it")
             self.skipTest("cmake is not installed")
         with tempfile.TemporaryDirectory() as base:
             config = pathlib.Path(base) / ".config"
@@ -111,7 +116,9 @@ class ImageIdentity(unittest.TestCase):
             script.write_text(
                 f'include("{self.HELPER.as_posix()}")\n'
                 f'crux_framework_configuration_hash(out "{ROOT.as_posix()}" "{config.as_posix()}" "{topdir}")\n'
-                'message(STATUS "hash=${out}")\n')
+                'message(STATUS "hash=${out}")\n'
+                'get_property(deps DIRECTORY PROPERTY CMAKE_CONFIGURE_DEPENDS)\n'
+                'message(STATUS "deps=${deps}")\n')
             return subprocess.run(["cmake", f"-DPYTHON_EXECUTABLE={sys.executable}", "-P", str(script)],
                                   capture_output=True, text=True)
 
@@ -153,9 +160,16 @@ class ImageIdentity(unittest.TestCase):
         result = self.run_helper(content=None, topdir="/w")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("image identity needs the hash of the configuration", result.stdout + result.stderr)
-        helper = self.HELPER.read_text()
-        self.assertIn("message(FATAL_ERROR", helper)
-        self.assertIn("CMAKE_CONFIGURE_DEPENDS", helper)
+        self.assertIn("message(FATAL_ERROR", self.HELPER.read_text())
+        # A change of the identity module configures the image again.
+        result = self.run_helper(b"CONFIG_A=y\n", "/w")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        found = re.search(r"deps=(\S*)", result.stdout + result.stderr)
+        self.assertIsNotNone(found, result.stdout + result.stderr)
+        self.assertIn((ROOT / "scripts" / "firmware_identity.py").as_posix(), found.group(1).split(";"))
+
+    def test_the_tooling_check_requires_cmake(self):
+        self.assertIn("CRUX_FRAMEWORK_REQUIRE_CMAKE=1", ci_map.run("tooling-tests"))
 
     # The diagnostic shows the difference of what crux-firmware-identity-v2 hashes: the normalised
     # configurations with each build's own west workspace written as WEST_TOPDIR.
