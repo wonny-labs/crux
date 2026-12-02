@@ -1,7 +1,8 @@
 # Getting started
 
-This page sets up the environment and takes you to a first working command, on x86_64 Linux without a board.
-The Dev Container is the route: one Docker image with the tools of the CI jobs. The [Tutorial](tutorial.md)
+This page takes a developer of the framework to a working environment, on x86_64 Linux without a board.
+The Dev Container is the route: Crux's Dev Container (`.devcontainer/`), the one development environment of this
+repository. The framework adds no container, image or set-up script of its own. The [Tutorial](tutorial.md)
 continues from here and builds the base image ([build configurations](glossary.md#framework-and-build-configurations)).
 
 The words west, workspace, Twister, `native_sim`, pin and Dev Container are defined in the
@@ -9,17 +10,13 @@ The words west, workspace, Twister, `native_sim`, pin and Dev Container are defi
 
 ## Prerequisites
 
-- An x86_64 Linux machine with Docker Engine. This is the supported route: the `framework-devcontainer.yml` workflow builds the
-  image and runs the checks in it ([what CI runs](dev-container.md#what-the-container-is)). For Windows, see
-  [What you need](dev-container.md#what-you-need) in the Dev Container reference.
-- Git, and several GiB of free disk (see [Host notes](#host-notes)).
-- Network access to the hosts that the setup contacts, or a proxy configured as in
-  [Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate).
-- If your network's proxy re-signs TLS, downloads in the image build or in the container fail with a certificate
-  error such as `curl: (60) SSL certificate problem: unable to get local issuer certificate`, or the same from pip,
-  Git or west. Put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `scripts/framework/pending/devcontainer/certs/` before the first run, never in a
-  commit; [Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate)
-  and the [folder README](../../scripts/framework/pending/devcontainer/certs/README.md) give the steps.
+An x86_64 Linux machine with Docker Engine. This is the supported route: the `framework-devcontainer.yml` workflow
+builds the image and runs the framework's checks in it. The other prerequisites are Crux's: Git, VS Code with the Dev
+Containers extension, free disk and network access, as Crux's [Getting started](../getting-started.md#prerequisites)
+lists them. If your network's proxy re-signs TLS,
+downloads in the image build or in the container fail with a certificate error such as
+`curl: (60) SSL certificate problem: unable to get local issuer certificate`, or the same from pip, Git or west; the
+root CA goes in `.devcontainer/certs/` as the [folder README](../../.devcontainer/certs/README.md) says.
 
 CI is the reference: a local result does not replace the CI result that a pull request cites
 ([why](architecture.md#why-the-evidence-comes-from-ci)). See the
@@ -29,67 +26,26 @@ CI is the reference: a local result does not replace the CI result that a pull r
 
 ### Set up the Dev Container
 
-Behind a company proxy? Do the host part of
-[Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate) first:
-the first run already pulls an image.
-
-1. Install Docker Engine, as Docker describes for Ubuntu (<https://docs.docker.com/engine/install/ubuntu/>) and for
-   running `docker` without `sudo` (<https://docs.docker.com/engine/install/linux-postinstall/>), then check it:
-
-   ```bash
-   sudo usermod -aG docker "$USER"
-   docker run --rm hello-world
-   ```
-
-2. Choose a parent folder of its own, empty apart from the clone, and put the sources in a folder named exactly
-   `crux` in it, for example `~/work/crux-workspace/crux`. Replace
-   `<repository-url>` with the address of the repository in your organisation; `core.autocrlf=false` keeps the LF
-   line ends that the shell scripts need:
+1. Set up the Dev Container with Crux's [Getting started](../getting-started.md): the clone, its
+   [folder layout](../getting-started.md#2-folder-layout) and **Dev Containers: Reopen in Container**. The framework
+   needs the `zephyr` step of the container's set-up, so leave `CRUX_BOOTSTRAP` at its default, `all`, or set it to
+   `zephyr`.
+2. In a terminal of the container, from the repository root, check the set-up:
 
    ```bash
-   mkdir -p ~/work/crux-workspace && cd ~/work/crux-workspace
-   git clone -c core.autocrlf=false <repository-url> crux
-   cd crux
+   scripts/bootstrap.sh status
    ```
 
-3. First run. This builds the image, then runs `scripts/framework/pending/devcontainer/setup.sh` in the container: it creates the virtual
-   environment, fetches Zephyr and the modules with `west init -l` and `west update`, installs the Python
-   requirements of Zephyr and installs the Zephyr SDK. It downloads several GiB (see
-   [Network and prerequisites](dev-container.md#network-and-prerequisites)). Later runs find all of it already there.
-
-   ```bash
-   bash scripts/framework/dev-shell.sh west --version
-   ```
-
-   It is done when the command returns with status 0 after these lines (the SDK and west versions are those of
-   `scripts/framework/pending/devcontainer/Dockerfile` and `scripts/framework/pending/devcontainer/requirements-tools.txt`):
+   It is ready when it prints this line among the others:
 
    ```text
-   setup: workspace /workspaces/ws, Zephyr SDK 1.0.1, West version: v1.4.0
-   West version: v1.4.0
+   bootstrap: zephyr  ok
    ```
 
-   If it stops, the last line names the step:
+   Any other state comes with the command that runs the step again
+   ([Crux's Getting started, section 6](../getting-started.md#6-the-dev-container-sets-itself-up)).
 
-   ```text
-   setup: failed during <step>; rerun: bash scripts/framework/pending/devcontainer/setup.sh. See docs/framework/troubleshooting.md.
-   ```
-
-   Read the lines above it, fix the cause and run the same command again: the setup carries on where it stopped.
-
-The commands of the [Tutorial](tutorial.md) and the checks listed in the
-[Dev Container reference](dev-container.md#commands-inside-the-container) run through the same script. The VS Code
-route, the folder layout and what to do after a pin or SDK change are in the
-[Dev Container reference](dev-container.md).
-
-## Host notes
-
-- **Proxy.** Behind a proxy of your organisation, or with its certificate, see
-  [Behind a proxy or with a company certificate](dev-container.md#behind-a-proxy-or-with-a-company-certificate).
-- **Network.** The hosts that the setup contacts are in
-  [Network and prerequisites](dev-container.md#network-and-prerequisites).
-- **Disk.** The first run needs several GiB. [Layout](dev-container.md#layout) says where each part is and how to
-  free it.
+3. Follow the [Tutorial](tutorial.md). Its step 3 switches the west workspace to the framework's manifest once.
 
 ## Without the Dev Container
 
@@ -98,7 +54,7 @@ Docker.
 CI and this route use Python 3.12, which Ubuntu 22.04 does not have.
 [Set up without the Dev Container](native-setup.md) gives every
 command, and the commands of the tests on that route. It is done when `west --version` answers in the virtual
-environment, as in the Dev Container:
+environment:
 
 ```text
 West version: v1.4.0
@@ -117,9 +73,5 @@ the first J-Link check.
 
 ## If something fails
 
-Look the message up in [troubleshooting.md](troubleshooting.md). After a fix, run the same command again: the setup
+Look the message up in [troubleshooting.md](troubleshooting.md). After a fix, run the same command again: the set-up
 skips what is done.
-
-## Next steps
-
-Follow the [Tutorial](tutorial.md): the host tests, the `native_sim` scenarios of the base image and its board build.

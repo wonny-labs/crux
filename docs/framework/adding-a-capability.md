@@ -135,7 +135,7 @@ the module, through its start function as a product does, and answers the SNTP q
 loopback interface. Write down what the scenario cannot show: it runs on `native_sim`, with no board clock, no network
 delay and no real server. State that limit in the test source's header comment.
 
-A local Twister run (step 4 of the [Tutorial](tutorial.md#4-one-native_sim-run)) is optional. The `base` job's result
+A local Twister run (step 5 of the [Tutorial](tutorial.md#5-one-native_sim-run)) is optional. The `base` job's result
 is the one the pull request cites; say in the pull request whether the scenario ran locally before CI.
 
 ### 2.5 The image checks

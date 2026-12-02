@@ -16,7 +16,6 @@
     "docs/framework/design/controller-framework-spec.md": "reference",
     "docs/framework/design/controller-framework-threat-model.md": "reference",
     "docs/framework/design/controller-framework.md": "explanation",
-    "docs/framework/dev-container.md": "reference",
     "docs/framework/documentation-guidelines.md": "reference",
     "docs/framework/first-change.md": "tutorial",
     "docs/framework/getting-started.md": "entry",
@@ -43,9 +42,6 @@
     },
     "docs/framework/architecture.md": {
       "verification": 3
-    },
-    "docs/framework/dev-container.md": {
-      "verification": 6
     },
     "docs/framework/glossary.md": {
       "verification": 2

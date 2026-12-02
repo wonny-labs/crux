@@ -25,13 +25,13 @@ if [[ "$(scripts/framework/ci/run-tier.sh "$tier" --job "$job" --count)" == 0 ]]
     exit 0
 fi
 
-# The Python tools of the dev container, at the versions of the GitHub workflows
-# (tests/framework/tooling/test_ci_tiers.py compares them). The Dev container job runs on the agent itself
-# and builds the image with scripts/framework/dev-shell.sh.
+# The pinned Python tools, at the versions of the GitHub workflows (tests/framework/tooling/test_ci_tiers.py
+# compares them). The Dev container job runs on the agent itself and builds the image with
+# scripts/framework/ci/devcontainer-exec.sh.
 if [[ "$job" != devcontainer ]]; then
     tools="$(dirname "$repo")/.ci-tools"
     python3 -m venv "$tools"
-    "$tools/bin/pip" install --disable-pip-version-check -r scripts/framework/pending/devcontainer/requirements-tools.txt
+    "$tools/bin/pip" install --disable-pip-version-check -r scripts/framework/ci/requirements-tools.txt
     export PATH="$tools/bin:$PATH"
 fi
 

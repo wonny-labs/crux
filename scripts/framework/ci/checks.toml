@@ -60,10 +60,9 @@ release = ["scripts/framework/release/**"]
 # With no known change (a manual or nightly run) every check runs.
 [scopes]
 devcontainer = [
-  "scripts/framework/pending/devcontainer/**",
-  "scripts/framework/dev-shell.sh",
-  "scripts/framework/bootstrap.sh",
-  "scripts/framework/pending/vscode/**",
+  ".devcontainer/**",
+  "scripts/bootstrap.sh",
+  "scripts/bootstrap-zephyr.sh",
   "west.yml",
   ".github/workflows/framework-devcontainer.yml",
   "scripts/framework/ci/**",
@@ -107,13 +106,13 @@ env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "minimal", CONF = "", OVERLAY
 description = "Budget base"
 env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "base", CONF = "conf/base.conf", OVERLAY = "boards/net.overlay;boards/management.overlay;boards/retained.overlay", REQUIRE = "CONFIG_CRUX_FRAMEWORK=y CONFIG_CRUX_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_FRAMEWORK_REBOOT=y CONFIG_CRUX_FRAMEWORK_MANAGEMENT=y CONFIG_CRUX_FRAMEWORK_TIME_SYNC=y CONFIG_CRUX_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_ACCESS=y CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_CLI_CONSOLE=y" }
 
-# The Dev container job builds the image of scripts/framework/pending/devcontainer/ and runs checks in it through
-# scripts/framework/dev-shell.sh. The SEGGER download accepts SEGGER's terms of use, and no check uses a
-# probe, so CI builds the image without the J-Link software (dev-shell.sh passes CRUX_JLINK by
-# name). CHECK_SHA256 is the hash of the product include check of the Boundary job.
+# The Dev container job builds the image of Crux's .devcontainer/ and runs checks in it through
+# scripts/framework/ci/devcontainer-exec.sh. The SEGGER download accepts SEGGER's terms of use, and no check
+# uses a probe, so the script builds the image without the J-Link software (CRUX_JLINK=0).
+# CHECK_SHA256 is the hash of the product include check of the Boundary job.
 [jobs.devcontainer]
 description = "Dev container: tooling tests, boundary checks, base native_sim and RT1060-EVKB"
-env = { CRUX_JLINK = "0", CHECK_SHA256 = "1e19b0aa3e300cfe7a542a06fe348343ad0963883ca822d7d1355be1af6b1e37" }
+env = { CHECK_SHA256 = "1e19b0aa3e300cfe7a542a06fe348343ad0963883ca822d7d1355be1af6b1e37" }
 [jobs.rebuild]
 description = "Rebuild base at another path and compare"
 env = { BOARD = "mimxrt1060_evk@B//qspi" }
@@ -1051,19 +1050,19 @@ scripts/framework/ci/budget.sh
 scope = "always"
 
 # --- devcontainer --------------------------------------------------------------------------------
-# The checks run in the image of scripts/framework/pending/devcontainer/, through scripts/framework/dev-shell.sh (the same image and
-# setup script that VS Code uses). They show that the container can build and test what the
-# other jobs build and test, so a teammate on Windows with WSL2 and Docker Engine gets the same
-# result. They do not replace those jobs, and they are not a run in VS Code or in WSL2: only the
-# Dev Containers extension runs devcontainer.json. The clone sits in the workspace directory, as
-# in the dev container layout.
+# The checks run in the image of Crux's .devcontainer/, through scripts/framework/ci/devcontainer-exec.sh, with
+# the layout of devcontainer.json, scripts/bootstrap.sh zephyr and the switch to the framework's west manifest
+# of the tutorial. They show that the container can build and test what the other jobs build and test, so a
+# teammate on Windows with WSL2 and Docker Engine gets the same result. They do not replace those jobs, and
+# they are not a run in VS Code or in WSL2: only the Dev Containers extension runs devcontainer.json. The clone
+# sits in the workspace directory, as in the Dev Container layout.
 
 [[check]]
 id = "devcontainer-image"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh west --version
+crux/scripts/framework/ci/devcontainer-exec.sh west --version
 '''
 scope = "devcontainer"
 
@@ -1072,7 +1071,7 @@ id = "devcontainer-tooling-tests"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh python -m unittest discover -s tests/framework/tooling -v
+crux/scripts/framework/ci/devcontainer-exec.sh python -m unittest discover -s tests/framework/tooling -v
 '''
 scope = "devcontainer"
 
@@ -1081,7 +1080,7 @@ id = "devcontainer-format"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh ./scripts/framework/check-format.sh
+crux/scripts/framework/ci/devcontainer-exec.sh ./scripts/framework/check-format.sh
 '''
 scope = "devcontainer"
 
@@ -1090,7 +1089,7 @@ id = "devcontainer-static-analysis"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh python scripts/framework/analyze_host.py
+crux/scripts/framework/ci/devcontainer-exec.sh python scripts/framework/analyze_host.py
 '''
 scope = "devcontainer"
 
@@ -1099,7 +1098,7 @@ id = "devcontainer-host-tests"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh bash -c '
+crux/scripts/framework/ci/devcontainer-exec.sh bash -c '
   set -euo pipefail
   cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
   cmake --build build/host
@@ -1116,8 +1115,8 @@ id = "devcontainer-boundary-check"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh bash -c '
-  cd /workspaces/ws
+crux/scripts/framework/ci/devcontainer-exec.sh bash -c '
+  cd ..
   python crux/scripts/framework/check_boundary.py --repo crux --crux-root crux
 '
 '''
@@ -1134,25 +1133,25 @@ cd ..
 set -euo pipefail
 script="$PWD/crux/templates/product/check_domain_includes.py"
 echo "${CHECK_SHA256}  ${script}" | sha256sum --check --strict -
-crux/scripts/framework/dev-shell.sh bash -c '
-  cd /workspaces/ws/crux
+crux/scripts/framework/ci/devcontainer-exec.sh bash -c '
   python3 scripts/framework/check_include_domains.py \
-    --checker /workspaces/ws/crux/templates/product/check_domain_includes.py
+    --checker "$PWD/templates/product/check_domain_includes.py"
 '
 '''
 scope = "devcontainer"
 
-# The base image needs the Mbed TLS modules. The workspace of the container is the one that setup.sh
-# made with the default groups; this check switches crux-secure-management on in it after
-# scripts/framework/check_mbed_only.py has checked the project list, as the base job does.
+# The base image needs the Mbed TLS modules. The workspace of the container is the one that
+# scripts/bootstrap.sh made, switched to the framework's manifest with the default groups; this check switches
+# crux-secure-management on in it after scripts/framework/check_mbed_only.py has checked the project list, as
+# the base job does.
 [[check]]
 id = "devcontainer-mbed"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh bash -s <<'SH'
+crux/scripts/framework/ci/devcontainer-exec.sh bash -s <<'SH'
 set -euo pipefail
-cd /workspaces/ws
+cd ..
 CHECKS=crux/scripts/framework
 west list --all -f '{name} {active}' > list-default.txt
 python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
@@ -1175,8 +1174,8 @@ id = "devcontainer-native-sim"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh bash -c '
-  cd /workspaces/ws
+crux/scripts/framework/ci/devcontainer-exec.sh bash -c '
+  cd ..
   west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
     --inline-logs --clobber-output -O twister-out-base
 '
@@ -1184,7 +1183,7 @@ crux/scripts/framework/dev-shell.sh bash -c '
 scope = "devcontainer"
 
 # The next three checks are those of the base job, run in the container with the Zephyr SDK and the
-# arm-zephyr-eabi toolchain that setup.sh installed. The build and configuration commands are the
+# arm-zephyr-eabi toolchain that scripts/bootstrap.sh installed. The build and configuration commands are the
 # same, with the board name of that job written out, and the output check keeps the file test. A
 # test compares them.
 [[check]]
@@ -1192,9 +1191,9 @@ id = "devcontainer-base-build"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh bash -s <<'SH'
+crux/scripts/framework/ci/devcontainer-exec.sh bash -s <<'SH'
 set -euo pipefail
-cd /workspaces/ws
+cd ..
 west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux/build/base \
   crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
   "-DEXTRA_CONF_FILE=conf/base.conf" \
@@ -1208,9 +1207,9 @@ id = "devcontainer-base-outputs"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh bash -s <<'SH'
+crux/scripts/framework/ci/devcontainer-exec.sh bash -s <<'SH'
 set -euo pipefail
-cd /workspaces/ws
+cd ..
 for output in zephyr.bin zephyr.meta; do
   test -f "crux/build/base/zephyr/$output" || {
     echo "missing $output" >&2
@@ -1226,9 +1225,9 @@ id = "devcontainer-base-config"
 job = "devcontainer"
 run = '''
 cd ..
-crux/scripts/framework/dev-shell.sh bash -s <<'SH'
+crux/scripts/framework/ci/devcontainer-exec.sh bash -s <<'SH'
 set -euo pipefail
-cd /workspaces/ws
+cd ..
 build=crux/build/base/zephyr
 # An unmet Kconfig dependency only warns, so check what the build resolved, not what
 # the command line asked for.

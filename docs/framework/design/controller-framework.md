@@ -87,13 +87,13 @@ Build and run commands:
 
 | Command | What it does | Available |
 |---|---|---|
-| `west twister -p native_sim/native/64 -T tests/framework --exclude-tag product` | Runs this repository's `native_sim` scenarios of the framework; they need the Mbed TLS group, which the Dev Container does not switch on ([native setup](../native-setup.md#fetch-the-mbed-tls-modules)) | Now |
+| `west twister -p native_sim/native/64 -T tests/framework --exclude-tag product` | Runs this repository's `native_sim` scenarios of the framework; they need the framework's manifest and the Mbed TLS group, which the Dev Container does not set up ([Tutorial, steps 3 and 4](../tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest)) | Now |
 | `bash scripts/framework/build-board.sh base` | Builds the base image for the RT1060-EVKB; it needs the Mbed TLS group too ([board bring-up](../board-bring-up.md)) | Now |
 | `west init -l product` and `west update` | Fetch Zephyr and Crux, which holds the framework, into a product workspace | Now, in a copy of the [application template](../../../tests/framework/fixture/product_template/README.md) |
 | `west build -b <board> app` | Builds the product image | Now, in a copy of the application template |
 | `west build -b native_sim/native/64 app -t run` | Builds and runs the product image on `native_sim` | Now, in a copy of the application template |
 
-The [tutorial](../tutorial.md) runs the Twister command through `bash scripts/framework/dev-shell.sh`, and [board bring-up](../board-bring-up.md) runs `scripts/framework/build-board.sh`.
+The [tutorial](../tutorial.md) runs the Twister command in Crux's Dev Container after it has switched the workspace to the framework's manifest, and [board bring-up](../board-bring-up.md) runs `scripts/framework/build-board.sh`.
 
 Integration order:
 

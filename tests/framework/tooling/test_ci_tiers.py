@@ -110,8 +110,8 @@ EXPECTED_FULL_LAST = {
 # three workflows had before the import, unchanged.
 PATH_FILTERED = {"devcontainer", "rebuild", "release"}
 SCOPES = {
-    "devcontainer": ["scripts/framework/pending/devcontainer/**", "scripts/framework/dev-shell.sh",
-                     "scripts/framework/bootstrap.sh", "scripts/framework/pending/vscode/**", "west.yml",
+    # The devcontainer job runs in Crux's .devcontainer/ since the second container was removed (ADR-0032).
+    "devcontainer": [".devcontainer/**", "scripts/bootstrap.sh", "scripts/bootstrap-zephyr.sh", "west.yml",
                      ".github/workflows/framework-devcontainer.yml", "scripts/framework/ci/**"],
     "rebuild": [".github/workflows/framework-rebuild.yml", "scripts/framework/release/**", "scripts/framework/ci/**"],
     "release": [".github/workflows/framework-release.yml", "scripts/framework/release/**", "west.yml",
@@ -277,8 +277,8 @@ class FullTierScopeTest(unittest.TestCase):
         self.assertEqual(EVERY_CHANGE | {"devcontainer", "release"}, self.jobs(["west.yml"]))
 
     def test_a_dev_container_change_runs_the_dev_container_job(self):
-        for path in ("scripts/framework/pending/devcontainer/Dockerfile", "scripts/framework/dev-shell.sh", "scripts/framework/bootstrap.sh",
-                     "scripts/framework/pending/vscode/tasks.json", ".github/workflows/framework-devcontainer.yml"):
+        for path in (".devcontainer/Dockerfile", "scripts/bootstrap.sh", "scripts/bootstrap-zephyr.sh",
+                     ".github/workflows/framework-devcontainer.yml"):
             with self.subTest(path=path):
                 self.assertEqual(EVERY_CHANGE | {"devcontainer"}, self.jobs([path]))
 
@@ -348,8 +348,8 @@ class FastTierTest(unittest.TestCase):
             ["tests/framework/host/CMakeLists.txt"],
             ["tests/framework/fixture/image/budgets/limits.json"],
             ["scripts/framework/budgets/collect.py"],
-            ["scripts/framework/pending/devcontainer/Dockerfile"],
-            ["scripts/framework/pending/vscode/settings.json"],
+            [".devcontainer/Dockerfile"],
+            [".vscode/settings.json"],
             [".clang-format"],
             [".clang-tidy"],
             ["tests/framework/fixture/image/src/policy.c", "new_area/b.c"],
@@ -877,9 +877,9 @@ class WorkflowTest(unittest.TestCase):
                 self.assertEqual({"contents": "read"}, workflow(name)["permissions"])
 
     def test_the_pinned_tools_of_the_workflows_are_those_of_the_dev_container(self):
-        # The Jenkins jobs take their tools from the dev container's list, so the two must agree.
+        # The Jenkins jobs take their tools from this list, so the two must agree.
         pins = dict(re.findall(r"^([A-Za-z0-9_.-]+)==(\S+)$",
-                               (REPO / "scripts/framework/pending/devcontainer/requirements-tools.txt").read_text(), re.MULTILINE))
+                               (REPO / "scripts/framework/ci/requirements-tools.txt").read_text(), re.MULTILINE))
         for name in WORKFLOW_JOBS:
             for tool, version in re.findall(r"\b(cmake|ninja|west|clang-format|pyyaml)==([\d.]+)",
                                             (WORKFLOWS / name).read_text()):
@@ -1106,21 +1106,24 @@ class JenkinsTest(unittest.TestCase):
         self.assertIn('exec scripts/framework/ci/run-tier.sh "$tier" --job "$job"', self.run_job)
 
     def test_every_container_stage_builds_the_dev_container_image_without_j_link(self):
+        # The CI stage of Crux's Dockerfile, as scripts/ci/jenkins/ci-image.sh builds it; the build context is the
+        # repository root, which the Dockerfile needs for .devcontainer/certs and .devcontainer/jlink.
         agents = re.findall(r"agent \{ dockerfile \{([^}]*)\}", self.jenkinsfile)
         self.assertEqual(len(self.jobs) - 1, len(agents))
         for agent in agents:
-            self.assertIn("filename 'Dockerfile'; dir 'scripts/framework/pending/devcontainer'", agent)
-            self.assertIn("--build-arg CRUX_JLINK=0", agent)
+            self.assertIn("filename '.devcontainer/Dockerfile'; dir '.'", agent)
+            self.assertIn("--build-arg CRUX_JLINK=0 --target ci", agent)
         # The Dev container job builds the image itself, so it runs on an agent with Docker.
         self.assertRegex(self.jenkinsfile, r"stage\('devcontainer'\) \{\n\s+agent \{ node \{ label 'docker'")
 
     def test_the_jenkins_tools_and_pins_come_from_the_repository_files(self):
-        self.assertIn("scripts/framework/pending/devcontainer/requirements-tools.txt", self.run_job)
+        self.assertIn("scripts/framework/ci/requirements-tools.txt", self.run_job)
         self.assertIn("scripts/framework/include-check-pins.json", self.run_job)
 
     def test_the_sdk_version_is_the_one_of_the_workflows_and_the_image(self):
         version = re.search(r"SDK_VERSION = '([\d.]+)'", self.jenkinsfile).group(1)
-        self.assertIn(f"ENV ZEPHYR_SDK_VERSION={version}", (REPO / "scripts/framework/pending/devcontainer/Dockerfile").read_text())
+        self.assertIn(f"/opt/crux-cache/sdk/zephyr-sdk-{version}", (REPO / ".devcontainer/devcontainer.json").read_text())
+        self.assertIn(f"/opt/crux-cache/sdk/zephyr-sdk-{version}", (REPO / "scripts/framework/ci/devcontainer-exec.sh").read_text())
         for name in ("framework-ci.yml", "framework-budget.yml", "framework-rebuild.yml", "framework-release.yml"):
             for job in workflow(name)["jobs"].values():
                 if "SDK_VERSION" in job.get("env", {}):
