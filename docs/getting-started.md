@@ -50,7 +50,7 @@ One layout, on the host and in the container:
   crux/  zephyr/  modules/    # never /workspace/crux/crux
 ~~~
 
-Open `~/crux-workspace/crux` in VS Code and choose **Dev Containers: Reopen in Container**. Crux Core, which is Crux without the optional [controller framework](#the-controller-framework), has one Dev Container, for work with and without a board ([section 6](#6-the-dev-container-sets-itself-up)). The container's pinned Ubuntu 24.04 amd64 environment, its tools and the arm64 caveat are described in the [Build and Integration Guide](build.md#development-environment).
+Open `~/crux-workspace/crux` in VS Code and choose **Dev Containers: Reopen in Container**. Crux Core, which is Crux without the optional [framework](#the-framework), has one Dev Container, for work with and without a board ([section 6](#6-the-dev-container-sets-itself-up)). The container's pinned Ubuntu 24.04 amd64 environment, its tools and the arm64 caveat are described in the [Build and Integration Guide](build.md#development-environment).
 
 ## 3. Windows with WSL2
 
@@ -136,9 +136,9 @@ Run these commands from the VS Code Command Palette:
 - If VS Code asks to rebuild the container, choose **Rebuild**.
 - After you take a new version, or after you delete and recreate the folder, run **Dev Containers: Rebuild Container**. Deleting the folder keeps the container and the cache volume.
 
-### The controller framework
+### The framework
 
-The optional controller framework has its own Dev Container, which you open with `bash scripts/framework/dev-shell.sh`. Follow [the framework's Getting started](framework/getting-started.md) for it.
+The optional framework has its own Dev Container, which you open with `bash scripts/framework/dev-shell.sh`. Follow [the framework's Getting started](framework/getting-started.md) for it.
 
 ## 7. If you use a board
 

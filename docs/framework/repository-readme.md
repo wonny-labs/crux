@@ -1,11 +1,11 @@
-# Controller framework
+# Framework
 
-The framework is a controller framework for building devices on [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.
+The framework is the optional layer of [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform, for building devices.
 
 - **Framework:** common controller services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
 - **Starter template:** the [application template](../../tests/framework/fixture/product_template/README.md), the starting point of a product repository, copied once.
 
-It is a Zephyr module.
+It is part of the Zephyr module `crux`.
 It is for developers of device products.
 It is not a finished product.
 There is no release.
@@ -39,7 +39,7 @@ Look a failure up by its message in [troubleshooting](troubleshooting.md).
 
 ## Status and limits
 
-- The GitHub Actions workflows in `.github/workflows` build the [build configurations](capabilities.md#build-configurations) `minimal` and `base` for the board, run the framework's `native_sim` scenarios and measure static size only, not stack use, heap use or timing. The results are the checks of each commit; this page claims none. No run of the Jenkins pipeline in `Jenkinsfile` on a Jenkins server is recorded.
+- The GitHub Actions workflows in `.github/workflows` build the [build configurations](capabilities.md#build-configurations) `minimal` and `base` for the board, run the framework's `native_sim` scenarios and measure static size only, not stack use, heap use or timing. The results are the checks of each commit; this page claims none. The `Jenkinsfile` at the repository root has no framework stage, and no run of `scripts/framework/pending/Jenkinsfile` on a Jenkins server is recorded.
 - The application interface is at the lowest stability tier.
 - It is not evidence for any Crux security claim; that evidence is in Crux.
 
@@ -57,7 +57,7 @@ CI writes the same board target as `mimxrt1060_evk@B//qspi`, with the default So
 ## Build a product on Crux
 
 A product is a firmware repository outside this one.
-It imports Crux and this module, and adds its own application.
+It imports `crux`, the one Zephyr module of this repository, and adds its own application.
 Start it from the [application template](../../tests/framework/fixture/product_template/README.md), a folder that a product team copies once.
 [`tests/framework/product_integration/west.yml`](../../tests/framework/product_integration/west.yml) is the manifest of a fixture product that imports this repository in that way, and `run.sh` in the same folder builds and runs it on `native_sim`.
 Read these Crux guides:
@@ -73,7 +73,7 @@ Read these Crux guides:
 |---|---|
 | Understand the source trees, the zones, the threads and how Crux is consumed | [Architecture](architecture.md), with the [glossary](glossary.md) |
 | Know what is built and what has run on a board | [Roadmap](roadmap.md) |
-| Start a product repository on the framework | [Application template](../../tests/framework/fixture/product_template/README.md), with the [controller framework](design/controller-framework.md) page |
+| Start a product repository on the framework | [Application template](../../tests/framework/fixture/product_template/README.md), with the [framework overview](design/controller-framework.md) |
 | Make a first change, from a branch to a pull request | [First change](first-change.md), then [CONTRIBUTING.md](contributing.md) |
 | Add a capability | [Adding a capability](adding-a-capability.md) and [the composition zone](composition-zone.md) |
 | Review a change | [Reviewing](reviewing.md) |

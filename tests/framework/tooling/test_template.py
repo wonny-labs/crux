@@ -226,7 +226,7 @@ class Readme(unittest.TestCase):
     def test_the_readme_states_the_decisions_of_the_template(self):
         text = (TEMPLATE / "README.md").read_text()
         for phrase in ("full commit SHA", "template-revision", "never reach a copy", "criteria 19 and 38",
-                       "through the framework's manifest import", "CONFIG_FAKE_ENTROPY_NATIVE_SIM",
+                       "through the import of Crux's manifest", "CONFIG_FAKE_ENTROPY_NATIVE_SIM",
                        "CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG", "-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON",
                        "*Standard*", "*Project-specific workaround*", "*documented but optional*"):
             with self.subTest(phrase=phrase):

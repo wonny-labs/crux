@@ -1,6 +1,6 @@
 # Run the base image on your PC
 
-For a developer who wants to try the base image by hand without a board: this page builds the controller framework
+For a developer who wants to try the base image by hand without a board: this page builds the framework
 with no application for `native_sim`, runs it in the Dev Container, and reaches the Crux serial command line from
 a terminal and web management (HTTPS) from a browser on the same machine. One command builds and runs it.
 

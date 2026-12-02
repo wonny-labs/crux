@@ -10,12 +10,14 @@ import unittest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-# Approved behaviour change: the repository is the controller framework module that products import,
+# Approved behaviour change: the repository is the framework module that products import,
 # with one base image, and no longer the reference consumer firmware.
+# Approved behaviour change (batch 49, N1 and D1): the sentence says "the framework", not "a controller
+# framework", and names the one Zephyr module `crux` that products import.
 ROLE = (
-    "The framework is a controller framework for products built on Crux: a Zephyr module that "
-    "composes the Crux services of a device, with a base image that runs those services "
-    "and no application. Products import the module and add their application."
+    "The framework is the optional layer of Crux for building products: it is part of the Zephyr "
+    "module `crux`, composes the Crux services of a device, and comes with a base image that runs "
+    "those services and no application. Products import `crux` and add their application."
 )
 DOCS = (
     "docs/framework/repository-readme.md", "docs/framework/security.md", "docs/framework/release.md", "docs/framework/changelog.md", "docs/framework/dependencies.md",

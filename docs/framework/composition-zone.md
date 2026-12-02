@@ -226,7 +226,7 @@ passes the shape test, as any unknown `<crux/NAME.h>` does (see [Running the che
 
 ## The trees of the framework module
 
-The controller framework is a Zephyr module of this repository (`zephyr/module.yml`). Its sources live in four
+The framework is part of the Zephyr module `crux` of this repository (`zephyr/module.yml`). Its sources live in four
 checked trees, each with a rule of its own in `RULES`. The `main()` of the image has `tests/framework/fixture/image/src`, the fixture application
 of its scenarios has a sixth tree and the application template a seventh (both below):
 

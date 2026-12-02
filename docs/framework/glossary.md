@@ -8,8 +8,8 @@ procedures; terms from outside this repository; and wording that differs between
 
 ## Product, platform and composition
 
-**Product.** Crux's sense: a firmware repository outside this repository that is built on Crux, imports the
-[controller framework](#framework-and-build-configurations) and adds its application, as the product
+**Product.** Crux's sense: a firmware repository outside this repository that is built on Crux, imports
+`crux`, with its [framework](#framework-and-build-configurations), and adds its application, as the product
 [product composition guide](../product-composition.md) describes. This
 repository is not a product. In source comments and build files, "product code", a "product-owned" header (one
 that this repository's code declares), the "product's" Kconfig symbols (`CRUX_FRAMEWORK_`) and the "product's"
@@ -32,7 +32,7 @@ policy mean this repository's own code, as opposed to the Crux platform code.
 
 ## Framework and build configurations
 
-**Controller framework.** The Zephyr module of this repository (`zephyr/module.yml`): the start function
+**Framework.** The optional layer of Crux in `framework/`, part of the Zephyr module `crux` (`zephyr/module.yml`): the start function
 `crux_framework_start()` of `<crux/framework.h>`, which composes the Crux services of a device
 in a defined order. One Kconfig symbol, `CRUX_FRAMEWORK`, turns it on, and each service has a
 switch under it (`framework/Kconfig`). Its sources are in `framework/` and its interface headers in `framework/include/`.
@@ -238,7 +238,7 @@ that list, and it states a rule for some of the files and none for the others. O
 
 **Operator.** The person who runs a board procedure on a bench, under the owner's approval for that task. The
 `net` board-run note uses the word for the person who ran the reviewed driver.
-The [controller framework specification](design/controller-framework-spec.md#10-terms) uses the word in another sense: a person who uses device management after an Access login.
+The [framework specification](design/controller-framework-spec.md#10-terms) uses the word in another sense: a person who uses device management after an Access login.
 
 **Bench.** The physical setup of a board run: the board, its probe and UART adapter, the Ethernet cable and the
 host peer. "Two runs on one bench" means the same board and the same setup both times.

@@ -5,7 +5,7 @@ its limits.
 It also lists the build configurations and the code to read.
 The base image (`base`) is the controller image with every framework service and no application.
 
-The base image runs the controller framework from the Zephyr module, started by `crux_framework_start()` of
+The base image runs the framework from the Zephyr module, started by `crux_framework_start()` of
 `<crux/framework.h>`, with no application (`tests/framework/fixture/image/src/main.c` passes none). A product does not build `base`: it
 starts from the [application template](../../tests/framework/fixture/product_template/README.md), which passes its own descriptor to the same start
 function.
@@ -16,7 +16,7 @@ CI builds two [build configurations](glossary.md#framework-and-build-configurati
 
 | Capability | Build configuration | Code to read |
 |---|---|---|
-| The controller framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/ports/zephyr/supervisor_zephyr.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `framework/include/crux/framework.h`, `framework/include/crux/app.h` |
+| The framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/ports/zephyr/supervisor_zephyr.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `framework/include/crux/framework.h`, `framework/include/crux/app.h` |
 | The clock of Crux Time | `minimal` | `tests/framework/fixture/image/src/composition.c` |
 
 [Architecture](architecture.md#how-crux-is-consumed) lists each Crux target and header and the file that uses it, and [Adding a capability](adding-a-capability.md) shows how a service is added to the framework.

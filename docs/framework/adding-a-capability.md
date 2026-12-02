@@ -1,6 +1,6 @@
 # Adding a capability
 
-This is a recipe for adding a *capability* to the controller framework: a service of the Zephyr module that the base
+This is a recipe for adding a *capability* to the framework: a service of the Zephyr module that the base
 image runs and that a product can leave out with its Kconfig switch. It is worked through with time synchronisation
 (`CRUX_FRAMEWORK_TIME_SYNC`: an SNTP query that sets the Crux Time realtime clock), because it touches
 every part: a switch, a portable policy with a host test, glue, an adapter, a startup step, a scenario and the checks
