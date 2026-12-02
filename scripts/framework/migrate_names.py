@@ -4,8 +4,8 @@
 
 Every renamed name is one row of the map, public (kinds c, kconfig, cmake, dts, twister, header) or
 internal (kind internal): no pattern decides what a name becomes. Names a map marks "keep" are
-counted before and after; a run that would change one writes nothing. Retained records (docs/evidence, docs/history, docs/framework/findings,
-docs/framework/history, docs/framework/changelog.md, CHANGELOG.md) are never touched.
+counted before and after; a run that would change one writes nothing. Retained records (docs/evidence, docs/history,
+docs/framework/changelog.md, CHANGELOG.md) are never touched.
 
 Products: migrate_names.py PRODUCT_DIR. The Crux tree: migrate_names.py --layout CRUX_DIR also
 moves the public headers to framework/include/crux/, splits framework.h into framework.h and
@@ -28,8 +28,6 @@ DEFAULT_MAP = Path(__file__).resolve().with_name("rename-map.tsv")
 RETAINED_PREFIXES = (
     "docs/evidence/",
     "docs/history/",
-    "docs/framework/findings/",
-    "docs/framework/history/",
     "docs/framework/changelog.md",
 )
 RETAINED_NAMES = ("CHANGELOG.md",)
