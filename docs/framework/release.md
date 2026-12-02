@@ -9,13 +9,13 @@ This page does not copy it. It says only what this repository does.
 
 ## Versions
 
-The rules for daily work, such as what `main` carries, are in [CONTRIBUTING.md](contributing.md#versions-releases-and-tags).
-This section holds the release rules.
+The rules for daily work, such as what `main` carries, are in [CONTRIBUTING.md](../../CONTRIBUTING.md#versions-and-releases),
+and the Crux release rules are [ADR-0008](../decisions/0008-versioning-and-release-rules.md). This section restates them for the framework.
 
 - `X.Y.Z-dev` is `main` between releases. `X.Y.Z-rc.N` is a release candidate. `X.Y.Z` is a release.
 - A release is explicit. The owner approves it, and it is made in a release task: the release pull request
-  drops the suffix in `CRUX_VERSION_PRERELEASE` and `CRUX_VERSION_STRING`, and moves the
-  CHANGELOG entries under the release number.
+  drops the suffix in `CRUX_VERSION_PRERELEASE` and `CRUX_VERSION_STRING`. The tag carries release notes;
+  no change log is kept (ADR-0008 O8).
 - The owner approves the merge of the release pull request. The owner then tags that merge commit
   `vX.Y.Z` with an annotated tag. Tags are never moved.
 - Right after a release, `main` moves to the next version in a pull request: `X.(Y+1).0-dev`.
@@ -77,13 +77,14 @@ runner image name and a security counter of 0 or more. It has no default target.
 **The firmware image, `.elf` and `.map` files are never published**: not in the bundle, not as a
 CI artefact, not on a release page. `scripts/check-release-bundle.py` refuses a bundle that holds an image, an
 `.elf` or `.map` file, a file that starts like an ELF, an Intel HEX or S-record dump, or an archive,
-and an item with an absolute path of a build machine. No workflow in this repository uploads an
-artefact, and a test (`tests/framework/tooling/test_base_build.py`) fails if one starts to.
+and an item with an absolute path of a build machine. The framework workflows (`framework-*.yml`)
+upload no artefact, and a test (`tests/framework/tooling/test_base_build.py`) fails if one of them starts to; other
+Crux workflows upload check reports, logs, screenshots and the web client SBOM.
 
 The SPDX files from `west spdx` stay outside the bundle, because they hold absolute build paths.
 `scripts/check-release-bundle.py --spdx-dir` recomputes the hash of each `.spdx` file and fails when a file
 differs from `spdx_hashes`, or when a file is missing on either side. How the SPDX files are kept with
-the internal release record is not decided, because no workflow uploads an artefact.
+the internal release record is not decided, because the framework workflows upload no artefact.
 
 ## Firmware identity
 

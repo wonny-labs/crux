@@ -1156,15 +1156,18 @@ class ManagementStepNote(unittest.TestCase):
                 self.assertRegex(line[: match.start()], r"wonny-labs/crux-(?:pilot|controller)$",
                                  f"{number}: {line.strip()}")
 
-    def test_the_readme_and_the_changelog_point_at_the_note(self):
+    def test_the_index_points_at_the_note_and_the_note_states_what_it_did_not_change(self):
         # Approved behaviour change: the README links the findings index, which lists the note.
         # The roadmap no longer links the note: how HTTPS management was first composed is history, not status.
-        for name in ("docs/framework/findings/README.md", "docs/framework/changelog.md"):
-            self.assertIn("s6-https-management.md", (ROOT / name).read_text(), name)
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
+        # the findings index is the one page that points at the note.
+        self.assertIn("s6-https-management.md", (ROOT / "docs/framework/findings/README.md").read_text())
         self.assertIn("(README.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
-        changelog = " ".join((ROOT / "docs" / "framework" / "changelog.md").read_text().split())
-        self.assertIn("No firmware image of S0 to S5 changes.", changelog)
-        self.assertIn("built and never run on a board", changelog)
+        # The two facts that the change log entry held, checked in the note itself: no image of S0 to S5
+        # changed, and nothing ran on a board.
+        note = " ".join(self.text().split())
+        self.assertIn("S0 to S5 are identical to main", note)
+        self.assertIn("Anything on a board", note)
 
     def test_the_documents_no_longer_say_that_no_step_selects_thread_and_sync_or_that_no_web_source_exists(self):
         zone = " ".join((ROOT / "docs" / "framework" / "composition-zone.md").read_text().split())
@@ -1315,11 +1318,13 @@ class ManagementFindings(unittest.TestCase):
             row.group(0))
         self.assertIn("not a step", self.words())
 
-    def test_the_changelog_records_the_groundwork_and_that_no_image_changes(self):
-        text = " ".join((ROOT / "docs" / "framework" / "changelog.md").read_text().split())
-        self.assertIn("S6", text)
-        self.assertIn("s6-https-management-gaps.md", text)
-        self.assertIn("no firmware image", text)
+    def test_the_index_lists_the_groundwork_and_the_note_says_no_image_changes(self):
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
+        # the findings index lists the groundwork note, and the note says that no image changes.
+        index = " ".join((ROOT / "docs/framework/findings/README.md").read_text().split())
+        self.assertIn("S6", index)
+        self.assertIn("s6-https-management-gaps.md", index)
+        self.assertIn("no firmware image changes", self.words())
 
 
 if __name__ == "__main__":

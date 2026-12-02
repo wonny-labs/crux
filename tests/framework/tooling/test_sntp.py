@@ -541,8 +541,10 @@ class SntpFindings(unittest.TestCase):
         self.assertIn("No `minimal` image has run on a board.", " ".join(roadmap.split()))
         self.assertIn("one of boot log lines of the `base` image across resets", " ".join(roadmap.split()))
 
-    def test_the_changelog_names_sntp_and_its_limits(self):
-        text = " ".join((ROOT / "docs" / "framework" / "changelog.md").read_text().split())
+    def test_the_note_names_sntp_and_its_limits(self):
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
+        # the findings note of the former sntp configuration states the limit.
+        text = " ".join(self.NOTE.read_text().split())
         self.assertIn("sntp", text)
         self.assertIn("SNTP", text)
         self.assertIn("unauthenticated", text)

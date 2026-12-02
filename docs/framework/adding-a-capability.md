@@ -5,7 +5,7 @@ image runs and that a product can leave out with its Kconfig switch. It is worke
 (`CRUX_FRAMEWORK_TIME_SYNC`: an SNTP query that sets the Crux Time realtime clock), because it touches
 every part: a switch, a portable policy with a host test, glue, an adapter, a startup step, a scenario and the checks
 of the base image. Every file named here exists on `main`. Read the [architecture](architecture.md) and the
-[glossary](glossary.md) first if the terms are new, and [CONTRIBUTING.md](contributing.md) for the rules that apply
+[glossary](glossary.md) first if the terms are new, and [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rules that apply
 to every change.
 
 Ground rules that shape the order of work:
@@ -58,7 +58,7 @@ Work in the order of this table. Each row is a small commit with its test first.
 | 3 | Switch, glue, port, adapter, build, startup step | `framework/Kconfig`, `framework/src/time_sync.[ch]`, `framework/src/time_sync_port.h`, `framework/ports/zephyr/time_sync_zephyr.c`, `framework/CMakeLists.txt`, `framework/src/startup.c` and `framework/src/framework.c` | the tooling tests that read the switch, the build file and the sources (`tests/framework/tooling/test_sntp.py`) | `Tooling tests`; `Boundary check`; the `base` job |
 | 4 | Scenario on `native_sim` | `tests/framework/time_sync/` (`CMakeLists.txt`, `prj.conf`, `app.overlay`, `testcase.yaml`, `src/test_time_sync.c`) | the scenario itself | The `base` job runs `west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product`, which runs every scenario |
 | 5 | Image checks | `tests/framework/fixture/image/conf/base.conf`, `scripts/framework/ci/checks.toml` (the checks `base-config` and `base-symbols`, and the `REQUIRE` value of the job `budget-base`) | `tests/framework/tooling/test_ci_tiers.py` and the tooling tests of the checks | The `base` and `Budget base` jobs |
-| 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/framework/roadmap.md`, `docs/framework/changelog.md`, the specification and, if Crux taught something, a findings note | the document tests of `tests/framework/tooling` | `Tooling tests` |
+| 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/framework/roadmap.md`, the specification and, if Crux taught something, a findings note | the document tests of `tests/framework/tooling` | `Tooling tests` |
 
 The tooling tests are ordinary `unittest` files that read the repository's files as text (Kconfig, CMake,
 `.conf`, the workflows, the documents). That is what lets a capability be written test-first without a Zephyr build.
@@ -151,8 +151,8 @@ dependency only prints a warning: the image would build without the capability.
 
 The nightly build against Crux `main` and the Dev Container job run the same `base-config` commands, and a tooling test
 compares them. A new check id goes into `EXPECTED_FULL` in `tests/framework/tooling/test_ci_tiers.py`. No job flashes, resets or
-runs anything on a board, and the `Budget` job uploads nothing: the repository publishes hashes only, and a test fails
-if a workflow uploads an artefact.
+runs anything on a board, and the `Budget` job uploads nothing: the framework publishes hashes only, and a test fails
+if a framework workflow (`framework-*.yml`) uploads an artefact.
 
 ### 2.6 The documents
 
@@ -168,8 +168,8 @@ if a workflow uploads an artefact.
   Inferred (read from Crux source, not run) or Open. Results that only CI can produce are written
   as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded. Add a row to
   `docs/framework/findings/README.md`.
-- **[changelog.md](changelog.md)**: an entry under Unreleased.
-- **`CONTRIBUTING.md`**: its static analysis section states how many sources the host tests build and how many sources
+- **The pull request**: a breaking change to a public interface carries a `BREAKING CHANGE:` footer; release notes per tag replace a change log ([CONTRIBUTING.md](../../CONTRIBUTING.md#versions-and-releases)).
+- **[Framework checks](contributing.md)**: its static analysis section states how many sources the host tests build and how many sources
   clang-tidy does not analyse, and `tests/framework/tooling/test_contributing_standard.py` checks those counts against the
   repository. A capability that adds C sources changes them.
 
@@ -235,7 +235,7 @@ list can only get shorter. Do not add to it.
 ### 4.2 Format, static analysis and patch style
 
 These three checks run in CI and, for the first two, on your machine
-([CONTRIBUTING.md](contributing.md#static-analysis-and-coding-standard) has the scope of each):
+([framework checks](contributing.md#static-analysis-and-coding-standard) has the scope of each):
 
 - `scripts/framework/check-format.sh` fails when a tracked C file differs from what clang-format 18.1.8 produces with
   `.clang-format`. It needs that exact version.
@@ -251,10 +251,11 @@ records and where to read more. It adds no policy.
 **The rule.** `tests/framework/fixture/image/src` and `framework/src` include no Zephyr header. `framework/ports/zephyr` and `framework/compose` include
 only the Zephyr headers on their exact allow-lists. Driver headers (`zephyr/drivers/*`), vendor headers (`fsl_*.h`) and every
 other header that is not on a list fail the boundary check, and there is no exception, waiver or per-file opt-out
-([CONTRIBUTING.md](contributing.md#the-boundary)).
+([CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework)).
 
 **The reason given in the repository.** A boundary that a change can step over says nothing about what a real
-consumer can use, and it would hide the gap that this repository exists to find (CONTRIBUTING.md, "The boundary").
+consumer can use, and it would hide the gap that this repository exists to find (CONTRIBUTING.md, "The framework", and
+[framework checks, "The boundary"](contributing.md#the-boundary)).
 [composition-zone.md](composition-zone.md#the-allow-list-of-zephyr-headers) lists the Zephyr headers that are left
 off on purpose, each with its reason. For drivers it says that a driver or network detail in the composition zone
 "would be a second product layer, not a composition".
@@ -266,8 +267,8 @@ The framework's own Zephyr use is the kernel, the SNTP library and the supervisi
 file system in the composition zone, behind port headers that the core declares
 ([architecture.md](architecture.md#layers-and-zones)).
 
-**No layer of its own.** CONTRIBUTING.md, "Changing behaviour", says to reuse what Zephyr and Crux provide rather
-than adding a layer of your own. A port header covers one service for one zone. It is not a general hardware
+**No layer of its own.** CONTRIBUTING.md, "Making changes", says to reuse suitable native Zephyr facilities and
+existing components rather than introducing speculative abstraction layers. A port header covers one service for one zone. It is not a general hardware
 layer, and the repository does not have one.
 
 **Out of scope.** The roadmap records GPIO, I2C and SPI as out of scope, with direct use of Crux Thread, Sync, Queue
@@ -290,20 +291,21 @@ change of `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_b
 
 ## Files that need a reviewed change
 
-This is a reading aid, collected from [CONTRIBUTING.md](contributing.md) and from comments in the files.
-CONTRIBUTING.md is the authority; where this list and it differ, follow it. CONTRIBUTING asks for an
-independent review of a material change, and asks for the
-three boundary files to change together.
+This is a reading aid, collected from [CONTRIBUTING.md](../../CONTRIBUTING.md), the protected paths of
+[AGENTS.md](../../AGENTS.md#protected-paths) and comments in the files. Those two files are the authority; where
+this list and they differ, follow them. CONTRIBUTING asks for an independent review of a material change, and
+asks for the three boundary files to change together.
 
 - `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md`: change together
-  in one reviewed pull request (CONTRIBUTING, "The boundary").
+  in one reviewed pull request (CONTRIBUTING, "The framework").
 - `tests/framework/fixture/image/CMakeLists.txt`, `framework/management/management.cmake` and `framework/management/entropy.cmake`: they may add
-  no include path, and a tooling test reads them for that (CONTRIBUTING, "The boundary"). `framework/CMakeLists.txt` adds
-  the one include path of `include/` to the interface target.
+  no include path, and a tooling test reads them for that (CONTRIBUTING, "The framework"). `framework/CMakeLists.txt` adds
+  `framework/include/` to the interface target, and `framework/test/include/` only for fault injection.
 - `scripts/framework/ci/west-framework.yml` and `tests/framework/tooling/test_manifest.py`: the workspace manifest of the
-  framework's CI (CONTRIBUTING, "The workspace manifest"); `docs/framework/dependencies.md` lists its projects.
+  framework's CI (CONTRIBUTING, "The framework", and [framework checks](contributing.md#the-workspace-manifest)); `docs/framework/dependencies.md` lists its projects.
 - `tests/framework/fixture/image/budgets/limits.json`: its own `_comment` says that a change there is a reviewed change; CONTRIBUTING says a
   limit is not changed in the same pull request to make a change pass.
-- `scripts/framework/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/pin_evidence.py`: CONTRIBUTING does not state a rule for them.
-  They are listed because they hold the checks, the licence gate of the Mbed TLS group, and a reviewer should look at a change to them.
+- `scripts/framework/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/pin_evidence.py`: the files under `scripts/` and `.github/` are protected paths of AGENTS.md, and
+  `.gitleaksignore` and `Jenkinsfile` are not. All of them hold the checks or the licence gate of the Mbed TLS group, and a
+  reviewer should look at a change to them.
 - `CONTRIBUTING.md` itself.

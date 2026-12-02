@@ -16,6 +16,7 @@ The [README](README.md) provides getting-started commands, the [Build and Integr
 - Use `crux_` for Crux-owned public C functions, types and exported variables, `CRUX_` for macros, enum constants and public header guards, and `crux` as the root namespace for Crux-owned C++ APIs. These prefixes are fixed for Crux, and platform names carry no tag. A Crux family repository listed in the [naming registry](docs/naming-registry.md) may use `crux_`, `CRUX_` and `CONFIG_CRUX_` only with its registered tag: `crux_<tag>_`, `CRUX_<TAG>_` and `CONFIG_CRUX_<TAG>_`, plus `CONFIG_CRUX_<TAG>` (Kconfig symbol `CRUX_<TAG>`) as its enabling symbol. A product never uses `crux_`, `CRUX_` or `CONFIG_CRUX_`. Detailed naming patterns and language standards are selected for the relevant interfaces and modules. Do not rename native Zephyr, vendor or third-party identifiers.
 - Follow the [rules for Crux names](docs/naming-registry.md#rules-for-crux-names), with their registered area words and exceptions, for every new or renamed Crux name.
 - Follow the [Coding Guidelines](docs/coding-guidelines.md) for new or materially changed Crux-owned code, alongside the existing format, compiler warning and static-analysis checks. Define memory ownership and concurrency assumptions. Do not introduce blocking operations in interrupt context, and assess dynamic allocation and resource bounds where timing or predictability matters.
+- Write the test first for new behaviour and for a fix, and watch it fail. Never weaken or delete a test, or relax a check, to make a change pass. Change an existing assertion only when the approved behaviour changes, and say so in the pull request. Extend a check rather than loosen it.
 - Include appropriate tests and documentation changes when behaviour, public interfaces or supported configurations change. Document supported inputs, outputs, errors, ownership, lifetime and execution-context or thread-safety guarantees. Use Doxygen-compatible comments for new or materially changed public declarations, without requiring a generated reference website or retroactive conversion of untouched headers.
 - Treat third-party and generated code according to its applicable upstream rules. Record the source, licence and any maintained local patches. Follow upstream contribution requirements when submitting changes to upstream projects.
 - Keep Crux independent of employer-owned software and confidential materials. Do not import employer-owned or other unauthorised proprietary code, restricted information, secrets or credentials.
@@ -37,6 +38,11 @@ Keep platform public headers in the owning component at
 components own their files while consumers use the shared `<crux/...>` include namespace.
 Public paths must be unique across components; physical separation does not prevent collisions.
 Do not create a second central copy of a public header.
+
+The framework keeps its public headers `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`
+in `framework/include/crux/`. Its test-only header `<crux/framework_test.h>` sits in the test-only include
+root `framework/test/include/crux/`, never in a public include root
+([ADR-0032](docs/decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M3).
 
 - Publish only interfaces required by consumers. Keep private ports, implementation helpers and
   native OS/chip headers in the owning implementation directory, outside public include roots.
@@ -63,15 +69,37 @@ for the platform-wide structure. The [native-free consumer policy](docs/native-i
 application/runtime/provider roles, standard-API limits and required source/build
 checks when introducing portable consumers or public usage targets.
 
+## The framework
+
+The framework in `framework/` is an optional layer above the components. Its interface rules are F1 to F6 of
+[ADR-0032](docs/decisions/0032-one-repository-for-crux-and-its-framework.md) M4: it is off unless `CONFIG_CRUX_FRAMEWORK` is enabled, it uses only public headers, public
+targets and composition interfaces, no component depends on it, its public headers include no native header, it
+stays Experimental until a product has validated it on a board, and a gap is fixed in the owning component under
+that component's interface decision, never by private reach-through. The [framework checks](docs/framework/contributing.md)
+page lists the commands, CI jobs and analysis scope.
+
+- `scripts/framework/check_boundary.py` checks what each framework tree may include
+  ([the trees](docs/framework/contributing.md#the-boundary)). There is no exception, waiver or per-file opt-out.
+  To widen the boundary, change `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_boundary.py`
+  and `docs/framework/composition-zone.md` together in one pull request that is reviewed as such, and say in it
+  why the public interface is not enough. Do not add include paths in CMake, because the check reads includes only.
+- CI is the reference for the framework's Zephyr builds and Twister runs. A local result does not replace CI. A
+  change to the base image, its configuration, overlays or `tests/framework` takes its evidence from CI, and the
+  pull request says so.
+- A change that moves the base image, a Crux change included, states in the pull request the SHA-256 of
+  `zephyr.bin` and the `firmware_identity` from the release dry run, and the budget tables of the `Budget` jobs.
+  Compare identities only under the same definition. A limit in `tests/framework/fixture/image/budgets/limits.json`
+  is not changed in the same pull request to make a change pass.
+- picolibc's entry in `scripts/framework/ci/west-framework.yml` stays equal to Crux's `west.yml`:
+  `west crux-pins` must print no `MISMATCH`.
+
 ## Git workflow
 
 Use a short-lived branch based on the current default branch for substantive code or architecture changes. Open a pull request (PR) for review before integration. Trivial documentation corrections may use a lighter process where appropriate.
 
 Keep branch names descriptive. No mandatory prefix list is defined. Before requesting review, inspect the complete diff, remove temporary changes and confirm the reported validation results.
 
-**Preferred merge method:** Squash-merge a reviewed PR when it represents one coherent change. The final squash commit must follow the commit message convention below. If its subject comes from the PR title, format the PR title accordingly.
-
-Retain individual commits when they represent independently meaningful changes whose history matters. Keep retained commits buildable and testable where practical. These are repository practices, not claims that GitHub merge rules or branch protection have been configured.
+**Merge method:** Merge a reviewed pull request with a merge commit, as the recent history of `main` shows. Every commit of the pull request and the pull request title follow the commit message convention below. Keep each commit buildable and testable where practical. These are repository practices, not claims that GitHub merge rules or branch protection have been configured.
 
 Requirements in this guide apply even when GitHub settings do not enforce them. Automated gates are limited to checks configured in the repository workflows; recommendations and proposals are not claims about configured enforcement.
 
@@ -102,7 +130,7 @@ Use one of the following types.
 | `chore` | Repository maintenance that fits none of the above |
 | `revert` | Reverting an earlier commit or change |
 
-Begin the summary with a concise, lowercase imperative verb. Preserve the usual capitalisation of proper names and acronyms, and omit the final full stop. Aim for fewer than 72 characters, including the type. Describe the change rather than the work undertaken.
+Write commit messages and pull requests in English. Begin the summary with a concise, lowercase imperative verb. Preserve the usual capitalisation of proper names and acronyms, and omit the final full stop. Aim for fewer than 72 characters, including the type. Describe the change rather than the work undertaken.
 
 **Scope policy.** Scopes are optional. Use an existing owning component name when it makes the subject clearer, such as `fix(serial)` or `test(thread)`. Omit scopes for cross-component or repository-wide changes and when they add no value. Do not invent scopes from filenames, issue numbers or incidental implementation details. Introducing new non-component scope conventions or enforcing scopes requires a separate decision.
 
@@ -148,6 +176,10 @@ A substantive PR must explain **what changed, why it is needed and how it was va
 - **Risks and dependencies:** outstanding uncertainty, follow-up work or changes required for integration.
 - **Validation context:** relevant toolchain, configuration or target details needed to interpret results.
 
+List each check with the revision it ran on and who ran it (CI, a reviewer or you), and name what was not run. Do not describe a CI build or a `native_sim` run as a run on a board.
+
+A material change gets an independent review by someone who did not write it. The reviewer reads the actual files and checks, not the summary, and records `PASS`, `REVISE` or `ESCALATE` as [AGENTS.md](AGENTS.md#independent-review-and-historical-decisions) defines them. A `PASS` or a green CI result does not grant merge, scope, hardware or release authority: merging a pull request needs the owner's approval.
+
 Review should consider correctness, architectural boundaries, ownership, public API documentation, test adequacy, portability where promised, resource and execution-context effects where relevant, and maintainability. Crux-owned code must meet the applicable compiler warning policy and configured static-analysis checks. Report checks that are not yet available or were not run rather than claiming they passed. Address material review feedback and re-run affected checks. A green CI result does not replace engineering review.
 
 For AI-assisted contributions, the responsible human reviews the proposed plan and completed changes at the gates required by the active workflow. AI-generated claims about tests or target execution must be supported by actual results. Do not treat AI assistance as approval or as evidence of correctness.
@@ -176,12 +208,43 @@ Choose tests according to the change and the claims being made. The table guides
 | Samples or reference applications | Build and run applicable scenarios, including failure cases where useful |
 | Documentation-only change | Review technical accuracy, links and consistency |
 
-Use repository scripts for local validation. The [`host.yml`](.github/workflows/host.yml) and [`zephyr.yml`](.github/workflows/zephyr.yml) files define the automated CI checks currently configured. Consult the [README](README.md) and [test guide](tests/README.md) for commands, and the applicable approved issues and linked validation records for evidence. Do not assume a proposed test tool, command or CI gate is implemented until it is present and working. Record failures and tests not run transparently. Security-sensitive changes require verification proportionate to their risk.
+Use repository scripts for local validation. The workflows in `.github/workflows/` and the `Jenkinsfile` define the automated CI checks currently configured, and the [CI page](docs/ci.md) describes their tiers. Consult the [README](README.md) and [test guide](tests/README.md) for commands, and the applicable approved issues and linked validation records for evidence. Do not assume a proposed test tool, command or CI gate is implemented until it is present and working. Record failures and tests not run transparently. Security-sensitive changes require verification proportionate to their risk.
+
+## Content rules
+
+Everything in this repository is public. Do not add:
+
+- a name of an employer or customer, a proprietary product or runtime, or a private repository, or a link to one;
+- a reference to a private planning document (`tests/framework/tooling/test_public_text.py` fails on the usual forms, in the framework trees only; read for the rest yourself);
+- the memory sizes of a real product, secrets, keys or credentials, or an absolute path of a personal or build machine;
+- code or text that you are not allowed to publish under Apache-2.0.
+
+Hashes only, for the framework: no firmware image, `.elf` or `.map` file of a framework build goes into the
+repository, a release bundle or a CI artefact. The framework workflows (`framework-*.yml`) upload no artefact and
+the framework Jenkins file archives only the check reports; tests fail if either changes. Other workflows upload
+check reports and logs.
+
+## Versions and releases
+
+This section applies to people and to automated coding assistants alike. Crux follows [ADR-0008](docs/decisions/0008-versioning-and-release-rules.md). The framework has no version of its own (ADR-0032 M1).
+
+- `main` carries the next planned release with `-dev`, now `0.1.0-dev`, only in `<crux/version.h>`. No pull request outside a release task changes the version macros, and `tests/build/test_version.py`, which CI runs, fails when the version parts and the string disagree. Code must not test features by version number before 1.0.0.
+- Builds are told apart by commit SHA. The version string does not order two snapshots of `main`.
+- Release notes per tag replace a change log: no running change log is kept in `docs/` (ADR-0008 O8). Mark a breaking change to a public interface with a `BREAKING CHANGE:` footer and in the pull request.
+- Tags, GitHub Releases and forks of this repository need the owner's approval. A green check is not that approval. No workflow tags or publishes; the framework workflows run with `contents: read` ([framework release page](docs/framework/release.md#tags)). No support period is promised; only the latest release, if one exists, is supported.
+
+The framework's release dry run and bundle are described in the [framework release page](docs/framework/release.md).
+
+## Security and licence
+
+Report a suspected vulnerability privately, never in a public issue or pull request. Until the Crux security policy lands (#654), the only recorded reporting route is the framework security policy, [docs/framework/security.md](docs/framework/security.md). That page is scoped to the framework and sends a weakness in Crux itself to the Crux repository, which is now this repository; whether it covers all of Crux until then awaits the owner's confirmation.
+
+The licence is Apache-2.0 ([LICENSE](LICENSE)). Section 5 of the licence applies to a contribution that you submit, unless you state otherwise.
 
 ## Documentation
 
 Keep documentation clear and consistent with the current architecture decisions. Use relative links for general cross-document references, without embedding the referenced document’s version.
 
-Use **Python 3.11 or later** for the documentation checker (CI uses Python 3.12). Check local Markdown links and section anchors with `python3 scripts/check_docs.py`. Install the pinned lychee executable once with `python3 scripts/check_docs.py --install`, or use `--list` to inspect the selected documents and exclusion reasons. The [selection policy](doc-links.toml) includes maintained platform guidance and accepted contracts, but excludes frozen evidence and historical plans as scan inputs. Links *from* maintained documents *to* those records remain checked. External URLs are not verified by this offline check.
+Use **Python 3.11 or later** for the documentation checker (CI uses Python 3.12). Check local Markdown links and section anchors with `python3 scripts/check_docs.py`. Install the pinned lychee executable once with `python3 scripts/check_docs.py --install`, or use `--list` to inspect the selected documents and exclusion reasons. The [selection policy](doc-links.toml) includes maintained platform guidance and accepted contracts, but excludes frozen evidence and historical plans as scan inputs. Links *from* maintained documents *to* those records remain checked. External URLs are not verified by this offline check. Framework pages under `docs/framework/` also follow the [framework documentation guidelines](docs/framework/documentation-guidelines.md), which `tests/framework/tooling/test_docs_page_types.py` guards.
 
 Use Git history for document revisions rather than maintaining document-specific version numbers or last-updated dates. Preserve meaningful document status, approval records and historical decision dates. Use a Git commit or tag when a particular historical baseline must be reproduced.

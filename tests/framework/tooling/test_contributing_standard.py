@@ -132,13 +132,14 @@ class ProductKconfigPrefix(unittest.TestCase):
         self.assertIn("refuses", body)
         self.assertIn("as a further owner of the native watchdog", body)
         self.assertIn("not because of the prefix", body)
-        self.assertIn("docs/framework/findings/s4-system-composition.md", body)
-        self.assertIn("37c92b18", body)
+        # Approved change (one documentation set): the finding note is deleted, so the
+        # statement is checked against the source it cites instead of the note.
+        self.assertIn("`components/system/ports/zephyr/CMakeLists.txt`", body)
         self.assertNotIn("at the pinned commit", body)
         self.assertNotRegex(body, r"same prefix, so")
-        finding = (ROOT / "docs/framework/findings/s4-system-composition.md").read_text()
+        refusal = (ROOT / "components/system/ports/zephyr/CMakeLists.txt").read_text()
         for symbol in ("CRUX_CONTROLLER_M3", "WDT_SHELL", "HWINFO_SHELL", "TASK_WDT_HW_FALLBACK"):
-            self.assertIn(symbol, finding)
+            self.assertIn(symbol, refusal)
             self.assertIn(symbol, body.replace("CONFIG_", "") if symbol != "CRUX_CONTROLLER_M3" else body)
 
     def test_the_product_defines_no_symbol_of_the_sample(self):
@@ -367,24 +368,31 @@ class SpdxAndPatchStyleFacts(unittest.TestCase):
 
 class ContentRules(unittest.TestCase):
     """The section that says what may not be added is called "Content rules", keeps the employer
-    and private-repository items of the public repository, and docs/framework/reviewing.md points at it."""
+    and private-repository items of the public repository, and docs/framework/reviewing.md points at it.
+    Approved change (one documentation set): the section moved to the one rulebook,
+    the repository's CONTRIBUTING.md."""
 
     HEADING = "## Content rules"
 
+    @staticmethod
+    def rulebook():
+        return (ROOT / "CONTRIBUTING.md").read_text()
+
     def body(self):
-        text = contributing()
+        text = self.rulebook()
         start = text.index(self.HEADING)
         match = re.search(r"^## ", text[start + len(self.HEADING):], re.MULTILINE)
         end = start + len(self.HEADING) + match.start() if match else len(text)
         return flat(text[start:end])
 
     def test_the_section_exists_once_under_its_new_name(self):
-        self.assertEqual(1, contributing().count(self.HEADING + "\n"))
-        self.assertNotIn("## A public repository", contributing())
+        self.assertEqual(1, self.rulebook().count(self.HEADING + "\n"))
+        self.assertNotIn("## A public repository", self.rulebook())
+        self.assertNotIn(self.HEADING + "\n", contributing())
 
     def test_the_section_keeps_every_rule(self):
         body = self.body()
-        for needle in ("Everything here is public.", "a name of an employer or customer",
+        for needle in ("Everything in this repository is public.", "a name of an employer or customer",
                        "a proprietary product or runtime", "a private repository",
                        "a reference to a private planning document", "tests/framework/tooling/test_public_text.py",
                        "the memory sizes of a real product", "secrets, keys or credentials",

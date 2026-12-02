@@ -1,6 +1,6 @@
 # ADR-0032: One repository for Crux and its optional framework
 
-Status: **Accepted** by the owner on 1 December 2026: M1 to M8 and the naming rules N1 to N9, listed under [Decisions taken](#decisions-taken). It amends [ADR-0001](0001-application-boundary-and-api-stability.md) and [ADR-0004](0004-product-composition-of-management-services.md) as stated under [Decisions](#decisions). The owner accepted this record in the Crux main session chat on 1 December 2026 (relayed by that session as the words "나머지는 모두 동의하는데 ...", meaning "I agree with all the rest, but ...", which approved this record among the items of the merge plan). The security policy wording of M7 follows the owner's direction of the same day in that chat. Later that day, in the same chat, the owner confirmed the naming rules N1 to N9 of M3 and the image layout of M2 (relayed as "모두 확정", meaning "all confirmed"), after asking to relax the rule that an area word must be the directory name (relayed as "저 규칙은 일부 완화하는게 나을듯한데", meaning "I think that rule should be relaxed somewhat"). This replaces the owner's earlier choice of names the same day ("둘 다 권장안대로", "both as recommended"), which kept a short internal prefix.
+Status: **Accepted** by the owner on 1 December 2026 in the Crux main session chat: M1 to M8 and the naming rules N1 to N9, listed under [Decisions taken](#decisions-taken). It amends [ADR-0001](0001-application-boundary-and-api-stability.md) and [ADR-0004](0004-product-composition-of-management-services.md) as stated under [Decisions](#decisions). The owner's words, their order and the earlier naming choice that they replaced are in the [approval record](../history/adr-0032-record.md).
 
 **Reader:** Crux maintainers and anyone who builds a product on Crux. **Decision:** the controller framework, today the separate repository `wonny-labs/crux-controller`, moves into this repository as an optional layer under `framework/`, with its full Git history. Crux stays usable without it. All its names, public and internal, are renamed once, before any release tag, to the `crux_framework_` and `crux_app_` areas (M3). Products start from one framework-based starter image, `templates/product/app/` (M2).
 
@@ -84,7 +84,7 @@ Each is its own reviewed change.
 
 ## Decisions taken
 
-The owner accepted M1 to M8 and N1 to N9 on 1 December 2026 in the Crux main session chat, with the words quoted in the status line.
+The owner accepted M1 to M8 and N1 to N9 on 1 December 2026 in the Crux main session chat, with the words quoted in the [approval record](../history/adr-0032-record.md).
 
 - M1 one repository, one module, one version; M2 the framework layout; M4 the framework interface category; M5 the amendment of ADR-0004 C1; M6 no aliases or compatibility header before the first tag; M8 the supersession of D3 and the architecture row: "나머지는 모두 동의하는데 ...".
 - M7 import by merge commit only, which cannot be undone; archive only after the last product that pins the old repository has moved: the same words. The security policy kept as `docs/framework/security.md` until #654 merges: the owner's direction of the same day in that chat.

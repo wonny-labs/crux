@@ -2,6 +2,8 @@
 
 Status: a guide for a product team that uses Crux as a west module and wants HTTPS web management, the SSH command line and SFTP, without reading the code. It adds no behaviour and no decision. Each statement cites a document or a file, and says whether it is **real**, **faked** or **untested**. The page is not re-verified with every change: the authoritative state is the code and the CI at the revision you use. Known lag: this page says no image composes the serial console, while `tests/native/cli_console` composes it on `native_sim`; the code wins.
 
+This guide composes the services yourself (ADR-0004 Route A, which [ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) M5 keeps); the optional [framework](framework/README.md) composes them for a product in its base image.
+
 To review the security model, read the [secure management review guide](secure-management-review.md); to check a board on your own bench, use your own board test procedure: none exists in this repository.
 
 **Nothing in this guide has run on a board.** Every result is Host, `native_sim` or a compile for RT1060-EVKB. `native_sim` uses the host's TCP stack and a test entropy source, so a result there shows that protocols and algorithms run, and not that anything is fast, small or safe on a device. See [what "real" means on `native_sim`](psa-crypto-design.md#what-real-means-on-native_sim).

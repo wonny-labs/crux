@@ -32,7 +32,6 @@ Crux at the revision that the note names. A header such as `<zephyr/net/sntp.h>`
 
 | Note | What it records | Crux revision read |
 |---|---|---|
-| [file-binding-has-no-public-header.md](file-binding-has-no-public-header.md) | A product could not bind the File provider with public means. Closed upstream since, by a published composition interface. | `56b5737`; the update names `37c92b18` |
 | [management-has-no-public-composition.md](management-has-no-public-composition.md) | Which management features (HTTPS, command lines, SFTP, Access and its services) had no public product composition, and the licence limits that stood in the way. Partly overtaken by `management`. | `a72032b2`, with an update for the later pin |
 | [s2-first-board-run.md](s2-first-board-run.md) | The two runs of the `net` image on one board and bench (9 and 12 November 2026): link up, ping answered, one TCP exchange echoed, and what the runs do not show. | pin `37c92b18` |
 | [base-reset-buttons.md](base-reset-buttons.md) | `base` on one board (30 November 2026): which reset button kept the retained boot record, and what the run does not show. | the pin at `23c682d` |
