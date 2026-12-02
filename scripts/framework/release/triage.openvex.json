@@ -1,10 +1,11 @@
 {
   "@context": "https://openvex.dev/ns/v0.2.0",
-  "@id": "https://github.com/wonny-labs/crux-controller/blob/main/release/triage.openvex.json",
-  "author": "crux-controller maintainers",
+  "@id": "https://github.com/wonny-labs/crux/blob/main/scripts/framework/release/triage.openvex.json",
+  "author": "Crux maintainers",
   "role": "Document Creator",
   "timestamp": "2026-11-29T00:11:23Z",
-  "version": 3,
+  "last_updated": "2026-12-02T15:12:35Z",
+  "version": 4,
   "statements": [
     {
       "vulnerability": {
@@ -16,7 +17,7 @@
       },
       "products": [
         {
-          "@id": "pkg:github/wonny-labs/crux-controller",
+          "@id": "pkg:github/wonny-labs/crux",
           "subcomponents": [
             {
               "@id": "pkg:github/zephyrproject-rtos/fatfs@4f60a12c58c3de4246857ad87c40239ecd93349b",
@@ -41,7 +42,7 @@
       },
       "products": [
         {
-          "@id": "pkg:github/wonny-labs/crux-controller",
+          "@id": "pkg:github/wonny-labs/crux",
           "subcomponents": [
             {
               "@id": "pkg:github/zephyrproject-rtos/fatfs@4f60a12c58c3de4246857ad87c40239ecd93349b",
@@ -66,7 +67,7 @@
       },
       "products": [
         {
-          "@id": "pkg:github/wonny-labs/crux-controller",
+          "@id": "pkg:github/wonny-labs/crux",
           "subcomponents": [
             {
               "@id": "pkg:github/zephyrproject-rtos/fatfs@4f60a12c58c3de4246857ad87c40239ecd93349b",
@@ -91,7 +92,7 @@
       },
       "products": [
         {
-          "@id": "pkg:github/wonny-labs/crux-controller",
+          "@id": "pkg:github/wonny-labs/crux",
           "subcomponents": [
             {
               "@id": "pkg:github/zephyrproject-rtos/fatfs@4f60a12c58c3de4246857ad87c40239ecd93349b",
@@ -116,7 +117,7 @@
       },
       "products": [
         {
-          "@id": "pkg:github/wonny-labs/crux-controller",
+          "@id": "pkg:github/wonny-labs/crux",
           "subcomponents": [
             {
               "@id": "pkg:github/zephyrproject-rtos/fatfs@4f60a12c58c3de4246857ad87c40239ecd93349b",
@@ -141,7 +142,7 @@
       },
       "products": [
         {
-          "@id": "pkg:github/wonny-labs/crux-controller",
+          "@id": "pkg:github/wonny-labs/crux",
           "subcomponents": [
             {
               "@id": "spdx-package-name:utilities"

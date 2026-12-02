@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/framework/release/assemble_bundle.py, scripts/framework/release/check_bundle.py and scripts/framework/release/rebuild_compare.py."""
+"""Tests of scripts/framework/release/assemble_bundle.py and scripts/framework/release/rebuild_compare.py, and of
+scripts/check-release-bundle.py on the bundles that the assembler writes."""
 
 import hashlib
+import importlib.util
 import json
 import pathlib
 import subprocess
@@ -11,12 +13,17 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "framework" / "release"))
-sys.path.insert(0, str(ROOT / "scripts" / "framework" / "budgets"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 import assemble_bundle  # noqa: E402
-import check_bundle  # noqa: E402
-import collect  # noqa: E402
+import firmware_identity  # noqa: E402
 import rebuild_compare  # noqa: E402
+
+CHECKER_SCRIPT = ROOT / "scripts" / "check-release-bundle.py"
+_SPEC = importlib.util.spec_from_file_location("check_release_bundle", CHECKER_SCRIPT)
+check_bundle = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(check_bundle)
+ALGORITHM = "crux-firmware-identity-v2"
 
 IMAGE = b"\x10\x20\x30\x40" * 16
 CONFIG = b"CONFIG_LOG=y\n# a comment\n# CONFIG_SHELL is not set\n\nCONFIG_MAIN_STACK_SIZE=4096\n"
@@ -116,14 +123,56 @@ class AssembleBundle(unittest.TestCase):
             bundle = make_bundle(base)
             manifest = read_manifest(bundle)
             image_sha256 = hashlib.sha256(IMAGE).hexdigest()
-            self.assertEqual(image_sha256, manifest["zephyr_bin_sha256"])
+            self.assertEqual(image_sha256, manifest["image_sha256"])
             self.assertEqual(
-                collect.firmware_identity(image_sha256, CONFIG, TARGET, base),
+                firmware_identity.firmware_identity(image_sha256, CONFIG, TARGET, base),
                 manifest["firmware_identity"],
             )
-            self.assertEqual("crux-firmware-identity-v2", manifest["firmware_identity_algorithm"])
+            self.assertEqual("crux-firmware-identity-v2", manifest["identity_algorithm"])
             self.assertEqual("0.1.0+1", manifest["product_version"])
             self.assertEqual("v0.1.0", manifest["release_tag"])
+
+    def test_manifest_follows_the_one_platform_schema(self):
+        # docs/schemas/release-manifest.schema.json: generic names, product fields under extensions.
+        with tempfile.TemporaryDirectory() as base:
+            manifest = read_manifest(make_bundle(base))
+            self.assertEqual(1, manifest["schema_version"])
+            self.assertEqual("1.0.1", manifest["toolchain_version"])
+            self.assertEqual("ubuntu-24.04", manifest["build_image"])
+            self.assertEqual({"security_counter": 0}, manifest["extensions"])
+            for old in ("zephyr_bin_sha256", "firmware_identity_algorithm", "sdk_version", "runner_image",
+                        "security_counter"):
+                self.assertNotIn(old, manifest)
+
+    def test_assemble_needs_a_target(self):
+        # No default board: the platform schema names no default target.
+        with tempfile.TemporaryDirectory() as base:
+            metadata = {key: value for key, value in METADATA.items() if key != "target"}
+            build = make_build_dir(base)
+            lock, pins = make_inputs(base)
+            spdx = make_spdx_dir(base)
+            with self.assertRaisesRegex(ValueError, "target"):
+                assemble_bundle.assemble(build, lock, pins, pathlib.Path(base) / "bundle", metadata, spdx_dir=spdx)
+
+    def test_assemble_refuses_product_metadata_of_another_form(self):
+        # The forms that this product's release takes; the platform schema allows more.
+        cases = (
+            ("product_version", "0.1.0"),
+            ("product_version", "0.1+1"),
+            ("security_counter", -1),
+            ("security_counter", "0"),
+            ("security_counter", True),
+            ("release_tag", "0.1.0"),
+            ("release_tag", "product-x-0.1.0"),
+            ("sdk_version", "1.0"),
+            ("sdk_version", "v1.0.1"),
+            ("runner_image", "ubuntu/24.04"),
+            ("runner_image", ""),
+        )
+        for name, value in cases:
+            with self.subTest(name=name, value=value), tempfile.TemporaryDirectory() as base:
+                with self.assertRaisesRegex(ValueError, name):
+                    make_bundle(base, **{name: value})
 
     def test_manifest_records_no_workspace_path(self):
         with tempfile.TemporaryDirectory() as base:
@@ -168,7 +217,7 @@ class AssembleBundle(unittest.TestCase):
             self.assertEqual(expected, manifest["spdx_hashes"])
 
     def test_spdx_files_stay_outside_the_bundle(self):
-        # West spdx writes absolute build paths, which check_bundle.py refuses in a bundle item.
+        # West spdx writes absolute build paths, which check-release-bundle.py refuses in a bundle item.
         with tempfile.TemporaryDirectory() as base:
             bundle = make_bundle(base)
             self.assertFalse(any(path.suffix == ".spdx" for path in bundle.rglob("*")))
@@ -193,10 +242,10 @@ class CheckBundle(unittest.TestCase):
         with tempfile.TemporaryDirectory() as base:
             bundle = make_bundle(base)
             manifest = read_manifest(bundle)
-            del manifest["zephyr_bin_sha256"]
+            del manifest["image_sha256"]
             write_manifest(bundle, manifest)
             problems = check_bundle.check(bundle)
-            self.assertTrue(any("zephyr_bin_sha256" in problem for problem in problems), problems)
+            self.assertTrue(any("image_sha256" in problem for problem in problems), problems)
 
     def test_schema_rejects_a_malformed_hash(self):
         with tempfile.TemporaryDirectory() as base:
@@ -207,23 +256,27 @@ class CheckBundle(unittest.TestCase):
             problems = check_bundle.check(bundle)
             self.assertTrue(any("firmware_identity" in problem for problem in problems), problems)
 
-    def test_schema_rejects_a_record_of_another_identity_definition(self):
-        # A record from before crux-firmware-identity-v2 has no algorithm field; its identity is v1.
+    def test_check_rejects_a_record_of_another_identity_definition(self):
+        # A record from before crux-firmware-identity-v2 has no algorithm field; its identity is v1. The release
+        # names the definition it expects (--identity-algorithm), because the platform schema allows others.
         for value in (None, "crux-firmware-identity-v1", "crux-firmware-identity-v3"):
             with self.subTest(value=value), tempfile.TemporaryDirectory() as base:
                 bundle = make_bundle(base)
                 manifest = read_manifest(bundle)
                 if value is None:
-                    del manifest["firmware_identity_algorithm"]
+                    del manifest["identity_algorithm"]
                 else:
-                    manifest["firmware_identity_algorithm"] = value
+                    manifest["identity_algorithm"] = value
                 write_manifest(bundle, manifest)
-                problems = check_bundle.check(bundle)
-                self.assertTrue(
-                    any("firmware_identity_algorithm" in problem for problem in problems), problems
-                )
+                problems = check_bundle.check(bundle, identity_algorithm=ALGORITHM)
+                self.assertTrue(any("identity_algorithm" in problem for problem in problems), problems)
+
+    def test_check_accepts_the_expected_identity_definition(self):
+        with tempfile.TemporaryDirectory() as base:
+            self.assertEqual([], check_bundle.check(make_bundle(base), identity_algorithm=ALGORITHM))
 
     def test_schema_rejects_a_manifest_without_spdx_hashes(self):
+        # spdx_hashes is optional in the platform schema; the release requires it by giving --spdx-dir.
         for value in (None, {}, {"app.txt": "0" * 64}, {"app.spdx": "short"}):
             with self.subTest(value=value), tempfile.TemporaryDirectory() as base:
                 bundle = make_bundle(base)
@@ -233,7 +286,7 @@ class CheckBundle(unittest.TestCase):
                 else:
                     manifest["spdx_hashes"] = value
                 write_manifest(bundle, manifest)
-                problems = check_bundle.check(bundle)
+                problems = check_bundle.check(bundle, spdx_dir=pathlib.Path(base) / "spdx")
                 self.assertTrue(any("spdx_hashes" in problem for problem in problems), problems)
 
     def test_check_accepts_spdx_files_that_match_the_manifest(self):
@@ -264,19 +317,27 @@ class CheckBundle(unittest.TestCase):
         with tempfile.TemporaryDirectory() as base:
             bundle = make_bundle(base)
             spdx = pathlib.Path(base) / "spdx"
-            script = str(ROOT / "scripts" / "framework" / "release" / "check_bundle.py")
-            command = [sys.executable, script, str(bundle), "--spdx-dir", str(spdx)]
+            script = str(CHECKER_SCRIPT)
+            command = [sys.executable, script, str(bundle), "--spdx-dir", str(spdx),
+                       "--identity-algorithm", ALGORITHM]
             clean = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(0, clean.returncode, clean.stderr)
             (spdx / "app.spdx").write_text("changed\n")
             changed = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(1, changed.returncode)
             self.assertIn("app.spdx", changed.stderr)
+            other = read_manifest(bundle)
+            other["identity_algorithm"] = "crux-firmware-identity-v1"
+            write_manifest(bundle, other)
+            (spdx / "app.spdx").write_text(SPDX["app.spdx"])
+            refused = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(1, refused.returncode)
+            self.assertIn("identity_algorithm", refused.stderr)
 
     def test_command_line_warns_when_no_spdx_folder_is_given(self):
         with tempfile.TemporaryDirectory() as base:
             bundle = make_bundle(base)
-            script = str(ROOT / "scripts" / "framework" / "release" / "check_bundle.py")
+            script = str(CHECKER_SCRIPT)
             result = subprocess.run([sys.executable, script, str(bundle)], capture_output=True, text=True)
             self.assertIn("SPDX files were not checked", result.stderr)
 
@@ -401,7 +462,7 @@ class CheckBundle(unittest.TestCase):
     def test_command_line_warns_when_no_private_string_list_is_given(self):
         with tempfile.TemporaryDirectory() as base:
             bundle = make_bundle(base)
-            script = str(ROOT / "scripts" / "framework" / "release" / "check_bundle.py")
+            script = str(CHECKER_SCRIPT)
             result = subprocess.run([sys.executable, script, str(bundle)], capture_output=True, text=True)
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertIn("no private-string list", result.stderr)
@@ -416,7 +477,7 @@ class CheckBundle(unittest.TestCase):
             write_manifest(bundle, manifest)
             names = pathlib.Path(base) / "private.txt"
             names.write_text("# a comment\n\nthrowaway-private-name\n")
-            script = str(ROOT / "scripts" / "framework" / "release" / "check_bundle.py")
+            script = str(CHECKER_SCRIPT)
             clean = subprocess.run([sys.executable, script, str(bundle)], capture_output=True, text=True)
             self.assertEqual(0, clean.returncode, clean.stderr)
             found = subprocess.run(
@@ -443,7 +504,7 @@ class RebuildCompare(unittest.TestCase):
             record = self.record(base)
             other = make_build_dir(pathlib.Path(base) / "other", image=IMAGE + b"\x00")
             problems = rebuild_compare.compare(record, other, TARGET)
-            self.assertTrue(any("zephyr_bin_sha256" in problem for problem in problems), problems)
+            self.assertTrue(any("image_sha256" in problem for problem in problems), problems)
 
     def test_rebuild_compare_fails_on_identity_difference(self):
         with tempfile.TemporaryDirectory() as base:
@@ -476,24 +537,39 @@ class RebuildCompare(unittest.TestCase):
             with self.subTest(value=value), tempfile.TemporaryDirectory() as base:
                 record = self.record(base)
                 if value is None:
-                    del record["firmware_identity_algorithm"]
+                    del record["identity_algorithm"]
                 else:
-                    record["firmware_identity_algorithm"] = value
+                    record["identity_algorithm"] = value
                 other = make_build_dir(pathlib.Path(base) / "other")
                 problems = rebuild_compare.compare(record, other, TARGET)
                 self.assertEqual(1, len(problems), problems)
-                self.assertIn("firmware_identity_algorithm", problems[0])
+                self.assertIn("identity_algorithm", problems[0])
                 self.assertIn("crux-firmware-identity-v2", problems[0])
                 self.assertIn(str(value or "crux-firmware-identity-v1"), problems[0])
 
     def test_rebuild_compare_still_compares_the_image_of_a_record_of_another_definition(self):
         with tempfile.TemporaryDirectory() as base:
             record = self.record(base)
-            del record["firmware_identity_algorithm"]
+            del record["identity_algorithm"]
             other = make_build_dir(pathlib.Path(base) / "other", image=IMAGE + b"\x00")
             problems = rebuild_compare.compare(record, other, TARGET)
             self.assertEqual(2, len(problems), problems)
-            self.assertTrue(any("zephyr_bin_sha256" in problem for problem in problems), problems)
+            self.assertTrue(any("image_sha256" in problem for problem in problems), problems)
+
+    def test_rebuild_compare_needs_a_target(self):
+        # No default board.
+        with tempfile.TemporaryDirectory() as base:
+            record = self.record(base)
+            other = make_build_dir(pathlib.Path(base) / "other")
+            with self.assertRaises(TypeError):
+                rebuild_compare.compare(record, other)
+            script = str(ROOT / "scripts" / "framework" / "release" / "rebuild_compare.py")
+            record_file = pathlib.Path(base) / "record.json"
+            record_file.write_text(json.dumps(record))
+            result = subprocess.run([sys.executable, script, "--record", str(record_file), "--build-dir", str(other)],
+                                    capture_output=True, text=True)
+            self.assertEqual(2, result.returncode)
+            self.assertIn("--target", result.stderr)
 
     def test_rebuild_compare_ignores_comment_only_configuration_changes(self):
         with tempfile.TemporaryDirectory() as base:

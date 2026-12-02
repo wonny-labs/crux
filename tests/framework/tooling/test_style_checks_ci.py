@@ -70,7 +70,9 @@ class SpdxStep(CannotBeSilenced):
     def test_the_existing_tooling_steps_are_unchanged(self):
         runs = [s.get("run") for s in steps_of("tooling")]
         self.assertIn("python -m pip install pyyaml", runs)
-        self.assertEqual("python -m unittest discover -s tests/framework/tooling -v", ci_map.run("tooling-tests").strip())
+        # CRUX_FRAMEWORK_REQUIRE_CMAKE=1: the CMake tests of the image identity fail instead of skipping without cmake.
+        self.assertEqual("CRUX_FRAMEWORK_REQUIRE_CMAKE=1 python -m unittest discover -s tests/framework/tooling -v",
+                         ci_map.run("tooling-tests").strip())
         # The secret scan of criterion 41 joined the job before the SPDX headers.
         self.assertEqual(["tooling-tests", "secret-scan", "spdx"], ci_map.ids("tooling"))
 

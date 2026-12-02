@@ -68,8 +68,10 @@ devcontainer = [
   ".github/workflows/framework-devcontainer.yml",
   "scripts/framework/ci/**",
 ]
-rebuild = [".github/workflows/framework-rebuild.yml", "scripts/framework/release/**", "scripts/framework/ci/**"]
-release = [".github/workflows/framework-release.yml", "scripts/framework/release/**", "west.yml", "scripts/framework/ci/**"]
+rebuild = [".github/workflows/framework-rebuild.yml", "scripts/framework/release/**", "scripts/framework/ci/**",
+           "scripts/firmware_identity.py"]
+release = [".github/workflows/framework-release.yml", "scripts/framework/release/**", "west.yml", "scripts/framework/ci/**",
+           "scripts/firmware_identity.py", "scripts/check-release-bundle.py", "docs/schemas/release-manifest.schema.json"]
 
 # One job per runner of each CI system. A job's env gives defaults that its checks see; the CI
 # system's own environment wins.
@@ -139,7 +141,7 @@ description = "Application template: a copy joins its own workspace, native_sim,
 id = "tooling-tests"
 job = "tooling"
 run = '''
-python -m unittest discover -s tests/framework/tooling -v
+CRUX_FRAMEWORK_REQUIRE_CMAKE=1 python -m unittest discover -s tests/framework/tooling -v
 '''
 scope = "always"
 fast = "always"
@@ -1293,7 +1295,7 @@ scope = "devcontainer"
 
 # --- rebuild -------------------------------------------------------------------------------------
 # Builds the base image twice, in two fresh workspaces at different paths, and compares zephyr.bin
-# and firmware_identity (crux-firmware-identity-v2, RELEASE.md). Each workspace switches the Mbed TLS group on after
+# and firmware_identity (crux-firmware-identity-v2, docs/product-composition.md "Identity"). Each workspace switches the Mbed TLS group on after
 # scripts/framework/check_mbed_only.py has checked its project list, as the base job does. A difference fails the job. It publishes nothing and uploads no
 # artefact. When a release record exists, the second build can be compared with that record
 # instead (see scripts/framework/release/rebuild_compare.py).
@@ -1450,18 +1452,18 @@ for begin, last in runs[:20]:
           f"{a[begin:last + 1][:32].hex()} / {b[begin:last + 1][:32].hex()}")
 PY
   # The difference of the two configurations as firmware_identity hashes them: normalised, with the
-  # west workspace of each build written as WEST_TOPDIR (scripts/framework/budgets/collect.py workspace_mapped_config,
+  # west workspace of each build written as WEST_TOPDIR (scripts/firmware_identity.py workspace_mapped_config,
   # also the configuration hash in the image identity); empty when they match.
   python - "$FIRST/crux/build/base" "$SECOND/crux/build/base" \
-    crux/scripts/framework/budgets <<'PY' || true
+    crux/scripts <<'PY' || true
 import difflib, pathlib, sys
 
 sys.path.insert(0, sys.argv[3])
-import collect
+import firmware_identity
 
 builds = [pathlib.Path(p) for p in sys.argv[1:3]]
-texts = [collect.workspace_mapped_config((build / "zephyr" / ".config").read_bytes(),
-                                         collect.west_topdir(build)).decode(errors="replace").splitlines()
+texts = [firmware_identity.workspace_mapped_config((build / "zephyr" / ".config").read_bytes(),
+                                                   firmware_identity.west_topdir(build)).decode(errors="replace").splitlines()
          for build in builds]
 diff = list(difflib.unified_diff(*texts, "first/.config (mapped)",
                                  "second/.config (mapped)", lineterm=""))
@@ -1635,8 +1637,8 @@ job = "release"
 run = '''
 cd ..
 FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
-python crux/scripts/framework/release/check_bundle.py bundle \
-  --spdx-dir "$FRESH/crux/build/base/spdx"
+python crux/scripts/check-release-bundle.py bundle \
+  --spdx-dir "$FRESH/crux/build/base/spdx" --identity-algorithm crux-firmware-identity-v2
 '''
 scope = "release"
 
@@ -1682,7 +1684,7 @@ mkdir extended/spdx
 cp "$FRESH/crux/build/base/spdx/"*.spdx extended/spdx/ 2>/dev/null || true
 cp "$FRESH/crux/build/base/provenance.json" extended/ 2>/dev/null || true
 ls extended/spdx | head
-python crux/scripts/framework/release/check_bundle.py extended 2>&1 | grep 'absolute path' | head -20 || true
+python crux/scripts/check-release-bundle.py extended 2>&1 | grep 'absolute path' | head -20 || true
 '''
 scope = "release"
 

@@ -233,6 +233,19 @@ class TriageDocument(unittest.TestCase):
     def test_the_repository_triage_file_is_a_valid_document(self):
         check_triage.load_triage(ROOT / "scripts" / "framework" / "release" / "triage.openvex.json")
 
+    def test_the_repository_triage_file_names_this_repository(self):
+        # The framework moved into Crux (ADR-0032): the document and its products are Crux's, at the path
+        # where the document lives. OpenVEX asks for a higher version on any change.
+        path = ROOT / "scripts" / "framework" / "release" / "triage.openvex.json"
+        doc = json.loads(path.read_text())
+        self.assertEqual("https://github.com/wonny-labs/crux/blob/main/scripts/framework/release/triage.openvex.json",
+                         doc["@id"])
+        self.assertEqual("Crux maintainers", doc["author"])
+        self.assertGreaterEqual(doc["version"], 4)
+        products = {product["@id"] for item in doc["statements"] for product in item["products"]}
+        self.assertEqual({"pkg:github/wonny-labs/crux"}, products)
+        self.assertNotIn("crux-controller", path.read_text())
+
     def test_an_unknown_status_is_refused(self):
         self.assert_invalid(document(statement("ignored")), "status")
 

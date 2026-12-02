@@ -107,15 +107,18 @@ EXPECTED_FULL_LAST = {
 # changes included. The checks of the other three workflows run only for the paths of their scope.
 # A called workflow has no path filter (Crux's ci.yml calls every workflow and its ci-gate needs
 # them all), so the scope in the map file is the only filter; these are the path filters that the
-# three workflows had before the import, unchanged.
+# three workflows had before the import, plus the release checker, its schema and the identity module,
+# which moved out of scripts/framework/release/ when the release tools became one.
 PATH_FILTERED = {"devcontainer", "rebuild", "release"}
 SCOPES = {
     "devcontainer": ["scripts/framework/pending/devcontainer/**", "scripts/framework/dev-shell.sh",
                      "scripts/framework/bootstrap.sh", "scripts/framework/pending/vscode/**", "west.yml",
                      ".github/workflows/framework-devcontainer.yml", "scripts/framework/ci/**"],
-    "rebuild": [".github/workflows/framework-rebuild.yml", "scripts/framework/release/**", "scripts/framework/ci/**"],
+    "rebuild": [".github/workflows/framework-rebuild.yml", "scripts/framework/release/**", "scripts/framework/ci/**",
+                "scripts/firmware_identity.py"],
     "release": [".github/workflows/framework-release.yml", "scripts/framework/release/**", "west.yml",
-                "scripts/framework/ci/**"],
+                "scripts/framework/ci/**", "scripts/firmware_identity.py", "scripts/check-release-bundle.py",
+                "docs/schemas/release-manifest.schema.json"],
 }
 EVERY_CHANGE = {job for job in EXPECTED_FULL if job not in PATH_FILTERED}
 # Which workflow runs which jobs of the map file.
@@ -272,6 +275,14 @@ class FullTierScopeTest(unittest.TestCase):
 
     def test_a_release_change_also_runs_the_rebuild_and_the_release_dry_run(self):
         self.assertEqual(EVERY_CHANGE | {"rebuild", "release"}, self.jobs(["scripts/framework/release/assemble_bundle.py"]))
+
+    def test_a_change_of_the_shared_release_tools_runs_their_dry_runs(self):
+        # The release checker and its schema serve Crux and the framework; the identity module serves both
+        # dry runs.
+        self.assertEqual(EVERY_CHANGE | {"rebuild", "release"}, self.jobs(["scripts/firmware_identity.py"]))
+        for path in ("scripts/check-release-bundle.py", "docs/schemas/release-manifest.schema.json"):
+            with self.subTest(path=path):
+                self.assertEqual(EVERY_CHANGE | {"release"}, self.jobs([path]))
 
     def test_a_manifest_change_runs_the_dev_container_and_the_release_dry_run(self):
         self.assertEqual(EVERY_CHANGE | {"devcontainer", "release"}, self.jobs(["west.yml"]))

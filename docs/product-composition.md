@@ -15,7 +15,7 @@ Dependencies run one way: product to Crux to Zephyr. Crux knows nothing about an
 | Checks | `west crux-pins`, the Zephyr baseline gate and `scripts/record-build-provenance.py` | Running them in its own CI and keeping the results |
 | Third-party changes | Only what Crux itself needs | The route it takes and the pin in its manifest. The organisation, not a product, owns each fork and vendor repository, its tags, its `-acmeN` counter and its carried-changes list |
 | Versions | Its own tags, once they exist | The product version and its security counter |
-| Release | A provisional [bundle schema and checker](release-bundle-checker.md), not frozen. No assembler, no signing and no SBOM reduction tool | The release branch, the lock file, signing and what goes outward. A public product repository publishes hashes only, see [Release bundle](#release-bundle) |
+| Release | A provisional [bundle schema and checker](release-bundle-checker.md), not frozen. No generic product assembler, no signing and no SBOM reduction tool | The release branch, the lock file, signing and what goes outward. A public product repository publishes hashes only, see [Release bundle](#release-bundle) |
 | Commercial modules | Nothing. Crux's manifest names only public modules | Their names, URLs and licences, in product or organisation manifests |
 
 ## Structure
@@ -746,7 +746,7 @@ Build at the same absolute path when you compare two builds of one source. The e
 
 A bundle is a folder of text items and one `release-manifest.json` that lists the hash of each other item. It holds hashes and identities, never an image.
 
-A provisional schema and checker for it exist in this repository: the manifest schema [`docs/schemas/release-manifest.schema.json`](schemas/release-manifest.schema.json) and the checker [`scripts/check-release-bundle.py`](../scripts/check-release-bundle.py). [Release bundle schema and checker](release-bundle-checker.md) describes them, what the checker refuses and what it cannot detect. They are not frozen before a product's first real release, and no product release has been made with them. The assembler that writes the bundle does not exist, so a product writes its own bundle. The checker is the last step before an item leaves the repository, and it only reads.
+A provisional schema and checker for it exist in this repository: the manifest schema [`docs/schemas/release-manifest.schema.json`](schemas/release-manifest.schema.json) and the checker [`scripts/check-release-bundle.py`](../scripts/check-release-bundle.py). [Release bundle schema and checker](release-bundle-checker.md) describes them, what the checker refuses and what it cannot detect. They are not frozen before a product's first real release, and no product release has been made with them. There is no generic product assembler, so a product writes its own bundle. The framework's release has its own assembler for the base image ([framework release](framework/release.md)). The checker is the last step before an item leaves the repository, and it only reads.
 
 | Item | Source | Audience |
 | --- | --- | --- |
@@ -769,7 +769,7 @@ Repairing identity and adding prebuilt libraries applies from the first release,
 
 ## Identity
 
-`firmware_identity` in `provenance.json` is for comparing builds across workspaces. `scripts/record-build-provenance.py` records the definition `crux-firmware-identity-v2`, and every record names it in its `algorithm` field. The digest that the script prints is the SHA-256 of the record below, as JSON with sorted keys and the separators `,` and `:`:
+`firmware_identity` in `provenance.json` is for comparing builds across workspaces. This section is the definition of `crux-firmware-identity-v2`, and `scripts/firmware_identity.py` is its one implementation: `scripts/record-build-provenance.py`, the framework's budget and release scripts and the framework image build use it. Every record names the definition next to the value, in `provenance.json` in its `algorithm` field. The digest that the script prints is the SHA-256 of the record below, as JSON with sorted keys and the separators `,` and `:`:
 
 - `algorithm`: `crux-firmware-identity-v2`;
 - `target`: the build target, such as `mimxrt1060_evk@B//qspi`;
@@ -780,7 +780,7 @@ Repairing identity and adding prebuilt libraries applies from the first release,
 
 `<workspace>` is the west `topdir` that `west build` writes into `build_info.yml` in the build directory, without trailing `/` characters. If nothing is left of it, nothing is replaced. The script refuses a build without a `topdir`, and a build whose `topdir` is not the resolved workspace of the captured inputs: name a workspace that is reached through a symbolic link by its real path. No record holds the path.
 
-The definition is the one of the consumer repository crux-controller (its `RELEASE.md`, "Firmware identity"), so the name means the same bytes in both repositories. `tests/build/test_firmware_identity.py` checks vectors computed with that repository's code.
+`tests/build/test_firmware_identity.py` checks the module against vectors computed before the framework moved into this repository, so the move changed no value.
 
 **Why v2.** Since Zephyr v4.5.0, the Mbed TLS module sets the promptless Kconfig strings `TF_PSA_CRYPTO_MODULE_DIR` and `TF_PSA_CRYPTO_DISPATCH_DIR` to absolute paths in the workspace, and a configuration file cannot change them. `crux-firmware-identity-v1` hashed step 1 only, so the same firmware built in two workspaces got two identities. v2 replaces only the workspace prefix, so another module path or a path outside the workspace still gives another identity: a fault shows as "different", never as "same". Building every time in one fixed path was rejected, because it hides path faults and binds every setup to one layout. Removing the two symbols before hashing was rejected, because it is a deny list that misses the next path symbol.
 
@@ -863,7 +863,7 @@ Linux products are not covered yet. There is no Yocto layer.
 - A real commercial module or vendor delivery. `vendor-runtime` was an invented stand-in. A vendor merge with a conflict was not tried.
 - The comparison of a soft fork with patch files on a fresh workspace.
 - `west blobs`, or a delivery kept outside the checkout. What this guide says of `west blobs` comes from reading its source at v4.4.2.
-- A real product bundle through the [release bundle checker](release-bundle-checker.md). Its tests use invented bundles, and nothing was built with Zephyr for them. The assembler is not built.
+- A real product bundle through the [release bundle checker](release-bundle-checker.md). Its tests use invented bundles, and nothing was built with Zephyr for them. No generic product assembler is built.
 - Signing, a physical board, or a baseline upgrade through a fork.
 - A real Zephyr patch release, or the baseline gate on one. The steps above ran on fake repositories only.
 - A vendor project built as a Zephyr module. What this guide says of its place in the SBOM, and of a purl on an `https://` URL, comes from reading `zspdx/walker.py` at v4.4.2.
