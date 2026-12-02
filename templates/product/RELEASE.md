@@ -46,7 +46,7 @@ Take the line, the delivery and the hash list digest from the configure output o
 
 | Kit | Kit line | Delivery tag | Work tag | Commit SHA | Hash list digest | Location | Receipt | Licence record |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `<kit>` | `<line>` | `<vendor/delivery>` | `<work/delivery-orgN, or empty>` | `<commit SHA>` | `<SHA-256 printed by the module>` | `<west project, or sources held outside Git>` | `<receipt hash, archive location>` | `<SPDX identifier or LicenseRef, and where the licence text is kept>` |
+| `<kit>` | `<line>` | `<upstream/delivery>` | `<work/delivery-orgN, or empty>` | `<commit SHA>` | `<SHA-256 printed by the module>` | `<west project, or sources held outside Git>` | `<receipt hash, archive location>` | `<SPDX identifier or LicenseRef, and where the licence text is kept>` |
 
 | Module | Tag | Commit SHA | Kit lines built | Kit lines tested on a board |
 | --- | --- | --- | --- | --- |

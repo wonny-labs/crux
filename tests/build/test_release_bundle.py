@@ -320,15 +320,15 @@ class VendorDeliveriesAndReplacedModules(BundleTestCase):
                 self.assertRefused(problems, "vendor_deliveries[0]")
 
     def test_a_delivery_tag_in_the_guides_vendor_and_work_forms_is_accepted(self):
-        # The Product Composition Guide tags a delivery vendor/<delivery> and a released
+        # The Product Composition Guide tags a delivery upstream/<delivery> and a released
         # working-branch commit work/<delivery>-<org><n>.
-        for tag in ("vendor/1.1.0", "work/1.0.1-acme1"):
+        for tag in ("upstream/1.1.0", "work/1.0.1-acme1"):
             with self.subTest(tag=tag), tempfile.TemporaryDirectory() as base:
                 bundle = make_bundle(base, vendor_deliveries=[{**self.DELIVERY, "delivery_tag": tag}])
                 self.assertEqual([], CHECKER.check(bundle))
 
     def test_a_delivery_tag_refuses_empty_absolute_and_dot_segments(self):
-        for tag in ("/vendor/1.1.0", "vendor//1.1.0", "vendor/", "vendor/../x", "vendor/.x", ""):
+        for tag in ("/upstream/1.1.0", "upstream//1.1.0", "upstream/", "upstream/../x", "upstream/.x", ""):
             with self.subTest(tag=tag), tempfile.TemporaryDirectory() as base:
                 delivery = {**self.DELIVERY, "delivery_tag": tag}
                 problems = CHECKER.check(make_bundle(base, vendor_deliveries=[delivery]))

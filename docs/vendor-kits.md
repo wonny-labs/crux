@@ -11,7 +11,7 @@ The names `acme`, `acmeco`, `kit-a`, `kit-a-module`, `product-x`, `git.example` 
 | Kit | What a vendor delivers for one product family: sources, prebuilt libraries, headers, and licence and identity files |
 | Line | A maintained series of deliveries that stay compatible with each other, such as `1.x` and `2.x`. A new line is usually a vendor's major or service-pack release |
 | Delivery | One numbered drop of a line, as received, such as `1.1.0` |
-| Kit repository | The organisation's internal Git repository that holds the deliveries of one kit, on the [vendor branch](product-composition.md#vendor-branch) pattern |
+| Kit repository | The organisation's internal Git repository that holds the deliveries of one kit, on the [vendor branch](product-composition.md#vendor-branch) pattern, with the ref names given there |
 | Kit module | A Zephyr module, owned by the organisation, that compiles the kit for Zephyr and Crux: CMake, Kconfig, glue code and the committed hash lists of the deliveries it accepts |
 | Product | A product repository, as in the Product Composition Guide. It pins one line of each kit it uses |
 
@@ -19,7 +19,7 @@ The names `acme`, `acmeco`, `kit-a`, `kit-a-module`, `product-x`, `git.example` 
 
 | Part | Lives in | Owner | Never in |
 | --- | --- | --- | --- |
-| Kit sources, as delivered | The kit repository, branch `vendor-<line>`, one commit per delivery | The organisation, with a named owner per kit, as for a fork | Any public repository, Crux included |
+| Kit sources, as delivered | The kit repository, branch `upstream/<line>.x`, one commit per delivery | The organisation, with a named owner per kit, as for a fork | Any public repository, Crux included |
 | Local changes to the kit | The kit repository, branch `work-<line>` | The same owner | Any public repository |
 | Licence and identity files of the kit (licence keys, device identity masks, signed vendor certificates) | Outside every repository. The build reads them from a path, and the module holds only their expected SHA-256 | The product owner | Any repository, public or internal. See [Licence and identity inputs](#licence-and-identity-inputs) |
 | Glue code, CMake, Kconfig, hash lists | The kit module | The organisation | A public repository, if the glue code itself reveals licensed material |
@@ -89,8 +89,8 @@ A hash list taken after unpacking proves that the vendor branch equals what was 
 Import each delivery into a clean working tree (`git clean -fdx` first), with `core.autocrlf=false`, and refuse symbolic links, so that what git stores is what was received. A line-ending conversion on checkout changes the bytes, and the tree then shows as unknown, so:
 
 - **Working branches** (`work-<line>`): commit a `.gitattributes` with `* -text`. Their lists come from work tags, so the file is part of what those lists describe.
-- **Vendor branches** (`vendor-<line>`): commit nothing extra. A committed file would be an extra file in the `vendor/<delivery>` tag, so the guide's tag check against the delivery's list would always report it, a whole-tree list of a checkout at that tag would no longer equal the delivery's list, and the `git rm -rq .` before each delivery would delete it anyway. Rely on `core.autocrlf=false` at import and the guide's `git cat-file` check, or put `* -text` in each clone's own, uncommitted `.git/info/attributes`.
-- **Kit module**: commit a `.gitattributes` with `*.sha256 -text`. Then check the delivery tag against its list, as the [vendor branch](product-composition.md#vendor-branch) section shows. Sign the `vendor/*` and `work/*` tags if the organisation's Git server can verify tag signatures.
+- **Upstream branches** (`upstream/<line>.x`): commit nothing extra. A committed file would be an extra file in the `upstream/<delivery>` tag, so the guide's tag check against the delivery's list would always report it, a whole-tree list of a checkout at that tag would no longer equal the delivery's list, and the `git rm -rq .` before each delivery would delete it anyway. Rely on `core.autocrlf=false` at import and the guide's `git cat-file` check, or put `* -text` in each clone's own, uncommitted `.git/info/attributes`.
+- **Kit module**: commit a `.gitattributes` with `*.sha256 -text`. Then check the delivery tag against its list, as the [vendor branch](product-composition.md#vendor-branch) section shows. Sign the `upstream/*` and `work/*` tags if the organisation's Git server can verify tag signatures.
 
 ## A worked example: one kit, two lines
 
@@ -102,10 +102,10 @@ The repository follows the [vendor branch](product-composition.md#vendor-branch)
 
 | Ref | Kind | Points to |
 | --- | --- | --- |
-| `vendor-1.x` | Branch | The latest delivery of line `1.x`, as received |
+| `upstream/1.x` | Branch | The latest delivery of line `1.x`, as received |
 | `work-1.x` | Branch | Line `1.x` with the organisation's local changes, each delivery merged |
-| `vendor-2.x`, `work-2.x` | Branches | The same for line `2.x`. `work-2.x` started from `work-1.x`, so local changes carry over and each is reviewed at the merge |
-| `vendor/<delivery>` | Annotated tag | Each delivery as received, such as `vendor/1.1.0`, `vendor/1.1.1`, `vendor/2.0.0` |
+| `upstream/2.x`, `work-2.x` | Branches | The same for line `2.x`. `work-2.x` started from `work-1.x`, so local changes carry over and each is reviewed at the merge |
+| `upstream/<delivery>` | Annotated tag | Each delivery as received, such as `upstream/1.1.0`, `upstream/1.1.1`, `upstream/2.0.0` |
 | `work/<delivery>-<org><n>` | Annotated tag | Each released commit of a working branch, such as `work/1.1.1-acme1`, `work/2.0.0-acme1`. The delivery in the name is the last one merged |
 
 Local commits on a working branch use the subject tags and `Upstream-Status` trailers of [soft forks](product-composition.md#soft-forks). A change that must never reach the vendor or any public repository is tagged `[acme noup]` and its trailer says why.
@@ -169,7 +169,7 @@ The path, `modules/kits/kit-a`, does not change with the line. The revision carr
 
 ### Applying a fix delivery to line 1.x
 
-1. The kit owner imports delivery `1.1.1` on `vendor-1.x`, checks it against its list and receipt, tags `vendor/1.1.1`, merges it into `work-1.x`, resolves and reviews any conflict, and tags the released commit `work/1.1.1-acme1`. Line `2.x` is not touched.
+1. The kit owner imports delivery `1.1.1` on `upstream/1.x`, checks it against its list and receipt, tags `upstream/1.1.1`, merges it into `work-1.x`, resolves and reviews any conflict, and tags the released commit `work/1.1.1-acme1`. Line `2.x` is not touched.
 2. The module owner adds `kit-hashes/1.x/1.1.1.sha256` and, if products compile the working branch, `kit-hashes/1.x/1.1.1-acme1.sha256`, builds and tests, and tags the module (`v1.3.0` in shape A, or the next tag of `main` in shape B, with "built: 1.x at 1.1.1" in its notes).
 3. Each product on line `1.x` moves both pins in one change, runs its checks and makes a new product version, as in [Upgrades and security fixes](product-composition.md#upgrades-and-security-fixes).
 
@@ -264,7 +264,7 @@ This page does not change the accepted guidance. B is listed for the owner's dec
 
 The [release record template](../templates/product/RELEASE.md) gains a section for vendor kits and a section for the build environment. For each kit: the line, the delivery tag, the work tag, the commit SHA, the hash-list digest that the module printed, the receipt hash, the location (west project, or sources held outside Git), the licence record, and the module tag that compiled it.
 
-The provisional [release manifest schema](release-bundle-checker.md) has `vendor_deliveries` with a project, a delivery tag and the hash of its hash list. Its delivery tag pattern now accepts the `vendor/<delivery>` and `work/<delivery>-<org><n>` forms of the vendor branch section; it refused the slash before. Which pair goes there: the delivery tag `vendor/<delivery>` of the last delivery merged and the SHA-256 of that delivery's own hash list, as the [vendor branch](product-composition.md#vendor-branch) section asks. The schema also accepts a `work/` tag, but this page recommends the `vendor/` tag in `vendor_deliveries`, so that the field always names a delivery as received. When the module matched a released working state, its work tag and the digest the module printed go in `extensions`. Everything else on this page goes into the manifest's `extensions` object until the schema is extended. A proposed shape for that extension, a `kits` list (name, line, delivery, delivery tag, location, commit, hash-list hash, receipt hash, licence reference) and a `modules` list (name, tag, commit, kit lines built and tested), is an [open question](#open-questions) and is not in the schema.
+The provisional [release manifest schema](release-bundle-checker.md) has `vendor_deliveries` with a project, a delivery tag and the hash of its hash list. Its delivery tag pattern now accepts the `upstream/<delivery>` and `work/<delivery>-<org><n>` forms of the vendor branch section; it refused the slash before. Which pair goes there: the delivery tag `upstream/<delivery>` of the last delivery merged and the SHA-256 of that delivery's own hash list, as the [vendor branch](product-composition.md#vendor-branch) section asks. The schema also accepts a `work/` tag, but this page recommends the `vendor/` tag in `vendor_deliveries`, so that the field always names a delivery as received. When the module matched a released working state, its work tag and the digest the module printed go in `extensions`. Everything else on this page goes into the manifest's `extensions` object until the schema is extended. A proposed shape for that extension, a `kits` list (name, line, delivery, delivery tag, location, commit, hash-list hash, receipt hash, licence reference) and a `modules` list (name, tag, commit, kit lines built and tested), is an [open question](#open-questions) and is not in the schema.
 
 The best evidence that a record is complete is a rebuild: two builds from the frozen manifest in fresh workspaces at different paths give the same image hash and `firmware_identity` ([Identity](product-composition.md#identity)). Record that result.
 
@@ -278,6 +278,7 @@ Sources opened on 2026-11-17. "Verified" means the statement was read on that pa
 | Optional groups off by default, enabled with `group-filter: [+group]` or `west config manifest.group-filter +group` | West: all groups are enabled unless the manifest or configuration disables them with `-`. Android repo: a project in the `notdefault` group is not synced unless asked | [west manifests](https://docs.zephyrproject.org/latest/develop/west/manifest.html) and the [repo manifest format](https://gerrit.googlesource.com/git-repo/+/HEAD/docs/manifest-format.md): verified both | Follows; the off state comes from the manifest that disables the group with `-`, not from west: Crux's `west.yml` for Crux's groups, and the product manifest for its kit groups |
 | Pin by full SHA, tag in a comment, frozen lock for a release | West: `west manifest --freeze` rewrites each revision to a SHA, and the page warns that following a branch gives no reproducible `west update`. Repo: a revision may be a SHA, though its page says SHAs "have not been extensively tested" | Both pages above: verified | Follows |
 | Vendor branch: each delivery imported unmodified, tagged, merged into a working line; files the vendor dropped are removed | The classic vendor branch: import each drop on a vendor line, tag it, merge the difference into the local line; removed files must be deleted by hand or by a helper script | [Version Control with Subversion, "Vendor Branches"](https://svnbook.red-bean.com/en/1.7/svn.advanced.vendorbr.html): verified | Follows. One vendor branch per line is this guide's addition, for fix deliveries on an older line |
+| Ref names `upstream/<line>.x` and `upstream/<delivery>` | Debian DEP-14 (state: Candidate) puts imports under `upstream/` with series branches `upstream/<series>.x`; `gbp import-orig` defaults to the tag `upstream/%(version)s` | [DEP-14](https://dep-team.pages.debian.net/deps/dep14/) and the [`gbp import-orig` manual](https://honk.sigxcpu.org/projects/git-buildpackage/manual-html/man.gbp.import.orig.html) | Follows the shape. Documented but optional: both are for Debian packaging. The `-p<n>` suffix is a Crux convention. Sources: [Ref names](product-composition.md#vendor-branch) |
 | Hash list in `sha256sum` format, sorted, digest of the list | Go's module directory hash `h1:` is the SHA-256 of sorted `sha256sum`-style lines, base64-encoded. SPDX 2.3's package verification code is the SHA-1 of the sorted per-file SHA-1 values, without file names | [Go dirhash](https://pkg.go.dev/golang.org/x/mod/sumdb/dirhash) and [SPDX 2.3.1, 7.9](https://spdx.github.io/spdx-spec/v2.3.1/package-information/#79-package-verification-code-field): verified both | Follows Go's form, hex not base64. Unlike the SPDX code it includes file names, so a rename changes the digest |
 | Sorting under the C locale | Reproducible builds: sort file lists with `LC_ALL=C` to avoid locale-dependent order | [reproducible-builds.org, archives](https://reproducible-builds.org/docs/archives/): verified | Follows |
 | Binary deliveries identified by hash and licence | Zephyr blobs: each blob in `module.yml` has `path`, `sha256`, `type`, `version`, `license-path`, `url`, `description` and `doc-url`, and Zephyr hosts no blobs in its repositories | [Zephyr modules](https://docs.zephyrproject.org/latest/develop/modules.html) and [binary blobs](https://docs.zephyrproject.org/latest/contribute/bin_blobs.html): verified the field list | Follows in substance. A kit module could declare prebuilt libraries as blobs; not tried |
@@ -295,7 +296,7 @@ None of these is adopted, and none changes an existing rule.
 3. **Vulnerability information for kits.** A commercial kit has no public advisory feed. Recommended: a named owner per kit who collects the vendor's advisories, and, once the release record's vulnerability check exists, a statement per kit of whether each known issue affects the product.
 4. **Long-lived products on a short-lived baseline.** Products live far longer than a regular Zephyr release is maintained. Recommended: prefer an LTS baseline for a product that ships, or record the plan to move off the current one; keep an inventory of maintained kit and fork lines with their planned end dates.
 5. **Mirrors and build image.** Recommended: an internal mirror of every public upstream for release builds, and the build container recorded by digest, not by tag.
-6. **Vendor-branch commit origin.** Recommended: an `Origin:` trailer on vendor-branch commits that names the delivery and receipt, after Debian's DEP-3 patch header; DEP-3 was **not opened** for this page.
+6. **Upstream-branch commit origin.** Recommended: an `Origin:` trailer on upstream-branch commits that names the delivery and receipt, after Debian's DEP-3 patch header; DEP-3 was **not opened** for this page.
 
 ## Open questions
 
@@ -318,7 +319,7 @@ Not done here. Each needs the owner's approval for that path.
 **What was run**
 
 - `tests/build/test_vendor_kit_template.py`: the hash tool on invented trees, including a comparison with the `find`, `sort` and `sha256sum` (or `shasum -a 256`) pipeline; the CMake function in CMake script mode (`cmake -P`) for the known, unknown, override, release (including `ZEPHYR_MODULES`), Python selection and line cases; the function in a minimal CMake project, to show that kit files and hash lists become configure dependencies with a `CONFIGURE_DEPENDS` glob (Unix Makefiles generator) and, where `ninja` is installed, that a rebuild repeats the check after a changed, added or removed kit file or a changed hash list (Ninja generator); and structure checks of this page and the release record.
-- `tests/build/test_release_bundle.py`: the schema accepts `vendor/1.1.0` and `work/1.0.1-acme1` and still refuses empty, absolute and dot segments.
+- `tests/build/test_release_bundle.py`: the schema accepts `upstream/1.1.0` and `work/1.0.1-acme1` and still refuses empty, absolute and dot segments.
 
 **What was not run**
 

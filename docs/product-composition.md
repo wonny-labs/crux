@@ -1,6 +1,6 @@
 # Product Composition Guide
 
-**Status: adopted practice, 2026-11-04.** The routes below are provisional until the first products have tried them. No Crux release tag exists yet: the first tag waits for that trial. A provisional schema and checker for the release bundle now exist in this repository, see [Release bundle](#release-bundle). They are not frozen, and no product release has been made with them. The baseline gate warns by default until consumers reach the baseline. This guide records how a product on Crux can compose, check, version and release its firmware, and what was run to support that. See [Limits](#limits).
+**Status: adopted practice, 2026-11-04. Vendor ref names: owner decision of 2 December 2026, see [Vendor branch](#vendor-branch).** The routes below are provisional until the first products have tried them. No Crux release tag exists yet: the first tag waits for that trial. A provisional schema and checker for the release bundle now exist in this repository, see [Release bundle](#release-bundle). They are not frozen, and no product release has been made with them. The baseline gate warns by default until consumers reach the baseline. This guide records how a product on Crux can compose, check, version and release its firmware, and what was run to support that. See [Limits](#limits).
 
 Use it with the [product template](../templates/product/README.md), a small directory you copy to start a product repository. For other ways to consume Crux, see the [Build and Integration Guide](build.md).
 
@@ -229,51 +229,55 @@ flowchart TD
 
 ### Vendor branch
 
-Keep one vendor branch and one working branch per delivery line. [Vendor kits across repositories](vendor-kits.md) works through one kit with two lines, a module that compiles it and a product that pins one line. Import each delivery unmodified on its line's vendor branch, tag it and keep local changes as commits on the working branch. Merge each delivery into its line's working branch and pin the merge commit's SHA in `west.yml`.
+Keep one upstream branch and one working branch per delivery line. [Vendor kits across repositories](vendor-kits.md) works through one kit with two lines, a module that compiles it and a product that pins one line. Import each delivery unmodified on its line's upstream branch, tag it and keep local changes as commits on the working branch. Merge each delivery into its line's working branch and pin the merge commit's SHA in `west.yml`.
 
-A fix delivery for an older line stays on that line. On one linear vendor branch it would drag the current tree back. Use branch names that git allows beside each other, such as `vendor-1.x` and `work-1.x`, never `vendor/1.x` beside a branch `vendor`.
+A fix delivery for an older line stays on that line. On one linear upstream branch it would drag the current tree back. Use branch names that git allows beside each other, such as `upstream/1.x` and `work-1.x`, never `upstream/1.x` beside a branch `upstream`.
+
+**Ref names (owner decision of 2 December 2026).** "Upstream" covers public upstream projects and vendor kit imports alike. In a kit repository, received deliveries stay unmodified on branches `upstream/<line>.x` and annotated tags `upstream/<delivery>`, such as `upstream/1.x` and `upstream/1.0.0`. The repository name says which vendor; the refs do not. Consumers pin the commit SHA. The suffix `-p<n>` (as in `upstream/1.0.0-p1`) marks a Crux-patched variant of a delivery, never a delivery as received. Do not add a Git remote named `upstream` to the kit repository: its remote-tracking refs would share names with the local `upstream/*` branches, and git warns that such names are ambiguous.
+
+Standard: the shapes `upstream/<series>.x` and `upstream/<version>` follow Debian DEP-14, whose state is Candidate, and the defaults of git-buildpackage `import-orig` (`--upstream-tag` is `upstream/%(version)s`). Label: documented but optional. Sources read: [DEP-14](https://dep-team.pages.debian.net/deps/dep14/) and the [`gbp import-orig` manual](https://honk.sigxcpu.org/projects/git-buildpackage/manual-html/man.gbp.import.orig.html). Both are for Debian packaging, not general Git rules. `-p<n>` is a Crux convention (project-specific). The `/vendor/` layout of the Subversion book is a repository path, not a Git ref convention.
 
 ```sh
 # The first delivery of line 1.x, in a new internal repository.
-git switch -c vendor-1.x
+git switch -c upstream/1.x
 # Unpack delivery 1.0.0 here, as received.
 git add -A -f
-git commit -m "vendor: import delivery 1.0.0"
-git tag -a vendor/1.0.0 -m "delivery 1.0.0"
+git commit -m "upstream: import delivery 1.0.0"
+git tag -a upstream/1.0.0 -m "delivery 1.0.0"
 git switch -c work-1.x
 # Commit local changes here, tagged as for a soft fork.
 
 # A later delivery of that line. Removing the files first drops what the vendor dropped.
-git switch vendor-1.x
+git switch upstream/1.x
 git rm -rq .
 # Unpack delivery 1.1.0 here, as received.
 git add -A -f
-git commit -m "vendor: import delivery 1.1.0"
-git tag -a vendor/1.1.0 -m "delivery 1.1.0"
+git commit -m "upstream: import delivery 1.1.0"
+git tag -a upstream/1.1.0 -m "delivery 1.1.0"
 git switch work-1.x
-git merge vendor/1.1.0
+git merge upstream/1.1.0
 
 # A new line, from the delivery and the working branch before it.
-git switch -c vendor-2.x vendor/1.1.0
+git switch -c upstream/2.x upstream/1.1.0
 git rm -rq .
 # Unpack delivery 2.0.0 here, as received.
 git add -A -f
-git commit -m "vendor: import delivery 2.0.0"
-git tag -a vendor/2.0.0 -m "delivery 2.0.0"
+git commit -m "upstream: import delivery 2.0.0"
+git tag -a upstream/2.0.0 -m "delivery 2.0.0"
 git switch -c work-2.x work-1.x
-git merge vendor/2.0.0
+git merge upstream/2.0.0
 
-# A fix delivery for line 1.x: the later-delivery steps again, on vendor-1.x and work-1.x only.
+# A fix delivery for line 1.x: the later-delivery steps again, on upstream/1.x and work-1.x only.
 ```
 
-- **Durable refs.** Delivery tags stay. Each released SHA also gets a durable ref, as for a fork. Use a tag outside `vendor/*`, such as `work/1.0.1-acme1`, so that `git describe` below still names the delivery.
-- **History of local commits.** `git log --no-merges vendor/1.1.0..HEAD`, naming the last delivery merged, lists them. A local commit stays listed after a later delivery absorbs it.
-- **What is actually carried.** `git diff vendor/1.1.0 HEAD` states it, including what a conflict resolution changed.
-- **Delivery identity.** The build record holds only the commit of each west project and names no delivery. `git describe --tags --match 'vendor/*' HEAD`, run in the project, names the last delivery merged, as in `vendor/1.1.0-2-g1a2b3c4`. The `2` counts commits since that tag, merges included, so it is not a count of local changes. `--abbrev=0` prints the tag alone. `release-manifest.json` must list, per vendor project, that delivery tag and the hash of its hash list.
+- **Durable refs.** Delivery tags stay. Each released SHA also gets a durable ref, as for a fork. Use a tag outside `upstream/*`, such as `work/1.0.1-acme1`, so that `git describe` below still names the delivery.
+- **History of local commits.** `git log --no-merges upstream/1.1.0..HEAD`, naming the last delivery merged, lists them. A local commit stays listed after a later delivery absorbs it.
+- **What is actually carried.** `git diff upstream/1.1.0 HEAD` states it, including what a conflict resolution changed.
+- **Delivery identity.** The build record holds only the commit of each west project and names no delivery. `git describe --tags --match 'upstream/*' HEAD`, run in the project, names the last delivery merged, as in `upstream/1.1.0-2-g1a2b3c4`. The `2` counts commits since that tag, merges included, so it is not a count of local changes. `--abbrev=0` prints the tag alone. `release-manifest.json` must list, per vendor project, that delivery tag and the hash of its hash list.
 - **SBOM.** A plain delivery appears in the SBOM only if it is a Zephyr module. That case was not built.
 - **Import.** `-f` stops a `.gitignore` in the delivery from dropping files, but it also takes any stray file left in the directory, and line-ending settings can change what git stores. So check each delivery tag against its hash list.
 
-Keep a hash list of each delivery as received, outside the vendor branch, so that the branch stays the delivery:
+Keep a hash list of each delivery as received, outside the upstream branch, so that the branch stays the delivery:
 
 ```sh
 # In an empty directory, with delivery 1.1.0 unpacked as received.
@@ -284,8 +288,8 @@ Then check the tag. Any output is a difference. A symlink in the delivery always
 
 ```sh
 # In the repository. git cat-file gives the stored bytes, with no line-ending filter.
-git -c core.quotePath=false ls-tree -r --name-only vendor/1.1.0 | while IFS= read -r file; do
-    printf '%s  ./%s\n' "$(git cat-file blob "vendor/1.1.0:$file" | sha256sum | cut -d ' ' -f 1)" "$file"
+git -c core.quotePath=false ls-tree -r --name-only upstream/1.1.0 | while IFS= read -r file; do
+    printf '%s  ./%s\n' "$(git cat-file blob "upstream/1.1.0:$file" | sha256sum | cut -d ' ' -f 1)" "$file"
 done | LC_ALL=C sort -k 2 | diff - ../delivery-1.1.0.sha256
 ```
 
@@ -349,8 +353,8 @@ This public repository replaces some Zephyr sources in the build without editing
 | --- | --- | --- | --- |
 | Crux | `v0.y.z`, SemVer | None yet | No tag exists yet |
 | Fork | `v<upstream>-<org><n>` | `v4.4.2-acme3` | The upstream release, then a counter the organisation owns |
-| Vendor delivery | `vendor/<delivery>` | `vendor/1.0.0` | The delivery as received, on its line's vendor branch |
-| Released vendor-branch commit | `work/<delivery>-<org><n>` | `work/1.0.1-acme1` | A durable ref on the released SHA of a working branch |
+| Vendor delivery | `upstream/<delivery>` | `upstream/1.0.0` | The delivery as received, on its line's upstream branch |
+| Released working-branch commit | `work/<delivery>-<org><n>` | `work/1.0.1-acme1` | A durable ref on the released SHA of a working branch |
 | Product | `major.minor.patch+build` | `1.2.3+45` | Fits MCUboot's 8, 8, 16 and 32-bit fields |
 | Security counter | A separate integer | `7` | Raised on its own schedule, not derived from the version |
 
@@ -607,7 +611,7 @@ The Propose stage starts with an emptied workspace and takes nothing from the Up
 ```mermaid
 flowchart TD
     A["An advisory or upstream release arrives"] --> B["The product's named owner decides"]
-    B -->|"Take it"| C["Change the fork, vendor branch or pin"]
+    B -->|"Take it"| C["Change the fork, upstream branch or pin"]
     C --> D["Freeze again"]
     D --> E["Build"]
     E --> F["New product version"]
@@ -753,7 +757,7 @@ A provisional schema and checker for it exist in this repository: the manifest s
 | Build record | `build/app/provenance.json` | Internal |
 | Lock file | `locks/west.frozen.yml` at the release tag | Internal |
 | Pin report | Output of `west crux-pins` | Internal |
-| Carried-changes list | For each fork and vendor branch, the history of local commits, `git log --no-merges <last-delivery-tag>..HEAD`, and what is actually carried, `git diff <last-delivery-tag> HEAD`. A fork names its upstream tag in place of the delivery tag | Internal |
+| Carried-changes list | For each fork and upstream branch, the history of local commits, `git log --no-merges <last-delivery-tag>..HEAD`, and what is actually carried, `git diff <last-delivery-tag> HEAD`. A fork names its upstream tag in place of the delivery tag | Internal |
 | Full SBOM | `build/app/spdx/` (SPDX 2.3) and `build/app/spdx3/` (SPDX 3.0) | Internal. Authorities receive it on request |
 | Debug files | `build/app/zephyr/zephyr.elf` and `zephyr.map` | Internal only |
 
@@ -848,7 +852,7 @@ Linux products are not covered yet. There is no Yocto layer.
 - `tests/build/test_product_template.py` runs the template manifest through real west 1.4.0, `west crux-pins`, the frozen-manifest flow and input capture for the build record. West 1.4.0 is the version that the Zephyr workflow and the Dev Container pin, and the Host CI job installs it and runs the tests that need it. The tests use local throwaway repositories in place of every remote and build nothing with Zephyr.
 - A one-off check on a GitHub runner followed the release flow in this guide through the template's own manifest, against the real upstream repositories. It used the tools in this repository, with `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`, at two workspace paths. `west crux-pins` reported `OK`, the build record passed, and `firmware_identity` and `zephyr.bin` were identical. Builds with `-DBUILD_VERSION` set were also byte-identical across the two paths. With Zephyr v4.4.0 in the manifest, `west crux-pins` failed on `zephyr` and `hal_nxp`, a default configure warned and continued, and the required option stopped it. That check is not part of CI.
 - `scripts/test-product-template.sh <board>` runs in one [shard](ci-zephyr-shards.md#shards) of the Zephyr workflow, and that workflow does not run for [documentation-only changes](ci-zephyr-shards.md#documentation-only-changes). It runs the west-based tests, runs `west crux-pins` on Crux's own workspace, cross-builds `app/`, and writes and checks the SPDX 2.3 and SPDX 3.0 SBOM of that build.
-- `tests/build/test_product_template.py` also takes these routes through real west 1.4.0 and `west crux-pins`: a vendor branch across two deliveries, delivery lines with a fix on the older one, the hash-list check, a commercial edition under a new project name, a reused project name that must fail, a hand-pinned manifest with no import or with a Zephyr-only import, and the steps for a Zephyr patch release. All of these used invented local repositories. None of these routes built anything with Zephyr.
+- `tests/build/test_product_template.py` also takes these routes through real west 1.4.0 and `west crux-pins`: an upstream branch across two deliveries, delivery lines with a fix on the older one, the hash-list check, a commercial edition under a new project name, a reused project name that must fail, a hand-pinned manifest with no import or with a Zephyr-only import, and the steps for a Zephyr patch release. All of these used invented local repositories. None of these routes built anything with Zephyr.
 - `tests/build/test_crux_pins.py` runs `west crux-pins` through real west 1.4.0 on local throwaway repositories, and `tests/build/test_zephyr_baseline.py` evaluates the gate in `zephyr/CMakeLists.txt` with a mock Zephyr. Neither uses a real Zephyr build.
 - `tests/build/test_update_crux_pin.py`, `tests/build/test_open_pin_pr.py` and `tests/build/test_crux_pin_bot.py` run the pin scripts on local throwaway Git repositories, with a fake `gh` and a local fake of the Bitbucket Cloud pull request API. No real GitHub, Bitbucket or Jenkins job ran them.
 
