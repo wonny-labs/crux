@@ -1740,8 +1740,10 @@ class TemplateWorkspaceTest(unittest.TestCase):
         refused = subprocess.run([GIT, "-C", str(repository), "branch", "upstream/1.x"], env=self.env,
                                  capture_output=True, text=True)
         self.assertNotEqual(0, refused.returncode)
+        git(repository, "branch", "-D", "upstream", env=self.env)
         git(repository, "branch", "upstream/1.x", env=self.env)
         git(repository, "branch", "upstream/2.x", env=self.env)
+        git(repository, "branch", "work-1.x", env=self.env)
 
     def test_a_fix_delivery_on_one_linear_branch_drags_the_tree_back(self):
         repository = self.line_repository("vendor-linear")
