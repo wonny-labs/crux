@@ -13,7 +13,9 @@
 # framework's west manifest that docs/framework/tutorial.md gives (step 3), as two commands so that set -e stops
 # on either. Each check is a new container, so west update runs every time: an update that failed is repeated,
 # and west skips the projects already at their pinned commit. Nothing in the setup reads standard input, which
-# belongs to the command (a check can pipe a script into bash -s).
+# belongs to the command (a check can pipe a script into bash -s). ZEPHYR_BASE is set last, for the command
+# only: the framework's real-checkpatch tests and Zephyr's tools read it, and west init and west update in the
+# setup must not see it.
 #
 # The container runs as root, so that it can write to a checkout that belongs to the runner's user. Git refuses
 # a repository that another user owns unless the protected setting safe.directory names it (git-config), and
@@ -42,6 +44,7 @@ bash scripts/bootstrap.sh zephyr </dev/null >&2
 cd "$CRUX_WORKSPACE"
 west config manifest.file scripts/framework/ci/west-framework.yml </dev/null >&2
 west update </dev/null >&2
+export ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr"
 cd "$CRUX_REPO"
 exec "$@"'
 

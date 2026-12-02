@@ -202,6 +202,17 @@ class DevcontainerExecRuns(unittest.TestCase):
             if line.lstrip().startswith(("west ", "bash scripts/bootstrap.sh")):
                 self.assertIn("</dev/null", line, line)
 
+    def test_zephyr_base_names_the_workspace_zephyr_after_the_setup(self):
+        # The framework's real-checkpatch tests (test_check_patch.RealCheckpatch) and Zephyr's tools read
+        # ZEPHYR_BASE. It is set after the bootstrap and the manifest update, so that west init and west update in
+        # the setup do not see it, and before the command.
+        self.run_script("true")
+        setup = self.setup_text()
+        export = 'export ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr"'
+        self.assertIn(export, setup)
+        self.assertLess(setup.index("west update </dev/null"), setup.index(export))
+        self.assertLess(setup.index(export), setup.index('cd "$CRUX_REPO"'))
+
     def test_git_trusts_the_runner_s_checkout_in_every_container(self):
         # Each check is a new container whose root user does not own the checkout. Git refuses such a repository
         # unless safe.directory, a protected (global) setting, names it (git-config, safe.directory). The setting
