@@ -9,6 +9,7 @@
 #include "suite.h"
 #include "update_agent_port.h"
 #include "update_agent_zephyr.h"
+#include "version_vectors.h"
 
 #include <bootutil/bootutil_public.h>
 #include <string.h>
@@ -157,6 +158,23 @@ ZTEST(update_agent_native, test_request_then_revert)
     zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "retry failed");
     reboot();
     zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "retry not TESTING");
+}
+
+/*
+ * Case V2: the contract's version rule agrees with the hand model of MCUboot's
+ * boot_compare_version() (model.c, the rule by which the model picks the slot to boot) for the
+ * vectors of case V1, in both orders, after the versions pass through bootutil's struct
+ * image_version.
+ */
+ZTEST(update_agent_native, test_version_rule_matches_the_bootloader_model)
+{
+    for (size_t i = 0; i < VERSION_VECTOR_COUNT; i++) {
+        const version_vector_t *v = &version_vectors[i];
+        int rule = crux_image_version_compare(&v->a, &v->b);
+        zassert_equal(rule, v->expected, "%s: rule %d", v->name, rule);
+        zassert_equal(model_version_compare(&v->a, &v->b), rule, "%s: model differs", v->name);
+        zassert_equal(model_version_compare(&v->b, &v->a), -rule, "%s: reversed", v->name);
+    }
 }
 
 static void expect_refusal(const uint8_t *data, size_t size, crux_update_result_t expected)
