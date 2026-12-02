@@ -7,7 +7,7 @@
 
 ## In one paragraph
 
-HAB is the boot ROM's check of the first-stage image. The repository holds desk investigations of it, a plan that puts HAB work in Phase 4 (open configuration, reporting only) and Phase 5 (closed configuration, a product decision), the owner's decisions D1, D4, D5 and D6, an offline checker that reads the boot structures of an image file, and a software signing test that makes its own throwaway keys and signed synthetic images at run time and deletes them. It holds no stored key, no signed image of the real first stage, no vendor reference image and no board result. Phase 4 is Not started. Trust level T2 of the plan is not reached; neither is T0 shown on a board.
+HAB is the boot ROM's check of the first-stage image. The repository holds desk investigations of it, a plan that puts HAB work in Phase 4 (open configuration, reporting only) and Phase 5 (closed configuration, a product decision), the owner's decisions D1, D4, D5, D6 and A1 to A4, an offline checker that reads the boot structures of an image file, and a software signing test that makes its own throwaway keys and signed synthetic images at run time and deletes them. It holds no stored key, no signed image of the real first stage, no vendor reference image and no board result. Phase 4 is Not started. Trust level T2 of the plan is not reached; neither is T0 shown on a board.
 
 ## Evidence labels
 
@@ -44,16 +44,20 @@ None of the following exists: a HAB signing step for the real first-stage image;
 
 ## Owner decisions on record
 
-The decisions are in [section 6 of the plan](plans/secure-boot-development-plan.md#6-decisions-the-owner-needs-to-make). Each approves its recommendation as the table words it and nothing more.
+D1 to D6 are in [section 6 of the plan](plans/secure-boot-development-plan.md#6-decisions-the-owner-needs-to-make) (15 November 2026). A1 to A4 are the owner's decisions of 2 December 2026 on the HAB probe and on key custody; this page is their record. Each approves its recommendation as the table words it and nothing more.
 
-| # | Decision (as recorded, 15 November 2026) | What it does not approve |
+| # | Decision (as recorded) | What it does not approve |
 | --- | --- | --- |
 | D1 | Products may use the closed security configuration; plan for it in production, keep development and the EVKB open. | Any fuse operation; a date; a board that may be locked. |
 | D4 | Hardware anti-rollback source: an application-side check only until D1; then pick by board features. | A fuse-backed counter or any fuse operation. |
 | D5 | Recovery versus lockdown in production: keep a signed-only recovery path, decided together with D1. | Closing a board or a serial-download policy for a product. |
 | D6 | HAB key algorithm and size, key custody: RSA-3072 or larger, offline keys in an HSM, up to four SRK slots. Which slots are revocable stays Not verified. | Creating or provisioning any key. No key is created or provisioned by this decision. |
+| A1 | Throwaway key size for the HAB probe: an RSA-2048 key set is allowed as a control, for the HAB probe (A4) only. The product key class stays D6. | RSA-2048 for any product key; creating any key (that needs its own task approval, plan O1); a fuse operation; a board run. |
+| A2 | The Code Signing Tool (CST) is not used now. Its licence review and a separate approval stay required before any use. | A CST download or run; a decision against CST for later phases. |
+| A3 | Key custody: the Super Root Keys (SRKs) stay offline in a hardware security module (HSM), as D6 says. The Command Sequence File (CSF) and image (IMG) signing keys go to a cloud key service, decided in the closed-configuration record, which is not written yet. | Creating or provisioning any key; any account with or call to a cloud key service; a closed configuration; a fuse plan. |
+| A4 | The HAB probe, step 1 only: a board with blank fuses, the probe image in RAM only, no fuse write. It reads the ROM's HAB status through the ROM HAB API, the route that [Block G of the plan](plans/hab-open-configuration-plan.md#block-g-hardware-block-h-hab-1-a-hab-event-read-in-open-configuration) left for its own decision. | A board run without its own task approval naming the board, the time and who holds the board; any fuse write; a flash write; a later probe step; a closed configuration; a product key; a CST download. |
 
-D6 describes production keys. It does not approve throwaway development keys; the plan lists that approval as a separate request.
+D6 is the basis for product keys. It does not approve throwaway development keys; the plan lists that approval as a separate request (O1), and A1 only sets the size of a control set for the probe.
 
 ## What the public sources say, in short
 
