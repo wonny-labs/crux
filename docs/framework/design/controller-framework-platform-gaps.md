@@ -1,6 +1,6 @@
-# Controller framework: platform gaps
+# Framework: platform gaps
 
-This page lists the constraints that Crux and Zephyr put on the [controller framework](controller-framework.md) at the Crux pin of [specification section 1](controller-framework-spec.md#1-scope-and-conventions), the Crux change that lifts each one, and the Crux interface behind each framework service.
+This page lists the constraints that Crux and Zephyr put on the [framework](controller-framework.md) at the Crux pin of [specification section 1](controller-framework-spec.md#1-scope-and-conventions), the Crux change that lifts each one, and the Crux interface behind each framework service.
 It is the appendix of the [specification](controller-framework-spec.md), which refers to the constraints as C1 to C22.
 A statement holds at the pin unless it carries a Crux status word of [specification section 1](controller-framework-spec.md#1-scope-and-conventions).
 Priority 1 is the most urgent Crux change, and the delivery dependency names the first delivery stage or readiness level that needs the change; the two are independent.

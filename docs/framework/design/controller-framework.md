@@ -1,8 +1,8 @@
-# Controller framework
+# Framework overview
 
-A product developer who builds a device on Crux gets from the controller framework a device that starts its platform services in one defined order, offers device management, supervises its own health and recovers from faults.
+A product developer who builds a device on Crux gets from the framework a device that starts its platform services in one defined order, offers device management, supervises its own health and recovers from faults.
 The product keeps its application, the application's threads and their timing, its output safe state and its board files, and the framework imposes no execution model on the application.
-The framework is a Zephyr module of this repository, which the product imports with west.
+The framework is part of the Zephyr module `crux` of this repository, which the product imports with west.
 This repository is not a product: it holds the framework, and as a real downstream consumer of Crux it also shows where Crux's interfaces fall short (D12).
 This page explains what the framework gives, who does what and how a product joins it.
 The [specification](controller-framework-spec.md) holds the requirements, the application interface, the operating model and the decisions, and the [platform gaps](controller-framework-platform-gaps.md) hold the Crux constraints at the pin and the Crux interface of each service.
@@ -10,7 +10,7 @@ The [threat model](controller-framework-threat-model.md) holds the assets, inter
 
 ## What it is
 
-- A **product** is a firmware repository outside this repository that imports Crux and the framework and adds an application.
+- A **product** is a firmware repository outside this repository that imports `crux`, which holds the framework, and adds an application.
 - An **application** is the product code that joins the framework: the product's own control software or a third-party application runtime.
 - The **base image** is the one image that this repository builds: every framework service and no application.
 - The **application template** is a folder of this repository that a product team copies once to start a product repository: `main()`, configuration, board files, a west manifest and tests, with no framework logic ([specification section 7.5](controller-framework-spec.md#75-application-template-d20)).
@@ -19,7 +19,7 @@ The [threat model](controller-framework-threat-model.md) holds the assets, inter
 ```mermaid
 flowchart TB
     app["Product: main() and the application"]
-    framework["Controller framework: startup, supervision, device management"]
+    framework["Framework: startup, supervision, device management"]
     crux["Crux services"]
     zephyr["Zephyr kernel and drivers"]
     board["Board"]
@@ -37,7 +37,7 @@ The [startup sequence](controller-framework-spec.md#41-startup-steps) shows how 
 
 - **Crux** is responsible for hardware and OS abstraction and for the reusable platform services: Access, command line, web, configuration, status, logging, time, file, sockets, and system (reset cause and watchdog).
   It is not responsible for the startup order of a controller, its health policy or the application contract.
-- **The controller framework** is responsible for the startup and composition of the Crux services, controller health supervision (watchdog, boot counter, safe mode, diagnostics) and the application integration contract.
+- **The framework** is responsible for the startup and composition of the Crux services, controller health supervision (watchdog, boot counter, safe mode, diagnostics) and the application integration contract.
   It is not responsible for how an application schedules and executes its work.
 - **The application or third-party application runtime** is responsible for its own scheduling and execution model: its threads, their priorities, periods and timing.
   It is not responsible for the startup of the platform services or the hardware watchdog.
@@ -54,7 +54,7 @@ The [startup sequence](controller-framework-spec.md#41-startup-steps) shows how 
 | Health monitoring | Controller state, application state, service health, reset cause, last-fault record and watchdog state in the status service | Each started Crux service thread supervised by its progress; Zephyr's threads read indirectly ([C8](controller-framework-platform-gaps.md#c8-crux-service-threads-and-supervision)) | Unchanged |
 | Fault recovery | A watchdog reset on a hang, a retained fault record, a boot counter, safe mode and health-gated image confirmation | Watchdog reset, retained fault record, boot counter and safe mode in the framework; images prepared for MCUboot with no confirmation ([C10](controller-framework-platform-gaps.md#c10-image-state)) | Health-gated confirmation through Crux's image state contract |
 | Application integration | A descriptor with four entries, watchdog channels, status items, parameters and a data root | In the framework at the lowest stability tier, tested with a fixture application on `native_sim`; no product uses it yet | Validated by a first real runtime consumer |
-| Project start | An application template to copy, whose copy imports the framework at a pinned revision | The folder `tests/framework/fixture/product_template/`; a copy builds and runs on `native_sim` and builds for the reference board in the nightly checks | Built and tested in CI from the same commit as the framework |
+| Project start | An application template to copy, whose copy imports Crux, which holds the framework, at a pinned revision | The folder `tests/framework/fixture/product_template/`; a copy builds and runs on `native_sim` and builds for the reference board in the nightly checks | Built and tested in CI from the same commit as the framework |
 | Platform integration | The Crux services for time, logging, network, storage, sockets and system, composed in one start order, with per-board values in board files | Composed in the base image; the reference board is the RT1060-EVKB | Further boards when one enters the scope ([C12](controller-framework-platform-gaps.md#c12-soc-gates)) |
 
 The [service mapping](controller-framework-platform-gaps.md#service-mapping) names the Crux interface behind each capability.
@@ -65,8 +65,8 @@ A product is a workspace application whose repository is the west manifest repos
 
 ```text
 product/                 the west manifest repository
-  west.yml               imports Crux and the framework at pinned commits
-  tests/framework/fixture/image/
+  west.yml               imports Crux, which holds the framework, at a pinned commit
+  app/
     CMakeLists.txt
     prj.conf             build options, including the framework's Kconfig symbol
     src/main.c           main(), which passes the application's descriptor to the start function
@@ -74,31 +74,8 @@ product/                 the west manifest repository
     boards/<board>.overlay
 ```
 
-The manifest below is the reference configuration on Crux's Mbed TLS profile: it imports the Crux manifest, which brings in Zephyr, and blocks the three wolf projects.
+The manifest of the application template, [`tests/framework/fixture/product_template/west.yml`](../../../tests/framework/fixture/product_template/west.yml), is the one home of the reference configuration on Crux's Mbed TLS profile: it imports the Crux manifest, which brings in Zephyr, and blocks the three wolf projects.
 A product on the Wolf profile needs another manifest ([C7](controller-framework-platform-gaps.md#c7-ssh-and-tls-profiles)).
-`<crux-repository>` is a placeholder for the Crux repository named in this repository's [`west.yml`](../../../west.yml).
-
-```yaml
-manifest:
-  remotes:
-    - name: crux
-      url-base: https://github.com/wonny-labs
-  projects:
-    - name: crux                # Crux, at a pinned commit
-      repo-path: <crux-repository>  # placeholder
-      remote: crux
-      revision: <commit>
-      import:
-        name-blocklist:
-          - wolfssl
-          - wolfssh
-          - wolfpsa
-    - name: crux-controller     # the controller framework, at a pinned commit
-      remote: crux
-      revision: <commit>
-  self:
-    path: product
-```
 
 Enabling configuration:
 
@@ -112,7 +89,7 @@ Build and run commands:
 |---|---|---|
 | `west twister -p native_sim/native/64 -T tests/framework --exclude-tag product` | Runs this repository's `native_sim` scenarios of the framework; they need the Mbed TLS group, which the Dev Container does not switch on ([native setup](../native-setup.md#fetch-the-mbed-tls-modules)) | Now |
 | `bash scripts/framework/build-board.sh base` | Builds the base image for the RT1060-EVKB; it needs the Mbed TLS group too ([board bring-up](../board-bring-up.md)) | Now |
-| `west init -l product` and `west update` | Fetch Zephyr, Crux and the framework into a product workspace | Now, in a copy of the [application template](../../../tests/framework/fixture/product_template/README.md) |
+| `west init -l product` and `west update` | Fetch Zephyr and Crux, which holds the framework, into a product workspace | Now, in a copy of the [application template](../../../tests/framework/fixture/product_template/README.md) |
 | `west build -b <board> app` | Builds the product image | Now, in a copy of the application template |
 | `west build -b native_sim/native/64 app -t run` | Builds and runs the product image on `native_sim` | Now, in a copy of the application template |
 

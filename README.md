@@ -38,7 +38,7 @@ Next: the [Tutorial](docs/tutorial.md).
 | Start, version and release a product | [Product Composition Guide](docs/product-composition.md) and the [product template](templates/product/README.md) |
 | Add a board or a driver | [Porting to a new board](docs/porting-to-a-new-board.md) and [Writing a product driver](docs/writing-a-product-driver.md) |
 | Add remote management or secure boot | [Secure management in a product](docs/management-in-a-product.md) and the [boot overview](docs/boot-overview.md) |
-| Use the optional controller framework | [Controller framework](docs/framework/repository-readme.md) |
+| Use the optional framework | [Framework](docs/framework/repository-readme.md) |
 | Run the tests before a pull request | [Test guide](tests/README.md) |
 | Find any other page by task | [Documentation map](docs/README.md) |
 

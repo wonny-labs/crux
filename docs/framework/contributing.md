@@ -3,17 +3,17 @@
 This guide covers source, tests, documentation, build configuration and CI workflows in this
 repository. It is short on purpose. For what the repository is, read the [README](README.md) first.
 
-## What this repository is, and is not
+## What the framework is, and is not
 
-The framework is the optional layer in `framework/` and uses the Crux components only through their public and approved
+The framework is the optional layer in `framework/` of this repository and uses the Crux components only through their public and approved
 composition interfaces, so that a gap in those interfaces shows up here and is reported as an issue.
 As a downstream integration project, it checks Crux against a real consumer: CI builds it against the Crux components of the same clone ([Build and test](#build-and-test)).
 
-- The framework is a controller framework for products built on Crux: a Zephyr module that composes
-  the Crux services of a device, with a base image that runs those services and no
-  application. Products import the module and add their application.
+- The framework is the optional layer of Crux for building products: it is part of the Zephyr module `crux`, composes
+  the Crux services of a device, and comes with a base image that runs those services and no
+  application. Products import `crux` and add their application.
 - It is not a product. It adds no interface to a Crux component; its own public headers are a framework interface. A product is a firmware
-  repository outside this one that imports Crux and the framework module.
+  repository outside this one that imports `crux`.
 - It is not evidence for any Crux security claim. That evidence lives in Crux.
 - The build configurations `minimal` and `base` are built in CI. `base`: the controller image with every
   framework service and no application. `minimal`: a build check of Crux and Zephyr alone, the first build
@@ -79,7 +79,7 @@ and a local result does not replace CI. A change to `tests/framework/fixture/ima
 its evidence from CI, and the pull request says so.
 The checks are in [`scripts/framework/ci/checks.toml`](../../scripts/framework/ci/checks.toml), in a job for each job below.
 A workflow installs runner packages with [`scripts/framework/ci/apt-install.sh`](../../scripts/framework/ci/apt-install.sh), which reads only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
-The workflows in `.github/workflows/` and the [`Jenkinsfile`](../../scripts/framework/pending/Jenkinsfile) only set up a runner and call `scripts/framework/ci/run-tier.sh` ([CI tiers](#ci-tiers)):
+The workflows in `.github/workflows/` only set up a runner and call `scripts/framework/ci/run-tier.sh` ([CI tiers](#ci-tiers)). [`scripts/framework/pending/Jenkinsfile`](../../scripts/framework/pending/Jenkinsfile) does the same on Jenkins, with no run recorded, and the `Jenkinsfile` at the repository root has no framework stage:
 
 | Workflow | Jobs | When |
 |---|---|---|

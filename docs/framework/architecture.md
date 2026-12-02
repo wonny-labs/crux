@@ -7,8 +7,8 @@ are used as the [glossary](glossary.md#product-platform-and-composition) explain
 
 ## What the controller is and does
 
-The framework is a controller framework for building devices on Crux, a reusable embedded software platform. It is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux).
-The framework is a Zephyr module that products import, with a base image that runs its services and no application.
+The framework is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux), a reusable embedded software platform, for building devices.
+The framework is part of the Zephyr module `crux` that products import, with a base image that runs its services and no application.
 The [application template](../../tests/framework/fixture/product_template/README.md) is a folder that a product team copies once into the product repository.
 The framework's images are built for one board, the NXP RT1060-EVKB Rev B.
 Crux publishes components such as Time, Logging, a Sockets profile, File and System as public headers and
@@ -25,11 +25,11 @@ The framework builds two images of `tests/framework/fixture/image/`, each for th
 - `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).
 
 The base image is `tests/framework/fixture/image/` with the fragment `tests/framework/fixture/image/conf/base.conf` and the board overlays `net.overlay`,
-`management.overlay` and `retained.overlay`; its services are those of [The controller framework](#the-controller-framework).
+`management.overlay` and `retained.overlay`; its services are those of [The framework](#the-framework).
 
 ## Layers and zones
 
-Source is split into the trees of the framework module (see [The controller framework](#the-controller-framework))
+Source is split into the trees of the framework module (see [The framework](#the-framework))
 and the `main()` of the image in `tests/framework/fixture/image/src`. A script, `scripts/framework/check_boundary.py`, reads every `#include` in each
 tree and fails the CI job `Boundary check` when a tree includes something it may not. The exact lists
 are in `scripts/framework/check_boundary.py` and are explained in [composition-zone.md](composition-zone.md);
@@ -91,9 +91,9 @@ Points that the table cannot carry:
   `framework/compose` with `-Wall -Wextra -Werror`; `framework/compose` is a static library, the only target that links
   the composition interfaces.
 
-## The controller framework
+## The framework
 
-The controller framework is part of the Zephyr module `crux`: `zephyr/module.yml`, `framework/Kconfig` and
+The framework is part of the Zephyr module `crux`: `zephyr/module.yml`, `framework/Kconfig` and
 `framework/CMakeLists.txt`. The Kconfig symbol `CRUX_FRAMEWORK` turns it on, and each service under it
 (`CRUX_FRAMEWORK_MANAGEMENT`, `CRUX_FRAMEWORK_CLI_SERIAL`, `CRUX_FRAMEWORK_TIME_SYNC`,
 `CRUX_FRAMEWORK_SUPERVISION`, `CRUX_FRAMEWORK_REBOOT`) is on by default when the Crux and Zephyr
@@ -134,7 +134,7 @@ The thread is in `framework/ports/zephyr/app_zephyr.c`. The framework creates no
 thread for the application's own work. The fixture application of `tests/framework/fixture` and the scenarios
 `tests/framework/application` and `application_held` exercise the interface on `native_sim`.
 
-Health supervision follows specification sections 4 and 5 of the controller framework. The supervisor feeds the
+Health supervision follows specification sections 4 and 5 of the framework. The supervisor feeds the
 watchdog only while the current step is within its deadline and no task watchdog channel of a framework thread (time
 synchronisation, reboot) has expired; a hang latches the fault, writes the last-fault record to the retained region
 and ends in a reset. The framework's fatal error handler writes a minimal record and resets: in thread context
@@ -213,7 +213,7 @@ framework applies them.
 ## What runs in the image: threads and scheduling
 
 In the base image, `main()` calls `crux_framework_start()` once and returns; the startup steps of
-[The controller framework](#the-controller-framework) start the threads below. In `minimal`, `main()` calls
+[The framework](#the-framework) start the threads below. In `minimal`, `main()` calls
 `composition_start()` in `tests/framework/fixture/image/src/composition.c`, which reads the Crux monotonic clock once and fails if it does not
 answer; no other thread of this repository runs.
 
@@ -270,9 +270,9 @@ Top-level directories and files:
 | Path | What it holds |
 |---|---|
 | `tests/framework/fixture/image/` | The Zephyr application, described below. |
-| `framework/`, `zephyr/` | The controller framework (`framework/`) in the Zephyr module that `zephyr/module.yml` describes; see [The controller framework](#the-controller-framework). |
+| `framework/`, `zephyr/` | The framework (`framework/`) in the Zephyr module that `zephyr/module.yml` describes; see [The framework](#the-framework). |
 | `tests/framework/` | The `native_sim` scenarios of the framework and the base image, with the fixture application (they need the Mbed TLS modules); `host/` (C tests of the portable core that run on the build host, and the fuzz targets); `product_integration/`, `template/` and `fixture/product_template/` (the nightly product and template checks); `tooling/` (Python tests of the scripts, workflows, documents and build files). |
-| `scripts/framework/` | `check_board_names.py` (checks that no C source or header of the framework module, the application interface or the base image names a board or an SoC, criterion 30), `check_boundary.py` (the include check), `check_retired_prefix.py` (check B-4: fails on any retired crux-controller framework name outside the retained records), `check_mbed_only.py` (checks that the Crux import cannot activate the GPL stacks), `check_settings_sources.py` (checks that a build with Crux's Settings File provider compiles none of its sources from Crux's `tests/`, criterion 32), `check_template.py` (checks that the build files of the application template add nothing from outside the folder and that no file of a copy holds an absolute path or a path that leaves it), `check_tls_policy.py` (checks the protocols, cipher suites and stated device key type in the resolved configuration of the base image, criterion 39), `pin_template.py` (pins the framework at the full commit of a clone in the manifest of a copy of the application template, see [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md)), `check-format.sh` (clang-format over every C file), `analyze_host.py` (clang-tidy over the host-built sources, then the list of sources it did not analyse), `analyze_zephyr.py` (clang-tidy over this repository's sources in a `native_sim` compile database), `check_spdx.py` (checks that the first-party C, CMake, Kconfig, Python and shell files start with the licence identifier line), `check-patch.sh` (Zephyr's checkpatch, rule BRACES, on the C lines of a Git range; a copy of the checkpatch wrapper that Crux publishes for product repositories), `check_include_domains.py` (runs the product include check and its wrapper from a local Crux checkout after checking their pinned SHA-256, which it reads from `framework-ci.yml` or, without it, from `include-check-pins.json`; see [dependencies.md](dependencies.md#include-check)), `framework_trees.py` (the paths of the framework that its repository-wide checks read), `migrate_names.py` with its table `rename-map.tsv` (renames framework names to Crux names; `--check` lists those still pending), `bootstrap.sh` (the one entry that prepares a clone: the layout check and the workspace setup, run by the Dev Container after it is created), `build-board.sh` (the board build of `base` or `minimal` for the VS Code tasks and debug profiles, see [the board route](board-bring-up.md#vs-code-tasks-and-debug-profiles)), `dev-shell.sh` (runs a shell or one command in the Dev Container, see the [Dev Container reference](dev-container.md#without-vs-code)), which also passes the USB bus of the host for a J-Link probe (what has been run is listed on [the board page](board-bring-up.md#board-route-for-the-rt1060-evkb-rev-b)), and `run-native-sim.sh` (builds and runs the base image on `native_sim` for use by hand, see [Run the base image on your PC](native-sim-interactive.md)). |
+| `scripts/framework/` | `check_board_names.py` (checks that no C source or header of the framework module, the application interface or the base image names a board or an SoC, criterion 30), `check_boundary.py` (the include check), `check_retired_prefix.py` (check B-4: fails on any retired framework name of the former crux-controller repository outside the retained records), `check_mbed_only.py` (checks that the Crux import cannot activate the GPL stacks), `check_settings_sources.py` (checks that a build with Crux's Settings File provider compiles none of its sources from Crux's `tests/`, criterion 32), `check_template.py` (checks that the build files of the application template add nothing from outside the folder and that no file of a copy holds an absolute path or a path that leaves it), `check_tls_policy.py` (checks the protocols, cipher suites and stated device key type in the resolved configuration of the base image, criterion 39), `pin_template.py` (pins the framework at the full commit of a clone in the manifest of a copy of the application template, see [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md)), `check-format.sh` (clang-format over every C file), `analyze_host.py` (clang-tidy over the host-built sources, then the list of sources it did not analyse), `analyze_zephyr.py` (clang-tidy over this repository's sources in a `native_sim` compile database), `check_spdx.py` (checks that the first-party C, CMake, Kconfig, Python and shell files start with the licence identifier line), `check-patch.sh` (Zephyr's checkpatch, rule BRACES, on the C lines of a Git range; a copy of the checkpatch wrapper that Crux publishes for product repositories), `check_include_domains.py` (runs the product include check and its wrapper from a local Crux checkout after checking their pinned SHA-256, which it reads from `framework-ci.yml` or, without it, from `include-check-pins.json`; see [dependencies.md](dependencies.md#include-check)), `framework_trees.py` (the paths of the framework that its repository-wide checks read), `migrate_names.py` with its table `rename-map.tsv` (renames framework names to Crux names; `--check` lists those still pending), `bootstrap.sh` (the one entry that prepares a clone: the layout check and the workspace setup, run by the Dev Container after it is created), `build-board.sh` (the board build of `base` or `minimal` for the VS Code tasks and debug profiles, see [the board route](board-bring-up.md#vs-code-tasks-and-debug-profiles)), `dev-shell.sh` (runs a shell or one command in the Dev Container, see the [Dev Container reference](dev-container.md#without-vs-code)), which also passes the USB bus of the host for a J-Link probe (what has been run is listed on [the board page](board-bring-up.md#board-route-for-the-rt1060-evkb-rev-b)), and `run-native-sim.sh` (builds and runs the base image on `native_sim` for use by hand, see [Run the base image on your PC](native-sim-interactive.md)). |
 | `scripts/framework/budgets/` | `collect.py` (reads a build log into a measurement) and `check.py` (compares a measurement with the limits in `tests/framework/fixture/image/budgets/limits.json`, the declared minimum free percent per memory region and configuration). |
 | `scripts/framework/release/` | The release bundle tools: `assemble_bundle.py`, `check_bundle.py`, `check_sbom.py`, `check_triage.py` (checks the OpenVEX triage records in `triage.openvex.json` against the known vulnerabilities of a release), `rebuild_compare.py`, `parse_spdx.py` and `release-manifest.schema.json`. Hashes and identities only; no image is ever published. |
 | `tests/framework/fixture/product_template/` | The application template that a product team copies once to start a product repository: `west.yml` (imports Crux, pinned at a full commit by the joining steps) and `app/` (`main()` with a descriptor, the board files and a first test); see [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md). |

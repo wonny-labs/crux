@@ -44,7 +44,7 @@ The advisory template is [docs/framework/security-advisory-template.md](security
 
 ## Scope
 
-This is a controller framework for products built on [Crux](https://github.com/wonny-labs/crux).
+This is the framework, the optional layer for products built on [Crux](https://github.com/wonny-labs/crux).
 The GitHub Actions workflows build it.
 No Jenkins run is recorded.
 Of the images that `main` builds, only boot log lines of `base` across resets are recorded from a board

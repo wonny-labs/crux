@@ -1,14 +1,14 @@
 # Application template
 
-This page is for a product team that starts a product on the controller framework.
+This page is for a product team that starts a product on the framework.
 Copy this folder once, follow [Start a product](#start-a-product), and you have a product repository that builds and runs on `native_sim` and builds for the reference board.
-The framework stays a Zephyr module that the copy imports with west at a pinned commit, so a framework fix reaches the product when it moves that pin.
+The framework is part of the Zephyr module `crux`, which the copy imports with west at a pinned commit, so a framework fix reaches the product when it moves that pin.
 
 ## What the copy holds
 
 | File | Purpose |
 | --- | --- |
-| `west.yml` | The west manifest of the product repository: the framework at a full commit SHA, with Crux and Zephyr through the framework's manifest |
+| `west.yml` | The west manifest of the product repository: Crux, which holds the framework, at a full commit SHA, with Zephyr and the modules through Crux's manifest |
 | `app/src/main.c` | `main()`, which passes the product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`) to the start function of `<crux/framework.h>` |
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
@@ -28,7 +28,7 @@ python3 crux/scripts/framework/pin_template.py --crux crux product-workspace/pro
 cd product-workspace
 git -C product init
 git -C product add .
-git -C product commit -m "feat: start the product from the controller framework template"
+git -C product commit -m "feat: start the product from the application template"
 west init -l product
 west update
 ```
@@ -62,7 +62,7 @@ Read the Crux commits between the two revisions first (`git -C crux log OLD..NEW
 
 ## What reaches a copy
 
-- The framework reaches the copy, with Crux, when the product moves its pin.
+- The framework reaches the copy with Crux, when the product moves its pin.
 - Later changes to this template folder never reach a copy. A copy has no Git link to `crux`, as a repository made from a GitHub template repository has none to its template.
 - The copy depends on the framework only through `<crux/app.h>` and the other headers of `framework/include/`, the start function, the Kconfig symbol `CONFIG_CRUX_FRAMEWORK` and the build options. Their changes follow the stability tiers of the specification, section 3.4.
 - `template-revision` tells you which version of this folder to compare when you want to adopt a later template change by hand.
@@ -89,13 +89,13 @@ The reference board files already meet the first two rules; the `native_sim` fil
 | Choice | Basis |
 | --- | --- |
 | The product repository is the west manifest repository and names everything it builds with | *Standard*: west "Workspaces", topology T2; Zephyr "Application Development" recommends starting from the `example-application` workspace application |
-| The framework is pinned by a full commit SHA | *Standard*: the west manifest documentation says that only a SHA gives a reproducible workspace |
-| Crux comes through the framework's manifest import, not from a project of its own | Decision (specification section 7.5): the copy builds with the Crux that the framework verified, as the framework's product integration check does |
+| Crux, with the framework, is pinned by a full commit SHA | *Standard*: the west manifest documentation says that only a SHA gives a reproducible workspace |
+| Zephyr and the modules come through the import of Crux's manifest | Decision (specification section 7.5): the copy builds with the Zephyr that Crux verified, as the framework's product integration check does |
 | The template follows `main` and the first step pins it | *Project-specific workaround*: a manifest cannot name the commit that holds it; Crux's `templates/product` does the same |
-| The Mbed TLS group is switched on in the manifest | *Standard*: west `group-filter`; the framework's import blocks the wolf projects of that group by name |
+| The Mbed TLS group is switched on in the manifest | *Standard*: west `group-filter`; the import of Crux blocks the wolf projects of that group by name |
 | Board values live in `app/boards/<board>.conf` and `.overlay` | *Standard*: Zephyr "Application Development", board configuration files |
 | The first test is a Twister console harness | *Standard*: Zephyr "Test Runner (Twister)", `harness: console` |
 | The copy records `template-revision` under `self: userdata` | Decision; *documented but optional*: west manifest `userdata` |
 | Template sources include only the framework's interface headers, ISO C and public Crux headers | Decision (specification sections 7.3 and 7.5, criterion 48) |
 
-The rules behind these choices are in the framework's [specification](https://github.com/wonny-labs/crux-controller/blob/main/docs/design/controller-framework-spec.md), section 7.5, and its [overview](https://github.com/wonny-labs/crux-controller/blob/main/docs/design/controller-framework.md#how-a-product-joins).
+The rules behind these choices are in the framework's [specification](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/controller-framework-spec.md), section 7.5, and its [overview](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/controller-framework.md#how-a-product-joins).

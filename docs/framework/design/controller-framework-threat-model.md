@@ -1,6 +1,6 @@
-# Controller framework threat model
+# Framework threat model
 
-This page lists the assets, interfaces and threats of the [controller framework](controller-framework.md) and its base image, and says which points of Annex I of the EU Cyber Resilience Act apply, with the reason.
+This page lists the assets, interfaces and threats of the [framework](controller-framework.md) and its base image, and says which points of Annex I of the EU Cyber Resilience Act apply, with the reason.
 It serves requirements H1 and MIN1 of the [specification](controller-framework-spec.md#2-requirements), which holds the requirements and criteria that the mitigations name.
 A product extends this page with its own assets, interfaces and threats (section 6).
 The source labels follow [specification section 1](controller-framework-spec.md#1-scope-and-conventions).

@@ -298,7 +298,8 @@ class Terminology(unittest.TestCase):
     # Approved behaviour change: the README is an entry page. The role sentence lives in CONTRIBUTING.md,
     # the README keeps "no release" in its introduction, and the board record is on the roadmap.
     def test_the_role_sentence_and_the_pinned_readme_facts_stay(self):
-        self.assertIn("The framework is a controller framework for products built on Crux", flat("docs/framework/contributing.md"))
+        # Approved behaviour change: "the framework", not "a controller framework".
+        self.assertIn("The framework is the optional layer of Crux for building products", flat("docs/framework/contributing.md"))
         text = flat("docs/framework/repository-readme.md")
         self.assertIn("There is no release.", text)
         self.assertIn("](roadmap.md)", text)
@@ -310,13 +311,14 @@ class Terminology(unittest.TestCase):
 class EntryPageHomes(unittest.TestCase):
     """The README says what the repository is; the details and the contributor rules have their own homes."""
 
-    OPENING = ("The framework is a controller framework for building devices on "
-               "[Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform.")
+    # Approved behaviour change: the opening says what the framework is of, not "a controller framework".
+    OPENING = ("The framework is the optional layer of [Crux](https://github.com/wonny-labs/crux), "
+               "a reusable embedded software platform, for building devices.")
 
     def test_the_readme_opens_with_what_it_is_its_two_parts_and_its_state(self):
         intro = " ".join(read("docs/framework/repository-readme.md").split("\n## ")[0].split())
         for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(../../tests/framework/fixture/product_template/README.md)",
-                       "It is a Zephyr module.", "developers of device products",
+                       "It is part of the Zephyr module `crux`.", "developers of device products",
                        "not a finished product", "There is no release.",
                        "On a board, only boot log lines of the `base` image across resets are recorded",
                        "(#status-and-limits)"):
@@ -349,7 +351,7 @@ class EntryPageHomes(unittest.TestCase):
         self.assertIn("downstream integration project", contributing)
         self.assertIn("CI builds it against the Crux components of the same clone", contributing)
         self.assertIn("through public headers, public targets and approved composition interfaces only", architecture)
-        self.assertIn("a controller framework for building devices", architecture)
+        self.assertIn("an optional layer of the repository", architecture)
         for moved in ("downstream integration project", "composition interfaces only", "adds no public interface"):
             self.assertNotIn(moved, flat("docs/framework/repository-readme.md"), moved)
 

@@ -56,7 +56,7 @@ that does not say what it covered is hard to use later.
 - [ ] **A claim about a board matches the record.** Of the images that `main` builds, only boot log lines of `base`
   across resets are recorded (`docs/framework/findings/base-reset-buttons.md`). The other board record is of the `net` image,
   which `main` does not build, twice, on one bench (`docs/framework/findings/s2-first-board-run.md`). A change must not claim
-  more (CONTRIBUTING.md, "What this repository is, and is not").
+  more (CONTRIBUTING.md, "What the framework is, and is not").
 - [ ] **The text is fit for a public repository.** No name of an employer or customer, no proprietary product, runtime
   or private repository, no reference to a private planning document, no memory sizes of a real product, no
   secrets or absolute paths of a personal or build machine, no text that cannot be published under Apache-2.0

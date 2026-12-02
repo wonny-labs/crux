@@ -73,10 +73,16 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [documentation-guidelines.md](documentation-guidelines.md) | Reference | The checklist, page types and homes for every page, and the check that guards them. |
 | [dependencies.md](dependencies.md) | Reference | What `west.yml` fetches, why, under which licence, and how the Crux import is narrowed. |
 | [board-bring-up.md](board-bring-up.md) | How-to guide | The RT1060-EVKB Rev B board route. |
-| [design/controller-framework.md](design/controller-framework.md) | Explanation | The controller framework: what it is, who does what, its services and how a product joins it. |
-| [design/controller-framework-spec.md](design/controller-framework-spec.md) | Reference | The controller framework's requirements, application interface, operating model, verification and decisions. |
-| [design/controller-framework-platform-gaps.md](design/controller-framework-platform-gaps.md) | Reference | The Crux constraints on the controller framework, with the Crux change that lifts each one. |
-| [design/controller-framework-threat-model.md](design/controller-framework-threat-model.md) | Reference | The controller framework's assets, interfaces, threats and Annex I applicability. |
+| [repository-readme.md](repository-readme.md) | Entry | What the repository is, what it provides, the quick start and where to read next. |
+| [changelog.md](changelog.md) | Record | What each change added. |
+| [contributing.md](contributing.md) | Reference | The boundary, build and test, the CI jobs, the workspace manifest, review, and the rules of a public repository. |
+| [release.md](release.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
+| [security.md](security.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
+| [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
+| [design/controller-framework.md](design/controller-framework.md) | Explanation | The framework: what it is, who does what, its services and how a product joins it. |
+| [design/controller-framework-spec.md](design/controller-framework-spec.md) | Reference | The framework's requirements, application interface, operating model, verification and decisions. |
+| [design/controller-framework-platform-gaps.md](design/controller-framework-platform-gaps.md) | Reference | The Crux constraints on the framework, with the Crux change that lifts each one. |
+| [design/controller-framework-threat-model.md](design/controller-framework-threat-model.md) | Reference | The framework's assets, interfaces, threats and Annex I applicability. |
 
 ### In `docs/framework/findings/`
 
@@ -105,10 +111,4 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 
 | Document | Type | What it is |
 |---|---|---|
-| [repository-readme.md](repository-readme.md) | Entry | What the repository is, what it provides, the quick start and where to read next. |
-| [changelog.md](changelog.md) | Record | What each change added. |
-| [contributing.md](contributing.md) | Reference | The boundary, build and test, the CI jobs, the workspace manifest, review, and the rules of a public repository. |
-| [release.md](release.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
-| [security.md](security.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
-| [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
 | [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md) | How-to guide | Start a product repository from a copy of the application template. |
