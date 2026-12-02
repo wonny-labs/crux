@@ -876,7 +876,7 @@ class WorkflowTest(unittest.TestCase):
                 self.assertNotIn("upload-artifact", text)
                 self.assertEqual({"contents": "read"}, workflow(name)["permissions"])
 
-    def test_the_pinned_tools_of_the_workflows_are_those_of_the_dev_container(self):
+    def test_the_pinned_tools_of_the_workflows_are_those_of_the_jenkins_tools_list(self):
         # The Jenkins jobs take their tools from this list, so the two must agree.
         pins = dict(re.findall(r"^([A-Za-z0-9_.-]+)==(\S+)$",
                                (REPO / "scripts/framework/ci/requirements-tools.txt").read_text(), re.MULTILINE))
@@ -1115,6 +1115,15 @@ class JenkinsTest(unittest.TestCase):
             self.assertIn("--build-arg CRUX_JLINK=0 --target ci", agent)
         # The Dev container job builds the image itself, so it runs on an agent with Docker.
         self.assertRegex(self.jenkinsfile, r"stage\('devcontainer'\) \{\n\s+agent \{ node \{ label 'docker'")
+
+    def test_every_stage_checks_the_repository_out_as_crux(self):
+        # west-framework.yml (self: path crux), prepare-job.sh (west init -l ... crux) and
+        # scripts/bootstrap-zephyr.sh, which the Dev container job runs, all expect the folder name crux.
+        workspaces = re.findall(r'customWorkspace "([^"]+)"', self.jenkinsfile)
+        self.assertEqual(len(self.jobs), len(workspaces))
+        for path in workspaces:
+            self.assertTrue(path.endswith("/crux"), path)
+        self.assertIn("The repository is checked out as <stage workspace>/crux,", self.jenkinsfile)
 
     def test_the_jenkins_tools_and_pins_come_from_the_repository_files(self):
         self.assertIn("scripts/framework/ci/requirements-tools.txt", self.run_job)

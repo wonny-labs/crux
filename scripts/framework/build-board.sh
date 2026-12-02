@@ -22,7 +22,7 @@
 # baseline gate required; a tooling test compares them. They are passed only when the build folder has no build
 # system yet: extra arguments make west configure again, and the folder keeps them in its CMake cache, so a later
 # run is an incremental build. After a successful build, the link build/current points at the folder just built,
-# and the VS Code profiles and the task Board: Flash use the image behind it; west flash reads the board from that
+# and the VS Code profiles and the task Framework image: Flash use the image behind it; west flash reads the board from that
 # build. A failed build leaves the link as it was. The script runs from the repository root wherever it is started.
 # It never flashes or touches a board.
 set -euo pipefail

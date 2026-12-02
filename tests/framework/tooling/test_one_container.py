@@ -21,8 +21,6 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 DEVCONTAINER = ROOT / ".devcontainer"
 EXEC = ROOT / "scripts" / "framework" / "ci" / "devcontainer-exec.sh"
 FRAMEWORK_MANIFEST = "scripts/framework/ci/west-framework.yml"
-# The one-time switch of the framework tutorial, step 3 (owner decision of 2026-12-02).
-SWITCH = f"west config manifest.file {FRAMEWORK_MANIFEST} && west update"
 REMOVED = ("scripts/framework/pending/devcontainer", "scripts/framework/dev-shell.sh",
            "scripts/framework/bootstrap.sh", "scripts/framework/pending/vscode",
            # The framework's parked Git files: Git reads neither name, and the root files apply.
@@ -182,20 +180,42 @@ class DevcontainerExecRuns(unittest.TestCase):
             with self.subTest(name):
                 self.assertIn(f"{name}={value.replace('${localWorkspaceFolderBasename}', 'crux')}", run)
 
-    def test_the_setup_runs_the_crux_bootstrap_then_the_one_time_manifest_switch_of_the_tutorial(self):
+    def test_the_setup_runs_the_crux_bootstrap_then_the_manifest_switch_of_the_tutorial(self):
         self.run_script("true")
         setup = self.setup_text()
+        switch = f"west config manifest.file {FRAMEWORK_MANIFEST} </dev/null"
+        update = "west update </dev/null"
         self.assertIn("bash scripts/bootstrap.sh zephyr", setup)
-        self.assertIn(SWITCH, setup)
-        self.assertLess(setup.index("bootstrap.sh zephyr"), setup.index(SWITCH))
-        # Only a workspace that is not switched yet is switched and updated.
-        self.assertIn(f'if [ "$(west config manifest.file)" != {FRAMEWORK_MANIFEST} ]; then', setup)
-        self.assertLess(setup.index(SWITCH), setup.index('exec "$@"'))
+        self.assertLess(setup.index("bootstrap.sh zephyr"), setup.index(switch))
+        # Two commands, so that set -e stops on either; west update runs in every container, so a failed or
+        # interrupted update is repeated by the next check (west skips projects already at their pinned commit).
+        self.assertLess(setup.index(switch), setup.index(update))
+        self.assertLess(setup.index(update), setup.index('exec "$@"'))
+        self.assertNotIn("if [", setup)
+        self.assertNotIn("&& west update", setup)
+
+    def test_the_west_calls_cannot_read_a_piped_script(self):
+        # The mbed and base checks pipe their script into `bash -s`: only the command may read standard input.
+        self.run_script("bash", "-s")
+        setup = self.setup_text()
+        for line in setup.splitlines():
+            if line.lstrip().startswith(("west ", "bash scripts/bootstrap.sh")):
+                self.assertIn("</dev/null", line, line)
+
+    def test_git_trusts_the_runner_s_checkout_in_every_container(self):
+        # Each check is a new container whose root user does not own the checkout. Git refuses such a repository
+        # unless safe.directory, a protected (global) setting, names it (git-config, safe.directory). The setting
+        # of scripts/bootstrap.sh is lost with the container, and its tools step is skipped once done.
+        self.run_script("true")
+        setup = self.setup_text()
+        trust = 'git config --global --add safe.directory "$CRUX_REPO"'
+        self.assertIn(trust, setup)
+        self.assertLess(setup.index(trust), setup.index("bash scripts/bootstrap.sh zephyr"))
 
     def test_the_setup_runs_in_the_west_workspace_and_the_command_in_the_clone(self):
         self.run_script("true")
         setup = self.setup_text()
-        self.assertLess(setup.index('cd "$CRUX_WORKSPACE"'), setup.index(SWITCH))
+        self.assertLess(setup.index('cd "$CRUX_WORKSPACE"'), setup.index("west config manifest.file"))
         self.assertLess(setup.index('cd "$CRUX_REPO"'), setup.index('exec "$@"'))
         self.assertIn('export PATH="$CRUX_CACHE_DIR/venv/bin:$PATH"', setup)
 
@@ -203,7 +223,9 @@ class DevcontainerExecRuns(unittest.TestCase):
         self.run_script("true")
         setup = self.setup_text()
         self.assertIn("bash scripts/bootstrap.sh zephyr </dev/null >&2", setup)
-        self.assertIn("fi >&2", setup)
+        for line in setup.splitlines():
+            if line.lstrip().startswith("west "):
+                self.assertTrue(line.endswith(">&2"), line)
 
     def test_a_token_reaches_the_sdk_download_by_name_only_and_only_when_it_is_set(self):
         self.run_script("true", GH_TOKEN="secret-value")

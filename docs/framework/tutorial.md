@@ -59,8 +59,8 @@ west config manifest.file scripts/framework/ci/west-framework.yml && west update
 
 `west update` ends without an error, and `modules/lib/picolibc` exists in the workspace folder. The switch changes
 only the workspace's `.west/config`, not a file of the repository, and `scripts/bootstrap.sh` keeps working after
-it. To go back to Crux's manifest, run `west config manifest.file west.yml`. After a `git pull` that moves a pin in
-`west.yml`, run `west update` again.
+it. To go back to Crux's manifest, run `west config manifest.file west.yml`. After a `git pull` that changes `west.yml`
+or `scripts/framework/ci/west-framework.yml`, run `west update` again.
 
 Do not run `west init` here: the parent folder of the clone is already the west workspace.
 

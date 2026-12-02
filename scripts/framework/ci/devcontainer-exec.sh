@@ -9,12 +9,17 @@
 # downloaded from SEGGER), then runs the command in it with the layout of devcontainer.json: the parent folder
 # of the clone at /workspace, the cache volume crux-host-cache at /opt/crux-cache, the fixed variables of
 # containerEnv, and the clone as the working directory. A test compares these values with devcontainer.json.
-# Before the command it runs scripts/bootstrap.sh zephyr, which skips what is done, and then, once per
-# workspace, the switch to the framework's west manifest that docs/framework/tutorial.md gives (step 3).
+# Before the command it runs scripts/bootstrap.sh zephyr, which skips what is done, and then the switch to the
+# framework's west manifest that docs/framework/tutorial.md gives (step 3), as two commands so that set -e stops
+# on either. Each check is a new container, so west update runs every time: an update that failed is repeated,
+# and west skips the projects already at their pinned commit. Nothing in the setup reads standard input, which
+# belongs to the command (a check can pipe a script into bash -s).
 #
-# The container runs as root, so that it can write to a checkout that belongs to the runner's user. It gets no
-# USB bus: CI starts no board operation. CI and GH_TOKEN reach it by name only, GH_TOKEN as CRUX_GITHUB_TOKEN
-# for the Zephyr SDK download of scripts/bootstrap-zephyr.sh.
+# The container runs as root, so that it can write to a checkout that belongs to the runner's user. Git refuses
+# a repository that another user owns unless the protected setting safe.directory names it (git-config), and
+# the global setting of an earlier container is gone, so the setup adds it first. The container gets no USB bus:
+# CI starts no board operation. CI and GH_TOKEN reach it by name only, GH_TOKEN as CRUX_GITHUB_TOKEN for the
+# Zephyr SDK download of scripts/bootstrap-zephyr.sh.
 set -euo pipefail
 
 if (($# == 0)); then
@@ -32,11 +37,11 @@ docker build --platform linux/amd64 --build-arg CRUX_JLINK=0 -f "$repo/.devconta
 # clean standard output.
 setup='set -euo pipefail
 export PATH="$CRUX_CACHE_DIR/venv/bin:$PATH"
+git config --global --add safe.directory "$CRUX_REPO"
 bash scripts/bootstrap.sh zephyr </dev/null >&2
 cd "$CRUX_WORKSPACE"
-if [ "$(west config manifest.file)" != scripts/framework/ci/west-framework.yml ]; then
-    west config manifest.file scripts/framework/ci/west-framework.yml && west update
-fi >&2
+west config manifest.file scripts/framework/ci/west-framework.yml </dev/null >&2
+west update </dev/null >&2
 cd "$CRUX_REPO"
 exec "$@"'
 

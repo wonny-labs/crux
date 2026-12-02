@@ -79,6 +79,23 @@ class Requirements(unittest.TestCase):
                 self.assertRegex(line, r"^[A-Za-z0-9_.-]+==\S+$")
 
 
+class ContainerToolPins(unittest.TestCase):
+    """The tools that the container installs (tool_pins of scripts/bootstrap.sh) are those of the framework's CI."""
+
+    def test_the_bootstrap_pins_are_those_of_the_framework_ci_jobs(self):
+        line = re.search(r'^tool_pins="([^"]+)"$', read(ROOT / "scripts" / "bootstrap.sh"), re.MULTILINE)
+        self.assertIsNotNone(line)
+        pins = requirement_pins(line.group(1).replace(" ", "\n"))
+        ci_tools = requirement_pins("\n".join(
+            re.findall(r"(?:cmake|ninja|west)==\S+", ci_step("base", "Install pinned build tools")["run"])
+        ).replace(" ", "\n"))
+        self.assertEqual({"cmake", "ninja", "west"}, set(ci_tools))
+        for name, version in ci_tools.items():
+            self.assertEqual(version, pins.get(name), name)
+        formatter = re.search(r"clang-format==(\S+)", ci_step("static", "Install the pinned tools")["run"])
+        self.assertEqual(formatter.group(1), pins.get("clang-format"))
+
+
 class DevcontainerWorkflow(unittest.TestCase):
     """framework-devcontainer.yml runs the checks of the job devcontainer of scripts/framework/ci/checks.toml."""
 
