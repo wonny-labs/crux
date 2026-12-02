@@ -329,6 +329,22 @@ class CompositionFilesTest(unittest.TestCase):
             self.assertEqual(0, value % page)
         self.assertLessEqual(start0 + size0, start1)
 
+    def test_mcuboot_names_the_flash_disk_as_its_flash_so_that_xip_is_not_selected(self):
+        # FLASH_MCUX_FLEXSPI_XIP selects XIP whenever zephyr,flash sits under FlexSPI
+        # (soc/nxp/common/Kconfig.flexspi_xip), which would override CONFIG_XIP=n.
+        self.assertRegex(read("mcuboot.overlay"), r"zephyr,flash\s*=\s*&emmc_flash\s*;")
+        # The application keeps the NOR: imgtool takes --align from its zephyr,flash.
+        self.assertNotRegex(read("app.overlay"), r"zephyr,flash\s*=")
+
+    def test_the_sector_count_is_set_for_the_slot_size_and_page(self):
+        # MCUboot derives it only from a soc-nv-flash ancestor, which the driver node is not.
+        conf = dict(line.split("=", 1) for line in conf_lines("mcuboot.conf"))
+        overlay = read("mcuboot.overlay")
+        page = int(re.search(r"erase-block-size\s*=\s*<(\d+)>", overlay).group(1))
+        slot = max(node_reg(overlay, "slot0_partition")[1], node_reg(overlay, "slot1_partition")[1])
+        self.assertEqual("n", conf["CONFIG_BOOT_MAX_IMG_SECTORS_AUTO"])
+        self.assertEqual(slot // page, int(conf["CONFIG_BOOT_MAX_IMG_SECTORS"]))
+
     def test_the_flash_disk_node_has_address_0_like_a_device_that_is_not_memory_mapped(self):
         # MCUboot's flash_device_base() adds the partition's reg to the reg of the partition's
         # grandparent (DT_FIXED_PARTITION_ADDR), so the driver node needs an address. As for an

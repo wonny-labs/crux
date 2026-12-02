@@ -87,6 +87,8 @@
 
 	chosen {
 		zephyr,sram = &mcuboot_sram;
+		/* Also MCUboot's zephyr,flash: a FlexSPI node there selects XIP (FLASH_MCUX_FLEXSPI_XIP). */
+		zephyr,flash = &emmc_flash;
 		zephyr,flash-controller = &emmc_flash;
 		zephyr,bootloader-info = &boot_info0;
 	};

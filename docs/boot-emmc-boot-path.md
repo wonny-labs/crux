@@ -57,6 +57,9 @@ MCUboot reads and writes its slots through the `crux,flash-disk` driver ([backen
 | Setting | Value | Reason |
 | --- | --- | --- |
 | `zephyr,flash-controller` of MCUboot | the `crux,flash-disk` node | MCUboot's port takes its one flash device from this chosen node (investigation P19). |
+| `zephyr,flash` of MCUboot | the `crux,flash-disk` node | A FlexSPI node there makes `FLASH_MCUX_FLEXSPI_XIP` select XIP (`soc/nxp/common/Kconfig.flexspi_xip`), which overrides `CONFIG_XIP=n`. |
+| Address of the `crux,flash-disk` node | `reg = <0>` under a parent with `#size-cells = <0>` | MCUboot adds each slot's offset to this address (`DT_FIXED_PARTITION_ADDR`), as for an SPI NOR on its chip select; the device is not memory mapped. |
+| `CONFIG_BOOT_MAX_IMG_SECTORS` | 768, with `CONFIG_BOOT_MAX_IMG_SECTORS_AUTO=n` | MCUboot derives the count only from a `soc-nv-flash` node; 3 MiB slots on 4 KiB pages need 768. |
 | `CONFIG_MCUBOOT_BOOT_MAX_ALIGN` | 512 | The driver's write block (prototype D4). |
 | Slot boundaries | multiples of the 4 KiB page | The driver refuses partitions off a page at build time. |
 | `CONFIG_MCUBOOT_GENERATE_CONFIRMED_IMAGE` of the application | `n` | The pinned `imgtool` allows an alignment of 32 at most, so a padded image cannot carry a trailer for a 512-byte write block (prototype D4). The build writes only the unconfirmed `zephyr.signed.bin`. |
