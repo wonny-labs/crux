@@ -52,7 +52,7 @@ The core includes `src/update_agent_port.h`, a private header that no usage targ
 | Port | Functions | Contract |
 | --- | --- | --- |
 | Slot | `crux_update_port_slot_*` | Uniform sectors, sector 0 holds the header, trailer at the end. Refuses a slot that is not the staging slot. |
-| Record | `crux_update_port_record_*` | `store()` returns true only when the record is durable. After a cut, `load()` returns the new or the previous record, never a mixture (U2). |
+| Record | `crux_update_port_record_*` | `store()` returns true only when the record is durable. After a cut, `load()` returns the new or the previous record, never a mixture (U2). A stored record that fails its format or CRC check makes `load()` fail, so the agent starts with `record_lost`. |
 | Verify | `crux_update_port_hash_*`, `crux_update_port_signature_verify()` | SHA-256 in two independent contexts. The public key is the provider's input. |
 | Progress | `crux_update_port_progress()` | Called between sector operations, for example to feed a watchdog. May call `crux_update_cancel()` only. |
 | Image state | `crux/image_state.h` | The public contract and one of its providers. |

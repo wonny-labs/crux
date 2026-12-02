@@ -47,7 +47,8 @@ bool crux_update_port_slot_read(crux_image_slot_t slot, uint32_t offset, void *d
  * Record port: the attempt record. store() returns true only when the record is durable. After a
  * power cut at any point of a store, load() returns the new record or the previous one, never a
  * mixture, and a torn store is detected, not accepted (row U2). load() returns false when the
- * store cannot be read at all; *present is then meaningless.
+ * store cannot be read, or when it holds a record that fails its own check; *present is then
+ * meaningless.
  */
 bool crux_update_port_record_load(bool *present, crux_image_attempt_t *attempt);
 bool crux_update_port_record_store(const crux_image_attempt_t *attempt);
