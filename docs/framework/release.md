@@ -9,13 +9,13 @@ This page does not copy it. It says only what this repository does.
 
 ## Versions
 
-The rules for daily work, such as what `main` carries, are in [CONTRIBUTING.md](contributing.md#versions-releases-and-tags).
-This section holds the release rules.
+The rules for daily work, such as what `main` carries, are in [CONTRIBUTING.md](../../CONTRIBUTING.md#versions-and-releases),
+and the Crux release rules are [ADR-0008](../decisions/0008-versioning-and-release-rules.md). This section restates them for the framework.
 
 - `X.Y.Z-dev` is `main` between releases. `X.Y.Z-rc.N` is a release candidate. `X.Y.Z` is a release.
 - A release is explicit. The owner approves it, and it is made in a release task: the release pull request
-  drops the suffix in `CRUX_VERSION_PRERELEASE` and `CRUX_VERSION_STRING`, and moves the
-  CHANGELOG entries under the release number.
+  drops the suffix in `CRUX_VERSION_PRERELEASE` and `CRUX_VERSION_STRING`. The tag carries release notes;
+  no change log is kept (ADR-0008 O8).
 - The owner approves the merge of the release pull request. The owner then tags that merge commit
   `vX.Y.Z` with an annotated tag. Tags are never moved.
 - Right after a release, `main` moves to the next version in a pull request: `X.(Y+1).0-dev`.

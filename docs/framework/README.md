@@ -13,7 +13,7 @@ the one page that owns a fact; the [documentation guidelines](documentation-guid
 
 ### I want to change code
 
-[first-change.md](first-change.md), then [CONTRIBUTING.md](contributing.md). [architecture.md](architecture.md) says
+[first-change.md](first-change.md), then [CONTRIBUTING.md](../../CONTRIBUTING.md) and the [framework checks](contributing.md). [architecture.md](architecture.md) says
 which directory holds what; [composition-zone.md](composition-zone.md) explains a failed boundary check.
 
 ### I want to add a capability
@@ -22,7 +22,7 @@ which directory holds what; [composition-zone.md](composition-zone.md) explains 
 
 ### I want to review
 
-[reviewing.md](reviewing.md), the three verdicts in [CONTRIBUTING.md](contributing.md#review), and the
+[reviewing.md](reviewing.md), the three verdicts in [CONTRIBUTING.md](../../CONTRIBUTING.md#pull-requests-and-review), and the
 [files that need a reviewed change](adding-a-capability.md#files-that-need-a-reviewed-change).
 
 ### I want to start a product
@@ -41,7 +41,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 
 ## Where decisions are recorded
 
-- **Rules for working here**: [CONTRIBUTING.md](contributing.md). [release.md](release.md) covers tags and releases, and
+- **Rules for working here**: [CONTRIBUTING.md](../../CONTRIBUTING.md), with the commands and CI jobs in the [framework checks](contributing.md). [release.md](release.md) covers tags and releases, and
   [security.md](security.md) covers vulnerability reports.
 - **Boundary rules and the reason for each allow-list entry**: [composition-zone.md](composition-zone.md). The lists
   themselves are in `scripts/framework/check_boundary.py`.
@@ -74,8 +74,7 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [dependencies.md](dependencies.md) | Reference | What `west.yml` fetches, why, under which licence, and how the Crux import is narrowed. |
 | [board-bring-up.md](board-bring-up.md) | How-to guide | The RT1060-EVKB Rev B board route. |
 | [repository-readme.md](repository-readme.md) | Entry | What the repository is, what it provides, the quick start and where to read next. |
-| [changelog.md](changelog.md) | Record | What each change added. |
-| [contributing.md](contributing.md) | Reference | The boundary, build and test, the CI jobs, the workspace manifest, review, and the rules of a public repository. |
+| [contributing.md](contributing.md) | Reference | The framework checks: the boundary trees, build and test, the CI jobs and tiers, the workspace manifest and the analysis scope. |
 | [release.md](release.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
 | [security.md](security.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
 | [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
@@ -90,7 +89,6 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 |---|---|---|
 | [findings/README.md](findings/README.md) | Entry (index) | The map from step ids to build configurations, and a table of all notes. |
 | [findings/base-reset-buttons.md](findings/base-reset-buttons.md) | Record | Which reset button kept the retained boot record of `base` on one board. |
-| [findings/file-binding-has-no-public-header.md](findings/file-binding-has-no-public-header.md) | Record | A product could not bind the File provider with public means. |
 | [findings/management-has-no-public-composition.md](findings/management-has-no-public-composition.md) | Record | Which management features had no public composition, and the licence limits. |
 | [findings/s2-first-board-run.md](findings/s2-first-board-run.md) | Record | The two runs of the former `net` image on one board and bench. |
 | [findings/s3-file-composition.md](findings/s3-file-composition.md) | Record | The former `file` configuration: Crux File through the composition interface. |
@@ -104,7 +102,6 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | Document | Type | What it is |
 |---|---|---|
 | [history/README.md](history/README.md) | Entry (index) | What the history folder holds. |
-| [history/board-runs-and-tracking.md](history/board-runs-and-tracking.md) | History | The board-run summary, the approval wording and the tracking notes. |
 | [history/setup-checks.md](history/setup-checks.md) | History | The local setup runs and the Dev Container job timing behind Getting started. |
 
 ### Outside `docs/framework/`

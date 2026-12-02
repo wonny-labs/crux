@@ -71,6 +71,7 @@ The product template shows the pattern in `templates/product/app/src/main.c`: on
 - [Architecture overview](architecture.md), with the three layers and the capability inventory
 - [Native-free consumer policy](native-interface-policy.md)
 - [Component readiness](component-readiness.md)
+- The optional [framework](framework/README.md), which starts the Crux services and hosts one application through `<crux/app.h>` ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md))
 - [Thread and Sync contract](thread-sync.md), [serial contract](serial-contract.md) (frozen for new product code), and the [messaging contract](messaging-contract.md) (queues use Zephyr `k_msgq`)
 - [GPIO](gpio-contract.md), [I2C](i2c-contract.md) and [SPI](spi-contract.md) contracts (frozen, to be removed)
 - [Glossary](glossary.md), for decision codes such as P1, O4 and D10

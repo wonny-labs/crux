@@ -191,8 +191,8 @@ The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_poli
 ## Run the tooling tests and the boundary check
 
 These are Python tests of the scripts, workflows, documents and build files, plus the include check.
-[CONTRIBUTING.md](contributing.md) describes them as the checks that run locally. They need only PyYAML. From
-the repository root, with the workspace virtual environment active (or a new one, as CONTRIBUTING shows):
+The [framework checks](contributing.md#build-and-test) describe them as the checks that run locally. They need only PyYAML. From
+the repository root, with the workspace virtual environment active (or a new one, as that page shows):
 
 ```bash
 cd ~/crux-ws/crux
@@ -222,6 +222,6 @@ CI is the reference. The checks of a commit on GitHub show the same jobs that th
 failure that appears only on your machine may be a difference in the host, the toolchain or the workspace.
 [troubleshooting.md](troubleshooting.md) lists the failures that have a known cause, by their message, and says
 how to read the CI logs; it does not cover every difference. Any change to the boundary lists, the
-workflows or the other files that CONTRIBUTING.md treats as reviewed (a reading aid is in
+workflows or the other files that CONTRIBUTING.md and AGENTS.md treat as reviewed (a reading aid is in
 [adding-a-capability.md](adding-a-capability.md#files-that-need-a-reviewed-change)) is a reviewed change under
-[CONTRIBUTING.md](contributing.md), not a fix for a local failure.
+[CONTRIBUTING.md](../../CONTRIBUTING.md), not a fix for a local failure.

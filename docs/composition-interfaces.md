@@ -11,6 +11,8 @@ A product has two routes to Zephyr, and neither is an exception to the [three la
 1. **The product needs a Zephyr feature that Crux does not offer.** It writes an adapter behind a port that it owns. That needs no Crux change and no approval.
 2. **Composition code must bind a Crux provider to Zephyr resources.** It uses a composition interface, under the rules below.
 
+The optional [framework](framework/README.md) consumes composition interfaces and is not one. Its own public headers are a separate category, the framework interface ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M4).
+
 ## The six rules
 
 | # | Rule | Where it holds today (`crux::file_zephyr`) |

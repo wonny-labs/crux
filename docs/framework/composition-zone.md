@@ -16,9 +16,10 @@ python scripts/framework/check_boundary.py --crux-root .
 python scripts/framework/check_include_domains.py --checker "$PWD/templates/product/check_domain_includes.py"
 ```
 
-The first command checks the seven trees of `RULES` in the script: `tests/framework/fixture/image/src` (the `main()` of the base image and of
-`minimal`), the trees of the framework module (`include`, `framework/src`, `framework/compose`, `framework/ports/zephyr`), the
-fixture application `tests/framework/fixture` and the application template `template`, against the public
+The first command checks the eight trees of `RULES` in the script: `tests/framework/fixture/image/src` (the `main()` of the base image and of
+`minimal`), the trees of the framework module (`framework/include`, `framework/test/include`, `framework/src`, `framework/compose`,
+`framework/ports/zephyr`), the fixture application `tests/framework/fixture` and the application template
+`tests/framework/fixture/product_template`, against the public
 `<crux/NAME.h>` headers of the checkout. The second is the product include check, the script
 `templates/product/check_domain_includes.py` of Crux (see [the glossary](glossary.md#boundary-and-zones)).
 The second command runs it on a copy of the framework's tracked files. In product mode (`--product`) it reads every C
@@ -264,7 +265,7 @@ another tree of this repository and every Crux composition interface fail. A `<c
 has the same name rule. `tests/framework/tooling/test_boundary.py` (`TemplateApplication`) checks it. `scripts/framework/check_template.py`
 checks the template's build files: they add no source or include path from outside the folder.
 
-A C or C++ source or header under `tests/framework/fixture/image/`, `framework/`, `include/`, `zephyr/`, `tests/framework/fixture/` or
+A C or C++ source or header under `tests/framework/fixture/image/`, `framework/`, `tests/framework/fixture/` or
 `tests/framework/fixture/product_template/` that lies in none of the checked trees fails the check (`MODULE_TREES` in `scripts/framework/check_boundary.py`), so
 a source cannot escape the rules by its place. Build files, the web assets of `framework/management/` and the data
 files of `tests/framework/fixture/image/conf/` and `tests/framework/fixture/image/boards/` are not sources.

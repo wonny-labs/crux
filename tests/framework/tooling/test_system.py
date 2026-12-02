@@ -135,7 +135,9 @@ class SystemFindings(unittest.TestCase):
         self.assertIn("s4-system-composition.md", (ROOT / "docs" / "framework" / "findings" / "README.md").read_text())
 
     def test_the_changelog_names_system(self):
-        self.assertIn("`system`", (ROOT / "docs" / "framework" / "changelog.md").read_text())
+        # Approved change (one documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8);
+        # the findings index names the former system configuration.
+        self.assertIn("`system`", (ROOT / "docs" / "framework" / "findings" / "README.md").read_text())
 
     def test_the_crux_commit_of_the_note_is_in_the_history(self):
         assert_crux_commit_in_history(self, "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d")

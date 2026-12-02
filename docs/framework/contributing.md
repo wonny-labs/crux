@@ -1,7 +1,8 @@
-# Contributing to the framework
+# Framework checks
 
-This guide covers source, tests, documentation, build configuration and CI workflows in this
-repository. It is short on purpose. For what the repository is, read the [README](README.md) first.
+This page is for anyone who changes the framework: what it is, which trees the boundary check reads, the local
+commands, the CI jobs and tiers, the workspace manifest and the scope of the static analysis. The rules are in
+[CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework); this page gives the facts that those rules refer to.
 
 ## What the framework is, and is not
 
@@ -19,13 +20,14 @@ As a downstream integration project, it checks Crux against a real consumer: CI 
   framework service and no application. `minimal`: a build check of Crux and Zephyr alone, the first build
   a new board must pass. Both are defined in the [glossary](glossary.md#framework-and-build-configurations).
 - Of the images that `main` builds, only boot log lines of `base` across resets are recorded from a board
-  (`docs/framework/findings/base-reset-buttons.md`). The other board record is of the `net` image, which `main` does not
-  build (`docs/framework/findings/s2-first-board-run.md`), and a change must not claim otherwise.
+  ([board record](findings/base-reset-buttons.md)). The other board record is of the `net` image, which `main` does not
+  build ([board record](findings/s2-first-board-run.md)), and a change must not claim otherwise.
 
 ## The boundary
 
 `scripts/framework/check_boundary.py` checks what the source trees may include. It runs in CI as the
-`Boundary check` job. Details and reasons are in [docs/framework/composition-zone.md](composition-zone.md).
+`Boundary check` job. Details and reasons are in [docs/framework/composition-zone.md](composition-zone.md), and
+the rules for changing the boundary are in [CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework).
 `<crux/framework*.h>` and `<crux/app*.h>` are the framework's own interface headers in `framework/include/crux` (the
 test-only `<crux/framework_test.h>` is in `framework/test/include/crux`), not Crux component headers; the check reads
 those names before the Crux rules.
@@ -33,26 +35,24 @@ those names before the Crux rules.
 | Tree | May include | Fails |
 |---|---|---|
 | `tests/framework/fixture/image/src` (`main()` of `base` and `minimal`) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/framework*.h>` and `<crux/app*.h>` | any Zephyr header, the Sockets profile, `<crux/thread.h>`, `<crux/sync.h>`, `<crux/serial.h>`, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>` and any other `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` composition interface, a header of `framework/` |
-| `include/` (the interface headers of the framework) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree | any Zephyr header, the Sockets profile, a composition interface, a header of `framework/` |
+| `framework/include/` and `framework/test/include/` (the interface headers and the test-only header of the framework) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `<crux/framework*.h>` and `<crux/app*.h>` | any Zephyr header, the Sockets profile, a composition interface, a header of `framework/` |
 | `framework/src` (the portable core) | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/framework*.h>` and `<crux/app*.h>` | any Zephyr header, the Sockets profile, a composition interface, a header of a zone or of `tests/framework/fixture/image/src` |
 | `framework/compose/` (the composition zone of the module) | ISO C, public `<crux/NAME.h>` headers, `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`, `zephyr/fs/fs.h`, `zephyr/devicetree.h`, `zephyr/net/tls_credentials.h`, its own tree, header files (`.h`) of `framework/src` | the Sockets profile, a Crux private or port header, any other Zephyr header, vendor and third-party headers, `<crux/framework*.h>` and `<crux/app*.h>`, `tests/framework/fixture/image/src` |
 | `framework/ports/zephyr/` (the adapter zone of the module) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `zephyr/kernel.h`, `zephyr/net/sntp.h`, `zephyr/task_wdt/task_wdt.h`, `zephyr/retention/retention.h`, `zephyr/fatal.h`, `zephyr/device.h`, `zephyr/devicetree.h`, its own tree, header files (`.h`) of `framework/src` | the Sockets profile and other POSIX headers, the frozen three, any composition interface, a Crux private or port header, any other Zephyr header, vendor and third-party headers, `<crux/framework*.h>` and `<crux/app*.h>`, `tests/framework/fixture/image/src` |
 | `tests/framework/fixture` (the fixture application of the scenarios) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `<crux/framework*.h>` and `<crux/app*.h>`, `zephyr/kernel.h`, its own tree | any other Zephyr header, the Sockets profile, a composition interface, a header of `framework/` |
-| `template` (the application template) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `<crux/framework*.h>` and `<crux/app*.h>`, its own tree | any Zephyr header, the Sockets profile, any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` composition interface, a header of another tree |
+| `tests/framework/fixture/product_template` (the application template) | ISO C, public `<crux/NAME.h>` headers except the frozen three, `<crux/framework*.h>` and `<crux/app*.h>`, its own tree | any Zephyr header, the Sockets profile, any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` composition interface, a header of another tree |
 
-A C or C++ source or header under `tests/framework/fixture/image/`, `framework/`, `include/`, `zephyr/`, `tests/framework/fixture` or `template` that is in none of these trees fails.
+A C or C++ source or header under `tests/framework/fixture/image/`, `framework/`, `tests/framework/fixture/` or
+`tests/framework/fixture/product_template/` (`MODULE_TREES` of the script) that is in none of these trees fails.
 
 Any other include fails, and so does an include whose operand is a macro, because it cannot be checked.
 The check reads includes only, so do not add include paths in CMake: `tests/framework/fixture/image/CMakeLists.txt`,
 `framework/management/management.cmake` and `framework/management/entropy.cmake` are checked for that.
-The module's build file `framework/CMakeLists.txt` adds one include path, `include/`, to the interface target that
-an image links.
+The module's build file `framework/CMakeLists.txt` adds `framework/include/` to the interface target that an
+image links, and `framework/test/include/` only when `CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION` is enabled.
 
-There is no exception, waiver or per-file opt-out. A boundary that a change can step over says nothing
-about what a real consumer can use, and it would hide the gap that this repository exists to find.
-To widen it (for example one more Zephyr header in a zone), change `scripts/framework/check_boundary.py`,
-`tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md` together in one pull request that is
-reviewed as such, and say in it why the public interface is not enough.
+A boundary that a change can step over says nothing about what a real consumer can use, and it would hide the
+gap that the framework exists to find, so the check has no exception, waiver or per-file opt-out.
 
 ## Build and test
 
@@ -75,8 +75,7 @@ CLANG_TIDY=clang-tidy-18 python3 scripts/framework/analyze_host.py
 
 CI is the reference for the Zephyr builds and the Twister runs.
 [docs/framework/native-setup.md](native-setup.md) gives the CI commands for a local `native_sim` run,
-and a local result does not replace CI. A change to `tests/framework/fixture/image/`, `conf`, overlays or `tests/framework` takes
-its evidence from CI, and the pull request says so.
+and a local result does not replace CI.
 The checks are in [`scripts/framework/ci/checks.toml`](../../scripts/framework/ci/checks.toml), in a job for each job below.
 A workflow installs runner packages with [`scripts/framework/ci/apt-install.sh`](../../scripts/framework/ci/apt-install.sh), which reads only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
 The workflows in `.github/workflows/` only set up a runner and call `scripts/framework/ci/run-tier.sh` ([CI tiers](#ci-tiers)). [`scripts/framework/pending/Jenkinsfile`](../../scripts/framework/pending/Jenkinsfile) does the same on Jenkins, with no run recorded, and the `Jenkinsfile` at the repository root has no framework stage:
@@ -123,8 +122,8 @@ The framework is part of the Crux repository and is built from the same clone. I
 [`scripts/framework/ci/west-framework.yml`](../../scripts/framework/ci/west-framework.yml), which imports
 Crux's own `west.yml` without the wolf projects and keeps picolibc on; [dependencies.md](dependencies.md)
 lists every project and the rules of the optional groups. A revision changes in Crux's `west.yml` under
-Crux's rules. picolibc's entry in `west-framework.yml` stays equal to Crux's: `west crux-pins` must print no
-`MISMATCH`, and the `West pins` job checks this with a negative control that must fail.
+Crux's rules. The `West pins` job checks that picolibc's entry in `west-framework.yml` equals Crux's, with a
+negative control that must fail.
 
 The optional groups stay off in every job except `base build`, the `Budget` row of `base`, the
 `Dev container`, rebuild and release dry run jobs, which build the base image, and the nightly
@@ -133,26 +132,9 @@ own runner or workspace, only after `scripts/framework/check_mbed_only.py` has c
 list, so that only the Mbed TLS modules are fetched. The other projects of that group are not under the
 Apache-2.0 terms of this repository, and the name blocklist keeps them out.
 
-A change that moves the base image (a Crux change included) states in the pull request the SHA-256 of
-`zephyr.bin` and the `firmware_identity` from the release dry run, which prints the release manifest with
-the identity's definition ([release.md](release.md#what-the-bundle-holds)), and the budget tables of the
-`Budget` jobs. Compare identities only under the same definition. A limit in
-`tests/framework/fixture/image/budgets/limits.json` is not changed in the same pull request to make a
-change pass.
-
-## Changing behaviour
-
-Write the test first for new behaviour and for a fix, and watch it fail. Never weaken or delete a test,
-or relax a check, to make a change pass. Change an existing assertion only when the approved behaviour
-changes, and say so in the pull request. Extend a check rather than loosen it.
-
-Keep one logical change in a pull request. Reuse what Zephyr and Crux provide rather than adding a layer
-of your own.
-
-## Documentation
-
-Every Markdown page follows [docs/framework/documentation-guidelines.md](documentation-guidelines.md): one type per
-page, one home per fact, current state only. `tests/framework/tooling/test_docs_page_types.py` guards it.
+The release dry run prints the release manifest with the identity's definition
+([release.md](release.md#what-the-bundle-holds)); a pull request that moves the base image quotes it, as
+[CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework) requires.
 
 ## Static analysis and coding standard
 
@@ -194,71 +176,17 @@ Crux's former controller sample used this repository's former Kconfig prefix, an
 (`tests/board_images/integration_probe/Kconfig`) still defines `CONFIG_CRUX_CONTROLLER_M3`. Crux System still refuses a configuration that enables
 `CONFIG_CRUX_CONTROLLER_M3`, as a further owner of the native watchdog next to `WDT_SHELL`,
 `HWINFO_SHELL` and `TASK_WDT_HW_FALLBACK`, not because of the prefix
-(`components/system/ports/zephyr/CMakeLists.txt`). The note
-`docs/framework/findings/s4-system-composition.md` records this as read at Crux `37c92b18`. The framework never defines
-that symbol.
+(`components/system/ports/zephyr/CMakeLists.txt`). The framework never defines that symbol.
 
 ## Commits and pull requests
 
-Write in English. Use a short conventional subject, `<type>: <summary>`, with a lowercase imperative
-verb and no final full stop, under 72 characters. The types in use are `feat`, `fix`, `docs`, `test`,
-`build`, `ci`, `refactor` and `chore`. Explain why in the body when it is not obvious. Work on a branch
-and open a pull request; the history of `main` uses merge commits.
-
-A pull request says what changed, why, and how it was checked. List each check with the revision it ran
-on and who ran it (CI, a reviewer, or you), and name what was not run. Do not report a check as passing
-that did not run, and do not describe a CI build as a run on a board.
+The rules are in CONTRIBUTING.md: [Git workflow](../../CONTRIBUTING.md#git-workflow),
+[commit messages](../../CONTRIBUTING.md#commit-messages) and
+[pull requests and review](../../CONTRIBUTING.md#pull-requests-and-review). The framework adds the evidence that a
+pull request states for the base image ([CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework)).
 
 ## Review
 
-A material change gets an independent review by someone who did not write it. The reviewer reads the
-actual files and checks, not the summary, and gives `PASS`, `REVISE` or `ESCALATE`. A blocking finding
-is an unmet acceptance criterion, a broken rule of this guide or a factual error. `REVISE` means the
-author can fix the blocking findings and get one re-check. `ESCALATE` means the owner has to decide.
-Other findings go in the pull request.
-
-A `PASS` means there is no blocking finding. It does not grant merge, scope, hardware or release
-authority. Merging a pull request needs the owner's approval, and a `PASS` or green CI does not give it.
-AI assistance is not approval and not evidence: claims about tests need the actual results.
-
-## Content rules
-
-Everything here is public. Do not add:
-
-- a name of an employer or customer, a proprietary product or runtime, or a private repository, or a
-  link to one;
-- a reference to a private planning document (the test `tests/framework/tooling/test_public_text.py` fails on
-  the usual forms; it scans this file too);
-- the memory sizes of a real product, secrets, keys or credentials, or an absolute path of a personal
-  or build machine;
-- code or text that you are not allowed to publish under Apache-2.0.
-
-Hashes only: no firmware image, `.elf` or `.map` file goes into the repository, a release bundle or a
-CI artefact. No workflow uploads an artefact, and a test fails if one starts to. See
-[release.md](release.md).
-
-## Versions, releases and tags
-
-This section applies to people and to automated coding assistants alike. The release steps are in
-[release.md](release.md).
-
-- The version follows the rules in [release.md](release.md#versions). The framework has no version of its own:
-  the number is Crux's, kept only in `<crux/version.h>` of Base.
-- `main` carries the next planned release with `-dev`, now `0.1.0-dev`. No pull request outside a release
-  task changes the version macros. Code must not test features by version number before 1.0.0.
-- Each pull request records its change and its compatibility effect in [changelog.md](changelog.md) under
-  Unreleased. Mark a breaking change to a public interface in that entry and in the pull request.
-- Builds are told apart by commit SHA. The version string does not order two snapshots of `main`.
-- `tests/build/test_version.py` fails when the version parts and the string disagree. CI runs it.
-- Change the version files only in a release task. Create no tag and no GitHub Release, and do not treat a
-  green check as approval. Tags, GitHub Releases and forks of this repository need the owner's approval.
-  No workflow tags or publishes; they run with `contents: read`. No support period is promised, and only
-  the latest release, if one exists, is supported.
-
-## Security and licence
-
-Report a suspected vulnerability privately as [security.md](security.md) describes, and not in a public
-issue or pull request. A weakness in Crux itself belongs in Crux.
-
-The licence is Apache-2.0 ([LICENSE](../../LICENSE)). Section 5 of the licence applies to a contribution
-that you submit, unless you state otherwise.
+A material change gets an independent review, with the verdict `PASS`, `REVISE` or `ESCALATE`, as
+[CONTRIBUTING.md](../../CONTRIBUTING.md#pull-requests-and-review) says. The reviewer's checklist is
+[reviewing.md](reviewing.md).

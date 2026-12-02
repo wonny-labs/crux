@@ -3,7 +3,7 @@
 This page explains how the repository is built, for a reader who has not seen Crux or this
 repository before. Terms in italics on first use, and the words "product", "platform" and "composition",
 are used as the [glossary](glossary.md#product-platform-and-composition) explains. What exists is in the
-[roadmap](roadmap.md), and the rules for a change are in [CONTRIBUTING.md](contributing.md).
+[roadmap](roadmap.md), and the rules for a change are in [CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework).
 
 ## What the controller is and does
 
@@ -240,7 +240,7 @@ through the fixture application or the base configuration. They do not boot the 
 
 ## Why the evidence comes from CI
 
-[CONTRIBUTING.md](contributing.md) says that CI is the reference for the Zephyr builds and the Twister runs, that a local
+[CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework) says that CI is the reference for the Zephyr builds and the Twister runs, that a local
 result does not replace CI, and that a change to `tests/framework/fixture/image/`, `conf`, overlays or the scenarios
 takes its evidence from CI, with the pull request saying so. It states the rule and gives no reason. What the
 repository's own files show:
@@ -279,7 +279,7 @@ Top-level directories and files:
 | `docs/framework/` | This documentation: [architecture.md](architecture.md), [glossary.md](glossary.md), [adding-a-capability.md](adding-a-capability.md), [roadmap.md](roadmap.md), the [Tutorial](tutorial.md), [Getting started](getting-started.md), [board-bring-up.md](board-bring-up.md), [composition-zone.md](composition-zone.md), [dependencies.md](dependencies.md), `findings/` and `history/` (the project history). |
 | `.github/workflows/` | `ci.yml` (Crux's gate, which calls the framework workflows), `framework-ci.yml` (tooling tests, west pins, host tests, the `minimal` and `base` builds, the boundary check, the patch style, static analysis, and the nightly product integration and application template checks), `framework-budget.yml`, `framework-devcontainer.yml`, `framework-rebuild.yml`, `framework-release.yml`. |
 | `west.yml` | Crux's west manifest. `scripts/framework/ci/west-framework.yml` is the manifest of the framework's CI workspace. |
-| `README.md`, `CONTRIBUTING.md`, `LICENSE` | Crux's own root files. The framework's contribution rules, changes, release flow and security policy are in `docs/framework/`: [contributing.md](contributing.md), [changelog.md](changelog.md), [release.md](release.md), [security.md](security.md). |
+| `README.md`, `CONTRIBUTING.md`, `LICENSE` | Crux's own root files. `CONTRIBUTING.md` holds the rules for the framework too. The framework's checks, release flow and security policy are in `docs/framework/`: [contributing.md](contributing.md), [release.md](release.md), [security.md](security.md). |
 
 Inside `tests/framework/fixture/image/`:
 

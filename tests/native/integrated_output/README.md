@@ -12,4 +12,4 @@ corruption; a seventh rejects producer work moved across the explicit fixture
 fault/boot boundary.
 
 Except the logger resource query, the payload values are synthetic, and the fixture touches no hardware. It is an output-path and bounded-workload check; the
-target oracles and limits are in [the controller validation record](../../../docs/m3-validation.md).
+target oracles and limits are in [the controller validation record](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/m3-validation.md).

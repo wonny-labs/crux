@@ -284,7 +284,7 @@ update path relies on is measured on the board. The upstream partition
 boundaries are already 64 KiB aligned.
 
 The 65,964-byte image size in the
-[M1 readiness record](platform-m1-readiness.md) matches no retained map or
+[M1 readiness record](https://github.com/wonny-labs/crux/blob/35465084a68810cc069d48c121dc27d2b153ae6f/docs/platform-m1-readiness.md) matches no retained map or
 record and is unreconciled. The 37,536-byte baseline above does not match it
 either.
 

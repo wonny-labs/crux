@@ -82,7 +82,11 @@ class Adr0032AmendmentTest(unittest.TestCase):
 
     def test_adr_0032_records_the_confirmed_naming_rules(self):
         text = (DECISIONS / ADR_0032).read_text(encoding="utf-8")
-        self.assertIn("모두 확정", status_line(DECISIONS / ADR_0032))
+        # Approved change (one documentation set, 2026-12-02): the owner's words moved from the status
+        # line to the record's linked history file, as the convention in docs/decisions/README.md allows.
+        self.assertIn("history/adr-0032-record.md", status_line(DECISIONS / ADR_0032))
+        record = (DECISIONS.parent / "history" / "adr-0032-record.md").read_text(encoding="utf-8")
+        self.assertIn("모두 확정", record)
         names = text.split("### Names (M3)", 1)[1].split("\n## ", 1)[0]
         for name in (
             "`crux_`",

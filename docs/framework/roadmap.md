@@ -3,7 +3,7 @@
 This page is the status page: what is built, what has run on a board, and what cannot be done yet and why. It
 promises no dates and no features. "Not yet possible" does not mean "planned": the finding that covers most of
 these says "Not decided and not scheduled: whether and when any of this is built here." The checks of a commit
-and the [changelog](changelog.md) are the reference when this page and a commit disagree. Terms such as
+are the reference when this page and a commit disagree. Terms such as
 "owner" and "operator" are in the [glossary](glossary.md).
 
 ## Short version

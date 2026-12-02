@@ -96,11 +96,12 @@ class SelectionTests(unittest.TestCase):
 
 
 class RepositoryPolicyTests(unittest.TestCase):
-    """The framework's board records, history and change log stay byte-identical, so the
-    link check skips them; every other framework page is checked."""
+    """The framework's board and gap records and its setup-check history are kept as recorded, so
+    the link check skips them; every other framework page is checked. Approved change (one
+    documentation set, 2026-12-02): the framework change log is deleted (ADR-0008 O8), so it is no
+    longer a frozen record."""
 
-    FROZEN = ("docs/framework/findings/", "docs/framework/history/",
-              "docs/framework/changelog.md")
+    FROZEN = ("docs/framework/findings/", "docs/framework/history/")
 
     def setUp(self):
         policy = docs.load_policy()
