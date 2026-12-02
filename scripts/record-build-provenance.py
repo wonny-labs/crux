@@ -12,19 +12,28 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# crux-firmware-identity-v2, defined in docs/product-composition.md ("Identity"). The name is inside the hashed
+# record, so compare only values of one definition. The bench tools and tests read the identity functions from
+# this module too, so all of them are imported here.
+from firmware_identity import (  # noqa: E402,F401
+    BUILD_INFO,
+    firmware_digest,
+    firmware_identity_record,
+    normalised_config,
+    west_topdir,
+    workspace_mapped_config,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 SOURCE_HASH_ALGORITHM = "sha256-path-mode-content-v1"
-# The definition is the one of wonny-labs/crux-controller (RELEASE.md, "Firmware identity"): the same name means the
-# same bytes in both repositories. The name is inside the hashed record, so compare only values of one definition.
-FIRMWARE_IDENTITY_ALGORITHM = "crux-firmware-identity-v2"
-BUILD_INFO = "build_info.yml"
-DISABLED_OPTION = re.compile(rb"# CONFIG_[A-Za-z0-9_]+ is not set")
 
 
 def run(command: list[str], cwd: Path, *, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -170,77 +179,10 @@ def command_version(command: str | None, arguments: list[str]) -> str | None:
     return next((line.strip() for line in result.stdout.splitlines() if line.strip()), None)
 
 
-def normalised_config(content: bytes) -> bytes:
-    """Keep what Kconfig decided. Comments can name workspace paths; blank lines mean nothing."""
-    kept = [line for line in content.splitlines()
-            if line and (not line.startswith(b"#") or DISABLED_OPTION.fullmatch(line))]
-    return b"".join(line + b"\n" for line in kept)
-
-
-def workspace_mapped_config(content: bytes, topdir: str | bytes) -> bytes:
-    """Return the normalised configuration with the west workspace written as WEST_TOPDIR.
-
-    Some Kconfig string values hold absolute paths inside the workspace (Zephyr's
-    TF_PSA_CRYPTO_MODULE_DIR and TF_PSA_CRYPTO_DISPATCH_DIR), so the normalised configuration
-    differs between workspace paths. Every value is kept; only the workspace prefix after a double
-    quote is replaced, with the token that Zephyr's -fmacro-prefix-map uses for the same directory.
-    An empty topdir maps nothing.
-    """
-    config = normalised_config(content)
-    root = (topdir.encode() if isinstance(topdir, str) else topdir).rstrip(b"/")
-    if not root:
-        return config
-    return config.replace(b'"' + root + b"/", b'"WEST_TOPDIR/').replace(
-        b'"' + root + b'"', b'"WEST_TOPDIR"'
-    )
-
-
-def west_topdir(build_dir: Path) -> str:
-    """Return the west workspace of a build, as west build recorded it in build_info.yml.
-
-    A build without it (not made by west build) is refused, so that no identity is computed
-    with the workspace path left in.
-    """
-    path = Path(build_dir) / BUILD_INFO
-    try:
-        text = path.read_text()
-    except FileNotFoundError:
-        raise ValueError(f"no {BUILD_INFO} in the build directory: build it with west build") from None
-    try:
-        import yaml  # PyYAML, which west installs; recording, freeze and hardware verify need it
-    except ImportError:
-        raise ValueError(f"PyYAML is needed to read {BUILD_INFO}: install west or PyYAML") from None
-    try:
-        info = yaml.safe_load(text)
-    except yaml.YAMLError as error:
-        raise ValueError(f"{BUILD_INFO} does not parse: {error}") from None
-    west = info.get("west") if isinstance(info, dict) else None
-    topdir = west.get("topdir") if isinstance(west, dict) else None
-    if not isinstance(topdir, str) or not topdir:
-        raise ValueError(f"{BUILD_INFO} names no west topdir: build it with west build")
-    return topdir
-
-
-def firmware_identity_record(image_sha256: str, config: bytes, target: str, topdir: str) -> dict[str, str]:
-    """The crux-firmware-identity-v2 record of an image and its .config, built in the workspace topdir."""
-    return {
-        "algorithm": FIRMWARE_IDENTITY_ALGORITHM,
-        "target": target,
-        "image_sha256": image_sha256,
-        "configuration_sha256": hashlib.sha256(workspace_mapped_config(config, topdir)).hexdigest(),
-    }
-
-
 def firmware_identity(build_root: Path, target: str, topdir: str) -> dict[str, str]:
     """Identify the firmware by what the build produced, not by where it was built."""
     return firmware_identity_record(sha256_file(build_root / "zephyr.bin"),
                                     (build_root / ".config").read_bytes(), target, topdir)
-
-
-def firmware_digest(identity: dict[str, str]) -> str:
-    return hashlib.sha256(
-        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
 
 
 def in_container() -> bool:

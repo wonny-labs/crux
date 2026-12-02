@@ -83,7 +83,9 @@ class ImageIdentity(unittest.TestCase):
         self.assertNotIn("applications/", text)
         self.assertNotIn("tests/framework/fixture", text)
         self.assertNotIn("${crux_framework_root}/budgets", text)
-        self.assertIn("${crux_framework_root}/scripts/framework/budgets", text)
+        # The image identity uses the build helper of framework/cmake/ (ADR-0032 M2), not the budget collector.
+        self.assertNotIn("scripts/framework/budgets", text)
+        self.assertIn("${crux_framework_root}/framework/cmake/image_identity.cmake", text)
 
 
 if __name__ == "__main__":

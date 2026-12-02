@@ -6,8 +6,9 @@ repository wonny-labs/crux-controller (tests/tooling/test_bundle.py at commit f0
 cases for the schema version, the identity algorithm, the extensions object, the absence of a default
 target, the hashes-only default and the other additions of this checker are new.
 
-There is no assembler yet, so the tests write bundles by hand. The firmware identity in them comes
-from the real functions of scripts/record-build-provenance.py.
+The tests write bundles by hand. The firmware identity in them comes from the real functions of
+scripts/record-build-provenance.py, which uses scripts/firmware_identity.py. The bundles that the
+framework release assembler writes are checked in tests/framework/tooling/test_bundle.py.
 """
 import ast
 import hashlib
@@ -34,6 +35,7 @@ def load(name, path):
 
 
 PROVENANCE = load("provenance", REPO / "scripts/record-build-provenance.py")
+IDENTITY = load("firmware_identity", REPO / "scripts/firmware_identity.py")
 CHECKER = load("check_release_bundle", SCRIPT)
 
 IMAGE = b"\x10\x20\x30\x40" * 16
@@ -81,7 +83,7 @@ def make_bundle(base, **overrides):
     identity, digest = firmware_identity(base)
     manifest = {
         "schema_version": 1,
-        "identity_algorithm": PROVENANCE.FIRMWARE_IDENTITY_ALGORITHM,
+        "identity_algorithm": IDENTITY.ALGORITHM,
         "product_version": "1.2.3",
         "release_tag": "product-x-1.2.3",
         "toolchain_version": "1.0.1",
@@ -155,8 +157,8 @@ class SchemaFile(BundleTestCase):
         description = properties["identity_algorithm"]["description"]
         self.assertIn("Zephyr", description)
         self.assertIn("Kconfig", description)
-        self.assertEqual("crux-firmware-identity-v2", PROVENANCE.FIRMWARE_IDENTITY_ALGORITHM)
-        self.assertIn(PROVENANCE.FIRMWARE_IDENTITY_ALGORITHM, description)
+        self.assertEqual("crux-firmware-identity-v2", IDENTITY.ALGORITHM)
+        self.assertIn(IDENTITY.ALGORITHM, description)
         self.assertNotIn("enum", properties["identity_algorithm"])
 
     def test_descriptions_say_what_is_zephyr_and_what_is_generic(self):
@@ -180,7 +182,7 @@ class SchemaFile(BundleTestCase):
                     if key in ("properties",):
                         for child in value.values():
                             yield from keywords(child)
-                    elif key in ("items", "additionalProperties"):
+                    elif key in ("items", "additionalProperties", "propertyNames"):
                         yield from keywords(value)
         unknown = set(keywords(json.loads(SCHEMA.read_text()))) - CHECKER.SUPPORTED_KEYWORDS
         self.assertEqual(set(), unknown)
@@ -291,6 +293,91 @@ class ManifestFields(BundleTestCase):
             bundle = make_bundle(base, extensions={"note": "for the secret-customer"})
             problems = CHECKER.check(bundle, private_strings=["Secret-Customer"])
             self.assertRefused(problems, "release-manifest.json", "private string")
+
+
+class SpdxHashes(BundleTestCase):
+    """The SHA-256 of each SPDX document of the build; the documents stay outside the bundle."""
+
+    DOCUMENTS = {"app.spdx": b"SPDXVersion: SPDX-2.3\nDocumentName: app\n",
+                 "zephyr.spdx": b"SPDXVersion: SPDX-2.3\nDocumentName: zephyr\n"}
+
+    def spdx_dir(self):
+        folder = self.base / "spdx"
+        folder.mkdir(exist_ok=True)
+        for name, data in self.DOCUMENTS.items():
+            (folder / name).write_bytes(data)
+        (folder / "notes.txt").write_text("not an SPDX document\n")
+        return folder
+
+    def listed(self):
+        return {name: sha256(data) for name, data in self.DOCUMENTS.items()}
+
+    def test_spdx_hashes_are_optional_and_accepted_when_well_formed(self):
+        self.assertNotIn("spdx_hashes", json.loads(SCHEMA.read_text())["required"])
+        self.assertEqual([], CHECKER.check(self.bundle(spdx_hashes=self.listed())))
+
+    def test_malformed_spdx_hashes_are_refused(self):
+        for value in ({}, {"app.txt": HASH_A}, {"app.spdx": "short"}, {"../app.spdx": HASH_A}, []):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as base:
+                self.assertRefused(CHECKER.check(make_bundle(base, spdx_hashes=value)), "spdx_hashes")
+
+    def test_the_documents_are_compared_when_their_folder_is_given(self):
+        folder = self.spdx_dir()
+        bundle = self.bundle(spdx_hashes=self.listed())
+        self.assertEqual([], CHECKER.check(bundle, spdx_dir=folder))
+        (folder / "app.spdx").write_text("changed\n")
+        self.assertRefused(CHECKER.check(bundle, spdx_dir=folder), "app.spdx", "spdx_hashes")
+
+    def test_a_document_missing_on_either_side_is_refused(self):
+        folder = self.spdx_dir()
+        bundle = self.bundle(spdx_hashes=self.listed())
+        (folder / "zephyr.spdx").unlink()
+        (folder / "build.spdx").write_text("SPDXVersion: SPDX-2.3\n")
+        self.assertRefused(CHECKER.check(bundle, spdx_dir=folder), "zephyr.spdx", "build.spdx")
+
+    def test_a_folder_given_without_spdx_hashes_is_refused(self):
+        self.assertRefused(CHECKER.check(self.bundle(), spdx_dir=self.spdx_dir()), "spdx_hashes")
+
+    def test_the_command_line_warns_when_listed_documents_are_not_compared(self):
+        bundle = self.bundle(spdx_hashes=self.listed())
+        result = run_cli(str(bundle))
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("SPDX files were not checked", result.stderr)
+        compared = run_cli(str(bundle), "--spdx-dir", str(self.spdx_dir()))
+        self.assertEqual(0, compared.returncode, compared.stderr)
+        self.assertNotIn("SPDX files were not checked", compared.stderr)
+        self.assertNotIn("SPDX", run_cli(str(self.bundle_without_spdx())).stderr)
+
+    def bundle_without_spdx(self):
+        return make_bundle(tempfile.mkdtemp(dir=self.base))
+
+
+class ExpectedIdentityAlgorithm(BundleTestCase):
+    """A release names the identity definition it expects; the schema alone accepts any -vN name."""
+
+    def test_the_expected_algorithm_passes_and_any_other_is_refused(self):
+        expected = IDENTITY.ALGORITHM
+        self.assertEqual([], CHECKER.check(self.bundle(), identity_algorithm=expected))
+        for value in ("crux-firmware-identity-v1", "acme-image-v2"):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as base:
+                problems = CHECKER.check(make_bundle(base, identity_algorithm=value), identity_algorithm=expected)
+                self.assertRefused(problems, "identity_algorithm", expected)
+
+    def test_the_command_line_takes_the_expected_algorithm(self):
+        bundle = self.bundle(identity_algorithm="crux-firmware-identity-v1")
+        self.assertEqual(0, run_cli(str(bundle)).returncode)
+        result = run_cli(str(bundle), "--identity-algorithm", IDENTITY.ALGORITHM)
+        self.assertEqual(1, result.returncode)
+        self.assertIn("identity_algorithm", result.stderr)
+
+
+class SecurityCounterExtension(BundleTestCase):
+    def test_a_security_counter_in_extensions_must_be_a_non_negative_integer(self):
+        self.assertEqual([], CHECKER.check(self.bundle(extensions={"security_counter": 0})))
+        for value in (-1, "0", True, 1.5):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as base:
+                problems = CHECKER.check(make_bundle(base, extensions={"security_counter": value}))
+                self.assertRefused(problems, "security_counter")
 
 
 class VendorDeliveriesAndReplacedModules(BundleTestCase):
@@ -546,6 +633,16 @@ class SchemaOption(BundleTestCase):
         result = run_cli(str(bundle), "--schema", str(self.schema_file(schema)))
         self.assertEqual(1, result.returncode)
         self.assertIn("colour", result.stderr)
+
+    def test_the_object_count_and_name_keywords_are_applied(self):
+        schema = {"type": "object", "properties": {"bundle_hashes": {
+            "type": "object", "minProperties": 3, "propertyNames": {"type": "string", "pattern": "^west"}}}}
+        problems = CHECKER.check(self.bundle(), schema_path=self.schema_file(schema))
+        self.assertRefused(problems, "at least 3", "pins-report.txt")
+
+    def test_a_name_schema_without_a_string_type_is_refused(self):
+        schema = {"type": "object", "propertyNames": {"pattern": "^x"}}
+        self.assertRefused(CHECKER.check(self.bundle(), schema_path=self.schema_file(schema)), "type")
 
     def test_a_schema_keyword_that_is_not_applied_is_refused(self):
         schema = {"type": "object", "oneOf": [{"required": ["x"]}]}

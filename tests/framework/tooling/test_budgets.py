@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/framework/budgets/collect.py and scripts/framework/budgets/check.py."""
+"""Tests of scripts/framework/budgets/collect.py and scripts/framework/budgets/check.py.
+
+The collector takes the firmware identity from scripts/firmware_identity.py, the one implementation."""
 
 import hashlib
 import json
@@ -13,9 +15,11 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 sys.path.insert(0, str(ROOT / "scripts" / "framework" / "budgets"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 import check  # noqa: E402
 import collect  # noqa: E402
+import firmware_identity  # noqa: E402
 
 CONFIG = b"CONFIG_MAIN_STACK_SIZE=4096\n# a comment with a path /home/runner\n# CONFIG_SHELL is not set\n\nCONFIG_LOG=y\n"
 IMAGE = b"\x01\x02\x03\x04" * 8
@@ -52,12 +56,12 @@ def make_build_dir(directory, config=CONFIG, topdir="/w/workspace"):
 
 
 def identity_of(config, topdir, target=collect.TARGET):
-    """crux-firmware-identity-v2 written out from its definition (RELEASE.md, "Firmware identity")."""
+    """crux-firmware-identity-v2 written out from its definition (docs/product-composition.md, "Identity")."""
     identity = {
         "algorithm": "crux-firmware-identity-v2",
         "target": target,
         "image_sha256": hashlib.sha256(IMAGE).hexdigest(),
-        "configuration_sha256": hashlib.sha256(collect.workspace_mapped_config(config, topdir)).hexdigest(),
+        "configuration_sha256": hashlib.sha256(firmware_identity.workspace_mapped_config(config, topdir)).hexdigest(),
     }
     return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
@@ -111,7 +115,7 @@ class Collect(unittest.TestCase):
     def test_the_measurement_names_the_identity_algorithm(self):
         measurement = collect.collect(self.build, "base")
         self.assertEqual("crux-firmware-identity-v2", measurement["firmware_identity_algorithm"])
-        self.assertEqual("crux-firmware-identity-v2", collect.IDENTITY_ALGORITHM)
+        self.assertEqual("crux-firmware-identity-v2", firmware_identity.ALGORITHM)
 
     def test_the_identity_is_the_same_for_the_two_workspaces_of_the_ci_rebuild(self):
         identities = []
@@ -121,12 +125,12 @@ class Collect(unittest.TestCase):
             identities.append(collect.collect(build, "base")["firmware_identity"])
             self.assertEqual(identity_of(config, topdir), identities[-1])
             self.assertEqual(
-                collect.normalised_config(CONFIG) + CI_PATH_LINES.replace(b"{topdir}", b"WEST_TOPDIR"),
-                collect.workspace_mapped_config(config, topdir),
+                firmware_identity.normalised_config(CONFIG) + CI_PATH_LINES.replace(b"{topdir}", b"WEST_TOPDIR"),
+                firmware_identity.workspace_mapped_config(config, topdir),
             )
         self.assertEqual(identities[0], identities[1])
         # v1 hashed the path lines as they are, so it differed between the two workspaces.
-        normalised = {collect.normalised_config(CONFIG + CI_PATH_LINES.replace(b"{topdir}", topdir.encode()))
+        normalised = {firmware_identity.normalised_config(CONFIG + CI_PATH_LINES.replace(b"{topdir}", topdir.encode()))
                       for topdir in CI_TOPDIRS}
         self.assertEqual(2, len(normalised))
 
@@ -148,7 +152,7 @@ class Collect(unittest.TestCase):
 
     def test_the_workspace_comes_from_the_build_info_that_west_build_writes(self):
         write_build_info(self.build, "/w/some/workspace")
-        self.assertEqual("/w/some/workspace", collect.west_topdir(self.build))
+        self.assertEqual("/w/some/workspace", firmware_identity.west_topdir(self.build))
 
     def test_a_build_without_a_recorded_workspace_is_an_error(self):
         (self.build / "build_info.yml").unlink()
@@ -159,7 +163,7 @@ class Collect(unittest.TestCase):
             with self.subTest(text=text):
                 (self.build / "build_info.yml").write_text(text)
                 with self.assertRaisesRegex(ValueError, "west topdir"):
-                    collect.west_topdir(self.build)
+                    firmware_identity.west_topdir(self.build)
 
     def test_configured_values_are_recorded(self):
         measurement = collect.collect(self.build, "base")

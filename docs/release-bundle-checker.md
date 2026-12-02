@@ -2,7 +2,7 @@
 
 Status: **PROVISIONAL, a first shape.** The schema and the checker are not frozen before a product's first real release, and nothing here is a compatibility promise. This page authorises no tag, no publication, no release and no hardware operation, and nothing ran on a board or in a Zephyr build.
 
-The [product composition guide](product-composition.md#release-bundle) links this document and names the schema and the checker below as the provisional ones for the release bundle. This document records the first schema and the first checker. The checker is adapted from the one that the public consumer repository `wonny-labs/crux-controller` already uses (`release/check_bundle.py` at commit `f03dc79`, Apache-2.0), so that the platform and its consumers can share one checker. The framework's release scripts still carry a second one ([Not built](#not-built)).
+The [product composition guide](product-composition.md#release-bundle) links this document and names the schema and the checker below as the provisional ones for the release bundle. This document records the first schema and the first checker. The checker is adapted from the one that the public consumer repository `wonny-labs/crux-controller` already uses (`release/check_bundle.py` at commit `f03dc79`, Apache-2.0), so that the platform and its consumers can share one checker. The framework's release flow runs this checker on the bundles that `scripts/framework/release/assemble_bundle.py` writes.
 
 ## Result
 
@@ -11,13 +11,17 @@ The [product composition guide](product-composition.md#release-bundle) links thi
 | Manifest schema, version 1 | [`docs/schemas/release-manifest.schema.json`](schemas/release-manifest.schema.json) | Provisional |
 | Checker | [`scripts/check-release-bundle.py`](../scripts/check-release-bundle.py) | Provisional |
 | Tests | `tests/build/test_release_bundle.py`, run by the existing `python3 -m unittest discover -s tests/build` step of the Host workflow | Run in the Host workflow |
-| Assembler, `west crux-pins` output as a bundle item, template step | | **Not built** ([list](#not-built)) |
+| Assembler of the framework's release | [`scripts/framework/release/assemble_bundle.py`](../scripts/framework/release/assemble_bundle.py), tests in `tests/framework/tooling/test_bundle.py` | Provisional |
+| `west crux-pins` output as a bundle item, template step | | **Not built** ([list](#not-built)) |
 
 Run the checker on a bundle folder:
 
 ```sh
-python3 scripts/check-release-bundle.py <bundle-dir> [--private-strings <file>] [--schema <file>]
+python3 scripts/check-release-bundle.py <bundle-dir> [--private-strings <file>] [--schema <file>] \
+    [--spdx-dir <folder>] [--identity-algorithm <name>]
 ```
+
+`--spdx-dir` compares `spdx_hashes` with the `.spdx` files of that folder. `--identity-algorithm` refuses a manifest that names another `identity_algorithm`. The framework's release dry run gives both.
 
 It exits 0 for a bundle that may be published, 1 for a refused bundle (one line per problem on standard error) and 2 for a usage error. It only reads.
 
@@ -57,11 +61,12 @@ The assembler is dashed because it does not exist in this repository yet. Today 
 | `bundle_hashes` | Yes | Path inside the bundle to SHA-256 | No | Every item except the manifest |
 | `image_sha256` | Yes | SHA-256 | No | The image is not in the bundle |
 | `firmware_identity` | Yes | SHA-256 | No | Of the canonical JSON of the identity record that `identity_algorithm` defines |
+| `spdx_hashes` | No | File name ending in `.spdx` to SHA-256, at least one entry | No | The SPDX documents stay outside the bundle, because they hold build paths. `--spdx-dir` compares them |
 | `vendor_deliveries` | No | List of `project`, `delivery_tag`, `hash_list_sha256`. A delivery tag is one or more segments of letters, digits, `.`, `_` and `-`, separated by `/`, such as the guide's `upstream/1.1.0` or `work/1.0.1-acme1` | Partly: the guide's per-vendor-project record of a west-based product | A product with no vendor project leaves it out |
 | `replaced_modules` | No | List of `original`, `replacement` | Partly: the guide's "module replaced under a new name" | A product with no module leaves it out |
-| `extensions` | No | Any object | No | The only place for a product's own fields, such as a security counter. The checker does not look inside it, except for paths and private strings, as for the rest of the file |
+| `extensions` | No | Any object | No | The only place for a product's own fields. The checker applies only the form of `security_counter` (an integer of 0 or more) when present, and scans the rest for paths and private strings, as for the rest of the file |
 
-The framework's release scripts in `scripts/framework/release/` still use the old names `runner_image` (now `build_image`) and `zephyr_bin_sha256` (now `image_sha256`).
+The framework's assembler writes these names. Its options `--sdk-version` and `--runner-image` fill `toolchain_version` and `build_image`, and its security counter goes to `extensions.security_counter`.
 
 Left out on purpose: a support-period field (the wording is an open owner question), `security_counter` and the `+N` build suffix (product extensions), and any default target.
 
@@ -84,6 +89,8 @@ The default and only mode is **hashes only**: the bundle never holds an image.
 | An absolute path of a build machine | Regular expression, see [heuristics](#what-is-faked-or-heuristic) | Ported, one fix |
 | A string from the private-string list | Case-insensitive substring | Ported |
 | An item not listed, a listed item that is absent, a hash that differs | `bundle_hashes` against the folder | Ported |
+| With `--spdx-dir`: an SPDX file that differs from `spdx_hashes`, one missing on either side, or no `spdx_hashes` | Hashes of the `.spdx` files of the folder | From the framework's copy |
+| With `--identity-algorithm`: another `identity_algorithm` | Equality | **New**, replaces the framework copy's fixed value in its schema |
 
 The private-string list is optional. Without it the checker prints a warning on standard error and still exits 0, as the controller's does.
 
@@ -130,7 +137,7 @@ Not ported: the assembler (`assemble_bundle.py`, which imports a budget collecto
 - **Hashes show integrity, not origin.** The manifest is not signed. Anyone who can edit the folder can edit the manifest and the hashes together. Signing is not part of the checker.
 - **The identity is not recomputed.** The image is not in the bundle, so the checker only checks that `firmware_identity` has the form of a SHA-256. Recomputing it needs the build directory, as the controller's comparison script does.
 - **The "no image" rules are structural.** An image that is valid UTF-8 without a NUL byte, is not byte-equal to `image_sha256`, and has no listed suffix passes. So does an image that is encoded as text, for example in base64. The path and private-string scans read text only.
-- **The schema validator is a subset.** It applies `type` (object, string, integer, array), `required`, `properties`, `additionalProperties`, `pattern`, `minimum`, `const`, `enum` and `items`. It is not a JSON Schema implementation. `pattern` uses Python regular expressions. The SemVer pattern accepts leading zeros and empty identifiers, such as `1.2.3-rc..1`, which SemVer does not.
+- **The schema validator is a subset.** It applies `type` (object, string, integer, array), `required`, `properties`, `additionalProperties`, `minProperties`, `propertyNames`, `pattern`, `minimum`, `const`, `enum` and `items`. It is not a JSON Schema implementation. `pattern` uses Python regular expressions. The SemVer pattern accepts leading zeros and empty identifiers, such as `1.2.3-rc..1`, which SemVer does not.
 - **A custom `--schema` is checked for keywords, not for their values.** A non-string `pattern`, an invalid regular expression or a non-list `required` ends in a traceback (exit 1, never a pass), and a string-valued `enum` is read as a substring test. The shipped schema is not affected.
 - **Nothing checks that `vendor_deliveries` names are unique** or that a `replaced_modules` replacement exists in the lock file.
 
@@ -146,11 +153,9 @@ Not ported: the assembler (`assemble_bundle.py`, which imports a budget collecto
 | Item | Needs |
 | --- | --- |
 | Whether and how to split the guide's bundle table into public product repositories (hashes only) and private products, see [open question 1](#open-owner-questions) | Owner decision |
-| An assembler that writes this manifest, with no budget import and a required `--target`, adapted from the controller's | Approval |
 | `west crux-pins` output and the build record as bundle items, and a bundle step in `templates/product`. The pin report stays an optional item: the checker never requires it, and a product without west leaves it out | Approval |
-| The framework's release scripts in `scripts/framework/release/` and `release-manifest.schema.json`, which `check_bundle.py` validates against, would adopt this schema's names ([the manifest](#the-manifest)), so that one checker remains. They are on a protected path | Approval |
 | An "included" mode for a private product, if one needs the image inside its bundle | A private product and its own review |
-| Recompute `firmware_identity` from a build directory in this checker. `scripts/framework/release/rebuild_compare.py` already does it, with the old field names | Approval |
+| Recompute `firmware_identity` from a build directory in this checker. `scripts/framework/release/rebuild_compare.py` already does it | Approval |
 | Widen the path roots and make the match case-insensitive, with a measured false-positive check on a real bundle | A real bundle |
 | A CI step that checks a sample bundle in a product's workflow | A workflow change under `.github/`. The unit tests already run in the Host workflow |
 

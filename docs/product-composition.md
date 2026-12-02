@@ -769,7 +769,7 @@ Repairing identity and adding prebuilt libraries applies from the first release,
 
 ## Identity
 
-`firmware_identity` in `provenance.json` is for comparing builds across workspaces. `scripts/record-build-provenance.py` records the definition `crux-firmware-identity-v2`, and every record names it in its `algorithm` field. The digest that the script prints is the SHA-256 of the record below, as JSON with sorted keys and the separators `,` and `:`:
+`firmware_identity` in `provenance.json` is for comparing builds across workspaces. This section is the definition of `crux-firmware-identity-v2`, and `scripts/firmware_identity.py` is its one implementation: `scripts/record-build-provenance.py`, the framework's budget and release scripts and the framework image build use it. Every record names the definition next to the value, in `provenance.json` in its `algorithm` field. The digest that the script prints is the SHA-256 of the record below, as JSON with sorted keys and the separators `,` and `:`:
 
 - `algorithm`: `crux-firmware-identity-v2`;
 - `target`: the build target, such as `mimxrt1060_evk@B//qspi`;
@@ -780,7 +780,7 @@ Repairing identity and adding prebuilt libraries applies from the first release,
 
 `<workspace>` is the west `topdir` that `west build` writes into `build_info.yml` in the build directory, without trailing `/` characters. If nothing is left of it, nothing is replaced. The script refuses a build without a `topdir`, and a build whose `topdir` is not the resolved workspace of the captured inputs: name a workspace that is reached through a symbolic link by its real path. No record holds the path.
 
-The definition is the one of the consumer repository crux-controller (its `RELEASE.md`, "Firmware identity"), so the name means the same bytes in both repositories. `tests/build/test_firmware_identity.py` checks vectors computed with that repository's code.
+`tests/build/test_firmware_identity.py` checks the module against vectors computed before the framework moved into this repository, so the move changed no value.
 
 **Why v2.** Since Zephyr v4.5.0, the Mbed TLS module sets the promptless Kconfig strings `TF_PSA_CRYPTO_MODULE_DIR` and `TF_PSA_CRYPTO_DISPATCH_DIR` to absolute paths in the workspace, and a configuration file cannot change them. `crux-firmware-identity-v1` hashed step 1 only, so the same firmware built in two workspaces got two identities. v2 replaces only the workspace prefix, so another module path or a path outside the workspace still gives another identity: a fault shows as "different", never as "same". Building every time in one fixed path was rejected, because it hides path faults and binds every setup to one layout. Removing the two symbols before hashing was rejected, because it is a deny list that misses the next path symbol.
 

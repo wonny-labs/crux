@@ -281,13 +281,13 @@ class Contributing(unittest.TestCase):
         # is gone with the framework's crux pin (ADR-0032); the release dry run prints the manifest.
         body = text("docs/framework/release.md")
         bundle = body[body.index("## What the bundle holds"):body.index("## Firmware identity")]
-        self.assertIn("`firmware_identity_algorithm`", bundle)
+        self.assertIn("`identity_algorithm`", bundle)
         import ci_map
         check = next(c for c in ci_map.data()["check"] if c["id"] == "release-print-manifest")
         self.assertEqual("release", check["job"])
         self.assertIn("cat bundle/release-manifest.json", check["run"])
         source = text("scripts/framework/release/assemble_bundle.py")
-        self.assertIn('"firmware_identity_algorithm": collect.IDENTITY_ALGORITHM', source)
+        self.assertIn('"identity_algorithm": firmware_identity.ALGORITHM', source)
 
     def test_the_ci_row_lists_every_step_build_job(self):
         body = text("docs/framework/contributing.md")

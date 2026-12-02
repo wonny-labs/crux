@@ -6,6 +6,7 @@ image's build test refuses the options that a product build must not have."""
 import hashlib
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -80,70 +81,81 @@ class ImageIdentity(unittest.TestCase):
 
     # The whole .config differs between workspace paths in its comment lines and in string values
     # that hold module paths (TF_PSA_CRYPTO_MODULE_DIR), so its hash made the image differ at another
-    # path (rebuild comparison). The configuration hash is that of the normalised configuration with
-    # the west workspace directory written as WEST_TOPDIR (scripts/framework/budgets/collect.py workspace_mapped_config).
-    def configuration_hash_code(self):
-        cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
-        found = re.search(r'COMMAND "\$\{PYTHON_EXECUTABLE\}" -c\s+"([^"]*)"\s+'
-                          r'"\$\{crux_framework_root\}/scripts/framework/budgets" "\$\{DOTCONFIG\}" '
-                          r'"\$\{WEST_TOPDIR\}"', cmake)
-        self.assertIsNotNone(found, "the configuration hash is not computed by scripts/framework/budgets/collect.py")
-        self.assertNotIn("${", found.group(1))
-        self.assertNotIn("\\", found.group(1))
-        return found.group(1)
+    # path (rebuild comparison). The configuration hash is the configuration_sha256 of
+    # crux-firmware-identity-v2: the normalised configuration with the west workspace directory written as
+    # WEST_TOPDIR. The build helper framework/cmake/image_identity.cmake (ADR-0032 M2) runs
+    # scripts/firmware_identity.py for it; the budget collector is not part of the image build.
+    HELPER = ROOT / "framework" / "cmake" / "image_identity.cmake"
 
-    def hash_of(self, code, content, topdir=""):
-        with tempfile.TemporaryDirectory() as base:
-            config = pathlib.Path(base) / ".config"
-            config.write_bytes(content)
-            return subprocess.run(
-                [sys.executable, "-c", code, str(ROOT / "scripts" / "framework" / "budgets"), str(config), topdir],
-                capture_output=True, text=True, check=True).stdout.strip()
-
-    def test_the_configuration_hash_is_not_the_hash_of_the_whole_file(self):
+    def test_the_image_build_uses_the_helper_and_no_ci_tool(self):
         cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
         self.assertNotIn('file(SHA256 "${DOTCONFIG}"', cmake)
-        self.assertIn("collect.workspace_mapped_config", self.configuration_hash_code())
+        self.assertNotIn("scripts/framework/budgets", cmake)
+        self.assertNotIn("collect", cmake)
+        self.assertIn('include("${crux_framework_root}/framework/cmake/image_identity.cmake")', cmake)
+        self.assertIn('crux_framework_configuration_hash(crux_framework_config_hash "${crux_framework_root}" '
+                      '"${DOTCONFIG}" "${WEST_TOPDIR}")', cmake)
+        helper = self.HELPER.read_text()
+        self.assertIn("scripts/firmware_identity.py", helper)
+        self.assertIn("configuration-sha256", helper)
+
+    def run_helper(self, content=None, topdir=""):
+        """Run the helper's function in CMake script mode on a .config, as the image build calls it."""
+        if not shutil.which("cmake"):
+            self.skipTest("cmake is not installed")
+        with tempfile.TemporaryDirectory() as base:
+            config = pathlib.Path(base) / ".config"
+            if content is not None:
+                config.write_bytes(content)
+            script = pathlib.Path(base) / "run.cmake"
+            script.write_text(
+                f'include("{self.HELPER.as_posix()}")\n'
+                f'crux_framework_configuration_hash(out "{ROOT.as_posix()}" "{config.as_posix()}" "{topdir}")\n'
+                'message(STATUS "hash=${out}")\n')
+            return subprocess.run(["cmake", f"-DPYTHON_EXECUTABLE={sys.executable}", "-P", str(script)],
+                                  capture_output=True, text=True)
+
+    def hash_of(self, content, topdir=""):
+        result = self.run_helper(content, topdir)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        found = re.search(r"hash=([0-9a-f]{64})\b", result.stdout + result.stderr)
+        self.assertIsNotNone(found, result.stdout + result.stderr)
+        return found.group(1)
 
     def test_the_configuration_hash_leaves_out_comments_and_keeps_disabled_options(self):
-        code = self.configuration_hash_code()
         first = b"# hal_nxp (/first/modules/hal/nxp)\nCONFIG_A=y\n\n# CONFIG_B is not set\n"
         second = b"# hal_nxp (/second/another/depth/modules/hal/nxp)\nCONFIG_A=y\n# CONFIG_B is not set\n"
         expected = hashlib.sha256(b"CONFIG_A=y\n# CONFIG_B is not set\n").hexdigest()
-        self.assertEqual(expected, self.hash_of(code, first))
-        self.assertEqual(expected, self.hash_of(code, second))
-        self.assertNotEqual(expected, self.hash_of(code, b"CONFIG_A=y\n"))
-        self.assertNotEqual(expected, self.hash_of(code, b"CONFIG_A=n\n# CONFIG_B is not set\n"))
+        self.assertEqual(expected, self.hash_of(first))
+        self.assertEqual(expected, self.hash_of(second))
+        self.assertNotEqual(expected, self.hash_of(b"CONFIG_A=y\n"))
+        self.assertNotEqual(expected, self.hash_of(b"CONFIG_A=n\n# CONFIG_B is not set\n"))
 
     def test_the_configuration_hash_writes_the_workspace_directory_as_west_topdir(self):
-        code = self.configuration_hash_code()
         first = (b'CONFIG_DIR="/w/first/modules/crypto/tf-psa-crypto"\n'
                  b'CONFIG_TOP="/w/first"\nCONFIG_OTHER="/opt/sdk"\n')
         second = (b'CONFIG_DIR="/w/second/another/depth/modules/crypto/tf-psa-crypto"\n'
                   b'CONFIG_TOP="/w/second/another/depth"\nCONFIG_OTHER="/opt/sdk"\n')
         expected = hashlib.sha256(b'CONFIG_DIR="WEST_TOPDIR/modules/crypto/tf-psa-crypto"\n'
                                   b'CONFIG_TOP="WEST_TOPDIR"\nCONFIG_OTHER="/opt/sdk"\n').hexdigest()
-        self.assertEqual(expected, self.hash_of(code, first, "/w/first"))
-        self.assertEqual(expected, self.hash_of(code, second, "/w/second/another/depth/"))
+        self.assertEqual(expected, self.hash_of(first, "/w/first"))
+        self.assertEqual(expected, self.hash_of(second, "/w/second/another/depth/"))
         # Every value stays in the hash: another module path, a path outside the workspace or a
         # workspace that only shares a prefix changes it.
         self.assertNotEqual(expected, self.hash_of(
-            code, first.replace(b"crypto/tf-psa-crypto", b"crypto/mbedtls"), "/w/first"))
-        self.assertNotEqual(expected, self.hash_of(
-            code, first.replace(b"/opt/sdk", b"/opt/other"), "/w/first"))
-        self.assertNotEqual(expected, self.hash_of(
-            code, first.replace(b"/w/first", b"/w/firstly"), "/w/first"))
+            first.replace(b"crypto/tf-psa-crypto", b"crypto/mbedtls"), "/w/first"))
+        self.assertNotEqual(expected, self.hash_of(first.replace(b"/opt/sdk", b"/opt/other"), "/w/first"))
+        self.assertNotEqual(expected, self.hash_of(first.replace(b"/w/first", b"/w/firstly"), "/w/first"))
         # Without a west workspace nothing is mapped.
-        self.assertNotEqual(expected, self.hash_of(code, first))
+        self.assertNotEqual(expected, self.hash_of(first))
 
-    def test_a_failed_hash_stops_the_build_and_collect_py_is_a_configure_input(self):
-        cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
-        block = cmake[cmake.index('COMMAND "${PYTHON_EXECUTABLE}" -c'):]
-        block = block[:block.index("CRUX_FRAMEWORK_IMAGE_ID_TEXT=")]
-        self.assertIn("RESULT_VARIABLE crux_framework_config_result", block)
-        self.assertIn("if(NOT crux_framework_config_result EQUAL 0)", block)
-        self.assertIn("message(FATAL_ERROR", block)
-        self.assertIn('CMAKE_CONFIGURE_DEPENDS "${crux_framework_root}/scripts/framework/budgets/collect.py"', block)
+    def test_a_failed_hash_stops_the_build_and_the_identity_module_is_a_configure_input(self):
+        result = self.run_helper(content=None, topdir="/w")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("image identity needs the hash of the configuration", result.stdout + result.stderr)
+        helper = self.HELPER.read_text()
+        self.assertIn("message(FATAL_ERROR", helper)
+        self.assertIn("CMAKE_CONFIGURE_DEPENDS", helper)
 
     # The diagnostic shows the difference of what crux-firmware-identity-v2 hashes: the normalised
     # configurations with each build's own west workspace written as WEST_TOPDIR.
@@ -151,8 +163,8 @@ class ImageIdentity(unittest.TestCase):
         checks = (ROOT / "scripts" / "framework" / "ci" / "checks.toml").read_text()
         block = checks[checks.index('id = "rebuild-compare"'):]
         block = block[:block.index("[[check]]")]
-        self.assertIn("collect.workspace_mapped_config", block)
-        self.assertIn("collect.west_topdir", block)
+        self.assertIn("firmware_identity.workspace_mapped_config", block)
+        self.assertIn("firmware_identity.west_topdir", block)
         self.assertIn("difflib.unified_diff", block)
 
 

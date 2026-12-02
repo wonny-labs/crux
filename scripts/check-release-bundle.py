@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check a release bundle before anything is published. PROVISIONAL: a first shape, see docs/release-bundle-checker.md.
 
-Adapted from release/check_bundle.py of wonny-labs/crux-controller at commit f03dc79 (Apache-2.0).
+Adapted from release/check_bundle.py of wonny-labs/crux-controller at commit f03dc79 (Apache-2.0). It is the
+one checker of this repository: the framework's release flow runs it too, with ``--spdx-dir`` and
+``--identity-algorithm``.
 Changes: a ``--schema`` option and the platform schema docs/schemas/release-manifest.schema.json; the
 schema keywords const, enum and items, and the array type; a refusal of a schema node that has no type, of
 a keyword that does not belong to its type and of any keyword the checker does not know; the manifest
@@ -10,7 +12,8 @@ field image_sha256 in place of zephyr_bin_sha256; hashes only as the only mode; 
 links, of other items that are not regular files and of a NUL byte; the zstd magic among the archives; a
 message in place of a traceback for a missing bundle folder or an unreadable schema; exit status 2 for an
 unreadable private-string list; and a compiler flag in the path scan that must start a word, so that
-product-x/build/app is not refused.
+product-x/build/app is not refused. Taken over from the framework's copy, which came from the same source:
+the ``--spdx-dir`` comparison and the schema keywords minProperties and propertyNames.
 
 The bundle is hashes and identities only. The check stops publication when the bundle
 
@@ -18,6 +21,10 @@ The bundle is hashes and identities only. The check stops publication when the b
 * holds an image, ``.elf``, ``.map`` or similar file, or any file that starts like an ELF;
 * holds a file with the bytes of the image (``image_sha256`` of the manifest);
 * lists hashes that do not match its items, or holds an item the manifest does not list;
+* with ``--spdx-dir``: lists SPDX hashes (``spdx_hashes``) that do not match the ``.spdx`` files of that
+  folder, misses one of them, or has no ``spdx_hashes``;
+* with ``--identity-algorithm``: names another ``identity_algorithm``, such as the earlier
+  crux-firmware-identity-v1;
 * has an item that is not plain UTF-8 text (a NUL byte is refused too), an Intel HEX or S-record dump,
   an archive, or a symbolic link
   (every bundle item is text, so anything else is refused);
@@ -55,7 +62,8 @@ ARCHIVE_MAGICS = (
 # Keywords that carry no rule, and the keywords that validate() applies. Any other keyword is refused.
 ANNOTATION_KEYWORDS = {"$schema", "$id", "title", "description"}
 APPLIED_KEYWORDS = {
-    "type", "required", "properties", "additionalProperties", "pattern", "minimum", "const", "enum", "items",
+    "type", "required", "properties", "additionalProperties", "minProperties", "propertyNames", "pattern",
+    "minimum", "const", "enum", "items",
 }
 SUPPORTED_KEYWORDS = ANNOTATION_KEYWORDS | APPLIED_KEYWORDS
 SUPPORTED_TYPES = {"object", "string", "integer", "array"}
@@ -77,7 +85,7 @@ HEX_DUMP = re.compile(r"^(?::[0-9A-Fa-f]{10,}|S[0-9][0-9A-Fa-f]{6,})\s*$", re.MU
 
 # The keywords that validate() applies to a node of each type. const and enum go with any type.
 TYPE_KEYWORDS = {
-    "object": {"required", "properties", "additionalProperties"},
+    "object": {"required", "properties", "additionalProperties", "minProperties", "propertyNames"},
     "array": {"items"},
     "string": {"pattern"},
     "integer": {"minimum"},
@@ -112,6 +120,12 @@ def schema_problems(schema, where="schema"):
         problems.extend(schema_problems(child, f"{where}.{name}"))
     if "items" in schema:
         problems.extend(schema_problems(schema["items"], f"{where}[]"))
+    if "propertyNames" in schema:
+        names = schema["propertyNames"]
+        if isinstance(names, dict) and names.get("type") != "string":
+            problems.append(f"{where}: propertyNames needs the type 'string'")
+        else:
+            problems.extend(schema_problems(names, f"{where} names"))
     extra = schema.get("additionalProperties")
     if extra is not None and not isinstance(extra, bool):
         problems.extend(schema_problems(extra, f"{where}.*"))
@@ -130,6 +144,11 @@ def validate(value, schema, where, problems):
                 problems.append(f"{where}: {name} is required")
         properties = schema.get("properties", {})
         extra = schema.get("additionalProperties", True)
+        if "minProperties" in schema and len(value) < schema["minProperties"]:
+            problems.append(f"{where}: needs at least {schema['minProperties']} entries")
+        if "propertyNames" in schema:
+            for name in value:
+                validate(name, schema["propertyNames"], f"{where}: name {name!r}", problems)
         for name, item in value.items():
             if name in properties:
                 validate(item, properties[name], f"{where}.{name}", problems)
@@ -199,8 +218,29 @@ def walk(bundle):
     return files, problems
 
 
-def check(bundle_dir, private_strings=(), schema_path=DEFAULT_SCHEMA):
-    """Return one message per problem, or an empty list when the bundle may be published."""
+def check_spdx(manifest, spdx_dir, problems):
+    """Compare ``spdx_hashes`` with the ``.spdx`` files of ``spdx_dir``, which stay outside the bundle."""
+    listed = manifest.get("spdx_hashes")
+    if not isinstance(listed, dict):
+        problems.append("spdx_hashes: required when an SPDX folder is given")
+        return
+    folder = pathlib.Path(spdx_dir)
+    names = {path.name for path in folder.glob("*.spdx")}
+    for name in sorted(names - set(listed)):
+        problems.append(f"{name}: not listed in spdx_hashes")
+    for name in sorted(set(listed) - names):
+        problems.append(f"{name}: listed in spdx_hashes but not in the SPDX folder")
+    for name in sorted(names & set(listed)):
+        if hashlib.sha256((folder / name).read_bytes()).hexdigest() != listed[name]:
+            problems.append(f"{name}: hash differs from spdx_hashes")
+
+
+def check(bundle_dir, private_strings=(), schema_path=DEFAULT_SCHEMA, spdx_dir=None, identity_algorithm=None):
+    """Return one message per problem, or an empty list when the bundle may be published.
+
+    With ``spdx_dir``, also compare ``spdx_hashes`` with the ``.spdx`` files of that folder. With
+    ``identity_algorithm``, refuse a manifest that names another ``identity_algorithm``.
+    """
     bundle = pathlib.Path(bundle_dir)
     if not bundle.is_dir():
         return [f"{bundle}: not a folder"]
@@ -261,7 +301,22 @@ def check(bundle_dir, private_strings=(), schema_path=DEFAULT_SCHEMA):
         for name in sorted(names & set(listed)):
             if hashlib.sha256(contents[name]).hexdigest() != listed[name]:
                 problems.append(f"{name}: hash differs from bundle_hashes")
+    if isinstance(manifest, dict):
+        if spdx_dir is not None:
+            check_spdx(manifest, spdx_dir, problems)
+        recorded = manifest.get("identity_algorithm")
+        if identity_algorithm is not None and "identity_algorithm" in manifest and recorded != identity_algorithm:
+            problems.append(f"{MANIFEST}.identity_algorithm: {recorded!r}, the release expects {identity_algorithm!r}")
     return problems
+
+
+def listed_spdx(bundle_dir):
+    """Whether the manifest lists SPDX hashes; read only for the warning, so any fault means no."""
+    try:
+        manifest = json.loads((pathlib.Path(bundle_dir) / MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(manifest, dict) and bool(manifest.get("spdx_hashes"))
 
 
 def read_private_strings(path):
@@ -274,6 +329,8 @@ def main(argv=None):
     parser.add_argument("bundle")
     parser.add_argument("--schema", default=str(DEFAULT_SCHEMA), help="manifest schema (default: the platform schema)")
     parser.add_argument("--private-strings", help="file with one private string per line")
+    parser.add_argument("--spdx-dir", help="folder with the .spdx files that spdx_hashes lists")
+    parser.add_argument("--identity-algorithm", help="the identity_algorithm that the release expects")
     args = parser.parse_args(argv)
     if args.private_strings:
         try:
@@ -287,7 +344,9 @@ def main(argv=None):
             "warning: no private-string list given, so private strings were not checked",
             file=sys.stderr,
         )
-    problems = check(args.bundle, private, args.schema)
+    if not args.spdx_dir and listed_spdx(args.bundle):
+        print("warning: no SPDX folder given, so the SPDX files were not checked", file=sys.stderr)
+    problems = check(args.bundle, private, args.schema, args.spdx_dir, args.identity_algorithm)
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:

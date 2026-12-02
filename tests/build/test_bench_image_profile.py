@@ -291,7 +291,7 @@ class Profile(unittest.TestCase):
         self.assertEqual((p.name, p.manifest_path, p.commit_tag, p.errno_suffix, p.capture),
                          ('crux-mgmt-bench-rt1060-evkb-b', 'crux-pilot', False, None, 'raw'))
         self.assertEqual((dict(p.modules), dict(p.module_paths)), ({}, {}))
-        self.assertEqual(p.tool_scripts, ('record-build-provenance.py', 'freeze-patched-zephyr.sh'))
+        self.assertEqual(p.tool_scripts, ('record-build-provenance.py', 'firmware_identity.py', 'freeze-patched-zephyr.sh'))
         self.assertEqual(p.extra_roles, ('bench_manifest', 'patched_zephyr'))
         self.assertIs(p.check_image, bench_image.check_image)
         self.assertIn('crux-mgmt-bench-rt1060-evkb-b', PLAN)
