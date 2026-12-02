@@ -421,13 +421,12 @@ class AddingACapability(unittest.TestCase):
 
 class Changelog(unittest.TestCase):
     def test_the_unreleased_section_records_the_new_pages(self):
-        body = read("docs/framework/changelog.md")
-        unreleased = body[body.index("## Unreleased"):]
-        # The change log is kept byte-identical, so it names the controller's paths.
-        for name in ("docs/README.md", "docs/first-change.md", "docs/reviewing.md",
-                     "docs/team-copy.md"):
-            self.assertIn(name, unreleased, name)
-        self.assertIn("No firmware image changes.", " ".join(unreleased.split()))
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
+        # the index, not a change log, records the new pages.
+        self.assertFalse((ROOT / "docs/framework/changelog.md").exists())
+        index = read("docs/framework/README.md")
+        for name in ("(first-change.md)", "(reviewing.md)"):
+            self.assertIn(name, index, name)
 
 
 class ReviewingProvenance(unittest.TestCase):
@@ -460,7 +459,8 @@ class ReviewingProvenance(unittest.TestCase):
                        "Practice: the kinds of result are kept apart",
                        "Practice: failures and skipped checks are listed too"):
             self.assertIn(needle, body, needle)
-        self.assertIn("Extend a check rather than loosen it.", read("docs/framework/contributing.md"))
+        # Approved change (one documentation set): the rule lives in the one rulebook.
+        self.assertIn("Extend a check rather than loosen it.", read("CONTRIBUTING.md"))
 
 
 class NewPages(unittest.TestCase):

@@ -75,7 +75,7 @@ maps each id to its name.
 
 **Stage.** A planning label that the notes in `docs/framework/findings/` and `docs/framework/history/` use for phases of the repository's own work. It is not a property of the code, and no current
 document defines it. `docs/framework/findings/s2-first-board-run.md` says "an earlier platform stage", which means a phase
-of Crux. How the stages were tracked is in [history](history/board-runs-and-tracking.md). The delivery stages of
+of Crux. The delivery stages of
 the framework are a different thing, defined in the [specification](design/controller-framework-spec.md#82-delivery-stages).
 
 ## Boundary and zones
@@ -153,7 +153,7 @@ Zephyr. Crux calls the matching environment the Linux Host; here the same tests 
 
 **Pin.** A full commit in a west manifest that fixes the revision of a project, never a branch or a tag. Crux's
 `west.yml` pins Zephyr and the modules. The framework pins no Crux commit; a product pins Crux in its own
-manifest. `west crux-pins` checks the pins in CI ([CONTRIBUTING.md](contributing.md#the-workspace-manifest)).
+manifest. `west crux-pins` checks the pins in CI ([framework checks](contributing.md#the-workspace-manifest)).
 
 **Hashes and numbers.** Short hashes, pull request numbers and issue numbers (for example "pull request 50",
 "#44") name the history of the public repositories `wonny-labs/crux-controller` and `wonny-labs/crux` on
@@ -214,11 +214,11 @@ decisions and does not make them. "The project owner" and "the repository owner"
 No document gives rights to a "maintainer".
 
 **Reviewer.** Someone who did not write the change and who reads the actual files and the check results, as
-`CONTRIBUTING.md`, section "Review", describes. The checklist is in [reviewing.md](reviewing.md).
+`CONTRIBUTING.md`, section "Pull requests and review", describes. The checklist is in [reviewing.md](reviewing.md).
 
-**PASS, REVISE and ESCALATE.** The three results of an independent review, defined in `CONTRIBUTING.md`,
-section "Review". A blocking finding is an unmet acceptance criterion, a broken rule of that guide or a factual
-error.
+**PASS, REVISE and ESCALATE.** The three results of an independent review, defined in `AGENTS.md`, section
+"Independent review and historical decisions", which `CONTRIBUTING.md`, section "Pull requests and review", links. A
+blocking finding is an unmet acceptance criterion, a broken rule of `AGENTS.md` or a factual error.
 
 - `PASS`: there is no blocking finding.
 - `REVISE`: there are blocking findings that the author can fix. The author fixes them and gets one re-check.

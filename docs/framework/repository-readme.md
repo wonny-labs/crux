@@ -74,7 +74,7 @@ Read these Crux guides:
 | Understand the source trees, the zones, the threads and how Crux is consumed | [Architecture](architecture.md), with the [glossary](glossary.md) |
 | Know what is built and what has run on a board | [Roadmap](roadmap.md) |
 | Start a product repository on the framework | [Application template](../../tests/framework/fixture/product_template/README.md), with the [framework overview](design/controller-framework.md) |
-| Make a first change, from a branch to a pull request | [First change](first-change.md), then [CONTRIBUTING.md](contributing.md) |
+| Make a first change, from a branch to a pull request | [First change](first-change.md), then [CONTRIBUTING.md](../../CONTRIBUTING.md) and the [framework checks](contributing.md) |
 | Add a capability | [Adding a capability](adding-a-capability.md) and [the composition zone](composition-zone.md) |
 | Review a change | [Reviewing](reviewing.md) |
 | Run an image on a board, with the authorisation that the board page requires | [Board bring-up](board-bring-up.md) |
@@ -83,7 +83,7 @@ Read these Crux guides:
 ## Contributing
 
 Ask a question or report a problem as an issue at <https://github.com/wonny-labs/crux/issues>.
-Changes come as pull requests, under the rules of [contributing.md](contributing.md); [changelog.md](changelog.md) records each change.
+Changes come as pull requests, under the rules of [CONTRIBUTING.md](../../CONTRIBUTING.md); release notes per tag record what a release changes.
 
 ## Licence, support and ownership
 

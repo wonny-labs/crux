@@ -11,7 +11,7 @@ This page finds the right page for what you want to do. Start at the [repository
 - [J-Link board route on Linux and WSL2](board-jlink-usbipd.md): attach the probe, `scripts/bootstrap.sh board-host`, the J-Link package, then `west flash` and `west debug` from the Dev Container.
 - [RTT log and shell in development images](rtt-development-console.md): Zephyr logging and the shell over the J-Link instead of a serial port, never in a release image.
 - [Build and Integration Guide](build.md): Host and Zephyr builds, external CMake applications and provider selection.
-- [Test guide](../tests/README.md): every suite, what it proves, and the checks to run before a pull request.
+- [Test guide](../tests/README.md): the checks to run before a pull request and how to run one test. The [test suites reference](../tests/suites.md) lists every suite and what it proves.
 - [Continuous integration](ci.md): the fast, full and nightly tiers, the rules that pick their checks, the entry point that GitHub Actions and Jenkins call, and how to set up a Jenkins job: stages, stage switches, agent pre-check and common errors.
 
 ## Build a product on Crux
@@ -25,9 +25,19 @@ This page finds the right page for what you want to do. Start at the [repository
 
 **Migrating a controller product:** start with [Choosing an API](choosing-an-api.md), then the product guide, the template and the storage pages ([File composition interface](file-composition-interface.md), [File contract](file-contract.md) with its [LittleFS mapping](file-contract.md#littlefs-block-device-mapping), [eMMC and Reliance Edge composition](emmc-reliance-composition.md)).
 
+## Build a product with the framework
+
+The framework is the optional layer in `framework/` that starts the Crux services in a fixed order, supervises their health and hosts one application ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md)). A product that composes the services itself does not need it.
+
+- [Framework documentation map](framework/README.md): every framework page, by task.
+- [Framework overview](framework/design/controller-framework.md): what the framework does, who does what, and how a product joins it.
+- [Framework tutorial](framework/tutorial.md): the host tests, the `native_sim` scenarios and the board image.
+- [Adding a capability](framework/adding-a-capability.md) and the [framework checks](framework/contributing.md): a new service of the base image, and the boundary, commands and CI jobs that check it.
+
 ## Add a board or a driver
 
 - [Porting Crux to a new board](porting-to-a-new-board.md): the test ladder, what to review, a checklist and a first-board-run outline.
+- [Adding a component](adding-a-component.md): a new Core component under `components/`, from the owner's decision to the pull request.
 - [Writing a product driver](writing-a-product-driver.md): module layout, binding, driver, emulator and `native_sim` tests, and the hardware scenario that stays gated.
 - [Zephyr and driver code in a product repository](coding-guidelines.md#zephyr-and-driver-code-in-a-product-repository) and the [driver review checklist](driver-review-checklist.md). A [contribution guide template](../templates/product/CONTRIBUTING.md) is part of the product template.
 - [Board image profiles](board-image-profiles.md): the registered images that the board test tooling may program and restore.
@@ -77,11 +87,11 @@ A product team that consumes Crux as a west module starts with [Secure managemen
 - Dependencies and vulnerabilities: the [dependency review procedure](dependency-review.md) and its records for [Mbed TLS](dependency-review-mbed-tls-4.1.1.md), [the wolf projects](dependency-review-wolf-pins.md) and [FatFs](dependency-review-fatfs-r0.16.md).
 - Static analysis and coding rules: [static-analysis coverage](static-analysis-coverage.md), [static analysis of target code](coding-guidelines.md#static-analysis-of-target-code) and the [MISRA C position](coding-guidelines.md#misra-c-position).
 
-Known gap: the repository has no security policy file (`SECURITY.md`) and no recorded route for reporting a vulnerability. Raise it with the maintainer before relying on one.
+- Reporting a vulnerability: the [security policy](framework/security.md) gives the private channels and the response times. It is the framework's policy and the only recorded route until the Crux security policy file (`SECURITY.md`) lands.
 
 ## Contribute to the platform
 
-1. [CONTRIBUTING.md](../CONTRIBUTING.md): code ownership, public interfaces, Git and pull request conventions, review requirements.
+1. [CONTRIBUTING.md](../CONTRIBUTING.md): code ownership, public interfaces, the framework rules, Git and pull request conventions, review requirements.
 2. [Composition interface rules](composition-interfaces.md), the [native-free consumer boundary](native-interface-policy.md), [coding guidelines](coding-guidelines.md), the [naming registry](naming-registry.md) of family-repository tags and [upstream reuse](upstream-reuse.md).
    For documentation pages, the [documentation guidelines](documentation-guidelines.md) give the review checklist, one purpose per page and one home per fact.
 3. The capability contract of the component you change (see [Use a platform service](#use-a-platform-service)).
@@ -96,7 +106,7 @@ Four approved designs live under `design/`. They are current contracts: [Time de
 ## Studies, feasibility reports and history
 
 - Investigations and feasibility reports record what a study found and which options were taken; read each page's own status line. They include the boot desk studies ([boot and update](boot-update-investigation.md), [eMMC boot](boot-emmc-investigation.md), [bootloader update](boot-bootloader-update-investigation.md)), the eMMC and microSD pages, the `rt1060-*` pages and [RT1170-EVK feasibility](rt1170-evk-a1-feasibility.md) (software only).
-- The project's development history (milestone records, run records, superseded proposals and plans) is indexed in [history/README.md](history/README.md). It is not current guidance.
+- The project's development history (approval records, run records and superseded proposals) is indexed in [history/README.md](history/README.md). It is not current guidance. Earlier wording of a page is in Git history.
 
 ## Stability and terms
 

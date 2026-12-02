@@ -20,7 +20,8 @@ ROLE = (
     "those services and no application. Products import `crux` and add their application."
 )
 DOCS = (
-    "docs/framework/repository-readme.md", "docs/framework/security.md", "docs/framework/release.md", "docs/framework/changelog.md", "docs/framework/dependencies.md",
+    # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8).
+    "docs/framework/repository-readme.md", "docs/framework/security.md", "docs/framework/release.md", "docs/framework/dependencies.md",
     "docs/framework/contributing.md",
 )
 
@@ -102,9 +103,9 @@ class DisclosurePolicy(unittest.TestCase):
     def test_the_advisory_template_and_the_security_section_exist(self):
         self.assertTrue((ROOT / "docs" / "framework" / "security-advisory-template.md").is_file())
         self.assertIn("docs/framework/security-advisory-template.md", text("docs/framework/security.md"))
-        changelog = (ROOT / "docs" / "framework" / "changelog.md").read_text()
-        unreleased = changelog.split("\n## Unreleased\n", 1)[1].split("\n## ", 1)[0]
-        self.assertIn("\n### Security\n", unreleased)
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
+        # the security policy itself is the record, and CONTRIBUTING.md points at it.
+        self.assertIn("docs/framework/security.md", text("CONTRIBUTING.md"))
 
     def test_the_day_90_case_without_a_release_names_its_channel_and_has_a_template_field(self):
         body = text("docs/framework/security.md")
@@ -113,12 +114,12 @@ class DisclosurePolicy(unittest.TestCase):
         template = (ROOT / "docs" / "framework" / "security-advisory-template.md").read_text()
         self.assertIn("\n- Published on day 90 without a release (Jira channel):\n", template)
 
-    def test_the_changelog_records_the_reporting_steps_and_the_jira_publication_rule(self):
-        changelog = (ROOT / "docs" / "framework" / "changelog.md").read_text()
-        unreleased = changelog.split("\n## Unreleased\n", 1)[1].split("\n### Controller framework", 1)[0]
-        entry = " ".join(unreleased.split())
-        self.assertIn("tells the repository owner, with no technical detail", entry)
-        self.assertIn("In the Jira channel, the advisory is published with the release notes", entry)
+    def test_the_policy_states_the_reporting_steps_and_the_jira_publication_rule(self):
+        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
+        # the reporting steps and the publication rule are checked in their home, the security policy.
+        entry = text("docs/framework/security.md")
+        self.assertIn("Tell the repository owner that you have a report. Give no technical detail.", entry)
+        self.assertIn("In the Jira channel, the maintainers publish the advisory with the release notes", entry)
 
     def test_the_scope_names_the_ci_that_builds_and_claims_no_jenkins_run(self):
         body = text("docs/framework/security.md")
@@ -218,8 +219,10 @@ class Tracking(unittest.TestCase):
 
     def test_the_main_documents_point_at_the_tracking_history(self):
         # The roadmap no longer links the tracking history: how the work was tracked is not status.
+        # Approved change (one documentation set): the tracking history page is deleted, so
+        # no page links it; the roadmap keeps the one current fact.
         for name in ("docs/framework/README.md", "docs/framework/glossary.md"):
-            self.assertIn("history/board-runs-and-tracking.md", text(name), name)
+            self.assertNotIn("history/board-runs-and-tracking.md", text(name), name)
         self.assertIn("Nothing has been filed in Crux", text("docs/framework/roadmap.md"))
 
 
@@ -281,13 +284,13 @@ class Contributing(unittest.TestCase):
         # is gone with the framework's crux pin (ADR-0032); the release dry run prints the manifest.
         body = text("docs/framework/release.md")
         bundle = body[body.index("## What the bundle holds"):body.index("## Firmware identity")]
-        self.assertIn("`firmware_identity_algorithm`", bundle)
+        self.assertIn("`identity_algorithm`", bundle)
         import ci_map
         check = next(c for c in ci_map.data()["check"] if c["id"] == "release-print-manifest")
         self.assertEqual("release", check["job"])
         self.assertIn("cat bundle/release-manifest.json", check["run"])
         source = text("scripts/framework/release/assemble_bundle.py")
-        self.assertIn('"firmware_identity_algorithm": collect.IDENTITY_ALGORITHM', source)
+        self.assertIn('"identity_algorithm": firmware_identity.ALGORITHM', source)
 
     def test_the_ci_row_lists_every_step_build_job(self):
         body = text("docs/framework/contributing.md")

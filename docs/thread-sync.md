@@ -368,7 +368,7 @@ evidence, not additional current usage contracts.
 ## Validation and traceability
 
 Current test entry points and supported configurations are in the
-[test guide](../tests/README.md#portable-execution-capability). Tests retain some
+[test guide](../tests/suites.md#portable-execution-capability). Tests retain some
 Execution names for continuity; that does not reintroduce an Execution component.
 Conformance covers finite/poll waits, retained resources after timeout, join
 visibility, pool exhaustion/rollback, stale handles, ownership, busy destruction,

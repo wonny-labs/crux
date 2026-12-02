@@ -208,9 +208,10 @@ class CoverageWorkflowTest(unittest.TestCase):
         self.assertEqual(r"^Ssh\.cli_entry_symbols$", match.group(1), "exactly one test, by full name")
         self.assertIn("Ssh.cli_entry_symbols", (REPO / "tests/ssh/cli/CMakeLists.txt").read_text())
         self.assertIn("llvm_gcda", script, "the script says why the test is excluded")
-        readme = (REPO / "tests/README.md").read_text()
+        # Approved change (one documentation set): the per-suite text moved to tests/suites.md.
+        readme = (REPO / "tests/suites.md").read_text()
         section = readme[readme.index("## Advisory test coverage"):]
-        self.assertIn("Ssh.cli_entry_symbols", section, "tests/README.md documents the exclusion")
+        self.assertIn("Ssh.cli_entry_symbols", section, "tests/suites.md documents the exclusion")
         self.assertIn("llvm_gcda", section)
 
     def test_the_host_report_skips_the_cmake_compiler_probe_directories(self):

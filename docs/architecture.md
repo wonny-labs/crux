@@ -154,7 +154,7 @@ Tests remain under top-level `tests/`, grouped by capability or validation purpo
 | `components/` | Public interfaces, shared implementations and OS-specific ports |
 | `samples/` | Capability examples, board-only images and web front ends ([which ones run](../samples/README.md)) |
 | `zephyr/` | Out-of-tree Zephyr module integration |
-| `framework/` | The optional [framework](framework/repository-readme.md) above the components |
+| `framework/` | The optional [framework](framework/README.md) above the components ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md)); its tests are in `tests/framework/` and its documents in `docs/framework/` |
 | `templates/` | Copy-and-start skeletons for product, hardware and kit repositories |
 | `tests/` | Host, Zephyr, build-policy and target tests |
 | `web/` | Management API specification and browser examples ([web guide](../web/README.md)) |
@@ -168,7 +168,7 @@ Tests remain under top-level `tests/`, grouped by capability or validation purpo
 
 ### Applications
 
-No `applications/` folder exists. One is added only when a second image with a purpose name is needed ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8). The conditions and the limit below are working rules that no decision record has adopted.
+No application exists, and no `applications/` folder. One is added only when a second image with a purpose name is needed ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8). The conditions and the limit below are working rules that no decision record has adopted.
 
 An application is a maintained, integrated image that composes several capabilities. It is built in CI on every code change. Its `README.md` states its supported configurations, its Host, `native_sim` and physical evidence each on its own, and what it does not show. A named person or team maintains it. A sample shows one capability, framework or scenario and makes none of these promises; a run of either does not replace the tests under `tests/`.
 
@@ -180,14 +180,18 @@ An application is a maintained, integrated image that composes several capabilit
 | 2 | It meets the definition above: CI on every code change, the README with its separate evidence and its limits, and a named maintenance responsibility | An image without the promise is a sample |
 | 3 | It stays within the limit of three applications. A fourth needs the owner's decision to raise the limit. | The CI and the evidence of each application cost upkeep |
 
-The two named applications:
+What exists today:
 
-| Name | Purpose | Source today |
+| Image | What it is | Source |
 | --- | --- | --- |
-| `io_controller` | Periodic work, I/O, networking, diagnostics and health supervision | `tests/time_periodic` and `tests/board_images/integration_probe`. The second is the source of the accepted normal board image (the restore image) and stays where it is |
-| `managed_controller` | The same, plus secure remote management over HTTPS, SSH and SFTP | None. The [integrated image](ssh-integrated-image.md) is a `native_sim` image built from `tests/native/management_ssh`, not this application |
+| Product starter image | The single maintained starter image of a product ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) M2). It holds the Core example until it becomes framework based (ADR-0032 follow-up 3) | `templates/product/app/` |
+| Framework base image | The framework with every service and no application, and the `minimal` build check | `tests/framework/fixture/image/`, a test fixture until the starter image change |
+| Accepted normal board image | The restore image of the board test tooling | `tests/board_images/integration_probe` |
+| Integrated management image | A `native_sim` image of the management services ([integrated image](ssh-integrated-image.md)) | `tests/native/management_ssh` |
 
-A name says what the application is for. It is lowercase `snake_case` and never `reference`, `minimal`, `poc`, `demo`, `example` or `sample`. Boot and update are configurations of these two applications, as the probe configurations of `tests/board_images/integration_probe` are today, and do not count towards the limit.
+The names `io_controller` and `managed_controller` of the earlier `applications/` layout name no folder and no image. ADR-0032 M8 left their fate undecided; it rejected `managed_controller` as the name of the starter image.
+
+A name says what the application is for. It is lowercase `snake_case` and never `reference`, `minimal`, `poc`, `demo`, `example` or `sample`. Boot and update are configurations of an application, as the probe configurations of `tests/board_images/integration_probe` are today, and do not count towards the limit.
 
 The folder name is `applications/`, not `apps/`, because the nRF Connect SDK, which documents [applications](https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/applications.html) apart from samples, uses that name, and Crux documents already say "reference applications" ([CONTRIBUTING](../CONTRIBUTING.md#testing-and-validation)). The link to the nRF Connect SDK page was not re-checked.
 

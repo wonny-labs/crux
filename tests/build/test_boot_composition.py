@@ -199,7 +199,8 @@ class BuildCheckWiringTest(unittest.TestCase):
         self.assertNotIn("pending", header)
 
     def test_the_tests_readme_does_not_call_the_wiring_pending(self):
-        readme = read(REPO / "tests/README.md")
+        # Approved change (one documentation set): the per-suite text moved to tests/suites.md.
+        readme = read(REPO / "tests/suites.md")
         self.assertNotIn("pending the owner's approval", readme)
         self.assertIn("check_boot_images.sh", readme)
         self.assertIn("check-boot-config.py", readme)

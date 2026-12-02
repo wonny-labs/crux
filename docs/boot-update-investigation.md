@@ -283,8 +283,8 @@ by Stage 6: keep partition boundaries 64 KiB aligned until the erase size the
 update path relies on is measured on the board. The upstream partition
 boundaries are already 64 KiB aligned.
 
-The 65,964-byte image size in the
-[M1 readiness record](platform-m1-readiness.md) matches no retained map or
+An earlier recorded image size of 65,964 bytes
+matches no retained map or
 record and is unreconciled. The 37,536-byte baseline above does not match it
 either.
 

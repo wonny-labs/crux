@@ -9,13 +9,13 @@ This page does not copy it. It says only what this repository does.
 
 ## Versions
 
-The rules for daily work, such as what `main` carries, are in [CONTRIBUTING.md](contributing.md#versions-releases-and-tags).
-This section holds the release rules.
+The rules for daily work, such as what `main` carries, are in [CONTRIBUTING.md](../../CONTRIBUTING.md#versions-and-releases),
+and the Crux release rules are [ADR-0008](../decisions/0008-versioning-and-release-rules.md). This section restates them for the framework.
 
 - `X.Y.Z-dev` is `main` between releases. `X.Y.Z-rc.N` is a release candidate. `X.Y.Z` is a release.
 - A release is explicit. The owner approves it, and it is made in a release task: the release pull request
-  drops the suffix in `CRUX_VERSION_PRERELEASE` and `CRUX_VERSION_STRING`, and moves the
-  CHANGELOG entries under the release number.
+  drops the suffix in `CRUX_VERSION_PRERELEASE` and `CRUX_VERSION_STRING`. The tag carries release notes;
+  no change log is kept (ADR-0008 O8).
 - The owner approves the merge of the release pull request. The owner then tags that merge commit
   `vX.Y.Z` with an annotated tag. Tags are never moved.
 - Right after a release, `main` moves to the next version in a pull request: `X.(Y+1).0-dev`.
@@ -42,7 +42,7 @@ flowchart TD
     F --> G["west spdx"]
     G --> H["Parse the SPDX files<br/>scripts/framework/release/parse_spdx.py"]
     H --> I["Assemble the bundle<br/>scripts/framework/release/assemble_bundle.py"]
-    I --> J["Check the bundle and the SPDX hashes<br/>scripts/framework/release/check_bundle.py"]
+    I --> J["Check the bundle and the SPDX hashes<br/>scripts/check-release-bundle.py"]
     J --> K["Print the release manifest"]
     K --> L["Match known vulnerabilities<br/>check the triage records<br/>scripts/framework/release/check_triage.py"]
     L --> M["Scan the SPDX files, informational<br/>nothing is published"]
@@ -55,7 +55,7 @@ flowchart TD
 | Fresh workspace | `west init --mf`, `west update` | a revision that cannot be fetched |
 | Build | `west build` with `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON` | a Zephyr that is not the verified baseline, or a build error |
 | SPDX | `west spdx`, then `scripts/framework/release/parse_spdx.py` | a file that does not parse as tag-value SPDX 2.3, or lacks a document header field |
-| Bundle | `scripts/framework/release/assemble_bundle.py`, `scripts/framework/release/check_bundle.py` | see below |
+| Bundle | `scripts/framework/release/assemble_bundle.py`, `scripts/check-release-bundle.py` | see below |
 | Known vulnerabilities | `scripts/framework/ci/match-vulnerabilities.sh --json`, `scripts/framework/release/check_triage.py` | see "Triage of known vulnerabilities" |
 
 A second workflow, `.github/workflows/framework-rebuild.yml`, builds the same image twice in two fresh
@@ -64,80 +64,43 @@ workspaces at different paths and compares `zephyr.bin` and the `firmware_identi
 
 ## What the bundle holds
 
-The bundle holds hashes and identities and nothing else: `release-manifest.json` (schema in
-`scripts/framework/release/release-manifest.schema.json`), the frozen manifest `west.lock.yml` and the pin report
-`pins-report.txt`. The manifest records the product version, the security counter, the release tag,
-the SDK version, the runner image, the target, the hash of each bundle item, the SHA-256 of each SPDX
-file (`spdx_hashes`), the SHA-256 of `zephyr.bin`, the `firmware_identity` and its definition
-(`firmware_identity_algorithm`).
+The bundle holds hashes and identities and nothing else: `release-manifest.json`, the frozen manifest
+`west.lock.yml` and the pin report `pins-report.txt`. The manifest follows Crux's one release manifest schema,
+`docs/schemas/release-manifest.schema.json` ([fields](../release-bundle-checker.md#the-manifest)). It records
+the product version, the release tag, the SDK version (`toolchain_version`), the runner image (`build_image`),
+the target, the hash of each bundle item, the SHA-256 of each SPDX file (`spdx_hashes`), the SHA-256 of
+`zephyr.bin` (`image_sha256`), the `firmware_identity` and its definition (`identity_algorithm`), and the
+security counter (`extensions.security_counter`). `scripts/framework/release/assemble_bundle.py` refuses
+metadata of another form than this release uses: version `X.Y.Z+N`, tag `vX.Y.Z`, SDK version `X.Y.Z`, one
+runner image name and a security counter of 0 or more. It has no default target.
 
 **The firmware image, `.elf` and `.map` files are never published**: not in the bundle, not as a
-CI artefact, not on a release page. `scripts/framework/release/check_bundle.py` refuses a bundle that holds an image, an
+CI artefact, not on a release page. `scripts/check-release-bundle.py` refuses a bundle that holds an image, an
 `.elf` or `.map` file, a file that starts like an ELF, an Intel HEX or S-record dump, or an archive,
-and an item with an absolute path of a build machine. No workflow in this repository uploads an
-artefact, and a test (`tests/framework/tooling/test_base_build.py`) fails if one starts to.
+and an item with an absolute path of a build machine. The framework workflows (`framework-*.yml`)
+upload no artefact, and a test (`tests/framework/tooling/test_base_build.py`) fails if one of them starts to; other
+Crux workflows upload check reports, logs, screenshots and the web client SBOM.
 
 The SPDX files from `west spdx` stay outside the bundle, because they hold absolute build paths.
-`scripts/framework/release/check_bundle.py --spdx-dir` recomputes the hash of each `.spdx` file and fails when a file
+`scripts/check-release-bundle.py --spdx-dir` recomputes the hash of each `.spdx` file and fails when a file
 differs from `spdx_hashes`, or when a file is missing on either side. How the SPDX files are kept with
-the internal release record is not decided, because no workflow uploads an artefact.
+the internal release record is not decided, because the framework workflows upload no artefact.
 
 ## Firmware identity
 
 `firmware_identity` identifies one build by its target, its image and its resolved configuration, and
-not by the path it was built at. This repository records the definition `crux-firmware-identity-v2`,
-and every record names it in `firmware_identity_algorithm`. `scripts/framework/budgets/collect.py` computes it.
-
-The identity is the SHA-256 of the JSON object below, with sorted keys and the separators `,` and `:`:
-
-- `algorithm`: `crux-firmware-identity-v2`;
-- `target`: the board target, such as `mimxrt1060_evk@B//qspi`;
-- `image_sha256`: the SHA-256 of `zephyr.bin`;
-- `configuration_sha256`: the SHA-256 of the mapped configuration, made from `.config` in two steps:
-  1. Remove blank lines and comment lines, but keep the `# CONFIG_X is not set` lines. End every kept
-     line with a line feed.
-  2. In the whole result, replace every `"<workspace>/` with `"WEST_TOPDIR/`, then every
-     `"<workspace>"` with `"WEST_TOPDIR"`. This applies after any double quote, also an escaped quote
-     inside a value. The workspace path stays everywhere else.
-
-`<workspace>` is the `west` `topdir` that `west build` writes into `build_info.yml` in the build
-directory, without trailing `/` characters. If nothing is left of it, nothing is replaced. A build
-without a `topdir` is refused, and no record holds the path.
-
-Why not `crux-firmware-identity-v1`, the definition that Crux's `scripts/record-build-provenance.py` recorded before v2:
-it hashes the configuration with its paths. Zephyr's Mbed TLS module sets
-`TF_PSA_CRYPTO_MODULE_DIR` and `TF_PSA_CRYPTO_DISPATCH_DIR` to absolute paths in the workspace, and a
-configuration file cannot change them, so a v1 value differs between workspaces. v2 replaces only the workspace prefix: another module
-path, or a path outside the workspace, still gives another identity. The image identity of health
-supervision hashes the same configuration.
-
-Crux's `scripts/record-build-provenance.py` records the same definition, `crux-firmware-identity-v2`, so the name means
-the same bytes.
-
-Industry practice (Zephyr sources at the pinned revision `41d10b59`, v4.5.0):
-
-- Path normalisation: documented practice
-  ([reproducible-builds.org, "Build path"](https://reproducible-builds.org/docs/build-path/)).
-- The token `WEST_TOPDIR`: Zephyr convention, not a standard. Zephyr's
-  [`CMakeLists.txt`](https://github.com/zephyrproject-rtos/zephyr/blob/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/CMakeLists.txt) uses it
-  only in `-fmacro-prefix-map`, when `CONFIG_BUILD_OUTPUT_STRIP_PATHS` is set.
-- The workspace path from `west.topdir` in `build_info.yml`: documented but optional (Zephyr
-  [`build.py`](https://github.com/zephyrproject-rtos/zephyr/blob/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/scripts/west_commands/build.py),
-  [`build-schema.yaml`](https://github.com/zephyrproject-rtos/zephyr/blob/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/scripts/schemas/build-schema.yaml)
-  and [`llext-edk.cmake`](https://github.com/zephyrproject-rtos/zephyr/blob/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/cmake/llext-edk.cmake)).
-- The algorithm name in the record: documented practice
-  ([RFC 7696, section 2.1](https://www.rfc-editor.org/rfc/rfc7696#section-2.1)).
-- Mapping the paths in a configuration hash, the name `crux-firmware-identity-v2`, and refusing a build
-  without a workspace path: project-specific workaround.
+not by the path it was built at. The definition, `crux-firmware-identity-v2`, its reasons and its sources are in
+the [product composition guide](../product-composition.md#identity). `scripts/firmware_identity.py` is its one
+implementation. Every record names the definition next to the value: `identity_algorithm` in the release
+manifest, `firmware_identity_algorithm` in a budget measurement. The image identity of health supervision
+hashes the same configuration (`framework/cmake/image_identity.cmake`).
 
 A v1 value and a v2 value of the same build differ, so compare only values of the same definition:
 
-- `scripts/framework/release/check_bundle.py` refuses a manifest without `firmware_identity_algorithm` (a v1 record) or
-  with another value.
+- `scripts/check-release-bundle.py --identity-algorithm crux-firmware-identity-v2`, as the release dry run runs
+  it, refuses a manifest without `identity_algorithm` (a v1 record) or with another value.
 - `scripts/framework/release/rebuild_compare.py` fails on a record of another definition and says that the identities
   cannot be compared. It still compares the `zephyr.bin` hash.
-- `scripts/framework/pin_evidence.py` writes the definition next to the value; a release log without one is a v1
-  value.
 - `provenance.json`, which `scripts/record-build-provenance.py` writes in the release
   dry run, holds v2 and names it in its own `algorithm` field.
 - Values recorded before v2, such as the one in `docs/framework/findings/s2-first-board-run.md`, are v1.

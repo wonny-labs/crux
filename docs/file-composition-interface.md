@@ -78,7 +78,7 @@ The limit reuses `CRUX_FILE_ERR_NO_SPACE` and counts whole volume units. A volum
 
 The author's choice within the approval: each file counts at least one unit, so an empty file is not free and a root holds at most `max_bytes / unit` files. An empty file takes directory space on every supported file system although it may take no data block.
 
-`tests/build/test_file_zephyr_public.py` compiles the declaration on the Host. The other tests are listed in the [test guide](../tests/README.md#portable-file-software-slice). No board has run it.
+`tests/build/test_file_zephyr_public.py` compiles the declaration on the Host. The other tests are listed in the [test guide](../tests/suites.md#portable-file-software-slice). No board has run it.
 
 ## The Reliance Edge file system type
 
