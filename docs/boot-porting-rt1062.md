@@ -87,7 +87,7 @@ Two facts follow. First, `board.yml` of the RT1060 EVK lists revisions A, B and 
 
 ## 4. The eMMC variant
 
-Everything in this section is a desk result, a simulator result or a build result. The builds are the eMMC boot composition (`boot-composition-emmc`) and the link-only eMMC file sample (`file-emmc-compile`); neither ran on a board. The [eMMC investigation](boot-emmc-investigation.md) says it makes no eMMC support claim and adds no exit criterion to the boot or update work. The reference manual it relies on was read in a third-party-hosted copy of Rev. 3 and was not compared with the `nxp.com` document.
+Everything in this section is a desk result, a simulator result or a build result. The builds are the eMMC boot composition (`boot-composition-emmc`) and the link-only eMMC file sample (`file-emmc-compile`); neither was run with a board. The [eMMC investigation](boot-emmc-investigation.md) says it makes no eMMC support claim and adds no exit criterion to the boot or update work. The reference manual it relies on was read in a third-party-hosted copy of Rev. 3 and was not compared with the `nxp.com` document.
 
 | Topic | What the repository's pages state | Label |
 | --- | --- | --- |
