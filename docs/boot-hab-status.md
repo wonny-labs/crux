@@ -31,7 +31,7 @@ Labels follow the boot records: Verified on pinned source, Verified by build, Ve
 
 ## Not started
 
-None of the following exists: a HAB signing step for the real first-stage image; a stored key, certificate or SRK table of any kind (the signing test creates and deletes its own); a run of `sdphost`, `blhost` or CST; a first-stage image for the NOR layout that carries a CSF; an eMMC first-stage image (plan issue B) to sign; a HAB event read; an SRK hash in any fuse; a closed configuration. No fuse operation on the RT1060-EVKB is recorded in the repository. No board result about HAB exists.
+None of the following exists: a HAB signing step for the real first-stage image; a stored key, certificate or SRK table of any kind (the signing test creates and deletes its own); a run of `sdphost`, `blhost` or CST; a first-stage image for the NOR layout that carries a CSF; a signing step for the eMMC first-stage image that CI builds (build only, see the [eMMC boot path](boot-emmc-boot-path.md)); a HAB event read; an SRK hash in any fuse; a closed configuration. No fuse operation on the RT1060-EVKB is recorded in the repository. No board result about HAB exists.
 
 ## What a next step needs
 

@@ -78,7 +78,7 @@ Nothing in this block may start before the owner approves it (section 8, item O1
 
 ### Block D: offline signing and structure verification
 
-1. **Inputs.** A first-stage binary built by the repository's composition (for NOR the first stage MCUboot of the [boot composition](../boot-composition.md); the eMMC first-stage image of plan issue B does not exist yet, so this block starts with NOR). Recorded: the source revision, the build command, the toolchain and the image SHA-256.
+1. **Inputs.** A first-stage binary built by the repository's composition (for NOR the first stage MCUboot of the [boot composition](../boot-composition.md); the eMMC first-stage image that CI builds for the reference board, see the [eMMC boot path](../boot-emmc-boot-path.md), is signed only in Block F, so this block starts with NOR). Recorded: the source revision, the build command, the toolchain and the image SHA-256.
 2. **Description.** A YAML or BD file for the pinned tool in the repository, without any key path: addresses and offsets only. NOR values the records give for the tool data: start `0x60000000`, IVT offset `0x1000`, initial load size `0x2000` (B-66, B-15, Verified by public vendor document as tool data). SD and eMMC: IVT `0x400`, initial load size `0x1000` (B-15); the CSF placement for them is Not verified (#298 X7), which is why eMMC stays last (Block F).
 3. **Signing.** `nxpimage hab export` with the throwaway keys held outside the repository. Output goes outside the repository. Nothing printed contains key material.
 4. **Verification, in this order.** (a) The tool's own `parse` of the output; (b) `tests/target/check_hab_structure.py check <image> --medium nor --csf present --dcd present`; (c) the same checker on the unsigned input with `--csf absent` as a control, and on a copy whose csf pointer is zeroed as a negative control (the checker must fail it); (d) the MCUboot inspector is **not** applicable to a HAB image and is not run.
@@ -92,7 +92,7 @@ A new check script (for example `tests/target/check_hab_signing.sh`) would sign 
 
 ### Block F: eMMC layout
 
-Waits for the first-stage image (plan issue B), the validation target (D3) and the adoption decision (D2). It reuses Blocks B to D with `--medium emmc` and IVT `0x400`. Open point: the SDK guide's signed-image examples use `0x1000` while the manual gives `0x400` for SD and eMMC; the manual copy is read as authoritative and the guide's examples as NOR (Inference, vendor documents V8).
+Waits for the validation target (D3) and the adoption decision (D2). It reuses Blocks B to D with `--medium emmc` and IVT `0x400`. Open point: the SDK guide's signed-image examples use `0x1000` while the manual gives `0x400` for SD and eMMC; the manual copy is read as authoritative and the guide's examples as NOR (Inference, vendor documents V8).
 
 ### Block G: hardware block H-HAB-1, a HAB event read in open configuration
 
