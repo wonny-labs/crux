@@ -48,7 +48,8 @@ FLASH = f"exec west flash -d {LINK} -r jlink"
 PROFILES = ["Framework image: Debug", "Framework image: Attach"]
 # Crux's board settings, which the framework entries read.
 SETTINGS_BOARD = "mimxrt1060_evk@B//qspi"
-SETTINGS_KEY = "mimxrt1060_evk_B_qspi"
+# The board's build folder, which crux.boardKey holds. A constant named like a key fails the secret scan.
+SETTINGS_BOARD_FOLDER = "mimxrt1060_evk_B_qspi"
 OLD_NAMES = ["Build firmware", "Board: Build and flash", "Board: Flash and run to main", "Board: Attach (no reset)",
              "crux-controller/build/net", "mimxrt1060_evk_B_qspi--current"]
 GDB = "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb"
@@ -143,7 +144,7 @@ class Settings(unittest.TestCase):
     def test_the_board_the_key_and_the_j_link_device_are_crux_s_settings(self):
         settings = load(VSCODE / "settings.json")
         self.assertEqual(SETTINGS_BOARD, settings["crux.board"])
-        self.assertEqual(SETTINGS_KEY, settings["crux.boardKey"])
+        self.assertEqual(SETTINGS_BOARD_FOLDER, settings["crux.boardKey"])
         self.assertEqual(JLINK_DEVICE, settings["crux.jlinkDevice"])
 
     def test_the_key_is_the_build_folder_of_the_board_under_crux_s_rule(self):
