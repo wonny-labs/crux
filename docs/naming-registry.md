@@ -105,7 +105,7 @@ No other repository uses it.
 
 - This page covers C identifiers, macros, header guards and Kconfig symbols.
   It registers no header paths, C++ namespaces, CMake targets, devicetree names, settings keys or operator-facing names.
-- Checks enforce only part of this page: `scripts/framework/check_retired_prefix.py` fails on any name of the retired `fwk` tag, `tests/framework/tooling/test_framework_names.py` checks the framework's names against N3 and N5, and `tests/build/test_naming_registry.py` fails when a tracked source file outside `docs/` spells out a `crux_` name with `mgmt` or `supv` that [Registered short forms](#registered-short-forms) does not list; it does not see names that a macro builds by token pasting.
+- Checks enforce only part of this page: `scripts/framework/check_retired_prefix.py` fails on any name of the retired `fwk` tag, `tests/framework/tooling/test_framework_names.py` checks the framework's names against N3 and N5, and `tests/build/test_naming_registry.py` fails when a tracked source file outside `docs/` and outside the files that `check_retired_prefix.py` leaves out spells out a `crux_` name with `mgmt` or `supv` that [Registered short forms](#registered-short-forms) does not list; it does not see names that a macro builds by token pasting.
   The reviewer of a change checks the other names against the tables.
   In the targets that the consumer boundary check covers, it refuses a link-time wrap of every `crux_*` symbol, so the refusal also covers the names of family repositories there ([verification and limits](native-interface-policy.md#verification-and-limits)).
 

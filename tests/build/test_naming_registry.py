@@ -8,9 +8,14 @@ CONTRIBUTING.md points to them in one line.
 import pathlib
 import re
 import subprocess
+import sys
 import unittest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "scripts" / "framework"))
+
+import check_retired_prefix  # noqa: E402
+
 REGISTRY = REPO / "docs" / "naming-registry.md"
 CONTRIBUTING = REPO / "CONTRIBUTING.md"
 ADR = "decisions/0032-one-repository-for-crux-and-its-framework.md"
@@ -72,12 +77,14 @@ SHORT_FORM_NAME = re.compile(r"(?i)(?<![A-Za-z0-9_])(?:config_)?(crux_[a-z0-9_]*
 
 
 def tracked_sources():
-    """Tracked source, build and script files outside docs/, whose evidence keeps old names."""
+    """Tracked source, build and script files outside docs/ and outside the files that keep the
+    retired framework names on purpose (the rename tool and its test, as check_retired_prefix.py
+    leaves them out)."""
     names = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], check=True,
                            capture_output=True).stdout.decode().split("\0")
     for name in names:
         base = name.rsplit("/", 1)[-1]
-        if not name or name.startswith("docs/"):
+        if not name or name.startswith(("docs/",) + check_retired_prefix.LEFT_OUT):
             continue
         if base.endswith(SOURCE_SUFFIXES) or base == "CMakeLists.txt" or base.startswith("Kconfig"):
             path = REPO / name
@@ -123,8 +130,6 @@ class ShortForms(unittest.TestCase):
             text = path.read_text(encoding="utf-8", errors="replace")
             for match in SHORT_FORM_NAME.finditer(text):
                 name = match.group(1).lower()
-                if name.startswith("crux_fwk_"):
-                    continue  # the retired tag; scripts/framework/check_retired_prefix.py covers it
                 if name not in exact and not name.startswith(tuple(prefixes)):
                     unregistered.add(f"{relative}: {match.group(1)}")
         self.assertEqual(set(), unregistered)
