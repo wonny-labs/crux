@@ -16,7 +16,7 @@ A narrow contract for one image in two slots, numbered like the bootloader numbe
 
 `crux_image_start()` derives the boot record. It **fails closed**: with no boot data, no running slot or an unsupported running trailer it fails, and every other call then returns `CRUX_IMAGE_ERR_NOT_READY`. It never guesses the running slot.
 
-Two pure functions need no provider: `crux_image_version_compare()` (major, minor, revision, the build number ignored) and `crux_image_outcome()`. "Reverted" is an outcome that the second function derives from the boot record and an attempt record of slot, version and whether the request was made. The contract stores nothing, and the update agent that will keep the attempt record is a separate design.
+Two pure functions need no provider: `crux_image_version_compare()` (major, minor, revision, the build number ignored) and `crux_image_outcome()`. "Reverted" is an outcome that the second function derives from the boot record and an attempt record of slot, version and whether the request was made. The contract stores nothing. The [update agent](update-agent-contract.md) keeps the attempt record.
 
 There is no permanent request, no staging write or erase, no bootloader update and no events.
 
