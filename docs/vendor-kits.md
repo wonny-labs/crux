@@ -105,7 +105,7 @@ The repository follows the [vendor branch](product-composition.md#vendor-branch)
 | `upstream/1.x` | Branch | The latest delivery of line `1.x`, as received |
 | `work-1.x` | Branch | Line `1.x` with the organisation's local changes, each delivery merged |
 | `upstream/2.x`, `work-2.x` | Branches | The same for line `2.x`. `work-2.x` started from `work-1.x`, so local changes carry over and each is reviewed at the merge |
-| `upstream/<delivery>` | Annotated tag | Each delivery as received, such as `upstream/1.1.0`, `upstream/1.1.1`, `upstream/2.0.0` |
+| `upstream/<delivery>` | Annotated tag | Each delivery as received, such as `upstream/1.1.0`, `upstream/1.1.1`, `upstream/2.0.0`. An addition with no version number from the vendor gets Crux's own counter, as in `upstream/1.1.0-p1` |
 | `work/<delivery>-<org><n>` | Annotated tag | Each released commit of a working branch, such as `work/1.1.1-acme1`, `work/2.0.0-acme1`. The delivery in the name is the last one merged |
 
 Local commits on a working branch use the subject tags and `Upstream-Status` trailers of [soft forks](product-composition.md#soft-forks). A change that must never reach the vendor or any public repository is tagged `[acme noup]` and its trailer says why.
@@ -305,7 +305,6 @@ None of these is adopted, and none changes an existing rule.
 3. A public product with restricted kits: option (a) internal lock only, or (b) public partial lock and internal full lock, of [The lock of a public product](#restricted-kits-public-repositories-and-ci). Both differ from the accepted release steps of the Product Composition Guide.
 4. The release manifest extension: the `kits` and `modules` lists, and whether `schema_version` rises with them.
 5. Whether a kit module declares prebuilt libraries as Zephyr blobs.
-6. Where `-p<n>` refs live, and whether `-p<n>` replaces `-<org><n>` in work tags. Recommendation: patched states stay outside `upstream/*`, so that `upstream/*` holds only deliveries as received.
 
 ## Follow-ups that need a protected-path change
 
