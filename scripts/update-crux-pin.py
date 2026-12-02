@@ -6,6 +6,12 @@ Crux remote's main branch) to a full commit SHA, rewrites only the revision valu
 of the Crux project in the manifest, runs the product's optional hook and writes
 a summary that can serve as a commit message and pull request text.
 
+A copy of Crux's starter image (templates/product) records the Crux commit it was
+made from as `template-revision` under `self: userdata`, set to `none` in the
+template. The first pin writes the new SHA there too; later pins keep it. A full
+SHA given with --to needs no remote, so a copy can be pinned to a local clone
+with `--to "$(git -C crux rev-parse HEAD)"`.
+
 Exit status: 0 the pin moved (or would move, with --dry-run), 3 the pin is
 already current, 1 an error, 2 a usage error.
 """
@@ -30,6 +36,9 @@ EXIT_ERROR = 1
 EXIT_CURRENT = 3
 CRUX_NAMES = ("crux", "crux-pilot")
 HOOK = Path("scripts/crux-pin-hook")
+# The record of the starter image commit that a copy was made from, under self: userdata.
+TEMPLATE_RECORD = "template-revision"
+TEMPLATE_UNSET = "none"
 SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
 
@@ -160,33 +169,54 @@ def mapping_get(node, key):
     return None
 
 
-def rewrite(text, name, new):
-    """Replace only the revision value of one project and drop that line's comment."""
-    node = revision_node(text, name)
+def template_record_node(text):
+    """Return the scalar node of self: userdata: template-revision while it is unset, or None."""
+    userdata = mapping_get(mapping_get(mapping_get(yaml.compose(text), "manifest"), "self"), "userdata")
+    node = mapping_get(userdata, TEMPLATE_RECORD)
+    if isinstance(node, yaml.ScalarNode) and node.value == TEMPLATE_UNSET:
+        return node
+    return None
+
+
+def replace_scalar(lines, node, new, what):
+    """Replace one single-line scalar value in place and drop that line's comment."""
     start, end = node.start_mark, node.end_mark
     if start.line != end.line:
-        raise PinError(f"the revision of project {name} spans several lines")
-    lines = text.splitlines(keepends=True)
+        raise PinError(f"{what} spans several lines")
     line = lines[start.line]
     ending = line[len(line.rstrip("\r\n")):]
     rest = line[end.column:].rstrip("\r\n")
     if rest.strip() and not rest.lstrip().startswith("#"):
-        raise PinError(f"unexpected text after the revision of project {name}")
-    # A comment on that line described the old revision, so it goes with it.
+        raise PinError(f"unexpected text after {what}")
+    # A comment on that line described the old value, so it goes with it.
     lines[start.line] = line[:start.column] + new + ending
+
+
+def rewrite(text, name, new):
+    """Replace only the revision value of one project, and an unset template record."""
+    lines = text.splitlines(keepends=True)
+    replace_scalar(lines, revision_node(text, name), new, f"the revision of project {name}")
+    record = template_record_node(text)
+    if record is not None:
+        replace_scalar(lines, record, new, TEMPLATE_RECORD)
     result = "".join(lines)
-    check(text, result, name, new)
+    check(text, result, name, new, record is not None)
     return result
 
 
-def check(before, after, name, new):
-    """Fail unless the only parsed difference is the new revision."""
+def check(before, after, name, new, first_pin=False):
+    """Fail unless the only parsed differences are the new revision and, on a first pin, the record."""
     old_doc, new_doc = yaml.safe_load(before), yaml.safe_load(after)
     for doc, value in ((old_doc, None), (new_doc, new)):
         project = find_project(doc, name)
         if value is not None and str(project.get("revision")) != value:
             raise PinError("the rewritten manifest does not hold the new revision")
         project["revision"] = new
+    if first_pin:
+        recorded = new_doc["manifest"]["self"]["userdata"]
+        if str(recorded.get(TEMPLATE_RECORD)) != new:
+            raise PinError(f"the rewritten manifest does not hold the new {TEMPLATE_RECORD}")
+        old_doc["manifest"]["self"]["userdata"][TEMPLATE_RECORD] = new
     if old_doc != new_doc:
         raise PinError("the rewrite changed more than the revision; nothing was written")
 
