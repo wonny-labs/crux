@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The update agent on native_sim/native/64 over its Zephyr providers and the real MCUboot bootutil
 # library (tests/update_agent/zephyr): a confirmed test boot, a revert, refused images, the version
-# rule against the bootloader model (case V2), the NVS record with a cut at every byte, and power
-# cuts across a whole attempt. Software evidence only: no board,
-# no bootloader binary, no power fixture. The test images are signed with keys that the suite
-# generates at run time; no key is read or stored.
+# rule against the bootloader model (case V2), the NVS record with a cut at every byte, a corrupt
+# record, and power cuts across a whole attempt. Software evidence only: no board, no bootloader
+# binary, no power fixture. The test images are signed with keys that the suite generates at run
+# time; no key is read or stored.
 #
 # Needs TF-PSA-Crypto (crux-secure-management west group) and MCUboot (crux-boot west group). Run
 # outside CI it changes the local workspace like scripts/test-boot-composition.sh: it adds +crux-boot
@@ -59,7 +59,7 @@ with open(sys.argv[2], "w") as summary:
 if len(suites) != 1 or suites[0]["status"] != "passed":
     sys.exit(f"expected one passed configuration, got {[(s['name'], s['status']) for s in suites]}")
 cases = suites[0].get("testcases", [])
-expected = 6
+expected = 7
 passed = [c for c in cases if c.get("status") == "passed"]
 if len(passed) != expected or len(cases) != expected:
     sys.exit(f"expected {expected} passed cases, got {[(c.get('identifier'), c.get('status')) for c in cases]}")

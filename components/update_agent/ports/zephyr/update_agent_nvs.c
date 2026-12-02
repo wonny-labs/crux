@@ -10,9 +10,9 @@
  * board). store() returns after nvs_write() returned, which returns after the flash driver's write
  * returned. A clear writes NVS's deletion entry.
  *
- * load() returns false when the partition cannot be opened or NVS cannot be mounted or read; the
- * agent then starts with record_lost. A record that NVS returns but that does not decode is
- * reported as no record, never as data.
+ * load() returns false when the partition cannot be opened, NVS cannot be mounted or read, or NVS
+ * returns a record that does not decode (row U2 rule 4); the agent then starts with record_lost
+ * and uses no data. Only an id that NVS does not hold is reported as no record.
  */
 #include "update_agent_port.h"
 #include "update_agent_record_codec.h"
@@ -82,11 +82,12 @@ bool crux_update_port_record_load(bool *present, crux_image_attempt_t *attempt)
     }
     uint32_t stored = 0;
     crux_image_attempt_t decoded;
-    *present = update_record_decode(bytes, (size_t)n, &decoded, &stored);
-    if (*present) {
-        *attempt = decoded;
-        sequence = stored;
+    if (!update_record_decode(bytes, (size_t)n, &decoded, &stored)) {
+        return false; /* damaged: unreadable, not absent */
     }
+    *present = true;
+    *attempt = decoded;
+    sequence = stored;
     return true;
 }
 

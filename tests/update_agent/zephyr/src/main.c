@@ -8,11 +8,14 @@
 #include "image_state_port.h"
 #include "suite.h"
 #include "update_agent_port.h"
+#include "update_agent_record_codec.h"
 #include "update_agent_zephyr.h"
 #include "version_vectors.h"
 
 #include <bootutil/bootutil_public.h>
 #include <string.h>
+#include <zephyr/drivers/flash.h>
+#include <zephyr/kvss/nvs.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/ztest.h>
 
@@ -251,6 +254,52 @@ ZTEST(update_agent_native, test_record_cut_at_every_byte)
             zassert_false(present, "the whole clear did not land");
         }
     }
+}
+
+/*
+ * Writes raw bytes under the record provider's one NVS id (1 in update_agent_nvs.c), through a
+ * mount of its own.
+ */
+static void record_write_raw(const uint8_t *bytes, size_t length)
+{
+    const struct flash_area *fa = NULL;
+    zassert_ok(flash_area_open(PARTITION_ID(crux_update_record_partition), &fa), "no partition");
+    const struct device *dev = flash_area_get_device(fa);
+    struct flash_pages_info info;
+    zassert_ok(flash_get_page_info_by_offs(dev, fa->fa_off, &info), "no page layout");
+    struct nvs_fs fs;
+    memset(&fs, 0, sizeof(fs));
+    fs.flash_device = dev;
+    fs.offset = fa->fa_off;
+    fs.sector_size = (uint32_t)info.size;
+    fs.sector_count = (uint16_t)(fa->fa_size / info.size);
+    flash_area_close(fa);
+    zassert_ok(nvs_mount(&fs), "mount failed");
+    zassert_equal(nvs_write(&fs, 1u, bytes, length), (ssize_t)length, "raw write failed");
+}
+
+/*
+ * Row U2 rule 4 and TR5 on NVS: a record that NVS returns but that does not decode, here a stored
+ * record with one CRC byte changed, is unreadable rather than absent, so the agent starts with
+ * record_lost and still accepts a new attempt.
+ */
+ZTEST(update_agent_native, test_corrupt_record_sets_record_lost)
+{
+    const crux_image_attempt_t attempt = {1, {1, 1, 0, 7}, true};
+    uint8_t bytes[UPDATE_RECORD_ENCODED_SIZE];
+    update_record_encode(&attempt, 1u, bytes);
+    bytes[UPDATE_RECORD_ENCODED_SIZE - 1u] ^= 0x01u;
+    record_write_raw(bytes, sizeof(bytes));
+
+    bool present = false;
+    crux_image_attempt_t loaded;
+    crux_update_zephyr_record_reset();
+    zassert_false(crux_update_port_record_load(&present, &loaded), "a corrupt record was readable");
+
+    restart();
+    zassert_true(status().record_lost, "record_lost not set by a corrupt record");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "not IDLE after a lost record");
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "no attempt after record_lost");
 }
 
 /*
