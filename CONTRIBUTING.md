@@ -241,6 +241,8 @@ Report a suspected vulnerability privately, never in a public issue or pull requ
 
 The licence is Apache-2.0 ([LICENSE](LICENSE)). Section 5 of the licence applies to a contribution that you submit, unless you state otherwise.
 
+Put the SPDX licence identifier line in each first-party C, header, CMake, Kconfig, Python and shell file that a pull request adds or changes. Use `/* SPDX-License-Identifier: Apache-2.0 */` in `.c` and `.h` files and `# SPDX-License-Identifier: Apache-2.0` in the others, as the first line, or as the second line after a shebang. Do not change a file only to add the line. Third-party, vendored and generated files keep their upstream headers. `scripts/framework/check_spdx.py` enforces the line in the framework's paths; the reviewer checks the rest.
+
 ## Documentation
 
 Keep documentation clear and consistent with the current architecture decisions. Use relative links for general cross-document references, without embedding the referenced document’s version.

@@ -7,6 +7,7 @@ CONTRIBUTING.md points to them in one line.
 
 import pathlib
 import re
+import subprocess
 import unittest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -63,6 +64,70 @@ class RegisteredNames(unittest.TestCase):
 
     def test_the_fwk_tag_stays_retired(self):
         self.assertRegex(self.text, r"(?m)^\| `fwk` \| `wonny-labs/crux-controller` \| Retired")
+
+
+SOURCE_SUFFIXES = (".c", ".h", ".cpp", ".hpp", ".cmake", ".conf", ".overlay", ".ld", ".yaml", ".yml", ".toml",
+                   ".json", ".py", ".sh", ".js", ".html")
+SHORT_FORM_NAME = re.compile(r"(?i)(?<![A-Za-z0-9_])(?:config_)?(crux_[a-z0-9_]*?(?:mgmt|supv)[a-z0-9_]*)")
+
+
+def tracked_sources():
+    """Tracked source, build and script files outside docs/, whose evidence keeps old names."""
+    names = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], check=True,
+                           capture_output=True).stdout.decode().split("\0")
+    for name in names:
+        base = name.rsplit("/", 1)[-1]
+        if not name or name.startswith("docs/"):
+            continue
+        if base.endswith(SOURCE_SUFFIXES) or base == "CMakeLists.txt" or base.startswith("Kconfig"):
+            path = REPO / name
+            if path.is_file():
+                yield name, path
+
+
+class ShortForms(unittest.TestCase):
+    """N2: a short form is allowed only where it is registered, so one concept keeps one spelling."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.table = section(REGISTRY.read_text(encoding="utf-8"), "Registered short forms")
+
+    def rows(self):
+        self.assertIsNotNone(self.table, "docs/naming-registry.md has no section 'Registered short forms'")
+        return {cells[0].strip("` "): cells for cells in
+                ([c.strip() for c in line.strip("|").split("|")] for line in self.table.splitlines()
+                 if line.startswith("| `"))}
+
+    def test_mgmt_and_supv_are_registered_with_their_full_words(self):
+        rows = self.rows()
+        self.assertEqual("management", rows["mgmt"][1])
+        self.assertEqual("supervisor", rows["supv"][1])
+
+    def test_the_rows_give_the_length_limit_as_a_reason(self):
+        rows = self.rows()
+        for form in ("mgmt", "supv"):
+            with self.subTest(form=form):
+                self.assertIn("40 characters", rows[form][3])
+
+    def test_every_crux_name_with_a_short_form_is_registered(self):
+        prefixes, exact = [], set()
+        for cells in self.rows().values():
+            for name in re.findall(r"`((?:CONFIG_)?(?:crux|CRUX)_[A-Za-z0-9_]*\*?)`", cells[2]):
+                name = re.sub(r"^config_", "", name.lower())
+                if name.endswith("*"):
+                    prefixes.append(name[:-1])
+                else:
+                    exact.add(name)
+        unregistered = set()
+        for relative, path in tracked_sources():
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for match in SHORT_FORM_NAME.finditer(text):
+                name = match.group(1).lower()
+                if name.startswith("crux_fwk_"):
+                    continue  # the retired tag; scripts/framework/check_retired_prefix.py covers it
+                if name not in exact and not name.startswith(tuple(prefixes)):
+                    unregistered.add(f"{relative}: {match.group(1)}")
+        self.assertEqual(set(), unregistered)
 
 
 class ContributingPointer(unittest.TestCase):

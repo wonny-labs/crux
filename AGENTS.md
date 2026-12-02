@@ -79,7 +79,7 @@ These paths hold the rules, the check definitions and the recorded evidence that
 reviews depend on:
 
 - `AGENTS.md`, `CLAUDE.md`, `.claude/` and `CONTRIBUTING.md`
-- `.github/`, `scripts/`, `CMakePresets.json`, `.clang-format` and `.clang-tidy`, which define the checks
+- `.github/`, `Jenkinsfile`, `scripts/`, `CMakePresets.json`, `.clang-format` and `.clang-tidy`, which define the checks
 - `doc-links.toml`, `lychee.toml` and `cmake/CruxConsumerBoundary.cmake`, which configure the documentation and consumer-boundary checks
 - `docs/evidence/` and `docs/baseline.md`, which record verification evidence
 - `tools/`, which holds the hardware safety gates of the device-control tool

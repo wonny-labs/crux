@@ -50,6 +50,16 @@ The area words of the other Core components are not registered here (N2: each co
 | `CONFIG_CRUX_FILE_FATFS_RT1060*` | No board name in a Core Kconfig option | Not renamed yet; N7 renames them in a later change |
 | `CRUX_APP_EXTENSION` | `app` is the framework's area word | Temporary, until the crux-codesys pull request of N8 merges |
 
+## Registered short forms
+
+N2 allows these short forms in the names listed here, and N7 keeps those names as they are.
+A name that is not listed spells the word in full.
+
+| Short form | Full word | Names | Reason |
+| --- | --- | --- | --- |
+| `mgmt` | management | Core: `crux_mgmt_status*`, `CRUX_BUILD_MGMT_STATUS`. Framework: `crux_framework_mgmt_*`. Web: `crux_web_route_mgmt_*`. Tests and samples: `crux_mgmt_rt1060_*`, `CRUX_MGMT_NATIVE_DIR`, `crux_mgmt_services_*`, `CRUX_MBED_MGMT_*` (also a registered exception) | The full word breaks the N5 limit of 40 characters: `crux_framework_management_permissions_match` has 43. `crux_mgmt_status_*` is public Core interface. Zephyr spells it the same way (`subsys/mgmt`, `img_mgmt`). |
+| `supv` | supervisor | Framework: `crux_framework_supv_port_*` | The full word breaks the N5 limit of 40 characters: `crux_framework_supervisor_port_delete_channel` has 45, and every `crux_framework_supervisor_port_` name shares its first 31 characters. |
+
 ## Name forms for a family repository
 
 `<tag>` is the registered tag in lower case and `<TAG>` is the same tag in upper case.
@@ -95,7 +105,7 @@ No other repository uses it.
 
 - This page covers C identifiers, macros, header guards and Kconfig symbols.
   It registers no header paths, C++ namespaces, CMake targets, devicetree names, settings keys or operator-facing names.
-- Checks enforce only part of this page: `scripts/framework/check_retired_prefix.py` fails on any name of the retired `fwk` tag, and `tests/framework/tooling/test_framework_names.py` checks the framework's names against N3 and N5.
+- Checks enforce only part of this page: `scripts/framework/check_retired_prefix.py` fails on any name of the retired `fwk` tag, `tests/framework/tooling/test_framework_names.py` checks the framework's names against N3 and N5, and `tests/build/test_naming_registry.py` fails on a tracked source name with `mgmt` or `supv` that [Registered short forms](#registered-short-forms) does not list.
   The reviewer of a change checks the other names against the tables.
   In the targets that the consumer boundary check covers, it refuses a link-time wrap of every `crux_*` symbol, so the refusal also covers the names of family repositories there ([verification and limits](native-interface-policy.md#verification-and-limits)).
 
