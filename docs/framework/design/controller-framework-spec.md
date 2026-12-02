@@ -470,7 +470,7 @@ FatFs stays a selectable Crux File provider for other products, and a build with
 Whether the reset cause reads WATCHDOG after a WDOG1 reset, whether the retained region survives that reset and a pin reset, whether a software reset reads CPU_LOCKUP together with SOFTWARE, with and without the marker, and whether a power cycle, which reads as PIN, leaves the region invalid are board facts of the RT1060-EVKB.
 A board check early in the Reliability stage shows them, in a run that needs its own board authorisation (section 8.2).
 
-One board has shown part of this, outside that check ([finding](../findings/base-reset-buttons.md)):
+One board has shown part of this, outside that check ([finding](../../evidence/framework/base-reset-buttons.md)):
 a reset by the SW1 button and one by the SW7 power-on reset button both read PIN, and the region survived SW1 and not SW7.
 It shows nothing about a WDOG1 reset, a software reset or a removal of the supply.
 

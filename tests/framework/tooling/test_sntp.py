@@ -427,103 +427,8 @@ class SntpSources(unittest.TestCase):
 
 
 class SntpFindings(unittest.TestCase):
-    NOTE = ROOT / "docs" / "framework" / "findings" / "s5-time-synchronisation.md"
-
-    def words(self, path=None):
-        return " ".join((path or self.NOTE).read_text().split())
-
-    def test_the_findings_note_exists_and_uses_the_three_labels(self):
-        text = self.NOTE.read_text()
-        for label in ("Measured", "Inferred", "Open"):
-            self.assertIn(label, text)
-
-    def test_the_note_says_nothing_ran_on_a_board_and_names_the_pinned_revision(self):
-        text = self.words()
-        self.assertIn("Nothing ran on a board", text)
-        self.assertIn("37c92b18b44b7dfb95c2109f036f23d00f05cb4c", text)
-
-    def test_the_note_states_each_rule_of_the_policy(self):
-        text = self.words()
-        for needle in (
-            "outside 2000-01-01 to 2100-01-01", "never sets", "counts as a failure",
-            "strictly", "marked not synchronised once", "any in-range answer",
-            "below the correction threshold", "up to and including the maximum step",
-            "refused", "synchronisation is lost", "the next in-range answer",
-            "a failed query at boot sets nothing",
-        ):
-            self.assertIn(needle, text, needle)
-
-    def test_the_note_lists_every_default_and_what_it_is(self):
-        text = self.words()
-        for needle in (
-            "192.168.77.1", "600 s", "3000 ms", "1800 s", "100 ms", "1000 ms", "8192",
-            "starting value", "not measured",
-        ):
-            self.assertIn(needle, text, needle)
-
-    def test_the_note_records_the_limits_the_owner_has_to_know(self):
-        text = self.words()
-        for needle in (
-            "unauthenticated", "a rogue server", "can move the clock", "accepted limitation",
-            "step, not a slew", "nothing persists time", "no RTC", "not valid after a reset",
-            "path delay is not compensated",
-        ):
-            self.assertIn(needle, text, needle)
-
-    def test_the_note_states_the_event_wall_clock_consequence(self):
-        text = self.words()
-        for needle in ("monotonic time", "snapshot", "seq", "up", "before the first set",
-                       "across a step", "shifted"):
-            self.assertIn(needle, text, needle)
-
-    # Approved behaviour change: the note no longer cites a private consult. It states the question
-    # and the answer neutrally and points at the Crux Time contract that supports each duty.
-    def test_the_note_states_the_four_duties_as_a_question_and_answer_and_where_each_is_met(self):
-        text = self.words()
-        self.assertNotIn("consult", text)
-        self.assertIn("The question was whether a product thread may call `crux_realtime_set`", text)
-        self.assertIn("not a Crux decision", text)
-        self.assertIn("docs/time-contract.md", text)
-        for needle in ("staleness is the product's", "write failure", "one writer of the native clock",
-                       "events"):
-            self.assertIn(needle, text, needle)
-
-    def test_the_note_names_the_scenario_cases_and_what_they_cannot_show(self):
-        text = self.words()
-        for needle in ("failed native write", "first_sync", "kiss_of_death", "late_answer",
-                       "out_of_range", "step_refused_then_resync", "correction_and_threshold",
-                       "stale_after_silence", "v4.4.0", "v4.4.2"):
-            self.assertIn(needle, text, needle)
-
-    # Approved behaviour change: CI ran at the merge commit of sntp and its results were read from the job
-    # logs, so the rows that said "not yet known" now record them, with the revision and the source. The
-    # claim about the board and the real server stays open.
-    def test_the_note_records_the_ci_results_with_their_revision_and_source(self):
-        text = self.NOTE.read_text()
-        words = " ".join(text.split())
-        self.assertIn("**Recorded**", text)
-        self.assertIn("29a2d8f", words)
-        self.assertIn("read from the GitHub job logs", words)
-        self.assertNotIn("not yet known", text)
-        for claim in ("CI job \"S5 build", "CI job \"Budget S5", "CI job \"S1 (native_sim"):
-            line = next(line for line in text.splitlines() if claim in line)
-            self.assertIn("Recorded", line)
-        budget = next(line for line in text.splitlines() if "CI job \"Budget S5" in line)
-        self.assertIn("105908", budget)
-        self.assertIn("80876", budget)
-        scenarios = next(line for line in text.splitlines() if "CI job \"S1 (native_sim" in line)
-        self.assertIn("31 of 31", scenarios)
-        self.assertIn("seven", scenarios)
-
-    def test_the_note_keeps_its_real_server_and_board_row_open(self):
-        line = next(line for line in self.NOTE.read_text().splitlines() if "A query to a real server" in line)
-        self.assertIn("not run", line)
-        self.assertIn("Open", line)
-
-    def test_the_note_has_no_line_counts_and_no_machine_paths(self):
-        text = self.NOTE.read_text()
-        self.assertNotIn("wc -l", text)
-        self.assertNotRegex(text, r"/Users/|/home/")
+    """Approved change (owner decision of 2 December 2026): the findings note of the former sntp
+    configuration is deleted, and with it the tests that read it."""
 
     # Approved behaviour change: the board column is on the status page, the roadmap, the findings links are in
     # the findings index, and the row per capability is in the capabilities reference, which the README links.
@@ -536,18 +441,9 @@ class SntpFindings(unittest.TestCase):
         row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
         self.assertIn("not run", row.group(0))
-        self.assertIn("s5-time-synchronisation.md", (ROOT / "docs" / "framework" / "findings" / "README.md").read_text())
         # Behaviour change (issue 138): `base` has a narrow board record that shows no time synchronisation.
         self.assertIn("No `minimal` image has run on a board.", " ".join(roadmap.split()))
         self.assertIn("one of boot log lines of the `base` image across resets", " ".join(roadmap.split()))
-
-    def test_the_note_names_sntp_and_its_limits(self):
-        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
-        # the findings note of the former sntp configuration states the limit.
-        text = " ".join(self.NOTE.read_text().split())
-        self.assertIn("sntp", text)
-        self.assertIn("SNTP", text)
-        self.assertIn("unauthenticated", text)
 
     def test_the_crux_commit_of_the_note_is_in_the_history(self):
         assert_crux_commit_in_history(self, "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d")

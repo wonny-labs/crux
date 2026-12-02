@@ -1,22 +1,18 @@
 # Development history
 
-Status: **historical.** This folder holds records of how Crux was built and checked. It keeps approval and run records, evidence tables with their row identifiers and superseded proposals. Earlier wording of the main documents is in Git history, not here. Nothing here is current guidance, with one exception: the [open questions of the first secure boot bench session](secure-boot-first-bench-session-notes.md#open-questions-for-the-first-bench-session) are still open, and the maintained procedure and bench kit link them as such.
+Status: **historical.** This folder holds the drafting narration, measurements, open questions and approval records of five decision records, as the [decision record convention](../decisions/README.md) places them here. Nothing here is current guidance: each decision stays in its record under `docs/decisions/`. Earlier wording of other pages, superseded proposals and run notes are in Git history, not here.
 
 For current behaviour start at the [repository README](../../README.md) and the [documentation map](../README.md).
 
 ## In this folder
 
-| File | What it is |
+| File | Record of |
 | --- | --- |
-| [`secure-boot-product-board-handoff.md`](secure-boot-product-board-handoff.md) | An example product-board hand-off checklist for secure boot. A product team keeps its own |
-| [`secure-management-board-test-procedure.md`](secure-management-board-test-procedure.md) | An unrun bench procedure for the management services |
-| [`secure-boot-first-bench-session-notes.md`](secure-boot-first-bench-session-notes.md) | Open questions and one-board observations removed from the secure boot board test procedure |
-| [`adr-0001-record.md`](adr-0001-record.md), [`adr-0002-record.md`](adr-0002-record.md), [`adr-0003-record.md`](adr-0003-record.md), [`adr-0005-record.md`](adr-0005-record.md), [`adr-0032-record.md`](adr-0032-record.md) | Drafting narration, measurements, open questions and approval records of ADR-0001, 0002, 0003, 0005 and 0032 |
-| [`component-readiness-record.md`](component-readiness-record.md) | The readiness table with its provenance, run records and progress markers |
-| [`secure-boot-verification-ladder-record.md`](secure-boot-verification-ladder-record.md) | The verification ladder with its dated status, open points and method |
-| [`rt1060-bench-freeze-and-capture-record.md`](rt1060-bench-freeze-and-capture-record.md) | The bench freeze and capture design as proposed: facts, options not taken, owner questions, order of work |
-| [`management-in-a-product-record.md`](management-in-a-product-record.md) | Owner-decision logistics and run notes of the secure management product guide |
-| [`execution-contract-proposal.md`](execution-contract-proposal.md), [`execution-validation.md`](execution-validation.md) | Superseded execution proposal and validation snapshot; current behaviour is in the [Thread and Sync contract](../thread-sync.md) |
+| [`adr-0001-record.md`](adr-0001-record.md) | ADR-0001, application boundary and public API stability |
+| [`adr-0002-record.md`](adr-0002-record.md) | ADR-0002, platform direction |
+| [`adr-0003-record.md`](adr-0003-record.md) | ADR-0003, services keep a narrow Crux Thread and Sync |
+| [`adr-0005-record.md`](adr-0005-record.md) | ADR-0005, the System service on `native_sim` with a test watchdog |
+| [`adr-0032-record.md`](adr-0032-record.md) | ADR-0032, one repository for Crux and its framework |
 
 ## Historical records elsewhere in `docs/`
 

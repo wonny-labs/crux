@@ -164,10 +164,9 @@ if a framework workflow (`framework-*.yml`) uploads an artefact.
 - **`docs/framework/roadmap.md`**: the status of the service, with `not run` on a board until a finding
   records a board run.
 - **The specification** (`docs/framework/design/controller-framework-spec.md`): the requirement or criterion the service meets.
-- **Findings note**, when using Crux taught something: label each statement Measured (you ran it and name the command),
-  Inferred (read from Crux source, not run) or Open. Results that only CI can produce are written
-  as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded. Add a row to
-  `docs/framework/findings/README.md`.
+- **What using Crux taught**, when it taught something: in the pull request, label each statement Measured (you ran it
+  and name the command), Inferred (read from Crux source, not run) or Open. Results that only CI can produce are written
+  as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded.
 - **The pull request**: a breaking change to a public interface carries a `BREAKING CHANGE:` footer; release notes per tag replace a change log ([CONTRIBUTING.md](../../CONTRIBUTING.md#versions-and-releases)).
 - **[Framework checks](contributing.md)**: its static analysis section states how many sources the host tests build and how many sources
   clang-tidy does not analyse, and `tests/framework/tooling/test_contributing_standard.py` checks those counts against the
@@ -262,7 +261,7 @@ off on purpose, each with its reason. For drivers it says that a driver or netwo
 
 **How a capability reaches a device.** No source of this repository includes a driver header, and the boundary check
 would fail one. Health supervision names the devicetree alias `crux-watchdog0` and Kconfig options, and Crux System
-calls the watchdog and HWINFO drivers inside its own binding ([findings/s4-system-composition.md](findings/s4-system-composition.md)).
+calls the watchdog and HWINFO drivers inside its own binding.
 The framework's own Zephyr use is the kernel, the SNTP library and the supervision headers in the adapter zone and the
 file system in the composition zone, behind port headers that the core declares
 ([architecture.md](architecture.md#layers-and-zones)).
@@ -280,7 +279,7 @@ change of `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_b
 **Where the reasoning lives.**
 
 - In this repository: [composition-zone.md](composition-zone.md) ("Why a zone", "The adapter zone"),
-  [architecture.md](architecture.md) ("Why zones exist") and the findings notes in `docs/framework/findings/`.
+  [architecture.md](architecture.md) ("Why zones exist").
 - In the Crux documents:
   [`docs/choosing-an-api.md`](../choosing-an-api.md)
   asks three questions in order (an OS or hardware facility, a platform service that Crux provides, the product's own

@@ -1172,8 +1172,7 @@ class TierSectionReferences(unittest.TestCase):
         names = subprocess.run(
             ["git", "-C", str(root), "grep", "-l", "-E",
              r"CONTRIBUTING\.md(#ci-tiers|, CI tiers| \(section .CI tiers)", "--",
-             ".", ":!docs/framework/findings", ":!docs/framework/history",
-             ":!docs/framework/changelog.md", ":!docs/evidence"],
+             ".", ":!docs/framework/changelog.md", ":!docs/evidence"],
             capture_output=True, text=True).stdout.split()
         self.assertEqual([], names)
 

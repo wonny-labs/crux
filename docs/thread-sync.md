@@ -358,12 +358,11 @@ variant. Zephyr cross-builds do not establish physical board behavior.
   metadata (Thread under a lock, Sync with atomics) and deadline helpers. Small private duplication avoids a
   shared provider dependency; Sync relies on native identity, not a Crux worker.
 
-The [archived decision and approval record](history/execution-contract-proposal.md)
-retains the detailed alternatives, original pin/source references, planning-input
-identities and human approval, including the PR #36 poll-contention clarification.
-The [archived validation](history/execution-validation.md) and its linked raw probes
-retain the evidence for the POSIX assessment. These are historical rationale and
-evidence, not additional current usage contracts.
+The detailed alternatives, original pin/source references, planning-input
+identities and human approval, including the PR #36 poll-contention clarification,
+are in PR #36. The raw probes behind the POSIX assessment are in the
+[retained evidence](evidence/m5-execution/README.md) (`posix-extra`). These are historical rationale
+and evidence, not additional current usage contracts.
 
 ## Validation and traceability
 
@@ -379,7 +378,7 @@ worst-case stack headroom, fairness, bounded inversion or stuck-worker recovery.
 
 | Record | Meaning |
 | --- | --- |
-| [PR #36](https://github.com/wonny-labs/crux/pull/36), [archived validation](history/execution-validation.md) and [retained evidence](evidence/m5-execution/README.md) | Original combined Execution implementation, qualification revisions, failures, follow-up corrections and measurements; results apply only to those inputs |
+| [PR #36](https://github.com/wonny-labs/crux/pull/36) and [retained evidence](evidence/m5-execution/README.md) | Original combined Execution implementation, qualification revisions, failures, follow-up corrections and measurements; results apply only to those inputs |
 | [PR #52](https://github.com/wonny-labs/crux/pull/52), reviewed HEAD `210a7cdd`, merged as `2b33fbcd50e3fc3ff77b955791e36aaa32b5f554` | Thread/Sync separation, current ownership and independent consumer evidence |
 | [Pre-cleanup snapshot](https://github.com/wonny-labs/crux/tree/ab3a7f545d62b619a09801fccde8d6d22792c396/docs) | Original document paths/content before this consolidation; archived files link to their exact original versions |
 

@@ -106,7 +106,7 @@ Four approved designs live under `design/`. They are current contracts: [Time de
 ## Studies, feasibility reports and history
 
 - Investigations and feasibility reports record what a study found and which options were taken; read each page's own status line. They include the boot desk studies ([boot and update](boot-update-investigation.md), [eMMC boot](boot-emmc-investigation.md), [bootloader update](boot-bootloader-update-investigation.md)), the eMMC and microSD pages, the `rt1060-*` pages and [RT1170-EVK feasibility](rt1170-evk-a1-feasibility.md) (software only).
-- The project's development history (approval records, run records and superseded proposals) is indexed in [history/README.md](history/README.md). It is not current guidance. Earlier wording of a page is in Git history.
+- The drafting and approval records of five decision records are indexed in [history/README.md](history/README.md). They are not current guidance. Earlier wording of a page, superseded proposals and run notes are in Git history.
 
 ## Stability and terms
 

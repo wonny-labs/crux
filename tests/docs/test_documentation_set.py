@@ -94,14 +94,12 @@ class ReleaseNotesNotChangeLog(unittest.TestCase):
         self.assertNotIn("changelog.md", flat("docs/framework/README.md"))
 
 
-# The records that docs/history/ keeps: owner approvals, run records and superseded proposals. A copy of
-# an earlier page version does not belong here; Git keeps those.
+# The records that docs/history/ keeps: the drafting and approval records of five decision records, which the
+# convention in docs/decisions/README.md places there. A copy of an earlier page version, a superseded
+# proposal or a run note does not belong here; Git keeps those.
 KEPT_HISTORY = {
     "README.md", "adr-0001-record.md", "adr-0002-record.md", "adr-0003-record.md", "adr-0005-record.md",
-    "adr-0032-record.md", "component-readiness-record.md", "execution-contract-proposal.md",
-    "execution-validation.md", "management-in-a-product-record.md", "rt1060-bench-freeze-and-capture-record.md",
-    "secure-boot-first-bench-session-notes.md", "secure-boot-product-board-handoff.md",
-    "secure-boot-verification-ladder-record.md", "secure-management-board-test-procedure.md",
+    "adr-0032-record.md",
 }
 # Top-level pages with a historical status line that stay: protected scripts or tests name them.
 KEPT_HISTORICAL_PAGES = {"docs/flash-safety-poc.md", "docs/messaging-validation.md", "docs/physical-verification-plan.md"}
@@ -111,7 +109,27 @@ REMOVED = (
     "docs/plans/codex-start-instructions.md",
     "docs/framework/findings/file-binding-has-no-public-header.md",
     "docs/framework/history/board-runs-and-tracking.md",
+    # The framework's findings notes and setup-check history, and the history copies and run notes (owner
+    # decision of 2 December 2026). Git keeps their text.
+    "docs/framework/findings",
+    "docs/framework/history",
+    "docs/history/component-readiness-record.md",
+    "docs/history/execution-contract-proposal.md",
+    "docs/history/execution-validation.md",
+    "docs/history/management-in-a-product-record.md",
+    "docs/history/rt1060-bench-freeze-and-capture-record.md",
+    "docs/history/secure-boot-first-bench-session-notes.md",
+    "docs/history/secure-boot-product-board-handoff.md",
+    "docs/history/secure-boot-verification-ladder-record.md",
+    "docs/history/secure-management-board-test-procedure.md",
 )
+# The two board records of the framework moved unchanged to docs/evidence/framework/: the Git blob of each must
+# stay the one it had at d2440ff0 under docs/framework/findings/.
+MOVED_BOARD_RECORDS = {
+    "docs/evidence/framework/s2-first-board-run.md": "8b1ce34a02532376a97c6ef6847b183b53ebd768",
+    "docs/evidence/framework/base-reset-buttons.md": "10caf7ea85077e3c6e82edad7e3ef89678e79e4e",
+}
+RELATIVE_LINK = re.compile(r"\[[^\]]*\]\(([^)\s#]+)(?:#[^)\s]*)?\)")
 # Paths of removed record pages whose names carry retired project wording, stored as SHA-256 of the
 # repository-relative path so that this file does not repeat those names.
 REMOVED_PATH_HASHES = {
@@ -183,6 +201,32 @@ class NoHistoryCopies(unittest.TestCase):
         for name in re.findall(r"(?m)^\| \[?`([^`]+)`", read("docs/history/README.md")):
             self.assertTrue((REPO / "docs/history" / name).exists() or (REPO / "docs" / name).exists(), name)
 
+    def test_no_page_links_or_names_a_removed_record(self):
+        # Reader pages state the fact that a removed record held instead of linking it or naming its folder.
+        found = []
+        for name in tracked_markdown():
+            text = read(name)
+            for target in RELATIVE_LINK.findall(text):
+                if re.match(r"[a-z]+:", target):
+                    continue
+                resolved = ((REPO / name).parent / target).resolve()
+                try:
+                    path = resolved.relative_to(REPO).as_posix()
+                except ValueError:
+                    continue
+                if any(path == r or path.startswith(r + "/") for r in REMOVED):
+                    found.append((name, target))
+            for folder in ("docs/framework/findings", "docs/framework/history"):
+                if folder in text:
+                    found.append((name, folder))
+        self.assertEqual([], found)
+
+    def test_the_history_index_names_only_the_decision_records(self):
+        index = read("docs/history/README.md")
+        listed = set(re.findall(r"\]\(([a-z0-9-]+\.md)\)", index))
+        self.assertEqual(KEPT_HISTORY - {"README.md"}, listed)
+        self.assertIn("(../decisions/README.md)", index)
+
     def test_the_adr_0032_status_line_is_short_and_english(self):
         status = next(line for line in read("docs/decisions/0032-one-repository-for-crux-and-its-framework.md").splitlines()
                       if line.startswith("Status:"))
@@ -192,6 +236,51 @@ class NoHistoryCopies(unittest.TestCase):
         record = read("docs/history/adr-0032-record.md")
         self.assertIn("나머지는 모두 동의하는데", record)
         self.assertIn("모두 확정", record)
+
+
+class MovedBoardRecords(unittest.TestCase):
+    """The board records of the base image and of the former net image are evidence: moved, not edited."""
+
+    def test_each_record_keeps_its_original_git_blob(self):
+        import subprocess
+        for path, blob in MOVED_BOARD_RECORDS.items():
+            got = subprocess.check_output(["git", "-C", str(REPO), "hash-object", path], text=True).strip()
+            self.assertEqual(blob, got, path)
+
+    def test_the_folder_readme_says_where_the_records_came_from_and_maps_the_step_id(self):
+        body = flat("docs/evidence/framework/README.md")
+        self.assertIn("docs/framework/findings/", body)
+        self.assertIn("d2440ff0", body)
+        self.assertRegex(body, r"S2[^.]*`net`")
+        for name in ("s2-first-board-run.md", "base-reset-buttons.md"):
+            self.assertIn(f"({name})", body)
+
+    def test_the_rule_pages_link_the_moved_records(self):
+        for page in ("docs/framework/roadmap.md", "docs/framework/board-bring-up.md", "docs/framework/contributing.md",
+                     "docs/framework/reviewing.md"):
+            self.assertIn("(../evidence/framework/s2-first-board-run.md)", read(page), page)
+
+
+class SecureBootOpenQuestions(unittest.TestCase):
+    """The open questions of the first secure boot bench session live in the procedure itself."""
+
+    HEADING = "## 10. Open questions for the first bench session"
+    ANCHOR = "10-open-questions-for-the-first-bench-session"
+
+    def test_the_procedure_holds_the_open_questions_as_section_10(self):
+        self.assertIn(self.HEADING[3:], headings("docs/secure-boot-board-test-procedure.md"))
+        body = section("docs/secure-boot-board-test-procedure.md", self.HEADING)
+        self.assertIn("[#165](https://github.com/wonny-labs/crux/issues/165)", body)
+        self.assertIn("#309 is not done", body)
+        self.assertGreaterEqual(body.count("- [ ] "), 18)
+
+    def test_the_procedure_and_the_bench_kit_link_section_10(self):
+        procedure = read("docs/secure-boot-board-test-procedure.md")
+        kit = read("docs/secure-boot-bench-session.md")
+        self.assertEqual(5, procedure.count(f"](#{self.ANCHOR})"))
+        self.assertEqual(4, kit.count(f"](secure-boot-board-test-procedure.md#{self.ANCHOR})"))
+        for text in (procedure, kit):
+            self.assertNotIn("bench-session-notes", text)
 
 
 class Guides(unittest.TestCase):

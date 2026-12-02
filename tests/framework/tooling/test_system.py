@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of Crux System as the framework uses it through the boundary, and of the findings notes of the
-former system configuration (docs/framework/findings/s4-system-composition.md and its wording)."""
+"""Checks of Crux System as the framework uses it through the boundary, and of the pages that present the
+watchdog of the base image."""
 
 import pathlib
 import re
@@ -80,46 +80,8 @@ class SystemSources(unittest.TestCase):
 
 
 class SystemFindings(unittest.TestCase):
-    NOTE = ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md"
-
-    def test_the_findings_note_exists_and_uses_the_three_labels(self):
-        text = self.NOTE.read_text()
-        for label in ("Measured", "Inferred", "Open"):
-            self.assertIn(label, text)
-
-    def test_the_note_says_nothing_ran_on_a_board_and_names_the_pinned_revision(self):
-        text = " ".join(self.NOTE.read_text().split())
-        self.assertIn("Nothing ran on a board", text)
-        self.assertIn("37c92b18b44b7dfb95c2109f036f23d00f05cb4c", text)
-
-    def test_the_note_records_that_the_simulator_cannot_show_a_feed_cycle(self):
-        text = " ".join(self.NOTE.read_text().split())
-        self.assertIn("a feed cycle", text)
-        self.assertIn("system_binding.c", text)
-
-    # Approved behaviour change: CI ran at the merge commit of system and its results were read from the job
-    # logs, so the rows that said "not yet known" now record them, with the revision and the source. The
-    # claim about the board stays.
-    def test_the_note_records_the_ci_results_with_their_revision_and_source(self):
-        text = self.NOTE.read_text()
-        words = " ".join(text.split())
-        self.assertIn("**Recorded**", text)
-        self.assertIn("9a906b1", words)
-        self.assertIn("read from the GitHub job logs", words)
-        self.assertNotIn("not yet known", text)
-        for claim in ("CI job \"S4 build", "CI job \"Budget S4", "CI job \"S1 (native_sim"):
-            line = next(line for line in text.splitlines() if claim in line)
-            self.assertIn("Recorded", line)
-        budget = next(line for line in text.splitlines() if "CI job \"Budget S4" in line)
-        self.assertIn("45236", budget)
-        self.assertIn("22720", budget)
-        scenarios = next(line for line in text.splitlines() if "CI job \"S1 (native_sim" in line)
-        self.assertIn("24 of 24", scenarios)
-
-    def test_the_note_keeps_its_board_row_open(self):
-        line = next(line for line in self.NOTE.read_text().splitlines() if "on a board" in line and line.startswith("|"))
-        self.assertIn("not run", line)
-        self.assertIn("Open", line)
+    """Approved change (owner decision of 2 December 2026): the findings note of the former system
+    configuration is deleted, and with it the tests that read it."""
 
     # Approved behaviour change: the board column is on the status page, the roadmap, the findings links are in
     # the findings index, and the row per capability is in the capabilities reference, which the README links.
@@ -132,53 +94,11 @@ class SystemFindings(unittest.TestCase):
         row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
         self.assertIn("not run", row.group(0))
-        self.assertIn("s4-system-composition.md", (ROOT / "docs" / "framework" / "findings" / "README.md").read_text())
-
-    def test_the_findings_index_names_system(self):
-        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
-        # the findings index names the former system configuration.
-        self.assertIn("`system`", (ROOT / "docs" / "framework" / "findings" / "README.md").read_text())
 
     def test_the_crux_commit_of_the_note_is_in_the_history(self):
         assert_crux_commit_in_history(self, "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d")
 
 
-class SystemStartFailureWording(unittest.TestCase):
-    """A failed start does not always mean that no watchdog runs. Crux can fail after the native
-    start was attempted, with the outcome unknown, and then WDOG1 may run unfed."""
-
-    def words(self, path):
-        return " ".join(pathlib.Path(path).read_text().split())
-
-    def test_the_findings_row_for_a_failed_start_no_longer_says_it_always_means_no_watchdog(self):
-        text = self.words(ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md")
-        row = re.search(r"\| A start that fails \|[^|]*\|", text)
-        self.assertIsNotNone(row)
-        self.assertNotIn("the workload runs without a watchdog", row.group(0))
-        self.assertIn("CRUX_ERR_OUT_OF_RANGE", row.group(0))
-        self.assertIn("CRUX_ERR_NOT_SUPPORTED", row.group(0))
-
-    def test_the_note_records_the_possible_reset_loop_and_the_supervision_it_needs(self):
-        text = self.words(ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md")
-        self.assertIn("keep resetting", text)
-        self.assertIn("supervised and time-limited", text)
-        self.assertIn("armed before workload_thread_start", text)
-
-
-class SystemWordingFixes(unittest.TestCase):
-    def test_the_findings_note_carries_no_line_counts_that_a_later_edit_makes_wrong(self):
-        text = (ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md").read_text()
-        self.assertNotIn("| Lines |", text)
-        self.assertNotIn("wc -l", text)
-
-    def test_the_findings_note_carries_no_line_counts_of_the_overlay_and_the_fragment(self):
-        text = " ".join((ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md").read_text().split())
-        self.assertNotRegex(text, r"\d+ lines each")
-        self.assertIn("The composition proper is the fragment and the overlay.", text)
-
-    def test_the_findings_say_which_refused_feeds_fault_and_which_do_not(self):
-        text = " ".join((ROOT / "docs" / "framework" / "findings" / "s4-system-composition.md").read_text().split())
-        self.assertIn("without moving the lifecycle to faulted", text)
 
 if __name__ == "__main__":
     unittest.main()
