@@ -45,12 +45,12 @@ The header-privacy check failed at `e9d63093` ([run 46771577938](https://github.
 
 | U8 criterion | State |
 | --- | --- |
-| 1. Conformance cases on Host, and the `native_sim` cases N1 and V2 | Met by the results above |
+| 1. Conformance cases on Host, and every case marked `native_sim` (including N1 and V2) on `native_sim` | Met on Host. Not met on `native_sim`: only N1 and V2 run; the `native_sim` column of S1 to S12, B1 to B4, R1 to R8, C1 to C3, V1 and O8 is not run |
 | 2. Transition table and every U5 cut point | Met on Host; on `native_sim` at sampled cut points |
 | 3. Version policy and refusals before the first write | Met on Host and `native_sim` |
 | 4. A source that changes between the two reads is caught | Met on Host |
 | 5. Record store contract with a cut at every operation | Met for the NVS provider on `native_sim` |
-| 6. Public headers pass the checks and include no Zephyr, MCUboot or bootutil header | Met: Host boundary checks and the header-privacy check |
+| 6. Public headers pass the checks and include no Zephyr, MCUboot or bootutil header | Met. Host boundary checks and the header-privacy check cover the include rule. The Doxygen part is met: every type and function declaration in `crux/image_state.h` and `crux/update_agent.h` carries a Doxygen-compatible `/** */` comment (read, not checked by a tool) |
 | 7. This record | This file |
 | 8. No hardware claim | No claim is made |
 
