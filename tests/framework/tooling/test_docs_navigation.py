@@ -122,11 +122,15 @@ class Index(unittest.TestCase):
         rows = [line for line in read("docs/framework/README.md").splitlines()
                 if line.startswith("|") and "](" in line]
         self.assertGreaterEqual(len(rows), len(documents()))
-        types = ("Entry", "Tutorial", "How-to guide", "Reference", "Explanation", "Record", "History")
+        # The type names are the ones the documentation guidelines define in "Page types and homes".
+        types = set(re.findall(r"(?m)^\| ([A-Z][A-Za-z -]+?) \| \[",
+                               section("docs/framework/documentation-guidelines.md", "Page types and homes")
+                               .split("Each fact has one home")[0]))
+        self.assertEqual({"Entry", "Tutorial", "How-to guide", "Reference", "Explanation", "Dated"}, types)
         for row in rows:
             cells = [c.strip() for c in row.strip().strip("|").split("|")]
             self.assertEqual(3, len(cells), row)
-            self.assertTrue(cells[1].startswith(types), row)
+            self.assertIn(cells[1], types, row)
         self.assertNotIn("Reading time", read("docs/framework/README.md"))
 
 

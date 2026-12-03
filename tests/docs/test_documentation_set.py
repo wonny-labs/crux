@@ -5,6 +5,7 @@ These tests pin the owner decisions for the documentation clean-up: one rulebook
 (ADR-0008 O8), no copies of history in the maintained tree, and the guides that a newcomer needs.
 """
 
+import os
 import re
 import unittest
 from pathlib import Path
@@ -259,6 +260,43 @@ class MovedBoardRecords(unittest.TestCase):
         for page in ("docs/framework/roadmap.md", "docs/framework/board-bring-up.md", "docs/framework/contributing.md",
                      "docs/framework/reviewing.md"):
             self.assertIn("(../evidence/framework/s2-first-board-run.md)", read(page), page)
+
+
+class FrozenEvidenceLinks(unittest.TestCase):
+    """Frozen evidence keeps its text; a link to a removed page becomes a permalink (owner approval of 3 December 2026)."""
+
+    M5 = "docs/evidence/m5-execution/README.md"
+    OLD = "(../../history/execution-validation.md)"
+    NEW = ("(https://github.com/wonny-labs/crux/blob/d2440ff0a64ecf6bfdf8ba36a9a98692d948f82b"
+           "/docs/history/execution-validation.md)")
+    # Git blob of the M5 page before the link change.
+    M5_BLOB = "14dc110d93caf47e6b32af51a01b955e65b6e51f"
+
+    def test_the_m5_report_link_is_a_permalink_to_the_last_commit_with_the_page(self):
+        body = read(self.M5)
+        self.assertIn(f"[the validation report]{self.NEW}", body)
+        self.assertNotIn(self.OLD, body)
+
+    def test_the_m5_page_changes_only_in_that_link(self):
+        import subprocess
+        original = read(self.M5).replace(self.NEW, self.OLD, 1)
+        got = subprocess.run(["git", "-C", str(REPO), "hash-object", "--stdin"], input=original, text=True,
+                             capture_output=True, check=True).stdout.strip()
+        self.assertEqual(self.M5_BLOB, got)
+
+    def test_no_frozen_page_links_a_removed_page(self):
+        import subprocess
+        names = subprocess.check_output(["git", "-C", str(REPO), "ls-files", *(f"{p}*.md" if p.endswith("/") else p
+                                                                                for p in FROZEN)], text=True).split()
+        found = []
+        for name in names:
+            for target in RELATIVE_LINK.findall(read(name)):
+                if re.match(r"[a-z]+:", target):
+                    continue
+                path = os.path.relpath((REPO / name).parent / target, REPO).replace(os.sep, "/")
+                if any(path == r or path.startswith(r + "/") for r in REMOVED):
+                    found.append((name, target))
+        self.assertEqual([], found)
 
 
 class SecureBootOpenQuestions(unittest.TestCase):

@@ -87,4 +87,4 @@ The [capabilities](capabilities.md), the [roadmap](roadmap.md), [why a zone](com
 | Document | Type | What it is |
 |---|---|---|
 | [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md) | How-to guide | Start a product repository from a copy of the application template. |
-| [docs/evidence/framework/README.md](../evidence/framework/README.md) | Entry (index) | The two board records of the framework's images, kept unchanged. |
+| [docs/evidence/framework/README.md](../evidence/framework/README.md) | Dated | The two board records of the framework's images, kept unchanged. |
