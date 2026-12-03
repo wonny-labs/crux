@@ -19,7 +19,7 @@ Linux Host is a development and test composition, **not** a qualified production
 **First set-up:** read [Getting started](getting-started.md) first. It covers the Git clone, the folder layout and the folder name the scripts require, Windows with WSL2, line endings, network and proxy access, and disk and memory.
 
 Use the repository's [Dev Container](../.devcontainer/devcontainer.json) with Docker and VS Code's Dev Containers extension.
-Its pinned Ubuntu 24.04 amd64 environment includes Clang 18 and installs CMake 3.28.4, Ninja 1.11.1, west 1.4.0 and the documented Python tools.
+Its pinned Ubuntu 24.04 amd64 environment includes Clang 18 and installs CMake 3.28.4, Ninja 1.11.1, west 1.5.0 and the documented Python tools.
 The container is configured for 2 CPUs and 4 GiB of memory.
 
 After it is created it runs `scripts/bootstrap.sh`, which installs those tools into a Python environment in the cache volume, builds and tests the Host preset and sets up the west workspace and the Zephyr SDK, skipping what is already done ([The Dev Container sets itself up](getting-started.md#6-the-dev-container-sets-itself-up)).

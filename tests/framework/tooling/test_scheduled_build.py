@@ -94,7 +94,7 @@ class ScheduledJobs(unittest.TestCase):
         for name, job in self.jobs.items():
             with self.subTest(job=name):
                 commands = "\n".join(step.get("run", "") for step in job["steps"])
-                self.assertIn("cmake==3.28.4 ninja==1.11.1 west==1.4.0", commands)
+                self.assertIn("cmake==3.28.4 ninja==1.11.1 west==1.5.0", commands)
                 self.assertEqual(base["runs-on"], job["runs-on"])
                 self.assertEqual("ubuntu-24.04", job["runs-on"])
 

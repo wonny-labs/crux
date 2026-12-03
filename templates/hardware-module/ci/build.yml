@@ -7,7 +7,7 @@
 # runs nothing on hardware.
 #
 # Versions follow Crux at the time of writing: Zephyr 4.5.0, SDK 1.0.1 and
-# west 1.4.0. Keep them equal to what the organisation manifest pins.
+# west 1.5.0. Keep them equal to what the organisation manifest pins.
 name: acme-hw
 
 on:
@@ -49,7 +49,7 @@ jobs:
 
       - name: Fetch the workspace at the organisation baseline
         run: |
-          pip install west==1.4.0
+          pip install west==1.5.0
           west init -l --mf ci/west.yml acme-hw
           west update --narrow -o=--depth=1
           pip install -r zephyr/scripts/requirements-base.txt \

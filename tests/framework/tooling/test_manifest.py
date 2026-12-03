@@ -71,7 +71,7 @@ class WorkspaceManifest(unittest.TestCase):
         self.assertEqual("crux", load_manifest()["self"]["path"])
 
 
-# Output of `west list --all -f '{name} {active}'` in a resolved workspace (west 1.4.0 prints
+# Output of `west list --all -f '{name} {active}'` in a resolved workspace (west 1.5.0 prints
 # `active` or `inactive`). The Crux
 # manifest filters its optional groups out, so `all` lists their projects as inactive.
 BASE = [

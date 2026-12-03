@@ -17,7 +17,7 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "bootstrap.sh"
-PINS = ("cmake==3.28.4", "ninja==1.11.1", "clang-format==18.1.8", "west==1.4.0", "pytest==9.0.3")
+PINS = ("cmake==3.28.4", "ninja==1.11.1", "clang-format==18.1.8", "west==1.5.0", "pytest==9.0.3")
 
 
 class BootstrapTest(unittest.TestCase):

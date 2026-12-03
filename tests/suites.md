@@ -38,7 +38,7 @@ Python `unittest` checks the build and validation tooling. Run it on Linux; host
 python3 -m unittest discover -s tests/build -v
 ```
 
-Install `west` and `pyyaml` (the host CI job pins `west==1.4.0` and `pyyaml==6.0.3`) and set `CLANG_TIDY` to a clang-tidy 18 binary, or the manifest, workspace and real-tool cases skip. A skipped case passes, so a run without them says less. Two product style cases skip even in CI, because they need a Zephyr tree (`ZEPHYR_BASE`). `tests/build/test_ci_wiring.py` fails if the sanitizer preset stops aborting on undefined behaviour, or if a workflow stops running the File service checks, the Zephyr smoke check, those installs or the `CLANG_TIDY` setting.
+Install `west` and `pyyaml` (the host CI job pins `west==1.5.0` and `pyyaml==6.0.3`) and set `CLANG_TIDY` to a clang-tidy 18 binary, or the manifest, workspace and real-tool cases skip. A skipped case passes, so a run without them says less. Two product style cases skip even in CI, because they need a Zephyr tree (`ZEPHYR_BASE`). `tests/build/test_ci_wiring.py` fails if the sanitizer preset stops aborting on undefined behaviour, or if a workflow stops running the File service checks, the Zephyr smoke check, those installs or the `CLANG_TIDY` setting.
 
 Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories, synthetic images or fixture files and needs no network, key, board or west workspace unless the file says so:
 

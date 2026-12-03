@@ -84,7 +84,7 @@ RUN if [ "$(dpkg --print-architecture)" = amd64 ]; then \
     fi
 
 RUN python3 -m pip install --break-system-packages --no-cache-dir \
-        west==1.4.0 \
+        west==1.5.0 \
         pytest==9.0.3
 
 ENV CC=clang-18 \
