@@ -111,7 +111,7 @@ class PatchStyleJob(CannotBeSilenced):
         # names for Zephyr. Crux is the manifest repository, which west update does not fetch.
         self.assertNotRegex(runs, r"west update zephyr\b")
         self.assertNotRegex(runs, r"west update crux(?![-\w])")
-        self.assertIn("west==1.4.0", runs)
+        self.assertIn("west==1.5.0", runs)
 
     def fetch_step(self):
         return only_step("patch-style", "patch-style-fetch-zephyr")

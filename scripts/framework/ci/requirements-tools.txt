@@ -4,6 +4,6 @@
 # compares them. The GitHub jobs do not pin pyyaml: it is pinned here so that a Jenkins run is repeatable.
 cmake==3.28.4
 ninja==1.11.1
-west==1.4.0
+west==1.5.0
 clang-format==18.1.8
 pyyaml==6.0.3

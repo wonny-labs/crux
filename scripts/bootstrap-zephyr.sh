@@ -15,7 +15,7 @@ if [[ "$repo" != "$workspace/crux" && "$repo" != "$workspace/crux-pilot" ]]; the
     exit 2
 fi
 if ! command -v west >/dev/null 2>&1; then
-    printf 'west is required. Install the pinned version with: python3 -m pip install west==1.4.0\n' >&2
+    printf 'west is required. Install the pinned version with: python3 -m pip install west==1.5.0\n' >&2
     exit 2
 fi
 
@@ -34,7 +34,7 @@ fi
     -r "$workspace/zephyr/scripts/requirements-base.txt" \
     -r "$workspace/zephyr/scripts/requirements-build-test.txt" \
     -r "$workspace/zephyr/scripts/requirements-run-test.txt" \
-    west==1.4.0
+    west==1.5.0
 printf '\nWorkspace: %s\n' "$(cd "$workspace" && west topdir)"
 printf 'Zephyr:    %s\n' "$workspace/zephyr"
 if [[ "${1:-}" == "--install-sdk" ]]; then
