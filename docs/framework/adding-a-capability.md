@@ -58,7 +58,7 @@ Work in the order of this table. Each row is a small commit with its test first.
 | 3 | Switch, glue, port, adapter, build, startup step | `framework/Kconfig`, `framework/src/time_sync.[ch]`, `framework/src/time_sync_port.h`, `framework/ports/zephyr/time_sync_zephyr.c`, `framework/CMakeLists.txt`, `framework/src/startup.c` and `framework/src/framework.c` | the tooling tests that read the switch, the build file and the sources (`tests/framework/tooling/test_sntp.py`) | `Tooling tests`; `Boundary check`; the `base` job |
 | 4 | Scenario on `native_sim` | `tests/framework/time_sync/` (`CMakeLists.txt`, `prj.conf`, `app.overlay`, `testcase.yaml`, `src/test_time_sync.c`) | the scenario itself | The `base` job runs `west twister -p native_sim/native/64 -T crux/tests/framework`, which runs every scenario |
 | 5 | Image checks | `tests/framework/fixture/image/conf/base.conf`, `scripts/framework/ci/checks.toml` (the checks `base-config` and `base-symbols`, and the `REQUIRE` value of the job `budget-base`) | `tests/framework/tooling/test_ci_tiers.py` and the tooling tests of the checks | The `base` and `Budget base` jobs |
-| 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/framework/roadmap.md`, the specification and, if Crux taught something, a findings note | the document tests of `tests/framework/tooling` | `Tooling tests` |
+| 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/framework/roadmap.md`, the specification and, if Crux taught something, the pull request | the document tests of `tests/framework/tooling` | `Tooling tests` |
 
 The tooling tests are ordinary `unittest` files that read the repository's files as text (Kconfig, CMake,
 `.conf`, the workflows, the documents). That is what lets a capability be written test-first without a Zephyr build.
@@ -182,7 +182,7 @@ the Budget numbers come from CI (a local Twister run is optional); nothing ran o
 - A local compile with the host compiler is necessary and not sufficient. Once, GCC in CI rejected a
   comparison between constants of two different anonymous enums (`-Werror=enum-compare`) that the local Apple clang
   accepted.
-- The Crux behaviour you rely on is read from the source. Say so in the findings (Inferred),
+- The Crux behaviour you rely on is read from the source. Say so in the pull request (Inferred),
   name the file, and do not assume a later Crux revision behaves the same.
 
 If the capability needs a change in a Crux component, make it in that component, under the component's own interface
@@ -271,7 +271,7 @@ existing components rather than introducing speculative abstraction layers. A po
 layer, and the repository does not have one.
 
 **Out of scope.** The roadmap records GPIO, I2C and SPI as out of scope, with direct use of Crux Thread, Sync, Queue
-and Serial (as the finding recorded them; Crux has no Queue), Reliance Edge and any firmware image in public form ([roadmap.md](roadmap.md#what-is-not-yet-possible-and-why)).
+and Serial (Crux has no Queue), Reliance Edge and any firmware image in public form ([roadmap.md](roadmap.md#what-is-not-yet-possible-and-why)).
 These are recorded positions, not commitments. A capability that needs one of them is a scope question: put the need and the
 alternatives in the pull request. CONTRIBUTING.md does not rule on it. A new Zephyr header in a zone is a reviewed
 change of `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md` together.
