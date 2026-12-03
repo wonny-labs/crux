@@ -16,10 +16,20 @@
 #include <stdatomic.h>
 #include <string.h>
 
-#define CHUNK_SIZE 256u    /* bytes per source read and slot write; a multiple of write_block */
+/*
+ * The chunk buffer, and the largest write block the core accepts (geometry_ok): 512 bytes, one
+ * eMMC sector. It is static, so it costs RAM and no stack. A step (bytes per source read and slot
+ * write) is STEP_MIN, or the write block when that is larger.
+ */
+#define CHUNK_SIZE 512u
+#define STEP_MIN 256u
 #define TLV_AREA_MAX 1024u /* the unprotected metadata area, information header included */
 #define SNAPSHOT_TRIES 8u
 #define HEADER_MAGIC_SIZE 4u
+
+/* hash_pass and read_back read the header fields from the first step. */
+_Static_assert(STEP_MIN >= UPDATE_IMAGE_HEADER_FIELDS_SIZE, "a step holds the header fields");
+_Static_assert(CHUNK_SIZE % STEP_MIN == 0, "a step fits the chunk");
 
 typedef struct {
     crux_image_slot_t slot;
@@ -144,6 +154,15 @@ static uint64_t align_up(uint64_t value, uint32_t alignment)
 static uint32_t min_u32(uint32_t a, uint32_t b)
 {
     return a < b ? a : b;
+}
+
+/*
+ * geometry_ok holds: the write block divides CHUNK_SIZE, so it is a power of two, and a step is a
+ * multiple of it of at most CHUNK_SIZE bytes.
+ */
+static uint32_t step_size(const attempt_t *a)
+{
+    return a->geo.write_block > STEP_MIN ? a->geo.write_block : STEP_MIN;
 }
 
 static bool versions_equal(const crux_image_version_t *a, const crux_image_version_t *b)
@@ -304,7 +323,7 @@ static crux_update_result_t hash_pass(const crux_update_source_t *source, attemp
         return CRUX_UPDATE_ERR_HASH;
     }
     for (uint32_t offset = 0; offset < a->total;) {
-        uint32_t n = min_u32(CHUNK_SIZE, a->total - offset);
+        uint32_t n = min_u32(step_size(a), a->total - offset);
         if (!source->read(source->context, offset, chunk, n)) {
             return CRUX_UPDATE_ERR_SOURCE;
         }
@@ -428,7 +447,7 @@ static crux_update_result_t write_range(const crux_update_source_t *source, cons
         if (cancelled()) {
             return CRUX_UPDATE_ERR_CANCELLED;
         }
-        uint32_t n = min_u32(CHUNK_SIZE, to - offset);
+        uint32_t n = min_u32(step_size(a), to - offset);
         if (!source->read(source->context, offset, chunk, n)) {
             return CRUX_UPDATE_ERR_SOURCE;
         }
@@ -476,7 +495,7 @@ static crux_update_result_t read_back(attempt_t *a)
         if (cancelled()) {
             return CRUX_UPDATE_ERR_CANCELLED;
         }
-        uint32_t n = min_u32(CHUNK_SIZE, a->total - offset);
+        uint32_t n = min_u32(step_size(a), a->total - offset);
         if (!crux_update_port_slot_read(a->slot, offset, chunk, n)) {
             return CRUX_UPDATE_ERR_VERIFY;
         }
