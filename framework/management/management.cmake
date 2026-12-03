@@ -40,7 +40,7 @@ include("${crux_root}/components/web/management/sources.cmake")
 
 target_compile_definitions(app PRIVATE
     MANAGEMENT_PLATFORM_VERSION="zephyr-${KERNEL_VERSION_STRING}"
-    MANAGEMENT_PROJECT_VERSION="crux-controller-management")
+    MANAGEMENT_PROJECT_VERSION="crux-management")
 
 set(route_sources ${CRUX_WEB_SESSION_ROUTES} ${CRUX_WEB_MANAGEMENT_ROUTES})
 target_sources(app PRIVATE ${route_sources})
