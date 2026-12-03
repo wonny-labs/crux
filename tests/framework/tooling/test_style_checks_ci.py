@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks that CI runs the three checks of the style work (SPDX headers, checkpatch, the style-kit
 include check) in a way that can fail. A job of ci.yml runs the checks of the job of the same name
-in scripts/framework/ci/checks.toml; these tests read both and use no network."""
+in scripts/ci/checks.toml; these tests read both and use no network."""
 
 import hashlib
 import importlib.util
@@ -19,7 +19,7 @@ import yaml
 import ci_map
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-CI = ROOT / ".github" / "workflows" / "framework-ci.yml"
+CI = ROOT / ".github" / "workflows" / "framework.yml"
 
 
 def jobs():
@@ -32,7 +32,7 @@ def steps_of(job):
 
 def only_step(job, check_id):
     """The check of a job of the CI map file, as a step: its id, its commands, the job env of ci.yml."""
-    assert check_id in ci_map.ids(job), f"{job}: no check {check_id}"
+    assert check_id in ci_map.ids("framework-" + job), f"{job}: no check {check_id}"
     return {"name": check_id, "run": ci_map.run(check_id), "env": jobs()[job].get("env", {}),
             **{k: v for k, v in ci_map.check(check_id).items() if k in ("advisory",)}}
 
@@ -54,6 +54,7 @@ class CannotBeSilenced(unittest.TestCase):
         self.assertNotRegex(run, r"(^|\n)\s*set \+e")
 
 
+@ci_map.needs_workflows
 @ci_map.needs_tomllib
 class SpdxStep(CannotBeSilenced):
     def test_the_tooling_job_runs_the_spdx_check_after_checkout(self):
@@ -74,7 +75,7 @@ class SpdxStep(CannotBeSilenced):
         self.assertEqual("CRUX_FRAMEWORK_REQUIRE_CMAKE=1 python -m unittest discover -s tests/framework/tooling -v",
                          ci_map.run("tooling-tests").strip())
         # The secret scan of criterion 41 joined the job before the SPDX headers.
-        self.assertEqual(["tooling-tests", "secret-scan", "spdx"], ci_map.ids("tooling"))
+        self.assertEqual(["tooling-tests", "secret-scan", "spdx", "retired-prefix-check"], ci_map.ids("framework-tooling"))
 
 
 def git(repo, *args):
@@ -92,9 +93,10 @@ exit($bad ? 1 : 0);
 """
 
 
+@ci_map.needs_workflows
 @ci_map.needs_tomllib
 class PatchStyleJob(CannotBeSilenced):
-    STEP = "patch-style"
+    STEP = "framework-patch-style"
 
     def test_the_job_is_named_and_fetches_two_commits_and_zephyr(self):
         job = jobs()["patch-style"]
@@ -102,11 +104,11 @@ class PatchStyleJob(CannotBeSilenced):
         checkout = job["steps"][0]
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
         self.assertEqual("crux", checkout["with"]["path"])
-        # The whole history, not two commits: scripts/framework/ci/run-tier.sh compares the change with the
+        # The whole history, not two commits: scripts/ci/run-tier.sh compares the change with the
         # merge base of its target, and the patch style check uses that same base.
         self.assertEqual(0, checkout["with"]["fetch-depth"])
-        runs = "\n".join(s.get("run", "") for s in job["steps"]) + "\n" + ci_map.commands("patch-style")
-        self.assertIn("west init -l --mf scripts/framework/ci/west-framework.yml crux", runs)
+        runs = "\n".join(s.get("run", "") for s in job["steps"]) + "\n" + ci_map.commands("framework-patch-style")
+        self.assertIn("west init -l --mf scripts/ci/west-framework.yml crux", runs)
         # Zephyr is not updated by name: the job fetches only the commit that the Crux manifest
         # names for Zephyr. Crux is the manifest repository, which west update does not fetch.
         self.assertNotRegex(runs, r"west update zephyr\b")
@@ -119,7 +121,7 @@ class PatchStyleJob(CannotBeSilenced):
     def test_the_fetch_step_resolves_the_pinned_zephyr_commit_and_fetches_only_it(self):
         run = self.fetch_step()["run"]
         self.assertTrue(run.lstrip().startswith("set -euo pipefail"))
-        self.assertIn("west init -l --mf scripts/framework/ci/west-framework.yml crux", run)
+        self.assertIn("west init -l --mf scripts/ci/west-framework.yml crux", run)
         self.assertIn("west list -f '{revision}' zephyr", run)
         self.assertIn("west list -f '{abspath}' zephyr", run)
         self.assertIn("--depth=1 https://github.com/zephyrproject-rtos/zephyr", run)
@@ -129,19 +131,19 @@ class PatchStyleJob(CannotBeSilenced):
 
     def test_the_step_runs_the_script_from_the_repository_with_zephyr_base(self):
         # The check starts in the repository root, sets ZEPHYR_BASE to the Zephyr of the workspace
-        # folder, and runs scripts/framework/check-patch.sh through scripts/framework/ci/check-patch-range.sh.
+        # folder, and runs scripts/framework/check-patch.sh through scripts/ci/check-patch-range.sh.
         step = only_step("patch-style", self.STEP)
         self.assertNotRegex(step["run"], r"(^|\n)\s*cd ")
         self.assertIn('export ZEPHYR_BASE="$(cd .. && pwd)/zephyr"', step["run"])
-        self.assertIn("scripts/framework/ci/check-patch-range.sh", step["run"])
-        self.assertIn('exec scripts/framework/check-patch.sh "$base" HEAD', (ROOT / "scripts/framework/ci/check-patch-range.sh").read_text())
+        self.assertIn("scripts/ci/check-patch-range.sh scripts/framework/check-patch.sh", step["run"])
+        self.assertIn('exec "$checker" "$base" HEAD', (ROOT / "scripts/ci/check-patch-range.sh").read_text())
         self.assert_can_fail("patch-style", step)
 
     def test_the_job_has_no_other_check_step_that_could_hide_the_result(self):
         for step in steps_of("patch-style"):
             self.assertNotIn("continue-on-error", step)
-        self.assertEqual(["patch-style-fetch-zephyr", "patch-style"], ci_map.ids("patch-style"))
-        for check in ci_map.checks("patch-style"):
+        self.assertEqual(["patch-style-fetch-zephyr", "framework-patch-style"], ci_map.ids("framework-patch-style"))
+        for check in ci_map.checks("framework-patch-style"):
             self.assertNotIn("advisory", check)
 
     # The check text is run for real, with a stand-in for checkpatch.pl, in a workspace folder built
@@ -154,10 +156,11 @@ class PatchStyleJob(CannotBeSilenced):
         zephyr = base / "zephyr"
         (zephyr / "scripts").mkdir(parents=True)
         (zephyr / "scripts" / "checkpatch.pl").write_text(STAND_IN)
-        (repo / "scripts" / "framework" / "ci").mkdir(parents=True)
+        (repo / "scripts" / "ci").mkdir(parents=True)
+        (repo / "scripts" / "framework").mkdir(parents=True)
         shutil.copy2(ROOT / "scripts" / "framework" / "check-patch.sh", repo / "scripts" / "framework" / "check-patch.sh")
-        shutil.copy2(ROOT / "scripts" / "framework" / "ci" / "check-patch-range.sh",
-                     repo / "scripts" / "framework" / "ci" / "check-patch-range.sh")
+        shutil.copy2(ROOT / "scripts" / "ci" / "check-patch-range.sh",
+                     repo / "scripts" / "ci" / "check-patch-range.sh")
         subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
         (repo / "a.c").write_text("int a;\n")
         git(repo, "add", "-A")
@@ -175,7 +178,7 @@ class PatchStyleJob(CannotBeSilenced):
         git(repo, "commit", "-q", "-m", "change " + name)
 
     def run_step(self, repo, zephyr, event, before=""):
-        """Run the check as scripts/framework/ci/run-tier.sh does: the event, and the commit it compared the
+        """Run the check as scripts/ci/run-tier.sh does: the event, and the commit it compared the
         change with (none when it has none). A missing zephyr folder is moved away first."""
         step = only_step("patch-style", self.STEP)
         env = {"PATH": os.environ["PATH"], "HOME": str(repo.parent), "CRUX_CI_EVENT": event}
@@ -311,7 +314,7 @@ class PatchStyleJob(CannotBeSilenced):
         self.assertEqual(0, self.run_step(repo, zephyr, "change-request", git(repo, "rev-parse", "HEAD^")).returncode)
 
     def test_a_push_without_a_previous_sha_is_an_error(self):
-        # scripts/framework/ci/run-tier.sh passes no comparison base for a missing or all-zero previous SHA.
+        # scripts/ci/run-tier.sh passes no comparison base for a missing or all-zero previous SHA.
         _, repo, zephyr = self.make_repo()
         result = self.run_step(repo, zephyr, "post-merge", "")
         self.assertEqual(2, result.returncode)
@@ -334,11 +337,11 @@ class PatchStyleJob(CannotBeSilenced):
         result = self.run_step(repo, zephyr.parent / "nowhere", "change-request", target)
         self.assertEqual(2, result.returncode)
 
-    @unittest.skipIf(sys.version_info < (3, 11), "scripts/framework/ci/tiers.py needs Python 3.11 or later")
+    @unittest.skipIf(sys.version_info < (3, 11), "scripts/ci/tiers.py needs Python 3.11 or later")
     def test_a_push_fetches_a_previous_commit_that_the_clone_lacks(self):
         # The selector fetches the comparison base that a shallow clone lacks, and the check then
         # covers every commit since it.
-        spec = importlib.util.spec_from_file_location("ci_tiers_for_patch_style", ROOT / "scripts/framework/ci/tiers.py")
+        spec = importlib.util.spec_from_file_location("ci_tiers_for_patch_style", ROOT / "scripts/ci/tiers.py")
         tiers = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = tiers  # the dataclasses of the module look themselves up here
         spec.loader.exec_module(tiers)
@@ -365,6 +368,7 @@ class PatchStyleJob(CannotBeSilenced):
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
 
 
+@ci_map.needs_workflows
 @ci_map.needs_tomllib
 class KitIncludeStep(CannotBeSilenced):
     """The include check as the Crux style kit wraps it, from an immutable commit."""
@@ -406,14 +410,14 @@ class KitIncludeStep(CannotBeSilenced):
         self.assertLess(first_verify, execution)
 
     def test_the_wrapper_runs_inside_the_checkout_and_the_step_cannot_pass_on_failure(self):
-        # scripts/framework/ci/run-tier.sh starts every check in the repository root, and this one stays there.
+        # scripts/ci/run-tier.sh starts every check in the repository root, and this one stays there.
         step = self.step()
         self.assertNotRegex(step["run"], r"(^|\n)\s*cd ")
         self.assertTrue(step["run"].lstrip().startswith("set -euo pipefail"))
         self.assert_can_fail("boundary", step)
 
     def test_the_existing_boundary_steps_are_still_there(self):
-        runs = ci_map.commands("boundary")
+        runs = ci_map.commands("framework-boundary")
         self.assertRegex(runs, r"check_boundary\.py --repo crux --crux-root crux(?![-\w])")
         self.assertIn('check_include_domains.py --checker "$script"', runs)
 

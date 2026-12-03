@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check the ignore file of the secret scan (scripts/framework/ci/secret-scan.sh).
+"""Check the ignore file of the secret scan (scripts/ci/secret-scan.sh).
 
 Gitleaks skips a finding whose fingerprint (file:rule:line for a scan of a folder) is in
 .gitleaksignore at the repository root (Gitleaks README, section .gitleaksignore). The file is a
@@ -35,7 +35,7 @@ class GitleaksIgnore(unittest.TestCase):
                 self.assertIn(text, lines[int(line) - 1])
 
     def test_the_scan_script_names_the_ignore_file(self):
-        self.assertIn(".gitleaksignore", (ROOT / "scripts/framework/ci/secret-scan.sh").read_text())
+        self.assertIn(".gitleaksignore", (ROOT / "scripts/ci/secret-scan.sh").read_text())
 
 
 class ScanScope(unittest.TestCase):
@@ -43,7 +43,7 @@ class ScanScope(unittest.TestCase):
     covered the framework's own repository before; Crux's own files are outside its scope."""
 
     def setUp(self):
-        self.script = (ROOT / "scripts/framework/ci/secret-scan.sh").read_text()
+        self.script = (ROOT / "scripts/ci/secret-scan.sh").read_text()
 
     def test_the_scan_runs_over_the_copy_of_the_framework_files(self):
         copy = self.script.index("framework_trees.py --copy")

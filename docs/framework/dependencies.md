@@ -1,17 +1,17 @@
 # Dependencies
 
-**Reader:** anyone who changes what the framework's CI fetches or checks a licence. **Summary:** the framework is part of the Crux repository and has no west manifest of its own. Its CI workspace uses [`scripts/framework/ci/west-framework.yml`](../../scripts/framework/ci/west-framework.yml), which imports Crux's own `west.yml` without the wolf projects and keeps picolibc on. This page says what each project is, why it is there and under which licence its project states it is distributed. It is a reading aid, not a licence review: the licence text in each project and the SPDX files of the release dry run are the record.
+**Reader:** anyone who changes what the framework's CI fetches or checks a licence. **Summary:** the framework is part of the Crux repository and has no west manifest of its own. Its CI workspace uses [`scripts/ci/west-framework.yml`](../../scripts/ci/west-framework.yml), which imports Crux's own `west.yml` without the wolf projects and keeps picolibc on. This page says what each project is, why it is there and under which licence its project states it is distributed. It is a reading aid, not a licence review: the licence text in each project and the SPDX files of the release dry run are the record.
 
 ## The workspace manifest
 
-`scripts/framework/ci/west-framework.yml` imports Crux's own `west.yml` (`self: import`), so every project comes at the revision that Crux pins, with two changes:
+`scripts/ci/west-framework.yml` imports Crux's own `west.yml` (`self: import`), so every project comes at the revision that Crux pins, with two changes:
 
 - `name-blocklist: [wolfssl, wolfssh, wolfpsa, picolibc]` drops the GPL and commercial stacks of the optional group `crux-secure-management`, and picolibc, from the import.
 - picolibc is listed again without a group, at Crux's revision, so it is always active in the framework's workspace. The `native_sim` scenarios of `tests/framework` need it.
 
 ```mermaid
 flowchart TD
-    WF["scripts/framework/ci/west-framework.yml<br/>the framework's CI workspace"]
+    WF["scripts/ci/west-framework.yml<br/>the framework's CI workspace"]
     CW["west.yml of Crux<br/>imported, wolf projects blocked"]
     ZP["zephyr v4.5.0"]
     MOD["cmsis, cmsis_6, hal_nxp, littlefs, fatfs<br/>Zephyr modules that Crux lets through"]
@@ -61,7 +61,7 @@ The Crux manifest puts the Mbed TLS modules (`mbedtls`, `tf-psa-crypto`) in `cru
 
 `scripts/framework/check_mbed_only.py` reads `west list --all -f '{name} {active}'` and fails if a wolf project is listed at all, if Reliance Edge is active, if the Mbed pair is active in the default workspace, or if it is not active with the group on. In the group-on state it also compares with the default listing: the projects that become active must be exactly the Mbed pair, so a project that the group would activate beyond the Mbed pair fails the check. The `West pins` job runs it in both states and runs a negative control (the import without the blocklist, group on) that must fail.
 
-The proof is at the project-list level, and the jobs named below add the fetch. The jobs that build an image, and `West pins`, run `west update` with the group off. The `base build` job and the `Budget` row of `base`, the `Dev container` job, the rebuild comparison and the release dry run switch the group on in their own runner, only after this check has passed, then run `west update` and assert that no wolf project is in the workspace. The nightly product integration and application template checks do the same in their own workspace (`tests/framework/product_integration/run.sh`, `tests/framework/template/run.sh`). A fetch with the group on is not run anywhere else. That enabling the group clones only the Mbed pair rests on west cloning only active projects; the CI run of the former `management` configuration, read from its job logs, records the first fetch with the group on, at `bb3ffefd`.
+The proof is at the project-list level, and the jobs named below add the fetch. The jobs that build an image, and `West pins`, run `west update` with the group off. The `base build` job and the `Budget` row of `base`, the `Dev container` job, the rebuild comparison and the release dry run switch the group on in their own runner, only after this check has passed, then run `west update` and assert that no wolf project is in the workspace. The application template check and the nightly product integration check do the same in their own workspace (`tests/framework/product_integration/run.sh`, `tests/framework/template/run.sh`). A fetch with the group on is not run anywhere else. That enabling the group clones only the Mbed pair rests on west cloning only active projects; the CI run of the former `management` configuration, read from its job logs, records the first fetch with the group on, at `bb3ffefd`.
 
 A blocklist is used and not an allowlist because an allowlist drops Zephyr and everything it imports if `zephyr` is left out of it; the cost is that it names what is known today, so when Crux adds a project to the group, the delta check fails and the blocklist must follow.
 
@@ -74,4 +74,4 @@ python3 scripts/framework/check_include_domains.py                  # the two fi
 python3 scripts/framework/check_include_domains.py --crux-root DIR  # the two files of another Crux checkout
 ```
 
-It checks both files against the pinned SHA-256, then runs the checker (`--product .`) and the wrapper over a copy of the framework's tracked files only. A missing file or another hash stops it before anything runs (exit 2); a violation fails it. The pins come from `.github/workflows/framework-ci.yml` while that file exists; a checkout without `.github/` reads them from `scripts/framework/include-check-pins.json`, which `tests/framework/tooling/test_check_include_domains.py` keeps equal to the workflow. A change of either Crux file changes both pin files together.
+It checks both files against the pinned SHA-256, then runs the checker (`--product .`) and the wrapper over a copy of the framework's tracked files only. A missing file or another hash stops it before anything runs (exit 2); a violation fails it. The pins come from `.github/workflows/framework.yml` while that file exists; a checkout without `.github/` reads them from `scripts/framework/include-check-pins.json`, which `tests/framework/tooling/test_check_include_domains.py` keeps equal to the workflow. A change of either Crux file changes both pin files together.

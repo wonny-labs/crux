@@ -263,7 +263,7 @@ class Scenario(unittest.TestCase):
         run = ci_map.run("base-native-sim-interactive-report")
         self.assertIn("crux.framework.native_sim.interactive", run)
         self.assertIn('all(status == "passed" for status in statuses)', run)
-        self.assertEqual("base", ci_map.check("base-native-sim-interactive-report")["job"])
+        self.assertEqual("framework-base", ci_map.check("base-native-sim-interactive-report")["job"])
 
 
 class Script(unittest.TestCase):

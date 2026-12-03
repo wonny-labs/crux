@@ -31,7 +31,7 @@ import framework_trees  # noqa: E402
 IMAGE = "tests/framework/fixture/image"
 PRODUCT_TEMPLATE = "templates/product/app"
 OLD_TEMPLATE_FIXTURE = "tests/framework/fixture/product_template"
-CHECKS = ROOT / "scripts" / "framework" / "ci" / "checks.toml"
+CHECKS = ROOT / "scripts" / "ci" / "checks.toml"
 
 
 def tracked(*paths):
@@ -92,20 +92,21 @@ class CheckedFoldersExist(unittest.TestCase):
         data = tomllib.loads(CHECKS.read_text())
         patterns = list(data["selection"]["escalate"])
         for group in ("components", "scopes"):
-            for values in data[group].values():
-                patterns += values
+            for name, values in data[group].items():
+                if name.startswith("framework-"):
+                    patterns += values
         for pattern in patterns:
             prefix = pattern.lstrip("!").split("*", 1)[0]
-            if not prefix:
+            if not prefix or (prefix.startswith(".github/") and not (ROOT / ".github").is_dir()):
                 continue
             with self.subTest(pattern=pattern):
                 self.assertTrue((ROOT / prefix).exists(), f"{pattern}: {prefix} does not exist")
 
     def test_the_moved_folders_keep_their_ci_components(self):
         components = tomllib.loads(CHECKS.read_text())["components"]
-        self.assertIn(f"{IMAGE}/src/**", components["product"])
+        self.assertIn(f"{IMAGE}/src/**", components["framework-product"])
         # The image belongs to no other component, as before the move, and the starter image to none.
-        self.assertIn(f"!{IMAGE}/**", components["framework"])
+        self.assertIn(f"!{IMAGE}/**", components["framework-scenarios"])
         for name, patterns in components.items():
             with self.subTest(component=name):
                 self.assertFalse([p for p in patterns if p.lstrip("!").startswith("templates/")])

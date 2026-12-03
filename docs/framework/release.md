@@ -1,7 +1,7 @@
 # Release
 
 The release flow is a dry run in GitHub Actions
-(`.github/workflows/framework-release.yml`). It builds, assembles the bundle and checks it, and it publishes nothing. No release exists and no tag is made. No Jenkins run is recorded.
+(`.github/workflows/framework.yml`). It builds, assembles the bundle and checks it, and it publishes nothing. No release exists and no tag is made. No Jenkins run is recorded.
 
 The general rules for releasing a product on Crux are in the Crux composition guide, section
 "Release": [`docs/product-composition.md`](../product-composition.md).
@@ -29,8 +29,8 @@ and the Crux release rules are [ADR-0008](../decisions/0008-versioning-and-relea
 
 ## The flow
 
-The workflow is `.github/workflows/framework-release.yml`; its steps are the checks of the job `release` in `scripts/framework/ci/checks.toml`.
-It runs by hand (`workflow_dispatch`), in the nightly CI tier and on pull requests that change the workflow, `scripts/framework/release/`, `west.yml` or `scripts/framework/ci/`.
+The workflow is `.github/workflows/framework.yml`; its steps are the checks of the job `release` in `scripts/ci/checks.toml`.
+It runs by hand (`workflow_dispatch`), in the nightly CI tier and on pull requests that change the workflow, `scripts/framework/release/`, `west.yml` or `scripts/ci/`.
 
 ```mermaid
 flowchart TD
@@ -56,9 +56,9 @@ flowchart TD
 | Build | `west build` with `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON` | a Zephyr that is not the verified baseline, or a build error |
 | SPDX | `west spdx`, then `scripts/framework/release/parse_spdx.py` | a file that does not parse as tag-value SPDX 2.3, or lacks a document header field |
 | Bundle | `scripts/framework/release/assemble_bundle.py`, `scripts/check-release-bundle.py` | see below |
-| Known vulnerabilities | `scripts/framework/ci/match-vulnerabilities.sh --json`, `scripts/framework/release/check_triage.py` | see "Triage of known vulnerabilities" |
+| Known vulnerabilities | `scripts/ci/match-vulnerabilities.sh --json`, `scripts/framework/release/check_triage.py` | see "Triage of known vulnerabilities" |
 
-A second workflow, `.github/workflows/framework-rebuild.yml`, builds the same image twice in two fresh
+A second workflow, `.github/workflows/framework.yml`, builds the same image twice in two fresh
 workspaces at different paths and compares `zephyr.bin` and the `firmware_identity` of the build
 (see "Firmware identity").
 

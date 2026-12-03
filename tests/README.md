@@ -33,7 +33,7 @@ Run these from the repository root in the Dev Container, after one full run of t
 | One Python test method | `python3 -m unittest discover -s tests/build -p test_version.py -k test_name_or_part` |
 | One framework tooling test file | `python3 -m unittest discover -s tests/framework/tooling -p test_boundary.py` |
 | One Twister test on `native_sim` | `repo=$(pwd); (cd .. && west twister -p native_sim/native/64 -T "$repo/tests/i2c_zephyr")` |
-| One framework check of the CI map | `scripts/framework/ci/run-tier.sh full --job base --check base-config` |
+| One framework check of the CI map | `scripts/ci/run-tier.sh full --job base --check base-config` |
 
 CTest names are set by `add_test(NAME ...)` in each `tests/*/CMakeLists.txt`; `ctest --preset host-debug -N` lists them. The Twister command runs from the west workspace folder, the parent of the clone, as the `scripts/test-*.sh` scripts do; each of those scripts states its own Twister arguments.
 

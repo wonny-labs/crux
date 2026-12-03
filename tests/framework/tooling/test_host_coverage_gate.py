@@ -53,7 +53,8 @@ class HostCoverageGate(unittest.TestCase):
     def test_the_gate_is_not_hidden(self):
         self.assertNotIn("does not gate", self.run_text)
         self.assertNotIn("|| true", self.run_text)
-        self.assertEqual("always", ci_map.check("host-coverage")["scope"])
+        # The scope code: every change except a documentation-only one while it is developed.
+        self.assertNotIn("scope", ci_map.check("host-coverage"))
 
 
 if __name__ == "__main__":

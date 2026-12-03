@@ -14,9 +14,11 @@ sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 import analyze_host  # noqa: E402
 import check_spdx  # noqa: E402
 import framework_trees  # noqa: E402
+import ci_map  # noqa: E402
 
 
 class Trees(unittest.TestCase):
+    @ci_map.needs_workflows
     def test_this_repository_gives_the_framework_paths_only(self):
         specs = framework_trees.pathspecs(ROOT)
         for tree in ("framework", framework_trees.APPLICATION, "tests/framework", "scripts/framework"):

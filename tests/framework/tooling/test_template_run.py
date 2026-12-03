@@ -247,14 +247,16 @@ class Script(unittest.TestCase):
 
 
 @ci_map.needs_tomllib
-class NightlyChecks(unittest.TestCase):
-    def test_the_job_template_runs_the_native_sim_steps_and_the_joining_test_in_the_nightly_tier(self):
-        checks = ci_map.checks("template")
+class CiChecks(unittest.TestCase):
+    def test_the_job_template_runs_the_native_sim_steps_and_the_joining_test_on_every_pull_request(self):
+        # ADR-0032 M2: CI builds the starter image on every change, so its checks are in the full
+        # tier (and so in the nightly tier too).
+        checks = ci_map.checks("framework-template")
         self.assertEqual(["template-workspace", "template-build", "template-run", "template-test",
                           "template-joining-steps"], [c["id"] for c in checks])
         for check in checks:
             with self.subTest(check=check["id"]):
-                self.assertEqual(["nightly"], check.get("tiers"))
+                self.assertNotIn("tiers", check)
         for step in ("workspace", "build", "run", "test"):
             self.assertIn(f'tests/framework/template/run.sh {step} "${{RUNNER_TEMP:-/tmp}}/template"',
                           ci_map.run(f"template-{step}"))
@@ -262,7 +264,7 @@ class NightlyChecks(unittest.TestCase):
         self.assertIn("test_template_joining", ci_map.run("template-joining-steps"))
 
     def test_the_board_build_runs_in_the_base_job_after_its_sdk(self):
-        ids = ci_map.ids("base")
+        ids = ci_map.ids("framework-base")
         self.assertLess(ids.index("base-sdk"), ids.index("template-board-workspace"))
         self.assertEqual(ids.index("template-board-workspace") + 1, ids.index("template-board-build"))
         for check_id in ("template-board-workspace", "template-board-build"):
@@ -281,15 +283,15 @@ class NightlyChecks(unittest.TestCase):
         self.assertIn('CRUX_TEMPLATE_BOARD="$BOARD"', ci_map.run("template-board-build"))
 
     def test_the_template_check_runs_for_every_change_in_the_boundary_job(self):
-        # Criterion 48 holds on every pull request, as the boundary check does.
+        # Criterion 48 holds on every pull request that changes code, as the boundary check does.
         check = ci_map.check("template-check")
-        self.assertEqual("boundary", check["job"])
-        self.assertEqual("always", check["scope"])
+        self.assertEqual("framework-boundary", check["job"])
+        self.assertNotIn("scope", check)
         self.assertNotIn("tiers", check)
         self.assertIn("python scripts/framework/check_template.py", check["run"])
 
     def test_the_job_template_prepares_nothing_outside_its_checks(self):
-        self.assertEqual("", ci_map.prepare_branch("template").strip())
+        self.assertEqual("", ci_map.prepare_branch("framework-template").strip())
 
 
 if __name__ == "__main__":

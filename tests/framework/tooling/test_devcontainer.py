@@ -2,7 +2,7 @@
 """Checks of the framework's use of Crux's Dev Container: the CI job devcontainer and the pages that describe it.
 
 The framework has no container of its own (test_one_container.py). The CI job devcontainer runs the framework's
-checks in the image of Crux's .devcontainer/ through scripts/framework/ci/devcontainer-exec.sh. CI stays the
+checks in the image of Crux's .devcontainer/ through scripts/ci/devcontainer-exec.sh. CI stays the
 reference. The tests read files; none of them starts Docker or uses the network.
 """
 
@@ -17,10 +17,10 @@ import ci_map
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 DEVCONTAINER = ROOT / ".devcontainer"
 WORKFLOWS = ROOT / ".github" / "workflows"
-CI = WORKFLOWS / "framework-ci.yml"
-WORKFLOW = WORKFLOWS / "framework-devcontainer.yml"
-TOOLS = ROOT / "scripts" / "framework" / "ci" / "requirements-tools.txt"
-EXEC = "scripts/framework/ci/devcontainer-exec.sh"
+CI = WORKFLOWS / "framework.yml"
+WORKFLOW = WORKFLOWS / "framework.yml"
+TOOLS = ROOT / "scripts" / "ci" / "requirements-tools.txt"
+EXEC = "scripts/ci/devcontainer-exec.sh"
 
 
 def read(path):
@@ -61,6 +61,7 @@ class LineEnds(unittest.TestCase):
 class Requirements(unittest.TestCase):
     """The Python tools of the framework's Jenkins jobs, at the versions of its GitHub workflows."""
 
+    @ci_map.needs_workflows
     def test_the_tool_pins_are_those_of_the_ci_jobs(self):
         pins = requirement_pins(read(TOOLS))
         ci_tools = requirement_pins("\n".join(
@@ -82,6 +83,7 @@ class Requirements(unittest.TestCase):
 class ContainerToolPins(unittest.TestCase):
     """The tools that the container installs (tool_pins of scripts/bootstrap.sh) are those of the framework's CI."""
 
+    @ci_map.needs_workflows
     def test_the_bootstrap_pins_are_those_of_the_framework_ci_jobs(self):
         line = re.search(r'^tool_pins="([^"]+)"$', read(ROOT / "scripts" / "bootstrap.sh"), re.MULTILINE)
         self.assertIsNotNone(line)
@@ -96,9 +98,10 @@ class ContainerToolPins(unittest.TestCase):
         self.assertEqual(formatter.group(1), pins.get("clang-format"))
 
 
+@ci_map.needs_workflows
 @ci_map.needs_tomllib
 class DevcontainerWorkflow(unittest.TestCase):
-    """framework-devcontainer.yml runs the checks of the job devcontainer of scripts/framework/ci/checks.toml."""
+    """framework.yml runs the checks of the job devcontainer of scripts/ci/checks.toml."""
 
     @classmethod
     def setUpClass(cls):
@@ -106,17 +109,17 @@ class DevcontainerWorkflow(unittest.TestCase):
         cls.data = yaml.safe_load(cls.text)
         # PyYAML reads the key "on" as the boolean True.
         cls.on = cls.data.get("on", cls.data.get(True))
-        cls.job = next(iter(cls.data["jobs"].values()))
-        cls.commands = ci_map.commands("devcontainer")
+        cls.job = cls.data["jobs"]["devcontainer"]
+        cls.commands = ci_map.commands("framework-devcontainer")
 
     def test_it_runs_on_the_files_that_decide_the_container_and_by_hand(self):
         # Crux's ci.yml calls it for pull requests, merges and the nightly tier (ADR-0032); a person
         # can still start it by hand. The scope of its job in the map file is its path filter.
         self.assertEqual({"workflow_call", "workflow_dispatch"}, set(self.on))
-        paths = ci_map.data()["scopes"]["devcontainer"]
+        paths = ci_map.data()["scopes"]["framework-devcontainer"]
         # west.yml moves Zephyr, and with it the Zephyr requirement files that scripts/bootstrap-zephyr.sh installs.
         self.assertEqual([".devcontainer/**", "scripts/bootstrap.sh", "scripts/bootstrap-zephyr.sh", "west.yml",
-                          ".github/workflows/framework-devcontainer.yml", "scripts/framework/ci/**"], paths)
+                          ".github/workflows/framework.yml", "scripts/ci/**"], paths)
 
     def test_the_permissions_are_read_only_and_set_once(self):
         self.assertEqual({"contents": "read"}, self.data["permissions"])
@@ -126,7 +129,7 @@ class DevcontainerWorkflow(unittest.TestCase):
         # The SEGGER download accepts SEGGER's terms of use, so CI does not run it: the script builds the image
         # with CRUX_JLINK=0, as docs/board-jlink-usbipd.md says for automated builds.
         self.assertIn("--build-arg CRUX_JLINK=0", read(ROOT / EXEC))
-        self.assertNotIn("CRUX_JLINK", ci_map.job_env("devcontainer"))
+        self.assertNotIn("CRUX_JLINK", ci_map.job_env("framework-devcontainer"))
 
     def test_it_uploads_nothing_and_starts_no_hardware_command(self):
         for word in ("upload-artifact", "west flash", "west debug", "JLink", "pyocd", "openocd"):
@@ -139,7 +142,7 @@ class DevcontainerWorkflow(unittest.TestCase):
         self.assertTrue(used <= allowed, used - allowed)
 
     def test_every_check_runs_inside_crux_s_container_through_the_script(self):
-        for check in ci_map.checks("devcontainer"):
+        for check in ci_map.checks("framework-devcontainer"):
             with self.subTest(check["id"]):
                 self.assertIn(f"crux/{EXEC}", check["run"])
                 self.assertNotIn("/workspaces/ws", check["run"])
@@ -157,9 +160,9 @@ class DevcontainerWorkflow(unittest.TestCase):
         # The pinned Crux contains the script, with the hash that ci.yml checks the download
         # against. The container job runs that copy instead of downloading a second one.
         expected = ci_job("boundary")["env"]["CHECK_SHA256"]
-        steps = [c for c in ci_map.checks("devcontainer") if "product-include-check" in c["id"]]
+        steps = [c for c in ci_map.checks("framework-devcontainer") if "product-include-check" in c["id"]]
         self.assertEqual(1, len(steps))
-        self.assertEqual(expected, ci_map.job_env("devcontainer")["CHECK_SHA256"])
+        self.assertEqual(expected, ci_map.job_env("framework-devcontainer")["CHECK_SHA256"])
         run = steps[0]["run"]
         self.assertNotIn("curl", run)
         self.assertLess(run.index("sha256sum --check"), run.index("devcontainer-exec.sh"))
@@ -169,7 +172,7 @@ class DevcontainerWorkflow(unittest.TestCase):
         self.assertIn('--checker "$PWD/templates/product/check_domain_includes.py"', run)
 
     def test_the_base_steps_after_twister_are_those_of_the_base_job(self):
-        board = ci_map.job_env("base")["BOARD"]
+        board = ci_map.job_env("framework-base")["BOARD"]
         commands = norm(self.commands)
         for check_id in ("base-build", "base-config"):
             run = ci_map.command(check_id).replace('"$BOARD"', f"'{board}'")
@@ -184,7 +187,7 @@ class DevcontainerWorkflow(unittest.TestCase):
         self.assertLess(run.index("--mode default"), run.index("+crux-secure-management"))
         self.assertLess(run.index("+crux-secure-management"), run.index("--mode mbed --baseline"))
         self.assertLess(run.index("--mode mbed --baseline"), run.index("west update"))
-        checks = [c["id"] for c in ci_map.checks("devcontainer")]
+        checks = [c["id"] for c in ci_map.checks("framework-devcontainer")]
         self.assertLess(checks.index("devcontainer-mbed"), checks.index("devcontainer-native-sim"))
 
     def test_the_host_tests_run_with_the_sanitizers_off_and_on_as_ci_does(self):
@@ -221,7 +224,7 @@ class Documentation(unittest.TestCase):
 
     def test_crux_s_page_on_automated_builds_names_the_framework_job(self):
         page = " ".join(read(ROOT / "docs" / "board-jlink-usbipd.md").split())
-        self.assertIn("framework-devcontainer.yml", page)
+        self.assertIn("framework.yml", page)
         self.assertNotIn("No GitHub workflow of this repository builds the Dev Container image", page)
 
     def test_the_readme_does_not_promise_other_architectures(self):
@@ -230,9 +233,11 @@ class Documentation(unittest.TestCase):
         self.assertIn("x86_64", line)
         self.assertNotIn("any host", line)
 
+    @ci_map.needs_workflows
     def test_the_product_include_check_is_not_said_to_predate_the_pin_in_the_workflow(self):
         self.assertNotIn("predates", read(WORKFLOW))
 
+    @ci_map.needs_workflows
     def test_the_product_include_check_is_not_said_to_predate_the_pin_in_ci(self):
         # The pinned Crux contains the script with the hash that ci.yml checks, so the comment
         # above the download check says so instead of claiming that the pin predates the script.

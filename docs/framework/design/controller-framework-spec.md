@@ -521,7 +521,7 @@ The [Access controls at the pin](controller-framework-platform-gaps.md#access-co
 The repository supplies the mechanisms and templates; publishing, commitments and sign-off are organisational duties (section 6.6).
 The framework reuses a Crux mechanism for the SBOM, matching or signing where Crux provides one, and owns only its configuration and evidence for its images (D10).
 
-- **SBOM** (V1): the release dry run builds the base image at the pin (`scripts/framework/ci/checks.toml`), with the Mbed TLS modules, web management and Access, and the product integration job adds its own SBOM.
+- **SBOM** (V1): the release dry run builds the base image at the pin (`scripts/ci/checks.toml`), with the Mbed TLS modules, web management and Access, and the product integration job adds its own SBOM.
   At the pin, `west spdx` (Zephyr v4.5.0, `doc/develop/west/zephyr-cmds.rst`) needs `CONFIG_BUILD_OUTPUT_META` in the image and writes tag-value SPDX 2.3 by default, or 2.2, 3.0 or 3.1 with `--spdx-version`; the documents `app`, `zephyr`, `build` and `modules-deps` were read at Zephyr v4.4.2, and the `zspdx` line references below are at that release.
   A package gets a supplier only from a CPE external reference: the writer takes the supplier, the package name and the version from the fields of the CPE (`zspdx/writer.py:78-85`).
   Zephyr gets a CPE only from an exact `vX.Y.Z` tag (`zspdx/walker.py:292-306` and `390-411`), and a purl only from a `git@` or `http(s)://` URL.

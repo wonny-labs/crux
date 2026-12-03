@@ -57,7 +57,7 @@ Work in the order of this table. Each row is a small commit with its test first.
 | 2 | Plain-C policy | `framework/src/time_sync_policy.[ch]`, `tests/framework/host/CMakeLists.txt` | `tests/framework/host/test_time_sync_policy.c` | `Host tests` job, with the sanitizers off and on, and the coverage gate |
 | 3 | Switch, glue, port, adapter, build, startup step | `framework/Kconfig`, `framework/src/time_sync.[ch]`, `framework/src/time_sync_port.h`, `framework/ports/zephyr/time_sync_zephyr.c`, `framework/CMakeLists.txt`, `framework/src/startup.c` and `framework/src/framework.c` | the tooling tests that read the switch, the build file and the sources (`tests/framework/tooling/test_sntp.py`) | `Tooling tests`; `Boundary check`; the `base` job |
 | 4 | Scenario on `native_sim` | `tests/framework/time_sync/` (`CMakeLists.txt`, `prj.conf`, `app.overlay`, `testcase.yaml`, `src/test_time_sync.c`) | the scenario itself | The `base` job runs `west twister -p native_sim/native/64 -T crux/tests/framework`, which runs every scenario |
-| 5 | Image checks | `tests/framework/fixture/image/conf/base.conf`, `scripts/framework/ci/checks.toml` (the checks `base-config` and `base-symbols`, and the `REQUIRE` value of the job `budget-base`) | `tests/framework/tooling/test_ci_tiers.py` and the tooling tests of the checks | The `base` and `Budget base` jobs |
+| 5 | Image checks | `tests/framework/fixture/image/conf/base.conf`, `scripts/ci/checks.toml` (the checks `base-config` and `base-symbols`, and the `REQUIRE` value of the job `budget-base`) | `tests/framework/tooling/test_ci_tiers.py` and the tooling tests of the checks | The `base` and `Budget base` jobs |
 | 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/framework/roadmap.md`, the specification and, if Crux taught something, a findings note | the document tests of `tests/framework/tooling` | `Tooling tests` |
 
 The tooling tests are ordinary `unittest` files that read the repository's files as text (Kconfig, CMake,
@@ -140,7 +140,7 @@ is the one the pull request cites; say in the pull request whether the scenario 
 
 ### 2.5 The image checks
 
-The checks of the `base` job in `scripts/framework/ci/checks.toml` read what the board build resolved, because an unmet Kconfig
+The checks of the `base` job in `scripts/ci/checks.toml` read what the board build resolved, because an unmet Kconfig
 dependency only prints a warning: the image would build without the capability.
 
 1. `base-config` checks the resolved `.config` and `zephyr.dts`: add the options that must be on (the switch and the
@@ -202,7 +202,7 @@ Use this at the end. `<NAME>` is the name of the service, short and in capitals.
       they were read at.
 - [ ] `tests/framework/<name>/` has a `testcase.yaml` with `platform_allow` and `integration_platforms` set to
       `native_sim/native/64`.
-- [ ] `base-config`, `base-symbols` and the `REQUIRE` value of `budget-base` in `scripts/framework/ci/checks.toml` name the
+- [ ] `base-config`, `base-symbols` and the `REQUIRE` value of `budget-base` in `scripts/ci/checks.toml` name the
       service; new check ids are in `EXPECTED_FULL`.
 - [ ] Every new first-party C, CMake, Kconfig, Python and shell file starts with
       `SPDX-License-Identifier: Apache-2.0` in the form of section 4.1, and `python scripts/framework/check_spdx.py` passes.
@@ -300,11 +300,11 @@ asks for the three boundary files to change together.
 - `tests/framework/fixture/image/CMakeLists.txt`, `framework/management/management.cmake` and `framework/management/entropy.cmake`: they may add
   no include path, and a tooling test reads them for that (CONTRIBUTING, "The framework"). `framework/CMakeLists.txt` adds
   `framework/include/` to the interface target, and `framework/test/include/` only for fault injection.
-- `scripts/framework/ci/west-framework.yml` and `tests/framework/tooling/test_manifest.py`: the workspace manifest of the
+- `scripts/ci/west-framework.yml` and `tests/framework/tooling/test_manifest.py`: the workspace manifest of the
   framework's CI (CONTRIBUTING, "The framework", and [framework checks](contributing.md#the-workspace-manifest)); `docs/framework/dependencies.md` lists its projects.
 - `tests/framework/fixture/image/budgets/limits.json`: its own `_comment` says that a change there is a reviewed change; CONTRIBUTING says a
   limit is not changed in the same pull request to make a change pass.
-- `scripts/framework/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/pin_evidence.py`: the files under `scripts/` and `.github/` are protected paths of AGENTS.md, and
+- `scripts/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/pin_evidence.py`: the files under `scripts/` and `.github/` are protected paths of AGENTS.md, and
   `.gitleaksignore` and `Jenkinsfile` are not. All of them hold the checks or the licence gate of the Mbed TLS group, and a
   reviewer should look at a change to them.
 - `CONTRIBUTING.md` itself.

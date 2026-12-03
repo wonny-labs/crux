@@ -4,7 +4,7 @@
 The framework has no container, image, set-up entry or command-line wrapper of its own. The board-ready settings
 (the USB bus, the device cgroup rule, the J-Link build arguments) are those of .devcontainer/, which Crux's own tests
 (tests/build/test_jlink_board_container.py) cover in detail. The CI job devcontainer runs its checks in the image
-of that container through scripts/framework/ci/devcontainer-exec.sh, which these tests run against a stand-in for
+of that container through scripts/ci/devcontainer-exec.sh, which these tests run against a stand-in for
 docker. Nothing here starts Docker, a container or the network.
 """
 
@@ -19,8 +19,8 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 DEVCONTAINER = ROOT / ".devcontainer"
-EXEC = ROOT / "scripts" / "framework" / "ci" / "devcontainer-exec.sh"
-FRAMEWORK_MANIFEST = "scripts/framework/ci/west-framework.yml"
+EXEC = ROOT / "scripts" / "ci" / "devcontainer-exec.sh"
+FRAMEWORK_MANIFEST = "scripts/ci/west-framework.yml"
 REMOVED = ("scripts/framework/pending/devcontainer", "scripts/framework/dev-shell.sh",
            "scripts/framework/bootstrap.sh", "scripts/framework/pending/vscode",
            # The framework's parked Git files: Git reads neither name, and the root files apply.
@@ -99,7 +99,7 @@ class OneConfiguration(unittest.TestCase):
 
 
 class DevcontainerExecRuns(unittest.TestCase):
-    """scripts/framework/ci/devcontainer-exec.sh against a stand-in for docker, in a throwaway workspace.
+    """scripts/ci/devcontainer-exec.sh against a stand-in for docker, in a throwaway workspace.
 
     CI builds the image with CRUX_JLINK=0 and runs the job in it, as docs/board-jlink-usbipd.md says for automated
     builds: devcontainer.json keeps CRUX_JLINK=auto for people, and a start through it would download from SEGGER.
@@ -111,8 +111,8 @@ class DevcontainerExecRuns(unittest.TestCase):
         base = pathlib.Path(self._tmp.name).resolve()
         # The clone as the CI job checks it out (path: crux), with the script at its path.
         self.repo = base / "ws" / "crux"
-        (self.repo / "scripts" / "framework" / "ci").mkdir(parents=True)
-        self.script = self.repo / "scripts" / "framework" / "ci" / "devcontainer-exec.sh"
+        (self.repo / "scripts" / "ci").mkdir(parents=True)
+        self.script = self.repo / "scripts" / "ci" / "devcontainer-exec.sh"
         shutil.copy(EXEC, self.script)
         self.bin = base / "bin"
         self.bin.mkdir()

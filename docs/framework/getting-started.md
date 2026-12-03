@@ -10,7 +10,7 @@ The words west, workspace, Twister, `native_sim`, pin and Dev Container are defi
 
 ## Prerequisites
 
-An x86_64 Linux machine with Docker Engine. This is the supported route: the `framework-devcontainer.yml` workflow
+An x86_64 Linux machine with Docker Engine. This is the supported route: the `framework.yml` workflow
 builds the image and runs the framework's checks in it. The other prerequisites are Crux's: Git, VS Code with the Dev
 Containers extension, free disk and network access, as Crux's [Getting started](../getting-started.md#prerequisites)
 lists them. If your network's proxy re-signs TLS,

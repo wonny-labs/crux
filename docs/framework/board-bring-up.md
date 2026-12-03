@@ -29,7 +29,7 @@ Not run: step 2 in the form of this page, the tasks **Framework image: Build**, 
 
 ## 1. Build the image
 
-The `base` job of `.github/workflows/framework-ci.yml` builds the base image with the baseline gate required. The build needs
+The `base` job of `.github/workflows/framework.yml` builds the base image with the baseline gate required. The build needs
 the framework's west manifest and the Mbed TLS modules, which the Dev Container does not set up: do it once as
 [the Tutorial, steps 3 and 4](tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest) show.
 

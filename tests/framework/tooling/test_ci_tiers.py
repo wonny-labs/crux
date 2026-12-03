@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check the CI tiers: the map file scripts/framework/ci/checks.toml, the selector scripts/framework/ci/tiers.py (a copy
-of the Crux selector) and the thin CI files that call scripts/framework/ci/run-tier.sh.
+"""Check the framework jobs of the CI map file scripts/ci/checks.toml (the jobs named framework-*) and
+the thin CI files that run them: .github/workflows/framework.yml and the framework stages of the root
+Jenkinsfile. tests/build/test_ci_tiers.py holds the rules of the selector and runner scripts/ci/tiers.py,
+which every job shares.
 
 The rules held here:
 
-- the full tier runs exactly the recorded checks under the path filters of their workflows, and
+- the full tier runs exactly the recorded framework checks under the path scopes of their jobs, and
   removing one fails this test;
 - a fast run falls back to the full tier whenever the selector is unsure: an unknown path, a CI,
   build, script or shared configuration file, too many components, an unknown or empty change;
-- a documentation-only change runs only the documentation readers in the fast tier;
+- a documentation-only change runs only the documentation readers, in the fast and in the full tier;
 - a fast run is never larger than the full run of the same change, and within a job it runs a
   prefix of the full run, so that a check never runs without the checks before it;
-- the tier and the comparison base come from plain environment values of GitHub or Jenkins;
-- the runner stops at the first failing check and writes JUnit;
 - every job has a GitHub job and a Jenkins stage that only call the repository scripts.
 
 The selector needs Python 3.11 or later (tomllib); on an older Python this module skips.
@@ -35,8 +35,8 @@ import yaml
 import ci_map
 
 REPO = Path(__file__).resolve().parents[3]
-TIERS_PATH = REPO / "scripts/framework/ci/tiers.py"
-MANIFEST = REPO / "scripts/framework/ci/checks.toml"
+TIERS_PATH = REPO / "scripts/ci/tiers.py"
+MANIFEST = REPO / "scripts/ci/checks.toml"
 WORKFLOWS = REPO / ".github/workflows"
 
 
@@ -51,107 +51,112 @@ def load_tiers():
 
 
 tiers = load_tiers()
-needs_selector = unittest.skipIf(tiers is None, "scripts/framework/ci/tiers.py needs Python 3.11 or later")
+needs_selector = unittest.skipIf(tiers is None, "scripts/ci/tiers.py needs Python 3.11 or later")
 
 # The checks of the full tier, by job, in run order. Remove an id only with an approved change that
 # removes the check, and say so in the pull request.
-BUDGET = {f"budget-{c}": [f"budget-{c}"] for c in ("minimal",)}
+BUDGET = {f"framework-budget-{c}": [f"budget-{c}"] for c in ("minimal",)}
 EXPECTED_FULL = {
-    "tooling": ["tooling-tests", "secret-scan", "spdx"],
-    "pins": ["pins-contract", "pins-mbed-default", "pins-mbed-group-on", "pins-negative-unnarrowed-import",
+    "framework-tooling": ["tooling-tests", "secret-scan", "spdx", "retired-prefix-check"],
+    "framework-pins": ["pins-contract", "pins-mbed-default", "pins-mbed-group-on", "pins-negative-unnarrowed-import",
              "pins-negative-pin-without-reason"],
-    "host-OFF": ["host-tests-sanitize-off", "host-coverage"],
-    "host-ON": ["host-tests-sanitize-on"],
-    "boundary": ["boundary-check", "product-include-check", "kit-include-check", "template-check",
-                 "board-name-check", "retired-prefix-check"],
-    "patch-style": ["patch-style-fetch-zephyr", "patch-style"],
-    "minimal": ["minimal-build", "minimal-outputs"],
-    "base": ["base-mbed-default", "base-mbed-group-on", "base-mbed-fetch", "base-sdk", "base-native-sim",
+    "framework-host-OFF": ["host-tests-sanitize-off", "host-coverage"],
+    "framework-host-ON": ["host-tests-sanitize-on"],
+    "framework-boundary": ["boundary-check", "product-include-check", "kit-include-check", "template-check",
+                           "board-name-check"],
+    "framework-patch-style": ["patch-style-fetch-zephyr", "framework-patch-style"],
+    "framework-minimal": ["minimal-build", "minimal-outputs"],
+    "framework-base": ["base-mbed-default", "base-mbed-group-on", "base-mbed-fetch", "base-sdk", "base-native-sim",
              "base-native-sim-report", "base-native-sim-interactive-report", "static-analysis-zephyr",
              "base-prerequisite-refused", "base-settings-file-sources", "base-build", "base-outputs",
              "base-config", "base-tls-policy", "base-symbols", "base-sbom", "native-sim-coverage"],
-    "static": ["format", "static-analysis"],
+    "framework-static": ["framework-format", "framework-static-analysis"],
     **BUDGET,
-    "budget-base": ["budget-base-mbed", "budget-base-sdk", "budget-base"],
-    "devcontainer": ["devcontainer-image", "devcontainer-tooling-tests", "devcontainer-format",
+    "framework-budget-base": ["budget-base-mbed", "budget-base-sdk", "budget-base"],
+    "framework-devcontainer": ["devcontainer-image", "devcontainer-tooling-tests", "devcontainer-format",
                      "devcontainer-static-analysis", "devcontainer-host-tests", "devcontainer-boundary-check",
                      "devcontainer-product-include-check", "devcontainer-mbed", "devcontainer-native-sim",
                      "devcontainer-base-build", "devcontainer-base-outputs", "devcontainer-base-config"],
-    "rebuild": ["rebuild-first-workspace", "rebuild-sdk", "rebuild-first-build", "rebuild-second-build",
+    "framework-rebuild": ["rebuild-first-workspace", "rebuild-sdk", "rebuild-first-build", "rebuild-second-build",
                 "rebuild-compare", "rebuild-not-done"],
-    "release": ["release-tool-tests", "release-pins", "release-freeze", "release-fresh-workspace",
+    "framework-release": ["release-tool-tests", "release-pins", "release-freeze", "release-fresh-workspace",
                 "release-sdk", "release-build", "release-parse-spdx", "release-assemble",
                 "release-check-bundle", "release-print-manifest", "release-vulnerabilities",
                 "release-sbom-scan", "release-not-done"],
+    # The starter image: built, run and tested on every ready pull request (ADR-0032 M2), and its
+    # build files and out-of-tree build are boundary check B-1.
+    "framework-template": ["template-workspace", "template-build", "template-run", "template-test",
+                           "template-joining-steps"],
 }
 # The job scheduled-main (a build against Crux main) went with the import of the framework into
 # Crux: the framework now builds in the same tree as Crux on every change (owner approval A6, 12-01).
 EXPECTED_NIGHTLY_ONLY = {
-    "product-integration": ["product-integration-workspace", "product-integration-build",
-                            "product-integration-run", "product-integration-sbom",
-                            "product-integration-vulnerabilities"],
-    "template": ["template-workspace", "template-build", "template-run", "template-test", "template-joining-steps"],
+    "framework-product-integration": ["product-integration-workspace", "product-integration-build",
+                                      "product-integration-run", "product-integration-sbom",
+                                      "product-integration-vulnerabilities"],
 }
 # Checks of the nightly tier only, in a job that the full tier runs too, by job, in run order after
 # the checks of the full tier.
 EXPECTED_NIGHTLY_EXTRA = {
-    "host-OFF": ["host-fuzz"],
-    "base": ["base-vulnerabilities", "template-board-workspace", "template-board-build"],
+    "framework-host-OFF": ["host-fuzz"],
+    "framework-base": ["base-vulnerabilities", "template-board-workspace", "template-board-build"],
 }
 # Checks of the full tier that run after the nightly checks of their job, by job, in run order: the
 # coverage report runs last, so that its failure skips no other check.
 EXPECTED_FULL_LAST = {
-    "base": ["native-sim-coverage"],
+    "framework-base": ["native-sim-coverage"],
 }
-# The jobs of framework-ci.yml and framework-budget.yml run for every change, documentation-only
-# changes included. The checks of the other three workflows run only for the paths of their scope.
-# A called workflow has no path filter (Crux's ci.yml calls every workflow and its ci-gate needs
-# them all), so the scope in the map file is the only filter; these are the path filters that the
-# three workflows had before the import, plus the release checker, its schema and the identity module,
-# which moved out of scripts/framework/release/ when the release tools became one.
-PATH_FILTERED = {"devcontainer", "rebuild", "release"}
+# Every framework job runs for every change except a documentation-only one while it is developed;
+# the documentation readers of framework-tooling run for that too. Three jobs run only for the paths
+# of their scope: the paths that they check, the CI folder, which holds their checks, and the workflow
+# that runs them (a called workflow has no path filter: .github/workflows/ci.yml calls it for every
+# change, and its ci-gate needs it).
+PATH_FILTERED = {"framework-devcontainer", "framework-rebuild", "framework-release"}
 SCOPES = {
-    # The devcontainer job runs in Crux's .devcontainer/ since the second container was removed (ADR-0032).
-    "devcontainer": [".devcontainer/**", "scripts/bootstrap.sh", "scripts/bootstrap-zephyr.sh", "west.yml",
-                     ".github/workflows/framework-devcontainer.yml", "scripts/framework/ci/**"],
-    "rebuild": [".github/workflows/framework-rebuild.yml", "scripts/framework/release/**", "scripts/framework/ci/**",
-                "scripts/firmware_identity.py"],
-    "release": [".github/workflows/framework-release.yml", "scripts/framework/release/**", "west.yml",
-                "scripts/framework/ci/**", "scripts/firmware_identity.py", "scripts/check-release-bundle.py",
-                "docs/schemas/release-manifest.schema.json"],
+    "framework-devcontainer": [".devcontainer/**", "scripts/bootstrap.sh", "scripts/bootstrap-zephyr.sh",
+                               "west.yml", ".github/workflows/framework.yml", "scripts/ci/**"],
+    "framework-rebuild": [".github/workflows/framework.yml", "scripts/framework/release/**", "scripts/ci/**",
+                          "scripts/firmware_identity.py"],
+    "framework-release": [".github/workflows/framework.yml", "scripts/framework/release/**", "west.yml",
+                          "scripts/ci/**", "scripts/firmware_identity.py", "scripts/check-release-bundle.py",
+                          "docs/schemas/release-manifest.schema.json"],
 }
 EVERY_CHANGE = {job for job in EXPECTED_FULL if job not in PATH_FILTERED}
-# Which workflow runs which jobs of the map file.
-# The nightly jobs product-integration and template were in scheduled-main.yml before the import.
+# The workflow that runs the framework jobs of the map file.
 WORKFLOW_JOBS = {
-    "framework-ci.yml": ["tooling", "pins", "host-OFF", "host-ON", "boundary", "patch-style", "minimal", "base",
-                         "static", "product-integration", "template"],
-    "framework-budget.yml": [f"budget-{c}" for c in ("minimal", "base")],
-    "framework-devcontainer.yml": ["devcontainer"],
-    "framework-rebuild.yml": ["rebuild"],
-    "framework-release.yml": ["release"],
+    "framework.yml": ["framework-tooling", "framework-pins", "framework-host-OFF", "framework-host-ON",
+                      "framework-boundary", "framework-patch-style", "framework-minimal", "framework-base",
+                      "framework-static", "framework-product-integration", "framework-template",
+                      "framework-budget-minimal", "framework-budget-base", "framework-devcontainer",
+                      "framework-rebuild", "framework-release"],
 }
 # The folder of the clone in the west workspace folder: the name of Crux, whose manifest names its
 # own folder crux (self: path), so that the checks find Crux at ../crux as before the import.
 CLONE = "crux"
-# The west manifest of the framework jobs' workspace (scripts/framework/ci/prepare-job.sh).
-FRAMEWORK_MANIFEST = REPO / "scripts/framework/ci/west-framework.yml"
-# The checks that every fast run selects: the tooling tests, the secret scan and the SPDX headers.
-DOCS_READERS = {"tooling-tests", "secret-scan", "spdx"}
-C_CHECKS = {"format", "static-analysis", "patch-style-fetch-zephyr", "patch-style"}
+# The west manifest of the framework jobs' workspace (scripts/ci/prepare-job.sh).
+FRAMEWORK_MANIFEST = REPO / "scripts/ci/west-framework.yml"
+# The checks that every fast run selects, and that a documentation-only change runs: the tooling tests,
+# the secret scan, the SPDX headers and the retired-name check (B-4), which also read documents.
+DOCS_READERS = {"tooling-tests", "secret-scan", "spdx", "retired-prefix-check"}
+C_CHECKS = {"framework-format", "framework-static-analysis", "patch-style-fetch-zephyr", "framework-patch-style"}
 # The Twister run of tests/framework and the steps before it in the base job: a change of the
 # framework sources that the scenarios build (product, management) runs them in the fast tier.
 BASE_TWISTER = {"base-mbed-default", "base-mbed-group-on", "base-mbed-fetch", "base-sdk", "base-native-sim",
                 "base-native-sim-report", "base-native-sim-interactive-report"}
 
 
+def framework(checks):
+    """The checks of the framework jobs; tests/build/test_ci_tiers.py holds the other jobs."""
+    return [c for c in checks if c.job.startswith("framework-")]
+
+
 def ids_of(checks):
-    return [c.id for c in checks]
+    return [c.id for c in framework(checks)]
 
 
 def by_job(checks):
     result = {}
-    for check in checks:
+    for check in framework(checks):
         result.setdefault(check.job, []).append(check.id)
     return result
 
@@ -197,26 +202,38 @@ class ManifestTest(unittest.TestCase):
     def test_the_nightly_tier_ignores_the_change(self):
         self.assertEqual(self.plan("nightly", None), self.plan("nightly", ["docs/framework/a.md"]))
 
+    def test_the_real_map_file_plans_without_running_anything(self):
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("GITHUB_", "CHANGE_", "JENKINS_", "CRUX_CI_"))}
+        env["CRUX_CI_PYTHON"] = sys.executable
+        jobs = [argument for job in self.manifest.jobs if job.startswith("framework-") for argument in ("--job", job)]
+        result = subprocess.run([str(REPO / "scripts/ci/run-tier.sh"), "nightly", "--plan", *jobs], cwd=REPO,
+                                env=env, capture_output=True, text=True, check=False)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(len(flat(nightly_expected())),
+                         len([line for line in result.stdout.splitlines() if ": " in line and not line.startswith("Tier")]))
+
     def test_every_job_has_checks_and_every_check_runs_in_full_or_nightly(self):
-        self.assertEqual(set(self.manifest.jobs), set(EXPECTED_FULL) | set(EXPECTED_NIGHTLY_ONLY))
+        jobs = {job for job in self.manifest.jobs if job.startswith("framework-")}
+        self.assertEqual(jobs, set(EXPECTED_FULL) | set(EXPECTED_NIGHTLY_ONLY))
         everything = flat(nightly_expected())
-        self.assertEqual(everything, {c.id for c in self.manifest.checks})
+        self.assertEqual(everything, {c.id for c in framework(self.manifest.checks)})
 
     def test_every_fast_component_exists(self):
-        for check in self.manifest.checks:
+        for check in framework(self.manifest.checks):
             if isinstance(check.fast, list):
                 with self.subTest(check=check.id):
                     self.assertLessEqual(set(check.fast), set(self.manifest.components))
 
     def test_no_check_is_advisory_and_none_hides_a_failure(self):
-        for check in self.manifest.checks:
+        for check in framework(self.manifest.checks):
             with self.subTest(check=check.id):
                 self.assertFalse(check.advisory)
                 self.assertNotIn("continue-on-error", check.run)
 
     def test_no_check_names_a_github_value_that_another_ci_system_lacks(self):
         # A check may write the GitHub job summary when it exists, and must work without it.
-        for check in self.manifest.checks:
+        for check in framework(self.manifest.checks):
             with self.subTest(check=check.id):
                 self.assertNotIn("${{", check.run)
                 self.assertNotIn("GITHUB_WORKSPACE", check.run)
@@ -227,29 +244,29 @@ class ManifestTest(unittest.TestCase):
                     self.assertEqual("${RUNNER_TEMP:-/tmp}", temp)
 
     def test_every_check_that_uses_the_workspace_moves_there_first(self):
-        for check in self.manifest.checks:
-            if re.search(r"(?<![\w/.-])crux/", check.run) and check.job != "devcontainer":
+        for check in framework(self.manifest.checks):
+            if re.search(r"(?<![\w/.-])crux/", check.run) and check.job != "framework-devcontainer":
                 with self.subTest(check=check.id):
                     first = [line for line in check.run.splitlines() if line and not line.startswith("#")]
                     moves = [line for line in first if line.startswith("cd ")]
                     self.assertTrue(moves, "a check that names crux/ runs from the workspace")
 
     def test_no_check_names_the_old_clone_folder(self):
-        for check in self.manifest.checks:
+        for check in framework(self.manifest.checks):
             with self.subTest(check=check.id):
                 self.assertNotIn("crux-controller", check.run)
 
     def test_every_workspace_of_a_check_is_the_framework_workspace(self):
         # A plain `west init -l crux` would read Crux's west.yml, whose optional group of the Mbed
         # modules also holds the wolf projects; the framework manifest blocks them by name.
-        for check in self.manifest.checks:
+        for check in framework(self.manifest.checks):
             for line in check.run.splitlines():
                 if "west init" in line and not line.lstrip().startswith("#"):
                     with self.subTest(check=check.id, line=line):
                         self.assertIn("--mf ", line)
 
     def test_every_board_build_requires_the_verified_zephyr_gate(self):
-        for check in self.manifest.checks:
+        for check in framework(self.manifest.checks):
             if "west build -p always" in check.run:
                 with self.subTest(check=check.id):
                     self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", check.run)
@@ -258,7 +275,7 @@ class ManifestTest(unittest.TestCase):
 
 @needs_selector
 class FullTierScopeTest(unittest.TestCase):
-    """The full tier keeps the path filters of the workflows."""
+    """The full tier keeps the path scopes of the jobs and skips documentation-only changes."""
 
     @classmethod
     def setUpClass(cls):
@@ -267,49 +284,57 @@ class FullTierScopeTest(unittest.TestCase):
     def jobs(self, changed):
         return set(by_job(tiers.plan(self.manifest, "full", changed).checks))
 
-    def test_a_documentation_change_runs_what_ci_yml_and_budget_yml_ran_for_it(self):
-        self.assertEqual(EVERY_CHANGE, self.jobs(["docs/framework/glossary.md", "README.md"]))
+    def test_a_documentation_change_runs_only_the_documentation_readers(self):
+        # No framework build for a documentation-only change while it is developed; after a merge
+        # every job runs.
+        plan = tiers.plan(self.manifest, "full", ["docs/framework/glossary.md", "README.md"])
+        self.assertEqual(DOCS_READERS, set(ids_of(plan.checks)))
+        merged = tiers.plan(self.manifest, "full", ["docs/framework/glossary.md"], "post-merge")
+        self.assertEqual(EVERY_CHANGE, set(by_job(merged.checks)))
 
     def test_a_source_change_runs_ci_and_budget_but_not_the_path_filtered_jobs(self):
         self.assertEqual(EVERY_CHANGE, self.jobs(["tests/framework/fixture/image/src/policy.c"]))
 
     def test_a_release_change_also_runs_the_rebuild_and_the_release_dry_run(self):
-        self.assertEqual(EVERY_CHANGE | {"rebuild", "release"}, self.jobs(["scripts/framework/release/assemble_bundle.py"]))
+        self.assertEqual(EVERY_CHANGE | {"framework-rebuild", "framework-release"},
+                         self.jobs(["scripts/framework/release/assemble_bundle.py"]))
 
     def test_a_change_of_the_shared_release_tools_runs_their_dry_runs(self):
         # The release checker and its schema serve Crux and the framework; the identity module serves both
         # dry runs.
-        self.assertEqual(EVERY_CHANGE | {"rebuild", "release"}, self.jobs(["scripts/firmware_identity.py"]))
-        for path in ("scripts/check-release-bundle.py", "docs/schemas/release-manifest.schema.json"):
-            with self.subTest(path=path):
-                self.assertEqual(EVERY_CHANGE | {"release"}, self.jobs([path]))
+        self.assertEqual(EVERY_CHANGE | {"framework-rebuild", "framework-release"},
+                         self.jobs(["scripts/firmware_identity.py"]))
+        self.assertEqual(EVERY_CHANGE | {"framework-release"}, self.jobs(["scripts/check-release-bundle.py"]))
+        # The schema is under docs/, so only the documentation readers and its dry run take it.
+        self.assertEqual({"framework-tooling", "framework-release"},
+                         self.jobs(["docs/schemas/release-manifest.schema.json"]))
 
     def test_a_manifest_change_runs_the_dev_container_and_the_release_dry_run(self):
-        self.assertEqual(EVERY_CHANGE | {"devcontainer", "release"}, self.jobs(["west.yml"]))
+        self.assertEqual(EVERY_CHANGE | {"framework-devcontainer", "framework-release"}, self.jobs(["west.yml"]))
 
     def test_a_dev_container_change_runs_the_dev_container_job(self):
-        for path in (".devcontainer/Dockerfile", "scripts/bootstrap.sh", "scripts/bootstrap-zephyr.sh",
-                     ".github/workflows/framework-devcontainer.yml"):
+        for path in (".devcontainer/Dockerfile", "scripts/bootstrap.sh", "scripts/bootstrap-zephyr.sh"):
             with self.subTest(path=path):
-                self.assertEqual(EVERY_CHANGE | {"devcontainer"}, self.jobs([path]))
+                self.assertEqual(EVERY_CHANGE | {"framework-devcontainer"}, self.jobs([path]))
 
     def test_a_change_of_the_checks_runs_every_path_filtered_job(self):
-        self.assertEqual(set(EXPECTED_FULL), self.jobs(["scripts/framework/ci/checks.toml"]))
+        self.assertEqual(set(EXPECTED_FULL), self.jobs(["scripts/ci/checks.toml"]))
+        self.assertEqual(set(EXPECTED_FULL), self.jobs([".github/workflows/framework.yml"]))
 
     def test_an_unknown_change_runs_every_full_check(self):
-        self.assertEqual(flat(EXPECTED_FULL), {c.id for c in tiers.plan(self.manifest, "full", None).checks})
+        self.assertEqual(flat(EXPECTED_FULL), set(ids_of(tiers.plan(self.manifest, "full", None).checks)))
 
+    @ci_map.needs_workflows
     def test_each_scope_is_the_former_path_filter_of_its_workflow_and_the_checks_folder(self):
-        self.assertEqual(PATH_FILTERED, set(self.manifest.scopes))
+        self.assertEqual(PATH_FILTERED, {s for s in self.manifest.scopes if s.startswith("framework-")})
         for job in sorted(PATH_FILTERED):
             with self.subTest(job=job):
                 self.assertEqual(sorted(SCOPES[job]), sorted(self.manifest.scopes[job]))
-                self.assertIn(f".github/workflows/framework-{job}.yml", self.manifest.scopes[job])
-                self.assertIn("scripts/framework/ci/**", self.manifest.scopes[job])
-                # The scope is the only filter: a path filter on a called workflow does not apply.
-                on = triggers(workflow(f"framework-{job}.yml"))
-                for trigger in on.values():
-                    self.assertNotIn("paths", trigger or {})
+                self.assertIn(".github/workflows/framework.yml", self.manifest.scopes[job])
+                self.assertIn("scripts/ci/**", self.manifest.scopes[job])
+        # The scope is the only filter: a path filter on a called workflow does not apply.
+        for trigger in triggers(workflow("framework.yml")).values():
+            self.assertNotIn("paths", trigger or {})
 
 
 @needs_selector
@@ -329,6 +354,10 @@ class FastTierTest(unittest.TestCase):
         self.assertFalse(result.fallback, result.reason)
         return set(ids_of(result.checks))
 
+    def framework_components(self):
+        return [(name, patterns) for name, patterns in self.manifest.components.items()
+                if name.startswith("framework-")]
+
     def assert_falls_back(self, changed):
         result = self.fast(changed)
         self.assertTrue(result.fallback, f"{changed} must fall back to the full tier")
@@ -338,10 +367,10 @@ class FastTierTest(unittest.TestCase):
         cases = [
             ["new_area/source.c"],
             ["CODEOWNERS"],
-            [".github/workflows/framework-ci.yml"],
+            [".github/workflows/framework.yml"],
             ["Jenkinsfile"],
-            ["scripts/framework/ci/checks.toml"],
-            ["scripts/framework/ci/tiers.py"],
+            ["scripts/ci/checks.toml"],
+            ["scripts/ci/tiers.py"],
             ["scripts/framework/check_boundary.py"],
             ["scripts/framework/include-check-pins.json"],
             ["scripts/framework/build-board.sh"],
@@ -390,14 +419,14 @@ class FastTierTest(unittest.TestCase):
         ids = self.ids(["tests/framework/fixture/image/src/policy.c", "docs/framework/architecture.md"])
         expected = (DOCS_READERS | C_CHECKS
                     | {"host-tests-sanitize-off", "host-coverage", "host-tests-sanitize-on"}
-                    | set(EXPECTED_FULL["boundary"]) | BASE_TWISTER)
+                    | set(EXPECTED_FULL["framework-boundary"]) | BASE_TWISTER)
         self.assertEqual(expected, ids)
         self.assertEqual([], [i for i in ids if i.endswith("-build")])
 
     def test_a_scenario_change_runs_twister_and_no_board_build(self):
         # The coverage report of the scenarios runs in the full tier only.
         ids = self.ids(["tests/framework/base/src/test_base.c"])
-        base = [i for i in EXPECTED_FULL["base"] if i not in ("base-build", "base-outputs", "base-config",
+        base = [i for i in EXPECTED_FULL["framework-base"] if i not in ("base-build", "base-outputs", "base-config",
                                                                "base-tls-policy", "base-symbols", "base-sbom",
                                                                "native-sim-coverage")]
         self.assertEqual(DOCS_READERS | C_CHECKS | set(base), ids)
@@ -410,15 +439,15 @@ class FastTierTest(unittest.TestCase):
 
     def test_a_management_change_runs_the_boundary_checks_and_no_board_build(self):
         ids = self.ids(["framework/management/management_page.c"])
-        expected = DOCS_READERS | C_CHECKS | set(EXPECTED_FULL["boundary"]) | BASE_TWISTER
+        expected = DOCS_READERS | C_CHECKS | set(EXPECTED_FULL["framework-boundary"]) | BASE_TWISTER
         self.assertEqual(expected, ids)
 
     def test_a_fast_run_is_never_larger_than_the_full_run_and_keeps_its_order(self):
-        for name, patterns in self.manifest.components.items():
+        for name, patterns in self.framework_components():
             changed = [patterns[0].replace("**", "x/y.c")]
             with self.subTest(component=name):
-                fast = self.fast(changed).checks
-                full = self.full(changed).checks
+                fast = framework(self.fast(changed).checks)
+                full = framework(self.full(changed).checks)
                 self.assertLessEqual(set(fast), set(full))
                 order = ids_of(full)
                 self.assertEqual(sorted(order.index(c.id) for c in fast), [order.index(c.id) for c in fast])
@@ -426,7 +455,7 @@ class FastTierTest(unittest.TestCase):
     def test_within_a_job_a_fast_run_runs_a_prefix_of_the_full_run(self):
         # A check may rely on what the checks before it in its job did (a fetch, a build), so a fast
         # run never skips a check and runs a later one of the same job.
-        for name, patterns in self.manifest.components.items():
+        for name, patterns in self.framework_components():
             changed = [patterns[0].replace("**", "x/y.c")]
             fast = by_job(self.fast(changed).checks)
             full = by_job(self.full(changed).checks)
@@ -435,7 +464,7 @@ class FastTierTest(unittest.TestCase):
                     self.assertEqual(full[job][: len(ids)], ids)
 
     def test_every_fast_component_selects_less_than_the_full_tier(self):
-        for name, patterns in self.manifest.components.items():
+        for name, patterns in self.framework_components():
             changed = [patterns[0].replace("**", "x/y.c")]
             with self.subTest(component=name):
                 self.assertLess(len(self.fast(changed).checks), len(self.full(changed).checks))
@@ -443,70 +472,6 @@ class FastTierTest(unittest.TestCase):
     def test_the_fallback_names_its_reason(self):
         self.assertIn("scripts/framework/check_boundary.py", self.fast(["scripts/framework/check_boundary.py"]).reason)
         self.assertIn("new_area/source.c", self.fast(["new_area/source.c"]).reason)
-
-
-@needs_selector
-class PatternTest(unittest.TestCase):
-    def test_patterns_follow_the_workflow_path_filter_rules(self):
-        self.assertTrue(tiers.matches("README.md", ["**.md"]))
-        self.assertTrue(tiers.matches("docs/framework/a/b.md", ["**.md"]))
-        self.assertTrue(tiers.matches("docs/framework/a/b.png", ["docs/framework/**"]))
-        self.assertFalse(tiers.matches("docsx/a", ["docs/framework/**"]))
-        self.assertTrue(tiers.matches("tests/framework/fixture/image/Kconfig", ["**/Kconfig*"]))
-        self.assertTrue(tiers.matches("Kconfig", ["**/Kconfig*"]))
-        self.assertTrue(tiers.matches("tests/framework/fixture/image/conf/net.conf", ["**/*.conf"]))
-        self.assertFalse(tiers.matches("tests/framework/fixture/image/src/a.c", ["tests/framework/fixture/image/*.c"]))
-
-    def test_a_later_negation_removes_earlier_matches(self):
-        patterns = ["**", "!docs/framework/**", "!**.md", "docs/framework/keep-*.md"]
-        self.assertTrue(tiers.matches("tests/framework/fixture/image/src/a.c", patterns))
-        self.assertFalse(tiers.matches("docs/framework/glossary.md", patterns))
-        self.assertFalse(tiers.matches("README.md", patterns))
-        self.assertTrue(tiers.matches("docs/framework/keep-this.md", patterns))
-
-
-@needs_selector
-class ManifestValidationTest(unittest.TestCase):
-    BASE = textwrap.dedent("""\
-        version = 1
-        [selection]
-        docs = ["docs/framework/**"]
-        escalate = []
-        max_components = 3
-        [components]
-        a = ["a/**"]
-        [jobs.one]
-        description = "one"
-        """)
-
-    def load(self, text):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "checks.toml"
-            path.write_text(self.BASE + text)
-            return tiers.load_manifest(path)
-
-    def test_a_valid_manifest_loads(self):
-        manifest = self.load('[[check]]\nid = "x"\njob = "one"\nrun = "true"\nfast = ["a"]\n')
-        self.assertEqual(["x"], [c.id for c in manifest.checks])
-
-    def test_mistakes_are_rejected(self):
-        cases = [
-            ('[[check]]\nid = "x"\njob = "two"\nrun = "true"\n', "unknown job"),
-            ('[[check]]\nid = "x"\njob = "one"\nrun = "true"\nfast = ["b"]\n', "unknown component"),
-            ('[[check]]\nid = "x"\njob = "one"\nrun = "true"\n[[check]]\nid = "x"\njob = "one"\nrun = "true"\n',
-             "duplicate"),
-            ('[[check]]\nid = "x"\njob = "one"\nrun = "true"\nfsat = "always"\n', "unknown key"),
-            ('[[check]]\nid = "x"\njob = "one"\nrun = "true"\nscope = "nowhere"\n', "unknown scope"),
-            ('[[check]]\nid = "x"\njob = "one"\nrun = "true"\ntiers = ["fast"]\n', "tiers"),
-            ('[[check]]\nid = "x"\njob = "one"\nrun = "true"\nfast = "sometimes"\n', "fast"),
-            ('[[check]]\nid = "x"\njob = "one"\nrun = "true"\ntiers = ["nightly"]\nfast = "always"\n', "fast"),
-            ('[jobs.two]\ndescription = "two"\n[[check]]\nid = "x"\njob = "one"\nrun = "true"\n', "no checks"),
-        ]
-        for text, words in cases:
-            with self.subTest(words=words):
-                with self.assertRaises(tiers.ManifestError) as caught:
-                    self.load(text)
-                self.assertIn(words, str(caught.exception))
 
 
 def git(directory, *arguments):
@@ -525,211 +490,6 @@ def commit(directory, files):
     return git(directory, "rev-parse", "HEAD")
 
 
-@needs_selector
-class ChangedFilesTest(unittest.TestCase):
-    """The change comes from plain git: the files since the merge base with the comparison base."""
-
-    def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="ci-tiers-test-")
-        self.addCleanup(self.temporary.cleanup)
-        root = Path(self.temporary.name)
-        origin = root / "origin"
-        origin.mkdir()
-        git(origin, "init", "-q")
-        commit(origin, {"README.md": "a\n", "src/a.c": "int a;\n" * 20})
-        self.clone = root / "clone"
-        git(root, "clone", "-q", str(origin), str(self.clone))
-        git(self.clone, "checkout", "-q", "-b", "topic")
-        self.origin = origin
-        self.root = root
-
-    def changed(self, base="origin/main", clone=None):
-        return tiers.changed_files(clone or self.clone, base)
-
-    def docs_only(self):
-        files = self.changed().files
-        return files is not None and tiers.is_docs_only(files, ["docs/framework/**", "**.md"])
-
-    def test_a_documentation_change_is_documentation_only(self):
-        commit(self.clone, {"docs/framework/data.txt": "d\n", "tests/README.md": "t\n"})
-        self.assertTrue(self.docs_only())
-
-    def test_a_source_change_is_not(self):
-        commit(self.clone, {"src/b.c": "int b;\n"})
-        self.assertFalse(self.docs_only())
-
-    def test_a_source_file_moved_into_the_documentation_is_not(self):
-        (self.clone / "docs" / "framework").mkdir(parents=True)
-        git(self.clone, "mv", "src/a.c", "docs/framework/a.md")
-        commit(self.clone, {})
-        self.assertEqual(["docs/framework/a.md", "src/a.c"], self.changed().files)
-        self.assertFalse(self.docs_only())
-
-    def test_an_empty_change_is_not(self):
-        commit(self.clone, {})
-        self.assertEqual([], self.changed().files)
-        self.assertFalse(self.docs_only())
-
-    def test_changes_made_only_on_the_target_branch_are_not_counted(self):
-        commit(self.origin, {"src/main-only.c": "int m;\n"})
-        git(self.clone, "fetch", "-q", "origin")
-        mine = commit(self.clone, {"docs/framework/mine.md": "m\n"})
-        change = self.changed()
-        self.assertEqual(["docs/framework/mine.md"], change.files)
-        self.assertEqual(git(self.clone, "rev-parse", f"{mine}^"), change.diff_base)
-
-    def test_a_previous_commit_that_a_shallow_clone_lacks_is_fetched(self):
-        # The post-merge comparison base is the commit before the push; a clone without it fetches it.
-        before = commit(self.origin, {"src/b.c": "int BAD;\n"})
-        commit(self.origin, {"src/c.c": "int c;\n"})
-        commit(self.origin, {"src/d.c": "int d;\n"})
-        shallow = self.root / "shallow"
-        git(self.root, "clone", "-q", "--depth", "1", f"file://{self.origin}", str(shallow))
-        lacks = subprocess.run(["git", "-C", str(shallow), "cat-file", "-e", before + "^{commit}"],
-                               capture_output=True)
-        self.assertNotEqual(0, lacks.returncode, "the clone must lack the previous commit")
-        self.assertEqual(["src/c.c", "src/d.c"], self.changed(before, shallow).files)
-
-    def test_an_unknown_base_gives_no_change(self):
-        self.assertIsNone(self.changed(base="origin/no-such-branch").files)
-        self.assertIsNone(self.changed(base="0" * 40).files)
-        self.assertIsNone(self.changed(base=None).files)
-
-
-@needs_selector
-class ContextTest(unittest.TestCase):
-    """The tier and base of `auto` come from either CI system's environment."""
-
-    def context(self, env, event=None):
-        with tempfile.TemporaryDirectory() as directory:
-            if event is not None:
-                path = Path(directory) / "event.json"
-                path.write_text(json.dumps(event))
-                env = {**env, "GITHUB_EVENT_PATH": str(path)}
-            return tiers.ci_context(env)
-
-    def github(self, name, event, **extra):
-        return self.context({"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": name, **extra}, event)
-
-    def test_github_events(self):
-        draft = self.github("pull_request", {"pull_request": {"draft": True}}, GITHUB_BASE_REF="main")
-        ready = self.github("pull_request", {"pull_request": {"draft": False}}, GITHUB_BASE_REF="main")
-        self.assertEqual(("fast", "origin/main", "change-request"), draft)
-        self.assertEqual(("full", "origin/main", "change-request"), ready)
-        repository = {"default_branch": "main"}
-        merged = self.github("push", {"before": "a" * 40, "repository": repository}, GITHUB_REF="refs/heads/main")
-        self.assertEqual(("full", "a" * 40, "post-merge"), merged)
-        self.assertEqual(("nightly", None, "scheduled"), self.github("schedule", {}))
-        self.assertEqual(("full", None, "manual"), self.github("workflow_dispatch", {}))
-
-    def test_jenkins_builds(self):
-        jenkins = {"JENKINS_URL": "https://ci.example.invalid/"}
-        change = self.context({**jenkins, "CHANGE_ID": "12", "CHANGE_TARGET": "main", "BRANCH_NAME": "PR-12"})
-        self.assertEqual(("full", "origin/main", "change-request"), change)
-        merged = self.context({**jenkins, "BRANCH_NAME": "main", "GIT_PREVIOUS_SUCCESSFUL_COMMIT": "c" * 40})
-        self.assertEqual(("full", "c" * 40, "post-merge"), merged)
-        self.assertEqual(("full", None, "first-build"), self.context({**jenkins, "BRANCH_NAME": "main"}))
-        self.assertEqual(("fast", "origin/main", "branch"), self.context({**jenkins, "BRANCH_NAME": "feature/x"}))
-        timer = self.context({**jenkins, "BRANCH_NAME": "main", "CRUX_CI_TRIGGER": "timer"})
-        self.assertEqual(("nightly", None, "scheduled"), timer)
-
-    def test_a_local_run_is_fast_against_main(self):
-        self.assertEqual(("fast", "origin/main", "local"), self.context({}))
-
-
-@needs_selector
-class RunnerTest(unittest.TestCase):
-    """Run a small map file end to end through scripts/framework/ci/run-tier.sh."""
-
-    MANIFEST = textwrap.dedent("""\
-        version = 1
-        [selection]
-        docs = ["docs/framework/**"]
-        escalate = []
-        max_components = 3
-        [components]
-        a = ["a/**"]
-        [jobs.one]
-        description = "one"
-        env = { CI_TEST_JOB_VALUE = "job" }
-        [jobs.two]
-        description = "two"
-        [[check]]
-        id = "first"
-        job = "one"
-        run = "echo first-ran $CI_TEST_JOB_VALUE $CRUX_CI_TIER"
-        [[check]]
-        id = "fails"
-        job = "one"
-        run = "echo about-to-fail; exit 3"
-        [[check]]
-        id = "after"
-        job = "one"
-        run = "echo after-ran"
-        [[check]]
-        id = "other"
-        job = "two"
-        run = "echo other-ran"
-        """)
-
-    def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="ci-runner-test-")
-        self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
-        git(self.root, "init", "-q")
-        (self.root / "checks.toml").write_text(self.MANIFEST)
-        commit(self.root, {"a/x.c": "x\n"})
-
-    def run_tier(self, *arguments):
-        env = {key: value for key, value in os.environ.items()
-               if not key.startswith(("GITHUB_", "CHANGE_", "JENKINS_", "CRUX_CI_"))}
-        env["CRUX_CI_PYTHON"] = sys.executable
-        command = [str(REPO / "scripts/framework/ci/run-tier.sh"), *arguments, "--manifest", str(self.root / "checks.toml"),
-                   "--root", str(self.root)]
-        return subprocess.run(command, cwd=self.root, env=env, capture_output=True, text=True, check=False)
-
-    def test_the_first_failure_stops_the_job_and_names_the_rerun(self):
-        result = self.run_tier("full", "--job", "one")
-        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
-        self.assertIn("first-ran job full", result.stdout)
-        self.assertIn("about-to-fail", result.stdout)
-        self.assertNotIn("after-ran", result.stdout)
-        self.assertNotIn("other-ran", result.stdout)
-        self.assertIn("scripts/framework/ci/run-tier.sh full --job one --check fails", result.stderr)
-        self.assertIn("docs/framework/contributing.md#ci-tiers", result.stderr)
-
-    def test_junit_and_logs_are_written(self):
-        self.run_tier("full", "--job", "one")
-        suite = ET.parse(self.root / "build/ci/one.junit.xml").getroot().find("testsuite")
-        cases = {case.get("name"): case for case in suite.iter("testcase")}
-        self.assertEqual({"first", "fails", "after"}, set(cases))
-        self.assertIsNotNone(cases["fails"].find("failure"))
-        self.assertIsNotNone(cases["after"].find("skipped"))
-        self.assertIn("about-to-fail", (self.root / "build/ci/logs/one/fails.log").read_text())
-
-    def test_plan_and_count_run_nothing(self):
-        plan = self.run_tier("full", "--job", "two", "--plan")
-        self.assertEqual(0, plan.returncode, plan.stderr)
-        self.assertIn("two: other", plan.stdout)
-        self.assertNotIn("other-ran", plan.stdout)
-        self.assertEqual("3", self.run_tier("full", "--job", "one", "--count").stdout.strip())
-
-    def test_usage_errors_exit_2(self):
-        self.assertEqual(2, self.run_tier("sometimes").returncode)
-        self.assertEqual(2, self.run_tier("full", "--job", "three").returncode)
-        self.assertEqual(2, self.run_tier("full", "--check", "missing").returncode)
-
-    def test_the_real_map_file_plans_without_running_anything(self):
-        env = {key: value for key, value in os.environ.items()
-               if not key.startswith(("GITHUB_", "CHANGE_", "JENKINS_", "CRUX_CI_"))}
-        env["CRUX_CI_PYTHON"] = sys.executable
-        result = subprocess.run([str(REPO / "scripts/framework/ci/run-tier.sh"), "nightly", "--plan"], cwd=REPO, env=env,
-                                capture_output=True, text=True, check=False)
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(len(flat(nightly_expected())),
-                         len([line for line in result.stdout.splitlines() if ": " in line and not line.startswith("Tier")]))
-
-
 # --- the CI files ---------------------------------------------------------------------------------
 
 PLAN = "Plan the checks of this tier"
@@ -745,6 +505,7 @@ def job_id_of(step_run):
     return (match.group(1) or match.group(2)) if match else None
 
 
+@ci_map.needs_workflows
 class WorkflowTest(unittest.TestCase):
     """A workflow job only sets up its runner and calls the repository scripts."""
 
@@ -804,15 +565,15 @@ class WorkflowTest(unittest.TestCase):
         for name, job_id, job in self.jobs():
             steps = {s.get("name"): s for s in job["steps"]}
             with self.subTest(workflow=name, job=job_id):
-                run = re.fullmatch(r'scripts/framework/ci/run-tier\.sh "\$TIER" --job ' + target, steps[RUN]["run"].strip())
+                run = re.fullmatch(r'scripts/ci/run-tier\.sh "\$TIER" --job ' + target, steps[RUN]["run"].strip())
                 self.assertIsNotNone(run, steps[RUN]["run"])
                 self.assertEqual(CLONE, steps[RUN]["working-directory"])
                 plan = steps[PLAN]["run"]
-                self.assertIn(f'scripts/framework/ci/run-tier.sh "$TIER" --job {run.group(0).split("--job ")[1]} --plan', plan)
-                self.assertIn(f'scripts/framework/ci/run-tier.sh "$TIER" --job {run.group(0).split("--job ")[1]} --count', plan)
+                self.assertIn(f'scripts/ci/run-tier.sh "$TIER" --job {run.group(0).split("--job ")[1]} --plan', plan)
+                self.assertIn(f'scripts/ci/run-tier.sh "$TIER" --job {run.group(0).split("--job ")[1]} --count', plan)
                 if "Prepare the workspace" in steps:
                     prepare = steps["Prepare the workspace"]
-                    self.assertEqual(f'scripts/framework/ci/prepare-job.sh {run.group(0).split("--job ")[1]}',
+                    self.assertEqual(f'scripts/ci/prepare-job.sh {run.group(0).split("--job ")[1]}',
                                      prepare["run"].strip())
                     self.assertEqual(CLONE, prepare["working-directory"])
 
@@ -865,7 +626,7 @@ class WorkflowTest(unittest.TestCase):
                 self.assertEqual(name.removesuffix(".yml"), job_id)
                 self.assertEqual({"tier": "${{ inputs.tier }}", "base": "${{ inputs.base }}"}, ci[job_id]["with"])
                 self.assertIn(job_id, ci["ci-gate"]["needs"])
-        self.assertEqual(set(WORKFLOW_JOBS), {p.name for p in WORKFLOWS.glob("framework-*.yml")})
+        self.assertEqual(set(WORKFLOW_JOBS), {p.name for p in WORKFLOWS.glob("framework*.yml")})
 
     def test_each_workflow_is_named_for_its_file(self):
         # The Actions list shows the name; Crux's ci.yml is named ci.
@@ -890,7 +651,7 @@ class WorkflowTest(unittest.TestCase):
     def test_the_pinned_tools_of_the_workflows_are_those_of_the_jenkins_tools_list(self):
         # The Jenkins jobs take their tools from this list, so the two must agree.
         pins = dict(re.findall(r"^([A-Za-z0-9_.-]+)==(\S+)$",
-                               (REPO / "scripts/framework/ci/requirements-tools.txt").read_text(), re.MULTILINE))
+                               (REPO / "scripts/ci/requirements-tools.txt").read_text(), re.MULTILINE))
         for name in WORKFLOW_JOBS:
             for tool, version in re.findall(r"\b(cmake|ninja|west|clang-format|pyyaml)==([\d.]+)",
                                             (WORKFLOWS / name).read_text()):
@@ -900,7 +661,7 @@ class WorkflowTest(unittest.TestCase):
 
 @ci_map.needs_tomllib
 class PrepareJobTest(unittest.TestCase):
-    """scripts/framework/ci/prepare-job.sh knows every job and refuses another."""
+    """scripts/ci/prepare-job.sh knows every job and refuses another."""
 
     def test_every_job_of_the_map_file_has_a_branch(self):
         for job in ci_map.data()["jobs"]:
@@ -914,19 +675,19 @@ class PrepareJobTest(unittest.TestCase):
             copy = Path(directory) / "elsewhere" / "scripts" / "ci"
             copy.mkdir(parents=True)
             (copy / "prepare-job.sh").write_text(ci_map.PREPARE.read_text())
-            result = subprocess.run(["bash", str(copy / "prepare-job.sh"), "tooling"], capture_output=True, text=True)
+            result = subprocess.run(["bash", str(copy / "prepare-job.sh"), "framework-tooling"], capture_output=True, text=True)
             self.assertEqual(2, result.returncode)
             self.assertIn(CLONE, result.stderr)
 
     def test_the_build_jobs_fetch_the_workspace_and_install_the_sdk(self):
-        for job in ("minimal", "budget-minimal"):
+        for job in ("framework-minimal", "framework-budget-minimal"):
             with self.subTest(job=job):
                 branch = ci_map.prepare_branch(job)
                 self.assertIn("fetch_workspace", branch)
                 self.assertIn("install_sdk", branch)
 
     def test_the_jobs_with_the_mbed_group_install_the_sdk_after_they_fetched_its_modules(self):
-        for job, sdk in (("base", "base-sdk"), ("budget-base", "budget-base-sdk")):
+        for job, sdk in (("framework-base", "base-sdk"), ("framework-budget-base", "budget-base-sdk")):
             with self.subTest(job=job):
                 branch = ci_map.prepare_branch(job)
                 self.assertNotIn("install_sdk", branch)
@@ -934,14 +695,14 @@ class PrepareJobTest(unittest.TestCase):
                 ids = ci_map.ids(job)
                 switch = next(i for i in ids if "+crux-secure-management" in ci_map.run(i))
                 self.assertLess(ids.index(switch), ids.index(sdk))
-                self.assertIn("scripts/framework/ci/install-sdk.sh zephyr", ci_map.run(sdk))
+                self.assertIn("scripts/ci/install-sdk.sh zephyr", ci_map.run(sdk))
 
 
 class FrameworkWorkspaceTest(unittest.TestCase):
     """The framework jobs' west workspace: Crux's manifest without the wolf projects.
 
     Before the import, the framework's own manifest imported Crux with a name blocklist. Crux is
-    now the manifest repository, so scripts/framework/ci/west-framework.yml imports Crux's own
+    now the manifest repository, so scripts/ci/west-framework.yml imports Crux's own
     west.yml through `self: import:` with the same blocklist.
     """
 
@@ -984,7 +745,7 @@ class FrameworkWorkspaceTest(unittest.TestCase):
         inits = [line.strip() for line in text.splitlines() if "west init" in line and not line.strip().startswith("#")]
         self.assertTrue(inits)
         for line in inits:
-            self.assertEqual(f"west init -l --mf scripts/framework/ci/west-framework.yml {CLONE}", line)
+            self.assertEqual(f"west init -l --mf scripts/ci/west-framework.yml {CLONE}", line)
 
     @unittest.skipIf(importlib.util.find_spec("west") is None, "west is not installed")
     def test_west_resolves_it_without_the_wolf_projects(self):
@@ -993,7 +754,7 @@ class FrameworkWorkspaceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory)
             clone = workspace / CLONE
-            (clone / "scripts/framework/ci").mkdir(parents=True)
+            (clone / "scripts/ci").mkdir(parents=True)
             crux = yaml.safe_load((REPO / "west.yml").read_text())
             for project in crux["manifest"]["projects"]:
                 project.pop("import", None)
@@ -1001,7 +762,7 @@ class FrameworkWorkspaceTest(unittest.TestCase):
             (clone / "west.yml").write_text(yaml.safe_dump(crux, sort_keys=False))
             framework = yaml.safe_load(FRAMEWORK_MANIFEST.read_text())
             framework["manifest"]["self"].pop("west-commands")
-            (clone / "scripts/framework/ci/west-framework.yml").write_text(yaml.safe_dump(framework))
+            (clone / "scripts/ci/west-framework.yml").write_text(yaml.safe_dump(framework))
             git(clone, "init", "-q")
             west = [sys.executable, "-m", "west"]
             # The dev container sets ZEPHYR_BASE to its own workspace, and west then searches for the
@@ -1014,7 +775,7 @@ class FrameworkWorkspaceTest(unittest.TestCase):
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
                 return result.stdout
 
-            run("init", "-l", "--mf", "scripts/framework/ci/west-framework.yml", CLONE)
+            run("init", "-l", "--mf", "scripts/ci/west-framework.yml", CLONE)
 
             def listing():
                 out = run("list", "--all", "-f", "{name} {active}")
@@ -1034,7 +795,7 @@ class FrameworkWorkspaceTest(unittest.TestCase):
 
 
 class ScriptRootTest(unittest.TestCase):
-    """The scripts that find a folder by their own place climb to the right one from scripts/framework/ci/."""
+    """The scripts that find a folder by their own place climb to the right one from scripts/ci/."""
 
     # Script, and the folder it means: the repository root or the west workspace folder above it.
     TARGETS = {"check-patch-range.sh": REPO, "prepare-job.sh": REPO, "budget.sh": REPO.parent,
@@ -1042,7 +803,7 @@ class ScriptRootTest(unittest.TestCase):
 
     def test_each_climbs_to_its_folder(self):
         for name, target in self.TARGETS.items():
-            path = REPO / "scripts/framework/ci" / name
+            path = REPO / "scripts/ci" / name
             with self.subTest(script=name):
                 match = re.search(r'dirname "\$\{BASH_SOURCE\[0\]\}"\)((?:/\.\.)+)', path.read_text())
                 self.assertIsNotNone(match)
@@ -1051,15 +812,15 @@ class ScriptRootTest(unittest.TestCase):
     def test_prepare_job_accepts_the_clone_folder(self):
         # A job that prepares nothing passes the folder check and changes nothing.
         with tempfile.TemporaryDirectory() as directory:
-            copy = Path(directory) / CLONE / "scripts/framework/ci" / "prepare-job.sh"
+            copy = Path(directory) / CLONE / "scripts/ci" / "prepare-job.sh"
             copy.parent.mkdir(parents=True)
             copy.write_text(ci_map.PREPARE.read_text())
-            result = subprocess.run(["bash", str(copy), "tooling"], capture_output=True, text=True)
+            result = subprocess.run(["bash", str(copy), "framework-tooling"], capture_output=True, text=True)
             self.assertEqual(0, result.returncode, result.stderr)
 
 
 class InstallSdkTest(unittest.TestCase):
-    SCRIPT = REPO / "scripts/framework/ci/install-sdk.sh"
+    SCRIPT = REPO / "scripts/ci/install-sdk.sh"
 
     def run_script(self, env, *arguments):
         return subprocess.run(["bash", str(self.SCRIPT), *arguments], capture_output=True, text=True,
@@ -1098,81 +859,89 @@ class InstallSdkTest(unittest.TestCase):
 
 @ci_map.needs_tomllib
 class JenkinsTest(unittest.TestCase):
-    """The Jenkins wrapper runs the same jobs, through the same scripts, as the GitHub workflows."""
+    """The root Jenkinsfile runs the framework jobs, through the same scripts, as the GitHub workflow."""
 
     @classmethod
     def setUpClass(cls):
-        cls.jenkinsfile = (REPO / "scripts" / "framework" / "pending" / "Jenkinsfile").read_text()
-        cls.run_job = (REPO / "scripts/framework/ci/jenkins/run-job.sh").read_text()
+        cls.jenkinsfile = (REPO / "Jenkinsfile").read_text()
+        cls.run_job = (REPO / "scripts/ci/jenkins/run-job.sh").read_text()
         cls.jobs = list(ci_map.data()["jobs"])
 
+    def stages(self):
+        return re.findall(r"stage\('(framework-[\w-]+)'\) \{\n\s+(agent .*)\n\s+steps \{ script \{ "
+                          r"(run(?:Agent)?Job)\('([\w-]+)'\) \} \}", self.jenkinsfile)
+
     def test_every_job_has_a_stage_that_runs_it(self):
-        stages = re.findall(r"stage\('([\w-]+)'\) \{\n\s+agent .*\n\s+steps \{ script \{ runJob\('([\w-]+)'\) \} \}",
-                            self.jenkinsfile)
-        self.assertEqual(sorted((job, job) for job in self.jobs), sorted(stages))
+        self.assertEqual(sorted(self.jobs), sorted(stage for stage, _, _, job in self.stages() if stage == job))
+        self.assertEqual(len(self.jobs), len(self.stages()))
 
     def test_the_stages_call_only_the_repository_scripts(self):
-        self.assertEqual(["scripts/framework/ci/jenkins/run-job.sh ${job}"], re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile))
-        self.assertIn('scripts/framework/ci/prepare-job.sh "$job"', self.run_job)
-        self.assertIn('exec scripts/framework/ci/run-tier.sh "$tier" --job "$job"', self.run_job)
+        self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}"], re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile))
+        self.assertIn('scripts/ci/prepare-job.sh "$job"', self.run_job)
+        self.assertIn('exec scripts/ci/run-tier.sh "$tier" --job "$job"', self.run_job)
 
-    def test_every_container_stage_builds_the_dev_container_image_without_j_link(self):
-        # The CI stage of Crux's Dockerfile, as scripts/ci/jenkins/ci-image.sh builds it; the build context is the
-        # repository root, which the Dockerfile needs for .devcontainer/certs and .devcontainer/jlink.
-        agents = re.findall(r"agent \{ dockerfile \{([^}]*)\}", self.jenkinsfile)
-        self.assertEqual(len(self.jobs) - 1, len(agents))
-        for agent in agents:
-            self.assertIn("filename '.devcontainer/Dockerfile'; dir '.'", agent)
-            self.assertIn("--build-arg CRUX_JLINK=0 --target ci", agent)
-        # The Dev container job builds the image itself, so it runs on an agent with Docker.
-        self.assertRegex(self.jenkinsfile, r"stage\('devcontainer'\) \{\n\s+agent \{ node \{ label 'docker'")
+    def test_every_container_stage_runs_in_the_ci_image_without_j_link(self):
+        # runJob runs a job in the CI image of scripts/ci/jenkins/ci-image.sh: the ci stage of Crux's
+        # Dockerfile without the J-Link software. The Dev container job builds its image itself, so it
+        # runs on an agent with Docker.
+        image = (REPO / "scripts/ci/jenkins/ci-image.sh").read_text()
+        self.assertIn("build_args=(--build-arg CRUX_JLINK=0 --target ci -f .devcontainer/Dockerfile)", image)
+        for stage, agent, runner, _ in self.stages():
+            with self.subTest(stage=stage):
+                if stage == "framework-devcontainer":
+                    self.assertEqual("runAgentJob", runner)
+                    self.assertIn("label 'docker'", agent)
+                else:
+                    self.assertEqual("runJob", runner)
+                    self.assertIn("label ''", agent)
 
     def test_every_stage_checks_the_repository_out_as_crux(self):
         # west-framework.yml (self: path crux), prepare-job.sh (west init -l ... crux) and
         # scripts/bootstrap-zephyr.sh, which the Dev container job runs, all expect the folder name crux.
-        workspaces = re.findall(r'customWorkspace "([^"]+)"', self.jenkinsfile)
-        self.assertEqual(len(self.jobs), len(workspaces))
-        for path in workspaces:
-            self.assertTrue(path.endswith("/crux"), path)
-        self.assertIn("The repository is checked out as <stage workspace>/crux,", self.jenkinsfile)
+        for stage, agent, _, _ in self.stages():
+            with self.subTest(stage=stage):
+                self.assertIn(f'customWorkspace "crux-ci/${{env.BUILD_TAG}}/{stage}/crux"', agent)
 
     def test_the_jenkins_tools_and_pins_come_from_the_repository_files(self):
-        self.assertIn("scripts/framework/ci/requirements-tools.txt", self.run_job)
+        self.assertIn("scripts/ci/requirements-tools.txt", self.run_job)
         self.assertIn("scripts/framework/include-check-pins.json", self.run_job)
 
-    def test_the_sdk_version_is_the_one_of_the_workflows_and_the_image(self):
+    @ci_map.needs_workflows
+    def test_the_sdk_version_is_the_one_of_the_workflow_and_the_image(self):
         version = re.search(r"SDK_VERSION = '([\d.]+)'", self.jenkinsfile).group(1)
+        self.assertIn(f"ZEPHYR_SDK_INSTALL_DIR = '/opt/crux-cache/sdk/zephyr-sdk-{version}'", self.jenkinsfile)
         self.assertIn(f"/opt/crux-cache/sdk/zephyr-sdk-{version}", (REPO / ".devcontainer/devcontainer.json").read_text())
-        self.assertIn(f"/opt/crux-cache/sdk/zephyr-sdk-{version}", (REPO / "scripts/framework/ci/devcontainer-exec.sh").read_text())
-        for name in ("framework-ci.yml", "framework-budget.yml", "framework-rebuild.yml", "framework-release.yml"):
-            for job in workflow(name)["jobs"].values():
-                if "SDK_VERSION" in job.get("env", {}):
-                    self.assertEqual(version, job["env"]["SDK_VERSION"], name)
+        self.assertIn(f"/opt/crux-cache/sdk/zephyr-sdk-{version}", (REPO / "scripts/ci/devcontainer-exec.sh").read_text())
+        for job in workflow("framework.yml")["jobs"].values():
+            if "SDK_VERSION" in job.get("env", {}):
+                self.assertEqual(version, job["env"]["SDK_VERSION"])
 
-    def test_the_jenkins_files_archive_only_the_check_reports(self):
+    def test_the_jenkins_file_archives_only_the_check_reports(self):
         # Hashes only: no image, ELF or map file leaves a build (CONTRIBUTING, Content rules).
-        self.assertEqual(["build/ci/**"], re.findall(r"archiveArtifacts [^\n]*artifacts: '([^']+)'", self.jenkinsfile))
+        archived = set(re.findall(r"archiveArtifacts [^\n]*artifacts: '([^']+)'", self.jenkinsfile))
+        self.assertEqual({"build/ci/**", "build/ci/ci-image.txt"}, archived)
 
     def test_no_github_workflow_runs_the_jenkins_files(self):
         for path in WORKFLOWS.glob("*.yml"):
             with self.subTest(workflow=path.name):
                 self.assertNotIn("Jenkinsfile", path.read_text())
-                self.assertNotIn("scripts/framework/ci/jenkins", path.read_text())
+                self.assertNotIn("scripts/ci/jenkins", path.read_text())
 
 
 class TierSectionReferences(unittest.TestCase):
-    """The tiers are described in docs/framework/contributing.md; Crux's CONTRIBUTING.md has no such
-    section, so every pointer to it names the framework guide (ADR-0032)."""
+    """docs/ci.md describes the tiers of every job, the framework jobs included; the framework guide
+    keeps a short CI tiers section that points there, and Crux's CONTRIBUTING.md has none."""
 
-    def test_every_pointer_to_the_ci_tiers_section_names_the_framework_guide(self):
+    def test_every_pointer_to_the_ci_tiers_names_the_ci_page(self):
         root = Path(__file__).resolve().parents[3]
-        guide = root / "docs" / "framework" / "contributing.md"
-        self.assertRegex(guide.read_text(), r"(?m)^#+ CI tiers$")
+        guide = (root / "docs" / "framework" / "contributing.md").read_text()
+        self.assertRegex(guide, r"(?m)^#+ CI tiers$")
+        self.assertIn("(../ci.md#framework-jobs)", guide)
         self.assertNotRegex((root / "CONTRIBUTING.md").read_text(), r"(?m)^#+ CI tiers$")
         names = subprocess.run(
             ["git", "-C", str(root), "grep", "-l", "-E",
-             r"CONTRIBUTING\.md(#ci-tiers|, CI tiers| \(section .CI tiers)", "--",
-             ".", ":!docs/framework/changelog.md", ":!docs/evidence"],
+             r"CONTRIBUTING\.md(#ci-tiers|, CI tiers| \(section .CI tiers)|contributing\.md#ci-tiers", "--",
+             ".", ":!docs/framework/changelog.md", ":!docs/evidence", ":!tests/framework/tooling/test_ci_tiers.py"],
             capture_output=True, text=True).stdout.split()
         self.assertEqual([], names)
 

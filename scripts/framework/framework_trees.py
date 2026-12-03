@@ -31,7 +31,7 @@ TREES = (
     "docs/framework",
     ".gitleaksignore",
 )
-WORKFLOWS = ":(glob).github/workflows/framework-*.yml"
+WORKFLOWS = ".github/workflows/framework.yml"
 
 
 def pathspecs(repo):
@@ -40,7 +40,7 @@ def pathspecs(repo):
     found = [tree for tree in TREES if (repo / tree).exists()]
     if not found:
         return []
-    if any((repo / ".github" / "workflows").glob("framework-*.yml")):
+    if (repo / WORKFLOWS).is_file():
         found.append(WORKFLOWS)
     return found
 

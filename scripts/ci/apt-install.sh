@@ -6,7 +6,7 @@
 # packages.microsoft.com) cannot fail the job. The workflows call it; Jenkins does not, because its
 # stages run in the Dev Container image, which installs its packages in the Dockerfile.
 #
-#   scripts/framework/ci/apt-install.sh [--no-install-recommends] PACKAGE[=VERSION]...
+#   scripts/ci/apt-install.sh [--no-install-recommends] PACKAGE[=VERSION]...
 #
 # The options are documented: -o and Dir::Etc::sourcelist in apt.conf(5), APT::Get::List-Cleanup
 # in apt-get(8), Dir::Etc::SourceParts in apt's configure-index. "-" names a folder that does not

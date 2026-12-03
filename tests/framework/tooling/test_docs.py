@@ -8,6 +8,7 @@ import re
 import unittest
 
 import yaml
+import ci_map  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 # Approved behaviour change: the repository is the framework module that products import,
@@ -135,8 +136,8 @@ class Dependencies(unittest.TestCase):
 
     def framework_projects(self):
         """The projects of the framework's CI workspace: Crux's west.yml through the self import of
-        scripts/framework/ci/west-framework.yml, without its blocklist, plus that file's projects."""
-        own = yaml.safe_load((ROOT / "scripts" / "framework" / "ci" / "west-framework.yml").read_text())["manifest"]
+        scripts/ci/west-framework.yml, without its blocklist, plus that file's projects."""
+        own = yaml.safe_load((ROOT / "scripts" / "ci" / "west-framework.yml").read_text())["manifest"]
         imported = own["self"]["import"]
         crux = yaml.safe_load((ROOT / imported["file"]).read_text())["manifest"]
         blocked = set(imported["name-blocklist"])
@@ -203,7 +204,7 @@ class Dependencies(unittest.TestCase):
     def test_the_page_names_the_workspace_manifest_and_the_crux_manifest_it_imports(self):
         # The framework no longer pins Crux (ADR-0032); its CI workspace imports Crux's own west.yml.
         page = " ".join(text("docs/framework/dependencies.md").split())
-        self.assertIn("`scripts/framework/ci/west-framework.yml`", page)
+        self.assertIn("`scripts/ci/west-framework.yml`", page)
         self.assertIn("imports Crux's own `west.yml`", page)
         self.assertNotIn("bf9a0bb1", page)
 
@@ -250,6 +251,7 @@ class CiEvidenceRationale(unittest.TestCase):
         self.assertNotIn("WSL2", text("docs/framework/getting-started.md"))
 
 
+@ci_map.needs_workflows
 class Contributing(unittest.TestCase):
     """The guide names the CI jobs and the build configurations that the workflows actually define."""
 
@@ -259,17 +261,17 @@ class Contributing(unittest.TestCase):
 
     def build_steps(self):
         # Found in ci.yml alone, independently of the Budget matrix: every job named "<name> build (...)".
-        names = [job["name"] for job in self.workflow("framework-ci.yml")["jobs"].values()]
+        names = [job["name"] for job in self.workflow("framework.yml")["jobs"].values()]
         steps = [m.group(1) for m in (re.match(r"(\S+) build \(", n) for n in names) if m]
         self.assertTrue(steps, "no build job of a configuration found in ci.yml")
         return steps
 
     def budget_steps(self):
-        matrix = self.workflow("framework-budget.yml")["jobs"]["budget"]["strategy"]["matrix"]
+        matrix = self.workflow("framework.yml")["jobs"]["budget"]["strategy"]["matrix"]
         return list(matrix["config"])
 
     def other_job_names(self):
-        return [job["name"] for job in self.workflow("framework-ci.yml")["jobs"].values()]
+        return [job["name"] for job in self.workflow("framework.yml")["jobs"].values()]
 
     def test_the_release_page_names_the_identity_definition_that_the_dry_run_prints(self):
         # The release manifest records the firmware_identity with its definition, and a reviewer
@@ -280,7 +282,7 @@ class Contributing(unittest.TestCase):
         self.assertIn("`identity_algorithm`", bundle)
         import ci_map
         check = next(c for c in ci_map.data()["check"] if c["id"] == "release-print-manifest")
-        self.assertEqual("release", check["job"])
+        self.assertEqual("framework-release", check["job"])
         self.assertIn("cat bundle/release-manifest.json", check["run"])
         source = text("scripts/framework/release/assemble_bundle.py")
         self.assertIn('"identity_algorithm": firmware_identity.ALGORITHM', source)
@@ -300,7 +302,7 @@ class Contributing(unittest.TestCase):
     def test_the_ci_row_names_the_other_jobs_of_ci_yml(self):
         row = next(
             line for line in (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines()
-            if line.startswith("| `framework-ci.yml`")
+            if line.startswith("| `framework-tooling`")
         )
         names = self.other_job_names()
         for short in (
@@ -314,7 +316,7 @@ class Contributing(unittest.TestCase):
 
     def test_the_ci_row_and_the_local_commands_name_the_static_analysis_scripts(self):
         lines = (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines()
-        row = next(line for line in lines if line.startswith("| `framework-ci.yml`"))
+        row = next(line for line in lines if line.startswith("| `framework-tooling`"))
         for script in ("scripts/framework/check-format.sh", "scripts/framework/analyze_host.py"):
             self.assertTrue((ROOT / script).is_file(), script)
             self.assertIn(f"`{script}`", row, script)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks scripts/framework/ci/apt-install.sh, which installs the host packages of a GitHub-hosted Ubuntu
+"""Checks scripts/ci/apt-install.sh, which installs the host packages of a GitHub-hosted Ubuntu
 runner from the Ubuntu archive alone, and that every workflow installs its packages through it.
 A third-party source of the runner image (for example packages.microsoft.com) then cannot fail a
 job. The script runs against stand-ins for sudo and apt-get; no network is used."""
@@ -11,11 +11,12 @@ import tempfile
 import unittest
 
 import yaml
+import ci_map  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "scripts" / "framework" / "ci" / "apt-install.sh"
+SCRIPT = ROOT / "scripts" / "ci" / "apt-install.sh"
 WORKFLOWS = ROOT / ".github" / "workflows"
-CALL = "scripts/framework/ci/apt-install.sh"
+CALL = "scripts/ci/apt-install.sh"
 # The Ubuntu sources file of the ubuntu-24.04 runner image (actions/runner-images,
 # images/ubuntu/scripts/build/configure-apt-sources.sh).
 UBUNTU_SOURCES = "/etc/apt/sources.list.d/ubuntu.sources"
@@ -26,7 +27,7 @@ def workflow_steps():
 
     Crux's own workflows install their packages by their own rules (tests/build/test_ci_apt_sources.py).
     """
-    for path in sorted(WORKFLOWS.glob("framework-*.yml")):
+    for path in sorted(WORKFLOWS.glob("framework*.yml")):
         for job_id, job in yaml.safe_load(path.read_text())["jobs"].items():
             for step in job.get("steps", []):
                 yield path.name, job_id, step
@@ -103,6 +104,7 @@ class AptInstallScript(unittest.TestCase):
         self.assertTrue(self.calls()[0].endswith(" update"))
 
 
+@ci_map.needs_workflows
 class WorkflowsUseTheScript(unittest.TestCase):
     def test_no_workflow_step_runs_apt_directly(self):
         for name, job_id, step in workflow_steps():
@@ -121,16 +123,16 @@ class WorkflowsUseTheScript(unittest.TestCase):
         # The 8 steps that installed packages with apt-get before the script existed and still exist
         # (the six build jobs of the removed configurations had one each), the step of the host job
         # that installs clang-18 with libFuzzer for the nightly check host-fuzz, and the steps of the
-        # nightly jobs product-integration and template, which moved from scheduled-main.yml into
-        # framework-ci.yml. The third job of scheduled-main.yml, the build against Crux main, went
-        # with the import (owner approval A6, 12-01).
+        # jobs product-integration and template, which moved from scheduled-main.yml. The third job
+        # of scheduled-main.yml, the build against Crux main, went with the import (owner approval
+        # A6, 12-01). All are jobs of framework.yml since the framework workflows became one.
         self.assertEqual(9, len(found), found)
-        self.assertEqual(6, sum(1 for name, _, _ in found if name == "framework-ci.yml"), found)
+        self.assertEqual({"framework.yml"}, {name for name, _, _ in found}, found)
 
     def test_jenkins_does_not_call_the_script(self):
         # Jenkins runs in the Dev Container image, which installs its packages in the Dockerfile.
-        for path in (ROOT / "scripts" / "framework" / "pending" / "Jenkinsfile", ROOT / "scripts" / "framework" / "ci" / "jenkins" / "run-job.sh",
-                     ROOT / "scripts" / "framework" / "ci" / "checks.toml"):
+        for path in (ROOT / "Jenkinsfile", ROOT / "scripts" / "ci" / "jenkins" / "run-job.sh",
+                     ROOT / "scripts" / "ci" / "checks.toml"):
             self.assertNotIn("apt-install.sh", path.read_text(), path)
 
 

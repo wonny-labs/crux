@@ -40,8 +40,8 @@ class NativeSimCoverage(unittest.TestCase):
 
     def test_it_is_the_last_check_of_the_base_job(self):
         # Last, so that its failure skips no other check of the job, nightly ones included.
-        self.assertEqual("base", self.check["job"])
-        self.assertEqual(CHECK, ci_map.ids("base")[-1])
+        self.assertEqual("framework-base", self.check["job"])
+        self.assertEqual(CHECK, ci_map.ids("framework-base")[-1])
 
     def test_it_runs_in_the_full_and_nightly_tiers_and_not_in_the_fast_tier(self):
         self.assertNotIn("fast", self.check)

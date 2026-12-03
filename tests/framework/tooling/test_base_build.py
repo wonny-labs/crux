@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks that the base build job keeps the gate required and publishes no build output.
 
-The base job of framework-ci.yml runs the checks of the job base of scripts/framework/ci/checks.toml (ci_map)."""
+The base job of framework.yml runs the checks of the job base of scripts/ci/checks.toml (ci_map)."""
 
 import pathlib
 import unittest
@@ -16,15 +16,16 @@ BOARD = "mimxrt1060_evk@B//qspi"
 
 
 def load_ci():
-    return yaml.safe_load((WORKFLOWS / "framework-ci.yml").read_text())
+    return yaml.safe_load((WORKFLOWS / "framework.yml").read_text())
 
 
 def base_commands():
     jobs = load_ci()["jobs"]
-    assert "base" in jobs, "framework-ci.yml has no base job"
-    return ci_map.commands("base")
+    assert "base" in jobs, "framework.yml has no base job"
+    return ci_map.commands("framework-base")
 
 
+@ci_map.needs_workflows
 class BaseBuildJob(unittest.TestCase):
     @ci_map.needs_tomllib
     def test_build_requires_the_verified_zephyr_gate(self):
@@ -32,7 +33,7 @@ class BaseBuildJob(unittest.TestCase):
 
     @ci_map.needs_tomllib
     def test_build_targets_the_rt1060_evkb_qspi_board(self):
-        self.assertEqual(BOARD, ci_map.job_env("base")["BOARD"])
+        self.assertEqual(BOARD, ci_map.job_env("framework-base")["BOARD"])
         self.assertIn('-b "$BOARD"', base_commands())
 
     @ci_map.needs_tomllib
@@ -45,13 +46,13 @@ class BaseBuildJob(unittest.TestCase):
     def test_every_firmware_build_requires_the_gate(self):
         # The framework's workflows; Crux's own workflows have the tests of tests/build.
         runs = []
-        for path in sorted(WORKFLOWS.glob("framework-*.yml")):
+        for path in sorted(WORKFLOWS.glob("framework*.yml")):
             data = yaml.safe_load(path.read_text())
             for name, job in data["jobs"].items():
                 for step in job["steps"]:
                     runs.append((f"{path.name} job {name}", step.get("run", "")))
         runs += [(f"checks.toml check {c['id']}", c["run"]) for c in ci_map.checks()]
-        runs.append(("scripts/framework/ci/budget.sh", ci_map.BUDGET.read_text()))
+        runs.append(("scripts/ci/budget.sh", ci_map.BUDGET.read_text()))
         for where, run in runs:
             if "west build" in run and "-t rom_report" not in run and "-t ram_report" not in run:
                 self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", run, where)
@@ -59,7 +60,7 @@ class BaseBuildJob(unittest.TestCase):
         self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", ci_map.BUDGET.read_text())
 
     def test_no_workflow_uploads_build_output(self):
-        for path in sorted(WORKFLOWS.glob("framework-*.yml")):
+        for path in sorted(WORKFLOWS.glob("framework*.yml")):
             data = yaml.safe_load(path.read_text())
             for name, job in data["jobs"].items():
                 for step in job["steps"]:

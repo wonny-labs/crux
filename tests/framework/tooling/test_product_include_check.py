@@ -2,7 +2,7 @@
 """Checks that CI runs the Crux product include check from a verified, immutable download.
 
 The Boundary check job downloads check_domain_includes.py from a commit URL and verifies its
-SHA-256 before it runs: the check product-include-check of scripts/framework/ci/checks.toml, with the pins
+SHA-256 before it runs: the check product-include-check of scripts/ci/checks.toml, with the pins
 of the job env in ci.yml. The revision of Crux that west.yml pins contains the same file with
 the same hash. These tests read the workflow and the map file only. They do not use the network.
 """
@@ -16,7 +16,7 @@ import yaml
 import ci_map
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-CI = ROOT / ".github" / "workflows" / "framework-ci.yml"
+CI = ROOT / ".github" / "workflows" / "framework.yml"
 URL = re.compile(
     r"https://raw\.githubusercontent\.com/wonny-labs/crux/"
     r"(?P<commit>\$\{CHECK_COMMIT\}|[0-9a-f]{40})/templates/product/check_domain_includes\.py"
@@ -28,11 +28,12 @@ def boundary_job():
 
 
 def check_step():
-    checks = [c for c in ci_map.checks("boundary") if c["id"] == "product-include-check"]
+    checks = [c for c in ci_map.checks("framework-boundary") if c["id"] == "product-include-check"]
     assert len(checks) == 1, "the Boundary check job needs exactly one product include check"
     return {"run": checks[0]["run"], "env": boundary_job().get("env", {})}
 
 
+@ci_map.needs_workflows
 @ci_map.needs_tomllib
 class ProductIncludeCheckStep(unittest.TestCase):
     def setUp(self):
@@ -41,7 +42,7 @@ class ProductIncludeCheckStep(unittest.TestCase):
         self.env = self.step.get("env", {})
 
     def test_the_step_is_in_the_boundary_job_and_uses_no_action(self):
-        self.assertIn("product-include-check", ci_map.ids("boundary"))
+        self.assertIn("product-include-check", ci_map.ids("framework-boundary"))
         for step in boundary_job()["steps"]:
             self.assertNotIn("product include check", step.get("name", "").lower())
 
@@ -87,7 +88,7 @@ class ProductIncludeCheckStep(unittest.TestCase):
         self.assertIn("set -euo pipefail", self.run)
 
     def test_the_check_runs_in_product_mode_from_the_repository_root_without_exceptions(self):
-        # scripts/framework/ci/run-tier.sh starts every check in the repository root, and this one stays there.
+        # scripts/ci/run-tier.sh starts every check in the repository root, and this one stays there.
         self.assertNotRegex(self.run, r"(^|\n)\s*cd ")
         self.assertRegex(self.run, r'python3 scripts/framework/check_include_domains\.py --checker "\$script"(\n|$)')
         for option in ("--domain", "--exclude"):

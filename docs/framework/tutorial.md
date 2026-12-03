@@ -50,18 +50,18 @@ The tests end with `Ran <n> tests in <t>s` and `OK` (or `OK (skipped=<m>)`), and
 ### 3. Switch the workspace to the framework's manifest
 
 The Dev Container's west workspace follows Crux's `west.yml`. The framework's scenarios need its manifest,
-`scripts/framework/ci/west-framework.yml`, which imports `west.yml` and adds `picolibc` without the wolf projects
+`scripts/ci/west-framework.yml`, which imports `west.yml` and adds `picolibc` without the wolf projects
 ([dependencies.md](dependencies.md)). Switch to it once per workspace:
 
 ```bash
-west config manifest.file scripts/framework/ci/west-framework.yml && west update
+west config manifest.file scripts/ci/west-framework.yml && west update
 ```
 
 `west update` ends without an error, and `modules/lib/picolibc` exists in the workspace folder. The switch changes
 only the workspace's `.west/config`, not a file of the repository, and `scripts/bootstrap.sh` keeps working after
 it. To go back to Crux's manifest, run `west config manifest.file west.yml`; `modules/lib/picolibc` stays in the
 workspace folder, unused, until you remove it, and a `west update` brings the projects to Crux's pins. After a
-`git pull` that changes `west.yml` or `scripts/framework/ci/west-framework.yml`, run `west update` again.
+`git pull` that changes `west.yml` or `scripts/ci/west-framework.yml`, run `west update` again.
 
 Do not run `west init` here: the parent folder of the clone is already the west workspace.
 

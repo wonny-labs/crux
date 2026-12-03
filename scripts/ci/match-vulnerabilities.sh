@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Match the SPDX documents of a folder against a public vulnerability database.
 #
-#   scripts/framework/ci/match-vulnerabilities.sh SPDX_FOLDER                 report: a table per document
-#   scripts/framework/ci/match-vulnerabilities.sh --json OUT_FOLDER SPDX_FOLDER   write Grype JSON reports
+#   scripts/ci/match-vulnerabilities.sh SPDX_FOLDER                 report: a table per document
+#   scripts/ci/match-vulnerabilities.sh --json OUT_FOLDER SPDX_FOLDER   write Grype JSON reports
 #
 # Specification criterion 36 (requirement V2): Grype, at a pinned release whose archive is checked
 # against its SHA-256, reads each tag-value SPDX document that west spdx wrote and matches its
