@@ -187,12 +187,16 @@ class DefaultCruxRoot(unittest.TestCase):
         result = ws.run()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn(str(ws.crux.resolve()), result.stdout)
+        self.assertNotIn("deprecated", result.stderr)
 
-    def test_a_checkout_named_for_the_west_project_is_found(self):
+    def test_a_checkout_under_the_deprecated_name_crux_pilot_is_found_and_says_so(self):
+        # Clones made before the rename sit in a folder named crux-pilot.
         ws = Workspace(self, crux_name="crux-pilot")
         result = ws.run()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn(str(ws.crux.resolve()), result.stdout)
+        self.assertIn("crux-pilot is deprecated", result.stderr)
+        self.assertIn("docs/product-composition.md#", result.stderr)
 
     def test_crux_is_preferred_when_both_exist(self):
         ws = Workspace(self, crux_name="crux")

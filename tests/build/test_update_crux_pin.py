@@ -40,15 +40,15 @@ MANIFEST = """\
 manifest:
   version: "1.2"
   remotes:
-    - name: crux
+    - name: upstream
       url-base: {base}
   projects:
     - name: vendor-runtime
       url: https://git.example/vendor-runtime
       revision: 0123456789abcdef0123456789abcdef01234567 # v1.0.0
     # Crux, kept current by the pin bot.
-    - name: crux-pilot
-      remote: crux
+    - name: crux
+      remote: upstream
       # A comment that must stay.
       revision: {revision}   # trailing note
       import: true
@@ -63,9 +63,9 @@ class UpdateCruxPinTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
-        # The remote: <base>/crux-pilot, as west builds it from url-base and the name.
+        # The remote: <base>/crux, as west builds it from url-base and the name.
         self.base = self.tmp / "remotes"
-        self.crux = self.base / "crux-pilot"
+        self.crux = self.base / "crux"
         self.crux.mkdir(parents=True)
         git("init", "-q", "-b", "main", cwd=self.crux)
         self.first = commit(self.crux, "a.txt", "feat: first")
@@ -87,7 +87,7 @@ class UpdateCruxPinTest(unittest.TestCase):
 
     def revision(self):
         projects = yaml.safe_load(self.manifest.read_text())["manifest"]["projects"]
-        return next(p for p in projects if p["name"] == "crux-pilot")["revision"]
+        return next(p for p in projects if p["name"] in ("crux", "crux-pilot"))["revision"]
 
     def test_the_user_git_configuration_is_ignored(self):
         empty = self.tmp / "empty"
@@ -121,7 +121,7 @@ class UpdateCruxPinTest(unittest.TestCase):
         self.assertEqual(self.third, self.revision())
 
     def test_credentials_in_a_url_never_reach_the_output(self):
-        url = "https://user:t0ken-value@127.0.0.1:9/crux-pilot"
+        url = "https://user:t0ken-value@127.0.0.1:9/crux"
         summary = self.tmp / "summary.md"
         result = self.run_script("--remote-url", url, "--to", self.third, "--summary", str(summary))
         self.assertEqual(CHANGED, result.returncode, result.stderr)
@@ -189,7 +189,7 @@ class UpdateCruxPinTest(unittest.TestCase):
         self.assertEqual(self.second, self.revision())
 
     def test_project_is_detected_or_named(self):
-        text = MANIFEST.replace("name: crux-pilot", "name: platform")
+        text = MANIFEST.replace("- name: crux\n", "- name: platform\n")
         self.write_manifest(self.first, text)
         result = self.run_script("--remote-url", str(self.crux))
         self.assertNotEqual(CHANGED, result.returncode)
@@ -197,10 +197,20 @@ class UpdateCruxPinTest(unittest.TestCase):
         result = self.run_script("--project", "platform", "--remote-url", str(self.crux))
         self.assertEqual(CHANGED, result.returncode, result.stderr)
 
-    def test_a_project_named_crux_is_detected(self):
-        self.write_manifest(self.first, MANIFEST.replace("name: crux-pilot", "name: crux\n      repo-path: crux-pilot"))
+    def test_a_project_named_crux_is_detected_without_a_deprecation_note(self):
         result = self.run_script()
         self.assertEqual(CHANGED, result.returncode, result.stderr)
+        self.assertNotIn("deprecated", result.stderr)
+
+    def test_the_deprecated_name_crux_pilot_still_works_and_says_so(self):
+        # Product manifests written before the rename name the project crux-pilot.
+        old = MANIFEST.replace("- name: crux\n", "- name: crux-pilot\n      repo-path: crux\n")
+        self.write_manifest(self.first, old)
+        result = self.run_script()
+        self.assertEqual(CHANGED, result.returncode, result.stderr)
+        self.assertEqual(self.third, self.revision())
+        self.assertIn("crux-pilot is deprecated", result.stderr)
+        self.assertIn("docs/product-composition.md#", result.stderr)
 
     def test_a_missing_revision_line_is_an_error(self):
         text = MANIFEST.replace("      revision: {revision}   # trailing note\n", "")
@@ -227,13 +237,13 @@ class UpdateCruxPinTest(unittest.TestCase):
             echo "$CRUX_PIN_OLD $CRUX_PIN_NEW $CRUX_PIN_PROJECT" > hook.out
             echo "$CRUX_PIN_CHECKOUT" >> hook.out
             """))
-        checkout = self.tmp / "crux-pilot"
+        checkout = self.tmp / "crux"
         git("clone", "-q", str(self.crux), str(checkout))
         (self.tmp / ".west").mkdir()  # The workspace top directory.
         result = self.run_script()
         self.assertEqual(CHANGED, result.returncode, result.stderr)
         lines = (self.product / "hook.out").read_text().splitlines()
-        self.assertEqual(f"{self.first} {self.third} crux-pilot", lines[0])
+        self.assertEqual(f"{self.first} {self.third} crux", lines[0])
         self.assertEqual(checkout.resolve(), Path(lines[1]).resolve())
 
     def test_the_hook_does_not_run_when_nothing_changes_and_a_failing_hook_fails(self):

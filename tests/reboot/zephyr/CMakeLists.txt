@@ -1,4 +1,4 @@
-# Stage A of the reboot pilot (ADR-0002 P9): the existing reboot suites of tests/reboot, compiled
+# Stage A of the reboot trial (ADR-0002 P9): the existing reboot suites of tests/reboot, compiled
 # unchanged, on native_sim over the Crux Thread and Sync Zephyr providers. The sources of the service
 # are not touched and no assertion of a suite is changed. What differs from the Host is how a case is
 # isolated, since Zephyr has no fork(): zephyr_case.c runs one case for each process, and

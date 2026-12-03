@@ -48,7 +48,7 @@ class ComparisonTest(unittest.TestCase):
     def setUp(self):
         self.pins = load_module()
 
-    def compare(self, contract, projects, table, skip=("crux-pilot",)):
+    def compare(self, contract, projects, table, skip=("crux",)):
         return self.pins.compare_pins(contract, projects, FakeResolver(table), skip=skip)
 
     def test_equal_revision_is_ok(self):
@@ -98,9 +98,9 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(f"PRODUCT driver {SHA_C[:12]}", self.pins.format_result(results[0]))
 
     def test_inactive_and_skipped_projects_are_not_reported(self):
-        projects = [project("optional", SHA_B, active=False), project("crux-pilot", SHA_C),
+        projects = [project("optional", SHA_B, active=False), project("crux", SHA_C),
                     project("manifest", SHA_C)]
-        results = self.compare({"optional": SHA_A}, projects, {}, skip=("crux-pilot", "manifest"))
+        results = self.compare({"optional": SHA_A}, projects, {}, skip=("crux", "manifest"))
         self.assertEqual([], results)
 
     def test_unreadable_contract_never_reports_ok(self):
@@ -296,7 +296,7 @@ class WorkspaceTest(unittest.TestCase):
         self.zephyr_one = self.commit(zephyr, {"west.yml": self.zephyr_manifest("v1")}, "zephyr one")
         self.zephyr_two = self.commit(zephyr, {"west.yml": self.zephyr_manifest(self.module_v2)},
                                       "zephyr two")
-        crux = self.init("crux-pilot")
+        crux = self.init("crux")
         shutil.copytree(REPO / "scripts/west_commands", crux / "scripts/west_commands")
         shutil.copy(COMMAND_LIST, crux / "scripts/west-commands.yml")
         manifest = (
@@ -314,7 +314,7 @@ class WorkspaceTest(unittest.TestCase):
             "      path: modules/optional\n"
             "      groups: [crux-optional]\n"
             "  self:\n"
-            "    path: crux-pilot\n"
+            "    path: crux\n"
             "    west-commands: scripts/west-commands.yml\n")
         self.crux = self.commit(crux, {"west.yml": manifest}, "crux manifest")
 
@@ -331,8 +331,8 @@ class WorkspaceTest(unittest.TestCase):
     def product_manifest(self, extra_projects="", header=""):
         return ("manifest:\n" + header +
                 "  projects:\n"
-                "    - name: crux-pilot\n"
-                f"      url: {self.url('crux-pilot')}\n"
+                "    - name: crux\n"
+                f"      url: {self.url('crux')}\n"
                 f"      revision: {self.crux}\n"
                 "      import: true\n" + extra_projects +
                 "  self:\n"
@@ -374,19 +374,19 @@ class WorkspaceTest(unittest.TestCase):
         result = self.pins(self.product())
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("OK fake-module " + self.module_v1[:12], result.stdout)
-        self.assertIn(f"CONTRACT crux-pilot {self.crux[:12]}\n", result.stdout)
+        self.assertIn(f"CONTRACT crux {self.crux[:12]}\n", result.stdout)
         self.assertNotIn("optional-module", result.stdout)
 
     def test_crux_as_the_manifest_repository_uses_its_working_tree(self):
         workspace = self.root / "crux-workspace"
         workspace.mkdir()
-        git(workspace, "clone", "-q", self.url("crux-pilot"), "crux-pilot", env=self.env)
-        self.west("init", "-l", str(workspace / "crux-pilot"), cwd=workspace, check=True)
+        git(workspace, "clone", "-q", self.url("crux"), "crux", env=self.env)
+        self.west("init", "-l", str(workspace / "crux"), cwd=workspace, check=True)
         self.west("update", cwd=workspace, check=True)
         result = self.pins(workspace)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("OK fake-module " + self.module_v1[:12], result.stdout)
-        self.assertIn(f"CONTRACT crux-pilot {self.crux[:12]} (working tree)\n", result.stdout)
+        self.assertIn(f"CONTRACT crux {self.crux[:12]} (working tree)\n", result.stdout)
 
     def test_every_active_project_gets_a_line(self):
         workspace = self.product(self.module_entry(self.module_v2))
@@ -397,14 +397,15 @@ class WorkspaceTest(unittest.TestCase):
 
     def test_a_moved_crux_checkout_fails_and_the_contract_stays_at_the_pin(self):
         workspace = self.product()
-        git(workspace / "crux-pilot", "commit", "-q", "--allow-empty", "-m", "local", env=self.env)
-        moved = git(workspace / "crux-pilot", "rev-parse", "HEAD", env=self.env)
+        git(workspace / "crux", "commit", "-q", "--allow-empty", "-m", "local", env=self.env)
+        moved = git(workspace / "crux", "rev-parse", "HEAD", env=self.env)
         result = self.pins(workspace)
         self.assertNotEqual(0, result.returncode)
-        self.assertRegex(result.stdout, f"MISMATCH crux-pilot {moved[:12]}.*manifest-rev {self.crux[:12]}")
+        self.assertRegex(result.stdout, f"MISMATCH crux {moved[:12]}.*manifest-rev {self.crux[:12]}")
         self.assertIn("OK fake-module " + self.module_v1[:12], result.stdout)
 
     def test_crux_under_another_name_is_found_from_the_command_location(self):
+        # A product manifest written before the rename names the project crux.
         manifest = ("manifest:\n"
                     "  remotes:\n"
                     "    - name: local\n"
@@ -415,9 +416,9 @@ class WorkspaceTest(unittest.TestCase):
                     f"      revision: {self.zephyr_two}\n"
                     "      import:\n"
                     "        name-allowlist: [fake-module]\n"
-                    "    - name: crux\n"
+                    "    - name: crux-pilot\n"
                     "      remote: local\n"
-                    "      repo-path: crux-pilot\n"
+                    "      repo-path: crux\n"
                     f"      revision: {self.crux}\n"
                     "      import: true\n"
                     "  self:\n"
@@ -426,13 +427,13 @@ class WorkspaceTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn(f"MISMATCH zephyr {self.zephyr_two[:12]} (contract {self.zephyr_one[:12]})", result.stdout)
         self.assertIn(f"MISMATCH fake-module {self.module_v2[:12]} (contract {self.module_v1[:12]})", result.stdout)
-        self.assertIn(f"CONTRACT crux {self.crux[:12]}\n", result.stdout)
+        self.assertIn(f"CONTRACT crux-pilot {self.crux[:12]}\n", result.stdout)
 
     def test_crux_as_the_manifest_repository_ignores_a_lock_passed_with_mf(self):
         workspace = self.root / "crux-workspace"
         workspace.mkdir()
-        repository = workspace / "crux-pilot"
-        git(workspace, "clone", "-q", self.url("crux-pilot"), "crux-pilot", env=self.env)
+        repository = workspace / "crux"
+        git(workspace, "clone", "-q", self.url("crux"), "crux", env=self.env)
         lock = ("manifest:\n"
                 "  projects:\n"
                 "    - name: zephyr\n"
@@ -443,7 +444,7 @@ class WorkspaceTest(unittest.TestCase):
                 f"      revision: {self.module_v2}\n"
                 "      path: modules/fake\n"
                 "  self:\n"
-                "    path: crux-pilot\n"
+                "    path: crux\n"
                 "    west-commands: scripts/west-commands.yml\n")
         self.commit(repository, {"locks/west.frozen.yml": lock}, "lock")
         self.west("init", "-l", "--mf", "locks/west.frozen.yml", str(repository), cwd=workspace, check=True)
@@ -480,11 +481,11 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("neither a project of this workspace nor its manifest repository", result.stderr)
 
     def test_the_contract_is_read_at_what_west_fetched_not_at_a_local_branch(self):
-        repository = self.repos / "crux-pilot"
+        repository = self.repos / "crux"
         manifest = (repository / "west.yml").read_text().replace(self.zephyr_one, self.zephyr_two)
         self.commit(repository, {"west.yml": manifest}, "crux moves to zephyr two")
         workspace = self.init_product(self.product_manifest().replace(self.crux, "main"))
-        git(workspace / "crux-pilot", "branch", "main", self.crux, env=self.env)
+        git(workspace / "crux", "branch", "main", self.crux, env=self.env)
         result = self.pins(workspace)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn(f"OK zephyr {self.zephyr_two[:12]}", result.stdout)

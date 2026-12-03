@@ -33,7 +33,7 @@ In a fresh WSL2 distribution set `git config --global user.name` and `user.email
 | The Dev Container | Nothing in the parent folder. It mounts the parent folder (`workspaceMount` is `${localWorkspaceFolder}/..` in [`devcontainer.json`](../.devcontainer/devcontainer.json)) at `/workspace` and opens the repository inside it |
 | `scripts/bootstrap.sh`, which the Dev Container runs (through `scripts/bootstrap-zephyr.sh`) | `.west/`, `zephyr/` and `modules/` in the parent folder. It runs `west init -l` there and then `west update`. `bootloader/` appears only when the optional west group `crux-boot` is enabled (for example by `scripts/test-boot-composition.sh`), because `west.yml` filters that group out by default |
 
-[`bootstrap-zephyr.sh`](../scripts/bootstrap-zephyr.sh) stops with `Expected repo at <workspace>/crux` if the repository folder has another name. It also accepts `crux-pilot`, so an existing clone in that folder still works. So:
+[`bootstrap-zephyr.sh`](../scripts/bootstrap-zephyr.sh) stops with `Expected repo at <workspace>/crux` if the repository folder has another name. It also accepts `crux-pilot`, the deprecated folder name of older clones, and prints a note; [Old name crux-pilot](product-composition.md#old-name-crux-pilot) says how to rename the folder. So:
 
 - Name the clone folder `crux`. A folder such as `crux-main` does not work.
 - Make the parent folder an empty folder that is used only for Crux.

@@ -31,7 +31,12 @@ READY = DONE = 0
 ERROR = 1
 NOTHING = 3
 FOREIGN = 4
-CRUX_NAMES = ("crux", "crux-pilot")
+CRUX_NAME = "crux"
+# The name before the rename. Product manifests that still use it keep working, with a note.
+OLD_CRUX_NAME = "crux-pilot"
+CRUX_NAMES = (CRUX_NAME, OLD_CRUX_NAME)
+DEPRECATED_NAME = ("the project name crux-pilot is deprecated; name the project crux in the manifest. "
+                   "See docs/product-composition.md#old-name-crux-pilot")
 SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 BOT_SCRIPTS = ("update-crux-pin.py", "open-pin-pr.py")
 STAGE_SCRIPT = "scripts/crux-pin-stage.py"
@@ -78,6 +83,8 @@ def pinned_revision(manifest_path, project_name):
         [p for p in projects if p.get("name") in CRUX_NAMES]
     if len(matches) != 1:
         raise StageError("cannot tell which project is Crux; name it with --project")
+    if not project_name and matches[0].get("name") == OLD_CRUX_NAME:
+        print("crux-pin-stage: note: " + DEPRECATED_NAME, file=sys.stderr)
     revision = str(matches[0].get("revision", "")).lower()
     if not SHA.match(revision):
         raise StageError("the manifest does not pin Crux to a full commit SHA")
@@ -169,7 +176,7 @@ def main(argv=None):
         p = sub.add_parser(name)
         p.add_argument("--workdir", required=True, help="a directory outside any workspace; empty for prepare")
         p.add_argument("--manifest", default="west.yml", help="the product manifest (default: west.yml)")
-        p.add_argument("--project", help="the Crux project (default: the project named crux or crux-pilot)")
+        p.add_argument("--project", help="the Crux project (default: crux, or the deprecated crux-pilot)")
         if name == "prepare":
             p.add_argument("--product-remote", required=True, help="the product's URL, cloned and pushed to")
             p.add_argument("--crux-remote", required=True, help="Crux's URL")

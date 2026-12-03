@@ -118,6 +118,25 @@ class PrepareTest(Base):
         self.assertIn(self.new[:12], message.splitlines()[0])
         self.assertIn("feat: new", message)
 
+    def test_a_project_named_crux_gives_no_deprecation_note(self):
+        result = self.prepare()
+        self.assertEqual(READY, result.returncode, result.stderr)
+        self.assertNotIn("deprecated", result.stderr)
+
+    def test_the_deprecated_name_crux_pilot_still_works_and_says_so(self):
+        # Product manifests written before the rename name the project crux-pilot.
+        work = self.tmp / "product-rename"
+        git("clone", "-q", str(self.product), str(work))
+        manifest = work / "west.yml"
+        manifest.write_text(manifest.read_text().replace("- name: crux\n", "- name: crux-pilot\n"))
+        git("commit", "-q", "-am", "chore: old project name", cwd=work)
+        git("push", "-q", "origin", "HEAD:main", cwd=work)
+        result = self.prepare(product_commit=git("rev-parse", "HEAD", cwd=work))
+        self.assertEqual(READY, result.returncode, result.stderr)
+        self.assertIn(self.new, (self.work / "product/west.yml").read_text())
+        self.assertIn("crux-pilot is deprecated", result.stderr)
+        self.assertIn("docs/product-composition.md#", result.stderr)
+
     def test_the_bot_scripts_come_from_the_pinned_revision_not_the_target(self):
         poisoned = self.commit_crux("feat: poisoned", {"scripts/open-pin-pr.py": "raise SystemExit('target')\n"})
         self.publish_crux()
