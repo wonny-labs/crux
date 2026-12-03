@@ -56,7 +56,7 @@ command, and the commands of the tests on that route. It is done when `west --ve
 environment:
 
 ```text
-West version: v1.4.0
+West version: v1.5.0
 ```
 
 On macOS only part of this runs natively: the Python tooling tests, the boundary check, the SPDX check, the format

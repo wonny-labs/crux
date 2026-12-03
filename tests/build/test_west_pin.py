@@ -13,7 +13,8 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 SOURCE = ".devcontainer/Dockerfile"
 PIN = re.compile(r"\bwest==([0-9][0-9A-Za-z.+!-]*[0-9A-Za-z])")
-PROSE = re.compile(r"\bwest (?:v)?([0-9]+\.[0-9]+\.[0-9]+)\b", re.IGNORECASE)
+# "west 1.5.0", "west v1.5.0", "`west` 1.5.0" and the `west --version` output "West version: v1.5.0".
+PROSE = re.compile(r"\bwest`? (?:version: )?v?([0-9]+\.[0-9]+\.[0-9]+)\b", re.IGNORECASE)
 # Recorded results: they state the version that ran, which a later pin does not change.
 RECORDS = ("docs/evidence/", "docs/baseline.md", "docs/implementation-status.md")
 # Lines of current documents that record a past run or a source read at a stated version.
@@ -22,6 +23,7 @@ HISTORICAL = {
     "docs/rt1170-evk-a1-feasibility.md": ("| Toolchain and tools |",),
     "docs/messaging-validation.md": ("EVKB target: `mimxrt1060_evk@B//qspi`",),
     "docs/vendor-kits.md": ("read in source",),
+    "docs/decisions/0004-product-composition-of-management-services.md": ("by the Controller session",),
 }
 
 

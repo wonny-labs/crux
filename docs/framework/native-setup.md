@@ -19,7 +19,7 @@ could reach the clone, because CRLF line ends break the shell scripts (see
 - The Mbed TLS modules of the optional group `crux-secure-management`, which the base image and its scenarios
   need. The group is off in `west.yml`; [Fetch the Mbed TLS modules](#fetch-the-mbed-tls-modules) switches it
   on in your workspace.
-- The Python packages of Zephyr's base, build-test and run-test requirements, `west` 1.4.0, CMake 3.28.4 and
+- The Python packages of Zephyr's base, build-test and run-test requirements, `west` 1.5.0, CMake 3.28.4 and
   Ninja 1.11.1 (the versions that the `base` job installs), in one virtual environment for the workspace.
 - A host toolchain and the host packages that the `base` job installs, plus `python3-venv`, which the job does
   not need because `actions/setup-python` provides Python. Ubuntu 24.04 refuses `pip install` into the system
