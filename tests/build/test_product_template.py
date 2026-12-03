@@ -1,4 +1,8 @@
-"""Check the product template: what it declares, then real west on throwaway repositories."""
+"""Check the product template and the Core product sample: what they declare, then real west on throwaway repositories.
+
+The template's application, the framework-based starter image, has its own checks in
+tests/framework/tooling/test_template.py. The Core example that the template held before ADR-0032 M2
+is the sample samples/core_product: its domain and shell are checked here."""
 import importlib.util
 import json
 import os
@@ -21,6 +25,12 @@ except ImportError:
 REPO = Path(__file__).resolve().parents[2]
 TEMPLATE = REPO / "templates/product"
 MANIFEST = TEMPLATE / "west.yml"
+SAMPLE = REPO / "samples/core_product"
+DOMAIN = SAMPLE / "common"
+SHELL = SAMPLE / "zephyr"
+# The import of Crux in the template manifest, which blocks the wolf projects by name.
+CRUX_IMPORT = ("      import:\n        name-blocklist:\n          - wolfssl\n          - wolfssh\n"
+               "          - wolfpsa\n")
 GUIDE = REPO / "docs/product-composition.md"
 RELEASE = TEMPLATE / "RELEASE.md"
 WEST = shutil.which("west")
@@ -84,16 +94,34 @@ def with_examples(text):
     return "\n".join(lines) + "\n"
 
 
-class TemplateFilesTest(unittest.TestCase):
-    def setUp(self):
-        self.cmake = (TEMPLATE / "app/CMakeLists.txt").read_text()
-        self.conf = (TEMPLATE / "app/prj.conf").read_text()
-        self.source = (TEMPLATE / "app/src/main.c").read_text()
+def core_manifest():
+    """The template manifest as a Core-only product writes it: Crux imported whole, no optional group.
 
+    The routes of the guide start from this shape. The template itself switches on the groups of its
+    framework-based starter image and blocks the wolf projects (ManifestTest)."""
+    text = MANIFEST.read_text()
+    assert CRUX_IMPORT in text, "the template no longer imports Crux with the wolf blocklist"
+    text = text.replace(CRUX_IMPORT, "      import: true\n")
+    return re.sub(r"(?m)^  group-filter: .*\n", "", text)
+
+
+class TemplateFilesTest(unittest.TestCase):
     def test_every_file_a_team_copies_exists(self):
         for name in ("west.yml", ".gitignore", "README.md", "RELEASE.md"):
             with self.subTest(name=name):
                 self.assertTrue((TEMPLATE / name).is_file())
+
+    def test_gitignore_keeps_the_build_directory_out_of_the_source_record(self):
+        self.assertRegex((TEMPLATE / ".gitignore").read_text(), r"(?m)^/?build/$")
+
+
+class CoreSampleFilesTest(unittest.TestCase):
+    """The shell of the Core product sample links real Crux capabilities through public names only."""
+
+    def setUp(self):
+        self.cmake = (SHELL / "CMakeLists.txt").read_text()
+        self.conf = (SHELL / "prj.conf").read_text()
+        self.source = (SHELL / "src/main.c").read_text()
 
     def test_cmake_links_a_real_capability_through_public_targets_only(self):
         used = set(re.findall(r"crux::\w+", self.cmake))
@@ -118,9 +146,9 @@ class TemplateFilesTest(unittest.TestCase):
         # The shell may name a header of the product's own domain, and no other quoted header.
         for header in re.findall(r'#\s*include\s*"([^"]+)"', self.source):
             with self.subTest(header=header):
-                resolved = (TEMPLATE / "app/src" / header).resolve()
+                resolved = (SHELL / "src" / header).resolve()
                 self.assertTrue(resolved.is_file())
-                self.assertTrue(resolved.is_relative_to((TEMPLATE / "domain").resolve()))
+                self.assertTrue(resolved.is_relative_to(DOMAIN.resolve()))
         headers = re.findall(r"#\s*include\s*<(crux/[^>]+)>", self.source)
         self.assertTrue(headers)
         for header in headers:
@@ -135,20 +163,25 @@ class TemplateFilesTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertRegex(declared, rf"\b{name}\b")
 
-    def test_gitignore_keeps_the_build_directory_out_of_the_source_record(self):
-        self.assertRegex((TEMPLATE / ".gitignore").read_text(), r"(?m)^/?build/$")
-
 
 class TemplateLocationTest(unittest.TestCase):
     """The template moved from samples/product_template to templates/product on 9 November 2026."""
 
     def test_the_template_files_are_under_templates_product(self):
         for name in (".gitignore", "README.md", "RELEASE.md", "west.yml",
-                     "app/CMakeLists.txt", "app/prj.conf", "app/src/main.c",
-                     "domain/product_domain.h", "domain/product_domain.c",
-                     "domain/product_port.h", "check_domain_includes.py"):
+                     "app/CMakeLists.txt", "app/prj.conf", "app/src/main.c", "app/src/app.c",
+                     "check_domain_includes.py"):
             with self.subTest(name=name):
                 self.assertTrue((REPO / "templates/product" / name).is_file())
+
+    def test_the_core_example_is_a_sample_and_the_template_has_no_domain(self):
+        # ADR-0032 M2: the Core example that runs its own threads moved from the template to samples/.
+        for name in ("README.md", "zephyr/CMakeLists.txt", "zephyr/prj.conf", "zephyr/sample.yaml",
+                     "zephyr/src/main.c", "common/product_domain.h", "common/product_domain.c",
+                     "common/product_port.h"):
+            with self.subTest(name=name):
+                self.assertTrue((SAMPLE / name).is_file())
+        self.assertFalse((TEMPLATE / "domain").exists())
 
     def test_the_old_location_is_gone_and_leaves_no_stub(self):
         self.assertFalse((REPO / "samples/product_template").exists())
@@ -159,7 +192,7 @@ class TemplateLocationTest(unittest.TestCase):
 
     def test_the_copy_command_names_the_new_location(self):
         text = (TEMPLATE / "README.md").read_text()
-        self.assertIn("cp -R crux/templates/product acme-workspace/product-x", text)
+        self.assertIn("cp -R crux/templates/product product-workspace/product-x", text)
         self.assertNotIn("cp -R crux/samples/", text)
 
 
@@ -169,7 +202,7 @@ class TemplateScriptTest(unittest.TestCase):
         self.assertTrue(os.access(script, os.X_OK))
         text = script.read_text()
         self.assertIn("west build -p always", text)
-        self.assertIn("templates/product/app", text)
+        self.assertIn("samples/core_product/zephyr", text)
         self.assertIn("test_product_template.py", text)
         self.assertNotRegex(text, r"\bwest (flash|debug|attach)\b")
 
@@ -192,12 +225,12 @@ def load_domain_check():
 
 
 class TemplateDomainSplitTest(unittest.TestCase):
-    """The template has a plain C domain and a shell that calls it through one product-owned port."""
+    """The Core sample has a plain C domain and a shell that calls it through one product-owned port."""
 
     def setUp(self):
-        self.domain = TEMPLATE / "domain"
-        self.shell = (TEMPLATE / "app/src/main.c").read_text()
-        self.cmake = (TEMPLATE / "app/CMakeLists.txt").read_text()
+        self.domain = DOMAIN
+        self.shell = (SHELL / "src/main.c").read_text()
+        self.cmake = (SHELL / "CMakeLists.txt").read_text()
 
     def test_the_domain_has_one_port_header_and_no_zephyr_or_frozen_include(self):
         self.assertEqual(["product_domain.c", "product_domain.h", "product_port.h"],
@@ -220,7 +253,7 @@ class TemplateDomainSplitTest(unittest.TestCase):
         self.assertNotRegex(domain_header, r"product_port_\w+\(", "the header does not define the port")
 
     def test_the_build_compiles_the_domain_sources_without_adding_include_paths(self):
-        self.assertIn("../domain/product_domain.c", self.cmake)
+        self.assertIn("../common/product_domain.c", self.cmake)
         self.assertNotRegex(self.cmake, r"target_include_directories|zephyr_include_directories")
 
     def test_the_shell_calls_the_domain_and_takes_no_frozen_header(self):
@@ -286,7 +319,7 @@ class DomainIncludeCheckTest(unittest.TestCase):
 
     def domain_copy(self, tmp):
         root = Path(tmp) / "domain"
-        shutil.copytree(TEMPLATE / "domain", root)
+        shutil.copytree(DOMAIN, root)
         return root
 
     def run_cli(self, *args):
@@ -301,11 +334,11 @@ class DomainIncludeCheckTest(unittest.TestCase):
             path.write_text(text + original if prepend else original + text, encoding="utf-8")
             return self.check.check(root)
 
-    def test_the_template_as_shipped_passes(self):
-        self.assertEqual([], self.check.check(TEMPLATE / "domain"))
+    def test_the_sample_domain_as_shipped_passes(self):
+        self.assertEqual([], self.check.check(DOMAIN))
 
-    def test_the_command_passes_on_the_template_as_shipped(self):
-        result = self.run_cli()
+    def test_the_command_passes_on_the_sample_domain_as_shipped(self):
+        result = self.run_cli(str(DOMAIN))
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("passed", result.stdout)
 
@@ -435,8 +468,10 @@ class ProductIncludeCheckTest(unittest.TestCase):
         cls.check = load_domain_check()
 
     def product_copy(self, tmp):
+        """A copy of the template with the Core sample's domain as its domain/."""
         root = Path(tmp) / "product-x"
         shutil.copytree(TEMPLATE, root, ignore=shutil.ignore_patterns("build", ".git"))
+        shutil.copytree(DOMAIN, root / "domain")
         return root
 
     def run_cli(self, *args):
@@ -638,14 +673,20 @@ class ProductIncludeCheckTest(unittest.TestCase):
                 self.assertNotIn("passed", result.stdout)
 
     def test_a_product_root_and_a_positional_domain_directory_cannot_be_combined(self):
-        result = self.run_cli("--product", str(TEMPLATE), str(TEMPLATE / "domain"))
+        result = self.run_cli("--product", str(TEMPLATE), str(DOMAIN))
         self.assertEqual(2, result.returncode)
         self.assertNotIn("passed", result.stdout)
 
     def test_the_domain_mode_command_is_unchanged(self):
-        result = self.run_cli()
+        result = self.run_cli(str(DOMAIN))
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("domain include check passed", result.stdout)
+
+    def test_the_bare_domain_mode_in_the_template_is_an_error_because_it_has_no_domain(self):
+        # The starter image has no domain/, and the unchanged script refuses a missing domain.
+        result = self.run_cli()
+        self.assertEqual(2, result.returncode)
+        self.assertNotIn("passed", result.stdout)
 
     def test_the_readme_tells_a_product_repository_how_to_run_it(self):
         text = (TEMPLATE / "README.md").read_text()
@@ -658,7 +699,7 @@ class SharedStatePatternTest(unittest.TestCase):
     """The shell shows the pattern of docs/choosing-an-api.md: one owner, snapshot reads, message writes."""
 
     def setUp(self):
-        self.shell = (TEMPLATE / "app/src/main.c").read_text()
+        self.shell = (SHELL / "src/main.c").read_text()
 
     def function(self, name):
         match = re.search(rf"(?ms)^[\w \*]*\b{name}\([^)]*\)\s*\{{(.*?)^\}}", self.shell)
@@ -691,7 +732,7 @@ class SharedStatePatternTest(unittest.TestCase):
     def test_the_snapshot_read_is_lock_free_on_every_target_and_a_full_queue_is_documented(self):
         self.assertIn("BUILD_ASSERT(ATOMIC_INT_LOCK_FREE == 2", self.shell)
         self.assertIn("-ENOMSG", self.shell)
-        self.assertIn("-ENOMSG", (TEMPLATE / "README.md").read_text())
+        self.assertIn("-ENOMSG", (SAMPLE / "README.md").read_text())
 
     def test_the_owner_applies_messages_between_steps(self):
         body = self.function("product_owner_entry")
@@ -1144,15 +1185,17 @@ class ManifestTest(unittest.TestCase):
         self.product = yaml.safe_load(self.text)["manifest"]
         self.crux = yaml.safe_load((REPO / "west.yml").read_text())["manifest"]
 
-    def test_manifest_imports_crux_and_names_the_product(self):
+    def test_manifest_imports_crux_without_the_wolf_projects_and_names_the_product(self):
         projects = {entry["name"]: entry for entry in self.product["projects"]}
-        self.assertIs(True, projects["crux"]["import"])
+        self.assertEqual({"name-blocklist": ["wolfssl", "wolfssh", "wolfpsa"]}, projects["crux"]["import"])
         self.assertEqual("product-x", self.product["self"]["path"])
+        self.assertEqual("none", self.product["self"]["userdata"]["template-revision"])
+        self.assertIn(CRUX_IMPORT, self.text)
 
     def test_crux_revision_is_main_with_a_note_to_pin_for_releases(self):
         projects = {entry["name"]: entry for entry in self.product["projects"]}
         self.assertEqual("main", projects["crux"]["revision"])
-        self.assertRegex(self.text, r"(?i)pin a tag or (a )?sha")
+        self.assertRegex(self.text, r"(?i)pin a tag or (a )?sha before the first build")
 
     def test_manifest_pins_nothing_the_crux_manifest_already_pins(self):
         pinned = {entry["name"] for entry in self.crux["projects"]}
@@ -1161,12 +1204,16 @@ class ManifestTest(unittest.TestCase):
         own = {entry["name"] for entry in self.product["projects"]} - {"crux"}
         self.assertEqual(set(), own & pinned)
 
-    def test_examples_parse_and_show_group_module_and_override(self):
-        examples = yaml.safe_load(with_examples(self.text))["manifest"]
+    def test_the_starter_image_groups_are_on_and_the_examples_show_module_and_override(self):
+        # The starter image needs Mbed TLS (crux-secure-management) and, on native_sim, picolibc
+        # (crux-framework-test). The blocklist keeps the wolf projects of the first group out.
         crux_groups = {group for entry in self.crux["projects"] for group in entry.get("groups", [])}
-        enabled = [entry.lstrip("+") for entry in examples["group-filter"]]
-        self.assertEqual(["crux-secure-management"], enabled)
+        enabled = [entry.lstrip("+") for entry in self.product["group-filter"]]
+        self.assertEqual(["crux-secure-management", "crux-framework-test"], enabled)
+        self.assertTrue(all(entry.startswith("+") for entry in self.product["group-filter"]))
         self.assertLessEqual(set(enabled), crux_groups)
+        examples = yaml.safe_load(with_examples(self.text))["manifest"]
+        self.assertEqual(self.product["group-filter"], examples["group-filter"])
         names = {entry["name"]: entry for entry in examples["projects"]}
         self.assertIn("vendor-runtime", names)
         reasons = [entry["userdata"]["crux-override"] for entry in names.values()
@@ -1335,8 +1382,24 @@ class TemplateWorkspaceTest(unittest.TestCase):
             self.assertIn(f"OK {name} {self.modules[name][:12]}", output)
         self.assertNotIn(OUTSIDE, output)
 
-    def test_optional_stacks_stay_off_by_default(self):
+    def test_only_the_starter_image_stacks_are_fetched_and_the_wolf_projects_never(self):
         workspace = self.workspace()
+        names = self.active_names(workspace)
+        manifest = yaml.safe_load(MANIFEST.read_text())["manifest"]
+        enabled = {group.lstrip("+") for group in manifest["group-filter"]}
+        blocked = set(next(p for p in manifest["projects"] if p["name"] == "crux")["import"]["name-blocklist"])
+        self.assertTrue(blocked)
+        for entry in self.optional:
+            with self.subTest(name=entry["name"]):
+                if enabled & set(entry["groups"]) and entry["name"] not in blocked:
+                    self.assertIn(entry["name"], names)
+                    self.assertTrue((workspace / entry["path"]).exists())
+                else:
+                    self.assertNotIn(entry["name"], names)
+                    self.assertFalse((workspace / entry["path"]).exists())
+
+    def test_optional_stacks_stay_off_in_a_core_only_manifest(self):
+        workspace = self.workspace(core_manifest())
         names = self.active_names(workspace)
         for entry in self.optional:
             with self.subTest(name=entry["name"]):
@@ -1366,17 +1429,19 @@ class TemplateWorkspaceTest(unittest.TestCase):
         self.assertRegex(output, r"(?m)^PRODUCT vendor-runtime [0-9a-f]{12}$")
         self.assertIn(f"OVERRIDE {override['name']} ", output)
         self.assertIn(override["userdata"]["crux-override"], output)
-        # Only the groups the examples enable are fetched. A group they leave off stays absent.
+        # Only the groups the manifest enables are fetched, without the blocked wolf projects. A
+        # group it leaves off stays absent.
         enabled = {group.lstrip("+") for group in manifest["group-filter"]}
+        blocked = set(next(p for p in manifest["projects"] if p["name"] == "crux")["import"]["name-blocklist"])
         for entry in self.optional:
             with self.subTest(name=entry["name"]):
-                if enabled & set(entry["groups"]):
+                if enabled & set(entry["groups"]) and entry["name"] not in blocked:
                     self.assertIn(f"OK {entry['name']} ", output)
                 else:
                     self.assertNotIn(f"OK {entry['name']} ", output)
 
     def filtered(self, names):
-        return MANIFEST.read_text().replace(
+        return core_manifest().replace(
             "      import: true\n",
             f"      import:\n        name-allowlist: [{', '.join(names)}]\n")
 
@@ -1395,7 +1460,7 @@ class TemplateWorkspaceTest(unittest.TestCase):
                  f"      revision: {self.modules[OUTSIDE]}\n"
                  f"      path: modules/{OUTSIDE}\n")
         workspace = self.workspace(
-            MANIFEST.read_text().replace("      import: true\n", "      import: true\n" + entry))
+            core_manifest().replace("      import: true\n", "      import: true\n" + entry))
         names = self.active_names(workspace)
         self.assertIn(OUTSIDE, names)
         self.assertLessEqual(set(self.allowlist), set(names))
@@ -1408,7 +1473,7 @@ class TemplateWorkspaceTest(unittest.TestCase):
                  f"      import:\n"
                  f"        name-allowlist: [{OUTSIDE}]\n")
         workspace = self.workspace(
-            MANIFEST.read_text().replace("      import: true\n", "      import: true\n" + entry))
+            core_manifest().replace("      import: true\n", "      import: true\n" + entry))
         names = self.active_names(workspace)
         self.assertIn(OUTSIDE, names)
         self.assertEqual(set(), set(self.allowlist) & set(names))
@@ -1508,8 +1573,8 @@ class TemplateWorkspaceTest(unittest.TestCase):
         self.assertEqual((by_command / ".west/config").read_bytes(), (by_config / ".west/config").read_bytes())
 
     def internal(self, entries, crux_import="      import: true\n", header=""):
-        """Return the template manifest with an internal remote and more project entries."""
-        return MANIFEST.read_text().replace(
+        """Return the Core-only template manifest with an internal remote and more project entries."""
+        return core_manifest().replace(
             "  projects:\n",
             f"    - name: acme\n      url-base: {INTERNAL_BASE}scm/acme\n\n  projects:\n", 1
         ).replace("      import: true\n", crux_import + entries).replace(
@@ -1844,7 +1909,7 @@ class TemplateWorkspaceTest(unittest.TestCase):
         def manifest(zephyr_extra, module=""):
             entry = (f"    - name: zephyr\n      url: {self.zephyr_url}\n      revision: {newer}\n"
                      f"      import:\n        name-allowlist: [{', '.join(self.allowlist)}]\n{zephyr_extra}{module}")
-            return MANIFEST.read_text().replace("      import: true\n", "      import: true\n" + entry)
+            return core_manifest().replace("      import: true\n", "      import: true\n" + entry)
 
         plain = self.west("crux-pins", cwd=self.workspace(manifest("")))
         self.assertNotEqual(0, plain.returncode, plain.stdout + plain.stderr)
@@ -1870,7 +1935,7 @@ class TemplateWorkspaceTest(unittest.TestCase):
         sideways = self.commit(module, {"m.txt": "sideways"}, "not a descendant of the contract commit")
         git(module, "switch", "-q", "main", env=self.env)
         reason = '      userdata:\n        crux-override: "moved"\n'
-        manifest = MANIFEST.read_text().replace(
+        manifest = core_manifest().replace(
             "      import: true\n", "      import: true\n" + self.module_entry(name, sideways, reason))
 
         output = self.assert_pins_pass(self.workspace(manifest))
@@ -1884,7 +1949,7 @@ class TemplateWorkspaceTest(unittest.TestCase):
 
         # Narrow is fine when the contract commit is an ancestor of the new pin.
         descendant = self.commit(module, {"m.txt": "descendant"}, "descendant of the contract commit")
-        workspace = self.prepared(MANIFEST.read_text().replace(
+        workspace = self.prepared(core_manifest().replace(
             "      import: true\n", "      import: true\n" + self.module_entry(name, descendant, reason)))
         self.west("update", "--narrow", cwd=workspace, check=True)
         self.assertIn(f"OVERRIDE {name} {descendant[:12]}", self.assert_pins_pass(workspace))

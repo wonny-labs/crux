@@ -556,7 +556,7 @@ class Docs(unittest.TestCase):
         names = subprocess.check_output(["git", "-C", str(ROOT), "ls-files"], text=True).splitlines()
         # The framework's own pages and editor files. Crux's pages and .vscode/ keep Crux's task names and build
         # paths, and the changelog, history and findings record the old names on purpose.
-        framework = ("docs/framework/", "scripts/framework/", "tests/framework/fixture/product_template/", "tests/framework/fixture/image/",
+        framework = ("docs/framework/", "scripts/framework/", "tests/framework/fixture/image/",
                      "framework/", "tests/framework/")
         current = [n for n in names
                    if ((n.endswith(".md") and n.startswith(framework))

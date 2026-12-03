@@ -63,12 +63,12 @@ class ClangdGccOnlyFlags(unittest.TestCase):
 class RootClangdRoutesTheFrameworkSources(unittest.TestCase):
     """Crux's root .clangd (https://clangd.llvm.org/config) applies to the framework's files in this clone.
 
-    The framework, its application, its product template and its Twister suites are built by west only, so
+    The framework, its base image, the starter image application and its Twister suites are built by west only, so
     they take the native_sim database of Crux's west-only sources; the Host suites under tests/framework/host
     take build/clangd like Crux's other Host sources. Every fragment that applies names the same database.
     """
 
-    WEST_ONLY_ROOTS = ("framework", "tests/framework/fixture/image", "tests/framework/fixture/product_template", "tests/framework")
+    WEST_ONLY_ROOTS = ("framework", "tests/framework/fixture/image", "templates/product/app", "tests/framework")
 
     @classmethod
     def setUpClass(cls):

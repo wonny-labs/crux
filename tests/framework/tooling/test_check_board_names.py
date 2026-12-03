@@ -135,7 +135,7 @@ class Scope(unittest.TestCase):
                 relative(root, check_board_names.scope(root)))
 
     def test_the_template_tests_board_files_and_build_files_are_outside(self):
-        files = {"tests/framework/fixture/product_template/app/src/main.c": "", "tests/framework/fixture/src/app.c": "",
+        files = {"templates/product/app/src/main.c": "", "tests/framework/fixture/src/app.c": "",
                  "tests/framework/fixture/image/boards/b.overlay": "", "tests/framework/fixture/image/conf/base.conf": "", "framework/Kconfig": "",
                  "framework/CMakeLists.txt": "", "tests/framework/fixture/image/src/health_policy.h": "", "tests/framework/fixture/image/os/x.c": "",
                  "framework/management/site/page.js": "", "workload/src/cycle.c": ""}
@@ -192,7 +192,7 @@ class Problems(unittest.TestCase):
                 self.assertTrue(problems[0].startswith(f"{name}:"), problems)
 
     def test_a_name_outside_the_scope_passes(self):
-        files = {"tests/framework/fixture/product_template/app/src/main.c": "/* RT1060 */\n", "tests/framework/fixture/image/src/health_policy.h": "/* RT1060 */\n",
+        files = {"templates/product/app/src/main.c": "/* RT1060 */\n", "tests/framework/fixture/image/src/health_policy.h": "/* RT1060 */\n",
                  "tests/framework/fixture/image/src/conditional.h": "/* RT1060 */\n", "tests/framework/fixture/image/src/composition.h": GUARDED_HEADER,
                  "tests/framework/fixture/image/src/inner.h": "", "tests/framework/fixture/image/boards/mimxrt1060_evk.conf": "# RT1060\n",
                  "framework/Kconfig": "depends on SOC_MIMXRT1062\n", "tests/framework/x.c": "/* RT1060 */\n"}
@@ -225,7 +225,7 @@ class ThisRepository(unittest.TestCase):
                      "framework/include/crux/framework.h", "framework/src/framework.c",
                      "framework/ports/zephyr/supervisor_zephyr.c", "framework/compose/management_start.c"):
             self.assertIn(name, names)
-        for name in ("tests/framework/fixture/image/src/health_policy.h", "tests/framework/fixture/image/src/health.c", "tests/framework/fixture/product_template/app/src/main.c"):
+        for name in ("tests/framework/fixture/image/src/health_policy.h", "tests/framework/fixture/image/src/health.c", "templates/product/app/src/main.c"):
             self.assertNotIn(name, names)
 
 

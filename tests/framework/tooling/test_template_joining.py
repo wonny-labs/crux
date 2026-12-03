@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Criterion 49: follow the joining steps of tests/framework/fixture/product_template/README.md with local repositories.
+"""Criterion 49: follow the joining steps of templates/product/README.md with local repositories.
 
-The test copies this repository's template folder and pin script into a local stand-in of the
+The test copies this repository's starter image folder and pin script into a local stand-in of the
 Crux repository, makes a clone of it named crux as a product team has one, and runs the commands of
 the README section "Start a product" as written, in a new folder. Git's url.<base>.insteadOf (in a
 Git configuration of the test only) sends the remote of the copy's west.yml to the local
@@ -9,8 +9,8 @@ repositories, so the copy's files stay as the steps leave them and nothing is fe
 network. The stand-in Crux's manifest names a stand-in module, so the import of the copy resolves too.
 
 It then checks that west update resolved Crux at the full commit that the steps pinned,
-that the copy records that commit as its template revision, and that no file of the copy holds an
-absolute path or a relative path that leaves the copy (scripts/framework/check_template.py).
+that the copy records that commit as its template revision, and that no file of the copy's
+application holds an absolute path or a relative path that leaves it (scripts/framework/check_template.py).
 
 The test needs west and Git. Without west it skips with that reason, unless
 CRUX_TEMPLATE_REQUIRE_WEST=1 is set, as in the nightly check template-joining-steps of
@@ -41,7 +41,7 @@ FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 def joining_steps():
     """The commands of the README section "Start a product", as written."""
-    text = (ROOT / "tests" / "framework" / "fixture" / "product_template" / "README.md").read_text()
+    text = (ROOT / "templates" / "product" / "README.md").read_text()
     section = text.split("\n## Start a product\n", 1)[1].split("\n## ", 1)[0]
     return re.search(r"```sh\n(.*?)\n```", section, re.DOTALL).group(1).splitlines()
 
@@ -65,7 +65,7 @@ class JoiningSteps(unittest.TestCase):
         script.write_text("set -euo pipefail\n" + "\n".join(joining_steps()) + "\n")
         cls.result = subprocess.run(["bash", str(script)], cwd=cls.work, env=cls.env, capture_output=True, text=True)
         cls.workspace = cls.work / "product-workspace"
-        cls.copy = cls.workspace / "product"
+        cls.copy = cls.workspace / "product-x"
 
     @classmethod
     def tearDownClass(cls):
@@ -112,16 +112,16 @@ class JoiningSteps(unittest.TestCase):
 
     @classmethod
     def make_crux(cls):
-        """The stand-in Crux: this repository's template and pin script, and a manifest that names
-        the stand-in module at its commit, as Crux's west.yml names Zephyr and the modules."""
+        """The stand-in Crux: this repository's starter image and pin script, and a manifest that
+        names the stand-in module at its commit, as Crux's west.yml names Zephyr and the modules."""
         manifest = {"manifest": {"version": "1.2",
                                  "remotes": [{"name": "wonny-labs", "url-base": REMOTE_BASE.rstrip("/")}],
                                  "projects": [{"name": "standin-module", "remote": "wonny-labs",
                                                "revision": cls.module_sha}],
                                  "self": {"path": "crux"}}}
         files = {"west.yml": yaml.safe_dump(manifest, sort_keys=False),
-                 "scripts/framework/pin_template.py": (ROOT / "scripts" / "framework" / "pin_template.py").read_text()}
-        for path in sorted((ROOT / "tests" / "framework" / "fixture" / "product_template").rglob("*")):
+                 "scripts/update-crux-pin.py": (ROOT / "scripts" / "update-crux-pin.py").read_text()}
+        for path in sorted((ROOT / "templates" / "product").rglob("*")):
             if path.is_file():
                 files[path.relative_to(ROOT).as_posix()] = path.read_text()
         return cls.make_remote("crux", files)
@@ -152,9 +152,9 @@ class JoiningSteps(unittest.TestCase):
         self.assertEqual("1", self.git("rev-list", "--count", "HEAD", cwd=self.copy))
         self.assertEqual("", self.git("status", "--porcelain", cwd=self.copy))
 
-    def test_no_file_of_the_copy_holds_an_absolute_path_or_leaves_the_copy(self):
-        self.assertEqual([], check_template.path_problems(self.copy))
-        self.assertEqual([], check_template.build_file_problems(self.copy))
+    def test_no_file_of_the_copy_application_holds_an_absolute_path_or_leaves_it(self):
+        self.assertEqual([], check_template.path_problems(self.copy / "app"))
+        self.assertEqual([], check_template.build_file_problems(self.copy / "app"))
 
 
 if __name__ == "__main__":

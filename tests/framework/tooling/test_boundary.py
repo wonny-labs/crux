@@ -724,7 +724,7 @@ class CompositionZone(unittest.TestCase):
         directories = [rule.directory for rule in check_boundary.RULES]
         self.assertEqual(
             ["tests/framework/fixture/image/src", "framework/include", "framework/test/include", "framework/src", "framework/compose", "framework/ports/zephyr",
-             "tests/framework/fixture", "tests/framework/fixture/product_template"],
+             "tests/framework/fixture", "templates/product/app"],
             directories,
         )
 
@@ -1588,7 +1588,7 @@ class FixtureApplication(unittest.TestCase):
 
 
 class TemplateApplication(unittest.TestCase):
-    """tests/framework/fixture/product_template/ holds the application template that a product copies (specification section 7.5).
+    """templates/product/app/ holds the application of the starter image that a product copies (ADR-0032 M2, specification section 7.5).
 
     Criterion 48 and section 7.3: every source of the template lies in a checked tree, and it reaches
     the framework only through the interface headers of include/. It may include ISO C headers, the
@@ -1598,13 +1598,13 @@ class TemplateApplication(unittest.TestCase):
     trees fail.
     """
 
-    def in_template(self, text, name="tests/framework/fixture/image/src/main.c"):
-        return run({f"tests/framework/fixture/product_template/{name}": text, "framework/include/crux/app.h": ""})
+    def in_template(self, text, name="src/main.c"):
+        return run({f"templates/product/app/{name}": text, "framework/include/crux/app.h": ""})
 
     def test_the_template_may_include_the_interface_crux_iso_c_and_its_own_tree(self):
-        files = {"tests/framework/fixture/product_template/app/src/main.c": ("#include <crux/app.h>\n#include <crux/logging.h>\n"
-                                             "#include <stddef.h>\n#include \"product.h\"\n"),
-                 "tests/framework/fixture/product_template/app/src/product.h": "#include <stdint.h>\n",
+        files = {"templates/product/app/src/main.c": ("#include <crux/app.h>\n#include <crux/logging.h>\n"
+                                                      "#include <stddef.h>\n#include \"product.h\"\n"),
+                 "templates/product/app/src/product.h": "#include <stdint.h>\n",
                  "framework/include/crux/app.h": ""}
         self.assertEqual([], run(files))
 
@@ -1627,14 +1627,14 @@ class TemplateApplication(unittest.TestCase):
                 self.assertEqual([header], reasons(self.in_template(f"#include <{header}>\n")))
 
     def test_the_template_may_include_no_header_of_the_framework_sources(self):
-        files = {"tests/framework/fixture/product_template/app/src/main.c": '#include "../../../framework/src/app_contract.h"\n',
+        files = {"templates/product/app/src/main.c": '#include "../../../../framework/src/app_contract.h"\n',
                  "framework/src/app_contract.h": ""}
-        self.assertEqual(["../../../framework/src/app_contract.h"], reasons(run(files)))
+        self.assertEqual(["../../../../framework/src/app_contract.h"], reasons(run(files)))
 
     def test_the_template_may_include_no_header_of_another_tree_of_this_repository(self):
-        files = {"tests/framework/fixture/product_template/app/src/main.c": '#include "../../../tests/framework/fixture/fixture.h"\n',
+        files = {"templates/product/app/src/main.c": '#include "../../../../tests/framework/fixture/fixture.h"\n',
                  "tests/framework/fixture/fixture.h": ""}
-        self.assertEqual(["../../../tests/framework/fixture/fixture.h"], reasons(run(files)))
+        self.assertEqual(["../../../../tests/framework/fixture/fixture.h"], reasons(run(files)))
 
     def test_the_template_may_include_no_unknown_or_nested_interface_header(self):
         self.assertEqual(["crux/app_missing.h"], reasons(self.in_template("#include <crux/app_missing.h>\n")))
@@ -1642,10 +1642,10 @@ class TemplateApplication(unittest.TestCase):
 
     def test_every_source_of_the_template_is_in_the_checked_tree(self):
         # The test sources of a copy are template sources too, and a header of any suffix is read.
-        for name in ("tests/framework/fixture/image/tests/test_product.c", "tests/framework/fixture/image/src/product.hpp", "other/helper.inc"):
+        for name in ("tests/test_product.c", "src/product.hpp", "other/helper.inc"):
             with self.subTest(name=name):
                 self.assertEqual(["zephyr/kernel.h"], reasons(self.in_template("#include <zephyr/kernel.h>\n", name)))
-        self.assertIn("tests/framework/fixture/product_template", check_boundary.MODULE_TREES)
+        self.assertIn("templates/product/app", check_boundary.MODULE_TREES)
 
     def test_the_composition_names_stay_allowed_in_the_composition_zone(self):
         # The name rule belongs to the template: the zone keeps its allow-list.

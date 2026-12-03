@@ -4,13 +4,14 @@
 manifest:
   version: "1.2"
 
-  # Fetch the optional secure management stacks that Crux pins. No revision is
-  # repeated here. Check their licences before you distribute a binary.
-  # Crux has a second optional group, crux-reliance, for the GPLv2 Reliance Edge
-  # file system source. It is off by default for the same reason, and its licence
-  # needs the same check.
-  #
-  # group-filter: [+crux-secure-management]
+  # Fetch the optional modules that the starter image needs: Mbed TLS and
+  # TF-PSA-Crypto for web management, and the test-only picolibc of the native_sim
+  # build. The import of Crux below blocks the wolf projects of the same group by
+  # name, so this fetches no GPL stack. No revision is repeated here. Check the
+  # licences of the modules before you distribute a binary.
+  # Crux has another optional group, crux-reliance, for the GPLv2 Reliance Edge
+  # file system source. It stays off, and its licence needs the same check.
+  group-filter: [+crux-secure-management, +crux-framework-test]
 
   remotes:
     - name: crux
@@ -26,10 +27,18 @@ manifest:
     - name: crux
       remote: crux
       # A template cannot name the Crux commit that holds it, so it follows main.
-      # Pin a tag or SHA: run crux/scripts/update-crux-pin.py once, then
-      # let the pin bot move it. See "Keeping the Crux pin current" in the guide.
+      # Pin a tag or SHA before the first build: run crux/scripts/update-crux-pin.py
+      # once, as README.md says, then let the pin bot move it. See "Keeping the Crux
+      # pin current" in the guide. Never build a release from a branch.
       revision: main
-      import: true
+      # Crux's manifest puts Mbed TLS and TF-PSA-Crypto in the same optional group
+      # as wolfSSL, wolfSSH and wolfPSA, which are GPL or commercial. Blocking the
+      # three wolf projects by name keeps them out of the resolved manifest.
+      import:
+        name-blocklist:
+          - wolfssl
+          - wolfssh
+          - wolfpsa
 
     # Add a product-only module. west crux-pins lists it as PRODUCT.
     #
@@ -51,3 +60,7 @@ manifest:
 
   self:
     path: product-x
+    userdata:
+      # The Crux commit that this copy was made from, written by the first pin.
+      # Later changes of the template never reach a copy.
+      template-revision: none

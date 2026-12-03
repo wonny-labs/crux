@@ -1190,7 +1190,7 @@ class ManagementStepNote(unittest.TestCase):
         if shallow != "true":
             result = subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", self.PIN, "HEAD"])
             self.assertEqual(0, result.returncode, f"{self.PIN} is not in the history of HEAD")
-        template = yaml.safe_load((ROOT / "tests" / "framework" / "fixture" / "product_template" / "west.yml").read_text())["manifest"]
+        template = yaml.safe_load((ROOT / "templates" / "product" / "west.yml").read_text())["manifest"]
         crux = next(p for p in template["projects"] if p["name"] == "crux")
         self.assertEqual({"name-blocklist": ["wolfssl", "wolfssh", "wolfpsa"]}, crux["import"])
 

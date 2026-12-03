@@ -317,7 +317,7 @@ class EntryPageHomes(unittest.TestCase):
 
     def test_the_readme_opens_with_what_it_is_its_two_parts_and_its_state(self):
         intro = " ".join(read("docs/framework/repository-readme.md").split("\n## ")[0].split())
-        for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(../../tests/framework/fixture/product_template/README.md)",
+        for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(../../templates/product/README.md)",
                        "It is part of the Zephyr module `crux`.", "developers of device products",
                        "not a finished product", "There is no release.",
                        "On a board, only boot log lines of the `base` image across resets are recorded",
@@ -549,11 +549,10 @@ class StaticAnalysisLimits(unittest.TestCase):
 
     def test_the_untested_glue_statements_are_true(self):
         part = self.part()
-        # The base image and the product template sit in the fixture folder until the starter image
-        # change (ADR-0032 M2); they are not scenarios.
-        fixtures = (ROOT / "tests/framework/fixture/image", ROOT / "tests/framework/fixture/product_template")
+        # The base image sits in the fixture folder; it is not a scenario.
+        image = ROOT / "tests/framework/fixture/image"
         scenarios = " ".join(p.read_text() for p in ROOT.glob("tests/framework/**/CMakeLists.txt")
-                             if not p.is_relative_to(fixtures[0]) and not p.is_relative_to(fixtures[1]))
+                             if not p.is_relative_to(image))
         self.assertNotIn("composition.c", scenarios)
         self.assertIn("composition.c", part)
         self.assertIn("script of the web management page", part)

@@ -52,6 +52,7 @@ The active part of the [template manifest](../templates/product/west.yml), with 
 ```yaml
 manifest:
   version: "1.2"
+  group-filter: [+crux-secure-management, +crux-framework-test]
   remotes:
     - name: crux
       url-base: https://github.com/wonny-labs
@@ -59,15 +60,22 @@ manifest:
     - name: crux
       remote: crux
       # A template cannot name the Crux commit that holds it, so it follows main.
-      # Pin a tag or SHA: run crux/scripts/update-crux-pin.py once, then
-      # let the pin bot move it. See "Keeping the Crux pin current" in the guide.
+      # Pin a tag or SHA before the first build: run crux/scripts/update-crux-pin.py
+      # once, as README.md says, then let the pin bot move it. See "Keeping the Crux
+      # pin current" in the guide. Never build a release from a branch.
       revision: main
-      import: true
+      import:
+        name-blocklist:
+          - wolfssl
+          - wolfssh
+          - wolfpsa
   self:
     path: product-x
+    userdata:
+      template-revision: none
 ```
 
-This resolves Zephyr and every allowlisted module at the revisions Crux pins. The product repeats no revision. Importing is recommended, not required. See [Pinning by hand](#pinning-by-hand).
+This resolves Zephyr and every allowlisted module at the revisions Crux pins. The product repeats no revision. Importing is recommended, not required. See [Pinning by hand](#pinning-by-hand). The template's starter image is framework based, so its manifest switches on the Mbed TLS modules and the test-only picolibc, and blocks the wolf projects of the same group by name. The first `update-crux-pin.py` run writes the Crux SHA as `template-revision`, the record of the commit the copy was made from.
 
 - **First definition wins.** West uses the first definition of a project name. Entries in the product manifest beat anything imported.
 - **Optional groups are off by default.** Crux keeps its secure management stacks in the `crux-secure-management` group. An ordinary workspace does not fetch them. A second group, `crux-reliance`, holds the Reliance Edge file system source, which is GPLv2 only, and is off for the same reason. The wolfSSL TLS backend of those stacks needs a [Zephyr patch](../patches/zephyr/README.md#wolfssl-tls-socket-backend) that is not stored in this repository. How a product applies it is the owner's open decision under Issue #185: [HTTPS composition](https-composition.md#how-a-product-applies-the-wolfssl-patch) recommends that the product's own manifest pin a Zephyr fork with the patch applied (option B), and adopts nothing. Crux keeps MCUboot in the `crux-boot` group, at the revision in Zephyr's own manifest at Crux's Zephyr pin. It is Apache-2.0, so the group is off only to keep the fetch small. A product that builds a bootloader enables it with `group-filter: [+crux-boot]`, and does not add a plain `mcuboot` entry of its own. A `name-allowlist` entry would not do: Zephyr puts `mcuboot` in its own `bootloader` group, which Zephyr's `group-filter` keeps active, so MCUboot would be fetched unless Crux also filtered that group, and a product could not turn it on under a Crux group name. The `crux-rtt` group holds the SEGGER RTT sources at Zephyr's pin, for [development images](rtt-development-console.md) only. Their file headers grant redistribution on one condition, that source copies keep the copyright notice, the condition and the disclaimer: a BSD-style licence close to BSD-1-Clause, with no LICENSE file in the repository. It is off so that an ordinary workspace cannot build RTT, and a release image must not use RTT.

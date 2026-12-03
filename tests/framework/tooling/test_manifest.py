@@ -145,7 +145,7 @@ class MbedOnlyManifest(unittest.TestCase):
         self.assertTrue(check_mbed_only.check_manifest(manifest))
 
     def test_a_product_manifest_that_imports_crux_as_a_project_is_checked_too(self):
-        manifest = yaml.safe_load((ROOT / "tests" / "framework" / "fixture" / "product_template" / "west.yml").read_text())["manifest"]
+        manifest = yaml.safe_load((ROOT / "templates" / "product" / "west.yml").read_text())["manifest"]
         manifest.pop("group-filter")
         self.assertEqual([], check_mbed_only.check_manifest(manifest))
         manifest["projects"][0]["import"] = True

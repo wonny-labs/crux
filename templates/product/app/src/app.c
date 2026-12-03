@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /*
- * The product's main(): it passes the product's descriptor to the start function of the controller
- * framework, which starts the framework services and then calls the entries below on its
- * application thread (<crux/app.h> states the rules of each entry).
+ * The product's application: the descriptor that main.c passes to the framework, and its four
+ * entries. The framework calls them on its application thread (<crux/app.h> states the rules of
+ * each entry).
  *
  * The entries do nothing yet except log. Replace each body with the product's own work:
  *   init        register the watchdog channels, status items and parameter tables that the product
@@ -19,6 +19,8 @@
 
 #include <crux/app.h>
 #include <crux/logging.h>
+
+#include "app.h"
 
 /* The log tag of the product's records (letters, digits, '_', '.', '-'). */
 #define PRODUCT_LOG_TAG "product"
@@ -55,16 +57,10 @@ static void product_safe_state(crux_app_context_t *context)
     (void)context;
 }
 
-/* The descriptor stays valid for the program's life. */
-static const crux_app_t product_app = {
+const crux_app_t product_app = {
     .init = product_init,
     .start = product_start,
     .stop = product_stop,
     .safe_state = product_safe_state,
     .user_data = NULL,
 };
-
-int main(void)
-{
-    return crux_framework_start(&product_app) == CRUX_FRAMEWORK_OK ? 0 : -1;
-}

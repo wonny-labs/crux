@@ -11,7 +11,7 @@ This guide says how changes to <PRODUCT> are made, checked and reviewed. It appl
 ## Making changes
 
 - Keep each change to one coherent purpose. Separate unrelated changes where that helps review and testing.
-- Keep the three layers apart: product logic in `domain/` as plain C, Zephyr code in the adapters and drivers, and Crux services behind a port the product owns. [Choosing an API](https://github.com/wonny-labs/crux/blob/main/docs/choosing-an-api.md) says where each kind of code goes.
+- Keep the three layers apart: product logic as plain C (a `domain/` folder, as Crux's Core product sample shows), Zephyr code in the application, the adapters and the drivers, and Crux services behind a port the product owns. [Choosing an API](https://github.com/wonny-labs/crux/blob/main/docs/choosing-an-api.md) says where each kind of code goes.
 - Reuse Zephyr's drivers and subsystems before writing a driver or a wrapper. Do not add a layer for a capability that has one consumer.
 - Name product code with the product's own prefix: `<product>_` for functions and types, `<PRODUCT>_` for macros and enum constants, `CONFIG_<PRODUCT>_` for Kconfig symbols. Never use `crux_`, `CRUX_` or `CONFIG_CRUX_`: Crux reserves them. Do not rename Zephyr, vendor or third-party identifiers.
 - Add or change tests with the behaviour. The default is to write the test first and see it fail for the right reason. When that is impractical, the pull request says why and gives other verification. Change an existing assertion only when the approved behaviour changes. Never weaken or delete a test to make a check pass.

@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 # The framework's files at their paths in the Crux repository. The rest of the repository is Crux's own.
 PUBLIC = (
     "scripts/framework", "tests/framework/fixture/image", "docs/framework", "framework",
-    "tests/framework/fixture/product_template",
+    "templates/product/app",
     # The tooling tests name the private terms to refuse them, so they stay out.
     *sorted(str(d.relative_to(ROOT)) for d in (ROOT / "tests" / "framework").iterdir()
             if d.is_dir() and d.name != "tooling"),

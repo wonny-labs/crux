@@ -27,7 +27,7 @@ which directory holds what; [composition-zone.md](composition-zone.md) explains 
 
 ### I want to start a product
 
-[tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md), the application template that a product team copies once, with
+[templates/product/README.md](../../templates/product/README.md), the starter image that a product team copies once, with
 [design/controller-framework.md](design/controller-framework.md) for how a product joins the framework.
 
 ### I want to look up how a capability behaves
@@ -107,4 +107,4 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 
 | Document | Type | What it is |
 |---|---|---|
-| [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md) | How-to guide | Start a product repository from a copy of the application template. |
+| [templates/product/README.md](../../templates/product/README.md) | How-to guide | Start a product repository from a copy of the starter image. |

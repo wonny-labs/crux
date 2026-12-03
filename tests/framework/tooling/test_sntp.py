@@ -411,9 +411,9 @@ class SntpSources(unittest.TestCase):
             check_boundary.COMPOSITION_ZEPHYR_HEADERS)
         self.assertEqual(["tests/framework/fixture/image/src", "framework/include", "framework/test/include", "framework/src", "framework/compose", "framework/ports/zephyr",
                           # Added with the fixture application (delivery stage 3); the zone
-                          # allow-lists above stay as they were. The application template
-                          # (delivery stage 4) adds a rule and no zone header.
-                          "tests/framework/fixture", "tests/framework/fixture/product_template"],
+                          # allow-lists above stay as they were. The starter image
+                          # (templates/product/app) adds a rule and no zone header.
+                          "tests/framework/fixture", "templates/product/app"],
                          [rule.directory for rule in check_boundary.RULES])
 
     def test_the_sntp_header_still_fails_outside_the_adapter_zone(self):

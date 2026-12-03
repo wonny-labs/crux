@@ -20,7 +20,9 @@ Two checks, both lexical:
   that are not UTF-8 text are not read.
 
 ``scripts/framework/check_boundary.py`` checks the includes of the template sources; this script checks what
-the boundary check cannot see. The default folder is ``tests/framework/fixture/product_template`` of this repository. Exit status:
+the boundary check cannot see. The default folder is ``templates/product/app`` of this repository, the
+application of the starter image (ADR-0032 M2); the rest of ``templates/product`` is the product's
+driver and style kit, whose include paths are its own. Exit status:
 0 when the checks pass, 1 when a check finds a problem, 2 for a usage error.
 """
 
@@ -31,8 +33,8 @@ import re
 import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-# The product template of this repository, a test fixture until the starter image change (ADR-0032 M2).
-DEFAULT_ROOT = REPO / "tests" / "framework" / "fixture" / "product_template"
+# The application of the starter image of this repository (ADR-0032 M2).
+DEFAULT_ROOT = REPO / "templates" / "product" / "app"
 
 # The commands whose arguments name files that the build reads or adds.
 FILE_COMMANDS = frozenset(
@@ -182,7 +184,7 @@ def path_problems(root):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=pathlib.Path, default=DEFAULT_ROOT,
-                        help="the template folder or a copy (default: tests/framework/fixture/product_template)")
+                        help="the application folder of the template or of a copy (default: templates/product/app)")
     parser.add_argument("--check", choices=("build", "paths", "all"), default="all")
     args = parser.parse_args(argv)
     if not args.root.is_dir():
@@ -196,7 +198,7 @@ def main(argv=None):
     for problem in problems:
         print(problem)
     if problems:
-        print(f"{len(problems)} template problem(s). See tests/framework/fixture/product_template/README.md.")
+        print(f"{len(problems)} template problem(s). See templates/product/README.md.")
         return 1
     print("template check passed")
     return 0
