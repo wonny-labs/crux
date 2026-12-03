@@ -256,7 +256,7 @@ As procedure section 7, T6, in its own session after Part 2. **Approvals.** T1's
 
 ### T7 and M2. Not runnable
 
-T7 needs the update agent of the update work ([update agent design proposal](plans/update-agent-design-proposal.md)). M2 (PSA-backend boot time) needs a PSA bootloader build and its own approval. Nothing in this session prepares them except the results of T1 to T6 and M1.
+T7 needs the update agent running on the board, an image transport, a flash write path and a power fixture ([update agent contract](update-agent-contract.md)). M2 (PSA-backend boot time) needs a PSA bootloader build and its own approval. Nothing in this session prepares them except the results of T1 to T6 and M1.
 
 ## 6. Splitting the session
 

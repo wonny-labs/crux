@@ -1,7 +1,6 @@
 # One `native_sim` image with HTTPS, the command line over SSH and SFTP
 
-Status: merged in [PR #313](https://github.com/wonny-labs/crux/pull/313), the first part of [Issue #197](https://github.com/wonny-labs/crux/issues/197). It is
-the integration that [the wolfSSH provider](ssh-wolf-provider.md#decisions-for-review) (decision 25) and
+Status: The integration that [the wolfSSH provider](ssh-wolf-provider.md#decisions-for-review) (decision 25) and
 [the command line over SSH](cli-over-ssh.md) left open: the provider beside the TLS socket backend and wolfPSA in one image, selected by a
 Kconfig symbol, on the real Access core and the real PSA providers. It authorises no hardware operation, and **nothing here ran on a
 board**. Every result is from `native_sim`, which uses the host's TCP stack through the socket offload and the simulator's clock.
@@ -133,7 +132,7 @@ does not set. The composition therefore stops with `CONFIG_CRUX_SSH is not selec
 ## What a consumer uses, and what is test-only
 
 A platform composition, its board and project configuration, its provider selection and its linkage, belongs to the product and not to a Crux
-component. This change therefore gives the parts a composition reuses, in the Zephyr layer, and keeps **one thin test composition** that calls them, as
+component. Crux therefore gives the parts a composition reuses, in the Zephyr layer, and this image is **one thin test composition** that calls them, as
 `tests/native/management_services` does.
 
 | Part | Who uses it | Where |
@@ -388,6 +387,6 @@ Each was taken without the owner, and the narrower choice was taken where there 
 | WinSCP, PuTTY, any client but OpenSSH 9.6 | OpenSSH is what the harnesses use |
 | Real TAP networking, IPv6 | The offload reaches the host through loopback |
 | Concurrent large transfers with CPU contention, a full file area, a full arena | Not walked in this image. #192 walked the arena on its own image. |
-| `ssh-audit` and the algorithm audit of #195 | Not part of this change |
+| `ssh-audit` and the algorithm audit of #195 | Not part of this image |
 | The Mbed profile with SSH | Refused by design |
 | Product composition, product host key, board support | Not built |

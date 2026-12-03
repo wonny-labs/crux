@@ -32,12 +32,13 @@ Zephyr `684c9e8f32e4373a21098559f748f06915f950c9`, NXP HAL
 `2c2f28ac333e995d7279777409817c4b4f92c1ec`; SDK 1.0.1/GNU Arm 14.3.0.
 The manifest and native source, not current upstream defaults, govern this assessment.
 
-Reuse the [foundation storage assessment](platform-m1-readiness.md#rom-image-placement-and-writable-storage),
-[execution profile](execution-profile.md), [physical periodic-controller record](m2-physical-verification.md),
-and [accepted integrated-controller handoff](m3-validation.md#final-integrated-physical-handoff).
-The milestone's original references to unmerged/unfinished controller work are
-historical: that integration is now accepted. Its Flash writes, persistence and
-concurrent-storage behaviour were never qualified. Historical Time Pilot
+Earlier records, kept in Git history, established three facts that this assessment reuses: the standalone XIP image
+starts at `0x60000000` and the linker exposes the whole 8 MiB Flash region, so the declared partitions do not fence
+image growth away from a future data area; the controller uses composition-local native Zephyr execution; and the
+periodic and the integrated controller ran on the RT1060-EVKB.
+Those records described the controller integration as unfinished; it is now accepted.
+Those board runs did not qualify Flash writes, persistence or
+concurrent-storage behaviour. Historical Time Pilot
 milestone identifiers are distinct from the current roadmap.
 
 The [verification record](evidence/storage-configuration/verification.json) and

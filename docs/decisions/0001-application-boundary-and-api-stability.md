@@ -1,6 +1,6 @@
 # ADR-0001: Application boundary and public API stability
 
-Status: **Accepted**, with D10 limited to phase 1 (Host and `native_sim`, no hardware). **Amended by [ADR-0002](0002-platform-direction-zephyr-execution-crux-services.md) and [ADR-0008](0008-versioning-and-release-rules.md).** The decided outcomes are listed under [Owner decisions](#owner-decisions).
+Status: **Accepted**, with D10 limited to phase 1 (Host and `native_sim`, no hardware). **Amended by [ADR-0002](0002-platform-direction-zephyr-execution-crux-services.md), [ADR-0008](0008-versioning-and-release-rules.md) and [ADR-0032](0032-one-repository-for-crux-and-its-framework.md).** The decided outcomes are listed under [Owner decisions](#owner-decisions).
 
 Each decision that this record puts into effect is its own change, listed under [Follow-up changes](#follow-up-changes). The facts and sources behind it are in the [research note](../research/app-boundary-and-api-stability.md).
 

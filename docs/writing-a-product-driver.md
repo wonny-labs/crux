@@ -196,7 +196,7 @@ The probe `tests/product_template_link` tests this. `scripts/test-product-templa
 
 ## Zephyr versions
 
-This guide and the kit are written against Zephyr v4.4, and Crux's CI builds the kit at its v4.5.0 pin. Crux plans to move its pin to Zephyr 4.6 when it is released (planned, not decided or dated; see [ADR-0006](decisions/0006-cryptographic-dependency-policy.md)); the move is a change of its own. A product that follows the pin does the same. When a pin moves:
+This guide and the kit are written against Zephyr v4.4, and Crux's CI builds the kit at its v4.5.0 pin. A move of the pin is a change of its own, and a product that follows the pin moves with it. When a pin moves:
 
 - Re-run the kit's tests: they are the check that the example still builds and passes with the new tree.
 - Read the Zephyr migration guides for each release between the two, for the classes that your drivers use. The sensor API and the board model have both changed in recent releases.

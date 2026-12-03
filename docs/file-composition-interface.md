@@ -1,6 +1,6 @@
 # File root binding: a composition interface for products
 
-Status: **implemented**, software only. The target and header were merged in [PR #346](https://github.com/wonny-labs/crux/pull/346) and its follow-ups in [PR #359](https://github.com/wonny-labs/crux/pull/359), after the owner approved the public target and header (decision 5 below). The sections below describe what was built and what was untested when they were written. It adds a public CMake target and a header for the Zephyr File root binding. It changes no File behaviour and no portable contract, and it authorises no hardware operation.
+Status: **implemented**, software only. The owner approved the public target and header (decision 5 below). It adds a public CMake target and a header for the Zephyr File root binding. It changes no File behaviour and no portable contract, and it authorises no hardware operation.
 
 The general rules for composition interfaces, adopted with [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), are in [Composition interface rules](composition-interfaces.md). This document records the decisions for the File binding only.
 
@@ -39,7 +39,7 @@ flowchart LR
 | Target `crux::file_zephyr`: an INTERFACE target that adds the include root and links `crux::file`; defined in each provider branch (FatFs on an SD card or a RAM disk, Reliance Edge, simulators) | `components/file/ports/zephyr/CMakeLists.txt` |
 | The microSD sample and the FatFs `native_sim` test use the public target and no private include path | `samples/boards/nxp/mimxrt1060_evk/sd_card_file`, `tests/native/file_fatfs` |
 | `sd_storage.c` now includes the public header, so the eight other builds that compile it link `crux::file_zephyr` too | `tests/board_images/sd_card_power_cut_append`, `tests/board_images/sd_card_probe`, `tests/board_images/sd_card_power_cut_replace`, `tests/native/file_sd_check`, `file_sd_composition`, `file_sd_interrupt`, `file_sd_probe`, `file_sd_replace` |
-| Follow-up: the eMMC composition includes the public header, and the sample `emmc_file` and the board test image `sd_card_power_cut_sequence` and the native_sim fixtures `file_emmc_composition` and `configuration_settings_reliance` that compile `emmc_storage.c` link the target. The three microSD board test images `sd_card_power_cut_append`, `sd_card_power_cut_replace` and `sd_card_probe`, the two eMMC builds and the two fixtures no longer add the port directory as a private include path. Other builds keep the private spelling `file_native.h` | `samples/boards/nxp/mimxrt1060_evk/emmc_file`, `tests/board_images/sd_card_power_cut_sequence`, `tests/board_images/sd_card_*`, `tests/native/file_emmc_composition`, `tests/native/configuration_settings_reliance` |
+| Follow-up: the eMMC composition includes the public header, and the sample `emmc_file` and the board test image `sd_card_power_cut_sequence` and the native_sim fixtures `file_emmc_composition` and `configuration_settings_reliance` that compile `emmc_storage.c` link the target. The three microSD board test images `sd_card_power_cut_append`, `sd_card_power_cut_replace` and `sd_card_probe`, the two eMMC builds and the two fixtures do not add the port directory as a private include path. Other builds keep the private spelling `file_native.h` | `samples/boards/nxp/mimxrt1060_evk/emmc_file`, `tests/board_images/sd_card_power_cut_sequence`, `tests/board_images/sd_card_*`, `tests/native/file_emmc_composition`, `tests/native/configuration_settings_reliance` |
 | Host tests | `tests/build/test_file_zephyr_public.py` and `tests/build/test_file_zephyr_boundary.py` |
 
 ## Decisions taken
@@ -68,7 +68,7 @@ A product that wants a strict boundary for its application code needs a composit
 | The native-free consumer check rejects a consumer that links the target: a direct link, a transitive wrapper and the usage check, with the real guard and the real target definition, and the same projects pass against a weakened copy of the guard | `tests/build/test_file_zephyr_boundary.py`, Host | run locally and in Host CI |
 | The follow-up builds: the three microSD board test images (RT1060 compile, `scripts/test-file-rt1060-compile.sh`), `emmc_file` (RT1060 link, `scripts/test-file-emmc-compile.sh`), `sd_card_power_cut_sequence` (RT1060 link, `scripts/test-file-emmc-compile.sh`; `native_sim` build only, `scripts/test-storage-emmc.sh`), and the two eMMC `native_sim` fixtures, which also compile `emmc_storage.c` (`scripts/test-storage-emmc.sh`) | Zephyr CI | **not run locally** (Docker, disk); left to CI |
 | A product repository builds against the target | not done; the first product consumer is the evaluation of this interface | open |
-| Any run on a board | none | not authorised and not part of this change |
+| Any run on a board | none | not authorised |
 
 ## The root byte limit
 
@@ -76,9 +76,9 @@ The limit reuses `CRUX_FILE_ERR_NO_SPACE` and counts whole volume units. A volum
 
 `<crux/file_zephyr.h>` gains one function, `crux_file_zephyr_bind_root_limited(root, path, max_bytes)`, and the Linux provider's `file_linux.h` gains its counterpart `crux_file_linux_bind_root_limited`. They bind a root as `crux_file_zephyr_bind_root` and `crux_file_linux_bind_root` do and set the limit in the same call, so a root never runs without its limit once File calls start. Their rules are in [Root byte limits](file-contract.md#root-byte-limits). The function binds and configures a root, which [rule 4](composition-interfaces.md#the-six-rules) allows, and the behaviour it adds is the limit described in the contract.
 
-The author's choice within the approval: each file counts at least one unit, so an empty file is not free and a root holds at most `max_bytes / unit` files. An empty file takes directory space on every supported file system although it may take no data block. The choice can change in a later reviewed change.
+The author's choice within the approval: each file counts at least one unit, so an empty file is not free and a root holds at most `max_bytes / unit` files. An empty file takes directory space on every supported file system although it may take no data block.
 
-`tests/build/test_file_zephyr_public.py` compiles the declaration on the Host. The other tests are listed in the [test guide](../tests/README.md#portable-file-software-slice). No board has run it.
+`tests/build/test_file_zephyr_public.py` compiles the declaration on the Host. The other tests are listed in the [test guide](../tests/suites.md#portable-file-software-slice). No board has run it.
 
 ## The Reliance Edge file system type
 
@@ -95,7 +95,7 @@ The File provider on Reliance Edge needs a mounted volume, and a composition mou
 | Public header `<crux/file_reliance_edge_zephyr.h>`: one macro, `CRUX_FS_RELIANCE_EDGE`, with the value it had (`FS_TYPE_EXTERNAL_BASE`), and the rules for the mount and the format call. It includes only `<zephyr/fs/fs.h>` and declares no function | `components/file/ports/zephyr/include/crux/file_reliance_edge_zephyr.h` (new) |
 | The private header only includes the public one, so there is one definition and code that names the private header by its path keeps working | `zephyr/fs/reliance_edge/fs_reliance_edge.h` |
 | The header reaches a product through the existing target `crux::file_zephyr`; the target and its definition are unchanged | `components/file/ports/zephyr/CMakeLists.txt` |
-| The sample `emmc_file`, the board test image `sd_card_power_cut_sequence` and the fixtures `file_emmc_composition` and `configuration_settings_reliance` use the public header and no longer add `zephyr/fs/reliance_edge` as an include path. `file_reliance` keeps the private spelling, so that the private header stays covered, and `emmc_powercut` does not link a Crux target and keeps it too | the four builds above |
+| The sample `emmc_file`, the board test image `sd_card_power_cut_sequence` and the fixtures `file_emmc_composition` and `configuration_settings_reliance` use the public header and do not add `zephyr/fs/reliance_edge` as an include path. `file_reliance` keeps the private spelling, so that the private header stays covered, and `emmc_powercut` does not link a Crux target and keeps it too | the four builds above |
 | Host checks | `tests/build/test_file_reliance_edge_zephyr_public.py` |
 
 ### Decisions
@@ -126,4 +126,4 @@ The File provider on Reliance Edge needs a mounted volume, and a composition mou
 | A consumer mounts and formats a Reliance Edge volume on the eMMC simulator using only the public header | `tests/native/file_emmc_composition`, `native_sim`: `scripts/test-storage-emmc.sh` | **not run locally** (Docker); left to CI |
 | The two samples and the configuration fixture build without the private include path | Zephyr CI: `scripts/test-file-emmc-compile.sh` and `scripts/test-storage-emmc.sh` | **not run locally** (Docker); left to CI |
 | The tier is Experimental | The header's `Status:` line and the readiness table | recorded |
-| Any run on a board | none | not authorised and not part of this change |
+| Any run on a board | none | not authorised |

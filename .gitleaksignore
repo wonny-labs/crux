@@ -1,0 +1,2 @@
+# Reviewed false positives of the secret scan (scripts/framework/ci/secret-scan.sh); one fingerprint per line.
+# tests/framework/tooling/test_secret_scan.py holds the allowed entries and checks that each still names its line.

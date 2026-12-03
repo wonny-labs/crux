@@ -1,6 +1,6 @@
 # Getting started
 
-This page sets up the environment and takes you to a first working build, on native Linux or on Windows with WSL2. It states what the scripts and the Dev Container require, so that the first build does not fail for a reason that is not obvious. The [Tutorial](tutorial.md) continues from here, and the [Build and Integration Guide](build.md) covers the builds in depth.
+Purpose: set up the environment for a first working build, on native Linux or on Windows with WSL2. Then follow the [Tutorial](tutorial.md).
 
 ## Prerequisites
 
@@ -8,31 +8,24 @@ Git, Docker, VS Code with the Dev Containers extension, and 30 to 40 GiB of free
 
 ## 1. Use a Git clone
 
-The scripts find the repository with `git rev-parse --show-toplevel`. Nearly every script in `scripts/` does this, and `scripts/check_docs.py` uses `git ls-files`. Crux must therefore be a Git working tree. Without `.git`, the first command stops with `fatal: not a git repository`.
+Crux must be a Git working tree, because the scripts use Git to find the repository. Without `.git`, the first command stops with `fatal: not a git repository`.
 
-A real clone, made inside Linux or WSL2, is the recommended form. It keeps the executable bits and the LF line endings:
+Make a real clone inside Linux or WSL2. It keeps the executable bits and the LF line endings:
 
 ~~~sh
 mkdir -p ~/crux-workspace
 git clone <repository-url> ~/crux-workspace/crux
 ~~~
 
-An archive is a fallback with these caveats. If you received one, make it a Git repository from its root:
+If you received an archive instead, make it a Git repository from its root:
 
 ~~~sh
 git init -q && git add -A && git commit -qm import
 ~~~
 
-In a fresh WSL2 distribution set `git config --global user.name` and `user.email` first, or the commit fails.
-
-Caveats of an archive:
-
-- The executable bits that Git records (`100755`) may be lost, and then `scripts/...` fails with "Permission denied". `chmod +x scripts/*.sh` covers only part of them, because other files are executable too. Compare with a clone (`git ls-files -s | awk '$1==100755'` in a real clone lists them) or clone again.
-- CRLF files in an archive stay CRLF. `.gitattributes` applies only to a fresh checkout, so a copy that already holds CRLF files has to be cloned again instead of converted by hand.
+In a fresh WSL2 distribution set `git config --global user.name` and `user.email` first, or the commit fails. An archive can lose the executable bits or keep CRLF line endings; see the [Tutorial's troubleshooting](tutorial.md#troubleshooting).
 
 ## 2. Folder layout
-
-Three things are involved, and each has one owner:
 
 | Who | Creates |
 | --- | --- |
@@ -40,9 +33,9 @@ Three things are involved, and each has one owner:
 | The Dev Container | Nothing in the parent folder. It mounts the parent folder (`workspaceMount` is `${localWorkspaceFolder}/..` in [`devcontainer.json`](../.devcontainer/devcontainer.json)) at `/workspace` and opens the repository inside it |
 | `scripts/bootstrap.sh`, which the Dev Container runs (through `scripts/bootstrap-zephyr.sh`) | `.west/`, `zephyr/` and `modules/` in the parent folder. It runs `west init -l` there and then `west update`. `bootloader/` appears only when the optional west group `crux-boot` is enabled (for example by `scripts/test-boot-composition.sh`), because `west.yml` filters that group out by default |
 
-The script stops with `Expected repo at <workspace>/crux` unless the repository folder is named exactly `crux`. So:
+[`bootstrap-zephyr.sh`](../scripts/bootstrap-zephyr.sh) stops with `Expected repo at <workspace>/crux` if the repository folder has another name. It also accepts `crux-pilot`, so an existing clone in that folder still works. So:
 
-- Name the clone folder `crux`. A folder such as `crux-main` does not work. An existing clone in a folder named `crux-pilot` still works for now.
+- Name the clone folder `crux`. A folder such as `crux-main` does not work.
 - Make the parent folder an empty folder that is used only for Crux.
 - Do not clone directly into your home directory. Its parent would be your whole home directory, which would be mounted into the container and filled with west checkouts.
 
@@ -57,13 +50,13 @@ One layout, on the host and in the container:
   crux/  zephyr/  modules/    # never /workspace/crux/crux
 ~~~
 
-Open `~/crux-workspace/crux` in VS Code and choose **Dev Containers: Reopen in Container**. There is one Dev Container, for work with and without a board ([section 6](#6-the-dev-container-sets-itself-up)). The container's pinned Ubuntu 24.04 amd64 environment, its tools and the arm64 caveat are described in the [Build and Integration Guide](build.md#development-environment).
+Open `~/crux-workspace/crux` in VS Code and choose **Dev Containers: Reopen in Container**. Crux has one Dev Container, for work with and without a board and for the optional [framework](#the-framework) ([section 6](#6-the-dev-container-sets-itself-up)). The container's pinned Ubuntu 24.04 amd64 environment, its tools and the arm64 caveat are described in the [Build and Integration Guide](build.md#development-environment).
 
 ## 3. Windows with WSL2
 
-- Check with `wsl -l -v` in PowerShell that the distribution shows `VERSION` `2`, because WSL 1 has no USB passthrough and Docker's WSL integration needs WSL 2 ([Comparing WSL versions](https://learn.microsoft.com/en-us/windows/wsl/compare-versions), [Connect USB devices](https://learn.microsoft.com/en-us/windows/wsl/connect-usb)).
+- Check with `wsl -l -v` in PowerShell that the distribution shows `VERSION` `2`; USB passthrough and Docker's WSL integration need it ([Comparing WSL versions](https://learn.microsoft.com/en-us/windows/wsl/compare-versions), [Connect USB devices](https://learn.microsoft.com/en-us/windows/wsl/connect-usb)).
 - Use Docker Engine inside the WSL2 distribution; the board route needs it. Docker Desktop with the WSL2 backend may also work without a board; the Dev Container's `/dev/bus/usb` binding has not been tried with it on Windows.
-- Clone inside the WSL2 file system, for example under `~/crux-workspace`. Do not clone under `/mnt/c`. A bind mount from the Windows drive is slow for Zephyr builds, and file modes and line endings are not reliable there.
+- Clone inside the WSL2 file system, for example under `~/crux-workspace`. Do not clone under `/mnt/c`: builds are slow there, and file modes and line endings are not reliable.
 - Set `git config --global core.autocrlf false` in WSL2 before cloning. `.gitattributes` keeps LF line endings for shell scripts and the other files that run in Linux.
 - In VS Code on Windows, turn off **Dev › Containers: Mount Wayland Socket** in your user settings (it cannot be set in the repository). The container needs no display, and with the setting on it can fail to start with `bind source path does not exist: /run/user/1000/wayland-0`; after turning it off, run **Dev Containers: Rebuild Container** once.
 - Start VS Code from WSL2 (`code ~/crux-workspace/crux`) with the Dev Containers extension, then reopen in the container.
@@ -102,7 +95,7 @@ What the code does about the network:
 These figures are estimates. No minimum has been measured.
 
 - **Container limits.** `devcontainer.json` starts the container with `--memory=4g` and `--cpus=2`. Docker Desktop or WSL2 must offer at least that. Full Zephyr suites are slow at 2 CPUs. CI can run them instead, in the full tier: on GitHub, mark the pull request ready for review; on Jenkins, a change request build runs it, and a draft may not get one ([Drafts on Jenkins](ci.md#drafts-on-jenkins)).
-- **Disk.** Plan for 30 to 40 GiB free before the SDK installation, and more if you keep several build directories. One early run went from 41 GiB to 31 GiB free after the image, the SDK and the west workspace, and to 26 GiB after an image rebuild for the sanitizer runtime ([baseline](baseline.md)). Builds were smaller then, so treat the 10 GiB drop as a lower bound.
+- **Disk.** Plan for 30 to 40 GiB free before the SDK installation, and more if you keep several build directories.
 - **WSL2.** The Docker disk lives in a virtual disk file that grows and does not shrink by itself. Check the free space of the Windows drive that holds it.
 - **Where it goes.** The SDK, the Python virtual environment and the caches are in the Docker volume `crux-host-cache`, mounted at `/opt/crux-cache`. The west checkouts are in the parent folder of the repository. Builds go to `build/` in the repository, which Git ignores.
 
@@ -143,6 +136,10 @@ Run these commands from the VS Code Command Palette:
 - If VS Code asks to rebuild the container, choose **Rebuild**.
 - After you take a new version, or after you delete and recreate the folder, run **Dev Containers: Rebuild Container**. Deleting the folder keeps the container and the cache volume.
 
+### The framework
+
+The optional framework uses this Dev Container. Its [Tutorial](framework/tutorial.md) switches the west workspace to the framework's manifest once; [the framework's Getting started](framework/getting-started.md) says what else it needs.
+
 ## 7. If you use a board
 
 Most work needs no board. Host tests, `native_sim` runs and board cross-builds run without one, and none of them proves physical operation.
@@ -168,7 +165,7 @@ For a SEGGER J-Link on Windows with WSL2, the Dev Container is already set up fo
 
    `usbipd list` shows each device's `BUSID` and `STATE`; the J-Link has vendor ID `1366`. Run `bind` only when the STATE is `Not shared` (it persists across reboots); skip it when `Shared`; with `Attached` there is nothing to do. `attach` needs no administrator after the bind ([Microsoft Learn](https://learn.microsoft.com/en-us/windows/wsl/connect-usb)).
 
-2. Only where the container cannot open the probe, for example on native Linux without the udev rule: in a shell on the host, in the repository checkout (not in the container), run `scripts/bootstrap.sh board-host`. It installs `usbutils` and the udev rule and checks the probe's device node.
+2. Only where the container cannot open the probe, for example on native Linux without the udev rule: in a shell on the host, in the repository checkout (not in the container), run `scripts/bootstrap.sh board-host`. It installs `usbutils` if it is missing, installs the udev rule and checks the probe's device node. Unless you run it as root, it calls `sudo` itself for the privileged commands, so your user needs `sudo` rights on that system.
 
    ~~~sh
    scripts/bootstrap.sh board-host
@@ -181,7 +178,7 @@ For a SEGGER J-Link on Windows with WSL2, the Dev Container is already set up fo
    To use your own copy instead, put `JLink_Linux_<version>_x86_64.deb` in `.devcontainer/jlink/packages/`, or set `CRUX_JLINK_URL` and `CRUX_JLINK_DEB_SHA256` to a copy your organisation hosts, then run **Dev Containers: Rebuild Container**; the build argument `CRUX_JLINK=0` skips the J-Link software.
    CI and other automated image builds always pass `--build-arg CRUX_JLINK=0` ([CI and automated image builds](board-jlink-usbipd.md#ci-and-automated-image-builds)).
 
-The attach and the host set-up stay manual because nothing inside the container can do them: `usbipd` runs on Windows and `bind` needs an administrator; the udev rule belongs to the Linux system that owns the probe and needs `sudo` there, which the container's automatic set-up cannot ask for. After that, building, flashing and debugging run from VS Code tasks and debug profiles ([J-Link board route](board-jlink-usbipd.md)).
+The attach and the host set-up are manual; the container cannot do them. After them, building, flashing and debugging run from VS Code tasks and debug profiles ([J-Link board route](board-jlink-usbipd.md)).
 
 On native Linux skip step 1. The [J-Link board route](board-jlink-usbipd.md) has the checks, the flash and what to do when a step fails. If the J-Link download fails, the build finishes without the J-Link software and the container works for everything except flashing and debugging; `scripts/bootstrap.sh status` says how to add a package, and **Dev Containers: Rebuild Container Without Cache** tries the download again (a plain rebuild can reuse the cached step).
 
@@ -193,6 +190,6 @@ On native Linux skip step 1. The [J-Link board route](board-jlink-usbipd.md) has
 | Zephyr `native_sim` | Zephyr component and integration tests without hardware |
 | MIMXRT1060-EVKB Rev B (`mimxrt1060_evk@B//qspi`) | First physical target. Results are limited to the documented firmware and configurations |
 | RT1170-EVK Rev A1, Cortex-M7 | Software only: cross-build, probe identification and review. Not verified on hardware |
-| Embedded Linux | Not implemented. It will be designed at the service boundary when a first product needs it |
+| Embedded Linux | Not implemented |
 
 A Host test, a `native_sim` run, a target cross-build and a physical-board run each prove different things, and none implies another. Each board has its own page under [Boards](boards/README.md). [Component readiness](component-readiness.md) records which of them exist for each component.

@@ -60,7 +60,7 @@ def m5_profile():
     """The M5 test image. Built at call time so that these module constants stay the single source of its facts."""
     return ImageProfile(name=M5_NAME, manifest_path=MANIFEST_PATH, pinned=PINNED, pinned_paths=PINNED_PATHS,
                         check_image=check_image, commit_tag=True, errno_suffix='/transaction.c',
-                        tool_scripts=('test-networking-physical.sh', 'record-build-provenance.py'))
+                        tool_scripts=('test-networking-physical.sh', 'record-build-provenance.py', 'firmware_identity.py'))
 
 
 S2_NAME = 's2-controller-physical'
@@ -114,7 +114,7 @@ def s2_profile():
     """The crux-controller S2 image: no commit tag, no errno evidence, modules found by west module discovery."""
     return ImageProfile(name=S2_NAME, manifest_path=S2_MANIFEST_PATH, pinned=S2_PINNED, pinned_paths=S2_PINNED_PATHS,
                         check_image=s2_check_image, commit_tag=False, errno_suffix=None,
-                        tool_scripts=('record-build-provenance.py',), modules=S2_MODULES, module_paths=S2_MODULE_PATHS,
+                        tool_scripts=('record-build-provenance.py', 'firmware_identity.py'), modules=S2_MODULES, module_paths=S2_MODULE_PATHS,
                         capture='raw', capture_seconds=S2_CAPTURE_SECONDS)
 
 

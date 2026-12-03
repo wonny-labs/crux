@@ -27,7 +27,8 @@ CONTRIBUTING = TEMPLATE / "CONTRIBUTING.md"
 CHECKLIST = REPO / "docs/driver-review-checklist.md"
 GUIDELINES = REPO / "docs/coding-guidelines.md"
 DOCS_INDEX = REPO / "docs/README.md"
-TESTS_README = REPO / "tests/README.md"
+# Approved change (one documentation set): the per-suite text moved to tests/suites.md.
+TESTS_README = REPO / "tests/suites.md"
 GIT = shutil.which("git")
 
 TIDY_HEADING = "### Static analysis of target code"

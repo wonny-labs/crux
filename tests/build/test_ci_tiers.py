@@ -108,7 +108,9 @@ scripts/ci/check-patch-range.sh
 """),
             ("storage-simulators", "scripts/test-storage-simulators.sh"),
             ("flash-poc-fault-paths", 'ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr" python3 tests/native/flash_safety/test_driver.py'),
+            ("emmc-flash-disk-native-sim", "scripts/test-emmc-flash-disk.sh"),
             ("zephyr-time-evkb", 'scripts/test-zephyr-time.sh "$CRUX_BOARD_TARGET"'),
+            ("boot-composition-emmc", "scripts/test-boot-composition-emmc.sh"),
         ],
     },
     "zephyr-file": {
@@ -185,6 +187,8 @@ scripts/test-networking.sh
             ("psa-ports-host", "scripts/test-native-composition.sh host"),
             ("tls-offload-mbed", "scripts/test-tls-offload-probe.sh mbed"),
             ("psa-ports-evkb", "scripts/test-native-composition.sh target-mbed"),
+            ("update-agent-native-sim", "scripts/test-update-agent-native.sh"),
+            ("update-agent-header-privacy", "scripts/check-update-agent-headers.sh"),
         ],
     },
     "psa-management": {
@@ -324,12 +328,15 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_optional_west_groups_are_enabled_by_the_last_check_of_their_job(self):
         # A check that enables an optional west group changes the workspace for every later check
-        # of its runner. scripts/test-boot-composition.sh enables crux-boot itself.
+        # of its runner. scripts/test-boot-composition.sh and scripts/test-boot-composition-emmc.sh enable
+        # crux-boot themselves.
         jobs = by_job(self.plan("full", None))
         enabling = [c for c in self.manifest.checks
                     if "manifest.group-filter" in c.run or "scripts/test-boot-composition.sh" in c.run
+                    or "scripts/test-boot-composition-emmc.sh" in c.run
                     or "scripts/test-rtt-development.sh" in c.run]
-        self.assertEqual({"emmc-reliance-edge", "file-emmc-compile", "boot-composition", "rtt-development"},
+        self.assertEqual({"emmc-reliance-edge", "file-emmc-compile", "boot-composition", "boot-composition-emmc",
+                          "rtt-development"},
                          {c.id for c in enabling})
         for check in enabling:
             with self.subTest(check=check.id):

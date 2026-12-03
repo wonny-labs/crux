@@ -390,11 +390,29 @@ job = "zephyr-storage"
 scope = "not-docs"
 run = "ZEPHYR_BASE=\"$CRUX_WORKSPACE/zephyr\" python3 tests/native/flash_safety/test_driver.py"
 
+# The prototype flash-API driver over the MMC disk against the eMMC simulator, its build guards and
+# the trailer replay through it. Software evidence only: no board, no eMMC device.
+[[check]]
+id = "emmc-flash-disk-native-sim"
+job = "zephyr-storage"
+scope = "not-docs"
+run = "scripts/test-emmc-flash-disk.sh"
+
 [[check]]
 id = "zephyr-time-evkb"
 job = "zephyr-storage"
 scope = "not-docs"
 run = "scripts/test-zephyr-time.sh \"$CRUX_BOARD_TARGET\""
+
+# The eMMC boot composition (docs/boot-emmc-boot-path.md) builds MCUboot with the flash-disk
+# driver above. The script enables the optional west group crux-boot itself, so it is the last
+# check of this job. Build only: the EVKB has no eMMC, the application is signed with MCUboot's
+# published public test key, and nothing is programmed or booted. No output is uploaded.
+[[check]]
+id = "boot-composition-emmc"
+job = "zephyr-storage"
+scope = "not-docs"
+run = "scripts/test-boot-composition-emmc.sh"
 
 # --- zephyr-file --------------------------------------------------------------------------------
 
@@ -663,6 +681,23 @@ scope = "psa-crypto"
 id = "psa-ports-evkb"
 job = "psa-crypto"
 run = "scripts/test-native-composition.sh target-mbed"
+scope = "psa-crypto"
+
+# The update agent over its Zephyr providers and the real MCUboot bootutil on native_sim. It enables
+# the crux-boot west group itself, so it is the last check of this job. Software evidence only.
+[[check]]
+id = "update-agent-native-sim"
+job = "psa-crypto"
+run = "scripts/test-update-agent-native.sh"
+scope = "psa-crypto"
+
+# Build only: the bootutil headers and the private headers of the image state and update agent
+# components stay off every include path that their Zephyr targets export, and the boot data reader
+# over blinfo_lookup() compiles. It enables the crux-boot west group itself, like the check above.
+[[check]]
+id = "update-agent-header-privacy"
+job = "psa-crypto"
+run = "scripts/check-update-agent-headers.sh"
 scope = "psa-crypto"
 
 # --- psa-management -----------------------------------------------------------------------------

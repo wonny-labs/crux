@@ -61,7 +61,7 @@ Build a Zephyr sample with `west build -b <board> samples/<name>/zephyr`.
 
 ## Test-only scenarios
 
-Scenarios that only a test compiles, and the board test images, live under `tests/`: see [Test-only scenarios and board test images](../tests/README.md#test-only-scenarios-and-board-test-images).
+Scenarios that only a test compiles, and the board test images, live under `tests/`: see [Test-only scenarios and board test images](../tests/suites.md#test-only-scenarios-and-board-test-images).
 
 ## Run every runnable sample
 

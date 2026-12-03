@@ -1,10 +1,11 @@
 # Glossary
 
-This page defines the terms and decision codes that the Crux documentation uses. The lifecycle of Thread, Sync and Serial is explained in [Choosing an API](choosing-an-api.md), each component's tier and planned removal in [Component readiness](component-readiness.md), and the stability tiers in [ADR-0001 Decision 4](decisions/0001-application-boundary-and-api-stability.md#decision-4-api-stability-and-change-policy).
+This page defines the terms and decision codes that the Crux documentation uses. The lifecycle of Thread, Sync and Serial is explained in [Choosing an API](choosing-an-api.md), each component's tier and removal in [Component readiness](component-readiness.md), and the stability tiers in [ADR-0001 Decision 4](decisions/0001-application-boundary-and-api-stability.md#decision-4-api-stability-and-change-policy).
 
 | Term | Meaning |
 | --- | --- |
 | **Portable component** | A Crux component, under `components/`, written in C17 and independent of Zephyr, board and vendor headers. OS-specific code usually sits in its `ports/` directory |
+| **Framework** | The optional layer in `framework/` above the components: it starts the Crux services in a fixed order, supervises their health and hosts one application. Its public headers form the framework interface category ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M4). Its own terms are in the [framework glossary](framework/glossary.md) |
 | **Public header** | A header under a component's `include/crux/`, included as `<crux/NAME.h>`. It is the interface a product uses |
 | **Usage target** | The CMake target a consumer links to use a component, such as `crux::time`. A usage target is not an installed package or a binary SDK |
 | **Composition** (platform composition) | The board- or project-specific configuration and initialisation that choose OS implementations and bind hardware resources, such as Kconfig, providers and device bindings. A **composition interface** is the one formal way composition code reaches a provider that must be bound to Zephyr resources ([rules](composition-interfaces.md)) |
@@ -14,7 +15,7 @@ This page defines the terms and decision codes that the Crux documentation uses.
 | **EVKB** | The NXP i.MX RT1060 evaluation kit, revision B (`mimxrt1060_evk@B//qspi`), the first board of the project. It has QSPI NOR and a microSD slot and no eMMC |
 | **west groups `crux-boot`, `crux-reliance`, `crux-secure-management`** | Optional groups of projects in `west.yml`, all off by default: MCUboot (`crux-boot`); the Reliance Edge file system, GPLv2 (`crux-reliance`); and the TLS, PSA and SSH stacks of the management services, Mbed TLS, TF-PSA-Crypto, wolfSSL, wolfSSH and wolfPSA (`crux-secure-management`, off by default so that an ordinary workspace fetches no GPLv3 source) |
 | **Mbed profile, Wolf profile** | The two sets of TLS and PSA libraries a composition can select: Mbed TLS with TF-PSA-Crypto, or wolfSSL with wolfPSA. SSH is available on the Wolf profile only. See the [management glossary](management-glossary.md) and [Secure management in a product](management-in-a-product.md) |
-| **Bench image** | The management image built for the RT1060 EVKB board (`tests/zephyr/management_rt1060_compile`), planned in [the bench image plan](rt1060-bench-image-plan.md). Not a product image |
+| **Bench image** | The management image built for the RT1060 EVKB board (`tests/zephyr/management_rt1060_compile`), described in [the bench image plan](rt1060-bench-image-plan.md). Not a product image |
 | **Sysbuild** | Zephyr's way to build several images, here MCUboot and the application, in one build |
 | **RAM load, trailer** | The MCUboot mode that copies the signed application to RAM and starts it there. The trailer is the state area at the end of an image slot (magic, `image_ok`, `copy_done`) that MCUboot and the image-state contract read and write |
 | **HAB** | The i.MX RT boot ROM's check of the first-stage image. See the [HAB status page](boot-hab-status.md) |

@@ -1,13 +1,12 @@
 # Reboot service
 
-Status: merged in [PR #290](https://github.com/wonny-labs/crux/pull/290) for Issue #214. Host, and one `native_sim` test image. Nothing here has run on a board. [The services image](native-composition-242.md) does not compose this service, and no image serves these routes. The only image that starts it is the module fixture `tests/native/management_module` (`CONFIG_CRUX_REBOOT`, ADR-0004 phase 0), which starts the service and its worker with the real providers and reads its state: it makes no request, so no real reset runs and nothing calls a real reset. Host results are interim results, and physical
+Status: Host, and one `native_sim` test image. Nothing here has run on a board. [The services image](native-composition-242.md) does not compose this service, and no image serves these routes. The only image that starts it is the module fixture `tests/native/management_module` (`CONFIG_CRUX_REBOOT`, ADR-0004 phase 0), which starts the service and its worker with the real providers and reads its state: it makes no request, so no real reset runs and nothing calls a real reset. Host results are interim results, and physical
 evidence stays tracked apart. Decision W9 and the reboot section of [the frontend foundation
 design](plans/web-frontend-foundation-design.md#reboot), and [the owner's approval on #183](https://github.com/wonny-labs/crux/issues/183#issuecomment-6637976084)
 (W13: reboot is Advanced and optional) are the basis.
 
 Owner: `components/reboot`. Public header `<crux/reboot.h>`, usage target `crux::reboot`. The routes are in
-`components/web/management/web_management_reboot.c` and are described in [`web/api/openapi.yaml`](../web/api/openapi.yaml), which
-this change does not edit.
+`components/web/management/web_management_reboot.c` and are described in [`web/api/openapi.yaml`](../web/api/openapi.yaml).
 
 `crux_system_reset()` does not flush storage or perform safe-state actions: its contract says so, and a native failure
 may hang. A restart that a person asks for over the network therefore goes through this service, which checks who asks, lets the
@@ -500,8 +499,8 @@ results are in the pull request.
 | --- | --- | --- |
 | `Reboot.*`, 7 suites with 54 cases and the build test `Reboot.nodiscard`, `Web.reboot_*`, 3 suites, and `ManagementProviders.events`, debug preset, clang 18 | Host | Pass |
 | The same CTest entries, with `NetworkSettings.service` and `Web.network_routes`, on GCC 13 with `-fsanitize=address,undefined -fno-omit-frame-pointer -Wno-format-truncation` | Host, sanitizer | Pass, 12 of 12. The local clang has no sanitizer runtime, so `host-sanitize` itself was **not** run locally, and CI's host workflow runs it. |
-| The whole host build and `ctest`, 311 tests of which 9 are this change's suites and `ManagementProviders.events` also covers it | Host | Pass, with the new suites included |
-| clang-tidy 18 on the component, the route source and every new suite | Host | No finding in this change's files. `tests/management_providers/events.c` has one finding of `bugprone-easily-swappable-parameters` in `credential_event_row`, which is not this change's and which no existing script runs tidy on. |
+| The whole host build and `ctest`, 311 tests of which 9 are the reboot suites, and `ManagementProviders.events` also covers it | Host | Pass, with the new suites included |
+| clang-tidy 18 on the component, the route source and every new suite | Host | No finding in the reboot service's files. `tests/management_providers/events.c` has one finding of `bugprone-easily-swappable-parameters` in `credential_event_row`, which is in the credential test code, not the reboot code, and which no existing script runs tidy on. |
 | `clang-format` 18 on every changed C and C++ file | Host | Clean |
 | `check-native-interfaces.py`, `check-web-routes.py`, `check-web-boundary.py`, `check-mgmt-services-boundary.py` | Host | Pass |
 | `scripts/check_docs.py`, links and anchors | Host | Pass |
@@ -535,7 +534,7 @@ results are in the pull request.
 | 16 | No CLI command, and no spec change | The issue asks for neither | A serial `reboot` command |
 | 17 | The reset provider is `crux_system_reset()`, and there is no separate no-op | The Host provider already returns not supported, which is the documented no-op | A provider that returns at once |
 | 18 | `tests/network_settings/net_test.c` gives the administrator `system.reboot` | `Reboot.pending` takes that fixture, which already boots every service that it waits for | A second fixture that boots them again |
-| 19 | `scripts/test-web.sh` gains the targets and the tidy path of the new suites, and `scripts/test-reboot.sh` is new | A protected path, edited only to add targets and a source directory, as the test runner of a component that this change adds. No suite, board, option or warning flag is removed. | Leave the suites to the full host preset alone |
+| 19 | `scripts/test-web.sh` gains the targets and the tidy path of the new suites, and `scripts/test-reboot.sh` is new | A protected path, edited only to add targets and a source directory, as the test runner of a component added in the same work. No suite, board, option or warning flag is removed. | Leave the suites to the full host preset alone |
 | 20 | The top-level `CMakeLists.txt` gains the option `CRUX_BUILD_REBOOT`, on by default as the other components are | The component list | None |
 | 21 | The delay, the wait and the poll are 1 s, 15 s and 50 ms | They are assumptions, as the client's reboot limits are. No boot or save time was measured. | Measure first, which needs a target |
 | 22 | A sleep that cannot sleep fails the request, with the failure `NO_TIMER`, and the reset is not called | The sleep provider creates its semaphore at the first sleep, which is the first request. A take that returns without timing out is not counted as a sleep either. If that failed, the delay and the wait would return at once and the reset would follow with nothing waited for. | Create the semaphore at start, which needs one more port |

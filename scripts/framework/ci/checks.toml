@@ -1,0 +1,1796 @@
+# The CI checks of this repository and the rules that pick them for each tier.
+# scripts/framework/ci/run-tier.sh reads this file; docs/framework/contributing.md (section "CI tiers") describes the tiers,
+# and the format is that of the Crux map file (the Crux page linked from there).
+#
+# Every check runs with `bash -eo pipefail -c <run>` from the repository root, which is the folder
+# crux in the west workspace folder. The workspace comes from scripts/framework/ci/west-framework.yml:
+# Crux's manifest without the wolf projects. Crux is the manifest repository, so ../crux is this
+# clone. A check that needs the workspace starts with
+# `cd ..`. Within a job the checks run in the order written here, and the first failing check stops
+# the job. scripts/framework/ci/prepare-job.sh sets up the workspace of a job before its first check.
+# tests/framework/tooling/test_ci_tiers.py holds the list of check ids: removing a check fails that test.
+
+version = 1
+
+[selection]
+# A change whose every file matches these is documentation only.
+docs = ["docs/framework/**", "**.md"]
+# A fast run falls back to the full tier when a changed file matches one of these: CI and build
+# files, scripts, the manifest, every CMake, Kconfig, .conf and .overlay file, the budgets and the
+# style configuration. A changed file outside every component and the documentation falls back too.
+escalate = [
+  ".github/**",
+  "Jenkinsfile",
+  "scripts/framework/**",
+  "!scripts/framework/release/**",
+  "west.yml",
+  "**/CMakeLists.txt",
+  "**/*.cmake",
+  "**/Kconfig*",
+  "**/*.conf",
+  "**/*.overlay",
+  "tests/framework/fixture/image/budgets/**",
+  ".clang-format",
+  ".clang-tidy",
+]
+# A fast run falls back to the full tier when the change touches more components than this.
+max_components = 3
+
+# Each component lists the paths that belong to it.
+[components]
+product = ["tests/framework/fixture/image/src/**", "framework/src/**", "framework/compose/**", "framework/ports/zephyr/**", "framework/include/**"]
+management = ["framework/management/**"]
+# The scenarios of tests/framework; the host and tooling tests are components of their own, and the
+# template and product integration fixtures belong to no component, as before the import. The base
+# image and the product template sit in tests/framework/fixture until the starter image change
+# (ADR-0032 M2) and keep their components: the image's sources are product, the template none.
+framework = ["zephyr/**", "tests/framework/**", "!tests/framework/host/**", "!tests/framework/tooling/**",
+             "!tests/framework/template/**", "!tests/framework/product_integration/**",
+             "!tests/framework/fixture/image/**", "!tests/framework/fixture/product_template/**"]
+host-tests = ["tests/framework/host/**"]
+tooling = ["tests/framework/tooling/**"]
+release = ["scripts/framework/release/**"]
+
+# Scopes name the changes that a check needs in the full tier:
+#   code    (the default) every change except one that is documentation only
+#   always  every change, documentation only included
+#   a name  the path patterns below; each list is the former path filter of the workflow that runs
+#           the job, plus this folder, which holds the checks. A called workflow has no path filter
+#           of its own (Crux's ci.yml calls it for every change), so the scope is the only filter.
+# With no known change (a manual or nightly run) every check runs.
+[scopes]
+devcontainer = [
+  ".devcontainer/**",
+  "scripts/bootstrap.sh",
+  "scripts/bootstrap-zephyr.sh",
+  "west.yml",
+  ".github/workflows/framework-devcontainer.yml",
+  "scripts/framework/ci/**",
+]
+rebuild = [".github/workflows/framework-rebuild.yml", "scripts/framework/release/**", "scripts/framework/ci/**",
+           "scripts/firmware_identity.py"]
+release = [".github/workflows/framework-release.yml", "scripts/framework/release/**", "west.yml", "scripts/framework/ci/**",
+           "scripts/firmware_identity.py", "scripts/check-release-bundle.py", "docs/schemas/release-manifest.schema.json"]
+
+# One job per runner of each CI system. A job's env gives defaults that its checks see; the CI
+# system's own environment wins.
+[jobs.tooling]
+description = "Tooling tests and SPDX headers"
+[jobs.pins]
+description = "West pins: the contract check, the Mbed-only checks and two negative controls"
+[jobs.host-OFF]
+description = "Host tests, sanitizers off"
+[jobs.host-ON]
+description = "Host tests, sanitizers on"
+[jobs.boundary]
+description = "Boundary check and the Crux product include checks"
+[jobs.patch-style]
+description = "Patch style: Zephyr's checkpatch, rule BRACES, on the changed C lines"
+[jobs.minimal]
+description = "minimal build (RT1060-EVKB)"
+env = { BOARD = "mimxrt1060_evk@B//qspi" }
+[jobs.base]
+description = "base build (base image, native_sim and RT1060-EVKB)"
+env = { BOARD = "mimxrt1060_evk@B//qspi" }
+[jobs.static]
+description = "Static analysis: clang-format and clang-tidy"
+
+# The Budget jobs build minimal and the base image and check their static resource use against
+# tests/framework/fixture/image/budgets/limits.json with scripts/framework/ci/budget.sh, which reads CONFIG, CONF, OVERLAY and REQUIRE.
+[jobs.budget-minimal]
+description = "Budget minimal"
+env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "minimal", CONF = "", OVERLAY = "", REQUIRE = "" }
+# The base image is the controller framework with no application, on the network, the Mbed TLS
+# profile and the RAM disk. Its fragment would build silently without the framework
+# or one of its services if a Kconfig dependency were unmet, so the build is checked. It needs the
+# Mbed TLS group, which its first check switches on in its own workspace.
+[jobs.budget-base]
+description = "Budget base"
+env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "base", CONF = "conf/base.conf", OVERLAY = "boards/net.overlay;boards/management.overlay;boards/retained.overlay", REQUIRE = "CONFIG_CRUX_FRAMEWORK=y CONFIG_CRUX_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_FRAMEWORK_REBOOT=y CONFIG_CRUX_FRAMEWORK_MANAGEMENT=y CONFIG_CRUX_FRAMEWORK_TIME_SYNC=y CONFIG_CRUX_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_ACCESS=y CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_CLI_CONSOLE=y" }
+
+# The Dev container job builds the image of Crux's .devcontainer/ and runs checks in it through
+# scripts/framework/ci/devcontainer-exec.sh. The SEGGER download accepts SEGGER's terms of use, and no check
+# uses a probe, so the script builds the image without the J-Link software (CRUX_JLINK=0).
+# CHECK_SHA256 is the hash of the product include check of the Boundary job.
+[jobs.devcontainer]
+description = "Dev container: tooling tests, boundary checks, base native_sim and RT1060-EVKB"
+env = { CHECK_SHA256 = "1e19b0aa3e300cfe7a542a06fe348343ad0963883ca822d7d1355be1af6b1e37" }
+[jobs.rebuild]
+description = "Rebuild base at another path and compare"
+env = { BOARD = "mimxrt1060_evk@B//qspi" }
+[jobs.release]
+description = "Release dry run (publishes nothing)"
+env = { BOARD = "mimxrt1060_evk@B//qspi", PRODUCT_VERSION = "0.1.0+1", SECURITY_COUNTER = "0", RELEASE_TAG = "v0.1.0" }
+# The product integration check: the fixture product of tests/framework/product_integration imports this
+# repository at the commit under test into a west workspace of its own, builds on native_sim and
+# runs. Its checks make that workspace in the runner's temporary folder.
+[jobs.product-integration]
+description = "Product integration: a fixture product imports the framework, native_sim"
+# The application template check (criterion 47): a copy of tests/framework/fixture/product_template/ joins a west workspace of its
+# own with the framework at the commit under test, builds, runs and runs its first test on
+# native_sim, and the joining steps of its README run against local repositories (criterion 49).
+# Its checks make that workspace in the runner's temporary folder. The board build of the copy
+# needs the Zephyr SDK, so it runs in the job base.
+[jobs.template]
+description = "Application template: a copy joins its own workspace, native_sim, and its joining steps"
+
+# --- tooling -------------------------------------------------------------------------------------
+
+[[check]]
+id = "tooling-tests"
+job = "tooling"
+run = '''
+CRUX_FRAMEWORK_REQUIRE_CMAKE=1 python -m unittest discover -s tests/framework/tooling -v
+'''
+scope = "always"
+fast = "always"
+
+# The secret scan of criterion 41, on every change: Gitleaks at a pinned release over the checkout.
+[[check]]
+id = "secret-scan"
+job = "tooling"
+run = '''
+scripts/framework/ci/secret-scan.sh
+'''
+scope = "always"
+fast = "always"
+
+# Every covered first-party file starts with the licence identifier line. The list of the
+# files that predate the check is in the script and can only get shorter.
+[[check]]
+id = "spdx"
+job = "tooling"
+run = '''
+python scripts/framework/check_spdx.py
+'''
+scope = "always"
+fast = "always"
+
+# --- pins ----------------------------------------------------------------------------------------
+# scripts/framework/ci/prepare-job.sh fetches the workspace: the manifest repository sits in a workspace
+# directory, one level below the west workspace root, as in the product template.
+
+[[check]]
+id = "pins-contract"
+job = "pins"
+run = '''
+cd ..
+set -o pipefail
+west crux-pins | tee pins.txt
+grep -q '^CONTRACT crux ' pins.txt
+if grep -q '^MISMATCH' pins.txt; then
+  echo "unexpected MISMATCH" >&2
+  exit 1
+fi
+'''
+scope = "always"
+
+# The Crux import is narrowed by name, so switching the Mbed TLS group on would activate the
+# Mbed modules and not the GPL stacks that share their group. The three checks below read the
+# resolved project list (west list does not clone anything) and run before the control that
+# edits west.yml. This job fetches nothing with the group on. The jobs that build the base image do,
+# after the same check.
+[[check]]
+id = "pins-mbed-default"
+job = "pins"
+run = '''
+cd ..
+west list --all -f '{name} {active}' > list-default.txt
+cat list-default.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
+'''
+scope = "always"
+
+[[check]]
+id = "pins-mbed-group-on"
+job = "pins"
+run = '''
+cd ..
+# The group is switched on in this runner only, and again off at the end.
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+cat list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
+west config --local -d manifest.group-filter
+'''
+scope = "always"
+
+[[check]]
+id = "pins-negative-unnarrowed-import"
+job = "pins"
+run = '''
+cd ..
+# The same manifest without the blocklist, with the group on: the wolf projects are
+# then in the resolved manifest and the check must find them. The edit and the group
+# setting stay in the runner and are undone at the end.
+python - <<'PY'
+import yaml
+
+path = "crux/scripts/framework/ci/west-framework.yml"
+data = yaml.safe_load(open(path))
+manifest = data["manifest"]
+manifest["self"]["import"] = "west.yml"
+manifest["projects"] = [p for p in manifest["projects"] if p["name"] != "picolibc"]
+yaml.safe_dump(data, open(path, "w"), sort_keys=False)
+PY
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-negative.txt
+set +e
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed < list-negative.txt > check-negative.txt 2>&1
+status=$?
+set -e
+cat check-negative.txt
+west config --local -d manifest.group-filter
+git -C crux checkout -- scripts/framework/ci/west-framework.yml
+test "$status" -eq 1
+grep -q 'wolfssl' check-negative.txt
+'''
+scope = "always"
+
+[[check]]
+id = "pins-negative-pin-without-reason"
+job = "pins"
+run = '''
+cd ..
+# An older revision of littlefs than the one Crux pins (the parent of
+# that commit, so no newer commit is needed), with no crux-override.
+# West resolves the self import of Crux's manifest first, so the import
+# blocks littlefs and this entry replaces it.
+# The full west update of this job has already fetched the pinned
+# commit, so west crux-pins resolves both and reports MISMATCH rather
+# than an error. This edit stays in the runner's working copy.
+python - <<'PY'
+import yaml
+
+path = "crux/scripts/framework/ci/west-framework.yml"
+data = yaml.safe_load(open(path))
+manifest = data["manifest"]
+manifest["self"]["import"]["name-blocklist"].append("littlefs")
+if not any(remote["name"] == "zephyrproject-rtos" for remote in manifest["remotes"]):
+    manifest["remotes"].append(
+        {"name": "zephyrproject-rtos", "url-base": "https://github.com/zephyrproject-rtos"}
+    )
+manifest["projects"].append(
+    {
+        "name": "littlefs",
+        "remote": "zephyrproject-rtos",
+        "revision": "11c9d5f01d392c5bbb2a3ca1496625acca28cc74",
+        "path": "modules/fs/littlefs",
+    }
+)
+yaml.safe_dump(data, open(path, "w"), sort_keys=False)
+PY
+west update littlefs
+set +e
+west crux-pins > pins-negative.txt 2>&1
+status=$?
+set -e
+cat pins-negative.txt
+test "$status" -ne 0
+grep -q '^MISMATCH littlefs .* (contract ' pins-negative.txt
+'''
+scope = "always"
+
+# --- host-OFF ------------------------------------------------------------------------------------
+
+[[check]]
+id = "host-tests-sanitize-off"
+job = "host-OFF"
+run = '''
+cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
+cmake --build build/host
+ctest --test-dir build/host --output-on-failure
+'''
+scope = "always"
+fast = ["product", "host-tests"]
+
+# The host-test coverage of criterion 41: the host tests again, built with --coverage, and a gcovr
+# summary of the sources they build, per file and in total. The check fails when the total line
+# coverage is below 96 percent: the total measured after the removal of the build configurations other
+# than base and minimal (96.9 percent, 973 of 1004 lines, CI run 46200906780 at ff68a3d), rounded down
+# (maintainer decision M4). gcovr exits with status 2 below --fail-under-line, and pipefail
+# passes that status on. Raise the threshold with an approved change; never lower it to pass. gcovr
+# is pinned and runs in a virtual environment of the runner's temporary folder. Label: coverage
+# reporting is documented but optional (Zephyr documentation, test coverage; specification section
+# 6.4, Q1), and the threshold value is project policy (Q1). The tool, gcovr, is documented but
+# optional (gcovr documentation, read: a summary of gcov data, and gcovr 8.3 source, read:
+# --fail-under-line; no standard names it), as the specification names no tool (section 6.3).
+[[check]]
+id = "host-coverage"
+job = "host-OFF"
+run = '''
+cmake -S tests/framework/host -B build/host-coverage -G Ninja -DWORKLOAD_SANITIZE=OFF -DCRUX_HOST_COVERAGE=ON
+cmake --build build/host-coverage
+ctest --test-dir build/host-coverage --output-on-failure
+venv="${RUNNER_TEMP:-/tmp}/coverage-venv"
+python3 -m venv "$venv"
+"$venv/bin/python" -m pip install --quiet gcovr==8.3
+"$venv/bin/gcovr" --root . --filter 'framework/src/' --filter 'tests/framework/fixture/image/src/' \
+  --exclude 'tests/' --txt-summary --print-summary --fail-under-line 96 build/host-coverage \
+  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+'''
+scope = "always"
+fast = ["product", "host-tests"]
+
+# The fuzz targets of criterion 41 (delivery stage 4), every night: tests/framework/host built with
+# CRUX_HOST_FUZZ by clang-18 with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer, then
+# each target fuzzes for a bounded time from its seed corpus. The seeds are hexadecimal text (the
+# repository keeps no binary file), written here as raw files. New inputs go to a folder of the
+# build, never to the seeds. A crash, a sanitizer finding or a broken property fails the check, and
+# the input is saved as build/host-fuzz/crash-* (libFuzzer prints small inputs in the log too). The
+# host job of ci.yml installs clang-18 and libclang-rt-18-dev, which holds libFuzzer. Label: standard
+# (LLVM libFuzzer documentation: -fsanitize=fuzzer with a sanitizer, -max_total_time, new inputs
+# written to the first corpus folder).
+[[check]]
+id = "host-fuzz"
+job = "host-OFF"
+run = '''
+cmake -S tests/framework/host -B build/host-fuzz -G Ninja -DCMAKE_C_COMPILER=clang-18 -DCRUX_HOST_FUZZ=ON
+cmake --build build/host-fuzz --target crux_framework_fuzz_boot_record crux_framework_fuzz_management_text
+for name in boot_record management_text; do
+  rm -rf "build/host-fuzz/seeds-$name"
+  mkdir -p "build/host-fuzz/seeds-$name" "build/host-fuzz/corpus-$name"
+  python3 - "tests/framework/host/fuzz/corpus/$name" "build/host-fuzz/seeds-$name" <<'PY'
+import pathlib, sys
+
+source, target = map(pathlib.Path, sys.argv[1:])
+for seed in sorted(source.glob("*.hex")):
+    (target / seed.stem).write_bytes(bytes.fromhex(seed.read_text()))
+PY
+  "build/host-fuzz/crux_framework_fuzz_$name" -max_total_time=120 -print_final_stats=1 \
+    -artifact_prefix=build/host-fuzz/ "build/host-fuzz/corpus-$name" "build/host-fuzz/seeds-$name"
+done
+'''
+tiers = ["nightly"]
+
+# --- host-ON -------------------------------------------------------------------------------------
+
+[[check]]
+id = "host-tests-sanitize-on"
+job = "host-ON"
+run = '''
+cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=ON
+cmake --build build/host
+ctest --test-dir build/host --output-on-failure
+'''
+scope = "always"
+fast = ["product", "host-tests"]
+
+# --- boundary ------------------------------------------------------------------------------------
+# scripts/framework/ci/prepare-job.sh fetches Crux at the pinned commit. The job env of the workflow
+# (or, without it, scripts/framework/include-check-pins.json) gives CHECK_COMMIT, CHECK_SHA256, KIT_COMMIT,
+# CHECKER_SHA256 and WRAPPER_SHA256.
+
+[[check]]
+id = "boundary-check"
+job = "boundary"
+run = '''
+cd ..
+python crux/scripts/framework/check_boundary.py --repo crux --crux-root crux
+'''
+scope = "always"
+fast = ["product", "management"]
+
+# The Crux revision pinned in west.yml contains the same script with the same hash.
+# This check downloads it from an immutable commit and checks it against that hash; the Dev
+# container job checks and runs the pinned copy, and a test compares the two hashes.
+[[check]]
+id = "product-include-check"
+job = "boundary"
+run = '''
+set -euo pipefail
+script="$(mktemp -d)/check_domain_includes.py"
+curl --fail --silent --show-error --location --retry 3 --output "$script" \
+  "https://raw.githubusercontent.com/wonny-labs/crux/${CHECK_COMMIT}/templates/product/check_domain_includes.py"
+echo "${CHECK_SHA256}  ${script}" | sha256sum --check --strict -
+python3 scripts/framework/check_include_domains.py --checker "$script"
+'''
+scope = "always"
+fast = ["product", "management"]
+
+# The style kit of Crux (templates/product/style) wraps the same checker. This check
+# runs the kit's own wrapper, so that a change of the wrapper or of the layout it expects
+# shows up here. Both files come from an immutable commit and are checked against their
+# hashes, laid out as in Crux: the wrapper in style/, the checker beside that folder.
+[[check]]
+id = "kit-include-check"
+job = "boundary"
+run = '''
+set -euo pipefail
+kit="$(mktemp -d)/style-kit"
+mkdir -p "$kit/style"
+base="https://raw.githubusercontent.com/wonny-labs/crux/${KIT_COMMIT}/templates/product"
+curl --fail --silent --show-error --location --retry 3 \
+  --output "$kit/check_domain_includes.py" "$base/check_domain_includes.py"
+curl --fail --silent --show-error --location --retry 3 \
+  --output "$kit/style/check-includes.sh" "$base/style/check-includes.sh"
+echo "${CHECKER_SHA256}  $kit/check_domain_includes.py" | sha256sum --check --strict -
+echo "${WRAPPER_SHA256}  $kit/style/check-includes.sh" | sha256sum --check --strict -
+python3 scripts/framework/check_include_domains.py --wrapper "$kit/style/check-includes.sh"
+'''
+scope = "always"
+fast = ["product", "management"]
+
+# Criterion 48: the build files of the application template add no source, subdirectory, include
+# path or module from outside tests/framework/fixture/product_template/, and no file of the folder holds an absolute path or a path
+# that leaves it. The includes of the template sources are part of boundary-check.
+[[check]]
+id = "template-check"
+job = "boundary"
+run = '''
+python scripts/framework/check_template.py
+'''
+scope = "always"
+fast = ["product", "management"]
+
+# Criterion 30 (requirement PORT1): no C source or header of the framework module (framework/,
+# zephyr/), the application interface (include/) or the base image (the sources that
+# tests/framework/fixture/image/CMakeLists.txt adds outside every block or in the branch of if(CONFIG_CRUX_FRAMEWORK),
+# and the local headers they include unconditionally) names a board or an SoC. Board files, Kconfig and CMake files are outside (gap C12, decision D9),
+# and so is the application template. The check is lexical, over a list of board and SoC names.
+[[check]]
+id = "board-name-check"
+job = "boundary"
+run = '''
+python scripts/framework/check_board_names.py
+'''
+scope = "always"
+fast = ["product", "management"]
+
+# Check B-4: no file of the repository uses a retired crux-controller framework name (the old prefix,
+# CMake target or header path that scripts/framework/rename-map.tsv maps). The retained records and the
+# rename tool are left out.
+[[check]]
+id = "retired-prefix-check"
+job = "boundary"
+run = '''
+python scripts/framework/check_retired_prefix.py
+'''
+scope = "always"
+fast = ["product", "management"]
+
+# --- minimal -------------------------------------------------------------------------------------
+
+[[check]]
+id = "minimal-build"
+job = "minimal"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+west build -p always -b "$BOARD" -d crux/build/app \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+'''
+scope = "always"
+
+[[check]]
+id = "minimal-outputs"
+job = "minimal"
+run = '''
+cd ..
+for output in zephyr.bin zephyr.meta; do
+  test -f "crux/build/app/zephyr/$output" || {
+    echo "missing $output" >&2
+    exit 1
+  }
+done
+echo "Built for $BOARD. No flash, reset or hardware command was run."
+'''
+scope = "always"
+
+# --- base ----------------------------------------------------------------------------------------
+# The base image: the controller framework with no application. The scenario of tests/framework
+# builds the framework from the Zephyr module and runs its start function on native_sim; then the
+# image is built for the board. The job switches the Mbed TLS group on in its own workspace after
+# the project list is checked. scripts/framework/ci/prepare-job.sh runs the default update.
+
+[[check]]
+id = "base-mbed-default"
+job = "base"
+run = '''
+cd ..
+west list --all -f '{name} {active}' > list-default.txt
+cat list-default.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
+'''
+scope = "always"
+fast = ["framework", "product", "management"]
+
+[[check]]
+id = "base-mbed-group-on"
+job = "base"
+run = '''
+cd ..
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+cat list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
+'''
+scope = "always"
+fast = ["framework", "product", "management"]
+
+[[check]]
+id = "base-mbed-fetch"
+job = "base"
+run = '''
+cd ..
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+for name in mbedtls tf-psa-crypto; do
+  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
+done
+python -m pip install -r zephyr/scripts/requirements-base.txt \
+  -r zephyr/scripts/requirements-build-test.txt \
+  -r zephyr/scripts/requirements-run-test.txt
+'''
+scope = "always"
+fast = ["framework", "product", "management"]
+
+[[check]]
+id = "base-sdk"
+job = "base"
+run = '''
+cd ..
+crux/scripts/framework/ci/install-sdk.sh zephyr
+'''
+scope = "always"
+fast = ["framework", "product", "management"]
+
+# Twister finds every testcase.yaml under tests/framework, so the runs over the scenarios exclude the
+# tag product: the product template's first test, which the template job runs in its own workspace.
+[[check]]
+id = "base-native-sim"
+job = "base"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
+  --inline-logs --clobber-output -O twister-out-base
+'''
+scope = "always"
+fast = ["framework", "product", "management"]
+
+[[check]]
+id = "base-native-sim-report"
+job = "base"
+run = '''
+cd ..
+python - <<'PY'
+import json
+
+report = json.load(open("twister-out-base/twister.json"))
+suites = [suite for suite in report["testsuites"] if "crux.framework.native_sim.base" in suite["name"]]
+statuses = [case["status"] for suite in suites for case in suite["testcases"]]
+print([suite["name"] for suite in suites], statuses)
+assert suites, "the base scenario is not in the Twister report"
+assert statuses and all(status == "passed" for status in statuses), statuses
+assert len(statuses) == 17, statuses
+# The scenarios of health supervision, of the application interface and of storage run on the console
+# harness:
+# each passes when its program printed every line of its testcase.yaml in order, across the restarts
+# of the simulated process.
+for name in ("crux.framework.native_sim.recovery", "crux.framework.native_sim.no_watchdog",
+             "crux.framework.native_sim.application",
+             "crux.framework.native_sim.application_held",
+             "crux.framework.native_sim.storage"):
+    found = [suite for suite in report["testsuites"] if name in suite["name"]]
+    print(name, [suite.get("status") for suite in found])
+    assert found, name + " is not in the Twister report"
+    assert all(suite.get("status") == "passed" for suite in found), found
+PY
+'''
+scope = "always"
+fast = ["framework", "product", "management"]
+
+# The interactive configuration of docs/framework/native-sim-interactive.md is in tests/framework too, so the
+# Twister run above builds and starts it; its pytest file answers on the web port, makes the first
+# account through the console's pseudo-terminal and restarts the program.
+[[check]]
+id = "base-native-sim-interactive-report"
+job = "base"
+run = '''
+cd ..
+python - <<'PY'
+import json
+
+report = json.load(open("twister-out-base/twister.json"))
+suites = [suite for suite in report["testsuites"]
+          if "crux.framework.native_sim.interactive" in suite["name"]]
+statuses = [suite["status"] for suite in suites]
+print([suite["name"] for suite in suites], statuses)
+assert len(suites) == 1, "the interactive configuration is not in the Twister report once"
+assert all(status == "passed" for status in statuses), statuses
+PY
+'''
+scope = "always"
+fast = ["framework", "product", "management"]
+
+# Criterion 41, delivery stage 3: clang-tidy over this repository's Zephyr sources (the framework's
+# adapter and composition zones, the fixture application and the scenario) from the compile database
+# of the application scenario's native_sim build above, with the checks of .clang-tidy.
+# scripts/framework/analyze_zephyr.py keeps the defines, include paths and forced includes of each command and
+# drops the GCC options that clang does not accept; any finding fails the check.
+[[check]]
+id = "static-analysis-zephyr"
+job = "base"
+run = '''
+cd ..
+database=$(find twister-out-base -path '*crux.framework.native_sim.application*' \
+  -name compile_commands.json | head -n 1)
+test -n "$database" || { echo "no compile database of the application scenario" >&2; exit 1; }
+database="$PWD/$database"
+cd crux
+python scripts/framework/analyze_zephyr.py --database "$database"
+'''
+scope = "always"
+fast = ["framework"]
+
+# Criterion 27, the options of delivery stage 3: a start prerequisite on a service that the build
+# leaves out fails the build with a clear message (framework/CMakeLists.txt). The held scenario is
+# configured, not built, with time synchronisation left out and time as a start prerequisite.
+[[check]]
+id = "base-prerequisite-refused"
+job = "base"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+set +e
+west build -p always -b native_sim/native/64 --cmake-only -d build-prerequisite-refused \
+  crux/tests/framework/application_held -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  -DCONFIG_CRUX_FRAMEWORK_TIME_SYNC=n -DCONFIG_CRUX_FRAMEWORK_PREREQUISITE_TIME=y \
+  > prerequisite-refused.log 2>&1
+status=$?
+set -e
+tail -n 20 prerequisite-refused.log
+test "$status" -ne 0 || { echo "the build did not refuse the start prerequisite" >&2; exit 1; }
+# CMake wraps a long message over several lines, so the lines are joined before the search.
+tr -s ' \n' '  ' < prerequisite-refused.log \
+  | grep -q "CONFIG_CRUX_FRAMEWORK_PREREQUISITE_TIME needs time synchronisation, which this build leaves out" \
+  || { echo "no clear message for the refused start prerequisite" >&2; exit 1; }
+'''
+scope = "always"
+fast = ["framework"]
+
+# Criterion 32 (gap C5): a build with Crux's Settings File provider of Configuration compiles the
+# Settings File sources from its build directory, never from Crux's tests/. Configure only: the
+# compile database lists every source the build compiles.
+[[check]]
+id = "base-settings-file-sources"
+job = "base"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+west build -p always -b native_sim/native/64 --cmake-only -d build-settings-file-sources \
+  crux/tests/framework/storage -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  -DEXTRA_CONF_FILE=settings.conf
+grep -qx "CONFIG_CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS=y" build-settings-file-sources/zephyr/.config \
+  || { echo "the build did not select the Settings File provider" >&2; exit 1; }
+python3 crux/scripts/framework/check_settings_sources.py \
+  --compile-commands build-settings-file-sources/compile_commands.json --crux-root crux
+'''
+scope = "always"
+fast = ["framework"]
+
+[[check]]
+id = "base-build"
+job = "base"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+west build -p always -b "$BOARD" -d crux/build/base \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+'''
+scope = "always"
+
+[[check]]
+id = "base-outputs"
+job = "base"
+run = '''
+cd ..
+for output in zephyr.bin zephyr.meta; do
+  test -f "crux/build/base/zephyr/$output" || {
+    echo "missing $output" >&2
+    exit 1
+  }
+done
+echo "Built the base image for $BOARD. No flash, reset or hardware command was run."
+'''
+scope = "always"
+
+[[check]]
+id = "base-config"
+job = "base"
+run = '''
+cd ..
+build=crux/build/base/zephyr
+# An unmet Kconfig dependency only warns, so check what the build resolved, not what
+# the command line asked for.
+for option in CONFIG_CRUX_FRAMEWORK=y CONFIG_CRUX_FRAMEWORK_MANAGEMENT=y \
+    CONFIG_CRUX_FRAMEWORK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_MODULE=y \
+    CONFIG_CRUX_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
+    CONFIG_CRUX_CLI_CONSOLE=y CONFIG_CRUX_CLI_CONSOLE_PRIORITY=11 \
+    CONFIG_CRUX_LOGGING=y CONFIG_CRUX_TIME=y CONFIG_CRUX_NETIF=y CONFIG_SNTP=y \
+    CONFIG_CRUX_PSA_THREADING=y CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS=y CONFIG_MBEDTLS=y \
+    CONFIG_CRUX_ACCESS=y CONFIG_CRUX_CONFIG_SERVICE=y CONFIG_CRUX_MGMT_STATUS=y \
+    CONFIG_CRUX_TLS_CERTIFICATE=y CONFIG_CRUX_WEB=y CONFIG_CRUX_WEB_SESSION=y \
+    CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_SYSTEM=y \
+    CONFIG_CRUX_FILE_FATFS_RT1060_RAM_DISK=y CONFIG_DISK_DRIVER_RAM=y \
+    CONFIG_ENTROPY_MCUX_TRNG=y CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY=y \
+    'CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"' 'CONFIG_CRUX_FRAMEWORK_TIME_SERVER="192.168.77.1"' \
+    CONFIG_CRUX_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_FRAMEWORK_REBOOT=y \
+    CONFIG_CRUX_REBOOT=y CONFIG_TASK_WDT=y CONFIG_RETENTION=y CONFIG_RETAINED_MEM=y \
+    CONFIG_MAIN_THREAD_PRIORITY=8 CONFIG_STACK_CANARIES=y CONFIG_HW_STACK_PROTECTION=y \
+    CONFIG_RETENTION_MUTEX_FORCE_DISABLE=y CONFIG_RETAINED_MEM_MUTEX_FORCE_DISABLE=y; do
+  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
+done
+# Criterion 19, the production watchdog configuration: no task watchdog hardware fallback (every
+# channel has a callback in framework/ports/zephyr/supervisor_zephyr.c, which also refuses the fallback at build
+# time), no start without a watchdog, no fault injection, no retention mutex that the fatal error
+# handler would take, and a timeout T inside the range of Crux System on this board: 500 to 64000 ms
+# in steps of 500 ms (Crux components/system/ports/zephyr/system_zephyr.c at the pin). The TLS
+# identity option of section 7.1 does not exist yet.
+for option in CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG=y \
+    CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION=y CONFIG_RETENTION_MUTEXES=y \
+    CONFIG_RETAINED_MEM_MUTEXES=y CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG=y; do
+  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
+done
+timeout=$(sed -n 's/^CONFIG_CRUX_FRAMEWORK_WATCHDOG_TIMEOUT_MS=//p' "$build/.config")
+test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $((timeout % 500)) -eq 0 ] \
+  || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
+grep -q 'crux_framework_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
+# No other watchdog owner, shell, card, test entropy or plain HTTP.
+for option in CONFIG_CRUX_CONTROLLER_M3=y \
+    CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
+    CONFIG_DISK_DRIVER_SDMMC=y CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_FAKE_ENTROPY_NATIVE_SIM=y \
+    CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_WDT_SHELL=y CONFIG_HWINFO_SHELL=y; do
+  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
+done
+! grep -q '^CONFIG_WOLF' "$build/.config" || { echo "unexpected wolf option" >&2; exit 1; }
+grep -Eq 'crux-watchdog0 = &?wdog0' "$build/zephyr.dts" || { echo "no crux-watchdog0 alias" >&2; exit 1; }
+grep -q 'crux_framework_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
+grep -Eq 'crux-serial0 = &?lpuart3' "$build/zephyr.dts" || { echo "no crux-serial0 alias on lpuart3" >&2; exit 1; }
+# The network of boards/net.overlay and conf/base.conf, and the log UART of the board overlay.
+for option in CONFIG_CRUX_SOCKETS=y CONFIG_NET_CONFIG_SETTINGS=y \
+    'CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"'; do
+  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
+done
+grep -Eq 'local-mac-address = \[ *02 *43 *52 *55 *58 *20 *\]' "$build/zephyr.dts" || {
+  echo "the net overlay did not set the MAC address" >&2
+  exit 1
+}
+! grep -q 'green_led' "$build/zephyr.dts" || { echo "the net overlay did not delete green_led" >&2; exit 1; }
+grep -q 'zephyr,log-uart' "$build/zephyr.dts" || { echo "no log UART selection" >&2; exit 1; }
+'''
+scope = "always"
+
+# Criterion 39 (requirement SEC7): the resolved configuration of the base image's board build enables
+# no protocol below TLS 1.2, no cipher suite other than an ECDHE suite with authenticated
+# encryption or a TLS 1.3 suite and no TLS 1.3 key exchange without an ephemeral key exchange, Kconfig
+# describes the whole Mbed TLS configuration, and
+# tests/framework/fixture/image/conf/base.conf states the key type of the device identity. An unknown protocol, key exchange or
+# suite symbol fails. Crux, the header root, holds the TF-PSA-Crypto user file of
+# CONFIG_CRUX_PSA_THREADING.
+[[check]]
+id = "base-tls-policy"
+job = "base"
+run = '''
+cd ..
+python crux/scripts/framework/check_tls_policy.py --config crux/build/base/zephyr/.config \
+  --reference crux/tests/framework/fixture/image/conf/base.conf --header-root crux
+'''
+scope = "always"
+
+[[check]]
+id = "base-symbols"
+job = "base"
+run = '''
+cd ..
+nm=$(find "$ZEPHYR_SDK_INSTALL_DIR" -name 'arm-zephyr-eabi-nm' -type f | head -n 1)
+test -n "$nm" || { echo "no nm in the SDK" >&2; exit 1; }
+"$nm" crux/build/base/zephyr/zephyr.elf > symbols.txt
+for symbol in crux_framework_start crux_framework_startup_run_steps crux_framework_mgmt_port_core_start \
+    crux_framework_mgmt_port_services_start crux_framework_contract_run_init crux_framework_app_port_start crux_framework_time_sync_start \
+    crux_framework_time_sync_port_query crux_web_start crux_access_init crux_mgmt_status_start sntp_simple \
+    crux_framework_cli_port_start crux_cli_init crux_cli_serial_start crux_cli_console_run \
+    crux_framework_supv_port_start crux_framework_boot_decide crux_framework_recovery_boot k_sys_fatal_error_handler task_wdt_add \
+    retention_write crux_watchdog_start crux_reboot_start crux_reboot_work_once \
+    crux_framework_reboot_policy_allow crux_framework_reboot_port_start; do
+  grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "not linked: $symbol" >&2; exit 1; }
+done
+# The composition states a callback policy and starts no Crux reboot worker (criterion 18), and no
+# fault injection reaches a board image.
+for symbol in crux_reboot_start_worker crux_framework_inject; do
+  ! grep -qE " [Tt] ${symbol}$" symbols.txt || { echo "linked: $symbol" >&2; exit 1; }
+done
+'''
+scope = "always"
+
+# The SBOM of the base image (criterion 35, delivery stage 2): west spdx over the board build of the
+# base image, then the syntax check of scripts/framework/release/parse_spdx.py and the element check of
+# scripts/framework/release/check_sbom.py, which reports the packages that lack an element and does not gate until the
+# supplier and identifier table of the release step exists. The CMake file API query must exist
+# when CMake runs, so CMake runs again after the query is made.
+[[check]]
+id = "base-sbom"
+job = "base"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+west spdx --init -d crux/build/base
+west build -d crux/build/base --cmake -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+west spdx -d crux/build/base
+python crux/scripts/framework/release/parse_spdx.py --dir crux/build/base/spdx
+python crux/scripts/framework/release/check_sbom.py --report --dir crux/build/base/spdx \
+  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+'''
+scope = "always"
+
+# Known vulnerabilities of the base image (criterion 36, delivery stage 2): every night, the SBOM of
+# base-sbom against a public vulnerability database, report only.
+[[check]]
+id = "base-vulnerabilities"
+job = "base"
+run = '''
+scripts/framework/ci/match-vulnerabilities.sh build/base/spdx | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+'''
+tiers = ["nightly"]
+
+# The board build of the application template (criterion 47): a copy of tests/framework/fixture/product_template/ in a new west
+# workspace with the framework at the commit under test, built for the board with the Zephyr SDK of
+# this job and the verified Zephyr gate. west update takes the repositories of this job's workspace
+# as its cache (--path-cache), so the copy's workspace has the same revisions without a second
+# download. It flashes nothing. The folder name holds none of the words that Crux's consumer
+# boundary check reads as a native path, such as "board" after a hyphen (Crux
+# cmake/CruxConsumerBoundary.cmake): run 46093193335 failed with template-board.
+[[check]]
+id = "template-board-workspace"
+job = "base"
+run = '''
+CRUX_TEMPLATE_WEST_CACHE="$(cd .. && pwd)" tests/framework/template/run.sh workspace "${RUNNER_TEMP:-/tmp}/template-reference"
+'''
+tiers = ["nightly"]
+
+[[check]]
+id = "template-board-build"
+job = "base"
+run = '''
+CRUX_TEMPLATE_BOARD="$BOARD" tests/framework/template/run.sh board "${RUNNER_TEMP:-/tmp}/template-reference"
+'''
+tiers = ["nightly"]
+
+# The line coverage of this repository's sources in the native_sim scenarios of tests/framework,
+# report only: Twister runs the scenarios again with --coverage and gcovr writes a table per file
+# and in total, which goes to the job summary. There is no threshold, so low coverage never fails
+# the check. A failure of Twister, of a scenario or of gcovr, a missing table or a table without a
+# framework/ row still fails it, as the report would otherwise be missing or empty without notice
+# (scripts/framework/ci/match-vulnerabilities.sh, the other report-only check, also fails only when its tool
+# cannot run). gcovr 8.3 prints each file relative to the root that --coverage-basedir gives, so a
+# framework source is a row that starts with framework/ (gcovr formats/txt/write.py and
+# utils.py presentable_filename, read). The run is separate because --coverage sets CONFIG_COVERAGE,
+# which compiles with -fprofile-arcs -ftest-coverage -fno-inline (Zephyr
+# cmake/compiler/gcc/compiler_flags.cmake): base-native-sim and the compile database of
+# static-analysis-zephyr keep the build without it. It is the last check of the job, after the
+# nightly ones, so that its failure skips no other check; it runs in the full and nightly tiers, not
+# in the fast tier or for a documentation-only change. --coverage-basedir limits the table to this
+# repository; Twister leaves out every tests/ and generated path. gcovr is the version of
+# host-coverage, from a virtual environment of the runner's temporary folder; only its command goes
+# on the PATH of Twister, which calls gcovr by name. Label: Twister's --coverage on native_sim is
+# standard (Zephyr v4.5.0 documentation, doc/develop/test/coverage.rst, "Coverage reports using
+# Twister", which also names --coverage-basedir for an application outside Zephyr; Twister source,
+# read: twisterlib environment.py and coverage.py, gcovr the default tool). Coverage reporting is
+# documented but optional, and "report only, no threshold" is project policy. gcovr 8.3 meets
+# Zephyr's requirement gcovr>=8.0 (scripts/framework/requirements-build-test.txt); pinning it is a project
+# choice.
+[[check]]
+id = "native-sim-coverage"
+job = "base"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+venv="${RUNNER_TEMP:-/tmp}/native-sim-coverage-venv"
+tools="${RUNNER_TEMP:-/tmp}/native-sim-coverage-tools"
+python3 -m venv "$venv"
+"$venv/bin/python" -m pip install --quiet gcovr==8.3
+mkdir -p "$tools"
+ln -sf "$venv/bin/gcovr" "$tools/gcovr"
+PATH="$tools:$PATH" west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
+  --coverage --coverage-tool gcovr --coverage-formats txt \
+  --coverage-basedir "$PWD/crux" --inline-logs --clobber-output -O twister-out-coverage
+report=twister-out-coverage/coverage/coverage.txt
+test -s "$report" || { echo "no coverage table: $report" >&2; exit 1; }
+{ echo "Line coverage of the native_sim scenarios (report only, no threshold):"; cat "$report"; } \
+  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+grep -q '^framework/' "$report" || { echo "no framework/ row in the table: $report" >&2; exit 1; }
+'''
+
+# --- static --------------------------------------------------------------------------------------
+# The tool versions are pinned: another clang-format or clang-tidy may report differently.
+# scripts/framework/check-format.sh and scripts/framework/analyze_host.py also check the version they run.
+
+[[check]]
+id = "format"
+job = "static"
+run = '''
+./scripts/framework/check-format.sh
+'''
+scope = "always"
+fast = ["product", "management", "host-tests", "framework"]
+
+# Configures tests/framework/host for its compile database and analyses every source in it with the
+# checks of .clang-tidy. The sources that are not in the database (the ones that need Zephyr)
+# are listed at the end of the output. Any finding fails the job.
+[[check]]
+id = "static-analysis"
+job = "static"
+run = '''
+python scripts/framework/analyze_host.py
+'''
+scope = "always"
+fast = ["product", "management", "host-tests", "framework"]
+
+# --- patch-style ---------------------------------------------------------------------------------
+# Zephyr's checkpatch.pl (rule BRACES) on the C lines that the change adds, as the style kit of
+# Crux does for a product repository (scripts/framework/check-patch.sh is its copy). Zephyr is not a
+# project of this manifest: it comes through the crux import, and west refuses to update
+# it by name. The first check lets west update crux, reads the Zephyr commit that the Crux
+# manifest names, and fetches only that commit. The second check runs the script with that
+# checkout on the lines changed since the commit that scripts/framework/ci/run-tier.sh compared the change
+# with (scripts/framework/ci/check-patch-range.sh).
+
+[[check]]
+id = "patch-style-fetch-zephyr"
+job = "patch-style"
+run = '''
+set -euo pipefail
+cd ..
+workspace="$PWD"
+west init -l --mf scripts/framework/ci/west-framework.yml crux
+# Crux is the manifest repository, so nothing is fetched for it. The import of Zephyr's modules may
+# not resolve until a full update has run. Then the plain
+# update of the other jobs is the fallback: heavier, and known to work here.
+if ! rev=$(west list -f '{revision}' zephyr 2>/dev/null); then
+  echo "west cannot resolve zephyr yet; running a plain west update" >&2
+  west update
+  rev=$(west list -f '{revision}' zephyr)
+fi
+path=$(west list -f '{abspath}' zephyr)
+if [[ ! "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "The Zephyr revision is not a full commit hash: $rev" >&2
+  exit 1
+fi
+if [[ "$path" != "$workspace/zephyr" ]]; then
+  echo "Zephyr is at $path, not in $workspace/zephyr" >&2
+  exit 1
+fi
+if [[ ! -f "$path/scripts/checkpatch.pl" ]]; then
+  git init -q "$path"
+  git -C "$path" fetch --no-tags --depth=1 https://github.com/zephyrproject-rtos/zephyr "$rev"
+  git -C "$path" checkout -q FETCH_HEAD
+fi
+test -f "$path/scripts/checkpatch.pl"
+'''
+scope = "always"
+fast = ["product", "management", "host-tests", "framework"]
+
+[[check]]
+id = "patch-style"
+job = "patch-style"
+run = '''
+export ZEPHYR_BASE="$(cd .. && pwd)/zephyr"
+scripts/framework/ci/check-patch-range.sh
+'''
+scope = "always"
+fast = ["product", "management", "host-tests", "framework"]
+
+# --- budget-minimal ------------------------------------------------------------------------------
+
+[[check]]
+id = "budget-minimal"
+job = "budget-minimal"
+run = '''
+scripts/framework/ci/budget.sh
+'''
+scope = "always"
+
+# --- budget-base ---------------------------------------------------------------------------------
+
+[[check]]
+id = "budget-base-mbed"
+job = "budget-base"
+run = '''
+cd ..
+west list --all -f '{name} {active}' > list-default.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+'''
+scope = "always"
+
+[[check]]
+id = "budget-base-sdk"
+job = "budget-base"
+run = '''
+cd ..
+crux/scripts/framework/ci/install-sdk.sh zephyr
+'''
+scope = "always"
+
+[[check]]
+id = "budget-base"
+job = "budget-base"
+run = '''
+scripts/framework/ci/budget.sh
+'''
+scope = "always"
+
+# --- devcontainer --------------------------------------------------------------------------------
+# The checks run in the image of Crux's .devcontainer/, through scripts/framework/ci/devcontainer-exec.sh, with
+# the layout of devcontainer.json, scripts/bootstrap.sh zephyr and the switch to the framework's west manifest
+# of the tutorial. They show that the container can build and test what the other jobs build and test, so a
+# teammate on Windows with WSL2 and Docker Engine gets the same result. They do not replace those jobs, and
+# they are not a run in VS Code or in WSL2: only the Dev Containers extension runs devcontainer.json. The clone
+# sits in the workspace directory, as in the Dev Container layout.
+
+[[check]]
+id = "devcontainer-image"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh west --version
+'''
+scope = "devcontainer"
+
+[[check]]
+id = "devcontainer-tooling-tests"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh python -m unittest discover -s tests/framework/tooling -v
+'''
+scope = "devcontainer"
+
+[[check]]
+id = "devcontainer-format"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh ./scripts/framework/check-format.sh
+'''
+scope = "devcontainer"
+
+[[check]]
+id = "devcontainer-static-analysis"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh python scripts/framework/analyze_host.py
+'''
+scope = "devcontainer"
+
+[[check]]
+id = "devcontainer-host-tests"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh bash -c '
+  set -euo pipefail
+  cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
+  cmake --build build/host
+  ctest --test-dir build/host --output-on-failure
+  cmake -S tests/framework/host -B build/host-asan -G Ninja -DWORKLOAD_SANITIZE=ON
+  cmake --build build/host-asan
+  ctest --test-dir build/host-asan --output-on-failure
+'
+'''
+scope = "devcontainer"
+
+[[check]]
+id = "devcontainer-boundary-check"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh bash -c '
+  cd ..
+  python crux/scripts/framework/check_boundary.py --repo crux --crux-root crux
+'
+'''
+scope = "devcontainer"
+
+# The pinned Crux contains this script. The product-include-check of the Boundary job
+# downloads the same file from a commit URL and checks this hash; here the copy of the pin is
+# checked against it and run. A test compares the hash with the one of ci.yml.
+[[check]]
+id = "devcontainer-product-include-check"
+job = "devcontainer"
+run = '''
+cd ..
+set -euo pipefail
+script="$PWD/crux/templates/product/check_domain_includes.py"
+echo "${CHECK_SHA256}  ${script}" | sha256sum --check --strict -
+crux/scripts/framework/ci/devcontainer-exec.sh bash -c '
+  python3 scripts/framework/check_include_domains.py \
+    --checker "$PWD/templates/product/check_domain_includes.py"
+'
+'''
+scope = "devcontainer"
+
+# The base image needs the Mbed TLS modules. The workspace of the container is the one that
+# scripts/bootstrap.sh made, switched to the framework's manifest with the default groups; this check switches
+# crux-secure-management on in it after scripts/framework/check_mbed_only.py has checked the project list, as
+# the base job does.
+[[check]]
+id = "devcontainer-mbed"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh bash -s <<'SH'
+set -euo pipefail
+cd ..
+CHECKS=crux/scripts/framework
+west list --all -f '{name} {active}' > list-default.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+for name in mbedtls tf-psa-crypto; do
+  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
+done
+SH
+'''
+scope = "devcontainer"
+
+[[check]]
+id = "devcontainer-native-sim"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh bash -c '
+  cd ..
+  west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
+    --inline-logs --clobber-output -O twister-out-base
+'
+'''
+scope = "devcontainer"
+
+# The next three checks are those of the base job, run in the container with the Zephyr SDK and the
+# arm-zephyr-eabi toolchain that scripts/bootstrap.sh installed. The build and configuration commands are the
+# same, with the board name of that job written out, and the output check keeps the file test. A
+# test compares them.
+[[check]]
+id = "devcontainer-base-build"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh bash -s <<'SH'
+set -euo pipefail
+cd ..
+west build -p always -b 'mimxrt1060_evk@B//qspi' -d crux/build/base \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+SH
+'''
+scope = "devcontainer"
+
+[[check]]
+id = "devcontainer-base-outputs"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh bash -s <<'SH'
+set -euo pipefail
+cd ..
+for output in zephyr.bin zephyr.meta; do
+  test -f "crux/build/base/zephyr/$output" || {
+    echo "missing $output" >&2
+    exit 1
+  }
+done
+SH
+'''
+scope = "devcontainer"
+
+[[check]]
+id = "devcontainer-base-config"
+job = "devcontainer"
+run = '''
+cd ..
+crux/scripts/framework/ci/devcontainer-exec.sh bash -s <<'SH'
+set -euo pipefail
+cd ..
+build=crux/build/base/zephyr
+# An unmet Kconfig dependency only warns, so check what the build resolved, not what
+# the command line asked for.
+for option in CONFIG_CRUX_FRAMEWORK=y CONFIG_CRUX_FRAMEWORK_MANAGEMENT=y \
+    CONFIG_CRUX_FRAMEWORK_TIME_SYNC=y CONFIG_ZEPHYR_CRUX_MODULE=y \
+    CONFIG_CRUX_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI=y \
+    CONFIG_CRUX_CLI_CONSOLE=y CONFIG_CRUX_CLI_CONSOLE_PRIORITY=11 \
+    CONFIG_CRUX_LOGGING=y CONFIG_CRUX_TIME=y CONFIG_CRUX_NETIF=y CONFIG_SNTP=y \
+    CONFIG_CRUX_PSA_THREADING=y CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS=y CONFIG_MBEDTLS=y \
+    CONFIG_CRUX_ACCESS=y CONFIG_CRUX_CONFIG_SERVICE=y CONFIG_CRUX_MGMT_STATUS=y \
+    CONFIG_CRUX_TLS_CERTIFICATE=y CONFIG_CRUX_WEB=y CONFIG_CRUX_WEB_SESSION=y \
+    CONFIG_CRUX_WEB_MANAGEMENT=y CONFIG_CRUX_SYSTEM=y \
+    CONFIG_CRUX_FILE_FATFS_RT1060_RAM_DISK=y CONFIG_DISK_DRIVER_RAM=y \
+    CONFIG_ENTROPY_MCUX_TRNG=y CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY=y \
+    'CONFIG_CRUX_WEB_BIND_ADDRESS="192.168.77.2"' 'CONFIG_CRUX_FRAMEWORK_TIME_SERVER="192.168.77.1"' \
+    CONFIG_CRUX_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_FRAMEWORK_REBOOT=y \
+    CONFIG_CRUX_REBOOT=y CONFIG_TASK_WDT=y CONFIG_RETENTION=y CONFIG_RETAINED_MEM=y \
+    CONFIG_MAIN_THREAD_PRIORITY=8 CONFIG_STACK_CANARIES=y CONFIG_HW_STACK_PROTECTION=y \
+    CONFIG_RETENTION_MUTEX_FORCE_DISABLE=y CONFIG_RETAINED_MEM_MUTEX_FORCE_DISABLE=y; do
+  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
+done
+# Criterion 19, the production watchdog configuration: no task watchdog hardware fallback (every
+# channel has a callback in framework/ports/zephyr/supervisor_zephyr.c, which also refuses the fallback at build
+# time), no start without a watchdog, no fault injection, no retention mutex that the fatal error
+# handler would take, and a timeout T inside the range of Crux System on this board: 500 to 64000 ms
+# in steps of 500 ms (Crux components/system/ports/zephyr/system_zephyr.c at the pin). The TLS
+# identity option of section 7.1 does not exist yet.
+for option in CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG=y \
+    CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION=y CONFIG_RETENTION_MUTEXES=y \
+    CONFIG_RETAINED_MEM_MUTEXES=y CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG=y; do
+  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
+done
+timeout=$(sed -n 's/^CONFIG_CRUX_FRAMEWORK_WATCHDOG_TIMEOUT_MS=//p' "$build/.config")
+test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $((timeout % 500)) -eq 0 ] \
+  || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
+grep -q 'crux_framework_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
+# No other watchdog owner, shell, card, test entropy or plain HTTP.
+for option in CONFIG_CRUX_CONTROLLER_M3=y \
+    CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
+    CONFIG_DISK_DRIVER_SDMMC=y CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_FAKE_ENTROPY_NATIVE_SIM=y \
+    CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_WDT_SHELL=y CONFIG_HWINFO_SHELL=y; do
+  ! grep -qxF "$option" "$build/.config" || { echo "unexpected $option" >&2; exit 1; }
+done
+! grep -q '^CONFIG_WOLF' "$build/.config" || { echo "unexpected wolf option" >&2; exit 1; }
+grep -Eq 'crux-watchdog0 = &?wdog0' "$build/zephyr.dts" || { echo "no crux-watchdog0 alias" >&2; exit 1; }
+grep -q 'crux_framework_storage' "$build/zephyr.dts" || { echo "no fstab entry" >&2; exit 1; }
+grep -Eq 'crux-serial0 = &?lpuart3' "$build/zephyr.dts" || { echo "no crux-serial0 alias on lpuart3" >&2; exit 1; }
+# The network of boards/net.overlay and conf/base.conf, and the log UART of the board overlay.
+for option in CONFIG_CRUX_SOCKETS=y CONFIG_NET_CONFIG_SETTINGS=y \
+    'CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"'; do
+  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
+done
+grep -Eq 'local-mac-address = \[ *02 *43 *52 *55 *58 *20 *\]' "$build/zephyr.dts" || {
+  echo "the net overlay did not set the MAC address" >&2
+  exit 1
+}
+! grep -q 'green_led' "$build/zephyr.dts" || { echo "the net overlay did not delete green_led" >&2; exit 1; }
+grep -q 'zephyr,log-uart' "$build/zephyr.dts" || { echo "no log UART selection" >&2; exit 1; }
+SH
+'''
+scope = "devcontainer"
+
+# --- rebuild -------------------------------------------------------------------------------------
+# Builds the base image twice, in two fresh workspaces at different paths, and compares zephyr.bin
+# and firmware_identity (crux-firmware-identity-v2, docs/product-composition.md "Identity"). Each workspace switches the Mbed TLS group on after
+# scripts/framework/check_mbed_only.py has checked its project list, as the base job does. A difference fails the job. It publishes nothing and uploads no
+# artefact. When a release record exists, the second build can be compared with that record
+# instead (see scripts/framework/release/rebuild_compare.py).
+
+[[check]]
+id = "rebuild-first-workspace"
+job = "rebuild"
+run = '''
+cd ..
+FIRST="${RUNNER_TEMP:-/tmp}/first"
+mkdir -p "$FIRST"
+cp -a crux "$FIRST/crux"
+cd "$FIRST"
+west init -l --mf scripts/framework/ci/west-framework.yml crux
+west update
+CHECKS="$FIRST/crux/scripts/framework"
+west list --all -f '{name} {active}' > list-default.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+for name in mbedtls tf-psa-crypto; do
+  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
+done
+python -m pip install -r zephyr/scripts/requirements-base.txt
+'''
+scope = "rebuild"
+
+[[check]]
+id = "rebuild-sdk"
+job = "rebuild"
+run = '''
+cd ..
+FIRST="${RUNNER_TEMP:-/tmp}/first"
+crux/scripts/framework/ci/install-sdk.sh "$FIRST/zephyr"
+'''
+scope = "rebuild"
+
+[[check]]
+id = "rebuild-first-build"
+job = "rebuild"
+run = '''
+FIRST="${RUNNER_TEMP:-/tmp}/first"
+cd "$FIRST"
+ZEPHYR_BASE="$PWD/zephyr" west build -p always -b "$BOARD" -d crux/build/base \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+'''
+scope = "rebuild"
+
+[[check]]
+id = "rebuild-second-build"
+job = "rebuild"
+run = '''
+cd ..
+SECOND="${RUNNER_TEMP:-/tmp}/second/another/depth"
+mkdir -p "$SECOND"
+cp -a crux "$SECOND/crux"
+cd "$SECOND"
+west init -l --mf scripts/framework/ci/west-framework.yml crux
+west update
+CHECKS="$SECOND/crux/scripts/framework"
+west list --all -f '{name} {active}' > list-default.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+for name in mbedtls tf-psa-crypto; do
+  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
+done
+ZEPHYR_BASE="$PWD/zephyr" west build -p always -b "$BOARD" -d crux/build/base \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+'''
+scope = "rebuild"
+
+[[check]]
+id = "rebuild-compare"
+job = "rebuild"
+run = '''
+cd ..
+FIRST="${RUNNER_TEMP:-/tmp}/first"
+SECOND="${RUNNER_TEMP:-/tmp}/second/another/depth"
+printf 'manifest:\n  projects: []\n' > lock-placeholder.yml
+printf 'rebuild comparison\n' > pins-placeholder.txt
+mkdir -p spdx-placeholder
+printf 'SPDXVersion: SPDX-2.3\n' > spdx-placeholder/placeholder.spdx
+python crux/scripts/framework/release/assemble_bundle.py \
+  --build-dir "$FIRST/crux/build/base" \
+  --lock lock-placeholder.yml --pins-report pins-placeholder.txt \
+  --spdx-dir spdx-placeholder \
+  --out-dir record-bundle \
+  --product-version 0.1.0+1 --security-counter 0 --release-tag v0.1.0 \
+  --sdk-version "$SDK_VERSION" --runner-image ubuntu-24.04 --target "$BOARD"
+cat record-bundle/release-manifest.json
+status=0
+python crux/scripts/framework/release/rebuild_compare.py \
+  --record record-bundle/release-manifest.json \
+  --build-dir "$SECOND/crux/build/base" --target "$BOARD" || status=$?
+if [ "$status" -ne 0 ]; then
+  # Where the two images differ, for the finding: the first differing byte ranges of zephyr.bin and
+  # the symbol of the first build that holds each one (address = load address + offset). It only
+  # reports; the check fails with the status of the comparison.
+  python - "$FIRST/crux/build/base" "$SECOND/crux/build/base" <<'PY' || true
+import bisect, pathlib, re, subprocess, sys
+
+first, second = (pathlib.Path(p) for p in sys.argv[1:3])
+a = (first / "zephyr" / "zephyr.bin").read_bytes()
+b = (second / "zephyr" / "zephyr.bin").read_bytes()
+print(f"zephyr.bin sizes: {len(a)} and {len(b)}")
+runs, start, end = [], None, None
+for i in range(min(len(a), len(b))):
+    if a[i] != b[i]:
+        if start is None or i - end > 16:
+            if start is not None:
+                runs.append((start, end))
+            start = i
+        end = i
+if start is not None:
+    runs.append((start, end))
+print(f"{len(runs)} differing ranges")
+config = (first / "zephyr" / ".config").read_text()
+def option(name):
+    found = re.search(rf"^{name}=(\S+)$", config, re.M)
+    return int(found.group(1), 0) if found else 0
+base = option("CONFIG_FLASH_BASE_ADDRESS") + option("CONFIG_FLASH_LOAD_OFFSET")
+nm = re.search(r"^CMAKE_NM:FILEPATH=(.+)$", (first / "CMakeCache.txt").read_text(), re.M).group(1)
+symbols = []
+listing = subprocess.run([nm, "-S", "--defined-only", str(first / "zephyr" / "zephyr.elf")],
+                         capture_output=True, text=True, check=True).stdout
+for line in listing.splitlines():
+    parts = line.split()
+    if len(parts) == 4 and all(c in "0123456789abcdefABCDEF" for c in parts[0] + parts[1]):
+        symbols.append((int(parts[0], 16), int(parts[1], 16), parts[3]))
+symbols.sort()
+starts = [s[0] for s in symbols]
+for begin, last in runs[:20]:
+    address = base + begin
+    index = bisect.bisect_right(starts, address) - 1
+    name = "no symbol"
+    if index >= 0 and address < symbols[index][0] + symbols[index][1]:
+        name = f"{symbols[index][2]}+{address - symbols[index][0]:#x}"
+    print(f"{address:#010x} {last - begin + 1} bytes in {name}: "
+          f"{a[begin:last + 1][:32].hex()} / {b[begin:last + 1][:32].hex()}")
+PY
+  # The difference of the two configurations as firmware_identity hashes them: normalised, with the
+  # west workspace of each build written as WEST_TOPDIR (scripts/firmware_identity.py workspace_mapped_config,
+  # also the configuration hash in the image identity); empty when they match.
+  python - "$FIRST/crux/build/base" "$SECOND/crux/build/base" \
+    crux/scripts <<'PY' || true
+import difflib, pathlib, sys
+
+sys.path.insert(0, sys.argv[3])
+import firmware_identity
+
+builds = [pathlib.Path(p) for p in sys.argv[1:3]]
+texts = [firmware_identity.workspace_mapped_config((build / "zephyr" / ".config").read_bytes(),
+                                                   firmware_identity.west_topdir(build)).decode(errors="replace").splitlines()
+         for build in builds]
+diff = list(difflib.unified_diff(*texts, "first/.config (mapped)",
+                                 "second/.config (mapped)", lineterm=""))
+print(f"mapped .config: {len(diff)} diff lines")
+print("\n".join(diff[:200]))
+PY
+  exit "$status"
+fi
+'''
+scope = "rebuild"
+
+[[check]]
+id = "rebuild-not-done"
+job = "rebuild"
+run = '''
+echo "No tag, no GitHub Release, no uploaded artefact, no flash or hardware command."
+'''
+scope = "rebuild"
+
+# --- release -------------------------------------------------------------------------------------
+# A dry run of the release flow for the base image. It builds in a fresh workspace from a frozen
+# manifest, assembles the bundle and checks it. The first workspace switches the Mbed TLS group on
+# after scripts/framework/check_mbed_only.py has checked its project list, so the frozen manifest holds the
+# Mbed TLS modules; the fresh workspace switches the group on too and checks its list again. It publishes nothing: it creates no tag or GitHub Release and uploads
+# no artefact. Publishing waits for the owner's approval of a tag.
+
+[[check]]
+id = "release-tool-tests"
+job = "release"
+run = '''
+cd ..
+python -m unittest discover -s crux/tests/framework/tooling -p 'test_bundle.py' -v
+python -m unittest discover -s crux/tests/framework/tooling -p 'test_spdx.py' -v
+python -m unittest discover -s crux/tests/framework/tooling -p 'test_check_triage.py' -v
+python -m unittest discover -s crux/tests/framework/tooling -p 'test_match_vulnerabilities.py' -v
+'''
+scope = "release"
+
+[[check]]
+id = "release-pins"
+job = "release"
+run = '''
+cd ..
+west init -l --mf scripts/framework/ci/west-framework.yml crux
+west update
+CHECKS="$PWD/crux/scripts/framework"
+west list --all -f '{name} {active}' > list-default.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode default < list-default.txt
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-mbed.txt
+python "$CHECKS"/check_mbed_only.py --crux-is-manifest --mode mbed --baseline list-default.txt < list-mbed.txt
+west update
+for name in wolfssl wolfssh wolfpsa; do
+  test ! -e "modules/crypto/$name" || { echo "unexpected $name" >&2; exit 1; }
+done
+for name in mbedtls tf-psa-crypto; do
+  test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
+done
+set -o pipefail
+west crux-pins | tee pins-report.txt
+grep -q '^CONTRACT crux ' pins-report.txt
+if grep -q '^MISMATCH' pins-report.txt; then
+  echo "unexpected MISMATCH" >&2
+  exit 1
+fi
+'''
+scope = "release"
+
+[[check]]
+id = "release-freeze"
+job = "release"
+run = '''
+cd ..
+west manifest --freeze --active-only > west.frozen.yml
+'''
+scope = "release"
+
+[[check]]
+id = "release-fresh-workspace"
+job = "release"
+run = '''
+cd ..
+FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
+# Outside the first workspace: west refuses a workspace inside another.
+mkdir -p "$FRESH"
+cp -a crux "$FRESH/crux"
+# Keep .git: the build record hashes the tracked source with git.
+rm -rf "$FRESH/crux/build"
+mkdir -p "$FRESH/crux/locks"
+cp west.frozen.yml "$FRESH/crux/locks/west.frozen.yml"
+cd "$FRESH"
+west init -l --mf locks/west.frozen.yml crux
+west config --local manifest.group-filter -- +crux-secure-management
+west list --all -f '{name} {active}' > list-frozen.txt
+cat list-frozen.txt
+python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed < list-frozen.txt
+west update
+python -m pip install -r zephyr/scripts/requirements-base.txt
+west crux-pins
+'''
+scope = "release"
+
+[[check]]
+id = "release-sdk"
+job = "release"
+run = '''
+cd ..
+FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
+crux/scripts/framework/ci/install-sdk.sh "$FRESH/zephyr"
+'''
+scope = "release"
+
+[[check]]
+id = "release-build"
+job = "release"
+run = '''
+FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
+cd "$FRESH"
+export ZEPHYR_BASE="$FRESH/zephyr"
+python crux/scripts/record-build-provenance.py --repo crux \
+  --workspace . --capture-inputs crux/build/inputs.json
+west spdx --init -d crux/build/base
+west build -p always -b "$BOARD" -d crux/build/base \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  "-DEXTRA_CONF_FILE=conf/base.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+west build -d crux/build/base -t rom_report
+west build -d crux/build/base -t ram_report
+python crux/scripts/record-build-provenance.py --repo crux \
+  --workspace . --build-dir crux/build/base --target "$BOARD" \
+  --inputs crux/build/inputs.json
+west spdx -d crux/build/base
+'''
+scope = "release"
+
+[[check]]
+id = "release-parse-spdx"
+job = "release"
+run = '''
+cd ..
+FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
+# Answers whether the SPDX files that west spdx wrote parse as tag-value
+# SPDX 2.3 and have the document header fields. Prints the package count of
+# each document. Reads the files in place: nothing is copied or uploaded.
+set -o pipefail
+python crux/scripts/framework/release/parse_spdx.py --dir "$FRESH/crux/build/base/spdx" \
+  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+'''
+scope = "release"
+
+[[check]]
+id = "release-assemble"
+job = "release"
+run = '''
+cd ..
+FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
+python crux/scripts/framework/release/assemble_bundle.py \
+  --build-dir "$FRESH/crux/build/base" \
+  --lock west.frozen.yml --pins-report pins-report.txt \
+  --spdx-dir "$FRESH/crux/build/base/spdx" \
+  --out-dir bundle \
+  --product-version "$PRODUCT_VERSION" --security-counter "$SECURITY_COUNTER" \
+  --release-tag "$RELEASE_TAG" --sdk-version "$SDK_VERSION" \
+  --runner-image ubuntu-24.04 --target "$BOARD"
+'''
+scope = "release"
+
+[[check]]
+id = "release-check-bundle"
+job = "release"
+run = '''
+cd ..
+FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
+python crux/scripts/check-release-bundle.py bundle \
+  --spdx-dir "$FRESH/crux/build/base/spdx" --identity-algorithm crux-firmware-identity-v2
+'''
+scope = "release"
+
+[[check]]
+id = "release-print-manifest"
+job = "release"
+run = '''
+cd ..
+cat bundle/release-manifest.json
+'''
+scope = "release"
+
+# Known vulnerabilities of the release image (criterion 36, delivery stage 4): Grype matches the SPDX
+# files of the build, and scripts/framework/release/check_triage.py fails on a match with no triage record in
+# scripts/framework/release/triage.openvex.json, or with the status affected or under investigation. The nightly
+# check base-vulnerabilities only reports.
+[[check]]
+id = "release-vulnerabilities"
+job = "release"
+run = '''
+cd ..
+FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
+REPORTS="$(mktemp -d)"
+crux/scripts/framework/ci/match-vulnerabilities.sh --json "$REPORTS" \
+  "$FRESH/crux/build/base/spdx"
+python crux/scripts/framework/release/check_triage.py --matches "$REPORTS" \
+  --triage crux/scripts/framework/release/triage.openvex.json | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+'''
+scope = "release"
+
+[[check]]
+id = "release-sbom-scan"
+job = "release"
+run = '''
+cd ..
+FRESH="${RUNNER_TEMP:-/tmp}/release-workspace"
+# The full SBOM is not in the bundle yet. The scan shows whether it
+# could go out as it is, which decides the later steps. The private
+# string list is the owner's and is not available here.
+rm -rf extended
+cp -r bundle extended
+mkdir extended/spdx
+cp "$FRESH/crux/build/base/spdx/"*.spdx extended/spdx/ 2>/dev/null || true
+cp "$FRESH/crux/build/base/provenance.json" extended/ 2>/dev/null || true
+ls extended/spdx | head
+python crux/scripts/check-release-bundle.py extended 2>&1 | grep 'absolute path' | head -20 || true
+'''
+scope = "release"
+
+[[check]]
+id = "release-not-done"
+job = "release"
+run = '''
+echo "No tag, no GitHub Release, no uploaded artefact, no flash or hardware command."
+'''
+scope = "release"
+
+# --- product-integration -------------------------------------------------------------------------
+# A product imports the framework as a project of its own west workspace (west's T2 topology), at
+# the commit under test, with Crux at the pin of this repository through the import. The script
+# tests/framework/product_integration/run.sh does each step and refuses a folder that it did not make. It
+# flashes nothing and operates no board. Locally, from the clone on a Linux host:
+#   scripts/framework/ci/run-tier.sh nightly --job product-integration
+
+[[check]]
+id = "product-integration-workspace"
+job = "product-integration"
+run = '''
+tests/framework/product_integration/run.sh workspace "${RUNNER_TEMP:-/tmp}/product-integration"
+'''
+tiers = ["nightly"]
+
+[[check]]
+id = "product-integration-build"
+job = "product-integration"
+run = '''
+tests/framework/product_integration/run.sh build "${RUNNER_TEMP:-/tmp}/product-integration"
+'''
+tiers = ["nightly"]
+
+[[check]]
+id = "product-integration-run"
+job = "product-integration"
+run = '''
+tests/framework/product_integration/run.sh run "${RUNNER_TEMP:-/tmp}/product-integration"
+'''
+tiers = ["nightly"]
+
+# The SBOM of the product integration image (criterion 35) and its known vulnerabilities (criterion
+# 36), report only, as for the base image.
+[[check]]
+id = "product-integration-sbom"
+job = "product-integration"
+run = '''
+tests/framework/product_integration/run.sh sbom "${RUNNER_TEMP:-/tmp}/product-integration" \
+  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+'''
+tiers = ["nightly"]
+
+[[check]]
+id = "product-integration-vulnerabilities"
+job = "product-integration"
+run = '''
+tests/framework/product_integration/run.sh vulnerabilities "${RUNNER_TEMP:-/tmp}/product-integration" \
+  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+'''
+tiers = ["nightly"]
+
+# --- template ------------------------------------------------------------------------------------
+# A copy of the application template joins a west workspace of its own by the joining steps of
+# tests/framework/fixture/product_template/README.md, at the commit under test, with Crux at the pin of this repository through the
+# import (criterion 47). tests/framework/template/run.sh does each step and refuses a folder that it did not
+# make. It flashes nothing and operates no board. Locally, from the clone on a Linux host:
+#   scripts/framework/ci/run-tier.sh nightly --job template
+
+[[check]]
+id = "template-workspace"
+job = "template"
+run = '''
+tests/framework/template/run.sh workspace "${RUNNER_TEMP:-/tmp}/template"
+'''
+tiers = ["nightly"]
+
+[[check]]
+id = "template-build"
+job = "template"
+run = '''
+tests/framework/template/run.sh build "${RUNNER_TEMP:-/tmp}/template"
+'''
+tiers = ["nightly"]
+
+[[check]]
+id = "template-run"
+job = "template"
+run = '''
+tests/framework/template/run.sh run "${RUNNER_TEMP:-/tmp}/template"
+'''
+tiers = ["nightly"]
+
+[[check]]
+id = "template-test"
+job = "template"
+run = '''
+tests/framework/template/run.sh test "${RUNNER_TEMP:-/tmp}/template"
+'''
+tiers = ["nightly"]
+
+# Criterion 49: the joining steps of tests/framework/fixture/product_template/README.md, run as written against local repositories.
+# The tooling job has no west, so the test skips there; here it must run.
+[[check]]
+id = "template-joining-steps"
+job = "template"
+run = '''
+CRUX_TEMPLATE_REQUIRE_WEST=1 python -m unittest discover -s tests/framework/tooling -p test_template_joining.py -v
+'''
+tiers = ["nightly"]

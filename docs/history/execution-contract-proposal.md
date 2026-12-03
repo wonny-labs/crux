@@ -28,10 +28,10 @@ claims about an existing proprietary runtime or all future products.
 
 ## Basis and continuity
 
-The [M2 investigation](../execution-profile.md), its source probes in
-`tests/execution`, and [physical evidence](../m2-physical-verification.md) established
+An execution investigation, its source probes in
+`tests/execution`, and board runs established
 a composition-local native Zephyr profile. The portable controller core did not
-need execution APIs, so M2 deliberately introduced none. That rationale remains
+need execution APIs, so that work deliberately introduced none. That rationale remains
 valid for the existing controller. Issue #25 adds a different qualification need:
 firmware and common runtime-porting source must manage execution through a portable
 boundary. A passing M2 probe is neither approval nor conformance for this new API.

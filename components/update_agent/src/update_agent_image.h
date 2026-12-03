@@ -4,7 +4,7 @@
  * type, a 16-bit length and the value. Little-endian. Pure functions, private to the core.
  *
  * The field order and the constants follow MCUboot's boot/bootutil/include/bootutil/image.h at the
- * revision that Zephyr v4.4.2 pins (6d3b3d2c). They are restated here, not copied, so that the core
+ * revision that west.yml pins (725d63c9). They are restated here, not copied, so that the core
  * includes no bootloader header.
  */
 #ifndef CRUX_UPDATE_AGENT_IMAGE_H

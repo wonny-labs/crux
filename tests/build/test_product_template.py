@@ -153,10 +153,8 @@ class TemplateLocationTest(unittest.TestCase):
     def test_the_old_location_is_gone_and_leaves_no_stub(self):
         self.assertFalse((REPO / "samples/product_template").exists())
 
-    def test_the_readme_records_the_move(self):
-        head = "\n".join((TEMPLATE / "README.md").read_text().splitlines()[:8])
-        self.assertIn("samples/product_template", head)
-        self.assertIn("9 November 2026", head)
+    def test_the_documents_do_not_tell_the_story_of_the_move(self):
+        self.assertNotIn("samples/product_template", (TEMPLATE / "README.md").read_text())
         self.assertNotIn("samples/product_template", RELEASE.read_text())
 
     def test_the_copy_command_names_the_new_location(self):
@@ -735,21 +733,21 @@ class GuideTest(unittest.TestCase):
         self.assertIn("west-commands: scripts/west-commands.yml", GUIDE.read_text())
 
     def test_guide_lists_the_carried_changes_of_a_vendor_branch_as_tested(self):
-        self.assertIn("git log --no-merges vendor/1.1.0..HEAD", GUIDE.read_text())
+        self.assertIn("git log --no-merges upstream/1.1.0..HEAD", GUIDE.read_text())
 
     def test_guide_gives_each_delivery_line_its_own_branches(self):
         text = guide_section("### Vendor branch")
-        for name in ("vendor-1.x", "work-1.x", "vendor-2.x", "work-2.x"):
+        for name in ("upstream/1.x", "work-1.x", "upstream/2.x", "work-2.x"):
             with self.subTest(name=name):
                 self.assertIn(name, text)
-        self.assertIn("never `vendor/1.x` beside a branch `vendor`", text)
-        self.assertNotIn("git switch vendor\n", text)
+        self.assertIn("never `upstream/1.x` beside a branch `upstream`", text)
+        self.assertNotIn("git switch upstream\n", text)
         self.assertIn("work/1.0.1-acme1", GUIDE.read_text(), "a released SHA needs a durable ref")
 
     def test_guide_says_what_the_build_record_holds_of_a_delivery(self):
         text = guide_section("### Vendor branch")
         self.assertIn("holds only the commit", text)
-        self.assertIn("git describe --tags --match 'vendor/*'", text)
+        self.assertIn("git describe --tags --match 'upstream/*'", text)
         self.assertIn("not a count of local changes", text)
         self.assertRegex(text, r"only if it is a Zephyr module.*not built")
 
@@ -1522,7 +1520,7 @@ class TemplateWorkspaceTest(unittest.TestCase):
         return (f"    - name: {name}\n      remote: acme\n      revision: {revision}\n"
                 f"      path: {path}\n" + extra)
 
-    def deliver(self, repository, version, files, branch="vendor-1.x"):
+    def deliver(self, repository, version, files, branch="upstream/1.x"):
         """Import a delivery as received, as the guide says, so what it dropped goes too."""
         git(repository, "switch", "-q", branch, env=self.env)
         git(repository, "rm", "-rq", ".", env=self.env)
@@ -1534,14 +1532,14 @@ class TemplateWorkspaceTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
         git(repository, "add", "-A", "-f", env=self.env)
-        git(repository, "commit", "-q", "-m", f"vendor: import delivery {version}", env=self.env)
-        git(repository, "tag", "-a", f"vendor/{version}", "-m", f"delivery {version}", env=self.env)
+        git(repository, "commit", "-q", "-m", f"upstream: import delivery {version}", env=self.env)
+        git(repository, "tag", "-a", f"upstream/{version}", "-m", f"delivery {version}", env=self.env)
 
     def test_a_vendor_branch_carries_local_changes_across_deliveries(self):
         repository = self.root / "internal/scm/acme/vendor-sdk"
         repository.mkdir(parents=True)
         git(repository, "init", "-q", env=self.env)
-        git(repository, "switch", "-q", "-c", "vendor-1.x", env=self.env)
+        git(repository, "switch", "-q", "-c", "upstream/1.x", env=self.env)
         self.commit_delivery(repository, "1.0.0", {"src/a.c": "a 1.0.0\n", "src/b.c": "b 1.0.0\n",
                                                    "src/old.c": "old\n", ".gitignore": "*.a\n",
                                                    "lib/vendor.a": "binary 1.0.0\n"})
@@ -1551,9 +1549,9 @@ class TemplateWorkspaceTest(unittest.TestCase):
                     ".gitignore": "*.a\n", "lib/vendor.a": "binary 1.1.0\n"}
         self.deliver(repository, "1.1.0", delivery)
         self.assertEqual(sorted(delivery), sorted(git(
-            repository, "ls-tree", "-r", "--name-only", "vendor/1.1.0", env=self.env).splitlines()))
+            repository, "ls-tree", "-r", "--name-only", "upstream/1.1.0", env=self.env).splitlines()))
         git(repository, "switch", "-q", "work-1.x", env=self.env)
-        git(repository, "merge", "-q", "--no-edit", "vendor/1.1.0", env=self.env)
+        git(repository, "merge", "-q", "--no-edit", "upstream/1.1.0", env=self.env)
         merge = git(repository, "rev-parse", "HEAD", env=self.env)
         self.assertEqual(2, len(git(repository, "show", "-s", "--format=%P", merge, env=self.env).split()))
 
@@ -1565,9 +1563,9 @@ class TemplateWorkspaceTest(unittest.TestCase):
         self.assertEqual("new\n", (checkout / "src/new.c").read_text())
         self.assertEqual("binary 1.1.0\n", (checkout / "lib/vendor.a").read_text())
         self.assertFalse((checkout / "src/old.c").exists())
-        carried = git(checkout, "log", "--no-merges", "--format=%s", "vendor/1.1.0..HEAD", env=self.env)
+        carried = git(checkout, "log", "--no-merges", "--format=%s", "upstream/1.1.0..HEAD", env=self.env)
         self.assertEqual("[acme noup] keep the local fix", carried)
-        self.assertEqual("src/a.c", git(checkout, "diff", "--name-only", "vendor/1.1.0", "HEAD", env=self.env))
+        self.assertEqual("src/a.c", git(checkout, "diff", "--name-only", "upstream/1.1.0", "HEAD", env=self.env))
 
     def commercial_edition(self, name):
         return self.repository(f"internal/scm/acme/{name}", {"edition.txt": "commercial"})
@@ -1680,7 +1678,7 @@ class TemplateWorkspaceTest(unittest.TestCase):
         repository = self.root / f"internal/scm/acme/{name}"
         repository.mkdir(parents=True)
         git(repository, "init", "-q", env=self.env)
-        git(repository, "switch", "-q", "-c", "vendor-1.x", env=self.env)
+        git(repository, "switch", "-q", "-c", "upstream/1.x", env=self.env)
         self.commit_delivery(repository, "1.0.0", {"src/a.c": "a 1.0.0\n", "src/b.c": "b 1.0.0\n"})
         git(repository, "switch", "-q", "-c", "work-1.x", env=self.env)
         self.commit(repository, {"src/a.c": "a 1.0.0\nlocal fix\n"}, "[acme noup] keep the local fix")
@@ -1693,25 +1691,25 @@ class TemplateWorkspaceTest(unittest.TestCase):
 
     def test_a_fix_delivery_stays_on_its_own_line(self):
         repository = self.line_repository("vendor-lines")
-        git(repository, "switch", "-q", "-c", "vendor-2.x", "vendor/1.0.0", env=self.env)
+        git(repository, "switch", "-q", "-c", "upstream/2.x", "upstream/1.0.0", env=self.env)
         self.deliver(repository, "2.0.0", {"src/a.c": "a 1.0.0\n", "src/b.c": "b 2.0.0\n", "src/c.c": "c 2.0.0\n"},
-                     branch="vendor-2.x")
+                     branch="upstream/2.x")
         git(repository, "switch", "-q", "-c", "work-2.x", "work-1.x", env=self.env)
-        git(repository, "merge", "-q", "--no-edit", "vendor/2.0.0", env=self.env)
+        git(repository, "merge", "-q", "--no-edit", "upstream/2.0.0", env=self.env)
         line_two = git(repository, "rev-parse", "HEAD", env=self.env)
 
         self.deliver(repository, "1.0.1", {"src/a.c": "a 1.0.0\n", "src/b.c": "b 1.0.1\n"})
-        released = self.merge(repository, "work-1.x", "vendor/1.0.1")
+        released = self.merge(repository, "work-1.x", "upstream/1.0.1")
         git(repository, "tag", "-a", "work/1.0.1-acme1", "-m", "released", released, env=self.env)
 
         # Line 2 is untouched.
         self.assertEqual(line_two, git(repository, "rev-parse", "work-2.x", env=self.env))
         self.assertEqual("b 2.0.0", git(repository, "show", "work-2.x:src/b.c", env=self.env))
         ancestor = subprocess.run([GIT, "-C", str(repository), "merge-base", "--is-ancestor",
-                                   "vendor/1.0.1", "work-2.x"], env=self.env)
+                                   "upstream/1.0.1", "work-2.x"], env=self.env)
         self.assertEqual(1, ancestor.returncode)
-        self.assertRegex(git(repository, "describe", "--tags", "--match", "vendor/*", "work-2.x", env=self.env),
-                         r"^vendor/2\.0\.0-\d+-g[0-9a-f]+$")
+        self.assertRegex(git(repository, "describe", "--tags", "--match", "upstream/*", "work-2.x", env=self.env),
+                         r"^upstream/2\.0\.0-\d+-g[0-9a-f]+$")
 
         # A product pinned to line 1 passes, and the local change survives there.
         manifest = self.internal(self.entry("vendor-lines", released, "modules/vendor-lines"))
@@ -1722,44 +1720,46 @@ class TemplateWorkspaceTest(unittest.TestCase):
         self.assertEqual("b 1.0.1\n", (checkout / "src/b.c").read_text())
         self.assertFalse((checkout / "src/c.c").exists())
 
-        # The tag on the released SHA is outside vendor/*, so describe still names the delivery.
+        # The tag on the released SHA is outside upstream/*, so describe still names the delivery.
         # The number counts the local commit and the merge, not local changes.
-        self.assertRegex(git(checkout, "describe", "--tags", "--match", "vendor/*", "HEAD", env=self.env),
-                         r"^vendor/1\.0\.1-2-g[0-9a-f]+$")
-        self.assertEqual("vendor/1.0.1", git(checkout, "describe", "--tags", "--abbrev=0", "--match", "vendor/*",
+        self.assertRegex(git(checkout, "describe", "--tags", "--match", "upstream/*", "HEAD", env=self.env),
+                         r"^upstream/1\.0\.1-2-g[0-9a-f]+$")
+        self.assertEqual("upstream/1.0.1", git(checkout, "describe", "--tags", "--abbrev=0", "--match", "upstream/*",
                                              "HEAD", env=self.env))
 
         # With its branches gone, the durable ref alone keeps the released SHA fetchable.
-        git(repository, "switch", "-q", "vendor-2.x", env=self.env)
-        git(repository, "branch", "-q", "-D", "work-1.x", "vendor-1.x", env=self.env)
+        git(repository, "switch", "-q", "upstream/2.x", env=self.env)
+        git(repository, "branch", "-q", "-D", "work-1.x", "upstream/1.x", env=self.env)
         self.assert_pins_pass(self.workspace(manifest))
 
     def test_a_line_branch_cannot_sit_under_a_branch_of_that_name(self):
         repository = Path(tempfile.mkdtemp(dir=self.root))
         git(repository, "init", "-q", env=self.env)
         self.commit(repository, {"a.c": "a"}, "first")
-        git(repository, "branch", "vendor", env=self.env)
-        refused = subprocess.run([GIT, "-C", str(repository), "branch", "vendor/1.x"], env=self.env,
+        git(repository, "branch", "upstream", env=self.env)
+        refused = subprocess.run([GIT, "-C", str(repository), "branch", "upstream/1.x"], env=self.env,
                                  capture_output=True, text=True)
         self.assertNotEqual(0, refused.returncode)
-        git(repository, "branch", "vendor-1.x", env=self.env)
-        git(repository, "branch", "vendor-2.x", env=self.env)
+        git(repository, "branch", "-D", "upstream", env=self.env)
+        git(repository, "branch", "upstream/1.x", env=self.env)
+        git(repository, "branch", "upstream/2.x", env=self.env)
+        git(repository, "branch", "work-1.x", env=self.env)
 
     def test_a_fix_delivery_on_one_linear_branch_drags_the_tree_back(self):
         repository = self.line_repository("vendor-linear")
-        git(repository, "branch", "-q", "-m", "vendor-1.x", "vendor", env=self.env)
+        git(repository, "branch", "-q", "-m", "upstream/1.x", "upstream", env=self.env)
         self.deliver(repository, "2.0.0", {"src/a.c": "a 1.0.0\n", "src/b.c": "b 2.0.0\n", "src/c.c": "c 2.0.0\n"},
-                     branch="vendor")
-        self.merge(repository, "work-1.x", "vendor/2.0.0")
-        self.deliver(repository, "1.0.1", {"src/a.c": "a 1.0.0\n", "src/b.c": "b 1.0.1\n"}, branch="vendor")
-        self.merge(repository, "work-1.x", "vendor/1.0.1")
+                     branch="upstream")
+        self.merge(repository, "work-1.x", "upstream/2.0.0")
+        self.deliver(repository, "1.0.1", {"src/a.c": "a 1.0.0\n", "src/b.c": "b 1.0.1\n"}, branch="upstream")
+        self.merge(repository, "work-1.x", "upstream/1.0.1")
         self.assertEqual("b 1.0.1\n", (repository / "src/b.c").read_text())
         self.assertFalse((repository / "src/c.c").exists())
 
     def test_the_build_record_holds_a_vendor_project_by_commit_only(self):
         repository = self.line_repository("vendor-record")
         self.deliver(repository, "1.1.0", {"src/a.c": "a 1.0.0\n", "src/b.c": "b 1.1.0\n"})
-        merge = self.merge(repository, "work-1.x", "vendor/1.1.0")
+        merge = self.merge(repository, "work-1.x", "upstream/1.1.0")
         fresh = self.released(self.workspace(self.internal(
             self.entry("vendor-record", merge, "modules/vendor-record"))))
         self.assertRegex(self.assert_pins_pass(fresh), rf"(?m)^PRODUCT vendor-record {merge[:12]}$")
@@ -1767,17 +1767,17 @@ class TemplateWorkspaceTest(unittest.TestCase):
         project = next(entry for entry in captured["west_projects"] if entry["name"] == "vendor-record")
         self.assertEqual(merge, project["git_commit"])
         self.assertIs(False, project["dirty"])
-        self.assertNotIn("vendor/1.", json.dumps(captured), "the record names no delivery")
-        self.assertEqual("vendor/1.1.0", git(fresh / "modules/vendor-record", "describe", "--tags", "--abbrev=0",
-                                             "--match", "vendor/*", "HEAD", env=self.env))
+        self.assertNotIn("upstream/1.", json.dumps(captured), "the record names no delivery")
+        self.assertEqual("upstream/1.1.0", git(fresh / "modules/vendor-record", "describe", "--tags", "--abbrev=0",
+                                             "--match", "upstream/*", "HEAD", env=self.env))
 
     def test_a_change_the_next_delivery_absorbs_stays_in_the_log_and_leaves_the_diff(self):
         repository = self.line_repository("vendor-absorbed")
         self.deliver(repository, "1.1.0", {"src/a.c": "a 1.0.0\nlocal fix\n", "src/b.c": "b 1.1.0\n"})
-        self.merge(repository, "work-1.x", "vendor/1.1.0")
+        self.merge(repository, "work-1.x", "upstream/1.1.0")
         self.assertEqual("[acme noup] keep the local fix",
-                         git(repository, "log", "--no-merges", "--format=%s", "vendor/1.1.0..HEAD", env=self.env))
-        self.assertEqual("", git(repository, "diff", "--name-only", "vendor/1.1.0", "HEAD", env=self.env))
+                         git(repository, "log", "--no-merges", "--format=%s", "upstream/1.1.0..HEAD", env=self.env))
+        self.assertEqual("", git(repository, "diff", "--name-only", "upstream/1.1.0", "HEAD", env=self.env))
 
     def run_guide_commands(self, marker, directory):
         return subprocess.run(["sh", "-c", guide_commands(marker)], cwd=directory, env=self.env,
@@ -1803,8 +1803,8 @@ class TemplateWorkspaceTest(unittest.TestCase):
             (repository / name).write_bytes(content)
         git(repository, "init", "-q", env=self.env)
         git(repository, *add_options, "add", "-A", "-f", env=self.env)
-        git(repository, "commit", "-q", "-m", "vendor: import delivery 1.1.0", env=self.env)
-        git(repository, "tag", "-a", "vendor/1.1.0", "-m", "delivery 1.1.0", env=self.env)
+        git(repository, "commit", "-q", "-m", "upstream: import delivery 1.1.0", env=self.env)
+        git(repository, "tag", "-a", "upstream/1.1.0", "-m", "delivery 1.1.0", env=self.env)
         return self.run_guide_commands("git cat-file blob", repository)
 
     def test_the_hash_list_check_finds_stray_files_and_changed_line_endings(self):

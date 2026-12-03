@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# The west manifest of the product. The product repository is the manifest repository, and the
+# Crux, with its optional framework, is one of its projects (west's T2 topology). Crux's manifest
+# is imported, so Zephyr and the modules come at the commits that Crux verified, without the wolf
+# projects. See README.md.
+manifest:
+  version: "1.2"
+
+  # Fetch the optional Mbed TLS and TF-PSA-Crypto modules, which web management needs, and the
+  # test-only picolibc of the framework's native_sim scenarios. The import of Crux below blocks the
+  # wolf projects of the same group by name, so this fetches no GPL stack. Check the licences of the
+  # modules before you distribute a binary.
+  group-filter: [+crux-secure-management, +crux-framework-test]
+
+  remotes:
+    - name: wonny-labs
+      url-base: https://github.com/wonny-labs
+
+  projects:
+    - name: crux
+      remote: wonny-labs
+      # A template cannot name the commit that holds it, so it follows main here. The joining
+      # steps of README.md write the full commit SHA of your Crux clone
+      # (scripts/framework/pin_template.py of crux); move it the same way. Never build a release
+      # from a branch.
+      revision: main
+      # Crux's manifest puts Mbed TLS and TF-PSA-Crypto in the same optional group as wolfSSL,
+      # wolfSSH and wolfPSA, which are GPL or commercial. Blocking the three wolf projects by name
+      # keeps them out of the resolved manifest.
+      import:
+        name-blocklist:
+          - wolfssl
+          - wolfssh
+          - wolfpsa
+
+  self:
+    path: product
+    userdata:
+      # The framework commit that this copy was made from, written by the first pin. Later changes
+      # of the template never reach a copy.
+      template-revision: none

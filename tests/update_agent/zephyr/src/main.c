@@ -1,0 +1,354 @@
+/*
+ * The update agent on native_sim over the real providers and MCUboot's bootutil library: a test
+ * boot that is confirmed, a test boot that reverts, refused images that leave the staging slot
+ * untouched, the record provider's store contract with a cut at every byte (row U2), and power
+ * cuts across a whole attempt with the recovery that follows (row U5). Between two boots the hand
+ * model of the bootloader runs (model.c). Software evidence only (ADR-0005).
+ */
+#include "image_state_port.h"
+#include "suite.h"
+#include "update_agent_port.h"
+#include "update_agent_record_codec.h"
+#include "update_agent_zephyr.h"
+#include "version_vectors.h"
+
+#include <bootutil/bootutil_public.h>
+#include <string.h>
+#include <zephyr/drivers/flash.h>
+#include <zephyr/kvss/nvs.h>
+#include <zephyr/storage/flash_map.h>
+#include <zephyr/ztest.h>
+
+const crux_update_config_t suite_config = {SUITE_HEADER_SIZE, SUITE_LOAD_ADDRESS};
+
+static uint8_t running_image[SUITE_IMAGE_MAX];
+static size_t running_size;
+static uint8_t candidate[SUITE_IMAGE_MAX];
+static size_t candidate_size;
+static uint8_t other[SUITE_IMAGE_MAX];
+
+static void restart(void)
+{
+    crux_image_core_reset();
+    crux_update_core_reset();
+    crux_update_zephyr_record_reset();
+    zassert_equal(crux_update_start(&suite_config), CRUX_UPDATE_OK, "start failed");
+}
+
+/* A reset: the bootloader model, then the agent starts again. */
+static void reboot(void)
+{
+    model_boot();
+    restart();
+}
+
+static crux_update_status_t status(void)
+{
+    crux_update_status_t s;
+    zassert_equal(crux_update_status_get(&s), CRUX_UPDATE_OK, "status failed");
+    return s;
+}
+
+static crux_image_boot_record_t boot_record(void)
+{
+    crux_image_boot_record_t record;
+    zassert_equal(crux_image_boot_record_get(&record), CRUX_IMAGE_OK, "no boot record");
+    return record;
+}
+
+static struct boot_swap_state trailer(crux_image_slot_t slot)
+{
+    const uint8_t id = slot == 0 ? PARTITION_ID(slot0_partition) : PARTITION_ID(slot1_partition);
+    struct boot_swap_state state;
+    zassert_ok(boot_read_swap_state_by_id(id, &state), "trailer read failed");
+    return state;
+}
+
+static crux_update_result_t begin(const uint8_t *data, size_t size)
+{
+    crux_update_memory_source_t memory;
+    crux_update_source_t source = crux_update_source_memory(&memory, data, size);
+    return crux_update_begin(&source);
+}
+
+static bool record_get(crux_image_attempt_t *attempt)
+{
+    bool present = false;
+    crux_update_zephyr_record_reset();
+    zassert_true(crux_update_port_record_load(&present, attempt), "record unreadable");
+    return present;
+}
+
+static bool attempts_equal(const crux_image_attempt_t *a, const crux_image_attempt_t *b)
+{
+    return a->slot == b->slot && a->requested == b->requested &&
+           crux_image_version_compare(&a->version, &b->version) == 0 &&
+           a->version.build == b->version.build;
+}
+
+/* Slot 0 holds a confirmed 1.0.0 image and runs; slot 1 and the record partition are erased. */
+static void fresh(void *fixture)
+{
+    (void)fixture;
+    flash_cut_disarm();
+    model_erase_all();
+    model_install_confirmed(0, running_image, running_size);
+    composition_set_running_slot(true, 0);
+    restart();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "not IDLE after a fresh start");
+}
+
+static void *suite_setup(void)
+{
+    flash_cut_init();
+    image_keys_init();
+    running_size = image_build(running_image, sizeof(running_image), 1, 0, 0, false);
+    candidate_size = image_build(candidate, sizeof(candidate), 1, 1, 0, false);
+    return NULL;
+}
+
+ZTEST_SUITE(update_agent_native, NULL, suite_setup, fresh, NULL, NULL);
+
+/* A full update over the real bootutil: test boot, confirm, acknowledge (PC10, TR14, TR15). */
+ZTEST(update_agent_native, test_request_then_confirm)
+{
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "begin failed");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_WAITING_RESET, "not WAITING_RESET");
+    zassert_true(composition_progress_calls() > 0, "no progress call");
+
+    struct boot_swap_state requested = trailer(1);
+    zassert_equal(requested.magic, BOOT_MAGIC_GOOD, "no request magic");
+    zassert_equal(requested.swap_type, BOOT_SWAP_TYPE_TEST, "not a test request");
+    zassert_equal(requested.image_ok, BOOT_FLAG_UNSET, "the request confirmed the image");
+    crux_image_attempt_t attempt;
+    zassert_true(record_get(&attempt) && attempt.requested && attempt.slot == 1, "no record");
+
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "not TESTING after the reset");
+    zassert_equal(status().outcome, CRUX_IMAGE_OUTCOME_TESTING, "outcome not TESTING");
+    zassert_equal(boot_record().running_slot, 1, "slot 1 does not run");
+
+    zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_OUTCOME, "not OUTCOME after confirm");
+    zassert_equal(status().outcome, CRUX_IMAGE_OUTCOME_CONFIRMED, "not CONFIRMED");
+    zassert_equal(trailer(1).image_ok, BOOT_FLAG_SET, "image_ok not written");
+    zassert_equal(trailer(0).image_ok, BOOT_FLAG_SET, "the old image changed");
+
+    reboot();
+    zassert_equal(boot_record().running_slot, 1, "the confirmed image does not run");
+    zassert_true(boot_record().running_confirmed, "the running image is not confirmed");
+    zassert_equal(status().outcome, CRUX_IMAGE_OUTCOME_CONFIRMED, "outcome lost at reset");
+    zassert_equal(crux_update_acknowledge(), CRUX_UPDATE_OK, "acknowledge failed");
+    zassert_false(record_get(&attempt), "record not cleared");
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "not IDLE after acknowledge");
+}
+
+/* A test boot that is not confirmed reverts at the next reset (PC13, case 7). */
+ZTEST(update_agent_native, test_request_then_revert)
+{
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "begin failed");
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "not TESTING");
+    reboot(); /* no confirm */
+    zassert_equal(boot_record().running_slot, 0, "the old image does not run");
+    zassert_true(boot_record().running_confirmed, "the old image is not confirmed");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_OUTCOME, "not OUTCOME");
+    zassert_equal(status().outcome, CRUX_IMAGE_OUTCOME_REVERTED, "not REVERTED");
+    zassert_true(model_slot_blank(1), "the reverted image was not erased");
+
+    /* The next attempt starts from OUTCOME. */
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "retry failed");
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "retry not TESTING");
+}
+
+/*
+ * Case V2: the contract's version rule agrees with the hand model of MCUboot's
+ * boot_compare_version() (model.c, the rule by which the model picks the slot to boot) for the
+ * vectors of case V1, in both orders, after the versions pass through bootutil's struct
+ * image_version.
+ */
+ZTEST(update_agent_native, test_version_rule_matches_the_bootloader_model)
+{
+    for (size_t i = 0; i < VERSION_VECTOR_COUNT; i++) {
+        const version_vector_t *v = &version_vectors[i];
+        int rule = crux_image_version_compare(&v->a, &v->b);
+        zassert_equal(rule, v->expected, "%s: rule %d", v->name, rule);
+        zassert_equal(model_version_compare(&v->a, &v->b), rule, "%s: model differs", v->name);
+        zassert_equal(model_version_compare(&v->b, &v->a), -rule, "%s: reversed", v->name);
+    }
+}
+
+static void expect_refusal(const uint8_t *data, size_t size, crux_update_result_t expected)
+{
+    zassert_equal(begin(data, size), expected, "unexpected result");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "state changed by a refusal");
+    zassert_true(model_slot_blank(1), "a refusal wrote the staging slot");
+    crux_image_attempt_t attempt;
+    zassert_false(record_get(&attempt), "a refusal wrote the record");
+}
+
+/* Refusals before the first erase or write (G5, G6, G7): the staging slot stays untouched. */
+ZTEST(update_agent_native, test_refusals_leave_the_slot_untouched)
+{
+    size_t size = image_build(other, sizeof(other), 1, 0, 0, false);
+    expect_refusal(other, size, CRUX_UPDATE_ERR_NOT_NEWER);
+    size = image_build(other, sizeof(other), 0, 9, 9, false);
+    expect_refusal(other, size, CRUX_UPDATE_ERR_NOT_NEWER);
+    size = image_build(other, sizeof(other), 1, 1, 0, true);
+    expect_refusal(other, size, CRUX_UPDATE_ERR_SIGNATURE);
+    memcpy(other, candidate, candidate_size);
+    other[SUITE_HEADER_SIZE + 10u] ^= 0x01u;
+    expect_refusal(other, candidate_size, CRUX_UPDATE_ERR_HASH);
+    expect_refusal(candidate, candidate_size - 1u, CRUX_UPDATE_ERR_LENGTH);
+}
+
+/* Row U2 on NVS: after a cut at any byte of a store or a clear, the previous or the new record. */
+ZTEST(update_agent_native, test_record_cut_at_every_byte)
+{
+    const crux_image_attempt_t first = {1, {1, 1, 0, 7}, false};
+    const crux_image_attempt_t second = {1, {1, 1, 0, 7}, true};
+
+    zassert_true(crux_update_port_record_store(&first), "first store failed");
+    flash_cut_arm(UINT32_MAX);
+    zassert_true(crux_update_port_record_store(&second), "second store failed");
+    const uint32_t store_ops = flash_cut_operations();
+    flash_cut_disarm();
+    zassert_true(store_ops > 0, "the store wrote nothing");
+
+    for (uint32_t n = 0; n <= store_ops; n++) {
+        model_erase_all();
+        crux_update_zephyr_record_reset();
+        zassert_true(crux_update_port_record_store(&first), "first store failed");
+        flash_cut_arm(n);
+        (void)crux_update_port_record_store(&second);
+        flash_cut_disarm();
+        crux_image_attempt_t loaded;
+        zassert_true(record_get(&loaded), "no record after a cut at %u", n);
+        zassert_true(attempts_equal(&loaded, &first) || attempts_equal(&loaded, &second),
+                     "a mixture after a cut at %u", n);
+        if (n == store_ops) {
+            zassert_true(attempts_equal(&loaded, &second), "the whole store did not land");
+        }
+    }
+
+    model_erase_all();
+    crux_update_zephyr_record_reset();
+    zassert_true(crux_update_port_record_store(&first), "store failed");
+    flash_cut_arm(UINT32_MAX);
+    zassert_true(crux_update_port_record_clear(), "clear failed");
+    const uint32_t clear_ops = flash_cut_operations();
+    flash_cut_disarm();
+    for (uint32_t n = 0; n <= clear_ops; n++) {
+        model_erase_all();
+        crux_update_zephyr_record_reset();
+        zassert_true(crux_update_port_record_store(&first), "store failed");
+        flash_cut_arm(n);
+        (void)crux_update_port_record_clear();
+        flash_cut_disarm();
+        crux_image_attempt_t loaded;
+        bool present = record_get(&loaded);
+        zassert_true(!present || attempts_equal(&loaded, &first), "damaged at clear cut %u", n);
+        if (n == clear_ops) {
+            zassert_false(present, "the whole clear did not land");
+        }
+    }
+}
+
+/*
+ * Writes raw bytes under the record provider's one NVS id (1 in update_agent_nvs.c), through a
+ * mount of its own.
+ */
+static void record_write_raw(const uint8_t *bytes, size_t length)
+{
+    const struct flash_area *fa = NULL;
+    zassert_ok(flash_area_open(PARTITION_ID(crux_update_record_partition), &fa), "no partition");
+    const struct device *dev = flash_area_get_device(fa);
+    struct flash_pages_info info;
+    zassert_ok(flash_get_page_info_by_offs(dev, fa->fa_off, &info), "no page layout");
+    struct nvs_fs fs;
+    memset(&fs, 0, sizeof(fs));
+    fs.flash_device = dev;
+    fs.offset = fa->fa_off;
+    fs.sector_size = (uint32_t)info.size;
+    fs.sector_count = (uint16_t)(fa->fa_size / info.size);
+    flash_area_close(fa);
+    zassert_ok(nvs_mount(&fs), "mount failed");
+    zassert_equal(nvs_write(&fs, 1u, bytes, length), (ssize_t)length, "raw write failed");
+}
+
+/*
+ * Row U2 rule 4 and TR5 on NVS: a record that NVS returns but that does not decode, here a stored
+ * record with one CRC byte changed, is unreadable rather than absent, so the agent starts with
+ * record_lost and still accepts a new attempt.
+ */
+ZTEST(update_agent_native, test_corrupt_record_sets_record_lost)
+{
+    const crux_image_attempt_t attempt = {1, {1, 1, 0, 7}, true};
+    uint8_t bytes[UPDATE_RECORD_ENCODED_SIZE];
+    update_record_encode(&attempt, 1u, bytes);
+    bytes[UPDATE_RECORD_ENCODED_SIZE - 1u] ^= 0x01u;
+    record_write_raw(bytes, sizeof(bytes));
+
+    bool present = false;
+    crux_image_attempt_t loaded;
+    crux_update_zephyr_record_reset();
+    zassert_false(crux_update_port_record_load(&present, &loaded), "a corrupt record was readable");
+
+    restart();
+    zassert_true(status().record_lost, "record_lost not set by a corrupt record");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "not IDLE after a lost record");
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "no attempt after record_lost");
+}
+
+/*
+ * Row U5 on native_sim: a power cut at a sampled operation of a whole attempt, then a reset. The
+ * running image is never lost, the agent derives a consistent state, and it recovers: an image on
+ * trial confirms, otherwise a new attempt succeeds and boots on trial.
+ */
+static bool cut_point_sampled(uint32_t n, uint32_t total)
+{
+    return n < 64u || n + 160u > total || n % 97u == 0;
+}
+
+ZTEST(update_agent_native, test_power_cut_across_an_attempt)
+{
+    flash_cut_arm(UINT32_MAX);
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "uncut attempt failed");
+    const uint32_t total = flash_cut_operations();
+    flash_cut_disarm();
+
+    unsigned cases = 0;
+    for (uint32_t n = 0; n < total; n++) {
+        if (!cut_point_sampled(n, total)) {
+            continue;
+        }
+        cases++;
+        fresh(NULL);
+        flash_cut_arm(n);
+        (void)begin(candidate, candidate_size);
+        zassert_true(flash_cut_fired(), "the cut at %u did not fire", n);
+        flash_cut_disarm();
+        reboot();
+
+        crux_image_boot_record_t record = boot_record();
+        crux_update_status_t s = status();
+        if (record.running_slot == 1) {
+            /* The request landed (PC9, PC10): the new image runs on trial. */
+            zassert_equal(s.state, CRUX_UPDATE_STATE_TESTING, "cut %u: not TESTING", n);
+            zassert_equal(record.running_version.minor, 1, "cut %u: wrong image runs", n);
+            zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "cut %u: confirm failed", n);
+            continue;
+        }
+        /* The old image runs, confirmed, and the agent can try again (PC0 to PC8). */
+        zassert_equal(record.running_slot, 0, "cut %u: no image runs", n);
+        zassert_true(record.running_confirmed, "cut %u: old image not confirmed", n);
+        zassert_true(s.state == CRUX_UPDATE_STATE_IDLE || s.state == CRUX_UPDATE_STATE_OUTCOME,
+                     "cut %u: state %d", n, s.state);
+        zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "cut %u: retry failed", n);
+        reboot();
+        zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "cut %u: retry not TESTING", n);
+    }
+    printk("power cut cases: %u of %u operations\n", cases, total);
+}

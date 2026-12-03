@@ -1,6 +1,6 @@
 # Status, configuration and account web APIs
 
-Status: merged in [PR #281](https://github.com/wonny-labs/crux/pull/281) for Issue #187. Nothing here has run on a board. #187's own suites are Host only, and
+Status: Nothing here has run on a board. #187's own suites are Host only, and
 [the services image](native-composition-242.md) of #242 serves these routes over HTTPS on `native_sim`. Host and `native_sim` results are interim results, and physical evidence stays
 tracked apart.
 
@@ -265,13 +265,13 @@ Local runs in container `crux-187`, image `crux-pilot-devcontainer:local` under 
 
 | Check | Level | Result |
 | --- | --- | --- |
-| `Web.*`, 13 suites: the three of #184, the four of #186 and the six of this change, debug preset, clang 18 | Host | Pass |
+| `Web.*`, 13 suites: the three of #184, the four of #186 and the six of the management APIs, debug preset, clang 18 | Host | Pass |
 | The same management and session suites on GCC 13 with `-fsanitize=address,undefined` | Host, sanitizer | Pass, with `-fsanitize=address,undefined -fno-omit-frame-pointer -Wno-format-truncation`. GCC 13 needs the last flag: `-Werror=format-truncation` fails `config.c` and #186's `sessions.c` otherwise. This container's clang has no ASan runtime, so `host-sanitize` was **not** run locally, and CI's host workflow runs it. |
 | First run of the management suites with every route answering `503 not_ready` | Host, red | status 6 of 9 cases failed, config 24 of 36, save 16 of 19, fuzz 3 of 9. `Web.management_account` passed, because it tests routes that #186 already built. The routes source existed in the worktree before the first run, and was swapped for that placeholder to record the red. |
 | clang-tidy 18 on the management sources and suites | Host | No finding |
 | `scripts/check-format.sh` (clang-format 18), `check-web-routes.py`, `check-web-boundary.py`, `check-mgmt-services-boundary.py`, the generator's tests | Host | Pass |
 | `scripts/check-management-api.sh` (Spectral 6.16.3, Node.js 24.22.2) and `python3 -m unittest discover -s tests/management_api` | Node.js | Pass |
-| `npm run check:types`, `typecheck` and the unit tests in `web` | Node.js | 521 of 523 pass. The 2 failures, in `tools/test/boundary.test.ts`, were on `main` before #187, and [#282](https://github.com/wonny-labs/crux/pull/282) has since fixed the boundary rule: [decision 17](#decisions-taken-without-an-answer). |
+| `npm run check:types`, `typecheck` and the unit tests in `web` | Node.js | 521 of 523 pass. The 2 failures, in `tools/test/boundary.test.ts`, were on `main` before #187; [#282](https://github.com/wonny-labs/crux/pull/282) fixed the boundary rule: [decision 17](#decisions-taken-without-an-answer). |
 | 20 mutations of the routes, the reader and the save | Host | 18 caught, 2 equivalent, [above](#tests). Review found 2 more that are not caught, listed there. |
 | `native_sim`, RT1060 compile, `host-sanitize` with clang | | **Not run** |
 
@@ -297,7 +297,7 @@ Local runs in container `crux-187`, image `crux-pilot-devcontainer:local` under 
 
 | # | Decision | Narrower choice | Alternative |
 | --- | --- | --- | --- |
-| 1 | No account administration routes. The accounts API is the current user and one's own password change, which #186 built. | The specification, the web design's outline and the frontend design promise `/api/v1/accounts` only as an outline, the issue asks the specification for configuration routes alone, and creating accounts and resetting passwords over HTTP is a security-sensitive public contract. It needs its own design. | Add list, create, role, disable and reset to the specification and the routes in this change |
+| 1 | No account administration routes. The accounts API is the current user and one's own password change, which #186 built. | The specification, the web design's outline and the frontend design promise `/api/v1/accounts` only as an outline, the issue asks the specification for configuration routes alone, and creating accounts and resetting passwords over HTTP is a security-sensitive public contract. It needs its own design. | Add list, create, role, disable and reset to the specification and the routes |
 | 2 | `POST /api/v1/config/save` has the access class `config.save`, not session-only | The core enforces it before the handler and records the denial, and the service checks it again on the worker. The review list shrinks by one. | Session-only, with the handler checking, as the web design's outline says |
 | 3 | The save is asynchronous. Its outcome is the `save` member of `GET /api/v1/config`, for a session holding `config.save` | A save holds the service lock across storage, so it cannot run on the server thread. A new route would add a contract, and a member of an existing response does not. | `GET /api/v1/config/save`, which the contract already reserves for `405`, or a poll by attempt identifier |
 | 4 | The list is one response in a 4 KiB buffer: at most 27 long names or 31 of 12 characters | The core answers one buffer, and streaming is a change to the core's contract | Omit flags that are false, which halves the size and makes every flag optional. Page the list. Raise both buffers in a composition. |
@@ -311,9 +311,9 @@ Local runs in container `crux-187`, image `crux-pilot-devcontainer:local` under 
 | 12 | The query string is ignored | Nothing here reads one | Refuse a query |
 | 13 | `GET /api/v1/config/save` and `PUT` get the server's plain `405`, so no parameter is named `save` | The contract (#184) declares it, and the specification says so | A path other than `save` |
 | 14 | The mock reuses `networkProvider` for a save, and `savePolls` counts reads of the configuration list as well as of the network state | One switch for "no Configuration provider", as on a device | A second setting |
-| 15 | `scripts/test-web.sh` is edited to build and tidy the new suites | A protected path, edited only to add targets and sources, as the test runner of a component that this change adds. No suite, board, option or warning flag is removed. | Leave CI to the full host preset alone |
+| 15 | `scripts/test-web.sh` is edited to build and tidy the new suites | A protected path, edited only to add targets and sources, as the test runner of a component added in the same work. No suite, board, option or warning flag is removed. | Leave CI to the full host preset alone |
 | 16 | `tests/web/session/session_test.c` gains `session_test_setup_web`, the web half of its setup | The management suites boot Access with their own accounts. Its other behaviour is unchanged. | Copy the fixture |
-| 17 | `web/tools/test/boundary.test.ts` failed two tests on `main`, and was left alone in #187. **Fixed by #282.** | They fail before this change: `cmake/CruxWebRoutes.cmake`, `tests/mgmt_status/CMakeLists.txt` and four sources in `components/` already name `web/api`. New files avoid the pattern. | Fix the earlier files in this change |
+| 17 | `web/tools/test/boundary.test.ts` failed two tests on `main`, and was left alone in #187. **Fixed by #282.** | They failed before the management APIs: `cmake/CruxWebRoutes.cmake`, `tests/mgmt_status/CMakeLists.txt` and four sources in `components/` already name `web/api`. New files avoid the pattern. | Fix the earlier files in the management APIs' work |
 
 ## What the composition and #243 need
 

@@ -18,7 +18,8 @@ STYLE = TEMPLATE / "style"
 GUIDELINES = REPO / "docs/coding-guidelines.md"
 CHOOSING = REPO / "docs/choosing-an-api.md"
 BUILD = REPO / "docs/build.md"
-TESTS_README = REPO / "tests/README.md"
+# Approved change (one documentation set): the per-suite text moved to tests/suites.md.
+TESTS_README = REPO / "tests/suites.md"
 BASH = shutil.which("bash")
 GIT = shutil.which("git")
 PERL = shutil.which("perl")

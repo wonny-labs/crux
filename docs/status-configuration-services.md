@@ -1,6 +1,6 @@
 # Status and configuration services
 
-Status: implemented on Host with fakes for [Issue #180](https://github.com/wonny-labs/crux/issues/180), with `native_sim` suites through CI, and merged in [PR #237](https://github.com/wonny-labs/crux/pull/237) on 4 November 2026 after an independent re-check returned `PASS`. Gate [#183](https://github.com/wonny-labs/crux/issues/183) was met the same day, so the contract is adopted for Host and `native_sim` use. Issue #180 stays open for its target and physical criteria. The owner [accepted decisions C1 to C8 on 3 November 2026](https://github.com/wonny-labs/crux/pull/209#issuecomment-6616400894) and approved the headers, fakes and Host tests. Target and physical work stays behind the reference composition work and needs its own approval. The reasoning and the threat table are in [the proposal](plans/status-configuration-contract-proposal.md), which this document does not repeat.
+Status: implemented on Host with fakes, with `native_sim` suites through CI. The contract is adopted for Host and `native_sim` use; its target and physical criteria are not met. The owner [accepted decisions C1 to C8 on 3 November 2026](https://github.com/wonny-labs/crux/pull/209#issuecomment-6616400894) and approved the headers, fakes and Host tests. Target and physical work stays behind the reference composition work and needs its own approval. The reasoning and the threat table are in [the proposal](plans/status-configuration-contract-proposal.md), which this document does not repeat.
 
 | Component | Public header | Usage target |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Not verified at all: stack use with strings, handler time on the HTTP server thr
 
 ```mermaid
 flowchart TB
-    subgraph adapters["Later adapters"]
+    subgraph adapters["Adapters"]
         web["crux_web, #187"]
         cli["crux_cli over serial and SSH, #181, #193"]
         net["Network settings service, #213"]
@@ -294,12 +294,12 @@ Each is open to review, and a changed choice is small while nothing depends on i
 | Narrow port types | Net, clock and credential answers have their own private types | The core needs no Time, Netif or store header, and a composition may not link them |
 | `CRUX_CONFIG_STRING_MAX` in CMake | Empty by default, and a value becomes a public compile definition | Consumers that keep the default see no new definition |
 | `crux_mgmt_status_port_has_*` | Asked once, at start | An item's presence never changes while a client reads a list |
-| What a disabled parameter is to a session | Hidden: a missing name, not read-only | The consumer that asked for the call confirmed it. A read-only mode can be added later as a separate call or argument without breaking callers. |
+| What a disabled parameter is to a session | Hidden: a missing name, not read-only | The consumer that asked for the call confirmed it. |
 | The application's calls after a disable | `try_read` and `try_update` return `NOT_FOUND` | The consumer confirmed that refusing them is acceptable. The validator and its context can go quiet once no update accepted before the disable is left unsaved. |
 | An update accepted before a disable | Still saved by the next save | Nothing accepted is lost, and the mask and the save loop stay unchanged |
-| Re-enabling | Not offered: one-way until the program starts again | An enable call can be added later without breaking callers |
+| Re-enabling | Not offered: one-way until the program starts again | An enable call would be an addition, so it would break no caller. |
 | The disable's lock | Polls and returns `ERR_BUSY` | As the application's other calls; the consumer confirmed that a retry on `BUSY` is acceptable |
-| Removing a parameter and ending the borrow | Not offered | The table, its indices and the cursors are read with no lock, so removal needs every operation drained first. No consumer needs the memory back. A later removal can start with this disable. |
+| Removing a parameter and ending the borrow | Not offered | The table, its indices and the cursors are read with no lock, so removal needs every operation drained first. No consumer needs the memory back. |
 | Events | None for a disable | It takes no session, like `try_update`, and the application knows what it disabled |
 
 ## Limits

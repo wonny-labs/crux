@@ -531,7 +531,8 @@ _DIAGNOSTIC = re.compile(r'(?i)\b(error|failed|failure|could not|cannot|warning|
 
 
 def accepted_disconnect_diagnostic(text, commands):
-    """The one disconnect diagnostic that the repository already documents (docs/m2-physical-verification.md).
+    """The one disconnect diagnostic that the repository has seen and accepts
+    (an earlier board run of a similar command file).
 
     J-Link Commander V9.86a prints ``Could not start CPU core. (ErrorCode: -1)`` while it disconnects after a
     ``loadfile`` and ``verifybin`` command file that ends with a bare ``q``, and still exits 0 (the real run of

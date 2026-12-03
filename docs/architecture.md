@@ -1,16 +1,14 @@
 # Crux architecture
 
-This document explains the architecture implemented in `crux` so that developers can understand the component boundaries and extend the code without access to a separate planning repository. It is an implementation overview, not a complete product architecture or a replacement for individual API contracts.
+Purpose: the component boundaries of `crux`, for developers who extend the code. This is an implementation overview, not a product architecture or a replacement for the API contracts.
 
 For setup and initial builds, start with the [README](../README.md). For contribution rules, use [CONTRIBUTING](../CONTRIBUTING.md). Current supported behaviour is defined by the public headers, adopted capability contracts, and recorded validation evidence. Historical proposals do not override implemented contracts.
 
 ## Scope and support boundaries
 
-Crux is a reusable embedded software platform organised around small, component-owned capabilities, primarily using C17. A capability may instead qualify a standard API where that is the more appropriate boundary. It aims to let portable firmware and runtime-adapter code reuse the same selected interfaces across supported environments while the underlying operating systems retain responsibility for kernels, drivers and board support.
+Crux is a reusable embedded software platform organised around small, component-owned capabilities, primarily using C17. A capability may instead qualify a standard API where that is the more appropriate boundary. The operating system keeps responsibility for kernels, drivers and board support.
 
 The current development environments are a Linux Host build and Zephyr, including `native_sim` and the documented RT1060-EVKB Rev B QSPI configuration. Linux Host is a development and test environment, **not** a qualified Embedded Linux product variant. An EVKB cross-build is not proof of physical operation. A component is supported on a given environment only to the extent stated by its contract and validation record. Do not infer that every component has a Zephyr provider or has passed physical qualification.
-
-Consult the repository's [GitHub milestones](https://github.com/wonny-labs/crux/milestones), issues, and merged PRs for current delivery status. In particular, later board and independent-consumer qualification work must not be treated as complete merely because a component builds.
 
 ## Architecture model
 
@@ -35,7 +33,7 @@ flowchart TB
 
 **Platform composition** is the board/project-specific configuration, initialisation and linkage that select OS-specific implementations and bind device resources. An application may contain both portable logic and platform composition code. These are responsibilities, not mandatory directories or additional abstraction layers. Here, **native** refers to OS-, SoC-, board- or vendor-specific APIs, resources and implementations, not a separate Crux architecture layer. The **native-free boundary** applies to portable application logic and common runtime consumers, not to platform composition.
 
-The diagram distinguishes two supported consumer paths. Crux-owned APIs use component implementations, some of which need no OS-specific port. A qualified standard API instead calls the selected OS facilities directly: Sockets uses its bounded POSIX profile and `crux::sockets` usage target, without an intervening Crux socket implementation. Neither path authorizes arbitrary native APIs in portable logic.
+Neither consumer path in the diagram authorises arbitrary native APIs in portable logic.
 
 | Role | Owns | Boundary |
 | --- | --- | --- |
@@ -50,9 +48,7 @@ Consumers of Crux-owned APIs include `<crux/...>` headers and use their public C
 
 ### Three layers for a product (ADR-0001)
 
-**Source and status.** This subsection restates [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), Decisions 1 and 2, which the owner accepted on 12 November 2026 (D1 to D3). It refines the roles above and replaces none of them: the domain is the existing "portable application logic", adapters are a named part of the existing "platform composition", and the native-free boundary stays where it is. It prescribes no directory layout, and the statement above that roles are not mandatory directories still holds. It adds no check. In Crux the two existing checks stay (`scripts/check-native-interfaces.py` and `cmake/CruxConsumerBoundary.cmake`). The product template carries an example include check for its domain (`templates/product/check_domain_includes.py`). A Host build of the domain is exercised by Crux's template test and is not yet a script that a product copies.
-
-For product code, the ADR names three layers:
+[ADR-0001](decisions/0001-application-boundary-and-api-stability.md), Decisions 1 and 2: the domain is the "portable application logic", adapters are part of "platform composition", and the native-free boundary is unchanged. It refines the roles above and replaces none of the roles. It prescribes no directory layout and adds no check. The two existing checks stay (`scripts/check-native-interfaces.py` and `cmake/CruxConsumerBoundary.cmake`). The product template carries an example include check for its domain (`templates/product/check_domain_includes.py`). A Host build of the domain is exercised by Crux's template test and is not yet a script that a product copies.
 
 | Layer | Owns | May use | Must not use | Tested by |
 | --- | --- | --- | --- | --- |
@@ -60,9 +56,9 @@ For product code, the ADR names three layers:
 | Adapters and platform composition (product-owned) | The implementation of each port. Mounting, Devicetree, Kconfig, device initialisation | Any Zephyr API, Devicetree, drivers and subsystems. Crux public headers. Crux composition interfaces | Crux private headers and `ports/` include paths | `native_sim` with Zephyr emulators where they exist, and the board |
 | Crux platform services | Public contracts, usage targets, providers | Inside providers, Zephyr, as today | Product knowledge | Crux's own Host, `native_sim` and board evidence |
 
-A **port** is a header that the product owns, in the domain's tree, written in the product's terms (a temperature, a valve position, a measurement period) and not in a device's terms such as a register or a bus. It holds no Zephyr type. An adapter implements it, and a Host fake implements it in tests. Crux publishes no product ports. A port becomes a Crux capability only under [Extending Crux](#extending-crux) and the rule against pass-through wrappers of native APIs in [AGENTS.md](../AGENTS.md#engineering-approach). This is ports and adapters: the domain calls ports, and adapters implement them with Zephyr, so a product needing a Zephyr feature that Crux does not offer writes an adapter and needs no change in Crux.
+A **port** is a header that the product owns, in the domain's tree, written in the product's terms (a temperature, a valve position, a measurement period) and not in a device's terms such as a register or a bus. It holds no Zephyr type. An adapter implements it, and a Host fake implements it in tests. Crux publishes no product ports. A port becomes a Crux capability only under [Extending Crux](#extending-crux) and the rule against pass-through wrappers of native APIs in [AGENTS.md](../AGENTS.md#engineering-approach). A product that needs a Zephyr feature that Crux does not offer writes an adapter.
 
-**Which API to use.** The [developer rule in Choosing an API](choosing-an-api.md) turns the layers into three questions: OS and hardware facilities use Zephyr directly in the product's adapters, platform services use Crux, and product behaviour is plain C in the domain behind product-owned ports. It also freezes Thread, Sync and Serial for new product code (approved 13 November 2026; Queue was frozen too, then removed on 20 November 2026): no new features, no real-time extension, existing users keep working, and the deprecation decision waits. In the layer table above, the domain's "public `<crux/NAME.h>` headers" therefore means the non-frozen ones for new code. The product template's include check rejects the three headers, and the removed `<crux/queue.h>`, in the domain.
+**Which API to use.** Follow the [developer rule in Choosing an API](choosing-an-api.md). Thread, Sync and Serial are frozen for new product code: no new features, no real-time extension, existing users keep working, and the deprecation decision waits. In the layer table above, the domain's "public `<crux/NAME.h>` headers" therefore means the non-frozen ones. The product template's include check rejects the three frozen headers in the domain. It also rejects `<crux/queue.h>`, which Crux does not publish.
 
 Where Zephyr is allowed (Decision 2):
 
@@ -79,7 +75,7 @@ In a product, the ADR recommends two checks: a lexical include check per zone, a
 
 ### Current platform structure (ADR-0002)
 
-**Source and status.** This subsection draws the structure that [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) accepted on 13 November 2026. It adds no interface and no check. The [developer rule](choosing-an-api.md) is the same decision in words.
+[ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) records this structure.
 
 ```mermaid
 flowchart TB
@@ -99,7 +95,6 @@ flowchart TB
     subgraph VAR["Platform variants"]
         direction LR
         LIN["Linux providers<br/>host test runs, not a product target"]
-        ELX["Embedded Linux<br/>expected, no date, to be<br/>designed at the service boundary"]
         ZEP["Zephyr<br/>kernel, drivers, BSP, vendor HALs"]
     end
     HW["Target hardware"]
@@ -110,15 +105,14 @@ flowchart TB
     MGT -->|"ssh: native threads"| ZEP
     FRZ --> ZEP
     CRUX -->|"Host tests"| LIN
-    CRUX -.->|"expected, no date"| ELX
     ZEP --> HW
 ```
 
-The domain reaches the platform only through Crux's public contracts and service APIs, never Zephyr, and the Linux providers let its tests run on a Host without Zephyr. The adapters use Zephyr threads, locks, queues, devices and buses directly and do not go through Crux (dashed). Of the 12 management services, 10 use Crux Sync. `cli` uses Thread and Serial instead, and `ssh` uses native threads and none of the three frozen APIs. The Linux providers serve the services' Host tests. Sockets has no Crux Linux provider, as it uses the standard socket API of the C library. Embedded Linux has no provider yet: [ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md) (R5) records that an integration is expected and will be designed at the service boundary when its first product is defined, with no date set. The dashed edge marks where it would attach.
+The domain reaches the platform only through Crux's public contracts and service APIs, never Zephyr. The adapters use Zephyr threads, locks, queues, devices and buses directly (dashed). Of the 12 management services, 10 use Crux Sync; `cli` uses Thread and Serial instead, and `ssh` uses native threads and none of the three frozen APIs. The Linux providers serve the services' Host tests. Sockets has no Crux Linux provider, as it uses the standard socket API of the C library.
 
-**What changed from the original goal.** Crux was first framed as a portability layer: one set of public interfaces over Zephyr and, later, Embedded Linux, so that firmware could move between them. ADR-0002 decided that Zephyr is the execution layer, that products use it directly for OS and hardware facilities, and that Crux keeps its services and public contracts, with Thread, Sync and Serial frozen for new product code (Queue was removed on 20 November 2026). An Embedded Linux integration is expected, with no date, and will be designed at the service boundary when its first product is defined (ADR-0003 R5). Until then the Linux providers remain test providers.
+Zephyr is the execution layer: products use it directly for OS and hardware facilities, and Crux keeps its services and public contracts. Embedded Linux has no provider: the Linux providers are test providers.
 
-**Thread and Sync after ADR-0003.** [ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md) accepted option O4 on 14 November 2026: Crux's own services keep a narrow Crux Thread and Sync internally, with Zephyr and Linux providers, and do not move to Zephyr kernel objects. The recorded target is that Thread and Sync become internal to Crux, which is a later, separate change that needs the owner's approval; until then they stay frozen for new product code, and product code uses the OS natively.
+Crux's own services keep a narrow Crux Thread and Sync, with Zephyr and Linux providers, and do not move to Zephyr kernel objects ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md)). They stay frozen for new product code, and product code uses the OS natively. R3: they are to become internal to Crux in a separate change that needs the owner's approval; until then the freeze stays.
 
 ## Component ownership and source layout
 
@@ -147,11 +141,11 @@ composition code or a final application executable links it. `crux::file_zephyr`
 provider; see [File root binding](file-composition-interface.md). The general rules for composition interfaces, adopted with
 [ADR-0001](decisions/0001-application-boundary-and-api-stability.md), are in [Composition interface rules](composition-interfaces.md).
 
-For a concrete example, [Time](time-contract.md) owns typed clocks, optional [CPU Busy-wait](time-busy-wait.md) and authority state, with a controlled memory realtime implementation separately from Linux/Zephyr system realtime and an optional Zephyr RTC adapter. The final composition must select an appropriate implementation rather than silently falling back to a test provider.
+The final composition of [Time](time-contract.md) must select an appropriate implementation rather than silently falling back to a test provider. A difference between Host and Zephyr providers must not change the portable Time API.
 
-Thread and Sync are separate component-owned capabilities, frozen for new product code (see [Choosing an API](choosing-an-api.md)). `<crux/thread.h>` and `crux::thread` provide bounded joinable workers; `<crux/sync.h>` and `crux::sync` provide nonrecursive mutexes and counting semaphores. Sync uses native OS identity without depending on Crux Thread. Each owns its private metadata protection and deadline handling. The [Thread/Sync contract](thread-sync.md) defines current usage, Timeout, Ownership, Lifetime and provider limits, with links to historical decisions and validation evidence.
+Thread and Sync are separate capabilities, frozen for new product code (see [Choosing an API](choosing-an-api.md)); the [Thread/Sync contract](thread-sync.md) defines usage, timeout, ownership, lifetime and provider limits.
 
-Tests remain under top-level `tests/`, grouped by capability or validation purpose. Samples are under `samples/` ([which ones run](../samples/README.md)); the periodic Time scenario and the EVKB probe images are under `tests/`. No `applications/` folder exists yet. The owner decided on 9 November 2026 that the maintained integrated applications get their own top-level folder, [`applications/`](#applications-proposal-not-adopted), beside `samples/`; no application is scheduled to move into it. A sample-owned helper is not automatically part of the Crux public API.
+Tests remain under top-level `tests/`, grouped by capability or validation purpose. Samples are under `samples/` ([which ones run](../samples/README.md)); the periodic Time scenario and the EVKB probe images are under `tests/`. A sample-owned helper is not automatically part of the Crux public API.
 
 ### Repository layout
 
@@ -160,6 +154,7 @@ Tests remain under top-level `tests/`, grouped by capability or validation purpo
 | `components/` | Public interfaces, shared implementations and OS-specific ports |
 | `samples/` | Capability examples, board-only images and web front ends ([which ones run](../samples/README.md)) |
 | `zephyr/` | Out-of-tree Zephyr module integration |
+| `framework/` | The optional [framework](framework/README.md) above the components ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md)); its tests are in `tests/framework/` and its documents in `docs/framework/` |
 | `templates/` | Copy-and-start skeletons for product, hardware and kit repositories |
 | `tests/` | Host, Zephyr, build-policy and target tests |
 | `web/` | Management API specification and browser examples ([web guide](../web/README.md)) |
@@ -171,19 +166,11 @@ Tests remain under top-level `tests/`, grouped by capability or validation purpo
 
 [Samples](../samples/README.md#files-inside-a-sample) holds the rule for the files inside a sample and the classification of each sample folder.
 
-### Applications (proposal, not adopted)
+### Applications
 
-**Status.** The owner decided the folder `applications/` and the names `io_controller` and `managed_controller` on 9 November 2026. The definition, the admission conditions and the limit below are proposed text, and like the rest of this section they bind only once adopted. The folder does not exist yet. **The move of the earlier `samples/controller` into `applications/io_controller` is not scheduled** (its code is now under `tests/`), for the reasons in [the status of the move](#status-of-the-move).
+No application exists, and no `applications/` folder. One is added only when a second image with a purpose name is needed ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8). The conditions and the limit below are working rules that no decision record has adopted.
 
-An application is a maintained, integrated image of Crux. A sample shows one capability, one framework or one scenario and makes none of the promises below.
-
-| Kind | Where | What it is | What is promised |
-| --- | --- | --- | --- |
-| Application | `applications/<name>` | An integrated image that composes several capabilities into one working whole | Built in CI on every code change. A `README.md` that states its supported configurations, its evidence for Host, `native_sim` and physical results, each on its own, and what it does not show. A named maintenance responsibility |
-| Sample | `samples/<name>` | One capability, framework or scenario through the public contracts | None of these. The [sample layout](../samples/README.md#files-inside-a-sample) applies |
-| Test | `tests/` | A check of a claim | An application's or a sample's run does not replace tests. Tests stay under `tests/` |
-| Project template | `templates/product/` | A repository skeleton that a product copies | Not part of this proposal; it moved there from `samples/product_template` on 9 November 2026 |
-| Out-of-tree reference | The separate `crux-controller` repository | A product-shaped repository that consumes Crux as a west project | It is not an application of this repository and stays outside it |
+An application is a maintained, integrated image that composes several capabilities. It is built in CI on every code change. Its `README.md` states its supported configurations, its Host, `native_sim` and physical evidence each on its own, and what it does not show. A named person or team maintains it. A sample shows one capability, framework or scenario and makes none of these promises; a run of either does not replace the tests under `tests/`.
 
 **A new application is admitted only when all three conditions hold:**
 
@@ -191,58 +178,22 @@ An application is a maintained, integrated image of Crux. A sample shows one cap
 | --- | --- | --- |
 | 1 | Its purpose is one that no existing application can serve. A different configuration of an existing application is preferred to a new application. | Each application is a promise that someone keeps |
 | 2 | It meets the definition above: CI on every code change, the README with its separate evidence and its limits, and a named maintenance responsibility | An image without the promise is a sample |
-| 3 | It stays within the limit of three applications for now. A fourth needs the owner's decision to raise the limit. | The CI and the evidence of each application cost upkeep |
+| 3 | It stays within the limit of three applications. A fourth needs the owner's decision to raise the limit. | The CI and the evidence of each application cost upkeep |
 
-The two applications decided so far:
+What exists today:
 
-| Name | Purpose | Today |
+| Image | What it is | Source |
 | --- | --- | --- |
-| `io_controller` | The basic integrated application: periodic work, I/O, networking, diagnostics and health supervision | the former `samples/controller` (now `tests/time_periodic` and `tests/board_images/integration_probe`) |
-| `managed_controller` | The same, plus secure remote management over HTTPS, SSH and SFTP | Not started as an application: it is the secure remote management work. Its parts are the management components in the [capability inventory](#current-capability-integration), and the [integrated image](ssh-integrated-image.md) is a `native_sim` image built from `tests/native/management_ssh`, not this application |
+| Product starter image | The single maintained starter image of a product ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) M2). It holds the Core example until it becomes framework based (ADR-0032 follow-up 3) | `templates/product/app/` |
+| Framework base image | The framework with every service and no application, and the `minimal` build check | `tests/framework/fixture/image/`, a test fixture until the starter image change |
+| Accepted normal board image | The restore image of the board test tooling | `tests/board_images/integration_probe` |
+| Integrated management image | A `native_sim` image of the management services ([integrated image](ssh-integrated-image.md)) | `tests/native/management_ssh` |
 
-**Names.** A name says what the application is for. It is lowercase `snake_case`, and never `reference`, `minimal`, `poc`, `demo`, `example` or `sample`. Its internal layout is not decided here: the earlier `samples/controller` had `core/`, `host/` and `zephyr/`, and this proposal does not change that.
+The names `io_controller` and `managed_controller` of the earlier `applications/` layout name no folder and no image. ADR-0032 M8 left their fate undecided; it rejected `managed_controller` as the name of the starter image.
 
-**Boot and update are configurations.** Boot (the boot platform foundation and verified boot work) and update (the secure firmware update and recovery work) are configurations of these two applications, selected as the probe configurations of `tests/board_images/integration_probe` are today. They are not applications of their own, so they do not use up the limit.
+A name says what the application is for. It is lowercase `snake_case` and never `reference`, `minimal`, `poc`, `demo`, `example` or `sample`. Boot and update are configurations of an application, as the probe configurations of `tests/board_images/integration_probe` are today, and do not count towards the limit.
 
-```mermaid
-flowchart TB
-    comp["components/<br/>public contracts and usage targets"]
-    samples["samples/<br/>one capability each"]
-    apps["applications/ (decided, not yet created)<br/>io_controller, managed_controller"]
-    tmpl["templates/product/ (moved 9 November 2026)<br/>skeleton that a product copies"]
-    tests["tests/<br/>checks of capabilities, samples and applications"]
-    ctrl["crux-controller (separate repository)<br/>out-of-tree product-shaped reference"]
-    prod["a product repository"]
-    samples -->|"public headers, usage targets"| comp
-    apps -->|"public headers, usage targets"| comp
-    ctrl -->|"west project, imports the manifest"| comp
-    tmpl -->|"copied into"| prod
-    prod -->|"west project"| comp
-    tests -. exercise .-> comp
-    tests -. exercise .-> samples
-    tests -. exercise .-> apps
-```
-
-**Why `applications/` and not `apps/`.** `apps/` was considered. The name `applications/` was chosen because the Zephyr-based SDK that separates the two kinds uses that name, and because this project's documents already say "reference applications" ([CONTRIBUTING](../CONTRIBUTING.md#testing-and-validation), the [native-free consumer policy](native-interface-policy.md)). The native-free checker, `scripts/check-native-interfaces.py`, already lists `applications` as a designated portable root.
-
-Other platforms, as checked on 8 November 2026:
-
-| Platform | What it does | Source |
-| --- | --- | --- |
-| nRF Connect SDK | Keeps `applications/` and `samples/` side by side. Its applications include a fully integrated software stack, and its samples each show a single feature or library. | [Applications](https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/applications.html) |
-| Zephyr | Its repository has `samples/` and `tests/` and no applications folder. Its sample guideline says that running a sample must not replace the tests. | [Sample definition and criteria](https://docs.zephyrproject.org/latest/samples/sample_definition_and_criteria.html) |
-| Pigweed | Its Sense showcase repository uses `apps/`. | No link recorded |
-
-#### Status of the move
-
-The folder and the names are decided. The move is not, and nothing is moved by this proposal.
-
-| # | Why the move waits | What it needs |
-| --- | --- | --- |
-| 1 | It waits for the first board run of the S2 image (see the [board image profiles](board-image-profiles.md)) | That run |
-| 2 | Scripts under `scripts/` and `.github/workflows/host.yml` name the paths of the earlier `samples/controller` (now `tests/time_periodic`, `tests/boot_fixture` and `tests/board_images/integration_probe`), and all of them are protected paths | The owner's explicit approval of those changes. Among them, `scripts/check-native-interfaces.py` already treats `applications` as a portable root, so the Host and Zephyr compositions of a moved application need a deliberate classification, as `tests/time_periodic/host` and `tests/time_periodic/zephyr` have today |
-| 3 | Under `docs/evidence/`, 99 files cite `samples/controller`, as of this revision | They stay unchanged, as retained evidence |
-| 4 | `tests/board_images/integration_probe` is the source of the accepted normal board image (the restore image; it was `samples/controller`): `scripts/test-controller-integration.sh` builds it from `tests/board_images/integration_probe`, and the [stage 1 evidence](evidence/networking-physical-stage1/README.md) records it as the normal image for entry and recovery | Proposed: until a move into `applications/` it stays where it is, and its contents are frozen except for fixes. The freeze is part of this proposal, not an owner decision |
+The folder name is `applications/`, not `apps/`, because the nRF Connect SDK, which documents [applications](https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/applications.html) apart from samples, uses that name, and Crux documents already say "reference applications" ([CONTRIBUTING](../CONTRIBUTING.md#testing-and-validation)). The link to the nRF Connect SDK page was not re-checked.
 
 ### Current capability integration
 
@@ -259,26 +210,26 @@ This is a source/integration inventory, not a qualification matrix. “Host” m
 | Configuration | Scalar and bounded string validation, explicit save/load and encoding | Portable core with deterministic Host test provider, a selectable no-provider port, a Zephyr Settings/NVS integration on simulated Flash (simulator only) and a Settings File backend on Reliance Edge (`CONFIG_CRUX_CONFIGURATION_SETTINGS_FILE`, GPLv2 west group): simulator tests and a link check for the RT1060 EVKB, no board run and no EVKB persistence qualification | [Host contract and validation](configuration-validation.md), [simulator validation](configuration-native-validation.md) |
 | File | Bounded synchronous file operations | Linux Host provider, simulator-only Zephyr VFS/LittleFS provider, a Zephyr VFS/FatFs provider for the EVKB microSD slot (earlier revisions run on one board with one card), a LittleFS provider on a block device (simulator tests, RT1060 link only) and an optional Reliance Edge provider (GPLv2 west group, simulator tests, RT1060 link only); no EVKB writable-storage qualification | [Contract](file-contract.md), [Host validation](file-validation.md), [simulator validation](file-native-validation.md), [microSD composition](microsd-composition.md), [eMMC composition](emmc-reliance-composition.md) |
 | Serial | Bounded synchronous UART/TTY byte transfer (frozen for new product code) | Linux PTY/TTY and selected Zephyr UART emulator/EVKB compositions; explicit binding and exclusive UART ownership; no physical qualification | [Contract](serial-contract.md), [validation](serial-validation.md) |
-| GPIO (frozen as Experimental, to be removed: ADR-0001 D4) | Synchronous input on one statically composed logical line | Host simulation and Zephyr native GPIO driver; no output or interrupt API, no physical qualification | [Contract](gpio-contract.md) |
+| GPIO (frozen as Experimental) | Synchronous input on one statically composed logical line | Host simulation and Zephyr native GPIO driver; no output or interrupt API, no physical qualification | [Contract](gpio-contract.md) |
 | Logging | Validated bounded text records and filtering | Linux stderr and selected Zephyr deferred UART logger compositions; explicit UART ownership/configuration checks; no physical qualification | [Contract](logging-contract.md), [validation](logging-validation.md) |
 | System | Service observations, reset diagnostics and single-owner watchdog | Linux watchdog simulation and selected Zephyr HWINFO/watchdog/reset composition; normal Host reset/cause unsupported; physical acceptance pending | [Approved contract](design/system-health-design.md), [validation](system-validation.md) |
-| I2C (frozen as Experimental, to be removed: ADR-0001 D4) | Synchronous 7-bit transfers with one statically composed controller | Host loopback fixture and Zephyr native I2C driver; no bus handle, deadline or Crux lock; no physical qualification | [Contract](i2c-contract.md) |
-| SPI (frozen as Experimental, to be removed: ADR-0001 D4) | Synchronous full-duplex byte exchange with one statically composed peripheral | Host loopback fixture and Zephyr native SPI driver; no handle, deadline or Crux lock; held chip select rejected at build time; no physical qualification | [Contract](spi-contract.md) |
-| Image state | Experimental contract for one image in two slots: query, test request and confirm, with pure version-compare and outcome functions (`CRUX_BUILD_IMAGE_STATE`) | Portable core and a Host test double, merged in #496 for Issue #297; Host tests only. No bootloader provider, no Zephyr composition, no `native_sim` or board run. The [update agent](update-agent-contract.md) has a Host core only, with no provider and no board result ([readiness](component-readiness.md)) | [Contract](image-state-contract.md) |
-| Access | Accounts, roles, sessions and permission checks for management channels | Portable core with Host fake ports, merged in #210 for Issue #177. PSA ports for derivation, random and keyed hash, which a composition lists, run on Host and `native_sim` in the [management composition](native-management-composition.md). The root build has no PSA and `crux::access` links no port provider, so an image links only through a composition. No product composition exists | [Contract](access-contract.md), [proposal](plans/access-contract-proposal.md) |
-| Command line | Permission-aware command registry and the serial console's login, over a narrow session transport | Portable core with Host fakes and a Linux pseudo-terminal, merged in #238 for Issue #181; RT1060-EVKB LPUART3 wiring is compile only. Its event provider and its core run in the [`native_sim` services image](native-composition-242.md) of Issue #242 over a test transport, and the serial console is not composed there. Over SSH it runs on `native_sim` in the [integrated image](ssh-integrated-image.md) (see the row below) | [Contract](cli-contract.md) |
+| I2C (frozen as Experimental) | Synchronous 7-bit transfers with one statically composed controller | Host loopback fixture and Zephyr native I2C driver; no bus handle, deadline or Crux lock; no physical qualification | [Contract](i2c-contract.md) |
+| SPI (frozen as Experimental) | Synchronous full-duplex byte exchange with one statically composed peripheral | Host loopback fixture and Zephyr native SPI driver; no handle, deadline or Crux lock; held chip select rejected at build time; no physical qualification | [Contract](spi-contract.md) |
+| Image state | Experimental contract for one image in two slots: query, test request and confirm, with pure version-compare and outcome functions (`CRUX_BUILD_IMAGE_STATE`) | Portable core, a Host test double and a Zephyr provider over bootutil; Host tests and a `native_sim` suite, with a model in place of the bootloader. No real-bootloader or board run, and no sample or board image composes it. The [update agent](update-agent-contract.md) has a portable core and Zephyr providers, tested the same way, with no board result ([readiness](component-readiness.md)) | [Contract](image-state-contract.md) |
+| Access | Accounts, roles, sessions and permission checks for management channels | Portable core with Host fake ports. PSA ports for derivation, random and keyed hash, which a composition lists, run on Host and `native_sim` in the [management composition](native-management-composition.md). The root build has no PSA and `crux::access` links no port provider, so an image links only through a composition. No product composition exists | [Contract](access-contract.md), [proposal](plans/access-contract-proposal.md) |
+| Command line | Permission-aware command registry and the serial console's login, over a narrow session transport | Portable core with Host fakes and a Linux pseudo-terminal; RT1060-EVKB LPUART3 wiring is compile only. Its event provider and its core run in the [`native_sim` services image](native-composition-242.md) of Issue #242 over a test transport, and the serial console is not composed there. Over SSH it runs on `native_sim` in the [integrated image](ssh-integrated-image.md) (see the row below) | [Contract](cli-contract.md) |
 | File service | Declared file areas with permissions, limits, direct writes and managed uploads for management channels | Portable core with the Host fake File provider, and on FatFs with its event provider in the [`native_sim` services image](native-composition-242.md) of Issue #242; not atomic across power loss | [Contract](file-service-contract.md) |
-| Credential store | One sealed image in two slots for accounts, device keys and certificates, with its protection basis declared | Portable core over File, with test-only fake ports and a device-ID PSA provider that a composition lists, merged in #235 for Issue #178, which stays open. The provider runs on Host and `native_sim` on libraries qualified under Issue #142 ([management composition](native-management-composition.md)). The root build has no PSA, no product composition exists, and the store is not confidential on the planned basis | [Contract and design](credential-store.md) |
-| Security events | Bounded records of management activity with stable identifiers and counted loss, through Logging | Portable core and Access provider on Host, merged in #234 for Issue #182; on `native_sim` in the [management composition](native-management-composition.md) and the [services image](native-composition-242.md), no persistence | [Contract](security-event-contract.md) |
-| Configuration service | Per-parameter permissions, one parser for text forms and a polled lock, above Configuration | Portable core on Host fakes and `native_sim` Sync, merged in #237 for Issue #180; its event provider runs in the `native_sim` [management composition](native-management-composition.md) and the [services image](native-composition-242.md), with no save provider until Issue #16, and no product image links it; accepted is not applied, and sensitive is write-only and not encrypted | [Services contract](status-configuration-services.md) |
-| Status service | Permission-filtered status items and their JSON form, with a rate-limited snapshot of System and clock sources | Portable core with thin System, Time and Netif providers, on Host and `native_sim`, merged in #237 for Issue #180; timing and its effect on control threads unmeasured | [Services contract](status-configuration-services.md) |
-| Network settings service | Static IPv4 address, prefix length and optional gateway, checked, saved through the Configuration service behind a check key and a `use_saved` flag, and decided at boot with a fallback to the defaults | Portable core with a private apply port and Host fakes, with the `GET` and `PUT /api/v1/network` routes and a serial recovery command, merged in #287 for Issue #213; composed with its routes and the no-op apply port in the `native_sim` [services image](native-composition-242.md), which applies nothing to an interface; no Zephyr apply port, no product composition, and no saving until Issue #16 | [Service design](network-settings-service.md) |
-| Reboot service | A restart that an authorised user requests and the application can refuse: `system.reboot`, a policy that the composition must state and that is asked again before the reset, and a bounded wait for events and saves | Portable core with private ports for the reset, the sleep, the event record and the pending events, Host fakes, and `GET` and `POST /api/v1/system/reboot`, merged in #290 for Issue #214; **no image composes it**, not even the [services image](native-composition-242.md), so there is no `native_sim` run and no real reset | [Service design](reboot-service.md) |
+| Credential store | One sealed image in two slots for accounts, device keys and certificates, with its protection basis declared | Portable core over File, with test-only fake ports and a device-ID PSA provider that a composition lists. The provider runs on Host and `native_sim` on libraries qualified under Issue #142 ([management composition](native-management-composition.md)). The root build has no PSA, no product composition exists, and the store is not confidential on the planned basis | [Contract and design](credential-store.md) |
+| Security events | Bounded records of management activity with stable identifiers and counted loss, through Logging | Portable core and Access provider on Host; on `native_sim` in the [management composition](native-management-composition.md) and the [services image](native-composition-242.md), no persistence | [Contract](security-event-contract.md) |
+| Configuration service | Per-parameter permissions, one parser for text forms and a polled lock, above Configuration | Portable core on Host fakes and `native_sim` Sync; its event provider runs in the `native_sim` [management composition](native-management-composition.md) and the [services image](native-composition-242.md), with no save provider until Issue #16, and no product image links it; accepted is not applied, and sensitive is write-only and not encrypted | [Services contract](status-configuration-services.md) |
+| Status service | Permission-filtered status items and their JSON form, with a rate-limited snapshot of System and clock sources | Portable core with thin System, Time and Netif providers, on Host and `native_sim`; timing and its effect on control threads unmeasured | [Services contract](status-configuration-services.md) |
+| Network settings service | Static IPv4 address, prefix length and optional gateway, checked, saved through the Configuration service behind a check key and a `use_saved` flag, and decided at boot with a fallback to the defaults | Portable core with a private apply port and Host fakes, with the `GET` and `PUT /api/v1/network` routes and a serial recovery command; composed with its routes and the no-op apply port in the `native_sim` [services image](native-composition-242.md), which applies nothing to an interface; no Zephyr apply port, no product composition, and no saving until Issue #16 | [Service design](network-settings-service.md) |
+| Reboot service | A restart that an authorised user requests and the application can refuse: `system.reboot`, a policy that the composition must state and that is asked again before the reset, and a bounded wait for events and saves | Portable core with private ports for the reset, the sleep, the event record and the pending events, Host fakes, and `GET` and `POST /api/v1/system/reboot`; **no image composes it**, not even the [services image](native-composition-242.md), so there is no `native_sim` run and no real reset | [Service design](reboot-service.md) |
 | Web | Project routes with a mandatory access class, enforced before a handler runs, on a private adapter over the Zephyr HTTP server | Portable core on Host fakes, and the adapter on `native_sim`: over HTTPS on both TLS profiles with real login and sessions, the status, configuration and network routes and a packaged folder in the [services image](native-composition-242.md), and over plain HTTP in test images. Entropy there is test-only, and no target has run it | [Contract](web-contract.md), [sessions](web-session.md), [status, configuration and account APIs](web-management-apis.md), [web examples' configuration flow](web-config-flow.md), [every management service on `native_sim`](native-composition-242.md), [the web examples end to end on `native_sim`](e2e-native-220.md) |
-| TLS certificate | The device's ECDSA P-256 key and self-signed certificate at first boot, certificate requests, and an operator's replacement checked for format and key match only, behind `tls.manage` | Portable core on Host fakes and the real credential store, and its PSA ports on TF-PSA-Crypto on Host with OpenSSL checking the output, merged in #284 for Issue #190. Runs on `native_sim` in the [services image](native-composition-242.md), with `psa_sign_hash` on TF-PSA-Crypto and wolfPSA. No route; its key and certificate are not registered with the listener, which serves the declared test certificate while decision B of #190 is open; no target run | [Design](tls-certificate.md) |
+| TLS certificate | The device's ECDSA P-256 key and self-signed certificate at first boot, certificate requests, and an operator's replacement checked for format and key match only, behind `tls.manage` | Portable core on Host fakes and the real credential store, and its PSA ports on TF-PSA-Crypto on Host with OpenSSL checking the output. Runs on `native_sim` in the [services image](native-composition-242.md), with `psa_sign_hash` on TF-PSA-Crypto and wolfPSA. No route; its key and certificate are not registered with the listener, which serves the declared test certificate while decision B of #190 is open; no target run | [Design](tls-certificate.md) |
 | SSH provider (private) | The interface that keeps SSH library types out of the CLI, SFTP and access adapters; not a public capability | Host fake provider, and the provider's checks on client input fuzzed and mutated on the Host. wolfSSH provider for Issue #192: OpenSSH and the conformance cases on `native_sim` with test Access ports, and a host key generated and kept by the credential store on its PSA ports across restarts; compile only for RT1060-EVKB; no board evidence | [Contract](ssh-provider-contract.md), [provider](ssh-wolf-provider.md) |
-| Command line over SSH | The shell and `exec` entry points of the command line on the SSH provider, with the session's access adapter | Merged in #267 for Issue #193: Host through a fake provider, and OpenSSH on `native_sim`. The [integrated image](ssh-integrated-image.md) of #313 composes it with HTTPS and SFTP on real PSA providers and the real Access core, selected by `CONFIG_CRUX_SSH` and `CONFIG_CRUX_SSH_CLI`. The access adapter emits `ssh.auth_limit` and `ssh.host_key_missing`, tested on the Host only (Issue #317), and no command or web route registers a user key, and only test code calls `crux_access_account_add_key` (Issue #318). Its own test image compiles for RT1060-EVKB; the integrated image is not built for a board; nothing ran on one | [Design](cli-over-ssh.md), [integrated image](ssh-integrated-image.md) |
-| SFTP | File transfer over SSH on the file service, with direct writes only and no times | Merged in #264 for Issue #194: Host, OpenSSH on `native_sim`, two recorded WinSCP 6.7 runs (#303, #308) against a `native_sim` image, and the [integrated image](ssh-integrated-image.md) of #313 with `CONFIG_CRUX_SSH_SFTP`. The SFTP compile checks cover RT1060-EVKB; the integrated image is not built for a board; nothing ran on one | [Design](sftp-design.md), [integrated image](ssh-integrated-image.md) |
+| Command line over SSH | The shell and `exec` entry points of the command line on the SSH provider, with the session's access adapter | Host through a fake provider, and OpenSSH on `native_sim`. The [integrated image](ssh-integrated-image.md) of #313 composes it with HTTPS and SFTP on real PSA providers and the real Access core, selected by `CONFIG_CRUX_SSH` and `CONFIG_CRUX_SSH_CLI`. The access adapter emits `ssh.auth_limit` and `ssh.host_key_missing`, tested on the Host only (Issue #317), and no command or web route registers a user key, and only test code calls `crux_access_account_add_key` (Issue #318). Its own test image compiles for RT1060-EVKB; the integrated image is not built for a board; nothing ran on one | [Design](cli-over-ssh.md), [integrated image](ssh-integrated-image.md) |
+| SFTP | File transfer over SSH on the file service, with direct writes only and no times | Host, OpenSSH on `native_sim`, two recorded WinSCP 6.7 runs (#303, #308) against a `native_sim` image, and the [integrated image](ssh-integrated-image.md) of #313 with `CONFIG_CRUX_SSH_SFTP`. The SFTP compile checks cover RT1060-EVKB; the integrated image is not built for a board; nothing ran on one | [Design](sftp-design.md), [integrated image](ssh-integrated-image.md) |
 
 A product team that consumes the secure management components as a west module finds the steps, the Kconfig symbols, the boot order, the limits, the tested clients and browsers, what CI covers and the owner decisions in [Secure management in a product](management-in-a-product.md).
 
@@ -288,9 +239,7 @@ The root `CMakeLists.txt` supports the Linux Host development build. The `zephyr
 
 Public targets such as `crux::time`, `crux::thread` and `crux::sync` are consumer-facing usage contracts. OS-specific implementation targets, their private include paths and link dependencies belong to the selected composition. **A public target is not an installed SDK package, nor does every component use an identical provider-linkage pattern.** Follow the [supported source-tree consumer contract](build.md#external-linux-application-using-crux-source). Do not manually add private provider paths to an application to bypass a missing integration capability.
 
-Host and Zephyr may compose providers differently. For example, a controlled Host Time composition uses memory, an explicitly selected Linux composition uses CLOCK_REALTIME, and Zephyr uses system realtime with optional independent RTC source/storage. This difference must not change the portable Time API.
-
-Thread and Sync are independently selectable in Host and Zephyr builds. Thread depends on Time for typed monotonic sleep; Host compositions explicitly select Time and its provider, while Zephyr Thread selects Time without an RTC requirement. The [contract's build selection and provider limits](thread-sync.md#build-selection-and-provider-limits) document their component-owned switches and resource settings. Consumer code should depend only on the capabilities it uses.
+Thread and Sync are independently selectable in Host and Zephyr builds. Thread depends on Time for typed monotonic sleep; Host compositions explicitly select Time and its provider, while Zephyr Thread selects Time without an RTC requirement. The [contract's build selection and provider limits](thread-sync.md#build-selection-and-provider-limits) document their component-owned switches and resource settings. Consumer code depends only on the capabilities it uses.
 
 See the [Build and Integration Guide](build.md) for supported Linux Host and Zephyr build paths, external application examples, provider selection and troubleshooting. These workflows do not establish an installed SDK or general OS, board or toolchain compatibility.
 
@@ -371,15 +320,8 @@ Use [CONTRIBUTING](../CONTRIBUTING.md) for code, PR and review requirements and 
 
 ## Further reading
 
-The [capability inventory](#current-capability-integration) links to component-specific API contracts and validation records. For cross-cutting information, use:
-
-- [Build and Integration Guide](build.md)
-- [Choosing an API for product code](choosing-an-api.md)
-- [GPIO contract](gpio-contract.md)
-- [Native-free consumer policy](native-interface-policy.md)
-- [ADR-0001: application boundary and public API stability](decisions/0001-application-boundary-and-api-stability.md) and [composition interface rules](composition-interfaces.md)
 - [Test organisation and commands](../tests/README.md)
-- Periodic scenario and EVKB probe images (the former reference controller): [`tests/time_periodic/README.md`](../tests/time_periodic/README.md) and [`tests/board_images/integration_probe/README.md`](../tests/board_images/integration_probe/README.md)
+- Periodic scenario and EVKB probe images: [`tests/time_periodic/README.md`](../tests/time_periodic/README.md) and [`tests/board_images/integration_probe/README.md`](../tests/board_images/integration_probe/README.md)
 
 ## Private execution context
 

@@ -1,6 +1,6 @@
 # `native_sim` management composition
 
-Status: merged in [PR #263](https://github.com/wonny-labs/crux/pull/263), the first part of [Issue #242](https://github.com/wonny-labs/crux/issues/242), which stays open. Decision W17 makes PSA a prerequisite of real HTTPS on `native_sim`, and W18 makes Host and `native_sim` completion an interim result, with physical evidence tracked apart.
+Status: Decision W17 makes PSA a prerequisite of real HTTPS on `native_sim`, and W18 makes Host and `native_sim` completion an interim result, with physical evidence tracked apart.
 
 The second part of #242, every other management service composed on these providers behind HTTPS, is in [Every management service on `native_sim`](native-composition-242.md).
 

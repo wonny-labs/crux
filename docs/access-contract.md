@@ -1,6 +1,6 @@
 # Access control contract
 
-Status: merged in [PR #210](https://github.com/wonny-labs/crux/pull/210) for Issue #177, on Host with fake providers, and gate #183 has passed. It runs on `native_sim` with real PSA ports in [the management composition](native-management-composition.md), and over HTTPS and SSH in [the services image](native-composition-242.md) and [the integrated image](ssh-integrated-image.md). The decisions and reasoning are in
+Status: implemented on Host with fake providers. The owner's gate #183 has passed. It runs on `native_sim` with real PSA ports in [the management composition](native-management-composition.md), and over HTTPS and SSH in [the services image](native-composition-242.md) and [the integrated image](ssh-integrated-image.md). The decisions and reasoning are in
 [the accepted proposal](plans/access-contract-proposal.md), which this document does not repeat. The requests that
 other contracts made of this one, AC1 and AC3 to AC10 in the secure management gate record, are accepted and
 included. AC2 is declined. Where they change the proposal's text, such as its `source` comment and its wording about

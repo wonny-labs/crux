@@ -1,10 +1,10 @@
 # Thread and Sync contract
 
-**Freeze notice (13 November 2026).** Thread and Sync are frozen for new product code: no new features and no real-time extension. New product code uses Zephyr directly for threads, locks, queues and UARTs; see [Choosing an API](choosing-an-api.md). This adds no promise and removes none. The contract below and its tests and evidence stay as they are, and existing users keep working. Whether the interface is deprecated waits for a later decision under P9 of [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md). The product template's [domain include check](../templates/product/README.md#zones-and-the-domain-include-check) rejects the header in a product's domain.
+**Freeze notice.** Thread and Sync are frozen for new product code: no new features and no real-time extension. New product code uses Zephyr directly for threads, locks, queues and UARTs; see [Choosing an API](choosing-an-api.md). This adds no promise and removes none. The contract below and its tests and evidence stay as they are, and existing users keep working. The product template's [domain include check](../templates/product/README.md#zones-and-the-domain-include-check) rejects the header in a product's domain.
 
 **Status: implemented contract.** This is the current consumer contract for the
 independent Thread and Sync components. It consolidates the adopted behavioral
-rules from PR #36 and the ownership split merged in PR #52, with typed monotonic
+rules and the ownership split, with typed monotonic
 sleep owned by Thread. Public declarations remain authoritative for their exact C
 types and signatures: [thread.h](../components/thread/include/crux/thread.h) and
 [sync.h](../components/sync/include/crux/sync.h).
@@ -251,13 +251,11 @@ lifetime rules remain separate.
 
 ## Sync slot metadata
 
-Sync keeps its slot metadata with atomics and has no metadata lock. It used to take one
-private kernel mutex in every call, and `crux_mutex_unlock` released the native mutex
-inside it. On Zephyr, releasing that metadata mutex restored the priority saved when it
-was taken, so a holder kept an inherited priority after unlock.
-[Draft PR #174](https://github.com/wonny-labs/crux/pull/174) locked the scheduler
-instead; the owner chose on 13 November 2026 to remove the lock (decision P6
-of the platform direction review), with the pools unchanged.
+Sync keeps its slot metadata with atomics and has no metadata lock. A metadata mutex
+released inside `crux_mutex_unlock` restores the priority saved when it was taken on
+Zephyr, so a holder would keep an inherited priority after unlock. The owner chose on
+13 November 2026 to remove the lock (decision P6 of the platform direction review),
+with the pools unchanged.
 
 - Each slot has one 32-bit atomic state word: the number of admitted operations
   (14 bits), a mutex's held flag, a live flag and the low 16 bits of the generation.
@@ -370,7 +368,7 @@ evidence, not additional current usage contracts.
 ## Validation and traceability
 
 Current test entry points and supported configurations are in the
-[test guide](../tests/README.md#portable-execution-capability). Tests retain some
+[test guide](../tests/suites.md#portable-execution-capability). Tests retain some
 Execution names for continuity; that does not reintroduce an Execution component.
 Conformance covers finite/poll waits, retained resources after timeout, join
 visibility, pool exhaustion/rollback, stale handles, ownership, busy destruction,

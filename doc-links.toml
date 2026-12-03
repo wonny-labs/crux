@@ -34,5 +34,9 @@ path = "docs/implementation-status.md"
 reason = "Historical Time Pilot acceptance and execution status."
 
 [[selection.exclude]]
-path = "docs/m3-validation.md"
-reason = "Closed M3 execution and hardware-validation record."
+path = "docs/framework/findings/"
+reason = "Framework board-run and gap records, kept as recorded."
+
+[[selection.exclude]]
+path = "docs/framework/history/"
+reason = "Framework setup-check record, kept as recorded."
