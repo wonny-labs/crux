@@ -97,9 +97,9 @@ The source is the caller's: a size and a random-access read. `crux_update_source
 
 | Suite | What it shows |
 | --- | --- |
-| `UpdateAgent.gates` | Every gate refuses with no medium operation and the state unchanged; the order of the staging writes; padding to the write block; a source that changes between its two reads is caught at TR12 |
+| `UpdateAgent.gates` | Every gate refuses with no medium operation and the state unchanged; the order of the staging writes; padding to the write block; a write block of 512 bytes (one eMMC sector) staged in whole blocks, while smaller write blocks keep 256-byte writes; a source that changes between its two reads is caught at TR12 |
 | `UpdateAgent.table` | Every resting state against every event, the refused pairs included; re-entry from inside an attempt is busy; cancel at each phase; each step's failure; a concurrent status reader |
-| `UpdateAgent.power_cut` | Rows PC0 to PC17 with their slot state, outcome and recovery, and a sweep that cuts every medium operation of an attempt as landed, torn and lost |
+| `UpdateAgent.power_cut` | Rows PC0 to PC17 with their slot state, outcome and recovery, and a sweep that cuts every medium operation of an attempt as landed, torn and lost, with a write block of 1 and of 512 |
 | `UpdateAgent.nodiscard`, `UpdateAgent.boundary` | An ignored result fails the build; the public header and the core name no Zephyr, bootloader, NVS or PSA facility |
 | `UpdateAgent.encoding` | The record encoding rejects every single-bit flip, every torn prefix and every field outside its range; the DER signature conversion is strict |
 
@@ -111,6 +111,7 @@ The fakes are not real facilities. The digest is not SHA-256 and the signature i
 
 - The Zephyr providers on a board target: no check builds them for any board, and none ran on one.
 - Power cuts at the operations that the suite does not sample.
+- Staging over a 512-byte write block on Zephyr, such as the `crux,flash-disk` driver: the `native_sim` suite runs only on the flash simulator, whose write block is 1. Only the Host suites cover 512.
 - PSA verification with known-answer vectors: no such case exists. The suite signs with keys generated at run time.
 - The boot data through `blinfo_lookup()` (`image_state_blinfo.c`): compiled by `update-agent-header-privacy`, never run. The suite sets `CONFIG_CRUX_IMAGE_STATE_BLINFO=n`, and no bootloader runs on `native_sim`.
 - An image signed by `imgtool`: the suite builds and signs its own images.

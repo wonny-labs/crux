@@ -62,7 +62,7 @@ extern const crux_update_config_t medium_config;
  */
 void medium_init(void);
 
-/** Sets the slot write block for the next operations (a power of two up to 256). */
+/** Sets the slot write block for the next operations (a power of two up to 1024). */
 void medium_set_write_block(uint32_t write_block);
 
 /** Arms a cut at the n-th operation from now (1 is the next one). 0 disarms. */
