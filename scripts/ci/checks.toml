@@ -256,7 +256,7 @@ description = "Advisory native_sim coverage"
 # The framework jobs: their clone is the folder crux of a west workspace folder (see the top of
 # this file).
 [jobs.framework-tooling]
-description = "Tooling tests, secret scan, SPDX headers and the retired-name check"
+description = "Tooling tests, secret scan, SPDX headers, the retired-name check and the template check"
 [jobs.framework-pins]
 description = "West pins: the contract check, the Mbed-only checks and two negative controls"
 [jobs.framework-host-OFF]
@@ -264,7 +264,7 @@ description = "Host tests, sanitizers off"
 [jobs.framework-host-ON]
 description = "Host tests, sanitizers on"
 [jobs.framework-boundary]
-description = "Boundary check B-2, the starter image build files (B-1) and the Crux product include checks"
+description = "Boundary check B-2 and the Crux product include checks"
 [jobs.framework-patch-style]
 description = "Patch style: Zephyr's checkpatch, rule BRACES, on the changed C lines"
 [jobs.framework-minimal]
@@ -1092,14 +1092,28 @@ python scripts/framework/check_spdx.py
 scope = "always"
 fast = "always"
 
-# Check B-4: no file of the repository uses a retired crux-controller framework name (the old prefix,
-# CMake target or header path that scripts/framework/rename-map.tsv maps). The retained records and the
-# rename tool are left out.
+# Check B-4, its retired-name half: no file of the repository uses a retired crux-controller framework
+# name (the old prefix, CMake target or header path that scripts/framework/rename-map.tsv maps). The
+# retained records and the rename tool are left out. The other half of B-4 has no check yet.
 [[check]]
 id = "retired-prefix-check"
 job = "framework-tooling"
 run = '''
 python scripts/framework/check_retired_prefix.py
+'''
+scope = "always"
+fast = "always"
+
+# Check B-1, its build-file half, and criterion 48: the build files of the starter image's
+# application add no source, subdirectory, include path or module from outside
+# templates/product/app/, and no file of the folder holds an absolute path or a path that leaves it.
+# It reads every text file of the folder, documents included, and needs no workspace. The includes
+# of its sources are part of boundary-check.
+[[check]]
+id = "template-check"
+job = "framework-tooling"
+run = '''
+python scripts/framework/check_template.py
 '''
 scope = "always"
 fast = "always"
@@ -1269,7 +1283,7 @@ fast = ["framework-product", "framework-host-tests"]
 # repository keeps no binary file), written here as raw files. New inputs go to a folder of the
 # build, never to the seeds. A crash, a sanitizer finding or a broken property fails the check, and
 # the input is saved as build/host-fuzz/crash-* (libFuzzer prints small inputs in the log too). The
-# host job of ci.yml installs clang-18 and libclang-rt-18-dev, which holds libFuzzer. Label: standard
+# host job of .github/workflows/framework.yml installs clang-18 and libclang-rt-18-dev, which holds libFuzzer. Label: standard
 # (LLVM libFuzzer documentation: -fsanitize=fuzzer with a sanitizer, -max_total_time, new inputs
 # written to the first corpus folder).
 [[check]]
@@ -1357,18 +1371,6 @@ curl --fail --silent --show-error --location --retry 3 \
 echo "${CHECKER_SHA256}  $kit/check_domain_includes.py" | sha256sum --check --strict -
 echo "${WRAPPER_SHA256}  $kit/style/check-includes.sh" | sha256sum --check --strict -
 python3 scripts/framework/check_include_domains.py --wrapper "$kit/style/check-includes.sh"
-'''
-fast = ["framework-product", "framework-management"]
-
-# Check B-1, its build-file half, and criterion 48: the build files of the starter image's
-# application add no source, subdirectory,
-# include path or module from outside templates/product/app/, and no file of the folder holds an
-# absolute path or a path that leaves it. The includes of its sources are part of boundary-check.
-[[check]]
-id = "template-check"
-job = "framework-boundary"
-run = '''
-python scripts/framework/check_template.py
 '''
 fast = ["framework-product", "framework-management"]
 

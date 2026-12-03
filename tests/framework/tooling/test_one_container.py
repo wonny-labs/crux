@@ -122,7 +122,9 @@ class DevcontainerExecRuns(unittest.TestCase):
         docker.write_text("#!/usr/bin/env bash\n"
                           f'(IFS=$\'\\x1f\'; printf "%s\\x1e" "$*") >> "{self.log}"\n'
                           'if [ "$1" = build ]; then exit "${FAKE_BUILD_STATUS:-0}"; fi\n'
-                          'env | grep -E "^CRUX_GITHUB_TOKEN=" >> "' + str(base / "env.log") + '" || true\n')
+                          'case " $* " in *" --entrypoint chown "*) exit 0 ;; esac\n'
+                          'env | grep -E "^CRUX_GITHUB_TOKEN=" >> "' + str(base / "env.log") + '" || true\n'
+                          'exit "${FAKE_RUN_STATUS:-0}"\n')
         docker.chmod(0o755)
         self.env_log = base / "env.log"
 
@@ -137,7 +139,7 @@ class DevcontainerExecRuns(unittest.TestCase):
         return [record.split("\x1f") for record in records]
 
     def run_call(self):
-        runs = [c for c in self.calls() if c[0] == "run"]
+        runs = [c for c in self.calls() if c[0] == "run" and "--entrypoint" not in c]
         self.assertEqual(1, len(runs), self.calls())
         return runs[0]
 
@@ -149,6 +151,23 @@ class DevcontainerExecRuns(unittest.TestCase):
         lines = EXEC.read_text().splitlines()
         self.assertEqual(["#!/usr/bin/env bash", "# SPDX-License-Identifier: Apache-2.0"], lines[:2])
         self.assertTrue(os.access(EXEC, os.X_OK))
+
+    def test_the_files_go_back_to_the_runner_user_after_the_command(self):
+        # The container runs as root, so the files that it writes in the stage folder belong to root;
+        # a Jenkins stage removes that folder as the agent user afterwards (Jenkinsfile, runAgentJob).
+        for status in (0, 3):
+            with self.subTest(status=status):
+                if self.log.exists():
+                    self.log.unlink()
+                result = self.run_script("true", FAKE_RUN_STATUS=str(status))
+                self.assertEqual(status, result.returncode, result.stderr)
+                calls = self.calls()
+                self.assertEqual(["build", "run", "run"], [c[0] for c in calls])
+                chown = calls[2]
+                self.assertIn("--rm", chown)
+                self.assertIn(f"{self.repo.parent}:/workspace", chown)
+                self.assertEqual(["--entrypoint", "chown", "crux-dev", "-R", f"{os.getuid()}:{os.getgid()}", "/workspace"],
+                                 chown[chown.index("--entrypoint"):])
 
     def test_without_a_command_it_prints_the_usage_and_starts_nothing(self):
         result = self.run_script()

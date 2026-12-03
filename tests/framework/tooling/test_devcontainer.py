@@ -101,7 +101,7 @@ class ContainerToolPins(unittest.TestCase):
 @ci_map.needs_workflows
 @ci_map.needs_tomllib
 class DevcontainerWorkflow(unittest.TestCase):
-    """framework.yml runs the checks of the job devcontainer of scripts/ci/checks.toml."""
+    """The devcontainer job of framework.yml runs the checks of the map file job framework-devcontainer."""
 
     @classmethod
     def setUpClass(cls):

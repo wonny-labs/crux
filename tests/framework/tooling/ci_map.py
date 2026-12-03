@@ -126,6 +126,8 @@ def budget_rows():
 FRAMEWORK_CI_FILES = ("apt-install.sh", "budget.sh", "devcontainer-exec.sh", "install-sdk.sh",
                       "match-vulnerabilities.sh", "prepare-job.sh", "requirements-tools.txt", "secret-scan.sh",
                       "west-framework.yml", "check-patch-range.sh", "run-tier.sh", "tiers.py")
+# The files of FRAMEWORK_CI_FILES that every job shares; the others serve the framework jobs only.
+SHARED_CI_FILES = ("check-patch-range.sh", "run-tier.sh", "tiers.py")
 
 
 def ci_sources():

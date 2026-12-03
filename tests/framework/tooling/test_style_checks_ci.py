@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks that CI runs the three checks of the style work (SPDX headers, checkpatch, the style-kit
-include check) in a way that can fail. A job of ci.yml runs the checks of the job of the same name
-in scripts/ci/checks.toml; these tests read both and use no network."""
+include check) in a way that can fail. A job of .github/workflows/framework.yml runs the checks of
+the map file job of the same name with the prefix framework- in scripts/ci/checks.toml; these tests
+read both and use no network."""
 
 import hashlib
 import importlib.util
@@ -75,7 +76,7 @@ class SpdxStep(CannotBeSilenced):
         self.assertEqual("CRUX_FRAMEWORK_REQUIRE_CMAKE=1 python -m unittest discover -s tests/framework/tooling -v",
                          ci_map.run("tooling-tests").strip())
         # The secret scan of criterion 41 joined the job before the SPDX headers.
-        self.assertEqual(["tooling-tests", "secret-scan", "spdx", "retired-prefix-check"], ci_map.ids("framework-tooling"))
+        self.assertEqual(["tooling-tests", "secret-scan", "spdx", "retired-prefix-check", "template-check"], ci_map.ids("framework-tooling"))
 
 
 def git(repo, *args):

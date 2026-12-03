@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks that the base build job keeps the gate required and publishes no build output.
 
-The base job of framework.yml runs the checks of the job base of scripts/ci/checks.toml (ci_map)."""
+The base job of framework.yml runs the checks of the job framework-base of scripts/ci/checks.toml (ci_map)."""
 
 import pathlib
 import unittest

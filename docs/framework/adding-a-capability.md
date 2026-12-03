@@ -57,7 +57,7 @@ Work in the order of this table. Each row is a small commit with its test first.
 | 2 | Plain-C policy | `framework/src/time_sync_policy.[ch]`, `tests/framework/host/CMakeLists.txt` | `tests/framework/host/test_time_sync_policy.c` | `Host tests` job, with the sanitizers off and on, and the coverage gate |
 | 3 | Switch, glue, port, adapter, build, startup step | `framework/Kconfig`, `framework/src/time_sync.[ch]`, `framework/src/time_sync_port.h`, `framework/ports/zephyr/time_sync_zephyr.c`, `framework/CMakeLists.txt`, `framework/src/startup.c` and `framework/src/framework.c` | the tooling tests that read the switch, the build file and the sources (`tests/framework/tooling/test_sntp.py`) | `Tooling tests`; `Boundary check`; the `base` job |
 | 4 | Scenario on `native_sim` | `tests/framework/time_sync/` (`CMakeLists.txt`, `prj.conf`, `app.overlay`, `testcase.yaml`, `src/test_time_sync.c`) | the scenario itself | The `base` job runs `west twister -p native_sim/native/64 -T crux/tests/framework`, which runs every scenario |
-| 5 | Image checks | `tests/framework/fixture/image/conf/base.conf`, `scripts/ci/checks.toml` (the checks `base-config` and `base-symbols`, and the `REQUIRE` value of the job `budget-base`) | `tests/framework/tooling/test_ci_tiers.py` and the tooling tests of the checks | The `base` and `Budget base` jobs |
+| 5 | Image checks | `tests/framework/fixture/image/conf/base.conf`, `scripts/ci/checks.toml` (the checks `base-config` and `base-symbols`, and the `REQUIRE` value of the job `framework-budget-base`) | `tests/framework/tooling/test_ci_tiers.py` and the tooling tests of the checks | The `base` and `Budget base` jobs |
 | 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/framework/roadmap.md`, the specification and, if Crux taught something, a findings note | the document tests of `tests/framework/tooling` | `Tooling tests` |
 
 The tooling tests are ordinary `unittest` files that read the repository's files as text (Kconfig, CMake,
@@ -140,13 +140,13 @@ is the one the pull request cites; say in the pull request whether the scenario 
 
 ### 2.5 The image checks
 
-The checks of the `base` job in `scripts/ci/checks.toml` read what the board build resolved, because an unmet Kconfig
+The checks of the `framework-base` job in `scripts/ci/checks.toml` read what the board build resolved, because an unmet Kconfig
 dependency only prints a warning: the image would build without the capability.
 
 1. `base-config` checks the resolved `.config` and `zephyr.dts`: add the options that must be on (the switch and the
    Crux and Zephyr symbols) and, if the capability excludes something, the options that must be off.
 2. `base-symbols` checks with `nm` that the glue and the Crux calls it makes are linked; add the new functions.
-3. The job `budget-base` names, in its `REQUIRE` value, the symbols that the `Budget base` build must have resolved;
+3. The job `framework-budget-base` names, in its `REQUIRE` value, the symbols that the `Budget base` build must have resolved;
    add the switch.
 
 The nightly build against Crux `main` and the Dev Container job run the same `base-config` commands, and a tooling test
@@ -202,7 +202,7 @@ Use this at the end. `<NAME>` is the name of the service, short and in capitals.
       they were read at.
 - [ ] `tests/framework/<name>/` has a `testcase.yaml` with `platform_allow` and `integration_platforms` set to
       `native_sim/native/64`.
-- [ ] `base-config`, `base-symbols` and the `REQUIRE` value of `budget-base` in `scripts/ci/checks.toml` name the
+- [ ] `base-config`, `base-symbols` and the `REQUIRE` value of `framework-budget-base` in `scripts/ci/checks.toml` name the
       service; new check ids are in `EXPECTED_FULL`.
 - [ ] Every new first-party C, CMake, Kconfig, Python and shell file starts with
       `SPDX-License-Identifier: Apache-2.0` in the form of section 4.1, and `python scripts/framework/check_spdx.py` passes.

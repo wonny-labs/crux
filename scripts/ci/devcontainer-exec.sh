@@ -19,7 +19,9 @@
 #
 # The container runs as root, so that it can write to a checkout that belongs to the runner's user. Git refuses
 # a repository that another user owns unless the protected setting safe.directory names it (git-config), and
-# the global setting of an earlier container is gone, so the setup adds it first. The container gets no USB bus:
+# the global setting of an earlier container is gone, so the setup adds it first. Afterwards a second container
+# gives the files under the workspace back to the calling user, so that the caller can delete them (a Jenkins
+# stage removes its folder as the agent user); the command's exit status is kept. The container gets no USB bus:
 # CI starts no board operation. CI and GH_TOKEN reach it by name only, GH_TOKEN as CRUX_GITHUB_TOKEN for the
 # Zephyr SDK download of scripts/bootstrap-zephyr.sh.
 set -euo pipefail
@@ -64,4 +66,8 @@ if [[ -n "${GH_TOKEN:-}" ]]; then
     flags+=(-e CRUX_GITHUB_TOKEN)
 fi
 
-exec docker run "${flags[@]}" "$image" bash -c "$setup" devcontainer-exec "$@"
+status=0
+docker run "${flags[@]}" "$image" bash -c "$setup" devcontainer-exec "$@" || status=$?
+docker run --rm --platform linux/amd64 -v "$workspace:/workspace" \
+    --entrypoint chown "$image" -R "$(id -u):$(id -g)" /workspace >&2
+exit "$status"

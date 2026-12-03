@@ -29,7 +29,7 @@ and the Crux release rules are [ADR-0008](../decisions/0008-versioning-and-relea
 
 ## The flow
 
-The workflow is `.github/workflows/framework.yml`; its steps are the checks of the job `release` in `scripts/ci/checks.toml`.
+The workflow is `.github/workflows/framework.yml`; its steps are the checks of the job `framework-release` in `scripts/ci/checks.toml`.
 It runs by hand (`workflow_dispatch`), in the nightly CI tier and on pull requests that change the workflow, `scripts/framework/release/`, `west.yml` or `scripts/ci/`.
 
 ```mermaid
@@ -58,7 +58,7 @@ flowchart TD
 | Bundle | `scripts/framework/release/assemble_bundle.py`, `scripts/check-release-bundle.py` | see below |
 | Known vulnerabilities | `scripts/ci/match-vulnerabilities.sh --json`, `scripts/framework/release/check_triage.py` | see "Triage of known vulnerabilities" |
 
-A second workflow, `.github/workflows/framework.yml`, builds the same image twice in two fresh
+The `rebuild` job of the same workflow (map job `framework-rebuild`) builds the same image twice in two fresh
 workspaces at different paths and compares `zephyr.bin` and the `firmware_identity` of the build
 (see "Firmware identity").
 

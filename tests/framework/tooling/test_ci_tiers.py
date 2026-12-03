@@ -57,13 +57,12 @@ needs_selector = unittest.skipIf(tiers is None, "scripts/ci/tiers.py needs Pytho
 # removes the check, and say so in the pull request.
 BUDGET = {f"framework-budget-{c}": [f"budget-{c}"] for c in ("minimal",)}
 EXPECTED_FULL = {
-    "framework-tooling": ["tooling-tests", "secret-scan", "spdx", "retired-prefix-check"],
+    "framework-tooling": ["tooling-tests", "secret-scan", "spdx", "retired-prefix-check", "template-check"],
     "framework-pins": ["pins-contract", "pins-mbed-default", "pins-mbed-group-on", "pins-negative-unnarrowed-import",
              "pins-negative-pin-without-reason"],
     "framework-host-OFF": ["host-tests-sanitize-off", "host-coverage"],
     "framework-host-ON": ["host-tests-sanitize-on"],
-    "framework-boundary": ["boundary-check", "product-include-check", "kit-include-check", "template-check",
-                           "board-name-check"],
+    "framework-boundary": ["boundary-check", "product-include-check", "kit-include-check", "board-name-check"],
     "framework-patch-style": ["patch-style-fetch-zephyr", "framework-patch-style"],
     "framework-minimal": ["minimal-build", "minimal-outputs"],
     "framework-base": ["base-mbed-default", "base-mbed-group-on", "base-mbed-fetch", "base-sdk", "base-native-sim",
@@ -136,8 +135,9 @@ CLONE = "crux"
 # The west manifest of the framework jobs' workspace (scripts/ci/prepare-job.sh).
 FRAMEWORK_MANIFEST = REPO / "scripts/ci/west-framework.yml"
 # The checks that every fast run selects, and that a documentation-only change runs: the tooling tests,
-# the secret scan, the SPDX headers and the retired-name check (B-4), which also read documents.
-DOCS_READERS = {"tooling-tests", "secret-scan", "spdx", "retired-prefix-check"}
+# the secret scan, the SPDX headers, the retired-name check (B-4) and the template check (B-1), which
+# also read documents.
+DOCS_READERS = {"tooling-tests", "secret-scan", "spdx", "retired-prefix-check", "template-check"}
 C_CHECKS = {"framework-format", "framework-static-analysis", "patch-style-fetch-zephyr", "framework-patch-style"}
 # The Twister run of tests/framework and the steps before it in the base job: a change of the
 # framework sources that the scenarios build (product, management) runs them in the fast tier.
@@ -894,6 +894,13 @@ class JenkinsTest(unittest.TestCase):
                 else:
                     self.assertEqual("runJob", runner)
                     self.assertIn("label ''", agent)
+
+    def test_the_dev_container_stage_leaves_files_that_the_agent_can_delete(self):
+        # runAgentJob removes the stage folder as the agent user; the container runs as root, so
+        # scripts/ci/devcontainer-exec.sh gives the files back afterwards.
+        self.assertIn("runAgentJob('framework-devcontainer')", self.jenkinsfile)
+        self.assertIn('--entrypoint chown "$image" -R "$(id -u):$(id -g)" /workspace',
+                      (REPO / "scripts/ci/devcontainer-exec.sh").read_text())
 
     def test_every_stage_checks_the_repository_out_as_crux(self):
         # west-framework.yml (self: path crux), prepare-job.sh (west init -l ... crux) and

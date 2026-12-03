@@ -10,9 +10,9 @@ The rules held here:
 - the build steps use the verified Zephyr gate; the native_sim build checks that the framework is the
   project of the workspace, and the board build refuses the options of a development build;
 - the run step passes only when the log shows init and then start of the template's descriptor;
-- the template's build file and path check runs for every change in the job boundary; the steps of
-  this script are nightly checks: the native_sim steps in the job template, the board build in the
-  job base, where the Zephyr SDK is.
+- the template's build file and path check runs for every change in the job framework-tooling; the
+  native_sim steps of this script run in the job framework-template in the full tier, and the board
+  build nightly in the job framework-base, where the Zephyr SDK is.
 """
 
 import os
@@ -282,11 +282,12 @@ class CiChecks(unittest.TestCase):
             self.assertIsNone(native.search("/" + folder.lower()), (check_id, folder))
         self.assertIn('CRUX_TEMPLATE_BOARD="$BOARD"', ci_map.run("template-board-build"))
 
-    def test_the_template_check_runs_for_every_change_in_the_boundary_job(self):
-        # Criterion 48 holds on every pull request that changes code, as the boundary check does.
+    def test_the_template_check_runs_for_every_change_in_the_tooling_job(self):
+        # Criterion 48 holds on every pull request: the check reads every text file of the folder,
+        # documents included, and needs no workspace, so it runs with the tooling tests.
         check = ci_map.check("template-check")
-        self.assertEqual("framework-boundary", check["job"])
-        self.assertNotIn("scope", check)
+        self.assertEqual("framework-tooling", check["job"])
+        self.assertEqual("always", check["scope"])
         self.assertNotIn("tiers", check)
         self.assertIn("python scripts/framework/check_template.py", check["run"])
 
