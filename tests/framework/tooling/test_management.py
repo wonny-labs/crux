@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks of the groundwork for the management capability (management over HTTPS): the declared limits, the address
-validator, the management policy data and port, the findings note, and that no image build names any
+validator, the management policy data and port, and that no image build names any
 of it yet. Written test first, one slice at a time. Nothing here builds or runs Zephyr."""
 
 import pathlib
@@ -313,7 +313,7 @@ MANAGEMENT_NAMED = (r"CRUX_CONTROLLER_MANAGEMENT|conf/management|boards/manageme
 class ManagementNotBuilt(unittest.TestCase):
     """What the build files under tests/framework/fixture/image/ may name. Management is built, so the groundwork's assertions
     that no file names it were replaced, one by one, by assertions that only the files of management
-    do. The findings note of the groundwork names this class by its step id, S6NotBuilt."""
+    do."""
 
     BUILD_FILES = ("CMakeLists.txt", "*.cmake", "Kconfig*", "*.conf", "*.overlay", "*.dts")
 
@@ -1051,144 +1051,13 @@ class ManagementContributing(unittest.TestCase):
 
 
 class ManagementStepNote(unittest.TestCase):
-    """The note of the step itself. It claims no CI result and says which results are open."""
+    """The documents and manifests that the management step changed. Approved change (owner decision of
+    2 December 2026): the step's findings note is deleted, and with it the tests that read it."""
 
-    NOTE = ROOT / "docs" / "framework" / "findings" / "s6-https-management.md"
-    # The note records its results at the pin it was written at; the manifest has moved on since.
-    NOTE_PIN = "8e3737d25d048b14a00c01da00494f58a62958c6"
     PIN = "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d"
 
-    def text(self):
-        return self.NOTE.read_text()
-
-    def words(self):
-        return " ".join(self.text().split())
-
-    def test_the_note_exists_and_uses_its_labels(self):
-        for label in ("**Verified**", "**Inferred**", "**Open**", "**Recorded**"):
-            self.assertIn(label, self.text())
-
-    # Approved behaviour change: CI ran at bb3ffefd and the results were read from the job logs, so the
-    # sentence that nothing in the note is a CI result is replaced by the recorded results. The
-    # board claim stays.
-    def test_the_note_records_the_ci_results_at_the_reviewed_head_and_who_read_them(self):
-        text = self.words()
-        self.assertIn("bb3ffefd", text)
-        self.assertIn("read from the GitHub job logs at that revision", text)
-        self.assertIn("all 21 checks passed", text)
-        self.assertIn("10 of 10 cases", text)
-        self.assertIn("288872", text)
-        self.assertIn("1265012", text)
-        self.assertIn("S0 to S5 are identical to main", text)
-        self.assertIn("the baseline gate", text)
-
-    # Approved behaviour change: the sentence about who ran or read CI described how the work was
-    # organised and meant nothing to a reader. The note keeps what it showed: the results are read from
-    # the job logs, Zephyr builds happen in CI only, and nothing has run on a board.
-    def test_the_note_claims_no_board_run_and_says_where_zephyr_builds_happen(self):
-        text = self.words()
-        self.assertIn(self.NOTE_PIN, text)
-        self.assertIn("Nothing has run on a board", text)
-        self.assertNotIn("the author of this change", text)
-        self.assertIn("Zephyr builds and Twister runs happen in CI only", text)
-        self.assertIn("the first build of this chain from outside `crux-pilot`", text)
-
-    def test_the_note_records_that_the_revised_case_4_ran_in_ci_and_no_longer_calls_it_unrun(self):
-        text = self.words()
-        self.assertIn("The revised case ran at `fa11293` and passed", text)
-        self.assertNotIn("the revised case 4, which has not run", text)
-        self.assertNotIn("the case itself runs in the next CI run", text)
-
-    def test_the_note_says_that_a_client_side_refusal_cannot_be_fully_excluded_in_process(self):
-        text = self.words()
-        self.assertIn("a refusal on the client side cannot be fully excluded in one process", text)
-        self.assertIn("docs/https-composition.md", text)
-        self.assertIn("openssl s_client", text)
-        self.assertIn("positive control", text)
-
-    def test_the_note_says_the_permission_check_became_a_start_time_refusal(self):
-        text = self.words()
-        self.assertIn("start-time refusal", text)
-        self.assertIn("host test", text)
-
-    def test_the_note_says_that_no_zephyr_build_ran_while_the_step_was_written(self):
-        text = self.words()
-        self.assertIn("no Zephyr build ran while the step was written", text)
-        self.assertIn("syntax-only compile", text)
-        self.assertIn("that is not a Zephyr build", text)
-
-    def test_every_open_question_and_every_recorded_result_names_the_job(self):
-        cells = lambda line: [c.strip() for c in line.split("|")]
-        rows = [line for line in self.text().splitlines() if line.startswith("|")
-                and len(cells(line)) > 3 and cells(line)[2].startswith(("**Open**", "**Recorded**"))]
-        # The table of CI results has eight rows since the results were recorded; it had ten open ones.
-        self.assertGreaterEqual(len(rows), 8)
-        for row in rows:
-            self.assertRegex(row, r"`(?:S6 build|Budget S[0-6]?[^`]*)`", row)
-        self.assertGreaterEqual(sum(1 for r in rows if cells(r)[2].startswith("**Recorded**")), 6)
-
-    def test_every_verified_row_of_the_work_table_names_a_file(self):
-        rows = [line for line in self.text().splitlines()
-                if line.startswith("|") and "**Verified**" in line and "8e3737d2" in line]
-        self.assertGreaterEqual(len(rows), 6)
-        for row in rows:
-            source = [cell for cell in row.split("|") if cell.strip()][-1]
-            self.assertRegex(source, r"`[A-Za-z0-9_./-]*[/.][A-Za-z0-9_./-]*`", row)
-
-    def test_the_note_names_each_decision_test_and_the_test_exists(self):
-        text = self.text()
-        # The note names the classes by their step id (S6...); the class names carry the build
-        # configuration name instead, as the mapping in docs/framework/findings/README.md says.
-        names = set(re.findall(r"`(S6[A-Za-z]+)(?:\.(test_[a-z0-9_]+))?`", text))
-        self.assertGreaterEqual(len(names), 5)
-        module = (ROOT / "tests" / "framework" / "tooling" / "test_management.py").read_text()
-        # Two decision tests checked the fragment and the option of the management configuration,
-        # which was removed with them; the note stays as it was recorded.
-        removed = {"test_the_fragment_names_no_thread_sync_or_queue_symbol_because_the_services_select_them",
-                   "test_the_step_option_excludes_the_steps_it_cannot_share_an_image_with"}
-        for old, method in names:
-            cls = "Management" + old[len("S6"):]
-            self.assertIn(f"class {cls}(", module, cls)
-            if method and method not in removed:
-                self.assertIn(f"def {method}(", module, method)
-
-    def test_the_note_records_the_gaps_the_limit_and_the_wording_it_changed(self):
-        text = self.words()
-        for needle in ("tests/zephyr/entropy_boot", "no private include workaround", "<crux/cli_zephyr.h>",
-                       "2,000 ms", "select them for themselves", "no request has been filed",
-                       "docs/architecture.md"):
-            self.assertIn(needle.lower(), text.lower(), needle)
-
-    def test_the_note_lists_what_the_scenario_cannot_show_and_what_is_not_verified(self):
-        text = self.words()
-        for needle in ("a successful login", "handshake time", "stack use", "heap peaks", "the strength of any key",
-                       "the page in a browser", "Ethernet", "anything on a board", "the first account",
-                       "Timing:", "Entropy:", "Every Open row"):
-            self.assertIn(needle, text, needle)
-
-    def test_the_note_uses_no_shorthand_or_private_wording_and_qualifies_issue_references(self):
-        text = self.text()
-        self.assertNotRegex(text, r"\b[OB][1-9]\b")
-        self.assertNotRegex(text, r"(?i)\b(claude|assistant|chatgpt|llm|agent)\b")
-        self.assertNotRegex(text, r"(?i)work package|skeleton plan|\b(?:OD|WD)[0-9]+\b")
-        self.assertNotRegex(text, r"/Users/|/home/|/private/|/tmp/|[A-Z]:\\")
-        for number, line in enumerate(text.splitlines(), 1):
-            for match in re.finditer(r"#[0-9]+", line):
-                self.assertRegex(line[: match.start()], r"wonny-labs/crux-(?:pilot|controller)$",
-                                 f"{number}: {line.strip()}")
-
-    def test_the_index_points_at_the_note_and_the_note_states_what_it_did_not_change(self):
-        # Approved behaviour change: the README links the findings index, which lists the note.
-        # The roadmap no longer links the note: how HTTPS management was first composed is history, not status.
-        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
-        # the findings index is the one page that points at the note.
-        self.assertIn("s6-https-management.md", (ROOT / "docs/framework/findings/README.md").read_text())
+    def test_the_readme_links_the_index(self):
         self.assertIn("(README.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
-        # The two facts that the change log entry held, checked in the note itself: no image of S0 to S5
-        # changed, and nothing ran on a board.
-        note = " ".join(self.text().split())
-        self.assertIn("S0 to S5 are identical to main", note)
-        self.assertIn("Anything on a board", note)
 
     def test_the_documents_no_longer_say_that_no_step_selects_thread_and_sync_or_that_no_web_source_exists(self):
         zone = " ".join((ROOT / "docs" / "framework" / "composition-zone.md").read_text().split())
@@ -1216,116 +1085,12 @@ class ManagementStepNote(unittest.TestCase):
         self.assertEqual({"name-blocklist": ["wolfssl", "wolfssh", "wolfpsa"]}, crux["import"])
 
 class ManagementFindings(unittest.TestCase):
-    NOTE = ROOT / "docs" / "framework" / "findings" / "s6-https-management-gaps.md"
-    PIN = "8e3737d25d048b14a00c01da00494f58a62958c6"
-    PREVIOUS_PIN = "dfd3ad7d4380b06a47d8c8b5b9f0ce46fbba0576"
-
-    def text(self):
-        return self.NOTE.read_text()
-
-    def words(self):
-        return " ".join(self.text().split())
-
-    def test_the_note_exists_and_uses_the_three_labels(self):
-        for label in ("**Verified**", "**Inferred**", "**Not verified**"):
-            self.assertIn(label, self.text())
-
-    def test_the_note_defines_its_labels_and_names_both_revisions(self):
-        text = self.words()
-        self.assertIn(self.PIN, text)
-        self.assertIn(self.PREVIOUS_PIN, text)
-        self.assertIn("read in a named file at a named revision", text)
-
-    def test_the_note_claims_nothing_was_built_or_run(self):
-        text = self.words()
-        self.assertIn("No Zephyr build, Twister run, CI run or board run stands behind any statement", text)
-        self.assertIn("not compiled into any firmware image", text)
-
-    def test_every_verified_row_of_a_table_names_a_file_and_a_revision(self):
-        rows = [line for line in self.text().splitlines()
-                if line.startswith("|") and "**Verified**" in line]
-        self.assertGreaterEqual(len(rows), 10)
-        for row in rows:
-            source = [cell for cell in row.split("|") if cell.strip()][-1]
-            self.assertRegex(source, r"`[A-Za-z0-9_./-]*[/.][A-Za-z0-9_./-]*`", row)
-            self.assertRegex(source, r"8e3737d2|dfd3ad7d|8b9c702", row)
-
-    def test_the_note_covers_the_locks_gap_with_the_symbol_and_its_state(self):
-        text = self.words()
-        for needle in ("CONFIG_CRUX_PSA_THREADING", "Experimental", "off by default",
-                       "zephyr/Kconfig", "open at the previous pin", "addressed at 8e3737d2"):
-            self.assertIn(needle, text, needle)
-
-    def test_the_note_covers_the_first_account_gap(self):
-        text = self.words()
-        for needle in ("<crux/cli_zephyr.h>", "crux_cli_serial_start", "crux_access_provision_first_account",
-                       "COMPOSITION_CRUX_HEADERS", "reviewed change", "scripts/check_boundary.py",
-                       "tests/tooling/test_boundary.py", "docs/composition-zone.md"):
-            self.assertIn(needle, text, needle)
-
-    def test_the_note_covers_the_route_sources_gap_without_a_workaround(self):
-        text = self.words()
-        for needle in ("crux_web_routes()", "unproven", "first native_sim build of the composition",
-                       "no private include", "platform gap", "the owner decides"):
-            self.assertIn(needle, text, needle)
-
-    def test_the_note_covers_libc_the_group_and_the_wording_of_thread_and_sync(self):
-        text = self.words()
-        for needle in ("picolibc", "minimal libc", "CONFIG_EXTERNAL_LIBC",
-                       "crux-secure-management", "runner of the S6 and budget jobs only",
-                       "never in `west.yml`", "check_mbed_only.py",
-                       "the Crux services select them for themselves", "product code includes none",
-                       "app/Kconfig", "docs/architecture.md", "S1 to S5 only"):
-            self.assertIn(needle, text, needle)
-
-    def test_the_note_states_the_timeout_limit_of_one_silent_client(self):
-        text = self.words()
-        for needle in ("2,000 ms", "one silent client", "every other client", "docs/https-composition.md"):
-            self.assertIn(needle, text, needle)
-
-    def test_the_libc_default_is_not_presented_as_read_in_an_exported_file(self):
-        row = next(line for line in self.text().splitlines()
-                   if "selects the external libc by default" in line)
-        self.assertRegex(row, r"\*\*(Inferred|Not verified)\*\*")
-        self.assertIn("web_http_server.c", row)
-
-    def test_the_command_table_row_says_the_cli_header_was_not_read(self):
-        row = next(line for line in self.text().splitlines() if "components/cli/include/crux/cli.h" in line)
-        self.assertIn("**Inferred**", row)
-        self.assertIn("not read at the pin", row)
-
-    def test_the_note_says_the_not_built_checks_are_meant_to_be_inverted(self):
-        text = self.words()
-        # The note names the class by its step id; the class carries the configuration name.
-        self.assertIn("S6NotBuilt", text)
-        self.assertIn("class ManagementNotBuilt(", (ROOT / "tests" / "framework" / "tooling" / "test_management.py").read_text())
-        self.assertIn("approved behaviour change", text)
-
-    def test_the_note_lists_what_is_not_verified(self):
-        text = self.words()
-        for needle in ("login", "sessions", "roles at run time", "first account", "browser", "any board",
-                       "timing", "stack", "heap", "entropy"):
-            self.assertIn(needle, text, needle)
-
-    def test_the_note_uses_no_shorthand_or_private_wording(self):
-        text = self.text()
-        self.assertNotRegex(text, r"\b[OB][1-9]\b")
-        self.assertNotRegex(text, r"(?i)\b(claude|assistant|chatgpt|llm|agent)\b")
-        self.assertNotRegex(text, r"(?i)work package|skeleton plan|\b(?:OD|WD)[0-9]+\b")
-        self.assertNotRegex(text, r"/Users/|/home/|/private/|/tmp/|[A-Z]:\\")
-
-    def test_every_issue_reference_in_the_note_is_qualified(self):
-        for number, line in enumerate(self.text().splitlines(), 1):
-            for match in re.finditer(r"#[0-9]+", line):
-                before = line[: match.start()]
-                self.assertRegex(
-                    before, r"wonny-labs/crux-(?:pilot|controller)$", f"{number}: {line.strip()}"
-                )
+    """Approved change (owner decision of 2 December 2026): the groundwork note is deleted, and with it the
+    tests that read it."""
 
     # Approved behaviour change: management exists, so the capabilities reference, which the README links, has
-    # its row and the roadmap its board column. The groundwork note is kept as recorded and still says that S6 was not a step when it was
-    # written.
-    def test_the_reference_presents_https_management_in_base_and_the_groundwork_note_keeps_its_record(self):
+    # its row and the roadmap its board column.
+    def test_the_reference_presents_https_management_in_base(self):
         self.assertIn("(capabilities.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
         reference = (ROOT / "docs" / "framework" / "capabilities.md").read_text()
         # HTTPS management is a service of the base image.
@@ -1335,17 +1100,8 @@ class ManagementFindings(unittest.TestCase):
         self.assertIsNotNone(row)
         # Behaviour change (issue 138): the column names the boot log record; no service has run on a board.
         self.assertTrue(row.group(0).rstrip().endswith(
-            "| boot log lines across resets only ([finding](findings/base-reset-buttons.md)); services not run |"),
+            "| boot log lines across resets only ([finding](../evidence/framework/base-reset-buttons.md)); services not run |"),
             row.group(0))
-        self.assertIn("not a step", self.words())
-
-    def test_the_index_lists_the_groundwork_and_the_note_says_no_image_changes(self):
-        # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
-        # the findings index lists the groundwork note, and the note says that no image changes.
-        index = " ".join((ROOT / "docs/framework/findings/README.md").read_text().split())
-        self.assertIn("S6", index)
-        self.assertIn("s6-https-management-gaps.md", index)
-        self.assertIn("no firmware image changes", self.words())
 
 
 if __name__ == "__main__":

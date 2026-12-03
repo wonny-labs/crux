@@ -103,7 +103,7 @@ A v1 value and a v2 value of the same build differ, so compare only values of th
   cannot be compared. It still compares the `zephyr.bin` hash.
 - `provenance.json`, which `scripts/record-build-provenance.py` writes in the release
   dry run, holds v2 and names it in its own `algorithm` field.
-- Values recorded before v2, such as the one in `docs/framework/findings/s2-first-board-run.md`, are v1.
+- Values recorded before v2, such as the one in `docs/evidence/framework/s2-first-board-run.md`, are v1.
 
 ## Triage of known vulnerabilities
 

@@ -53,8 +53,7 @@ class OneModule(unittest.TestCase):
 
     def test_no_file_names_the_old_module_symbol(self):
         found = git("grep", "-l", "ZEPHYR_CRUX_CONTROLLER_MODULE", "--", ".",
-                    ":!docs/evidence", ":!docs/history", ":!docs/framework/findings",
-                    ":!docs/framework/history", ":!docs/framework/changelog.md",
+                    ":!docs/evidence", ":!docs/history", ":!docs/framework/changelog.md",
                     ":!tests/framework/tooling/test_import.py",
                     ":!tests/framework/tooling/test_framework_names.py").stdout.split()
         self.assertEqual(found, [])

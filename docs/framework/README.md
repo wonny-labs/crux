@@ -36,8 +36,8 @@ which directory holds what; [composition-zone.md](composition-zone.md) explains 
 
 ### I want to know why
 
-The [capabilities](capabilities.md), the [findings](findings/README.md), the [roadmap](roadmap.md), [why a zone](composition-zone.md#why-a-zone) and the
-[history](history/README.md).
+The [capabilities](capabilities.md), the [roadmap](roadmap.md), [why a zone](composition-zone.md#why-a-zone) and the
+[decision records](../decisions/README.md).
 
 ## Where decisions are recorded
 
@@ -45,9 +45,9 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
   [security.md](security.md) covers vulnerability reports.
 - **Boundary rules and the reason for each allow-list entry**: [composition-zone.md](composition-zone.md). The lists
   themselves are in `scripts/framework/check_boundary.py`.
-- **What building each capability taught, and the decisions taken in it**: the notes in `docs/framework/findings/`
-  ([index](findings/README.md)).
-- **What exists and what ran on a board**: [roadmap.md](roadmap.md).
+- **Platform-wide decisions**: the decision records in `docs/decisions/` ([index](../decisions/README.md)).
+- **What exists and what ran on a board**: [roadmap.md](roadmap.md), with the board records in
+  `docs/evidence/framework/` ([index](../evidence/framework/README.md)).
 - **Tracking**: the issues and pull requests of the public repository.
 
 ## All documents
@@ -82,29 +82,9 @@ The [capabilities](capabilities.md), the [findings](findings/README.md), the [ro
 | [design/controller-framework-platform-gaps.md](design/controller-framework-platform-gaps.md) | Reference | The Crux constraints on the framework, with the Crux change that lifts each one. |
 | [design/controller-framework-threat-model.md](design/controller-framework-threat-model.md) | Reference | The framework's assets, interfaces, threats and Annex I applicability. |
 
-### In `docs/framework/findings/`
-
-| Document | Type | What it is |
-|---|---|---|
-| [findings/README.md](findings/README.md) | Entry (index) | The map from step ids to build configurations, and a table of all notes. |
-| [findings/base-reset-buttons.md](findings/base-reset-buttons.md) | Record | Which reset button kept the retained boot record of `base` on one board. |
-| [findings/management-has-no-public-composition.md](findings/management-has-no-public-composition.md) | Record | Which management features had no public composition, and the licence limits. |
-| [findings/s2-first-board-run.md](findings/s2-first-board-run.md) | Record | The two runs of the former `net` image on one board and bench. |
-| [findings/s3-file-composition.md](findings/s3-file-composition.md) | Record | The former `file` configuration: Crux File through the composition interface. |
-| [findings/s4-system-composition.md](findings/s4-system-composition.md) | Record | The former `system` configuration: the reset cause and a single-owner watchdog. |
-| [findings/s5-time-synchronisation.md](findings/s5-time-synchronisation.md) | Record | The former `sntp` configuration: the Crux Time realtime clock from SNTP, and the policy that the framework keeps. |
-| [findings/s6-https-management-gaps.md](findings/s6-https-management-gaps.md) | Record | Groundwork for the former `management` configuration: the three gaps found by reading. |
-| [findings/s6-https-management.md](findings/s6-https-management.md) | Record | The former `management` configuration: what the product wrote, the CI results and what is open. |
-
-### In `docs/framework/history/`
-
-| Document | Type | What it is |
-|---|---|---|
-| [history/README.md](history/README.md) | Entry (index) | What the history folder holds. |
-| [history/setup-checks.md](history/setup-checks.md) | History | The local setup runs and the Dev Container job timing behind Getting started. |
-
 ### Outside `docs/framework/`
 
 | Document | Type | What it is |
 |---|---|---|
 | [templates/product/README.md](../../templates/product/README.md) | How-to guide | Start a product repository from a copy of the starter image. |
+| [docs/evidence/framework/README.md](../evidence/framework/README.md) | Dated | The two board records of the framework's images, kept unchanged. |

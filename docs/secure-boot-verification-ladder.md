@@ -193,6 +193,6 @@ Summary first. "Next" is who runs the next step: **automation** (CI and local ru
 
 ## 6. What stays for the product team
 
-The product team's final verification covers what only L5 proves: ROM boot of the first stage from the eMMC boot partition, the eMMC provisioning on the product's wiring, HAB in closed configuration with the product's keys and fuses, hardware anti-rollback, power cuts on the product's supply, the product's recovery path and the update over the product's network. The product team's own bring-up checklist lists what to supply and the order to work in; an earlier example checklist is kept in the [project history](history/secure-boot-product-board-handoff.md).
+The product team's final verification covers what only L5 proves: ROM boot of the first stage from the eMMC boot partition, the eMMC provisioning on the product's wiring, HAB in closed configuration with the product's keys and fuses, hardware anti-rollback, power cuts on the product's supply, the product's recovery path and the update over the product's network. The product team's own bring-up checklist lists what to supply and the order to work in; this repository keeps no example checklist.
 
-The earlier text of this page, with its dated status lines, tracking references, open points and drafting method, is in [history/secure-boot-verification-ladder-record.md](history/secure-boot-verification-ladder-record.md).
+The earlier text of this page, with its dated status lines, tracking references, open points and drafting method, is in Git history.

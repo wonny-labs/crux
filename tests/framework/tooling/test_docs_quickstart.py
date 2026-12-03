@@ -24,7 +24,6 @@ README = ROOT / "docs" / "framework" / "repository-readme.md"
 TUTORIAL = ROOT / "docs" / "framework" / "tutorial.md"
 # Getting started (PAGE) links Crux's Getting started for the Dev Container and the how-to for the route without it.
 NATIVE = ROOT / "docs" / "framework" / "native-setup.md"
-SETUP_CHECKS = ROOT / "docs" / "framework" / "history" / "setup-checks.md"
 TOOLS = ROOT / "scripts" / "framework" / "ci" / "requirements-tools.txt"
 WORKFLOWS = ROOT / ".github" / "workflows"
 
@@ -236,10 +235,8 @@ class Structure(Page):
             self.assertIn(earlier, native_titles, earlier)
         self.assertIn("why-the-evidence-comes-from-ci", anchors(read(ROOT / "docs" / "framework" / "architecture.md")))
         self.assertIn("architecture.md#why-the-evidence-comes-from-ci", self.text)
-        # The dated record of the local runs is a history page of its own, linked from this page.
+        # The dated record of the local runs is not on this page (its history page is deleted; Git keeps it).
         self.assertNotIn("What has been checked", titles)
-        self.assertIn("history/setup-checks.md", self.text)
-        self.assertIn("## What was checked", read(SETUP_CHECKS))
 
     def test_every_numbered_list_counts_up_by_one(self):
         for text in (self.page, self.native):
@@ -456,20 +453,10 @@ class Review(Page):
     def test_no_sentence_promises_a_dev_container_result_for_every_revision(self):
         for page in (self.page, self.native, self.tutorial):
             self.assertNotIn("for the revision that you are reading", page)
-        checked = section(read(SETUP_CHECKS), "What was checked")
-        self.assertIn("Actions tab", checked)
-        self.assertIn("by hand", checked)
         # The workflow is called from Crux's ci.yml; the scope of its job in the map file is its path filter.
         paths = ci_map.data()["scopes"]["devcontainer"]
         self.assertNotIn("docs/framework/**", paths)
         self.assertFalse([p for p in paths if p.startswith("docs/")], paths)
-        self.assertIn("a docs-only", checked)
-
-    def test_the_runs_of_the_checks_name_their_revision(self):
-        checked = section(read(SETUP_CHECKS), "What was checked")
-        self.assertIn("f7d3fab", checked)
-        self.assertIn("not a published commit", checked)
-        self.assertNotIn("at that revision", checked)
 
     def test_the_wsl_daemon_start_failure_row_is_there_and_labelled(self):
         row = next(line for line in read(TROUBLE).splitlines() if "iptables" in line)

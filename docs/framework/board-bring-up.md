@@ -165,7 +165,7 @@ On one board both buttons logged `reset cause=0x002` (pin reset), so tell them a
 | SW7 | Power-on reset: resets the system power except the SNVS domain | Lost: `boot class=power` |
 
 The manual says nothing about the retained region.
-The last column and these log lines come from one board, whose revision is not confirmed ([finding](findings/base-reset-buttons.md)).
+The last column and these log lines come from one board, whose revision is not confirmed ([finding](../evidence/framework/base-reset-buttons.md)).
 
 ### Time server on the bench
 
@@ -194,7 +194,7 @@ server that answers on it. Without one, the time stays not synchronised and the 
    (`framework/src/time_sync.c`).
 
 The board record of the base image holds only a few boot log lines, so this page gives no full expected log. The record of the two runs of the `net`
-image, which `main` does not build, is [docs/framework/findings/s2-first-board-run.md](findings/s2-first-board-run.md).
+image, which `main` does not build, is [docs/evidence/framework/s2-first-board-run.md](../evidence/framework/s2-first-board-run.md).
 
 ## Other boards
 
