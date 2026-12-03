@@ -215,7 +215,7 @@ class Structure(Page):
         native = section(self.text, "Without the Dev Container")
         self.assertIn("native-setup.md", native)
         self.assertIn("Ubuntu 24.04", native)
-        self.assertIn("West version: v1.4.0", native)
+        self.assertIn("West version: v1.5.0", native)
         self.assertIn("bootstrap: zephyr  ok", self.quick)
 
     def test_the_opening_says_what_a_macos_user_can_do_natively(self):

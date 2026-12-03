@@ -24,11 +24,11 @@ fi
 
 # The Python tools of each job, as pinned in the GitHub workflows.
 case "$job" in
-    host | host-*) tools="cmake==3.28.4 ninja==1.11.1 clang-format==18.1.8 west==1.4.0 pyyaml==6.0.3" ;;
-    zephyr-*) tools="cmake==3.28.4 ninja==1.11.1 west==1.4.0 clang-format==18.1.8" ;;
-    psa-*) tools="cmake==3.28.4 ninja==1.11.1 west==1.4.0" ;;
+    host | host-*) tools="cmake==3.28.4 ninja==1.11.1 clang-format==18.1.8 west==1.5.0 pyyaml==6.0.3" ;;
+    zephyr-*) tools="cmake==3.28.4 ninja==1.11.1 west==1.5.0 clang-format==18.1.8" ;;
+    psa-*) tools="cmake==3.28.4 ninja==1.11.1 west==1.5.0" ;;
     coverage-host) tools="cmake==3.28.4 ninja==1.11.1 gcovr==8.3" ;;
-    coverage-native-sim) tools="cmake==3.28.4 ninja==1.11.1 west==1.4.0 gcovr==8.3" ;;
+    coverage-native-sim) tools="cmake==3.28.4 ninja==1.11.1 west==1.5.0 gcovr==8.3" ;;
     docs | hab-signing | web-*) tools="" ;;
     *)
         printf 'error: scripts/ci/jenkins/run-job.sh does not know job %s. Add its set-up here. See docs/ci.md#jenkins.\n' "$job" >&2
