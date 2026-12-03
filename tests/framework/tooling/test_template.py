@@ -238,8 +238,9 @@ class Readme(unittest.TestCase):
         # west v1.5.0 refuses west init below an existing workspace, and when ZEPHYR_BASE points
         # into one; the Dev Container's /workspace is Crux's own workspace.
         text = (TEMPLATE / "README.md").read_text().split("\n## Start a product\n", 1)[1].split("```sh", 1)[0]
-        for phrase in ("must not be inside another west workspace", "`ZEPHYR_BASE` must be unset",
-                       "already initialized", "`/workspace`"):
+        for phrase in ("must not be inside another west workspace",
+                       "Unset `ZEPHYR_BASE` if it points into a west workspace", "already initialized",
+                       "`/workspace`"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 

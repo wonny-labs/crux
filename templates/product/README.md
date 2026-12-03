@@ -25,7 +25,7 @@ The [Product Composition Guide](https://github.com/wonny-labs/crux/blob/main/doc
 ## Start a product
 
 You need a clone of `crux` at the commit to start from, in a folder named `crux`, and the tools of Crux's [Getting started](https://github.com/wonny-labs/crux/blob/main/docs/getting-started.md) page.
-Run these commands in the folder that holds the clone. That folder must not be inside another west workspace, and `ZEPHYR_BASE` must be unset: otherwise `west init` stops with "already initialized". The Dev Container of Crux mounts Crux's own west workspace at `/workspace`, so make the product workspace outside it, for example with a clone of `crux` in your home folder.
+Run these commands in the folder that holds the clone. That folder must not be inside another west workspace: otherwise `west init` stops with "already initialized". Unset `ZEPHYR_BASE` if it points into a west workspace: west also searches from it, and stops with "already initialized" when it does. The Dev Container of Crux mounts Crux's own west workspace at `/workspace`, so make the product workspace outside it, for example with a clone of `crux` in your home folder.
 
 ```sh
 mkdir product-workspace
