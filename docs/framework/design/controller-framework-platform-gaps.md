@@ -20,7 +20,7 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 | [C7](#c7-ssh-and-tls-profiles) | Access on the Wolf profile; an SSH composition interface; two TLS stacks | Crux change needed; deferred by Crux; deferred by Crux | 2; 3; — | Product Ready of a product that selects SSH or the Wolf profile |
 | [C8](#c8-crux-service-threads-and-supervision) | A progress hook in Crux service threads | Resolved | 1 | Framework completion stage (criterion 33); Framework Complete |
 | [C9](#c9-access-and-an-unusable-store) | A credential store erase; an erase that keeps the device identity; a TLS certificate start setting that requires an existing device identity | Resolved; Resolved; Resolved | 2 | Framework completion stage (criterion 42) for the erase and for keeping the device identity; Product readiness stage (RDY4) for requiring it at boot |
-| [C10](#c10-image-state) | An image state provider for the update path | Crux change needed | 2 | Product readiness stage (RDY3) |
+| [C10](#c10-image-state) | An image state provider for the update path | Resolved | 2 | Product readiness stage (RDY3) |
 | [C11](#c11-simulated-watchdog-on-native_sim) | None | — | — | None |
 | [C12](#c12-soc-gates) | Board-neutral driver gates | Crux change needed when a second board enters the scope (D9) | Deferred | A second board |
 | [C13](#c13-linux-providers) | Linux providers | Designed with Crux's first Linux product | — | Linux functions stage |
@@ -38,7 +38,7 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 The pin is the Crux revision of [specification section 1](controller-framework-spec.md#1-scope-and-conventions), and these gaps were checked again at it.
 The framework uses the LittleFS File provider of C4 for files and the credential store in the `native_sim` storage scenario, but not for configuration saving (C22), and the board images keep the FatFs provider, so the C4 interim state holds.
 The framework does not use the shared UART of C6 or the `require_existing_identity` setting of C9, so their interim states hold.
-The Crux changes of C20 and C22 are at the pin and the framework has not adopted them, so their interim states hold.
+The Crux changes of C10, C20 and C22 are at the pin and the framework has not adopted them, so their interim states hold.
 The pin has Zephyr v4.5.0 and therefore no Wolf profile until a patch for Zephyr 4.5 exists ([C7](#c7-ssh-and-tls-profiles)).
 
 ## Service mapping
@@ -222,9 +222,10 @@ Crux refuses every form of it:
 
 ### C10. Image state
 
-- Evidence: Crux's image state contract (`components/image_state`) has a host provider only, with no Zephyr or MCUboot provider.
-- Crux change: an image state provider for the update path. State: Crux change needed. Priority 2.
-- Interim state: the images are prepared for MCUboot, with no health-gated confirmation. Replacement criterion: criterion 25 stays a host test.
+- Evidence: Crux's image state contract (`components/image_state`) had a host provider only, with no Zephyr or MCUboot provider.
+- At the pin: the contract also has a Zephyr provider (`CONFIG_CRUX_IMAGE_STATE`, `components/image_state/ports/zephyr/`). It reads and writes the slots through MCUboot's bootutil library (`image_state_bootutil.c`) and reads the boot data from the bootloader information of Zephyr's retention subsystem (`image_state_blinfo.c`). Its bootutil part runs on `native_sim` with a model in place of the bootloader, its boot data reader is only compiled, and nothing ran on a board ([image state contract](../../image-state-contract.md)). The framework does not use it: no image implements the port of `framework/src/image_state_port.h` or builds `framework/src/image_trial.c`.
+- Crux change: an image state provider for the update path. State: Resolved. Priority 2.
+- Interim state, in force until the framework adopts the change: the images are prepared for MCUboot, with no health-gated confirmation. Replacement criterion: criterion 25 stays a host test.
 
 ### C16. Security counter
 
