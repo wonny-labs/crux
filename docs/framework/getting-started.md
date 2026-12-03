@@ -19,8 +19,7 @@ downloads in the image build or in the container fail with a certificate error s
 root CA goes in `.devcontainer/certs/` as the [folder README](../../.devcontainer/certs/README.md) says.
 
 CI is the reference: a local result does not replace the CI result that a pull request cites
-([why](architecture.md#why-the-evidence-comes-from-ci)). See the
-[setup checks record](history/setup-checks.md).
+([why](architecture.md#why-the-evidence-comes-from-ci)).
 
 ## Dev Container
 

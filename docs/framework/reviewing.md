@@ -54,8 +54,8 @@ that does not say what it covered is hard to use later.
   reference for the Zephyr builds and the Twister runs, and a local result does not replace it (CONTRIBUTING.md,
   "The framework").
 - [ ] **A claim about a board matches the record.** Of the images that `main` builds, only boot log lines of `base`
-  across resets are recorded ([board record](findings/base-reset-buttons.md)). The other board record is of the `net` image,
-  which `main` does not build, twice, on one bench ([board record](findings/s2-first-board-run.md)). A change must not claim
+  across resets are recorded ([board record](../evidence/framework/base-reset-buttons.md)). The other board record is of the `net` image,
+  which `main` does not build, twice, on one bench ([board record](../evidence/framework/s2-first-board-run.md)). A change must not claim
   more (CONTRIBUTING.md, "Pull requests and review"; the records are listed in
   [framework checks](contributing.md#what-the-framework-is-and-is-not)).
 - [ ] **The text is fit for a public repository.** No name of an employer or customer, no proprietary product, runtime
@@ -76,9 +76,8 @@ content rules above, these items are practice, taken from how the tests and the 
 - [ ] **Each fact matches a file.** Open every file, command, number and name that a changed sentence cites.
   Some of these are pinned by tests, many are not. A sentence that cites a path, a job name or an option must still
   name something that exists.
-- [ ] **No claim about an environment that nobody ran.** The [setup checks record](history/setup-checks.md) lists
-  the local runs, and CI shows the rest. A document that says "works on" a system cites a recorded run (the pull
-  request that adds the claim records a new run, or a new record page under `docs/framework/history/` does) or does not say it.
+- [ ] **No claim about an environment that nobody ran.** CI shows the runs. A document that says
+  "works on" a system cites a recorded run (the pull request that adds the claim records it) or does not say it.
 - [ ] **No claim that a CI build is a board run,** and no claim that a `native_sim` pass shows board behaviour
   (CONTRIBUTING.md, "Pull requests and review", and the glossary entry for `native_sim`).
 - [ ] **No private names.** The same rule as in section 3 (CONTRIBUTING.md, "Content rules"), applied to quoted approvals and to examples.
@@ -88,10 +87,11 @@ content rules above, these items are practice, taken from how the tests and the 
 - [ ] **The links resolve.** `tests/framework/tooling/test_docs_navigation.py` checks the links of the index, of the pages that
   it names and of the edited pages. Check the others by opening them.
 - [ ] **A board record is kept as written.** A later result is added as a dated update or a banner, and the earlier
-  reading is not rewritten (the records under `docs/framework/findings/`). Each statement in a record carries a label that fits its
+  reading is not rewritten (the records under `docs/evidence/framework/`). Each statement in a record carries a label that fits its
   evidence (see the glossary entry "Finding"): **Measured** (run, with the command or CI job named), **Inferred** (read
-  from source at a named revision and not run), **Recorded** (a CI result read from the logs at a named revision) or
-  **Open** (not known). The label set differs between notes, so check the note's own definitions.
+  from source at a named revision and not run), **Recorded** (a CI result read from the logs at a named revision, or,
+  in the `base` record, stated in the issue that reported the run), **Open** (not known) or **Not shown** (the record
+  does not show it). The label set differs between records, so check the record's own definitions.
 - [ ] **Dates and "now" are tied to a record or absent.** A date belongs to a recorded result. A phrase such as
   "currently" or "at the time of writing" becomes false later. Practice only.
 

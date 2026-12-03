@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of the composition zone of File (framework/compose) and of the findings note of the former file
-configuration."""
+"""Checks of the composition zone of File (framework/compose)."""
 
 import pathlib
 import unittest
@@ -33,14 +32,6 @@ class FileBuildFiles(unittest.TestCase):
             if "add_library" in line or "target_sources" in line:
                 self.assertNotIn("..", line, line.strip())
 
-
-class FileFindings(unittest.TestCase):
-    NOTE = ROOT / "docs" / "framework" / "findings" / "s3-file-composition.md"
-
-    def test_the_findings_note_exists_and_uses_both_labels(self):
-        text = self.NOTE.read_text()
-        self.assertIn("Measured", text)
-        self.assertIn("Inferred", text)
 
 
 if __name__ == "__main__":

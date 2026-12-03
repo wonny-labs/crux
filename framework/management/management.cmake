@@ -14,7 +14,7 @@
 # The route sources are Crux's own files. crux_web_routes() hands each of them its private include
 # directories as a property of that one source, so `app` gets no include directory from here and
 # this file adds none. If that does not compile from this repository, the capability stops: there is no
-# private include path to fall back on (docs/framework/findings/s6-https-management.md).
+# private include path to fall back on.
 #
 # The entropy rules of the board image are in entropy.cmake, which only the image includes: the
 # native_sim scenario includes this file and has a test entropy source on purpose.

@@ -93,4 +93,4 @@ One row per directory under `components/`, plus the row of the removed `queue`, 
 - **Out-of-tree consumers.** Compositions in other repositories are not counted above. If one exists for a component marked Experimental, the label needs that record before it changes.
 - **Where the cells come from.** Each cell is read from `components/<name>/CMakeLists.txt`, the files under `ports/`, `zephyr/Kconfig`, `zephyr/CMakeLists.txt`, [tests/README.md](../tests/README.md) and [tests/suites.md](../tests/suites.md), the cited contract or validation document and, for E4, the evidence directory itself. Where the sources conflict, the cell names the one that holds.
 
-The earlier text of this page, with its revision notes and tracking references, is in [history/component-readiness-record.md](history/component-readiness-record.md).
+The earlier text of this page, with its revision notes and tracking references, is in Git history.

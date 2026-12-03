@@ -71,8 +71,6 @@ class Repository(unittest.TestCase):
         tmp, root = git_repo({
             "docs/evidence/m5/run.md": old,
             "docs/history/old.md": old,
-            "docs/framework/findings/f.md": old,
-            "docs/framework/history/h.md": old,
             "docs/framework/changelog.md": old,
             "CHANGELOG.md": old,
             "scripts/framework/migrate_names.py": old,
@@ -85,6 +83,17 @@ class Repository(unittest.TestCase):
         with tmp:
             result = run(root)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_the_removed_framework_record_folders_are_no_longer_left_out(self):
+        # The framework's findings notes and setup-check history are deleted, so a file that comes back under
+        # either folder is read like any other.
+        old = "crux_fwk_start\n"
+        tmp, root = git_repo({"docs/framework/findings/f.md": old, "docs/framework/history/h.md": old})
+        with tmp:
+            result = run(root)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("docs/framework/findings/f.md:1: crux_fwk_start", result.stdout)
+        self.assertIn("docs/framework/history/h.md:1: crux_fwk_start", result.stdout)
 
     def test_the_decision_record_and_its_test_are_left_out_and_other_records_are_not(self):
         # ADR-0032 is accepted and not rewritten; it names the retired prefix in check B-4, and its

@@ -383,8 +383,6 @@ class TreeRun(unittest.TestCase):
         files = {
             "docs/evidence/m5/run.md": "crux_fwk_start CONFIG_CRUX_FWK=y\n",
             "docs/history/old.md": "<crux/fwk/framework.h>\n",
-            "docs/framework/findings/board.md": "CONFIG_CRUX_FWK_SUPERVISION\n",
-            "docs/framework/history/x.md": "crux::fwk\n",
             "docs/framework/changelog.md": "`crux_fwk_start`\n",
             "import-ctl/CHANGELOG.md": "`crux::fwk`\n",
             "docs/naming-registry.md": "| `config CRUX_FWK` | `CONFIG_CRUX_FWK_...` |\n",
@@ -395,6 +393,20 @@ class TreeRun(unittest.TestCase):
         r = run_cli("--map", str(MAP), str(self.root))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(read_tree(self.root), files)
+
+    def test_the_removed_framework_record_folders_are_no_longer_retained(self):
+        # The framework's findings notes and setup-check history are deleted; a file under either folder is
+        # renamed like any other.
+        files = {
+            "docs/framework/findings/board.md": "CONFIG_CRUX_FWK_SUPERVISION\n",
+            "docs/framework/history/x.md": "crux::fwk\n",
+        }
+        write_tree(self.root, files)
+        r = run_cli("--map", str(MAP), str(self.root))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        after = read_tree(self.root)
+        for name, before in files.items():
+            self.assertNotEqual(before, after[name], name)
 
     def test_binary_file_unchanged(self):
         data = b"\x00\x01crux_fwk_start\xff"

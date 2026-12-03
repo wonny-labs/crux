@@ -210,13 +210,6 @@ class Dependencies(unittest.TestCase):
 class Tracking(unittest.TestCase):
     """The pages say where the management finding is tracked, and do not promise a filing."""
 
-    def test_the_finding_names_the_issues_that_track_it(self):
-        body = text("docs/framework/findings/management-has-no-public-composition.md")
-        self.assertNotIn("No issue tracks it yet", body)
-        self.assertRegex(body, r"#40\b")
-        self.assertRegex(body, r"#44\b")
-        self.assertIn("has not happened", body)
-
     def test_the_main_documents_point_at_the_tracking_history(self):
         # The roadmap no longer links the tracking history: how the work was tracked is not status.
         # Approved change (one documentation set): the tracking history page is deleted, so
@@ -345,7 +338,7 @@ class Contributing(unittest.TestCase):
 class GenericWording(unittest.TestCase):
     """The maintained documents state facts without the pull request or issue number that brought
     them, and the first-change page does not tie the clone to one hosting address. Records keep
-    their numbers: the changelog, docs/framework/findings/ and docs/framework/history/ are not checked here, and neither
+    their numbers: the changelog is not checked here, and neither
     is the glossary entry that explains what such numbers mean."""
 
     MAINTAINED = (

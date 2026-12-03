@@ -251,7 +251,7 @@ repository's own files show:
   the same conditions as the one before it.
 - A local environment differs, for example in the compiler ([adding-a-capability.md](adding-a-capability.md)). CI
   covers only x86_64 Ubuntu, and so does the job that runs the [Dev Container](getting-started.md#dev-container).
-  Apart from the setup steps listed under the [setup checks record](history/setup-checks.md), arm64 and WSL2 are
+  Apart from the virtual environment set-up, which ran once in an arm64 `ubuntu:24.04` container, arm64 and WSL2 are
   untested, and nobody has run the Dev Container on WSL2.
 - A Zephyr workspace is large. `west update` and the SDK install take a long time and a lot of disk (see
   [What you need first](native-setup.md#what-you-need-first)), so a local build is optional.
@@ -276,7 +276,7 @@ Top-level directories and files:
 | `scripts/framework/budgets/` | `collect.py` (reads a build log into a measurement) and `check.py` (compares a measurement with the limits in `tests/framework/fixture/image/budgets/limits.json`, the declared minimum free percent per memory region and configuration). |
 | `scripts/framework/release/` | The release bundle tools: `assemble_bundle.py`, `check_sbom.py`, `check_triage.py` (checks the OpenVEX triage records in `triage.openvex.json` against the known vulnerabilities of a release), `rebuild_compare.py` and `parse_spdx.py`. Crux's `scripts/check-release-bundle.py` checks the bundle against `docs/schemas/release-manifest.schema.json`. Hashes and identities only; no image is ever published. |
 | `tests/framework/fixture/product_template/` | The application template that a product team copies once to start a product repository: `west.yml` (imports Crux, pinned at a full commit by the joining steps) and `app/` (`main()` with a descriptor, the board files and a first test); see [tests/framework/fixture/product_template/README.md](../../tests/framework/fixture/product_template/README.md). |
-| `docs/framework/` | This documentation: [architecture.md](architecture.md), [glossary.md](glossary.md), [adding-a-capability.md](adding-a-capability.md), [roadmap.md](roadmap.md), the [Tutorial](tutorial.md), [Getting started](getting-started.md), [board-bring-up.md](board-bring-up.md), [composition-zone.md](composition-zone.md), [dependencies.md](dependencies.md), `findings/` and `history/` (the project history). |
+| `docs/framework/` | This documentation: [architecture.md](architecture.md), [glossary.md](glossary.md), [adding-a-capability.md](adding-a-capability.md), [roadmap.md](roadmap.md), the [Tutorial](tutorial.md), [Getting started](getting-started.md), [board-bring-up.md](board-bring-up.md), [composition-zone.md](composition-zone.md), [dependencies.md](dependencies.md). |
 | `.github/workflows/` | `ci.yml` (Crux's gate, which calls the framework workflows), `framework-ci.yml` (tooling tests, west pins, host tests, the `minimal` and `base` builds, the boundary check, the patch style, static analysis, and the nightly product integration and application template checks), `framework-budget.yml`, `framework-devcontainer.yml`, `framework-rebuild.yml`, `framework-release.yml`. |
 | `west.yml` | Crux's west manifest. `scripts/framework/ci/west-framework.yml` is the manifest of the framework's CI workspace. |
 | `README.md`, `CONTRIBUTING.md`, `LICENSE` | Crux's own root files. `CONTRIBUTING.md` holds the rules for the framework too. The framework's checks, release flow and security policy are in `docs/framework/`: [contributing.md](contributing.md), [release.md](release.md), [security.md](security.md). |
@@ -290,5 +290,5 @@ Inside `tests/framework/fixture/image/`:
 | `boards/` | Devicetree overlays. `mimxrt1060_evk_mimxrt1062_qspi.overlay` sets LPUART1 as the log UART and LPUART3 as `crux-serial0` and is not passed on any CI command line (Zephyr applies a board-named overlay automatically); `net.overlay`, `management.overlay` and `retained.overlay` are passed by CI for the base image. |
 | `src/main.c`, `composition.[ch]` | `main()`, and the clock check of `minimal`. |
 
-The notes under `docs/framework/findings/` record what building each capability taught. Each statement in them is
-labelled as measured, inferred or open.
+The two board records under `docs/evidence/framework/` record what the framework's images showed on a board. Each
+statement in them is labelled as measured, recorded or not shown.

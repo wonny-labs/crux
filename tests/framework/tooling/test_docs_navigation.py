@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks of the navigation pages and of the terminology that the documents share.
 
-The index must list every document of docs/framework/ and docs/framework/findings/, the links of the new pages must
+The index must list every document of docs/framework/, the links of the new pages must
 resolve, the glossary must define the words that the pages use, and the headings of the step recipe must
 follow one numbering scheme."""
 
@@ -18,7 +18,7 @@ DOCS = ROOT / "docs" / "framework"
 NEW_PAGES = ("docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md")
 # Documents whose wording this change owns. Findings are kept as recorded and are not listed.
 OWNED = (
-    "docs/framework/repository-readme.md", "docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md", "docs/framework/history/README.md",
+    "docs/framework/repository-readme.md", "docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md",
     "docs/framework/adding-a-capability.md", "docs/framework/glossary.md", "docs/framework/architecture.md", "docs/framework/composition-zone.md",
 )
 # Pages that another change writes. A link to one of them is checked as soon as the page, or the
@@ -26,7 +26,9 @@ OWNED = (
 # when the page has been merged, so that the link is checked without an exception.
 PLANNED_PAGES = {"docs/framework/troubleshooting.md"}
 PLANNED_ANCHORS = set()
-HISTORY = ROOT / "docs" / "framework" / "history"
+# The board records of the framework, moved unchanged from the removed findings folder. Only the folder README is
+# written for the new place; the records keep their text, so their relative links name the old folder.
+BOARD_RECORDS = "docs/evidence/framework/README.md"
 FIVE = ("docs/framework/repository-readme.md", "docs/framework/roadmap.md", "docs/framework/architecture.md", "docs/framework/getting-started.md",
         "docs/framework/contributing.md")
 
@@ -76,7 +78,6 @@ def links(name):
 
 def documents():
     names = sorted(p.relative_to(DOCS) for p in DOCS.glob("*.md"))
-    names += sorted(p.relative_to(DOCS) for p in (DOCS / "findings").glob("*.md"))
     return [n for n in names if str(n) != "README.md"]
 
 
@@ -99,7 +100,7 @@ class Index(unittest.TestCase):
     def test_the_index_exists(self):
         self.assertTrue((DOCS / "README.md").is_file())
 
-    def test_the_index_lists_every_document_of_docs_and_findings(self):
+    def test_the_index_lists_every_document_of_docs(self):
         targets = {path for path, _, _ in links("docs/framework/README.md")}
         missing = [f"docs/framework/{n}" for n in documents() if f"docs/framework/{n}" not in targets]
         self.assertEqual([], missing, "docs/framework/README.md does not link these documents")
@@ -114,18 +115,22 @@ class Index(unittest.TestCase):
         body = read("docs/framework/README.md")
         self.assertRegex(body, r"(?m)^## Where decisions are recorded$")
         part = section("docs/framework/README.md", "Where decisions are recorded")
-        for needle in ("docs/framework/findings/", "roadmap.md", "CONTRIBUTING.md"):
+        for needle in ("docs/decisions/", "roadmap.md", "CONTRIBUTING.md"):
             self.assertIn(needle, part, needle)
 
     def test_every_listed_page_has_a_type_and_no_reading_time(self):
         rows = [line for line in read("docs/framework/README.md").splitlines()
                 if line.startswith("|") and "](" in line]
         self.assertGreaterEqual(len(rows), len(documents()))
-        types = ("Entry", "Tutorial", "How-to guide", "Reference", "Explanation", "Record", "History")
+        # The type names are the ones the documentation guidelines define in "Page types and homes".
+        types = set(re.findall(r"(?m)^\| ([A-Z][A-Za-z -]+?) \| \[",
+                               section("docs/framework/documentation-guidelines.md", "Page types and homes")
+                               .split("Each fact has one home")[0]))
+        self.assertEqual({"Entry", "Tutorial", "How-to guide", "Reference", "Explanation", "Dated"}, types)
         for row in rows:
             cells = [c.strip() for c in row.strip().strip("|").split("|")]
             self.assertEqual(3, len(cells), row)
-            self.assertTrue(cells[1].startswith(types), row)
+            self.assertIn(cells[1], types, row)
         self.assertNotIn("Reading time", read("docs/framework/README.md"))
 
 
@@ -152,14 +157,12 @@ class Links(unittest.TestCase):
                         continue
                     self.assertIn(anchor, anchors(path), f"{name}: {target}")
 
-    def test_every_link_of_the_history_pages_resolves(self):
-        # The moved pages keep their text; only their link targets were rebased, so each must resolve.
-        for page in sorted(HISTORY.glob("*.md")):
-            name = str(page.relative_to(ROOT))
-            for path, anchor, target in links(name):
-                self.assertTrue((ROOT / path).exists(), f"{name}: {target}")
-                if anchor and (ROOT / path).suffix == ".md":
-                    self.assertIn(anchor, anchors(path), f"{name}: {target}")
+    def test_every_link_of_the_board_record_index_resolves(self):
+        name = BOARD_RECORDS
+        for path, anchor, target in links(name):
+            self.assertTrue((ROOT / path).exists(), f"{name}: {target}")
+            if anchor and (ROOT / path).suffix == ".md":
+                self.assertIn(anchor, anchors(path), f"{name}: {target}")
 
     def test_the_new_pages_are_linked_from_the_readme(self):
         targets = {path for path, _, _ in links("docs/framework/repository-readme.md")}
@@ -183,10 +186,8 @@ class IndexCoverage(unittest.TestCase):
             self.assertIn(name, targets, name)
         self.assertIn("docs/framework/tutorial.md", targets)
 
-    def test_the_history_pages_are_in_the_index(self):
-        pages = self.index_pages()
-        for page in sorted(HISTORY.glob("*.md")):
-            self.assertIn(str(page.relative_to(ROOT)), pages, page.name)
+    def test_the_board_record_index_is_in_the_index(self):
+        self.assertIn(BOARD_RECORDS, self.index_pages())
 
     def test_the_readme_reading_path_points_at_the_index(self):
         self.assertIn("docs/framework/README.md", {p for p, _, _ in links("docs/framework/repository-readme.md")})
@@ -570,7 +571,7 @@ class StaticAnalysisLimits(unittest.TestCase):
 class BaseResetButtonRecord(unittest.TestCase):
     """The board record of the base image says what was seen and what was not (issue 138)."""
 
-    NOTE = "docs/framework/findings/base-reset-buttons.md"
+    NOTE = "docs/evidence/framework/base-reset-buttons.md"
 
     def test_the_note_names_its_revision_board_and_log_lines(self):
         text = flat(self.NOTE)
@@ -587,7 +588,7 @@ class BaseResetButtonRecord(unittest.TestCase):
 
     def test_the_rule_pages_link_the_record(self):
         for page in ("docs/framework/board-bring-up.md", "docs/framework/design/controller-framework-spec.md", "docs/framework/roadmap.md"):
-            self.assertIn("findings/base-reset-buttons.md", read(page).replace("(../findings/", "(findings/"), page)
+            self.assertIn("evidence/framework/base-reset-buttons.md)", read(page), page)
 
 
 class ShellExamples(unittest.TestCase):
