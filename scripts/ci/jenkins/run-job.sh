@@ -101,4 +101,15 @@ PY
         ;;
 esac
 
+if [[ "$job" == framework-devcontainer ]]; then
+    # Its checks run as root in containers of the Dev Container image (scripts/ci/devcontainer-exec.sh),
+    # so the files they write in the stage folder belong to root, and the stage deletes the folder as
+    # the agent user. They go back to that user once, after the last check: between checks they stay
+    # root's, because git in the next root container refuses repositories that another user owns.
+    status=0
+    scripts/ci/run-tier.sh "$tier" --job "$job" || status=$?
+    docker run --rm -v "$CRUX_WORKSPACE:/workspace" --entrypoint chown crux-dev -R "$(id -u):$(id -g)" /workspace \
+        || printf 'error: the files of %s could not be given back to the agent user; the stage cannot delete them. See docs/ci.md#jenkins.\n' "$CRUX_WORKSPACE" >&2
+    exit "$status"
+fi
 exec scripts/ci/run-tier.sh "$tier" --job "$job"

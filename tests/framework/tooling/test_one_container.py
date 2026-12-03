@@ -152,22 +152,14 @@ class DevcontainerExecRuns(unittest.TestCase):
         self.assertEqual(["#!/usr/bin/env bash", "# SPDX-License-Identifier: Apache-2.0"], lines[:2])
         self.assertTrue(os.access(EXEC, os.X_OK))
 
-    def test_the_files_go_back_to_the_runner_user_after_the_command(self):
-        # The container runs as root, so the files that it writes in the stage folder belong to root;
-        # a Jenkins stage removes that folder as the agent user afterwards (Jenkinsfile, runAgentJob).
-        for status in (0, 3):
-            with self.subTest(status=status):
-                if self.log.exists():
-                    self.log.unlink()
-                result = self.run_script("true", FAKE_RUN_STATUS=str(status))
-                self.assertEqual(status, result.returncode, result.stderr)
-                calls = self.calls()
-                self.assertEqual(["build", "run", "run"], [c[0] for c in calls])
-                chown = calls[2]
-                self.assertIn("--rm", chown)
-                self.assertIn(f"{self.repo.parent}:/workspace", chown)
-                self.assertEqual(["--entrypoint", "chown", "crux-dev", "-R", f"{os.getuid()}:{os.getgid()}", "/workspace"],
-                                 chown[chown.index("--entrypoint"):])
+    def test_the_owner_of_the_workspace_stays_root_between_checks(self):
+        # Each check is a new root container. Giving the files back to the runner's user after one
+        # check made git refuse /workspace/zephyr in the next ("dubious ownership", CI run 47219277619),
+        # so only the Jenkins job runner gives them back, once, after the last check.
+        result = self.run_script("true")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["build", "run"], [c[0] for c in self.calls()])
+        self.assertNotIn("chown", EXEC.read_text().split("set -euo pipefail", 1)[1])
 
     def test_without_a_command_it_prints_the_usage_and_starts_nothing(self):
         result = self.run_script()
@@ -294,3 +286,48 @@ class DevcontainerExecRuns(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JenkinsDevcontainerJob(unittest.TestCase):
+    """On Jenkins the job runner gives the stage folder back to the agent user after the job's checks,
+    so that the stage can delete it; the job's exit status is kept."""
+
+    RUN_JOB = ROOT / "scripts" / "ci" / "jenkins" / "run-job.sh"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = pathlib.Path(self._tmp.name).resolve()
+        self.workspace = base / "stage"
+        self.repo = self.workspace / "crux"
+        (self.repo / "scripts" / "ci" / "jenkins").mkdir(parents=True)
+        shutil.copy(self.RUN_JOB, self.repo / "scripts" / "ci" / "jenkins" / "run-job.sh")
+        self.log = base / "calls.log"
+        tier = self.repo / "scripts" / "ci" / "run-tier.sh"
+        tier.write_text("#!/usr/bin/env bash\n"
+                        f'echo "run-tier $*" >> "{self.log}"\n'
+                        'case " $* " in *" --count "*) echo 1; exit 0 ;; *" --plan "*) exit 0 ;; esac\n'
+                        'exit "${FAKE_TIER_STATUS:-0}"\n')
+        tier.chmod(0o755)
+        self.bin = base / "bin"
+        self.bin.mkdir()
+        docker = self.bin / "docker"
+        docker.write_text(f'#!/usr/bin/env bash\necho "docker $*" >> "{self.log}"\n')
+        docker.chmod(0o755)
+
+    def run_job(self, **env):
+        full = {"PATH": f"{self.bin}:/usr/bin:/bin", "TIER": "full", **env}
+        return subprocess.run(["bash", str(self.repo / "scripts" / "ci" / "jenkins" / "run-job.sh"),
+                               "framework-devcontainer"], capture_output=True, text=True, env=full)
+
+    def test_the_files_go_back_to_the_agent_user_after_the_checks(self):
+        for status in (0, 3):
+            with self.subTest(status=status):
+                if self.log.exists():
+                    self.log.unlink()
+                result = self.run_job(FAKE_TIER_STATUS=str(status))
+                self.assertEqual(status, result.returncode, result.stdout + result.stderr)
+                calls = self.log.read_text().splitlines()
+                self.assertEqual("run-tier full --job framework-devcontainer", calls[-2])
+                self.assertEqual(f"docker run --rm -v {self.workspace}:/workspace --entrypoint chown crux-dev "
+                                 f"-R {os.getuid()}:{os.getgid()} /workspace", calls[-1])
