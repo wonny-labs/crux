@@ -48,7 +48,7 @@ whether `native_sim/native/64` builds and runs on an arm64 host was not checked.
 mkdir -p ~/crux-ws && cd ~/crux-ws
 git clone https://github.com/wonny-labs/crux.git crux
 python3 -m venv .venv && . .venv/bin/activate
-python -m pip install cmake==3.28.4 ninja==1.11.1 west==1.4.0
+python -m pip install cmake==3.28.4 ninja==1.11.1 west==1.5.0
 west init -l --mf scripts/framework/ci/west-framework.yml crux
 west update
 python -m pip install -r zephyr/scripts/requirements-base.txt \

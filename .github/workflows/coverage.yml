@@ -175,7 +175,7 @@ jobs:
         run: |
           python -m venv "$GITHUB_WORKSPACE/../crux-tools"
           "$GITHUB_WORKSPACE/../crux-tools/bin/pip" install --disable-pip-version-check \
-            cmake==3.28.4 ninja==1.11.1 west==1.4.0 gcovr==8.3
+            cmake==3.28.4 ninja==1.11.1 west==1.5.0 gcovr==8.3
           echo "$GITHUB_WORKSPACE/../crux-tools/bin" >> "$GITHUB_PATH"
 
       - name: Fetch pinned Zephyr workspace and install SDK

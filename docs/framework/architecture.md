@@ -246,7 +246,7 @@ takes its evidence from CI, with the pull request saying so. It states the rule 
 repository's own files show:
 
 - CI is one environment with pinned versions: `ubuntu-24.04` on x86_64, Python 3.12, CMake 3.28.4, Ninja 1.11.1,
-  west 1.4.0, the Zephyr SDK 1.0.1 and a fixed package list (`.github/workflows/framework-ci.yml`). A reviewer can open the
+  west 1.5.0, the Zephyr SDK 1.0.1 and a fixed package list (`.github/workflows/framework-ci.yml`). A reviewer can open the
   same job logs for every change, and a number in them (a size, a Twister count, an image hash) was produced under
   the same conditions as the one before it.
 - A local environment differs, for example in the compiler ([adding-a-capability.md](adding-a-capability.md)). CI

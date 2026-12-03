@@ -41,7 +41,7 @@ venv=$cache/venv
 host_preset=${CRUX_HOST_PRESET:-host-debug}
 host_build=$repo/build/linux/${host_preset#host-}
 sdk=${ZEPHYR_SDK_INSTALL_DIR:-$cache/sdk/zephyr-sdk-1.0.1}
-tool_pins="cmake==3.28.4 ninja==1.11.1 clang-format==18.1.8 west==1.4.0 pytest==9.0.3"
+tool_pins="cmake==3.28.4 ninja==1.11.1 clang-format==18.1.8 west==1.5.0 pytest==9.0.3"
 safe_directories="$repo $workspace/zephyr $workspace/modules/hal/cmsis $workspace/modules/hal/cmsis_6 $workspace/modules/hal/nxp"
 force=${CRUX_BOOTSTRAP_FORCE:-}
 
