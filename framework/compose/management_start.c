@@ -70,8 +70,8 @@ _Static_assert(sizeof(CONFIG_CRUX_WEB_BIND_ADDRESS) > 1u,
 /* Declared time limit of one handler, counted by the web core when it is exceeded. */
 #define HANDLER_LIMIT_MS 100u
 /* The names in the certificate, besides the address. */
-#define CERTIFICATE_COMMON_NAME "crux-controller"
-#define CERTIFICATE_DNS_NAME "crux-controller"
+#define CERTIFICATE_COMMON_NAME "crux"
+#define CERTIFICATE_DNS_NAME "crux"
 
 /* One start of each part per program. Crux's init functions run once, so a start that began cannot
  * be retried. core_done is set when the core part succeeded, which the services part needs. */

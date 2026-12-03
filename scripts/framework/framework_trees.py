@@ -17,10 +17,10 @@ import shutil
 import subprocess
 import sys
 
-# The base image and the product template, test fixtures until the starter image change (ADR-0032
-# M2); one name each, so that the later move changes one line. Both lie under tests/framework.
+# The base image, a test fixture under tests/framework, and the application of the starter image
+# (ADR-0032 M2). The rest of templates/product is Crux's and has Crux's checks.
 APPLICATION = "tests/framework/fixture/image"
-TEMPLATE = "tests/framework/fixture/product_template"
+TEMPLATE = "templates/product/app"
 
 TREES = (
     "framework",

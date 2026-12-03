@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of the application template folder (specification section 7.5, criteria 47 to 49).
+"""Checks of the starter image, templates/product (ADR-0032 M2, specification section 7.5, criteria 47 to 49).
 
 The rules held here:
 
-- the folder has the shape of Crux's templates/product: a west manifest repository with app/, its
-  CMake file, prj.conf, main(), the board files of native_sim and of the reference board, and a
-  first test;
+- the folder is a west manifest repository with app/, its CMake file, prj.conf, main() in
+  src/main.c and the descriptor in src/app.c, the board files of native_sim and of the reference
+  board, and a first test;
 - the manifest names the framework, imports its manifest (so Crux comes at the framework's pin),
   follows main until the joining steps pin it, and holds the record of the template revision;
-- main() passes a descriptor with the four mandatory entries to the start function, and the first
-  test and the CI run look for the log lines that main() writes;
+- main() passes the descriptor of app.c, with the four mandatory entries, to the start function,
+  and the first test and the CI run look for the log lines that the entries write;
 - prj.conf holds no board value, no symbol is set in prj.conf and again in a board file, and the
   reference board files give the values of the base image on that board;
 - the README documents the joining steps that the joining test runs.
@@ -22,7 +22,7 @@ import unittest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-TEMPLATE = ROOT / "tests" / "framework" / "fixture" / "product_template"
+TEMPLATE = ROOT / "templates" / "product"
 APP = TEMPLATE / "app"
 BOARDS = APP / "boards"
 REFERENCE = "mimxrt1060_evk_mimxrt1062_qspi"
@@ -46,7 +46,7 @@ def code(path):
 
 
 def readme_block(heading):
-    """The first ```sh block under a heading of tests/framework/fixture/product_template/README.md, as a list of lines."""
+    """The first ```sh block under a heading of templates/product/README.md, as a list of lines."""
     text = (TEMPLATE / "README.md").read_text()
     section = text.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
     block = re.search(r"```sh\n(.*?)\n```", section, re.DOTALL)
@@ -84,7 +84,7 @@ class Layout(unittest.TestCase):
 
     def test_the_folder_has_the_files_of_a_product_repository(self):
         for name in ("README.md", "west.yml", ".gitignore", "app/CMakeLists.txt", "app/prj.conf",
-                     "app/src/main.c", "app/testcase.yaml", "app/boards/native_sim_native_64.conf",
+                     "app/src/main.c", "app/src/app.c", "app/testcase.yaml", "app/boards/native_sim_native_64.conf",
                      "app/boards/native_sim_native_64.overlay", f"app/boards/{REFERENCE}.conf",
                      f"app/boards/{REFERENCE}.overlay"):
             with self.subTest(name=name):
@@ -102,7 +102,7 @@ class Manifest(unittest.TestCase):
         projects = {p["name"]: p for p in self.manifest["projects"]}
         self.assertEqual(["crux"], list(projects))
         self.assertEqual(["wolfssl", "wolfssh", "wolfpsa"], projects["crux"]["import"]["name-blocklist"])
-        self.assertEqual("product", self.manifest["self"]["path"])
+        self.assertEqual("product-x", self.manifest["self"]["path"])
 
     def test_the_remote_is_the_one_of_this_repository(self):
         # This repository is wonny-labs/crux on GitHub (README.md); a copy fetches it from there.
@@ -120,16 +120,25 @@ class Manifest(unittest.TestCase):
 
 
 class Application(unittest.TestCase):
-    def test_main_passes_a_descriptor_with_the_four_entries(self):
-        text = code(APP / "src" / "main.c")
+    def test_main_passes_the_descriptor_of_app_c_with_the_four_entries(self):
+        app = code(APP / "src" / "app.c")
         for entry in ("init", "start", "stop", "safe_state"):
             with self.subTest(entry=entry):
-                self.assertRegex(text, rf"\.{entry}\s*=\s*product_{entry},")
-        self.assertRegex(text, r"crux_framework_start\(&product_app\)")
-        self.assertRegex(text, r"static const crux_app_t product_app")
+                self.assertRegex(app, rf"\.{entry}\s*=\s*product_{entry},")
+        self.assertRegex(app, r"(?m)^const crux_app_t product_app = \{")
+        self.assertRegex(code(APP / "src" / "app.h"), r"extern const crux_app_t product_app;")
+        main = code(APP / "src" / "main.c")
+        self.assertRegex(main, r"crux_framework_start\(&product_app\)")
+        self.assertIn('#include "app.h"', main)
+        self.assertNotRegex(main, r"product_(init|start|stop|safe_state)")
+
+    def test_the_sources_are_main_c_and_app_c(self):
+        # ADR-0032 M2: the starter image's sources are src/main.c and src/app.c; app.h declares the
+        # descriptor between them.
+        self.assertEqual(["app.c", "app.h", "main.c"], sorted(p.name for p in (APP / "src").iterdir()))
 
     def test_main_names_no_board_and_no_path_of_the_framework(self):
-        for path in (APP / "src" / "main.c", APP / "CMakeLists.txt"):
+        for path in (APP / "src" / "main.c", APP / "src" / "app.c", APP / "src" / "app.h", APP / "CMakeLists.txt"):
             text = path.read_text().lower()
             for word in ("mimxrt", "rt1060", "evkb", "native_sim", "crux-controller", "../", "framework/src"):
                 with self.subTest(path=path.name, word=word):
@@ -137,21 +146,21 @@ class Application(unittest.TestCase):
 
     def test_the_cmake_file_links_the_interface_and_calls_the_image_function(self):
         text = (APP / "CMakeLists.txt").read_text()
-        # main.c includes <crux/logging.h>, so the copy links its public usage target too: the
+        # app.c includes <crux/logging.h>, so the copy links its public usage target too: the
         # framework's target does not pass Crux's include directories on (nightly run 46086523911).
         self.assertIn("target_link_libraries(app PRIVATE crux::framework crux::logging)", text)
-        self.assertIn("<crux/logging.h>", (APP / "src" / "main.c").read_text())
+        self.assertIn("<crux/logging.h>", (APP / "src" / "app.c").read_text())
         self.assertIn("crux_framework_image()", text)
-        self.assertIn("target_sources(app PRIVATE src/main.c)", text)
+        self.assertIn("target_sources(app PRIVATE src/main.c src/app.c)", text)
 
     def test_the_first_test_looks_for_the_lines_that_main_writes_in_order(self):
         test = yaml.safe_load((APP / "testcase.yaml").read_text())
         config = test["common"]["harness_config"]
         self.assertEqual("console", test["common"]["harness"])
         self.assertIs(True, config["ordered"])
-        tag = re.search(r'#define PRODUCT_LOG_TAG "([^"]+)"', (APP / "src" / "main.c").read_text()).group(1)
+        tag = re.search(r'#define PRODUCT_LOG_TAG "([^"]+)"', (APP / "src" / "app.c").read_text()).group(1)
         self.assertEqual([f"{tag}: init", f"{tag}: start"], config["regex"])
-        source = code(APP / "src" / "main.c")
+        source = code(APP / "src" / "app.c")
         self.assertIn('product_log("init")', source)
         self.assertIn('product_log("start")', source)
         # Crux Logging on Zephyr writes "<tag>: <text>" after the module name.
@@ -216,12 +225,24 @@ class Configuration(unittest.TestCase):
 class Readme(unittest.TestCase):
     def test_the_joining_steps_copy_pin_commit_and_update(self):
         steps = readme_block("Start a product")
-        self.assertEqual("cp -R crux/tests/framework/fixture/product_template product-workspace/product", steps[1])
-        self.assertIn("crux/scripts/framework/pin_template.py --crux crux", steps[2])
-        self.assertEqual(["west init -l product", "west update"], steps[-2:])
+        self.assertEqual("cp -R crux/templates/product product-workspace/product-x", steps[1])
+        # The copy is pinned to the commit of the clone before the first west command and build.
+        self.assertEqual('python3 crux/scripts/update-crux-pin.py --manifest product-workspace/product-x/west.yml '
+                         '--to "$(git -C crux rev-parse HEAD)"', steps[2])
+        self.assertEqual(["west init -l product-x", "west update"], steps[-2:])
         for step in steps:
             with self.subTest(step=step):
                 self.assertNotRegex(step, r"<[^>]+>")  # no placeholder: the joining test runs the steps
+
+    def test_the_steps_say_where_a_product_workspace_may_not_sit(self):
+        # west v1.5.0 refuses west init below an existing workspace, and when ZEPHYR_BASE points
+        # into one; the Dev Container's /workspace is Crux's own workspace.
+        text = (TEMPLATE / "README.md").read_text().split("\n## Start a product\n", 1)[1].split("```sh", 1)[0]
+        for phrase in ("must not be inside another west workspace",
+                       "Unset `ZEPHYR_BASE` if it points into a west workspace", "already initialized",
+                       "`/workspace`"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
 
     def test_the_readme_states_the_decisions_of_the_template(self):
         text = (TEMPLATE / "README.md").read_text()

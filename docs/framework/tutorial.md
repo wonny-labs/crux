@@ -85,7 +85,7 @@ folder. If a check fails, it prints the project that would be fetched and nothin
 runner, builds and runs every scenario of the base image in `tests/framework`, as the `base` job does:
 
 ```bash
-west twister -p native_sim/native/64 -T tests/framework --exclude-tag product --inline-logs --clobber-output -O twister-out-base
+west twister -p native_sim/native/64 -T tests/framework --inline-logs --clobber-output -O twister-out-base
 ```
 
 It ends like this (the end of each line cut):

@@ -1,90 +1,123 @@
-# Product template
+# Product starter image
 
-A starting point for a product repository built on Crux. The repository is its own west manifest repository. Crux and Zephyr are projects in its workspace.
+This page is for a product team that starts a product on Crux. Copy this folder once, follow [Start a product](#start-a-product), and you have a product repository that builds and runs on `native_sim` and builds for the reference board.
+The application is framework based: `app/` passes the product's descriptor to the framework, which is part of the Zephyr module `crux`. The copy imports Crux with west at a pinned commit, so a Crux fix reaches the product when it moves that pin.
+A product that builds on Crux Core without the framework starts from the [Core product sample](https://github.com/wonny-labs/crux/blob/main/samples/core_product/README.md) (`samples/core_product` in `crux`) instead.
 
 The [Product Composition Guide](https://github.com/wonny-labs/crux/blob/main/docs/product-composition.md) (`docs/product-composition.md` in `crux`) explains the choices.
 
+## What the copy holds
+
 | File | Purpose |
 | --- | --- |
-| `west.yml` | Imports `crux`, with comments for the optional group, a product-only module and an override |
-| `app/` | A Zephyr application, the execution shell, that links `crux::time` and calls the domain |
-| `domain/` | The product's own behaviour as plain C, with one product-owned port header |
-| `check_domain_includes.py` | The domain include check, and with `--product` the include check of the whole product repository |
+| `west.yml` | The west manifest of the product repository: Crux, which holds the framework, with Zephyr and the modules through Crux's manifest, and comments for a product-only module and an override |
+| `app/src/main.c` | `main()`, which passes the product's descriptor to the start function of `<crux/framework.h>` |
+| `app/src/app.c`, `app/src/app.h` | The product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`): the place for the product's own work |
+| `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
+| `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
+| `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
+| `app/testcase.yaml` | The first test, a starting point for the product's own: Twister runs the application on `native_sim` and checks that `init` and `start` ran |
+| `check_domain_includes.py` | The include check of the whole product repository (`--product`), described in [Check the whole product repository](#check-the-whole-product-repository) |
 | `RELEASE.md` | A [release record](RELEASE.md) to copy for each release: dependency inventory, routes for modified upstreams, vendor kits, build environment, support period, release steps, bundle contents, revision and checks |
 | `.gitignore` | Keeps `build/` out of the source tree that the build record hashes |
 | `zephyr/module.yml`, `drivers/`, `dts/bindings/`, `boards/`, `tests/` | The driver kit: the repository as a Zephyr module with an example driver, its emulator and tests, and an example board. See [drivers/README.md](drivers/README.md) and [Writing a product driver](https://github.com/wonny-labs/crux/blob/main/docs/writing-a-product-driver.md) |
 
 ## Start a product
 
-Copy this directory into an empty workspace directory, rename `product-x` in `west.yml`, and make it a Git repository. Replace `<board>` with your board target.
+You need a clone of `crux` at the commit to start from, in a folder named `crux`, and the tools of Crux's [Getting started](https://github.com/wonny-labs/crux/blob/main/docs/getting-started.md) page.
+Run these commands in the folder that holds the clone. That folder must not be inside another west workspace: otherwise `west init` stops with "already initialized". Unset `ZEPHYR_BASE` if it points into a west workspace: west also searches from it, and stops with "already initialized" when it does. The Dev Container of Crux mounts Crux's own west workspace at `/workspace`, so make the product workspace outside it, for example with a clone of `crux` in your home folder.
 
-~~~sh
-mkdir acme-workspace
-cp -R crux/templates/product acme-workspace/product-x
-cd acme-workspace
+```sh
+mkdir product-workspace
+cp -R crux/templates/product product-workspace/product-x
+python3 crux/scripts/update-crux-pin.py --manifest product-workspace/product-x/west.yml --to "$(git -C crux rev-parse HEAD)"
+cd product-workspace
 git -C product-x init
 git -C product-x add .
 git -C product-x commit -m "feat: start product-x"
 west init -l product-x
 west update
+```
+
+The third command pins the copy before anything is built: it writes the full commit SHA of your clone as the revision of `crux` in `product-x/west.yml`. The first time, it also writes that SHA as `template-revision` under `self: userdata`, the record of the Crux commit that the copy was made from.
+`west update` then fetches Crux, with its framework, at that commit, and Zephyr and the modules at the commits that Crux's own `west.yml` pins.
+
+Check the pins, then build and run, from `product-workspace`:
+
+```sh
 west crux-pins
-west build -b <board> -d product-x/build/app product-x/app
-~~~
+west build -b native_sim/native/64 -d product-x/build/native_sim product-x/app -t run
+west build -b mimxrt1060_evk@B/mimxrt1062/qspi -d product-x/build/evkb product-x/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+west twister -T product-x/app -p native_sim/native/64
+```
 
-`west crux-pins` compares the workspace with the revisions Crux pins, and fails on a difference with no declared reason. The build warns if the workspace uses another Zephyr release, and stops with `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`. The guide lists both checks, how to modify third-party code and how to make a release.
+`west crux-pins` compares the workspace with the revisions Crux pins, and fails on a difference with no declared reason.
+On `native_sim` the log shows `product: init` and `product: start` after the framework's start-up steps; stop the program with Ctrl+C.
+The build warns if the workspace uses another Zephyr release, and `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON` stops it.
+To give the product another name, rename `product-x` in `west.yml` (`self: path`), in `zephyr/module.yml` and in the commands.
 
-The copied `west.yml` follows Crux `main`. Pin it to a SHA once with `python3 crux/scripts/update-crux-pin.py --manifest product-x/west.yml`, commit it, and keep it current with the pin bot of [Keeping the Crux pin current](https://github.com/wonny-labs/crux/blob/main/docs/product-composition.md#keeping-the-crux-pin-current). For each release, copy `RELEASE.md` and fill it in. For a product that compiles vendor kits, its kit section follows [Vendor kits across repositories](https://github.com/wonny-labs/crux/blob/main/docs/vendor-kits.md) (`docs/vendor-kits.md` in `crux`).
+## Move the Crux pin
+
+Run the same script with the new commit, then `west update`, or let the pin bot of [Keeping the Crux pin current](https://github.com/wonny-labs/crux/blob/main/docs/product-composition.md#keeping-the-crux-pin-current) do it:
+
+```sh
+python3 crux/scripts/update-crux-pin.py --manifest product-x/west.yml --to "$(git -C crux rev-parse HEAD)"
+```
+
+It moves the revision and keeps `template-revision`. Without `--to` it takes the head of `main` of the Crux remote.
+Read the Crux commits between the two revisions first (`git -C crux log OLD..NEW`): an incompatible change carries a `BREAKING CHANGE:` footer with its upgrade steps.
+For each release, copy `RELEASE.md` and fill it in. For a product that compiles vendor kits, its kit section follows [Vendor kits across repositories](https://github.com/wonny-labs/crux/blob/main/docs/vendor-kits.md) (`docs/vendor-kits.md` in `crux`).
+
+## What reaches a copy
+
+- The framework reaches the copy with Crux, when the product moves its pin.
+- Later changes to this template folder never reach a copy. A copy has no Git link to `crux`, as a repository made from a GitHub template repository has none to its template.
+- The copy depends on the framework only through `<crux/app.h>` and the other headers of `framework/include/`, the start function, the Kconfig symbol `CONFIG_CRUX_FRAMEWORK` and the build options. Their changes follow the stability tiers of the framework specification, section 3.4.
+- `template-revision` tells you which version of this folder to compare when you want to adopt a later template change by hand.
 
 ## Boards
 
 The application is the same for every board: the board is the `-b` argument of `west build`, and `west config build.board <board>` sets a default for a workspace.
-Put what one board needs in `app/boards/<board>.conf` and `app/boards/<board>.overlay`, where `<board>` is the board target with `/` replaced by `_`, and keep `prj.conf` and feature fragments free of board values.
+Put what one board needs in `app/boards/<board>.conf` and `app/boards/<board>.overlay`, where `<board>` is the board target with `/` replaced by `_` and without the revision, for example `native_sim_native_64` for `native_sim/native/64` and `mimxrt1060_evk_mimxrt1062_qspi` for `mimxrt1060_evk@B/mimxrt1062/qspi`. Zephyr ignores a file under any other name, such as `native_sim.conf` (Zephyr `cmake/modules/extensions.cmake`, `zephyr_build_string()`). Keep `prj.conf` free of board values.
+A new board needs the devicetree roles that the framework looks up: the aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), the `chosen` node `zephyr,log-uart` (logging) and the fstab node label `crux_framework_storage` (storage).
 Kconfig in this repository depends on generic or `DT_HAS_<compatible>_ENABLED` symbols, as `drivers/sensor/example_temp/Kconfig` does, never on a board or SoC symbol.
 The [porting guide](https://github.com/wonny-labs/crux/blob/main/docs/porting-to-a-new-board.md#board-neutral-conventions) (`docs/porting-to-a-new-board.md` in `crux`) lists the conventions with their Zephyr references.
 
-## Zones and the domain include check
+## Make a product build
 
-The template has two zones, after the three questions of [Choosing an API](https://github.com/wonny-labs/crux/blob/main/docs/choosing-an-api.md).
+`app/prj.conf` is a development configuration: with `boards/native_sim_native_64.conf` it runs with the simulator's test entropy (`CONFIG_FAKE_ENTROPY_NATIVE_SIM`) and starts without a watchdog (`CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG`).
+A product build, on the product's board, follows criteria 19 and 38 of the framework specification:
 
-| Zone | Where | May include | Owns |
-| --- | --- | --- | --- |
-| Domain | `domain/` | ISO C headers, public `<crux/NAME.h>` headers of the contracts that are not frozen (Time, Logging, File and so on) and its own headers | The product's behaviour. No thread, no lock. Whatever else it needs from outside the domain, such as a sensor, comes through a port declared in `product_port.h` |
-| Shell | `app/src/` | Zephyr, public Crux headers and the domain's headers | Threads, queues, locks, the implementation of the port and the adapters that Crux services call |
+- It has none of `CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG`, `CONFIG_FAKE_ENTROPY_NATIVE_SIM`, `CONFIG_TEST_RANDOM_GENERATOR`, `CONFIG_CRUX_DEVELOPMENT_IMAGE`, `CONFIG_SHELL`, `CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS` and the debug snippet.
+- It keeps `CONFIG_TASK_WDT_HW_FALLBACK=n`, `CONFIG_STACK_CANARIES=y` and, where the SoC supports it, `CONFIG_HW_STACK_PROTECTION=y`, with a watchdog timeout inside the range of its watchdog.
+- It stores its data on a persistent medium in place of the RAM disk, and sets its own MAC address, IP address and SNTP server.
 
-Run the check from the repository root after each change to the domain. It needs Python 3.9 or later and nothing else.
+The reference board files already meet the first two rules; the `native_sim` files never do.
 
-~~~sh
-python3 check_domain_includes.py
-~~~
+## Check the whole product repository
 
-It fails on the frozen Crux headers, every `<zephyr/...>` header and the composition interfaces `<crux/NAME_zephyr.h>` and `<crux/NAME_linux.h>` in `domain/`, and on includes it cannot read; the script's header comment has the full rules. `<crux/file_reliance_edge_zephyr.h>`, which names the Reliance Edge file system type for a mount, is one of these composition interfaces: include it only in the platform composition, the code that also mounts the file system, and never in `domain/`.
+A product repository checks all its C and C++ sources with `--product`. Run it from the repository root, in CI and before a review. It needs Python 3.9 or later and nothing else.
 
-The check is lexical and lists only these names. Other native headers (SoC, CMSIS, vendor HAL, POSIX under `CONFIG_POSIX_API`) are caught only by the Host build of the domain, because they do not exist there, so build the domain on the Linux Host with a fake of `product_port.h` as well. A lexical check cannot see an include path that CMake adds, and the template adds none, so review still matters.
-
-### Check the whole product repository
-
-A product repository, or a copy of this template, checks all its sources with `--product`: the domain and the adapters in the shell. Run it from the repository root, in CI and before a review.
-
-~~~sh
+```sh
 python3 check_domain_includes.py --product .
-~~~
+```
 
-It reads every C and C++ source file under the root, in the same lexical way, and applies two rules:
+It reads every C and C++ source file under the root, lexically, and applies two rules:
 
-- **Everywhere**, adapters included, it fails on `<crux/thread.h>`, `<crux/sync.h>`, `<crux/queue.h>` and `<crux/serial.h>`. An adapter may include `<zephyr/...>` headers, the composition interfaces and the other public Crux headers.
-- **In `domain/`** it keeps every rule above. `domain/` is the default and is used only if it exists. Name other plain C directories with `--domain DIR`, once for each.
+- **Everywhere** it fails on `<crux/thread.h>`, `<crux/sync.h>`, `<crux/queue.h>` and `<crux/serial.h>`. Other code may include `<zephyr/...>` headers, the composition interfaces and the other public Crux headers.
+- **In `domain/`**, a folder of plain C product logic with no thread and no lock, it also fails on every `<zephyr/...>` header, the composition interfaces `<crux/NAME_zephyr.h>` and `<crux/NAME_linux.h>` and includes it cannot read. `domain/` is the default and is used only if it exists; the starter image has none. Name other plain C directories with `--domain DIR`, once for each. The [Core product sample](https://github.com/wonny-labs/crux/blob/main/samples/core_product/README.md) shows such a domain; the script's header comment has the full rules.
 
 Code that already uses a frozen header and has not moved yet is listed once with `--exclude PATH`, relative to the root, so that the check can run in CI and still catches every new use. Remove the entry when the code moves to Zephyr.
 
-~~~sh
+```sh
 python3 check_domain_includes.py --product . --exclude app/src/legacy_threads.c
-~~~
+```
 
-It is lexical like the domain check. For code that is compiled, the opt-in compiler warning of the frozen headers is the second layer: it sees what the preprocessor sees, including a header that a macro or another header pulls in. Define `CRUX_WARN_FROZEN_HEADERS` for a target that compiles only the product's own sources, as in [Choosing an API](https://github.com/wonny-labs/crux/blob/main/docs/choosing-an-api.md#frozen-for-new-product-code-thread-sync-and-serial).
+The check is lexical. For code that is compiled, the opt-in compiler warning of the frozen headers is the second layer: it sees what the preprocessor sees, including a header that a macro or another header pulls in. Define `CRUX_WARN_FROZEN_HEADERS` for a target that compiles only the product's own sources, as in [Choosing an API](https://github.com/wonny-labs/crux/blob/main/docs/choosing-an-api.md#frozen-for-new-product-code-thread-sync-and-serial).
 
-~~~cmake
+```cmake
 target_compile_definitions(product_adapters PRIVATE CRUX_WARN_FROZEN_HEADERS)
-~~~
+```
 
 The warning is silent in the targets that Crux's own CMake creates. A Zephyr image usually adds the sources of Crux services to `app`. Those sources include frozen headers on purpose, so they warn if you define the macro on `app` (and fail under the template's `-Werror`). Put the product's adapters in their own library, or accept the warnings from Crux's sources, and rely on `--product` for `app`.
 
@@ -92,15 +125,24 @@ An adapter that calls Zephyr kernel objects (for example `k_msgq_*`) is the exce
 
 `--domain DIR` resolves a quoted include only relative to the including file and to `DIR`, never through an include path. A layout with `include/` beside `src/`, where `#include "name.h"` is found through an include path, therefore fails, even though the header is inside `DIR`. Either spell the include relative to `DIR` (`"include/name.h"`), or leave that directory out of `--domain`. Leaving it out keeps only the frozen-header rule for it, so `<zephyr/...>` includes there are not caught.
 
-## Shared-state example
+## Why the starter image is shaped this way
 
-`app/src/main.c` shows how product state is shared with threads that Crux services start. A command handler runs on the thread of its console or SSH session, a web handler on the Zephyr HTTP server thread, the reboot busy check on the reboot worker, and a status read on the caller's thread.
+| Choice | Basis |
+| --- | --- |
+| The product repository is the west manifest repository and names everything it builds with | *Standard*: west "Workspaces", topology T2; Zephyr "Application Development" recommends starting from the `example-application` workspace application |
+| A product workspace sits outside every other west workspace | *Standard*: west looks for a workspace from the current folder upwards and then at `ZEPHYR_BASE` (west "Basics"), and `west init` stops with "already initialized" when it finds one (west v1.5.0, `west/app/project.py`) |
+| Crux, with the framework, is pinned by a full commit SHA before the first build | *Standard*: the west manifest documentation says that a branch revision does not give reproducible `west update` results ("Manifest Imports") |
+| Zephyr and the modules come through the import of Crux's manifest | Decision (framework specification section 7.5): the copy builds with the Zephyr that Crux verified, as the framework's product integration check does |
+| The template follows `main` and the first step pins it | *Project-specific workaround*: a manifest cannot name the commit that holds it |
+| The Mbed TLS group is switched on in the manifest | *Standard*: west `group-filter`; the import of Crux blocks the wolf projects of that group by name |
+| Board values live in `app/boards/<board>.conf` and `.overlay` | *Standard*: Zephyr "Setting Kconfig configuration values", `boards/<BOARD>.conf` of the application |
+| The first test is a Twister console harness | *Standard*: Zephyr "Test Runner (Twister)", `harness: console` |
+| The copy records `template-revision` under `self: userdata` | Decision; *documented but optional*: west manifest `userdata` |
+| Template sources include only the framework's interface headers, ISO C and public Crux headers | Decision (framework specification sections 7.3 and 7.5, criterion 48) |
+| One starter image, `app/` with `src/main.c` and `src/app.c` | Decision (ADR-0032 M2) |
 
-1. One owner thread, `product_owner_entry`, is the only code that calls the domain.
-2. A status read, `product_status_read`, loads a snapshot that the owner stores in a C11 atomic after each step. It takes no lock and never calls the domain.
-3. A command, `product_command_set_limit`, posts a message to the owner's `k_msgq` without waiting. The owner applies it between two steps. The queue is four messages deep: a command that arrives when it is full is refused with `-ENOMSG` and is not applied, so the handler reports "busy" to its caller and does not wait.
-4. A lock would live in the shell. This example needs none, because the snapshot is one value.
+The rules behind these choices are in the framework's [specification](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/controller-framework-spec.md), section 7.5, and its [overview](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/controller-framework.md#how-a-product-joins).
 
-`main()` stands in for the callbacks of a service, so the example needs no extra Crux component. A real handler calls the same adapter and does nothing more. It is an example, not a framework: replace the stand-in port with a driver, and replace the one command with the product's own.
+## Style checks and contribution guide
 
 Format, patch-style and include checks that run from a product root, and an advisory clang-tidy run on target code, are in [style/README.md](style/README.md). [CONTRIBUTING.md](CONTRIBUTING.md) is a contribution guide to copy to the product root: commits, pull requests, checks, independent review, protected paths and hardware operations.

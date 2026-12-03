@@ -64,7 +64,7 @@ Crux services call product code on other threads: a command handler on the threa
 3. **Writes by message.** Command and web handlers post a request to the owner's `k_msgq` through an adapter. The owner applies it between steps. A handler that needs a result waits for a reply with a timeout.
 4. **Locks live in adapters.** The domain's Host tests stay single-threaded and deterministic.
 
-The product template shows the pattern in `templates/product/app/src/main.c`: one owner thread, a status read by a C11 atomic, and a command by a `k_msgq` message. See its [README](../templates/product/README.md#shared-state-example).
+The Core product sample shows the pattern in `samples/core_product/zephyr/src/main.c`: one owner thread, a status read by a C11 atomic, and a command by a `k_msgq` message. See its [README](../samples/core_product/README.md#shared-state-example).
 
 ## See also
 

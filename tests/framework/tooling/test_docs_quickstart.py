@@ -32,7 +32,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 PLANNED_PAGES = {"docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md"}
 
 ONE_SHOT_TWISTER = (
-    "west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product "
+    "west twister -p native_sim/native/64 -T crux/tests/framework "
     "--inline-logs --clobber-output -O twister-out-base"
 )
 # The same command as it reads from the repository root, where the tutorial runs it.
@@ -335,18 +335,17 @@ class Counts(NativePage):
     FRAMEWORK = ROOT / "tests" / "framework"
     # Folders of tests/framework that the one-shot Twister run of this page does not run: they moved
     # in beside the Twister scenarios when the framework joined the Crux repository. fixture holds
-    # the scenarios' fixture application and, until the starter image change, the base image and the
-    # product template, whose first test the run leaves out by its tag product.
+    # the scenarios' fixture application and the base image. The starter image, with its first test,
+    # is templates/product/app, outside tests/framework (ADR-0032 M2).
     NOT_TWISTER = ("host", "tooling", "template", "product_integration", "fixture")
-    TEMPLATE = FRAMEWORK / "fixture" / "product_template"
+    TEMPLATE = ROOT / "templates" / "product" / "app"
 
     def scenario_folders(self):
         return [d for d in sorted(self.FRAMEWORK.iterdir()) if d.is_dir() and d.name not in self.NOT_TWISTER]
 
     def twister_ids(self):
-        excluded = testcase_ids(self.TEMPLATE)
-        self.assertEqual(["crux.framework.product.start"], excluded)
-        return [i for i in testcase_ids(self.FRAMEWORK) if i not in excluded]
+        self.assertEqual(["crux.framework.product.start"], testcase_ids(self.TEMPLATE))
+        return testcase_ids(self.FRAMEWORK)
 
     def test_the_framework_directory_has_11_configurations_and_38_test_cases(self):
         # Twister counts each ZTEST case and one case for each console or pytest configuration.
@@ -392,7 +391,7 @@ class Repository(Page):
     """Line ends and the hidden files that a copy can lose, for the framework's files."""
 
     # Paths of the framework, the files that this suite checked before it joined the Crux repository.
-    FRAMEWORK_PATHS = ("framework/", "tests/framework/fixture/image/", "tests/framework/fixture/product_template/",
+    FRAMEWORK_PATHS = ("framework/", "tests/framework/fixture/image/", "templates/product/app/",
                        "tests/framework/", "scripts/framework/", "docs/framework/", ".github/workflows/framework-")
 
     def test_no_file_of_the_framework_has_a_carriage_return(self):

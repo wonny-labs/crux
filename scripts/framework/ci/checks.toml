@@ -41,12 +41,12 @@ max_components = 3
 product = ["tests/framework/fixture/image/src/**", "framework/src/**", "framework/compose/**", "framework/ports/zephyr/**", "framework/include/**"]
 management = ["framework/management/**"]
 # The scenarios of tests/framework; the host and tooling tests are components of their own, and the
-# template and product integration fixtures belong to no component, as before the import. The base
-# image and the product template sit in tests/framework/fixture until the starter image change
-# (ADR-0032 M2) and keep their components: the image's sources are product, the template none.
+# template check and the product integration fixture belong to no component, as before the import.
+# The base image sits in tests/framework/fixture and keeps its component: its sources are product.
+# The starter image (templates/product) belongs to no component.
 framework = ["zephyr/**", "tests/framework/**", "!tests/framework/host/**", "!tests/framework/tooling/**",
              "!tests/framework/template/**", "!tests/framework/product_integration/**",
-             "!tests/framework/fixture/image/**", "!tests/framework/fixture/product_template/**"]
+             "!tests/framework/fixture/image/**"]
 host-tests = ["tests/framework/host/**"]
 tooling = ["tests/framework/tooling/**"]
 release = ["scripts/framework/release/**"]
@@ -126,13 +126,13 @@ env = { BOARD = "mimxrt1060_evk@B//qspi", PRODUCT_VERSION = "0.1.0+1", SECURITY_
 # runs. Its checks make that workspace in the runner's temporary folder.
 [jobs.product-integration]
 description = "Product integration: a fixture product imports the framework, native_sim"
-# The application template check (criterion 47): a copy of tests/framework/fixture/product_template/ joins a west workspace of its
+# The starter image check (criterion 47): a copy of templates/product/ joins a west workspace of its
 # own with the framework at the commit under test, builds, runs and runs its first test on
 # native_sim, and the joining steps of its README run against local repositories (criterion 49).
 # Its checks make that workspace in the runner's temporary folder. The board build of the copy
 # needs the Zephyr SDK, so it runs in the job base.
 [jobs.template]
-description = "Application template: a copy joins its own workspace, native_sim, and its joining steps"
+description = "Starter image: a copy joins its own workspace, native_sim, and its joining steps"
 
 # --- tooling -------------------------------------------------------------------------------------
 
@@ -431,9 +431,9 @@ python3 scripts/framework/check_include_domains.py --wrapper "$kit/style/check-i
 scope = "always"
 fast = ["product", "management"]
 
-# Criterion 48: the build files of the application template add no source, subdirectory, include
-# path or module from outside tests/framework/fixture/product_template/, and no file of the folder holds an absolute path or a path
-# that leaves it. The includes of the template sources are part of boundary-check.
+# Criterion 48: the build files of the starter image's application add no source, subdirectory,
+# include path or module from outside templates/product/app/, and no file of the folder holds an
+# absolute path or a path that leaves it. The includes of its sources are part of boundary-check.
 [[check]]
 id = "template-check"
 job = "boundary"
@@ -557,15 +557,15 @@ crux/scripts/framework/ci/install-sdk.sh zephyr
 scope = "always"
 fast = ["framework", "product", "management"]
 
-# Twister finds every testcase.yaml under tests/framework, so the runs over the scenarios exclude the
-# tag product: the product template's first test, which the template job runs in its own workspace.
+# Twister finds every testcase.yaml under tests/framework: the scenarios. The starter image's first
+# test is in templates/product/app, which the template job runs in its own workspace.
 [[check]]
 id = "base-native-sim"
 job = "base"
 run = '''
 cd ..
 export ZEPHYR_BASE="$PWD/zephyr"
-west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
+west twister -p native_sim/native/64 -T crux/tests/framework \
   --inline-logs --clobber-output -O twister-out-base
 '''
 scope = "always"
@@ -858,7 +858,7 @@ scripts/framework/ci/match-vulnerabilities.sh build/base/spdx | tee -a "${GITHUB
 '''
 tiers = ["nightly"]
 
-# The board build of the application template (criterion 47): a copy of tests/framework/fixture/product_template/ in a new west
+# The board build of the starter image (criterion 47): a copy of templates/product/ in a new west
 # workspace with the framework at the commit under test, built for the board with the Zephyr SDK of
 # this job and the verified Zephyr gate. west update takes the repositories of this job's workspace
 # as its cache (--path-cache), so the copy's workspace has the same revisions without a second
@@ -916,7 +916,7 @@ python3 -m venv "$venv"
 "$venv/bin/python" -m pip install --quiet gcovr==8.3
 mkdir -p "$tools"
 ln -sf "$venv/bin/gcovr" "$tools/gcovr"
-PATH="$tools:$PATH" west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
+PATH="$tools:$PATH" west twister -p native_sim/native/64 -T crux/tests/framework \
   --coverage --coverage-tool gcovr --coverage-formats txt \
   --coverage-basedir "$PWD/crux" --inline-logs --clobber-output -O twister-out-coverage
 report=twister-out-coverage/coverage/coverage.txt
@@ -1178,7 +1178,7 @@ run = '''
 cd ..
 crux/scripts/framework/ci/devcontainer-exec.sh bash -c '
   cd ..
-  west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product \
+  west twister -p native_sim/native/64 -T crux/tests/framework \
     --inline-logs --clobber-output -O twister-out-base
 '
 '''
@@ -1747,8 +1747,8 @@ tests/framework/product_integration/run.sh vulnerabilities "${RUNNER_TEMP:-/tmp}
 tiers = ["nightly"]
 
 # --- template ------------------------------------------------------------------------------------
-# A copy of the application template joins a west workspace of its own by the joining steps of
-# tests/framework/fixture/product_template/README.md, at the commit under test, with Crux at the pin of this repository through the
+# A copy of the starter image joins a west workspace of its own by the joining steps of
+# templates/product/README.md, at the commit under test, with Crux at the pin of this repository through the
 # import (criterion 47). tests/framework/template/run.sh does each step and refuses a folder that it did not
 # make. It flashes nothing and operates no board. Locally, from the clone on a Linux host:
 #   scripts/framework/ci/run-tier.sh nightly --job template
@@ -1785,7 +1785,7 @@ tests/framework/template/run.sh test "${RUNNER_TEMP:-/tmp}/template"
 '''
 tiers = ["nightly"]
 
-# Criterion 49: the joining steps of tests/framework/fixture/product_template/README.md, run as written against local repositories.
+# Criterion 49: the joining steps of templates/product/README.md, run as written against local repositories.
 # The tooling job has no west, so the test skips there; here it must run.
 [[check]]
 id = "template-joining-steps"

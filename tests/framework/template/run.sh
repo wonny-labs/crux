@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# The application template check (criterion 47): a copy of tests/framework/fixture/product_template/ joins a west workspace of its
+# The starter image check (criterion 47): a copy of templates/product/ joins a west workspace of its
 # own with the framework at the commit under test, builds and runs on native_sim, runs its first
 # test, and builds for the reference board.
 #
 #   tests/framework/template/run.sh workspace|build|run|test|board|all FOLDER
 #
-#   workspace  make FOLDER a new west workspace by the joining steps of tests/framework/fixture/product_template/README.md: a copy of
-#              tests/framework/fixture/product_template/ as the manifest repository, pinned by scripts/framework/pin_template.py at the commit
+#   workspace  make FOLDER a new west workspace by the joining steps of templates/product/README.md: a copy of
+#              templates/product/ as the manifest repository, pinned by scripts/update-crux-pin.py at the commit
 #              of this clone, a clone of that commit and west init; then, in the order of
 #              tests/framework/product_integration/run.sh, west update with the default groups, the project
 #              list checked, the copy's Mbed TLS group switched on, the list checked again against
@@ -80,13 +80,13 @@ make_workspace() {
     : > "$folder/$marker"
     folder=$(cd "$folder" && pwd)
 
-    # The joining steps of tests/framework/fixture/product_template/README.md, with the clone of this check as Crux.
-    cp -R "$repo/tests/framework/fixture/product_template" "$folder/product"
-    "$python" "$repo/scripts/framework/pin_template.py" --crux "$repo" "$folder/product/west.yml"
-    git -C "$folder/product" init --quiet
-    git -C "$folder/product" add .
-    git -C "$folder/product" -c user.name="template check" -c user.email="template-check@localhost" \
-        commit --quiet -m "feat: start the product from the controller framework template"
+    # The joining steps of templates/product/README.md, with the clone of this check as Crux.
+    cp -R "$repo/templates/product" "$folder/product-x"
+    "$python" "$repo/scripts/update-crux-pin.py" --manifest "$folder/product-x/west.yml" --to "$sha" --no-hook
+    git -C "$folder/product-x" init --quiet
+    git -C "$folder/product-x" add .
+    git -C "$folder/product-x" -c user.name="template check" -c user.email="template-check@localhost" \
+        commit --quiet -m "feat: start product-x"
 
     # The commit under test is cloned before west update, so west finds it in place and does not
     # fetch it: the commit may exist only in this clone. A product fetches it from its remote.
@@ -94,7 +94,7 @@ make_workspace() {
     git -C "$folder/crux" checkout --quiet --detach "$sha"
 
     cd "$folder"
-    west init -l product
+    west init -l product-x
     # The copy's manifest switches the Mbed TLS group on. Nothing of that group is fetched before
     # scripts/framework/check_mbed_only.py has checked the resolved list (framework checks, "The workspace
     # manifest"), so the first update runs with the group off: the local manifest.group-filter
@@ -119,10 +119,10 @@ make_workspace() {
     done
     [[ "$(git -C crux rev-parse HEAD)" == "$sha" ]] || fail "crux is not at $sha"
     [[ "$(west list crux -f '{sha}')" == "$sha" ]] || fail "west does not resolve crux at $sha"
-    "$python" "$repo/scripts/framework/check_template.py" --root "$folder/product"
+    "$python" "$repo/scripts/framework/check_template.py" --root "$folder/product-x/app"
     "$python" -m pip install --quiet -r zephyr/scripts/requirements-base.txt \
         -r zephyr/scripts/requirements-build-test.txt -r zephyr/scripts/requirements-run-test.txt
-    printf 'ok: a copy of the template at %s imports crux at %s\n' "$folder/product" "$sha"
+    printf 'ok: a copy of the template at %s imports crux at %s\n' "$folder/product-x" "$sha"
 }
 
 # West update for the workspace step, with the cache when one is set.
@@ -161,7 +161,7 @@ refuse_options() {
 build_native() {
     need_workspace
     export ZEPHYR_TOOLCHAIN_VARIANT="${ZEPHYR_TOOLCHAIN_VARIANT:-host}"
-    west build -p always -b "$native" -d "$folder/build/native_sim" product/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+    west build -p always -b "$native" -d "$folder/build/native_sim" product-x/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
     local config="$folder/build/native_sim/zephyr/.config"
     require_options "$config" CONFIG_ZEPHYR_CRUX_MODULE=y CONFIG_CRUX_FRAMEWORK=y \
         CONFIG_CRUX_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_FRAMEWORK_MANAGEMENT=y \
@@ -193,14 +193,14 @@ run_native() {
 test_native() {
     need_workspace
     export ZEPHYR_TOOLCHAIN_VARIANT="${ZEPHYR_TOOLCHAIN_VARIANT:-host}"
-    west twister -T product/app -p "$native" -O "$folder/twister-out" --inline-logs \
+    west twister -T product-x/app -p "$native" -O "$folder/twister-out" --inline-logs \
         -x=CRUX_REQUIRE_VERIFIED_ZEPHYR=ON
     printf 'ok: the first test of the copy passes on native_sim\n'
 }
 
 build_board() {
     need_workspace
-    west build -p always -b "$board" -d "$folder/build/board" product/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+    west build -p always -b "$board" -d "$folder/build/board" product-x/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
     local build="$folder/build/board/zephyr"
     for output in zephyr.bin zephyr.elf; do
         [[ -f "$build/$output" ]] || fail "missing $output"

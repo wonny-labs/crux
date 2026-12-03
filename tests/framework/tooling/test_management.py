@@ -491,8 +491,15 @@ class ManagementBuildFiles(unittest.TestCase):
     def test_the_versions_are_compile_definitions_of_the_application(self):
         text = self.management_text()
         self.assertRegex(text, r'MANAGEMENT_PLATFORM_VERSION="zephyr-\$\{KERNEL_VERSION_STRING\}"')
-        self.assertRegex(text, r'MANAGEMENT_PROJECT_VERSION="crux-controller-management"')
+        # Behaviour change (owner decision of 2 December 2026): the project names Crux, not the
+        # framework's former repository.
+        self.assertRegex(text, r'MANAGEMENT_PROJECT_VERSION="crux-management"')
         self.assertRegex(text, r"target_compile_definitions\(app PRIVATE")
+
+    def test_the_framework_project_version_names_crux(self):
+        text = "\n".join(code_lines(ROOT / "framework" / "CMakeLists.txt"))
+        self.assertRegex(text, r'CRUX_FRAMEWORK_PROJECT_VERSION="crux-framework"')
+        self.assertNotIn("crux-controller", text)
 
     def test_the_entropy_rules_are_in_their_own_file_that_only_the_image_includes(self):
         entropy = "\n".join(code_lines(ROOT / "framework" / "management" / "entropy.cmake"))
@@ -779,6 +786,20 @@ class ManagementSources(unittest.TestCase):
     def code(self):
         return c_code(self.SOURCE)
 
+    def test_the_certificate_names_crux_and_the_scenarios_ask_for_that_name(self):
+        # Behaviour change (owner decision of 2 December 2026): the certificate's common name and
+        # DNS name are crux. Clients check the DNS name (RFC 9525, section 4.1), so the scenarios'
+        # TLS clients ask for the same name.
+        text = (self.SOURCE).read_text()
+        self.assertIn('#define CERTIFICATE_COMMON_NAME "crux"\n', text)
+        self.assertIn('#define CERTIFICATE_DNS_NAME "crux"\n', text)
+        self.assertIn('#define HTTPS_HOST "crux"\n', (ROOT / "tests/framework/common/https.h").read_text())
+        listener = ROOT / "tests/framework/management_listener/src/test_management_listener.c"
+        self.assertIn('#define SERVER_NAME "crux"\n', listener.read_text())
+        for path in (self.SOURCE, ROOT / "tests/framework/common/https.h", listener):
+            with self.subTest(path=path.name):
+                self.assertNotIn('"crux-controller"', path.read_text())
+
     def test_the_source_includes_only_what_the_zone_may(self):
         for include in includes(self.SOURCE):
             self.assertIn(include, self.ALLOWED, include)
@@ -1059,7 +1080,7 @@ class ManagementStepNote(unittest.TestCase):
         if shallow != "true":
             result = subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", self.PIN, "HEAD"])
             self.assertEqual(0, result.returncode, f"{self.PIN} is not in the history of HEAD")
-        template = yaml.safe_load((ROOT / "tests" / "framework" / "fixture" / "product_template" / "west.yml").read_text())["manifest"]
+        template = yaml.safe_load((ROOT / "templates" / "product" / "west.yml").read_text())["manifest"]
         crux = next(p for p in template["projects"] if p["name"] == "crux")
         self.assertEqual({"name-blocklist": ["wolfssl", "wolfssh", "wolfpsa"]}, crux["import"])
 

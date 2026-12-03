@@ -4,7 +4,7 @@
 
 Seven trees are checked: the sources of the image of ``app``, the four trees of the controller
 framework module and its interface header, the fixture application of the scenarios and the
-application template.
+application of the starter image.
 
 * ``tests/framework/fixture/image/src`` holds ``main()`` of the base image and of minimal. It may include ISO C headers, public
   ``<crux/NAME.h>`` headers except the frozen ones, the interface headers of the framework and
@@ -40,11 +40,10 @@ application template.
 
 * ``tests/framework/fixture`` is the fixture application of the scenarios. It may include ISO C
   headers, the interface headers, public ``<crux/NAME.h>`` headers and ``zephyr/kernel.h``. The
-  base image (``tests/framework/fixture/image``) and the product template
-  (``tests/framework/fixture/product_template``) lie inside it as test fixtures until the starter
-  image change (ADR-0032 M2). Each is checked by its own rule only, and the fixture application may
-  not include their headers.
-* ``tests/framework/fixture/product_template`` is the application template that a product copies (specification section 7.5). It
+  base image (``tests/framework/fixture/image``) lies inside it as a test fixture. It is checked by
+  its own rule only, and the fixture application may not include its headers.
+* ``templates/product/app`` is the application of the starter image that a product copies (ADR-0032
+  M2, specification section 7.5). It
   may include ISO C headers, the interface headers, public ``<crux/NAME.h>`` headers and headers of
   its own tree, and nothing else: no Zephyr header, no Sockets profile, no frozen Crux header and no
   Crux composition interface. A ``<crux/NAME_zephyr.h>`` or ``<crux/NAME_linux.h>`` header fails
@@ -164,9 +163,9 @@ FRAMEWORK_API = re.compile(r"^crux/(?:framework|app)(?:_[A-Za-z0-9_]+)?\.h$")
 # it may include for its threads.
 FIXTURE_ROOT = "tests/framework/fixture"
 FIXTURE_ZEPHYR_HEADERS = frozenset({"zephyr/kernel.h"})
-# The application template (specification section 7.5): every file of the folder is a template
-# source, its tests included.
-TEMPLATE_ROOT = "tests/framework/fixture/product_template"
+# The application of the starter image (ADR-0032 M2, specification section 7.5): every file of the
+# folder is a template source, its tests included.
+TEMPLATE_ROOT = "templates/product/app"
 MODULE_TREES = ("tests/framework/fixture/image", "framework", FIXTURE_ROOT, TEMPLATE_ROOT)
 SOURCE_SUFFIXES = frozenset(
     ".c .h .inc .cc .cpp .cxx .hh .hpp .hxx .s .S".split()
@@ -440,9 +439,9 @@ def classify(
 def nested_trees(repo, directory):
     """The checked trees and module trees that lie inside the tree of one rule.
 
-    The base image and the product template lie inside the fixture folder until the starter image
-    change (ADR-0032 M2). Each is checked by its own rule only: the outer rule neither scans nor
-    covers its files, and the outer tree's quoted includes may not name its headers.
+    The base image lies inside the fixture folder. It is checked by its own rule only: the outer
+    rule neither scans nor covers its files, and the outer tree's quoted includes may not name its
+    headers.
     """
     names = [rule.directory for rule in RULES] + list(MODULE_TREES)
     return [repo / name for name in dict.fromkeys(names) if name.startswith(directory + "/")]

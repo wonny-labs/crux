@@ -13,7 +13,7 @@ fi
 repo="$(git rev-parse --show-toplevel)"
 workspace="${CRUX_WORKSPACE:-$(dirname "$repo")}"
 board="$1"
-build="$repo/build/zephyr/product-template"
+build="$repo/build/zephyr/core-product"
 if [[ ! -f "$workspace/.west/config" || ! -d "$workspace/zephyr" ]]; then
     printf 'Run scripts/bootstrap-zephyr.sh before building the product template.\n' >&2
     exit 2
@@ -28,17 +28,35 @@ python="${CRUX_PYTHON:-python3}"
 # This runs the shipped command on a real Zephyr manifest: Crux's own workspace.
 (cd "$workspace" && west crux-pins)
 
-# This builds the application inside Crux's own workspace, not through the template's
-# manifest. Build only: no debugger, serial transport, programming or reset.
+# This builds the Core product sample, the product shape without the framework, inside Crux's own
+# workspace. Build only: no debugger, serial transport, programming or reset. The framework-based
+# starter image (templates/product/app) needs a workspace of its own: tests/framework/template/run.sh.
 export ZEPHYR_BASE="$workspace/zephyr"
+sample="$repo/samples/core_product/zephyr"
 (cd "$workspace" && west build -p always -b "$board" -d "$build" \
-    "$repo/templates/product/app" -- -DZEPHYR_EXTRA_MODULES="$repo")
+    "$sample" -- -DZEPHYR_EXTRA_MODULES="$repo")
 for output in zephyr.bin zephyr.meta; do
     if [[ ! -f "$build/zephyr/$output" ]]; then
-        printf 'The product template build did not produce %s.\n' "$output" >&2
+        printf 'The Core product sample build did not produce %s.\n' "$output" >&2
         exit 1
     fi
 done
+
+# The same sample runs on native_sim/native/64 with its console harness (sample.yaml).
+(cd "$workspace" && west twister -j 2 -p native_sim/native/64 -T "$sample" \
+    -O "$repo/build/zephyr/twister-core-product" --inline-logs)
+# A filtered or skipped scenario exits successfully with nothing run, so require a pass.
+"$python" - "$repo/build/zephyr/twister-core-product/twister.json" <<'PY'
+import json
+import sys
+
+suites = [s for s in json.load(open(sys.argv[1]))['testsuites']
+          if s['name'].endswith('crux.sample.core_product')]
+if [s.get('status') for s in suites] != ['passed']:
+    raise RuntimeError(f'The Core product sample did not pass on native_sim: '
+                       f'{[(s["platform"], s.get("status")) for s in suites]}')
+print('Core product sample passed on native_sim/native/64')
+PY
 
 # The SBOM of that build, in the two forms of the release guide: SPDX 2.3, the default and the
 # input of the release gates, in spdx/; SPDX 3.0 (spec 3.0.1, JSON-LD) in its own folder spdx3/,
@@ -135,4 +153,4 @@ for variant in app_sources plain_static module_library; do
         printf 'Link probe %s: links.\n' "$variant"
     fi
 done
-printf 'Product template built for %s. No flash, reset, or hardware command was run.\n' "$board"
+printf 'Product template checked and Core product sample built for %s. No flash, reset, or hardware command was run.\n' "$board"

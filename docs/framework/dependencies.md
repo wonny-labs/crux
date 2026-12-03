@@ -24,7 +24,7 @@ flowchart TD
     CW -. "group filter keeps off" .-> OFF
 ```
 
-A product that uses the framework imports Crux the same way: [`tests/framework/fixture/product_template/west.yml`](../../tests/framework/fixture/product_template/west.yml) blocks the three wolf projects and switches on `crux-secure-management` and `crux-framework-test`.
+A product that uses the framework imports Crux the same way: [`templates/product/west.yml`](../../templates/product/west.yml), the manifest of the starter image, blocks the three wolf projects and switches on `crux-secure-management` and `crux-framework-test`.
 
 ## Projects
 

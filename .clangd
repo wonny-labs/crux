@@ -1,6 +1,6 @@
 # clangd configuration: https://clangd.llvm.org/config
 # Sources that only west builds use the compilation database of the native_sim: Build task. The framework,
-# its base image, its product template and its Twister suites are west-only too; tests/framework/host is Host.
+# its base image, the starter image application and its Twister suites are west-only too; tests/framework/host is Host.
 # The other sources, including Zephyr files that the Host tests also compile, use build/clangd.
 # Every fragment that applies to a path names the same database, so their order does not matter.
 If:
@@ -22,7 +22,7 @@ If:
     - tests/ssh/sftp/native_sim/.*
     - framework/.*
     - tests/framework/fixture/image/.*
-    - tests/framework/fixture/product_template/.*
+    - templates/product/app/.*
     - tests/framework/.*
   PathExclude:
     - (.*/)?host/.*
@@ -56,7 +56,7 @@ If:
     - tests/ssh/sftp/native_sim/.*
     - framework/.*
     - tests/framework/fixture/image/.*
-    - tests/framework/fixture/product_template/.*
+    - templates/product/app/.*
     - tests/framework/.*
 CompileFlags:
   CompilationDatabase: build/clangd
