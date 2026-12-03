@@ -3,7 +3,8 @@
  * power at its point, resets (the image state double's hand model of the bootloader runs), starts
  * the agent again and checks the slot state, the outcome and the recovery that the row states.
  * A sweep then cuts at every medium operation of an attempt, in each of three ways, and checks the
- * invariants of U5: the running image survives, the agent starts, and a retry succeeds.
+ * invariants of U5: the running image survives, the agent starts, and a retry succeeds. It runs
+ * with a write block of 1 and of 512 (one eMMC sector).
  *
  * These are results over a hand model of the bootloader, not over the bootloader. Rows that
  * depend on how a real device tears a write or orders an erase are Not verified until a board and
@@ -25,18 +26,42 @@ static size_t standby_size;
 
 typedef enum { X_EMPTY, X_STANDBY } prior_t;
 
+/* The slot write block and the header size of the new image: the rows keep 1 and the default. */
+static uint32_t write_block = 1;
+static uint16_t header_size = MEDIUM_HEADER_SIZE;
+
+static void start_agent(void)
+{
+    const crux_update_config_t config = {header_size, MEDIUM_LOAD_ADDRESS};
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_start(&config));
+}
+
+static void reset_and_start(void)
+{
+    medium_reboot();
+    start_agent();
+}
+
+static size_t build_new(uint8_t *out, uint8_t major, uint8_t minor)
+{
+    medium_image_spec_t spec = medium_image_default(major, minor, 0);
+    spec.header_size = header_size;
+    return medium_image_build(&spec, out, (size_t)MEDIUM_IMAGE_MAX);
+}
+
 /* Running slot 0 with 1.0.0 confirmed; slot 1 empty or an older confirmed standby (0.9.0). */
 static void fresh(prior_t prior)
 {
     medium_init();
+    medium_set_write_block(write_block);
     old_image_size = build_image(old_image, 1, 0, 0);
-    image_size = build_image(image, 1, 1, 0);
+    image_size = build_new(image, 1, 1);
     standby_size = 0;
     if (prior == X_STANDBY) {
-        standby_size = build_image(standby, 0, 9, 0);
+        standby_size = build_new(standby, 0, 9);
         medium_slot_load(1, standby, standby_size, true);
     }
-    start_ok();
+    start_agent();
 }
 
 static crux_update_result_t begin_image(void)
@@ -62,7 +87,7 @@ static void check_running_image_intact(void)
 static void expect_after_reset(crux_image_slot_t running, crux_update_state_t state,
                                crux_image_outcome_t outcome, crux_image_slot_state_t slot1)
 {
-    reboot_and_start();
+    reset_and_start();
     CHECK_INT(running, running_slot_now());
     CHECK_INT(state, state_now());
     CHECK_INT(outcome, status_now().outcome);
@@ -74,7 +99,7 @@ static void expect_retry_succeeds(void)
 {
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
     CHECK_INT(CRUX_UPDATE_STATE_WAITING_RESET, state_now());
-    reboot_and_start();
+    reset_and_start();
     CHECK_INT(1, running_slot_now());
     CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
     CHECK_INT(CRUX_IMAGE_OUTCOME_TESTING, status_now().outcome);
@@ -88,8 +113,8 @@ static void check_no_whole_magic_over_torn_header(void)
 {
     const uint8_t *slot = medium_slot_bytes(1);
     if (memcmp(slot, image, 4) == 0) {
-        CHECK(memcmp(slot, image, MEDIUM_HEADER_SIZE) == 0 ||
-              (standby_size != 0 && memcmp(slot, standby, MEDIUM_HEADER_SIZE) == 0));
+        CHECK(memcmp(slot, image, header_size) == 0 ||
+              (standby_size != 0 && memcmp(slot, standby, header_size) == 0));
     }
 }
 
@@ -257,7 +282,7 @@ static void rows_of_the_request(void)
     CASE("PC9: after the magic, before the swap information: X boots on trial (case 2)");
     fresh(X_EMPTY);
     cut_and_begin(op, MEDIUM_CUT_LANDS);
-    reboot_and_start();
+    reset_and_start();
     CHECK_INT(1, running_slot_now());
     CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
     CHECK_INT(CRUX_IMAGE_OUTCOME_TESTING, status_now().outcome);
@@ -265,7 +290,7 @@ static void rows_of_the_request(void)
     CASE("PC10: in WAITING_RESET, any reset boots X on trial");
     fresh(X_EMPTY);
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
-    reboot_and_start();
+    reset_and_start();
     CHECK_INT(1, running_slot_now());
     CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
     CHECK_INT(CRUX_IMAGE_OUTCOME_TESTING, status_now().outcome);
@@ -275,7 +300,7 @@ static void rows_of_the_request(void)
     fresh(X_EMPTY);
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
     image_state_host_set_copy_done_write_fails(true);
-    reboot_and_start();
+    reset_and_start();
     CHECK_INT(1, running_slot_now());
     CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
 
@@ -297,7 +322,7 @@ static void rows_after_the_boot(void)
     CASE("PC13: a reset in TESTING before the confirm: X erased, the old image runs, REVERTED");
     fresh(X_EMPTY);
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
-    reboot_and_start();
+    reset_and_start();
     CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
                        CRUX_IMAGE_SLOT_EMPTY);
@@ -331,10 +356,10 @@ static void rows_after_the_boot(void)
     CASE("PC15: the confirm write lands: CONFIRMED (case 2) at every start");
     fresh(X_EMPTY);
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
-    reboot_and_start();
+    reset_and_start();
     medium_cut_at(1, MEDIUM_CUT_LANDS);
     (void)crux_update_confirm();
-    reboot_and_start();
+    reset_and_start();
     CHECK_INT(1, running_slot_now());
     CHECK_INT(CRUX_UPDATE_STATE_OUTCOME, state_now());
     CHECK_INT(CRUX_IMAGE_OUTCOME_CONFIRMED, status_now().outcome);
@@ -342,7 +367,7 @@ static void rows_after_the_boot(void)
     CASE("PC15: a torn confirm flag is not a confirm: the old image runs, REVERTED");
     fresh(X_EMPTY);
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
-    reboot_and_start();
+    reset_and_start();
     medium_cut_at(1, MEDIUM_CUT_TORN);
     CHECK(crux_update_confirm() != CRUX_UPDATE_OK);
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
@@ -353,7 +378,7 @@ static void rows_after_the_boot(void)
     CASE("PC15: a lost confirm write: REVERTED, the attempt is repeated");
     fresh(X_EMPTY);
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
-    reboot_and_start();
+    reset_and_start();
     medium_cut_at(1, MEDIUM_CUT_LOST);
     CHECK(crux_update_confirm() != CRUX_UPDATE_OK);
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
@@ -362,15 +387,15 @@ static void rows_after_the_boot(void)
     CASE("PC16: a cut during the clear after the confirm: CONFIRMED is reported again");
     fresh(X_EMPTY);
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
-    reboot_and_start();
+    reset_and_start();
     CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
     medium_cut_at(1, MEDIUM_CUT_LOST);
     CHECK_INT(CRUX_UPDATE_ERR_RECORD, crux_update_acknowledge());
-    reboot_and_start();
+    reset_and_start();
     CHECK_INT(CRUX_UPDATE_STATE_OUTCOME, state_now());
     CHECK_INT(CRUX_IMAGE_OUTCOME_CONFIRMED, status_now().outcome);
     CHECK_INT(CRUX_UPDATE_OK, crux_update_acknowledge());
-    reboot_and_start();
+    reset_and_start();
     CHECK_INT(CRUX_UPDATE_STATE_IDLE, state_now());
 
     CASE("PC17: a request that failed after the record: FAILED now, REVERTED after the reset");
@@ -408,7 +433,7 @@ static void sweep(prior_t prior, const char *label)
             CASE(name);
             fresh(prior);
             cut_and_begin(op, modes[m]);
-            reboot_and_start();
+            reset_and_start();
             check_running_image_intact();
             crux_update_status_t status = status_now();
             crux_image_slot_t running = running_slot_now();
@@ -439,5 +464,10 @@ int main(void)
     rows_after_the_boot();
     sweep(X_EMPTY, "slot empty");
     sweep(X_STANDBY, "older standby");
+    /* One eMMC sector as the write block, so the header is one block written last. */
+    write_block = 512;
+    header_size = 512;
+    sweep(X_EMPTY, "write block 512, slot empty");
+    sweep(X_STANDBY, "write block 512, older standby");
     return harness_finish("update_agent_power_cut");
 }

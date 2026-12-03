@@ -23,8 +23,8 @@
  *
  * The core refuses a geometry outside these limits before any write (CRUX_UPDATE_ERR_WRITE): size
  * a non-zero multiple of sector_size, trailer_size below size, and write_block non-zero, at most
- * 256 bytes (the core's chunk), dividing 256 and dividing sector_size. A medium with a larger write
- * block, such as a 512-byte eMMC block, needs the core's chunk widened first.
+ * 512 bytes (the core's chunk, one eMMC sector), dividing 512 and dividing sector_size. A medium
+ * with a larger write block needs the core's chunk widened first.
  */
 typedef struct {
     uint32_t size;         /**< The whole slot, trailer included. A multiple of sector_size. */
