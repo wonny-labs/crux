@@ -44,14 +44,14 @@ In [CommonMark](https://spec.commonmark.org/0.31.2/#paragraphs) a blank line end
 | How-to guide | [Set up without the Dev Container](native-setup.md), [Adding a capability](adding-a-capability.md), [Board bring-up](board-bring-up.md) |
 | Reference | [Troubleshooting](troubleshooting.md), [Dependencies](dependencies.md), [Composition zone](composition-zone.md), [Roadmap](roadmap.md), [Glossary](glossary.md), [Framework checks](contributing.md), [release](release.md), [security](security.md), [Security advisory template](security-advisory-template.md), [Framework specification](design/controller-framework-spec.md), [Framework platform gaps](design/controller-framework-platform-gaps.md), [Framework threat model](design/controller-framework-threat-model.md) |
 | Explanation | [Architecture](architecture.md), [Reviewing](reviewing.md), [Framework overview](design/controller-framework.md) |
-| Dated | [Findings](findings/README.md) and [history](history/README.md): one activity with its date, revision and limits, never the only home of a current fact |
+| Dated | [Board records](../evidence/framework/README.md): one activity with its date, revision and limits, never the only home of a current fact |
 
 Each fact has one home; other pages link to it.
 
 | Fact | Home |
 | --- | --- |
 | What changed | The commit history and the release notes of each tag ([ADR-0008](../decisions/0008-versioning-and-release-rules.md)) |
-| What ran on a board, and the evidence | [Roadmap](roadmap.md) and the [findings](findings/README.md) |
+| What ran on a board, and the evidence | [Roadmap](roadmap.md) and the [board records](../evidence/framework/README.md) |
 | Rules for a change, review verdicts, approvals | [CONTRIBUTING](../../CONTRIBUTING.md) |
 | Include rules of each source tree | [Composition zone](composition-zone.md) |
 | Crux facts and board steps (probe, flash, debug) | the Crux pages in `docs/` |

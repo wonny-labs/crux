@@ -53,8 +53,7 @@ class OneModule(unittest.TestCase):
 
     def test_no_file_names_the_old_module_symbol(self):
         found = git("grep", "-l", "ZEPHYR_CRUX_CONTROLLER_MODULE", "--", ".",
-                    ":!docs/evidence", ":!docs/history", ":!docs/framework/findings",
-                    ":!docs/framework/history", ":!docs/framework/changelog.md",
+                    ":!docs/evidence", ":!docs/history", ":!docs/framework/changelog.md",
                     ":!tests/framework/tooling/test_import.py",
                     ":!tests/framework/tooling/test_framework_names.py").stdout.split()
         self.assertEqual(found, [])
@@ -68,8 +67,10 @@ class Optional(unittest.TestCase):
         self.assertNotRegex(block, r"(?m)^\s*default\s+y\b")
         self.assertNotRegex(block, r"(?m)^\s*(?:select|imply)\b")
 
-    def test_the_core_only_template_does_not_turn_the_framework_on(self):
-        found = git("grep", "-l", "CRUX_FRAMEWORK", "--", "templates/product").stdout.split()
+    def test_only_the_starter_image_turns_the_framework_on_and_the_core_sample_does_not(self):
+        # ADR-0032 M2: the starter image is framework based; the Core product sample stays Core only.
+        self.assertIn("CONFIG_CRUX_FRAMEWORK=y", (ROOT / "templates/product/app/prj.conf").read_text().splitlines())
+        found = git("grep", "-l", "CRUX_FRAMEWORK", "--", "samples/core_product").stdout.split()
         self.assertEqual(found, [])
 
     def test_no_crux_kconfig_selects_the_framework(self):

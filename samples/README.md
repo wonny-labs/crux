@@ -24,6 +24,8 @@ Start with the [Tutorial](../docs/tutorial.md). Threads and synchronization have
 | `hello_crux/linux/` | Runnable Linux Host program | The same program on the Linux Host, as its own CMake project that consumes Crux from its source tree. See the [sample's README](hello_crux/README.md) |
 | `file/basic/zephyr/` | Runnable Zephyr application | Writes a file through the Crux File API and reads it back, with the provider chosen by configuration. See its [README](file/basic/README.md) |
 | `file/basic/common/` | Building block | The application part (`basic.c`, `basic.h`), checked as a portable consumer |
+| `core_product/zephyr/` | Runnable Zephyr application | A product shape on Crux Core without the framework: one owner thread calls a plain C domain, other threads read a snapshot and post commands. See its [README](core_product/README.md) |
+| `core_product/common/` | Building block | The domain (`product_domain.c`, `product_domain.h`, `product_port.h`), checked as a portable consumer by the Linux Host build |
 | `time/shell/zephyr/` | Runnable Zephyr application | A shell on Crux Time. See its [README](time/shell/README.md) |
 | `time/shell/linux/` | Runnable Linux Host program | The same commands, read from stdin. See the [sample's README](time/shell/README.md) |
 | `time/shell/common/` | Building block | The command handler (`time_command.c`, `crux_time_command.h`) that both programs and the Time tests compile |
@@ -50,7 +52,7 @@ No sample has an `include/`: headers sit beside their sources.
 `linux/` and `common/` are flat: their files sit at the folder's top level, with no `src/`.
 Give `linux/` a `src/` only when it must hold files other than sources and build files, and then in every sample in the same change.
 No build names another OS folder.
-`common/` follows the include rule of the product template's `domain/`.
+`common/` follows the include rule of the domain zone of `templates/product/check_domain_includes.py`, as in [`core_product`](core_product/README.md#zones-and-the-domain-include-check).
 
 Exceptions, each by tree: `samples/boards/<vendor>/<board>/<name>/` is a Zephyr image for that board with the application at its own root, and `samples/boards/<vendor>/<board>/common/` holds board files those images share.
 `samples/web/` holds browser code built by its own tools.

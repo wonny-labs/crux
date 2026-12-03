@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The base image and the product template are test fixtures until the starter image change.
+"""The base image is a test fixture, and templates/product/app is the one starter image.
 
-ADR-0032 M2 allows no applications/ folder. Until the follow-up change that makes
-templates/product/app/ the one starter image, the base image is tests/framework/fixture/image and the
-framework's product template is tests/framework/fixture/product_template. Both sit next to the
-fixture application of the scenarios (fixture.c, fixture.h), which keeps its own place.
+ADR-0032 M2 allows no applications/ folder and names templates/product/app/ the one starter image.
+The base image is tests/framework/fixture/image, next to the fixture application of the scenarios
+(fixture.c, fixture.h), which keeps its own place. The framework's former product template fixture,
+tests/framework/fixture/product_template, is gone.
 
 A check that reads a fixed folder skips a folder that does not exist, so every folder that the
 framework checks name must exist: otherwise a check passes in silence over nothing.
@@ -29,7 +29,8 @@ import check_template  # noqa: E402
 import framework_trees  # noqa: E402
 
 IMAGE = "tests/framework/fixture/image"
-PRODUCT_TEMPLATE = "tests/framework/fixture/product_template"
+PRODUCT_TEMPLATE = "templates/product/app"
+OLD_TEMPLATE_FIXTURE = "tests/framework/fixture/product_template"
 CHECKS = ROOT / "scripts" / "framework" / "ci" / "checks.toml"
 
 
@@ -51,11 +52,14 @@ class Layout(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue((ROOT / IMAGE / name).is_file())
 
-    def test_the_product_template_is_a_fixture(self):
-        for name in ("README.md", "west.yml", ".gitignore", "app/CMakeLists.txt", "app/prj.conf",
-                     "app/src/main.c", "app/testcase.yaml"):
+    def test_the_starter_image_is_templates_product_app(self):
+        for name in ("CMakeLists.txt", "prj.conf", "src/main.c", "src/app.c", "testcase.yaml"):
             with self.subTest(name=name):
                 self.assertTrue((ROOT / PRODUCT_TEMPLATE / name).is_file())
+
+    def test_the_former_template_fixture_and_its_pin_script_are_gone(self):
+        self.assertEqual(tracked(OLD_TEMPLATE_FIXTURE), [])
+        self.assertEqual(tracked("scripts/framework/pin_template.py"), [])
 
     def test_the_fixture_application_keeps_its_place(self):
         self.assertEqual(sorted(tracked("tests/framework/fixture/fixture.*")),
@@ -100,13 +104,18 @@ class CheckedFoldersExist(unittest.TestCase):
     def test_the_moved_folders_keep_their_ci_components(self):
         components = tomllib.loads(CHECKS.read_text())["components"]
         self.assertIn(f"{IMAGE}/src/**", components["product"])
-        # The template and the image belong to no other component, as before the move.
+        # The image belongs to no other component, as before the move, and the starter image to none.
         self.assertIn(f"!{IMAGE}/**", components["framework"])
-        self.assertIn(f"!{PRODUCT_TEMPLATE}/**", components["framework"])
+        for name, patterns in components.items():
+            with self.subTest(component=name):
+                self.assertFalse([p for p in patterns if p.lstrip("!").startswith("templates/")])
 
 
 class TwisterRunsOnlyTheScenarios(unittest.TestCase):
-    """The template's first test is the product's, run by the template job in the product's own workspace."""
+    """The template's first test is the product's, run by the template job in the product's own workspace.
+
+    It lives in templates/product/app, outside tests/framework, so the runs over the scenarios need no
+    tag filter to leave it out."""
 
     def tags(self, path):
         data = yaml.safe_load(path.read_text())
@@ -116,14 +125,12 @@ class TwisterRunsOnlyTheScenarios(unittest.TestCase):
         return found
 
     def test_only_the_template_test_carries_the_product_tag(self):
-        self.assertIn("product", self.tags(ROOT / PRODUCT_TEMPLATE / "app" / "testcase.yaml"))
+        self.assertIn("product", self.tags(ROOT / PRODUCT_TEMPLATE / "testcase.yaml"))
         for path in sorted((ROOT / "tests" / "framework").rglob("testcase.yaml")):
-            if path.is_relative_to(ROOT / PRODUCT_TEMPLATE):
-                continue
             with self.subTest(path=path.relative_to(ROOT).as_posix()):
                 self.assertNotIn("product", self.tags(path))
 
-    def test_every_twister_run_of_the_scenarios_excludes_the_template_test(self):
+    def test_no_twister_run_of_the_scenarios_needs_a_tag_filter(self):
         runs = [check["run"] for check in tomllib.loads(CHECKS.read_text())["check"]]
         calls = [m.group(0) for run in runs
                  for m in re.finditer(r"west twister(?:[^\n]*\\\n)*[^\n]*", run)
@@ -131,7 +138,7 @@ class TwisterRunsOnlyTheScenarios(unittest.TestCase):
         self.assertGreaterEqual(len(calls), 3)
         for call in calls:
             with self.subTest(call=call):
-                self.assertIn("--exclude-tag product", call)
+                self.assertNotIn("--exclude-tag", call)
 
 
 class NestedFixtureTrees(unittest.TestCase):
@@ -159,9 +166,9 @@ class NestedFixtureTrees(unittest.TestCase):
         self.assertEqual([(v.path, v.reason) for v in found], [(f"{IMAGE}/src/main.c", "Zephyr header")])
 
     def test_the_template_keeps_its_own_rule(self):
-        found = self.run_check({f"{PRODUCT_TEMPLATE}/app/src/main.c": "#include <zephyr/kernel.h>\n"})
+        found = self.run_check({f"{PRODUCT_TEMPLATE}/src/main.c": "#include <zephyr/kernel.h>\n"})
         self.assertEqual([(v.path, v.reason) for v in found],
-                         [(f"{PRODUCT_TEMPLATE}/app/src/main.c", "Zephyr header")])
+                         [(f"{PRODUCT_TEMPLATE}/src/main.c", "Zephyr header")])
 
     def test_the_fixture_application_cannot_include_a_nested_tree_header(self):
         found = self.run_check({

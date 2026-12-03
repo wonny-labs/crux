@@ -24,7 +24,6 @@ README = ROOT / "docs" / "framework" / "repository-readme.md"
 TUTORIAL = ROOT / "docs" / "framework" / "tutorial.md"
 # Getting started (PAGE) links Crux's Getting started for the Dev Container and the how-to for the route without it.
 NATIVE = ROOT / "docs" / "framework" / "native-setup.md"
-SETUP_CHECKS = ROOT / "docs" / "framework" / "history" / "setup-checks.md"
 TOOLS = ROOT / "scripts" / "framework" / "ci" / "requirements-tools.txt"
 WORKFLOWS = ROOT / ".github" / "workflows"
 
@@ -33,7 +32,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 PLANNED_PAGES = {"docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md"}
 
 ONE_SHOT_TWISTER = (
-    "west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product "
+    "west twister -p native_sim/native/64 -T crux/tests/framework "
     "--inline-logs --clobber-output -O twister-out-base"
 )
 # The same command as it reads from the repository root, where the tutorial runs it.
@@ -236,10 +235,8 @@ class Structure(Page):
             self.assertIn(earlier, native_titles, earlier)
         self.assertIn("why-the-evidence-comes-from-ci", anchors(read(ROOT / "docs" / "framework" / "architecture.md")))
         self.assertIn("architecture.md#why-the-evidence-comes-from-ci", self.text)
-        # The dated record of the local runs is a history page of its own, linked from this page.
+        # The dated record of the local runs is not on this page (its history page is deleted; Git keeps it).
         self.assertNotIn("What has been checked", titles)
-        self.assertIn("history/setup-checks.md", self.text)
-        self.assertIn("## What was checked", read(SETUP_CHECKS))
 
     def test_every_numbered_list_counts_up_by_one(self):
         for text in (self.page, self.native):
@@ -338,18 +335,17 @@ class Counts(NativePage):
     FRAMEWORK = ROOT / "tests" / "framework"
     # Folders of tests/framework that the one-shot Twister run of this page does not run: they moved
     # in beside the Twister scenarios when the framework joined the Crux repository. fixture holds
-    # the scenarios' fixture application and, until the starter image change, the base image and the
-    # product template, whose first test the run leaves out by its tag product.
+    # the scenarios' fixture application and the base image. The starter image, with its first test,
+    # is templates/product/app, outside tests/framework (ADR-0032 M2).
     NOT_TWISTER = ("host", "tooling", "template", "product_integration", "fixture")
-    TEMPLATE = FRAMEWORK / "fixture" / "product_template"
+    TEMPLATE = ROOT / "templates" / "product" / "app"
 
     def scenario_folders(self):
         return [d for d in sorted(self.FRAMEWORK.iterdir()) if d.is_dir() and d.name not in self.NOT_TWISTER]
 
     def twister_ids(self):
-        excluded = testcase_ids(self.TEMPLATE)
-        self.assertEqual(["crux.framework.product.start"], excluded)
-        return [i for i in testcase_ids(self.FRAMEWORK) if i not in excluded]
+        self.assertEqual(["crux.framework.product.start"], testcase_ids(self.TEMPLATE))
+        return testcase_ids(self.FRAMEWORK)
 
     def test_the_framework_directory_has_11_configurations_and_38_test_cases(self):
         # Twister counts each ZTEST case and one case for each console or pytest configuration.
@@ -395,7 +391,7 @@ class Repository(Page):
     """Line ends and the hidden files that a copy can lose, for the framework's files."""
 
     # Paths of the framework, the files that this suite checked before it joined the Crux repository.
-    FRAMEWORK_PATHS = ("framework/", "tests/framework/fixture/image/", "tests/framework/fixture/product_template/",
+    FRAMEWORK_PATHS = ("framework/", "tests/framework/fixture/image/", "templates/product/app/",
                        "tests/framework/", "scripts/framework/", "docs/framework/", ".github/workflows/framework-")
 
     def test_no_file_of_the_framework_has_a_carriage_return(self):
@@ -457,20 +453,10 @@ class Review(Page):
     def test_no_sentence_promises_a_dev_container_result_for_every_revision(self):
         for page in (self.page, self.native, self.tutorial):
             self.assertNotIn("for the revision that you are reading", page)
-        checked = section(read(SETUP_CHECKS), "What was checked")
-        self.assertIn("Actions tab", checked)
-        self.assertIn("by hand", checked)
         # The workflow is called from Crux's ci.yml; the scope of its job in the map file is its path filter.
         paths = ci_map.data()["scopes"]["devcontainer"]
         self.assertNotIn("docs/framework/**", paths)
         self.assertFalse([p for p in paths if p.startswith("docs/")], paths)
-        self.assertIn("a docs-only", checked)
-
-    def test_the_runs_of_the_checks_name_their_revision(self):
-        checked = section(read(SETUP_CHECKS), "What was checked")
-        self.assertIn("f7d3fab", checked)
-        self.assertIn("not a published commit", checked)
-        self.assertNotIn("at that revision", checked)
 
     def test_the_wsl_daemon_start_failure_row_is_there_and_labelled(self):
         row = next(line for line in read(TROUBLE).splitlines() if "iptables" in line)

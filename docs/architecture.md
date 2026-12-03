@@ -184,8 +184,8 @@ What exists today:
 
 | Image | What it is | Source |
 | --- | --- | --- |
-| Product starter image | The single maintained starter image of a product ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) M2). It holds the Core example until it becomes framework based (ADR-0032 follow-up 3) | `templates/product/app/` |
-| Framework base image | The framework with every service and no application, and the `minimal` build check | `tests/framework/fixture/image/`, a test fixture until the starter image change |
+| Product starter image | The single maintained starter image of a product ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) M2): framework based, with `src/main.c` and `src/app.c`. The Core example without the framework is the sample `samples/core_product/` | `templates/product/app/` |
+| Framework base image | The framework with every service and no application, and the `minimal` build check | `tests/framework/fixture/image/`, a test fixture. Its convergence into the starter image ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) follow-up 3) is open |
 | Accepted normal board image | The restore image of the board test tooling | `tests/board_images/integration_probe` |
 | Integrated management image | A `native_sim` image of the management services ([integrated image](ssh-integrated-image.md)) | `tests/native/management_ssh` |
 

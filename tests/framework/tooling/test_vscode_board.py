@@ -555,13 +555,12 @@ class Docs(unittest.TestCase):
     def test_no_current_file_names_an_old_task_profile_or_build_path(self):
         names = subprocess.check_output(["git", "-C", str(ROOT), "ls-files"], text=True).splitlines()
         # The framework's own pages and editor files. Crux's pages and .vscode/ keep Crux's task names and build
-        # paths, and the changelog, history and findings record the old names on purpose.
-        framework = ("docs/framework/", "scripts/framework/", "tests/framework/fixture/product_template/", "tests/framework/fixture/image/",
+        # paths, and the changelog records the old names on purpose.
+        framework = ("docs/framework/", "scripts/framework/", "tests/framework/fixture/image/",
                      "framework/", "tests/framework/")
         current = [n for n in names
                    if ((n.endswith(".md") and n.startswith(framework))
                        or n.startswith("scripts/framework/pending/clangd"))
-                   and not n.startswith(("docs/framework/history/", "docs/framework/findings/"))
                    and n != "docs/framework/changelog.md"]
         self.assertIn("scripts/framework/pending/clangd", current)
         self.assertTrue(current)

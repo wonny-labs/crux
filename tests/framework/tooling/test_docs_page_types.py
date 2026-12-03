@@ -6,7 +6,7 @@ now. Change history, dates, verification trails and status have their own homes.
 usual lexical markers of those topics and fails only when a page has more of them than its entry in
 fixtures/docs_page_types.json. Fixing a page lowers its entry; an entry is never raised.
 
-Dated pages (docs/framework/findings, docs/framework/history, docs/framework/changelog.md) are not scanned.
+The dated change log (docs/framework/changelog.md) is not scanned; no framework folder holds dated pages.
 """
 
 import json
@@ -21,8 +21,9 @@ FIXTURE = pathlib.Path(__file__).resolve().parent / "fixtures" / "docs_page_type
 CURRENT_TYPES = {"entry", "tutorial", "how-to", "reference", "explanation"}
 OTHER_TYPES = {"record", "history"}
 
-# Folders whose pages are dated and not scanned.
-TYPED_FOLDERS = {"docs/framework/findings/": "record", "docs/framework/history/": "history"}
+# Folders whose pages are dated and not scanned. The framework's findings notes and setup-check history are
+# deleted, so none is left and every framework page is scanned.
+TYPED_FOLDERS = {}
 UNSCANNED = {"docs/framework/changelog.md"}
 
 MONTHS = ("January|February|March|April|May|June|July|August|September|"
@@ -36,14 +37,14 @@ RULES = {
         r"|\b(?:moved|renamed) from\b|\bpreviously\b|\bno longer\b|\bformerly\b"
         r"|\bwill be (?:frozen|removed|deprecated)\b",
         re.IGNORECASE,
-        "change history: CHANGELOG or docs/framework/history/",
+        "change history: the release notes or Git history",
     ),
     "provenance": (
         r"\bmerged in \[?(?:PR|pull request)\b|\bfor review in a Draft PR\b"
         rf"|\b(?:on|since|until|of) \d{{1,2}} (?:{MONTHS}) 20\d\d\b"
         rf"|\b(?:{MONTHS}) \d{{1,2}},? 20\d\d\b",
         re.IGNORECASE,
-        "provenance and dates: the pull request, the issue, CHANGELOG or docs/framework/history/",
+        "provenance and dates: the pull request, the issue or the release notes",
     ),
     "status": (
         r"^Status:|\bExperimental\b|\bUnstable\b|\bto be removed\b|\bdeprecated\b",
@@ -56,7 +57,7 @@ RULES = {
         r"|\b(?:untested|unverified|unrun)\b|\bnot (?:yet )?(?:tested|verified|reproduced)\b"
         r"|\bgeneral knowledge\b|\b(?:ran|run) once on\b|\bnot yet (?:run|possible|decided)\b",
         re.IGNORECASE,
-        "verification trails and routes not run: docs/framework/history/setup-checks.md or the issue",
+        "verification trails and routes not run: the pull request or the issue",
     ),
 }
 
@@ -175,8 +176,9 @@ class DocsPageTypesTest(unittest.TestCase):
 
     def test_typed_folders_and_unclassified_pages(self):
         self.assertEqual("reference", page_type("docs/framework/new-page.md", {}))
-        self.assertEqual("history", page_type("docs/framework/history/x.md", {}))
-        self.assertEqual("record", page_type("docs/framework/findings/x.md", {"docs/framework/findings/x.md": "how-to"}))
+        # The removed dated folders get no type of their own: a page that comes back there is classified like any other.
+        self.assertEqual("reference", page_type("docs/framework/history/x.md", {}))
+        self.assertEqual("how-to", page_type("docs/framework/findings/x.md", {"docs/framework/findings/x.md": "how-to"}))
 
 
 if __name__ == "__main__":

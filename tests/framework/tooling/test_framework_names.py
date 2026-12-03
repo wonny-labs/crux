@@ -9,7 +9,7 @@ public function is crux_app_ if and only if its first parameter is crux_app_cont
 names, internal ones included, are crux_framework_. These tests fail when an old controller name
 comes back in a tracked file (scripts/framework/check_retired_prefix.py, check B-4, covers the
 crux-controller prefix). The records that keep old names as they were written stay out of
-the scan: CHANGELOG.md, docs/framework/findings/ and docs/framework/history/. So do the names that are not the
+the scan: CHANGELOG.md. So do the names that are not the
 framework's: the Zephyr module name crux-controller (and with it ZEPHYR_CRUX_CONTROLLER_MODULE),
 Crux's test image symbol CRUX_CONTROLLER_M3, and the Kconfig symbols of removed options that tests
 and notes name as history.
@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 import framework_trees  # noqa: E402
 
 # Files that keep old names on purpose: records, and this file, which spells the old roots.
-KEPT = ("docs/framework/changelog.md", "docs/framework/findings/", "docs/framework/history/", "tests/framework/tooling/test_framework_names.py")
+KEPT = ("docs/framework/changelog.md", "tests/framework/tooling/test_framework_names.py")
 
 OLD_NAMES = re.compile(
     r"\bcontroller_(?:framework|app)_\w*"

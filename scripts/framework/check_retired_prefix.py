@@ -8,8 +8,8 @@ any old spelling is a leftover or a product that reaches the old names: crux_fwk
 crux-fwk..., crux::fwk and the header path crux/fwk/.
 
 Read: every tracked and every untracked, not ignored, text file of the whole repository. Left out:
-the retained records (docs/evidence/, docs/history/, docs/framework/findings/,
-docs/framework/history/, docs/framework/changelog.md, any CHANGELOG.md), the rename tool that maps
+the retained records (docs/evidence/, docs/history/, docs/framework/changelog.md, any
+CHANGELOG.md), the rename tool that maps
 the old names (scripts/framework/migrate_names.py, rename-map.tsv, its test and fixtures), this
 check and its test, and ADR-0032 and its test, which name the retired prefix on purpose.
 
@@ -29,8 +29,6 @@ OLD = re.compile(r"(?:(?<![A-Za-z0-9_])|(?<=CONFIG_))(?:crux_fwk\w*|CRUX_FWK\w*|
 LEFT_OUT = (
     "docs/evidence/",
     "docs/history/",
-    "docs/framework/findings/",
-    "docs/framework/history/",
     "docs/framework/changelog.md",
     "scripts/framework/migrate_names.py",
     "scripts/framework/rename-map.tsv",

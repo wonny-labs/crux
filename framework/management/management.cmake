@@ -14,7 +14,7 @@
 # The route sources are Crux's own files. crux_web_routes() hands each of them its private include
 # directories as a property of that one source, so `app` gets no include directory from here and
 # this file adds none. If that does not compile from this repository, the capability stops: there is no
-# private include path to fall back on (docs/framework/findings/s6-https-management.md).
+# private include path to fall back on.
 #
 # The entropy rules of the board image are in entropy.cmake, which only the image includes: the
 # native_sim scenario includes this file and has a test entropy source on purpose.
@@ -40,7 +40,7 @@ include("${crux_root}/components/web/management/sources.cmake")
 
 target_compile_definitions(app PRIVATE
     MANAGEMENT_PLATFORM_VERSION="zephyr-${KERNEL_VERSION_STRING}"
-    MANAGEMENT_PROJECT_VERSION="crux-controller-management")
+    MANAGEMENT_PROJECT_VERSION="crux-management")
 
 set(route_sources ${CRUX_WEB_SESSION_ROUTES} ${CRUX_WEB_MANAGEMENT_ROUTES})
 target_sources(app PRIVATE ${route_sources})

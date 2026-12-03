@@ -24,7 +24,7 @@ flowchart TD
     CW -. "group filter keeps off" .-> OFF
 ```
 
-A product that uses the framework imports Crux the same way: [`tests/framework/fixture/product_template/west.yml`](../../tests/framework/fixture/product_template/west.yml) blocks the three wolf projects and switches on `crux-secure-management` and `crux-framework-test`.
+A product that uses the framework imports Crux the same way: [`templates/product/west.yml`](../../templates/product/west.yml), the manifest of the starter image, blocks the three wolf projects and switches on `crux-secure-management` and `crux-framework-test`.
 
 ## Projects
 
@@ -61,7 +61,7 @@ The Crux manifest puts the Mbed TLS modules (`mbedtls`, `tf-psa-crypto`) in `cru
 
 `scripts/framework/check_mbed_only.py` reads `west list --all -f '{name} {active}'` and fails if a wolf project is listed at all, if Reliance Edge is active, if the Mbed pair is active in the default workspace, or if it is not active with the group on. In the group-on state it also compares with the default listing: the projects that become active must be exactly the Mbed pair, so a project that the group would activate beyond the Mbed pair fails the check. The `West pins` job runs it in both states and runs a negative control (the import without the blocklist, group on) that must fail.
 
-The proof is at the project-list level, and the jobs named below add the fetch. The jobs that build an image, and `West pins`, run `west update` with the group off. The `base build` job and the `Budget` row of `base`, the `Dev container` job, the rebuild comparison and the release dry run switch the group on in their own runner, only after this check has passed, then run `west update` and assert that no wolf project is in the workspace. The nightly product integration and application template checks do the same in their own workspace (`tests/framework/product_integration/run.sh`, `tests/framework/template/run.sh`). A fetch with the group on is not run anywhere else. That enabling the group clones only the Mbed pair rests on west cloning only active projects; `docs/framework/findings/s6-https-management.md` records the first fetch with the group on, at `bb3ffefd`.
+The proof is at the project-list level, and the jobs named below add the fetch. The jobs that build an image, and `West pins`, run `west update` with the group off. The `base build` job and the `Budget` row of `base`, the `Dev container` job, the rebuild comparison and the release dry run switch the group on in their own runner, only after this check has passed, then run `west update` and assert that no wolf project is in the workspace. The nightly product integration and application template checks do the same in their own workspace (`tests/framework/product_integration/run.sh`, `tests/framework/template/run.sh`). A fetch with the group on is not run anywhere else. That enabling the group clones only the Mbed pair rests on west cloning only active projects; the CI run of the former `management` configuration, read from its job logs, records the first fetch with the group on, at `bb3ffefd`.
 
 A blocklist is used and not an allowlist because an allowlist drops Zephyr and everything it imports if `zephyr` is left out of it; the cost is that it names what is known today, so when Crux adds a project to the group, the delta check fails and the blocklist must follow.
 

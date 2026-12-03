@@ -52,6 +52,7 @@ The active part of the [template manifest](../templates/product/west.yml), with 
 ```yaml
 manifest:
   version: "1.2"
+  group-filter: [+crux-secure-management, +crux-framework-test]
   remotes:
     - name: crux
       url-base: https://github.com/wonny-labs
@@ -59,15 +60,22 @@ manifest:
     - name: crux
       remote: crux
       # A template cannot name the Crux commit that holds it, so it follows main.
-      # Pin a tag or SHA: run crux/scripts/update-crux-pin.py once, then
-      # let the pin bot move it. See "Keeping the Crux pin current" in the guide.
+      # Pin a tag or SHA before the first build: run crux/scripts/update-crux-pin.py
+      # once, as README.md says, then let the pin bot move it. See "Keeping the Crux
+      # pin current" in the guide. Never build a release from a branch.
       revision: main
-      import: true
+      import:
+        name-blocklist:
+          - wolfssl
+          - wolfssh
+          - wolfpsa
   self:
     path: product-x
+    userdata:
+      template-revision: none
 ```
 
-This resolves Zephyr and every allowlisted module at the revisions Crux pins. The product repeats no revision. Importing is recommended, not required. See [Pinning by hand](#pinning-by-hand).
+This resolves Zephyr and every allowlisted module at the revisions Crux pins. The product repeats no revision. Importing is recommended, not required. See [Pinning by hand](#pinning-by-hand). The template's starter image is framework based, so its manifest switches on the Mbed TLS modules and the test-only picolibc, and blocks the wolf projects of the same group by name. The first `update-crux-pin.py` run writes the Crux SHA as `template-revision`, the record of the commit the copy was made from.
 
 - **First definition wins.** West uses the first definition of a project name. Entries in the product manifest beat anything imported.
 - **Optional groups are off by default.** Crux keeps its secure management stacks in the `crux-secure-management` group. An ordinary workspace does not fetch them. A second group, `crux-reliance`, holds the Reliance Edge file system source, which is GPLv2 only, and is off for the same reason. The wolfSSL TLS backend of those stacks needs a [Zephyr patch](../patches/zephyr/README.md#wolfssl-tls-socket-backend) that is not stored in this repository. How a product applies it is the owner's open decision under Issue #185: [HTTPS composition](https-composition.md#how-a-product-applies-the-wolfssl-patch) recommends that the product's own manifest pin a Zephyr fork with the patch applied (option B), and adopts nothing. Crux keeps MCUboot in the `crux-boot` group, at the revision in Zephyr's own manifest at Crux's Zephyr pin. It is Apache-2.0, so the group is off only to keep the fetch small. A product that builds a bootloader enables it with `group-filter: [+crux-boot]`, and does not add a plain `mcuboot` entry of its own. A `name-allowlist` entry would not do: Zephyr puts `mcuboot` in its own `bootloader` group, which Zephyr's `group-filter` keeps active, so MCUboot would be fetched unless Crux also filtered that group, and a product could not turn it on under a Crux group name. The `crux-rtt` group holds the SEGGER RTT sources at Zephyr's pin, for [development images](rtt-development-console.md) only. Their file headers grant redistribution on one condition, that source copies keep the copyright notice, the condition and the disclaimer: a BSD-style licence close to BSD-1-Clause, with no LICENSE file in the repository. It is off so that an ordinary workspace cannot build RTT, and a release image must not use RTT.
@@ -827,7 +835,7 @@ A release writes both forms from the same build:
 - **SPDX 2.3** in `spdx/` is the input of a product's release gates and of vulnerability matching. The SBOM decoder list of Syft, read on its main branch in November 2026, has SPDX tag-value and SPDX JSON decoders and none for SPDX 3 JSON-LD.
 - **SPDX 3.0** in `spdx3/` is the form for receivers who ask for SPDX 3. The outward SBOM is reduced from this set. It has its own folder so that no `*.jsonld` file lands among the `*.spdx` files that a product's gates read.
 - `scripts/check-spdx-output.py --spdx2 <dir> --spdx3 <dir>` checks the pair: the four documents in each folder and no file of the other form, the 2.3 header, the SPDX 3.0.1 JSON-LD context, exactly one `SpdxDocument` and spec version 3.0.1 in each 3.0 file, `ExternalMap` hints that name a file in the folder, and the same package names in both forms. It checks structure only. It does not validate against the SPDX JSON Schema or the SHACL shapes of the SPDX model, and it does not judge suppliers, identifiers or licences.
-- `scripts/test-product-template.sh` writes both forms from the template build and runs the check, so CI checks real output of the pinned Zephyr.
+- `scripts/test-product-template.sh` writes both forms from the build of the Core product sample `samples/core_product` and runs the check, so CI checks real output of the pinned Zephyr.
 
 What follows was read in the source at v4.4.2 and not read again at v4.5.0:
 
@@ -853,14 +861,14 @@ Linux products are not covered yet. There is no Yocto layer.
 - That proof of concept ran prototype versions of the pin check and the gate, not the ones in this repository. Its `.config` comparison across paths also removed `# CONFIG_X is not set`, which `firmware_identity` keeps.
 - `tests/build/test_product_template.py` runs the template manifest through real west 1.5.0, `west crux-pins`, the frozen-manifest flow and input capture for the build record. West 1.5.0 is the version that the Zephyr workflow and the Dev Container pin, and the Host CI job installs it and runs the tests that need it. The tests use local throwaway repositories in place of every remote and build nothing with Zephyr.
 - A one-off check on a GitHub runner followed the release flow in this guide through the template's own manifest, against the real upstream repositories. It used the tools in this repository, with `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`, at two workspace paths. `west crux-pins` reported `OK`, the build record passed, and `firmware_identity` and `zephyr.bin` were identical. Builds with `-DBUILD_VERSION` set were also byte-identical across the two paths. With Zephyr v4.4.0 in the manifest, `west crux-pins` failed on `zephyr` and `hal_nxp`, a default configure warned and continued, and the required option stopped it. That check is not part of CI.
-- `scripts/test-product-template.sh <board>` runs in one [shard](ci-zephyr-shards.md#shards) of the Zephyr workflow, and that workflow does not run for [documentation-only changes](ci-zephyr-shards.md#documentation-only-changes). It runs the west-based tests, runs `west crux-pins` on Crux's own workspace, cross-builds `app/`, and writes and checks the SPDX 2.3 and SPDX 3.0 SBOM of that build.
+- `scripts/test-product-template.sh <board>` runs in one [shard](ci-zephyr-shards.md#shards) of the Zephyr workflow, and that workflow does not run for [documentation-only changes](ci-zephyr-shards.md#documentation-only-changes). It runs the west-based tests, runs `west crux-pins` on Crux's own workspace, cross-builds the Core product sample `samples/core_product` for the board, runs it on `native_sim/native/64` with Twister, and writes and checks the SPDX 2.3 and SPDX 3.0 SBOM of the board build.
 - `tests/build/test_product_template.py` also takes these routes through real west 1.5.0 and `west crux-pins`: an upstream branch across two deliveries, delivery lines with a fix on the older one, the hash-list check, a commercial edition under a new project name, a reused project name that must fail, a hand-pinned manifest with no import or with a Zephyr-only import, and the steps for a Zephyr patch release. All of these used invented local repositories. None of these routes built anything with Zephyr.
 - `tests/build/test_crux_pins.py` runs `west crux-pins` through real west 1.5.0 on local throwaway repositories, and `tests/build/test_zephyr_baseline.py` evaluates the gate in `zephyr/CMakeLists.txt` with a mock Zephyr. Neither uses a real Zephyr build.
 - `tests/build/test_update_crux_pin.py`, `tests/build/test_open_pin_pr.py` and `tests/build/test_crux_pin_bot.py` run the pin scripts on local throwaway Git repositories, with a fake `gh` and a local fake of the Bitbucket Cloud pull request API. No real GitHub, Bitbucket or Jenkins job ran them.
 
 **What was not run**
 
-- A regular CI build through the template's own manifest. `scripts/test-product-template.sh <board>` runs in the Zephyr workflow, but it builds inside Crux's own workspace.
+- A per-change CI build through the template's own manifest. `tests/framework/template/run.sh` builds a copy of the starter image through its own manifest in the nightly `template` job only, so a pull request does not run it. `scripts/test-product-template.sh <board>` runs in the Zephyr workflow for each code change, but inside Crux's own workspace.
 - A real hosted git server. Local repositories stood in for it, so server behaviour, authentication and clone URL forms are untested.
 - A real commercial module or vendor delivery. `vendor-runtime` was an invented stand-in. A vendor merge with a conflict was not tried.
 - The comparison of a soft fork with patch files on a fresh workspace.

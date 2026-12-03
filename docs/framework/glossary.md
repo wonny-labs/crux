@@ -65,16 +65,15 @@ and the overlays `boards/net.overlay`, `boards/management.overlay` and `boards/r
 **Base image.** The image of the build configuration `base`.
 
 **Capability.** A service as the recipe [adding-a-capability.md](adding-a-capability.md) adds it: one thing that the
-base image shows a product how to do with Crux. The notes in `docs/framework/findings/` and `docs/framework/history/` use the word for
-the build configurations from `workload` to `management`, which `main` does not build.
+base image shows a product how to do with Crux. Earlier records use the word for the build configurations from
+`workload` to `management`, which `main` does not build.
 
 **Step.** In a CI workflow, one entry of a job (`framework-ci.yml`, `framework-budget.yml`). In [release.md](release.md) the table "Step, Tool,
-What fails the run" lists the actions of the release dry run. The notes in `docs/framework/findings/` and `docs/framework/history/`
-also use step ids, S0 to S6, for the build configurations of that time; the [findings index](findings/README.md)
-maps each id to its name.
+What fails the run" lists the actions of the release dry run. The [board records](../evidence/framework/README.md)
+also use step ids for the build configurations of that time: S2 is `net` and S3 is `file`.
 
-**Stage.** A planning label that the notes in `docs/framework/findings/` and `docs/framework/history/` use for phases of the repository's own work. It is not a property of the code, and no current
-document defines it. `docs/framework/findings/s2-first-board-run.md` says "an earlier platform stage", which means a phase
+**Stage.** A planning label that earlier records use for phases of the repository's own work. It is not a property of the code, and no current
+document defines it. The board record of the `net` image (`docs/evidence/framework/s2-first-board-run.md`) says "an earlier platform stage", which means a phase
 of Crux. The delivery stages of
 the framework are a different thing, defined in the [specification](design/controller-framework-spec.md#82-delivery-stages).
 
@@ -136,9 +135,8 @@ turns on the Crux targets `crux::sockets` and `crux::netif` (`tests/framework/fi
 
 **Baseline gate.** The CMake option `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`, which every CI build of the
 board image passes. It makes the Crux module refuse a Zephyr that is not the verified baseline
-([release.md](release.md), the Build row). The gate is in Crux, not here. One quirk is recorded in
-`docs/framework/findings/s3-file-composition.md` (friction 5): CMake prints that the variable was "not used by the
-project" even when the gate passes.
+([release.md](release.md), the Build row). The gate is in Crux, not here. One quirk: CMake prints that
+the variable was "not used by the project" even when the gate passes.
 
 **Workspace.** The west workspace: the parent folder that holds the clone `crux` next to `.west/` and
 the projects that the manifest fetches (`zephyr/`, `modules/`). The Dev Container mounts it at
@@ -160,15 +158,10 @@ manifest. `west crux-pins` checks the pins in CI ([framework checks](contributin
 GitHub. The facts that matter are stated in the text next to them, and the documents do not depend on the content
 of an issue.
 
-**Finding.** A note under `docs/framework/findings/` that records what building a capability or asking a question taught
-about this repository's use of Crux. Each statement in a finding carries a label, and the label set differs by note: Measured, Inferred and Open
-(the `file` note, where "Measured" means that a CI job produced the result), Measured, Inferred, Recorded and Open
-(the `system` and `sntp` notes, where "Measured" means that it was run locally while the note was written), Verified,
-Inferred and Not verified (the `management` groundwork note), Verified, Inferred, Recorded and Open (the `management` composition note),
-Measured and Not shown (the `net` board-run note), and Recorded and Not shown (the `base` reset-button note, where
-"Recorded" means stated in the issue that reported the run). In the other notes, "Recorded" is a CI result read from the job logs at a named revision. A finding is kept as written: when the pin or the facts
-move, a later result is added as a dated update or a banner and the recorded reading is not rewritten, so each
-note names the revision it was read at.
+**Finding.** A point that a review raises (see PASS, REVISE and ESCALATE). The two
+[board records](../evidence/framework/README.md) label each statement: Measured and Not shown (the `net` record), and
+Recorded and Not shown (the `base` record, where "Recorded" means stated in the issue that reported the run). A record
+is kept as written, so each names the revision it was read at.
 
 **Budget.** The static resource check. The `Budget` job in `.github/workflows/framework-budget.yml` builds `minimal` and
 `base`, reads the memory region table and the ROM and RAM reports, and `scripts/framework/budgets/check.py` compares them
@@ -210,7 +203,7 @@ Crux, and any run on a board ([board page](board-bring-up.md)). A review `PASS` 
 decisions and does not make them. "The project owner" and "the repository owner" (the wording of
 [release.md](release.md) and [security.md](security.md)) mean the same role.
 
-**Maintainer.** Not a separate role. The board-run note of the `net` image (`docs/framework/findings/s2-first-board-run.md`) says "the repository maintainer" and means the owner.
+**Maintainer.** Not a separate role. The board record of the `net` image (`docs/evidence/framework/s2-first-board-run.md`) says "the repository maintainer" and means the owner.
 No document gives rights to a "maintainer".
 
 **Reviewer.** Someone who did not write the change and who reads the actual files and the check results, as
@@ -225,8 +218,7 @@ blocking finding is an unmet acceptance criterion, a broken rule of `AGENTS.md` 
 - `ESCALATE`: the owner has to decide.
 
 Other findings go in the pull request. A `PASS` does not grant merge, scope, hardware or release authority:
-merging a pull request needs the owner's approval. A review finding is not the same thing as a *finding* under
-`docs/framework/findings/` (see Finding above).
+merging a pull request needs the owner's approval.
 
 **Files that need a reviewed change.** This repository's term for the files whose change a reviewer must look at
 with care, because they hold the checks, the boundary lists, the manifests, the limits or the rules. The list is in
@@ -242,7 +234,7 @@ The [framework specification](design/controller-framework-spec.md#10-terms) uses
 host peer. "Two runs on one bench" means the same board and the same setup both times.
 
 **Gated procedure.** The fixed sequence of the `net` board runs: identify the board, program it, run the host checks,
-restore. Its approvals and guard checks are recorded in `docs/framework/findings/s2-first-board-run.md`, "Method". The
+restore. Its approvals and guard checks are recorded in `docs/evidence/framework/s2-first-board-run.md`, "Method". The
 procedure and its driver are
 not in this repository: the driver is the Crux target test driver, and the run records are kept privately.
 
@@ -289,16 +281,15 @@ through which the Ethernet controller configures it. The Crux reference composit
 correction" that `tests/framework/fixture/image/conf/base.conf` does not; the board runs of the `net` image, which used the same
 `boards/net.overlay`, show the link coming up without it.
 
-**Friction.** A heading used in findings for a point where using the public Crux interface took extra work, was
+**Friction.** A heading used in the `net` board record for a point where using the public Crux interface took extra work, was
 unclear or was blocked.
 
-**Mutation run.** A check of a test: change the code on purpose and see whether the test fails. The time
-synchronisation note (`docs/framework/findings/s5-time-synchronisation.md`) records five such runs of the time policy.
+**Mutation run.** A check of a test: change the code on purpose and see whether the test fails.
 
 ## Wording that differs between files
 
 These are differences that a reader may trip over. Each is explained here and the files are kept as they are.
 
-- The notes in `docs/framework/findings/` and `docs/framework/history/` name the build configurations of their time (`workload` to
+- The [board records](../evidence/framework/README.md) and earlier records name the build configurations of their time (`workload` to
   `management`, step ids S1 to S6) and the files of those configurations. They are records; the current builds are
   `base` and `minimal`.

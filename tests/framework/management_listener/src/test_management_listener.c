@@ -40,7 +40,7 @@
 /* The trust anchor of the client: the framework's certificate, added as a CA under another tag. */
 #define CLIENT_CA_TAG 2
 /* A name in the framework's certificate, so that the hostname check passes. */
-#define SERVER_NAME "crux-controller"
+#define SERVER_NAME "crux"
 /* The listener opens on Zephyr's own thread, so the first connects can be refused. */
 #define CONNECT_ATTEMPTS 40
 #define CONNECT_RETRY_MS 100

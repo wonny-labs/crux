@@ -1,6 +1,6 @@
 # Portable Serial contract
 
-**Freeze notice.** Serial is frozen for new product code: no new features and no real-time extension. New product code uses Zephyr directly for threads, locks, queues and UARTs; see [Choosing an API](choosing-an-api.md). This adds no promise and removes none. The contract below and its tests and evidence stay as they are, and existing users keep working. The product template's [domain include check](../templates/product/README.md#zones-and-the-domain-include-check) rejects the header in a product's domain.
+**Freeze notice.** Serial is frozen for new product code: no new features and no real-time extension. New product code uses Zephyr directly for threads, locks, queues and UARTs; see [Choosing an API](choosing-an-api.md). This adds no promise and removes none. The contract below and its tests and evidence stay as they are, and existing users keep working. The product template's [domain include check](../templates/product/README.md#check-the-whole-product-repository) rejects the header in a product's domain.
 
 The [approved design](design/serial-design.md), approved on
 24 October 2026, defines the four functions in `<crux/serial.h>` and remains the

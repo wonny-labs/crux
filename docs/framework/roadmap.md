@@ -24,7 +24,7 @@ are the reference when this page and a commit disagree. Terms such as
 - The application interface (descriptor, channels, status items, parameters, data root, operator stop and start) is
   in the module at the lowest stability tier; a fixture application exercises it in `native_sim` scenarios only, and
   no product uses it yet.
-- The application template (`tests/framework/fixture/product_template/`) is a folder that a product team copies once. A copy builds and runs on
+- The starter image (`templates/product/`) is a folder that a product team copies once. A copy builds and runs on
   `native_sim` and builds for the board in the nightly checks; it has not run on a board.
 - No readiness level of the [specification](design/controller-framework-spec.md#83-readiness-levels) is declared.
 - There is no release and no tag.
@@ -34,7 +34,7 @@ are the reference when this page and a commit disagree. Terms such as
 | Build configuration | What it adds | What the repository has for it | On a board |
 |---|---|---|---|
 | `minimal` | The clock of Crux Time answers | A CI build for the board. No scenario. | not run |
-| `base` | The base image: the framework from the Zephyr module `crux`, with web management over HTTPS, the serial command line on LPUART3 (alias `crux-serial0`), time synchronisation over SNTP and health supervision with WDOG1 and a retained region in OCRAM2, on a static IPv4 network, on a RAM disk; operator commands on the serial command line (`status`, `application stop` and `start`, `reboot`, `recovery clear` and `exit`, `factory reset`) | One `native_sim` image with seventeen ordered cases that builds the framework from the module and runs its start function (each step reported, a second start refused, the listener accepting a connection, on an emulated UART the console's prompt, a refused login without accounts, the first-account setup, a refused second setup and a login that runs a command, the start order and degraded state of supervision with no watchdog, an HTTPS login of the first account, every registered serial command typed without a login before and after the first account, each refused with the volume unchanged, and a read-only account refused every command and the one web route that its role does not permit); two `native_sim` scenarios over several restarts of the simulated process (a stalled step, a fatal error, stalled framework threads, safe mode and its exit; a software reset with no watchdog); `native_sim` scenarios `application` (the application interface, operator stop and start, faults and deadlines with a fixture application, a refused TLS certificate), `application_held` (no start without a watchdog), `storage` (the data root limit, the factory reset with a power cut, failed logins), `storage_port` (a volume that does not mount without the formatting service, and a file where a store directory goes, each failing the storage step without formatting the volume), `time_sync` (the framework's own thread against a UDP responder: refused answers, the first answer, the threshold, a correction, a refused step, the re-synchronisation and a stale clock), `management_listener` (the served certificate, a TLS 1.2-only client refused, plain HTTP not answered, the page files, and a poll without the request header refused) and `interactive` (from the host: HTTPS over TLS 1.3, the first account and login on the console, and the certificate and the account kept over a restart); host tests of the startup sequence, the reset rules, the supervision decisions, the states, the time synchronisation policy and the management policy; and a CI build for the board with the Mbed TLS group switched on in its own runner. | boot log lines across resets only ([finding](findings/base-reset-buttons.md)); services not run |
+| `base` | The base image: the framework from the Zephyr module `crux`, with web management over HTTPS, the serial command line on LPUART3 (alias `crux-serial0`), time synchronisation over SNTP and health supervision with WDOG1 and a retained region in OCRAM2, on a static IPv4 network, on a RAM disk; operator commands on the serial command line (`status`, `application stop` and `start`, `reboot`, `recovery clear` and `exit`, `factory reset`) | One `native_sim` image with seventeen ordered cases that builds the framework from the module and runs its start function (each step reported, a second start refused, the listener accepting a connection, on an emulated UART the console's prompt, a refused login without accounts, the first-account setup, a refused second setup and a login that runs a command, the start order and degraded state of supervision with no watchdog, an HTTPS login of the first account, every registered serial command typed without a login before and after the first account, each refused with the volume unchanged, and a read-only account refused every command and the one web route that its role does not permit); two `native_sim` scenarios over several restarts of the simulated process (a stalled step, a fatal error, stalled framework threads, safe mode and its exit; a software reset with no watchdog); `native_sim` scenarios `application` (the application interface, operator stop and start, faults and deadlines with a fixture application, a refused TLS certificate), `application_held` (no start without a watchdog), `storage` (the data root limit, the factory reset with a power cut, failed logins), `storage_port` (a volume that does not mount without the formatting service, and a file where a store directory goes, each failing the storage step without formatting the volume), `time_sync` (the framework's own thread against a UDP responder: refused answers, the first answer, the threshold, a correction, a refused step, the re-synchronisation and a stale clock), `management_listener` (the served certificate, a TLS 1.2-only client refused, plain HTTP not answered, the page files, and a poll without the request header refused) and `interactive` (from the host: HTTPS over TLS 1.3, the first account and login on the console, and the certificate and the account kept over a restart); host tests of the startup sequence, the reset rules, the supervision decisions, the states, the time synchronisation policy and the management policy; and a CI build for the board with the Mbed TLS group switched on in its own runner. | boot log lines across resets only ([finding](../evidence/framework/base-reset-buttons.md)); services not run |
 
 Crux has a simulated `native_sim` watchdog (`CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG`); the framework
 scenario `tests/framework/recovery` uses it.
@@ -75,7 +75,7 @@ TCP exchange image that `main` does not build.
 
 For `base`, one board, revision not confirmed, ran an image whose code matches `main` at `23c682d`.
 The retained boot record survived the SW1 reset button and not the SW7 power-on reset button
-([finding](findings/base-reset-buttons.md), with its full "Not shown" list).
+([finding](../evidence/framework/base-reset-buttons.md), with its full "Not shown" list).
 
 The record of the `net` image: it ran twice, on one RT1060-EVKB Rev B on one bench, with the same image and the same
 gated procedure, and the board was restored to the accepted normal image afterwards. The base image reuses its board
@@ -84,16 +84,14 @@ Ethernet link come up without the MDIO correction that the Crux sample applies, 
 TCP exchange with a host peer was echoed; the exchange was informational, not a pass criterion. Two boots on one
 bench are evidence collection, not qualification: they show nothing about another board or bench, a cold power
 cycle, run-time values or a repeated exchange. The record, with its full "Not shown" list, is
-[docs/framework/findings/s2-first-board-run.md](findings/s2-first-board-run.md).
+[docs/evidence/framework/s2-first-board-run.md](../evidence/framework/s2-first-board-run.md).
 
 No `minimal` image has run on a board. No release exists, so no released image has run anywhere. A green `native_sim` run is not a board run and a CI build is not a board run.
 
 ## What is not yet possible, and why
 
 Everything below is a Crux management feature or something around one. The licence facts and the SSH and SFTP
-reasons are from [docs/framework/findings/management-has-no-public-composition.md](findings/management-has-no-public-composition.md),
-which was read against an earlier Crux revision (its own "State at the pin" section says so). The
-composition state is from the current code.
+reasons were read against an earlier Crux revision, `a72032b2`. The composition state is from the current code.
 
 The boundary check (`scripts/framework/check_boundary.py`) lets the composition zones include five named Crux composition
 interfaces: `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`,

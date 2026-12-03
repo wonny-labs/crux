@@ -49,7 +49,7 @@ Some content has a fixed home:
 | A component's stability tier, planned removal, tested environments, evidence level and board testing | [Component readiness](component-readiness.md); [ADR-0001](decisions/0001-application-boundary-and-api-stability.md#decision-4-api-stability-and-change-policy) defines the tiers |
 | What changed in a release | The release notes |
 | What a consumer changes to move to a new interface | The "Migration notes" section of that interface's contract |
-| Why the project changed direction | The ADR that decided it; the narrative goes to [`docs/history/`](history/README.md) |
+| Why the project changed direction | The ADR that decided it; its drafting and approval narrative goes to [`docs/history/`](history/README.md) |
 | Which pull request or issue delivered something, and who ran or reported what | The pull request and the issue |
 | The results of a run: measured durations and sizes, logs, what was and was not verified | A record page, the pull request or `docs/evidence/` |
 | Proposals and open choices | `docs/plans/` or the issue |

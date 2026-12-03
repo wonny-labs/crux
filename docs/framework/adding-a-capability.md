@@ -56,7 +56,7 @@ Work in the order of this table. Each row is a small commit with its test first.
 | 1 | Limits and budget | none: the `base` row of `tests/framework/fixture/image/budgets/limits.json` covers the image | none | `Budget base` job: `scripts/framework/budgets/check.py` compares the image with the row |
 | 2 | Plain-C policy | `framework/src/time_sync_policy.[ch]`, `tests/framework/host/CMakeLists.txt` | `tests/framework/host/test_time_sync_policy.c` | `Host tests` job, with the sanitizers off and on, and the coverage gate |
 | 3 | Switch, glue, port, adapter, build, startup step | `framework/Kconfig`, `framework/src/time_sync.[ch]`, `framework/src/time_sync_port.h`, `framework/ports/zephyr/time_sync_zephyr.c`, `framework/CMakeLists.txt`, `framework/src/startup.c` and `framework/src/framework.c` | the tooling tests that read the switch, the build file and the sources (`tests/framework/tooling/test_sntp.py`) | `Tooling tests`; `Boundary check`; the `base` job |
-| 4 | Scenario on `native_sim` | `tests/framework/time_sync/` (`CMakeLists.txt`, `prj.conf`, `app.overlay`, `testcase.yaml`, `src/test_time_sync.c`) | the scenario itself | The `base` job runs `west twister -p native_sim/native/64 -T crux/tests/framework --exclude-tag product`, which runs every scenario |
+| 4 | Scenario on `native_sim` | `tests/framework/time_sync/` (`CMakeLists.txt`, `prj.conf`, `app.overlay`, `testcase.yaml`, `src/test_time_sync.c`) | the scenario itself | The `base` job runs `west twister -p native_sim/native/64 -T crux/tests/framework`, which runs every scenario |
 | 5 | Image checks | `tests/framework/fixture/image/conf/base.conf`, `scripts/framework/ci/checks.toml` (the checks `base-config` and `base-symbols`, and the `REQUIRE` value of the job `budget-base`) | `tests/framework/tooling/test_ci_tiers.py` and the tooling tests of the checks | The `base` and `Budget base` jobs |
 | 6 | Documents | [capabilities.md](capabilities.md), [architecture.md](architecture.md), `README.md`, `docs/framework/roadmap.md`, the specification and, if Crux taught something, a findings note | the document tests of `tests/framework/tooling` | `Tooling tests` |
 
@@ -161,13 +161,12 @@ if a framework workflow (`framework-*.yml`) uploads an artefact.
 - **[architecture.md](architecture.md)**: the startup step, the thread in the thread table, and the Crux piece in the
   table of Crux pieces.
 - **`README.md`**: a new service in its "What it provides" list.
-- **`docs/framework/roadmap.md`**: the status of the service, with `not run` on a board until a finding
-  records a board run.
+- **`docs/framework/roadmap.md`**: the status of the service, with `not run` on a board until a board record
+  shows a board run.
 - **The specification** (`docs/framework/design/controller-framework-spec.md`): the requirement or criterion the service meets.
-- **Findings note**, when using Crux taught something: label each statement Measured (you ran it and name the command),
-  Inferred (read from Crux source, not run) or Open. Results that only CI can produce are written
-  as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded. Add a row to
-  `docs/framework/findings/README.md`.
+- **What using Crux taught**, when it taught something: in the pull request, label each statement Measured (you ran it
+  and name the command), Inferred (read from Crux source, not run) or Open. Results that only CI can produce are written
+  as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded.
 - **The pull request**: a breaking change to a public interface carries a `BREAKING CHANGE:` footer; release notes per tag replace a change log ([CONTRIBUTING.md](../../CONTRIBUTING.md#versions-and-releases)).
 - **[Framework checks](contributing.md)**: its static analysis section states how many sources the host tests build and how many sources
   clang-tidy does not analyse, and `tests/framework/tooling/test_contributing_standard.py` checks those counts against the
@@ -262,7 +261,7 @@ off on purpose, each with its reason. For drivers it says that a driver or netwo
 
 **How a capability reaches a device.** No source of this repository includes a driver header, and the boundary check
 would fail one. Health supervision names the devicetree alias `crux-watchdog0` and Kconfig options, and Crux System
-calls the watchdog and HWINFO drivers inside its own binding ([findings/s4-system-composition.md](findings/s4-system-composition.md)).
+calls the watchdog and HWINFO drivers inside its own binding.
 The framework's own Zephyr use is the kernel, the SNTP library and the supervision headers in the adapter zone and the
 file system in the composition zone, behind port headers that the core declares
 ([architecture.md](architecture.md#layers-and-zones)).
@@ -280,7 +279,7 @@ change of `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_b
 **Where the reasoning lives.**
 
 - In this repository: [composition-zone.md](composition-zone.md) ("Why a zone", "The adapter zone"),
-  [architecture.md](architecture.md) ("Why zones exist") and the findings notes in `docs/framework/findings/`.
+  [architecture.md](architecture.md) ("Why zones exist").
 - In the Crux documents:
   [`docs/choosing-an-api.md`](../choosing-an-api.md)
   asks three questions in order (an OS or hardware facility, a platform service that Crux provides, the product's own

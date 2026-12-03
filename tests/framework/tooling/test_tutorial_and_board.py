@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 TUTORIAL = "docs/framework/tutorial.md"
 BOARD_PAGE = "docs/framework/board-bring-up.md"
 CI = ROOT / ".github" / "workflows" / "framework-ci.yml"
-NET_NOTE = "docs/framework/findings/s2-first-board-run.md"
+NET_NOTE = "docs/evidence/framework/s2-first-board-run.md"
 
 
 def read(name):
@@ -310,11 +310,11 @@ class BoardPage(Common, unittest.TestCase):
         self.assertNotRegex("\n".join(code_blocks(read(BOARD_PAGE))), r"(?i)(curl|wget)[^\n]*segger")
 
     def test_the_network_values_are_those_of_the_base_image(self):
-        # Approved change: hashes and the capture window are measurements of one run and stay in the net note,
+        # Approved change: hashes and the capture window are measurements of one run and stay in the net board record,
         # which the page links. The values are those of the base image's files.
         page = read(BOARD_PAGE)
         self.assertNotRegex(page, r"\b[0-9a-f]{64}\b")
-        self.assertIn(NET_NOTE.replace("docs/framework/", ""), page)
+        self.assertIn(NET_NOTE.replace("docs/", "../"), page)
         for value in ("192.168.77.1", "192.168.77.2", "02:43:52:55:58:20"):
             self.assertIn(value, page, value)
         self.assertIn('CONFIG_NET_CONFIG_MY_IPV4_ADDR="192.168.77.2"', read("tests/framework/fixture/image/conf/base.conf"))

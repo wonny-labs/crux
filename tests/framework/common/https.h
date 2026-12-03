@@ -13,7 +13,7 @@
 #include <stddef.h>
 
 /* The host name of the requests, a name in the framework's certificate. */
-#define HTTPS_HOST "crux-controller"
+#define HTTPS_HOST "crux"
 
 /*
  * Send one request and read the answer into response (NUL-terminated). extra_headers is NULL or

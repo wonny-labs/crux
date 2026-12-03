@@ -252,6 +252,50 @@ class UpdateCruxPinTest(unittest.TestCase):
         self.assertEqual(CHANGED, self.run_script("--no-hook").returncode)
         self.assertFalse((self.product / "ran").exists())
 
+    def write_starter_manifest(self, revision):
+        # A copy of the starter image records the Crux commit it was made from, unset until the first pin.
+        self.write_manifest(revision, MANIFEST.replace(
+            "    path: product-x\n",
+            "    path: product-x\n    userdata:\n      # Written by the first pin.\n      template-revision: none\n"))
+
+    def template_revision(self):
+        return yaml.safe_load(self.manifest.read_text())["manifest"]["self"]["userdata"]["template-revision"]
+
+    def test_the_first_pin_writes_the_crux_sha_as_the_template_revision(self):
+        self.write_starter_manifest("main")
+        before = self.manifest.read_text().splitlines()
+        result = self.run_script("--to", self.second)
+        self.assertEqual(CHANGED, result.returncode, result.stderr)
+        self.assertEqual(self.second, self.revision())
+        self.assertEqual(self.second, self.template_revision())
+        after = self.manifest.read_text().splitlines()
+        self.assertEqual(len(before), len(after))
+        changed = [b for a, b in zip(before, after) if a != b]
+        self.assertEqual([f"      revision: {self.second}", f"      template-revision: {self.second}"], changed)
+
+    def test_a_later_pin_moves_the_revision_and_keeps_the_template_revision(self):
+        self.write_starter_manifest("main")
+        self.assertEqual(CHANGED, self.run_script("--to", self.second).returncode)
+        result = self.run_script("--to", self.third)
+        self.assertEqual(CHANGED, result.returncode, result.stderr)
+        self.assertEqual(self.third, self.revision())
+        self.assertEqual(self.second, self.template_revision())
+
+    def test_a_dry_run_leaves_the_template_revision_unset(self):
+        self.write_starter_manifest("main")
+        text = self.manifest.read_text()
+        self.assertEqual(CHANGED, self.run_script("--to", self.second, "--dry-run").returncode)
+        self.assertEqual(text, self.manifest.read_text())
+
+    def test_a_full_sha_of_a_local_clone_pins_without_the_remote(self):
+        # The joining steps pin a copy to the commit of a local clone before any west command.
+        self.write_starter_manifest("main")
+        shutil.rmtree(self.crux)
+        result = self.run_script("--to", self.second)
+        self.assertEqual(CHANGED, result.returncode, result.stderr)
+        self.assertEqual(self.second, self.revision())
+        self.assertEqual(self.second, self.template_revision())
+
 
 if __name__ == "__main__":
     unittest.main()

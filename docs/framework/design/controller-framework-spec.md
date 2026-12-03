@@ -470,7 +470,7 @@ FatFs stays a selectable Crux File provider for other products, and a build with
 Whether the reset cause reads WATCHDOG after a WDOG1 reset, whether the retained region survives that reset and a pin reset, whether a software reset reads CPU_LOCKUP together with SOFTWARE, with and without the marker, and whether a power cycle, which reads as PIN, leaves the region invalid are board facts of the RT1060-EVKB.
 A board check early in the Reliability stage shows them, in a run that needs its own board authorisation (section 8.2).
 
-One board has shown part of this, outside that check ([finding](../findings/base-reset-buttons.md)):
+One board has shown part of this, outside that check ([finding](../../evidence/framework/base-reset-buttons.md)):
 a reset by the SW1 button and one by the SW7 power-on reset button both read PIN, and the region survived SW1 and not SW7.
 It shows nothing about a WDOG1 reset, a software reset or a removal of the supply.
 
@@ -695,7 +695,7 @@ A framework source outside the checked trees would escape the check, so every so
 | `tests/` fixture application | The contract test application (section 8.1) | ISO C, the header of `include/`, public `<crux/NAME.h>` headers and the Zephyr headers that its threads need |
 | Application template (section 7.5) | `main()` and the template's tests | ISO C, public `<crux/NAME.h>` headers except the frozen ones, and the header of `include/`; no Zephyr header and no composition interface, for every source of the folder |
 
-- On `main`, the trees `tests/framework/fixture/image/src`, `framework/include`, `framework/test/include`, `framework/src`, `framework/compose` and `framework/ports/zephyr` each have one rule in `RULES`, as have the fixture application's tree `tests/framework/fixture` and the application template's tree `tests/framework/fixture/product_template`; the rest of `tests/` has none. A source file of the module that no rule covers fails the check.
+- On `main`, the trees `tests/framework/fixture/image/src`, `framework/include`, `framework/test/include`, `framework/src`, `framework/compose` and `framework/ports/zephyr` each have one rule in `RULES`, as have the fixture application's tree `tests/framework/fixture` and the application template's tree `templates/product/app` (the starter image, ADR-0032 M2); the rest of `tests/` has none. A source file of the module that no rule covers fails the check.
 - Each new header is a separate reviewed boundary change under CONTRIBUTING.md "The framework", with its reason in [composition-zone.md](../composition-zone.md) and a case in `tests/framework/tooling/test_boundary.py`.
   The two composition interfaces of the Framework completion stage, `<crux/service_priority_zephyr.h>` and `<crux/credential_store_zephyr.h>`, are in the allow-list.
 - Not on `main` (proposed, a reviewed boundary change): `zephyr/fs/littlefs.h` for the composition zone, for the LittleFS mount, because Crux's LittleFS File provider mounts nothing by itself (Crux at the pin, `framework/Kconfig:461-486`).

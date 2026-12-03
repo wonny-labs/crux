@@ -71,7 +71,7 @@ if(CONFIG_CRUX_FRAMEWORK)
             "${crux_framework_root}/framework/src/service_progress.c")
         zephyr_library_compile_definitions(
             CRUX_FRAMEWORK_PLATFORM_VERSION="zephyr-${KERNEL_VERSION_STRING}"
-            CRUX_FRAMEWORK_PROJECT_VERSION="crux-controller-framework")
+            CRUX_FRAMEWORK_PROJECT_VERSION="crux-framework")
         add_subdirectory("${crux_framework_root}/framework/compose" crux_framework_compose)
         # crux::security_event: the framework's own events (framework/src/framework_events.h).
         zephyr_library_link_libraries(crux_framework_compose crux::security_event)
