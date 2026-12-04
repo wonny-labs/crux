@@ -249,7 +249,7 @@ class CoverageWorkflowTest(unittest.TestCase):
         self.assertIsNotNone(match, "the report skips the probe directories")
         pattern = re.compile(match.group(1))
         # gcovr matches a filter from the start of the path, like --filter 'components/'.
-        base = "/w/crux-pilot/build/linux/coverage"
+        base = "/w/crux/build/linux/coverage"
         for excluded in ("CMakeFiles/3.28.4/CompilerIdC", "CMakeFiles/3.28.4/CompilerIdCXX",
                          "CMakeFiles/3.28.4/CompilerIdC/tmp"):
             with self.subTest(excluded=excluded):

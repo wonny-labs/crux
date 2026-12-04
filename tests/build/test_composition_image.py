@@ -15,7 +15,7 @@ errors_in = CHECK["errors_in"]
 SERVICE_PORTS = CHECK["SERVICE_PORTS"]
 SERVICES = CHECK["SERVICES"]
 REPOSITORY = Path(__file__).resolve().parents[2]
-BUILD = "/ws/crux-pilot/build/x"
+BUILD = "/ws/crux/build/x"
 EXPECTED_SERVICES = {
     "crux_web_start", "crux_web_session_init", "crux_web_management_init", "crux_web_assets_serve",
     "crux_network_settings_start", "crux_network_settings_cli_commands", "crux_tls_certificate_start",
@@ -30,7 +30,7 @@ EXPECTED_SERVICE_PORTS = {
 }
 
 
-ROOT = "/ws/crux-pilot"
+ROOT = "/ws/crux"
 
 
 def good_image(profile="mbed"):
@@ -61,8 +61,8 @@ class CompositionImageTest(unittest.TestCase):
         self.assertTrue(any("comes from test code" in error for error in found), found)
 
     def test_a_fake_under_the_tests_with_the_real_path_as_its_suffix_fails(self):
-        moved = "/ws/crux-pilot/tests/native/fake/components/access/ports/psa/access_psa.c"
-        lines = [line.replace("/ws/crux-pilot/components/access/ports/psa/access_psa.c", moved)
+        moved = "/ws/crux/tests/native/fake/components/access/ports/psa/access_psa.c"
+        lines = [line.replace("/ws/crux/components/access/ports/psa/access_psa.c", moved)
                  for line in good_image()]
         self.assertTrue(any("crux_access_port_derive: comes from" in error for error in errors(lines)))
 

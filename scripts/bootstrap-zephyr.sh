@@ -9,8 +9,11 @@ if [[ $# -gt 1 || ( $# -eq 1 && "${1:-}" != "--install-sdk" ) ]]; then
     printf 'Usage: %s [--install-sdk]\n' "$0" >&2
     exit 2
 fi
-# crux-pilot is the folder name of older clones, accepted until the consumers have moved.
-if [[ "$repo" != "$workspace/crux" && "$repo" != "$workspace/crux-pilot" ]]; then
+# crux-pilot is the deprecated folder name of clones made before the rename, accepted with a note.
+if [[ "$repo" == "$workspace/crux-pilot" ]]; then
+    printf 'note: the folder name crux-pilot is deprecated; rename the folder to crux. See %s\n' \
+        'docs/getting-started.md#2-folder-layout' >&2
+elif [[ "$repo" != "$workspace/crux" ]]; then
     printf 'Expected repo at %s/crux; got %s\n' "$workspace" "$repo" >&2
     exit 2
 fi
