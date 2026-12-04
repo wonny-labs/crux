@@ -5,12 +5,12 @@ The rules held here:
 
 - the report comes from Zephyr's own way: Twister's --coverage over the scenarios of tests/framework
   on native_sim, with gcovr as its tool, as Zephyr v4.5.0 documents it (doc/develop/test/coverage.rst,
-  "Coverage reports using Twister"), and gcovr is the version that host-coverage pins;
+  "Coverage reports using Twister"), and gcovr is the version that the coverage-host job pins;
 - it is a report only: no threshold, so low coverage never fails the job, and a failure of Twister,
   of a scenario or of the coverage tool still fails the check, because no check may hide a failure;
 - it runs in its own Twister run with its own output folder, so the run of base-native-sim and the
   compile database that static-analysis-zephyr reads stay without coverage instrumentation;
-- it writes its table to the job summary, as host-coverage does, and works without one;
+- it writes its table to the job summary, as the Host coverage job does, and works without one;
 - it runs in the full and nightly tiers but not in the fast tier, as the last check of the base job,
   so that its failure skips no other check.
 """
@@ -61,7 +61,9 @@ class NativeSimCoverage(unittest.TestCase):
         self.assertNotIn("twister-out-base", self.run_text)
 
     def test_gcovr_is_the_version_that_host_coverage_pins(self):
-        pinned = re.findall(r"gcovr==([\d.]+)", ci_map.run("host-coverage"))
+        # The Host coverage job installs gcovr through scripts/ci/jenkins/run-job.sh and coverage.yml.
+        jobs = (ROOT / "scripts" / "ci" / "jenkins" / "run-job.sh").read_text()
+        pinned = re.findall(r"coverage-host\) tools=\"[^\"]*gcovr==([\d.]+)", jobs)
         self.assertEqual(["8.3"], pinned)
         self.assertEqual(pinned, re.findall(r"gcovr==([\d.]+)", self.run_text))
 
@@ -87,7 +89,8 @@ class NativeSimCoverage(unittest.TestCase):
                 self.assertNotIn("CONFIG_COVERAGE", ci_map.run(check_id))
 
     def test_the_host_gate_is_unchanged(self):
-        self.assertEqual(["96"], re.findall(r"--fail-under-line[ =](\S+)", ci_map.run("host-coverage")))
+        script = (ROOT / "scripts" / "coverage-host.sh").read_text()
+        self.assertEqual(["96"], re.findall(r"^floor=(\d+)$", script, re.MULTILINE))
 
 
 if __name__ == "__main__":

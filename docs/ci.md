@@ -9,7 +9,7 @@ The reasons and the options considered are in [ADR-0009](decisions/0009-tiered-c
 | Tier | Runs | Checks | Purpose |
 | --- | --- | --- | --- |
 | `fast` | On GitHub, on every push to a draft pull request; on Jenkins, on a build of a branch other than `main` | The quick checks of every change (format, static analysis, Host build and unit tests, the Python tooling tests, documentation links, Zephyr smoke builds and patch style) plus the checks of the components that the change touches | Feedback within minutes while a change is developed |
-| `full` | On GitHub, on a pull request that is ready for review and on every push to it; on Jenkins, on every change request build, draft or not; on both, after a merge to the default branch | Every check that the change can affect, with advisory Host coverage | The gate before merge |
+| `full` | On GitHub, on a pull request that is ready for review and on every push to it; on Jenkins, on every change request build, draft or not; on both, after a merge to the default branch | Every check that the change can affect, with Host coverage and its gate | The gate before merge |
 | `nightly` | Once a day on the default branch | Every full check whatever the change, plus advisory `native_sim` coverage | Catch what path rules and merge order can miss |
 
 A product repository uses the same three names and the same rules: its own map file lists its own checks.
@@ -94,7 +94,7 @@ It never runs a check that the full tier would not run for the same change.
 
 **Nightly.** Every check of the full and nightly tiers, whatever the change.
 
-**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage. A GitHub draft pull request measures it only when its fast run falls back to the full tier. The `coverage-native-sim` checks are nightly-only.
+**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage and checks the [coverage gate](../tests/suites.md#test-coverage). A fast run selects them too for a change to `framework-product` or `framework-host-tests`, as the framework's own gate did before ([ADR-0009 T12](decisions/0009-tiered-ci.md#t12-one-host-coverage-gate)); otherwise a GitHub draft pull request measures it only when its fast run falls back to the full tier. The `coverage-native-sim` checks are nightly-only.
 On GitHub both run in `coverage.yml`, which plans with the entry point and then calls the coverage scripts directly with its own report steps; the map file lists the same commands for other CI systems, and `tests/build/test_ci_tiers.py` keeps them equal.
 
 ### Comparison base
@@ -149,7 +149,7 @@ Each called workflow can still run alone by hand.
 - A called workflow reports `success` to `ci-gate` when one of its own jobs is skipped by a condition, so no job in a called workflow has one, except the Zephyr summary's `always()`.
 - A fast run, from a draft pull request or a manual run with tier `fast`, reports the gate as `ci-gate (fast)`. Only a full or nightly run reports `ci-gate`, so a draft's pass never satisfies a rule that requires `ci-gate` on the same commit.
 - A called job's check name starts with the name of the job that calls it, for example `zephyr / zephyr io`.
-- A coverage job fails `ci-gate` when its instrumented build or its tests fail. The coverage figures and a failed report step never fail it: the figures have no threshold, and the report step only leaves a warning.
+- A coverage job fails `ci-gate` when its instrumented build or its tests fail, and the Host job also when its [coverage gate](../tests/suites.md#test-coverage) fails. A failed report step only leaves a warning; the gate then fails, because nothing was measured.
 - [`tests/build/test_ci_gate.py`](../tests/build/test_ci_gate.py) fails when another workflow runs for pull requests, a called workflow is not called or not needed by `ci-gate`, a called job gains a condition or a path filter returns.
 
 | Part | Basis |
@@ -159,6 +159,7 @@ Each called workflow can still run alone by hand.
 | A job with `needs` and `always()` as the only required check | Documented but optional: built from documented features ([workflow syntax, `needs`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)); one aggregate check is this project's choice |
 | Another name for fast runs | Project-specific: a job name may use the `github` and `inputs` contexts ([contexts](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts)) |
 | Host coverage on every ready pull request | Project choice, the owner's decision of 28 November 2026 ([ADR-0009 T11](decisions/0009-tiered-ci.md#t11-host-coverage-in-the-full-tier)); whether coverage per change is common practice is not verified |
+| One Host line-coverage gate for Core and the framework | Project policy, the owner's decision of 2 December 2026 ([ADR-0009 T12](decisions/0009-tiered-ci.md#t12-one-host-coverage-gate)); the threshold check is modelled on gcovr's documented `--fail-under-line` |
 
 Limits:
 
@@ -183,8 +184,8 @@ A stage workspace path with a single quote stops the job with an error.
 | --- | --- | --- |
 | 1 | Checkout | The pipeline's checkout, then the [pre-check](#pre-check) of the agent |
 | 2 | Prepare CI Image | [`scripts/ci/jenkins/ci-image.sh`](../scripts/ci/jenkins/ci-image.sh) `prepare` pulls or builds the [CI image](#ci-image), pushes a new one from the default branch, checks its tools, records its digest in `build/ci/ci-image.txt` and hands its reference to the later stages |
-| 3 | Build and Test | Every job of `scripts/ci/checks.toml` except `coverage-host`, one parallel stage each, for the tier of the build |
-| 4 | Code Analysis | The `sonar` stage for every build: Host coverage, then the [SonarCloud](#sonarcloud) analysis of the first-party C code |
+| 3 | Build and Test | Every job of `scripts/ci/checks.toml`, one parallel stage each, for the tier of the build; the `coverage-host` stage holds the [coverage gate](../tests/suites.md#test-coverage) |
+| 4 | Code Analysis | The `sonar` stage for every build: the `coverage-host` job again, for the report, then the [SonarCloud](#sonarcloud) analysis of the first-party C code; a job failure after the report, such as the gate, still sends the analysis and then fails the stage |
 | 5 | Quality Gate | Passes only when the quality gate of this build's analysis is `OK` |
 | 6 | Security Scan | No content yet |
 | 7 | Package | No content yet |
@@ -208,7 +209,7 @@ The job stages keep the job ids as their names, for example `Build and Test / ze
 | 1 | Checkout | `blocking` | A build without its sources or with a blocked required host cannot pass |
 | 2 | Prepare CI Image | `blocking` | Every job stage needs the image |
 | 3 | Build and Test | `blocking` | The full tier is the gate before merge ([Merge rule](#merge-rule)) |
-| 4 | Code Analysis | `warning` | Host coverage was advisory; making it block a merge is a decision still open |
+| 4 | Code Analysis | `warning` | Making the SonarCloud analysis block a merge is a decision still open; the Host coverage gate blocks in Build and Test |
 | 5 | Quality Gate | `warning` | Making the gate block a merge is a decision still open; until SonarCloud is set up the stage fails, so the build is `UNSTABLE` |
 | 6 | Security Scan | `off` | No content yet |
 | 7 | Package | `off` | No content yet |
@@ -315,7 +316,7 @@ If a file of that name is already in the workspace, the script stops and keeps i
 
 The `sonar` stage of Code Analysis runs [`scripts/ci/jenkins/sonar.sh`](../scripts/ci/jenkins/sonar.sh) in the CI image:
 
-1. It runs the `coverage-host` job with the tier `nightly`. The job's checks are in the full tier and skip documentation-only changes; the `nightly` tier selects them for every build, so a fast branch build measures Host coverage too. The token is removed from that job's environment.
+1. It runs the `coverage-host` job with the tier `nightly`. The job's checks are in the full tier and skip documentation-only changes; the `nightly` tier selects them for every build, so a fast branch build measures Host coverage too. The token is removed from that job's environment. The job ends with the coverage gate, which blocks in the `coverage-host` stage of Build and Test; when the job fails after its report exists, the script goes on, sends the analysis and fails at the end with the job's exit status.
 2. It converts the gcovr report to SonarQube's generic coverage format (`build/ci/sonar/coverage.xml`).
 3. Without the settings below, it fails here: Host coverage ran and no analysis was sent. The stage is then never green.
 4. It runs `sonar-scanner` from the CI image with [`sonar-project.properties`](../sonar-project.properties) and the compilation database of the coverage build, `build/coverage/host/compile_commands.json`. The `ci` stage of the Dockerfile installs the scanner with its version and the published SHA-256 of each platform's archive pinned and checked; it downloads from `binaries.sonarsource.com`.
@@ -397,7 +398,7 @@ Open decisions that change these defaults:
 
 Two job stages on one agent without a registry can build the same tag at once; the result is the same image.
 
-Every job stage gets the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build; the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
+Every job stage gets the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build in the `sonar` stage (not re-measured since the framework host tests joined the job), and as much again in the `coverage-host` stage when the tier selects it (the gate); the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
 
 The `changeset` condition of Jenkins is not used: in a change request build it reports the commits since the last build, not the change against the target ([JENKINS-54285](https://issues.jenkins.io/browse/JENKINS-54285)).
 

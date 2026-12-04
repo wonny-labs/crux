@@ -1,7 +1,10 @@
 """Check scripts/coverage-summary.py, which turns gcovr JSON reports into a per-component table.
 
-The script is advisory output only: it must group by component directory, merge several
-reports of the same file, ignore non-code lines, and never fail on a coverage figure.
+Without --fail-under-line the output is advisory: it groups by component directory, merges
+several reports of the same file, ignores non-code lines, and never fails on a coverage figure.
+With --fail-under-line it is the Host coverage gate: the line total of each named area (the
+first directory of a path, such as components/ for Core and framework/) must reach the
+threshold, and a named area with no lines fails, so a missing build cannot pass the gate.
 """
 import importlib.util
 import json
@@ -82,7 +85,7 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("| file | 1 / 2 (50.0%) | - |", text)
         self.assertIn("| time | 1 / 1 (100.0%) | - |", text)
         self.assertIn("| **total** | 2 / 3 (66.7%) | - |", text)
-        self.assertIn("advisory", text.lower())
+        self.assertIn("no threshold applies to a row", text)
 
     def test_command_line_reads_files_and_exits_zero_even_at_zero_percent(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -102,6 +105,72 @@ class SummaryTest(unittest.TestCase):
                     result = subprocess.run([sys.executable, "-I", str(SCRIPT), argument],
                                             capture_output=True, text=True)
                     self.assertNotEqual(0, result.returncode)
+
+
+def gate(directory, data, *arguments):
+    path = Path(directory) / "coverage.json"
+    path.write_text(json.dumps(data))
+    return subprocess.run([sys.executable, "-I", str(SCRIPT), *arguments, str(path)],
+                          capture_output=True, text=True)
+
+
+def lines_of(name, hit, total):
+    return (name, [line(n, 1 if n <= hit else 0) for n in range(1, total + 1)])
+
+
+AREAS = ("--area", "components", "--area", "framework")
+
+
+class GateTest(unittest.TestCase):
+    def setUp(self):
+        self.module = load()
+
+    def test_an_area_is_the_first_directory_of_a_path(self):
+        self.assertEqual("components", self.module.area("components/file/a.c"))
+        self.assertEqual("framework", self.module.area("framework/src/startup.c"))
+
+    def test_every_area_at_or_above_the_threshold_passes(self):
+        data = report(lines_of("components/file/a.c", 96, 100), lines_of("framework/src/b.c", 97, 100))
+        with tempfile.TemporaryDirectory() as directory:
+            result = gate(directory, data, "--fail-under-line", "96", *AREAS)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("| components | 96 / 100 (96.0%) | pass |", result.stdout)
+        self.assertIn("| framework | 97 / 100 (97.0%) | pass |", result.stdout)
+
+    def test_one_area_below_fails_even_when_the_combined_total_passes(self):
+        # 1950 of 2000 is 97.5 % in total, but framework alone is 95 %: each area must pass.
+        data = report(lines_of("components/file/a.c", 1855, 1900), lines_of("framework/src/b.c", 95, 100))
+        with tempfile.TemporaryDirectory() as directory:
+            result = gate(directory, data, "--fail-under-line", "96", *AREAS)
+        self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+        self.assertIn("| framework | 95 / 100 (95.0%) | FAIL |", result.stdout)
+        self.assertIn("framework", result.stderr)
+
+    def test_just_below_the_threshold_fails(self):
+        data = report(lines_of("components/file/a.c", 9599, 10000), lines_of("framework/src/b.c", 1, 1))
+        with tempfile.TemporaryDirectory() as directory:
+            result = gate(directory, data, "--fail-under-line", "96", *AREAS)
+        self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+
+    def test_a_named_area_without_lines_fails(self):
+        data = report(lines_of("components/file/a.c", 100, 100))
+        with tempfile.TemporaryDirectory() as directory:
+            result = gate(directory, data, "--fail-under-line", "96", *AREAS)
+        self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+        self.assertIn("| framework | - | FAIL |", result.stdout)
+
+    def test_the_gate_needs_at_least_one_area(self):
+        data = report(lines_of("components/file/a.c", 100, 100))
+        with tempfile.TemporaryDirectory() as directory:
+            result = gate(directory, data, "--fail-under-line", "96")
+        self.assertNotEqual(0, result.returncode)
+
+    def test_the_gate_table_states_the_threshold_and_is_not_advisory(self):
+        data = report(lines_of("components/file/a.c", 100, 100), lines_of("framework/src/b.c", 1, 1))
+        with tempfile.TemporaryDirectory() as directory:
+            result = gate(directory, data, "--fail-under-line", "96", *AREAS)
+        self.assertIn("at least 96 percent", result.stdout)
+        self.assertNotIn("advisory", result.stdout.lower())
 
 
 if __name__ == "__main__":
