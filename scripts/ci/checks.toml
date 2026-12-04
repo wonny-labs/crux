@@ -292,10 +292,8 @@ env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "base", CONF = "conf/base.con
 # The Dev container job builds the image of Crux's .devcontainer/ and runs checks in it through
 # scripts/ci/devcontainer-exec.sh. The SEGGER download accepts SEGGER's terms of use, and no check
 # uses a probe, so the script builds the image without the J-Link software (CRUX_JLINK=0).
-# CHECK_SHA256 is the hash of the product include check of the Boundary job.
 [jobs.framework-devcontainer]
 description = "Dev container: tooling tests, boundary checks, base native_sim and RT1060-EVKB"
-env = { CHECK_SHA256 = "1e19b0aa3e300cfe7a542a06fe348343ad0963883ca822d7d1355be1af6b1e37" }
 [jobs.framework-rebuild]
 description = "Rebuild base at another path and compare"
 env = { BOARD = "mimxrt1060_evk@B//qspi" }
@@ -1321,9 +1319,7 @@ ctest --test-dir build/host --output-on-failure
 fast = ["framework-product", "framework-host-tests"]
 
 # --- framework-boundary --------------------------------------------------------------------------
-# scripts/ci/prepare-job.sh fetches Crux at the pinned commit. The job env of the workflow
-# (or, without it, scripts/framework/include-check-pins.json) gives CHECK_COMMIT, CHECK_SHA256, KIT_COMMIT,
-# CHECKER_SHA256 and WRAPPER_SHA256.
+# scripts/ci/prepare-job.sh sets up the west workspace of the job.
 
 # Check B-2, its include half: a file under framework/ includes only the headers of its zone's rule,
 # never a private Crux header or a ports/ include path (scripts/framework/check_boundary.py).
@@ -1336,41 +1332,24 @@ python crux/scripts/framework/check_boundary.py --repo crux --crux-root crux
 '''
 fast = ["framework-product", "framework-management"]
 
-# The Crux revision pinned in west.yml contains the same script with the same hash.
-# This check downloads it from an immutable commit and checks it against that hash; the Dev
-# container job checks and runs the pinned copy, and a test compares the two hashes.
+# The Crux product include check over the framework's files, with the checker of this tree
+# (templates/product/check_domain_includes.py); a change of the checker is checked with the change.
 [[check]]
 id = "product-include-check"
 job = "framework-boundary"
 run = '''
-set -euo pipefail
-script="$(mktemp -d)/check_domain_includes.py"
-curl --fail --silent --show-error --location --retry 3 --output "$script" \
-  "https://raw.githubusercontent.com/wonny-labs/crux/${CHECK_COMMIT}/templates/product/check_domain_includes.py"
-echo "${CHECK_SHA256}  ${script}" | sha256sum --check --strict -
-python3 scripts/framework/check_include_domains.py --checker "$script"
+python3 scripts/framework/check_include_domains.py --checker templates/product/check_domain_includes.py
 '''
 fast = ["framework-product", "framework-management"]
 
-# The style kit of Crux (templates/product/style) wraps the same checker. This check
-# runs the kit's own wrapper, so that a change of the wrapper or of the layout it expects
-# shows up here. Both files come from an immutable commit and are checked against their
-# hashes, laid out as in Crux: the wrapper in style/, the checker beside that folder.
+# The style kit of Crux (templates/product/style) wraps the same checker. This check runs the
+# kit's own wrapper of this tree, so that a change of the wrapper or of the layout it expects shows
+# up here.
 [[check]]
 id = "kit-include-check"
 job = "framework-boundary"
 run = '''
-set -euo pipefail
-kit="$(mktemp -d)/style-kit"
-mkdir -p "$kit/style"
-base="https://raw.githubusercontent.com/wonny-labs/crux/${KIT_COMMIT}/templates/product"
-curl --fail --silent --show-error --location --retry 3 \
-  --output "$kit/check_domain_includes.py" "$base/check_domain_includes.py"
-curl --fail --silent --show-error --location --retry 3 \
-  --output "$kit/style/check-includes.sh" "$base/style/check-includes.sh"
-echo "${CHECKER_SHA256}  $kit/check_domain_includes.py" | sha256sum --check --strict -
-echo "${WRAPPER_SHA256}  $kit/style/check-includes.sh" | sha256sum --check --strict -
-python3 scripts/framework/check_include_domains.py --wrapper "$kit/style/check-includes.sh"
+python3 scripts/framework/check_include_domains.py --wrapper templates/product/style/check-includes.sh
 '''
 fast = ["framework-product", "framework-management"]
 
@@ -2017,17 +1996,13 @@ crux/scripts/ci/devcontainer-exec.sh bash -c '
 '''
 scope = "framework-devcontainer"
 
-# The pinned Crux contains this script. The product-include-check of the Boundary job
-# downloads the same file from a commit URL and checks this hash; here the copy of the pin is
-# checked against it and run. A test compares the hash with the one of ci.yml.
+# The product include check of the Boundary job, with the checker of this tree, in the container.
 [[check]]
 id = "devcontainer-product-include-check"
 job = "framework-devcontainer"
 run = '''
 cd ..
 set -euo pipefail
-script="$PWD/crux/templates/product/check_domain_includes.py"
-echo "${CHECK_SHA256}  ${script}" | sha256sum --check --strict -
 crux/scripts/ci/devcontainer-exec.sh bash -c '
   python3 scripts/framework/check_include_domains.py \
     --checker "$PWD/templates/product/check_domain_includes.py"

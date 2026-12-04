@@ -371,94 +371,51 @@ class PatchStyleJob(CannotBeSilenced):
 @ci_map.needs_workflows
 @ci_map.needs_tomllib
 class KitIncludeStep(CannotBeSilenced):
-    """The include check as the Crux style kit wraps it, from an immutable commit."""
+    """The include check as the Crux style kit wraps it, with the wrapper of this tree."""
 
     NAME = "kit-include-check"
 
     def step(self):
         return only_step("boundary", self.NAME)
 
-    def test_the_commit_is_a_full_hash_and_both_urls_name_it(self):
-        step = self.step()
-        self.assertRegex(step["env"]["KIT_COMMIT"], r"^[0-9a-f]{40}$")
-        run = step["run"]
-        self.assertIn(
-            "https://raw.githubusercontent.com/wonny-labs/crux/${KIT_COMMIT}/templates/product",
-            run,
-        )
-        self.assertIn("/check_domain_includes.py", run)
-        self.assertIn("/style/check-includes.sh", run)
-
-    def test_both_files_have_a_committed_sha256(self):
-        env = self.step()["env"]
-        for name in ("CHECKER_SHA256", "WRAPPER_SHA256"):
-            self.assertRegex(env[name], r"^[0-9a-f]{64}$", name)
-        self.assertNotEqual(env["CHECKER_SHA256"], env["WRAPPER_SHA256"])
-
-    def test_the_checker_hash_is_the_one_of_the_existing_step(self):
-        existing = only_step("boundary", "product-include-check")
-        self.assertEqual(existing["env"]["CHECK_SHA256"], self.step()["env"]["CHECKER_SHA256"])
-
-    def test_downloads_fail_on_http_errors_and_are_verified_before_the_run(self):
+    def test_the_wrapper_of_this_tree_runs_and_nothing_is_downloaded(self):
         run = self.step()["run"]
-        self.assertEqual(2, len(re.findall(r"curl\b[^\n]*--fail", run)))
-        self.assertEqual(2, run.count("sha256sum --check --strict"))
-        last_download = run.rindex("curl")
-        first_verify = run.index("sha256sum")
-        execution = run.index('--wrapper "$kit/style/check-includes.sh"')
-        self.assertLess(last_download, first_verify)
-        self.assertLess(first_verify, execution)
+        self.assertIn("--wrapper templates/product/style/check-includes.sh", run)
+        self.assertNotIn("curl", run)
+        self.assertNotIn("sha256sum", run)
 
     def test_the_wrapper_runs_inside_the_checkout_and_the_step_cannot_pass_on_failure(self):
         # scripts/ci/run-tier.sh starts every check in the repository root, and this one stays there.
         step = self.step()
         self.assertNotRegex(step["run"], r"(^|\n)\s*cd ")
-        self.assertTrue(step["run"].lstrip().startswith("set -euo pipefail"))
         self.assert_can_fail("boundary", step)
 
     def test_the_existing_boundary_steps_are_still_there(self):
         runs = ci_map.commands("framework-boundary")
         self.assertRegex(runs, r"check_boundary\.py --repo crux --crux-root crux(?![-\w])")
-        self.assertIn('check_include_domains.py --checker "$script"', runs)
+        self.assertIn("check_include_domains.py --checker templates/product/check_domain_includes.py", runs)
 
-    # The step text runs for real with a curl that serves local stand-ins.
-    def run_step(self, wrapper_text, tamper=False):
+    # The step text runs for real over a stand-in tree.
+    def run_step(self, wrapper_text):
         step = self.step()
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         base = pathlib.Path(directory.name).resolve()
-        served = base / "served"
-        (served / "style").mkdir(parents=True)
-        (base / "bin").mkdir()
-        scripts = base / "crux" / "scripts" / "framework"
+        repo = base / "crux"
+        scripts = repo / "scripts" / "framework"
         scripts.mkdir(parents=True)
         for name in ("check_include_domains.py", "framework_trees.py"):
             shutil.copy2(ROOT / "scripts" / "framework" / name, scripts / name)
-        subprocess.run(["git", "-C", str(base / "crux"), "init", "-q"], check=True)
-        subprocess.run(["git", "-C", str(base / "crux"), "add", "-A"], check=True)
-        checker = "print('checker')\n"
-        (served / "check_domain_includes.py").write_text(checker)
-        shim = base / "bin" / "curl"
-        shim.write_text(
-            "#!/usr/bin/env bash\n"
-            "while [[ $# -gt 0 ]]; do\n"
-            "  case \"$1\" in --output) out=\"$2\"; shift 2;; -*) shift;; *) url=\"$1\"; shift;; esac\n"
-            "done\n"
-            "cp \"$SERVED/${url#*/templates/product/}\" \"$out\"\n"
-        )
-        shim.chmod(0o755)
-        served_wrapper = "#!/usr/bin/env bash\necho tampered\n" if tamper else wrapper_text
-        (served / "style" / "check-includes.sh").write_text(served_wrapper)
-        env = {
-            "PATH": f"{base / 'bin'}:{os.environ['PATH']}", "HOME": str(base),
-            "TMPDIR": str(base / "tmp"), "SERVED": str(served),
-            "KIT_COMMIT": "0" * 40, "CHECKER_SHA256": hashlib.sha256(checker.encode()).hexdigest(),
-            "WRAPPER_SHA256": hashlib.sha256(wrapper_text.encode()).hexdigest(),
-        }
-        (base / "tmp").mkdir()
+        (repo / "templates" / "product" / "style").mkdir(parents=True)
+        (repo / "templates" / "product" / "check_domain_includes.py").write_text("print('checker')\n")
+        (repo / "templates" / "product" / "style" / "check-includes.sh").write_text(wrapper_text)
+        (repo / "framework").mkdir()
+        (repo / "framework" / "a.c").write_text("int a;\n")
+        subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
         return subprocess.run(
             ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
-            cwd=base / "crux", env=env, capture_output=True, text=True,
+            cwd=repo, env=dict(os.environ, HOME=str(base)), capture_output=True, text=True,
         )
 
     def test_a_passing_wrapper_passes_the_step(self):
@@ -470,12 +427,6 @@ class KitIncludeStep(CannotBeSilenced):
         result = self.run_step("#!/usr/bin/env bash\necho include violation >&2\nexit 1\n")
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
         self.assertIn("include violation", result.stderr)
-
-    def test_a_download_that_does_not_match_its_hash_never_runs(self):
-        result = self.run_step("#!/usr/bin/env bash\necho wrapper ran\nexit 0\n", tamper=True)
-        self.assertNotEqual(0, result.returncode)
-        self.assertNotIn("tampered", result.stdout)
-        self.assertNotIn("wrapper ran", result.stdout)
 
 
 if __name__ == "__main__":

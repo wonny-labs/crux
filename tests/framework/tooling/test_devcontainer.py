@@ -156,18 +156,16 @@ class DevcontainerWorkflow(unittest.TestCase):
         run = " ".join(ci_map.command("base-native-sim").replace("\\", " ").split())
         self.assertIn(run, " ".join(self.commands.replace("\\", " ").split()))
 
-    def test_the_product_include_check_runs_the_script_of_the_pin_after_checking_its_hash(self):
-        # The pinned Crux contains the script, with the hash that ci.yml checks the download
-        # against. The container job runs that copy instead of downloading a second one.
-        expected = ci_job("boundary")["env"]["CHECK_SHA256"]
+    def test_the_product_include_check_runs_the_script_of_this_tree(self):
+        # The script is a file of this repository: the container job runs it in place, without a
+        # download and without a pinned hash.
         steps = [c for c in ci_map.checks("framework-devcontainer") if "product-include-check" in c["id"]]
         self.assertEqual(1, len(steps))
-        self.assertEqual(expected, ci_map.job_env("framework-devcontainer")["CHECK_SHA256"])
+        self.assertNotIn("CHECK_SHA256", ci_map.job_env("framework-devcontainer"))
         run = steps[0]["run"]
         self.assertNotIn("curl", run)
-        self.assertLess(run.index("sha256sum --check"), run.index("devcontainer-exec.sh"))
-        self.assertIn("crux/templates/product/check_domain_includes.py", run)
-        # The checked copy runs over the framework's files only (check_include_domains.py --checker).
+        self.assertNotIn("sha256sum", run)
+        # It runs over the framework's files only (check_include_domains.py --checker).
         self.assertIn("check_include_domains.py", run)
         self.assertIn('--checker "$PWD/templates/product/check_domain_includes.py"', run)
 
@@ -238,9 +236,9 @@ class Documentation(unittest.TestCase):
         self.assertNotIn("predates", read(WORKFLOW))
 
     @ci_map.needs_workflows
-    def test_the_product_include_check_is_not_said_to_predate_the_pin_in_ci(self):
-        # The pinned Crux contains the script with the hash that ci.yml checks, so the comment
-        # above the download check says so instead of claiming that the pin predates the script.
+    def test_the_product_include_check_comment_names_the_checker_of_this_tree(self):
+        # The checker is a file of this repository, so the comment above the check says so
+        # instead of naming a pin or a download.
         self.assertNotIn("predates", read(CI))
         text = read(ci_map.MAP)
         self.assertNotIn("predates", text)
@@ -250,7 +248,8 @@ class Documentation(unittest.TestCase):
             .splitlines()[-6:]
             if line.strip().startswith("#")
         )
-        self.assertIn("The Crux revision pinned in west.yml contains the same script", comment)
+        self.assertIn("with the checker of this tree", comment)
+        self.assertNotIn("download", comment)
 
 
 if __name__ == "__main__":
