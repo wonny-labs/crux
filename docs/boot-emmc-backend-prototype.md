@@ -8,7 +8,7 @@
 | Field | Value |
 | --- | --- |
 | Claim | **No eMMC support claim.** The driver was built and tested on `native_sim` against the eMMC simulator, which is a model. No hardware, flash, reset or fuse operation was run. |
-| Issue context | [#298](https://github.com/wonny-labs/crux-pilot/issues/298) section 2, "What a backend would be", and [#310](https://github.com/wonny-labs/crux-pilot/issues/310). The model results that shape the driver are in the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md). |
+| Issue context | [#298](https://github.com/wonny-labs/crux/issues/298) section 2, "What a backend would be", and [#310](https://github.com/wonny-labs/crux/issues/310). The model results that shape the driver are in the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md). |
 | Code | `zephyr/drivers/flash/` (driver, Kconfig, CMake), `zephyr/dts/bindings/flash/crux,flash-disk.yaml`, `tests/native/emmc_flash_disk/`, `tests/native/emmc_flash_replay/` |
 | Default | Off. `CONFIG_CRUX_FLASH_DISK` is `n` unless an image selects it. |
 

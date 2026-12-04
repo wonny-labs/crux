@@ -186,14 +186,16 @@ class ScriptShape(unittest.TestCase):
         self.assertIn("exit 2", self.code)
         self.assertIn("scripts/test-boot-composition.sh", self.code)
 
-    def test_the_script_says_who_calls_it_and_that_it_has_not_run_on_a_real_build(self):
+    def test_the_script_says_who_calls_it_and_that_it_ran_on_a_real_build(self):
         # It was "NOT wired into any workflow"; scripts/test-boot-composition.sh calls it now (the owner
         # approved the edit on 2026-11-16), so the header names the caller and keeps the other statement.
         header = "\n".join(l for l in self.script.splitlines() if l.startswith("#"))
         self.assertRegex(header, r"scripts/test-boot-composition\.sh calls it")
         self.assertRegex(header, r"approved by the project owner on 2026-11-16")
         self.assertNotRegex(header, r"pending the project owner")
-        self.assertRegex(header, r"never run on a real build")
+        # It has since passed on a real build in CI; the header says so and no longer says it never ran.
+        self.assertRegex(header, r"It passed on the real images of the composition check in CI")
+        self.assertNotRegex(header, r"never run on a real build")
 
     def test_the_script_names_the_v442_erratum_for_a_missing_confirmed_image(self):
         self.assertIn("v4.4.2", self.code)
@@ -219,7 +221,9 @@ class ScriptShape(unittest.TestCase):
         self.assertNotRegex(page, r"pending the owner's approval")
         # The section heading must not say that the approval is still needed (review of this change).
         self.assertNotRegex(page, r"(?im)^#+ .*needs the owner's approval")
-        self.assertRegex(page, r"never run on a real build")
+        # The check has since passed on a real build in CI; the page says so and no longer says it never ran.
+        self.assertRegex(page, r"it passed on the real images of the composition check in CI")
+        self.assertNotRegex(page, r"never run on a real build")
 
 
     def test_the_page_states_the_exit_codes_the_script_uses(self):
