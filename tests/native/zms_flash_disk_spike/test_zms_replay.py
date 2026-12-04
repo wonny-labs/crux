@@ -207,6 +207,19 @@ class ReplayTest(unittest.TestCase):
         self.assertTrue(any('torn-sector' in p for p in problems), problems)
         self.assertFalse(any('torn-native' in p for p in problems), problems)
 
+    def test_examples_name_the_return_codes_and_the_write_being_cut_per_model(self):
+        baseline, events = toy_trace(6, 1)
+        report = evaluate(baseline, events, 6, range(2), toy_reader)
+        torn = [e for e in report['examples'] if e['model'] == 'torn-sector' and
+                e['device'] == 'fifo-barrier']
+        self.assertTrue(torn)
+        self.assertLessEqual(len(torn), 4)
+        example = torn[0]
+        self.assertEqual((example['mount'], example['record_rc']), (0, -2))
+        self.assertEqual(example['event']['kind'], 'write')
+        self.assertIn(example['event']['sector'], (0, 8))
+        self.assertFalse(example['event']['erased'])
+
     def test_too_few_cases_or_erases_is_a_problem(self):
         baseline, events = toy_trace(6, 2)
         report = evaluate(baseline, events, 6, range(2), toy_reader)

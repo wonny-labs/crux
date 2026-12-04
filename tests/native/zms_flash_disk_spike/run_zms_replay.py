@@ -50,7 +50,8 @@ REPORTED_MODELS = ('torn-native',)
 TORN = ('torn-sector', 'torn-sector-wide', 'torn-native')
 MIN_CASES = 1000  # a replay with a handful of cases would pass for want of a cut
 MIN_ERASES = 2  # the workload must turn ZMS sectors, so that garbage collection is cut too
-SELF_TESTS = 24
+SELF_TESTS = 25
+EXAMPLES = 4  # cases kept per device and model that are not ok
 
 Reading = namedtuple('Reading', 'mount record_rc record counter_rc counter')
 Cut = namedtuple('Cut', 'position acked device model seed')
@@ -179,6 +180,16 @@ def cuts(events, start, seeds):
                     yield Cut(position, acked, device, model, seed)
 
 
+def describe(events, position):
+    """The event at a cut: the write that a torn model tears, or what else comes next."""
+    if position >= len(events):
+        return {'kind': 'end'}
+    event = events[position]
+    if event.kind != 'write':
+        return {'kind': event.kind}
+    return {'kind': 'write', 'sector': event.sector, 'erased': event.data == b'\xff' * SECTOR}
+
+
 def evaluate(baseline, events, stores, seeds, check, executor=None, in_flight=64):
     """Mount every distinct cut medium once with `check`, which returns a Reading or None, and
     count the outcomes per device and model. With an executor the mounts run in parallel."""
@@ -207,18 +218,25 @@ def evaluate(baseline, events, stores, seeds, check, executor=None, in_flight=64
 
     devices = {}
     examples = []
+    kept = Counter()
     for cut, key in cases:
         expect = expectation(cut.acked, stores)
-        record, counter = outcomes(readings[key], expect)
+        reading = readings[key]
+        record, counter = outcomes(reading, expect)
         entry = devices.setdefault(cut.device.name, {}).setdefault(
             cut.model, {'cases': 0, 'record': Counter(), 'counter': Counter()})
         entry['cases'] += 1
         entry['record'][record] += 1
         entry['counter'][counter] += 1
-        if (record, counter) != ('ok', 'ok') and len(examples) < 40:
+        if (record, counter) != ('ok', 'ok') and kept[cut.device.name, cut.model] < EXAMPLES:
+            kept[cut.device.name, cut.model] += 1
             examples.append({'device': cut.device.name, 'model': cut.model,
                              'position': cut.position, 'seed': cut.seed, 'acked': cut.acked,
-                             'record': record, 'counter': counter})
+                             'record': record, 'counter': counter,
+                             'mount': reading.mount if reading else None,
+                             'record_rc': reading.record_rc if reading else None,
+                             'counter_rc': reading.counter_rc if reading else None,
+                             'event': describe(events, cut.position)})
     uncut = hashlib.sha256(rebuild(baseline, events, len(events), 'lost', 0)).digest()
     final = outcomes(readings[uncut], expectation(2 * stores, stores))
     for device in devices.values():
@@ -351,6 +369,8 @@ def main(argv=None):
                   f"record={dict(sorted(entry['record'].items()))} "
                   f"counter={dict(sorted(entry['counter'].items()))}")
     print(f"models that lose or change data: {report['lossy_models']}")
+    for example in report['examples']:
+        print(f"example: {json.dumps(example, sort_keys=True)}")
     print('all required outcomes hold' if not problems else 'PROBLEMS: ' + '; '.join(problems))
     return 1 if problems else 0
 
