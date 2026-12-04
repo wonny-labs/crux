@@ -128,8 +128,8 @@ def config_text(location, disabled="CONFIG_UNUSED", value="1"):
     """A Kconfig output shaped like the one measured: path comments, sections and values."""
     return (f"#\n# Automatically generated file; DO NOT EDIT.\n# Zephyr Kernel Configuration\n#\n"
             f'CONFIG_BOARD="test_board"\n# {disabled} is not set\n\n'
-            f"#\n# crux-pilot ({location})\n#\nCONFIG_VALUE={value}\n"
-            f"# end of crux-pilot ({location})\n")
+            f"#\n# crux ({location})\n#\nCONFIG_VALUE={value}\n"
+            f"# end of crux ({location})\n")
 
 
 def write_build(repo, relative="build/app", location=None, topdir=None):
@@ -195,9 +195,9 @@ def outside_container():
 
 class ConfigNormalisationTest(unittest.TestCase):
     def test_keeps_only_lines_that_carry_meaning(self):
-        text = ('#\n# plain comment\n# crux-pilot (/poc/ws/q6a/crux-pilot)\n\n'
+        text = ('#\n# plain comment\n# crux (/poc/ws/q6a/crux)\n\n'
                 '# CONFIG_FOO is not set\nCONFIG_BAR=y\nCONFIG_NAME="a # b"\n'
-                '# end of crux-pilot (/poc/ws/q6a/crux-pilot)\n')
+                '# end of crux (/poc/ws/q6a/crux)\n')
         self.assertEqual(PROVENANCE.normalised_config(text.encode()),
                          b'# CONFIG_FOO is not set\nCONFIG_BAR=y\nCONFIG_NAME="a # b"\n')
 
@@ -651,7 +651,7 @@ class RecordingTest(unittest.TestCase):
         self.assertFalse((build / "provenance.json").exists())
 
     def test_default_invocation_records_the_scripts_own_checkout(self):
-        workspace, repo, _ = self.make_workspace(repository="crux-pilot", dependency="zephyr", recipe=True)
+        workspace, repo, _ = self.make_workspace(repository="crux", dependency="zephyr", recipe=True)
         build = write_build(repo, "build/zephyr/board")
         inputs = self.root / "inputs.json"
         with patch.object(PROVENANCE, "REPO", repo), inside_container():
@@ -662,7 +662,7 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(self.west_directories[0], workspace)
         manifest = json.loads((build / "provenance.json").read_text())
         self.assertEqual(manifest["schema_version"], 2)
-        self.assertEqual(manifest["repository"], "crux-pilot")
+        self.assertEqual(manifest["repository"], "crux")
         self.assertEqual(manifest["build_directory"], "build/zephyr/board")
         self.assertEqual(manifest["build_id"], expected_build_id(manifest, build))
         self.assertEqual(manifest["devcontainer_recipe_source"],
@@ -678,8 +678,8 @@ class RecordingTest(unittest.TestCase):
         self.assertIn(f"Build identity:   {manifest['build_id']}\n", out)
 
     def test_default_invocation_honours_the_workspace_environment(self):
-        workspace, repo, _ = self.make_workspace(repository="crux-pilot", dependency="zephyr")
-        moved = self.root / "elsewhere/crux-pilot"
+        workspace, repo, _ = self.make_workspace(repository="crux", dependency="zephyr")
+        moved = self.root / "elsewhere/crux"
         moved.parent.mkdir()
         shutil.copytree(repo, moved, symlinks=True)
         os.environ["CRUX_WORKSPACE"] = str(workspace)
@@ -706,7 +706,7 @@ class RecordingTest(unittest.TestCase):
     def test_default_invocation_stops_without_a_dockerfile(self):
         for inside in (False, True):
             with self.subTest(inside=inside), container_marker(inside):
-                _, repo, _ = self.make_workspace(name=f"ws-{inside}", repository="crux-pilot",
+                _, repo, _ = self.make_workspace(name=f"ws-{inside}", repository="crux",
                                                  dependency="zephyr", recipe=True)
                 (repo / ".devcontainer/Dockerfile").unlink()
                 self.assert_refused_by_default(repo, "Dockerfile")
@@ -714,17 +714,17 @@ class RecordingTest(unittest.TestCase):
     def test_default_invocation_stops_without_a_recipe_directory(self):
         for inside in (False, True):
             with self.subTest(inside=inside), container_marker(inside):
-                _, repo, _ = self.make_workspace(name=f"ws-{inside}", repository="crux-pilot", dependency="zephyr")
+                _, repo, _ = self.make_workspace(name=f"ws-{inside}", repository="crux", dependency="zephyr")
                 self.assert_refused_by_default(repo, "Dockerfile")
 
     def test_default_invocation_in_a_container_stops_without_devcontainer_json(self):
-        _, repo, _ = self.make_workspace(repository="crux-pilot", dependency="zephyr", recipe=True)
+        _, repo, _ = self.make_workspace(repository="crux", dependency="zephyr", recipe=True)
         (repo / ".devcontainer/devcontainer.json").unlink()
         with inside_container():
             self.assert_refused_by_default(repo, "devcontainer.json")
 
     def test_default_invocation_on_a_host_needs_no_devcontainer_json(self):
-        _, repo, _ = self.make_workspace(repository="crux-pilot", dependency="zephyr", recipe=True)
+        _, repo, _ = self.make_workspace(repository="crux", dependency="zephyr", recipe=True)
         (repo / ".devcontainer/devcontainer.json").unlink()
         build = write_build(repo, "build/zephyr/board")
         with outside_container():
@@ -733,7 +733,7 @@ class RecordingTest(unittest.TestCase):
         self.assertTrue((build / "provenance.json").is_file())
 
     def test_naming_a_recipe_replaces_the_default_recipe_check(self):
-        _, repo, _ = self.make_workspace(repository="crux-pilot", dependency="zephyr")
+        _, repo, _ = self.make_workspace(repository="crux", dependency="zephyr")
         shared = self.root / "shared/recipe"
         shared.mkdir(parents=True)
         (shared / "devcontainer.json").write_text('{"image": "prebuilt"}\n')
