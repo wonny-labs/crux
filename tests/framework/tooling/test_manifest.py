@@ -17,7 +17,7 @@ import check_mbed_only  # noqa: E402
 import ci_map  # noqa: E402
 
 
-WORKSPACE = ROOT / "scripts" / "framework" / "ci" / "west-framework.yml"
+WORKSPACE = ROOT / "scripts" / "ci" / "west-framework.yml"
 
 
 def load_manifest():
@@ -302,10 +302,11 @@ class MbedOnlyListing(unittest.TestCase):
         self.assertIn("Mbed-only check passed (default)", result.stdout)
 
 
+@ci_map.needs_workflows
 @ci_map.needs_tomllib
 class PinsJobChecksTheResolvedWorkspace(unittest.TestCase):
-    """The West pins job fetches the workspace with scripts/framework/ci/prepare-job.sh, then runs the checks
-    of the job pins of scripts/framework/ci/checks.toml in order; NAMES names each step's check."""
+    """The West pins job fetches the workspace with scripts/ci/prepare-job.sh, then runs the checks
+    of the job pins of scripts/ci/checks.toml in order; NAMES names each step's check."""
 
     NAMES = {
         "pins-contract": "Contract check",
@@ -317,12 +318,12 @@ class PinsJobChecksTheResolvedWorkspace(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "framework-ci.yml").read_text())["jobs"]
+        jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "framework.yml").read_text())["jobs"]
         names = [step.get("name", "") for step in jobs["pins"]["steps"]]
         assert names.index("Prepare the workspace") < names.index("Run the checks of this tier")
-        fetch = "".join(line.strip() + "\n" for line in ci_map.prepare_branch("pins").splitlines() if line.strip())
+        fetch = "".join(line.strip() + "\n" for line in ci_map.prepare_branch("framework-pins").splitlines() if line.strip())
         cls.steps = [{"name": "Fetch the workspace", "run": fetch}]
-        cls.steps += [{"name": cls.NAMES[c["id"]], "run": c["run"]} for c in ci_map.checks("pins")]
+        cls.steps += [{"name": cls.NAMES[c["id"]], "run": c["run"]} for c in ci_map.checks("framework-pins")]
         cls.names = [step.get("name", "") for step in cls.steps]
 
     def index(self, fragment):
@@ -365,18 +366,18 @@ class PinsJobChecksTheResolvedWorkspace(unittest.TestCase):
         self.assertNotIn("west config", self.run_text("Fetch the workspace"))
 
     def test_the_negative_control_must_fail_with_a_problem_and_restores_west_yml(self):
-        # The workspace manifest is scripts/framework/ci/west-framework.yml, which imports Crux's
+        # The workspace manifest is scripts/ci/west-framework.yml, which imports Crux's
         # west.yml; the control imports it without the name filter.
         text = self.run_text("Negative control, an unnarrowed import")
         self.assertIn('manifest["self"]["import"] = "west.yml"', text)
         self.assertIn("--mode mbed", text)
         self.assertIn('test "$status" -eq 1', text)
         self.assertIn("grep -q 'wolfssl'", text)
-        self.assertIn("git -C crux checkout -- scripts/framework/ci/west-framework.yml", text)
+        self.assertIn("git -C crux checkout -- scripts/ci/west-framework.yml", text)
 
     def test_the_fetch_step_is_unchanged_and_no_group_is_enabled_there(self):
         text = self.run_text("Fetch the workspace")
-        self.assertEqual("west init -l --mf scripts/framework/ci/west-framework.yml crux\nwest update\n", text)
+        self.assertEqual("west init -l --mf scripts/ci/west-framework.yml crux\nwest update\n", text)
 
 
 if __name__ == "__main__":

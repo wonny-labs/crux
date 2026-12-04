@@ -14,9 +14,11 @@ sys.path.insert(0, str(ROOT / "scripts" / "framework"))
 import analyze_host  # noqa: E402
 import check_spdx  # noqa: E402
 import framework_trees  # noqa: E402
+import ci_map  # noqa: E402
 
 
 class Trees(unittest.TestCase):
+    @ci_map.needs_workflows
     def test_this_repository_gives_the_framework_paths_only(self):
         specs = framework_trees.pathspecs(ROOT)
         for tree in ("framework", framework_trees.APPLICATION, "tests/framework", "scripts/framework"):
@@ -24,6 +26,18 @@ class Trees(unittest.TestCase):
         self.assertIn(framework_trees.WORKFLOWS, specs)
         for crux in ("components", "zephyr", "tests", "scripts", "docs"):
             self.assertNotIn(crux, specs)
+
+    def test_the_ci_scripts_of_the_framework_jobs_stay_in_the_framework_paths(self):
+        # They moved from scripts/framework/ci to scripts/ci, which the other Crux CI files share; the
+        # framework's own checks (secret scan, SPDX, names) still cover them by name.
+        own = {f"scripts/ci/{name}" for name in ci_map.FRAMEWORK_CI_FILES if name not in ci_map.SHARED_CI_FILES}
+        self.assertEqual(own, {tree for tree in framework_trees.TREES if tree.startswith("scripts/ci/")})
+        specs = framework_trees.pathspecs(ROOT)
+        for path in own:
+            with self.subTest(path=path):
+                self.assertTrue((ROOT / path).is_file())
+                self.assertIn(path, specs)
+        self.assertNotIn("scripts/ci", specs)
 
     def test_a_tree_without_framework_paths_is_checked_whole(self):
         with tempfile.TemporaryDirectory() as directory:

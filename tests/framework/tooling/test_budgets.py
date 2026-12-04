@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check  # noqa: E402
 import collect  # noqa: E402
 import firmware_identity  # noqa: E402
+import ci_map  # noqa: E402
 
 CONFIG = b"CONFIG_MAIN_STACK_SIZE=4096\n# a comment with a path /home/runner\n# CONFIG_SHELL is not set\n\nCONFIG_LOG=y\n"
 IMAGE = b"\x01\x02\x03\x04" * 8
@@ -281,19 +282,20 @@ class DeclaredLimits(unittest.TestCase):
         self.assertEqual([], check.check(collect.collect(build, "base"), data))
 
 
+@ci_map.needs_workflows
 class BudgetWorkflow(unittest.TestCase):
-    """budget.yml runs one Budget job of scripts/framework/ci/checks.toml per configuration; each runs
-    scripts/framework/ci/budget.sh, which holds the build, the configuration check and the summary."""
+    """budget.yml runs one Budget job of scripts/ci/checks.toml per configuration; each runs
+    scripts/ci/budget.sh, which holds the build, the configuration check and the summary."""
 
     def load(self):
         import yaml
 
-        return yaml.safe_load((ROOT / ".github" / "workflows" / "framework-budget.yml").read_text())
+        return yaml.safe_load((ROOT / ".github" / "workflows" / "framework.yml").read_text())
 
     def commands(self):
         job = self.load()["jobs"]["budget"]
         steps = "\n".join(step.get("run", "") for step in job["steps"])
-        return steps + "\n" + (ROOT / "scripts" / "framework" / "ci" / "budget.sh").read_text()
+        return steps + "\n" + (ROOT / "scripts" / "ci" / "budget.sh").read_text()
 
     def test_every_step_is_built_with_the_gate_required(self):
         self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", self.commands())

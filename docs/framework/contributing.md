@@ -76,58 +76,48 @@ CLANG_TIDY=clang-tidy-18 python3 scripts/framework/analyze_host.py
 CI is the reference for the Zephyr builds and the Twister runs.
 [docs/framework/native-setup.md](native-setup.md) gives the CI commands for a local `native_sim` run,
 and a local result does not replace CI.
-The checks are in [`scripts/framework/ci/checks.toml`](../../scripts/framework/ci/checks.toml), in a job for each job below.
-A workflow installs runner packages with [`scripts/framework/ci/apt-install.sh`](../../scripts/framework/ci/apt-install.sh), which reads only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
-The workflows in `.github/workflows/` only set up a runner and call `scripts/framework/ci/run-tier.sh` ([CI tiers](#ci-tiers)). [`scripts/framework/pending/Jenkinsfile`](../../scripts/framework/pending/Jenkinsfile) does the same on Jenkins, with no run recorded, and the `Jenkinsfile` at the repository root has no framework stage:
+The checks are the framework jobs of [`scripts/ci/checks.toml`](../../scripts/ci/checks.toml), the one map file of Crux CI: the jobs whose names start with `framework-` ([framework jobs](../ci.md#framework-jobs)).
+A workflow installs runner packages with [`scripts/ci/apt-install.sh`](../../scripts/ci/apt-install.sh), which reads only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
+On GitHub the jobs of [`.github/workflows/framework.yml`](../../.github/workflows/framework.yml), and on Jenkins the stages named `framework-*` of the root [`Jenkinsfile`](../../Jenkinsfile), only set up a runner and call `scripts/ci/run-tier.sh` with the map file job ([CI tiers](#ci-tiers)). No Jenkins run of them is recorded yet.
 
-| Workflow | Jobs | When |
+| Jobs | Checks | When |
 |---|---|---|
-| `framework-ci.yml` | `Tooling tests` (with the checks `secret-scan`: `scripts/framework/ci/secret-scan.sh`, and `spdx`: `scripts/framework/check_spdx.py`), `West pins`, `Host tests` (sanitizer off and on; with sanitizer off also the coverage gate `host-coverage`, and every night the libFuzzer targets of `tests/framework/host/fuzz` with `host-fuzz`), `minimal build` (`tests/framework/fixture/image/prj.conf` alone), `base build` (the base image: it fetches the Mbed TLS modules, with the group switched on in its own runner, then runs Twister on `native_sim` for the scenarios in `tests/framework`, which build the framework from the Zephyr module, clang-tidy over the application scenario's sources with `scripts/framework/analyze_zephyr.py`, a configure that must refuse a start prerequisite on a left-out service, then the RT1060-EVKB build and its SBOM with `scripts/framework/release/check_sbom.py`, and every night its known vulnerabilities with `scripts/framework/ci/match-vulnerabilities.sh` and the RT1060-EVKB build of a copy of the starter image with `tests/framework/template/run.sh`, and last, outside the fast tier, the `native_sim` line coverage report `native-sim-coverage`), `Boundary check` (with the include check script of the Crux style kit as a further check, and `scripts/framework/check_template.py` over the build files and paths of `templates/product/app/`), `Patch style` (Zephyr's checkpatch, rule BRACES, on the changed C lines, with `scripts/framework/check-patch.sh`), `Static analysis` (clang-format 18.1.8 over every tracked C file with `scripts/framework/check-format.sh`, then clang-tidy 18 over the host-built sources with `scripts/framework/analyze_host.py`, which prints the list of tracked sources not analysed; any difference or finding fails the job), and every night `product integration` (a fixture product imports this repository into a west workspace of its own and runs on `native_sim`, with the SBOM and the known vulnerabilities of its image) and `application template` (a copy of the starter image `templates/product/` joins its own workspace by the steps of its README and runs on `native_sim`) (names shortened) | pull requests, pushes to `main`, nightly |
-| `framework-budget.yml` | `Budget` for `minimal` and `base`: static resource use against `tests/framework/fixture/image/budgets/limits.json` (the `base` row fetches the Mbed TLS modules in its own runner) | pull requests, pushes to `main`, nightly |
-| `framework-devcontainer.yml` | `Dev container`: builds the image of Crux's `.devcontainer/` (without the J-Link software) and runs in it, through `scripts/framework/ci/devcontainer-exec.sh` after `scripts/bootstrap.sh zephyr` and the switch to the framework's manifest of the [Tutorial](tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest), the tooling tests, the format check, the static analysis, the host tests (sanitizer off and on), both boundary checks, and, after it switched the Mbed TLS group on as the `base build` job does, the `native_sim` scenarios of `tests/framework` and the RT1060-EVKB cross-build of the base image with its output and configuration checks. The tools that both install, cmake, ninja, west and clang-format, have the same pins in `tool_pins` of `scripts/bootstrap.sh` and in `framework-ci.yml`, and `tests/framework/tooling/test_devcontainer.py` compares them | pull requests and pushes to `main` that change `.devcontainer/`, `scripts/bootstrap.sh`, `scripts/bootstrap-zephyr.sh`, `west.yml`, `scripts/framework/ci/` or the workflow, nightly, and by hand |
-| `framework-rebuild.yml` | builds the base image twice at different paths and compares `zephyr.bin` and `firmware_identity` | by hand, nightly, and pull requests that change the workflow, `scripts/framework/release/` or `scripts/framework/ci/` |
-| `framework-release.yml` | dry run of the release flow for the base image, publishes nothing | by hand, nightly, and pull requests that change the workflow, `scripts/framework/release/`, `west.yml` or `scripts/framework/ci/` |
+| `framework-tooling`, `framework-pins`, `framework-host-OFF`, `framework-host-ON`, `framework-minimal`, `framework-base`, `framework-boundary`, `framework-patch-style`, `framework-static`, `framework-template`, `framework-product-integration` | `Tooling tests` (with the checks `secret-scan`: `scripts/ci/secret-scan.sh`, `spdx`: `scripts/framework/check_spdx.py`, `retired-prefix-check`: the retired-name half of boundary check B-4, and `template-check`: `scripts/framework/check_template.py` over the build files and paths of `templates/product/app/`, part of boundary check B-1), `West pins`, `Host tests` (sanitizer off and on; with sanitizer off also the coverage gate `host-coverage`, and every night the libFuzzer targets of `tests/framework/host/fuzz` with `host-fuzz`), `minimal build` (`tests/framework/fixture/image/prj.conf` alone), `base build` (the base image: it fetches the Mbed TLS modules, with the group switched on in its own runner, then runs Twister on `native_sim` for the scenarios in `tests/framework`, which build the framework from the Zephyr module, clang-tidy over the application scenario's sources with `scripts/framework/analyze_zephyr.py`, a configure that must refuse a start prerequisite on a left-out service, then the RT1060-EVKB build and its SBOM with `scripts/framework/release/check_sbom.py`, and every night its known vulnerabilities with `scripts/ci/match-vulnerabilities.sh` and the RT1060-EVKB build of a copy of the starter image with `tests/framework/template/run.sh`, and last, outside the fast tier, the `native_sim` line coverage report `native-sim-coverage`), `Boundary check` (the include half of boundary check B-2, with the include check script of the Crux style kit as a further check), `Patch style` (Zephyr's checkpatch, rule BRACES, on the changed C lines, with `scripts/framework/check-patch.sh`), `Static analysis` (clang-format 18.1.8 over every tracked C file with `scripts/framework/check-format.sh`, then clang-tidy 18 over the host-built sources with `scripts/framework/analyze_host.py`, which prints the list of tracked sources not analysed; any difference or finding fails the job), `application template` on every change (a copy of the starter image `templates/product/` joins its own workspace by the steps of its README and builds, runs and tests on `native_sim`: boundary check B-1), and every night `product integration` (a fixture product imports this repository into a west workspace of its own and runs on `native_sim`, with the SBOM and the known vulnerabilities of its image) (names shortened) | every change except a documentation-only one while it is developed (the `Tooling tests` job runs for that too), pushes to `main`, nightly; `product integration` nightly only |
+| `framework-budget-minimal`, `framework-budget-base` | `Budget` for `minimal` and `base`: static resource use against `tests/framework/fixture/image/budgets/limits.json` (the `base` row fetches the Mbed TLS modules in its own runner) | every change except a documentation-only one while it is developed, pushes to `main`, nightly |
+| `framework-devcontainer` | `Dev container`: builds the image of Crux's `.devcontainer/` (without the J-Link software) and runs in it, through `scripts/ci/devcontainer-exec.sh` after `scripts/bootstrap.sh zephyr` and the switch to the framework's manifest of the [Tutorial](tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest), the tooling tests, the format check, the static analysis, the host tests (sanitizer off and on), both boundary checks, and, after it switched the Mbed TLS group on as the `base build` job does, the `native_sim` scenarios of `tests/framework` and the RT1060-EVKB cross-build of the base image with its output and configuration checks. The tools that both install, cmake, ninja, west and clang-format, have the same pins in `tool_pins` of `scripts/bootstrap.sh` and in `framework.yml`, and `tests/framework/tooling/test_devcontainer.py` compares them | pull requests and pushes to `main` that change `.devcontainer/`, `scripts/bootstrap.sh`, `scripts/bootstrap-zephyr.sh`, `west.yml`, `scripts/ci/` or the workflow, nightly, and by hand |
+| `framework-rebuild` | builds the base image twice at different paths and compares `zephyr.bin` and `firmware_identity` | by hand, nightly, and pull requests that change the workflow, `scripts/framework/release/` or `scripts/ci/` |
+| `framework-release` | dry run of the release flow for the base image, publishes nothing | by hand, nightly, and pull requests that change the workflow, `scripts/framework/release/`, `west.yml` or `scripts/ci/` |
 
-Crux's `ci.yml` calls these workflows, and its `ci-gate` job needs them. Every RT1060-EVKB build requires
+`.github/workflows/ci.yml` calls `framework.yml`, and its `ci-gate` job needs it. Every RT1060-EVKB build requires
 the verified Zephyr baseline (`-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`). A green CI result does not replace
 review, and a build in CI is not a run on a board.
 
 ### CI tiers
 
-CI runs in the three tiers of Crux, with its entry point, tier names, map file format and Jenkins parameters, as the [Crux CI page](../ci.md) describes.
-`scripts/framework/ci/tiers.py` is a copy of the Crux selector.
-
-| Tier | When | What runs |
-|---|---|---|
-| `fast` | on GitHub, every push to a draft pull request; a Jenkins branch build | the tooling tests, and the checks of the parts of the repository that the change touches; a change to a CI, build or script file, `west.yml`, a CMake, Kconfig, `.conf` or overlay file, `budgets/`, a path outside the parts, or more than three parts runs `full` instead |
-| `full` | on GitHub, a pull request that is ready for review and every push to it; a push to `main`; every Jenkins change request, drafts included, because Jenkins has no draft state | every check of the table above, under the path filters of its workflow |
-| `nightly` | daily on `main` | every check whatever the change, and the product integration check: a fixture product (`tests/framework/product_integration`) imports this repository at the commit under test into a west workspace of its own and builds and runs on `native_sim`, and the starter image check (`tests/framework/template/run.sh`): a copy of `templates/product/` does the same by its joining steps and also builds for the RT1060-EVKB |
-
-The parts and their checks are the `[components]` and `fast` entries of `scripts/framework/ci/checks.toml`.
-On GitHub, mark a draft pull request ready for review to run the `full` tier. A Jenkins change request runs `full` without that step.
+The framework jobs run in the tiers of Crux, from the same entry point and map file, as the [Crux CI page](../ci.md#framework-jobs) describes.
+The parts of the framework are the `framework-*` entries of `[components]` in `scripts/ci/checks.toml`.
 To see what a tier selects for the current branch, or to run one check, from the clone in the workspace folder:
 
 ```bash
-scripts/framework/ci/run-tier.sh fast --plan
-scripts/framework/ci/run-tier.sh full --job base --check base-config
+scripts/ci/run-tier.sh fast --plan
+scripts/ci/run-tier.sh full --job framework-base --check base-config
 ```
 
-The entry point needs Python 3.11 or later, and a check that builds needs the workspace that `scripts/framework/ci/prepare-job.sh` sets up.
-A failing check prints the command that reruns it.
-A new check goes into `scripts/framework/ci/checks.toml`, and its id into `EXPECTED_FULL` in `tests/framework/tooling/test_ci_tiers.py`.
+A check that builds needs the workspace that `scripts/ci/prepare-job.sh` sets up.
+A new framework check goes into `scripts/ci/checks.toml`, and its id into `EXPECTED_FULL` in `tests/framework/tooling/test_ci_tiers.py`.
 
 ## The workspace manifest
 
 The framework is part of the Crux repository and is built from the same clone. Its CI workspace uses
-[`scripts/framework/ci/west-framework.yml`](../../scripts/framework/ci/west-framework.yml), which imports
+[`scripts/ci/west-framework.yml`](../../scripts/ci/west-framework.yml), which imports
 Crux's own `west.yml` without the wolf projects and keeps picolibc on; [dependencies.md](dependencies.md)
 lists every project and the rules of the optional groups. A revision changes in Crux's `west.yml` under
 Crux's rules. The `West pins` job checks that picolibc's entry in `west-framework.yml` equals Crux's, with a
 negative control that must fail.
 
 The optional groups stay off in every job except `base build`, the `Budget` row of `base`, the
-`Dev container`, rebuild and release dry run jobs, which build the base image, and the nightly
-`product integration` and `application template` jobs. Those jobs switch `crux-secure-management` on in their
+`Dev container`, rebuild and release dry run jobs, which build the base image, the `application template`
+job and the nightly `product integration` job. Those jobs switch `crux-secure-management` on in their
 own runner or workspace, only after `scripts/framework/check_mbed_only.py` has checked the resolved project
 list, so that only the Mbed TLS modules are fetched. The other projects of that group are not under the
 Apache-2.0 terms of this repository, and the name blocklist keeps them out.
@@ -140,7 +130,7 @@ The release dry run prints the release manifest with the identity's definition
 
 The scripts and workflows named here are the source of truth; the counts of sources that are not analysed follow the current tree.
 
-- **Format.** clang-format 18.1.8 over every tracked C file is a gate: `scripts/framework/check-format.sh`, in the `Static analysis` job of `framework-ci.yml`.
+- **Format.** clang-format 18.1.8 over every tracked C file is a gate: `scripts/framework/check-format.sh`, in the `Static analysis` job (`framework-static`).
 - **clang-tidy.** clang-tidy 18 with `.clang-tidy` (checks from `bugprone`, `clang-analyzer`,
   `performance` and `portability`; warnings are errors) runs over the 27 sources that the host tests
   build: `scripts/framework/analyze_host.py`, in the same job. `.clang-tidy` also lists
@@ -154,7 +144,7 @@ The scripts and workflows named here are the source of truth; the counts of sour
   sources (`tests/framework/*/src/*.c`, the helpers `tests/framework/common/*.c`, the fixture application `tests/framework/fixture/fixture.c`, `tests/framework/product_integration/src/test_*.c`): the CMake
   files of the scenarios set those flags on the product sources that they pull in, not on the scenario source.
 - **Other gates.** The include rules (`scripts/framework/check_boundary.py` and the Crux product include check,
-  both in the `Boundary check` job) and the resource limits (`.github/workflows/framework-budget.yml`).
+  both in the `Boundary check` job) and the resource limits (the `Budget` jobs of `.github/workflows/framework.yml`).
 - **Headers and patch style.** `scripts/framework/check_spdx.py` (the check `spdx` of `Tooling tests`)
   requires the licence identifier line in first-party C, CMake, Kconfig, Python and shell files, and
   keeps a list of two older scripts that lack it. `scripts/framework/check-patch.sh` (the `Patch style` job) runs

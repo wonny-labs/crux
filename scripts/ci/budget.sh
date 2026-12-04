@@ -6,11 +6,11 @@
 # to the job summary (scripts/framework/pin_evidence.py reads the table from the log for the pin pull request).
 # No image, ELF or map file is uploaded, because the repository publishes hashes only.
 #
-# The job env of the Budget jobs in scripts/framework/ci/checks.toml gives BOARD, CONFIG (the configuration
+# The job env of the Budget jobs in scripts/ci/checks.toml gives BOARD, CONFIG (the configuration
 # name), CONF (the fragments), OVERLAY (the overlays) and REQUIRE (the options that the build must
 # have resolved). It runs in the west workspace folder, beside the clone crux.
 set -eo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../../../.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 export ZEPHYR_BASE="$PWD/zephyr"
 : "${BOARD:?}" "${CONFIG:?}"
 

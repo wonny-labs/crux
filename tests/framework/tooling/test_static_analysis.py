@@ -414,13 +414,14 @@ class AnalyzeScript(unittest.TestCase):
         self.assertEqual([], fixture.tidy_files())
 
 
+@ci_map.needs_workflows
 @ci_map.needs_tomllib
 class CiJob(unittest.TestCase):
     """The workflow runs both checks in one job, with pinned tools, and a finding fails it."""
 
     @classmethod
     def setUpClass(cls):
-        cls.workflow = yaml.safe_load(read(".github/workflows/framework-ci.yml"))
+        cls.workflow = yaml.safe_load(read(".github/workflows/framework.yml"))
         cls.matches = [job for job in cls.workflow["jobs"].values()
                        if job.get("name") == "Static analysis"]
 
@@ -429,9 +430,9 @@ class CiJob(unittest.TestCase):
         return self.matches[0]
 
     def commands(self):
-        # The job installs the tools, then runs the checks of the job static of scripts/framework/ci/checks.toml.
+        # The job installs the tools, then runs the checks of the job static of scripts/ci/checks.toml.
         steps = "\n".join(step.get("run", "") for step in self.job()["steps"])
-        return steps + "\n" + ci_map.commands("static")
+        return steps + "\n" + ci_map.commands("framework-static")
 
     def test_the_job_runs_on_the_runner_of_the_other_jobs(self):
         self.assertEqual("ubuntu-24.04", self.job()["runs-on"])
@@ -444,8 +445,8 @@ class CiJob(unittest.TestCase):
         self.assertIn(f"pip install clang-format=={CLANG_FORMAT_VERSION}", self.commands())
 
     def test_clang_tidy_is_installed_at_the_pinned_package_version(self):
-        # scripts/framework/ci/apt-install.sh runs `apt-get install -y` with the arguments (test_apt_install.py).
-        self.assertIn(f"scripts/framework/ci/apt-install.sh {CLANG_TIDY_PACKAGE}", self.commands())
+        # scripts/ci/apt-install.sh runs `apt-get install -y` with the arguments (test_apt_install.py).
+        self.assertIn(f"scripts/ci/apt-install.sh {CLANG_TIDY_PACKAGE}", self.commands())
 
     def test_both_scripts_run_in_the_job(self):
         commands = self.commands()
@@ -455,7 +456,7 @@ class CiJob(unittest.TestCase):
     def test_a_finding_fails_the_job(self):
         job = self.job()
         self.assertNotIn("continue-on-error", job)
-        for step in [*job["steps"], *ci_map.checks("static")]:
+        for step in [*job["steps"], *ci_map.checks("framework-static")]:
             self.assertNotIn("continue-on-error", step)
             self.assertNotIn("advisory", step)
             self.assertNotRegex(step.get("run", ""), r"\|\|\s*true")
@@ -463,7 +464,7 @@ class CiJob(unittest.TestCase):
     def test_the_job_does_not_add_permissions_or_upload_anything(self):
         job = self.job()
         self.assertNotIn("permissions", job)
-        self.assertNotIn("actions/upload-artifact", read(".github/workflows/framework-ci.yml"))
+        self.assertNotIn("actions/upload-artifact", read(".github/workflows/framework.yml"))
 
 
 if __name__ == "__main__":

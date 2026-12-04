@@ -3,7 +3,7 @@
 keep the pinned tool versions and the gate of the base build.
 
 Before the import into Crux, scheduled-main.yml ran three nightly jobs. Two of them, the product
-integration check and the application template check, are now jobs of framework-ci.yml, which
+integration check and the application template check, are now jobs of framework.yml, which
 Crux's ci.yml calls on its daily schedule. The third, a build against Crux main, went with the
 import, because the framework now builds in the same tree as Crux on every pull request and merge
 (owner approval A6, 12-01): its checks of the base build live on in the base job, which these tests
@@ -20,7 +20,7 @@ import ci_map
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github" / "workflows"
-PATH = WORKFLOWS / "framework-ci.yml"
+PATH = WORKFLOWS / "framework.yml"
 NIGHTLY_JOBS = ("product-integration", "template")
 
 
@@ -33,6 +33,7 @@ def triggers(data):
     return data.get("on", data.get(True))
 
 
+@ci_map.needs_workflows
 @ci_map.needs_tomllib
 class ScheduledJobs(unittest.TestCase):
     def setUp(self):
@@ -45,7 +46,7 @@ class ScheduledJobs(unittest.TestCase):
         self.assertEqual(1, len(on["schedule"]))
         self.assertRegex(on["schedule"][0]["cron"], r"^\d+ \d+ \* \* \*$")
         self.assertIn("nightly", on["workflow_dispatch"]["inputs"]["tier"]["options"])
-        self.assertEqual("./.github/workflows/framework-ci.yml", ci["jobs"]["framework-ci"]["uses"])
+        self.assertEqual("./.github/workflows/framework.yml", ci["jobs"]["framework"]["uses"])
 
     def test_their_checks_run_in_the_nightly_tier_only(self):
         for name in NIGHTLY_JOBS:
@@ -103,11 +104,11 @@ class BaseBuildReplacesTheBuildAgainstMain(unittest.TestCase):
     """The checks that the build against Crux main ran, as the base job runs them on every change."""
 
     def test_pins_are_reported_after_the_fetch(self):
-        self.assertIn("west update", ci_map.prepare_branch("pins"))
+        self.assertIn("west update", ci_map.prepare_branch("framework-pins"))
         self.assertIn("west crux-pins", ci_map.run("pins-contract"))
 
     def test_base_builds_with_the_gate_required_after_the_project_list_check(self):
-        commands = ci_map.commands("base")
+        commands = ci_map.commands("framework-base")
         self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", commands)
         self.assertIn("conf/base.conf", commands)
         self.assertIn("boards/net.overlay;boards/management.overlay;boards/retained.overlay", commands)
@@ -117,7 +118,7 @@ class BaseBuildReplacesTheBuildAgainstMain(unittest.TestCase):
         self.assertLess(commands.index("--mode mbed --baseline"), commands.index("west build"))
 
     def test_the_resolved_base_configuration_and_outputs_are_checked(self):
-        ids = ci_map.ids("base")
+        ids = ci_map.ids("framework-base")
         for check in ("base-build", "base-outputs", "base-config"):
             self.assertIn(check, ids)
         self.assertLess(ids.index("base-build"), ids.index("base-outputs"))

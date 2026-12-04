@@ -13,7 +13,7 @@ could reach the clone, because CRLF line ends break the shell scripts (see
 [troubleshooting.md](troubleshooting.md)). CI runs on x86_64 only.
 
 - A west workspace. The repository is the west manifest repository. Its framework manifest,
-  `scripts/framework/ci/west-framework.yml`, imports the repository's own `west.yml` (a self import), which brings
+  `scripts/ci/west-framework.yml`, imports the repository's own `west.yml` (a self import), which brings
   Zephyr and the Zephyr modules, and adds the test-only project `picolibc`, which the `native_sim` scenarios in
   `tests/framework` select. [dependencies.md](dependencies.md) explains the manifest.
 - The Mbed TLS modules of the optional group `crux-secure-management`, which the base image and its scenarios
@@ -49,7 +49,7 @@ mkdir -p ~/crux-ws && cd ~/crux-ws
 git clone https://github.com/wonny-labs/crux.git crux
 python3 -m venv .venv && . .venv/bin/activate
 python -m pip install cmake==3.28.4 ninja==1.11.1 west==1.5.0
-west init -l --mf scripts/framework/ci/west-framework.yml crux
+west init -l --mf scripts/ci/west-framework.yml crux
 west update
 python -m pip install -r zephyr/scripts/requirements-base.txt \
   -r zephyr/scripts/requirements-build-test.txt \
@@ -84,7 +84,7 @@ The base image and its scenarios use the Mbed TLS profile of Crux. The modules a
 `crux-secure-management`, which is off in `west.yml` because the same group of the Crux manifest also holds GPL and
 commercial stacks. The `base` job switches the group on in its own runner, after `scripts/framework/check_mbed_only.py` has
 checked that only the Mbed TLS modules would be fetched. Run the same steps (the checks `base-mbed-default`,
-`base-mbed-group-on` and `base-mbed-fetch` in `scripts/framework/ci/checks.toml`) once in your workspace:
+`base-mbed-group-on` and `base-mbed-fetch` in `scripts/ci/checks.toml`) once in your workspace:
 
 ```bash
 west list --all -f '{name} {active}' > list-default.txt
@@ -163,7 +163,7 @@ The image is `crux/build/base/zephyr/zephyr.bin`, next to `zephyr.meta`. Buildin
 
 These are plain C tests of the portable core of the framework, built with CMake on the build host.
 They need no Zephyr. The `Host tests` job runs them twice, once with the sanitizers off and once on. The
-commands, copied from the checks `host-tests-sanitize-off` and `host-tests-sanitize-on` of `scripts/framework/ci/checks.toml`:
+commands, copied from the checks `host-tests-sanitize-off` and `host-tests-sanitize-on` of `scripts/ci/checks.toml`:
 
 ```bash
 cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF

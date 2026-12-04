@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # CI only: run one command in the image of Crux's Dev Container (.devcontainer/), for the checks of the job
-# devcontainer of scripts/framework/ci/checks.toml. People use the Dev Container itself (docs/getting-started.md).
+# devcontainer of scripts/ci/checks.toml. People use the Dev Container itself (docs/getting-started.md).
 #
-#   scripts/framework/ci/devcontainer-exec.sh <command> [args...]
+#   scripts/ci/devcontainer-exec.sh <command> [args...]
 #
 # It builds the image as docs/board-jlink-usbipd.md says for automated builds (CRUX_JLINK=0, so nothing is
 # downloaded from SEGGER), then runs the command in it with the layout of devcontainer.json: the parent folder
@@ -28,7 +28,7 @@ if (($# == 0)); then
     printf 'Usage: %s <command> [args...]\n' "$0" >&2
     exit 2
 fi
-repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 workspace=$(dirname "$repo")
 name=$(basename "$repo")
 image=crux-dev
@@ -42,7 +42,7 @@ export PATH="$CRUX_CACHE_DIR/venv/bin:$PATH"
 git config --global --add safe.directory "$CRUX_REPO"
 bash scripts/bootstrap.sh zephyr </dev/null >&2
 cd "$CRUX_WORKSPACE"
-west config manifest.file scripts/framework/ci/west-framework.yml </dev/null >&2
+west config manifest.file scripts/ci/west-framework.yml </dev/null >&2
 west update </dev/null >&2
 export ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr"
 cd "$CRUX_REPO"
@@ -53,7 +53,7 @@ flags=(--rm --platform linux/amd64
     -e CRUX_WORKSPACE=/workspace -e "CRUX_REPO=/workspace/$name" -e CRUX_CACHE_DIR=/opt/crux-cache
     -e ZEPHYR_SDK_INSTALL_DIR=/opt/crux-cache/sdk/zephyr-sdk-1.0.1 -e CLANG_FORMAT=clang-format)
 if [[ ! -t 0 ]]; then
-    # A piped script, for example: scripts/framework/ci/devcontainer-exec.sh bash -s < script.sh
+    # A piped script, for example: scripts/ci/devcontainer-exec.sh bash -s < script.sh
     flags+=(-i)
 fi
 if [[ -n "${CI:-}" ]]; then

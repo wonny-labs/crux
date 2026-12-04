@@ -30,8 +30,18 @@ TREES = (
     "scripts/framework",
     "docs/framework",
     ".gitleaksignore",
+    # The scripts of the framework CI jobs, in the CI folder that every job shares (docs/ci.md#framework-jobs).
+    "scripts/ci/apt-install.sh",
+    "scripts/ci/budget.sh",
+    "scripts/ci/devcontainer-exec.sh",
+    "scripts/ci/install-sdk.sh",
+    "scripts/ci/match-vulnerabilities.sh",
+    "scripts/ci/prepare-job.sh",
+    "scripts/ci/requirements-tools.txt",
+    "scripts/ci/secret-scan.sh",
+    "scripts/ci/west-framework.yml",
 )
-WORKFLOWS = ":(glob).github/workflows/framework-*.yml"
+WORKFLOWS = ".github/workflows/framework.yml"
 
 
 def pathspecs(repo):
@@ -40,7 +50,7 @@ def pathspecs(repo):
     found = [tree for tree in TREES if (repo / tree).exists()]
     if not found:
         return []
-    if any((repo / ".github" / "workflows").glob("framework-*.yml")):
+    if (repo / WORKFLOWS).is_file():
         found.append(WORKFLOWS)
     return found
 

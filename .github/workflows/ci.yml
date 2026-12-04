@@ -76,35 +76,11 @@ jobs:
       tier: ${{ inputs.tier }}
       base: ${{ inputs.base }}
 
-  # The optional framework (framework/, tests/framework/fixture/image, tests/framework). Each
-  # workflow runs the checks of scripts/framework/ci/checks.toml through
-  # scripts/framework/ci/run-tier.sh until its jobs join the map file above (ADR-0032).
-  framework-ci:
-    uses: ./.github/workflows/framework-ci.yml
-    with:
-      tier: ${{ inputs.tier }}
-      base: ${{ inputs.base }}
-
-  framework-budget:
-    uses: ./.github/workflows/framework-budget.yml
-    with:
-      tier: ${{ inputs.tier }}
-      base: ${{ inputs.base }}
-
-  framework-devcontainer:
-    uses: ./.github/workflows/framework-devcontainer.yml
-    with:
-      tier: ${{ inputs.tier }}
-      base: ${{ inputs.base }}
-
-  framework-rebuild:
-    uses: ./.github/workflows/framework-rebuild.yml
-    with:
-      tier: ${{ inputs.tier }}
-      base: ${{ inputs.base }}
-
-  framework-release:
-    uses: ./.github/workflows/framework-release.yml
+  # The framework jobs of the same map file (framework/, tests/framework, templates/product), in
+  # a workflow of their own because they check the repository out as the folder crux of a west
+  # workspace (docs/ci.md#framework-jobs).
+  framework:
+    uses: ./.github/workflows/framework.yml
     with:
       tier: ${{ inputs.tier }}
       base: ${{ inputs.base }}
@@ -114,7 +90,7 @@ jobs:
   # on the same commit.
   ci-gate:
     name: ${{ (github.event.pull_request.draft || inputs.tier == 'fast') && 'ci-gate (fast)' || 'ci-gate' }}
-    needs: [docs, host, zephyr, psa-crypto, hab-signing, web, coverage, framework-ci, framework-budget, framework-devcontainer, framework-rebuild, framework-release]
+    needs: [docs, host, zephyr, psa-crypto, hab-signing, web, coverage, framework]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

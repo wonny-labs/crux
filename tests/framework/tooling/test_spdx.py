@@ -231,15 +231,16 @@ class CommandLine(unittest.TestCase):
 
 
 class WorkflowStep(unittest.TestCase):
-    """release.yml runs the checks of the job release of scripts/framework/ci/checks.toml in order."""
+    """release.yml runs the checks of the job release of scripts/ci/checks.toml in order."""
 
+    @ci_map.needs_workflows
     @ci_map.needs_tomllib
     def test_the_release_dry_run_parses_the_spdx_files_after_west_spdx_and_uploads_nothing(self):
         import yaml
 
-        data = yaml.safe_load((ROOT / ".github" / "workflows" / "framework-release.yml").read_text())
-        steps = data["jobs"]["dry-run"]["steps"]
-        commands = [check["run"] for check in ci_map.checks("release")]
+        data = yaml.safe_load((ROOT / ".github" / "workflows" / "framework.yml").read_text())
+        steps = data["jobs"]["release"]["steps"]
+        commands = [check["run"] for check in ci_map.checks("framework-release")]
         spdx_at = next(i for i, c in enumerate(commands) if "west spdx -d" in c)
         parse_at = next(i for i, c in enumerate(commands) if "parse_spdx.py" in c)
         self.assertGreater(parse_at, spdx_at)

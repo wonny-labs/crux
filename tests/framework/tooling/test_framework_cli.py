@@ -177,7 +177,7 @@ class BaseImage(unittest.TestCase):
         symbols = ci_map.run("base-symbols")
         for symbol in ("crux_framework_cli_port_start", "crux_cli_serial_start", "crux_cli_init"):
             self.assertIn(symbol, symbols)
-        self.assertIn(f"CONFIG_{SYMBOL}=y", ci_map.job_env("budget-base")["REQUIRE"])
+        self.assertIn(f"CONFIG_{SYMBOL}=y", ci_map.job_env("framework-budget-base")["REQUIRE"])
 
 
 class ContributingTable(unittest.TestCase):

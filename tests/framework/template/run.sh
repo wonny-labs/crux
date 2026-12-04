@@ -25,8 +25,9 @@
 # FOLDER must not exist, be empty, or be a workspace that this script made earlier (it holds the file
 # .template-workspace); anything else is refused and left alone. The script needs Linux (native_sim),
 # git, west, CMake, Ninja, a host C compiler and Python 3 with PyYAML, and the Zephyr SDK for the
-# board step. It flashes nothing and operates no board. scripts/framework/ci/checks.toml runs it in the nightly
-# jobs template (native_sim) and base (the board build); docs/framework/contributing.md, CI tiers.
+# board step. It flashes nothing and operates no board. scripts/ci/checks.toml runs it in the
+# job framework-template (native_sim, full and nightly) and in framework-base (the board build, nightly);
+# docs/ci.md#framework-jobs.
 set -euo pipefail
 
 usage() {
@@ -41,7 +42,7 @@ case "$step" in
     *) usage ;;
 esac
 if [[ "$(uname -s)" != Linux && -z "${CRUX_TEMPLATE_ANY_HOST:-}" ]]; then
-    printf 'error: native_sim needs a Linux host. Run this in the Dev Container. See docs/framework/contributing.md#ci-tiers.\n' >&2
+    printf 'error: native_sim needs a Linux host. Run this in the Dev Container. See docs/ci.md#framework-jobs.\n' >&2
     exit 2
 fi
 

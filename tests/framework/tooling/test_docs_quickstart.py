@@ -24,7 +24,7 @@ README = ROOT / "docs" / "framework" / "repository-readme.md"
 TUTORIAL = ROOT / "docs" / "framework" / "tutorial.md"
 # Getting started (PAGE) links Crux's Getting started for the Dev Container and the how-to for the route without it.
 NATIVE = ROOT / "docs" / "framework" / "native-setup.md"
-TOOLS = ROOT / "scripts" / "framework" / "ci" / "requirements-tools.txt"
+TOOLS = ROOT / "scripts" / "ci" / "requirements-tools.txt"
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 # Pages of the documentation set that other changes add. A link to one of them resolves in the
@@ -291,7 +291,7 @@ class QuickStart(Page):
         self.assertIn(ROOT_TWISTER, commands)
         self.assertNotIn("dev-shell.sh", commands)
         # The container job runs it from the workspace folder, like the base job.
-        container_job = norm(ci_map.commands("devcontainer"))
+        container_job = norm(ci_map.commands("framework-devcontainer"))
         self.assertIn("cd .. " + ONE_SHOT_TWISTER, container_job)
         self.assertEqual(ONE_SHOT_TWISTER, norm(ci_map.command("base-native-sim")))
 
@@ -299,7 +299,7 @@ class QuickStart(Page):
     def test_the_tooling_tests_run_as_the_container_job_runs_them(self):
         self.assertIn("python -m unittest discover -s tests/framework/tooling", "\n".join(code_blocks(self.tutorial)))
         self.assertIn("devcontainer-exec.sh python -m unittest discover -s tests/framework/tooling",
-                      norm(ci_map.commands("devcontainer")))
+                      norm(ci_map.commands("framework-devcontainer")))
 
     def test_one_scenario_has_a_command_and_its_directory_exists(self):
         self.assertIn("`crux/tests/framework/base`", self.native)
@@ -408,6 +408,7 @@ class Repository(Page):
         self.assertNotIn("git add -A", row)
         self.assertIn("git clone -c core.autocrlf=false", row)
 
+    @ci_map.needs_workflows
     def test_the_hidden_files_that_a_zip_can_lose_exist(self):
         for name in (".clang-format", ".clang-tidy", ".gitignore", ".gitattributes", ".devcontainer", ".github"):
             self.assertTrue((ROOT / name).exists(), name)
@@ -454,7 +455,7 @@ class Review(Page):
         for page in (self.page, self.native, self.tutorial):
             self.assertNotIn("for the revision that you are reading", page)
         # The workflow is called from Crux's ci.yml; the scope of its job in the map file is its path filter.
-        paths = ci_map.data()["scopes"]["devcontainer"]
+        paths = ci_map.data()["scopes"]["framework-devcontainer"]
         self.assertNotIn("docs/framework/**", paths)
         self.assertFalse([p for p in paths if p.startswith("docs/")], paths)
 
@@ -517,6 +518,7 @@ class Troubleshooting(unittest.TestCase):
             for cell in row:
                 self.assertTrue(cell, row)
 
+    @ci_map.needs_workflows
     def test_every_file_or_script_that_the_page_names_exists(self):
         paths = backticked_repository_paths(self.text)
         self.assertTrue(paths)
@@ -535,7 +537,7 @@ class Troubleshooting(unittest.TestCase):
             "scripts/framework/budgets/check.py": ("unknown build configuration, no limits are declared for it",
                                  "measured but no limit is declared",
                                  "a limit is declared but the region was not measured"),
-            "scripts/framework/ci/budget.sh": ("the capability was not built",),
+            "scripts/ci/budget.sh": ("the capability was not built",),
             "scripts/bootstrap-zephyr.sh": ("Expected repo at",),
             "tests/framework/tooling/test_text_accuracy.py": ("does not name these scripts",),
         }
@@ -580,10 +582,11 @@ class Troubleshooting(unittest.TestCase):
         for job in ("Tooling tests", "Static analysis", "Boundary check"):
             self.assertIn(job, read(ROOT / "docs" / "framework" / "contributing.md"))
 
+    @ci_map.needs_workflows
     def test_the_job_names_in_the_log_guide_are_jobs_of_the_workflows(self):
         guide = section(self.text, "How to read the CI logs")
         names = []
-        for workflow in ("framework-ci.yml", "framework-budget.yml", "framework-devcontainer.yml"):
+        for workflow in ("framework.yml",):
             names += [job["name"] for job in yaml.safe_load(read(WORKFLOWS / workflow))["jobs"].values()]
         quoted = ("Tooling tests", "Static analysis", "Patch style", "Boundary check", "West pins", "Budget",
                   "Dev container", "base build", "minimal build")

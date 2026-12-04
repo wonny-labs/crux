@@ -5,7 +5,7 @@ project(crux_framework_host_tests C)
 
 option(WORKLOAD_SANITIZE "Build with the address and undefined-behaviour sanitizers" OFF)
 # The coverage report of criterion 41: GCC's --coverage, read by gcovr in the check host-coverage of
-# scripts/framework/ci/checks.toml.
+# scripts/ci/checks.toml.
 option(CRUX_HOST_COVERAGE "Build with coverage instrumentation" OFF)
 
 set(CMAKE_C_STANDARD 17)
@@ -118,7 +118,7 @@ add_test(NAME service_progress COMMAND crux_framework_service_progress_test)
 # fuzz/fuzz_driver.c and runs it over its seed corpus in fuzz/corpus/NAME (hexadecimal text, as the
 # repository keeps no binary file) as a test. With
 # CRUX_HOST_FUZZ, which needs Clang with libFuzzer, each target is also built as fuzz_NAME with
-# -fsanitize=fuzzer; the check host-fuzz of scripts/framework/ci/checks.toml runs those in the nightly tier.
+# -fsanitize=fuzzer; the check host-fuzz of scripts/ci/checks.toml runs those in the nightly tier.
 option(CRUX_HOST_FUZZ "Build the fuzz targets with libFuzzer (Clang only)" OFF)
 set(fuzz_sources_boot_record fuzz/fuzz_boot_record.c ../../../framework/src/boot_record.c)
 set(fuzz_sources_management_text fuzz/fuzz_management_text.c ../../../framework/src/management_policy.c)

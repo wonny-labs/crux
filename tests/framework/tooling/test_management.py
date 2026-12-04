@@ -993,15 +993,16 @@ class ManagementWorkflows(unittest.TestCase):
         self.assertNotIn("+crux-secure-management", ci_map.BUDGET.read_text())
         for name in ci_map.data()["jobs"]:
             text = ci_map.commands(name)
-            self.assertEqual(name in ("pins", "base", "budget-base", "devcontainer", "rebuild", "release",
-                                      "scheduled-main"),
+            self.assertEqual(name in ("framework-pins", "framework-base", "framework-budget-base",
+                                      "framework-devcontainer", "framework-rebuild", "framework-release"),
                              "+crux-secure-management" in text, name)
         # Crux's manifest lists the group only to keep it off.
         manifest = yaml.safe_load((ROOT / "west.yml").read_text())["manifest"]
         self.assertNotIn("+crux-secure-management", manifest.get("group-filter", []))
 
+    @ci_map.needs_workflows
     def test_the_pins_job_comment_no_longer_says_that_no_job_fetches_with_the_group_on(self):
-        self.assertNotIn("no job fetches or builds with", (ROOT / ".github" / "workflows" / "framework-ci.yml").read_text())
+        self.assertNotIn("no job fetches or builds with", (ROOT / ".github" / "workflows" / "framework.yml").read_text())
         # The comment sits above the Mbed-only checks of the pins job in the CI map file.
         text = ci_map.MAP.read_text()
         self.assertNotIn("no job fetches or builds with", text)
@@ -1033,8 +1034,8 @@ class ManagementContributing(unittest.TestCase):
     def test_the_optional_group_sentence_names_the_two_places_that_switch_it_on_and_the_check(self):
         text = " ".join(self.text().split())
         self.assertIn("The optional groups stay off in every job except `base build`, the `Budget` row of `base`, the "
-                      "`Dev container`, rebuild and release dry run jobs, which build the base image, and the nightly "
-                      "`product integration` and `application template` jobs.", text)
+                      "`Dev container`, rebuild and release dry run jobs, which build the base image, the "
+                      "`application template` job and the nightly `product integration` job.", text)
         self.assertIn("only after `scripts/framework/check_mbed_only.py` has checked the resolved project list", text)
         self.assertIn("switch `crux-secure-management` on in their own runner or workspace", text)
         self.assertIn("The other projects of that group are not under the Apache-2.0 terms of this repository, and the "

@@ -21,7 +21,7 @@ import ci_map
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 TUTORIAL = "docs/framework/tutorial.md"
 BOARD_PAGE = "docs/framework/board-bring-up.md"
-CI = ROOT / ".github" / "workflows" / "framework-ci.yml"
+CI = ROOT / ".github" / "workflows" / "framework.yml"
 NET_NOTE = "docs/evidence/framework/s2-first-board-run.md"
 
 
@@ -100,7 +100,7 @@ def ci_step_run(job, check_id):
 
 REPO_PATH = re.compile(r"(?<![\w/.-])((?:scripts|\.devcontainer|tests|app|docs)/[\w*./@-]+)")
 # The one-time switch of the west workspace to the framework's manifest (owner decision of 2026-12-02).
-SWITCH = "west config manifest.file scripts/framework/ci/west-framework.yml && west update"
+SWITCH = "west config manifest.file scripts/ci/west-framework.yml && west update"
 
 
 def named_paths(code):
@@ -173,12 +173,12 @@ class Tutorial(Common, unittest.TestCase):
     @ci_map.needs_tomllib
     def test_the_build_is_the_base_cross_build_of_ci(self):
         # CI runs from the workspace folder; the tutorial runs the same command from the repository root.
-        expected = from_root(ci_step_run("base", "base-build"))
+        expected = from_root(ci_step_run("framework-base", "base-build"))
         self.assertTrue(any(expected in norm(code) for code in code_blocks(read(TUTORIAL))), expected)
 
     @ci_map.needs_tomllib
     def test_the_native_sim_run_is_the_twister_step_of_ci(self):
-        expected = from_root(ci_step_run("base", "base-native-sim"))
+        expected = from_root(ci_step_run("framework-base", "base-native-sim"))
         self.assertTrue(any(expected in norm(code) for code in code_blocks(read(TUTORIAL))), expected)
 
     @ci_map.needs_tomllib
@@ -325,7 +325,7 @@ class BoardPage(Common, unittest.TestCase):
     @ci_map.needs_tomllib
     def test_the_base_board_build_is_the_one_of_ci(self):
         # CI runs from the workspace folder; the page runs the same command from the repository root.
-        expected = from_root(ci_step_run("base", "base-build"))
+        expected = from_root(ci_step_run("framework-base", "base-build"))
         self.assertTrue(any(expected in norm(code) for code in code_blocks(read(BOARD_PAGE))), expected)
 
     def test_the_page_links_the_dev_container_files_of_the_board_route(self):

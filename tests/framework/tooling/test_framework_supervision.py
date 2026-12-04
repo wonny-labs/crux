@@ -174,7 +174,7 @@ class ImageIdentity(unittest.TestCase):
     # The diagnostic shows the difference of what crux-firmware-identity-v2 hashes: the normalised
     # configurations with each build's own west workspace written as WEST_TOPDIR.
     def test_the_rebuild_diagnostic_prints_the_difference_of_the_mapped_configurations(self):
-        checks = (ROOT / "scripts" / "framework" / "ci" / "checks.toml").read_text()
+        checks = (ROOT / "scripts" / "ci" / "checks.toml").read_text()
         block = checks[checks.index('id = "rebuild-compare"'):]
         block = block[:block.index("[[check]]")]
         self.assertIn("firmware_identity.workspace_mapped_config", block)

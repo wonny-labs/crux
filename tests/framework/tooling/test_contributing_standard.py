@@ -240,7 +240,7 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         self.assertIn("`scripts/framework/check_boundary.py`", body)
         self.assertIn("`Boundary check`", body)
-        self.assertIn("`.github/workflows/framework-budget.yml`", body)
+        self.assertIn("`.github/workflows/framework.yml`", body)
         self.assertIn("`Static analysis`", body)
 
     # Approved behaviour change (criterion 41, delivery stage 2): the host-test coverage is reported by
@@ -264,14 +264,14 @@ class StaticAnalysisSection(unittest.TestCase):
         self.assertIn("low coverage never fails the check; a failing run does", body)
         row = next(
             line for line in (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines()
-            if line.startswith("| `framework-ci.yml`")
+            if line.startswith("| `framework-tooling`")
         )
         self.assertIn("`native-sim-coverage`", row)
         self.assertIn("Python, shell, YAML and CMake", body)
         workflows = " ".join(
             p.read_text().lower() for p in (ROOT / ".github/workflows").glob("*.yml")
         )
-        # The checks of the workflows are in the CI map file and the scripts of scripts/framework/ci.
+        # The checks of the workflows are in the CI map file and the scripts of scripts/ci.
         workflows += " ".join(p.read_text().lower() for p in ci_map.ci_sources())
         for tool in ("lcov", "ruff", "flake8", "pylint", "shellcheck", "yamllint"):
             self.assertNotIn(tool, workflows)
@@ -299,15 +299,18 @@ class StaticAnalysisSection(unittest.TestCase):
 
 def ci_row():
     for line in contributing().splitlines():
-        if line.startswith("| `framework-ci.yml` |"):
+        if line.startswith("| `framework-tooling`, "):
             return flat(line)
-    raise AssertionError("the framework-ci.yml row of the workflow table is missing")
+    raise AssertionError("the framework-tooling row of the CI job table is missing")
 
 
+@ci_map.needs_workflows
 class CiJobTable(unittest.TestCase):
     def setUp(self):
-        workflow = yaml.safe_load((ROOT / ".github/workflows/framework-ci.yml").read_text())
-        self.jobs = workflow["jobs"]
+        workflow = yaml.safe_load((ROOT / ".github/workflows/framework.yml").read_text())
+        # The jobs of the first row; the Budget, Dev container, rebuild and release jobs have rows of their own.
+        self.jobs = {job_id: job for job_id, job in workflow["jobs"].items()
+                     if job_id not in ("budget", "devcontainer", "rebuild", "release")}
 
     def test_the_row_names_every_job_of_ci_yml(self):
         row = ci_row()
@@ -325,7 +328,7 @@ class CiJobTable(unittest.TestCase):
 
     @ci_map.needs_tomllib
     def test_the_spdx_step_is_in_the_tooling_job(self):
-        self.assertIn("spdx", ci_map.ids("tooling"))
+        self.assertIn("spdx", ci_map.ids("framework-tooling"))
         self.assertEqual("python scripts/framework/check_spdx.py\n", ci_map.run("spdx"))
         row = ci_row()
         self.assertIn("`spdx`", row)
@@ -333,7 +336,7 @@ class CiJobTable(unittest.TestCase):
 
     @ci_map.needs_tomllib
     def test_the_kit_step_is_in_the_boundary_job(self):
-        self.assertIn("kit-include-check", ci_map.ids("boundary"))
+        self.assertIn("kit-include-check", ci_map.ids("framework-boundary"))
         row = ci_row()
         self.assertIn("style kit as a further check", row)
         self.assertNotIn("one more step", row)
@@ -356,9 +359,11 @@ class SpdxAndPatchStyleFacts(unittest.TestCase):
         script = (ROOT / "scripts/framework/check-patch.sh").read_text()
         self.assertIn('types="${CHECKPATCH_TYPES:-BRACES}"', script)
         self.assertIn("'*.c' '*.h'", script)
-        # The Patch style job runs scripts/framework/ci/check-patch-range.sh, which runs the script.
-        self.assertIn("scripts/framework/ci/check-patch-range.sh", (ROOT / "scripts/framework/ci/checks.toml").read_text())
-        self.assertIn("exec scripts/framework/check-patch.sh", (ROOT / "scripts/framework/ci/check-patch-range.sh").read_text())
+        # The Patch style job runs scripts/ci/check-patch-range.sh, which runs the script.
+        self.assertIn("scripts/ci/check-patch-range.sh", (ROOT / "scripts/ci/checks.toml").read_text())
+        self.assertIn("scripts/ci/check-patch-range.sh scripts/framework/check-patch.sh",
+                      (ROOT / "scripts/ci/checks.toml").read_text())
+        self.assertIn('exec "$checker" "$base" HEAD', (ROOT / "scripts/ci/check-patch-range.sh").read_text())
 
     def test_the_not_done_line_still_holds_for_python_shell_yaml_and_cmake(self):
         # Header and brace checks are not linting of the languages: no linter is configured.
