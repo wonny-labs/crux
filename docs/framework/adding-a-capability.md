@@ -83,8 +83,8 @@ cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
 
-Use `-DWORKLOAD_SANITIZE=OFF` for the other half. The check `host-coverage` of CI builds the host tests with
-coverage and fails below the gate of `CONTRIBUTING.md`, so a policy without tests lowers the total. Skip this part if
+Use `-DWORKLOAD_SANITIZE=OFF` for the other half. The `coverage-host` job of CI builds the host tests with
+coverage, and its check `coverage-host-gate` fails below the [coverage gate](../../tests/suites.md#test-coverage), so a policy without tests lowers the total. Skip this part if
 the capability has no logic of its own.
 
 ### 2.3 Switch, glue, port, adapter, build, startup step

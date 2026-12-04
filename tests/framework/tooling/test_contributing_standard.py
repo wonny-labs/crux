@@ -244,7 +244,7 @@ class StaticAnalysisSection(unittest.TestCase):
         self.assertIn("`Static analysis`", body)
 
     # Approved behaviour change (criterion 41, delivery stage 2): the host-test coverage is reported by
-    # gcovr in the check host-coverage. Approved behaviour change (criterion 41, Framework MVP part,
+    # gcovr. Approved behaviour change (criterion 41, Framework MVP part,
     # 2026-11-28): the check gates at a threshold, which tests/framework/tooling/test_host_coverage_gate.py holds,
     # and the text says so. Approved change (2026-11-30): the check native-sim-coverage reports the
     # native_sim line coverage without a threshold, and the text says so. The other tools stay out.
@@ -275,11 +275,13 @@ class StaticAnalysisSection(unittest.TestCase):
         workflows += " ".join(p.read_text().lower() for p in ci_map.ci_sources())
         for tool in ("lcov", "ruff", "flake8", "pylint", "shellcheck", "yamllint"):
             self.assertNotIn(tool, workflows)
-        coverage = ci_map.run("host-coverage")
+        # Approved change (2026-12-02, one coverage gate, ADR-0009 T12): the check coverage-host-gate
+        # replaced host-coverage and gates Core and the framework at one threshold.
+        self.assertIn('id = "coverage-host-gate"', ci_map.MAP.read_text())
+        coverage = (ROOT / "scripts" / "coverage-host.sh").read_text()
         self.assertIn("-DCRUX_HOST_COVERAGE=ON", coverage)
-        self.assertIn("gcovr==", coverage)
         self.assertIn("--fail-under-line", coverage)
-        self.assertIn("`host-coverage`", body)
+        self.assertIn("`coverage-host-gate`", body)
         self.assertIn("--fail-under-line", body)
         self.assertNotIn("does not gate", body)
 

@@ -560,6 +560,16 @@ class CompositionFilesTest(unittest.TestCase):
             self.assertEqual(0, value % page)
         self.assertLessEqual(start0 + size0, start1)
 
+    def test_each_slot_starts_at_a_non_zero_multiple_of_8_mib(self):
+        # The first 8 MiB of the user area stay free for a first-stage image and a partition
+        # table; slots sit on 8 MiB boundaries (docs/boot-emmc-backend-prototype.md, D4).
+        for name in ("mcuboot.overlay", "app.overlay"):
+            text = read(name)
+            for label in ("slot0_partition", "slot1_partition"):
+                start = node_reg(text, label)[0]
+                self.assertNotEqual(0, start, f"{label} starts at 0 in {name}")
+                self.assertEqual(0, start % 0x800000, f"{label} at {start:#x} in {name}")
+
     def test_mcuboot_names_the_flash_disk_as_its_flash_so_that_xip_is_not_selected(self):
         # FLASH_MCUX_FLEXSPI_XIP selects XIP whenever zephyr,flash sits under FlexSPI
         # (soc/nxp/common/Kconfig.flexspi_xip), which would override CONFIG_XIP=n.

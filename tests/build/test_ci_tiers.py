@@ -258,12 +258,14 @@ node tools/compare.ts | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
             ("docs-links", "python3 scripts/check_docs.py"),
         ],
     },
-    # Host coverage joined the full tier with ADR-0009 T11; it was nightly-only before.
+    # Host coverage joined the full tier with ADR-0009 T11; it was nightly-only before. The gate
+    # (ADR-0009 T12) is the one coverage threshold of the repository, Core and the framework.
     "coverage-host": {
         "env": {},
         "checks": [
             ("coverage-host-run", "scripts/coverage-host.sh run"),
             ("coverage-host-report", "scripts/coverage-host.sh report"),
+            ("coverage-host-gate", "scripts/coverage-host.sh gate"),
         ],
     },
 }
@@ -484,6 +486,17 @@ class FastTierTest(unittest.TestCase):
         result = self.fast(changed)
         self.assertTrue(result.fallback, f"{changed} must fall back to the full tier")
         self.assertEqual(self.full(changed).checks, result.checks)
+
+    def test_a_framework_source_change_runs_the_coverage_gate_in_the_fast_tier(self):
+        # The framework's own gate ran in the fast tier for these changes; the one gate keeps that
+        # (ADR-0009 T12).
+        for changed in (["framework/src/startup.c"], ["tests/framework/host/test_startup.c"]):
+            with self.subTest(changed=changed):
+                result = self.fast(changed)
+                self.assertFalse(result.fallback)
+                ids = [c.id for c in result.checks]
+                for check_id in ("coverage-host-run", "coverage-host-report", "coverage-host-gate"):
+                    self.assertIn(check_id, ids)
 
     def test_unsure_changes_fall_back_to_the_full_tier(self):
         cases = [
@@ -1006,11 +1019,23 @@ class JenkinsTest(unittest.TestCase):
     def test_every_job_has_a_stage_that_runs_it(self):
         stages = re.findall(r"stage\('([\w-]+)'\) \{\n\s+agent .*\n\s+steps \{ script \{ run(?:Web|Agent)?Job\('([\w-]+)'\) \} \}",
                             self.jenkinsfile)
-        # The sonar stage of Code Analysis runs coverage-host through scripts/ci/jenkins/sonar.sh.
+        # The sonar stage of Code Analysis also runs coverage-host, through scripts/ci/jenkins/sonar.sh,
+        # for the SonarCloud report.
         self.assertIn("stage('sonar') {", self.jenkinsfile)
         self.assertIn("run-job.sh coverage-host", (REPO / "scripts/ci/jenkins/sonar.sh").read_text())
-        stages.append(("coverage-host", "coverage-host"))
         self.assertEqual(sorted((job, job) for job in self.manifest.jobs), sorted(stages))
+
+    def test_the_coverage_gate_runs_in_a_blocking_stage(self):
+        # The one coverage gate (ADR-0009 T12) is coverage-host-gate. The framework gate that it
+        # replaced ran in the blocking Build and Test stage, so coverage-host runs there too. The
+        # sonar stage of Code Analysis, in warning mode, runs the job again for its report.
+        build = self.jenkinsfile[self.jenkinsfile.index("        stage('Build and Test') {"):
+                                 self.jenkinsfile.index("        stage('Code Analysis') {")]
+        self.assertRegex(build, r"stage\('coverage-host'\) \{\n\s+agent .*\n\s+steps \{ script \{ runJob\('coverage-host'\) \} \}")
+        self.assertRegex(self.jenkinsfile, r"'Build and Test'\s*: 'blocking'")
+        gate = next(c for c in self.manifest.checks if c.id == "coverage-host-gate")
+        self.assertEqual("coverage-host", gate.job)
+        self.assertFalse(gate.advisory)
 
     def test_every_job_has_tools_in_the_jenkins_set_up(self):
         for job in self.manifest.jobs:
@@ -1063,7 +1088,7 @@ class JenkinsTest(unittest.TestCase):
         # coverage.yml calls the coverage scripts directly (ADR-0009, acceptance criterion 5).
         coverage = (REPO / ".github/workflows/coverage.yml").read_text()
         checks = [c for c in self.manifest.checks if c.job in COVERAGE_JOBS]
-        self.assertEqual(4, len(checks))
+        self.assertEqual(5, len(checks))
         for check in checks:
             with self.subTest(check=check.id):
                 self.assertIn(check.run, coverage)

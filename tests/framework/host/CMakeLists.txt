@@ -4,8 +4,8 @@ cmake_minimum_required(VERSION 3.20)
 project(crux_framework_host_tests C)
 
 option(WORKLOAD_SANITIZE "Build with the address and undefined-behaviour sanitizers" OFF)
-# The coverage report of criterion 41: GCC's --coverage, read by gcovr in the check host-coverage of
-# scripts/ci/checks.toml.
+# The coverage of criterion 41: --coverage, read by gcovr in scripts/coverage-host.sh, which holds
+# the one coverage gate of the repository (tests/suites.md#test-coverage).
 option(CRUX_HOST_COVERAGE "Build with coverage instrumentation" OFF)
 
 set(CMAKE_C_STANDARD 17)
@@ -15,7 +15,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 if(CRUX_HOST_COVERAGE)
     # Atomic counter updates: crux_framework_service_progress_test runs threads, and plain
     # updates from several threads can leave negative counts that gcovr refuses (GCC manual,
-    # -fprofile-update).
+    # -fprofile-update). Clang 18 accepts the option too (the coverage-host job builds with it).
     add_compile_options(--coverage -O0 -fprofile-update=atomic)
     add_link_options(--coverage)
 endif()

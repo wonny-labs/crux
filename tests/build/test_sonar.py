@@ -45,10 +45,14 @@ echo "coverage-token ${SONAR_TOKEN:+set}${SONAR_TOKEN:-unset}" >> "$STUB_LOG"
 [ "${STUB_COVERAGE_RC:-0}" = 0 ] || exit "$STUB_COVERAGE_RC"
 mkdir -p build/coverage/host/report
 [ -n "$STUB_NO_REPORT" ] || echo '{}' > build/coverage/host/report/coverage.json
+mkdir -p build/coverage/host/report/framework
+[ -n "$STUB_NO_FRAMEWORK_REPORT" ] || echo '{}' > build/coverage/host/report/framework/coverage.json
 cat > build/coverage/host/compile_commands.json <<EOF
 [{"directory": "$PWD/build/coverage/host", "file": "$PWD/components/base/src/base.c", "command": "cc -c base.c"},
  {"directory": "$PWD/build/coverage/host", "file": "/cache/cmake/googletest-src/gtest.cc", "command": "c++ -c gtest.cc"}]
 EOF
+# The coverage gate is the job's last check: it fails after the report exists.
+[ "${STUB_GATE_RC:-0}" = 0 ] || exit "$STUB_GATE_RC"
 """
 GCOVR = """\
 #!/bin/sh
@@ -143,9 +147,9 @@ class ScopeTest(unittest.TestCase):
         properties = dict(line.split("=", 1) for line in PROPERTIES.read_text().splitlines()
                           if line and not line.startswith("#"))
         self.assertEqual("components,framework", properties["sonar.sources"])
-        # The framework has no Host coverage report here (its host tests have their own coverage
-        # check), so it is kept out of the coverage figures instead of counting as uncovered.
-        self.assertEqual("framework/**", properties["sonar.coverage.exclusions"])
+        # The Host coverage job measures the framework too (one gate, ADR-0009 T12), so the
+        # framework counts towards coverage like the components.
+        self.assertNotIn("sonar.coverage.exclusions", properties)
         self.assertEqual("**/*.c,**/*.h", properties["sonar.inclusions"])
         self.assertEqual("tests", properties["sonar.tests"])
         # Settings that belong to the organisation or the build are never committed.
@@ -179,10 +183,22 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("the Host coverage report build/coverage/host/report/coverage.json is missing", result.stderr)
 
+    def test_a_gate_failure_still_sends_the_analysis_then_fails(self):
+        # The coverage gate (coverage-host-gate) blocks in the Build and Test stage; here the job
+        # only measures for the report, so a failure after the report keeps the analysis and the
+        # Quality Gate status, and the script still fails at the end with the job's status.
+        result = self.box.configured(STUB_GATE_RC="2")
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual(1, len(self.box.lines("scanner -D")))
+        self.assertEqual("OK", self.box.gate())
+        self.assertIn("the coverage-host job failed with exit status 2", result.stderr)
+        self.assertIn("The analysis was sent", result.stderr)
+
     def test_a_configured_analysis_uses_the_database_and_the_coverage(self):
         result = self.box.configured()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([f"gcovr -r {self.box.repo} --json-add-tracefile build/coverage/host/report/coverage.json "
+                          "--json-add-tracefile build/coverage/host/report/framework/coverage.json "
                           "--sonarqube build/ci/sonar/coverage.xml"], self.box.lines("gcovr"))
         args = self.box.scanner_args()
         for expected in ["-Dsonar.organization=example-org", "-Dsonar.projectKey=example-crux",
@@ -194,6 +210,12 @@ class AnalysisTest(unittest.TestCase):
             self.assertIn(expected, args)
         self.assertEqual("OK", self.box.gate())
         self.assertIn("https://sonarcloud.example/dashboard?id=crux", result.stdout)
+
+    def test_without_a_framework_report_the_components_report_is_sent_alone(self):
+        # The coverage gate fails when the framework was not measured; the analysis still goes out.
+        self.box.configured(STUB_NO_FRAMEWORK_REPORT="1")
+        self.assertEqual([f"gcovr -r {self.box.repo} --json-add-tracefile build/coverage/host/report/coverage.json "
+                          "--sonarqube build/ci/sonar/coverage.xml"], self.box.lines("gcovr"))
 
     def test_the_database_adds_the_configured_framework_host_tests(self):
         result = self.box.configured()

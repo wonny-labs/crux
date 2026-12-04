@@ -60,7 +60,7 @@ EXPECTED_FULL = {
     "framework-tooling": ["tooling-tests", "secret-scan", "spdx", "retired-prefix-check", "template-check"],
     "framework-pins": ["pins-contract", "pins-mbed-default", "pins-mbed-group-on", "pins-negative-unnarrowed-import",
              "pins-negative-pin-without-reason"],
-    "framework-host-OFF": ["host-tests-sanitize-off", "host-coverage"],
+    "framework-host-OFF": ["host-tests-sanitize-off"],
     "framework-host-ON": ["host-tests-sanitize-on"],
     "framework-boundary": ["boundary-check", "product-include-check", "kit-include-check", "board-name-check"],
     "framework-patch-style": ["patch-style-fetch-zephyr", "framework-patch-style"],
@@ -418,7 +418,7 @@ class FastTierTest(unittest.TestCase):
         # Twister run of tests/framework, which builds the framework sources from the module.
         ids = self.ids(["tests/framework/fixture/image/src/policy.c", "docs/framework/architecture.md"])
         expected = (DOCS_READERS | C_CHECKS
-                    | {"host-tests-sanitize-off", "host-coverage", "host-tests-sanitize-on"}
+                    | {"host-tests-sanitize-off", "host-tests-sanitize-on"}
                     | set(EXPECTED_FULL["framework-boundary"]) | BASE_TWISTER)
         self.assertEqual(expected, ids)
         self.assertEqual([], [i for i in ids if i.endswith("-build")])
@@ -434,7 +434,7 @@ class FastTierTest(unittest.TestCase):
     def test_a_host_test_change_runs_the_host_tests(self):
         ids = self.ids(["tests/framework/host/test_policy.c"])
         self.assertEqual(
-            DOCS_READERS | C_CHECKS | {"host-tests-sanitize-off", "host-coverage", "host-tests-sanitize-on"},
+            DOCS_READERS | C_CHECKS | {"host-tests-sanitize-off", "host-tests-sanitize-on"},
             ids)
 
     def test_a_management_change_runs_the_boundary_checks_and_no_board_build(self):
