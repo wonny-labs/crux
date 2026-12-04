@@ -78,7 +78,7 @@ def native_handoff_identity(image):
             key,value=line.split('=',1)
         else:continue
         if key.startswith(('CONFIG_ETH_', 'CONFIG_PHY_', 'CONFIG_MDIO_', 'CONFIG_NET_', 'CONFIG_LOG_')) or key in (
-                'CONFIG_CRUX_M3_MDIO_COMPLETION_FIX','CONFIG_CRUX_M3_NATIVE_OUTPUT','CONFIG_PRINTK_SYNC'):
+                'CONFIG_CRUX_INTEGRATION_PROBE_MDIO_COMPLETION_FIX','CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT','CONFIG_PRINTK_SYNC'):
             config[key]=value
     patch=image.get('native_patch',{})
     identity={k:patch.get(k) for k in ('upstream_sha256','patch_sha256','generated_sha256')}
@@ -165,7 +165,7 @@ class Series:
         handoff=verify_network_handoff(args.network_handoff,self.images['probe'])
         for role in ('probe','normal'):check_record_output(self.images[role]['config'])
         role_differences=normal_native_differences(self.images['probe'],self.images['normal'])
-        self.native_output={role:'CONFIG_CRUX_M3_NATIVE_OUTPUT=y' in
+        self.native_output={role:'CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT=y' in
                             Path(self.images[role]['config']).read_text().splitlines()
                             for role in ('probe','normal')}
         require(self.native_output['probe']==self.native_output['normal'], 'Combined output roles differ')

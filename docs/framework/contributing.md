@@ -162,10 +162,9 @@ Known gaps, not scheduled: of the 33 sources above, those of `tests/framework/fi
 The framework's names use the Crux area words `framework` and `app` ([glossary](glossary.md#framework-and-build-configurations)): its C names start with `crux_framework_` or `crux_app_` and its macros, enumerators and header guards with `CRUX_FRAMEWORK_` or `CRUX_APP_`, and `tests/framework/fixture/image/`, `framework/` and `include/` define no other `crux_` or `CRUX_` name. Its headers are `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`, and its CMake alias target is `crux::framework`, a CMake target name and not a C++ namespace.
 Its Kconfig symbols are the enabling symbol `CRUX_FRAMEWORK` and the options `CRUX_FRAMEWORK_`; they are the framework's own symbols, not Crux platform symbols of a component.
 
-Crux's former controller sample used this repository's former Kconfig prefix, and a Crux test image
-(`tests/board_images/integration_probe/Kconfig`) still defines `CONFIG_CRUX_CONTROLLER_M3`. Crux System still refuses a configuration that enables
-`CONFIG_CRUX_CONTROLLER_M3`, as a further owner of the native watchdog next to `WDT_SHELL`,
-`HWINFO_SHELL` and `TASK_WDT_HW_FALLBACK`, not because of the prefix
+A Crux test image (`tests/board_images/integration_probe/Kconfig`) defines
+`CONFIG_CRUX_INTEGRATION_PROBE`. Crux System refuses a configuration that enables it, as a further
+owner of the native watchdog next to `WDT_SHELL`, `HWINFO_SHELL` and `TASK_WDT_HW_FALLBACK`
 (`components/system/ports/zephyr/CMakeLists.txt`). The framework never defines that symbol.
 
 ## Commits and pull requests

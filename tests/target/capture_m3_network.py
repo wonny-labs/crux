@@ -254,9 +254,9 @@ def completed_series(diagnostic, completed):
 
 def phy_diagnostic_mode(config, diagnostic):
     lines = Path(config).read_text().splitlines()
-    require('CONFIG_CRUX_M3_DEFERRED_OUTPUT=y' not in lines,
+    require('CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT=y' not in lines,
             'Deferred output requires its separately reviewed startup-only runner')
-    enabled = 'CONFIG_CRUX_M3_PHY_DIAGNOSTIC=y' in lines
+    enabled = 'CONFIG_CRUX_INTEGRATION_PROBE_PHY_DIAGNOSTIC=y' in lines
     require(diagnostic or not enabled, 'PHY diagnostic image cannot qualify seven stages')
     return enabled
 
@@ -314,7 +314,7 @@ def main():
     from m3_image import check_record_output
     check_record_output(image['config'])
     phy_diagnostic = phy_diagnostic_mode(image['config'], args.diagnostic_echo_only)
-    native_output = 'CONFIG_CRUX_M3_NATIVE_OUTPUT=y' in Path(image['config']).read_text().splitlines()
+    native_output = 'CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT=y' in Path(image['config']).read_text().splitlines()
     errno_abi = verify_errno_map(args.errno_map, image)
     repo = Path(__file__).resolve().parents[2]
     require(not subprocess.check_output(['git', 'status', '--porcelain'], cwd=repo, text=True).strip(),

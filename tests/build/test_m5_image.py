@@ -7,7 +7,7 @@ import m5_image
 class Image(unittest.TestCase):
     def image(self,root):
         paths=fixture(root,'network');data=bytearray(paths[1].read_bytes());offset=data.index(b'unused_stack\0');data[offset:offset+12]=b'm5_observer\0';struct.pack_into('<I',data,0x2318,2112);struct.pack_into('<I',data,0x2330,0);paths[1].write_bytes(data)
-        cfg=paths[2].read_text().replace('CONFIG_SHELL=y','# CONFIG_SHELL is not set').replace('CONFIG_WATCHDOG=y','# CONFIG_WATCHDOG is not set').replace('CONFIG_CRUX_M3_NETWORK_PROBE=y','# CONFIG_CRUX_M3_NETWORK_PROBE is not set')+'\nCONFIG_CRUX_SOCKETS=y\nCONFIG_CRUX_NETIF=y\nCONFIG_CONSOLE_GETCHAR=y\nCONFIG_CONSOLE_SUBSYS=y\nCONFIG_INIT_STACKS=y\nCONFIG_THREAD_STACK_INFO=y\nCONFIG_PRINTK_SYNC=y\n# CONFIG_LOG is not set\n# CONFIG_FLASH is not set\n'
+        cfg=paths[2].read_text().replace('CONFIG_SHELL=y','# CONFIG_SHELL is not set').replace('CONFIG_WATCHDOG=y','# CONFIG_WATCHDOG is not set').replace('CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y','# CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE is not set')+'\nCONFIG_CRUX_SOCKETS=y\nCONFIG_CRUX_NETIF=y\nCONFIG_CONSOLE_GETCHAR=y\nCONFIG_CONSOLE_SUBSYS=y\nCONFIG_INIT_STACKS=y\nCONFIG_THREAD_STACK_INFO=y\nCONFIG_PRINTK_SYNC=y\n# CONFIG_LOG is not set\n# CONFIG_FLASH is not set\n'
         paths[2].write_text(cfg)
         return paths
     def test_exact_new_image_and_stack_ownership(self):

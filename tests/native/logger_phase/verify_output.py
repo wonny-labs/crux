@@ -30,7 +30,7 @@ def require(condition, message):
 def verify_case(folder, raw=None):
     unshifted = folder.name.endswith('_unshifted')
     header = (folder / 'production_phase.h').read_text()
-    require(re.fullmatch(r'#define CRUX_M3_INITIAL_OBSERVER_PHASE_MS 50\n', header) is not None,
+    require(re.fullmatch(r'#define CRUX_INTEGRATION_PROBE_INITIAL_OBSERVER_PHASE_MS 50\n', header) is not None,
             'Unreviewed production phase')
     phase = 0 if unshifted else 50
     config = set((folder / 'zephyr/.config').read_text().splitlines())

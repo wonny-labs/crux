@@ -10,8 +10,8 @@ names, internal ones included, are crux_framework_. These tests fail when an old
 comes back in a tracked file (scripts/framework/check_retired_prefix.py, check B-4, covers the
 crux-controller prefix). The records that keep old names as they were written stay out of
 the scan: CHANGELOG.md. So do the names that are not the
-framework's: the Zephyr module name crux-controller (and with it ZEPHYR_CRUX_CONTROLLER_MODULE),
-Crux's test image symbol CRUX_CONTROLLER_M3, and the Kconfig symbols of removed options that tests
+framework's: the Zephyr module name crux-controller (and with it ZEPHYR_CRUX_CONTROLLER_MODULE)
+and the Kconfig symbols of removed options that tests
 and notes name as history.
 """
 
@@ -33,8 +33,8 @@ OLD_NAMES = re.compile(
     r"\bcontroller_(?:framework|app)_\w*"
     r"|\bcontroller::framework\b"
     r"|\bCONTROLLER_(?:FRAMEWORK|APP|VERSION)_\w*"
-    r"|(?<![A-Za-z0-9_])(?:CONFIG_)?CRUX_CONTROLLER_(?!M3\b|WORKLOAD\b|MANAGEMENT\b|S1\b|S4\b|SYSTEM\b)\w*"
-    r"|(?<=CONFIG_)CRUX_CONTROLLER_(?!M3\b|WORKLOAD\b|MANAGEMENT\b|S1\b|S4\b|SYSTEM\b)\w*"
+    r"|(?<![A-Za-z0-9_])(?:CONFIG_)?CRUX_CONTROLLER_(?!WORKLOAD\b|MANAGEMENT\b|S1\b|S4\b|SYSTEM\b)\w*"
+    r"|(?<=CONFIG_)CRUX_CONTROLLER_(?!WORKLOAD\b|MANAGEMENT\b|S1\b|S4\b|SYSTEM\b)\w*"
     r"|(?<![\w/.-])controller/\w+\.h\b"
     r"|\binclude/controller\b"
     r"|\bcontroller\.framework\.native_sim\b"
@@ -314,7 +314,7 @@ class Scanner(unittest.TestCase):
             old_names(text))
 
     def test_names_that_are_not_the_framework_s_are_left_alone(self):
-        text = ("crux-controller ZEPHYR_CRUX_CONTROLLER_MODULE_DIR CONFIG_CRUX_CONTROLLER_M3\n"
+        text = ("crux-controller ZEPHYR_CRUX_CONTROLLER_MODULE_DIR\n"
                 "CRUX_CONTROLLER_WORKLOAD wonny-labs/crux-controller/blob/main/x.md samples/controller/a.c\n"
                 "the controller framework, the controller state crux_framework_start CRUX_FRAMEWORK_OK <crux/app.h>\n")
         self.assertEqual([], old_names(text))

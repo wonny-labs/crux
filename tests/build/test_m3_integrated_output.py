@@ -171,17 +171,17 @@ class IntegratedNativeOutputControls(unittest.TestCase):
     def test_mode_specific_configuration(self):
         root=Path(__file__).resolve().parents[2]
         base=(root/'tests/board_images/integration_probe/native_output.conf').read_text()
-        base+='CONFIG_CRUX_M3_MDIO_COMPLETION_FIX=y\n'
+        base+='CONFIG_CRUX_INTEGRATION_PROBE_MDIO_COMPLETION_FIX=y\n'
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'.config'
-            for role in ('CONFIG_CRUX_M3_NETWORK_PROBE=y\n',
-                         'CONFIG_CRUX_M3_INTEGRATED=y\nCONFIG_CRUX_CONTROLLER_M3=y\n'):
+            for role in ('CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y\n',
+                         'CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED=y\nCONFIG_CRUX_INTEGRATION_PROBE=y\n'):
                 p.write_text(base+role);check_record_output(p)
-                for bad in ('CONFIG_CRUX_M3_MDIO_FAILURE_TRACE=y\n','CONFIG_LOG_BACKEND_NATIVE_POSIX=y\n',
-                            'CONFIG_PRINTK_SYNC=y\n','CONFIG_CRUX_M3_DEFERRED_OUTPUT=y\n'):
+                for bad in ('CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE=y\n','CONFIG_LOG_BACKEND_NATIVE_POSIX=y\n',
+                            'CONFIG_PRINTK_SYNC=y\n','CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT=y\n'):
                     p.write_text(base+role+bad)
                     with self.assertRaises(ValueError):check_record_output(p)
-            p.write_text(base+'CONFIG_CRUX_M3_NETWORK_PROBE=y\nCONFIG_CRUX_M3_INTEGRATED=y\nCONFIG_CRUX_CONTROLLER_M3=y\n')
+            p.write_text(base+'CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y\nCONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED=y\nCONFIG_CRUX_INTEGRATION_PROBE=y\n')
             with self.assertRaises(ValueError):check_record_output(p)
 
     def test_native_replay_failure_always_releases_peer(self):
