@@ -527,7 +527,7 @@ class Troubleshooting(unittest.TestCase):
 
     def test_every_message_that_the_page_quotes_is_in_the_file_that_prints_it(self):
         messages = {
-            "scripts/framework/check-format.sh": ("but clang-format", "is required", "cannot run"),
+            "scripts/check-format.sh": ("but clang-format", "is required", "cannot run"),
             "scripts/framework/check_boundary.py": ("run from the repository root or pass --repo",
                                           "boundary violation(s)", "no checked tree under",
                                           "not a public Crux header at the pinned revision"),
@@ -548,7 +548,7 @@ class Troubleshooting(unittest.TestCase):
                 self.assertIn(fragment, self.text, f"troubleshooting.md: {fragment}")
 
     def test_the_format_check_version_is_the_one_of_the_script_and_the_tool_pins(self):
-        required = re.search(r'required_version="([^"]+)"', read(ROOT / "scripts" / "framework" / "check-format.sh")).group(1)
+        required = re.search(r'required_version="([^"]+)"', read(ROOT / "scripts" / "check-format.sh")).group(1)
         self.assertEqual(required, re.search(r"^clang-format==(\S+)$", read(TOOLS), re.M).group(1))
         self.assertIn(f"clang-format {required}", self.text)
         self.assertIn(f"clang-format=={required}", self.text)

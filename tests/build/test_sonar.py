@@ -45,6 +45,8 @@ echo "coverage-token ${SONAR_TOKEN:+set}${SONAR_TOKEN:-unset}" >> "$STUB_LOG"
 [ "${STUB_COVERAGE_RC:-0}" = 0 ] || exit "$STUB_COVERAGE_RC"
 mkdir -p build/coverage/host/report
 [ -n "$STUB_NO_REPORT" ] || echo '{}' > build/coverage/host/report/coverage.json
+mkdir -p build/coverage/host/report/framework
+[ -n "$STUB_NO_FRAMEWORK_REPORT" ] || echo '{}' > build/coverage/host/report/framework/coverage.json
 cat > build/coverage/host/compile_commands.json <<EOF
 [{"directory": "$PWD/build/coverage/host", "file": "$PWD/components/base/src/base.c", "command": "cc -c base.c"},
  {"directory": "$PWD/build/coverage/host", "file": "/cache/cmake/googletest-src/gtest.cc", "command": "c++ -c gtest.cc"}]
@@ -56,6 +58,17 @@ GCOVR = """\
 #!/bin/sh
 echo "gcovr $*" >> "$STUB_LOG"
 while [ $# -gt 0 ]; do [ "$1" = --sonarqube ] && echo '<coverage version="1"/>' > "$2"; shift; done
+"""
+# Configures the framework host tests: writes their compile database into the -B directory.
+CMAKE = """\
+#!/bin/sh
+echo "cmake $*" >> "$STUB_LOG"
+[ "${STUB_CMAKE_RC:-0}" = 0 ] || exit "$STUB_CMAKE_RC"
+while [ $# -gt 0 ]; do [ "$1" = -B ] && out="$2"; shift; done
+mkdir -p "$out"
+cat > "$out/compile_commands.json" <<EOF
+[{"directory": "$out", "file": "$PWD/framework/src/startup.c", "command": "cc -c startup.c"}]
+EOF
 """
 # Logs its arguments and whether it saw the token; writes report-task.txt when the upload "worked".
 SCANNER = """\
@@ -97,6 +110,7 @@ class Sandbox:
         self.bin = root / "bin"
         self.bin.mkdir()
         executable(self.bin / "gcovr", GCOVR)
+        executable(self.bin / "cmake", CMAKE)
         self.coverage = executable(root / "coverage", COVERAGE)
         self.scanner = executable(root / "sonar-scanner", SCANNER)
         self.log = root / "log"
@@ -132,7 +146,10 @@ class ScopeTest(unittest.TestCase):
     def test_the_scope_is_first_party_c_with_tests_as_test_code(self):
         properties = dict(line.split("=", 1) for line in PROPERTIES.read_text().splitlines()
                           if line and not line.startswith("#"))
-        self.assertEqual("components", properties["sonar.sources"])
+        self.assertEqual("components,framework", properties["sonar.sources"])
+        # The Host coverage job measures the framework too (one gate, ADR-0009 T12), so the
+        # framework counts towards coverage like the components.
+        self.assertNotIn("sonar.coverage.exclusions", properties)
         self.assertEqual("**/*.c,**/*.h", properties["sonar.inclusions"])
         self.assertEqual("tests", properties["sonar.tests"])
         # Settings that belong to the organisation or the build are never committed.
@@ -181,17 +198,44 @@ class AnalysisTest(unittest.TestCase):
         result = self.box.configured()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([f"gcovr -r {self.box.repo} --json-add-tracefile build/coverage/host/report/coverage.json "
+                          "--json-add-tracefile build/coverage/host/report/framework/coverage.json "
                           "--sonarqube build/ci/sonar/coverage.xml"], self.box.lines("gcovr"))
         args = self.box.scanner_args()
         for expected in ["-Dsonar.organization=example-org", "-Dsonar.projectKey=example-crux",
                          "-Dsonar.projectVersion=1.4.2",
-                         "-Dsonar.cfamily.compile-commands=build/coverage/host/compile_commands.json",
+                         "-Dsonar.cfamily.compile-commands=build/ci/sonar/compile_commands.json",
                          "-Dsonar.coverageReportPaths=build/ci/sonar/coverage.xml",
                          "-Dsonar.host.url=https://sonarcloud.io", "-Dsonar.qualitygate.wait=true",
                          "-Dsonar.qualitygate.timeout=300"]:
             self.assertIn(expected, args)
         self.assertEqual("OK", self.box.gate())
         self.assertIn("https://sonarcloud.example/dashboard?id=crux", result.stdout)
+
+    def test_without_a_framework_report_the_components_report_is_sent_alone(self):
+        # The coverage gate fails when the framework was not measured; the analysis still goes out.
+        self.box.configured(STUB_NO_FRAMEWORK_REPORT="1")
+        self.assertEqual([f"gcovr -r {self.box.repo} --json-add-tracefile build/coverage/host/report/coverage.json "
+                          "--sonarqube build/ci/sonar/coverage.xml"], self.box.lines("gcovr"))
+
+    def test_the_database_adds_the_configured_framework_host_tests(self):
+        result = self.box.configured()
+        self.assertEqual(0, result.returncode, result.stderr)
+        cmake = self.box.lines("cmake")
+        self.assertEqual(1, len(cmake), cmake)
+        for fragment in ("-S tests/framework/host", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"):
+            self.assertIn(fragment, cmake[0])
+        self.assertNotIn("--build", cmake[0], "configure only: nothing is built")
+        files = [entry["file"] for entry in
+                 json.loads((self.box.repo / "build/ci/sonar/compile_commands.json").read_text())]
+        self.assertEqual([f"{self.box.repo}/components/base/src/base.c", "/cache/cmake/googletest-src/gtest.cc",
+                          f"{self.box.repo}/framework/src/startup.c"], files)
+
+    def test_a_failed_framework_configure_stops_before_the_analysis(self):
+        result = self.box.configured(STUB_CMAKE_RC="1")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("error: the configure of tests/framework/host failed", result.stderr)
+        self.assertIn("docs/ci.md#sonarcloud", result.stderr)
+        self.assertEqual([], self.box.lines("scanner"))
 
     def test_the_token_is_never_on_the_command_line_or_printed(self):
         result = self.box.configured()

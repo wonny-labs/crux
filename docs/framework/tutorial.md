@@ -43,7 +43,7 @@ python scripts/framework/check_boundary.py --crux-root .
 
 The tests end with `Ran <n> tests in <t>s` and `OK` (or `OK (skipped=<m>)`), and the check prints
 `boundary check passed`. The other checks of CI (format, static analysis, SPDX) run the same way, for example
-`bash scripts/framework/check-format.sh`; [CONTRIBUTING.md](contributing.md#build-and-test) lists the jobs.
+`bash scripts/check-format.sh`; [CONTRIBUTING.md](contributing.md#build-and-test) lists the jobs.
 
 ## Part B. The `native_sim` scenarios
 

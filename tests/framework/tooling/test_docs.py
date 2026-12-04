@@ -317,7 +317,7 @@ class Contributing(unittest.TestCase):
     def test_the_ci_row_and_the_local_commands_name_the_static_analysis_scripts(self):
         lines = (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines()
         row = next(line for line in lines if line.startswith("| `framework-tooling`"))
-        for script in ("scripts/framework/check-format.sh", "scripts/framework/analyze_host.py"):
+        for script in ("scripts/check-format.sh", "scripts/framework/analyze_host.py"):
             self.assertTrue((ROOT / script).is_file(), script)
             self.assertIn(f"`{script}`", row, script)
             # The local commands are lines of a code block, apart from the table row.

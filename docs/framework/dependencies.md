@@ -70,8 +70,7 @@ A blocklist is used and not an allowlist because an allowlist drops Zephyr and e
 For the product include check, the `Boundary check` job runs Crux's `templates/product/check_domain_includes.py` and its wrapper `templates/product/style/check-includes.sh` on the framework's files. `scripts/framework/check_include_domains.py` runs the same check locally:
 
 ```sh
-python3 scripts/framework/check_include_domains.py                  # the two files of this clone
-python3 scripts/framework/check_include_domains.py --crux-root DIR  # the two files of another Crux checkout
+python3 scripts/framework/check_include_domains.py
 ```
 
-It checks both files against the pinned SHA-256, then runs the checker (`--product .`) and the wrapper over a copy of the framework's tracked files only. A missing file or another hash stops it before anything runs (exit 2); a violation fails it. The pins come from `.github/workflows/framework.yml` while that file exists; a checkout without `.github/` reads them from `scripts/framework/include-check-pins.json`, which `tests/framework/tooling/test_check_include_domains.py` keeps equal to the workflow. A change of either Crux file changes both pin files together.
+It runs the checker (`--product .`), then the wrapper, of this tree over a copy of the framework's tracked files only. A missing file stops it before anything runs (exit 2); a violation fails it. Both files are files of this repository, so nothing is downloaded or pinned: a change of either file is checked with the change. `--checker FILE` or `--wrapper FILE` runs one file only, as the two CI checks do.

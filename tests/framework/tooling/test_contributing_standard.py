@@ -168,7 +168,7 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         self.assertIn("clang-format 18.1.8", body)
         self.assertIn("every tracked C file", body)
-        self.assertIn("`scripts/framework/check-format.sh`", body)
+        self.assertIn("`scripts/check-format.sh`", body)
 
     def test_tidy_scope_and_the_not_analysed_list_match_the_repository(self):
         body = flat(section())
@@ -226,15 +226,15 @@ class StaticAnalysisSection(unittest.TestCase):
 
     def test_identifier_naming_is_listed_without_options(self):
         body = flat(section())
-        tidy = (ROOT / "scripts" / "framework" / "pending" / ".clang-tidy").read_text()
+        tidy = (ROOT / ".clang-tidy").read_text()
         self.assertRegex(tidy, r"(?m)^\s*readability-identifier-naming\s*$")
         self.assertNotIn("CheckOptions", tidy)
         self.assertIn("`readability-identifier-naming` without options", body)
         self.assertIn("checks no naming rule", body)
 
     def test_the_spdx_allowlist_has_the_length_the_text_gives(self):
-        self.assertEqual(2, len(check_spdx.ALLOWLIST))
-        self.assertIn("a list of two older scripts", flat(section()))
+        self.assertEqual(1, len(check_spdx.ALLOWLIST))
+        self.assertIn("a list of one older script", flat(section()))
 
     def test_other_checks_are_named_with_where_they_run(self):
         body = flat(section())
@@ -326,7 +326,7 @@ class CiJobTable(unittest.TestCase):
         self.assertIn("`Patch style`", row)
         self.assertIn("checkpatch", row)
         self.assertIn("BRACES", row)
-        self.assertIn("`scripts/framework/check-patch.sh`", row)
+        self.assertIn("`scripts/check-patch.sh`", row)
 
     @ci_map.needs_tomllib
     def test_the_spdx_step_is_in_the_tooling_job(self):
@@ -355,17 +355,16 @@ class SpdxAndPatchStyleFacts(unittest.TestCase):
 
     def test_the_section_states_the_checkpatch_gate_as_the_script_defines_it(self):
         body = flat(section())
-        self.assertIn("`scripts/framework/check-patch.sh`", body)
+        self.assertIn("`scripts/check-patch.sh`", body)
         self.assertIn("BRACES", body)
         self.assertIn("changed C lines", body)
-        script = (ROOT / "scripts/framework/check-patch.sh").read_text()
+        script = (ROOT / "scripts/check-patch.sh").read_text()
         self.assertIn('types="${CHECKPATCH_TYPES:-BRACES}"', script)
         self.assertIn("'*.c' '*.h'", script)
         # The Patch style job runs scripts/ci/check-patch-range.sh, which runs the script.
         self.assertIn("scripts/ci/check-patch-range.sh", (ROOT / "scripts/ci/checks.toml").read_text())
-        self.assertIn("scripts/ci/check-patch-range.sh scripts/framework/check-patch.sh",
-                      (ROOT / "scripts/ci/checks.toml").read_text())
-        self.assertIn('exec "$checker" "$base" HEAD', (ROOT / "scripts/ci/check-patch-range.sh").read_text())
+        self.assertIn('exec scripts/check-patch.sh "$base" HEAD',
+                      (ROOT / "scripts/ci/check-patch-range.sh").read_text())
 
     def test_the_not_done_line_still_holds_for_python_shell_yaml_and_cmake(self):
         # Header and brace checks are not linting of the languages: no linter is configured.

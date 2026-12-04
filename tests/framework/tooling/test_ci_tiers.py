@@ -372,7 +372,7 @@ class FastTierTest(unittest.TestCase):
             ["scripts/ci/checks.toml"],
             ["scripts/ci/tiers.py"],
             ["scripts/framework/check_boundary.py"],
-            ["scripts/framework/include-check-pins.json"],
+            ["scripts/framework/framework_trees.py"],
             ["scripts/framework/build-board.sh"],
             ["west.yml"],
             ["tests/framework/fixture/image/CMakeLists.txt"],
@@ -911,7 +911,7 @@ class JenkinsTest(unittest.TestCase):
 
     def test_the_jenkins_tools_and_pins_come_from_the_repository_files(self):
         self.assertIn("scripts/ci/requirements-tools.txt", self.run_job)
-        self.assertIn("scripts/framework/include-check-pins.json", self.run_job)
+        self.assertNotIn("include-check-pins.json", self.run_job)
 
     @ci_map.needs_workflows
     def test_the_sdk_version_is_the_one_of_the_workflow_and_the_image(self):

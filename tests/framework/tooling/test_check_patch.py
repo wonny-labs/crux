@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/framework/check-patch.sh, the checkpatch wrapper adopted from the Crux style kit.
+"""Tests of scripts/check-patch.sh, the one checkpatch wrapper of the repository (Crux and framework).
 
 Most tests run it against a stand-in for Zephyr's checkpatch.pl, so that the wiring (which lines
 are handed over, the rule set, the exit status, the refusals) is checked on every machine and
@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "scripts" / "framework" / "check-patch.sh"
+SCRIPT = ROOT / "scripts" / "check-patch.sh"
 
 # Records its arguments and what it reads, and fails when the diff contains the marker.
 STAND_IN = r"""#!/usr/bin/perl
@@ -36,6 +36,17 @@ def git(repo, *args):
         ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
         check=True, capture_output=True, text=True,
     )
+
+
+class OneScript(unittest.TestCase):
+    def test_there_is_one_patch_style_script(self):
+        self.assertFalse((ROOT / "scripts" / "framework" / "check-patch.sh").exists(),
+                         "a second patch-style script")
+
+    def test_both_patch_style_checks_run_it_through_the_range_script(self):
+        text = (ROOT / "scripts" / "ci" / "check-patch-range.sh").read_text()
+        self.assertIn('exec scripts/check-patch.sh "$base" HEAD', text)
+        self.assertNotIn("checker", text)
 
 
 class Fixture:

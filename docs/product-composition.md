@@ -219,9 +219,8 @@ The master switch `CONFIG_CRUX_MODULE` is unchanged. `west.yml` places Crux at `
 | --- | --- |
 | `scripts/bootstrap-zephyr.sh` | The clone folder name, as well as `crux` |
 | `scripts/update-crux-pin.py`, `scripts/crux-pin-bot.py`, `scripts/crux-pin-stage.py` | The project name in the product manifest, when `--project` is not given. `update-crux-pin.py` prints the note; the other two run it. `crux-pin-stage.py` runs the copy at the pinned Crux revision, so its note appears once the pin includes it |
-| `scripts/framework/check_include_domains.py` | The Crux folder beside the `--repo` repository, when `--crux-root` is not given |
 
-`west crux-pins` finds Crux from its own location, so any project name works. `--project crux-pilot` and `--crux-root` keep working and print no note.
+`west crux-pins` finds Crux from its own location, so any project name works. `--project crux-pilot` keeps working and prints no note.
 
 To move a product off the old name:
 
