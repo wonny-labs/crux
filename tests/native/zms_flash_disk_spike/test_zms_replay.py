@@ -14,8 +14,9 @@ sys.path.insert(0, os.path.join(HERE, '..', 'emmc_trailer'))
 sys.path.insert(0, os.path.join(HERE, '..', 'emmc_powercut'))
 
 from replay_model import SECTOR, parse_trace  # noqa: E402
-from run_zms_replay import (COUNTER_SIZE, RECORD_SIZE, REPORTED_MODELS,  # noqa: E402
-                            REQUIRED_MODELS, Reading, classify, count_erases, decode_counter,
+from run_zms_replay import (COUNTER_SIZE, MIN_TURNS, RECORD_SIZE, REPORTED_MODELS,  # noqa: E402
+                            REQUIRED_MODELS, Reading, classify, count_erases, count_turns,
+                            decode_counter,
                             decode_record, encode_counter, encode_record, evaluate, expectation,
                             outcomes, parse_check, parse_recorded, problems_of, program_args,
                             replay_start)
@@ -157,6 +158,11 @@ class ProgramOutputTest(unittest.TestCase):
         self.assertEqual(check, ['/x/zephyr.exe', '--emmc-image=/t/c.img', '--zms-replay=check',
                                  '-test=zms_replay::*'])
 
+    def test_the_no_explicit_erase_variant_selects_the_shim_device(self):
+        check = program_args('/x/zephyr.exe', 'check', '/t/c.img', flash='noerase')
+        self.assertEqual(check, ['/x/zephyr.exe', '--emmc-image=/t/c.img', '--zms-replay=check',
+                                 '--zms-flash=noerase', '-test=zms_replay::*'])
+
     def test_the_recorded_line_gives_the_number_of_stores(self):
         self.assertEqual(parse_recorded('x\nZMS_REPLAY recorded stores=12\n'), 12)
         with self.assertRaises(ValueError):
@@ -179,6 +185,12 @@ class TraceTest(unittest.TestCase):
         swapped[marks[0]], swapped[marks[1]] = swapped[marks[1]], swapped[marks[0]]
         with self.assertRaises(ValueError):
             replay_start(swapped, 4)
+
+    def test_turns_count_changes_of_the_native_unit_being_written(self):
+        _, events = toy_trace(4, 2)
+        # units written: 0 1 | 0 1 3 | 0 1 3 | 0 1, the erases of unit 3 counting once each
+        self.assertEqual(count_turns(events, 0), 9)
+        self.assertEqual(count_turns(events, len(events)), 0)
 
     def test_erases_are_whole_aligned_units_of_the_erased_value(self):
         _, events = toy_trace(4, 2)
@@ -225,6 +237,13 @@ class ReplayTest(unittest.TestCase):
         report = evaluate(baseline, events, 6, range(2), toy_reader)
         self.assertTrue(problems_of(report, 2, min_cases=report['cases'] + 1))
         self.assertTrue(problems_of(report, 1, min_cases=0))
+
+    def test_too_few_turns_is_a_problem_when_turns_are_given(self):
+        baseline, events = toy_trace(6, 2)
+        report = evaluate(baseline, events, 6, range(2), toy_reader)
+        self.assertTrue(any('turns' in p for p in
+                            problems_of(report, 2, min_cases=0, turns=MIN_TURNS - 1)))
+        self.assertEqual(problems_of(report, 2, min_cases=0, turns=MIN_TURNS), [])
 
     def test_a_medium_without_a_cut_must_read_the_last_values(self):
         baseline, events = toy_trace(6, 2)

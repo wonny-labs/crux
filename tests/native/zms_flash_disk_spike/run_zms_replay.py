@@ -18,6 +18,11 @@ and checks what it reads:
 Every model that damages no more than the 512-byte sector being written must give ok only.
 "torn-native", which makes a whole 4 KiB native unit indeterminate, is reported, not required.
 
+Two driver variants run in turn, each with its own record run:
+- explicit-erase: ZMS on the flash-disk driver as built, which emulates erase by writing 0xFF;
+- no-explicit-erase: ZMS on a test-only device in the spike program that forwards to the same
+  driver but reports no explicit erase, so ZMS uses its cycle counter instead of erasing.
+
 Every result is an observation of the simulator and of these models. None of it is evidence
 about an eMMC device, and none of it is a ZMS implementation in Crux.
 """
@@ -50,7 +55,8 @@ REPORTED_MODELS = ('torn-native',)
 TORN = ('torn-sector', 'torn-sector-wide', 'torn-native')
 MIN_CASES = 1000  # a replay with a handful of cases would pass for want of a cut
 MIN_ERASES = 2  # the workload must turn ZMS sectors, so that garbage collection is cut too
-SELF_TESTS = 25
+MIN_TURNS = 8  # without erases, the written native unit must change this often
+SELF_TESTS = 28
 EXAMPLES = 4  # cases kept per device and model that are not ok
 
 Reading = namedtuple('Reading', 'mount record_rc record counter_rc counter')
@@ -162,6 +168,12 @@ def count_erases(events, start):
     return count
 
 
+def count_turns(events, start):
+    """Changes of the native unit written, from one write to the next, after `start`."""
+    units = [event.sector // NATIVE_SECTORS for event in events[start:] if event.kind == 'write']
+    return sum(1 for previous, unit in zip(units, units[1:]) if unit != previous)
+
+
 def cuts(events, start, seeds):
     """Every cut position from `start` under each model of each device; random models once per
     seed, and "fifo" once per drain position of the window since the last flush."""
@@ -252,16 +264,22 @@ def _not_ok(counts):
     return {outcome: n for outcome, n in sorted(counts.items()) if outcome != 'ok' and n}
 
 
-def problems_of(report, erases, min_cases=MIN_CASES):
+def problems_of(report, erases, min_cases=MIN_CASES, turns=None):
+    """Problems of one variant. Without `turns`, the workload must erase at least MIN_ERASES
+    units; with `turns`, for a device without erase, the written unit must change MIN_TURNS
+    times."""
     problems = []
     if tuple(report['final']) != ('ok', 'ok'):
         problems.append(f'the medium without a cut does not read the last values: '
                         f'{report["final"]}')
     if report['cases'] < min_cases:
         problems.append(f'only {report["cases"]} cases')
-    if erases < MIN_ERASES:
+    if turns is None and erases < MIN_ERASES:
         problems.append(f'only {erases} sector erases after the start: the workload did not '
                         'turn the ZMS sectors')
+    if turns is not None and turns < MIN_TURNS:
+        problems.append(f'only {turns} unit turns after the start: the workload did not turn '
+                        'the ZMS sectors')
     for device, models in sorted(report['devices'].items()):
         for model, entry in sorted(models.items()):
             if model not in REQUIRED_MODELS:
@@ -280,17 +298,19 @@ def lossy_models(report):
             for device, models in sorted(report['devices'].items())}
 
 
-def program_args(exe, mode, image, trace=None):
+def program_args(exe, mode, image, trace=None, flash=None):
     """The spike program in a replay mode. -test selects the zms_replay suite only: ztest counts
-    a suite left out by the filter as run, so its check that every suite ran still holds."""
+    a suite left out by the filter as run, so its check that every suite ran still holds.
+    flash='noerase' mounts ZMS on the device that reports no explicit erase."""
     return ([exe, f'--emmc-image={image}'] + ([f'--emmc-trace={trace}'] if trace else []) +
-            [f'--zms-replay={mode}', '-test=zms_replay::*'])
+            [f'--zms-replay={mode}'] + ([f'--zms-flash={flash}'] if flash else []) +
+            ['-test=zms_replay::*'])
 
 
-def run_record(exe, workdir):
+def run_record(exe, workdir, flash=None):
     image = os.path.join(workdir, 'record.img')
     trace = os.path.join(workdir, 'record.trace')
-    result = subprocess.run(program_args(exe, 'record', image, trace), capture_output=True,
+    result = subprocess.run(program_args(exe, 'record', image, trace, flash), capture_output=True,
                             text=True, timeout=300)
     if result.returncode != 0:
         raise RuntimeError(f'the record run exited {result.returncode}: '
@@ -303,13 +323,14 @@ def run_record(exe, workdir):
     return bytes(os.path.getsize(image)), events, stores
 
 
-def checker(exe, workdir):
+def checker(exe, workdir, flash=None):
     def check(medium):
         handle, path = tempfile.mkstemp(dir=workdir, suffix='.img')
         try:
             with os.fdopen(handle, 'wb') as out:
                 out.write(medium)
-            result = subprocess.run(program_args(exe, 'check', path), capture_output=True,
+            result = subprocess.run(program_args(exe, 'check', path, flash=flash),
+                                    capture_output=True,
                                     text=True, timeout=120)
             if result.returncode != 0:
                 return None
@@ -331,6 +352,46 @@ def self_test():
     return []
 
 
+VARIANTS = (('explicit-erase', None), ('no-explicit-erase', 'noerase'))
+
+
+def replay_variant(args, flash):
+    """Record and replay one driver variant."""
+    workdir = tempfile.mkdtemp(prefix='zms-replay-')
+    try:
+        baseline, events, stores = run_record(args.exe, workdir, flash)
+        start = replay_start(events, stores)
+        erases = count_erases(events, start)
+        turns = count_turns(events, start)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
+            report = evaluate(baseline, events, stores, range(args.seeds),
+                              checker(args.exe, workdir, flash), executor)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    report.update({'erases': erases, 'turns': turns,
+                   'problems': problems_of(report, erases, turns=turns if flash else None),
+                   'lossy_models': lossy_models(report),
+                   'required_models': list(REQUIRED_MODELS),
+                   'reported_models': list(REPORTED_MODELS)})
+    return report
+
+
+def print_variant(variant, report):
+    print(f"variant={variant} stores={report['stores']} events={report['events']} "
+          f"start={report['start']} erases={report['erases']} turns={report['turns']} "
+          f"cases={report['cases']} distinct media={report['distinct_media']}")
+    for device, models in sorted(report['devices'].items()):
+        for model, entry in sorted(models.items()):
+            print(f"{variant} {device:13} {model:17} cases={entry['cases']:6} "
+                  f"record={dict(sorted(entry['record'].items()))} "
+                  f"counter={dict(sorted(entry['counter'].items()))}")
+    print(f"{variant} models that lose or change data: {report['lossy_models']}")
+    for example in report['examples']:
+        print(f"{variant} example: {json.dumps(example, sort_keys=True)}")
+    print(f"{variant}: " + ('required outcomes hold' if not report['problems'] else
+                            'PROBLEMS: ' + '; '.join(report['problems'])))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--exe', required=True, help='the spike program, zephyr.exe')
@@ -342,35 +403,17 @@ def main(argv=None):
 
     sys.path.insert(0, HERE)
     problems = [] if args.skip_self_test else self_test()
-    workdir = tempfile.mkdtemp(prefix='zms-replay-')
-    try:
-        baseline, events, stores = run_record(args.exe, workdir)
-        start = replay_start(events, stores)
-        erases = count_erases(events, start)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
-            report = evaluate(baseline, events, stores, range(args.seeds),
-                              checker(args.exe, workdir), executor)
-    finally:
-        shutil.rmtree(workdir, ignore_errors=True)
-
-    problems += problems_of(report, erases)
-    report.update({'erases': erases, 'problems': problems, 'lossy_models': lossy_models(report),
-                   'required_models': list(REQUIRED_MODELS),
-                   'reported_models': list(REPORTED_MODELS)})
+    reports = {}
+    for variant, flash in VARIANTS:
+        report = replay_variant(args, flash)
+        problems += [f'{variant}: {problem}' for problem in report['problems']]
+        reports[variant] = report
+        print_variant(variant, report)
     if args.out:
         with open(args.out, 'w', encoding='utf-8') as handle:
-            json.dump(report, handle, indent=1, sort_keys=True)
+            json.dump({'variants': reports, 'problems': problems}, handle, indent=1,
+                      sort_keys=True)
             handle.write('\n')
-    print(f"stores={stores} events={report['events']} start={start} erases={erases} "
-          f"cases={report['cases']} distinct media={report['distinct_media']}")
-    for device, models in sorted(report['devices'].items()):
-        for model, entry in sorted(models.items()):
-            print(f"{device:13} {model:17} cases={entry['cases']:6} "
-                  f"record={dict(sorted(entry['record'].items()))} "
-                  f"counter={dict(sorted(entry['counter'].items()))}")
-    print(f"models that lose or change data: {report['lossy_models']}")
-    for example in report['examples']:
-        print(f"example: {json.dumps(example, sort_keys=True)}")
     print('all required outcomes hold' if not problems else 'PROBLEMS: ' + '; '.join(problems))
     return 1 if problems else 0
 

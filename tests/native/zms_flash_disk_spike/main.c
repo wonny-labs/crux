@@ -10,6 +10,9 @@
  *                        REPLAY_STORES times, with trace mark 2i-1 after record store i and mark 2i
  *                        after counter store i (use with --emmc-image and --emmc-trace)
  *   --zms-replay=check   mount the medium given with --emmc-image and print what ZMS reads
+ *   --zms-flash=noerase  mount ZMS on a forwarding device that reports no explicit erase, so that
+ *                        ZMS uses its cycle counter instead of erasing; the data still goes
+ *                        through the flash-disk driver (the default mounts on the driver itself)
  * Nothing here is evidence about an eMMC device.
  */
 #include "emmc_sim.h"
@@ -42,6 +45,7 @@
 
 static struct zms_fs fs;
 static const char *replay_mode;
+static const char *replay_flash;
 
 static void add_options(void)
 {
@@ -51,6 +55,11 @@ static void add_options(void)
          .type = 's',
          .dest = (void *)&replay_mode,
          .descript = "record: the power-cut replay workload; check: mount and print the values"},
+        {.option = "zms-flash",
+         .name = "variant",
+         .type = 's',
+         .dest = (void *)&replay_flash,
+         .descript = "noerase: mount on the device that reports no explicit erase"},
         ARG_TABLE_ENDMARKER,
     };
 
@@ -58,12 +67,75 @@ static void add_options(void)
 }
 NATIVE_TASK(add_options, PRE_BOOT_1, 10);
 
+/*
+ * Spike only: a flash device that forwards every call to the flash-disk driver but reports no
+ * explicit erase, as drivers for RRAM and MRAM do. ZMS then writes an empty entry with a new cycle
+ * count instead of erasing a sector, and treats an invalid entry, not only 0xFF, as free.
+ */
+#define BACKEND PARTITION_DEVICE(PART)
+
+static const struct flash_parameters noerase_parameters = {
+    .write_block_size = DT_PROP(DT_NODELABEL(mmcflash), write_block_size),
+    .caps = {.no_explicit_erase = true},
+    .erase_value = 0xff,
+};
+
+static int noerase_read(const struct device *dev, off_t offset, void *data, size_t len)
+{
+    ARG_UNUSED(dev);
+    return flash_read(BACKEND, offset, data, len);
+}
+
+static int noerase_write(const struct device *dev, off_t offset, const void *data, size_t len)
+{
+    ARG_UNUSED(dev);
+    return flash_write(BACKEND, offset, data, len);
+}
+
+static int noerase_erase(const struct device *dev, off_t offset, size_t size)
+{
+    ARG_UNUSED(dev);
+    return flash_erase(BACKEND, offset, size);
+}
+
+static const struct flash_parameters *noerase_get_parameters(const struct device *dev)
+{
+    ARG_UNUSED(dev);
+    return &noerase_parameters;
+}
+
+static int noerase_get_size(const struct device *dev, uint64_t *size)
+{
+    ARG_UNUSED(dev);
+    return flash_get_size(BACKEND, size);
+}
+
+static void noerase_page_layout(const struct device *dev, const struct flash_pages_layout **layout,
+                                size_t *layout_size)
+{
+    ARG_UNUSED(dev);
+    ((const struct flash_driver_api *)BACKEND->api)->page_layout(BACKEND, layout, layout_size);
+}
+
+static DEVICE_API(flash, noerase_api) = {
+    .read = noerase_read,
+    .write = noerase_write,
+    .erase = noerase_erase,
+    .get_parameters = noerase_get_parameters,
+    .get_size = noerase_get_size,
+    .page_layout = noerase_page_layout,
+};
+
+DEVICE_DEFINE(zms_noerase, "zms_noerase", NULL, NULL, NULL, NULL, POST_KERNEL,
+              CONFIG_APPLICATION_INIT_PRIORITY, &noerase_api);
+
 static int mount(void)
 {
     struct flash_pages_info info;
+    bool noerase = replay_flash != NULL && strcmp(replay_flash, "noerase") == 0;
 
     memset(&fs, 0, sizeof(fs));
-    fs.flash_device = PARTITION_DEVICE(PART);
+    fs.flash_device = noerase ? DEVICE_GET(zms_noerase) : PARTITION_DEVICE(PART);
     fs.offset = PARTITION_OFFSET(PART);
     if (flash_get_page_info_by_offs(fs.flash_device, fs.offset, &info) != 0) {
         return -EIO;
@@ -210,7 +282,9 @@ static void replay_check(void)
 
 ZTEST(zms_replay, test_replay)
 {
-    if (replay_mode == NULL) {
+    if (replay_flash != NULL && strcmp(replay_flash, "noerase") != 0) {
+        ztest_test_fail();
+    } else if (replay_mode == NULL) {
         ztest_test_skip();
     } else if (strcmp(replay_mode, "record") == 0) {
         replay_record();
