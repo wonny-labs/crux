@@ -62,13 +62,14 @@ MCUboot reads and writes its slots through the `crux,flash-disk` driver ([backen
 | Address of the `crux,flash-disk` node | `reg = <0>` under a parent with `#size-cells = <0>` | MCUboot adds each slot's offset to this address (`DT_FIXED_PARTITION_ADDR`), as for an SPI NOR on its chip select; the device is not memory mapped. |
 | `CONFIG_BOOT_MAX_IMG_SECTORS` | 768, with `CONFIG_BOOT_MAX_IMG_SECTORS_AUTO=n` | MCUboot derives the count only from a `soc-nv-flash` node; 3 MiB slots on 4 KiB pages need 768. |
 | `CONFIG_MCUBOOT_BOOT_MAX_ALIGN` | 512 | The driver's write block (prototype D4). |
+| Slot offsets in the user area | slot 0 at 8 MiB (`0x800000`), slot 1 at 16 MiB (`0x1000000`), 3 MiB each; **provisional** | The first 8 MiB stay free for a first-stage image and a partition table, so that neither collides with slot 0 if the ROM boots from the user area. Slots start on 8 MiB multiples ([prototype](boot-emmc-backend-prototype.md#decisions) D4, adopted 2026-12-04). The values change when the product's eMMC layout (plan, decision D8: erase and write-protect group sizes, capacity) is known. |
 | Slot boundaries | multiples of the 4 KiB page | The driver refuses partitions off a page at build time. |
 | `CONFIG_MCUBOOT_GENERATE_CONFIRMED_IMAGE` of the application | `n` | The pinned `imgtool` allows an alignment of 32 at most, so a padded image cannot carry a trailer for a 512-byte write block (prototype D4). The build writes only the unconfirmed `zephyr.signed.bin`; the tool makes the confirmed slot image (see [Confirmed slot image](#confirmed-slot-image)). |
 | `zephyr,flash` of the application | the board's NOR, unchanged | `imgtool` takes `--align` from it; the driver's 512 would be refused. |
 
 `zephyr.signed.hex` of the application carries the slot's disk offset (the partition `reg`, passed as `--hex-addr` by `cmake/mcuboot.cmake`) as its address, not a CPU address.
 
-**Label:** documented but optional for fixed partitions under the chosen `zephyr,flash-controller`. Project-specific workaround for `zephyr,flash` on the driver node, its `reg = <0>` and the hand-set sector count: each satisfies an assumption of the pinned port about memory-mapped flash. The driver is the Crux prototype. Slot sizes are the NOR composition's 3 MiB and are provisional.
+**Label:** documented but optional for fixed partitions under the chosen `zephyr,flash-controller`. Project-specific workaround for `zephyr,flash` on the driver node, its `reg = <0>` and the hand-set sector count: each satisfies an assumption of the pinned port about memory-mapped flash. The driver is the Crux prototype. Slot sizes are the NOR composition's 3 MiB and are provisional. Non-zero slot offsets: documented but optional (Zephyr `dts/bindings/mtd/fixed-partitions.yaml`: a partition's `reg` is an offset from the parent memory). The 8 MiB boundary: project-specific workaround; a match with the eMMC erase or write-protect groups is Not verified. No CRA Annex I point rests on the slot placement directly.
 
 ## Build interface
 
@@ -141,4 +142,3 @@ The tool refuses an image without the RAM-load flag, because the swap modes use 
 | 2 | Does the ROM accept a Zephyr-built header with the NOR boot device selected, and run the DCD before the copy? | A board with an eMMC (investigation X4) |
 | 3 | Does MCUboot's port work with slots on the driver while the bootloader runs from RAM? | A board with an eMMC |
 | 4 | A board without a FlexSPI NOR node cannot select the NOR boot device, so it gets no boot header, and the application has no NOR for `imgtool`'s alignment. | A product board definition |
-| 5 | Both slots start at user-area offset 0, which departs from the prototype's recommendation of slots on 8 MiB multiples (D4). If the ROM boots from the user partition, slot 0 would collide with the first-stage image, and a partition table could collide too. Where do the slots go? | The product's eMMC layout (plan, decision D8) |
