@@ -393,7 +393,7 @@ class AddingACapability(unittest.TestCase):
     def test_the_checklist_covers_spdx_format_tidy_and_patch_style(self):
         part = section(self.PAGE, [t for l, t in self.headings() if l == "##" and "heck list" in t][0])
         for needle in ("SPDX-License-Identifier: Apache-2.0", "scripts/framework/check_spdx.py",
-                       "scripts/check-format.sh", "scripts/framework/analyze_host.py", "scripts/framework/check-patch.sh"):
+                       "scripts/check-format.sh", "scripts/framework/analyze_host.py", "scripts/check-patch.sh"):
             self.assertIn(needle, part, needle)
 
     def test_the_spdx_rule_matches_what_the_script_covers(self):

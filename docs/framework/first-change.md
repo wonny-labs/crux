@@ -112,7 +112,7 @@ Three more checks run in CI and need tools that step 1 does not install:
 
 - clang-tidy 18 over the sources that the host tests build, which include the files in `tests/framework/host`:
   `CLANG_TIDY=clang-tidy-18 python3 scripts/framework/analyze_host.py`. Run it on Linux or in the Dev Container.
-- Zephyr's checkpatch on the changed C lines, `scripts/framework/check-patch.sh`. It needs a prepared Zephyr checkout in
+- Zephyr's checkpatch on the changed C lines, `scripts/check-patch.sh`. It needs a prepared Zephyr checkout in
   `ZEPHYR_BASE`.
 - The Zephyr builds and the Twister scenarios. A change to a host test does not touch them, and CI runs them
   anyway.

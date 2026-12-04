@@ -132,12 +132,12 @@ class PatchStyleJob(CannotBeSilenced):
 
     def test_the_step_runs_the_script_from_the_repository_with_zephyr_base(self):
         # The check starts in the repository root, sets ZEPHYR_BASE to the Zephyr of the workspace
-        # folder, and runs scripts/framework/check-patch.sh through scripts/ci/check-patch-range.sh.
+        # folder, and runs scripts/check-patch.sh through scripts/ci/check-patch-range.sh.
         step = only_step("patch-style", self.STEP)
         self.assertNotRegex(step["run"], r"(^|\n)\s*cd ")
         self.assertIn('export ZEPHYR_BASE="$(cd .. && pwd)/zephyr"', step["run"])
-        self.assertIn("scripts/ci/check-patch-range.sh scripts/framework/check-patch.sh", step["run"])
-        self.assertIn('exec "$checker" "$base" HEAD', (ROOT / "scripts/ci/check-patch-range.sh").read_text())
+        self.assertRegex(step["run"], r"(?m)^scripts/ci/check-patch-range\.sh$")
+        self.assertIn('exec scripts/check-patch.sh "$base" HEAD', (ROOT / "scripts/ci/check-patch-range.sh").read_text())
         self.assert_can_fail("patch-style", step)
 
     def test_the_job_has_no_other_check_step_that_could_hide_the_result(self):
@@ -158,8 +158,7 @@ class PatchStyleJob(CannotBeSilenced):
         (zephyr / "scripts").mkdir(parents=True)
         (zephyr / "scripts" / "checkpatch.pl").write_text(STAND_IN)
         (repo / "scripts" / "ci").mkdir(parents=True)
-        (repo / "scripts" / "framework").mkdir(parents=True)
-        shutil.copy2(ROOT / "scripts" / "framework" / "check-patch.sh", repo / "scripts" / "framework" / "check-patch.sh")
+        shutil.copy2(ROOT / "scripts" / "check-patch.sh", repo / "scripts" / "check-patch.sh")
         shutil.copy2(ROOT / "scripts" / "ci" / "check-patch-range.sh",
                      repo / "scripts" / "ci" / "check-patch-range.sh")
         subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)

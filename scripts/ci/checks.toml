@@ -1851,8 +1851,8 @@ python scripts/framework/analyze_host.py
 fast = ["framework-product", "framework-management", "framework-host-tests", "framework-scenarios"]
 
 # --- framework-patch-style -----------------------------------------------------------------------
-# Zephyr's checkpatch.pl (rule BRACES) on the C lines that the change adds, as the style kit of
-# Crux does for a product repository (scripts/framework/check-patch.sh is its copy). Zephyr is not a
+# Zephyr's checkpatch.pl (rule BRACES) on the C lines that the change adds, with scripts/check-patch.sh,
+# the script of the check patch-style of the zephyr-storage job. Zephyr is not a
 # project of this manifest: it comes through the crux import, and west refuses to update
 # it by name. The first check lets west update crux, reads the Zephyr commit that the Crux
 # manifest names, and fetches only that commit. The second check runs the script with that
@@ -1898,7 +1898,7 @@ id = "framework-patch-style"
 job = "framework-patch-style"
 run = '''
 export ZEPHYR_BASE="$(cd .. && pwd)/zephyr"
-scripts/ci/check-patch-range.sh scripts/framework/check-patch.sh
+scripts/ci/check-patch-range.sh
 '''
 fast = ["framework-product", "framework-management", "framework-host-tests", "framework-scenarios"]
 
