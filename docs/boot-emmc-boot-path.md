@@ -8,7 +8,11 @@ This page is for developers who compose MCUboot for an i.MX RT1062 board that bo
 > **Not verified:** Anything on a board: that the boot ROM accepts the image, runs the DCD before the copy, or leaves the RAM region free, and that MCUboot reads slots on an eMMC.
 > **Read this first / then:** the [eMMC investigation](boot-emmc-investigation.md) (sections 1, 2 and 4), the [boot composition](boot-composition.md), then this page, then the [backend prototype](boot-emmc-backend-prototype.md).
 
+## Labels and CRA mapping
+
 Labels follow the boot records: **Verified on pinned source**, **Verified by public vendor document** (the reference manual statements as the [eMMC evidence](evidence/boot-emmc/vendor-documents.md) records them, rows R and V), **Inference**, **Not verified**. Each design choice also carries one of **standard**, **documented but optional** or **project-specific workaround**.
+
+Where a design choice names a point of Annex I of the EU Cyber Resilience Act (CRA, Regulation (EU) 2024/2847), read in the Official Journal text, that is an engineering mapping, not legal advice. The CRA states goals, not mechanisms, and which points apply follows from the manufacturer's cybersecurity risk assessment (Article 13(2)). The product owner's legal check decides whether the mapping holds. The [update agent contract](update-agent-contract.md) uses the same rule.
 
 ## Image layout
 
@@ -106,11 +110,13 @@ python3 <crux>/zephyr/boot/make_emmc_boot_image.py confirm <build>/<image>/zephy
 
 Without `--config` it refuses too, because it cannot check the key. Only the CI check passes `--allow-test-key`, which skips the check and prints a warning. The tool cannot spot an Ed25519 public key derived from a published private key, or a key that is built in with `CONFIG_BOOT_BUILTIN_KEY`.
 
-**Label:** standard for the rule (MCUboot's guide; MCUboot's own build prints only a warning for the same list). Project-specific for turning that warning into a refusal.
+**Label:** standard for the rule (MCUboot's guide; MCUboot's own build prints only a warning for the same list, `boot/zephyr/CMakeLists.txt` at the pinned MCUboot). Project-specific for turning that warning into a refusal.
+
+**CRA:** Annex I Part I (2)(b), secure by default: no image ships trusting a publicly known key. Part I (2)(d), protection from unauthorised access: only the holder of the private key can make an image that MCUboot accepts.
 
 ## Confirmed slot image
 
-MCUboot in RAM load with revert erases a selected slot whose trailer magic is not good (`boot_select_or_erase`, `boot/bootutil/src/loader.c` 2287-2298 at the pinned MCUboot). An image written to a slot without a trailer, at the factory or on the bench, is therefore erased at its first boot. `make_emmc_boot_image.py confirm` pads the signed application image to the slot and writes a confirmed trailer for the 512-byte write block:
+MCUboot in RAM load with revert erases a selected slot whose trailer magic is not good (`boot_select_or_erase`, `boot/bootutil/src/loader.c` 2287-2298 at the pinned MCUboot). MCUboot documents this: signed images for this mode need a trailer, otherwise MCUboot tries to revert them (`docs/design.md`, "Revert mechanism in direct-xip and ram-load mode"). An image written to a slot without a trailer, at the factory or on the bench, is therefore erased at its first boot. `make_emmc_boot_image.py confirm` pads the signed application image to the slot and writes a confirmed trailer for the 512-byte write block:
 
 | Slot offset | Content | Source at the pinned MCUboot |
 | --- | --- | --- |
@@ -121,7 +127,9 @@ MCUboot in RAM load with revert erases a selected slot whose trailer magic is no
 
 The tool refuses an image without the RAM-load flag, because the swap modes use another trailer, and a file with bytes after the TLVs. `--max-align` takes other powers of two; for 32 and less it gives the layout of `imgtool sign --pad --confirm`. The output fills the slot, as imgtool's padded image does.
 
-**Label:** project-specific workaround for imgtool's limit of 32 at the pin (`scripts/imgtool/main.py`, `--max-align`). Not verified on a board.
+**Label:** standard for the erase (MCUboot's design document, above). Project-specific workaround for the confirmed slot image: the standard way is `imgtool sign --pad --confirm` (`docs/imgtool.md` at the pin), but the pinned `imgtool` accepts `--align` and `--max-align` of 32 at most (`scripts/imgtool/main.py`), and the eMMC needs 512. A larger `--max-align` in `imgtool` upstream would make the tool unnecessary. Not verified on a board.
+
+**CRA:** Annex I Part I (2)(h), availability of essential functions: MCUboot does not destroy a good image at its first boot. Part I (2)(c), security updates: the update path works with a 512-byte write block.
 
 ## What stays out
 
@@ -132,6 +140,9 @@ The tool refuses an image without the RAM-load flag, because the swap modes use 
 | Writing the image to a boot partition or user area | Provisioning, not the build. Zephyr's stack has no boot-partition access (investigation P16). |
 | SDRAM set-up in software | The DCD does it; a board test decides whether that works on eMMC boot (plan, section 6). |
 | Any board, flash, fuse or reset operation | Needs its own approval and a target with an eMMC (plan, decision D3). |
+| Rollback protection | MCUboot's hardware downgrade prevention is off; the [update agent contract](update-agent-contract.md#design-choices-and-their-sources) gives the decision. |
+| A production boot profile check | No check confirms that a product composition keeps signature validation on and leaves out development entry points such as serial recovery. |
+| An SBOM of the MCUboot image | Whether `west spdx` on a sysbuild build covers the MCUboot image is Not verified ([product composition](product-composition.md#sbom)). |
 
 ## Open questions
 
