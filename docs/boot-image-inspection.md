@@ -2,7 +2,7 @@
 
 > **Status:** A developer tool, not a Crux interface. `tests/target/inspect_boot_image.py` (bench tooling, beside the capture scripts) reads files and changes nothing; it has no stable contract and no support commitment.
 > **Verified:** By host tests on synthetic images and trailers built in memory ([`tests/build/test_boot_image_inspect.py`](../tests/build/test_boot_image_inspect.py), and for `fit` [`tests/build/test_boot_image_fit.py`](../tests/build/test_boot_image_fit.py)). The image header, trailer offsets, trailer magic and slot state names follow the repository's trailer model and the image state contract proposal; the TLV magics, the TLV entry layout and the hashed range are the author's reading of MCUboot's image format, with no repository record.
-> **Not verified:** The tool has never run on an image from a board or from the CI build, `fit` has never been compared with what `imgtool` or MCUboot accept, and no layout is checked against upstream MCUboot source here. A mistake that the records or the author's reading share with the tests would pass.
+> **Not verified:** The tool has never run on an image from a board. `fit` has been compared with `imgtool sign` only for the oversized case, in CI at Zephyr v4.5.0 (see [Check of the CI-built images](#check-of-the-ci-built-images)); it has not been compared with what MCUboot accepts, and no layout is checked against upstream MCUboot source here. A mistake that the records or the author's reading share with the tests would pass.
 > **Read this first / then:** the [boot overview](boot-overview.md), then the [boot composition](boot-composition.md) page.
 
 ## What it is for
@@ -124,5 +124,5 @@ A failure of this check is a finding about the inspector, about the author's rea
 
 - The image header fields come from the repository's model of the image (`ModelImage`, which has no TLVs). The TLV area magics (`0x6908`, `0x6907`), the TLV entry layout and the statement of what MCUboot hashes (header up to `hdr_size`, payload, protected TLV area) are the author's reading of MCUboot's image format. The repository records only that the bootloader's image copy covers header, payload, protected TLVs and TLVs.
 - The header and trailer layouts follow the repository's trailer model; the TLV magics, the TLV entry layout and the hashed range are the author's reading of MCUboot's image format. Both parts are still not checked against upstream source here. The tests build their inputs from the same records and the same reading, so they cannot find an error that these share.
-- The repository holds no MCUboot-signed image, so the tests use synthetic images with fake keys and signatures. A first run on an image from a build or a board is the next check; until it has run, treat a `digest ok` on a real image as a result about the tool as well.
+- The repository holds no MCUboot-signed image, so the tests use synthetic images with fake keys and signatures. The CI-built images are checked as described above; an image read back from a board is the next check.
 - The erased value is taken as `0xFF`.
