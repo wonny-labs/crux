@@ -3,7 +3,7 @@
 This page is for developers who compose MCUboot for an i.MX RT1062 board that boots from eMMC. It explains how Crux builds the first-stage boot image and the bootloader that runs from RAM, and what it leaves out. **Decision:** Zephyr builds MCUboot without execute-in-place (XIP), linked into on-chip RAM, with its own boot header moved to the eMMC offset `0x400`. A Crux post-build tool then turns that binary into the device image, and the HAB structure checker checks it. MCUboot reads its slots through the eMMC flash-API driver.
 
 > **Status:** Design, build only. Owner: the project owner. It adds no eMMC support claim and no exit criterion to the boot or update work ([plan, section 2](plans/secure-boot-development-plan.md)).
-> **Verified:** The post-build tool and the layout rules by tests on synthetic images (`tests/build/test_emmc_boot_image.py`). The statements about Zephyr were read in the pinned Zephyr v4.5.0 source (`41d10b597304`).
+> **Verified:** The post-build tool, the layout rules, the test-key refusal and the confirmed slot image by tests on synthetic images (`tests/build/test_emmc_boot_image.py`). The statements about Zephyr were read in the pinned Zephyr v4.5.0 source (`41d10b597304`).
 > **Verified by build:** the `boot-composition-emmc` CI check cross-builds this composition, makes the eMMC image, and runs the structure checker and `imgtool verify`.
 > **Not verified:** Anything on a board: that the boot ROM accepts the image, runs the DCD before the copy, or leaves the RAM region free, and that MCUboot reads slots on an eMMC.
 > **Read this first / then:** the [eMMC investigation](boot-emmc-investigation.md) (sections 1, 2 and 4), the [boot composition](boot-composition.md), then this page, then the [backend prototype](boot-emmc-backend-prototype.md).
@@ -28,7 +28,7 @@ The device image is written so that its byte 0 is the first byte the boot ROM re
 ## How the image is produced
 
 1. **Zephyr builds the header.** The MCUboot image keeps Zephyr's i.MX RT boot header with `CONFIG_IMAGE_VECTOR_TABLE_OFFSET=0x400`, `CONFIG_DEVICE_CONFIGURATION_DATA=y` and `CONFIG_XIP=n`. Without XIP, Zephyr sets the boot data `start` to the chosen `zephyr,sram` address and links the image there (Verified on pinned source, `soc.c` and `include/zephyr/arch/arm/cortex_m/scripts/linker.ld`).
-2. **The tool fixes two fields and pads.** `zephyr/boot/make_emmc_boot_image.py make` reads `zephyr.bin` and the image's `.config`, clears bytes `0x000` to `0x3FF`, pads to 512 bytes, writes the padded size into the boot data `length`, and refuses an image whose IVT, boot data or DCD break the rules in the table above.
+2. **The tool fixes two fields and pads.** `zephyr/boot/make_emmc_boot_image.py make` reads `zephyr.bin` and the image's `.config`, clears bytes `0x000` to `0x3FF`, pads to 512 bytes, writes the padded size into the boot data `length`, and refuses an image whose IVT, boot data or DCD break the rules in the table above. It also refuses a bootloader whose `.config` names one of MCUboot's published test keys (see [Signing key](#signing-key)).
 3. **The checker checks the result.** `tests/target/check_hab_structure.py check <image> --medium emmc --csf absent --dcd present` must report a consistent structure.
 
 **Label:** project-specific workaround for two gaps in Zephyr, both Verified on pinned source:
@@ -63,7 +63,7 @@ MCUboot reads and writes its slots through the `crux,flash-disk` driver ([backen
 | `CONFIG_BOOT_MAX_IMG_SECTORS` | 768, with `CONFIG_BOOT_MAX_IMG_SECTORS_AUTO=n` | MCUboot derives the count only from a `soc-nv-flash` node; 3 MiB slots on 4 KiB pages need 768. |
 | `CONFIG_MCUBOOT_BOOT_MAX_ALIGN` | 512 | The driver's write block (prototype D4). |
 | Slot boundaries | multiples of the 4 KiB page | The driver refuses partitions off a page at build time. |
-| `CONFIG_MCUBOOT_GENERATE_CONFIRMED_IMAGE` of the application | `n` | The pinned `imgtool` allows an alignment of 32 at most, so a padded image cannot carry a trailer for a 512-byte write block (prototype D4). The build writes only the unconfirmed `zephyr.signed.bin`. |
+| `CONFIG_MCUBOOT_GENERATE_CONFIRMED_IMAGE` of the application | `n` | The pinned `imgtool` allows an alignment of 32 at most, so a padded image cannot carry a trailer for a 512-byte write block (prototype D4). The build writes only the unconfirmed `zephyr.signed.bin`; the tool makes the confirmed slot image (see [Confirmed slot image](#confirmed-slot-image)). |
 | `zephyr,flash` of the application | the board's NOR, unchanged | `imgtool` takes `--align` from it; the driver's 512 would be refused. |
 
 `zephyr.signed.hex` of the application carries the slot's disk offset (the partition `reg`, passed as `--hex-addr` by `cmake/mcuboot.cmake`) as its address, not a CPU address.
@@ -80,6 +80,7 @@ west build --sysbuild -b 'mimxrt1060_evk@B//qspi' <app> -d <build> -- \
   -DSB_CONFIG_BOOTLOADER_MCUBOOT=y \
   -DSB_CONFIG_MCUBOOT_MODE_RAM_LOAD_WITH_REVERT=y \
   -DSB_CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256=y \
+  -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=<absolute path of your key> \
   -Dmcuboot_EXTRA_CONF_FILE=<files>/mcuboot.conf \
   -Dmcuboot_EXTRA_DTC_OVERLAY_FILE=<files>/mcuboot.overlay \
   -D<image>_EXTRA_CONF_FILE=<files>/app.conf \
@@ -89,9 +90,38 @@ python3 <crux>/zephyr/boot/make_emmc_boot_image.py make <build>/mcuboot/zephyr/z
 python3 <crux>/zephyr/boot/make_emmc_boot_image.py layout \
   --mcuboot-config <build>/mcuboot/zephyr/.config --app-config <build>/<image>/zephyr/.config \
   --image <build>/mcuboot.emmc.bin
+python3 <crux>/zephyr/boot/make_emmc_boot_image.py confirm <build>/<image>/zephyr/zephyr.signed.bin \
+  --slot-size 0x300000 -o <build>/<image>/zephyr/zephyr.signed.confirmed.bin
 ```
 
-`<files>` is `<crux>/zephyr/boot/boards/mimxrt1060_evk_mimxrt1062_qspi_B/emmc`. `--max-size` is the boot partition size of the product's eMMC part (plan, decision D8). `scripts/test-boot-composition-emmc.sh` runs these steps, the structure checker and `imgtool verify` in the Dev Container.
+`<files>` is `<crux>/zephyr/boot/boards/mimxrt1060_evk_mimxrt1062_qspi_B/emmc`. `--max-size` is the boot partition size of the product's eMMC part (plan, decision D8). `--slot-size` is the `reg` size of `slot0_partition` in the overlays. `scripts/test-boot-composition-emmc.sh` runs the build, `make` with `--allow-test-key`, `layout`, the structure checker and `imgtool verify` in the Dev Container. It does not run `confirm`.
+
+## Signing key
+
+`make` refuses a bootloader that trusts or holds one of MCUboot's published test keys, because MCUboot's guide says these keys "should never be used for production, since the private key is publicly available" (`docs/readme-zephyr.md` at the pinned MCUboot). It reads each path of `CONFIG_BOOT_SIGNATURE_KEY_FILE` (a comma-separated list) and `CONFIG_BOOT_ENCRYPTION_KEY_FILE` from the `.config`, and refuses a path that:
+
+- has the file name of a key file in the root of the pinned MCUboot, which covers MCUboot's own list (`mcuboot_default_signature_files` in `boot/zephyr/CMakeLists.txt`);
+- is relative, or cannot be read;
+- holds a PEM block whose DER is a published key file, or the public key of a published EC or RSA signing key.
+
+Without `--config` it refuses too, because it cannot check the key. Only the CI check passes `--allow-test-key`, which skips the check and prints a warning. The tool cannot spot an Ed25519 public key derived from a published private key, or a key that is built in with `CONFIG_BOOT_BUILTIN_KEY`.
+
+**Label:** standard for the rule (MCUboot's guide; MCUboot's own build prints only a warning for the same list). Project-specific for turning that warning into a refusal.
+
+## Confirmed slot image
+
+MCUboot in RAM load with revert erases a selected slot whose trailer magic is not good (`boot_select_or_erase`, `boot/bootutil/src/loader.c` 2287-2298 at the pinned MCUboot). An image written to a slot without a trailer, at the factory or on the bench, is therefore erased at its first boot. `make_emmc_boot_image.py confirm` pads the signed application image to the slot and writes a confirmed trailer for the 512-byte write block:
+
+| Slot offset | Content | Source at the pinned MCUboot |
+| --- | --- | --- |
+| end of the TLVs to `slot - 2048` | The erased value (default `0xFF`, the `crux,flash-disk` driver's) | `bootutil_max_image_size` is `boot_swap_info_off` in RAM load; the tool refuses a larger image |
+| `slot - 2048`, `slot - 1536` | `swap_info` and `copy_done`, left erased | `boot_swap_info_off`, `boot_copy_done_off`; MCUboot writes `copy_done` at the first boot |
+| `slot - 1024` | `image_ok` = `0x01`, the rest of the block erased | `boot_image_ok_off` = `ALIGN_DOWN(slot - 16 - 512, 512)` |
+| `slot - 16` | Magic: `512` as a little-endian 16-bit value, then 14 fixed bytes | `boot_magic_off`; `boot_img_magic` in `bootutil_public.c` |
+
+The tool refuses an image without the RAM-load flag, because the swap modes use another trailer, and a file with bytes after the TLVs. `--max-align` takes other powers of two; for 32 and less it gives the layout of `imgtool sign --pad --confirm`. The output fills the slot, as imgtool's padded image does.
+
+**Label:** project-specific workaround for imgtool's limit of 32 at the pin (`scripts/imgtool/main.py`, `--max-align`). Not verified on a board.
 
 ## What stays out
 
