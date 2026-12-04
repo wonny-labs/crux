@@ -32,4 +32,4 @@ The composition's own reviewed list then holds the management routes' lines too,
 
 `Web.project_sample` runs it on Host: the folder packaged by the real packager under the strict setting and the route behind a session lookup. `tests/build/test_project_sample.py` checks that the sources include no native header and the page has no inline content.
 
-The design note is [the end-to-end design](../../../../docs/e2e-native-220.md#the-small-example-project).
+The design note is [the end-to-end design](../../../../docs/web-e2e-native.md#the-small-example-project).

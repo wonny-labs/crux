@@ -1,7 +1,7 @@
 # Status, configuration and account web APIs
 
 Status: Nothing here has run on a board. #187's own suites are Host only, and
-[the services image](native-composition-242.md) of #242 serves these routes over HTTPS on `native_sim`. Host and `native_sim` results are interim results, and physical evidence stays
+[the services image](native-management-services.md) of #242 serves these routes over HTTPS on `native_sim`. Host and `native_sim` results are interim results, and physical evidence stays
 tracked apart.
 
 Owner: `components/web`. The start calls and the save query are public in `<crux/web_management.h>` (target `crux::web_management`, ADR-0004 phase 1a, Experimental). The rest, the counters and the body size, is in the internal header `components/web/management/crux_web_management.h`, for a composition only, like
@@ -22,8 +22,8 @@ frontend tracks rebase onto.
 | The mock server's configuration routes | **Built**, in the same change as the specification | Node unit tests, every answer checked against the specification |
 | The routes' real answers against the specification | **Built.** `Web.management_openapi` holds 57 real answers to the merged schemas and statuses. | Host, standard library only |
 | Fuzz of the reader, the routes and oversized input | **Built**, deterministic with fixed seeds | Host, and `host-sanitize` in CI |
-| A composition that serves these routes | **Not in #187.** [The services image](native-composition-242.md) of #242 does, over HTTPS. | `native_sim` |
-| `native_sim` | **Not run by #187.** Run later in [the services image](native-composition-242.md), and in the browser cases of [#220](e2e-native-220.md). | `native_sim` |
+| A composition that serves these routes | **Not in #187.** [The services image](native-management-services.md) of #242 does, over HTTPS. | `native_sim` |
+| `native_sim` | **Not run by #187.** Run later in [the services image](native-management-services.md), and in the browser cases of [#220](web-e2e-native.md). | `native_sim` |
 | RT1060 compile of the new sources | **Not run.** | |
 | Anything on a board | Not run. No hardware was operated. | |
 
@@ -284,7 +284,7 @@ Local runs in container `crux-187`, image `crux-pilot-devcontainer:local` under 
 
 ## What is not verified
 
-- A board. `native_sim` and TLS ran after #187, in [the services image](native-composition-242.md); the cases of #187 itself are Host only.
+- A board. `native_sim` and TLS ran after #187, in [the services image](native-management-services.md); the cases of #187 itself are Host only.
 - The routes on a target: the save's time, the worker's stack, the stall it causes on the server thread, and the time of a status
   poll or a list on the server thread.
 - Concurrent clients. The Host suites drive one request at a time through the fake transport. A real worker thread runs in one case.

@@ -81,7 +81,7 @@ investigation or physical operations are part of these commands. Public logs nor
 | Independent public C17/C++17 runtime | Actual Host/controller integration + independent consumer policy 2/2, sanitizer 2/2 | Separately authored runtime helpers; public-symbol doubles only test consumer choices |
 | Controller policy | Time 500/501 ms and network 16000/16001 ms boundaries; failed required work withholds feed | Existing joint health/readiness remains sample-owned; no physical scheduling claim |
 | Native mapping/context/error/reset/cause | 2/2 configurations, 3/3 test cases passed | Real Zephyr kernel/device dispatch and HWINFO; controlled watchdog physical effects and nonreturn reset hook |
-| Ownership/configuration rejection | 10 unaffected cases passed; corrected disabled-binding case passed on rerun | Known M3/native shell/task-watchdog owners, required facilities and selected binding |
+| Ownership/configuration rejection | 10 unaffected cases passed; corrected disabled-binding case passed on rerun | Known reference-controller/native shell/task-watchdog owners, required facilities and selected binding |
 | Native-free boundary | System source rejection, invalid provider and actual facade private-include leakage tests 3/3; dependency policy passes | Bounded lexical/build rules, not proof of arbitrary third-party portability |
 | Format/static analysis | Affected sources pass; no broad suppressions | Native ABI wrapping uses narrow comments where necessary |
 | EVKB composition/resources | Six-operation image linked; Flash 40,848 B / RAM 7,616 B | Compile/link and configured/static resources only |
@@ -178,7 +178,7 @@ separate final-HEAD acceptance criterion, with current results on the PR.
 - Task context after startup only; detected ISR/pre-kernel use is unsupported.
   Serialization can block. No worst-case call, feed, scheduling or fairness bound.
   No allocation, new thread or timer worker; native mutex metadata is boot-local.
-- M3's existing native composition remains separate and unchanged. CRUX_SYSTEM
+- The reference controller's existing native composition remains separate and unchanged. CRUX_SYSTEM
   rejects CRUX_CONTROLLER_M3 even with development commands disabled, WDT/HWINFO
   shell and task-watchdog hardware fallback. Unknown direct native clients are
   outside the exclusive composition contract; token values do not arbitrate them.

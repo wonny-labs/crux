@@ -67,10 +67,10 @@ A product team that consumes Crux as a west module starts with [Secure managemen
 | Accounts, roles, sessions and security events | [Access contract](access-contract.md), [credential store](credential-store.md), [security events](security-event-contract.md) |
 | Management services | [Status and configuration services](status-configuration-services.md), [file service](file-service-contract.md), [network settings](network-settings-service.md), [reboot](reboot-service.md) |
 | HTTPS web management | [HTTPS composition](https-composition.md), [web contract](web-contract.md), [sessions and login](web-session.md), [management APIs](web-management-apis.md), [packaged web assets](web-assets.md), [TLS certificate](tls-certificate.md), [API specification](../web/api/openapi.yaml) |
-| Browser examples | [Web guide](../web/README.md) with the Preact and Angular examples, [configuration flow](web-config-flow.md), [advanced flows](web-advanced-flows.md) and [end to end on `native_sim`](e2e-native-220.md) |
+| Browser examples | [Web guide](../web/README.md) with the Preact and Angular examples, [configuration flow](web-config-flow.md), [advanced flows](web-advanced-flows.md) and [end to end on `native_sim`](web-e2e-native.md) |
 | Command line over serial and SSH | [Command line contract](cli-contract.md), [SSH provider contract](ssh-provider-contract.md), [wolfSSH provider](ssh-wolf-provider.md), [command line over SSH](cli-over-ssh.md) |
 | SFTP | [SFTP design](sftp-design.md) |
-| The services together on `native_sim` | [Management composition](native-management-composition.md) and [the services image](native-composition-242.md) |
+| The services together on `native_sim` | [Management composition](native-management-composition.md) and [the services image](native-management-services.md) |
 | Cryptography | [PSA crypto design](psa-crypto-design.md), [PSA crypto qualification](psa-crypto-qualification.md) |
 
 ## Secure boot and firmware update

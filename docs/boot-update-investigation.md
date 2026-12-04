@@ -624,7 +624,7 @@ Corrections between stages:
 | Cache and MPU state at the bootloader-to-application jump on the Cortex-M7 after a CPU copy into write-back cached SDRAM. Both trial builds have `BOOT_DISABLE_CACHES=y` and `MCUBOOT_CLEANUP_ARM_CORE=y` (Verified by build). `MCUBOOT_CLEANUP_RAM` is not offered (B69). | Hardware |
 | Rejection of an oversized image at the slot boundary | A deliberate oversized build |
 | Configuration values of the current EVKB compositions and the latest `main` CI artefact contents. Partly closed: the controller sample at `1d6ac4f` was rebuilt as the Stage 5 baseline. | CI artefact access or a Dev Container rebuild at the current revision |
-| The 65,964-byte image size in the M1 readiness record | Identification of its composition |
+| The 65,964-byte image size in `docs/implementation-status.md` | Identification of its composition |
 | Whole-tree absence of BEE, SD or MMC handling, SEMC initialisation and a non-volatile counter backend in MCUboot | Content search of the pinned tree |
 | That the boot ROM runs the bootloader's DCD, SDRAM state across the bootloader-to-application jump, RAM load copy time | Hardware, outside #141 |
 | Any revert, recovery or interrupted-update behaviour | Hardware, outside #141 |

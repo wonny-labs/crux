@@ -43,7 +43,6 @@
     "docs/design/time-design.md": "reference",
     "docs/documentation-guidelines.md": "reference",
     "docs/driver-review-checklist.md": "how-to",
-    "docs/e2e-native-220.md": "how-to",
     "docs/emmc-reliance-composition.md": "reference",
     "docs/emmc-reliance-file-service-assessment.md": "record",
     "docs/emmc-reliance-physical-gate.md": "how-to",
@@ -71,9 +70,9 @@
     "docs/microsd-composition.md": "record",
     "docs/microsd-physical-gate.md": "how-to",
     "docs/naming-registry.md": "reference",
-    "docs/native-composition-242.md": "reference",
     "docs/native-interface-policy.md": "reference",
     "docs/native-management-composition.md": "reference",
+    "docs/native-management-services.md": "reference",
     "docs/network-settings-service.md": "reference",
     "docs/networking-contract.md": "reference",
     "docs/networking-physical-preparation.md": "record",
@@ -127,6 +126,7 @@
     "docs/web-assets.md": "reference",
     "docs/web-config-flow.md": "record",
     "docs/web-contract.md": "reference",
+    "docs/web-e2e-native.md": "how-to",
     "docs/web-management-apis.md": "reference",
     "docs/web-session.md": "reference",
     "docs/writing-a-product-driver.md": "how-to",
@@ -217,7 +217,7 @@
     "docs/driver-review-checklist.md": {
       "status": 2
     },
-    "docs/e2e-native-220.md": {
+    "docs/web-e2e-native.md": {
       "history": 2,
       "status": 1
     },
@@ -262,7 +262,7 @@
     "docs/microsd-physical-gate.md": {
       "provenance": 1
     },
-    "docs/native-composition-242.md": {
+    "docs/native-management-services.md": {
       "status": 1
     },
     "docs/native-interface-policy.md": {

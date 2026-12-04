@@ -1,6 +1,6 @@
 # Storage configuration assessment
 
-**Historical assessment — superseded for M4 storage selection.** The QSPI NOR/LittleFS and separate Settings/NVS preference below was replaced by the [30 October 2026 M4 decision in Issue #14](https://github.com/wonny-labs/crux/issues/14). The selected Pilot File path is microSD with Zephyr VFS/FatFs, while Settings file-backed persistence remains conditional on qualification. Preserve this assessment as earlier technical and Flash/XIP safety evidence, not as the current storage recommendation.
+**Historical assessment — superseded for the storage selection.** The QSPI NOR/LittleFS and separate Settings/NVS preference below was replaced by the [30 October 2026 storage decision in Issue #14](https://github.com/wonny-labs/crux/issues/14). The selected Pilot File path is microSD with Zephyr VFS/FatFs, while Settings file-backed persistence remains conditional on qualification. Preserve this assessment as earlier technical and Flash/XIP safety evidence, not as the current storage recommendation.
 
 **Status: recommendation for independent review and human decision; not adopted.**
 Scope: [Issue #14](https://github.com/wonny-labs/crux/issues/14) under the
@@ -132,7 +132,7 @@ latency. Existing controller work uses a 100 ms loop, 500 ms work freshness,
 16 s network freshness and a 2 s hardware watchdog when explicitly armed.
 IRQ-masked storage can delay timer/UART/Ethernet servicing and health observations;
 an independent watchdog can still reset the processor while Flash remains busy.
-Existing M3 measurements and stack margins do not cover any of this workload.
+Existing reference-controller measurements and stack margins do not cover any of this workload.
 Do not feed blindly, extend freshness, disable an armed watchdog or claim suspend/
 resume support merely because the NOR data sheet describes it: this driver does
 not implement an application read-while-write scheduling policy.
