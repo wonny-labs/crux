@@ -114,7 +114,7 @@ Without `--config` it refuses too, because it cannot check the key. Only the CI 
 
 **CRA:** Annex I Part I (2)(b), secure by default: no image ships trusting a publicly known key. Part I (2)(d), protection from unauthorised access: only the holder of the private key can make an image that MCUboot accepts.
 
-**Authenticity and confidentiality.** Authenticity is covered (Part I (2)(d) and (2)(f)). MCUboot checks the signature of the primary slot on every boot, because the composition keeps the default `BOOT_VALIDATE_SLOT0=y` (standard, `boot/zephyr/Kconfig` at the pinned MCUboot). The update agent refuses an image without a valid signature (gate G7 of the [update agent contract](update-agent-contract.md#checks-before-the-first-erase-or-write)). Image encryption, Part I (2)(e), is out of scope until a product's risk assessment asks for it. It is documented but optional (`BOOT_ENCRYPT_IMAGE`; `docs/encrypted_images.md`), it protects an image in transport or on external storage, and its use with RAM load is Not verified.
+**Authenticity and confidentiality.** Image authenticity is covered (Part I (2)(d) and (2)(f)); for rollback, see the row in [What stays out](#what-stays-out). In RAM load, MCUboot copies the selected image into RAM and checks its signature there on every boot, before it starts it (`boot_load_and_validate_images`, `boot/bootutil/src/loader.c` 2392-2417 at the pinned MCUboot). `BOOT_VALIDATE_SLOT0` applies only to the swap modes. **Label:** standard. The update agent refuses an image without a valid signature (gate G7 of the [update agent contract](update-agent-contract.md#checks-before-the-first-erase-or-write)). Image encryption, Part I (2)(e), is out of scope until a product's risk assessment asks for it. It is documented but optional (`BOOT_ENCRYPT_IMAGE`; `docs/encrypted_images.md`). It protects an image in transport or on external storage. Its use with RAM load is Not verified.
 
 ## Confirmed slot image
 
@@ -129,7 +129,7 @@ MCUboot in RAM load with revert erases a selected slot whose trailer magic is no
 
 The tool refuses an image without the RAM-load flag, because the swap modes use another trailer, and a file with bytes after the TLVs. `--max-align` takes other powers of two; for 32 and less it gives the layout of `imgtool sign --pad --confirm`. The output fills the slot, as imgtool's padded image does.
 
-**Label:** standard for the erase (MCUboot's design document, above). Project-specific workaround for the confirmed slot image: the standard way is `imgtool sign --pad --confirm` (`docs/imgtool.md` at the pin), but the pinned `imgtool` accepts `--align` and `--max-align` of 32 at most (`scripts/imgtool/main.py`), and the eMMC needs 512. A larger `--max-align` in `imgtool` upstream would make the tool unnecessary. Not verified on a board.
+**Label:** standard for the erase (MCUboot's design document, above). Project-specific workaround for the confirmed slot image: the standard way is `imgtool sign --pad --confirm` (`docs/imgtool.md` at the pin), but the pinned `imgtool` accepts `--align` and `--max-align` of 32 at most (`scripts/imgtool/main.py`), and the eMMC needs 512. That a larger alignment limit in `imgtool` upstream would make the tool unnecessary is Inference: `--align` is capped at 32 too. Not verified on a board.
 
 **CRA:** Annex I Part I (2)(h), availability of essential functions: MCUboot does not destroy a good image at its first boot. Part I (2)(c), security updates: the update path works with a 512-byte write block.
 
@@ -142,7 +142,7 @@ The tool refuses an image without the RAM-load flag, because the swap modes use 
 | Writing the image to a boot partition or user area | Provisioning, not the build. Zephyr's stack has no boot-partition access (investigation P16). |
 | SDRAM set-up in software | The DCD does it; a board test decides whether that works on eMMC boot (plan, section 6). |
 | Any board, flash, fuse or reset operation | Needs its own approval and a target with an eMMC (plan, decision D3). |
-| Rollback protection | MCUboot's hardware downgrade prevention is off, and the update agent reads no security counter; the [update agent contract](update-agent-contract.md#design-choices-and-their-sources) gives the decision. In our reading this is the largest gap against Annex I Part I (2)(f). That is an Inference: the CRA has no rollback rule. |
+| Rollback protection | Rollback protection is not enabled and the update agent reads no security counter; the [update agent contract](update-agent-contract.md#design-choices-and-their-sources) gives the decision. In our reading this is the largest gap against Annex I Part I (2)(f). That is an inference: the CRA has no rollback rule. |
 | A production boot profile check | No check confirms that a product composition keeps signature validation on and leaves out development entry points such as serial recovery. |
 | An SBOM of the MCUboot image | Whether `west spdx` on a sysbuild build covers the MCUboot image is Not verified ([product composition](product-composition.md#sbom)). |
 
