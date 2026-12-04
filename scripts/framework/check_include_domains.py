@@ -18,8 +18,9 @@ checkout without .github, they are read from scripts/framework/include-check-pin
 equal to ci.yml while ci.yml exists.
 
 The Crux checkout is --crux-root, or else this repository when it holds both files (the
-framework is part of Crux, ADR-0032), or else the folder crux, then crux-pilot, beside it. The checkout's own revision is not checked: a revision
-other than the pinned commit passes when both files are the same.
+framework is part of Crux, ADR-0032), or else the folder crux beside it. The deprecated folder name
+crux-pilot of older clones is still accepted, with a note. The checkout's own revision is not checked: a
+revision other than the pinned commit passes when both files are the same.
 
 CI downloads both files from the pinned commit and checks their SHA-256 itself. It then passes the
 checked file with --checker FILE or --wrapper FILE, and this script runs only that file, without
@@ -48,7 +49,9 @@ CHECKER = "templates/product/check_domain_includes.py"
 WRAPPER = "templates/product/style/check-includes.sh"
 WORKFLOW = pathlib.Path(".github") / "workflows" / "framework.yml"
 DATA_FILE = pathlib.Path("scripts") / "framework" / "include-check-pins.json"
-CRUX_FOLDERS = ("crux", "crux-pilot")
+# crux-pilot is the deprecated folder name of clones made before the rename, accepted with a note.
+OLD_CRUX_FOLDER = "crux-pilot"
+CRUX_FOLDERS = ("crux", OLD_CRUX_FOLDER)
 WORKFLOW_KEYS = ("CHECK_COMMIT", "CHECK_SHA256", "KIT_COMMIT", "CHECKER_SHA256", "WRAPPER_SHA256")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
@@ -128,6 +131,9 @@ def find_crux_root(repo, given):
     for name in CRUX_FOLDERS:
         candidate = repo.parent / name
         if candidate.is_dir():
+            if name == OLD_CRUX_FOLDER:
+                print("note: the folder name crux-pilot is deprecated; rename the Crux folder to crux. "
+                      "See docs/product-composition.md#old-name-crux-pilot", file=sys.stderr)
             return candidate.resolve()
     names = " or ".join(str(repo.parent / name) for name in CRUX_FOLDERS)
     raise CheckError(f"no Crux checkout at {names}; pass its folder with --crux-root")
@@ -212,7 +218,7 @@ def main(argv=None):
     parser.add_argument("--repo", default=default_repo, type=pathlib.Path,
                         help="root of this repository (default: the one holding this script)")
     parser.add_argument("--crux-root", default=None,
-                        help="Crux checkout (default: crux, then crux-pilot, beside the repository)")
+                        help="Crux checkout (default: crux, or the deprecated crux-pilot, beside the repository)")
     given = parser.add_mutually_exclusive_group()
     given.add_argument("--checker", type=pathlib.Path,
                        help="run this checked copy of check_domain_includes.py only, without pins")

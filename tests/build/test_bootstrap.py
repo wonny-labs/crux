@@ -25,7 +25,7 @@ class BootstrapTest(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="crux-bootstrap-test-")
         root = Path(self.temporary.name)
         self.workspace = root / "workspace"
-        self.repo = self.workspace / "crux-pilot"
+        self.repo = self.workspace / "crux"
         (self.repo / "scripts").mkdir(parents=True)
         shutil.copy2(SCRIPT, self.repo / "scripts" / "bootstrap.sh")
         (self.repo / "west.yml").write_text("manifest: {}\n")

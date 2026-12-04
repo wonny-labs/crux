@@ -34,10 +34,15 @@ except ImportError:  # pragma: no cover - west installs PyYAML
 EXIT_CHANGED = 0
 EXIT_ERROR = 1
 EXIT_CURRENT = 3
-CRUX_NAMES = ("crux", "crux-pilot")
+CRUX_NAME = "crux"
+# The name before the rename. Product manifests that still use it keep working, with a note.
+OLD_CRUX_NAME = "crux-pilot"
+CRUX_NAMES = (CRUX_NAME, OLD_CRUX_NAME)
 HOOK = Path("scripts/crux-pin-hook")
 # The record of the starter image commit that a copy was made from, under self: userdata.
 TEMPLATE_RECORD = "template-revision"
+DEPRECATED_NAME = ("the project name crux-pilot is deprecated; name the project crux in the manifest. "
+                   "See docs/product-composition.md#old-name-crux-pilot")
 TEMPLATE_UNSET = "none"
 SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
@@ -102,6 +107,8 @@ def find_project(manifest, name):
     matches = [p for p in projects if p.get("name") in CRUX_NAMES]
     if len(matches) != 1:
         raise PinError("cannot tell which project is Crux; name it with --project")
+    if matches[0].get("name") == OLD_CRUX_NAME:
+        print("update-crux-pin: note: " + DEPRECATED_NAME, file=sys.stderr)
     return matches[0]
 
 
@@ -296,7 +303,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--manifest", default="west.yml", type=Path,
                         help="the product's west manifest (default: west.yml)")
-    parser.add_argument("--project", help="the Crux project's name (default: the project named crux or crux-pilot)")
+    parser.add_argument("--project", help="the Crux project's name (default: crux, or the deprecated crux-pilot)")
     parser.add_argument("--to", metavar="REV",
                         help="a full SHA, branch or tag of the Crux remote (default: the head of --branch)")
     parser.add_argument("--branch", default="main", help="the Crux branch to follow (default: main)")

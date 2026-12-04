@@ -407,7 +407,7 @@ class CellTest(unittest.TestCase):
         text = ("manifest:\n  projects:\n"
                 f"    - name: zephyr\n      url: https://example.invalid/zephyr\n      revision: {SHA}\n"
                 f"    - name: hal_nxp\n      url: https://example.invalid/hal\n      revision: {OTHER}\n"
-                "  self:\n    path: crux-pilot\n")
+                "  self:\n    path: crux\n")
         cells = self.cells(text)
         self.assertEqual(f"`{OTHER[:12]}`", cells["hal_nxp"])
 
