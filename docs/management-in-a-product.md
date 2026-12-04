@@ -37,7 +37,7 @@ The terms are in [the glossary](management-glossary.md). How to read the tables:
 | Command line, serial | Registry, login, first-account setup `!setup`. | Host. The serial console is **composed in no image**. LPUART3 wiring compiles for RT1060-EVKB. | [Command line contract](cli-contract.md) |
 | Command line over SSH | `shell` and `exec` entry points on the wolfSSH provider. | Real on `native_sim` with OpenSSH 9.6. | [Command line over SSH](cli-over-ssh.md), [integrated image](ssh-integrated-image.md) |
 | SFTP | File transfer on the file service, direct writes only, no times. | Real on `native_sim` with OpenSSH 9.6. Two recorded WinSCP 6.7 runs. | [SFTP design](sftp-design.md) |
-| Example frontends | A Preact and an Angular example, and a mock server. Examples, not a product interface. | Mock in CI. Chrome over HTTPS on `native_sim`. | [Web guide](../web/README.md), [end to end](e2e-native-220.md) |
+| Example frontends | A Preact and an Angular example, and a mock server. Examples, not a product interface. | Mock in CI. Chrome over HTTPS on `native_sim`. | [Web guide](../web/README.md), [end to end](web-e2e-native.md) |
 
 What is **not built**, and so is the product's work or an open decision:
 
@@ -118,7 +118,7 @@ CONFIG_CRUX_SSH_PORT=22
 
 ## Boot order
 
-The order below is the one the SSH image runs, and the services image runs the same order without the last two SSH steps: [services image](native-composition-242.md#boot-order), [integrated image](ssh-integrated-image.md#boot-order). The network settings boot must run before the Configuration service starts, because the service owns the parameters.
+The order below is the one the SSH image runs, and the services image runs the same order without the last two SSH steps: [services image](native-management-services.md#boot-order), [integrated image](ssh-integrated-image.md#boot-order). The network settings boot must run before the Configuration service starts, because the service owns the parameters.
 
 ```mermaid
 sequenceDiagram
@@ -203,7 +203,7 @@ Every figure is a `native_sim` or source figure, unless the row says otherwise. 
 | Configuration list | At most 27 parameters of 30-character names, 31 of 12 characters | [Management APIs](web-management-apis.md) |
 | Request body | 512 B per route by default, up to the 1 KiB per-client buffer (`CRUX_WEB_BODY_BUFFER`) | [Web contract](web-contract.md) |
 | Request headers | 7 captured, 512 B for any one value, `Cookie` up to 511 B. A longer one gets `400` for every route until the browser's cookies are cleared. | [Web contract](web-contract.md#header-capture) |
-| Largest packaged asset | 98,304 B at the default 3,000 ms deadline and 32,768 B/s client rate. Preact: 4 files, 23,208 B served. Angular: 5 files, 97,952 B served, largest file 92,064 B. | [Web assets](web-assets.md), [end to end](e2e-native-220.md#packaging-both-examples) |
+| Largest packaged asset | 98,304 B at the default 3,000 ms deadline and 32,768 B/s client rate. Preact: 4 files, 23,208 B served. Angular: 5 files, 97,952 B served, largest file 92,064 B. | [Web assets](web-assets.md), [end to end](web-e2e-native.md#packaging-both-examples) |
 | Mbed TLS heap for three clients | 120,000 B, by a formula measured on `native_sim` | [HTTPS composition](https-composition.md) |
 | Handshake stall | One silent client stops every client for up to 2 s, and can repeat it | [HTTPS composition](https-composition.md) |
 | Four silent SSH clients | Hold every SSH slot for `auth_timeout_ms`. A real SSH user is refused meanwhile. HTTPS is not affected. | [Provider decision 20](ssh-wolf-provider.md#decisions-for-review) |
@@ -238,7 +238,7 @@ These are limits of the current code that a product whose board has another UART
 | `GET` and `POST /api/v1/system/reboot` | permission `system.reboot` | `CRUX_WEB_MANAGEMENT_REBOOT_ROUTES` | **Only the RT1060 Mbed image**, not run |
 | One `GET` per packaged file, and `/` | public | `crux_web_assets` | Services image |
 
-No route exists for the TLS certificate, events, file upload or download. The services image holds exactly the 12 component routes above plus the packaged folder: [services image](native-composition-242.md#boot-order). The reviewed list is [`components/web/reviewed-routes.txt`](../components/web/reviewed-routes.txt).
+No route exists for the TLS certificate, events, file upload or download. The services image holds exactly the 12 component routes above plus the packaged folder: [services image](native-management-services.md#boot-order). The reviewed list is [`components/web/reviewed-routes.txt`](../components/web/reviewed-routes.txt).
 
 **What a custom frontend must send.** A route that a product defines with `CRUX_WEB_ROUTE()` and a session class gets the session lookup on every method, and the `Origin` check, the CSRF token check and the idle refresh on every method but `GET`, from `crux_web_session_authenticate` of the session module. The frontend must:
 
@@ -334,7 +334,7 @@ The example is the function `crux_native_management_ssh_add_keys` in [`tests/nat
 
 | Browser | What ran | Not shown |
 | --- | --- | --- |
-| Chrome (headless, through Playwright) | **Both examples end to end over HTTPS** on `native_sim`, both TLS profiles: 38 of the 65 shared cases, on each example. | A successful configuration save (no provider). Reboot (not composed). Timing is emulated. [End to end](e2e-native-220.md) |
+| Chrome (headless, through Playwright) | **Both examples end to end over HTTPS** on `native_sim`, both TLS profiles: 38 of the 65 shared cases, on each example. | A successful configuration save (no provider). Reboot (not composed). Timing is emulated. [End to end](web-e2e-native.md) |
 | Chromium 152 (in an Electron host) | Header capture over plain HTTP on `localhost`, by hand. The `Secure` cookies were kept. | HTTPS |
 | Firefox 159.0.1 | Header capture over plain HTTP, by a script, and over HTTPS by hand, in a container | Loading a packaged folder. Not in CI. [Web contract](web-contract.md#header-capture), [HTTPS composition](https-composition.md) |
 | **Safari** | **Never run against firmware.** One observation by hand, **on the mock server of the web examples only**: a `Secure` cookie set over plain HTTP did not work in Safari. Firmware over HTTPS in Safari was not run. | Everything else. The 825-day rule for TLS server certificates is untested: [TLS certificate](tls-certificate.md), decision A. [Web session](web-session.md#decisions-taken-without-an-answer) |
@@ -413,7 +413,7 @@ The steps are those of the factory reset, with `crux_credential_erase_accounts()
 
 | Assumption | State | Source |
 | --- | --- | --- |
-| The test certificate `tests/native/tls_offload_probe/credentials/test-server.crt` has a public key and is a `CA:TRUE` certificate. **It must never ship in a product.** The listener of every `native_sim` composition serves it today. The RT1060 bench image does not: the test certificate's header (`test_tls_credentials.h:10`) refuses every build but `native_sim`, and the bench image's code generates a certificate and registers it with Zephyr's TLS credentials before the listener starts. That image is compile-only, refuses to start in `main()` and has never run on a board. | A product must install its own. [TLS certificate](tls-certificate.md) step 6 describes the hand-off. No `native_sim` composition does it, and the bench image does it only in code that has compiled, refuses to start and has not run on a board. | [TLS certificate](tls-certificate.md), [services image](native-composition-242.md), [bench image](rt1060-management-image-feasibility.md) |
+| The test certificate `tests/native/tls_offload_probe/credentials/test-server.crt` has a public key and is a `CA:TRUE` certificate. **It must never ship in a product.** The listener of every `native_sim` composition serves it today. The RT1060 bench image does not: the test certificate's header (`test_tls_credentials.h:10`) refuses every build but `native_sim`, and the bench image's code generates a certificate and registers it with Zephyr's TLS credentials before the listener starts. That image is compile-only, refuses to start in `main()` and has never run on a board. | A product must install its own. [TLS certificate](tls-certificate.md) step 6 describes the hand-off. No `native_sim` composition does it, and the bench image does it only in code that has compiled, refuses to start and has not run on a board. | [TLS certificate](tls-certificate.md), [services image](native-management-services.md), [bench image](rt1060-management-image-feasibility.md) |
 | First connection to a device: the product's user checks the SHA-256 fingerprint by hand, which is trust on first use. | Procedure written. The composition must print the fingerprint. | [TLS certificate](tls-certificate.md#the-first-connection) |
 | The private key of the device certificate sits in RAM as PKCS #8 for the life of the program. | By design. The store's confidentiality basis applies to the stored copy only. | [TLS certificate](tls-certificate.md) |
 | The credential store is **not confidential** on the planned basis, and entropy on `native_sim` is test-only, so no token or key strength is shown. | Declared | [Credential store](credential-store.md), [PSA design](psa-crypto-design.md) |
@@ -469,7 +469,7 @@ Not built and not tracked by a decision: replacing the host key and printing its
 | Question | Document |
 | --- | --- |
 | The security model, for a review | [Secure management review guide](secure-management-review.md) |
-| What ran, and how | [Services image](native-composition-242.md), [integrated image](ssh-integrated-image.md), [end to end](e2e-native-220.md) |
+| What ran, and how | [Services image](native-management-services.md), [integrated image](ssh-integrated-image.md), [end to end](web-e2e-native.md) |
 | What each component promises | The contracts linked in the first table |
 | The API | [`web/api/openapi.yaml`](../web/api/openapi.yaml) |
 | The capability inventory | [Architecture](architecture.md#current-capability-integration) |

@@ -2,7 +2,7 @@
 
 Status: Decision W17 makes PSA a prerequisite of real HTTPS on `native_sim`, and W18 makes Host and `native_sim` completion an interim result, with physical evidence tracked apart.
 
-The second part of #242, every other management service composed on these providers behind HTTPS, is in [Every management service on `native_sim`](native-composition-242.md).
+The second part of #242, every other management service composed on these providers behind HTTPS, is in [Every management service on `native_sim`](native-management-services.md).
 
 Nothing here is physical evidence. `native_sim` results use the host's TCP stack, and the simulator's clock, memory and entropy. They say nothing about a device. [Real here means](psa-crypto-design.md#what-real-means-on-native_sim) that the protocol and the algorithms run for real, and it does not mean that any secret is safe.
 
@@ -23,7 +23,7 @@ Nothing here is physical evidence. `native_sim` results use the host's TCP stack
 | Configuration save | **No provider**, `configuration_no_provider`: this image links no Configuration provider (decision C6). A save returns `ERR_STORE` with `NOT_SUPPORTED`. | `native_sim` |
 | Logging | The Crux provider on an **emulated UART**: a line counts as delivered when `crux_log_write` returns `CRUX_OK`, and nothing reads the wire | `native_sim` |
 | Reset causes, watchdog | Real System on `native_sim`. `system.watchdog_state` reads `not_supported`. | `native_sim` |
-| HTTPS listener, login routes, TLS certificate from the store | **Not built here**: #185, #186 and #190 are in other documents, and [the services image](native-composition-242.md) composes them | |
+| HTTPS listener, login routes, TLS certificate from the store | **Not built here**: #185, #186 and #190 are in other documents, and [the services image](native-management-services.md) composes them | |
 | Access and credential suites on the real ports | **Run on Host, on TF-PSA-Crypto**: 10 suites, [below](#the-existing-suites-on-the-real-ports). Not on wolfPSA, and not on `native_sim`. | Host |
 | A race in a provider | **Untested and untestable here**: a `native_sim` thread that does not sleep is never preempted | |
 | Anything on RT1060-EVKB beyond the ports compiling | **Not run.** No board was touched. | |
@@ -316,7 +316,7 @@ Each is a statement about `native_sim`, and none is device evidence.
 
 ## What later issues used
 
-#184, #185, #186, #187, #190 and #220 built on this composition and have merged. #192 and #193 reached it only through the integrated image of #197. Their results are in [web contract](web-contract.md), [HTTPS composition](https-composition.md), [web session](web-session.md), [TLS certificate](tls-certificate.md), [the services image](native-composition-242.md), [the integrated image](ssh-integrated-image.md) and [the end-to-end record](e2e-native-220.md).
+#184, #185, #186, #187, #190 and #220 built on this composition and have merged. #192 and #193 reached it only through the integrated image of #197. Their results are in [web contract](web-contract.md), [HTTPS composition](https-composition.md), [web session](web-session.md), [TLS certificate](tls-certificate.md), [the services image](native-management-services.md), [the integrated image](ssh-integrated-image.md) and [the end-to-end record](web-e2e-native.md).
 
 ## Decisions for review
 

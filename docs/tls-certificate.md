@@ -1,7 +1,7 @@
 # TLS certificate model
 
 Status: **Nothing here ran on a board.** The owner's gate #183 has passed. The evidence of #190 is Host suites on fakes and on the real credential store, and a Linux Host composition of the PSA
-ports on TF-PSA-Crypto whose output OpenSSL checks. The module ran later on `native_sim` on both profiles, including wolfPSA, in [the services image](native-composition-242.md) of #242: see the rows below. The listener there still serves the declared test certificate. The design follows the
+ports on TF-PSA-Crypto whose output OpenSSL checks. The module ran later on `native_sim` on both profiles, including wolfPSA, in [the services image](native-management-services.md) of #242: see the rows below. The listener there still serves the declared test certificate. The design follows the
 [certificate model](plans/secure-management-web-design.md#certificate-model) of the web design.
 
 Owner: `components/tls_certificate`. Public headers `<crux/tls_certificate.h>` (get, copy, request, install and regenerate, none of which returns the key) and `<crux/tls_certificate_start.h>` (start, material, change callback and fingerprint, which carry the key to the application's TLS registration; ADR-0004 phase 1a, Experimental), usage target `crux::tls_certificate`.
@@ -39,7 +39,7 @@ provider only. Private ports in `components/tls_certificate/src/tls_certificate_
 | Self-signed certificate, request and PKCS #8 key from a real P-256 key | **Checked**: TF-PSA-Crypto's own key parser takes the key and verifies both signatures with it; OpenSSL 3.0.13 parses all three, verifies the certificate and the request, and completes a TLS 1.3 handshake with them | Host |
 | Event provider onto `web.*` records | **Built** | Host, on the recording fake of the event contract |
 | Registration with Zephyr's TLS credentials, on either profile | **Not built in the `native_sim` images**, which keep the declared test certificate of #263. The adapter is the interface a composition uses. The RT1060 bench image builds it (`crux_mgmt_rt1060_tls_credentials`, compile-only): it still refuses to start in `main()` and has not run on a board ([feasibility report](rt1060-management-image-feasibility.md)). | None |
-| wolfPSA signing, wolfSSL parsing the key and the certificate | **Not run by #190.** Run in [the services image](native-composition-242.md) on wolfPSA: the certificate is generated at first boot, loaded at the second with the same fingerprint, and OpenSSL verified it. A run, not a qualification. | `native_sim` |
+| wolfPSA signing, wolfSSL parsing the key and the certificate | **Not run by #190.** Run in [the services image](native-management-services.md) on wolfPSA: the certificate is generated at first boot, loaded at the second with the same fingerprint, and OpenSSL verified it. A run, not a qualification. | `native_sim` |
 | Browsers accepting the self-signed profile | **Not run** | None |
 | RT1060-EVKB | **Compiled and linked** in the Mbed management image (`samples/boards/nxp/mimxrt1060_evk/web_management`), which `psa-crypto.yml` cross-builds on each pull request and push to `main` that changes more than documentation, and in the bench image (`tests/zephyr/management_rt1060_compile`, one local cross-build), which refuses to start. Neither has run on a board | None for a run |
 
@@ -447,7 +447,7 @@ Container `crux-190`, image `crux-pilot-devcontainer:local` under amd64 emulatio
 | `tls_certificate_differential`, 300,000 rounds | Host | 0 disagreements with OpenSSL 3.0.13's `d2i_X509`; 9,994 on the parser before the fixes |
 | `TlsCertificate.boundary_leak`, `boundary_clean` | Host | Leak refused by `cmake/CruxCredentialBoundary.cmake`, clean accepted |
 | `scripts/check-host.sh`, both presets | Host | **Not run locally.** CI's host workflow runs it. |
-| `native_sim`, target compile | | **Not run by #190.** `native_sim` ran in #242: [the services image](native-composition-242.md). Target compile: not run |
+| `native_sim`, target compile | | **Not run by #190.** `native_sim` ran in #242: [the services image](native-management-services.md). Target compile: not run |
 
 ## Limits
 
@@ -456,7 +456,7 @@ Container `crux-190`, image `crux-pilot-devcontainer:local` under amd64 emulatio
 | No certificate chain: intermediates are neither kept nor served | By design. The record holds one certificate. |
 | A release names material by its buffer and generation, not by the take. A stale release after the buffer was reused is refused, but a second release of material from the current generation decrements another holder's count of the same material. Closing that needs a per-take token, a public API change. | `test_stale_release_after_slot_reuse` shows the refused stale release. The double release within a generation is **not shown**. |
 | The private key is in RAM as PKCS #8 for the program's life | By design, for Zephyr's TLS credentials. The store's confidentiality basis applies to the stored copy. |
-| Mbed profile: the signature port and TLS share one PSA core with no lock, as the [PSA design](psa-crypto-design.md#what-a-provider-must-take-care-of) states | **Not shown by #190.** The module ran in [the services image](native-composition-242.md), but no case was written for this race. |
+| Mbed profile: the signature port and TLS share one PSA core with no lock, as the [PSA design](psa-crypto-design.md#what-a-provider-must-take-care-of) states | **Not shown by #190.** The module ran in [the services image](native-management-services.md), but no case was written for this race. |
 | `psa_sign_hash` is outside the qualified subset | Run here on TF-PSA-Crypto on Host only. #142 ran it in tests on both providers. |
 | One more mutex from the Sync pool, which the gate record already counts as full | **Not measured.** The integrated composition must raise the pool. |
 | 10,840 bytes of static RAM on the 64-bit Host build: two buffers of 8,800 bytes together, a request buffer of 1,600, the key of 138, and the key record of 101 used during start | `size` and `nm` on the Host object. A 32-bit target differs a little, and nothing was measured there. |

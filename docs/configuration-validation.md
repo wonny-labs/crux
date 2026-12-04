@@ -7,7 +7,7 @@ Issue [#16](https://github.com/wonny-labs/crux/issues/16) now has the
 a private deterministic persistence port and independent C17/C++17 consumers.
 This is the software portion of the issue. There is **no adopted native Settings
 provider, persistent production backend or physical qualification** in this change.
-This text records the original software portion. The M4 storage direction in
+This text records the original software portion. The storage direction in
 [#14](https://github.com/wonny-labs/crux/issues/14) is now microSD with FatFs and the
 Settings File backend, with no Settings File target provider adopted; QSPI NOR/LittleFS plus
 Settings/NVS is a superseded design candidate. See [the microSD composition](microsd-composition.md).
@@ -121,7 +121,7 @@ changed or exercised here.
 | 9. Portable Host flow and relevant Zephyr verification | Partial: Host flow/consumers and shared-mechanism Zephyr software fixture | Actual Settings adapter and native persistence integration |
 | 10. Actual backend/layout/readiness/integrity/physical limitations | Partial: software bounds/port/encoding and explicit exclusions documented | Production configuration selection, native readiness and physical evidence |
 
-Issue #16 and M4 remain open/incomplete. This PR does not fulfil their native or
+Issue #16 and storage qualification remain open/incomplete. This PR does not fulfil their native or
 physical acceptance criteria.
 
 ## Reproduction and evidence

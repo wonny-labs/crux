@@ -45,7 +45,7 @@ records them again as a precondition to confirm, not as an assumption.
 
 Consequences: confirm whether R278 to R281 are populated on the board in hand; rework only if they
 are not, or choose a different pin set. An enabled `lpspi1` also takes the microSD pins away from the
-M4 file-storage path. Both must be decided before P3.
+microSD file-storage path. Both must be decided before P3.
 Arduino header pin numbers are not stated here; take them from the board's user manual and record
 the document and revision used.
 

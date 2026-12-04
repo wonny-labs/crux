@@ -54,7 +54,7 @@ config CRUX_BENCH_FILE_MICROSD
 	depends on DISK_DRIVER_SDMMC && !DISK_DRIVER_RAM
 	help
 	  The existing microSD provider. A later run selects it by changing the state of this form in
-	  bench_declaration.json to selected, with the owner's approval of a card run and the M4 microSD
+	  bench_declaration.json to selected, with the owner's approval of a card run and the microSD gate
 	  tools. Even then a mount that fails is reported and the card is never formatted by this image.
 
 config CRUX_BENCH_FIRST_ACCOUNT_FILE
