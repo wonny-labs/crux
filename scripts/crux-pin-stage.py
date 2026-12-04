@@ -31,12 +31,8 @@ READY = DONE = 0
 ERROR = 1
 NOTHING = 3
 FOREIGN = 4
-CRUX_NAME = "crux"
-# The name before the rename. Product manifests that still use it keep working, with a note.
-OLD_CRUX_NAME = "crux-pilot"
-CRUX_NAMES = (CRUX_NAME, OLD_CRUX_NAME)
-DEPRECATED_NAME = ("the project name crux-pilot is deprecated; name the project crux in the manifest. "
-                   "See docs/product-composition.md#old-name-crux-pilot")
+# crux-pilot is the name before the rename. update-crux-pin.py, which prepare runs, prints the note for it.
+CRUX_NAMES = ("crux", "crux-pilot")
 SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 BOT_SCRIPTS = ("update-crux-pin.py", "open-pin-pr.py")
 STAGE_SCRIPT = "scripts/crux-pin-stage.py"
@@ -83,8 +79,6 @@ def pinned_revision(manifest_path, project_name):
         [p for p in projects if p.get("name") in CRUX_NAMES]
     if len(matches) != 1:
         raise StageError("cannot tell which project is Crux; name it with --project")
-    if not project_name and matches[0].get("name") == OLD_CRUX_NAME:
-        print("crux-pin-stage: note: " + DEPRECATED_NAME, file=sys.stderr)
     revision = str(matches[0].get("revision", "")).lower()
     if not SHA.match(revision):
         raise StageError("the manifest does not pin Crux to a full commit SHA")

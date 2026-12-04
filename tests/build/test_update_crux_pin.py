@@ -212,6 +212,13 @@ class UpdateCruxPinTest(unittest.TestCase):
         self.assertIn("crux-pilot is deprecated", result.stderr)
         self.assertIn("docs/product-composition.md#", result.stderr)
 
+    def test_the_old_name_given_with_project_gives_no_note(self):
+        old = MANIFEST.replace("- name: crux\n", "- name: crux-pilot\n      repo-path: crux\n")
+        self.write_manifest(self.first, old)
+        result = self.run_script("--project", "crux-pilot")
+        self.assertEqual(CHANGED, result.returncode, result.stderr)
+        self.assertNotIn("deprecated", result.stderr)
+
     def test_a_missing_revision_line_is_an_error(self):
         text = MANIFEST.replace("      revision: {revision}   # trailing note\n", "")
         self.write_manifest(self.first, text)

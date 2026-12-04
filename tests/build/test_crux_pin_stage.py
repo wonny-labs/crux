@@ -124,7 +124,8 @@ class PrepareTest(Base):
         self.assertNotIn("deprecated", result.stderr)
 
     def test_the_deprecated_name_crux_pilot_still_works_and_says_so(self):
-        # Product manifests written before the rename name the project crux-pilot.
+        # Product manifests written before the rename name the project crux-pilot. The note comes from
+        # update-crux-pin.py, which prepare runs from the pinned revision; the stage prints no second one.
         work = self.tmp / "product-rename"
         git("clone", "-q", str(self.product), str(work))
         manifest = work / "west.yml"
@@ -134,7 +135,8 @@ class PrepareTest(Base):
         result = self.prepare(product_commit=git("rev-parse", "HEAD", cwd=work))
         self.assertEqual(READY, result.returncode, result.stderr)
         self.assertIn(self.new, (self.work / "product/west.yml").read_text())
-        self.assertIn("crux-pilot is deprecated", result.stderr)
+        self.assertEqual(1, result.stderr.count("crux-pilot is deprecated"), result.stderr)
+        self.assertIn("update-crux-pin: note:", result.stderr)
         self.assertIn("docs/product-composition.md#", result.stderr)
 
     def test_the_bot_scripts_come_from_the_pinned_revision_not_the_target(self):

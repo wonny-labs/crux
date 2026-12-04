@@ -198,6 +198,12 @@ class DefaultCruxRoot(unittest.TestCase):
         self.assertIn("crux-pilot is deprecated", result.stderr)
         self.assertIn("docs/product-composition.md#", result.stderr)
 
+    def test_a_crux_pilot_folder_given_with_crux_root_gives_no_note(self):
+        ws = Workspace(self, crux_name="crux-pilot")
+        result = ws.run("--crux-root", str(ws.crux))
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("deprecated", result.stderr)
+
     def test_crux_is_preferred_when_both_exist(self):
         ws = Workspace(self, crux_name="crux")
         (ws.base / "crux-pilot").mkdir()

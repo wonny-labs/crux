@@ -405,7 +405,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("OK fake-module " + self.module_v1[:12], result.stdout)
 
     def test_crux_under_another_name_is_found_from_the_command_location(self):
-        # A product manifest written before the rename names the project crux.
+        # A product manifest written before the rename names the project crux-pilot.
         manifest = ("manifest:\n"
                     "  remotes:\n"
                     "    - name: local\n"
