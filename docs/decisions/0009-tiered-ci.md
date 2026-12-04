@@ -1,6 +1,6 @@
 # ADR-0009: Tiered CI for Crux and its product repositories
 
-Status: **Accepted**. The owner asked on 26 November 2026, in the Crux core session, for the design and implementation of fast, full and nightly CI with suites chosen per tier, for Crux and the product repositories, and accepted T1 to T9 as recommended in the same session the same day. T10 was added afterwards at the owner's request to shorten the tiers; it takes effect with the pull request that adds it. T11 moves Host coverage into the full tier; the owner approved it on 28 November 2026 in the Crux core session, and it takes effect with the pull request that adds it. Baseline: `origin/main` at `39140df6`; T10 at `62ed69f1`; T11 at `c1b456c1`.
+Status: **Accepted**. The owner asked on 26 November 2026, in the Crux core session, for the design and implementation of fast, full and nightly CI with suites chosen per tier, for Crux and the product repositories, and accepted T1 to T9 as recommended in the same session the same day. T10 was added afterwards at the owner's request to shorten the tiers; it takes effect with the pull request that adds it. T11 moves Host coverage into the full tier; the owner approved it on 28 November 2026 in the Crux core session, and it takes effect with the pull request that adds it. T12 makes Host coverage the one coverage gate; the owner approved one gate at Core's measured floor on 2 December 2026 in the Crux core session, and it takes effect with the pull request that adds it. Baseline: `origin/main` at `39140df6`; T10 at `62ed69f1`; T11 at `c1b456c1`.
 
 This record decides how Crux splits its CI into tiers, how a check is assigned to a tier, and how the same rules run on every CI system.
 The current rules are in [Continuous integration](../ci.md); this record keeps the requirements, the options and the reasons.
@@ -149,6 +149,18 @@ Host coverage ran only in the nightly tier and after merges to `main`, so a chan
 
 `native_sim` coverage stays nightly-only. It no longer runs after each merge to `main`, because `coverage.yml` now runs only from `ci.yml` and a merge runs the full tier. A failed instrumented build or test fails `ci-gate`, for `native_sim` in the nightly run too, where it used to fail only its own workflow; the figures and the report step never do. This adds the two `coverage-host` checks to the full tier of R2.
 
+### T12: one Host coverage gate
+
+Two coverage policies existed: Core's Host coverage had no threshold, and the framework's host tests had their own instrumented GCC build with a 96 percent line gate (check `host-coverage`). The owner decided on 2 December 2026 for one gate at Core's measured floor. Core's lowest Host line total on `main` from 2 to 4 December 2026 was 96.47 percent (14935 of 15482 lines), so the floor is 96, equal to the framework gate it replaces.
+
+| Option | Label and source | Result |
+| --- | --- | --- |
+| **a. One check, `coverage-host-gate`, in the `coverage-host` job: the instrumented run also builds the framework host tests, and the line total of Core and of the framework must each reach the floor** | Coverage reporting: documented but optional (Zephyr documentation, test coverage); a line threshold and its value: project policy; the threshold check follows gcovr's `--fail-under-line` (exit status 2), documented but optional | Applied. A fast run also selects it for a change to the framework's host-tested sources, as the framework gate did, so no component is gated less than before on GitHub |
+| b. One threshold over the combined total | Project choice | Rejected: Core has about 15 times the framework's lines, so a framework drop could pass |
+| c. Keep both gates and set Core's to the same value | Project choice | Rejected: two instrumented builds and two places for one policy |
+
+The framework host tests stay a CMake project of their own, with the option `WORKLOAD_SANITIZE`, its GCC build and its fuzz targets: merging them into the root build would move their sources under the root clang-tidy run and drop that option, which needs its own decision. On Jenkins the gate runs in the Code Analysis stage, which is in `warning` mode, while the framework gate it replaces ran in the blocking Build and Test stage.
+
 ## Decisions
 
-T1 to T9 as recommended, accepted by the owner on 26 November 2026. T10 as recommended, with its pull request. T11 option a, approved by the owner on 28 November 2026, with its pull request.
+T1 to T9 as recommended, accepted by the owner on 26 November 2026. T10 as recommended, with its pull request. T11 option a, approved by the owner on 28 November 2026, with its pull request. T12 option a, approved by the owner on 2 December 2026, with its pull request.

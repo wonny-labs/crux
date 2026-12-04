@@ -249,7 +249,7 @@ env = { CRUX_REQUIRE_ANGULAR = "1" }
 [jobs.docs]
 description = "Documentation link and anchor checks"
 [jobs.coverage-host]
-description = "Advisory Host coverage"
+description = "Host coverage of Core and the framework, and the one coverage gate"
 [jobs.coverage-native-sim]
 description = "Advisory native_sim coverage"
 
@@ -1028,24 +1028,40 @@ run = "python3 scripts/check_docs.py"
 scope = "always"
 fast = "always"
 
-# --- advisory coverage --------------------------------------------------------------------------
+# --- coverage -----------------------------------------------------------------------------------
 # Host coverage runs in the full tier, so every ready change measures it (ADR-0009 T11); like the
-# Zephyr jobs it skips documentation-only changes, also after a merge. native_sim coverage is
-# nightly-only. A build or test failure fails the job. Only a report may fail for tool reasons: an
-# advisory check runs after an earlier failure too, and its own failure never fails the job.
+# Zephyr jobs it skips documentation-only changes, also after a merge. A change to the framework's
+# host-tested sources selects it in the fast tier too, as the framework's own gate did. The
+# instrumented run builds the Host tree and the framework host tests (tests/framework/host). A build
+# or test failure fails the job. The report may fail for tool reasons: an advisory check runs after
+# an earlier failure too, and its own failure never fails the job. The gate is the one coverage
+# threshold of this repository (ADR-0009 T12): it fails when the line total of Core (components/) or
+# of the framework (framework/src/) is below the floor in scripts/coverage-host.sh, or when either
+# was not measured, so a failed report fails it too. Label: coverage reporting is documented but
+# optional (Zephyr documentation, test coverage); a line threshold is project policy, and gcovr is a
+# documented but optional tool. native_sim coverage is nightly-only and has no threshold.
 
 [[check]]
 id = "coverage-host-run"
 job = "coverage-host"
 run = "scripts/coverage-host.sh run"
 scope = "not-docs"
+fast = ["framework-product", "framework-host-tests"]
 
 [[check]]
 id = "coverage-host-report"
 job = "coverage-host"
 run = "scripts/coverage-host.sh report"
 scope = "not-docs"
+fast = ["framework-product", "framework-host-tests"]
 advisory = true
+
+[[check]]
+id = "coverage-host-gate"
+job = "coverage-host"
+run = "scripts/coverage-host.sh gate"
+scope = "not-docs"
+fast = ["framework-product", "framework-host-tests"]
 
 [[check]]
 id = "coverage-native-sim-run"
@@ -1247,33 +1263,6 @@ run = '''
 cmake -S tests/framework/host -B build/host -G Ninja -DWORKLOAD_SANITIZE=OFF
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
-'''
-fast = ["framework-product", "framework-host-tests"]
-
-# The host-test coverage of criterion 41: the host tests again, built with --coverage, and a gcovr
-# summary of the sources they build, per file and in total. The check fails when the total line
-# coverage is below 96 percent: the total measured after the removal of the build configurations other
-# than base and minimal (96.9 percent, 973 of 1004 lines, CI run 46200906780 at ff68a3d), rounded down
-# (maintainer decision M4). gcovr exits with status 2 below --fail-under-line, and pipefail
-# passes that status on. Raise the threshold with an approved change; never lower it to pass. gcovr
-# is pinned and runs in a virtual environment of the runner's temporary folder. Label: coverage
-# reporting is documented but optional (Zephyr documentation, test coverage; specification section
-# 6.4, Q1), and the threshold value is project policy (Q1). The tool, gcovr, is documented but
-# optional (gcovr documentation, read: a summary of gcov data, and gcovr 8.3 source, read:
-# --fail-under-line; no standard names it), as the specification names no tool (section 6.3).
-[[check]]
-id = "host-coverage"
-job = "framework-host-OFF"
-run = '''
-cmake -S tests/framework/host -B build/host-coverage -G Ninja -DWORKLOAD_SANITIZE=OFF -DCRUX_HOST_COVERAGE=ON
-cmake --build build/host-coverage
-ctest --test-dir build/host-coverage --output-on-failure
-venv="${RUNNER_TEMP:-/tmp}/coverage-venv"
-python3 -m venv "$venv"
-"$venv/bin/python" -m pip install --quiet gcovr==8.3
-"$venv/bin/gcovr" --root . --filter 'framework/src/' --filter 'tests/framework/fixture/image/src/' \
-  --exclude 'tests/' --txt-summary --print-summary --fail-under-line 96 build/host-coverage \
-  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 '''
 fast = ["framework-product", "framework-host-tests"]
 
@@ -1796,7 +1785,7 @@ tiers = ["nightly"]
 # nightly ones, so that its failure skips no other check; it runs in the full and nightly tiers, not
 # in the fast tier or for a documentation-only change. --coverage-basedir limits the table to this
 # repository; Twister leaves out every tests/ and generated path. gcovr is the version of
-# host-coverage, from a virtual environment of the runner's temporary folder; only its command goes
+# the coverage-host job, from a virtual environment of the runner's temporary folder; only its command goes
 # on the PATH of Twister, which calls gcovr by name. Label: Twister's --coverage on native_sim is
 # standard (Zephyr v4.5.0 documentation, doc/develop/test/coverage.rst, "Coverage reports using
 # Twister", which also names --coverage-basedir for an application outside Zephyr; Twister source,

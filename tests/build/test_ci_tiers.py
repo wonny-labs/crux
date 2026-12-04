@@ -258,12 +258,14 @@ node tools/compare.ts | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
             ("docs-links", "python3 scripts/check_docs.py"),
         ],
     },
-    # Host coverage joined the full tier with ADR-0009 T11; it was nightly-only before.
+    # Host coverage joined the full tier with ADR-0009 T11; it was nightly-only before. The gate
+    # (ADR-0009 T12) is the one coverage threshold of the repository, Core and the framework.
     "coverage-host": {
         "env": {},
         "checks": [
             ("coverage-host-run", "scripts/coverage-host.sh run"),
             ("coverage-host-report", "scripts/coverage-host.sh report"),
+            ("coverage-host-gate", "scripts/coverage-host.sh gate"),
         ],
     },
 }
@@ -1063,7 +1065,7 @@ class JenkinsTest(unittest.TestCase):
         # coverage.yml calls the coverage scripts directly (ADR-0009, acceptance criterion 5).
         coverage = (REPO / ".github/workflows/coverage.yml").read_text()
         checks = [c for c in self.manifest.checks if c.job in COVERAGE_JOBS]
-        self.assertEqual(4, len(checks))
+        self.assertEqual(5, len(checks))
         for check in checks:
             with self.subTest(check=check.id):
                 self.assertIn(check.run, coverage)
