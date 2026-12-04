@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-# West manifest of the west workspace of the framework's CI jobs (scripts/framework/ci/prepare-job.sh
-# and the checks of scripts/framework/ci/checks.toml that make a workspace):
+# West manifest of the west workspace of the framework's CI jobs (scripts/ci/prepare-job.sh
+# and the checks of scripts/ci/checks.toml that make a workspace):
 #
-#   west init -l --mf scripts/framework/ci/west-framework.yml crux
+#   west init -l --mf scripts/ci/west-framework.yml crux
 #
 # It imports Crux's own west.yml, so every project comes at the revision that Crux pins, with two
 # changes:

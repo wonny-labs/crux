@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/framework/ci/match-vulnerabilities.sh with stub commands (criterion 36).
+"""Tests of scripts/ci/match-vulnerabilities.sh with stub commands (criterion 36).
 
 curl, sha256sum and tar are stubs on PATH, and the stub tar puts a fake grype in place, so the
 script runs without a download. The pinned hash check is tested as text.
@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "scripts" / "framework" / "ci" / "match-vulnerabilities.sh"
+SCRIPT = ROOT / "scripts" / "ci" / "match-vulnerabilities.sh"
 
 FAKE_GRYPE = r"""#!/bin/bash
 # Prints a table, or a JSON report when asked for --output json; FAIL_ON names a document to fail.

@@ -28,7 +28,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 VSCODE = ROOT / ".vscode"
 DEVCONTAINER = ROOT / ".devcontainer"
 SCRIPT = ROOT / "scripts" / "framework" / "build-board.sh"
-BUDGET = ROOT / "scripts" / "framework" / "ci" / "budget.sh"
+BUDGET = ROOT / "scripts" / "ci" / "budget.sh"
 # The application that the board tasks build, relative to the clone.
 APP = "tests/framework/fixture/image"
 
@@ -65,8 +65,8 @@ def budget_rows():
 
 
 def budget_build():
-    """The board and the fixed CMake arguments of the build in scripts/framework/ci/budget.sh."""
-    boards = {ci_map.job_env(f"budget-{name}")["BOARD"] for name in ci_map.budget_rows()}
+    """The board and the fixed CMake arguments of the build in scripts/ci/budget.sh."""
+    boards = {ci_map.job_env(f"framework-budget-{name}")["BOARD"] for name in ci_map.budget_rows()}
     assert len(boards) == 1, boards
     fixed = BUDGET.read_text().split("args=(", 1)[1].split(")", 1)[0].split()
     return boards.pop(), fixed

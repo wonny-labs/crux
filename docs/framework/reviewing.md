@@ -115,14 +115,14 @@ a reviewer verifies.
 - [ ] **No include path in CMake.** `tests/framework/fixture/image/CMakeLists.txt`, `framework/management/management.cmake` and
   `framework/management/entropy.cmake` add none, because the check reads includes only (CONTRIBUTING.md, "The framework").
 - [ ] **Kconfig dependencies hold in the resolved configuration.** An unmet dependency only prints a warning, and the
-  image builds without the service. Look for the checks of the resolved `.config` and `zephyr.dts` in the `base`
-  job (`base-config`, `base-symbols`) and for the `REQUIRE` list of the `budget-base` job in `scripts/framework/ci/checks.toml`,
+  image builds without the service. Look for the checks of the resolved `.config` and `zephyr.dts` in the `framework-base`
+  job (`base-config`, `base-symbols`) and for the `REQUIRE` list of the `framework-budget-base` job in `scripts/ci/checks.toml`,
   each extended for the new service. Practice.
 - [ ] **The service is tested where its code is.** Its portable part has host tests in `tests/framework/host`, and its Zephyr
   part runs in a scenario of `tests/framework`, which the `base` job runs (CONTRIBUTING.md, "Making changes").
 - [ ] **Existing checks are extended, not loosened.** CONTRIBUTING.md, "Making changes", says: "Extend a check
   rather than loosen it." A new check id goes into `EXPECTED_FULL` in `tests/framework/tooling/test_ci_tiers.py`
-  ([framework checks, "CI tiers"](contributing.md#ci-tiers)).
+  ([Crux CI, "Framework jobs"](../ci.md#framework-jobs)).
 - [ ] **A driver or HAL question is raised, not settled in passing.** A change that adds GPIO, I2C or SPI use, or a
   Zephyr driver header in `tests/framework/fixture/image/src`, meets the rules in [adding-a-capability.md](adding-a-capability.md), section 5. The
   roadmap records GPIO, I2C and SPI as out of scope. CONTRIBUTING.md does not rule on them.

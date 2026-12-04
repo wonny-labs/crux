@@ -14,7 +14,7 @@ application holds an absolute path or a relative path that leaves it (scripts/fr
 
 The test needs west and Git. Without west it skips with that reason, unless
 CRUX_TEMPLATE_REQUIRE_WEST=1 is set, as in the nightly check template-joining-steps of
-scripts/framework/ci/checks.toml: there a missing west fails the test.
+scripts/ci/checks.toml: there a missing west fails the test.
 """
 
 import os

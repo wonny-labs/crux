@@ -89,7 +89,7 @@ grep -qx '# CONFIG_CRUX_FLASH_DISK_READ_ONLY is not set' "$config" ||
 
 # The device image: the tool refuses an image that breaks the layout rules, and the structure
 # checker reads the result for the eMMC medium. This checks structure, not what a boot ROM accepts.
-"$python" "$tool" make "$build/mcuboot/zephyr/zephyr.bin" --config "$config" -o "$emmc_image" ||
+"$python" "$tool" make "$build/mcuboot/zephyr/zephyr.bin" --config "$config" -o "$emmc_image" --allow-test-key ||
     fail 'the eMMC boot image was refused'
 "$python" "$tool" layout --mcuboot-config "$config" --app-config "$app_config" --image "$emmc_image" ||
     fail 'the RAM layout of the two images was refused'

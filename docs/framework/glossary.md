@@ -68,7 +68,7 @@ and the overlays `boards/net.overlay`, `boards/management.overlay` and `boards/r
 base image shows a product how to do with Crux. Earlier records use the word for the build configurations from
 `workload` to `management`, which `main` does not build.
 
-**Step.** In a CI workflow, one entry of a job (`framework-ci.yml`, `framework-budget.yml`). In [release.md](release.md) the table "Step, Tool,
+**Step.** In a CI workflow, one entry of a job (`framework.yml`). In [release.md](release.md) the table "Step, Tool,
 What fails the run" lists the actions of the release dry run. The [board records](../evidence/framework/README.md)
 also use step ids for the build configurations of that time: S2 is `net` and S3 is `file`.
 
@@ -163,7 +163,7 @@ of an issue.
 Recorded and Not shown (the `base` record, where "Recorded" means stated in the issue that reported the run). A record
 is kept as written, so each names the revision it was read at.
 
-**Budget.** The static resource check. The `Budget` job in `.github/workflows/framework-budget.yml` builds `minimal` and
+**Budget.** The static resource check. The `Budget` job in `.github/workflows/framework.yml` builds `minimal` and
 `base`, reads the memory region table and the ROM and RAM reports, and `scripts/framework/budgets/check.py` compares them
 with `tests/framework/fixture/image/budgets/limits.json`, which declares a minimum percentage of free space per region for each
 configuration (placeholder values, 25 percent). It measures size only, not stack use, heap use or timing. A new

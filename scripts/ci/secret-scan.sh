@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Scan the files of the checkout for secrets, and fail on a finding.
 #
-#   scripts/framework/ci/secret-scan.sh
+#   scripts/ci/secret-scan.sh
 #
 # The secret scan of specification criterion 41 (requirement Q1), on every change: Gitleaks, at a
 # pinned release whose archive is checked against its SHA-256, scans the working tree with its

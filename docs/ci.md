@@ -50,7 +50,7 @@ A check sees `CRUX_CI_TIER`, `CRUX_CI_EVENT`, `CRUX_CI_JOB` and, when the change
 
 ## Map file
 
-[`scripts/ci/checks.toml`](../scripts/ci/checks.toml) is the one list of CI checks. [`scripts/ci/tiers.py`](../scripts/ci/tiers.py) reads it.
+[`scripts/ci/checks.toml`](../scripts/ci/checks.toml) is the one list of CI checks, the [framework jobs](#framework-jobs) included. [`scripts/ci/tiers.py`](../scripts/ci/tiers.py) reads it.
 
 | Table | Holds |
 | --- | --- |
@@ -141,7 +141,7 @@ Even with it, an administrator can change the rule, a bypass actor of the rule c
 ## Merge gate
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) is the only workflow that pull requests, merges to `main` and the nightly schedule start.
-It calls `docs.yml`, `host.yml`, `zephyr.yml`, `psa-crypto.yml`, `hab-signing.yml`, `web.yml` and `coverage.yml` as reusable workflows, and its last job, `ci-gate`, needs all of them.
+It calls `docs.yml`, `host.yml`, `zephyr.yml`, `psa-crypto.yml`, `hab-signing.yml`, `web.yml`, `coverage.yml` and `framework.yml` as reusable workflows, and its last job, `ci-gate`, needs all of them.
 Each called workflow can still run alone by hand.
 
 - `ci-gate` passes only when every called job concluded `success`; a failed, cancelled or skipped job fails it ([`scripts/ci/ci_gate.py`](../scripts/ci/ci_gate.py)). It runs with `always()`, so it also reports when a job before it failed or the run was cancelled.
@@ -266,7 +266,7 @@ Set them as environment variables of the agent. The checks run on the agent itse
 
 Replace every `example` value with your own. This repository holds no host name, credential ID or certificate of any organisation.
 
-1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither. Agents for job stages run directly on the host, not in a container, because the job containers mount a host path.
+1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither. The `framework-devcontainer` stage builds the Dev Container image itself, so it needs an agent labelled `docker` with Docker and Python 3.11 or later. Agents for job stages run directly on the host, not in a container, because the job containers mount a host path.
 2. **Job.** Create a Multibranch Pipeline with your repository as the branch source, discovering branches and change requests. The script path is `Jenkinsfile`. The checkout must also fetch the target branch: without it the change is unknown and the full set runs.
 3. **Credentials.** Create the ones you use. The pipeline reads their IDs from the Jenkins environment variables below, never from this repository.
 
@@ -414,6 +414,7 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | BuildKit checked through `docker buildx` | Documented but optional: [BuildKit](https://docs.docker.com/build/buildkit/) |
 | `llvm-cov-18` from the Ubuntu package `llvm-18` | Standard: [Ubuntu package file list](https://packages.ubuntu.com/noble/amd64/llvm-18/filelist) |
 | Host coverage on every build by running the `coverage-host` job with the tier `nightly` | Project-specific workaround: the job's checks are in the full tier, which a fast branch build does not run |
+| The framework jobs as parallel stages of `Build and Test`, `framework-devcontainer` on an agent selected by the label `docker` | Standard: a `parallel` section of nested stages and `agent { node { label ...; customWorkspace ... } }` ([Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/)). The label name is this project's choice |
 | Job stages in a prepared image through `docker.image(...).inside(...)` and `docker.withRegistry` | Documented but optional: [Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/) |
 | `<stage workspace>` bind-mounted into the job container at the same path | Project-specific workaround. Extra volumes on `inside()` are documented but optional ([Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/)); the plugin itself mounts only the workspace and its `@tmp` folder ([WithContainerStep.java](https://github.com/jenkinsci/docker-workflow-plugin/blob/master/src/main/java/org/jenkinsci/plugins/docker/workflow/WithContainerStep.java)). Rejected: `checkoutToSubdirectory('crux')` ([Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/)), which would make the workspace the west workspace but move every stage's paths, including report, archive and clean-up steps. It would also work for an agent in a container (inferred). |
 | Image tag from a hash of the image inputs, so the image is rebuilt only when they change | Project-specific workaround, required for this project. Docker's documented tags name the commit, branch, version or date ([metadata-action](https://github.com/docker/metadata-action)) and reuse unchanged layers through a build cache ([Registry cache](https://docs.docker.com/build/cache/backends/registry/)); that rebuilds the image on every commit. A key from a hash of the input files is the documented pattern for CI caches ([Dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)) |
@@ -434,15 +435,40 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 
 A copy of the repository without `.github/` runs CI through the `Jenkinsfile` only. In such a copy:
 
-- the tests that read `.github/workflows` skip with a reason when the folder is missing (a single missing workflow fails them): the workflow parts of `tests/build/test_ci_tiers.py` (`JenkinsTest`), `test_zephyr_ci_shards.py`, `test_ci_wiring.py`, the workflow part of `test_ci_gate.py`, `test_coverage_workflow.py`, the workflow part of `test_ci_apt_sources.py` and the matrix part of `test_boot_composition.py`; the map file and Jenkinsfile parts still run;
+- the tests that read `.github/workflows` skip with a reason when the folder is missing (a single missing workflow fails them): the workflow parts of `tests/build/test_ci_tiers.py` (`JenkinsTest`), `test_zephyr_ci_shards.py`, `test_ci_wiring.py`, the workflow part of `test_ci_gate.py`, `test_coverage_workflow.py`, the workflow part of `test_ci_apt_sources.py` and the matrix part of `test_boot_composition.py`, and the workflow parts of the framework tooling tests (`ci_map.needs_workflows` in `tests/framework/tooling/ci_map.py`); the map file and Jenkinsfile parts still run;
 - the link to `zephyr.yml` in [Zephyr CI shards](ci-zephyr-shards.md) points at a missing file and must be rewritten or removed;
 - the copy gate must check both, because a skip passes.
+
+## Framework jobs
+
+The jobs whose names start with `framework-` check the framework (`framework/`, `tests/framework`) and the starter image (`templates/product`).
+They are jobs of the same map file and run through the same entry point, tiers and selection rules as every other job. The differences:
+
+- **Workspace.** The clone is the folder `crux` of a west workspace folder made from [`scripts/ci/west-framework.yml`](../scripts/ci/west-framework.yml), Crux's manifest without the wolf projects. [`scripts/ci/prepare-job.sh`](../scripts/ci/prepare-job.sh) sets up that workspace before the first check of a job, and a check that needs it starts with `cd ..`.
+- **Runners.** On GitHub they run in [`framework.yml`](../.github/workflows/framework.yml), which `ci.yml` calls; its job ids keep the names they had before the jobs joined the map file (`tooling`, `base`, `budget` and so on). On Jenkins each is a stage of `Build and Test` named after the job. `framework-devcontainer` builds the Dev Container image on its agent ([Set up a Jenkins job](#set-up-a-jenkins-job)); the other stages run in the [CI image](#ci-image) with the tools of [`scripts/ci/requirements-tools.txt`](../scripts/ci/requirements-tools.txt) and the image's default compiler, not the `clang-18` of the Crux jobs.
+- **Components.** The framework parts are the `framework-*` entries of `[components]`. A change to any CMake file, the framework budgets or a framework part outside the components falls back to the full tier, as a change to a Crux build file does.
+- **Scopes.** Most framework checks have the scope `code`, so a documentation-only change runs only the five checks of `framework-tooling`, which read documents. `framework-devcontainer`, `framework-rebuild` and `framework-release` run only for the paths in their named scopes.
+- **Starter image.** `framework-template` builds, runs and tests a copy of `templates/product` on `native_sim` in the full tier, so every ready pull request builds the starter image (ADR-0032 M2). Its board build stays in the nightly checks of `framework-base`.
+
+The framework guide lists what each framework job checks ([framework checks](framework/contributing.md#build-and-test)).
+
+## Boundary checks
+
+These checks of the map file cover the boundary checks that replace the separate framework repository ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md#boundary-checks-that-replace-the-separate-repository)), B-2 and B-4 only in part, as the table says.
+Each runs in the full tier, and the comment above it in `scripts/ci/checks.toml` names its rule; `tests/build/test_ci_tiers.py` fails when one is missing.
+
+| Rule | Checks | What fails |
+| --- | --- | --- |
+| B-1 | `template-check` (`framework-tooling`); `template-workspace`, `template-build`, `template-run`, `template-test` and `template-joining-steps` (`framework-template`) | A build file of the starter image that reaches outside it, or an out-of-tree copy that does not build, run and pass its test with the public headers, targets and composition interfaces |
+| B-2, include half | `boundary-check` (`framework-boundary`) | A file under `framework/` that includes a header outside its zone's rule. The link half of B-2 (only `crux::` targets) is not checked, and `framework/` links `zephyr_interface` and `app` today: an open owner decision |
+| B-3 | `core-framework-boundary` (`host`), [`scripts/check-core-framework-boundary.py`](../scripts/check-core-framework-boundary.py) | A file under `components/` that includes a framework header, uses a framework name (`crux_framework`, `crux_app`, `CONFIG_CRUX_FRAMEWORK` and so on) or links `crux::framework` |
+| B-4, retired-name half | `retired-prefix-check` (`framework-tooling`) | A retired framework name (the old prefix of `scripts/framework/rename-map.tsv` and its spellings) anywhere in the tree. The other half of B-4, a framework name or `framework/src` path in the template or a product fixture that no public header declares, has no check yet |
 
 ## Add a check
 
 1. Add a `[[check]]` to `scripts/ci/checks.toml` in the job whose work is closest, at the place in the order where its inputs exist.
 2. Give it `fast` if one component owns it and it takes a few minutes at most.
-3. Add its id to `EXPECTED_FULL` in [`tests/build/test_ci_tiers.py`](../tests/build/test_ci_tiers.py).
+3. Add its id to `EXPECTED_FULL` in [`tests/build/test_ci_tiers.py`](../tests/build/test_ci_tiers.py), or, for a framework job, in [`tests/framework/tooling/test_ci_tiers.py`](../tests/framework/tooling/test_ci_tiers.py).
 4. Add new output paths to the job's upload step in its GitHub workflow.
 
 A new job also needs a runner in each CI system: a matrix entry or job in a GitHub workflow, a stage in the `Jenkinsfile`, and its tools in `run-job.sh`.

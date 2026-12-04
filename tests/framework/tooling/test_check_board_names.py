@@ -233,10 +233,11 @@ class ThisRepository(unittest.TestCase):
 @ci_map.needs_tomllib
 class CiMap(unittest.TestCase):
     def test_the_boundary_job_runs_the_check(self):
-        self.assertIn("board-name-check", ci_map.ids("boundary"))
+        self.assertIn("board-name-check", ci_map.ids("framework-boundary"))
         check = ci_map.check("board-name-check")
         self.assertEqual("python scripts/framework/check_board_names.py\n", check["run"])
-        self.assertEqual("always", check["scope"])
+        # The scope code: every change except a documentation-only one while it is developed.
+        self.assertNotIn("scope", check)
 
 
 if __name__ == "__main__":

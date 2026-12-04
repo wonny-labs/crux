@@ -3,7 +3,7 @@
 
 Criterion 41, delivery stage 3: clang-tidy also analyses the Zephyr sources from the native_sim compile
 database. The script keeps the options that the analysis needs and drops the GCC options that clang
-does not accept; the base job runs it on the application scenario's build (scripts/framework/ci/checks.toml).
+does not accept; the base job runs it on the application scenario's build (scripts/ci/checks.toml).
 """
 
 import json

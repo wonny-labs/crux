@@ -18,7 +18,7 @@
 # builds in, and --clean deletes, only a folder that holds it or does not exist yet, so a board name can never
 # clean or reuse another folder of build/, such as build/host.
 #
-# The CMake arguments of each configuration are those of the Budget job (.github/workflows/framework-budget.yml), with the
+# The CMake arguments of each configuration are those of the Budget job (.github/workflows/framework.yml), with the
 # baseline gate required; a tooling test compares them. They are passed only when the build folder has no build
 # system yet: extra arguments make west configure again, and the folder keeps them in its CMake cache, so a later
 # run is an incremental build. After a successful build, the link build/current points at the folder just built,

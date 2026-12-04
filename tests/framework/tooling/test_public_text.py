@@ -5,6 +5,7 @@ import pathlib
 import re
 import tempfile
 import unittest
+import ci_map  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 # The framework's files at their paths in the Crux repository. The rest of the repository is Crux's own.
@@ -14,7 +15,7 @@ PUBLIC = (
     # The tooling tests name the private terms to refuse them, so they stay out.
     *sorted(str(d.relative_to(ROOT)) for d in (ROOT / "tests" / "framework").iterdir()
             if d.is_dir() and d.name != "tooling"),
-    *sorted(str(p.relative_to(ROOT)) for p in (ROOT / ".github" / "workflows").glob("framework-*.yml")),
+    *sorted(str(p.relative_to(ROOT)) for p in (ROOT / ".github" / "workflows").glob("framework*.yml")),
 )
 PRIVATE_REFERENCE = re.compile(r"\b(?:OD|WD)[0-9]+\b|skeleton plan|work package", re.IGNORECASE)
 
@@ -35,10 +36,11 @@ class PublicText(unittest.TestCase):
     def test_no_reference_to_a_private_planning_document(self):
         self.assertEqual([], scan(ROOT, PUBLIC))
 
+    @ci_map.needs_workflows
     def test_the_contribution_guide_is_scanned_and_exists(self):
         self.assertIn("docs/framework", PUBLIC)
         self.assertTrue((ROOT / "docs" / "framework" / "contributing.md").is_file())
-        self.assertIn(".github/workflows/framework-ci.yml", PUBLIC)
+        self.assertIn(".github/workflows/framework.yml", PUBLIC)
 
     def test_a_private_reference_in_the_contribution_guide_is_found(self):
         with tempfile.TemporaryDirectory() as directory:

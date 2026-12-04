@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run the Crux product include check from a local Crux checkout, with the hashes that CI pins.
 
-The Boundary check job of .github/workflows/framework-ci.yml downloads two files of Crux from a pinned
+The Boundary check job of .github/workflows/framework.yml downloads two files of Crux from a pinned
 commit, checks their SHA-256 and runs them on this repository:
 
     templates/product/check_domain_includes.py   run as: python3 <file> --product .
@@ -12,7 +12,7 @@ This script does the same without a download. It takes both files from a Crux ch
 each against its pinned SHA-256 and runs them in that order from the root of this repository. A
 file that is missing or has another hash stops the run before anything is executed.
 
-The pins have one source. When .github/workflows/framework-ci.yml exists, they are read from the env of
+The pins have one source. When .github/workflows/framework.yml exists, they are read from the env of
 those two steps (CHECK_COMMIT, CHECK_SHA256, KIT_COMMIT, CHECKER_SHA256, WRAPPER_SHA256). In a
 checkout without .github, they are read from scripts/framework/include-check-pins.json, which a test keeps
 equal to ci.yml while ci.yml exists.
@@ -47,7 +47,7 @@ import framework_trees  # noqa: E402
 
 CHECKER = "templates/product/check_domain_includes.py"
 WRAPPER = "templates/product/style/check-includes.sh"
-WORKFLOW = pathlib.Path(".github") / "workflows" / "framework-ci.yml"
+WORKFLOW = pathlib.Path(".github") / "workflows" / "framework.yml"
 DATA_FILE = pathlib.Path("scripts") / "framework" / "include-check-pins.json"
 # crux-pilot is the deprecated folder name of clones made before the rename, accepted with a note.
 OLD_CRUX_FOLDER = "crux-pilot"

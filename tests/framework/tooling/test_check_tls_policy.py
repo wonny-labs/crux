@@ -290,7 +290,7 @@ class ThisRepository(unittest.TestCase):
 @ci_map.needs_tomllib
 class CiMap(unittest.TestCase):
     def test_the_base_job_runs_the_check_on_the_board_build_after_base_config(self):
-        ids = ci_map.ids("base")
+        ids = ci_map.ids("framework-base")
         self.assertIn("base-tls-policy", ids)
         self.assertEqual(ids.index("base-config") + 1, ids.index("base-tls-policy"))
         run = ci_map.run("base-tls-policy")
@@ -299,7 +299,8 @@ class CiMap(unittest.TestCase):
         self.assertIn("--config crux/build/base/zephyr/.config", run)
         self.assertIn("--reference crux/tests/framework/fixture/image/conf/base.conf", run)
         self.assertIn("--header-root crux", run)
-        self.assertEqual("always", ci_map.check("base-tls-policy")["scope"])
+        # The scope code: every change except a documentation-only one while it is developed.
+        self.assertNotIn("scope", ci_map.check("base-tls-policy"))
 
 
 if __name__ == "__main__":

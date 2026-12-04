@@ -11,7 +11,7 @@ are the reference when this page and a commit disagree. Terms such as
 - Two build configurations are on `main`. `base`: the controller image with every framework service and no
   application. `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass. Both are
   defined in the [glossary](glossary.md#framework-and-build-configurations). CI (the GitHub workflows) builds both for the NXP
-  RT1060-EVKB Rev B and runs the `native_sim` scenarios of the framework (`tests/framework`); no run of `scripts/framework/pending/Jenkinsfile` on a Jenkins server is recorded, and the `Jenkinsfile` at the repository root has no framework stage. CI results change with
+  RT1060-EVKB Rev B and runs the `native_sim` scenarios of the framework (`tests/framework`); the `Jenkinsfile` at the repository root has a stage for each framework job, and no run of them on a Jenkins server is recorded. CI results change with
   every commit, so this page claims none; look at the checks of the commit you care about.
 - **Of the images that `main` builds, only boot log lines of `base` across resets are recorded from a physical board**
   ([what has run on a board](#what-has-run-on-a-board)).

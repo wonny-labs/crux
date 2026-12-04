@@ -39,7 +39,7 @@ Look a failure up by its message in [troubleshooting](troubleshooting.md).
 
 ## Status and limits
 
-- The GitHub Actions workflows in `.github/workflows` build the [build configurations](capabilities.md#build-configurations) `minimal` and `base` for the board, run the framework's `native_sim` scenarios and measure static size only, not stack use, heap use or timing. The results are the checks of each commit; this page claims none. The `Jenkinsfile` at the repository root has no framework stage, and no run of `scripts/framework/pending/Jenkinsfile` on a Jenkins server is recorded.
+- The GitHub Actions workflows in `.github/workflows` build the [build configurations](capabilities.md#build-configurations) `minimal` and `base` for the board, run the framework's `native_sim` scenarios and measure static size only, not stack use, heap use or timing. The results are the checks of each commit; this page claims none. The `Jenkinsfile` at the repository root has a stage for each framework job, and no run of them on a Jenkins server is recorded.
 - The application interface is at the lowest stability tier.
 - It is not evidence for any Crux security claim; that evidence is in Crux.
 

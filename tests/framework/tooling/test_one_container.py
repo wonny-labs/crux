@@ -4,7 +4,7 @@
 The framework has no container, image, set-up entry or command-line wrapper of its own. The board-ready settings
 (the USB bus, the device cgroup rule, the J-Link build arguments) are those of .devcontainer/, which Crux's own tests
 (tests/build/test_jlink_board_container.py) cover in detail. The CI job devcontainer runs its checks in the image
-of that container through scripts/framework/ci/devcontainer-exec.sh, which these tests run against a stand-in for
+of that container through scripts/ci/devcontainer-exec.sh, which these tests run against a stand-in for
 docker. Nothing here starts Docker, a container or the network.
 """
 
@@ -19,8 +19,8 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 DEVCONTAINER = ROOT / ".devcontainer"
-EXEC = ROOT / "scripts" / "framework" / "ci" / "devcontainer-exec.sh"
-FRAMEWORK_MANIFEST = "scripts/framework/ci/west-framework.yml"
+EXEC = ROOT / "scripts" / "ci" / "devcontainer-exec.sh"
+FRAMEWORK_MANIFEST = "scripts/ci/west-framework.yml"
 REMOVED = ("scripts/framework/pending/devcontainer", "scripts/framework/dev-shell.sh",
            "scripts/framework/bootstrap.sh", "scripts/framework/pending/vscode",
            # The framework's parked Git files: Git reads neither name, and the root files apply.
@@ -99,7 +99,7 @@ class OneConfiguration(unittest.TestCase):
 
 
 class DevcontainerExecRuns(unittest.TestCase):
-    """scripts/framework/ci/devcontainer-exec.sh against a stand-in for docker, in a throwaway workspace.
+    """scripts/ci/devcontainer-exec.sh against a stand-in for docker, in a throwaway workspace.
 
     CI builds the image with CRUX_JLINK=0 and runs the job in it, as docs/board-jlink-usbipd.md says for automated
     builds: devcontainer.json keeps CRUX_JLINK=auto for people, and a start through it would download from SEGGER.
@@ -111,8 +111,8 @@ class DevcontainerExecRuns(unittest.TestCase):
         base = pathlib.Path(self._tmp.name).resolve()
         # The clone as the CI job checks it out (path: crux), with the script at its path.
         self.repo = base / "ws" / "crux"
-        (self.repo / "scripts" / "framework" / "ci").mkdir(parents=True)
-        self.script = self.repo / "scripts" / "framework" / "ci" / "devcontainer-exec.sh"
+        (self.repo / "scripts" / "ci").mkdir(parents=True)
+        self.script = self.repo / "scripts" / "ci" / "devcontainer-exec.sh"
         shutil.copy(EXEC, self.script)
         self.bin = base / "bin"
         self.bin.mkdir()
@@ -122,7 +122,9 @@ class DevcontainerExecRuns(unittest.TestCase):
         docker.write_text("#!/usr/bin/env bash\n"
                           f'(IFS=$\'\\x1f\'; printf "%s\\x1e" "$*") >> "{self.log}"\n'
                           'if [ "$1" = build ]; then exit "${FAKE_BUILD_STATUS:-0}"; fi\n'
-                          'env | grep -E "^CRUX_GITHUB_TOKEN=" >> "' + str(base / "env.log") + '" || true\n')
+                          'case " $* " in *" --entrypoint chown "*) exit 0 ;; esac\n'
+                          'env | grep -E "^CRUX_GITHUB_TOKEN=" >> "' + str(base / "env.log") + '" || true\n'
+                          'exit "${FAKE_RUN_STATUS:-0}"\n')
         docker.chmod(0o755)
         self.env_log = base / "env.log"
 
@@ -137,7 +139,7 @@ class DevcontainerExecRuns(unittest.TestCase):
         return [record.split("\x1f") for record in records]
 
     def run_call(self):
-        runs = [c for c in self.calls() if c[0] == "run"]
+        runs = [c for c in self.calls() if c[0] == "run" and "--entrypoint" not in c]
         self.assertEqual(1, len(runs), self.calls())
         return runs[0]
 
@@ -149,6 +151,15 @@ class DevcontainerExecRuns(unittest.TestCase):
         lines = EXEC.read_text().splitlines()
         self.assertEqual(["#!/usr/bin/env bash", "# SPDX-License-Identifier: Apache-2.0"], lines[:2])
         self.assertTrue(os.access(EXEC, os.X_OK))
+
+    def test_the_owner_of_the_workspace_stays_root_between_checks(self):
+        # Each check is a new root container. Giving the files back to the runner's user after one
+        # check made git refuse /workspace/zephyr in the next ("dubious ownership", CI run 47219277619),
+        # so only the Jenkins job runner gives them back, once, after the last check.
+        result = self.run_script("true")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["build", "run"], [c[0] for c in self.calls()])
+        self.assertNotIn("chown", EXEC.read_text().split("set -euo pipefail", 1)[1])
 
     def test_without_a_command_it_prints_the_usage_and_starts_nothing(self):
         result = self.run_script()
@@ -275,3 +286,48 @@ class DevcontainerExecRuns(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JenkinsDevcontainerJob(unittest.TestCase):
+    """On Jenkins the job runner gives the stage folder back to the agent user after the job's checks,
+    so that the stage can delete it; the job's exit status is kept."""
+
+    RUN_JOB = ROOT / "scripts" / "ci" / "jenkins" / "run-job.sh"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = pathlib.Path(self._tmp.name).resolve()
+        self.workspace = base / "stage"
+        self.repo = self.workspace / "crux"
+        (self.repo / "scripts" / "ci" / "jenkins").mkdir(parents=True)
+        shutil.copy(self.RUN_JOB, self.repo / "scripts" / "ci" / "jenkins" / "run-job.sh")
+        self.log = base / "calls.log"
+        tier = self.repo / "scripts" / "ci" / "run-tier.sh"
+        tier.write_text("#!/usr/bin/env bash\n"
+                        f'echo "run-tier $*" >> "{self.log}"\n'
+                        'case " $* " in *" --count "*) echo 1; exit 0 ;; *" --plan "*) exit 0 ;; esac\n'
+                        'exit "${FAKE_TIER_STATUS:-0}"\n')
+        tier.chmod(0o755)
+        self.bin = base / "bin"
+        self.bin.mkdir()
+        docker = self.bin / "docker"
+        docker.write_text(f'#!/usr/bin/env bash\necho "docker $*" >> "{self.log}"\n')
+        docker.chmod(0o755)
+
+    def run_job(self, **env):
+        full = {"PATH": f"{self.bin}:/usr/bin:/bin", "TIER": "full", **env}
+        return subprocess.run(["bash", str(self.repo / "scripts" / "ci" / "jenkins" / "run-job.sh"),
+                               "framework-devcontainer"], capture_output=True, text=True, env=full)
+
+    def test_the_files_go_back_to_the_agent_user_after_the_checks(self):
+        for status in (0, 3):
+            with self.subTest(status=status):
+                if self.log.exists():
+                    self.log.unlink()
+                result = self.run_job(FAKE_TIER_STATUS=str(status))
+                self.assertEqual(status, result.returncode, result.stdout + result.stderr)
+                calls = self.log.read_text().splitlines()
+                self.assertEqual("run-tier full --job framework-devcontainer", calls[-2])
+                self.assertEqual(f"docker run --rm -v {self.workspace}:/workspace --entrypoint chown crux-dev "
+                                 f"-R {os.getuid()}:{os.getgid()} /workspace", calls[-1])

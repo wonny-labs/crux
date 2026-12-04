@@ -26,7 +26,7 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "framework" / "check_include_domains.py"
 PINS = ROOT / "scripts" / "framework" / "include-check-pins.json"
-CI = ROOT / ".github" / "workflows" / "framework-ci.yml"
+CI = ROOT / ".github" / "workflows" / "framework.yml"
 CHECKER = "templates/product/check_domain_includes.py"
 WRAPPER = "templates/product/style/check-includes.sh"
 
@@ -80,7 +80,7 @@ def load_script():
 
 def ci_pins():
     """The pins of the two include checks in ci.yml, read with a YAML parser: the env of the
-    Boundary check job, which passes them to its checks in scripts/framework/ci/checks.toml."""
+    Boundary check job, which passes them to its checks in scripts/ci/checks.toml."""
     job = yaml.safe_load(CI.read_text())["jobs"]["boundary"]
     env = {k: str(v) for k, v in job.get("env", {}).items()}
     for step in job["steps"]:
@@ -223,7 +223,7 @@ class DefaultCruxRoot(unittest.TestCase):
 class PinSource(unittest.TestCase):
     def write_ci(self, ws, **values):
         (ws.repo / ".github" / "workflows").mkdir(parents=True)
-        (ws.repo / ".github" / "workflows" / "framework-ci.yml").write_text(CI_SNIPPET.format(**values))
+        (ws.repo / ".github" / "workflows" / "framework.yml").write_text(CI_SNIPPET.format(**values))
 
     def test_the_workflow_pins_win_over_the_data_file_when_the_workflow_exists(self):
         ws = Workspace(self)
@@ -233,7 +233,7 @@ class PinSource(unittest.TestCase):
                       checker2=good_checker, wrapper=good_wrapper)
         result = ws.run("--crux-root", str(ws.crux))
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("ci.yml", result.stdout)
+        self.assertIn("framework.yml", result.stdout)
 
     def test_a_wrong_hash_in_the_workflow_fails_even_with_a_good_data_file(self):
         ws = Workspace(self)
@@ -264,7 +264,7 @@ class PinSource(unittest.TestCase):
         self.assertIn("include-check-pins.json", result.stderr)
 
 
-@unittest.skipUnless(CI.is_file(), "no .github/workflows/framework-ci.yml in this checkout")
+@unittest.skipUnless(CI.is_file(), "no .github/workflows/framework.yml in this checkout")
 class DataFileFollowsTheWorkflow(unittest.TestCase):
     """While ci.yml exists it is the source; the data file is its copy for checkouts without it."""
 

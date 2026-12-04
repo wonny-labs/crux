@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Check the patch style of the C lines that this CI run's change touches, with
-# scripts/check-patch.sh. scripts/ci/run-tier.sh sets CRUX_CI_DIFF_BASE to the commit it compared
-# the change with. A post-merge run must have that base; a run without one, such as a manual run,
-# checks the latest commit only. See docs/ci.md.
+# Check the patch style of the C lines that this CI run's change touches:
+#
+#   scripts/ci/check-patch-range.sh [CHECKER]
+#
+# CHECKER is the patch-style script to run, scripts/check-patch.sh by default; the framework job
+# framework-patch-style passes scripts/framework/check-patch.sh. scripts/ci/run-tier.sh sets
+# CRUX_CI_DIFF_BASE to the commit it compared the change with. A post-merge run must have that base;
+# a run without one, such as a manual or nightly run, checks the latest commit only. See docs/ci.md.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+checker=${1:-scripts/check-patch.sh}
 base=${CRUX_CI_DIFF_BASE:-}
 if [[ -z "$base" ]]; then
     if [[ "${CRUX_CI_EVENT:-}" == post-merge ]]; then
@@ -13,4 +18,4 @@ if [[ -z "$base" ]]; then
     fi
     base=HEAD^
 fi
-exec scripts/check-patch.sh "$base" HEAD
+exec "$checker" "$base" HEAD

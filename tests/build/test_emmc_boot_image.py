@@ -234,6 +234,189 @@ class LayoutTest(ToolCase):
         self.assertTrue(any("CONFIG_SRAM_BASE_ADDRESS" in problem for problem in problems), problems)
 
 
+# The slot trailer of the pinned MCUboot (725d63c9): the magic is the last 16 bytes of the slot
+# (boot/bootutil/src/bootutil_misc.h, boot_magic_off). Above an alignment of 8 it is the alignment
+# as a little-endian uint16 and these 14 bytes (boot/bootutil/src/bootutil_public.c 70-78).
+MAGIC_TAIL = bytes.fromhex("2de15d29410b8d77679c110f1f8a")
+LEGACY_MAGIC = bytes.fromhex("77c295f360d2ef7f3552500f2cb67980")
+IMAGE_MAGIC = 0x96F3B83D
+IMAGE_F_RAM_LOAD = 0x20
+SLOT = 0x300000  # the slot size of the eMMC composition overlays
+ERASED = 0xFF  # ERASE_VALUE of zephyr/drivers/flash/flash_disk.c
+
+
+def signed_image(img_size=5000, header_size=0x400, flags=IMAGE_F_RAM_LOAD, protected=0, tlvs=0x50):
+    """An image in the MCUboot layout: header, payload, optional protected TLVs, then the TLVs.
+
+    The header is struct image_header of boot/bootutil/include/bootutil/image.h. Nothing is
+    signed: the trailer step reads only the sizes, so the TLV contents do not matter here.
+    """
+    header = struct.pack("<IIHHIIBBHII", IMAGE_MAGIC, 0x80000000, header_size, protected, img_size, flags,
+                         1, 2, 3, 4, 0)
+    data = bytearray(header + bytes(header_size - len(header)))
+    data += bytes((i * 13) & 0xFF for i in range(img_size))
+    if protected:
+        data += struct.pack("<HH", 0x6908, protected) + bytes(range(protected - 4))
+    data += struct.pack("<HH", 0x6907, tlvs) + bytes((i * 5) & 0xFF for i in range(tlvs - 4))
+    return bytes(data)
+
+
+class ConfirmTrailerTest(ToolCase):
+    def confirm(self, data, **kwargs):
+        kwargs.setdefault("slot_size", SLOT)
+        return self.tool.confirm_image(data, **kwargs)
+
+    def refused(self, data, **kwargs):
+        with self.assertRaises(self.tool.ImageError) as caught:
+            self.confirm(data, **kwargs)
+        return str(caught.exception)
+
+    def test_the_output_fills_the_slot_and_keeps_the_signed_image(self):
+        source = signed_image()
+        image = self.confirm(source)
+        self.assertEqual(SLOT, len(image))
+        self.assertEqual(source, image[:len(source)])
+
+    def test_the_magic_ends_the_slot_with_the_512_byte_alignment(self):
+        image = self.confirm(signed_image())
+        self.assertEqual(struct.pack("<H", 512) + MAGIC_TAIL, image[-16:])
+
+    def test_image_ok_is_set_at_the_offset_that_mcuboot_reads(self):
+        # boot_image_ok_off = ALIGN_DOWN(slot - 16 - 512, 512) = slot - 1024
+        image = self.confirm(signed_image())
+        self.assertEqual(1, image[SLOT - 1024])
+
+    def test_every_other_byte_after_the_image_reads_erased(self):
+        source = signed_image()
+        image = bytearray(self.confirm(source))
+        image[SLOT - 1024] = ERASED
+        self.assertEqual(bytes([ERASED]) * (SLOT - 16 - len(source)), bytes(image[len(source):SLOT - 16]))
+
+    def test_copy_done_and_swap_info_stay_erased_for_mcuboot_to_write(self):
+        image = self.confirm(signed_image())
+        self.assertEqual(ERASED, image[SLOT - 1536])  # copy_done
+        self.assertEqual(ERASED, image[SLOT - 2048])  # swap_info
+
+    def test_a_32_byte_alignment_gives_the_layout_that_imgtool_writes(self):
+        # imgtool's pad_to puts image_ok at -(align_up(16, max_align) + max_align).
+        image = self.confirm(signed_image(), max_align=32)
+        self.assertEqual(struct.pack("<H", 32) + MAGIC_TAIL, image[-16:])
+        self.assertEqual(1, image[SLOT - 64])
+
+    def test_an_8_byte_alignment_uses_the_original_magic(self):
+        image = self.confirm(signed_image(), max_align=8)
+        self.assertEqual(LEGACY_MAGIC, image[-16:])
+        self.assertEqual(1, image[SLOT - 24])
+
+    def test_another_erased_value_fills_the_padding(self):
+        image = self.confirm(signed_image(), erased_value=0x00)
+        self.assertEqual(0, image[SLOT - 1536])
+        self.assertEqual(1, image[SLOT - 1024])
+
+    def test_the_protected_tlvs_count_towards_the_image_end(self):
+        source = signed_image(protected=0x30)
+        self.assertEqual(source, self.confirm(source)[:len(source)])
+
+    def test_an_image_that_reaches_the_swap_information_is_refused(self):
+        # MCUboot's largest RAM-load image ends at boot_swap_info_off = slot - 4 * 512.
+        fits = signed_image(img_size=SLOT - 2048 - 0x400 - 0x50)
+        self.confirm(fits)
+        self.assertIn("trailer", self.refused(signed_image(img_size=SLOT - 2048 - 0x400 - 0x50 + 1)))
+
+    def test_a_file_that_is_not_an_mcuboot_image_is_refused(self):
+        self.assertIn("magic", self.refused(bytes(0x1000)))
+
+    def test_an_image_signed_without_the_ram_load_flag_is_refused(self):
+        self.assertIn("RAM", self.refused(signed_image(flags=0)))
+
+    def test_bytes_after_the_tlvs_are_refused(self):
+        self.assertIn("after", self.refused(signed_image() + bytes([ERASED]) * 512))
+
+    def test_a_truncated_image_is_refused(self):
+        self.assertIn("TLV", self.refused(signed_image()[:-1]))
+
+    def test_a_protected_tlv_size_that_disagrees_with_the_header_is_refused(self):
+        data = bytearray(signed_image(protected=0x30))
+        struct.pack_into("<H", data, 14, 0x20)
+        self.assertIn("protected", self.refused(bytes(data)))
+
+    def test_an_alignment_that_is_not_a_power_of_two_from_8_is_refused(self):
+        for align in (4, 24, 65536):
+            self.assertIn("alignment", self.refused(signed_image(), max_align=align))
+
+    def test_a_slot_size_that_is_not_a_multiple_of_the_alignment_is_refused(self):
+        self.assertIn("slot", self.refused(signed_image(), slot_size=SLOT + 256))
+
+
+# MCUboot's own list of its published signing keys at the pin (boot/zephyr/CMakeLists.txt 346-354),
+# for which its build prints "this file is for debug use only and is not secure".
+MCUBOOT_DEFAULT_SIGNATURE_FILES = ("root-ec-p256-pkcs8.pem", "root-ec-p384.pem", "root-ec-p384-pkcs8.pem",
+                                   "root-ed25519.pem", "root-rsa-2048.pem", "root-rsa-3072.pem",
+                                   "root-ec-p256.pem")
+BENCH_PEM = "-----BEGIN PUBLIC KEY-----\nQmVuY2gga2V5IHN0YW5kLWlu\n-----END PUBLIC KEY-----\n"
+
+
+class TestKeyGuardTest(ToolCase):
+    def problems(self, **values):
+        return self.tool.test_key_problems(self.tool.parse_config(zephyr_config(**values)))
+
+    def bench_key(self, tmp, text=BENCH_PEM, name="bench.pem"):
+        path = Path(tmp, name)
+        path.write_text(text)
+        return str(path)
+
+    def test_the_sysbuild_default_key_is_a_problem(self):
+        problems = self.problems(CONFIG_BOOT_SIGNATURE_KEY_FILE='"/ws/bootloader/mcuboot/root-ec-p256.pem"')
+        self.assertTrue(any("root-ec-p256.pem" in problem for problem in problems), problems)
+
+    def test_every_key_in_mcuboots_default_list_is_a_problem(self):
+        for name in MCUBOOT_DEFAULT_SIGNATURE_FILES:
+            self.assertNotEqual([], self.problems(CONFIG_BOOT_SIGNATURE_KEY_FILE=f'"{name}"'), name)
+
+    def test_a_test_key_later_in_a_key_list_is_a_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            keys = f"{self.bench_key(tmp)},/ws/bootloader/mcuboot/root-ed25519.pem"
+            self.assertNotEqual([], self.problems(CONFIG_BOOT_SIGNATURE_KEY_FILE=f'"{keys}"'))
+
+    def test_a_published_test_encryption_key_is_a_problem(self):
+        problems = self.problems(CONFIG_BOOT_ENCRYPTION_KEY_FILE='"/ws/bootloader/mcuboot/enc-ec256-priv.pem"')
+        self.assertTrue(any("enc-ec256-priv.pem" in problem for problem in problems), problems)
+
+    def test_a_renamed_copy_of_a_test_key_is_a_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.bench_key(tmp)
+            digest = self.tool.pem_digests(BENCH_PEM)[0]
+            saved = self.tool.TEST_KEY_DIGESTS
+            self.tool.TEST_KEY_DIGESTS = saved | {digest: "root-ec-p256.pem"}
+            try:
+                problems = self.problems(CONFIG_BOOT_SIGNATURE_KEY_FILE=f'"{path}"')
+            finally:
+                self.tool.TEST_KEY_DIGESTS = saved
+            self.assertTrue(any("root-ec-p256.pem" in problem for problem in problems), problems)
+
+    def test_a_bench_key_is_no_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual([], self.problems(CONFIG_BOOT_SIGNATURE_KEY_FILE=f'"{self.bench_key(tmp)}"'))
+
+    def test_a_key_file_that_cannot_be_read_is_a_problem(self):
+        problems = self.problems(CONFIG_BOOT_SIGNATURE_KEY_FILE='"/nonexistent/bench.pem"')
+        self.assertTrue(any("read" in problem for problem in problems), problems)
+
+    def test_a_relative_key_path_that_is_not_a_test_key_is_a_problem(self):
+        problems = self.problems(CONFIG_BOOT_SIGNATURE_KEY_FILE='"keys/bench.pem"')
+        self.assertTrue(any("absolute" in problem for problem in problems), problems)
+
+    def test_a_configuration_without_a_key_file_is_no_problem(self):
+        self.assertEqual([], self.problems())
+
+    def test_the_digest_table_holds_a_digest_per_published_key_file(self):
+        names = set(self.tool.TEST_KEY_DIGESTS.values())
+        for name in MCUBOOT_DEFAULT_SIGNATURE_FILES + ("enc-ec256-priv.pem", "enc-rsa2048-priv.pem"):
+            self.assertIn(name, names)
+        for digest in self.tool.TEST_KEY_DIGESTS:
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
+
 class CommandLineTest(ToolCase):
     def run_main(self, argv):
         out, err = io.StringIO(), io.StringIO()
@@ -241,22 +424,70 @@ class CommandLineTest(ToolCase):
             code = self.tool.main(argv)
         return code, out.getvalue() + err.getvalue()
 
+    def make_files(self, tmp, key='"/ws/bootloader/mcuboot/root-ec-p256.pem"'):
+        source, config, output = Path(tmp, "zephyr.bin"), Path(tmp, ".config"), Path(tmp, "out.bin")
+        source.write_bytes(zephyr_image())
+        config.write_text(zephyr_config(CONFIG_BOOT_SIGNATURE_KEY_FILE=key))
+        return source, config, output
+
     def test_make_writes_an_image_that_the_checker_accepts(self):
         with tempfile.TemporaryDirectory() as tmp:
-            source, config, output = Path(tmp, "zephyr.bin"), Path(tmp, ".config"), Path(tmp, "out.bin")
-            source.write_bytes(zephyr_image())
-            config.write_text(zephyr_config())
+            bench = Path(tmp, "bench.pem")
+            bench.write_text(BENCH_PEM)
+            source, config, output = self.make_files(tmp, key=f'"{bench}"')
             code, text = self.run_main(["make", str(source), "--config", str(config), "-o", str(output)])
             self.assertEqual(0, code, text)
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(0, self.checker.main(["check", str(output), "--medium", "emmc", "--csf", "absent",
                                                        "--dcd", "present"]))
 
+    def test_make_refuses_a_bootloader_that_trusts_a_published_test_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, config, output = self.make_files(tmp)
+            code, text = self.run_main(["make", str(source), "--config", str(config), "-o", str(output)])
+            self.assertEqual(1, code, text)
+            self.assertIn("--allow-test-key", text)
+            self.assertFalse(output.exists())
+
+    def test_make_with_allow_test_key_writes_the_image_and_says_it_is_for_ci(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, config, output = self.make_files(tmp)
+            code, text = self.run_main(["make", str(source), "--config", str(config), "-o", str(output),
+                                        "--allow-test-key"])
+            self.assertEqual(0, code, text)
+            self.assertIn("CI only", text)
+            self.assertTrue(output.exists())
+
+    def test_make_without_a_configuration_is_refused_because_the_key_cannot_be_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, _, output = self.make_files(tmp)
+            code, text = self.run_main(["make", str(source), "-o", str(output)])
+            self.assertEqual(1, code, text)
+            self.assertIn("--config", text)
+            self.assertFalse(output.exists())
+
     def test_make_exits_1_and_writes_nothing_on_a_refused_image(self):
         with tempfile.TemporaryDirectory() as tmp:
             source, output = Path(tmp, "zephyr.bin"), Path(tmp, "out.bin")
             source.write_bytes(zephyr_image(ivt_offset=0x1000))
-            code, text = self.run_main(["make", str(source), "-o", str(output)])
+            code, text = self.run_main(["make", str(source), "-o", str(output), "--allow-test-key"])
+            self.assertEqual(1, code, text)
+            self.assertFalse(output.exists())
+
+    def test_confirm_writes_the_slot_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, output = Path(tmp, "zephyr.signed.bin"), Path(tmp, "zephyr.signed.confirmed.bin")
+            source.write_bytes(signed_image())
+            code, text = self.run_main(["confirm", str(source), "--slot-size", hex(SLOT), "-o", str(output)])
+            self.assertEqual(0, code, text)
+            image = output.read_bytes()
+            self.assertEqual((SLOT, 1), (len(image), image[SLOT - 1024]))
+
+    def test_confirm_exits_1_and_writes_nothing_on_a_refused_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, output = Path(tmp, "zephyr.signed.bin"), Path(tmp, "out.bin")
+            source.write_bytes(signed_image(flags=0))
+            code, text = self.run_main(["confirm", str(source), "--slot-size", hex(SLOT), "-o", str(output)])
             self.assertEqual(1, code, text)
             self.assertFalse(output.exists())
 
@@ -389,6 +620,16 @@ class PageAndScriptTest(unittest.TestCase):
         for needle in ("make_emmc_boot_image.py", " make ", " layout ", "check_hab_structure.py",
                        "--medium emmc", "imgtool.py\" verify", "-p always"):
             self.assertIn(needle, script)
+
+    def test_only_the_ci_script_allows_the_published_test_key(self):
+        self.assertIn("--allow-test-key", SCRIPT.read_text(encoding="utf-8"))
+        commands = PAGE.read_text(encoding="utf-8").split("```")[1::2]
+        self.assertFalse(any("--allow-test-key" in block for block in commands), "the page's commands are for boards")
+
+    def test_the_page_shows_the_bench_key_and_the_confirmed_slot_image(self):
+        page = PAGE.read_text(encoding="utf-8")
+        self.assertIn("-DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=", page)
+        self.assertIn("make_emmc_boot_image.py confirm", page)
 
 
 if __name__ == "__main__":

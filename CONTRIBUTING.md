@@ -90,7 +90,7 @@ page lists the commands, CI jobs and analysis scope.
   `zephyr.bin` and the `firmware_identity` from the release dry run, and the budget tables of the `Budget` jobs.
   Compare identities only under the same definition. A limit in `tests/framework/fixture/image/budgets/limits.json`
   is not changed in the same pull request to make a change pass.
-- picolibc's entry in `scripts/framework/ci/west-framework.yml` stays equal to Crux's `west.yml`:
+- picolibc's entry in `scripts/ci/west-framework.yml` stays equal to Crux's `west.yml`:
   `west crux-pins` must print no `MISMATCH`.
 
 ## Git workflow

@@ -11,7 +11,7 @@ The rules held here:
 - tests/framework/product_integration/run.sh makes a new workspace from the commit under test, refuses to
   reuse a folder that it did not make, checks the resolved project list before it fetches the Mbed
   TLS modules, and builds with the verified Zephyr gate;
-- the check is the nightly job product-integration of scripts/framework/ci/checks.toml, with a job of
+- the check is the nightly job product-integration of scripts/ci/checks.toml, with a job of
   scheduled-main.yml and a Jenkins stage, and it runs no other tier.
 """
 
@@ -205,7 +205,7 @@ class RunScript(unittest.TestCase):
 
 @ci_map.needs_tomllib
 class NightlyCheck(unittest.TestCase):
-    JOB = "product-integration"
+    JOB = "framework-product-integration"
 
     def test_the_job_runs_only_in_the_nightly_tier(self):
         checks = ci_map.checks(self.JOB)
@@ -221,22 +221,23 @@ class NightlyCheck(unittest.TestCase):
     def test_the_job_prepares_nothing_outside_its_checks(self):
         self.assertEqual("", ci_map.prepare_branch(self.JOB).strip())
 
+    @ci_map.needs_workflows
     def test_the_nightly_workflow_has_a_job_for_it(self):
-        # framework-ci.yml, which Crux's ci.yml calls on its schedule, runs the job; its checks select
+        # framework.yml, which Crux's ci.yml calls on its schedule, runs the job; its checks select
         # themselves in the nightly tier only. A called workflow's job has no condition, because
         # Crux's ci-gate fails on a skipped job (tests/build/test_ci_gate.py).
-        data = yaml.safe_load((ROOT / ".github/workflows/framework-ci.yml").read_text())
+        data = yaml.safe_load((ROOT / ".github/workflows/framework.yml").read_text())
         job = data["jobs"]["product-integration"]
         steps = {s.get("name"): s for s in job["steps"]}
-        self.assertEqual(f'scripts/framework/ci/run-tier.sh "$TIER" --job {self.JOB}',
+        self.assertEqual(f'scripts/ci/run-tier.sh "$TIER" --job {self.JOB}',
                          steps["Run the checks of this tier"]["run"].strip())
         self.assertNotIn("if", job)
         ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
         self.assertIn("schedule", ci.get("on", ci.get(True)))
-        self.assertEqual("./.github/workflows/framework-ci.yml", ci["jobs"]["framework-ci"]["uses"])
+        self.assertEqual("./.github/workflows/framework.yml", ci["jobs"]["framework"]["uses"])
 
     def test_the_jenkinsfile_has_a_stage_for_it(self):
-        self.assertIn(f"runJob('{self.JOB}')", (ROOT / "scripts" / "framework" / "pending" / "Jenkinsfile").read_text())
+        self.assertIn(f"runJob('{self.JOB}')", (ROOT / "Jenkinsfile").read_text())
 
 
 if __name__ == "__main__":
