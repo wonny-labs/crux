@@ -57,13 +57,20 @@ class FormatCriteria(unittest.TestCase):
 
 
 class TidyCriteria(unittest.TestCase):
+    """One clang-tidy configuration: the framework's analysis reads Crux's root .clang-tidy."""
+
     def setUp(self):
-        self.text = read("scripts/framework/pending/.clang-tidy")
+        self.text = read(".clang-tidy")
 
     def checks(self):
         block = re.search(r"^Checks:\s*>-\n((?:  .*\n)+)", self.text, re.MULTILINE)
         self.assertIsNotNone(block, "no Checks block")
         return [item.strip() for item in block.group(1).replace("\n", " ").split(",") if item.strip()]
+
+    def test_there_is_one_configuration(self):
+        self.assertFalse((ROOT / "scripts/framework/pending/.clang-tidy").exists(),
+                         "a second clang-tidy configuration")
+        self.assertEqual(ROOT / ".clang-tidy", ROOT / analyze_host.TIDY_CONFIG)
 
     def test_the_checks_are_the_crux_checks(self):
         self.assertEqual(
@@ -86,23 +93,50 @@ class TidyCriteria(unittest.TestCase):
     def test_the_format_style_is_read_from_the_format_file(self):
         self.assertRegex(self.text, r"(?m)^FormatStyle: file$")
 
-    def test_the_header_filter_covers_only_the_directories_of_this_repository(self):
+    def test_the_header_filter_covers_the_framework_and_the_crux_directories(self):
         match = re.search(r"(?m)^HeaderFilterRegex: '(.*)'$", self.text)
         self.assertIsNotNone(match, "no HeaderFilterRegex")
         pattern = re.compile(match.group(1))
-        self.assertEqual(r".*/(workload|app|tests)/.*", match.group(1))
-        for path in ("/w/repo/workload/include/workload.h", "/w/repo/app/src/net_client.h",
-                     "/w/repo/tests/host/test_workload.c"):
+        for path in ("/w/crux/framework/include/crux/framework/supervision.h",
+                     "/w/crux/framework/src/startup.h",
+                     "/w/crux/components/time/include/crux/time.h",
+                     "/w/crux/samples/hello/src/x.h",
+                     "/w/crux/tests/framework/host/fake_port.h"):
             self.assertTrue(pattern.fullmatch(path), path)
-        for path in ("/w/crux/components/time/include/crux/time.h", "/w/myapp/include/x.h",
-                     "/w/contests/include/x.h",
+        for path in ("/w/myapp/include/x.h", "/w/contests/include/x.h",
                      "/w/zephyr/include/zephyr/kernel.h", "/usr/include/stdio.h"):
             self.assertFalse(pattern.fullmatch(path), path)
 
-    def test_the_header_filter_says_why_it_is_narrow(self):
+    def test_the_header_filter_says_why(self):
         lines = self.text.splitlines()
         index = next(i for i, line in enumerate(lines) if line.startswith("HeaderFilterRegex"))
         self.assertTrue(lines[index - 1].startswith("#"), "no comment above HeaderFilterRegex")
+
+
+class HeaderFilter(unittest.TestCase):
+    """The framework scripts anchor the directories of .clang-tidy to the repository root, so
+    generated headers of a build folder whose path holds one of those names are not reported."""
+
+    def test_the_directories_come_from_the_configuration_and_are_anchored(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory) / "re+po"
+            root.mkdir()
+            (root / ".clang-tidy").write_text("HeaderFilterRegex: '.*/(a|framework)/.*'\n")
+            pattern = re.compile(analyze_host.header_filter(root))
+        self.assertEqual(f"^{re.escape(str(root))}/(a|framework)/", pattern.pattern)
+        self.assertTrue(pattern.match(f"{root}/framework/include/x.h"))
+        self.assertFalse(pattern.match(f"{root}/build/framework/x.h"))
+        self.assertFalse(pattern.match("/zephyr/framework/x.h"))
+
+    def test_a_configuration_without_a_directory_list_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / ".clang-tidy").write_text("HeaderFilterRegex: '.*'\n")
+            with self.assertRaises(SystemExit):
+                analyze_host.header_filter(root)
+
+    def test_the_crux_configuration_gives_the_framework_directory(self):
+        self.assertIn("framework", analyze_host.header_filter(ROOT))
 
 
 # Git quotes a non-ASCII path in `ls-files` output unless it is given -z. These settings make the
@@ -230,6 +264,7 @@ class Tree:
         self.build = self.root / "build" / "analyze"
         self.build.mkdir(parents=True)
         git(self.root, "init", "-q")
+        (self.root / ".clang-tidy").write_text(read(".clang-tidy"))
         for name in tracked:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -341,15 +376,13 @@ class AnalyzeScript(unittest.TestCase):
         self.assertNotRegex(self.text, r"\b(app|workload)/(src|os|compose)\b")
         self.assertNotRegex(self.text, r"\b\w+\.c\b")
 
-    def test_clang_tidy_reads_the_framework_configuration(self):
-        # Crux's own .clang-tidy sits at the repository root; the framework keeps its reviewed one
-        # until the CI pull request merges the two, so the script names it explicitly.
+    def test_clang_tidy_reads_the_root_configuration_with_an_anchored_header_filter(self):
         fixture = tree(self, ["app/src/a.c"], ["../../app/src/a.c"])
         result = fixture.run()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         arguments = fixture.log.read_text().splitlines()
-        expected = f"--config-file={fixture.root / 'scripts/framework/pending/.clang-tidy'}"
-        self.assertIn(expected, arguments)
+        self.assertIn(f"--config-file={fixture.root / '.clang-tidy'}", arguments)
+        self.assertIn(f"--header-filter={analyze_host.header_filter(fixture.root)}", arguments)
 
     def test_only_the_files_of_the_database_go_to_clang_tidy(self):
         fixture = tree(self, ["app/src/a.c", "workload/src/b.c", "app/os/z.c"],

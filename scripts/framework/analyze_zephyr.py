@@ -23,7 +23,6 @@ import argparse
 import json
 import os
 import pathlib
-import re
 import shlex
 import subprocess
 import sys
@@ -119,9 +118,9 @@ def main(argv=None):
               flush=True)
         for path in sources:
             print(f"  {path.relative_to(root).as_posix()}")
-        # Headers of this repository only, as .clang-tidy asks: its filter alone would also match the
-        # generated headers of a build folder whose path holds "tests".
-        header_filter = f"^{re.escape(str(root))}/(workload|app|tests)/"
+        # Headers of this repository only: the directories of .clang-tidy, anchored to the root,
+        # because the plain filter would also match the generated headers of the build folder.
+        header_filter = analyze_host.header_filter(root)
         command = [tool, "-p", directory, "--quiet", f"--header-filter={header_filter}",
                    f"--config-file={root / analyze_host.TIDY_CONFIG}"]
         command += [f"--extra-arg={arg}" for arg in args.extra_arg]

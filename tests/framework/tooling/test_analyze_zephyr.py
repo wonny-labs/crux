@@ -86,6 +86,12 @@ class CiCheck(unittest.TestCase):
         self.assertIn("pathlib.Path(__file__).resolve().parents[2]", script)
         self.assertNotIn("analyze_host.repo_root()", script)
 
+    def test_the_header_filter_is_the_one_of_the_root_configuration(self):
+        # One clang-tidy configuration: the directories come from .clang-tidy, anchored to the root.
+        script = (ROOT / "scripts" / "framework" / "analyze_zephyr.py").read_text()
+        self.assertIn("analyze_host.header_filter(root)", script)
+        self.assertNotIn("workload|app", script)
+
 
 class PrerequisiteRefused(unittest.TestCase):
     """Criterion 27: a start prerequisite on a service that the build leaves out fails the build."""
