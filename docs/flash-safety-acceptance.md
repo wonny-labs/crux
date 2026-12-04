@@ -19,7 +19,7 @@ adopted by this assessment. Issue closure remains a human decision after review.
 
 These verdicts concern software evidence sufficiency, including explicit unresolved
 blockers, rather than proof of usable writable XIP storage. Recommend Issue #22
-closure only after independent review accepts this assessment. The storage milestone
+closure only after independent review accepts this assessment. Storage qualification
 and dependent storage integration remain gated even if #22 is later closed.
 
 ## Candidate checks and reproduction

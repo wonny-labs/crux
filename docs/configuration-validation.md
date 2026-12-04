@@ -121,7 +121,7 @@ changed or exercised here.
 | 9. Portable Host flow and relevant Zephyr verification | Partial: Host flow/consumers and shared-mechanism Zephyr software fixture | Actual Settings adapter and native persistence integration |
 | 10. Actual backend/layout/readiness/integrity/physical limitations | Partial: software bounds/port/encoding and explicit exclusions documented | Production configuration selection, native readiness and physical evidence |
 
-Issue #16 remains open/incomplete. This PR does not fulfil their native or
+Issue #16 and storage qualification remain open/incomplete. This PR does not fulfil their native or
 physical acceptance criteria.
 
 ## Reproduction and evidence
