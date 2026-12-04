@@ -213,7 +213,7 @@ The master switch `CONFIG_CRUX_MODULE` is unchanged. `west.yml` places Crux at `
 
 ### Old name crux-pilot
 
-`crux-pilot` is the deprecated name of the Crux project and of its clone folder. The tools still accept it, and each prints one note on standard error when it does. Exit status, output files and pull request text do not change.
+`crux-pilot` is the old name of the Crux project and of its clone folder, kept only until products and clones have moved to `crux`. The tools still accept it, and each prints one note on standard error when it does. Exit status, output files and pull request text do not change.
 
 | Tool | Accepts `crux-pilot` as |
 | --- | --- |
@@ -440,7 +440,7 @@ The push goes to the `url` of the remote `origin`, never to its `pushurl`, or to
 | Option | Default | Use |
 | --- | --- | --- |
 | `--manifest PATH` | `west.yml` | The product manifest |
-| `--project NAME` | `crux`, or the deprecated `crux-pilot` | The Crux project |
+| `--project NAME` | `crux`, or the old name `crux-pilot` | The Crux project |
 | `--to REV` | Head of `--branch` | A full SHA, branch or tag. A short SHA is refused. A full SHA is taken as given |
 | `--branch NAME` | `main` | The Crux branch to follow, resolved with `git ls-remote` |
 | `--remote-url URL` | The manifest's URL | A mirror |
