@@ -4,8 +4,8 @@
  * eMMC model. scripts/test-emmc-flash-disk.sh builds it for native_sim/native/64 and runs it:
  * it prints the disk writes and flushes per store and the test thread's peak stack use.
  *
- * With --zms-replay the spike suite is skipped and the zms_replay suite runs instead, for
- * run_zms_replay.py:
+ * The zms_replay suite skips itself unless --zms-replay is given. run_zms_replay.py gives it with
+ * -test=zms_replay::*, so that the spike suite does not run:
  *   --zms-replay=record  erase the partition, mount, then store the record and the counter in turn
  *                        REPLAY_STORES times, with trace mark 2i-1 after record store i and mark 2i
  *                        after counter store i (use with --emmc-image and --emmc-trace)
@@ -142,19 +142,7 @@ static void report_stack(void *fixture)
     }
 }
 
-static bool replay_off(const void *state)
-{
-    ARG_UNUSED(state);
-    return replay_mode == NULL;
-}
-
-static bool replay_on(const void *state)
-{
-    ARG_UNUSED(state);
-    return replay_mode != NULL;
-}
-
-ZTEST_SUITE(zms_spike, replay_off, setup, NULL, report_stack, NULL);
+ZTEST_SUITE(zms_spike, NULL, setup, NULL, report_stack, NULL);
 
 /* Sequence, 12 fill bytes, CRC-32 of the first 16 bytes. */
 static void encode_record(uint32_t seq, uint8_t out[REPLAY_RECORD_SIZE])
@@ -222,7 +210,9 @@ static void replay_check(void)
 
 ZTEST(zms_replay, test_replay)
 {
-    if (strcmp(replay_mode, "record") == 0) {
+    if (replay_mode == NULL) {
+        ztest_test_skip();
+    } else if (strcmp(replay_mode, "record") == 0) {
         replay_record();
     } else if (strcmp(replay_mode, "check") == 0) {
         replay_check();
@@ -231,4 +221,4 @@ ZTEST(zms_replay, test_replay)
     }
 }
 
-ZTEST_SUITE(zms_replay, replay_on, setup, NULL, NULL, NULL);
+ZTEST_SUITE(zms_replay, NULL, setup, NULL, NULL, NULL);

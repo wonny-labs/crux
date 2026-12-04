@@ -50,7 +50,7 @@ REPORTED_MODELS = ('torn-native',)
 TORN = ('torn-sector', 'torn-sector-wide', 'torn-native')
 MIN_CASES = 1000  # a replay with a handful of cases would pass for want of a cut
 MIN_ERASES = 2  # the workload must turn ZMS sectors, so that garbage collection is cut too
-SELF_TESTS = 23
+SELF_TESTS = 24
 
 Reading = namedtuple('Reading', 'mount record_rc record counter_rc counter')
 Cut = namedtuple('Cut', 'position acked device model seed')
@@ -262,11 +262,18 @@ def lossy_models(report):
             for device, models in sorted(report['devices'].items())}
 
 
+def program_args(exe, mode, image, trace=None):
+    """The spike program in a replay mode. -test selects the zms_replay suite only: ztest counts
+    a suite left out by the filter as run, so its check that every suite ran still holds."""
+    return ([exe, f'--emmc-image={image}'] + ([f'--emmc-trace={trace}'] if trace else []) +
+            [f'--zms-replay={mode}', '-test=zms_replay::*'])
+
+
 def run_record(exe, workdir):
     image = os.path.join(workdir, 'record.img')
     trace = os.path.join(workdir, 'record.trace')
-    result = subprocess.run([exe, f'--emmc-image={image}', f'--emmc-trace={trace}',
-                             '--zms-replay=record'], capture_output=True, text=True, timeout=300)
+    result = subprocess.run(program_args(exe, 'record', image, trace), capture_output=True,
+                            text=True, timeout=300)
     if result.returncode != 0:
         raise RuntimeError(f'the record run exited {result.returncode}: '
                            f'{result.stdout[-2000:]}{result.stderr[-1000:]}')
@@ -284,8 +291,8 @@ def checker(exe, workdir):
         try:
             with os.fdopen(handle, 'wb') as out:
                 out.write(medium)
-            result = subprocess.run([exe, f'--emmc-image={path}', '--zms-replay=check'],
-                                    capture_output=True, text=True, timeout=120)
+            result = subprocess.run(program_args(exe, 'check', path), capture_output=True,
+                                    text=True, timeout=120)
             if result.returncode != 0:
                 return None
             return parse_check(result.stdout)

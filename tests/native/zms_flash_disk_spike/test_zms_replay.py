@@ -17,7 +17,8 @@ from replay_model import SECTOR, parse_trace  # noqa: E402
 from run_zms_replay import (COUNTER_SIZE, RECORD_SIZE, REPORTED_MODELS,  # noqa: E402
                             REQUIRED_MODELS, Reading, classify, count_erases, decode_counter,
                             decode_record, encode_counter, encode_record, evaluate, expectation,
-                            outcomes, parse_check, parse_recorded, problems_of, replay_start)
+                            outcomes, parse_check, parse_recorded, problems_of, program_args,
+                            replay_start)
 from write_path import Recorder, encode_trace  # noqa: E402
 
 TOY_BYTES = 32 * SECTOR
@@ -146,6 +147,15 @@ class ProgramOutputTest(unittest.TestCase):
                     'ZMS_REPLAY check mount=0 record=0: counter=0:\n' * 2):
             with self.assertRaises(ValueError):
                 parse_check(out)
+
+    def test_replay_runs_select_only_the_replay_suite(self):
+        record = program_args('/x/zephyr.exe', 'record', '/t/m.img', '/t/m.trace')
+        self.assertEqual(record, ['/x/zephyr.exe', '--emmc-image=/t/m.img',
+                                  '--emmc-trace=/t/m.trace', '--zms-replay=record',
+                                  '-test=zms_replay::*'])
+        check = program_args('/x/zephyr.exe', 'check', '/t/c.img')
+        self.assertEqual(check, ['/x/zephyr.exe', '--emmc-image=/t/c.img', '--zms-replay=check',
+                                 '-test=zms_replay::*'])
 
     def test_the_recorded_line_gives_the_number_of_stores(self):
         self.assertEqual(parse_recorded('x\nZMS_REPLAY recorded stores=12\n'), 12)
