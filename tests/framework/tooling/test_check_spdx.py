@@ -236,7 +236,7 @@ class Allowlist(unittest.TestCase):
         finally:
             sys.path.pop(0)
         self.assertEqual(
-            {"scripts/framework/analyze_host.py", "scripts/framework/check-format.sh"}, set(check_spdx.ALLOWLIST)
+            {"scripts/framework/analyze_host.py"}, set(check_spdx.ALLOWLIST)
         )
 
 
@@ -246,7 +246,7 @@ class ThisRepository(unittest.TestCase):
             [sys.executable, str(SCRIPT), "--repo", str(ROOT)], capture_output=True, text=True
         )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("2 allowlisted", result.stdout)
+        self.assertIn("1 allowlisted", result.stdout)
 
     def test_removing_one_header_from_a_copy_of_the_tree_fails(self):
         listing = subprocess.run(

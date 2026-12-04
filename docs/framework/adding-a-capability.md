@@ -206,7 +206,7 @@ Use this at the end. `<NAME>` is the name of the service, short and in capitals.
       service; new check ids are in `EXPECTED_FULL`.
 - [ ] Every new first-party C, CMake, Kconfig, Python and shell file starts with
       `SPDX-License-Identifier: Apache-2.0` in the form of section 4.1, and `python scripts/framework/check_spdx.py` passes.
-- [ ] `scripts/framework/check-format.sh` passes, with clang-format 18.1.8.
+- [ ] `scripts/check-format.sh` passes, with clang-format 18.1.8.
 - [ ] `CLANG_TIDY=clang-tidy-18 python3 scripts/framework/analyze_host.py` passes. A new plain-C source that the host tests
       build is analysed. A new source that needs Zephyr or Crux headers shows up in the list of sources that are not
       analysed, without failing, and the counts in `CONTRIBUTING.md` change.
@@ -236,7 +236,7 @@ list can only get shorter. Do not add to it.
 These three checks run in CI and, for the first two, on your machine
 ([framework checks](contributing.md#static-analysis-and-coding-standard) has the scope of each):
 
-- `scripts/framework/check-format.sh` fails when a tracked C file differs from what clang-format 18.1.8 produces with
+- `scripts/check-format.sh` fails when a tracked C file differs from what clang-format 18.1.8 produces with
   `.clang-format`. It needs that exact version.
 - `scripts/framework/analyze_host.py` runs clang-tidy 18 over the sources that the host tests build and lists the tracked
   sources that it did not analyse. Any finding fails the job.

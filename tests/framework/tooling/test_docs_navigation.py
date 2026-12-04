@@ -393,7 +393,7 @@ class AddingACapability(unittest.TestCase):
     def test_the_checklist_covers_spdx_format_tidy_and_patch_style(self):
         part = section(self.PAGE, [t for l, t in self.headings() if l == "##" and "heck list" in t][0])
         for needle in ("SPDX-License-Identifier: Apache-2.0", "scripts/framework/check_spdx.py",
-                       "scripts/framework/check-format.sh", "scripts/framework/analyze_host.py", "scripts/framework/check-patch.sh"):
+                       "scripts/check-format.sh", "scripts/framework/analyze_host.py", "scripts/framework/check-patch.sh"):
             self.assertIn(needle, part, needle)
 
     def test_the_spdx_rule_matches_what_the_script_covers(self):
@@ -469,7 +469,7 @@ class NewPages(unittest.TestCase):
         body = read("docs/framework/first-change.md")
         for needle in ("git switch -c", "cmake -S tests/framework/host", "ctest --test-dir",
                        "python -m unittest discover -s tests/framework/tooling", "python scripts/framework/check_boundary.py",
-                       "scripts/framework/check-format.sh", "python scripts/framework/check_spdx.py", "<type>: <summary>",
+                       "scripts/check-format.sh", "python scripts/framework/check_spdx.py", "<type>: <summary>",
                        "what was checked", "was not run", "tests/framework/host/test_time_sync_policy.c"):
             self.assertIn(needle, body, needle)
         self.assertIn("contributing.md#build-and-test", " ".join(body.split()))

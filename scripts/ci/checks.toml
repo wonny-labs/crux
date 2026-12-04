@@ -1828,13 +1828,14 @@ grep -q '^framework/' "$report" || { echo "no framework/ row in the table: $repo
 
 # --- framework-static ----------------------------------------------------------------------------
 # The tool versions are pinned: another clang-format or clang-tidy may report differently.
-# scripts/framework/check-format.sh and scripts/framework/analyze_host.py also check the version they run.
+# scripts/check-format.sh and scripts/framework/analyze_host.py also check the version they run.
+# framework-format runs the same script as the check format of the host job.
 
 [[check]]
 id = "framework-format"
 job = "framework-static"
 run = '''
-./scripts/framework/check-format.sh
+./scripts/check-format.sh
 '''
 fast = ["framework-product", "framework-management", "framework-host-tests", "framework-scenarios"]
 
@@ -1974,7 +1975,7 @@ id = "devcontainer-format"
 job = "framework-devcontainer"
 run = '''
 cd ..
-crux/scripts/ci/devcontainer-exec.sh ./scripts/framework/check-format.sh
+crux/scripts/ci/devcontainer-exec.sh ./scripts/check-format.sh
 '''
 scope = "framework-devcontainer"
 

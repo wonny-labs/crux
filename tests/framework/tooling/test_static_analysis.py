@@ -22,6 +22,8 @@ import analyze_host  # noqa: E402
 import ci_map  # noqa: E402
 
 CLANG_FORMAT_VERSION = "18.1.8"
+# The one format script of the repository, for Crux and the framework alike.
+FORMAT_SCRIPT = ROOT / "scripts" / "check-format.sh"
 CLANG_TIDY_PACKAGE = "clang-tidy-18=1:18.1.3-1ubuntu1"
 
 
@@ -178,7 +180,7 @@ class Fixture:
     def run(self, script):
         env = dict(os.environ, CLANG_FORMAT=str(self.formatter), **QUOTED_PATHS)
         return subprocess.run(
-            ["bash", str(SCRIPTS / script)], cwd=self.root, env=env, capture_output=True, text=True
+            ["bash", str(FORMAT_SCRIPT.parent / script)], cwd=self.root, env=env, capture_output=True, text=True
         )
 
     def arguments(self):
@@ -190,8 +192,14 @@ class Fixture:
 
 class FormatScript(unittest.TestCase):
     def setUp(self):
-        self.assertTrue((SCRIPTS / "check-format.sh").is_file(), "scripts/framework/check-format.sh is missing")
-        self.text = read("scripts/framework/check-format.sh")
+        self.text = FORMAT_SCRIPT.read_text()
+
+    def test_there_is_one_format_script(self):
+        self.assertFalse((SCRIPTS / "check-format.sh").exists(), "a second format script")
+
+    def test_the_default_formatter_is_the_pinned_pip_tool(self):
+        # CI, the Dev Container and scripts/bootstrap.sh install clang-format from pip at the pin.
+        self.assertIn('formatter="${CLANG_FORMAT:-clang-format}"', self.text)
 
     def fixture(self, files, **kwargs):
         fixture = Fixture(files, **kwargs)
@@ -483,7 +491,7 @@ class CiJob(unittest.TestCase):
 
     def test_both_scripts_run_in_the_job(self):
         commands = self.commands()
-        self.assertIn("scripts/framework/check-format.sh", commands)
+        self.assertIn("./scripts/check-format.sh", commands)
         self.assertIn("scripts/framework/analyze_host.py", commands)
 
     def test_a_finding_fails_the_job(self):

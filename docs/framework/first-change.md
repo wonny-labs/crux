@@ -93,7 +93,7 @@ Run these from the repository root, with the virtual environment active:
 python -m unittest discover -s tests/framework/tooling
 python scripts/framework/check_boundary.py
 python scripts/framework/check_spdx.py
-scripts/framework/check-format.sh
+scripts/check-format.sh
 ```
 
 What each one tells you:

@@ -168,7 +168,7 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         self.assertIn("clang-format 18.1.8", body)
         self.assertIn("every tracked C file", body)
-        self.assertIn("`scripts/framework/check-format.sh`", body)
+        self.assertIn("`scripts/check-format.sh`", body)
 
     def test_tidy_scope_and_the_not_analysed_list_match_the_repository(self):
         body = flat(section())
@@ -226,15 +226,15 @@ class StaticAnalysisSection(unittest.TestCase):
 
     def test_identifier_naming_is_listed_without_options(self):
         body = flat(section())
-        tidy = (ROOT / "scripts" / "framework" / "pending" / ".clang-tidy").read_text()
+        tidy = (ROOT / ".clang-tidy").read_text()
         self.assertRegex(tidy, r"(?m)^\s*readability-identifier-naming\s*$")
         self.assertNotIn("CheckOptions", tidy)
         self.assertIn("`readability-identifier-naming` without options", body)
         self.assertIn("checks no naming rule", body)
 
     def test_the_spdx_allowlist_has_the_length_the_text_gives(self):
-        self.assertEqual(2, len(check_spdx.ALLOWLIST))
-        self.assertIn("a list of two older scripts", flat(section()))
+        self.assertEqual(1, len(check_spdx.ALLOWLIST))
+        self.assertIn("a list of one older script", flat(section()))
 
     def test_other_checks_are_named_with_where_they_run(self):
         body = flat(section())
