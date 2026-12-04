@@ -99,8 +99,8 @@ target_compile_options(crux_framework_app_requests_test PRIVATE -Wall -Wextra -W
 add_test(NAME app_requests COMMAND crux_framework_app_requests_test)
 
 # The health verdict and the trial deadline of a test image (criterion 25, delivery stage 4), against
-# a fake image state port in the test. ISO C only; no image builds image_trial.c yet, because Crux has
-# no image state provider for Zephyr (gap C10).
+# a fake image state port in the test. ISO C only; no image builds image_trial.c yet, because the
+# framework does not use Crux's Zephyr image state provider (gap C10).
 add_executable(crux_framework_image_trial_test test_image_trial.c ../../../framework/src/image_trial.c)
 target_include_directories(crux_framework_image_trial_test PRIVATE ../../../framework/src)
 target_compile_options(crux_framework_image_trial_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
