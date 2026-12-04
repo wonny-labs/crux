@@ -155,11 +155,11 @@ Two coverage policies existed: Core's Host coverage had no threshold, and the fr
 
 | Option | Label and source | Result |
 | --- | --- | --- |
-| **a. One check, `coverage-host-gate`, in the `coverage-host` job: the instrumented run also builds the framework host tests, and the line total of Core and of the framework must each reach the floor** | Coverage reporting: documented but optional (Zephyr documentation, test coverage); a line threshold and its value: project policy; the threshold check follows gcovr's `--fail-under-line` (exit status 2), documented but optional | Applied. A fast run also selects it for a change to the framework's host-tested sources, as the framework gate did, so no component is gated less than before on GitHub |
+| **a. One check, `coverage-host-gate`, in the `coverage-host` job: the instrumented run also builds the framework host tests, and the line total of Core and of the framework must each reach the floor** | Coverage reporting: documented but optional (Zephyr documentation, test coverage); a line threshold and its value: project policy; the threshold check follows gcovr's `--fail-under-line` (exit status 2), documented but optional | Applied. A fast run also selects it for a change to the framework's host-tested sources, as the framework gate did, so no component is gated less than before, on GitHub or on Jenkins |
 | b. One threshold over the combined total | Project choice | Rejected: Core has about 15 times the framework's lines, so a framework drop could pass |
 | c. Keep both gates and set Core's to the same value | Project choice | Rejected: two instrumented builds and two places for one policy |
 
-The framework host tests stay a CMake project of their own, with the option `WORKLOAD_SANITIZE`, its GCC build and its fuzz targets: merging them into the root build would move their sources under the root clang-tidy run and drop that option, which needs its own decision. On Jenkins the gate runs in the Code Analysis stage, which is in `warning` mode, while the framework gate it replaces ran in the blocking Build and Test stage.
+The framework host tests stay a CMake project of their own, with the option `WORKLOAD_SANITIZE`, its GCC build and its fuzz targets: merging them into the root build would move their sources under the root clang-tidy run and drop that option, which needs its own decision. On Jenkins the `coverage-host` job is a stage of the blocking Build and Test stage, as the framework gate it replaces was; the `sonar` stage of Code Analysis, in `warning` mode, measures again for its report, which costs one more instrumented build per Jenkins build.
 
 ## Decisions
 

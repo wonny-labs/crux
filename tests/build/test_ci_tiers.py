@@ -1008,11 +1008,23 @@ class JenkinsTest(unittest.TestCase):
     def test_every_job_has_a_stage_that_runs_it(self):
         stages = re.findall(r"stage\('([\w-]+)'\) \{\n\s+agent .*\n\s+steps \{ script \{ run(?:Web|Agent)?Job\('([\w-]+)'\) \} \}",
                             self.jenkinsfile)
-        # The sonar stage of Code Analysis runs coverage-host through scripts/ci/jenkins/sonar.sh.
+        # The sonar stage of Code Analysis also runs coverage-host, through scripts/ci/jenkins/sonar.sh,
+        # for the SonarCloud report.
         self.assertIn("stage('sonar') {", self.jenkinsfile)
         self.assertIn("run-job.sh coverage-host", (REPO / "scripts/ci/jenkins/sonar.sh").read_text())
-        stages.append(("coverage-host", "coverage-host"))
         self.assertEqual(sorted((job, job) for job in self.manifest.jobs), sorted(stages))
+
+    def test_the_coverage_gate_runs_in_a_blocking_stage(self):
+        # The one coverage gate (ADR-0009 T12) is coverage-host-gate. The framework gate that it
+        # replaced ran in the blocking Build and Test stage, so coverage-host runs there too; the
+        # sonar stage of Code Analysis, in warning mode, only reports.
+        build = self.jenkinsfile[self.jenkinsfile.index("        stage('Build and Test') {"):
+                                 self.jenkinsfile.index("        stage('Code Analysis') {")]
+        self.assertRegex(build, r"stage\('coverage-host'\) \{\n\s+agent .*\n\s+steps \{ script \{ runJob\('coverage-host'\) \} \}")
+        self.assertRegex(self.jenkinsfile, r"'Build and Test'\s*: 'blocking'")
+        gate = next(c for c in self.manifest.checks if c.id == "coverage-host-gate")
+        self.assertEqual("coverage-host", gate.job)
+        self.assertFalse(gate.advisory)
 
     def test_every_job_has_tools_in_the_jenkins_set_up(self):
         for job in self.manifest.jobs:

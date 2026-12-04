@@ -388,6 +388,12 @@ pipeline {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/docs/crux" } }
                     steps { script { runJob('docs') } }
                 }
+                // The one coverage gate (ADR-0009 T12) blocks here, for the tier of the build; the
+                // sonar stage of Code Analysis measures again for its report, in warning mode.
+                stage('coverage-host') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/coverage-host/crux" } }
+                    steps { script { runJob('coverage-host') } }
+                }
                 stage('coverage-native-sim') {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/coverage-native-sim/crux" } }
                     steps { script { runJob('coverage-native-sim') } }
@@ -477,9 +483,9 @@ pipeline {
         stage('Code Analysis') {
             when { beforeAgent true; expression { stageOn('Code Analysis') } }
             parallel {
-                // Host coverage on every build and the SonarCloud analysis. The coverage-host job's
+                // Host coverage on every build for the SonarCloud analysis. The coverage-host job's
                 // checks are in the full tier, so sonar.sh runs the job with the nightly tier to cover
-                // fast branch builds too (docs/ci.md#sonarcloud).
+                // fast branch builds too (docs/ci.md#sonarcloud). Its gate blocks in Build and Test.
                 stage('sonar') {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/sonar/crux" } }
                     steps { script { runAnalysis('Code Analysis') } }

@@ -184,8 +184,8 @@ A stage workspace path with a single quote stops the job with an error.
 | --- | --- | --- |
 | 1 | Checkout | The pipeline's checkout, then the [pre-check](#pre-check) of the agent |
 | 2 | Prepare CI Image | [`scripts/ci/jenkins/ci-image.sh`](../scripts/ci/jenkins/ci-image.sh) `prepare` pulls or builds the [CI image](#ci-image), pushes a new one from the default branch, checks its tools, records its digest in `build/ci/ci-image.txt` and hands its reference to the later stages |
-| 3 | Build and Test | Every job of `scripts/ci/checks.toml` except `coverage-host`, one parallel stage each, for the tier of the build |
-| 4 | Code Analysis | The `sonar` stage for every build: Host coverage, then the [SonarCloud](#sonarcloud) analysis of the first-party C code |
+| 3 | Build and Test | Every job of `scripts/ci/checks.toml`, one parallel stage each, for the tier of the build; the `coverage-host` stage holds the [coverage gate](../tests/suites.md#test-coverage) |
+| 4 | Code Analysis | The `sonar` stage for every build: Host coverage again, for the report, then the [SonarCloud](#sonarcloud) analysis of the first-party C code |
 | 5 | Quality Gate | Passes only when the quality gate of this build's analysis is `OK` |
 | 6 | Security Scan | No content yet |
 | 7 | Package | No content yet |
@@ -209,7 +209,7 @@ The job stages keep the job ids as their names, for example `Build and Test / ze
 | 1 | Checkout | `blocking` | A build without its sources or with a blocked required host cannot pass |
 | 2 | Prepare CI Image | `blocking` | Every job stage needs the image |
 | 3 | Build and Test | `blocking` | The full tier is the gate before merge ([Merge rule](#merge-rule)) |
-| 4 | Code Analysis | `warning` | Making the stage, and with it the Host coverage gate, block a merge is a decision still open |
+| 4 | Code Analysis | `warning` | Making the SonarCloud analysis block a merge is a decision still open; the Host coverage gate blocks in Build and Test |
 | 5 | Quality Gate | `warning` | Making the gate block a merge is a decision still open; until SonarCloud is set up the stage fails, so the build is `UNSTABLE` |
 | 6 | Security Scan | `off` | No content yet |
 | 7 | Package | `off` | No content yet |
@@ -398,7 +398,7 @@ Open decisions that change these defaults:
 
 Two job stages on one agent without a registry can build the same tag at once; the result is the same image.
 
-Every job stage gets the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build; the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
+Every job stage gets the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build in the `sonar` stage, and as much again in the `coverage-host` stage when the tier selects it (the gate); the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
 
 The `changeset` condition of Jenkins is not used: in a change request build it reports the commits since the last build, not the change against the target ([JENKINS-54285](https://issues.jenkins.io/browse/JENKINS-54285)).
 
