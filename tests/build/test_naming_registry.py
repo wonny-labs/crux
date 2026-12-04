@@ -135,9 +135,10 @@ class ShortForms(unittest.TestCase):
         self.assertEqual(set(), unregistered)
 
 
-# N7: the integration probe's symbols carry no milestone name. The pattern is split so that this file
-# does not match itself. Records that keep the names as they were written stay out of the scan.
-MILESTONE_PROBE_NAME = re.compile(r"\bCRUX_" + r"(?:M3_\w+|CONTROLLER_M3)\b|\bCRUX_" + r"M3\b")
+# N7: the integration probe's symbols carry no milestone name. A name counts alone or after CONFIG_
+# (as in test_framework_names.py), so the lookbehind replaces \b, which does not match after "_".
+# Records that keep the names as they were written stay out of the scan.
+MILESTONE_PROBE_NAME = re.compile(r"(?:(?<![A-Za-z0-9_])|(?<=CONFIG_))CRUX_(?:M3(?:_\w*)?|CONTROLLER_M3)\b")
 HISTORY = ("docs/evidence/", "docs/baseline.md", "docs/implementation-status.md", "docs/plans/", "docs/decisions/",
            "docs/framework/changelog.md")
 
@@ -154,6 +155,18 @@ class IntegrationProbeNames(unittest.TestCase):
             text = path.read_text(encoding="utf-8", errors="replace")
             found += [f"{name}: {hit}" for hit in sorted(set(MILESTONE_PROBE_NAME.findall(text)))]
         self.assertEqual([], found)
+
+    def test_the_scan_finds_the_old_names_in_every_form(self):
+        old = "CRUX_" + "M3"
+        text = (f"CONFIG_{old}_TEST_COMMANDS=y\n#ifdef CONFIG_CRUX_CONTROLLER_{old[5:]}\n"
+                f"{old}_SOURCE -DCONFIG_{old}_DEFERRED_OUTPUT=1 `CRUX_CONTROLLER_{old[5:]}` `{old}_*` {old}\n")
+        self.assertEqual([f"{old}_TEST_COMMANDS", f"CRUX_CONTROLLER_{old[5:]}", f"{old}_SOURCE",
+                          f"{old}_DEFERRED_OUTPUT", f"CRUX_CONTROLLER_{old[5:]}", f"{old}_", old],
+                         MILESTONE_PROBE_NAME.findall(text))
+
+    def test_the_scan_leaves_the_new_and_other_names_alone(self):
+        text = "CONFIG_CRUX_INTEGRATION_PROBE_TEST_COMMANDS CRUX_M30 MY_CRUX_M3_X CRUX_CONTROLLER_M35\n"
+        self.assertEqual([], MILESTONE_PROBE_NAME.findall(text))
 
     def test_the_probe_kconfig_uses_the_registered_prefix(self):
         kconfig = (REPO / "tests/board_images/integration_probe/Kconfig").read_text(encoding="utf-8")

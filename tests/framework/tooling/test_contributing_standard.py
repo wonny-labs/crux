@@ -131,7 +131,10 @@ class ProductKconfigPrefix(unittest.TestCase):
         self.assertIn("`CONFIG_CRUX_INTEGRATION_PROBE`", body)
         self.assertIn("refuses", body)
         self.assertIn("as a further owner of the native watchdog", body)
-        self.assertIn("not because of the prefix", body)
+        # The probe's symbol no longer shares a prefix with this repository's former Kconfig prefix.
+        self.assertNotIn("former Kconfig prefix", body)
+        self.assertNotIn("not because of the prefix", body)
+        self.assertIn("`tests/board_images/integration_probe/Kconfig`", body)
         # Approved change (one documentation set): the finding note is deleted, so the
         # statement is checked against the source it cites instead of the note.
         self.assertIn("`components/system/ports/zephyr/CMakeLists.txt`", body)

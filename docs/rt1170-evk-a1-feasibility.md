@@ -146,7 +146,7 @@ identify this CI output and not a build of current `main`.
 | SoC as configured | `CONFIG_SOC="mimxrt1176"`, series `imxrt11xx`, part number `MIMXRT1176DVMAA`, Cortex-M7 |
 | Zephyr and NXP HAL | Zephyr 4.4.0 (`684c9e8f32e4373a21098559f748f06915f950c9`, the pin in `west.yml`); NXP device files for `MIMXRT1176` from the `hal_nxp` module (`mcux-sdk-ng`) |
 | Toolchain and tools | Zephyr SDK 1.0.1; GCC 14.3.0 (`arm-zephyr-eabi`); GNU ld 2.43.1; dtc 1.7.0; CMake 3.28.4; west 1.4.0; Python 3.12.15 |
-| Configuration inputs | the board defconfig, `tests/board_images/integration_probe/prj.conf` and `device_health_probe.conf`; `CONFIG_CRUX_INTEGRATION_PROBE=y`; C17; no application overlay |
+| Configuration inputs | the board defconfig, `tests/board_images/integration_probe/prj.conf` and `device_health_probe.conf`; the probe's enabling symbol set to `y` (`CONFIG_CRUX_INTEGRATION_PROBE` today; that run used its former milestone name); C17; no application overlay |
 | Memory and boot | XIP; Flash base `0x30000000`, 16 MiB; SDRAM (`zephyr,sram`) base `0x80000000`, 64 MiB; NXP boot header and FlexSPI NOR boot, XMCD and external SDRAM enabled |
 | Linker regions | FLASH `0x30000000` 16 MiB; RAM `0x80000000` 64 MiB; OCRAM `0x20200000` 256 KiB; ITCM `0x00000000` 256 KiB; DTCM `0x20000000` 256 KiB |
 | Image size | FLASH 65,324 B (0.39 %); RAM 14,016 B (0.02 %); ELF 1,241,236 B; binary 65,324 B |
