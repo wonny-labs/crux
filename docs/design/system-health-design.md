@@ -311,7 +311,7 @@ for `CONFIG_WDT_MCUX_IMX_WDOG`.
 - Initial target: `mimxrt1060_evk@B//qspi`, explicit `crux-watchdog0` alias to enabled
   wdog0/WDOG1 at 0x400b8000, supported SRC, native HWINFO/REBOOT/WATCHDOG facilities.
   Reject missing/wrong resources. Exclusive ownership must be enforced before
-  any token is issued: `CRUX_SYSTEM` together with `CONFIG_CRUX_CONTROLLER_M3`
+  any token is issued: `CRUX_SYSTEM` together with `CONFIG_CRUX_INTEGRATION_PROBE`
   (including its integrated variant) fails configuration, even if controller probe test commands
   are off. That old main owns native arm/feed and unconditionally reads/clears
   reset cause at boot; the token cannot arbitrate or protect against those calls.

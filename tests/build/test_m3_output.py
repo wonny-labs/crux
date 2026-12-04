@@ -14,9 +14,9 @@ ROOT = Path(__file__).resolve().parents[2]
 class OutputTests(unittest.TestCase):
     def config(self):
         lines = (ROOT / 'tests/board_images/integration_probe/deferred_output.conf').read_text().splitlines()
-        return '\n'.join(lines + ['CONFIG_CRUX_M3_NETWORK_PROBE=y',
-            'CONFIG_CRUX_M3_PHY_DIAGNOSTIC=y', 'CONFIG_CRUX_M3_MDIO_COMPLETION_FIX=y',
-            'CONFIG_CRUX_M3_MDIO_FAILURE_TRACE=y'])
+        return '\n'.join(lines + ['CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y',
+            'CONFIG_CRUX_INTEGRATION_PROBE_PHY_DIAGNOSTIC=y', 'CONFIG_CRUX_INTEGRATION_PROBE_MDIO_COMPLETION_FIX=y',
+            'CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE=y'])
 
     def check(self, text):
         with tempfile.TemporaryDirectory() as directory:
@@ -32,13 +32,13 @@ class OutputTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.check('CONFIG_LOG=y\nCONFIG_PRINTK_SYNC=y\n')
 
     def test_wrong_or_missing_settings_rejected(self):
-        for required in ('CONFIG_CRUX_M3_MDIO_FAILURE_TRACE=y', 'CONFIG_LOG_MODE_DEFERRED=y',
+        for required in ('CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE=y', 'CONFIG_LOG_MODE_DEFERRED=y',
                          'CONFIG_LOG_PRINTK=y', 'CONFIG_LOG_PROCESS_THREAD_STACK_SIZE=2048',
                          'CONFIG_LOG_PROCESS_THREAD_PRIORITY=14', 'CONFIG_LOG_BUFFER_SIZE=4096'):
             with self.assertRaises(ValueError):self.check(self.config().replace(required,''))
         for extra in ('CONFIG_LOG_MODE_IMMEDIATE=y','CONFIG_LOG_BLOCK_IN_THREAD=y',
                       'CONFIG_LOG_MODE_OVERFLOW=y','CONFIG_SHELL_LOG_BACKEND=y',
-                      'CONFIG_LOG_BACKEND_RTT=y','CONFIG_CRUX_CONTROLLER_M3=y',
+                      'CONFIG_LOG_BACKEND_RTT=y','CONFIG_CRUX_INTEGRATION_PROBE=y',
                       'CONFIG_LOG_BACKEND_UART_ASYNC=y', 'CONFIG_LOG_BACKEND_SHOW_COLOR=y'):
             with self.assertRaises(ValueError):self.check(self.config()+'\n'+extra)
 
@@ -46,7 +46,7 @@ class OutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             paths = fixture(Path(directory), 'network')
             config = paths[2]
-            config.write_text(config.read_text() + '\nCONFIG_CRUX_M3_DEFERRED_OUTPUT=y\n')
+            config.write_text(config.read_text() + '\nCONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT=y\n')
             with self.assertRaisesRegex(ValueError, 'logger stack object'):
                 check_image(*paths, profile='network')
 
@@ -60,10 +60,10 @@ class OutputTests(unittest.TestCase):
 
     def test_native_network_profile_and_diagnostic_exclusion(self):
         text=(ROOT/'tests/board_images/integration_probe/native_output.conf').read_text()
-        text+='\nCONFIG_CRUX_M3_NETWORK_PROBE=y\nCONFIG_CRUX_M3_MDIO_COMPLETION_FIX=y\n'
+        text+='\nCONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y\nCONFIG_CRUX_INTEGRATION_PROBE_MDIO_COMPLETION_FIX=y\n'
         self.check(text)
-        for extra in ('CONFIG_CRUX_M3_PHY_DIAGNOSTIC=y','CONFIG_CRUX_M3_MDIO_FAILURE_TRACE=y',
-                      'CONFIG_CRUX_M3_DEFERRED_OUTPUT=y','CONFIG_CRUX_CONTROLLER_M3=y'):
+        for extra in ('CONFIG_CRUX_INTEGRATION_PROBE_PHY_DIAGNOSTIC=y','CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE=y',
+                      'CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT=y','CONFIG_CRUX_INTEGRATION_PROBE=y'):
             with self.assertRaises(ValueError):self.check(text+'\n'+extra)
 
     def test_native_loss_marker_rejected(self):

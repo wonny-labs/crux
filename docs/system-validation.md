@@ -179,7 +179,7 @@ separate final-HEAD acceptance criterion, with current results on the PR.
   Serialization can block. No worst-case call, feed, scheduling or fairness bound.
   No allocation, new thread or timer worker; native mutex metadata is boot-local.
 - The reference controller's existing native composition remains separate and unchanged. CRUX_SYSTEM
-  rejects CRUX_CONTROLLER_M3 even with development commands disabled, WDT/HWINFO
+  rejects CRUX_INTEGRATION_PROBE even with development commands disabled, WDT/HWINFO
   shell and task-watchdog hardware fallback. Unknown direct native clients are
   outside the exclusive composition contract; token values do not arbitrate them.
 

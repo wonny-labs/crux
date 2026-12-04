@@ -114,7 +114,8 @@ int main(void)
     if (held != 1 || completed != 0 || atomic_get(&hold_failed) != 0 || !drain()) {
         return 1;
     }
-    unsigned int phase = IS_ENABLED(CRUX_TEST_UNSHIFTED) ? 0 : CRUX_M3_INITIAL_OBSERVER_PHASE_MS;
+    unsigned int phase =
+        IS_ENABLED(CRUX_TEST_UNSHIFTED) ? 0 : CRUX_INTEGRATION_PROBE_INITIAL_OBSERVER_PHASE_MS;
     printk("PHASE_MODEL phase_ms=%u baud=115200 bits=10 worker_priority=5 "
            "network_priority=6 main_priority=0 logger_priority=14\n",
            phase);

@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 BASE_SHA256 = "c1b9d896fec36d3709c7ffa12aa5b1f17c2cb6e238197b041872e05986287ba6"
-PATCHED_SHA256 = "93b62385842cb2f7042a3908ade1290b047b3c3ebd7c103ff9fa52785fa9db40"
+PATCHED_SHA256 = "6f0a9f801c13f78b4ea60ea7e00766c4fc059b23d8095d024c237a880af6cee1"
 RELATIVE_SOURCE = Path("drivers/ethernet/mdio/mdio_nxp_enet.c")
 PATCH = Path(__file__).resolve().parents[1] / "patches/zephyr/nxp-enet-mdio-completion.patch"
 

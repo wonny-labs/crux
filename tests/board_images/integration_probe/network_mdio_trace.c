@@ -3,7 +3,7 @@
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/kernel.h>
-#ifdef CONFIG_CRUX_M3_DEFERRED_OUTPUT
+#ifdef CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT
 #include "native_logger.h"
 #include <zephyr/logging/log_ctrl.h>
 #endif
@@ -32,7 +32,7 @@ void crux_m3_mdio_trace_observe(void)
     reported = true;
 }
 
-#ifdef CONFIG_CRUX_M3_DEFERRED_OUTPUT
+#ifdef CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT
 static bool output_started;
 static bool output_final_reported;
 static int64_t output_started_ms;

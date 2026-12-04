@@ -53,7 +53,7 @@ class GeneratedDriverTests(unittest.TestCase):
                 '#include <stdint.h>\nuint32_t log_buffered_cnt(void);\n')
             sample = ROOT / "tests/board_images/integration_probe"
             subprocess.run([os.environ.get("CC", "cc"), "-std=c17", "-Wall", "-Wextra", "-Werror",
-                            "-DCONFIG_CRUX_M3_DEFERRED_OUTPUT=1", "-DCONFIG_LOG_PROCESS_THREAD_STACK_SIZE=2048",
+                            "-DCONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT=1", "-DCONFIG_LOG_PROCESS_THREAD_STACK_SIZE=2048",
                             "-I", str(work), "-I", str(sample), str(sample / "network_mdio_trace.c"), str(sample / "native_logger.c"),
                             str(Path(__file__).with_name("deferred_observer_model.c")),
                             "-o", str(work / "observer")], check=True)
@@ -100,7 +100,7 @@ class GeneratedDriverTests(unittest.TestCase):
                 r"#define ENET_(EIR_MII_MASK|MMFR_(ST|OP|PA|RA|TA|DATA)(\(|_(MASK|SHIFT)))", line)]
             (work / "register_macros.inc").write_text("\n".join(macros) + "\n")
             subprocess.run([os.environ.get("CC", "cc"), "-std=c17", "-Wall", "-Wextra", "-Werror",
-                            "-DCONFIG_CRUX_M3_MDIO_FAILURE_TRACE=1", "-I", str(work),
+                            "-DCONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE=1", "-I", str(work),
                             "-I", str(ROOT / "tests/board_images/integration_probe"),
                             str(Path(__file__).with_name("trace_model.c")), "-o", str(work / "trace_model")], check=True)
             subprocess.run([str(work / "trace_model")], check=True)

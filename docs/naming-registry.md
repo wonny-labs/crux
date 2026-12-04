@@ -46,7 +46,7 @@ The area words of the other Core components are not registered here (N2: each co
 | --- | --- | --- |
 | `CRUX_WEB_MANAGEMENT_API_H`, `CRUX_WEB_SESSION_API_H` | Header guard after the header name | Registered, not renamed (N7) |
 | `consumer_poc.periodic` | Twister id `crux.<area>.*` | Registered, not renamed (N7) |
-| `CRUX_M3_*`, `CRUX_BENCH_*`, `CRUX_MBED_MGMT_*` | Kconfig prefix of tests and samples | Not renamed yet; N7 renames them in a later change |
+| `CRUX_BENCH_*`, `CRUX_MBED_MGMT_*` | Kconfig prefix of tests and samples | Not renamed yet; N7 renames them in a later change |
 | `CONFIG_CRUX_FILE_FATFS_RT1060*` | No board name in a Core Kconfig option | Not renamed yet; N7 renames them in a later change |
 | `CRUX_APP_EXTENSION` | `app` is the framework's area word | Temporary, until the crux-codesys pull request of N8 merges |
 

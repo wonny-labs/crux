@@ -135,6 +135,34 @@ class ShortForms(unittest.TestCase):
         self.assertEqual(set(), unregistered)
 
 
+# N7: the integration probe's symbols carry no milestone name. The pattern is split so that this file
+# does not match itself. Records that keep the names as they were written stay out of the scan.
+MILESTONE_PROBE_NAME = re.compile(r"\bCRUX_" + r"(?:M3_\w+|CONTROLLER_M3)\b|\bCRUX_" + r"M3\b")
+HISTORY = ("docs/evidence/", "docs/baseline.md", "docs/implementation-status.md", "docs/plans/", "docs/decisions/",
+           "docs/framework/changelog.md")
+
+
+class IntegrationProbeNames(unittest.TestCase):
+    def test_no_tracked_file_uses_a_milestone_probe_name(self):
+        names = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], check=True,
+                               capture_output=True).stdout.decode().split("\0")
+        found = []
+        for name in names:
+            path = REPO / name
+            if not name or name.startswith(HISTORY) or not path.is_file() or path.is_symlink():
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            found += [f"{name}: {hit}" for hit in sorted(set(MILESTONE_PROBE_NAME.findall(text)))]
+        self.assertEqual([], found)
+
+    def test_the_probe_kconfig_uses_the_registered_prefix(self):
+        kconfig = (REPO / "tests/board_images/integration_probe/Kconfig").read_text(encoding="utf-8")
+        symbols = re.findall(r"(?m)^config\s+(\w+)", kconfig)
+        self.assertIn("CRUX_INTEGRATION_PROBE", symbols)
+        self.assertEqual([], [s for s in symbols
+                              if s != "CRUX_INTEGRATION_PROBE" and not s.startswith("CRUX_INTEGRATION_PROBE_")])
+
+
 class ContributingPointer(unittest.TestCase):
     def test_one_line_points_to_the_rules(self):
         lines = [line for line in CONTRIBUTING.read_text(encoding="utf-8").splitlines()

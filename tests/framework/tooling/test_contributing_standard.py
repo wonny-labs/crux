@@ -128,7 +128,7 @@ class ProductKconfigPrefix(unittest.TestCase):
 
     def test_the_platform_sample_and_the_refusal_are_stated_with_their_reason(self):
         body = flat(section())
-        self.assertIn("`CONFIG_CRUX_CONTROLLER_M3`", body)
+        self.assertIn("`CONFIG_CRUX_INTEGRATION_PROBE`", body)
         self.assertIn("refuses", body)
         self.assertIn("as a further owner of the native watchdog", body)
         self.assertIn("not because of the prefix", body)
@@ -138,12 +138,12 @@ class ProductKconfigPrefix(unittest.TestCase):
         self.assertNotIn("at the pinned commit", body)
         self.assertNotRegex(body, r"same prefix, so")
         refusal = (ROOT / "components/system/ports/zephyr/CMakeLists.txt").read_text()
-        for symbol in ("CRUX_CONTROLLER_M3", "WDT_SHELL", "HWINFO_SHELL", "TASK_WDT_HW_FALLBACK"):
+        for symbol in ("CRUX_INTEGRATION_PROBE", "WDT_SHELL", "HWINFO_SHELL", "TASK_WDT_HW_FALLBACK"):
             self.assertIn(symbol, refusal)
-            self.assertIn(symbol, body.replace("CONFIG_", "") if symbol != "CRUX_CONTROLLER_M3" else body)
+            self.assertIn(symbol, body.replace("CONFIG_", "") if symbol != "CRUX_INTEGRATION_PROBE" else body)
 
     def test_the_product_defines_no_symbol_of_the_sample(self):
-        self.assertNotIn("config CRUX_CONTROLLER_M3", (ROOT / "tests/framework/fixture/image/Kconfig").read_text())
+        self.assertNotIn("config CRUX_INTEGRATION_PROBE", (ROOT / "tests/framework/fixture/image/Kconfig").read_text())
 
     def test_every_product_symbol_has_the_prefix(self):
         for line in (ROOT / "tests/framework/fixture/image/Kconfig").read_text().splitlines():

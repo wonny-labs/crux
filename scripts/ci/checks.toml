@@ -1634,7 +1634,7 @@ test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $(
   || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
 grep -q 'crux_framework_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
 # No other watchdog owner, shell, card, test entropy or plain HTTP.
-for option in CONFIG_CRUX_CONTROLLER_M3=y \
+for option in CONFIG_CRUX_INTEGRATION_PROBE=y \
     CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
     CONFIG_DISK_DRIVER_SDMMC=y CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_FAKE_ENTROPY_NATIVE_SIM=y \
     CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_WDT_SHELL=y CONFIG_HWINFO_SHELL=y; do
@@ -2124,7 +2124,7 @@ test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $(
   || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
 grep -q 'crux_framework_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
 # No other watchdog owner, shell, card, test entropy or plain HTTP.
-for option in CONFIG_CRUX_CONTROLLER_M3=y \
+for option in CONFIG_CRUX_INTEGRATION_PROBE=y \
     CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
     CONFIG_DISK_DRIVER_SDMMC=y CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_FAKE_ENTROPY_NATIVE_SIM=y \
     CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_WDT_SHELL=y CONFIG_HWINFO_SHELL=y; do

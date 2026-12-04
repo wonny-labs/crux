@@ -163,8 +163,8 @@ The framework's names use the Crux area words `framework` and `app` ([glossary](
 Its Kconfig symbols are the enabling symbol `CRUX_FRAMEWORK` and the options `CRUX_FRAMEWORK_`; they are the framework's own symbols, not Crux platform symbols of a component.
 
 Crux's former controller sample used this repository's former Kconfig prefix, and a Crux test image
-(`tests/board_images/integration_probe/Kconfig`) still defines `CONFIG_CRUX_CONTROLLER_M3`. Crux System still refuses a configuration that enables
-`CONFIG_CRUX_CONTROLLER_M3`, as a further owner of the native watchdog next to `WDT_SHELL`,
+(`tests/board_images/integration_probe/Kconfig`) still defines `CONFIG_CRUX_INTEGRATION_PROBE`. Crux System still refuses a configuration that enables
+`CONFIG_CRUX_INTEGRATION_PROBE`, as a further owner of the native watchdog next to `WDT_SHELL`,
 `HWINFO_SHELL` and `TASK_WDT_HW_FALLBACK`, not because of the prefix
 (`components/system/ports/zephyr/CMakeLists.txt`). The framework never defines that symbol.
 
