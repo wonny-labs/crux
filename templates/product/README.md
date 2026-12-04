@@ -1,4 +1,4 @@
-# Product starter image
+# Application template
 
 This page is for a product team that starts a product on Crux. Copy this folder once, follow [Start a product](#start-a-product), and you have a product repository that builds and runs on `native_sim` and builds for the reference board.
 The application is framework based: `app/` passes the product's descriptor to the framework, which is part of the Zephyr module `crux`. The copy imports Crux with west at a pinned commit, so a Crux fix reaches the product when it moves that pin.
@@ -105,7 +105,7 @@ python3 check_domain_includes.py --product .
 It reads every C and C++ source file under the root, lexically, and applies two rules:
 
 - **Everywhere** it fails on `<crux/thread.h>`, `<crux/sync.h>`, `<crux/queue.h>` and `<crux/serial.h>`. Other code may include `<zephyr/...>` headers, the composition interfaces and the other public Crux headers.
-- **In `domain/`**, a folder of plain C product logic with no thread and no lock, it also fails on every `<zephyr/...>` header, the composition interfaces `<crux/NAME_zephyr.h>` and `<crux/NAME_linux.h>` and includes it cannot read. `domain/` is the default and is used only if it exists; the starter image has none. Name other plain C directories with `--domain DIR`, once for each. The [Core product sample](https://github.com/wonny-labs/crux/blob/main/samples/core_product/README.md) shows such a domain; the script's header comment has the full rules.
+- **In `domain/`**, a folder of plain C product logic with no thread and no lock, it also fails on every `<zephyr/...>` header, the composition interfaces `<crux/NAME_zephyr.h>` and `<crux/NAME_linux.h>` and includes it cannot read. `domain/` is the default and is used only if it exists; the application template has none. Name other plain C directories with `--domain DIR`, once for each. The [Core product sample](https://github.com/wonny-labs/crux/blob/main/samples/core_product/README.md) shows such a domain; the script's header comment has the full rules.
 
 Code that already uses a frozen header and has not moved yet is listed once with `--exclude PATH`, relative to the root, so that the check can run in CI and still catches every new use. Remove the entry when the code moves to Zephyr.
 
@@ -125,7 +125,7 @@ An adapter that calls Zephyr kernel objects (for example `k_msgq_*`) is the exce
 
 `--domain DIR` resolves a quoted include only relative to the including file and to `DIR`, never through an include path. A layout with `include/` beside `src/`, where `#include "name.h"` is found through an include path, therefore fails, even though the header is inside `DIR`. Either spell the include relative to `DIR` (`"include/name.h"`), or leave that directory out of `--domain`. Leaving it out keeps only the frozen-header rule for it, so `<zephyr/...>` includes there are not caught.
 
-## Why the starter image is shaped this way
+## Why the application template is shaped this way
 
 | Choice | Basis |
 | --- | --- |
@@ -139,7 +139,7 @@ An adapter that calls Zephyr kernel objects (for example `k_msgq_*`) is the exce
 | The first test is a Twister console harness | *Standard*: Zephyr "Test Runner (Twister)", `harness: console` |
 | The copy records `template-revision` under `self: userdata` | Decision; *documented but optional*: west manifest `userdata` |
 | Template sources include only the framework's interface headers, ISO C and public Crux headers | Decision (framework specification sections 7.3 and 7.5, criterion 48) |
-| One starter image, `app/` with `src/main.c` and `src/app.c` | Decision (ADR-0032 M2) |
+| One application template, `app/` with `src/main.c` and `src/app.c` | Decision (ADR-0032 M2) |
 
 The rules behind these choices are in the framework's [specification](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/controller-framework-spec.md), section 7.5, and its [overview](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/controller-framework.md#how-a-product-joins).
 

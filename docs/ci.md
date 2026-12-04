@@ -443,14 +443,14 @@ A copy of the repository without `.github/` runs CI through the `Jenkinsfile` on
 
 ## Framework jobs
 
-The jobs whose names start with `framework-` check the framework (`framework/`, `tests/framework`) and the starter image (`templates/product`).
+The jobs whose names start with `framework-` check the framework (`framework/`, `tests/framework`) and the application template (`templates/product`).
 They are jobs of the same map file and run through the same entry point, tiers and selection rules as every other job. The differences:
 
 - **Workspace.** The clone is the folder `crux` of a west workspace folder made from [`scripts/ci/west-framework.yml`](../scripts/ci/west-framework.yml), Crux's manifest without the wolf projects. [`scripts/ci/prepare-job.sh`](../scripts/ci/prepare-job.sh) sets up that workspace before the first check of a job, and a check that needs it starts with `cd ..`.
 - **Runners.** On GitHub they run in [`framework.yml`](../.github/workflows/framework.yml), which `ci.yml` calls; its job ids keep the names they had before the jobs joined the map file (`tooling`, `base`, `budget` and so on). On Jenkins each is a stage of `Build and Test` named after the job. `framework-devcontainer` builds the Dev Container image on its agent ([Set up a Jenkins job](#set-up-a-jenkins-job)); the other stages run in the [CI image](#ci-image) with the tools of [`scripts/ci/requirements-tools.txt`](../scripts/ci/requirements-tools.txt) and the image's default compiler, not the `clang-18` of the Crux jobs.
 - **Components.** The framework parts are the `framework-*` entries of `[components]`. A change to any CMake file, the framework budgets or a framework part outside the components falls back to the full tier, as a change to a Crux build file does.
 - **Scopes.** Most framework checks have the scope `code`, so a documentation-only change runs only the five checks of `framework-tooling`, which read documents. `framework-devcontainer`, `framework-rebuild` and `framework-release` run only for the paths in their named scopes.
-- **Starter image.** `framework-template` builds, runs and tests a copy of `templates/product` on `native_sim` in the full tier, so every ready pull request builds the starter image (ADR-0032 M2). Its board build stays in the nightly checks of `framework-base`.
+- **Application template.** `framework-template` builds, runs and tests a copy of `templates/product` on `native_sim` in the full tier, so every ready pull request builds the application template (ADR-0032 M2). Its board build stays in the nightly checks of `framework-base`.
 
 The framework guide lists what each framework job checks ([framework checks](framework/contributing.md#build-and-test)).
 
@@ -461,7 +461,7 @@ Each runs in the full tier, and the comment above it in `scripts/ci/checks.toml`
 
 | Rule | Checks | What fails |
 | --- | --- | --- |
-| B-1 | `template-check` (`framework-tooling`); `template-workspace`, `template-build`, `template-run`, `template-test` and `template-joining-steps` (`framework-template`) | A build file of the starter image that reaches outside it, or an out-of-tree copy that does not build, run and pass its test with the public headers, targets and composition interfaces |
+| B-1 | `template-check` (`framework-tooling`); `template-workspace`, `template-build`, `template-run`, `template-test` and `template-joining-steps` (`framework-template`) | A build file of the application template that reaches outside it, or an out-of-tree copy that does not build, run and pass its test with the public headers, targets and composition interfaces |
 | B-2, include half | `boundary-check` (`framework-boundary`) | A file under `framework/` that includes a header outside its zone's rule. The link half of B-2 (only `crux::` targets) is not checked, and `framework/` links `zephyr_interface` and `app` today: an open owner decision |
 | B-3 | `core-framework-boundary` (`host`), [`scripts/check-core-framework-boundary.py`](../scripts/check-core-framework-boundary.py) | A file under `components/` that includes a framework header, uses a framework name (`crux_framework`, `crux_app`, `CONFIG_CRUX_FRAMEWORK` and so on) or links `crux::framework` |
 | B-4, retired-name half | `retired-prefix-check` (`framework-tooling`) | A retired framework name (the old prefix of `scripts/framework/rename-map.tsv` and its spellings) anywhere in the tree. The other half of B-4, a framework name or `framework/src` path in the template or a product fixture that no public header declares, has no check yet |

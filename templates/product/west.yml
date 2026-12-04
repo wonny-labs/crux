@@ -4,7 +4,7 @@
 manifest:
   version: "1.2"
 
-  # Fetch the optional modules that the starter image needs: Mbed TLS and
+  # Fetch the optional modules that the application template needs: Mbed TLS and
   # TF-PSA-Crypto for web management, and the test-only picolibc of the native_sim
   # build. The import of Crux below blocks the wolf projects of the same group by
   # name, so this fetches no GPL stack. No revision is repeated here. Check the

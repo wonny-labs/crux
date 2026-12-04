@@ -18,8 +18,8 @@ python scripts/framework/check_include_domains.py --checker "$PWD/templates/prod
 
 The first command checks the eight trees of `RULES` in the script: `tests/framework/fixture/image/src` (the `main()` of the base image and of
 `minimal`), the trees of the framework module (`framework/include`, `framework/test/include`, `framework/src`, `framework/compose`,
-`framework/ports/zephyr`), the fixture application `tests/framework/fixture` and the application of the
-starter image `templates/product/app`, against the public
+`framework/ports/zephyr`), the fixture application `tests/framework/fixture` and the application template's
+application `templates/product/app`, against the public
 `<crux/NAME.h>` headers of the checkout. The second is the product include check, the script
 `templates/product/check_domain_includes.py` of Crux (see [the glossary](glossary.md#boundary-and-zones)).
 The second command runs it on a copy of the framework's tracked files. In product mode (`--product`) it reads every C
@@ -254,9 +254,9 @@ A header of the framework's source trees, a composition interface, the Sockets p
 fail. The scenarios' own sources beside it (`tests/framework/<scenario>/src`) are tests and have no rule.
 `tests/framework/tooling/test_boundary.py` (`FixtureApplication`) checks both sides.
 
-### The starter image
+### The application template
 
-The application of the starter image (`templates/product/app/`, ADR-0032 M2, specification section 7.5) has a rule of its own, because criterion 48 asks
+The template's application (`templates/product/app/`, ADR-0032 M2, specification section 7.5) has a rule of its own, because criterion 48 asks
 that the boundary check cover the template folder and that a copy start with no framework logic. Every file of the
 folder is a template source, its tests included. It may include ISO C headers, `<crux/framework*.h>` and `<crux/app*.h>`, public
 `<crux/NAME.h>` headers except the frozen three and its own tree. Every Zephyr header, the Sockets profile, a header of

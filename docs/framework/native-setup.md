@@ -106,7 +106,7 @@ default filter, and the fetched modules stay on disk.
 ## Run the base image scenarios
 
 One command runs every scenario of the base image, because it points Twister at the whole `tests/framework`
-directory. It is the command of the check `base-native-sim`. The starter image's own first test is outside `tests/framework`; the template job runs it in the copy's workspace:
+directory. It is the command of the check `base-native-sim`. The application template's own first test is outside `tests/framework`; the template job runs it in the copy's workspace:
 
 ```bash
 west twister -p native_sim/native/64 -T crux/tests/framework \

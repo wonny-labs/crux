@@ -24,7 +24,7 @@ are the reference when this page and a commit disagree. Terms such as
 - The application interface (descriptor, channels, status items, parameters, data root, operator stop and start) is
   in the module at the lowest stability tier; a fixture application exercises it in `native_sim` scenarios only, and
   no product uses it yet.
-- The starter image (`templates/product/`) is a folder that a product team copies once. A copy builds and runs on
+- The application template (`templates/product/`) is a folder that a product team copies once. A copy builds and runs on
   `native_sim` and builds for the board in the nightly checks; it has not run on a board.
 - No readiness level of the [specification](design/controller-framework-spec.md#83-readiness-levels) is declared.
 - There is no release and no tag.
