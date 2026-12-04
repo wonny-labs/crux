@@ -219,7 +219,9 @@ class ScriptShape(unittest.TestCase):
         self.assertNotRegex(page, r"pending the owner's approval")
         # The section heading must not say that the approval is still needed (review of this change).
         self.assertNotRegex(page, r"(?im)^#+ .*needs the owner's approval")
-        self.assertRegex(page, r"never run on a real build")
+        # The check has since passed on a real build in CI; the page says so and no longer says it never ran.
+        self.assertRegex(page, r"it passed on the real images of the composition check in CI")
+        self.assertNotRegex(page, r"never run on a real build")
 
 
     def test_the_page_states_the_exit_codes_the_script_uses(self):

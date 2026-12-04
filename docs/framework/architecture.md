@@ -257,7 +257,7 @@ repository's own files show:
   [What you need first](native-setup.md#what-you-need-first)), so a local build is optional.
 
 GitHub Actions logs expire ([retention period](https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization), 90 days by default), so a run number cited in a document, and the logs behind the roadmap, will stop resolving. The result itself
-belongs in the pull request or an evidence record, as "Validation and evidence" in [AGENTS.md](../../AGENTS.md) asks.
+belongs in the issue or pull request, or an evidence record, as "Validation and evidence" in [AGENTS.md](../../AGENTS.md) asks.
 
 So the local commands of the [Tutorial](tutorial.md) and of [Set up without the Dev Container](native-setup.md) are a convenience for finding a failure before you push. A local pass does not replace the
 CI result in a pull request, and a local failure that CI does not show is a difference in your host to look at, not

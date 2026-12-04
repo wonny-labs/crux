@@ -90,7 +90,7 @@ A `swap_info` that disagrees with `image_ok` (a test request with `image_ok` set
 
 ## Check of the CI-built images
 
-> **Status:** Called by `scripts/test-boot-composition.sh`, which the `runtime` shard of `zephyr.yml` runs (wiring of #489, approved by the owner on 2026-11-16, merge commit `58cd97a4`), and it has **never run on a real build**: the first CI run at that change is its first. Its host tests ([`tests/build/test_check_boot_images.py`](../tests/build/test_check_boot_images.py)) run it only against a fake build tree of synthetic images and a fake `imgtool`. Whether it passes on the real images is **Not verified**.
+> **Status:** Called by `scripts/test-boot-composition.sh`, which the `runtime` shard of `zephyr.yml` runs (wiring of #489, approved by the owner on 2026-11-16, merge commit `58cd97a4`). **Verified by build (at Zephyr v4.5.0):** it passed on the real images of the composition check in CI at `b3ea60e98dfe` ([run 47330147980, job 145031454545](https://github.com/wonny-labs/crux/actions/runs/47330147980/job/145031454545)). Its host tests ([`tests/build/test_check_boot_images.py`](../tests/build/test_check_boot_images.py)) run it against a fake build tree of synthetic images and a fake `imgtool`.
 
 `tests/target/check_boot_images.sh [build-dir]` sits in `tests/target/` beside the inspector, so that no protected path (`scripts/`) holds it. It uses the images that the [boot composition](boot-composition.md) check builds as the ground truth for this inspector. It builds nothing, programs nothing and generates no key; it reads the build directory of `scripts/test-boot-composition.sh` (`build/zephyr/boot-composition` by default) and writes only into one temporary directory below it, `check_boot_images.tmp`, which it removes again (also after a failure). That directory holds the changed copies of the signed image, the inspector's JSON outputs and a few helper files. `CRUX_PYTHON` and `CRUX_WORKSPACE` work as in the composition script. It exits 0 when every check passed, 2 when something it needs cannot be used, and 1 when a check fails.
 
@@ -112,13 +112,13 @@ It finds the application's images only in the sysbuild directory `$build/zephyr/
 
 The script prints a summary table and, for the confirmed image, a **survey of the alignment unit**: for each of `--align 1`, `8`, `16` and `32` the state of the magic, of `image_ok` and `copy_done`, and the slot state, with the unit that decodes consistently named. The survey is evidence for the open question above (the relation between `N` and the `--align 1` of the build's `imgtool` arguments), not a pass criterion: only a decode that reads `RUNNING_CONFIRMED` for at least one alignment is.
 
-**What it will settle, once it has run on a real build:** whether the inspector's reading of the TLV layout (the magics `0x6908` and `0x6907`, the entry layout, the hashed range) agrees with an image that MCUboot's tool signed and verifies, which is the check that the synthetic tests cannot give; whether the key hash is of the `SubjectPublicKeyInfo` or of the point; and which alignment unit the trailer of the build's confirmed image carries. It does not verify a signature itself, does not boot anything, and a pass says nothing about MCUboot's behaviour at boot.
+**What the run at `b3ea60e98dfe` settled (Verified by build, at Zephyr v4.5.0):** the inspector's reading of the TLV layout agrees with an image that MCUboot's tool signed and verifies (`digest ok and verify ok agree`); the key hash is the SHA-256 of the `SubjectPublicKeyInfo`; and in the survey only alignment 8 decodes the confirmed image's trailer consistently. A later run can differ, so the check keeps running in CI. It does not verify a signature itself, does not boot anything, and a pass says nothing about MCUboot's behaviour at boot.
 
 ### How CI runs it (approved by the owner on 2026-11-16, #489)
 
 No workflow edit is needed. `scripts/test-boot-composition.sh` (a protected file) calls this script on its own build directory, after the signing checks and the configuration check, with `CRUX_PYTHON` and `CRUX_WORKSPACE` of the composition script, and fails the composition check if it exits non-zero. The `runtime` shard of `.github/workflows/zephyr.yml` already runs that script, and the workflow file is unchanged. The edit of the composition script, a protected path (`AGENTS.md`), was approved by the owner on 2026-11-16 (#489).
 
-Until a CI run at the head of that change has finished, the inspector remains unchecked against a real image. A failure there is a finding about the inspector, about the author's reading of the image format or about the build, and it is not a flake to re-run.
+A failure of this check is a finding about the inspector, about the author's reading of the image format or about the build, and it is not a flake to re-run.
 
 ## Limits
 
