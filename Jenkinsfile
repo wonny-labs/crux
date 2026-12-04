@@ -388,8 +388,8 @@ pipeline {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/docs/crux" } }
                     steps { script { runJob('docs') } }
                 }
-                // The one coverage gate (ADR-0009 T12) blocks here, for the tier of the build; the
-                // sonar stage of Code Analysis measures again for its report, in warning mode.
+                // The one coverage gate (ADR-0009 T12) blocks here, for the tier of the build. The
+                // sonar stage of Code Analysis runs the job again for its report, in warning mode.
                 stage('coverage-host') {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/coverage-host/crux" } }
                     steps { script { runJob('coverage-host') } }

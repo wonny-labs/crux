@@ -185,7 +185,7 @@ A stage workspace path with a single quote stops the job with an error.
 | 1 | Checkout | The pipeline's checkout, then the [pre-check](#pre-check) of the agent |
 | 2 | Prepare CI Image | [`scripts/ci/jenkins/ci-image.sh`](../scripts/ci/jenkins/ci-image.sh) `prepare` pulls or builds the [CI image](#ci-image), pushes a new one from the default branch, checks its tools, records its digest in `build/ci/ci-image.txt` and hands its reference to the later stages |
 | 3 | Build and Test | Every job of `scripts/ci/checks.toml`, one parallel stage each, for the tier of the build; the `coverage-host` stage holds the [coverage gate](../tests/suites.md#test-coverage) |
-| 4 | Code Analysis | The `sonar` stage for every build: Host coverage again, for the report, then the [SonarCloud](#sonarcloud) analysis of the first-party C code |
+| 4 | Code Analysis | The `sonar` stage for every build: the `coverage-host` job again, for the report, then the [SonarCloud](#sonarcloud) analysis of the first-party C code; a job failure after the report, such as the gate, still sends the analysis and then fails the stage |
 | 5 | Quality Gate | Passes only when the quality gate of this build's analysis is `OK` |
 | 6 | Security Scan | No content yet |
 | 7 | Package | No content yet |
@@ -316,7 +316,7 @@ If a file of that name is already in the workspace, the script stops and keeps i
 
 The `sonar` stage of Code Analysis runs [`scripts/ci/jenkins/sonar.sh`](../scripts/ci/jenkins/sonar.sh) in the CI image:
 
-1. It runs the `coverage-host` job with the tier `nightly`. The job's checks are in the full tier and skip documentation-only changes; the `nightly` tier selects them for every build, so a fast branch build measures Host coverage too. The token is removed from that job's environment.
+1. It runs the `coverage-host` job with the tier `nightly`. The job's checks are in the full tier and skip documentation-only changes; the `nightly` tier selects them for every build, so a fast branch build measures Host coverage too. The token is removed from that job's environment. The job ends with the coverage gate, which blocks in the `coverage-host` stage of Build and Test; when the job fails after its report exists, the script goes on, sends the analysis and fails at the end with the job's exit status.
 2. It converts the gcovr report to SonarQube's generic coverage format (`build/ci/sonar/coverage.xml`).
 3. Without the settings below, it fails here: Host coverage ran and no analysis was sent. The stage is then never green.
 4. It runs `sonar-scanner` from the CI image with [`sonar-project.properties`](../sonar-project.properties) and the compilation database of the coverage build, `build/coverage/host/compile_commands.json`. The `ci` stage of the Dockerfile installs the scanner with its version and the published SHA-256 of each platform's archive pinned and checked; it downloads from `binaries.sonarsource.com`.
@@ -398,7 +398,7 @@ Open decisions that change these defaults:
 
 Two job stages on one agent without a registry can build the same tag at once; the result is the same image.
 
-Every job stage gets the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build in the `sonar` stage, and as much again in the `coverage-host` stage when the tier selects it (the gate); the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
+Every job stage gets the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build in the `sonar` stage (not re-measured since the framework host tests joined the job), and as much again in the `coverage-host` stage when the tier selects it (the gate); the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
 
 The `changeset` condition of Jenkins is not used: in a change request build it reports the commits since the last build, not the change against the target ([JENKINS-54285](https://issues.jenkins.io/browse/JENKINS-54285)).
 

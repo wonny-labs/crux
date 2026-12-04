@@ -49,6 +49,8 @@ cat > build/coverage/host/compile_commands.json <<EOF
 [{"directory": "$PWD/build/coverage/host", "file": "$PWD/components/base/src/base.c", "command": "cc -c base.c"},
  {"directory": "$PWD/build/coverage/host", "file": "/cache/cmake/googletest-src/gtest.cc", "command": "c++ -c gtest.cc"}]
 EOF
+# The coverage gate is the job's last check: it fails after the report exists.
+[ "${STUB_GATE_RC:-0}" = 0 ] || exit "$STUB_GATE_RC"
 """
 GCOVR = """\
 #!/bin/sh
@@ -163,6 +165,17 @@ class AnalysisTest(unittest.TestCase):
         result = self.box.configured(STUB_NO_REPORT="1")
         self.assertEqual(1, result.returncode)
         self.assertIn("the Host coverage report build/coverage/host/report/coverage.json is missing", result.stderr)
+
+    def test_a_gate_failure_still_sends_the_analysis_then_fails(self):
+        # The coverage gate (coverage-host-gate) blocks in the Build and Test stage; here the job
+        # only measures for the report, so a failure after the report keeps the analysis and the
+        # Quality Gate status, and the script still fails at the end with the job's status.
+        result = self.box.configured(STUB_GATE_RC="2")
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual(1, len(self.box.lines("scanner -D")))
+        self.assertEqual("OK", self.box.gate())
+        self.assertIn("the coverage-host job failed with exit status 2", result.stderr)
+        self.assertIn("The analysis was sent", result.stderr)
 
     def test_a_configured_analysis_uses_the_database_and_the_coverage(self):
         result = self.box.configured()

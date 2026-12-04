@@ -487,6 +487,17 @@ class FastTierTest(unittest.TestCase):
         self.assertTrue(result.fallback, f"{changed} must fall back to the full tier")
         self.assertEqual(self.full(changed).checks, result.checks)
 
+    def test_a_framework_source_change_runs_the_coverage_gate_in_the_fast_tier(self):
+        # The framework's own gate ran in the fast tier for these changes; the one gate keeps that
+        # (ADR-0009 T12).
+        for changed in (["framework/src/startup.c"], ["tests/framework/host/test_startup.c"]):
+            with self.subTest(changed=changed):
+                result = self.fast(changed)
+                self.assertFalse(result.fallback)
+                ids = [c.id for c in result.checks]
+                for check_id in ("coverage-host-run", "coverage-host-report", "coverage-host-gate"):
+                    self.assertIn(check_id, ids)
+
     def test_unsure_changes_fall_back_to_the_full_tier(self):
         cases = [
             ["new_area/source.c"],
@@ -1016,8 +1027,8 @@ class JenkinsTest(unittest.TestCase):
 
     def test_the_coverage_gate_runs_in_a_blocking_stage(self):
         # The one coverage gate (ADR-0009 T12) is coverage-host-gate. The framework gate that it
-        # replaced ran in the blocking Build and Test stage, so coverage-host runs there too; the
-        # sonar stage of Code Analysis, in warning mode, only reports.
+        # replaced ran in the blocking Build and Test stage, so coverage-host runs there too. The
+        # sonar stage of Code Analysis, in warning mode, runs the job again for its report.
         build = self.jenkinsfile[self.jenkinsfile.index("        stage('Build and Test') {"):
                                  self.jenkinsfile.index("        stage('Code Analysis') {")]
         self.assertRegex(build, r"stage\('coverage-host'\) \{\n\s+agent .*\n\s+steps \{ script \{ runJob\('coverage-host'\) \} \}")

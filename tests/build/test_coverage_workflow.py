@@ -84,7 +84,8 @@ class CoverageWorkflowTest(unittest.TestCase):
 
     def test_the_tier_plan_gates_every_later_step(self):
         # The map file decides when each job measures: coverage-host in the full and nightly
-        # tiers outside documentation-only changes, coverage-native-sim in the nightly tier only
+        # tiers outside documentation-only changes, and in the fast tier for a change to the
+        # framework's host-tested sources (ADR-0009 T12); coverage-native-sim in the nightly tier only
         # (tests/build/test_ci_tiers.py). A job with no check selected skips its steps after the
         # plan and succeeds, as the other called workflows do.
         for job, map_job in zip(JOBS, ("coverage-host", "coverage-native-sim")):

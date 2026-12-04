@@ -14,8 +14,8 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 if(CRUX_HOST_COVERAGE)
     # Atomic counter updates: crux_framework_service_progress_test runs threads, and plain
-    # updates from several threads can leave negative counts that gcovr refuses (GCC manual and
-    # Clang command line reference, -fprofile-update).
+    # updates from several threads can leave negative counts that gcovr refuses (GCC manual,
+    # -fprofile-update). Clang 18 accepts the option too (the coverage-host job builds with it).
     add_compile_options(--coverage -O0 -fprofile-update=atomic)
     add_link_options(--coverage)
 endif()
