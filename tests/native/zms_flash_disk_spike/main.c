@@ -1,21 +1,32 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Spike only, not a Crux test: Zephyr ZMS over the flash-disk driver (512-byte write block) on the
- * eMMC model. It was written on a machine without a Zephyr toolchain and has not been built or run.
- * Run it in the Dev Container with:
- *   west build -p -b native_sim tests/native/zms_flash_disk_spike && ./build/zephyr/zephyr.exe
- * It prints the disk writes and flushes per store and the test thread's peak stack use. Nothing
- * here is evidence about an eMMC device.
+ * eMMC model. scripts/test-emmc-flash-disk.sh builds it for native_sim/native/64 and runs it:
+ * it prints the disk writes and flushes per store and the test thread's peak stack use.
+ *
+ * With --zms-replay the spike suite is skipped and the zms_replay suite runs instead, for
+ * run_zms_replay.py:
+ *   --zms-replay=record  erase the partition, mount, then store the record and the counter in turn
+ *                        REPLAY_STORES times, with trace mark 2i-1 after record store i and mark 2i
+ *                        after counter store i (use with --emmc-image and --emmc-trace)
+ *   --zms-replay=check   mount the medium given with --emmc-image and print what ZMS reads
+ * Nothing here is evidence about an eMMC device.
  */
 #include "emmc_sim.h"
 
+#include <cmdline.h>
+#include <posix_native_task.h>
+
 #include <errno.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <zephyr/drivers/flash.h>
 #include <zephyr/kernel.h>
 #include <zephyr/kvss/zms.h>
 #include <zephyr/storage/flash_map.h>
+#include <zephyr/sys/byteorder.h>
+#include <zephyr/sys/crc.h>
 #include <zephyr/ztest.h>
 
 #define PART zms_record_partition
@@ -23,7 +34,29 @@
 #define COUNTER_ID 2u /* 4 bytes: stored inside the entry, one block */
 #define STORES 200u   /* enough to turn every sector many times */
 
+/* The replay workload. Both values carry their own CRC-32 and are longer than 8 bytes, so ZMS
+ * stores them outside the entry. run_zms_replay.py decodes the same layouts. */
+#define REPLAY_STORES 12u /* turns the four sectors several times */
+#define REPLAY_RECORD_SIZE 20u
+#define REPLAY_COUNTER_SIZE 12u
+
 static struct zms_fs fs;
+static const char *replay_mode;
+
+static void add_options(void)
+{
+    static struct args_struct_t options[] = {
+        {.option = "zms-replay",
+         .name = "mode",
+         .type = 's',
+         .dest = (void *)&replay_mode,
+         .descript = "record: the power-cut replay workload; check: mount and print the values"},
+        ARG_TABLE_ENDMARKER,
+    };
+
+    native_add_command_line_opts(options);
+}
+NATIVE_TASK(add_options, PRE_BOOT_1, 10);
 
 static int mount(void)
 {
@@ -73,22 +106,23 @@ ZTEST(zms_spike, test_record_and_counter_survive_gc_and_remount)
         memset(record, (int)(i & 0xffu), sizeof(record));
         emmc_sim_reset_stats();
         emmc_sim_get_stats(&before);
-        zassert_equal(zms_write(&fs, RECORD_ID, record, sizeof(record)), sizeof(record));
+        zassert_equal(zms_write(&fs, RECORD_ID, record, sizeof(record)), (ssize_t)sizeof(record));
         emmc_sim_get_stats(&after);
         if (i <= 8u) {
             TC_PRINT("record store %u: %u writes, %u flushes\n", i, after.writes - before.writes,
                      after.flush_commands - before.flush_commands);
         }
         counter = i;
-        zassert_equal(zms_write(&fs, COUNTER_ID, &counter, sizeof(counter)), sizeof(counter));
-        zassert_equal(zms_read(&fs, RECORD_ID, back, sizeof(back)), sizeof(back));
+        zassert_equal(zms_write(&fs, COUNTER_ID, &counter, sizeof(counter)),
+                      (ssize_t)sizeof(counter));
+        zassert_equal(zms_read(&fs, RECORD_ID, back, sizeof(back)), (ssize_t)sizeof(back));
         zassert_mem_equal(back, record, sizeof(record));
     }
 
     zassert_ok(mount(), "remount, as after a reset");
-    zassert_equal(zms_read(&fs, RECORD_ID, back, sizeof(back)), sizeof(back));
+    zassert_equal(zms_read(&fs, RECORD_ID, back, sizeof(back)), (ssize_t)sizeof(back));
     zassert_mem_equal(back, record, sizeof(record));
-    zassert_equal(zms_read(&fs, COUNTER_ID, &got, sizeof(got)), sizeof(got));
+    zassert_equal(zms_read(&fs, COUNTER_ID, &got, sizeof(got)), (ssize_t)sizeof(got));
     zassert_equal(got, STORES);
     uint32_t cycles = 0;
     zassert_ok(zms_get_num_cycles(&fs, &cycles));
@@ -108,4 +142,93 @@ static void report_stack(void *fixture)
     }
 }
 
-ZTEST_SUITE(zms_spike, NULL, setup, NULL, report_stack, NULL);
+static bool replay_off(const void *state)
+{
+    ARG_UNUSED(state);
+    return replay_mode == NULL;
+}
+
+static bool replay_on(const void *state)
+{
+    ARG_UNUSED(state);
+    return replay_mode != NULL;
+}
+
+ZTEST_SUITE(zms_spike, replay_off, setup, NULL, report_stack, NULL);
+
+/* Sequence, 12 fill bytes, CRC-32 of the first 16 bytes. */
+static void encode_record(uint32_t seq, uint8_t out[REPLAY_RECORD_SIZE])
+{
+    sys_put_le32(seq, out);
+    memset(&out[4], (int)(seq & 0xffu), 12);
+    sys_put_le32(crc32_ieee(out, 16), &out[16]);
+}
+
+/* Value, its inverse, CRC-32 of the first 8 bytes. */
+static void encode_counter(uint32_t value, uint8_t out[REPLAY_COUNTER_SIZE])
+{
+    sys_put_le32(value, out);
+    sys_put_le32(~value, &out[4]);
+    sys_put_le32(crc32_ieee(out, 8), &out[8]);
+}
+
+static void replay_record(void)
+{
+    uint8_t record[REPLAY_RECORD_SIZE];
+    uint8_t counter[REPLAY_COUNTER_SIZE];
+
+    zassert_ok(flash_erase(PARTITION_DEVICE(PART), PARTITION_OFFSET(PART), PARTITION_SIZE(PART)));
+    zassert_ok(mount());
+    for (uint32_t i = 1; i <= REPLAY_STORES; i++) {
+        encode_record(i, record);
+        zassert_equal(zms_write(&fs, RECORD_ID, record, sizeof(record)), (ssize_t)sizeof(record));
+        emmc_sim_trace_mark(2u * i - 1u);
+        encode_counter(i, counter);
+        zassert_equal(zms_write(&fs, COUNTER_ID, counter, sizeof(counter)),
+                      (ssize_t)sizeof(counter));
+        emmc_sim_trace_mark(2u * i);
+    }
+    printk("ZMS_REPLAY recorded stores=%u\n", REPLAY_STORES);
+}
+
+static void to_hex(char *out, const uint8_t *data, ssize_t length)
+{
+    out[0] = '\0';
+    for (ssize_t i = 0; i < length; i++) {
+        (void)snprintf(&out[2 * i], 3, "%02x", data[i]);
+    }
+}
+
+/* One line, so that run_zms_replay.py finds it among the log output. */
+static void replay_check(void)
+{
+    uint8_t record[REPLAY_RECORD_SIZE] = {0};
+    uint8_t counter[REPLAY_COUNTER_SIZE] = {0};
+    char record_hex[2 * REPLAY_RECORD_SIZE + 1] = "";
+    char counter_hex[2 * REPLAY_COUNTER_SIZE + 1] = "";
+    ssize_t record_rc = 0;
+    ssize_t counter_rc = 0;
+    int rc = mount();
+
+    if (rc == 0) {
+        record_rc = zms_read(&fs, RECORD_ID, record, sizeof(record));
+        counter_rc = zms_read(&fs, COUNTER_ID, counter, sizeof(counter));
+        to_hex(record_hex, record, record_rc);
+        to_hex(counter_hex, counter, counter_rc);
+    }
+    printk("ZMS_REPLAY check mount=%d record=%d:%s counter=%d:%s\n", rc, (int)record_rc, record_hex,
+           (int)counter_rc, counter_hex);
+}
+
+ZTEST(zms_replay, test_replay)
+{
+    if (strcmp(replay_mode, "record") == 0) {
+        replay_record();
+    } else if (strcmp(replay_mode, "check") == 0) {
+        replay_check();
+    } else {
+        ztest_test_fail();
+    }
+}
+
+ZTEST_SUITE(zms_replay, replay_on, setup, NULL, NULL, NULL);

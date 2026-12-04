@@ -77,3 +77,6 @@ grep -Eq '^OK$' "$out/replay_harness.log"
 python3 "$repo/tests/native/emmc_flash_replay/run_driver_replay.py" \
     --exe "$out/replay/zephyr/zephyr.exe" --exe-nofix "$out/replay-control/zephyr/zephyr.exe" \
     --out "$out/replay.json"
+(cd "$workspace" && west build -p always -b native_sim/native/64 -d "$out/zms-spike" "$repo/tests/native/zms_flash_disk_spike")
+"$out/zms-spike/zephyr/zephyr.exe" 2>&1 | tee "$out/zms_spike.log"; grep -q 'PROJECT EXECUTION SUCCESSFUL' "$out/zms_spike.log"
+python3 "$repo/tests/native/zms_flash_disk_spike/run_zms_replay.py" --exe "$out/zms-spike/zephyr/zephyr.exe" --out "$out/zms_replay.json"
