@@ -18,8 +18,8 @@ python scripts/framework/check_include_domains.py --checker "$PWD/templates/prod
 
 The first command checks the eight trees of `RULES` in the script: `tests/framework/fixture/image/src` (the `main()` of the base image and of
 `minimal`), the trees of the framework module (`framework/include`, `framework/test/include`, `framework/src`, `framework/compose`,
-`framework/ports/zephyr`), the fixture application `tests/framework/fixture` and the application template's
-application `templates/product/app`, against the public
+`framework/ports/zephyr`), the fixture application `tests/framework/fixture` and the application of the template,
+`templates/product/app`, against the public
 `<crux/NAME.h>` headers of the checkout. The second is the product include check, the script
 `templates/product/check_domain_includes.py` of Crux (see [the glossary](glossary.md#boundary-and-zones)).
 The second command runs it on a copy of the framework's tracked files. In product mode (`--product`) it reads every C
