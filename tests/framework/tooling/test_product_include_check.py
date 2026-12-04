@@ -42,6 +42,13 @@ class InTreeIncludeChecks(unittest.TestCase):
             for name in PIN_NAMES:
                 self.assertNotIn(name, env, f"{job}: {name}")
 
+    @ci_map.needs_workflows
+    def test_the_workflow_sets_no_pins(self):
+        workflow = (ROOT / ".github" / "workflows" / "framework.yml").read_text()
+        for name in PIN_NAMES:
+            self.assertNotIn(name, workflow)
+        self.assertNotIn("include-check-pins", workflow)
+
     def test_the_jenkins_runner_exports_no_pins(self):
         run_job = (ROOT / "scripts" / "ci" / "jenkins" / "run-job.sh").read_text()
         self.assertNotIn("include-check-pins", run_job)
