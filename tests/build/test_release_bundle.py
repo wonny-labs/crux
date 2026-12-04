@@ -42,8 +42,8 @@ IMAGE = b"\x10\x20\x30\x40" * 16
 CONFIG = b"CONFIG_LOG=y\n# a comment\n# CONFIG_SHELL is not set\n\nCONFIG_MAIN_STACK_SIZE=4096\n"
 TARGET = "example_board@1//qspi"
 TOPDIR = "/workspace"  # the west workspace that build_info.yml of the build would name
-LOCK = "manifest:\n  projects:\n    - name: crux-pilot\n      revision: db5adca\n"
-PINS = "CONTRACT crux-pilot db5adca28bd3\nOK zephyr dccb09599635\n"
+LOCK = "manifest:\n  projects:\n    - name: crux\n      revision: db5adca\n"
+PINS = "CONTRACT crux db5adca28bd3\nOK zephyr dccb09599635\n"
 HASH_A = "a" * 64
 HASH_B = "b" * 64
 REQUIRED = (

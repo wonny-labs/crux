@@ -83,11 +83,19 @@ exit 0
     def move_repo(self, name):
         self.repo = self.repo.rename(self.workspace / name)
 
-    def test_the_older_folder_name_is_still_accepted(self):
+    def test_the_folder_crux_gives_no_deprecation_note(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("deprecated", result.stderr)
+
+    def test_the_deprecated_folder_name_crux_pilot_is_still_accepted_and_says_so(self):
+        # Clones made before the rename sit in a folder named crux-pilot.
         self.move_repo("crux-pilot")
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.update_call()
+        self.assertIn("crux-pilot is deprecated", result.stderr)
+        self.assertIn("docs/getting-started.md#", result.stderr)
 
     def test_another_folder_name_is_refused_before_west_runs(self):
         self.move_repo("crux-main")

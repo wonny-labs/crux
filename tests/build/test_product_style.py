@@ -214,7 +214,7 @@ class StyleFilesTest(unittest.TestCase):
                      "/ws/product/tests/unit/fake.h"):
             self.assertIsNotNone(effective.search(path), path)
         for path in ("/ws/zephyr/include/zephyr/kernel.h", "/ws/build/zephyr/include/generated/x.h",
-                     "/ws/crux-pilot/components/gpio/include/crux/gpio.h",
+                     "/ws/crux/components/gpio/include/crux/gpio.h",
                      "/ws/zephyr/drivers/sensor/bme280/bme280.h", "/ws/zephyr/tests/lib/x.h",
                      "/ws/product/build/zephyr/include/generated/autoconf.h",
                      "/ws/product/modules/vendor/include/x.h", "/ws/other/product/app/x.h"):

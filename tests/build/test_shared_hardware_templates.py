@@ -137,7 +137,7 @@ class HardwareModuleStructureTest(unittest.TestCase):
     def test_url_check_refuses_a_lookalike_owner(self):
         self.assertTrue(allowed_url("https://github.com/wonny-labs"))
         self.assertTrue(allowed_url("https://github.com/wonny-labs/crux"))
-        self.assertFalse(allowed_url("https://github.com/wonny-labs-other/crux-pilot"))
+        self.assertFalse(allowed_url("https://github.com/wonny-labs-other/crux"))
         self.assertFalse(allowed_url("https://git.example/scm/acme-other"))
 
     def test_kconfig_sources_the_driver_menu(self):

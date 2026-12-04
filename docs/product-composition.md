@@ -209,7 +209,26 @@ The master switch of the Crux Zephyr module is `CONFIG_CRUX_MODULE`. It was rena
 - Replace `ZEPHYR_CRUX_PILOT_MODULE_DIR` by `ZEPHYR_CRUX_MODULE_DIR` in CMake files.
 - Replace `CONFIG_ZEPHYR_CRUX_PILOT_MODULE` by `CONFIG_ZEPHYR_CRUX_MODULE` in Kconfig, `prj.conf`, overlays and C code.
 
-The master switch `CONFIG_CRUX_MODULE` is unchanged. `west.yml` places Crux at `crux`. `scripts/bootstrap-zephyr.sh` expects that folder and, until the consumers have moved, also accepts `crux-pilot`.
+The master switch `CONFIG_CRUX_MODULE` is unchanged. `west.yml` places Crux at `crux`.
+
+### Old name crux-pilot
+
+`crux-pilot` is the old name of the Crux project and of its clone folder, kept only until products and clones have moved to `crux`. The tools still accept it, and print one note on standard error when they pick it up by default. Exit status, output files and pull request text do not change.
+
+| Tool | Accepts `crux-pilot` as |
+| --- | --- |
+| `scripts/bootstrap-zephyr.sh` | The clone folder name, as well as `crux` |
+| `scripts/update-crux-pin.py`, `scripts/crux-pin-bot.py`, `scripts/crux-pin-stage.py` | The project name in the product manifest, when `--project` is not given. `update-crux-pin.py` prints the note; the other two run it. `crux-pin-stage.py` runs the copy at the pinned Crux revision, so its note appears once the pin includes it |
+| `scripts/framework/check_include_domains.py` | The Crux folder beside the `--repo` repository, when `--crux-root` is not given |
+
+`west crux-pins` finds Crux from its own location, so any project name works. `--project crux-pilot` and `--crux-root` keep working and print no note.
+
+To move a product off the old name:
+
+1. In the product `west.yml`, rename the project `crux-pilot` to `crux`. Without a `path:`, the next `west update` checks Crux out again at `crux`, beside the old `crux-pilot` folder, which west then ignores. Add `path: crux-pilot` to keep the old folder, or change every product file that names that folder. Without a `url:` or `repo-path:`, the fetch URL becomes `<url-base>/crux`, the repository's current name.
+2. In each existing workspace, run `west update`, and start every build directory again (`west build -p always`), because CMake caches hold the old paths.
+
+To move a clone, rename its folder to `crux`, then run `west config manifest.path crux` in the workspace. That is the local setting where west records the folder of the manifest repository. Then start every build directory again, because CMake caches hold absolute paths, and reopen the Dev Container, which opens the folder by name.
 
 ## Modifying third-party code
 
@@ -421,7 +440,7 @@ The push goes to the `url` of the remote `origin`, never to its `pushurl`, or to
 | Option | Default | Use |
 | --- | --- | --- |
 | `--manifest PATH` | `west.yml` | The product manifest |
-| `--project NAME` | `crux` or `crux-pilot` | The Crux project |
+| `--project NAME` | `crux`, or the old name `crux-pilot` | The Crux project |
 | `--to REV` | Head of `--branch` | A full SHA, branch or tag. A short SHA is refused. A full SHA is taken as given |
 | `--branch NAME` | `main` | The Crux branch to follow, resolved with `git ls-remote` |
 | `--remote-url URL` | The manifest's URL | A mirror |

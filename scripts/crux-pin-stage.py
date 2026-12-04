@@ -31,6 +31,7 @@ READY = DONE = 0
 ERROR = 1
 NOTHING = 3
 FOREIGN = 4
+# crux-pilot is the name before the rename. update-crux-pin.py, which prepare runs, prints the note for it.
 CRUX_NAMES = ("crux", "crux-pilot")
 SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 BOT_SCRIPTS = ("update-crux-pin.py", "open-pin-pr.py")
@@ -169,7 +170,7 @@ def main(argv=None):
         p = sub.add_parser(name)
         p.add_argument("--workdir", required=True, help="a directory outside any workspace; empty for prepare")
         p.add_argument("--manifest", default="west.yml", help="the product manifest (default: west.yml)")
-        p.add_argument("--project", help="the Crux project (default: the project named crux or crux-pilot)")
+        p.add_argument("--project", help="the Crux project (default: crux, or the deprecated crux-pilot)")
         if name == "prepare":
             p.add_argument("--product-remote", required=True, help="the product's URL, cloned and pushed to")
             p.add_argument("--crux-remote", required=True, help="Crux's URL")
