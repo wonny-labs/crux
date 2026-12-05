@@ -2,7 +2,7 @@
 
 This guide is for anyone who changes Crux: which checks to run before a pull request, how to run one test while you work, and how the Zephyr scripts pick a board. The [test suites reference](suites.md) lists every suite, its runner and what it proves.
 
-No suite operates hardware, except the physical suites under `target/` (`scripts/test-target.sh` and the `capture_m3*.py` runners), which reset a flashed EVKB through J-Link and need a separately authorised hardware run. A Host, `native_sim` or simulator result is not board evidence, and a cross-build shows only that an image links. Other physical runs go through the [device-control tool](../tools/device_control/README.md).
+No suite operates hardware, except the physical suites under `target/` (`scripts/test-target.sh` and the `capture_probe*.py` runners), which reset a flashed EVKB through J-Link and need a separately authorised hardware run. A Host, `native_sim` or simulator result is not board evidence, and a cross-build shows only that an image links. Other physical runs go through the [device-control tool](../tools/device_control/README.md).
 
 ## Before you open a pull request
 

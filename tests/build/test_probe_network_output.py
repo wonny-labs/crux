@@ -5,8 +5,8 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'target'))
-from m3_network_output import validate_native_records, logger_pairs, logger_checkpoint, acknowledged_rows
-from m3_uart import exact_event_rows
+from probe_network_output import validate_native_records, logger_pairs, logger_checkpoint, acknowledged_rows
+from probe_uart import exact_event_rows
 
 
 def fixture():
@@ -77,8 +77,8 @@ class NativeOutput(unittest.TestCase):
         with self.assertRaises(ValueError):logger_pairs(later_missing,allow_prefix=True)
 
     def test_full_stage_oracle_checks_pre_ack_resources(self):
-        from test_m3_network_oracle import fixture as stage_fixture, LINUX
-        from m3_network_oracle import validate_stage
+        from test_probe_network_oracle import fixture as stage_fixture, LINUX
+        from probe_network_oracle import validate_stage
         rows,peer=stage_fixture()
         rows.insert(0,(1.,'M3_NET_RESOURCE monotonic_ms=1000 owned=0 contexts=0 rx_pkt_free=16 tx_pkt_free=16 rx_buf_free=32 tx_buf_free=32'))
         expanded=[]

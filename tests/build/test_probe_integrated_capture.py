@@ -2,7 +2,7 @@ import sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import Mock,patch,MagicMock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'target'))
-import capture_m3_integrated as run
+import capture_probe_integrated as run
 import types
 
 class IntegratedCaptureControls(unittest.TestCase):
@@ -54,7 +54,7 @@ class IntegratedCaptureControls(unittest.TestCase):
 
 
     def test_final_normal_checks_tail_after_receiver_finish(self):
-        from test_m3_integrated_oracle import functional_fixture,SOURCE,BASE
+        from test_probe_integrated_oracle import functional_fixture,SOURCE,BASE
         rows,_=functional_fixture()
         baseline=[(t,line.replace('commands=1','commands=0').replace('network_active=1','network_active=0')) for t,line in rows if t<BASE+5 and not any(name in line for name in ('M3_NET_WINDOW ','M3_NET_EXCHANGE ','M3_NET_CLEANUP '))]
         for tail in ('M3_NET_WORK sequence=1 completed_ms=4000 result=0','FATAL ERROR after baseline'):
@@ -85,7 +85,7 @@ class IntegratedCaptureControls(unittest.TestCase):
 
 
     def test_initial_fifth_stack_must_complete_once_in_order(self):
-        from test_m3_integrated_oracle import functional_fixture,SOURCE,BASE
+        from test_probe_integrated_oracle import functional_fixture,SOURCE,BASE
         rows,_=functional_fixture()
         fresh=[(t,line) for t,line in rows if t<BASE+5]
         index=[i for i,(_,line) in enumerate(fresh) if 'M3_STACK ' in line][4]

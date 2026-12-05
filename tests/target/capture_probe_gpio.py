@@ -10,10 +10,10 @@ import re
 import subprocess
 import sys
 import termios
-import m3_clock as time
+import probe_clock as time
 import traceback
 
-from capture_m3 import (Receiver, check_owners, commander, drain, normal_result,
+from capture_probe import (Receiver, check_owners, commander, drain, normal_result,
                         require, select_uart, sha, verify_jlink_tools, verify_manifest)
 
 

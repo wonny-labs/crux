@@ -5,8 +5,8 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'target'))
-from m3_errno import verify_errno_map, NAMES
-from prepare_m3_errno import preprocess_command
+from probe_errno import verify_errno_map, NAMES
+from prepare_probe_errno import preprocess_command
 
 
 def digest(value):

@@ -1,4 +1,4 @@
-"""Receive-timed oracle for the bounded independent M3 watchdog scenario."""
+"""Receive-timed oracle for the bounded independent probe watchdog scenario."""
 import re
 
 

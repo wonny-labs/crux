@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'target'))
-import capture_m3_network as runner
+import capture_probe_network as runner
 
 
 class NetworkCaptureControls(unittest.TestCase):

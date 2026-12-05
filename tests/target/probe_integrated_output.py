@@ -1,9 +1,9 @@
 """Additional native-output evidence; existing integrated functional limits are unchanged."""
 import re
-from m3_health_oracle import require
-from m3_image import check_record_loss
-from m3_integrated_oracle import stacks
-from m3_network_output import exact_record
+from probe_health_oracle import require
+from probe_image import check_record_loss
+from probe_integrated_oracle import stacks
+from probe_network_output import exact_record
 
 
 def planned_reset_rows(rows):
@@ -152,7 +152,7 @@ def idle_logger_checkpoint(rows):
 def _retained_prefix(rows, role):
     """Identify the prior role at a planned reset; never use its rows as new evidence."""
     if role == 'original':
-        from capture_m3_network import validate_normal_prefix
+        from capture_probe_network import validate_normal_prefix
         return validate_normal_prefix(rows)
     require(role in ('probe', 'normal'), 'Unknown preceding integrated role')
     for _,line in rows:

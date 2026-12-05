@@ -141,18 +141,26 @@ class ShortForms(unittest.TestCase):
 MILESTONE_PROBE_NAME = re.compile(r"(?:(?<![A-Za-z0-9_])|(?<=CONFIG_))CRUX_(?:M3(?:_\w*)?|CONTROLLER_M3)\b")
 HISTORY = ("docs/evidence/", "docs/baseline.md", "docs/implementation-status.md", "docs/plans/", "docs/decisions/",
            "docs/framework/changelog.md")
+# The same rule for the probe's private C, CMake and Python names and its tool file names.
+LOWERCASE_MILESTONE_NAME = re.compile(r"(?<![A-Za-z0-9_])crux_m3_\w+")
+MILESTONE_FILE_NAME = re.compile(r"(?:^|_)m3(?:_|\.)")
+# The pinned Zephyr patch defines these two. Renaming them changes PATCHED_SHA256 in the protected
+# scripts/prepare-nxp-mdio.py, so they wait for an approved change of that script.
+PATCH_OWNED_NAMES = {"crux_m3_mdio_failure", "crux_m3_mdio_failure_get"}
+
+
+def live_files():
+    names = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], check=True,
+                           capture_output=True).stdout.decode().split("\0")
+    return [name for name in names if name and not name.startswith(HISTORY)
+            and (REPO / name).is_file() and not (REPO / name).is_symlink()]
 
 
 class IntegrationProbeNames(unittest.TestCase):
     def test_no_tracked_file_uses_a_milestone_probe_name(self):
-        names = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], check=True,
-                               capture_output=True).stdout.decode().split("\0")
         found = []
-        for name in names:
-            path = REPO / name
-            if not name or name.startswith(HISTORY) or not path.is_file() or path.is_symlink():
-                continue
-            text = path.read_text(encoding="utf-8", errors="replace")
+        for name in live_files():
+            text = (REPO / name).read_text(encoding="utf-8", errors="replace")
             found += [f"{name}: {hit}" for hit in sorted(set(MILESTONE_PROBE_NAME.findall(text)))]
         self.assertEqual([], found)
 
@@ -167,6 +175,28 @@ class IntegrationProbeNames(unittest.TestCase):
     def test_the_scan_leaves_the_new_and_other_names_alone(self):
         text = "CONFIG_CRUX_INTEGRATION_PROBE_TEST_COMMANDS CRUX_M30 MY_CRUX_M3_X CRUX_CONTROLLER_M35\n"
         self.assertEqual([], MILESTONE_PROBE_NAME.findall(text))
+
+    def test_no_tracked_file_uses_a_lowercase_milestone_probe_name(self):
+        found = []
+        for name in live_files():
+            text = (REPO / name).read_text(encoding="utf-8", errors="replace")
+            found += [f"{name}: {hit}" for hit in sorted(set(LOWERCASE_MILESTONE_NAME.findall(text)))
+                      if hit not in PATCH_OWNED_NAMES]
+        self.assertEqual([], found)
+
+    def test_the_lowercase_scan_finds_milestone_names_and_leaves_others(self):
+        old = "crux_" + "m3"
+        text = f"{old}_deferred_start(); set({old}_source) {old}_mdio_failure crux_m30 my{old}_x\n"
+        self.assertEqual([f"{old}_deferred_start", f"{old}_source", f"{old}_mdio_failure"],
+                         LOWERCASE_MILESTONE_NAME.findall(text))
+
+    def test_no_test_tool_file_name_carries_the_milestone_name(self):
+        self.assertEqual([], [name for name in live_files()
+                              if name.startswith("tests/") and MILESTONE_FILE_NAME.search(name.rsplit("/", 1)[-1])])
+
+    def test_the_probe_kconfig_prompts_name_no_milestone(self):
+        kconfig = (REPO / "tests/board_images/integration_probe/Kconfig").read_text(encoding="utf-8")
+        self.assertEqual([], [line.strip() for line in kconfig.splitlines() if re.search(r"\bM3\b", line)])
 
     def test_the_probe_kconfig_uses_the_registered_prefix(self):
         kconfig = (REPO / "tests/board_images/integration_probe/Kconfig").read_text(encoding="utf-8")

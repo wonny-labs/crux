@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'target'))
-import capture_m3_network as m3net
+import capture_probe_network as m3net
 import capture_m5_network as runner
 import m5_bench
 import m5_capture_adapter as adapter
@@ -103,12 +103,12 @@ class LeaseIdentity(unittest.TestCase):
             calls.append(command)
             path.write_text(outputs[command[0]])
             return outputs[command[0]]
-        import capture_m3
+        import capture_probe
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(m3net, 'guard_check') as guard, \
                 patch.object(m3net, 'check_route', return_value=True) as route, \
                 patch.object(m3net, 'run_checked', side_effect=run_checked), \
-                patch.object(capture_m3, 'check_owners'):
+                patch.object(capture_probe, 'check_owners'):
             (Path(directory) / 'lease-1-route.txt').write_text(outputs['route'])
             self.lease(directory).verify('acquire_exclusive_probe_uart_and_nic')
         self.assertEqual(guard.call_args.kwargs, dict(uart='/dev/cu.usbmodem11402'))
@@ -117,7 +117,7 @@ class LeaseIdentity(unittest.TestCase):
         self.assertIn(['networksetup', '-getinfo', 'AX88179 3'], calls)
 
     def test_service_with_old_mac_or_missing_static_address_is_refused(self):
-        import capture_m3
+        import capture_probe
         good = 'Manual Configuration\nIP address: 192.168.77.1\nSubnet mask: 255.255.255.0\nRouter: (null)\nEthernet Address: 00:24:9b:6e:f7:7f\n'
         iface = 'ether 00:24:9b:6e:f7:7f\ninet 192.168.77.1 netmask 0xffffff00\nstatus: active\n'
         route = '   route to: 192.168.77.2\ndestination: 192.168.77.0\n       mask: 255.255.255.0\n  interface: en13\n      flags: <UP,DONE,STATIC>\n'
@@ -130,17 +130,17 @@ class LeaseIdentity(unittest.TestCase):
                 return text
             with self.subTest(bad=bad), tempfile.TemporaryDirectory() as directory, \
                     patch.object(m3net, 'guard_check'), patch.object(m3net, 'check_route', return_value=True), \
-                    patch.object(m3net, 'run_checked', side_effect=run_checked), patch.object(capture_m3, 'check_owners'):
+                    patch.object(m3net, 'run_checked', side_effect=run_checked), patch.object(capture_probe, 'check_owners'):
                 (Path(directory) / 'lease-1-route.txt').write_text(route)
                 with self.assertRaises(ValueError):
                     self.lease(directory).verify('x')
 
     def test_missing_or_stale_guard_stops_before_any_other_query(self):
-        import capture_m3
+        import capture_probe
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(m3net, 'guard_check', side_effect=m3net.HardwareStop('Current mount protection unverified')), \
                 patch.object(m3net, 'check_route') as route, patch.object(m3net, 'run_checked') as run_checked, \
-                patch.object(capture_m3, 'check_owners') as owners:
+                patch.object(capture_probe, 'check_owners') as owners:
             with self.assertRaises(m3net.HardwareStop):
                 self.lease(directory).verify('x')
             route.assert_not_called(); run_checked.assert_not_called(); owners.assert_not_called()
@@ -436,7 +436,7 @@ class OwnerInventory(unittest.TestCase):
 
     def test_the_capture_adapter_accepts_the_real_lsof_answers_and_refuses_a_foreign_owner(self):
         import os
-        import capture_m3
+        import capture_probe
         import host_fixtures
         with tempfile.TemporaryDirectory() as directory:
             lease = adapter.M3UARTLease({}, Path(directory))
@@ -448,7 +448,7 @@ class OwnerInventory(unittest.TestCase):
                     self.assertEqual(len(command), 3)         # one node per call: lsof exits 1 when a named file is not open
                     return answers['tty' if '/dev/tty.' in command[2] else 'cu']
                 return answers[command[0]]
-            with patch.object(m3net, 'guard_check', lambda *a, **k: None), patch.object(capture_m3, 'inventory', inventory):
+            with patch.object(m3net, 'guard_check', lambda *a, **k: None), patch.object(capture_probe, 'inventory', inventory):
                 lease.verify('acquire_exclusive_probe_uart_and_nic')
                 for name, key, answer in (
                         ('a second owner', 'cu', subprocess.CompletedProcess([], 0, (self.REAL % os.getpid()) + 'p999\nf3\n', '')),

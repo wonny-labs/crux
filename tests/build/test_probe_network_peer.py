@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location(
-    'm3_network_peer', Path(__file__).resolve().parents[1] / 'target/m3_network_peer.py')
+    'probe_network_peer', Path(__file__).resolve().parents[1] / 'target/probe_network_peer.py')
 peer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(peer)
 

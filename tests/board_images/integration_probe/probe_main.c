@@ -81,7 +81,7 @@ static void publish_network(struct network_snapshot value)
 static bool fault_budget(int64_t now, int64_t request_deadline)
 {
     struct network_snapshot value = read_network();
-    return value.active && controller_m3_fault_allowed(now, request_deadline, value.window_end_ms);
+    return value.active && controller_probe_fault_allowed(now, request_deadline, value.window_end_ms);
 }
 
 static void run_network(void *a, void *b, void *c)
@@ -365,15 +365,16 @@ static int report_status(const struct shell *shell, size_t argc, char **argv)
 }
 
 SHELL_STATIC_SUBCMD_SET_CREATE(
-    m3_commands, SHELL_CMD(arm, NULL, "Arm the reviewed watchdog probe", request_arm),
+    probe_commands, SHELL_CMD(arm, NULL, "Arm the reviewed watchdog probe", request_arm),
     SHELL_CMD(stall, NULL, "Stall critical work once", request_stall),
-    SHELL_CMD(status, NULL, "Report M3 scope", report_status),
+    SHELL_CMD(status, NULL, "Report the probe scope", report_status),
 #if defined(CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED)
     SHELL_CMD(network, NULL, "Start one bounded network window", request_network),
     SHELL_CMD(stall_network, NULL, "Stall the network owner once", request_network_stall),
 #endif
     SHELL_SUBCMD_SET_END);
-SHELL_CMD_REGISTER(m3, &m3_commands, "Development-only independent M3 probe", NULL);
+/* The command name is part of the UART protocol that tests/target/capture_probe*.py send. */
+SHELL_CMD_REGISTER(m3, &probe_commands, "Development-only independent integration probe", NULL);
 #endif
 
 static int arm_watchdog(const struct device *watchdog)
@@ -462,7 +463,7 @@ int main(void)
         if (atomic_cas(&arm_request, 1, 0)) {
 #if defined(CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED)
             if (!healthy || !net.active ||
-                !controller_m3_arm_allowed(now, continuous_health_ms, net.window_end_ms)) {
+                !controller_probe_arm_allowed(now, continuous_health_ms, net.window_end_ms)) {
 #else
             if (!healthy || continuous_health_ms < 0 || now - continuous_health_ms < 1000) {
 #endif
@@ -517,7 +518,7 @@ int main(void)
             /* Observe before enqueueing this report, without affecting health decisions. */
             int64_t queued_at = k_uptime_get();
             unsigned int queued = log_buffered_cnt();
-            struct m3_logger_resources logger = m3_logger_resources_get();
+            struct probe_logger_resources logger = probe_logger_resources_get();
 #endif
             size_t worker_unused = 0;
             size_t main_unused = 0;

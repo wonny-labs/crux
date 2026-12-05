@@ -58,14 +58,14 @@ bool controller_health_joint_observe(controller_health_t *time_health,
     return time_ok && network_ok;
 }
 
-bool controller_m3_arm_allowed(int64_t now_ms, int64_t healthy_since_ms, int64_t window_end_ms)
+bool controller_probe_arm_allowed(int64_t now_ms, int64_t healthy_since_ms, int64_t window_end_ms)
 {
     return now_ms >= 0 && healthy_since_ms >= 0 && now_ms >= healthy_since_ms &&
            window_end_ms >= now_ms && now_ms - healthy_since_ms >= 1000 &&
            window_end_ms - now_ms >= 40000;
 }
 
-bool controller_m3_fault_allowed(int64_t now_ms, int64_t request_deadline_ms, int64_t window_end_ms)
+bool controller_probe_fault_allowed(int64_t now_ms, int64_t request_deadline_ms, int64_t window_end_ms)
 {
     return now_ms >= 0 && request_deadline_ms > now_ms && window_end_ms >= now_ms &&
            window_end_ms - now_ms >= 25000;

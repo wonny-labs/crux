@@ -16,7 +16,7 @@ import struct
 
 from image_profile import ImageProfile, MAX_CAPTURE_SECONDS
 import patched_zephyr as zephyr_freeze
-from m3_image import check_image_bytes, check_optimization, require
+from probe_image import check_image_bytes, check_optimization, require
 
 NAME = 'crux-mgmt-bench-rt1060-evkb-b'          # the image id of the declaration and of the banner; the registry key must equal it
 MANIFEST_PATH = 'crux-pilot'

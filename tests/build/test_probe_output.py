@@ -4,9 +4,9 @@ from pathlib import Path
 import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'target'))
-from m3_image import check_record_loss, check_record_output, check_image
-from test_m3_image import fixture
-from capture_m3_network import phy_diagnostic_mode
+from probe_image import check_record_loss, check_record_output, check_image
+from test_probe_image import fixture
+from capture_probe_network import phy_diagnostic_mode
 
 ROOT = Path(__file__).resolve().parents[2]
 

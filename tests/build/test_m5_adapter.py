@@ -323,26 +323,26 @@ class LeaseCleanup(unittest.TestCase):
 class ResetReserve(unittest.TestCase):
     def test_slow_guard_never_starts_reset_after_reserve_expires(self):
         from unittest.mock import patch
-        import capture_m3
+        import capture_probe
         with tempfile.TemporaryDirectory() as directory:
             binary=Path(directory)/'m5.bin';binary.write_bytes(b'software fixture')
             lease=adapter.M3UARTLease({},Path(directory),image_binary=binary,image_sha256=runner.sha(binary));clock=Clock()
             def slow(*_):clock.value=500.
             lease.verify=slow
-            with patch.object(capture_m3,'commander') as commander:
+            with patch.object(capture_probe,'commander') as commander:
                 with self.assertRaises(ValueError):lease.reset(1,Path(directory)/'reset.log',deadline=530.,clock=clock)
                 commander.assert_not_called()
     def test_accepted_identity_checked_after_exact_same_owner_reset(self):
         from unittest.mock import patch
-        import capture_m3
+        import capture_probe
         with tempfile.TemporaryDirectory() as directory:
             binary=Path(directory)/'m5.bin';binary.write_bytes(b'software fixture')
             lease=adapter.M3UARTLease({},Path(directory),image_binary=binary,image_sha256=runner.sha(binary));lease.verify=lambda *_:None
             text='CPUID register: 0x411FC271\nDPIDR: 0x0BD11477\nS/N: 602003106\nCortex-M7\nVTref = 3.300 V\n'
-            with patch.object(capture_m3,'commander',side_effect=[text,text+'Verify successful',text]) as commander:
+            with patch.object(capture_probe,'commander',side_effect=[text,text+'Verify successful',text]) as commander:
                 lease.reset(1,Path(directory)/'reset.log',deadline=500.,clock=Clock())
                 self.assertEqual([call.args[1] for call in commander.call_args_list],['q\n','verifybin "'+str(binary.resolve())+'", 0x60000000\nq\n','r\ng\nq\n'])
-            with patch.object(capture_m3,'commander',return_value=text.replace('3.300','1.000')):
+            with patch.object(capture_probe,'commander',return_value=text.replace('3.300','1.000')):
                 with self.assertRaises(ValueError):lease.reset(1,Path(directory)/'reset.log',deadline=500.,clock=Clock())
 
 class OperatorReceipt(unittest.TestCase):
@@ -358,13 +358,13 @@ class OperatorReceipt(unittest.TestCase):
 class Preflight(unittest.TestCase):
     def test_identity_voltage_and_current_image_verified_before_any_reset(self):
         from unittest.mock import patch
-        import capture_m3
+        import capture_probe
         good='CPUID register: 0x411FC271\nDPIDR: 0x0BD11477\nS/N: 602003106\nCortex-M7\nVTref = 3.300 V\n'
         for responses,want_calls in [([good.replace('3.300','1.000')],1),([good.replace('602003106','000000000')],1),([good,good+'Verify failed'],2),([good,good+'Verify successful',good],3)]:
             with self.subTest(responses=responses),tempfile.TemporaryDirectory() as directory:
                 root=Path(directory);binary=root/'m5.bin';binary.write_bytes(b'software fixture only')
                 lease=adapter.M3UARTLease({},root,image_binary=binary,image_sha256=runner.sha(binary));lease.verify=lambda *_:None
-                with patch.object(capture_m3,'commander',side_effect=responses) as commander:
+                with patch.object(capture_probe,'commander',side_effect=responses) as commander:
                     if want_calls==3:lease.reset(1,root/'reset.log',deadline=500.,clock=Clock())
                     else:
                         with self.assertRaises(ValueError):lease.reset(1,root/'reset.log',deadline=500.,clock=Clock())

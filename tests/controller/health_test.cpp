@@ -101,16 +101,16 @@ TEST(ControllerJointHealth, EitherOwnerMustAdvanceAndErrorsNeedNewWork)
 
 TEST(ControllerM3Budget, ArmsOnlyAfterJointPreparationWithFaultAndResetRoom)
 {
-    EXPECT_FALSE(controller_m3_arm_allowed(-1, 0, 60000));
-    EXPECT_FALSE(controller_m3_arm_allowed(1000, -1, 60000));
-    EXPECT_FALSE(controller_m3_arm_allowed(1000, 1001, 60000));
-    EXPECT_FALSE(controller_m3_arm_allowed(999, 0, 60000));
-    EXPECT_TRUE(controller_m3_arm_allowed(1000, 0, 41000));
-    EXPECT_FALSE(controller_m3_arm_allowed(1000, 0, 40999));
-    EXPECT_FALSE(controller_m3_arm_allowed(60001, 0, 60000));
-    EXPECT_TRUE(controller_m3_fault_allowed(1000, 16000, 26000));
-    EXPECT_FALSE(controller_m3_fault_allowed(1000, 16000, 25999));
-    EXPECT_FALSE(controller_m3_fault_allowed(16000, 16000, 60000));
-    EXPECT_FALSE(controller_m3_fault_allowed(-1, 16000, 60000));
-    EXPECT_FALSE(controller_m3_fault_allowed(61000, 62000, 60000));
+    EXPECT_FALSE(controller_probe_arm_allowed(-1, 0, 60000));
+    EXPECT_FALSE(controller_probe_arm_allowed(1000, -1, 60000));
+    EXPECT_FALSE(controller_probe_arm_allowed(1000, 1001, 60000));
+    EXPECT_FALSE(controller_probe_arm_allowed(999, 0, 60000));
+    EXPECT_TRUE(controller_probe_arm_allowed(1000, 0, 41000));
+    EXPECT_FALSE(controller_probe_arm_allowed(1000, 0, 40999));
+    EXPECT_FALSE(controller_probe_arm_allowed(60001, 0, 60000));
+    EXPECT_TRUE(controller_probe_fault_allowed(1000, 16000, 26000));
+    EXPECT_FALSE(controller_probe_fault_allowed(1000, 16000, 25999));
+    EXPECT_FALSE(controller_probe_fault_allowed(16000, 16000, 60000));
+    EXPECT_FALSE(controller_probe_fault_allowed(-1, 16000, 60000));
+    EXPECT_FALSE(controller_probe_fault_allowed(61000, 62000, 60000));
 }
