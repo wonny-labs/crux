@@ -7,7 +7,7 @@ The base image (`base`) is the controller image with every framework service and
 
 The base image runs the framework from the Zephyr module, started by `crux_framework_start()` of
 `<crux/framework.h>`, with no application (`tests/framework/fixture/image/src/main.c` passes none). A product does not build `base`: it
-starts from the [starter image](../../templates/product/README.md), which passes its own descriptor to the same start
+starts from the [application template](../../templates/product/README.md), which passes its own descriptor to the same start
 function.
 
 ## Build configurations

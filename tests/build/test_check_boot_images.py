@@ -217,7 +217,9 @@ class ScriptShape(unittest.TestCase):
         self.assertIn("Check of the CI-built images", page)
         self.assertIn("tests/target/check_boot_images.sh", page)
         self.assertRegex(page, r"Called by `scripts/test-boot-composition\.sh`")
-        self.assertRegex(page, r"approved by the owner on 2026-11-16")
+        # The page states the current caller; the approval date is history and stays in #489.
+        self.assertIn("`scripts/test-boot-composition.sh` (a protected file) calls this script", page)
+        self.assertNotRegex(page, r"approved by the owner on 2026-11-16")
         self.assertNotRegex(page, r"pending the owner's approval")
         # The section heading must not say that the approval is still needed (review of this change).
         self.assertNotRegex(page, r"(?im)^#+ .*needs the owner's approval")

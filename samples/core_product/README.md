@@ -1,6 +1,6 @@
 # Core product
 
-This sample is for a product team that builds on Crux Core without the framework. It shows a product shape: a plain C domain with one product-owned port, and a Zephyr shell that owns the threads. A product that uses the framework starts from the [starter image](../../templates/product/README.md) instead.
+This sample is for a product team that builds on Crux Core without the framework. It shows a product shape: a plain C domain with one product-owned port, and a Zephyr shell that owns the threads. A product that uses the framework starts from the [application template](../../templates/product/README.md) instead.
 
 | Folder | Holds |
 | --- | --- |
@@ -24,7 +24,7 @@ The sample has two zones, after the three questions of [Choosing an API](../../d
 | Domain | `common/` | ISO C headers, public `<crux/NAME.h>` headers of the contracts that are not frozen (Time, Logging, File and so on) and its own headers | The product's behaviour. No thread, no lock. Whatever else it needs from outside the domain, such as a sensor, comes through a port declared in `product_port.h` |
 | Shell | `zephyr/src/` | Zephyr, public Crux headers and the domain's headers | Threads, queues, locks, the implementation of the port and the adapters that Crux services call |
 
-Run the domain include check of the starter image from the repository root after each change to the domain. It needs Python 3.9 or later and nothing else.
+Run the domain include check of the application template from the repository root after each change to the domain. It needs Python 3.9 or later and nothing else.
 
 ```sh
 python3 templates/product/check_domain_includes.py samples/core_product/common
@@ -32,7 +32,7 @@ python3 templates/product/check_domain_includes.py samples/core_product/common
 
 It fails on the frozen Crux headers, every `<zephyr/...>` header and the composition interfaces `<crux/NAME_zephyr.h>` and `<crux/NAME_linux.h>` in the domain, and on includes it cannot read; the script's header comment has the full rules. `<crux/file_reliance_edge_zephyr.h>`, which names the Reliance Edge file system type for a mount, is one of these composition interfaces: include it only in the platform composition, the code that also mounts the file system, and never in the domain.
 
-The check is lexical and lists only these names. Other native headers (SoC, CMSIS, vendor HAL, POSIX under `CONFIG_POSIX_API`) are caught only by a Host build of the domain, because they do not exist there. The Linux Host build of this repository compiles `common/product_domain.c` as a portable consumer for that reason. A lexical check cannot see an include path that CMake adds, and the sample adds none, so review still matters. In a product repository, `check_domain_includes.py --product .` checks the domain and the adapters together; the [starter image](../../templates/product/README.md#check-the-whole-product-repository) describes it.
+The check is lexical and lists only these names. Other native headers (SoC, CMSIS, vendor HAL, POSIX under `CONFIG_POSIX_API`) are caught only by a Host build of the domain, because they do not exist there. The Linux Host build of this repository compiles `common/product_domain.c` as a portable consumer for that reason. A lexical check cannot see an include path that CMake adds, and the sample adds none, so review still matters. In a product repository, `check_domain_includes.py --product .` checks the domain and the adapters together; the [application template](../../templates/product/README.md#check-the-whole-product-repository) describes it.
 
 ## Shared-state example
 
