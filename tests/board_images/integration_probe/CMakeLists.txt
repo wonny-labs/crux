@@ -9,7 +9,7 @@ if(CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT OR CONFIG_CRUX_INTEGRATION_PROB
     target_sources(app PRIVATE native_logger.c)
 endif()
 if(CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE AND CONFIG_CRUX_INTEGRATION_PROBE)
-    message(FATAL_ERROR "Select one independent M3 probe composition")
+    message(FATAL_ERROR "Select one independent probe composition")
 endif()
 if(CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE)
     target_sources(app PRIVATE network_probe.c network_client.c)
@@ -31,9 +31,9 @@ endif()
 if(CONFIG_CRUX_INTEGRATION_PROBE OR CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE)
     execute_process(COMMAND git rev-parse --short=12 HEAD
         WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/../../.."
-        OUTPUT_VARIABLE crux_m3_source OUTPUT_STRIP_TRAILING_WHITESPACE
+        OUTPUT_VARIABLE crux_probe_source OUTPUT_STRIP_TRAILING_WHITESPACE
         COMMAND_ERROR_IS_FATAL ANY)
-    target_compile_definitions(app PRIVATE CRUX_INTEGRATION_PROBE_SOURCE="${crux_m3_source}")
+    target_compile_definitions(app PRIVATE CRUX_INTEGRATION_PROBE_SOURCE="${crux_probe_source}")
 endif()
 
 target_include_directories(app PRIVATE ../../time_periodic/include)

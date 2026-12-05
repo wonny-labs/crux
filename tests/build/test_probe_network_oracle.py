@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'target'))
-from m3_network_oracle import validate_stage as target_validate, checkpoint
+from probe_network_oracle import validate_stage as target_validate, checkpoint
 LINUX = dict(EIO=5, ENETDOWN=100, ENETUNREACH=101, ECONNRESET=104, ENOTCONN=107,
              ETIMEDOUT=110, ECONNREFUSED=111, EHOSTUNREACH=113)
 PICOLIBC = dict(EIO=5, ENETDOWN=115, ENETUNREACH=114, ECONNRESET=104, ENOTCONN=128,

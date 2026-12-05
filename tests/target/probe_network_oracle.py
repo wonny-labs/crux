@@ -1,6 +1,6 @@
 """Pure, replayable verdicts for the predeclared isolated Ethernet stages."""
 import re
-from m3_health_oracle import require
+from probe_health_oracle import require
 
 
 def records(rows, name):
@@ -19,7 +19,7 @@ def records(rows, name):
 
 def checkpoint(rows, after, ready, link=1, *, native_output=False):
     if native_output:
-        from m3_network_output import validate_native_records, logger_checkpoint
+        from probe_network_output import validate_native_records, logger_checkpoint
         validate_native_records(rows)
         logger_checkpoint(rows, after)
     resources = [(i, records([(t, line)], 'M3_NET_RESOURCE')[0])
@@ -59,7 +59,7 @@ def checkpoint(rows, after, ready, link=1, *, native_output=False):
 
 def validate_stage(rows, peer, trial, mode, link_down=False, *, errno_abi, native_output=False, native_capture=None):
     if native_output:
-        from m3_network_output import validate_native_records, logger_pairs
+        from probe_network_output import validate_native_records, logger_pairs
         capture = rows if native_capture is None else native_capture
         validate_native_records(capture)
         logger_pairs(capture, allow_prefix=True)
@@ -150,7 +150,7 @@ def validate_stage(rows, peer, trial, mode, link_down=False, *, errno_abi, nativ
     else:
         resource_result = checkpoint(rows, summary['received'] + .25, ready, 0 if link_down else 1, native_output=native_output)
     if native_output and link_down and fenced:
-        from m3_network_output import logger_checkpoint
+        from probe_network_output import logger_checkpoint
         logger_checkpoint(rows, summary['received'] + .25)
     return dict(status='PASS', trial=trial, mode=mode, exchanges=len(exchanges),
                 link_down=link_down, resources=resource_result)

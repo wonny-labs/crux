@@ -48,7 +48,7 @@ static void report_stack(void)
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT
 static void report_logger(int64_t queued_at, unsigned int queued)
 {
-    struct m3_logger_resources logger = m3_logger_resources_get();
+    struct probe_logger_resources logger = probe_logger_resources_get();
     printk("M3_NET_LOGGER monotonic_ms=%lld queue_snapshot_ms=%lld found=%u status=%d "
            "configured=%u usable=%zu "
            "unused=%zu priority=%d queued=%u\n",
@@ -63,10 +63,10 @@ int main(void)
     printk("M3_NET_BOOT source=%s profile=network-probe exposure=isolated-only\n",
            CRUX_INTEGRATION_PROBE_SOURCE);
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT
-    crux_m3_deferred_start();
+    crux_probe_deferred_start();
 #endif
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
-    crux_m3_mdio_trace_observe();
+    crux_probe_mdio_trace_observe();
 #endif
     int result = controller_network_init();
     printk("M3_NET_INIT result=%d board=192.168.77.2 peer=192.168.77.1\n", result);
@@ -92,14 +92,14 @@ int main(void)
             atomic_set(&requested, 0);
         }
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT
-        crux_m3_deferred_poll();
+        crux_probe_deferred_poll();
 #endif
         if (k_uptime_get() >= next_report) {
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
-            crux_m3_mdio_trace_observe();
+            crux_probe_mdio_trace_observe();
 #endif
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT
-            crux_m3_deferred_report();
+            crux_probe_deferred_report();
 #endif
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT
             /* Sample the idle queue before enqueuing this resource report group. */

@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'target'))
-import capture_m3_network as m3net
-import m3_clock
+import capture_probe_network as m3net
+import probe_clock
 import m5_mount_guard as guard
 
 SERIAL = guard.SERIAL
@@ -30,7 +30,7 @@ def tree(serial=SERIAL, vid=0x0d28, pid=0x0204, disks=('disk4',), uarts=(UART,))
 
 class Clock:
     def __init__(self, start=None):
-        self.value = m3_clock.monotonic() if start is None else start
+        self.value = probe_clock.monotonic() if start is None else start
     def __call__(self):
         return self.value
 
@@ -253,7 +253,7 @@ class Start(Case):
     def test_session_record_content_and_permissions(self):
         self.started()
         record = self.record()
-        self.assertEqual(record['clock'], m3_clock.CLOCK_NAME)
+        self.assertEqual(record['clock'], probe_clock.CLOCK_NAME)
         self.assertEqual((record['serial'], record['disk']), (SERIAL, '/dev/disk4'))
         self.assertEqual(record['boot_session_uuid'], BOOT)
         self.assertEqual(record['executable'], str(self.executable))

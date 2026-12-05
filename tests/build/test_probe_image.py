@@ -7,7 +7,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
-from m3_image import check_image, check_optimization
+from probe_image import check_image, check_optimization
 
 ROOT = Path(__file__).resolve().parents[2]
 SIZE = 'CONFIG_SIZE_OPTIMIZATIONS=y'
@@ -184,7 +184,7 @@ if __name__ == '__main__':
 
 class RecordOutputControls(unittest.TestCase):
     def test_new_candidate_requires_serial_records(self):
-        from m3_image import check_record_output
+        from probe_image import check_record_output
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'.config'
             good='CONFIG_PRINTK_SYNC=y\nCONFIG_SHELL=y\n# CONFIG_SHELL_ECHO_STATUS is not set\nCONFIG_SHELL_PROMPT_UART=""\n'

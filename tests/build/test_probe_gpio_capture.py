@@ -2,8 +2,8 @@ import unittest
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'target'))
-from capture_m3_gpio import validate_gpio, fresh_rows
-import capture_m3_gpio as gpio
+from capture_probe_gpio import validate_gpio, fresh_rows
+import capture_probe_gpio as gpio
 from unittest.mock import patch, MagicMock
 import tempfile
 import json

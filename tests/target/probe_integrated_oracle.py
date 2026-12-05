@@ -1,7 +1,7 @@
 """Replayable combined-controller physical verdicts; raw rows and peer frames required."""
 import re
-from m3_health_oracle import require
-from m3_network_oracle import records
+from probe_health_oracle import require
+from probe_network_oracle import records
 
 
 def stacks(rows):

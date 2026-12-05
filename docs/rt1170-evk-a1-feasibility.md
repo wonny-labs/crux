@@ -64,12 +64,12 @@ session because NXP redirects the guide to account sign-in.
 
 ## Crux integration gaps
 
-The current Crux tree qualifies the RT1060-EVKB M3 composition in several
+The current Crux tree qualifies the RT1060-EVKB integration probe composition in several
 places:
 
 | Area | Current assumption | RT1170 consequence |
 | --- | --- | --- |
-| System/watchdog | The opt-in `CRUX_SYSTEM` provider accepts native_sim or any board with the RT1062 SoC (`CONFIG_SOC_MIMXRT1062`, by SoC and devicetree, not by board name); the RT1062 branch requires `crux-watchdog0` to be `wdog0` at `0x400b8000` and reads its running state through `WDOG_GetStatusFlags`. | A separate System-enabled RT1170 app needs an explicit binding for Rev A's `wdog1` at `0x40030000`. The pinned Zephyr `nxp,imx-wdog` driver also uses `WDOG_GetStatusFlags`, but the Crux System provider rejects every SoC other than the RT1062 and native_sim outright with a build error (`#error "Crux System unsupported SoC or watchdog resource"`, `components/system/ports/zephyr/system_binding.c`), before any watchdog address check. This is outside the M3-only candidate below. |
+| System/watchdog | The opt-in `CRUX_SYSTEM` provider accepts native_sim or any board with the RT1062 SoC (`CONFIG_SOC_MIMXRT1062`, by SoC and devicetree, not by board name); the RT1062 branch requires `crux-watchdog0` to be `wdog0` at `0x400b8000` and reads its running state through `WDOG_GetStatusFlags`. | A separate System-enabled RT1170 app needs an explicit binding for Rev A's `wdog1` at `0x40030000`. The pinned Zephyr `nxp,imx-wdog` driver also uses `WDOG_GetStatusFlags`, but the Crux System provider rejects every SoC other than the RT1062 and native_sim outright with a build error (`#error "Crux System unsupported SoC or watchdog resource"`, `components/system/ports/zephyr/system_binding.c`), before any watchdog address check. This is outside the probe-only candidate below. |
 | Serial | `serial_binding.c` only allows the qualified RT1060 LPUART3 resource or native_sim. | A Rev A UART resource and any external connector route need an explicit composition decision. The board console is LPUART1, already owned by console output. |
 | Logging | `logging_binding.c` only allows the qualified RT1060 LPUART1 resource or native_sim, with RT1060-specific console sharing constraints. | The Rev A default console also uses LPUART1. A compatible logging selection and owner-conflict policy have not been established for this board. |
 | GPIO | The portable GPIO capability cross-builds for this target with the board's own `user_button` (`sw0`, GPIO13 pin 0) selected by an alias overlay; see its contract. | Compile and link evidence only. RT1170 is not an accepted GPIO target for physical use, and a cross-build does not establish pin routing, polarity or behavior. |
@@ -77,14 +77,14 @@ places:
 | SPI | The portable flash-identification consumer cross-builds for this target with `crux-spi0` bound to a generic peripheral node on `arduino_spi` (`lpspi1`, with eDMA channels) by an overlay in `tests/spi/evkb/boards`. | Compile and link evidence only. No part is assumed to be fitted, chip-select behaviour is not observed, and the Arduino header pins used by `lpspi1` have not been checked for conflicts on this board. |
 | Network | Crux NetIf uses Zephyr's default interface. | Upstream board support lists Ethernet, but PHY/link and fixture suitability are unverified for this Rev A board. No Crux network qualification is claimed. |
 
-The M3-only profile in this assessment enables `CONFIG_CRUX_INTEGRATION_PROBE`
+The probe-only profile in this assessment enables `CONFIG_CRUX_INTEGRATION_PROBE`
 and uses the sample's Zephyr watchdog and hardware-info APIs. It does not
 enable the opt-in Crux System, Serial, Logging, or NetIf components. Its
 `device_input.c` wrapper uses Zephyr GPIO directly; the controller core and
 Crux Time consumer are common project sources. The System binding therefore
-does not block this M3-only build candidate. A separate System-enabled app
+does not block this probe-only build candidate. A separate System-enabled app
 still needs a reviewed RT1170 binding, and System's CMake composition rejects
-coexistence with the native M3 watchdog owner.
+coexistence with the native probe watchdog owner.
 
 ## Reproducible build target and current limit
 
@@ -126,7 +126,7 @@ and Python syntax; these do not replace the target cross-build.
 The Zephyr workflow step "Cross-build RT1170-EVK Rev A CM7 composition
 (software-only)" succeeded in CI, first at head
 `baf2ae1ae45e2e23d0f06e4c64fdfd880a6f6531` (GitHub Actions run 41118849856), so
-the M3-only candidate configures and links for this target. The step runs again
+the probe-only candidate configures and links for this target. The step runs again
 on every push. The identification below was read from a later run of the same
 step.
 
@@ -170,7 +170,7 @@ binary hashes. A byte comparison of the binaries of runs 41305559734 and
 41314067098 found 12 differing bytes out of 65,324, at offset `0xeb14` in the
 read-only data. They are the 12-character source revision that
 `tests/board_images/integration_probe/CMakeLists.txt` takes from `git rev-parse --short=12 HEAD`
-and the M3 boot banner prints (`M3_BOOT source=...`): the commit CI checked out,
+and the probe boot banner prints (`M3_BOOT source=...`): the commit CI checked out,
 which is `5df5d09cefc5` for the recorded run. Every other section with contents
 in the two ELF files was identical. So the images were identical apart from that
 embedded revision, and each hash also identifies the commit CI checked out.
@@ -224,7 +224,7 @@ Criterion 5 of Issue #33. What this software scope does not establish for the RT
   different commits of the same build-relevant source only. Record the
   identification again when the Zephyr pin, the toolchain or the configuration
   changes. Review a watchdog binding only if a separate System-enabled application
-  becomes part of the target scope; it does not block this M3-only build.
+  becomes part of the target scope; it does not block this probe-only build.
 - Verify the selected Rev A hardware revision and fitted components before any
   physical test. Confirm boot mode, image format/address, debug path, and
   programming/erase risks before requesting any board operation.

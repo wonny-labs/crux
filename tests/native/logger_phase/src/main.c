@@ -131,7 +131,7 @@ int main(void)
         at(epoch + n * 1000 + phase + drift[n]);
         long long stamp = k_uptime_get() - epoch;
         unsigned int queued = log_buffered_cnt();
-        struct m3_logger_resources logger = m3_logger_resources_get();
+        struct probe_logger_resources logger = probe_logger_resources_get();
         printk(M3_FMT_OBSERVER_ALIVE, stamp, 0, 1U + n * 10, 0, 0U, (long long)0, 0, 0,
                (long long)0);
         printk(M3_FMT_STACK, 0, (size_t)4160, (size_t)4096, (size_t)1024, 0, (size_t)4096,

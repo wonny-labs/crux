@@ -1,7 +1,7 @@
 """Extra finite native-logger observations; original Ethernet verdicts stay separate."""
 import re
-from m3_health_oracle import require
-from m3_image import check_record_loss
+from probe_health_oracle import require
+from probe_image import check_record_loss
 
 FIELDS = {
     'RESOURCE': 'monotonic_ms owned contexts rx_pkt_free tx_pkt_free rx_buf_free tx_buf_free',

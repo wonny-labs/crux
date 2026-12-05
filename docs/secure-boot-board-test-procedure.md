@@ -235,7 +235,7 @@ shasum -a 256 <bench>/handoff/*.bin
 
 ## 5. Prepare the bench
 
-**Command files for J-Link Commander.** The repository's wrapper starts every script with the preamble below and runs Commander with fixed arguments ([`capture_m3.py`](../tests/target/capture_m3.py)). Create these files in `<bench>/cmd/`; each is the preamble, the lines listed, then `q`.
+**Command files for J-Link Commander.** The repository's wrapper starts every script with the preamble below and runs Commander with fixed arguments ([`capture_probe.py`](../tests/target/capture_probe.py)). Create these files in `<bench>/cmd/`; each is the preamble, the lines listed, then `q`.
 
 ```text
 exec DisableAutoUpdateFW
@@ -253,7 +253,7 @@ connect
 | `slot0-head.jlink`, `slot0-tail.jlink` | `savebin "<bench>/evidence/<case>/slot0-head.bin", 0x60020000, 0x1000` and `...tail.bin", 0x6031F000, 0x1000` |
 | `reset.jlink` | `r`, `g` (as [`tests/target/reset.jlink`](../tests/target/reset.jlink), which adds only `q`) |
 
-Addresses: MCUboot and the restore image at `0x60000000`, slot 0 at `0x60020000` (the QSPI window starts at `0x60000000`; partitions `mcuboot` at `0x0` size `0x20000`, `image-0` at `0x20000` size `0x300000`; Verified by build in [Stage 6](evidence/boot-update/stage6-layout-and-write-analysis.md)). The `r`, `h`, `loadfile` order is that of [`capture_m3.py`](../tests/target/capture_m3.py) and the [microSD physical gate](microsd-physical-gate.md) (`h`, `loadfile`, `r`, `g`). The punctuation follows SEGGER's Commander reference and the repository's tests (`loadfile "<file>", <address>`); the repository's gate pages write `savebin` and `loadbin` without commas. If your Commander refuses one form, try the other and record which (an [open question](#10-open-questions-for-the-first-bench-session)). The probe's serial number comes from a probe list; its script starts with `exec DisableAutoUpdateFW` like the others (the repository's baseline ran the same list with `ShowEmuList USB`, which also prints `VTref`):
+Addresses: MCUboot and the restore image at `0x60000000`, slot 0 at `0x60020000` (the QSPI window starts at `0x60000000`; partitions `mcuboot` at `0x0` size `0x20000`, `image-0` at `0x20000` size `0x300000`; Verified by build in [Stage 6](evidence/boot-update/stage6-layout-and-write-analysis.md)). The `r`, `h`, `loadfile` order is that of [`capture_probe.py`](../tests/target/capture_probe.py) and the [microSD physical gate](microsd-physical-gate.md) (`h`, `loadfile`, `r`, `g`). The punctuation follows SEGGER's Commander reference and the repository's tests (`loadfile "<file>", <address>`); the repository's gate pages write `savebin` and `loadbin` without commas. If your Commander refuses one form, try the other and record which (an [open question](#10-open-questions-for-the-first-bench-session)). The probe's serial number comes from a probe list; its script starts with `exec DisableAutoUpdateFW` like the others (the repository's baseline ran the same list with `ShowEmuList USB`, which also prints `VTref`):
 
 ```bash
 printf 'exec DisableAutoUpdateFW\nShowEmuList USB\nq\n' | <jlink> -NoGui 1

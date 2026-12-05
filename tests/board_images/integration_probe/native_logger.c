@@ -18,12 +18,12 @@ static void find_logger(const struct k_thread *thread, void *context)
     }
 }
 
-struct m3_logger_resources m3_logger_resources_get(void)
+struct probe_logger_resources probe_logger_resources_get(void)
 {
     struct logger_lookup lookup = {0};
     /* Identify during traversal; stack scanning and output remain outside its lock. */
     k_thread_foreach(find_logger, &lookup);
-    struct m3_logger_resources result = {.found = lookup.count, .status = -1, .priority = -1};
+    struct probe_logger_resources result = {.found = lookup.count, .status = -1, .priority = -1};
     if (lookup.count == 1) {
         result.status = k_thread_stack_space_get(lookup.thread, &result.unused);
         result.usable = lookup.thread->stack_info.size;

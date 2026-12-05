@@ -105,7 +105,7 @@ class GeneratedDriverTests(unittest.TestCase):
                             str(Path(__file__).with_name("trace_model.c")), "-o", str(work / "trace_model")], check=True)
             subprocess.run([str(work / "trace_model")], check=True)
 
-    def test_model_failure_invalidates_previous_m3_manifest(self):
+    def test_model_failure_invalidates_previous_probe_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             repository = work / "fixture"

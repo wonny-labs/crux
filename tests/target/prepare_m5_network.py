@@ -11,10 +11,10 @@ from pathlib import Path, PurePosixPath
 import re
 
 from image_profile import ImageProfile
-from m3_errno import verify_errno_map
-from m3_image import require
+from probe_errno import verify_errno_map
+from probe_image import require
 from m5_image import check_image
-from prepare_m3_errno import prepare as prepare_errno
+from prepare_probe_errno import prepare as prepare_errno
 import patched_zephyr
 import s2_image
 

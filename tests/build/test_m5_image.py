@@ -2,7 +2,7 @@
 from pathlib import Path
 import struct,sys,tempfile,unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'target'))
-from test_m3_image import OTHER_OPTIMIZATIONS,fixture
+from test_probe_image import OTHER_OPTIMIZATIONS,fixture
 import m5_image
 class Image(unittest.TestCase):
     def image(self,root):

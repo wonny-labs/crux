@@ -1,4 +1,4 @@
-"""Explicit bounded M3 watchdog capture; requires current authority and physical-plan PASS."""
+"""Explicit bounded probe watchdog capture; requires current authority and physical-plan PASS."""
 import argparse
 import fcntl
 import hashlib
@@ -15,10 +15,10 @@ import sys
 import traceback
 import termios
 import threading
-import m3_clock as time
+import probe_clock as time
 
-from m3_health_oracle import require, validate, validate_stacks
-from m3_image import check_image
+from probe_health_oracle import require, validate, validate_stacks
+from probe_image import check_image
 
 
 class HardwareStop(RuntimeError):
@@ -421,7 +421,7 @@ def main():
     runner_commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip()
     args.evidence.mkdir(parents=True, exist_ok=False)
     records = {name: sha(Path(__file__).with_name(name)) for name in
-               (Path(__file__).name, 'm3_health_oracle.py', 'm3_image.py', 'm3_clock.py', 'jlink-tools.json')}
+               (Path(__file__).name, 'probe_health_oracle.py', 'probe_image.py', 'probe_clock.py', 'jlink-tools.json')}
     metadata = dict(executed_at_utc=datetime.now(timezone.utc).isoformat(), runner_commit=runner_commit,
                     runner_sha256=records, probe_manifest_sha256=sha(args.probe_manifest),
                     normal_manifest_sha256=sha(args.normal_manifest), recovery_bin_sha256=sha(args.recovery_bin),

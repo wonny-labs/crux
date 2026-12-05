@@ -3,7 +3,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "target"))
 
 import unittest
-from m3_health_oracle import validate
+from probe_health_oracle import validate
 
 
 def fixture():
