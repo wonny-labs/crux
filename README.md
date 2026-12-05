@@ -23,10 +23,7 @@ The [architecture overview](docs/architecture.md) describes the public capabilit
 
 You need Git, Docker, VS Code with the Dev Containers extension, and 30 to 40 GiB of free disk. [Getting started](docs/getting-started.md) covers native Linux and Windows with WSL2.
 
-1. Create a parent folder and clone the repository into it ([folder layout](docs/getting-started.md#2-folder-layout)).
-2. Open the clone in VS Code and choose **Dev Containers: Reopen in Container**.
-3. Wait for the automatic set-up to finish; you do not run it. It builds and tests Crux on Linux with the `host-debug` preset and installs the Zephyr workspace and SDK; the terminal prints `bootstrap: <step> ok` (`already done` on a rerun) for each step, or `FAILED` and the command that reruns it ([details](docs/getting-started.md#6-the-dev-container-sets-itself-up)).
-4. After you take a new version or recreate the folder, run **Dev Containers: Rebuild Container** ([when to rebuild](docs/getting-started.md#open-and-rebuild-the-container)).
+Then follow [the normal path](docs/getting-started.md#the-normal-path): clone the repository, read the container's USB warning, open the Dev Container and let it set itself up.
 
 Next: choose a path.
 

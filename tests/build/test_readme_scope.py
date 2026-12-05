@@ -136,6 +136,20 @@ class ReadmeScopeTest(unittest.TestCase):
                 self.assertIn(wanted, targets)
                 self.assertEqual("", unresolved(docs.parent, wanted))
 
+    # First-success verification of #704 (F1): the README's set-up steps must not send a reader into the container
+    # past the USB warning. The warning has one home, the normal path of getting-started.md, as the other
+    # Reopen-in-Container steps link it (tests/build/test_docs_onboarding.py).
+    def test_quick_start_sends_the_reader_to_the_normal_path_and_its_usb_warning(self):
+        text = README.read_text(encoding="utf-8")
+        quick = text.split("\n## Quick start\n", 1)[1].split("\n## ", 1)[0]
+        warning = "(docs/getting-started.md#the-normal-path)"
+        self.assertIn(warning, quick)
+        for paragraph in re.split(r"\n(?=\d+\. )|\n\n", text):
+            if "Reopen in Container" in paragraph:
+                with self.subTest(paragraph=paragraph[:60]):
+                    self.assertIn(warning, paragraph.split("Reopen in Container", 1)[0])
+        self.assertEqual("", unresolved(ROOT, warning[1:-1]))
+
     def test_reader_facing_text_says_linux_not_host(self):
         text = re.sub(r"`[^`]*`", "", README.read_text(encoding="utf-8"))
         self.assertNotRegex(text, r"Linux Host|Host \(Linux\)|\bHost\b")
