@@ -99,7 +99,7 @@ TEST(ControllerJointHealth, EitherOwnerMustAdvanceAndErrorsNeedNewWork)
     EXPECT_TRUE(observe(17300, {17300, 10, true}, {17300, 7, true}));
 }
 
-TEST(ControllerM3Budget, ArmsOnlyAfterJointPreparationWithFaultAndResetRoom)
+TEST(ControllerProbeBudget, ArmsOnlyAfterJointPreparationWithFaultAndResetRoom)
 {
     EXPECT_FALSE(controller_probe_arm_allowed(-1, 0, 60000));
     EXPECT_FALSE(controller_probe_arm_allowed(1000, -1, 60000));
