@@ -160,7 +160,7 @@ Changes to the existing cases, none of which weakens a mock assertion:
 ## How the browser trusts the test certificate
 
 Chrome starts with `--ignore-certificate-errors-spki-list` holding the base64 SHA-256 of the test certificate's public
-key, which `device.ts` computes from `tests/native/tls_offload_probe/credentials/test-server.crt`. Chrome then accepts that
+key, which `device.ts` computes from the `tls_test_credentials/test-server.crt` that the image's build generated. Chrome then accepts that
 one key and refuses any other certificate. Nothing else turns certificate checking off: the Node.js client of
 `native-raw.ts` and the Python client verify against the test certificate as their trust anchor, for the name
 `localhost`, with TLS 1.3 as the minimum. Chrome runs headless, as root in the container, so Playwright starts it with

@@ -109,7 +109,7 @@ sequenceDiagram
 | Private key in RAM | One PKCS #8 copy for the life of the program, handed to Zephyr's TLS credentials | [The private key](tls-certificate.md#the-private-key) |
 | First connection | Trust on first use: compare the SHA-256 fingerprint that the composition prints | [The first connection](tls-certificate.md#the-first-connection) |
 | Routes and commands | **None.** No web route and no command requests, installs or regenerates a certificate, or shows its fingerprint. | [Routes](management-in-a-product.md#routes), [CLI contract](cli-contract.md#what-exists) (`device fingerprint` not built) |
-| What a listener serves | Every `native_sim` composition serves the **declared test certificate, whose key is public**. Only the two board images register a generated certificate with `tls_credential_add` (`tests/zephyr/management_rt1060_compile/src/mgmt_start.c`, `samples/boards/nxp/mimxrt1060_evk/web_management/src/composition.c`), and neither has run. | [TLS certificate](tls-certificate.md#what-is-built-faked-and-untested) |
+| What a listener serves | Every `native_sim` composition serves the **declared test certificate, whose key is unprotected**. Only the two board images register a generated certificate with `tls_credential_add` (`tests/zephyr/management_rt1060_compile/src/mgmt_start.c`, `samples/boards/nxp/mimxrt1060_evk/web_management/src/composition.c`), and neither has run. | [TLS certificate](tls-certificate.md#what-is-built-faked-and-untested) |
 
 ### Security events and the flood bound
 

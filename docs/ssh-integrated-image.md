@@ -21,7 +21,7 @@ secret is safe.
 | Command line and SFTP entry points | **Real**: `crux_ssh_cli.c` and `crux_ssh_sftp.c` on the real CLI core and the real file service on FatFs | `native_sim` |
 | Host key | **Real store, test form.** The credential store generates it from test entropy at the first boot and keeps it on the disk. The provider borrows it from a static buffer that is never wiped. | `native_sim`, [guards](#the-test-image-declaration) |
 | Entropy | **Test-only**, `fake_entropy_native_sim`, refused outside a declared test image | `native_sim` |
-| Listener certificate | **The declared test certificate** of #185, whose key is public | `native_sim` |
+| Listener certificate | **The declared test certificate** of #185, whose key is unprotected | `native_sim` |
 | First account, and a public key for two accounts | **Declared test steps**: provisioned by the image, the key from `-testargs key=` | `native_sim` |
 | Network path | The host's TCP through the socket offload. **No TAP interface**, so no host privilege is needed. | `native_sim` |
 | Commands over SSH | The built-in commands (`help`, `logout`, `passwd`, `account list`) and what the services register. No test command. | `native_sim` |
@@ -316,10 +316,10 @@ EOF
 diff build/ssh-demo/hello.txt build/ssh-demo/hello.down && echo "identical"
 ```
 
-**5. HTTPS with `curl`**: the two-request login, then two calls. The certificate is the declared test certificate, whose key is public.
+**5. HTTPS with `curl`**: the two-request login, then two calls. The certificate is the declared test certificate, whose key is unprotected.
 
 ```bash
-CURL="curl -sS --cacert tests/native/tls_offload_probe/credentials/test-server.crt --resolve localhost:18242:127.0.0.1 -b build/ssh-demo/jar -c build/ssh-demo/jar"
+CURL="curl -sS --cacert build/ssh-integrated/build/tls_test_credentials/test-server.crt --resolve localhost:18242:127.0.0.1 -b build/ssh-demo/jar -c build/ssh-demo/jar"
 ID=$($CURL -H 'Origin: https://localhost:18242' -H 'Content-Type: application/json' -d '{"user":"admin","password":"composition test password"}' https://localhost:18242/api/v1/session | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
 for i in 1 2 3 4 5; do R=$($CURL -H 'X-Crux-Request: 1' https://localhost:18242/api/v1/session/attempt/$ID); echo "$R"; case "$R" in *pending*) sleep 1 ;; *) break ;; esac; done
 $CURL https://localhost:18242/api/v1/session/me; echo
@@ -328,7 +328,7 @@ $CURL https://localhost:18242/api/v1/status | python3 -m json.tool | head -20
 
 **6. A browser.** Open `https://localhost:18242/`. It shows the services image's one-page folder, which proves the TLS listener and the packaged folder
 and has no login: the management API is for `curl`, as in step 5, and a product brings its own frontend. The certificate is self-signed, so
-the browser warns: continue, or import `tests/native/tls_offload_probe/credentials/test-server.crt`. In a Dev Container the port must be
+the browser warns: continue, or import `build/ssh-integrated/build/tls_test_credentials/test-server.crt`, which the build generated. In a Dev Container the port must be
 forwarded to the machine that runs the browser, which VS Code does for a port that a process listens on, and the Ports panel can do by hand for 18242 and 2222.
 
 **This step was not run in a browser.** The built-in browser of the session refuses a self-signed certificate, and changing what the machine trusts is

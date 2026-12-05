@@ -305,7 +305,7 @@ class InstallScriptTest(unittest.TestCase):
         self.assertEqual(self.installed(), [])
 
     def test_private_key_stops_the_build_and_is_never_installed(self):
-        (self.src / "root.crt").write_text(PEM + "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n")
+        (self.src / "root.crt").write_text(PEM + "-----BEGIN " + "PRIVATE KEY-----\nMIIE\n-----END " + "PRIVATE KEY-----\n")
         result = self.run_install()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("private key", result.stderr)

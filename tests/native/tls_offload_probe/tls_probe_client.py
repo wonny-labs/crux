@@ -19,7 +19,11 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CERTIFICATE = HERE / "credentials" / "test-server.crt"
+sys.path.insert(0, str(HERE / "credentials"))
+import tls_test_credentials  # noqa: E402
+
+# The test certificate that the image's build generated, which main() finds from the image path.
+CERTIFICATE = None
 HOST = "127.0.0.1"
 # A certificate that did not sign the server's, which the client trusts instead, for the negative control.
 OTHER_CA = HERE / "credentials" / "other-ca.crt"
@@ -281,6 +285,7 @@ def host_listeners():
 
 
 def main():
+    global CERTIFICATE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable")
     parser.add_argument("--profile", required=True)
@@ -289,6 +294,7 @@ def main():
     parser.add_argument("--tls13-port", type=int, default=14213)
     parser.add_argument("--concurrent-ceiling", type=int, default=9)
     args = parser.parse_args()
+    CERTIFICATE = tls_test_credentials.certificate_for(args.executable)
     args.output.mkdir(parents=True, exist_ok=True)
 
     probe = Probe(args.executable, args.output / "probe.log")
