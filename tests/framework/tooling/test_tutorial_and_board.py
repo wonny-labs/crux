@@ -244,10 +244,12 @@ class Tutorial(Common, unittest.TestCase):
         self.assertNotIn("`.pem`", part)
         self.assertLess(part.index(".devcontainer/certs/"), part.index("before the container is built"))
 
-    def test_it_is_linked_at_the_top_of_the_readme_and_of_the_index(self):
-        for name, before in (("docs/framework/repository-readme.md", "## What it provides"), ("docs/framework/README.md", "## Paths by task")):
-            top = read(name).split(before)[0]
-            self.assertRegex(top, r"\]\((?:docs/framework/)?tutorial\.md\)", name)
+    # Approved behaviour change (docs plan PR2): the framework entry pages fold into the documentation map, whose
+    # Framework section links the tutorial from its quick start, before the status and the boards.
+    def test_it_is_linked_at_the_top_of_the_framework_section_of_the_map(self):
+        body = read("docs/README.md")
+        top = body[body.index("\n## Framework\n"):body.index("\n### Status and limits of the framework\n")]
+        self.assertIn("](framework/tutorial.md)", top)
 
 
 class BoardPage(Common, unittest.TestCase):
@@ -356,7 +358,7 @@ class BoardPage(Common, unittest.TestCase):
         # The board page's run list says the recorded Crux run was attached without the option; no step or
         # command of any page uses it.
         for name in (BOARD_PAGE, TUTORIAL, "docs/framework/getting-started.md", "docs/framework/troubleshooting.md",
-                     "docs/framework/repository-readme.md"):
+                     "docs/framework/repository-readme.md", "docs/README.md"):
             text = read(name)
             if name == BOARD_PAGE:
                 text = text[text.index("## The route"):]
@@ -410,7 +412,10 @@ class ProbeAndCertificateHomes(unittest.TestCase):
 
     def test_the_set_up_output_is_quoted_from_the_script(self):
         # Crux's scripts/bootstrap.sh status prints one line per step: "bootstrap: " and the step padded to 7.
-        quick = section("docs/framework/repository-readme.md", r"Quick start")
+        # Approved behaviour change (docs plan PR2): the framework quick start lives in the documentation map.
+        body = read("docs/README.md")
+        start = body.index("\n### Framework quick start\n")
+        quick = body[start:body.index("\n### ", start + 1)]
         self.assertNotIn("as each step starts", quick)
         self.assertIn("bootstrap: zephyr  ok", quick)
         script = read("scripts/bootstrap.sh")
@@ -500,7 +505,8 @@ class ProbeAndCertificateHomes(unittest.TestCase):
 
     def test_the_jlink_version_has_one_home_the_dockerfile_pin(self):
         self.assertRegex(read(".devcontainer/Dockerfile"), r"(?m)^ARG CRUX_JLINK_SEGGER_VERSION=V\d{3}[a-z]$")
-        names = [n for n in (ROOT / "docs" / "framework").glob("*.md")] + [ROOT / "docs" / "framework" / "repository-readme.md"]
+        names = [n for n in (ROOT / "docs" / "framework").glob("*.md")] + [ROOT / "docs" / "framework" / "repository-readme.md",
+                                                                          ROOT / "docs" / "README.md"]
         for path in names:
             self.assertNotRegex(path.read_text(), r"\bV\d\.?\d{2}[a-z]\b", path.name)
 
@@ -537,7 +543,8 @@ class BenchSteps(unittest.TestCase):
 
     def test_the_jlink_default_stays_auto_and_no_page_says_to_switch_it_off(self):
         self.assertIn('"CRUX_JLINK": "auto"', read(".devcontainer/devcontainer.json"))
-        for path in sorted((ROOT / "docs" / "framework").glob("*.md")) + [ROOT / "docs" / "framework" / "repository-readme.md"]:
+        for path in sorted((ROOT / "docs" / "framework").glob("*.md")) + [ROOT / "docs" / "framework" / "repository-readme.md",
+                                                                           ROOT / "docs" / "README.md"]:
             self.assertNotRegex(path.read_text(), r"(?i)\bset\s+`?CRUX_JLINK=0", path.name)
 
     def test_the_time_server_steps_give_the_address_the_responder_and_the_windows_port_owner(self):

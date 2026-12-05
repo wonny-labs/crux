@@ -1,5 +1,7 @@
 # Software Flash safety acceptance and handoff
 
+Status: dated record, first written on 2026-10-22.
+
 Scope: Issue #22 software investigation and verification only. Baseline is merged
 PR #35, `32405ad79f08492f2bbd11d98ccf0d70af5c338e`; its reviewed head was
 `e194cbf`, with original target/implementation evidence from `10b32a7`.

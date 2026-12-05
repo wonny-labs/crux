@@ -154,7 +154,7 @@ Tests remain under top-level `tests/`, grouped by capability or validation purpo
 | `components/` | Public interfaces, shared implementations and OS-specific ports |
 | `samples/` | Capability examples, board-only images and web front ends ([which ones run](../samples/README.md)) |
 | `zephyr/` | Out-of-tree Zephyr module integration |
-| `framework/` | The optional [framework](framework/README.md) above the components ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md)); its tests are in `tests/framework/` and its documents in `docs/framework/` |
+| `framework/` | The optional [framework](README.md#framework) above the components ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md)); its tests are in `tests/framework/` and its documents in `docs/framework/` |
 | `templates/` | Copy-and-start skeletons for product, hardware and kit repositories |
 | `tests/` | Host, Zephyr, build-policy and target tests |
 | `web/` | Management API specification and browser examples ([web guide](../web/README.md)) |

@@ -605,15 +605,16 @@ class Troubleshooting(unittest.TestCase):
 
 
 class Readme(unittest.TestCase):
+    # Approved behaviour change (docs plan PR2): the quick start lives in the Framework section of the map.
     def test_the_quick_start_section_points_at_the_tutorial_and_the_details(self):
-        text = read(README)
-        start = text.index("## Quick start")
-        paragraph = text[start:text.index("\n## ", start + 1)]
-        self.assertIn("](tutorial.md)", paragraph)
-        self.assertIn("](getting-started.md#set-up-the-dev-container)", paragraph)
+        text = read(ROOT / "docs" / "README.md")
+        start = text.index("### Framework quick start")
+        paragraph = text[start:text.index("\n#", start + 1)]
+        self.assertIn("](framework/tutorial.md)", paragraph)
+        self.assertIn("](framework/getting-started.md#set-up-the-dev-container)", paragraph)
         self.assertIn("Dev Container", paragraph)
         self.assertNotIn("dev-shell.sh", paragraph)
-        self.assertIn("](troubleshooting.md)", paragraph)
+        self.assertIn("](framework/troubleshooting.md)", paragraph)
         self.assertLessEqual(len(paragraph.strip().splitlines()), 16)
 
 

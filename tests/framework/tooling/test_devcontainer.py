@@ -209,7 +209,8 @@ class Documentation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.page = read(ROOT / "docs" / "framework" / "getting-started.md")
-        cls.readme = read(ROOT / "docs" / "framework" / "repository-readme.md")
+        # Approved behaviour change (docs plan PR2): the framework quick start lives in the documentation map.
+        cls.readme = read(ROOT / "docs" / "README.md")
 
     def test_getting_started_sends_the_reader_to_crux_s_dev_container(self):
         self.assertIn("(../getting-started.md)", self.page)

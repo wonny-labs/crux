@@ -5,7 +5,7 @@ and no board: a new case in the host tests. You will write the test first, run t
 machine, commit it, and read what CI and the reviewer do next. The example change is only there to carry the
 steps. You do not need to keep it.
 
-Read the [README](repository-readme.md) and [CONTRIBUTING.md](contributing.md) first if you have not. Words such as
+Read the [framework section of the documentation map](../README.md#framework) and [CONTRIBUTING.md](contributing.md) first if you have not. Words such as
 `PASS`, "owner" and "pin" are in the [glossary](glossary.md).
 
 ## 1. What you need

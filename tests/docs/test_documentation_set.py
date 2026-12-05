@@ -322,11 +322,12 @@ class SecureBootOpenQuestions(unittest.TestCase):
 
 
 class Guides(unittest.TestCase):
+    # Approved behaviour change (docs plan PR2): the framework entry pages fold into the map's Framework section.
     def test_the_documentation_map_has_a_framework_section_and_the_reporting_route(self):
         names = headings("docs/README.md")
-        self.assertIn("Build a product with the framework", names)
+        self.assertIn("Framework", names)
         body = flat("docs/README.md")
-        self.assertIn("(framework/README.md)", body)
+        self.assertNotIn("(framework/README.md)", body)
         self.assertIn("(framework/security.md)", body)
         self.assertNotIn("no recorded route for reporting a vulnerability", body)
 
@@ -354,6 +355,98 @@ class Guides(unittest.TestCase):
         self.assertIn("M8", body)
         self.assertNotIn("The two named applications", body)
         self.assertNotIn("| `io_controller` |", body)
+
+
+MAP = "docs/README.md"
+ROLES = ("Application developer", "Platform contributor", "Product repository and family repository")
+RECORDS_HEADING = "## Studies and records: skip unless"
+MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
+DATE = re.compile(rf"20\d\d-\d\d-\d\d|\d{{1,2}} (?:{MONTHS}) 20\d\d")
+# Folders and pages whose content is dated (docs/documentation-guidelines.md, section 2).
+DATED_PREFIXES = ("docs/research/", "docs/plans/", "docs/history/", "docs/evidence/", "docs/baseline.md",
+                  "docs/implementation-status.md")
+
+
+def page_types():
+    import json
+    return json.loads(read("tests/build/fixtures/docs_page_types.json"))["types"]
+
+
+def top_level_records():
+    return sorted(p for p, kind in page_types().items() if kind == "record" and p.count("/") == 1)
+
+
+def map_links(text):
+    """Repository paths that a part of the map links, without anchors."""
+    found = set()
+    for target in RELATIVE_LINK.findall(text):
+        if re.match(r"[a-z]+:", target):
+            continue
+        found.add(os.path.relpath(REPO / "docs" / target, REPO).replace(os.sep, "/"))
+    return found
+
+
+def split_map():
+    text = read(MAP)
+    start = text.index(f"\n{RECORDS_HEADING}\n")
+    end = text.find("\n## ", start + 1)
+    records = text[start:end if end != -1 else len(text)]
+    return text[:start] + (text[end:] if end != -1 else ""), records
+
+
+class OneEntryPoint(unittest.TestCase):
+    """docs/README.md is the one map: three lists per role, and records only in their own section (docs plan PR2)."""
+
+    def test_each_role_has_read_first_read_when_and_skip_unless_lists(self):
+        text = read(MAP)
+        for role in ROLES:
+            with self.subTest(role=role):
+                start = text.index(f"\n## {role}\n")
+                end = text.index("\n## ", start + 1)
+                part = text[start:end]
+                found = re.findall(r"(?m)^### (.+)$", part)
+                self.assertEqual(["Read first", "Read when", "Skip unless"], found)
+
+    def test_no_list_outside_the_records_section_links_a_record(self):
+        current, _ = split_map()
+        records = set(top_level_records())
+        offenders = sorted(p for p in map_links(current) if p in records or p.startswith(DATED_PREFIXES))
+        self.assertEqual([], offenders)
+
+    def test_the_records_section_lists_every_top_level_record(self):
+        _, records = split_map()
+        missing = [p for p in top_level_records() if p not in map_links(records)]
+        self.assertEqual([], missing)
+
+    def test_the_rt1060_pages_are_linked(self):
+        linked = map_links(read(MAP))
+        pages = sorted(p.relative_to(REPO).as_posix() for p in (REPO / "docs").glob("rt1060-*.md"))
+        self.assertTrue(pages)
+        self.assertEqual([], [p for p in pages if p not in linked])
+
+    def test_every_top_level_record_opens_with_a_dated_status_line(self):
+        undated = []
+        for path in top_level_records():
+            if path.startswith(FROZEN):
+                continue
+            opening = [line for line in read(path).splitlines() if line.strip() and not line.startswith("#")][:3]
+            head = "\n".join(opening)
+            if not (re.search(r"(?i)status", head) and DATE.search(head)):
+                undated.append(path)
+        self.assertEqual([], undated)
+
+    def test_every_framework_page_is_listed_in_the_map(self):
+        linked = map_links(read(MAP))
+        pages = sorted(p.relative_to(REPO).as_posix() for p in (REPO / "docs/framework").rglob("*.md")
+                       if p.name not in ("README.md", "repository-readme.md"))
+        self.assertEqual([], [p for p in pages if p not in linked])
+
+    def test_the_framework_entry_pages_only_point_to_the_map(self):
+        for path in ("docs/framework/README.md", "docs/framework/repository-readme.md"):
+            with self.subTest(path=path):
+                body = read(path)
+                self.assertIn("(../README.md#framework)", body)
+                self.assertLessEqual(len([line for line in body.splitlines() if line.strip()]), 8)
 
 
 if __name__ == "__main__":

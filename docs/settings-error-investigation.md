@@ -1,5 +1,7 @@
 # Settings error-propagation experiment
 
+Status: dated record, first written on 2026-10-23.
+
 ## Decision and scope
 
 This is a software-only proposal for Issue #16, authorised by the user's
