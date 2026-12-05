@@ -348,6 +348,19 @@ class Guides(unittest.TestCase):
         self.assertIn("(suites.md)", " ".join(guide.split()))
         self.assertTrue((REPO / "tests/suites.md").is_file())
 
+    def test_the_test_guide_names_every_documentation_check_that_ci_runs(self):
+        # The docs job runs the tests/docs suite as well as the link check, and the page checks
+        # in tests/build run in the Host job, so a documentation change must find all of them here.
+        docs_row = re.search(r"(?m)^\| Documentation \|.*$", read("tests/README.md")).group(0)
+        self.assertIn("python3 scripts/check_docs.py", docs_row)
+        self.assertIn("python3 -m unittest discover -s tests/docs", docs_row)
+        self.assertIn("documentation-guidelines.md#checks", docs_row)
+
+    def test_the_test_guide_calls_the_environment_linux(self):
+        # Reader text says Linux; preset, script and test names keep "host" inside code spans.
+        prose = re.sub(r"`[^`]*`", "", read("tests/README.md"))
+        self.assertNotRegex(prose, r"\bHost\b")
+
     def test_the_architecture_states_what_exists_without_inventing_names(self):
         body = section("docs/architecture.md", "### Applications")
         self.assertIn("No application exists", body)
