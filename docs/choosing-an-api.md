@@ -1,47 +1,51 @@
 # Choosing an API for product code
 
-**Developer rule ([ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md), P1 to P4).** This guide tells an application developer where each kind of code goes. It adds no public interface. The product template carries the domain include check and the shared-state example. The reasoning and the alternatives are in the [platform direction review](research/platform-direction-review.md). The three layers it builds on are in [Three layers for a product](architecture.md#three-layers-for-a-product-adr-0001).
+This page tells an application developer where each kind of product code goes. It adds no public interface. [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) decides the rule and the shared-state pattern below; the [platform direction review](research/platform-direction-review.md) holds the reasoning and the alternatives. The product template carries the domain include check and the shared-state example. The three layers that the rule builds on are in [Three layers for a product](architecture.md#three-layers-for-a-product-adr-0001).
 
 ## The rule: three questions
 
 Ask them in order for each piece of code.
 
-1. **Is it an OS or hardware facility?** Threads, priorities, locks, queues, timers, interrupts, devices, buses, pins, network stack set-up. Use **Zephyr** directly, in the product's Zephyr code: adapters, composition and the execution shell.
+1. **Is it an OS or hardware facility?** Threads, priorities, locks, queues, timers, interrupts, devices, buses, pins, network stack set-up. Use the **environment's own facility** directly, in the product's environment code: adapters, composition and the execution shell. [Common needs](#common-needs-in-each-environment) names the facility in Zephyr and in Linux.
 2. **Is it a platform service that Crux provides?** Management over web, command line, SSH and SFTP; accounts; configuration with validation; file storage with Crux's rules; time authority and calendar; health and watchdog; log records. Use **Crux**, from any zone, with its provider bound in composition.
-3. **Is it the product's own behaviour?** Control laws, state machines, protocol logic, limits and alarms. Write **plain C in the domain**, behind ports that the product owns. The domain may call Crux public contracts and service APIs (for example Time, Logging, File, Configuration, System, the Sockets profile and the management services), never Zephyr. It owns no thread: the product's execution shell calls it. It is tested on the Linux Host with fakes of its ports.
+3. **Is it the product's own behaviour?** Control laws, state machines, protocol logic, limits and alarms. Write **plain C in the domain**, behind ports that the product owns. The domain may call Crux public contracts and service APIs (for example Time, Logging, File, Configuration, System, the Sockets profile and the management services), never Zephyr or Linux interfaces. It owns no thread: the product's execution shell calls it. It is tested on Linux with fakes of its ports.
 
-Product code meant to run on both Zephyr and Linux may use a POSIX subset; that is the product's choice and not a Crux API. It needs a C library for Zephyr's POSIX layer that the Crux workspace does not have today (see O5 in [ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md)). The rule above still holds: Zephyr calls stay in adapters and the domain stays plain C, with the POSIX subset taking the place of Question 1's Zephyr calls.
+Product code meant to run on both Zephyr and Linux may use a POSIX subset; that is the product's choice and not a Crux API. On Zephyr it needs a C library for Zephyr's POSIX layer that the Crux workspace does not have today ([Thread and Sync contract](thread-sync.md#design-decisions-and-alternatives)). The rule above still holds: environment calls stay in adapters and the domain stays plain C, with the POSIX subset taking the place of Question 1's Zephyr calls.
+
+## Common needs in each environment
+
+Each environment documents its own facility; this table only names it. On Linux, Crux's providers serve development and tests today; a Linux product environment is not yet implemented.
+
+| Need | Zephyr | Linux | Crux contract |
+| --- | --- | --- | --- |
+| Threads | `k_thread`: [Threads](https://docs.zephyrproject.org/latest/kernel/services/threads/index.html) | POSIX threads: [pthreads(7)](https://man7.org/linux/man-pages/man7/pthreads.7.html) | None for new product code ([Thread and Sync contract](thread-sync.md#freeze-for-new-product-code)) |
+| Locks | `k_mutex`: [Mutexes](https://docs.zephyrproject.org/latest/kernel/services/synchronization/mutexes.html) | `pthread_mutex_t`: [pthread_mutex_lock(3p)](https://man7.org/linux/man-pages/man3/pthread_mutex_lock.3p.html) | None for new product code ([Thread and Sync contract](thread-sync.md#freeze-for-new-product-code)) |
+| Message queues | `k_msgq`: [Message Queues](https://docs.zephyrproject.org/latest/kernel/services/data_passing/message_queues.html) | POSIX message queues: [mq_overview(7)](https://man7.org/linux/man-pages/man7/mq_overview.7.html) | None ([messaging contract](messaging-contract.md)) |
+| Timers | `k_timer`: [Timers](https://docs.zephyrproject.org/latest/kernel/services/timing/timers.html) | `timerfd`: [timerfd_create(2)](https://man7.org/linux/man-pages/man2/timerfd_create.2.html) | Monotonic timestamps and deadlines ([Time contract](time-contract.md#typed-monotonic-observation-and-deadlines)) |
+| Networking | [BSD Sockets](https://docs.zephyrproject.org/latest/services/connectivity/networking/api/sockets.html) | [socket(7)](https://man7.org/linux/man-pages/man7/socket.7.html) | The Sockets profile and `<crux/netif.h>` ([networking contract](networking-contract.md)) |
+| Serial ports | [UART](https://docs.zephyrproject.org/latest/hardware/peripherals/uart.html) | [termios(3)](https://man7.org/linux/man-pages/man3/termios.3.html) | None for new product code ([serial contract](serial-contract.md)) |
 
 ## Examples
 
 | Case | Question 1: Zephyr | Question 2: Crux | Question 3: domain |
 | --- | --- | --- | --- |
 | Cyclic task timers of a ported real-time runtime | One `k_thread` per timer at mapped priorities; `k_sem` or `k_timer` for a wakeable wait; recursive `k_mutex` | Monotonic timestamps, Logging, File for retained data, System watchdog | The runtime's scheduling logic, above its port layer |
-| A controller workload | Producer, consumer and queue as `k_thread` and `k_msgq` | Logging; File for its configuration record | The workload stays plain C with Host tests. |
+| A controller workload | Producer, consumer and queue as `k_thread` and `k_msgq` | Logging; File for its configuration record | The workload stays plain C with tests on Linux. |
 | A temperature sensor | A Zephyr driver or `i2c_dt_spec` code behind a product port such as `temperature_read(&millikelvin)`; an emulator on `native_sim` | The status service for a remote reading; Configuration or File for limits | Filtering, limits and hysteresis, tested with a fake of the port |
-| An SSH service | The product's priority map places Crux's SSH listener and workers with `CONFIG_CRUX_SSH_LISTENER_PRIORITY` and `CONFIG_CRUX_SSH_WORKER_PRIORITY` (P3) | The `CONFIG_CRUX_SSH`, `CONFIG_CRUX_SSH_CLI` and `CONFIG_CRUX_SSH_SFTP` options; Access; the credential store | Which commands exist and who may run them |
+| An SSH service | The product's priority map places Crux's SSH listener and workers with `CONFIG_CRUX_SSH_LISTENER_PRIORITY` and `CONFIG_CRUX_SSH_WORKER_PRIORITY` ([Priority map of Crux threads](thread-sync.md#priority-map-of-crux-threads)) | The `CONFIG_CRUX_SSH`, `CONFIG_CRUX_SSH_CLI` and `CONFIG_CRUX_SSH_SFTP` options; Access; the credential store | Which commands exist and who may run them |
 
 ## Frozen for new product code: Thread, Sync and Serial
 
-Do not use `<crux/thread.h>`, `<crux/sync.h>` or `<crux/serial.h>` in new product code. Crux has no queue API: use Zephyr `k_msgq` ([messaging contract](messaging-contract.md)). Question 1 covers what they offered: use Zephyr threads, locks, message queues and UART drivers in the product's Zephyr code.
+Do not use `<crux/thread.h>`, `<crux/sync.h>` or `<crux/serial.h>` in new product code: they are frozen, as the [Thread and Sync contract](thread-sync.md#freeze-for-new-product-code) and the [serial contract](serial-contract.md) explain. Use the environment's facilities in [Common needs](#common-needs-in-each-environment) instead. Two checks find the headers in a product:
 
-- **Frozen means:** no new features and no real-time extension. It adds no promise and removes none. The contracts, tests and evidence stay as they are, and existing users keep working.
-- **Why:** threads and locks decide scheduling, through priorities, inheritance and pools. Two kinds of them in one image is a design problem. Time, Logging, File, Configuration and System carry policy or serve both of today's product consumers, and none of them decides scheduling, so they stay public contracts.
-- **Why they stay ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md), O4):** Crux's own services keep a narrow Crux Thread and Sync inside. R3: they are to become internal to Crux in a separate change that needs the owner's approval; until then the freeze stays. Serial is decided separately.
-- **Checked by a script:** `templates/product/check_domain_includes.py` rejects these three headers and the removed `<crux/queue.h>`, every `<zephyr/...>` header and the Crux composition interfaces in a product's domain, and the template's tests run it. With `--product ROOT` it also rejects those four headers in every source file of a product repository, adapters included, and `--exclude PATH` lists legacy files that have not moved yet. See [the template README](../templates/product/README.md#check-the-whole-product-repository).
-- **Checked by the compiler, if the product asks:** define `CRUX_WARN_FROZEN_HEADERS` for the product's own targets and each of the six frozen headers (these three and the GPIO, I2C and SPI headers below) emits a `#warning` that names it and points here. The default is off, so no existing build changes, including a `-Werror` build. The targets that Crux's own CMake creates define `CRUX_INTERNAL_BUILD` as a private directory definition, so the warning stays silent in them and the definition reaches no consumer. Crux sources that a composition compiles into the product's own target, such as the service sources that a Zephyr image adds to `app`, are not covered and do warn, so define the macro only for targets that compile no Crux source, or accept the warnings there. A product that adds `-Werror` turns the warning into an error, and GCC with `-Wpedantic` in C17 mode adds its own note that `#warning` is an extension.
-- **Fixed resource ceilings (service internals, not product design):** Crux Thread and Sync are a narrow layer for Crux's own services, and their ceilings are fixed by that use. Do not size product threads or locks against them; a product uses Zephyr threads and locks (Question 1).
-  - Zephyr: `CONFIG_CRUX_THREAD_COUNT` sets 1 to 64 thread slots (`zephyr/Kconfig:51-58`), but every slot has the same compile-time stack of `CONFIG_CRUX_THREAD_STACK_BYTES` (`components/thread/ports/zephyr/thread_native.c:7`). The per-thread `stack_size_bytes` option only rejects a request above that size (`thread_native.c:94`); it never gives one thread a larger or smaller stack.
-  - Host: 4 thread slots (`components/thread/src/thread_internal.h:10-11`), one 64 KiB stack for every thread, raised to the libc minimum where that is larger, and the priority is ignored (`components/thread/ports/linux/thread_native.c:77-90`).
-  - Priorities: only `LOW`, `NORMAL` and `HIGH` exist (`components/thread/include/crux/thread.h:34-36`).
-  - Sync: the Host build is fixed at 8 mutexes and 8 semaphores with no option to change them (`components/sync/src/sync_internal.h:10-13`). On Zephyr `CONFIG_CRUX_SYNC_MUTEX_COUNT` and `CONFIG_CRUX_SYNC_SEMAPHORE_COUNT` set 1 to 64 each (`zephyr/Kconfig:150-161`).
-- **Not checked:** Crux's own trees and the Build B of ADR-0001 decision D10 (the experiment build that uses Crux with an adapter, in a separate repository) are exempt, and a product that does not run either check is not stopped.
+- **A script:** `templates/product/check_domain_includes.py` rejects these three headers and the removed `<crux/queue.h>`, every `<zephyr/...>` header and the Crux composition interfaces in a product's domain, and the template's tests run it. With `--product ROOT` it also rejects those four headers in every source file of a product repository, adapters included, and `--exclude PATH` lists legacy files that have not moved yet. See [the template README](../templates/product/README.md#check-the-whole-product-repository).
+- **The compiler, if the product asks:** define `CRUX_WARN_FROZEN_HEADERS` for the product's own targets and each of the six frozen headers (these three and the GPIO, I2C and SPI headers below) emits a `#warning` that names it and points here. The default is off, so no existing build changes, including a `-Werror` build. The targets that Crux's own CMake creates define `CRUX_INTERNAL_BUILD` as a private directory definition, so the warning stays silent in them and the definition reaches no consumer. Crux sources that a composition compiles into the product's own target, such as the service sources that a Zephyr image adds to `app`, are not covered and do warn, so define the macro only for targets that compile no Crux source, or accept the warnings there. A product that adds `-Werror` turns the warning into an error, and GCC with `-Wpedantic` in C17 mode adds its own note that `#warning` is an extension.
+
+A product that runs neither check is not stopped. The [Thread and Sync contract](thread-sync.md#freeze-for-new-product-code) lists who is exempt.
 
 ## Frozen, then removed: GPIO, I2C and SPI
 
-`<crux/gpio.h>`, `<crux/i2c.h>` and `<crux/spi.h>` are frozen as Experimental by [ADR-0001](decisions/0001-application-boundary-and-api-stability.md) (decision D4). The ADR plans their deprecation at the first tag and their removal in the next tagged release; neither is done. The three headers carry the same opt-in frozen-header warning as the three above ([component readiness](component-readiness.md) records the status).
-
-For new product code, including an SPI backplane or other bus I/O, use the Zephyr APIs directly in an adapter (Question 1): `gpio_dt_spec`, `i2c_dt_spec` and `spi_dt_spec`, with a product port above them. Do not build on `crux::gpio`, `crux::i2c` or `crux::spi`.
+`<crux/gpio.h>`, `<crux/i2c.h>` and `<crux/spi.h>` are Experimental and are to be removed; the [GPIO](gpio-contract.md), [I2C](i2c-contract.md) and [SPI](spi-contract.md) contracts give the plan, and [component readiness](component-readiness.md) records the status. They carry the same opt-in warning as the three headers above. New product code, including bus I/O, uses `gpio_dt_spec`, `i2c_dt_spec` and `spi_dt_spec` in an adapter (Question 1).
 
 ## Coexistence in one image
 
@@ -53,8 +57,6 @@ When Zephyr code and Crux run together:
 4. **No unbounded scheduler or interrupt lock in Crux.** Any such section must state a bound measured on the target. Rule 4 is a target: no review has checked the existing scheduler and interrupt locks in Crux against it.
 5. **Real-time code calls only Crux APIs that take no lock,** such as the monotonic clock read. Realtime Time, File, System and Serial take global locks.
 
-The per-service priority settings of rule 1 are in [Priority map of Crux threads](thread-sync.md#priority-map-of-crux-threads).
-
 ## State shared with Crux service callbacks
 
 Crux services call product code on other threads: a command handler on the thread of its console or SSH session, a web handler on the single Zephyr HTTP server thread, the reboot busy check on the reboot worker (a Crux thread), and a status read on the caller's thread, which need not be a Crux thread and may run concurrently. The domain owns no lock, so use this pattern:
@@ -62,7 +64,7 @@ Crux services call product code on other threads: a command handler on the threa
 1. **One owner.** Each piece of domain state has one owning thread in the execution shell. Domain functions run only there.
 2. **Reads by snapshot.** The owner publishes a snapshot after each step, with C11 atomics (`<stdatomic.h>`) for single values, or a double buffer whose swap an adapter protects with its own `k_mutex`. Status reads, on the caller's thread, and the reboot busy check, on the reboot worker, read the snapshot only.
 3. **Writes by message.** Command and web handlers post a request to the owner's `k_msgq` through an adapter. The owner applies it between steps. A handler that needs a result waits for a reply with a timeout.
-4. **Locks live in adapters.** The domain's Host tests stay single-threaded and deterministic.
+4. **Locks live in adapters.** The domain's tests on Linux stay single-threaded and deterministic.
 
 The Core product sample shows the pattern in `samples/core_product/zephyr/src/main.c`: one owner thread, a status read by a C11 atomic, and a command by a `k_msgq` message. See its [README](../samples/core_product/README.md#shared-state-example).
 
@@ -72,6 +74,6 @@ The Core product sample shows the pattern in `samples/core_product/zephyr/src/ma
 - [Native-free consumer policy](native-interface-policy.md)
 - [Component readiness](component-readiness.md)
 - The optional [framework](framework/README.md), which starts the Crux services and hosts one application through `<crux/app.h>` ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md))
-- [Thread and Sync contract](thread-sync.md), [serial contract](serial-contract.md) (frozen for new product code), and the [messaging contract](messaging-contract.md) (queues use Zephyr `k_msgq`)
-- [GPIO](gpio-contract.md), [I2C](i2c-contract.md) and [SPI](spi-contract.md) contracts (frozen, to be removed)
-- [Glossary](glossary.md), for decision codes such as P1, O4 and D10
+- [Thread and Sync contract](thread-sync.md), [serial contract](serial-contract.md) and [messaging contract](messaging-contract.md)
+- [GPIO](gpio-contract.md), [I2C](i2c-contract.md) and [SPI](spi-contract.md) contracts
+- [Glossary](glossary.md), for terms and decision codes

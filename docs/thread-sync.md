@@ -1,6 +1,6 @@
 # Thread and Sync contract
 
-**Freeze notice.** Thread and Sync are frozen for new product code: no new features and no real-time extension. New product code uses Zephyr directly for threads, locks, queues and UARTs; see [Choosing an API](choosing-an-api.md). This adds no promise and removes none. The contract below and its tests and evidence stay as they are, and existing users keep working. The product template's [domain include check](../templates/product/README.md#check-the-whole-product-repository) rejects the header in a product's domain.
+**Freeze notice.** Thread and Sync are frozen for new product code. New product code uses the environment's own threads, locks, queues and UARTs; see [Choosing an API](choosing-an-api.md). [Freeze for new product code](#freeze-for-new-product-code) says what the freeze means and why.
 
 **Status: implemented contract.** This is the current consumer contract for the
 independent Thread and Sync components. It consolidates the adopted behavioral
@@ -14,6 +14,15 @@ bounded counting semaphores, including use from native OS-created threads. The
 contract covers functional lifecycle, ownership, visibility and relative waits;
 it does not promise production runtime compatibility or realtime scheduling.
 For application/composition responsibilities, see the [architecture](architecture.md).
+
+## Freeze for new product code
+
+- **What it means** ([ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md), P2). Thread and Sync get no new features and no real-time extension. The freeze adds no promise and removes none. This contract, its tests and its evidence stay as they are, and existing users keep working.
+- **Why.** Threads and locks decide scheduling, through priorities, inheritance and pools. Two kinds of them in one image is a design problem. Time, Logging, File, Configuration and System carry policy or serve both of today's product consumers. None of them decides scheduling, so they stay public contracts.
+- **Why Thread and Sync stay** ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md), O4). Crux's own services keep a narrow Crux Thread and Sync inside. By R3 of ADR-0003, they are to become internal to Crux in a separate change that needs the owner's approval. Until then the freeze stays. Serial is decided separately ([Serial contract](serial-contract.md)).
+- **Who is exempt.** Crux's own trees, and Build B of [ADR-0001](decisions/0001-application-boundary-and-api-stability.md#owner-decisions) decision D10: the experiment build that uses Crux with an adapter, in a separate repository.
+- **How it is checked.** The product template's [domain include check](../templates/product/README.md#check-the-whole-product-repository) rejects the headers in a product's domain. [Choosing an API](choosing-an-api.md) describes the opt-in compiler warning.
+- **Fixed resource ceilings.** Thread and Sync are a narrow layer for Crux's own services, and that use fixes their ceilings, listed under [Ownership, resources and errors](#ownership-resources-and-errors). Do not size product threads or locks against them. A product uses the environment's own threads and locks.
 
 ## Ownership, resources and errors
 
@@ -33,19 +42,23 @@ For application/composition responsibilities, see the [architecture](architectur
   No global service locator or consumer-accessible native object lookup is added.
 - Pools are bounded at build time. Default resource profile: four thread
   slots, eight mutexes, eight semaphores, 4096 usable stack bytes per Zephyr worker.
-  These are defaults, not a platform-wide product resource budget. The ceilings that
-  stay fixed (they are internals of Crux's services; product code uses Zephyr threads
-  and locks, see [choosing an API](choosing-an-api.md)): Zephyr thread slots are 1 to 64
-  by `CONFIG_CRUX_THREAD_COUNT`, but all slots share one compile-time stack of
-  `CONFIG_CRUX_THREAD_STACK_BYTES` (`components/thread/ports/zephyr/thread_native.c:7`),
-  and the per-thread stack option only rejects a larger request. Host thread slots are
-  fixed at 4, each with a 64 KiB stack (raised to the libc minimum where that is larger) and the priority ignored
-  (`components/thread/src/thread_internal.h:10-11`,
-  `components/thread/ports/linux/thread_native.c:77-90`). Only the LOW, NORMAL and HIGH
-  priorities exist. On the Host, Sync is fixed at 8 mutexes and 8 semaphores
-  (`components/sync/src/sync_internal.h:10-13`); on Zephyr `CONFIG_CRUX_SYNC_MUTEX_COUNT` and
-  `CONFIG_CRUX_SYNC_SEMAPHORE_COUNT` set 1 to 64 each (`zephyr/Kconfig:150-161`). Creation failure
-  leaves the output invalid and rolls back reservations. No public allocator.
+  These are defaults, not a platform-wide product resource budget. Creation failure
+  leaves the output invalid and rolls back reservations. No public allocator. The ceilings stay
+  fixed: they are internals of Crux's services, so do not size product threads or locks
+  against them ([Freeze for new product code](#freeze-for-new-product-code)).
+  - Zephyr: `CONFIG_CRUX_THREAD_COUNT` sets 1 to 64 thread slots (`zephyr/Kconfig:51-58`).
+    Every slot has the same compile-time stack of `CONFIG_CRUX_THREAD_STACK_BYTES`
+    (`components/thread/ports/zephyr/thread_native.c:7`). The per-thread `stack_size_bytes`
+    option only rejects a request above that size (`thread_native.c:94`); it never gives
+    one thread a larger or smaller stack.
+  - Linux: 4 thread slots (`components/thread/src/thread_internal.h:10-11`) and one 64 KiB
+    stack for every thread, raised to the libc minimum where that is larger, and the
+    priority is ignored (`components/thread/ports/linux/thread_native.c:77-90`).
+  - Priorities: only `LOW`, `NORMAL` and `HIGH` exist (`components/thread/include/crux/thread.h:34-36`).
+  - Sync: the Linux build is fixed at 8 mutexes and 8 semaphores, with no option to change
+    them (`components/sync/src/sync_internal.h:10-13`). On Zephyr,
+    `CONFIG_CRUX_SYNC_MUTEX_COUNT` and `CONFIG_CRUX_SYNC_SEMAPHORE_COUNT` set 1 to 64 each
+    (`zephyr/Kconfig:150-161`).
 - Operations return `crux_status_t`. Relevant values include
   `CRUX_ERR_BUSY=-6`, `CRUX_ERR_TIMEOUT=-7`, `CRUX_ERR_NO_RESOURCES=-8`,
   `CRUX_ERR_NOT_SUPPORTED=-9`, `CRUX_ERR_INVALID_STATE=-10`.
@@ -354,6 +367,9 @@ variant. Zephyr cross-builds do not establish physical board behavior.
   required pin-specific qualification. The retained probe also found a condition
   timeout ownership failure on its Zephyr revision. Those observations are about
   that recorded pin, not a claim about all POSIX or current upstream Zephyr.
+  Product code may use a POSIX subset to run on both Zephyr and Linux. On Zephyr
+  that needs a C library for Zephyr's POSIX layer that the Crux workspace does not
+  have today (O5 in [ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md)).
 - **Separate component ownership.** Thread and Sync have independent native state,
   metadata (Thread under a lock, Sync with atomics) and deadline helpers. Small private duplication avoids a
   shared provider dependency; Sync relies on native identity, not a Crux worker.
