@@ -26,6 +26,7 @@ It shows `host    ok`. Otherwise run the command it prints, `scripts/bootstrap.s
 ### 2. Run Hello Crux on Linux
 
 Your first success on Linux: build and run `samples/hello_crux`, the smallest application that uses Crux.
+It needs the CMake and Ninja that the container set-up installs: [step 1](#1-check-that-the-linux-build-is-ready) checks that its `host` step finished.
 Expected output (the version is that of your checkout):
 
 ```text
@@ -96,6 +97,7 @@ The Dev Container also creates the west workspace and installs the Zephyr SDK wh
 
 Your first success on Zephyr: the Zephyr form of step 2, on `native_sim`.
 The physical board is optional: `native_sim` runs on your computer and needs no board.
+It needs the west workspace and the Zephyr SDK that the container set-up installs: [step 6](#6-check-that-the-zephyr-workspace-is-ready) checks that its `zephyr` step finished.
 Expected output, after the boot banner:
 
 ```text

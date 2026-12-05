@@ -116,6 +116,17 @@ class Tutorial(unittest.TestCase):
         self.assertEqual(list(FIRST_SUCCESS.values()), anchors)
         self.assertEqual(2, len(set(anchors)))
 
+    def test_each_first_success_states_its_set_up_step_before_the_command(self):
+        # Readers arrive at the first successes through deep links that skip the check step before them,
+        # so each step names the bootstrap step it needs and links the step that checks it.
+        for heading, check_anchor, needed in (
+                ("2. Run Hello Crux on Linux", "#1-check-that-the-linux-build-is-ready", "`host`"),
+                ("7. Run Hello Crux on native_sim", "#6-check-that-the-zephyr-workspace-is-ready", "`zephyr`")):
+            body = section(self.text, heading)
+            before_command = body[:body.index("```sh")]
+            self.assertIn(f"]({check_anchor})", before_command, heading)
+            self.assertIn(needed, before_command, heading)
+
     def test_the_first_zephyr_run_needs_no_board(self):
         body = section(self.text, "7. Run Hello Crux on native_sim")
         self.assertIn("The physical board is optional", body)
