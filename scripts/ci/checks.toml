@@ -1106,9 +1106,10 @@ python scripts/framework/check_spdx.py
 scope = "always"
 fast = "always"
 
-# Check B-4, its retired-name half: no file of the repository uses a retired crux-controller framework
-# name (the old prefix, CMake target or header path that scripts/framework/rename-map.tsv maps). The
-# retained records and the rename tool are left out. The other half of B-4 has no check yet.
+# Check B-4, its retired-name half: no file of the repository uses a retired framework name of
+# the former separate framework repository (the old prefix, CMake target or header path that
+# scripts/framework/rename-map.tsv maps). The retained
+# records and the rename tool are left out. The other half of B-4 has no check yet.
 [[check]]
 id = "retired-prefix-check"
 job = "framework-tooling"

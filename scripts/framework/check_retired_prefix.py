@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Fail when a file of the repository uses a retired framework name (boundary check B-4).
 
-The framework came from crux-controller with the prefix crux_fwk_. In Crux every framework name
-uses the area word framework (or app for the application interface), internal names included, so
-any old spelling is a leftover or a product that reaches the old names: crux_fwk..., CRUX_FWK...,
-crux-fwk..., crux::fwk and the header path crux/fwk/.
+The framework came from the former separate framework repository with the prefix crux_fwk_. In Crux
+every framework name uses the area word framework (or app for the application interface), internal
+names included, so any old spelling is a leftover or a product that reaches the old names:
+crux_fwk..., CRUX_FWK..., crux-fwk..., crux::fwk and the header path crux/fwk/.
 
 Read: every tracked and every untracked, not ignored, text file of the whole repository. Left out:
 the retained records (docs/evidence/, docs/history/, docs/framework/changelog.md, any
