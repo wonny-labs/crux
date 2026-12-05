@@ -247,7 +247,7 @@ Put the SPDX licence identifier line in each first-party C, header, CMake, Kconf
 
 Keep documentation clear and consistent with the current architecture decisions. Use relative links for general cross-document references, without embedding the referenced document’s version.
 
-Every Markdown page, the framework pages under `docs/framework/` included, follows the [documentation guidelines](docs/documentation-guidelines.md) and uses the terms of the [glossary](docs/glossary.md). `tests/build/test_docs_page_types.py` guards the page types and markers, and `tests/docs/test_stable_anchors.py` guards the paths and anchors that other files cite.
+Documentation follows the [documentation guidelines](docs/documentation-guidelines.md) and uses the terms of the [glossary](docs/glossary.md): the Markdown under `docs/`, the framework pages under `docs/framework/` included, and every `README.md`. `tests/build/test_docs_page_types.py` guards the page types and markers, and `tests/docs/test_stable_anchors.py` checks the registered paths and anchors that other files cite, not every reference.
 
 Use **Python 3.11 or later** for the documentation checker (CI uses Python 3.12). Check local Markdown links and section anchors with `python3 scripts/check_docs.py`. Install the pinned lychee executable once with `python3 scripts/check_docs.py --install`, or use `--list` to inspect the selected documents and exclusion reasons. The [selection policy](doc-links.toml) includes maintained platform guidance and accepted contracts, but excludes frozen evidence and historical plans as scan inputs. Links *from* maintained documents *to* those records remain checked. External URLs are not verified by this offline check.
 

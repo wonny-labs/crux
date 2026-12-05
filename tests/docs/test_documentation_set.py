@@ -441,6 +441,35 @@ class OneDocumentationRuleSet(unittest.TestCase):
         self.assertIn("tests/docs/test_stable_anchors.py", body)
         self.assertIn("heading at the old place", body)
 
+    def test_every_description_gives_the_guideline_scope(self):
+        # The guideline covers the Markdown under docs/ and every README.md, not every Markdown page.
+        places = {
+            "guideline": flat(self.GUIDE),
+            "CONTRIBUTING.md": " ".join(section("CONTRIBUTING.md", "## Documentation").split()),
+            "framework pointer page": flat("docs/framework/documentation-guidelines.md"),
+        }
+        for place, body in places.items():
+            with self.subTest(place=place):
+                self.assertFalse("every markdown page" in body.lower(), "names every Markdown page")
+                self.assertTrue("Markdown under `docs/`" in body and "every `README.md`" in body,
+                                "does not name the Markdown under docs/ and every README.md")
+
+    def test_the_stable_anchor_descriptions_say_only_registered_targets_are_checked(self):
+        # The test reads its own TARGETS list; it does not search the repository for references.
+        checks_row = next(line for line in read(self.GUIDE).splitlines()
+                          if line.startswith("| [`test_stable_anchors.py`]"))
+        places = {
+            "guideline section 3": section(self.GUIDE, "### Paths and anchors that other files cite"),
+            "guideline checks table": checks_row,
+            "CONTRIBUTING.md": section("CONTRIBUTING.md", "## Documentation"),
+            "test module docstring": read("tests/docs/test_stable_anchors.py").split('"""')[1],
+        }
+        for place, text in places.items():
+            with self.subTest(place=place):
+                text = " ".join(text.split())
+                self.assertTrue("registered" in text and "not every reference" in text,
+                                "does not say that only registered targets are checked, not every reference")
+
 
 if __name__ == "__main__":
     unittest.main()

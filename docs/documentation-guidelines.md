@@ -64,7 +64,8 @@ Any current-state page keeps a limit at its point of use, in one short form ([se
 ### Paths and anchors that other files cite
 
 Scripts, tests, public headers, templates and workflows cite some pages by path, anchor, heading, numbered section or step.
-[`tests/docs/test_stable_anchors.py`](../tests/docs/test_stable_anchors.py) lists each such target with the files that cite it, and fails when one does not resolve.
+[`tests/docs/test_stable_anchors.py`](../tests/docs/test_stable_anchors.py) lists the registered targets with the files that cite them, and fails when one does not resolve.
+It checks only the registered targets, not every reference.
 To change a target, leave a heading at the old place with one sentence and a link, or change the target together with every file that cites it and update the list.
 
 ## 4. Only what the reader needs
@@ -168,7 +169,7 @@ These rules apply to every current-state page, and most of all to entry pages.
 | Check | What it enforces |
 | --- | --- |
 | [`test_docs_page_types.py`](../tests/build/test_docs_page_types.py) | Current-state pages, the framework pages included, hold no more change, provenance, status or verification markers than their allowlist entry in the fixture, and none of the wording that section 7 rules out. Verification markers, `Status:` lines and month-first dates count on `docs/framework/` pages only; `frozen` and board-run wording count on the other pages only. Every framework page has a type in the fixture. Lower or remove an entry when you fix a page; never raise one. Raise a false positive in review. |
-| [`test_stable_anchors.py`](../tests/docs/test_stable_anchors.py) | Every path, anchor, heading, numbered section and step that other files cite resolves ([section 3](#paths-and-anchors-that-other-files-cite)) |
+| [`test_stable_anchors.py`](../tests/docs/test_stable_anchors.py) | Each registered path, anchor, heading, numbered section and step that other files cite resolves; not every reference is checked ([section 3](#paths-and-anchors-that-other-files-cite)) |
 | [`test_docs_onboarding.py`](../tests/build/test_docs_onboarding.py) | The structure of section 6 |
 | [`test_readme_scope.py`](../tests/build/test_readme_scope.py) | No history or lifecycle markers in the repository README |
 | `scripts/check_docs.py` | Local links and anchors, as [CONTRIBUTING.md](../CONTRIBUTING.md#documentation) describes |

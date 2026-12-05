@@ -3,6 +3,7 @@
 Scripts, tests, public headers, templates and workflows name documentation pages, anchors,
 headings, numbered sections and steps in their messages and comments. A reader who follows one
 must land on the text it names. Each entry below is one such target and the files that cite it.
+The test checks only these registered targets, not every reference: it does not search for citations.
 
 To change a target, either leave a heading at the old place with one sentence and a link, or change
 the target together with every file that cites it, in one approved change, and update this list.
