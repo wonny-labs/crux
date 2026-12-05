@@ -33,10 +33,9 @@ The `base` job of `.github/workflows/framework.yml` builds the base image with t
 the framework's west manifest and the Mbed TLS modules, which the Dev Container does not set up: do it once as
 [the Tutorial, steps 3 and 4](tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest) show.
 
-If your network's proxy re-signs HTTPS, put your organisation's root CA (PEM or DER, as a `.crt`, `.pem` or `.cer`
-file) in `.devcontainer/certs/` before the Dev Container is built, never in a commit
-([README](../../.devcontainer/certs/README.md) gives the steps); a certificate error such as `curl: (60)` in the build
-log is the symptom of a missing CA. Then, in a terminal of the Dev Container, from the repository root:
+If your network's proxy re-signs HTTPS, add your organisation's root CA to `.devcontainer/certs/` before the Dev
+Container is built, never in a commit, as the [folder README](../../.devcontainer/certs/README.md) says; a
+certificate error such as `curl: (60)` in the build log is the symptom of a missing CA. Then, in a terminal of the Dev Container, from the repository root:
 
 ```bash
 west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/base tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON "-DEXTRA_CONF_FILE=conf/base.conf" "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"

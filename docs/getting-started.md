@@ -88,7 +88,7 @@ What the code does about the network:
 
 - A proxy allowlist may also need `api.github.com`, `codeload.github.com` and the hosts of the SDK release files.
 - The scripts set no proxy. Behind a proxy, configure Docker's proxy settings for the image build, and pass `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` into the container yourself. No proxy set-up has been run for this guide.
-- If the proxy re-signs TLS, downloads in the image build or in the container fail with `curl: (60) SSL certificate problem: unable to get local issuer certificate` (or a similar certificate error from pip, Git or west). Put your organisation's root CA, as a PEM or DER `.crt` file, in `.devcontainer/certs/` on your machine, never in a commit, and rebuild the container. [`.devcontainer/certs/README.md`](../.devcontainer/certs/README.md) gives the steps.
+- If the proxy re-signs TLS, downloads in the image build or in the container fail with `curl: (60) SSL certificate problem: unable to get local issuer certificate` (or a similar certificate error from pip, Git or west). Add your organisation's root CA to `.devcontainer/certs/` on your machine, never in a commit, as [`.devcontainer/certs/README.md`](../.devcontainer/certs/README.md) says, and rebuild the container.
 
 ## 5. Disk and memory
 
