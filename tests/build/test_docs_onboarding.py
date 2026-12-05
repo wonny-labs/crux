@@ -32,6 +32,11 @@ ZEPHYR_PREREQUISITES = {
     "devicetree": ZEPHYR_DOCS + "build/dts/index.html",
     "board targets": ZEPHYR_DOCS + "hardware/porting/board_porting.html#board-terminology",
 }
+# The two first-success steps of the tutorial; README.md and docs/README.md link these anchors.
+FIRST_SUCCESS = {
+    "linux": "2-run-hello-crux-on-linux",
+    "zephyr": "7-run-hello-crux-on-native_sim",
+}
 # The markers that the EVKB board page itself holds.
 EVKB_PAGE_MARKERS = tuple(marker for marker in BOARD_PROCEDURE if marker != "host.docker.internal")
 
@@ -96,6 +101,24 @@ class Tutorial(unittest.TestCase):
         headings = re.findall(r"(?m)^## (Part [A-Z]\. .*)$", self.text)
         self.assertEqual(["Part A. Linux", "Part B. Zephyr", "Part C. Run on your board"],
                          headings)
+
+    def test_the_first_successes_are_two_steps_that_open_with_command_and_output(self):
+        # Each first success shows what to expect at the start of its step, before any explanation.
+        anchors = []
+        for heading, expected in (("2. Run Hello Crux on Linux", "CRUX_HELLO_READY composition=host"),
+                                  ("7. Run Hello Crux on native_sim", "CRUX_HELLO_READY composition=zephyr")):
+            body = section(self.text, heading)
+            start = body[:body.index("```sh") + 400]
+            self.assertIn("Expected output", start, heading)
+            self.assertIn(expected, body[:body.index("```sh")], heading)
+            self.assertIn("```sh", body)
+            anchors.append(re.sub(r"[^a-z0-9_ -]", "", heading.lower()).replace(" ", "-"))
+        self.assertEqual(list(FIRST_SUCCESS.values()), anchors)
+        self.assertEqual(2, len(set(anchors)))
+
+    def test_the_first_zephyr_run_needs_no_board(self):
+        body = section(self.text, "7. Run Hello Crux on native_sim")
+        self.assertIn("The physical board is optional", body)
 
     def test_part_b_opens_with_the_zephyr_prerequisites(self):
         # The Zephyr path names what the reader must know and links the official page; Crux does not teach Zephyr.
@@ -213,10 +236,20 @@ class GettingStarted(unittest.TestCase):
             self.assertIn(link, section(text, heading), heading)
             self.assertIn(fact, read(home), home.name)
 
+    def test_the_usb_warning_comes_before_the_reopen_step(self):
+        body = section(read(DOCS / "getting-started.md"), "The normal path")
+        reopen = body.index("Reopen in Container")
+        for needle in ("`sudo`", "any USB device", "code you trust"):
+            self.assertLess(body.index(needle), reopen, needle)
+
+    def test_the_normal_path_links_both_first_successes(self):
+        body = section(read(DOCS / "getting-started.md"), "The normal path")
+        for anchor in FIRST_SUCCESS.values():
+            self.assertIn(f"(tutorial.md#{anchor})", body)
+        self.assertIn("needs no board", body)
+
     def test_the_security_limit_stays_at_its_point_of_use(self):
         body = section(read(DOCS / "getting-started.md"), "7. If you use a board")
-        for needle in ("`sudo`", "any USB device", "code you trust"):
-            self.assertIn(needle, body)
         # The board-host step keeps its condition of use: it needs sudo rights on the host.
         step = body[body.index("2. Only where the container cannot open the probe"):body.index("\n3. ")]
         self.assertIn("`sudo` rights", step)

@@ -11,10 +11,15 @@ Git, Docker, VS Code with the Dev Containers extension, and 30 to 40 GiB of free
 On Windows, set up WSL2 first ([section 3](#3-windows-with-wsl2)).
 
 1. Clone the repository into an empty parent folder ([section 1](#1-use-a-git-clone), [section 2](#2-folder-layout)).
-2. Open the clone in VS Code and choose **Dev Containers: Reopen in Container**.
+2. Before you open the container, note its USB access: it can open any USB device of the host, and its user can use `sudo`.
+   Use the container only with code you trust ([details](board-jlink-usbipd.md#the-dev-container-and-the-board)).
+   Then open the clone in VS Code and choose **Dev Containers: Reopen in Container**.
 3. Let the container set itself up ([section 6](#6-the-dev-container-sets-itself-up)).
    `scripts/bootstrap.sh status` shows each step.
-4. Follow the [Tutorial](tutorial.md).
+4. Get a first success on Linux: [Run Hello Crux on Linux](tutorial.md#2-run-hello-crux-on-linux).
+5. Get a first success on Zephyr: [Run Hello Crux on native_sim](tutorial.md#7-run-hello-crux-on-native_sim).
+   `native_sim` needs no board.
+6. Continue with the rest of the [Tutorial](tutorial.md).
 
 The Dev Container is the supported set-up route for Crux.
 Outside it, only the framework has a guide: [Set up without the Dev Container](framework/native-setup.md).
@@ -154,9 +159,7 @@ Most work needs no board. Linux tests, `native_sim` runs and board cross-builds 
 
 To run Crux on a board you need the board's debug probe and a USB connection for its console. The page for your board under [Boards](boards/README.md) says which probe, which connectors and which host have been used, and holds every board procedure. Any operation on a board needs approval for the task. [Part C of the Tutorial](tutorial.md#part-c-run-on-your-board) builds a sample for your board and flashes it.
 
-**The container can open the host's USB devices.** So that a debug probe works without a second configuration, the Dev Container binds the host's `/dev/bus/usb`.
-The `vscode` user can use `sudo`, so a process in the container can open any USB device of the host, whether or not you have a board.
-Use the container only with code you trust.
+So that a debug probe works without a second configuration, the Dev Container binds the host's `/dev/bus/usb`; the USB warning of [the normal path](#the-normal-path) applies.
 [The Dev Container and the board](board-jlink-usbipd.md#the-dev-container-and-the-board) gives the details and the choice when a security policy does not allow this.
 
 For a SEGGER J-Link on Windows with WSL2, the Dev Container is already set up for the probe and its build installs the J-Link software; the attach is yours, and two more steps are optional or need only a check:

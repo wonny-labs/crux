@@ -25,15 +25,22 @@ It shows `host    ok`. Otherwise run the command it prints, `scripts/bootstrap.s
 
 ### 2. Run Hello Crux on Linux
 
-`samples/hello_crux` is the smallest application that uses Crux. Its Linux program is its own CMake
-project:
+Your first success on Linux: build and run `samples/hello_crux`, the smallest application that uses Crux.
+Expected output (the version is that of your checkout):
+
+```text
+Hello from Crux 0.1.0-dev on host
+CRUX_HELLO_READY composition=host
+```
+
+Its Linux program is its own CMake project:
 
 ```sh
 cmake -S samples/hello_crux/linux -B build/samples/hello_crux_host -G Ninja -DCRUX_SOURCE_DIR="$PWD"
 cmake --build build/samples/hello_crux_host --target run_hello_crux
 ```
 
-The `run_hello_crux` target prints `Hello from Crux 0.1.0-dev on host` (the version of your checkout) and `CRUX_HELLO_READY composition=host`. [Its README](../samples/hello_crux/README.md) explains what the sample shows.
+The `run_hello_crux` target prints the two lines above. [Its README](../samples/hello_crux/README.md) explains what the sample shows.
 
 ### 3. Run the networking sample on Linux
 
@@ -85,19 +92,21 @@ Before you start, know these Zephyr basics from the official documentation:
 
 The Dev Container also creates the west workspace and installs the Zephyr SDK when it is created. `scripts/bootstrap.sh status` shows `zephyr  ok`; otherwise run the command it prints, `scripts/bootstrap.sh zephyr`.
 
-### 7. Run Hello Crux
+### 7. Run Hello Crux on native_sim
 
-This is the Zephyr form of step 2:
-
-```sh
-west build -p always -b native_sim/native/64 -d build/hello_crux samples/hello_crux/zephyr -t run
-```
-
-You should see, after the boot banner:
+Your first success on Zephyr: the Zephyr form of step 2, on `native_sim`.
+The physical board is optional: `native_sim` runs on your computer and needs no board.
+Expected output, after the boot banner:
 
 ```text
 Hello from Crux 0.1.0-dev on zephyr
 CRUX_HELLO_READY composition=zephyr
+```
+
+Build and run it:
+
+```sh
+west build -p always -b native_sim/native/64 -d build/hello_crux samples/hello_crux/zephyr -t run
 ```
 
 Stop it with Ctrl+C. The sample's [README](../samples/hello_crux/README.md) explains how it uses Crux.
