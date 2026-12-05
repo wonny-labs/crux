@@ -1311,8 +1311,9 @@ fast = ["framework-product", "framework-host-tests"]
 # --- framework-boundary --------------------------------------------------------------------------
 # scripts/ci/prepare-job.sh sets up the west workspace of the job.
 
-# Check B-2, its include half: a file under framework/ includes only the headers of its zone's rule,
-# never a private Crux header or a ports/ include path (scripts/framework/check_boundary.py).
+# Check B-2: a file under framework/ includes only the headers of its zone's rule, never a private
+# Crux header or a ports/ include path, and its CMake files link only crux:: targets, zephyr_interface
+# and the framework's own targets, into those targets or app (scripts/framework/check_boundary.py).
 [[check]]
 id = "boundary-check"
 job = "framework-boundary"
