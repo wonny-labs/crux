@@ -69,7 +69,7 @@ jobs:
       tier: ${{ inputs.tier }}
       base: ${{ inputs.base }}
 
-  # Host coverage in the full tier, native_sim coverage in the nightly tier (ADR-0009 T11).
+  # Host coverage and its gate in the full tier, native_sim coverage in the nightly tier (ADR-0009 T11, T12).
   coverage:
     uses: ./.github/workflows/coverage.yml
     with:

@@ -21,8 +21,7 @@ policy mean this repository's own code, as opposed to the Crux platform code.
 
 1. Crux's word, for the board- or project-specific configuration and initialisation that choose OS
    implementations and bind hardware resources (Kconfig, providers, device bindings). The concepts glossary of
-   Crux defines it ([architecture](../architecture.md#architecture-model)). The finding titles that say "composing File"
-   or "composing Crux System" use the verb in this sense.
+   Crux defines it ([architecture](../architecture.md#architecture-model)).
 2. The [composition zone](#boundary-and-zones), the directory `framework/compose`, where this repository holds the
    framework code that does that for File, for HTTPS management and for the serial command line.
 3. A [composition interface](#boundary-and-zones), a Crux header such as `<crux/file_zephyr.h>` that only

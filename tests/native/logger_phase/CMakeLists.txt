@@ -8,7 +8,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 execute_process(COMMAND ${PYTHON_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/../integrated_output/extract_formats.py
     ${sample} ${CMAKE_CURRENT_BINARY_DIR}/production_formats.h COMMAND_ERROR_IS_FATAL ANY)
-file(STRINGS ${sample}/probe_main.c phase REGEX "^#define CRUX_M3_INITIAL_OBSERVER_PHASE_MS [0-9]+$")
+file(STRINGS ${sample}/probe_main.c phase REGEX "^#define CRUX_INTEGRATION_PROBE_INITIAL_OBSERVER_PHASE_MS [0-9]+$")
 if(NOT phase)
     message(FATAL_ERROR "Missing production observer phase")
 endif()

@@ -134,14 +134,6 @@ jobs:
     name: Boundary check
     runs-on: ubuntu-24.04
     env:
-      # The pins of the Crux product include check and of the style kit wrapper, from an immutable
-      # commit of Crux. scripts/framework/check_include_domains.py reads them here, and
-      # scripts/framework/include-check-pins.json is their copy for a checkout without .github/.
-      CHECK_COMMIT: cd66b9e5a2f90009e7f4b5de9f6f3bb4efc5b3ea
-      CHECK_SHA256: 1e19b0aa3e300cfe7a542a06fe348343ad0963883ca822d7d1355be1af6b1e37
-      KIT_COMMIT: cd66b9e5a2f90009e7f4b5de9f6f3bb4efc5b3ea
-      CHECKER_SHA256: 1e19b0aa3e300cfe7a542a06fe348343ad0963883ca822d7d1355be1af6b1e37
-      WRAPPER_SHA256: aa2f4e88a19de1f6838aad70c809f543a79b922f781ee4772f367e0ba49262fa
       TIER: ${{ inputs.tier || 'auto' }}
     steps:
       - uses: actions/checkout@v4
@@ -316,7 +308,7 @@ jobs:
           scripts/ci/run-tier.sh "$TIER" --job framework-static --plan
           echo "checks=$(scripts/ci/run-tier.sh "$TIER" --job framework-static --count)" >> "$GITHUB_OUTPUT"
       # The versions are pinned: another clang-format or clang-tidy may report differently.
-      # scripts/framework/check-format.sh and scripts/framework/analyze_host.py also check the version they run.
+      # scripts/check-format.sh and scripts/framework/analyze_host.py also check the version they run.
       - name: Install the pinned tools
         if: steps.plan.outputs.checks != '0'
         run: |

@@ -65,21 +65,6 @@ case "$job" in
         # the Jenkinsfile sets for the Crux jobs, and find Zephyr in their own west workspace.
         unset CC CXX
         export ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr"
-        if [[ "$job" == framework-boundary ]]; then
-            # The pins of the Crux product include check, from the data file that a test keeps equal
-            # to the job env of .github/workflows/framework.yml.
-            eval "$(python3 - <<'PY'
-import json, shlex
-pins = json.load(open("scripts/framework/include-check-pins.json"))
-checker = pins["files"]["templates/product/check_domain_includes.py"]
-wrapper = pins["files"]["templates/product/style/check-includes.sh"]
-for key, value in (("CHECK_COMMIT", pins["commit"]), ("CHECK_SHA256", checker),
-                   ("KIT_COMMIT", pins["commit"]), ("CHECKER_SHA256", checker),
-                   ("WRAPPER_SHA256", wrapper)):
-    print(f"export {key}={shlex.quote(value)}")
-PY
-)"
-        fi
         scripts/ci/prepare-job.sh "$job"
         ;;
     zephyr-* | coverage-native-sim)

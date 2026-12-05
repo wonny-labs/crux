@@ -37,7 +37,7 @@ The template is the repository root. Paths are relative to it, and every path ex
 | `dts/bindings/vendor-prefixes.txt` | The vendor prefixes of the product's own bindings |
 | `boards/vnd/example_rt1062` | The product's board, `boards/<vendor>/<board>` |
 | `tests/drivers/sensor/example_temp/testcase.yaml` | The tests of the driver and the Twister scenarios that select them |
-| `app/` | The application of the [template](../templates/product/README.md), the framework-based starter image, unchanged by the kit |
+| `app/` | The framework-based application of the [application template](../templates/product/README.md); the kit does not change it |
 
 The kit's own overview, with the commands to run its tests from a product workspace, is [`templates/product/drivers/README.md`](../templates/product/drivers/README.md).
 
@@ -150,7 +150,7 @@ Run the tests where `native_sim` runs: **on Linux, in the Dev Container**. `nati
 scripts/test-product-template.sh 'mimxrt1060_evk@B//qspi'
 ```
 
-That is the command that CI runs. It also builds the application of the template, which takes longest. To run only the driver tests, use the line that the script uses, with the path of the template or of your product:
+That is the command that CI runs. It also builds the template application, which takes longest. To run only the driver tests, use the line that the script uses, with the path of the template or of your product:
 
 ```sh
 ZEPHYR_EXTRA_MODULES=<path-to-the-module> west twister -p native_sim -p native_sim/native/64 \

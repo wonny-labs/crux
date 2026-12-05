@@ -59,7 +59,7 @@ Merged:
 - The trailer replay of MCUboot sequences on the eMMC simulator, and the prototype flash-API driver over the MMC disk (#435, `CONFIG_CRUX_FLASH_DISK`, off by default).
 - The update agent (#620 portable core, #632 Zephyr providers; `native_sim` suite, no board result). See the [update agent contract](update-agent-contract.md).
 - The image-state contract (#496): `components/image_state`, build option `CRUX_BUILD_IMAGE_STATE`, public header `crux/image_state.h` (Experimental). Evidence level: Host tests (`tests/image_state`, run by the Host checks and by CI) against a Host test double, and the Zephyr provider over bootutil in the update agent's `native_sim` suite, with a model in place of the bootloader. Not run in a real bootloader or on a board. See the [image state contract](image-state-contract.md).
-- Software-only tools for the RT1060 path: the [boot image inspector](boot-image-inspection.md) with its `fit` decision for oversized or misaligned images (#466, #472), a check of the CI-built images against it that the composition script calls (approved by the owner on 2026-11-16, #489) and that has never run on a real build (#467), and the [porting guide](boot-porting-rt1062.md) for another i.MX RT1062 board (#468).
+- Software-only tools for the RT1060 path: the [boot image inspector](boot-image-inspection.md) with its `fit` decision for oversized or misaligned images (#466, #472), a check of the CI-built images against it that the composition script calls (#489) and that passed on a real build in CI at Zephyr v4.5.0 (#467), and the [porting guide](boot-porting-rt1062.md) for another i.MX RT1062 board (#468).
 
 Not merged or not started:
 

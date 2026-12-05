@@ -54,7 +54,7 @@ The [startup sequence](controller-framework-spec.md#41-startup-steps) shows how 
 | Health monitoring | Controller state, application state, service health, reset cause, last-fault record and watchdog state in the status service | Each started Crux service thread supervised by its progress; Zephyr's threads read indirectly ([C8](controller-framework-platform-gaps.md#c8-crux-service-threads-and-supervision)) | Unchanged |
 | Fault recovery | A watchdog reset on a hang, a retained fault record, a boot counter, safe mode and health-gated image confirmation | Watchdog reset, retained fault record, boot counter and safe mode in the framework; images prepared for MCUboot with no confirmation ([C10](controller-framework-platform-gaps.md#c10-image-state)) | Health-gated confirmation through Crux's image state contract |
 | Application integration | A descriptor with four entries, watchdog channels, status items, parameters and a data root | In the framework at the lowest stability tier, tested with a fixture application on `native_sim`; no product uses it yet | Validated by a first real runtime consumer |
-| Project start | An application template to copy, whose copy imports Crux, which holds the framework, at a pinned revision | The starter image `templates/product/`; a copy builds and runs on `native_sim` on every change and builds for the reference board in the nightly checks | Built and tested in CI from the same commit as the framework |
+| Project start | An application template to copy, whose copy imports Crux, which holds the framework, at a pinned revision | The application template `templates/product/`; a copy builds and runs on `native_sim` on every change and builds for the reference board in the nightly checks | Built and tested in CI from the same commit as the framework |
 | Platform integration | The Crux services for time, logging, network, storage, sockets and system, composed in one start order, with per-board values in board files | Composed in the base image; the reference board is the RT1060-EVKB | Further boards when one enters the scope ([C12](controller-framework-platform-gaps.md#c12-soc-gates)) |
 
 The [service mapping](controller-framework-platform-gaps.md#service-mapping) names the Crux interface behind each capability.
@@ -74,7 +74,7 @@ product/                 the west manifest repository
     boards/<board>.overlay
 ```
 
-The manifest of the starter image, [`templates/product/west.yml`](../../../templates/product/west.yml), is the one home of the reference configuration on Crux's Mbed TLS profile: it imports the Crux manifest, which brings in Zephyr, and blocks the three wolf projects.
+The manifest of the application template, [`templates/product/west.yml`](../../../templates/product/west.yml), is the one home of the reference configuration on Crux's Mbed TLS profile: it imports the Crux manifest, which brings in Zephyr, and blocks the three wolf projects.
 A product on the Wolf profile needs another manifest ([C7](controller-framework-platform-gaps.md#c7-ssh-and-tls-profiles)).
 
 Enabling configuration:
@@ -89,7 +89,7 @@ Build and run commands:
 |---|---|---|
 | `west twister -p native_sim/native/64 -T tests/framework` | Runs this repository's `native_sim` scenarios of the framework; they need the framework's manifest and the Mbed TLS group, which the Dev Container does not set up ([Tutorial, steps 3 and 4](../tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest)) | Now |
 | `bash scripts/framework/build-board.sh base` | Builds the base image for the RT1060-EVKB; it needs the Mbed TLS group too ([board bring-up](../board-bring-up.md)) | Now |
-| `west init -l product-x` and `west update` | Fetch Zephyr and Crux, which holds the framework, into a product workspace | Now, in a copy of the [starter image](../../../templates/product/README.md) |
+| `west init -l product-x` and `west update` | Fetch Zephyr and Crux, which holds the framework, into a product workspace | Now, in a copy of the [application template](../../../templates/product/README.md) |
 | `west build -b <board> app` | Builds the product image | Now, in a copy of the application template |
 | `west build -b native_sim/native/64 app -t run` | Builds and runs the product image on `native_sim` | Now, in a copy of the application template |
 

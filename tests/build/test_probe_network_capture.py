@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'target'))
-import capture_m3_network as runner
+import capture_probe_network as runner
 
 
 class NetworkCaptureControls(unittest.TestCase):
@@ -44,10 +44,10 @@ class NetworkCaptureControls(unittest.TestCase):
     def test_phy_image_cannot_be_used_for_full_qualification(self):
         with tempfile.TemporaryDirectory() as temporary:
             config = Path(temporary) / '.config'
-            config.write_text('CONFIG_CRUX_M3_PHY_DIAGNOSTIC=y\n')
+            config.write_text('CONFIG_CRUX_INTEGRATION_PROBE_PHY_DIAGNOSTIC=y\n')
             with self.assertRaises(ValueError): runner.phy_diagnostic_mode(config, False)
             self.assertTrue(runner.phy_diagnostic_mode(config, True))
-            config.write_text('# CONFIG_CRUX_M3_PHY_DIAGNOSTIC is not set\n')
+            config.write_text('# CONFIG_CRUX_INTEGRATION_PROBE_PHY_DIAGNOSTIC is not set\n')
             self.assertFalse(runner.phy_diagnostic_mode(config, False))
 
     def test_phy_observation_requires_complete_plausible_ordered_reads(self):

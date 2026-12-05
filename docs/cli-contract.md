@@ -1,6 +1,6 @@
 # Command line contract
 
-Status: implemented on Host with fake providers and a scripted transport. The owner's gate #183 has passed. It runs on `native_sim` in [the services image](native-composition-242.md), over a test transport and over SSH in [the integrated image](ssh-integrated-image.md). The serial console has not run on `native_sim` or a board. A product starts it with `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (target `crux::cli_zephyr`, ADR-0004 phase 1b, Experimental), which owns the console thread and the UART of the devicetree alias `crux-serial0`. The decisions and reasoning are in
+Status: implemented on Host with fake providers and a scripted transport. The owner's gate #183 has passed. It runs on `native_sim` in [the services image](native-management-services.md), over a test transport and over SSH in [the integrated image](ssh-integrated-image.md). The serial console has not run on `native_sim` or a board. A product starts it with `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (target `crux::cli_zephyr`, ADR-0004 phase 1b, Experimental), which owns the console thread and the UART of the devicetree alias `crux-serial0`. The decisions and reasoning are in
 [the accepted proposal](plans/cli-contract-proposal.md), which this document does not repeat. L1 to L6 are accepted and AC2 is declined, as [the gate record, PR #209](https://github.com/wonny-labs/crux/pull/209) says. Where this document and the proposal differ, the choices below say why.
 
 Owner: `components/cli`.
@@ -23,7 +23,7 @@ Owner: `components/cli`.
 | Built-in commands `help`, `logout`, `passwd`, `account list` | Built | Host, on a scripted and on the real `crux_access` |
 | Serial login loop and first-account setup `!setup` (L4) | Built | Host, on both |
 | Serial console over `crux_serial` (L1) | Built | Host: a scripted Serial and the real Linux provider on a pseudo-terminal |
-| Security events | Port and recording fake. #234 is on `main`, and the provider that connects them was not added here. **#242 added it**, `crux_cli_security_events`, mapped as [the event contract](security-event-contract.md#from-the-command-line-and-file-service-ports) states. | Host here. The provider: Host, and `native_sim` in the [services image](native-composition-242.md). |
+| Security events | Port and recording fake. #234 is on `main`, and the provider that connects them was not added here. **#242 added it**, `crux_cli_security_events`, mapped as [the event contract](security-event-contract.md#from-the-command-line-and-file-service-ports) states. | Host here. The provider: Host, and `native_sim` in the [services image](native-management-services.md). |
 | Shell rule (L5) at configuration, at compilation, by script and by image check | Built | Host for the rule's logic. Real builds in `scripts/test-cli.sh --zephyr`, which runs in the Zephyr CI job. |
 | LPUART3 wiring | Compile only: `tests/zephyr/cli_serial_compile` | RT1060-EVKB compile and link, in CI. **Never flashed, and not evidence of a console.** |
 | `crux_access` on Zephyr | Available to a composition, which lists the PSA ports: it runs on `native_sim` in [the management composition](native-management-composition.md). **The serial console is composed in no image**, so it has not run there. | `native_sim` for Access. None for the console. |
@@ -270,7 +270,7 @@ This section was written when #234 had landed on `main` and the CLI was to stay 
 
 The provider is a few lines: it translates the port's four outcomes (`INVALID`, `LIMIT`, `DENIED`, `FAILED`) to the matching security event results, picks `cli.line_rejected` or `cli.console_error` by the event type, and passes the channel and the user name, or none for an empty name. It is `components/cli/src/cli_security_events.c`.
 
-The identifiers `cli.line_rejected` and `cli.console_error` exist at 0x0500 and 0x0501, and the emit needs no session and does not wait on storage, as the port requires. The provider in the tree is `components/cli/src/cli_security_events.c`, the object target `crux_cli_security_events`. `tests/management_providers` tests it, and it runs in the [services image](native-composition-242.md). Only that file changes if the header does, because nothing else in `components/cli` names a security event. An image with no provider does not link.
+The identifiers `cli.line_rejected` and `cli.console_error` exist at 0x0500 and 0x0501, and the emit needs no session and does not wait on storage, as the port requires. The provider in the tree is `components/cli/src/cli_security_events.c`, the object target `crux_cli_security_events`. `tests/management_providers` tests it, and it runs in the [services image](native-management-services.md). Only that file changes if the header does, because nothing else in `components/cli` names a security event. An image with no provider does not link.
 
 ## Registering the recovery command of #213
 

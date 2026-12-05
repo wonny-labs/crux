@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 R=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(R/'tests/target'))
-from m3_integrated_oracle import validate_watchdog
+from probe_integrated_oracle import validate_watchdog
 
 SOURCE='fixture-source'
 BASE=10000.
@@ -113,13 +113,13 @@ def functional_fixture():
 
 class IntegratedFunctionalVerdicts(unittest.TestCase):
     def test_full_window_with_and_without_gpio_stimulus(self):
-        from m3_integrated_oracle import validate_functional
+        from probe_integrated_oracle import validate_functional
         rows,peer=functional_fixture()
         self.assertEqual(validate_functional(rows,peer,SOURCE)['status'],'PASS')
         self.assertEqual(validate_functional(rows,peer,SOURCE,(BASE+9,BASE+54))['gpio_groups'],5)
 
     def test_missing_stimulus_or_postwindow_native_leak(self):
-        from m3_integrated_oracle import validate_functional
+        from probe_integrated_oracle import validate_functional
         rows,peer=functional_fixture()
         with self.assertRaises(ValueError):
             validate_functional([(t,s.replace('pressed=1','pressed=0')) for t,s in rows],peer,SOURCE,(BASE+9,BASE+54))
@@ -128,7 +128,7 @@ class IntegratedFunctionalVerdicts(unittest.TestCase):
 
 
 def loss_fixture(fenced=False):
-    from m3_integrated_oracle import records
+    from probe_integrated_oracle import records
     rows,peer=functional_fixture()
     kept=[]
     stop_ms=20600 if fenced else 15700
@@ -158,7 +158,7 @@ def loss_fixture(fenced=False):
 
 class IntegratedLossVerdicts(unittest.TestCase):
     def test_failure_before_acknowledgement_and_explicit_restart_fence(self):
-        from m3_integrated_oracle import validate_link_loss
+        from probe_integrated_oracle import validate_link_loss
         abi=dict(EIO=5,ENETDOWN=115,ENETUNREACH=114,ECONNRESET=104,ENOTCONN=128,ETIMEDOUT=116,ECONNREFUSED=111,EHOSTUNREACH=118)
         for fenced in (False,True):
             rows,peer=loss_fixture(fenced)
@@ -167,7 +167,7 @@ class IntegratedLossVerdicts(unittest.TestCase):
             self.assertEqual(result['in_place_cleanup_failed'],fenced)
 
     def test_expiry_wrong_errno_growth_fence_peer_and_late_ack_fail(self):
-        from m3_integrated_oracle import validate_link_loss
+        from probe_integrated_oracle import validate_link_loss
         abi=dict(EIO=5,ENETDOWN=115,ENETUNREACH=114,ECONNRESET=104,ENOTCONN=128,ETIMEDOUT=116,ECONNREFUSED=111,EHOSTUNREACH=118)
         rows,peer=loss_fixture(True)
         for old,new in [('result=-115','result=-110'),('observed_contexts=1','observed_contexts=2'),
@@ -184,20 +184,20 @@ class IntegratedLossVerdicts(unittest.TestCase):
 
 class IntegratedPairingControls(unittest.TestCase):
     def test_stacks_must_pair_with_each_observer(self):
-        from m3_integrated_oracle import stacks
+        from probe_integrated_oracle import stacks
         rows,_=fixture()
         missing=next(i for i,(_,line) in enumerate(rows) if 'M3_STACK ' in line)
         with self.assertRaises(ValueError):stacks(rows[:missing]+rows[missing+1:])
         changed=list(rows);t,line=changed[missing];changed[missing]=(t+.3,line)
         with self.assertRaises(ValueError):stacks(changed)
     def test_idle_state_missing_or_duplicate_fails(self):
-        from m3_integrated_oracle import idle_resources
+        from probe_integrated_oracle import idle_resources
         rows,_=functional_fixture();rows=[(t,s) for t,s in rows if t<BASE+4]
         index=next(i for i,(_,line) in enumerate(rows) if 'M3_NET_STATE ' in line)
         for altered in (rows[:index]+rows[index+1:],rows[:index]+[rows[index]]+rows[index:]):
             with self.assertRaises(ValueError):idle_resources(altered)
     def test_known_preinstruction_failure_cannot_hide_behind_old_health(self):
-        from m3_integrated_oracle import validate_link_loss
+        from probe_integrated_oracle import validate_link_loss
         abi=dict(ENETDOWN=115,ENETUNREACH=114,ECONNRESET=104,ENOTCONN=128,ETIMEDOUT=116,ECONNREFUSED=111,EHOSTUNREACH=118)
         for addition in ('M3_NET_STATE monotonic_ms=13900 link=0 address=1 service_ready=0',
                          'M3_OBSERVER_ALIVE monotonic_ms=13900 healthy=0 readiness=0 network_active=0'):
@@ -207,7 +207,7 @@ class IntegratedPairingControls(unittest.TestCase):
 
 
     def test_arm_tail_and_functional_run_are_contiguous(self):
-        from m3_integrated_oracle import validate_functional
+        from probe_integrated_oracle import validate_functional
         rows,peer=fixture()
         for changed in (
             [(t,line) for t,line in rows if not (BASE+6<t<BASE+8 and ('M3_OBSERVER_ALIVE ' in line or 'M3_STACK ' in line))],

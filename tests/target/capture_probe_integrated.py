@@ -11,17 +11,17 @@ import termios
 import traceback
 R=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(R/'tests/target'))
-import m3_clock as time
-import capture_m3_network as net
-from capture_m3 import Receiver, HardwareStop, commander, drain, select_uart, verify_manifest, sha, check_owners
-from m3_health_oracle import require
-from m3_image import check_record_output
-from m3_errno import verify_errno_map
-from capture_m3_gpio import speak, spoken_cue
-from m3_network_oracle import records
-from m3_integrated_oracle import (default_state, pairs, stacks, validate_watchdog,
+import probe_clock as time
+import capture_probe_network as net
+from capture_probe import Receiver, HardwareStop, commander, drain, select_uart, verify_manifest, sha, check_owners
+from probe_health_oracle import require
+from probe_image import check_record_output
+from probe_errno import verify_errno_map
+from capture_probe_gpio import speak, spoken_cue
+from probe_network_oracle import records
+from probe_integrated_oracle import (default_state, pairs, stacks, validate_watchdog,
                                   validate_functional, validate_link_loss, idle_resources)
-from m3_integrated_output import logger_groups, idle_logger_checkpoint, retained_prefix, planned_reset_rows
+from probe_integrated_output import logger_groups, idle_logger_checkpoint, retained_prefix, planned_reset_rows
 
 
 class FunctionalFailure(ValueError): pass
@@ -78,7 +78,7 @@ def native_handoff_identity(image):
             key,value=line.split('=',1)
         else:continue
         if key.startswith(('CONFIG_ETH_', 'CONFIG_PHY_', 'CONFIG_MDIO_', 'CONFIG_NET_', 'CONFIG_LOG_')) or key in (
-                'CONFIG_CRUX_M3_MDIO_COMPLETION_FIX','CONFIG_CRUX_M3_NATIVE_OUTPUT','CONFIG_PRINTK_SYNC'):
+                'CONFIG_CRUX_INTEGRATION_PROBE_MDIO_COMPLETION_FIX','CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT','CONFIG_PRINTK_SYNC'):
             config[key]=value
     patch=image.get('native_patch',{})
     identity={k:patch.get(k) for k in ('upstream_sha256','patch_sha256','generated_sha256')}
@@ -165,7 +165,7 @@ class Series:
         handoff=verify_network_handoff(args.network_handoff,self.images['probe'])
         for role in ('probe','normal'):check_record_output(self.images[role]['config'])
         role_differences=normal_native_differences(self.images['probe'],self.images['normal'])
-        self.native_output={role:'CONFIG_CRUX_M3_NATIVE_OUTPUT=y' in
+        self.native_output={role:'CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT=y' in
                             Path(self.images[role]['config']).read_text().splitlines()
                             for role in ('probe','normal')}
         require(self.native_output['probe']==self.native_output['normal'], 'Combined output roles differ')
@@ -178,7 +178,7 @@ class Series:
         self.source=self.images['probe']['source']['git_commit'][:12]
         self.lease=dict(process=None,log=None)
         (self.directory/'inputs.json').write_text(json.dumps(dict(images=self.images,network_handoff=handoff,
-            guard=self.guard,clock=time.identity(),audio_confirmation=self.audio,errno_abi=self.abi,errno_map_sha256=sha(args.errno_map),native_role_differences=role_differences,runner_git_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=R,text=True).strip(),scripts={str(p):sha(p) for p in [Path(__file__),Path(__file__).with_name('m3_integrated_oracle.py')]+sorted((R/'tests/target').glob('*.py'))}),indent=2))
+            guard=self.guard,clock=time.identity(),audio_confirmation=self.audio,errno_abi=self.abi,errno_map_sha256=sha(args.errno_map),native_role_differences=role_differences,runner_git_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=R,text=True).strip(),scripts={str(p):sha(p) for p in [Path(__file__),Path(__file__).with_name('probe_integrated_oracle.py')]+sorted((R/'tests/target').glob('*.py'))}),indent=2))
 
     def target(self,commands,label):
         if time.monotonic()+120>=self.end or time.monotonic()+45>=self.case_end:
@@ -210,7 +210,7 @@ class Series:
     def peer(self,case,duration):
         require(net.check_route(case,'peer-entry'),'Dedicated link inactive')
         self.lease['log']=(case/'peer-process.log').open('wb')
-        self.lease['process']=subprocess.Popen([sys.executable,str(R/'tests/target/m3_network_peer.py'),
+        self.lease['process']=subprocess.Popen([sys.executable,str(R/'tests/target/probe_network_peer.py'),
             '--duration',str(duration),'--mode','echo','--output',str(case/'peer.jsonl')],
             stdout=self.lease['log'],stderr=subprocess.STDOUT,start_new_session=True)
         try:self.wait(lambda:(case/'peer.jsonl').exists() and 'peer_ready' in (case/'peer.jsonl').read_text(),3)
@@ -269,7 +269,7 @@ class Series:
             finally:
                 try:
                     if getattr(self,'native_output',{}).get(role,False):
-                        from m3_uart import exact_event_rows
+                        from probe_uart import exact_event_rows
                         try:
                             receiver.rows,excluded=planned_reset_rows(exact_event_rows(case))
                             (case/'planned-reset-boundary.json').write_text(json.dumps(dict(

@@ -10,14 +10,14 @@ import signal
 import subprocess
 import sys
 import termios
-import m3_clock as time
+import probe_clock as time
 import traceback
 
-from capture_m3 import (HardwareStop, Receiver, check_owners, commander, drain, inventory,
+from capture_probe import (HardwareStop, Receiver, check_owners, commander, drain, inventory,
                         select_uart, sha, verify_manifest)
-from m3_health_oracle import require
-from m3_errno import verify_errno_map
-from m3_network_oracle import checkpoint, records, validate_stage
+from probe_health_oracle import require
+from probe_errno import verify_errno_map
+from probe_network_oracle import checkpoint, records, validate_stage
 
 SERIES_DEADLINE = float('inf')
 
@@ -46,7 +46,7 @@ def _check_route(directory, name, interface='en5', mac='00:0a:cd:41:89:cc'):
 
 
 def check_route(directory, name, **identity):
-    """Defaults are the accepted M3 bench; the M5 lease passes its reviewed identity explicitly."""
+    """Defaults are the accepted probe bench; the M5 lease passes its reviewed identity explicitly."""
     try:
         return _check_route(directory, name, **identity)
     except HardwareStop:
@@ -113,7 +113,7 @@ def _guard_check(session, directory, name, remaining=90, uart='/dev/cu.usbmodem1
 
 
 def guard_check(session, directory, name, remaining=90, **options):
-    """Default UART is the accepted M3 device; the M5 lease passes its reviewed device explicitly."""
+    """Default UART is the accepted probe device; the M5 lease passes its reviewed device explicitly."""
     try:
         _guard_check(session, directory, name, remaining, **options)
     except HardwareStop:
@@ -172,7 +172,7 @@ def fresh_network_rows(rows, source, entry_profile='network', *, native_output=F
     require(entry_profile in ('network', 'normal'), 'Unknown pre-reset image role')
     allowed = ('M3_NET_RESOURCE', 'M3_NET_STATE', 'M3_NET_STACK')
     if native_output and entry_profile == 'network':
-        from m3_network_output import validate_native_records
+        from probe_network_output import validate_native_records
         validate_native_records(prefix)
         allowed += ('M3_NET_LOGGER',)
     if entry_profile == 'normal':
@@ -254,9 +254,9 @@ def completed_series(diagnostic, completed):
 
 def phy_diagnostic_mode(config, diagnostic):
     lines = Path(config).read_text().splitlines()
-    require('CONFIG_CRUX_M3_DEFERRED_OUTPUT=y' not in lines,
+    require('CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT=y' not in lines,
             'Deferred output requires its separately reviewed startup-only runner')
-    enabled = 'CONFIG_CRUX_M3_PHY_DIAGNOSTIC=y' in lines
+    enabled = 'CONFIG_CRUX_INTEGRATION_PROBE_PHY_DIAGNOSTIC=y' in lines
     require(diagnostic or not enabled, 'PHY diagnostic image cannot qualify seven stages')
     return enabled
 
@@ -311,10 +311,10 @@ def main():
     previous = verify_manifest(args.entry_manifest) if args.entry_manifest else None
     existing, programming = select_entry_image(args.entry_image, image, recovery, previous)
     require(sha(recovery['binary']) == '238b352fd66bbfea984c4210510dd398cfe808fcb93c5f11a142fa4ba5bd24c0', 'Original recovery identity changed')
-    from m3_image import check_record_output
+    from probe_image import check_record_output
     check_record_output(image['config'])
     phy_diagnostic = phy_diagnostic_mode(image['config'], args.diagnostic_echo_only)
-    native_output = 'CONFIG_CRUX_M3_NATIVE_OUTPUT=y' in Path(image['config']).read_text().splitlines()
+    native_output = 'CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT=y' in Path(image['config']).read_text().splitlines()
     errno_abi = verify_errno_map(args.errno_map, image)
     repo = Path(__file__).resolve().parents[2]
     require(not subprocess.check_output(['git', 'status', '--porcelain'], cwd=repo, text=True).strip(),
@@ -363,7 +363,7 @@ def main():
                     raise HardwareStop('Probe identity/evidence unverified; stop target changes') from error
             def replay_native(receiver, capture):
                 if native_output:
-                    from m3_uart import exact_event_rows
+                    from probe_uart import exact_event_rows
                     try:
                         receiver.rows = exact_event_rows(capture)
                     except Exception as error:
@@ -394,7 +394,7 @@ def main():
                                 'M3_NET_BASELINE contexts=0' in '\n'.join(s for _, s in fresh_network_rows(receiver.rows, source, entry_profile, native_output=native_output)), 'Wrong/failed fresh network boot')
                         require(not records(fresh_network_rows(receiver.rows, source, entry_profile, native_output=native_output), 'M3_NET_EXCHANGE'), 'Automatic application traffic at boot')
                     else:
-                        from capture_m3 import normal_result
+                        from capture_probe import normal_result
                         wait_until(lambda: len(records(receiver.rows, 'M3_OBSERVER_ALIVE')) >= 5, 15, receiver)
                 finally:
                     finish_receiver(receiver)
@@ -448,7 +448,7 @@ def main():
                         check_route(case, 'entry')
                     peer_output = case / 'peer.jsonl'
                     lease['log'] = (case / 'peer-process.log').open('wb')
-                    lease['process'] = subprocess.Popen([sys.executable, str(Path(__file__).with_name('m3_network_peer.py')),
+                    lease['process'] = subprocess.Popen([sys.executable, str(Path(__file__).with_name('probe_network_peer.py')),
                         '--mode', mode, '--duration', '300' if stage == 6 else '180', '--output', str(peer_output)],
                         stdout=lease['log'], stderr=subprocess.STDOUT, start_new_session=True)
                     try:
@@ -495,7 +495,7 @@ def main():
                     require(len(acknowledgements) == 1, 'Missing/duplicate explicit round acknowledgement')
                     qualified_rows = receiver.rows[acknowledgements[0]:]
                     if native_output:
-                        from m3_network_output import acknowledged_rows
+                        from probe_network_output import acknowledged_rows
                         qualified_rows = acknowledged_rows(receiver.rows, written)
                     try:
                         result = validate_stage(qualified_rows, frames, 1 if stage == 7 else stage, mode, stage == 6, errno_abi=errno_abi, native_output=native_output, native_capture=receiver.rows if native_output else None)

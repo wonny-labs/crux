@@ -7,7 +7,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
-from m3_image import check_image, check_optimization
+from probe_image import check_image, check_optimization
 
 ROOT = Path(__file__).resolve().parents[2]
 SIZE = 'CONFIG_SIZE_OPTIMIZATIONS=y'
@@ -54,12 +54,12 @@ CONFIG_MPU_STACK_GUARD=y
 CONFIG_MAIN_STACK_SIZE=2048
 # CONFIG_FPU is not set
 CONFIG_ARM_MPU_REGION_MIN_ALIGN_AND_SIZE=32
-CONFIG_CRUX_CONTROLLER_M3=y
+CONFIG_CRUX_INTEGRATION_PROBE=y
 CONFIG_WATCHDOG=y
 CONFIG_HWINFO=y
 CONFIG_GPIO=y
 # CONFIG_NETWORKING is not set
-CONFIG_CRUX_M3_TEST_COMMANDS=y
+CONFIG_CRUX_INTEGRATION_PROBE_TEST_COMMANDS=y
 CONFIG_SHELL=y
 CONFIG_SHELL_STACK_SIZE=2048
 CONFIG_SHELL_BACKEND_SERIAL=y
@@ -88,11 +88,11 @@ CONFIG_NET_MAX_CONTEXTS=4
 CONFIG_NET_MAX_CONN=4
 CONFIG_ZVFS_OPEN_MAX=8""")
     if profile == 'network':
-        config = config.replace('CONFIG_CRUX_CONTROLLER_M3=y', '# CONFIG_CRUX_CONTROLLER_M3 is not set\nCONFIG_CRUX_M3_NETWORK_PROBE=y')
+        config = config.replace('CONFIG_CRUX_INTEGRATION_PROBE=y', '# CONFIG_CRUX_INTEGRATION_PROBE is not set\nCONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y')
     if profile.startswith('integrated-'):
-        config += 'CONFIG_CRUX_M3_INTEGRATED=y\n'
+        config += 'CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED=y\n'
     if profile not in ('probe', 'integrated-probe'):
-        config = config.replace('CONFIG_CRUX_M3_TEST_COMMANDS=y', '# CONFIG_CRUX_M3_TEST_COMMANDS is not set')
+        config = config.replace('CONFIG_CRUX_INTEGRATION_PROBE_TEST_COMMANDS=y', '# CONFIG_CRUX_INTEGRATION_PROBE_TEST_COMMANDS is not set')
     if profile in ('normal', 'integrated-normal'):
         config = config.replace('CONFIG_SHELL=y', '# CONFIG_SHELL is not set')
     paths = [root / name for name in ('zephyr.bin', 'zephyr.elf', '.config')]
@@ -122,7 +122,7 @@ class ImageChecks(unittest.TestCase):
         for old, new in [('# CONFIG_NET_DHCPV4 is not set', 'CONFIG_NET_DHCPV4=y'),
                          ('CONFIG_NET_MAX_CONTEXTS=4', 'CONFIG_NET_MAX_CONTEXTS=8'),
                          ('CONFIG_NET_BUF_RX_COUNT=32', 'CONFIG_NET_BUF_RX_COUNT=64'),
-                         ('# CONFIG_CRUX_M3_TEST_COMMANDS is not set', 'CONFIG_CRUX_M3_TEST_COMMANDS=y')]:
+                         ('# CONFIG_CRUX_INTEGRATION_PROBE_TEST_COMMANDS is not set', 'CONFIG_CRUX_INTEGRATION_PROBE_TEST_COMMANDS=y')]:
             with self.subTest(new=new), tempfile.TemporaryDirectory() as d:
                 image = fixture(Path(d), 'integrated-normal')
                 image[2].write_text(image[2].read_text().replace(old, new))
@@ -184,7 +184,7 @@ if __name__ == '__main__':
 
 class RecordOutputControls(unittest.TestCase):
     def test_new_candidate_requires_serial_records(self):
-        from m3_image import check_record_output
+        from probe_image import check_record_output
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'.config'
             good='CONFIG_PRINTK_SYNC=y\nCONFIG_SHELL=y\n# CONFIG_SHELL_ECHO_STATUS is not set\nCONFIG_SHELL_PROMPT_UART=""\n'

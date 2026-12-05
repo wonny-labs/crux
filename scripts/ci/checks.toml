@@ -249,7 +249,7 @@ env = { CRUX_REQUIRE_ANGULAR = "1" }
 [jobs.docs]
 description = "Documentation link and anchor checks"
 [jobs.coverage-host]
-description = "Advisory Host coverage"
+description = "Host coverage of Core and the framework, and the one coverage gate"
 [jobs.coverage-native-sim]
 description = "Advisory native_sim coverage"
 
@@ -292,10 +292,8 @@ env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "base", CONF = "conf/base.con
 # The Dev container job builds the image of Crux's .devcontainer/ and runs checks in it through
 # scripts/ci/devcontainer-exec.sh. The SEGGER download accepts SEGGER's terms of use, and no check
 # uses a probe, so the script builds the image without the J-Link software (CRUX_JLINK=0).
-# CHECK_SHA256 is the hash of the product include check of the Boundary job.
 [jobs.framework-devcontainer]
 description = "Dev container: tooling tests, boundary checks, base native_sim and RT1060-EVKB"
-env = { CHECK_SHA256 = "1e19b0aa3e300cfe7a542a06fe348343ad0963883ca822d7d1355be1af6b1e37" }
 [jobs.framework-rebuild]
 description = "Rebuild base at another path and compare"
 env = { BOARD = "mimxrt1060_evk@B//qspi" }
@@ -1028,24 +1026,40 @@ run = "python3 scripts/check_docs.py"
 scope = "always"
 fast = "always"
 
-# --- advisory coverage --------------------------------------------------------------------------
+# --- coverage -----------------------------------------------------------------------------------
 # Host coverage runs in the full tier, so every ready change measures it (ADR-0009 T11); like the
-# Zephyr jobs it skips documentation-only changes, also after a merge. native_sim coverage is
-# nightly-only. A build or test failure fails the job. Only a report may fail for tool reasons: an
-# advisory check runs after an earlier failure too, and its own failure never fails the job.
+# Zephyr jobs it skips documentation-only changes, also after a merge. A change to the framework's
+# host-tested sources selects it in the fast tier too, as the framework's own gate did. The
+# instrumented run builds the Host tree and the framework host tests (tests/framework/host). A build
+# or test failure fails the job. The report may fail for tool reasons: an advisory check runs after
+# an earlier failure too, and its own failure never fails the job. The gate is the one coverage
+# threshold of this repository (ADR-0009 T12): it fails when the line total of Core (components/) or
+# of the framework (framework/src/) is below the floor in scripts/coverage-host.sh, or when either
+# was not measured, so a failed report fails it too. Label: coverage reporting is documented but
+# optional (Zephyr documentation, test coverage); a line threshold is project policy, and gcovr is a
+# documented but optional tool. native_sim coverage is nightly-only and has no threshold.
 
 [[check]]
 id = "coverage-host-run"
 job = "coverage-host"
 run = "scripts/coverage-host.sh run"
 scope = "not-docs"
+fast = ["framework-product", "framework-host-tests"]
 
 [[check]]
 id = "coverage-host-report"
 job = "coverage-host"
 run = "scripts/coverage-host.sh report"
 scope = "not-docs"
+fast = ["framework-product", "framework-host-tests"]
 advisory = true
+
+[[check]]
+id = "coverage-host-gate"
+job = "coverage-host"
+run = "scripts/coverage-host.sh gate"
+scope = "not-docs"
+fast = ["framework-product", "framework-host-tests"]
 
 [[check]]
 id = "coverage-native-sim-run"
@@ -1250,33 +1264,6 @@ ctest --test-dir build/host --output-on-failure
 '''
 fast = ["framework-product", "framework-host-tests"]
 
-# The host-test coverage of criterion 41: the host tests again, built with --coverage, and a gcovr
-# summary of the sources they build, per file and in total. The check fails when the total line
-# coverage is below 96 percent: the total measured after the removal of the build configurations other
-# than base and minimal (96.9 percent, 973 of 1004 lines, CI run 46200906780 at ff68a3d), rounded down
-# (maintainer decision M4). gcovr exits with status 2 below --fail-under-line, and pipefail
-# passes that status on. Raise the threshold with an approved change; never lower it to pass. gcovr
-# is pinned and runs in a virtual environment of the runner's temporary folder. Label: coverage
-# reporting is documented but optional (Zephyr documentation, test coverage; specification section
-# 6.4, Q1), and the threshold value is project policy (Q1). The tool, gcovr, is documented but
-# optional (gcovr documentation, read: a summary of gcov data, and gcovr 8.3 source, read:
-# --fail-under-line; no standard names it), as the specification names no tool (section 6.3).
-[[check]]
-id = "host-coverage"
-job = "framework-host-OFF"
-run = '''
-cmake -S tests/framework/host -B build/host-coverage -G Ninja -DWORKLOAD_SANITIZE=OFF -DCRUX_HOST_COVERAGE=ON
-cmake --build build/host-coverage
-ctest --test-dir build/host-coverage --output-on-failure
-venv="${RUNNER_TEMP:-/tmp}/coverage-venv"
-python3 -m venv "$venv"
-"$venv/bin/python" -m pip install --quiet gcovr==8.3
-"$venv/bin/gcovr" --root . --filter 'framework/src/' --filter 'tests/framework/fixture/image/src/' \
-  --exclude 'tests/' --txt-summary --print-summary --fail-under-line 96 build/host-coverage \
-  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
-'''
-fast = ["framework-product", "framework-host-tests"]
-
 # The fuzz targets of criterion 41 (delivery stage 4), every night: tests/framework/host built with
 # CRUX_HOST_FUZZ by clang-18 with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer, then
 # each target fuzzes for a bounded time from its seed corpus. The seeds are hexadecimal text (the
@@ -1321,9 +1308,7 @@ ctest --test-dir build/host --output-on-failure
 fast = ["framework-product", "framework-host-tests"]
 
 # --- framework-boundary --------------------------------------------------------------------------
-# scripts/ci/prepare-job.sh fetches Crux at the pinned commit. The job env of the workflow
-# (or, without it, scripts/framework/include-check-pins.json) gives CHECK_COMMIT, CHECK_SHA256, KIT_COMMIT,
-# CHECKER_SHA256 and WRAPPER_SHA256.
+# scripts/ci/prepare-job.sh sets up the west workspace of the job.
 
 # Check B-2, its include half: a file under framework/ includes only the headers of its zone's rule,
 # never a private Crux header or a ports/ include path (scripts/framework/check_boundary.py).
@@ -1336,41 +1321,24 @@ python crux/scripts/framework/check_boundary.py --repo crux --crux-root crux
 '''
 fast = ["framework-product", "framework-management"]
 
-# The Crux revision pinned in west.yml contains the same script with the same hash.
-# This check downloads it from an immutable commit and checks it against that hash; the Dev
-# container job checks and runs the pinned copy, and a test compares the two hashes.
+# The Crux product include check over the framework's files, with the checker of this tree
+# (templates/product/check_domain_includes.py); a change of the checker is checked with the change.
 [[check]]
 id = "product-include-check"
 job = "framework-boundary"
 run = '''
-set -euo pipefail
-script="$(mktemp -d)/check_domain_includes.py"
-curl --fail --silent --show-error --location --retry 3 --output "$script" \
-  "https://raw.githubusercontent.com/wonny-labs/crux/${CHECK_COMMIT}/templates/product/check_domain_includes.py"
-echo "${CHECK_SHA256}  ${script}" | sha256sum --check --strict -
-python3 scripts/framework/check_include_domains.py --checker "$script"
+python3 scripts/framework/check_include_domains.py --checker templates/product/check_domain_includes.py
 '''
 fast = ["framework-product", "framework-management"]
 
-# The style kit of Crux (templates/product/style) wraps the same checker. This check
-# runs the kit's own wrapper, so that a change of the wrapper or of the layout it expects
-# shows up here. Both files come from an immutable commit and are checked against their
-# hashes, laid out as in Crux: the wrapper in style/, the checker beside that folder.
+# The style kit of Crux (templates/product/style) wraps the same checker. This check runs the
+# kit's own wrapper of this tree, so that a change of the wrapper or of the layout it expects shows
+# up here.
 [[check]]
 id = "kit-include-check"
 job = "framework-boundary"
 run = '''
-set -euo pipefail
-kit="$(mktemp -d)/style-kit"
-mkdir -p "$kit/style"
-base="https://raw.githubusercontent.com/wonny-labs/crux/${KIT_COMMIT}/templates/product"
-curl --fail --silent --show-error --location --retry 3 \
-  --output "$kit/check_domain_includes.py" "$base/check_domain_includes.py"
-curl --fail --silent --show-error --location --retry 3 \
-  --output "$kit/style/check-includes.sh" "$base/style/check-includes.sh"
-echo "${CHECKER_SHA256}  $kit/check_domain_includes.py" | sha256sum --check --strict -
-echo "${WRAPPER_SHA256}  $kit/style/check-includes.sh" | sha256sum --check --strict -
-python3 scripts/framework/check_include_domains.py --wrapper "$kit/style/check-includes.sh"
+python3 scripts/framework/check_include_domains.py --wrapper templates/product/style/check-includes.sh
 '''
 fast = ["framework-product", "framework-management"]
 
@@ -1666,7 +1634,7 @@ test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $(
   || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
 grep -q 'crux_framework_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
 # No other watchdog owner, shell, card, test entropy or plain HTTP.
-for option in CONFIG_CRUX_CONTROLLER_M3=y \
+for option in CONFIG_CRUX_INTEGRATION_PROBE=y \
     CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
     CONFIG_DISK_DRIVER_SDMMC=y CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_FAKE_ENTROPY_NATIVE_SIM=y \
     CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_WDT_SHELL=y CONFIG_HWINFO_SHELL=y; do
@@ -1796,7 +1764,7 @@ tiers = ["nightly"]
 # nightly ones, so that its failure skips no other check; it runs in the full and nightly tiers, not
 # in the fast tier or for a documentation-only change. --coverage-basedir limits the table to this
 # repository; Twister leaves out every tests/ and generated path. gcovr is the version of
-# host-coverage, from a virtual environment of the runner's temporary folder; only its command goes
+# the coverage-host job, from a virtual environment of the runner's temporary folder; only its command goes
 # on the PATH of Twister, which calls gcovr by name. Label: Twister's --coverage on native_sim is
 # standard (Zephyr v4.5.0 documentation, doc/develop/test/coverage.rst, "Coverage reports using
 # Twister", which also names --coverage-basedir for an application outside Zephyr; Twister source,
@@ -1828,13 +1796,14 @@ grep -q '^framework/' "$report" || { echo "no framework/ row in the table: $repo
 
 # --- framework-static ----------------------------------------------------------------------------
 # The tool versions are pinned: another clang-format or clang-tidy may report differently.
-# scripts/framework/check-format.sh and scripts/framework/analyze_host.py also check the version they run.
+# scripts/check-format.sh and scripts/framework/analyze_host.py also check the version they run.
+# framework-format runs the same script as the check format of the host job.
 
 [[check]]
 id = "framework-format"
 job = "framework-static"
 run = '''
-./scripts/framework/check-format.sh
+./scripts/check-format.sh
 '''
 fast = ["framework-product", "framework-management", "framework-host-tests", "framework-scenarios"]
 
@@ -1850,8 +1819,8 @@ python scripts/framework/analyze_host.py
 fast = ["framework-product", "framework-management", "framework-host-tests", "framework-scenarios"]
 
 # --- framework-patch-style -----------------------------------------------------------------------
-# Zephyr's checkpatch.pl (rule BRACES) on the C lines that the change adds, as the style kit of
-# Crux does for a product repository (scripts/framework/check-patch.sh is its copy). Zephyr is not a
+# Zephyr's checkpatch.pl (rule BRACES) on the C lines that the change adds, with scripts/check-patch.sh,
+# the script of the check patch-style of the zephyr-storage job. Zephyr is not a
 # project of this manifest: it comes through the crux import, and west refuses to update
 # it by name. The first check lets west update crux, reads the Zephyr commit that the Crux
 # manifest names, and fetches only that commit. The second check runs the script with that
@@ -1897,7 +1866,7 @@ id = "framework-patch-style"
 job = "framework-patch-style"
 run = '''
 export ZEPHYR_BASE="$(cd .. && pwd)/zephyr"
-scripts/ci/check-patch-range.sh scripts/framework/check-patch.sh
+scripts/ci/check-patch-range.sh
 '''
 fast = ["framework-product", "framework-management", "framework-host-tests", "framework-scenarios"]
 
@@ -1974,7 +1943,7 @@ id = "devcontainer-format"
 job = "framework-devcontainer"
 run = '''
 cd ..
-crux/scripts/ci/devcontainer-exec.sh ./scripts/framework/check-format.sh
+crux/scripts/ci/devcontainer-exec.sh ./scripts/check-format.sh
 '''
 scope = "framework-devcontainer"
 
@@ -2016,17 +1985,13 @@ crux/scripts/ci/devcontainer-exec.sh bash -c '
 '''
 scope = "framework-devcontainer"
 
-# The pinned Crux contains this script. The product-include-check of the Boundary job
-# downloads the same file from a commit URL and checks this hash; here the copy of the pin is
-# checked against it and run. A test compares the hash with the one of ci.yml.
+# The product include check of the Boundary job, with the checker of this tree, in the container.
 [[check]]
 id = "devcontainer-product-include-check"
 job = "framework-devcontainer"
 run = '''
 cd ..
 set -euo pipefail
-script="$PWD/crux/templates/product/check_domain_includes.py"
-echo "${CHECK_SHA256}  ${script}" | sha256sum --check --strict -
 crux/scripts/ci/devcontainer-exec.sh bash -c '
   python3 scripts/framework/check_include_domains.py \
     --checker "$PWD/templates/product/check_domain_includes.py"
@@ -2159,7 +2124,7 @@ test -n "$timeout" && [ "$timeout" -ge 500 ] && [ "$timeout" -le 64000 ] && [ $(
   || { echo "watchdog timeout $timeout outside 500..64000 ms in steps of 500" >&2; exit 1; }
 grep -q 'crux_framework_retained' "$build/zephyr.dts" || { echo "no retained region" >&2; exit 1; }
 # No other watchdog owner, shell, card, test entropy or plain HTTP.
-for option in CONFIG_CRUX_CONTROLLER_M3=y \
+for option in CONFIG_CRUX_INTEGRATION_PROBE=y \
     CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS=y CONFIG_CRUX_DEVELOPMENT_IMAGE=y CONFIG_SHELL=y \
     CONFIG_DISK_DRIVER_SDMMC=y CONFIG_TEST_RANDOM_GENERATOR=y CONFIG_FAKE_ENTROPY_NATIVE_SIM=y \
     CONFIG_TASK_WDT_HW_FALLBACK=y CONFIG_WDT_SHELL=y CONFIG_HWINFO_SHELL=y; do

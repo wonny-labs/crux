@@ -3,7 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-from m3_image import check_image, check_record_output, require
+from probe_image import check_image, check_record_output, require
 
 
 def prepare(build, inputs, profile, output):

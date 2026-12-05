@@ -103,7 +103,23 @@ def check_tool(tool):
     return version
 
 
-TIDY_CONFIG = "scripts/framework/pending/.clang-tidy"
+# Crux's one clang-tidy configuration (ADR-0032: the framework is part of Crux).
+TIDY_CONFIG = ".clang-tidy"
+HEADER_DIRECTORIES = re.compile(r"(?m)^HeaderFilterRegex: '\.\*/\(([\w|-]+)\)/\.\*'$")
+
+
+def header_filter(root):
+    """The header filter of .clang-tidy, anchored to the repository root.
+
+    The configuration names directories at any depth, which would also match the generated headers
+    of a build folder whose path holds one of the names; anchored, it matches this repository's
+    headers only."""
+    root = pathlib.Path(root)
+    match = HEADER_DIRECTORIES.search((root / TIDY_CONFIG).read_text())
+    if not match:
+        sys.exit(f"analyze_host: {root / TIDY_CONFIG} has no HeaderFilterRegex of the form "
+                 "'.*/(dir|dir)/.*'.")
+    return f"^{re.escape(str(root))}/({match.group(1)})/"
 
 
 def configure(root, build_dir):
@@ -161,8 +177,8 @@ def main(argv=None):
         return 1
 
     print(f"analyze_host: clang-tidy {version}, {len(sources)} sources from {database}", flush=True)
-    # The framework's reviewed configuration, not Crux's root .clang-tidy, until the two merge.
-    command = [tool, "-p", str(database.parent), "--quiet", f"--config-file={root / TIDY_CONFIG}"]
+    command = [tool, "-p", str(database.parent), "--quiet", f"--config-file={root / TIDY_CONFIG}",
+               f"--header-filter={header_filter(root)}"]
     command += [f"--extra-arg={arg}" for arg in args.extra_arg]
     status = subprocess.run(command + [str(path) for path in sources]).returncode
 

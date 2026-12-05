@@ -75,7 +75,7 @@ manifest:
       template-revision: none
 ```
 
-This resolves Zephyr and every allowlisted module at the revisions Crux pins. The product repeats no revision. Importing is recommended, not required. See [Pinning by hand](#pinning-by-hand). The template's starter image is framework based, so its manifest switches on the Mbed TLS modules and the test-only picolibc, and blocks the wolf projects of the same group by name. The first `update-crux-pin.py` run writes the Crux SHA as `template-revision`, the record of the commit the copy was made from.
+This resolves Zephyr and every allowlisted module at the revisions Crux pins. The product repeats no revision. Importing is recommended, not required. See [Pinning by hand](#pinning-by-hand). The application template is framework based, so its manifest switches on the Mbed TLS modules and the test-only picolibc, and blocks the wolf projects of the same group by name. The first `update-crux-pin.py` run writes the Crux SHA as `template-revision`, the record of the commit the copy was made from.
 
 - **First definition wins.** West uses the first definition of a project name. Entries in the product manifest beat anything imported.
 - **Optional groups are off by default.** Crux keeps its secure management stacks in the `crux-secure-management` group. An ordinary workspace does not fetch them. A second group, `crux-reliance`, holds the Reliance Edge file system source, which is GPLv2 only, and is off for the same reason. The wolfSSL TLS backend of those stacks needs a [Zephyr patch](../patches/zephyr/README.md#wolfssl-tls-socket-backend) that is not stored in this repository. How a product applies it is the owner's open decision under Issue #185: [HTTPS composition](https-composition.md#how-a-product-applies-the-wolfssl-patch) recommends that the product's own manifest pin a Zephyr fork with the patch applied (option B), and adopts nothing. Crux keeps MCUboot in the `crux-boot` group, at the revision in Zephyr's own manifest at Crux's Zephyr pin. It is Apache-2.0, so the group is off only to keep the fetch small. A product that builds a bootloader enables it with `group-filter: [+crux-boot]`, and does not add a plain `mcuboot` entry of its own. A `name-allowlist` entry would not do: Zephyr puts `mcuboot` in its own `bootloader` group, which Zephyr's `group-filter` keeps active, so MCUboot would be fetched unless Crux also filtered that group, and a product could not turn it on under a Crux group name. The `crux-rtt` group holds the SEGGER RTT sources at Zephyr's pin, for [development images](rtt-development-console.md) only. Their file headers grant redistribution on one condition, that source copies keep the copyright notice, the condition and the disclaimer: a BSD-style licence close to BSD-1-Clause, with no LICENSE file in the repository. It is off so that an ordinary workspace cannot build RTT, and a release image must not use RTT.
@@ -219,9 +219,8 @@ The master switch `CONFIG_CRUX_MODULE` is unchanged. `west.yml` places Crux at `
 | --- | --- |
 | `scripts/bootstrap-zephyr.sh` | The clone folder name, as well as `crux` |
 | `scripts/update-crux-pin.py`, `scripts/crux-pin-bot.py`, `scripts/crux-pin-stage.py` | The project name in the product manifest, when `--project` is not given. `update-crux-pin.py` prints the note; the other two run it. `crux-pin-stage.py` runs the copy at the pinned Crux revision, so its note appears once the pin includes it |
-| `scripts/framework/check_include_domains.py` | The Crux folder beside the `--repo` repository, when `--crux-root` is not given |
 
-`west crux-pins` finds Crux from its own location, so any project name works. `--project crux-pilot` and `--crux-root` keep working and print no note.
+`west crux-pins` finds Crux from its own location, so any project name works. `--project crux-pilot` keeps working and prints no note.
 
 To move a product off the old name:
 
@@ -884,7 +883,7 @@ Linux products are not covered yet. There is no Yocto layer.
 - `tests/build/test_product_template.py` also takes these routes through real west 1.5.0 and `west crux-pins`: an upstream branch across two deliveries, delivery lines with a fix on the older one, the hash-list check, a commercial edition under a new project name, a reused project name that must fail, a hand-pinned manifest with no import or with a Zephyr-only import, and the steps for a Zephyr patch release. All of these used invented local repositories. None of these routes built anything with Zephyr.
 - `tests/build/test_crux_pins.py` runs `west crux-pins` through real west 1.5.0 on local throwaway repositories, and `tests/build/test_zephyr_baseline.py` evaluates the gate in `zephyr/CMakeLists.txt` with a mock Zephyr. Neither uses a real Zephyr build.
 - `tests/build/test_update_crux_pin.py`, `tests/build/test_open_pin_pr.py` and `tests/build/test_crux_pin_bot.py` run the pin scripts on local throwaway Git repositories, with a fake `gh` and a local fake of the Bitbucket Cloud pull request API. No real GitHub, Bitbucket or Jenkins job ran them.
-- `tests/framework/template/run.sh` builds a copy of the starter image through its own manifest in the `framework-template` CI job, which every ready pull request runs.
+- `tests/framework/template/run.sh` builds a copy of the application template through its own manifest in the `framework-template` CI job, which every ready pull request runs.
 
 **What was not run**
 

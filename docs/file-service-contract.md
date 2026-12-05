@@ -1,6 +1,6 @@
 # File service contract
 
-Status: implemented on Host with fakes. It also runs on FatFs in [the services image](native-composition-242.md) and over SFTP in [the integrated image](ssh-integrated-image.md). The owner [accepted decisions F1 to F6 on 3 November 2026](https://github.com/wonny-labs/crux/pull/209#issuecomment-6616400894), with F4 for now, and approved the headers, fakes and Host tests. Target and physical work stays behind the reference composition work and needs its own approval. The reasoning, the threat table and the WinSCP evidence are in [the proposal, PR #206](https://github.com/wonny-labs/crux/pull/206).
+Status: implemented on Host with fakes. It also runs on FatFs in [the services image](native-management-services.md) and over SFTP in [the integrated image](ssh-integrated-image.md). The owner [accepted decisions F1 to F6 on 3 November 2026](https://github.com/wonny-labs/crux/pull/209#issuecomment-6616400894), with F4 for now, and approved the headers, fakes and Host tests. Target and physical work stays behind the reference composition work and needs its own approval. The reasoning, the threat table and the WinSCP evidence are in [the proposal, PR #206](https://github.com/wonny-labs/crux/pull/206).
 
 Owner: `components/file_service/include/crux/file_service.h`; usage target `crux::file_service`. C17 implementation, C++17 consumption through `extern "C"`.
 
@@ -8,7 +8,7 @@ Owner: `components/file_service/include/crux/file_service.h`; usage target `crux
 
 The service stops a remote client with a valid session from reaching anything but declared areas, and from acting without the area's permission. SFTP and web adapters translate protocols into these calls, and enforcement stays here, in one place. It does not isolate code in the image, and File names are not a security sandbox.
 
-It runs on the [File additions](file-contract.md) and the [access contract](access-contract.md). A private event port, `crux_file_service_port_event`, carries the `file.*` identifiers of Issue #182 until that component exists. #242 added its provider, `crux_file_service_security_events`, mapped as [the event contract](security-event-contract.md#from-the-command-line-and-file-service-ports) states, and the [`native_sim` services image](native-composition-242.md) links the service with it. No product composition supplies it yet.
+It runs on the [File additions](file-contract.md) and the [access contract](access-contract.md). A private event port, `crux_file_service_port_event`, carries the `file.*` identifiers of Issue #182 until that component exists. #242 added its provider, `crux_file_service_security_events`, mapped as [the event contract](security-event-contract.md#from-the-command-line-and-file-service-ports) states, and the [`native_sim` services image](native-management-services.md) links the service with it. No product composition supplies it yet.
 
 ## Areas
 

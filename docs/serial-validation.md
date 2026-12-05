@@ -51,7 +51,7 @@ Affected evidence and independent review results are recorded under
 `docs/evidence/m5-serial/`. A cross-build is compilation/resource evidence only,
 not physical functionality, scheduling or electrical qualification.
 
-## Updated early M5 composition criteria
+## Updated early composition criteria
 
 See the [static composition validation and Logging handoff](evidence/m5-serial/composition-validation.md)
 for the new build-time requirements, affected checks and environment-specific

@@ -15,7 +15,7 @@ INJECTION_VARIABLES = "DTC_OVERLAY_FILE EXTRA_DTC_OVERLAY_FILE OVERLAY_CONFIG CO
 
 
 class RT1170CompositionTests(unittest.TestCase):
-    def test_runner_targets_rev_a_cm7_with_project_m3_module(self):
+    def test_runner_targets_rev_a_cm7_with_project_probe_module(self):
         self.assertTrue(os.access(RUNNER, os.X_OK))
         runner = RUNNER.read_text()
         self.assertIn("mimxrt1170_evk@A/mimxrt1176/cm7", runner)

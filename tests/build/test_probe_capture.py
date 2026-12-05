@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch, Mock
-import capture_m3 as runner
+import capture_probe as runner
 
 
 class RunnerControls(unittest.TestCase):
@@ -51,7 +51,7 @@ class RunnerControls(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, \
              patch.object(runner, 'inventory', side_effect=[
                  runner.subprocess.CompletedProcess([], 1, '', ''),
-                 runner.subprocess.CompletedProcess([], 0, '123 python3 capture_m3.py', '')]) as query:
+                 runner.subprocess.CompletedProcess([], 0, '123 python3 capture_probe.py', '')]) as query:
             runner.check_owners('/dev/cu.usbmodem11102', Path(d) / 'owners.txt')
             self.assertEqual(query.call_count, 2)
 
@@ -142,7 +142,7 @@ class RunnerControls(unittest.TestCase):
             launch.assert_not_called()
 
     def test_tool_drift_rejected_before_firmware_or_serial_access(self):
-        arguments = ['capture_m3.py', '--probe-manifest', 'probe.json', '--normal-manifest',
+        arguments = ['capture_probe.py', '--probe-manifest', 'probe.json', '--normal-manifest',
                      'normal.json', '--recovery-bin', 'recovery.bin', '--evidence', 'evidence',
                      '--uart-serial', 'expected', '--program']
         with patch.object(runner.sys, 'argv', arguments), \

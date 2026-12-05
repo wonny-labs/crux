@@ -1,11 +1,11 @@
-"""Bounded isolated M3 peer; never bind wildcard or management addresses."""
+"""Bounded isolated probe peer; never bind wildcard or management addresses."""
 import argparse
 import json
 import selectors
 import signal
 import socket
 import struct
-import m3_clock as time
+import probe_clock as time
 
 MAGIC = b'CM3N'
 PAYLOAD = b'crux-m3-payload!'

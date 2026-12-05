@@ -1,8 +1,8 @@
 # Roadmap and status
 
 This page is the status page: what is built, what has run on a board, and what cannot be done yet and why. It
-promises no dates and no features. "Not yet possible" does not mean "planned": the finding that covers most of
-these says "Not decided and not scheduled: whether and when any of this is built here." The checks of a commit
+promises no dates and no features. "Not yet possible" does not mean "planned": whether and when any of it is built
+here is not decided and not scheduled. The checks of a commit
 are the reference when this page and a commit disagree. Terms such as
 "owner" and "operator" are in the [glossary](glossary.md).
 
@@ -24,7 +24,7 @@ are the reference when this page and a commit disagree. Terms such as
 - The application interface (descriptor, channels, status items, parameters, data root, operator stop and start) is
   in the module at the lowest stability tier; a fixture application exercises it in `native_sim` scenarios only, and
   no product uses it yet.
-- The starter image (`templates/product/`) is a folder that a product team copies once. A copy builds and runs on
+- The application template (`templates/product/`) is a folder that a product team copies once. A copy builds and runs on
   `native_sim` and builds for the board in the nightly checks; it has not run on a board.
 - No readiness level of the [specification](design/controller-framework-spec.md#83-readiness-levels) is declared.
 - There is no release and no tag.
@@ -113,9 +113,8 @@ public way.
 | Network settings service | Not composed: the framework starts neither the service nor its worker. | Applying changed settings needs an apply port of the framework and the save provider (specification section 8.2, later items). |
 | Reboot on request | The `base` image has the serial commands `reboot`, `recovery clear`, `recovery exit` and `factory reset`, each behind an Access login and a permission, through Crux Reboot (`framework/compose/supervision_start.c`). A missed watchdog feed ends in the watchdog's own reset. | A web route for reboot is not built. |
 
-What the finding says is out of scope: GPIO, I2C and SPI, direct use
-of Crux Thread, Sync, Queue and Serial, Reliance Edge, and any firmware image in public form. These are
-the recorded positions, not commitments.
+Out of scope: GPIO, I2C and SPI, direct use of Crux Thread, Sync, Queue and Serial, Reliance Edge, and any
+firmware image in public form. These are recorded positions, not commitments.
 
 Nothing has been filed in Crux, and filing a request there needs the owner's approval.
 

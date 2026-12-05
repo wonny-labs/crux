@@ -6,9 +6,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'target'))
-from m3_integrated_output import logger_groups, idle_logger_checkpoint, retained_prefix, planned_reset_rows
-from m3_image import check_record_output
-import capture_m3_integrated as capture
+from probe_integrated_output import logger_groups, idle_logger_checkpoint, retained_prefix, planned_reset_rows
+from probe_image import check_record_output
+import capture_probe_integrated as capture
 
 
 def fixture():
@@ -128,7 +128,7 @@ class IntegratedNativeOutputControls(unittest.TestCase):
             with self.assertRaises(ValueError):logger_groups(rows)
 
     def test_all_required_network_watchdog_markers_have_exact_grammar(self):
-        from m3_integrated_output import validate_grammar
+        from probe_integrated_output import validate_grammar
         records=(
             'M3_NET_EXCHANGE trial=1 protocol=2 sequence=3 result=0 monotonic_ms=1000 elapsed_ms=2',
             'M3_NET_RESOURCE monotonic_ms=1000 owned=0 contexts=0 rx_pkt_free=16 tx_pkt_free=16 rx_buf_free=32 tx_buf_free=32',
@@ -171,21 +171,21 @@ class IntegratedNativeOutputControls(unittest.TestCase):
     def test_mode_specific_configuration(self):
         root=Path(__file__).resolve().parents[2]
         base=(root/'tests/board_images/integration_probe/native_output.conf').read_text()
-        base+='CONFIG_CRUX_M3_MDIO_COMPLETION_FIX=y\n'
+        base+='CONFIG_CRUX_INTEGRATION_PROBE_MDIO_COMPLETION_FIX=y\n'
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'.config'
-            for role in ('CONFIG_CRUX_M3_NETWORK_PROBE=y\n',
-                         'CONFIG_CRUX_M3_INTEGRATED=y\nCONFIG_CRUX_CONTROLLER_M3=y\n'):
+            for role in ('CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y\n',
+                         'CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED=y\nCONFIG_CRUX_INTEGRATION_PROBE=y\n'):
                 p.write_text(base+role);check_record_output(p)
-                for bad in ('CONFIG_CRUX_M3_MDIO_FAILURE_TRACE=y\n','CONFIG_LOG_BACKEND_NATIVE_POSIX=y\n',
-                            'CONFIG_PRINTK_SYNC=y\n','CONFIG_CRUX_M3_DEFERRED_OUTPUT=y\n'):
+                for bad in ('CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE=y\n','CONFIG_LOG_BACKEND_NATIVE_POSIX=y\n',
+                            'CONFIG_PRINTK_SYNC=y\n','CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT=y\n'):
                     p.write_text(base+role+bad)
                     with self.assertRaises(ValueError):check_record_output(p)
-            p.write_text(base+'CONFIG_CRUX_M3_NETWORK_PROBE=y\nCONFIG_CRUX_M3_INTEGRATED=y\nCONFIG_CRUX_CONTROLLER_M3=y\n')
+            p.write_text(base+'CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y\nCONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED=y\nCONFIG_CRUX_INTEGRATION_PROBE=y\n')
             with self.assertRaises(ValueError):check_record_output(p)
 
     def test_native_replay_failure_always_releases_peer(self):
-        from test_m3_integrated_capture import IntegratedCaptureControls
+        from test_probe_integrated_capture import IntegratedCaptureControls
         SOURCE='0123456789ab'
         with tempfile.TemporaryDirectory() as d:
             series=IntegratedCaptureControls().series(d);series.source=SOURCE
@@ -196,7 +196,7 @@ class IntegratedNativeOutputControls(unittest.TestCase):
             rx=Mock(rows=rows);rx.text.return_value='\n'.join(line for _,line in rows)
             with patch.object(capture,'drain'),patch.object(capture,'Receiver',return_value=rx),patch.object(
                     capture.net,'finish_receiver'),patch.object(capture.net,'release_peer') as release,patch(
-                    'm3_uart.exact_event_rows',side_effect=ValueError('partial')),patch.object(
+                    'probe_uart.exact_event_rows',side_effect=ValueError('partial')),patch.object(
                     capture,'default_state',return_value={'status':'PASS'}) as baseline:
                 with self.assertRaises(capture.HardwareStop):series.capture('raw-failure','reset',None)
                 baseline.assert_called_once()

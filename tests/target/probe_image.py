@@ -97,8 +97,8 @@ def check_image(binary_path, elf_path, config_path, profile):
         require(symbols.get('network_stack', {}).get('bytes') == 4160, 'Unexpected network stack object')
     config = Path(config_path).read_text().splitlines()
     check_optimization(config)
-    if {'CONFIG_CRUX_M3_DEFERRED_OUTPUT=y', 'CONFIG_CRUX_M3_NATIVE_OUTPUT=y'}.intersection(config):
-        require((profile == 'network' or (integrated and 'CONFIG_CRUX_M3_NATIVE_OUTPUT=y' in config))
+    if {'CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT=y', 'CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT=y'}.intersection(config):
+        require((profile == 'network' or (integrated and 'CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT=y' in config))
                 and symbols.get('logging_stack', {}).get('bytes') == 2112,
                 'Unexpected native logger stack object (2048 usable plus 64 guard)')
     required = ['CONFIG_BOARD_REVISION="B"', 'CONFIG_BOARD_TARGET="mimxrt1060_evk@B/mimxrt1062/qspi"',
@@ -108,10 +108,10 @@ def check_image(binary_path, elf_path, config_path, profile):
                 f'CONFIG_MAIN_STACK_SIZE={4096 if network else 2048}', '# CONFIG_FPU is not set',
                 'CONFIG_ARM_MPU_REGION_MIN_ALIGN_AND_SIZE=32', 'CONFIG_GPIO=y']
     if worker:
-        required += ['CONFIG_CRUX_CONTROLLER_M3=y', 'CONFIG_WATCHDOG=y', 'CONFIG_HWINFO=y']
+        required += ['CONFIG_CRUX_INTEGRATION_PROBE=y', 'CONFIG_WATCHDOG=y', 'CONFIG_HWINFO=y']
     else:
-        required += ['CONFIG_CRUX_M3_NETWORK_PROBE=y']
-        require('CONFIG_CRUX_CONTROLLER_M3=y' not in config, 'Conflicting controller composition')
+        required += ['CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y']
+        require('CONFIG_CRUX_INTEGRATION_PROBE=y' not in config, 'Conflicting controller composition')
     if network:
         required += ['CONFIG_NETWORKING=y', 'CONFIG_NET_IPV4=y', '# CONFIG_NET_IPV6 is not set',
                      'CONFIG_NET_TCP=y', 'CONFIG_NET_UDP=y', 'CONFIG_NET_SOCKETS=y',
@@ -122,13 +122,13 @@ def check_image(binary_path, elf_path, config_path, profile):
     else:
         required += ['# CONFIG_NETWORKING is not set']
     if integrated:
-        required += ['CONFIG_CRUX_M3_INTEGRATED=y']
+        required += ['CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED=y']
     else:
-        require('CONFIG_CRUX_M3_INTEGRATED=y' not in config, 'Unexpected integration profile')
+        require('CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED=y' not in config, 'Unexpected integration profile')
     if commands:
-        required += ['CONFIG_CRUX_M3_TEST_COMMANDS=y']
+        required += ['CONFIG_CRUX_INTEGRATION_PROBE_TEST_COMMANDS=y']
     else:
-        require('CONFIG_CRUX_M3_TEST_COMMANDS=y' not in config, 'Unexpected fault-command exposure')
+        require('CONFIG_CRUX_INTEGRATION_PROBE_TEST_COMMANDS=y' not in config, 'Unexpected fault-command exposure')
     if commands or profile == 'network':
         required += ['CONFIG_SHELL=y', 'CONFIG_SHELL_STACK_SIZE=2048', 'CONFIG_SHELL_BACKEND_SERIAL=y']
         required += [f'# CONFIG_{module}_SHELL is not set' for module in ('KERNEL', 'DEVICE', 'DATE', 'DEVMEM')]
@@ -145,22 +145,22 @@ def check_image(binary_path, elf_path, config_path, profile):
 def check_record_output(config_path):
     """Require the reviewed output path for new network/combined physical candidates."""
     config = Path(config_path).read_text().splitlines()
-    if {'CONFIG_CRUX_M3_DEFERRED_OUTPUT=y', 'CONFIG_CRUX_M3_NATIVE_OUTPUT=y'}.intersection(config):
-        diagnostic = 'CONFIG_CRUX_M3_DEFERRED_OUTPUT=y' in config
-        native = 'CONFIG_CRUX_M3_NATIVE_OUTPUT=y' in config
+    if {'CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT=y', 'CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT=y'}.intersection(config):
+        diagnostic = 'CONFIG_CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT=y' in config
+        native = 'CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT=y' in config
         require(diagnostic != native, 'Select exactly one native output composition')
         if diagnostic:
-            require({'CONFIG_CRUX_M3_PHY_DIAGNOSTIC=y', 'CONFIG_CRUX_M3_MDIO_FAILURE_TRACE=y'}.issubset(config),
+            require({'CONFIG_CRUX_INTEGRATION_PROBE_PHY_DIAGNOSTIC=y', 'CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE=y'}.issubset(config),
                     'Incomplete startup-only diagnostic output composition')
         else:
-            require(not {'CONFIG_CRUX_M3_PHY_DIAGNOSTIC=y', 'CONFIG_CRUX_M3_MDIO_FAILURE_TRACE=y'}.intersection(config),
+            require(not {'CONFIG_CRUX_INTEGRATION_PROBE_PHY_DIAGNOSTIC=y', 'CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE=y'}.intersection(config),
                     'Diagnostic observers cannot qualify the native network profile')
-        integrated = 'CONFIG_CRUX_M3_INTEGRATED=y' in config
+        integrated = 'CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED=y' in config
         require(not integrated or native, 'Diagnostic output cannot qualify integration')
-        require(('CONFIG_CRUX_M3_NETWORK_PROBE=y' in config) != integrated,
+        require(('CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y' in config) != integrated,
                 'Select one network or integrated native-output role')
         required = {
-            'CONFIG_CRUX_M3_MDIO_COMPLETION_FIX=y',
+            'CONFIG_CRUX_INTEGRATION_PROBE_MDIO_COMPLETION_FIX=y',
             'CONFIG_LOG=y', 'CONFIG_LOG_PRINTK=y', 'CONFIG_LOG_MODE_DEFERRED=y',
             'CONFIG_LOG_PROCESS_THREAD=y', 'CONFIG_LOG_PROCESS_THREAD_STACK_SIZE=2048',
             'CONFIG_LOG_PROCESS_THREAD_CUSTOM_PRIORITY=y', 'CONFIG_LOG_PROCESS_THREAD_PRIORITY=14',
@@ -175,16 +175,15 @@ def check_record_output(config_path):
             'CONFIG_PRINTK_SYNC=y', 'CONFIG_LOG_MODE_IMMEDIATE=y', 'CONFIG_LOG_MODE_MINIMAL=y',
             'CONFIG_LOG_BLOCK_IN_THREAD=y', 'CONFIG_LOG_MODE_OVERFLOW=y',
             'CONFIG_LOG_BACKEND_UART_ASYNC=y', 'CONFIG_SHELL_LOG_BACKEND=y',
-            'CONFIG_CRUX_M3_CONTROLLER_NETWORK=y',
             'CONFIG_LOG_BACKEND_SHOW_TIMESTAMP=y', 'CONFIG_LOG_BACKEND_SHOW_LEVEL=y',
             'CONFIG_LOG_BACKEND_SHOW_COLOR=y', 'CONFIG_LOG_BACKEND_FORMAT_TIMESTAMP=y',
             'CONFIG_LOG_FRONTEND=y', 'CONFIG_LOG_FRONTEND_ONLY=y', 'CONFIG_LOG_MULTIDOMAIN=y',
         }
         if integrated:
-            required |= {'CONFIG_CRUX_CONTROLLER_M3=y', 'CONFIG_CRUX_M3_INTEGRATED=y'}
+            required |= {'CONFIG_CRUX_INTEGRATION_PROBE=y', 'CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED=y'}
         else:
-            required.add('CONFIG_CRUX_M3_NETWORK_PROBE=y')
-            forbidden.add('CONFIG_CRUX_CONTROLLER_M3=y')
+            required.add('CONFIG_CRUX_INTEGRATION_PROBE_NETWORK_PROBE=y')
+            forbidden.add('CONFIG_CRUX_INTEGRATION_PROBE=y')
         require(required.issubset(config) and not forbidden.intersection(config),
                 'Unreviewed deferred diagnostic output configuration')
         # Only the native UART instance is permitted; capability/format symbols are not backends.

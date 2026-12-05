@@ -1,15 +1,15 @@
 """Programming, verification and restoration driver for the M5 stage 1 physical run (hardware safety gate).
 
-Built only on the accepted M3 helpers: J-Link Commander through ``capture_m3.commander``
+Built only on the accepted M3 helpers: J-Link Commander through ``capture_probe.commander``
 (pinned executable and DLL hashes, probe serial, firmware-update guard, a bounded limit per
-run with SIGKILL of the process group on expiry, no retry), ``capture_m3_network.image_commands``
+run with SIGKILL of the process group on expiry, no retry), ``capture_probe_network.image_commands``
 (reset, go), the guard check, the UART and probe ownership inventory and the exact manifest
 verification. It never retries, never erases, never touches fuses and never starts a
 second probe command after a failed one.
 
 Each Commander run is limited to 30 s, except a run that loads or reads back an image: it gets
 ``command_seconds(size)``, 10 s plus 10 s per started 128 KiB of the image, never less than 30 s
-and never more than ``capture_m3.MAX_COMMAND_SECONDS`` (80 s). An image above that is refused
+and never more than ``capture_probe.MAX_COMMAND_SECONDS`` (80 s). An image above that is refused
 before the first probe command.
 
 Each subcommand needs ``--execute-hardware``, a clean committed tree, and the exact plan and
@@ -42,11 +42,11 @@ import subprocess
 import sys
 import termios
 from pathlib import Path
-import capture_m3
-import capture_m3_network as m3net
+import capture_probe
+import capture_probe_network as m3net
 import capture_m5_network as runner
-import m3_clock
-from capture_m3 import HardwareStop
+import probe_clock
+from capture_probe import HardwareStop
 from image_profile import MAX_WATCH_SECONDS
 from m5_bench import BENCH, only_process_owns
 from uart_raw_capture import CaptureSpec, WatchSpec
@@ -56,7 +56,7 @@ MODES = ('identify', 'program', 'restore', 'watch')
 CAPTURE_MODES = ('program', 'watch')            # the modes that may carry a capture; watch must, and runs no probe command
 OBSERVE_SECONDS = 15
 RESERVE_BEFORE, RESERVE_AFTER = 120, 45        # the accepted wrappers' whole-series reserves before and after the guard
-COMMAND_SECONDS = capture_m3.COMMAND_SECONDS   # the default limit of one Commander run (30 s)
+COMMAND_SECONDS = capture_probe.COMMAND_SECONDS   # the default limit of one Commander run (30 s)
 GUARD_SECONDS = 90                             # guard time left at each check before a 30 s run; grows with the limit
 GUARD_RUN_MARGIN = 2                           # just before the run: the 1 s reap and 1 s for the tool hash check
 # Limit of one run that loads or reads back an image. J-Link programs the flash in 128 KiB ranges. The real stage 1
@@ -84,8 +84,8 @@ def command_seconds(size):
     """The limit of a run that loads or reads back ``size`` bytes: per started range, at least 30 s, at most the ceiling."""
     require(type(size) is int and size > 0, 'Image size unknown; no probe command')
     seconds = max(COMMAND_SECONDS, SECONDS_BASE + SECONDS_PER_RANGE * -(-size // RANGE_BYTES))
-    require(seconds <= capture_m3.MAX_COMMAND_SECONDS,
-            'Image of %d bytes needs %d s per run, above the %d s ceiling; no probe command' % (size, seconds, capture_m3.MAX_COMMAND_SECONDS))
+    require(seconds <= capture_probe.MAX_COMMAND_SECONDS,
+            'Image of %d bytes needs %d s per run, above the %d s ceiling; no probe command' % (size, seconds, capture_probe.MAX_COMMAND_SECONDS))
     return seconds
 
 
@@ -104,7 +104,7 @@ def watch_series_seconds(spec):
     return WATCH_SERIES_BASE + spec.seconds
 
 
-def require_guard_window(guard_session, seconds, clock=m3_clock.monotonic):
+def require_guard_window(guard_session, seconds, clock=probe_clock.monotonic):
     """The watch mode's last check before the capture opens: the guard deadline must outlive the window and the close.
 
     The counterpart of the deadline re-check before every probe command (``real_parts.probe``). The guard is not checked
@@ -164,7 +164,7 @@ class Driver:
     """One mode of one run. ``acquire`` returns the owned UART port; ``preconditions`` is the per-command check."""
 
     def __init__(self, plan, approval, mode, directory, *, probe, preconditions, acquire=None, images=None, reverify=None,
-                 clock=m3_clock.monotonic, series_seconds=900, capture=None):
+                 clock=probe_clock.monotonic, series_seconds=900, capture=None):
         require(mode in MODES, 'Unknown mode')
         require(capture is None or mode in CAPTURE_MODES, 'A capture is allowed only for the program mode and the read-only watch mode')
         require(not isinstance(capture, WatchSpec) or mode == 'watch', 'The watch window is for the watch mode only')
@@ -249,7 +249,7 @@ class Driver:
 
         Both series reserves grow by what the limit exceeds the default 30 s, so a longer run never eats the margin.
         """
-        require(type(seconds) is int and 1 <= seconds <= capture_m3.MAX_COMMAND_SECONDS, 'Commander limit outside the ceiling')
+        require(type(seconds) is int and 1 <= seconds <= capture_probe.MAX_COMMAND_SECONDS, 'Commander limit outside the ceiling')
         require(self.mode != 'watch', 'The watch mode runs no probe command')
         label = self._checks(label, dict(commands=commands, state='checks', limit_seconds=seconds), seconds,
                              max(0, seconds - COMMAND_SECONDS), images=images, reverify=bool(images), before=before)
@@ -461,10 +461,10 @@ class Driver:
 class Observation:
     """Passive UART capture around the final start: exact raw bytes, a fresh boot banner of the normal image."""
 
-    def __init__(self, directory, source, port, receiver_factory, sleep=m3_clock.sleep, seconds=OBSERVE_SECONDS):
+    def __init__(self, directory, source, port, receiver_factory, sleep=probe_clock.sleep, seconds=OBSERVE_SECONDS):
         self.directory, self.source, self.port, self.sleep, self.seconds = Path(directory), source, port, sleep, seconds
         self.directory.mkdir(parents=True, exist_ok=False)
-        capture_m3.drain(port, self.directory)
+        capture_probe.drain(port, self.directory)
         self.receiver = receiver_factory(port, self.directory)
         self.receiver.begin()
         self.matched = False
@@ -510,7 +510,7 @@ def write_inputs(repo, directory, args, plan):
                   driver_sha256=sha(__file__), scripts={p.name: sha(p) for p in sorted((repo / 'tests/target').glob('*.py'))},
                   plan_sha256=sha(args.plan), approval_sha256=sha(args.approval), manifest_sha256=plan['manifest_sha256'],
                   entry_manifest_sha256=plan['entry_manifest_sha256'], recovery_manifest_sha256=plan['recovery_manifest_sha256'],
-                  clock=m3_clock.identity())
+                  clock=probe_clock.identity())
     (Path(directory) / 'inputs.json').write_text(json.dumps(record, indent=2) + '\n')
     return record
 
@@ -522,7 +522,7 @@ def consume(parent, mode):
         handle = marker.open('x')
     except FileExistsError:
         raise HardwareStop('Mode already used under this evidence directory; a new approval is required: ' + marker.name)
-    handle.write(json.dumps(dict(mode=mode, monotonic=m3_clock.monotonic())))
+    handle.write(json.dumps(dict(mode=mode, monotonic=probe_clock.monotonic())))
     handle.close()
 
 
@@ -566,18 +566,18 @@ def real_parts(args, guard_session):
         # ``remaining`` is given only by the watch mode (90 s plus its window); every probe step derives it from its limit.
         m3net.guard_check(guard_session, directory, label, guard_seconds(seconds) if remaining is None else remaining, uart=uart)
         if not state['owned']:
-            capture_m3.check_owners(uart, directory / (label + '-owners.txt'))
+            capture_probe.check_owners(uart, directory / (label + '-owners.txt'))
         else:                                          # this process is the only accepted owner; no debugger may run
             import os
             # The port is opened through the cu node only. lsof exits 1 when any named file is not open, so the two
             # nodes are asked one by one: the cu node must be held by this process alone, the tty node by nobody.
-            held = capture_m3.inventory(['lsof', '-Fp', uart], directory / (label + '-owners-timeout.json'))
+            held = capture_probe.inventory(['lsof', '-Fp', uart], directory / (label + '-owners-timeout.json'))
             (directory / (label + '-owners-cu.txt')).write_text('%d\n%s%s' % (held.returncode, held.stdout, held.stderr))
-            other = capture_m3.inventory(['lsof', '-Fp', tty], directory / (label + '-owners-timeout.json'))
+            other = capture_probe.inventory(['lsof', '-Fp', tty], directory / (label + '-owners-timeout.json'))
             (directory / (label + '-owners-tty.txt')).write_text('%d\n%s%s' % (other.returncode, other.stdout, other.stderr))
             require(held.returncode == 0 and not held.stderr and only_process_owns(held.stdout, os.getpid()) and
                     other.returncode == 1 and not other.stdout and not other.stderr, 'Exclusive UART ownership changed')
-            result = capture_m3.inventory(['ps', '-axo', 'pid=,comm=,args='], directory / (label + '-probe-timeout.json'))
+            result = capture_probe.inventory(['ps', '-axo', 'pid=,comm=,args='], directory / (label + '-probe-timeout.json'))
             require(result.returncode == 0 and not result.stderr and result.stdout.strip() and
                     not re.search(r'(?im)(?:/|\s)(?:JLink\S*|openocd|pyocd(?:\.\S+)?)(?:\s|$)', result.stdout), 'Probe ownership changed')
         check_nic_identity(directory, label, m3net.run_checked)
@@ -586,10 +586,10 @@ def real_parts(args, guard_session):
         # The guard was checked at the start of this step's checks; they, the hashes and a capture open took time since.
         # Check its deadline again, as the very last thing before the run: the run and its reap must end before it.
         deadline = guard_session.get('deadline')
-        require(type(deadline) in (int, float) and m3_clock.monotonic() + seconds + GUARD_RUN_MARGIN < deadline,
+        require(type(deadline) in (int, float) and probe_clock.monotonic() + seconds + GUARD_RUN_MARGIN < deadline,
                 'Guard deadline would lapse during the run; no probe command')
         try:
-            return capture_m3.commander(runner.PROBE, commands, output, seconds)
+            return capture_probe.commander(runner.PROBE, commands, output, seconds)
         except HardwareStop as error:
             if str(error) != 'Probe diagnostic; stop hardware changes':
                 raise
@@ -604,7 +604,7 @@ def real_parts(args, guard_session):
         import serial
         from serial.tools import list_ports
         preconditions(Path(args.evidence), 'acquire')
-        capture_m3.select_uart([dict(device=p.device, serial_number=p.serial_number, vid=p.vid, pid=p.pid)
+        capture_probe.select_uart([dict(device=p.device, serial_number=p.serial_number, vid=p.vid, pid=p.pid)
                                 for p in list_ports.comports()], uart, BENCH['uart_usb_serial'])
         lock = (Path(args.evidence).parent / ('evkb-%s.lock' % BENCH['probe_serial'])).open('a')
         port = None
@@ -660,9 +660,9 @@ def main(argv=None):
     capture = capture_spec(profile, args.mode)
     require(args.mode != 'watch' or capture is not None, 'Profile %s has no watch window; nothing consumed' % profile.name)
     plan, approval, m5, entry, normal = load_inputs(args, verify_m5=verify_profile,
-                                                    verify_m3=capture_m3.verify_manifest,
-                                                    verify_tools=capture_m3.verify_jlink_tools)
-    candidates = [(m['profile'], m['binary']) for m in (capture_m3.verify_manifest(path) for path in args.candidate)]
+                                                    verify_m3=capture_probe.verify_manifest,
+                                                    verify_tools=capture_probe.verify_jlink_tools)
+    candidates = [(m['profile'], m['binary']) for m in (capture_probe.verify_manifest(path) for path in args.candidate)]
     images = {Path(m5['files']['binary']).as_posix(): sha(m5['files']['binary']), Path(entry['binary']).as_posix(): sha(entry['binary']),
               Path(normal['binary']).as_posix(): sha(normal['binary'])}
     images.update({path: sha(path) for _, path in candidates})
@@ -672,8 +672,8 @@ def main(argv=None):
 
     def reverify():
         verify_profile(args.manifest, plan['manifest_sha256'])
-        capture_m3.verify_manifest(args.entry_manifest)
-        capture_m3.verify_manifest(args.recovery_manifest)
+        capture_probe.verify_manifest(args.entry_manifest)
+        capture_probe.verify_manifest(args.recovery_manifest)
         require(runner.sha(args.entry_manifest) == plan['entry_manifest_sha256'] and
                 runner.sha(args.recovery_manifest) == plan['recovery_manifest_sha256'], 'Recovery artefact changed')
     require_clean_tree(repo)
@@ -691,7 +691,7 @@ def main(argv=None):
         elif args.mode == 'watch':
             result = driver.watch(lambda seconds: require_guard_window(guard_session, seconds))
         else:
-            from capture_m3 import Receiver
+            from capture_probe import Receiver
             source = normal['source']['git_commit'][:12]
             result = driver.restore(normal['binary'], lambda port: Observation(Path(args.evidence) / 'normal-capture', source, port, Receiver))
     (Path(args.evidence) / 'result.json').write_text(json.dumps(result, indent=2) + '\n')

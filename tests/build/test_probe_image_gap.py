@@ -4,8 +4,8 @@ import struct
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'target'))
-from test_m3_image import fixture
-from m3_image import check_image
+from test_probe_image import fixture
+from probe_image import check_image
 
 
 def gap_fixture(root):

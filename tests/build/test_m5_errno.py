@@ -1,10 +1,10 @@
 """M5 uses its actual consumer compile entry; M3's default remains strict."""
 import hashlib,json,tempfile,unittest
 from pathlib import Path
-from test_m3_errno import fixture
-from m3_errno import verify_errno_map
+from test_probe_errno import fixture
+from probe_errno import verify_errno_map
 class M5Errno(unittest.TestCase):
-    def test_private_m5_entry_is_explicit_and_m3_default_cannot_admit_it(self):
+    def test_private_m5_entry_is_explicit_and_probe_default_cannot_admit_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             p,image,record=fixture(Path(tmp));entry=record['compile_command'];entry['file']='/source/transaction.c';entry['command']=entry['command'].replace('network_client.c','transaction.c')
             record['compile_command_sha256']=hashlib.sha256(json.dumps(entry,sort_keys=True).encode()).hexdigest()

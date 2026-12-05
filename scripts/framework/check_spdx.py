@@ -40,11 +40,10 @@ C_SUFFIXES = (".c", ".h")
 HASH_SUFFIXES = (".py", ".sh", ".cmake")
 COVERED_NAMES = ("CMakeLists.txt", "Kconfig")
 
-# Files that predate the check. Both are existing check scripts, and changing one needs the
-# project owner's approval of a protected path, so they are listed here and not edited.
+# A file that predates the check. It is an existing check script, and changing it needs the
+# project owner's approval of a protected path, so it is listed here and not edited.
 ALLOWLIST = (
     "scripts/framework/analyze_host.py",
-    "scripts/framework/check-format.sh",
 )
 
 

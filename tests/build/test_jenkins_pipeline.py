@@ -173,7 +173,9 @@ class CoverageTest(unittest.TestCase):
     def test_host_coverage_and_the_analysis_run_for_every_change_in_code_analysis(self):
         self.assertIn("stage('sonar') {", self.stages["Code Analysis"])
         self.assertIn("runAnalysis('Code Analysis')", self.stages["Code Analysis"])
-        self.assertNotIn("coverage-host", self.stages["Build and Test"])
+        # Approved change (one coverage gate, ADR-0009 T12): coverage-host also runs in the blocking
+        # Build and Test stage, for its gate; the sonar stage still measures for the report.
+        self.assertIn("runJob('coverage-host')", self.stages["Build and Test"])
         self.assertIn("runJob('coverage-native-sim')", self.stages["Build and Test"])
         analysis = function(self.text, "runAnalysis")
         self.assertIn("inImage {", analysis)

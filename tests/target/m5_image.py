@@ -1,6 +1,6 @@
 """Read-only M5 fixture identity. Reuse M3 geometry checks, not M3 profiles or protocol."""
 from pathlib import Path
-from m3_image import check_image_bytes,check_optimization,require
+from probe_image import check_image_bytes,check_optimization,require
 
 def check_image(binary_path,elf_path,config_path):
     geometry=check_image_bytes(binary_path,elf_path)

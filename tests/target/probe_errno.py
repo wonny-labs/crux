@@ -3,8 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import re
-from m3_health_oracle import require
-from prepare_m3_errno import NAMES, preprocess_command
+from probe_health_oracle import require
+from prepare_probe_errno import NAMES, preprocess_command
 
 
 def sha(path):

@@ -76,7 +76,7 @@ rounds: one baseline and three failure/recovery pairs. It sends no traffic at bo
 For the Mac peer, after the separate reviewed physical/network gate:
 
 ```sh
-python3 tests/target/m3_network_peer.py --mode echo --duration 60 --output peer.jsonl
+python3 tests/target/probe_network_peer.py --mode echo --duration 60 --output peer.jsonl
 ```
 
 The peer binds only 192.168.77.1, accepts only 192.168.77.2, and closes its sockets
