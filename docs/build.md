@@ -16,7 +16,7 @@ Linux Host is a development and test composition, **not** a qualified production
 
 ## Development environment
 
-**First set-up:** read [Getting started](getting-started.md) first. It covers the Git clone, the folder layout and the folder name the scripts require, Windows with WSL2, line endings, network and proxy access, and disk and memory.
+**First set-up:** read [Getting started](getting-started.md) first. It covers the Git clone, the folder layout and the folder name the scripts require, Windows with WSL2, line endings, network access, and disk and memory. [Network behind a proxy](#network-behind-a-proxy) below covers a proxy.
 
 Use the repository's [Dev Container](../.devcontainer/devcontainer.json) with Docker and VS Code's Dev Containers extension.
 Its pinned Ubuntu 24.04 amd64 environment includes Clang 18 and installs CMake 3.28.4, Ninja 1.11.1, west 1.5.0 and the documented Python tools.
@@ -47,6 +47,19 @@ Open `crux/` in VS Code and choose **Dev Containers: Reopen in Container**. The 
 ~~~
 
 Run the commands below from `/workspace/crux` inside the container unless a different working directory is specified. The container supplies `CRUX_WORKSPACE=/workspace` and uses an external cache. Keep generated builds under `build/` and the west workspace, SDK and dependencies outside the Crux Git source tree.
+
+### Network behind a proxy
+
+The first set-up downloads from the hosts that [Getting started, section 4](getting-started.md#4-network-and-proxy-prerequisites) lists.
+The scripts set no proxy.
+Behind a proxy:
+
+- Configure Docker's proxy settings for the image build.
+- Pass `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` into the container yourself.
+- Add `api.github.com`, `codeload.github.com` and the hosts of the Zephyr SDK release files to the proxy allowlist.
+- If the proxy re-signs TLS, add your organisation's root CA as [`.devcontainer/certs/README.md`](../.devcontainer/certs/README.md) says.
+
+No proxy set-up has been run for this guide.
 
 ## Linux Host build
 
@@ -165,13 +178,13 @@ Run these commands from the Command Palette:
 
 To run the time shell, pick `crux-time-host` with **CMake: Set Launch/Debug Target** and run **CMake: Run Without Debugging**.
 It runs in a terminal, which takes its commands; Ctrl+D ends it.
-In the terminal, `cmake --build --preset host-debug --target run_time_shell` does the same, and `--target run_echo_client` runs the echo client with its local peer ([tutorial step 3](tutorial.md#3-run-the-networking-sample-on-the-host)).
+In the terminal, `cmake --build --preset host-debug --target run_time_shell` does the same, and `--target run_echo_client` runs the echo client with its local peer ([tutorial step 3](tutorial.md#3-run-the-networking-sample-on-linux)).
 
 To debug, pick the program with **CMake: Set Launch/Debug Target** and run **CMake: Debug**, which uses the C/C++ extension's debugger ([CMake Tools debugging](https://github.com/microsoft/vscode-cmake-tools/blob/main/docs/debug-launch.md)).
 **F5** starts the `launch.json` profiles for `native_sim` and the board, not a Host program.
 Debug stops at `main`, because [`.vscode/settings.json`](../.vscode/settings.json) sets `"cmake.debugConfig": { "stopAtEntry": true }`.
 
-`samples/hello_crux/linux` is a separate CMake project that consumes Crux as an external application does, so the root presets do not build it; [tutorial step 2](tutorial.md#2-run-hello-crux-on-the-linux-host) has its commands.
+`samples/hello_crux/linux` is a separate CMake project that consumes Crux as an external application does, so the root presets do not build it; [tutorial step 2](tutorial.md#2-run-hello-crux-on-linux) has its commands.
 
 ### native_sim and the board in VS Code
 

@@ -1,7 +1,7 @@
 # Tutorial: your first build and sample
 
 This tutorial takes you from a working Dev Container to running Crux samples, changing a build, and running a sample on
-your board. It is one path: Part A runs on the Linux Host, Part B on Zephyr's `native_sim`, and Part C on a board. Parts
+your board. It is one path: Part A runs on Linux, Part B on Zephyr's `native_sim`, and Part C on a board. Parts
 A and B need no board. Each step gives the command and what you should see; the
 [Build and Integration Guide](build.md) goes deeper.
 
@@ -11,11 +11,11 @@ Complete the prerequisites and the clone in [Getting started](getting-started.md
 
 All commands in this tutorial run from `/workspace/crux`, where the VS Code terminal opens.
 
-## Part A. Linux Host
+## Part A. Linux
 
-### 1. Check that the Host build is ready
+### 1. Check that the Linux build is ready
 
-The Dev Container builds and tests the Linux Host when it is created ([The Dev Container sets itself up](getting-started.md#6-the-dev-container-sets-itself-up)):
+The Dev Container builds and tests the Linux build when it is created ([The Dev Container sets itself up](getting-started.md#6-the-dev-container-sets-itself-up)):
 
 ```sh
 scripts/bootstrap.sh status
@@ -23,9 +23,9 @@ scripts/bootstrap.sh status
 
 It shows `host    ok`. Otherwise run the command it prints, `scripts/bootstrap.sh host`; its output shows the CTest summary, `100% tests passed`, and ends with `bootstrap: host ok`.
 
-### 2. Run Hello Crux on the Linux Host
+### 2. Run Hello Crux on Linux
 
-`samples/hello_crux` is the smallest application that uses Crux. Its Host program is its own CMake
+`samples/hello_crux` is the smallest application that uses Crux. Its Linux program is its own CMake
 project:
 
 ```sh
@@ -35,7 +35,7 @@ cmake --build build/samples/hello_crux_host --target run_hello_crux
 
 The `run_hello_crux` target prints `Hello from Crux 0.1.0-dev on host` (the version of your checkout) and `CRUX_HELLO_READY composition=host`. [Its README](../samples/hello_crux/README.md) explains what the sample shows.
 
-### 3. Run the networking sample on the Host
+### 3. Run the networking sample on Linux
 
 `samples/networking/echo_client` exchanges one TCP and one UDP echo; the `run_echo_client` target starts a local peer
 and runs it once:
@@ -44,9 +44,9 @@ and runs it once:
 cmake --build --preset host-debug --target run_echo_client
 ```
 
-### 4. Run every Host sample with CTest
+### 4. Run every Linux sample with CTest
 
-CTest runs each Host sample of the root build once and checks its output:
+CTest runs each Linux sample of the root build once and checks its output:
 
 ```sh
 ctest --preset host-debug -L sample
@@ -54,11 +54,11 @@ ctest --preset host-debug -L sample
 
 It runs `Sample.TimeShellHost` and `Sample.EchoClientHost`; `hello_crux` is its own CMake project (step 2).
 
-To build, test and run the Host samples from VS Code instead, see [Linux Host in VS Code](build.md#linux-host-in-vs-code).
+To build, test and run the Linux samples from VS Code instead, see [Linux in VS Code](build.md#linux-host-in-vs-code).
 
-### 5. Change a Host build
+### 5. Change a Linux build
 
-CMake options configure the build itself. The Linux Host build selects Crux components and samples with `CRUX_BUILD_*` options:
+CMake options configure the build itself. The Linux build selects Crux components and samples with `CRUX_BUILD_*` options:
 
 ```sh
 cmake -LH build/linux/debug | grep -B1 '^CRUX_'                       # list the options and their help
@@ -72,6 +72,14 @@ The [capability and provider selection](build.md#capability-and-provider-selecti
 matter for products.
 
 ## Part B. Zephyr
+
+Part B uses Zephyr, and this tutorial does not teach it.
+Before you start, know these Zephyr basics from the official documentation:
+
+- [west](https://docs.zephyrproject.org/latest/develop/west/index.html), the tool that manages the workspace and builds, flashes and tests.
+- [Kconfig](https://docs.zephyrproject.org/latest/build/kconfig/index.html), the `CONFIG_...` options that select features.
+- [Devicetree](https://docs.zephyrproject.org/latest/build/dts/index.html), the description of the hardware and its overlays.
+- [Board targets](https://docs.zephyrproject.org/latest/hardware/porting/board_porting.html#board-terminology), the `-b` names such as `native_sim/native/64` and `mimxrt1060_evk@B//qspi`.
 
 ### 6. Check that the Zephyr workspace is ready
 
@@ -135,8 +143,7 @@ and ends with `CRUX_FILE_WRITE_READ_OK provider=fatfs_ram_disk`. Step 11 explain
 
 ### 10. Run every Zephyr sample with Twister
 
-Twister builds each runnable Zephyr sample, runs it, and checks its output against the regular expression in its
-`sample.yaml`:
+[Twister](https://docs.zephyrproject.org/latest/develop/twister/index.html) builds each runnable Zephyr sample, runs it and checks its output against its `sample.yaml`:
 
 ```sh
 west twister -T samples -p native_sim/native/64 -t sample
@@ -152,14 +159,8 @@ go to CMake. They stay in the build directory's cache, so use `-p always` when y
 
 #### Kconfig
 
-Kconfig options (`CONFIG_...`) select features and values. A build merges them from, in order:
-
-| Source | Where | Use it for |
-| --- | --- | --- |
-| `prj.conf` | The application folder | The application's own settings |
-| Board file | `boards/<board>.conf` in the application folder, for example `samples/time/shell/zephyr/boards/native_sim.conf` | Settings for one board |
-| Extra files | `-DEXTRA_CONF_FILE=<file>[;<file>...]` | A variant without editing the application, for example a debug profile |
-| One option | `-DCONFIG_<NAME>=<value>` | A quick experiment |
+A build merges Kconfig options from `prj.conf`, a board file in the application folder (for example `samples/time/shell/zephyr/boards/native_sim.conf`), the files in `-DEXTRA_CONF_FILE=<file>[;<file>...]` (a variant such as a debug profile, without editing the application) and single `-DCONFIG_<NAME>=<value>` options (a quick experiment).
+[Setting Kconfig configuration values](https://docs.zephyrproject.org/latest/build/kconfig/setting.html) gives the order, and [Important build system variables](https://docs.zephyrproject.org/latest/develop/application/index.html#important-build-system-variables) the options.
 
 For example, turn off Zephyr's boot banner for one build:
 
@@ -177,17 +178,16 @@ printf 'CONFIG_BOOT_BANNER=n\n' > build/no-banner.conf
 west build -p always -b native_sim/native/64 -d build/time samples/time/shell/zephyr -- -DEXTRA_CONF_FILE=$PWD/build/no-banner.conf
 ```
 
-`build/<dir>/zephyr/.config` is the final, merged result: check it whenever an option seems to have no effect,
-because Kconfig drops a value whose dependencies are not met and only warns. To browse and change options
-interactively, run `west build -d build/time -t menuconfig` (or `-t guiconfig`). It saves into that `.config`, which
-the next pristine build replaces, so copy a setting you want to keep into `prj.conf` or a `.conf` file.
+`build/<dir>/zephyr/.config` is the merged result.
+Check it whenever an option seems to have no effect, because Kconfig drops a value whose dependencies are not met and only warns.
+`west build -d build/time -t menuconfig` (or `-t guiconfig`) changes options interactively ([Interactive Kconfig interfaces](https://docs.zephyrproject.org/latest/build/kconfig/menuconfig.html)).
+It saves into that `.config`, which the next pristine build replaces, so copy a setting you want to keep into `prj.conf` or a `.conf` file.
 
 #### Devicetree overlays
 
-Devicetree describes the hardware: which devices exist and how they are wired. An overlay changes it for one build.
-Zephyr picks up `app.overlay` or `boards/<board>.overlay` from the application folder by itself, and
-`-DEXTRA_DTC_OVERLAY_FILE=<file>` adds one from anywhere. For example, build the Time sample with the simulated RTC
-disabled:
+An overlay changes the devicetree for one build.
+Zephyr picks up `app.overlay` or `boards/<board>.overlay` from the application folder, and `-DEXTRA_DTC_OVERLAY_FILE=<file>` adds one from anywhere ([Set devicetree overlays](https://docs.zephyrproject.org/latest/build/dts/howtos.html#set-devicetree-overlays)).
+For example, build the Time sample with the simulated RTC disabled:
 
 ```sh
 west build -p always -b native_sim/native/64 -d build/time samples/time/shell/zephyr \
@@ -195,7 +195,7 @@ west build -p always -b native_sim/native/64 -d build/time samples/time/shell/ze
 grep -A3 'rtc: rtc' build/time/zephyr/zephyr.dts
 ```
 
-`build/<dir>/zephyr/zephyr.dts` is the final Devicetree, with the file and line that set each property: it shows
+`build/<dir>/zephyr/zephyr.dts` is the final devicetree, with the file and line that set each property: it shows
 `status = "disabled"` from the overlay.
 
 ## Part C. Run on your board
@@ -261,6 +261,7 @@ In VS Code, press F5 (**Run and Debug**) and pick the profile **Board: Debug**. 
 | Symptom | Check |
 | --- | --- |
 | Downloads in the image build or the container fail with a certificate error (for example `curl: (60) SSL certificate problem`, or the same from pip, Git or west), behind a proxy that re-signs TLS | The image does not trust your organisation's root CA. Add it to `.devcontainer/certs/` and rebuild the container; the [folder README](../.devcontainer/certs/README.md) gives the steps |
+| An archive copy of the repository: a script stops with `fatal: not a git repository` | The scripts need a Git working tree. Clone the repository instead, or make the archive a Git repository from its root with `git init -q && git add -A && git commit -qm import`. In a fresh WSL2 distribution set `git config --global user.name` and `user.email` first, or the commit fails |
 | An archive copy of the repository: `scripts/...` fails with `Permission denied` | The executable bits (`100755`) were lost. `chmod +x scripts/*.sh` covers only part of them. In a real clone, `git ls-files -s \| awk '$1==100755'` lists the files; or clone again |
 | An archive copy of the repository: scripts fail on CRLF line endings | `.gitattributes` applies only to a fresh checkout: clone again; do not convert the files by hand |
 | `hello_crux` fails at configure or build on `native_sim` | Build Zephyr's own `hello_world`: `west build -p always -b native_sim/native/64 -d build/hello ../zephyr/samples/hello_world -t run`. You should see `Hello World! native_sim/native/64`. If this fails too, the Zephyr install is the problem (rerun the Zephyr bootstrap of step 6); if only `hello_crux` fails, the problem is in the Crux module or its configuration |

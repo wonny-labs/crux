@@ -99,11 +99,12 @@ Zephyr's hardware model v2 names a board target `<board>[@<revision>][/<qualifie
 
 ## Sysbuild and MCUboot
 
-With sysbuild, every image (the application and MCUboot) is an ordinary Zephyr build that runs module discovery on the same workspace. Read in Zephyr v4.4.0 source, not built:
+With [sysbuild](https://docs.zephyrproject.org/latest/build/sysbuild/index.html), every image (the application and MCUboot) is an ordinary Zephyr build that runs [module](https://docs.zephyrproject.org/latest/develop/modules.html) discovery on the same workspace.
+So a module's board root, devicetree root and `Kconfig` apply to each image.
+Sysbuild resolves the board from a module's board root before it starts the images, and passes the roots to the images through the CMake cache.
+This was read in Zephyr v4.4.0 source (`scripts/zephyr_module.py`, `cmake/modules/zephyr_module.cmake`, `share/sysbuild/cmake/modules/sysbuild_default.cmake` and `sysbuild_root.cmake`), not built.
 
-- `scripts/zephyr_module.py` writes the `board_root` and `dts_root` of each module into the build settings, and `cmake/modules/zephyr_module.cmake` reads them, in each image build.
-- Sysbuild itself includes `zephyr_module` and `boards` (`share/sysbuild/cmake/modules/sysbuild_default.cmake`), so it resolves a board from a module's `board_root` before it starts the images, and `sysbuild_root.cmake` passes the roots to the images through the CMake cache.
-- The module's `Kconfig` is sourced in each image. A driver symbol with `default y` and `depends on DT_HAS_<COMPAT>_ENABLED` is therefore enabled in MCUboot too when MCUboot's devicetree enables that node. Disable the node in MCUboot's overlay, or the driver in its configuration, when the boot loader must not carry it.
+A driver symbol with `default y` and `depends on DT_HAS_<COMPAT>_ENABLED` is therefore enabled in MCUboot too when MCUboot's devicetree enables that node. Disable the node in MCUboot's overlay, or the driver in its configuration, when the boot loader must not carry it.
 
 Not verified: a sysbuild build with the template module, and whether `-DZEPHYR_EXTRA_MODULES` given to sysbuild reaches each image.
 

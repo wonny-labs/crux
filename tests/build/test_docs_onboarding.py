@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pin the onboarding structure that docs/documentation-guidelines.md sets.
 
-Getting started sets up the environment, the tutorial is one path (A Linux Host,
+Getting started sets up the environment, the tutorial is one path (A Linux,
 B native_sim, C your board) with one table of supported boards, and every board
 detail lives on one page under docs/boards/. Adding a board is one new page and
 one row in docs/boards/README.md and in the tutorial's board table.
@@ -24,6 +24,14 @@ BOARD_PROCEDURE = (
     "host.docker.internal",
     "-localhostonly",
 )
+# The Zephyr knowledge that the Zephyr path needs, each with its official page.
+ZEPHYR_DOCS = "https://docs.zephyrproject.org/latest/"
+ZEPHYR_PREREQUISITES = {
+    "west": ZEPHYR_DOCS + "develop/west/index.html",
+    "Kconfig": ZEPHYR_DOCS + "build/kconfig/index.html",
+    "devicetree": ZEPHYR_DOCS + "build/dts/index.html",
+    "board targets": ZEPHYR_DOCS + "hardware/porting/board_porting.html#board-terminology",
+}
 # The markers that the EVKB board page itself holds.
 EVKB_PAGE_MARKERS = tuple(marker for marker in BOARD_PROCEDURE if marker != "host.docker.internal")
 
@@ -86,8 +94,27 @@ class Tutorial(unittest.TestCase):
 
     def test_one_path_in_three_parts(self):
         headings = re.findall(r"(?m)^## (Part [A-Z]\. .*)$", self.text)
-        self.assertEqual(["Part A. Linux Host", "Part B. Zephyr", "Part C. Run on your board"],
+        self.assertEqual(["Part A. Linux", "Part B. Zephyr", "Part C. Run on your board"],
                          headings)
+
+    def test_part_b_opens_with_the_zephyr_prerequisites(self):
+        # The Zephyr path names what the reader must know and links the official page; Crux does not teach Zephyr.
+        body = section(self.text, "Part B. Zephyr")
+        first_step = body.index("### 6.")
+        intro = body[:first_step]
+        for topic, page in ZEPHYR_PREREQUISITES.items():
+            self.assertIn(page, intro, topic)
+
+    def test_the_shortened_zephyr_steps_link_the_official_pages(self):
+        for heading, page in (("10. Run every Zephyr sample with Twister", "develop/twister/index.html"),
+                              ("11. Change a Zephyr build", "build/kconfig/setting.html")):
+            self.assertIn(ZEPHYR_DOCS + page, section(self.text, heading), heading)
+        # The Crux commands of step 11 stay.
+        step = section(self.text, "11. Change a Zephyr build")
+        for command in ("samples/time/shell/zephyr/boards/native_sim.conf", "-DCONFIG_BOOT_BANNER=n",
+                        "-DEXTRA_CONF_FILE=$PWD/build/no-banner.conf", "-t menuconfig",
+                        "tests/time/zephyr/boards/native_sim_no_rtc.overlay", "zephyr.dts", ".config"):
+            self.assertIn(command, step)
 
     def test_part_c_opens_with_the_no_board_line(self):
         body = section(self.text, "Part C. Run on your board").strip()
@@ -151,6 +178,78 @@ class GettingStarted(unittest.TestCase):
             self.assertNotIn(marker, text)
         body = section(text, "7. If you use a board")
         self.assertIn("boards/README.md", body)
+
+    def test_the_normal_path_comes_before_every_exception(self):
+        text = read(DOCS / "getting-started.md")
+        normal = text.index("## The normal path")
+        self.assertLess(normal, text.index("## 1. Use a Git clone"))
+        body = section(text, "The normal path")
+        for link in ("(#1-use-a-git-clone)", "(#2-folder-layout)", "(#6-the-dev-container-sets-itself-up)",
+                     "(tutorial.md)"):
+            self.assertIn(link, body)
+        # Link targets such as #4-network-and-proxy-prerequisites are not text the reader reads.
+        prose = re.sub(r"\]\([^)]*\)", lambda m: "]" + " " * (len(m.group(0)) - 1), text).lower()
+        for exception in ("archive", "crux-pilot", "proxy", "sudo"):
+            self.assertLess(normal, prose.index(exception), exception)
+
+    def test_each_exception_lives_on_a_how_to_page_and_is_linked_from_its_old_place(self):
+        text = read(DOCS / "getting-started.md")
+        # The procedure of each exception is no longer on the entry page.
+        for detail in ("git init -q", "HTTP_PROXY", "api.github.com", "--device-cgroup-rule",
+                       "calls `sudo` itself"):
+            self.assertNotIn(detail, text)
+        moved = (
+            ("1. Use a Git clone", "(tutorial.md#troubleshooting)", DOCS / "tutorial.md", "git init -q"),
+            ("2. Folder layout", "(product-composition.md#old-name-crux-pilot)", DOCS / "product-composition.md",
+             "scripts/bootstrap-zephyr.sh"),
+            ("4. Network and proxy prerequisites", "(build.md#network-behind-a-proxy)", DOCS / "build.md",
+             "HTTP_PROXY"),
+            ("7. If you use a board", "(board-jlink-usbipd.md#the-dev-container-and-the-board)",
+             DOCS / "board-jlink-usbipd.md", "--device-cgroup-rule"),
+            ("7. If you use a board", "(board-jlink-usbipd.md#steps)", DOCS / "board-jlink-usbipd.md",
+             "calls `sudo` itself"),
+        )
+        for heading, link, home, fact in moved:
+            self.assertIn(link, section(text, heading), heading)
+            self.assertIn(fact, read(home), home.name)
+
+    def test_the_security_limit_stays_at_its_point_of_use(self):
+        body = section(read(DOCS / "getting-started.md"), "7. If you use a board")
+        for needle in ("`sudo`", "any USB device", "code you trust"):
+            self.assertIn(needle, body)
+
+    def test_the_dev_container_is_the_one_supported_route(self):
+        text = read(DOCS / "getting-started.md")
+        self.assertIn("(framework/native-setup.md)", section(text, "The normal path"))
+
+    def test_reader_facing_text_says_linux(self):
+        for page in ("getting-started.md", "tutorial.md"):
+            text = read(DOCS / page)
+            prose = re.sub(r"`[^`]*`", "", re.sub(r"(?ms)^(```|~~~).*?^\1", "", text))
+            prose = re.sub(r"\]\([^)]*\)", "]", prose)
+            self.assertNotIn("Linux Host", prose, page)
+            self.assertIsNone(re.search(r"\bHost\b", prose), page)
+
+
+class ZephyrPrerequisitesAndLinks(unittest.TestCase):
+    """Crux pages state the Zephyr knowledge they rely on and link the official page instead of teaching it."""
+
+    def test_the_porting_guide_lists_the_zephyr_prerequisites(self):
+        body = section(read(DOCS / "porting-to-a-new-board.md"), "2. Prerequisites and the test ladder")
+        for topic, page in ZEPHYR_PREREQUISITES.items():
+            self.assertIn(page, body, topic)
+
+    def test_each_shortened_section_links_an_official_zephyr_page(self):
+        for page, heading in (("porting-to-a-new-board.md", "3.1 Zephyr board support"),
+                              ("shared-hardware-modules.md", "Sysbuild and MCUboot"),
+                              ("framework/troubleshooting.md", "Zephyr builds, Twister and the pin")):
+            self.assertIn(ZEPHYR_DOCS, section(read(DOCS / page), heading), page)
+
+    def test_the_sysbuild_section_keeps_the_crux_consequence(self):
+        body = section(read(DOCS / "shared-hardware-modules.md"), "Sysbuild and MCUboot")
+        for needle in ("DT_HAS_<COMPAT>_ENABLED", "MCUboot's overlay", "Not verified",
+                       "-DZEPHYR_EXTRA_MODULES", "v4.4.0"):
+            self.assertIn(needle, body)
 
 
 class BuildGuide(unittest.TestCase):
