@@ -8,6 +8,7 @@
 # defines a test composition, so a fake port does not link and a test declaration is refused.
 set(CRUX_NATIVE_MANAGEMENT_DIR "${CMAKE_CURRENT_LIST_DIR}")
 get_filename_component(CRUX_NATIVE_MANAGEMENT_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
+include("${CRUX_NATIVE_MANAGEMENT_ROOT}/tests/native/tls_offload_probe/credentials/test_tls_credentials.cmake")
 
 function(crux_native_management_compose)
     if(NOT CONFIG_BOARD_NATIVE_SIM)
@@ -60,7 +61,6 @@ function(crux_native_management_compose)
     target_include_directories(app PRIVATE
         "${CRUX_NATIVE_MANAGEMENT_DIR}"
         "${CRUX_NATIVE_MANAGEMENT_DIR}/psa_threading_counter"
-        "${root}/tests/native/tls_offload_probe/credentials"
         "${component}/access/include" "${component}/access/adapter" "${component}/access/src"
         "${component}/credential/include" "${component}/credential/adapter"
         "${component}/credential/src" "${component}/credential/ports/psa"
@@ -70,6 +70,8 @@ function(crux_native_management_compose)
         "${component}/mgmt_status/include" "${component}/mgmt_status/src"
         "${component}/file/ports/zephyr"
         "${component}/interrupt/src")
+    # The declared test certificate and its key, which the build generates.
+    crux_test_tls_credentials(app)
     target_link_libraries(app PRIVATE crux::file crux::sync crux::thread crux::time crux::logging
         crux::system crux::netif crux_interrupt crux_service_priority_placement)
     target_compile_definitions(app PRIVATE

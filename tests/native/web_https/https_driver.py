@@ -29,7 +29,11 @@ import firefox_capture  # noqa: E402
 import test_driver as suite  # noqa: E402
 
 CREDENTIALS = HERE.parent / "tls_offload_probe" / "credentials"
-CA = CREDENTIALS / "test-server.crt"
+sys.path.insert(0, str(CREDENTIALS))
+import tls_test_credentials  # noqa: E402
+
+# The test certificate that the image's build generated, which main() finds from the image path.
+CA = None
 OTHER_CA = CREDENTIALS / "other-ca.crt"
 HOST = suite.HOST
 PORT = 18443
@@ -62,16 +66,16 @@ def check(condition, message):
         raise AssertionError(message)
 
 
-def tls_context(ca=CA):
-    context = ssl.create_default_context(cafile=str(ca))
+def tls_context(ca=None):
+    context = ssl.create_default_context(cafile=str(ca or CA))
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     return context
 
 
-def handshake(*options, ca=CA, timeout=15):
+def handshake(*options, ca=None, timeout=15):
     """One handshake with OpenSSL's own client. What it negotiated, or why it failed."""
     command = ["openssl", "s_client", "-connect", f"{HOST}:{PORT}", "-servername", "localhost",
-               "-CAfile", str(ca), "-verify_return_error", "-brief", *options]
+               "-CAfile", str(ca or CA), "-verify_return_error", "-brief", *options]
     started = time.monotonic()
     run = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                          timeout=timeout, check=False)
@@ -710,7 +714,7 @@ def run_cases(cases):
 
 
 def main():
-    global profile
+    global profile, CA
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("executable", type=pathlib.Path)
     parser.add_argument("--profile", choices=("mbed", "wolf"), required=True)
@@ -718,6 +722,7 @@ def main():
     parser.add_argument("--only", default="", help="case names, without case_; 'tls' for the TLS cases")
     parser.add_argument("--firefox", help="a Firefox binary, for the real browser check")
     args = parser.parse_args()
+    CA = tls_test_credentials.certificate_for(args.executable)
     profile = args.profile
     suite.PORT = PORT
     suite.TLS = tls_context()
