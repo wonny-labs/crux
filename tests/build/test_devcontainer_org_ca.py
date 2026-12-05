@@ -1,7 +1,7 @@
 """Checks for trusting an organisation's root CA in the Dev Container image.
 
-A developer drops the CA, as a PEM or DER .crt file, into .devcontainer/certs/ and rebuilds the
-container. These tests prove that the Dockerfile installs it with
+A developer drops the CA, as a PEM or DER file named .crt, .pem or .cer, into .devcontainer/certs/
+and rebuilds the container. These tests prove that the Dockerfile installs it with
 .devcontainer/install-org-ca.sh after the package install and before every download, that
 Git keeps certificates out of the repository, that the image points run-time tools at the
 system bundle, and that the install script accepts PEM certificates in .crt, .pem and .cer
