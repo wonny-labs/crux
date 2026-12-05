@@ -72,7 +72,7 @@ class RulePageTest(unittest.TestCase):
                 self.assertIn("https://docs.zephyrproject.org/", rows[need])
                 self.assertIn("https://man7.org/linux/man-pages/", rows[need])
 
-    def test_the_freeze_status_is_one_sentence_at_the_point_of_use(self):
+    def test_the_frozen_section_links_the_thread_sync_and_serial_contracts(self):
         section = self.text[self.text.index("## Frozen for new product code"):]
         section = section[:section.index("\n## ", 1)]
         self.assertIn("thread-sync.md#freeze-for-new-product-code", section)

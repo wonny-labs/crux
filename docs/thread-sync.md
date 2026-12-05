@@ -20,7 +20,7 @@ For application/composition responsibilities, see the [architecture](architectur
 - **What it means** ([ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md), P2). Thread and Sync get no new features and no real-time extension. The freeze adds no promise and removes none. This contract, its tests and its evidence stay as they are, and existing users keep working.
 - **Why.** Threads and locks decide scheduling, through priorities, inheritance and pools. Two kinds of them in one image is a design problem. Time, Logging, File, Configuration and System carry policy or serve both of today's product consumers. None of them decides scheduling, so they stay public contracts.
 - **Why Thread and Sync stay** ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md), O4). Crux's own services keep a narrow Crux Thread and Sync inside. By R3 of ADR-0003, they are to become internal to Crux in a separate change that needs the owner's approval. Until then the freeze stays. Serial is decided separately ([Serial contract](serial-contract.md)).
-- **Who is exempt.** Crux's own trees, and Build B of [ADR-0001](decisions/0001-application-boundary-and-api-stability.md#owner-decisions) decision D10: the experiment build that uses Crux with an adapter, in a separate repository.
+- **Who is exempt.** The checks exempt Crux's own trees, and Build B of [ADR-0001](decisions/0001-application-boundary-and-api-stability.md#owner-decisions) decision D10: the experiment build that uses Crux with an adapter, in a separate repository.
 - **How it is checked.** The product template's [domain include check](../templates/product/README.md#check-the-whole-product-repository) rejects the headers in a product's domain. [Choosing an API](choosing-an-api.md) describes the opt-in compiler warning.
 - **Fixed resource ceilings.** Thread and Sync are a narrow layer for Crux's own services, and that use fixes their ceilings, listed under [Ownership, resources and errors](#ownership-resources-and-errors). Do not size product threads or locks against them. A product uses the environment's own threads and locks.
 
@@ -44,8 +44,8 @@ For application/composition responsibilities, see the [architecture](architectur
   slots, eight mutexes, eight semaphores, 4096 usable stack bytes per Zephyr worker.
   These are defaults, not a platform-wide product resource budget. Creation failure
   leaves the output invalid and rolls back reservations. No public allocator. The ceilings stay
-  fixed: they are internals of Crux's services, so do not size product threads or locks
-  against them ([Freeze for new product code](#freeze-for-new-product-code)).
+  fixed, because they are internals of Crux's services
+  ([Freeze for new product code](#freeze-for-new-product-code)).
   - Zephyr: `CONFIG_CRUX_THREAD_COUNT` sets 1 to 64 thread slots (`zephyr/Kconfig:51-58`).
     Every slot has the same compile-time stack of `CONFIG_CRUX_THREAD_STACK_BYTES`
     (`components/thread/ports/zephyr/thread_native.c:7`). The per-thread `stack_size_bytes`
