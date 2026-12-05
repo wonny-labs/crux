@@ -56,7 +56,7 @@ Behind a proxy:
 
 - Configure Docker's proxy settings for the image build.
 - Pass `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` into the container yourself.
-- Add `api.github.com`, `codeload.github.com` and the hosts of the Zephyr SDK release files to the proxy allowlist.
+- The proxy allowlist may also need `api.github.com`, `codeload.github.com` and the hosts of the Zephyr SDK release files.
 - If the proxy re-signs TLS, add your organisation's root CA as [`.devcontainer/certs/README.md`](../.devcontainer/certs/README.md) says.
 
 No proxy set-up has been run for this guide.

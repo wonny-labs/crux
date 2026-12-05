@@ -192,7 +192,7 @@ class GettingStarted(unittest.TestCase):
         for exception in ("archive", "crux-pilot", "proxy", "sudo"):
             self.assertLess(normal, prose.index(exception), exception)
 
-    def test_each_exception_lives_on_a_how_to_page_and_is_linked_from_its_old_place(self):
+    def test_each_exception_lives_on_another_page_and_is_linked_from_its_old_place(self):
         text = read(DOCS / "getting-started.md")
         # The procedure of each exception is no longer on the entry page.
         for detail in ("git init -q", "HTTP_PROXY", "api.github.com", "--device-cgroup-rule",
@@ -217,6 +217,9 @@ class GettingStarted(unittest.TestCase):
         body = section(read(DOCS / "getting-started.md"), "7. If you use a board")
         for needle in ("`sudo`", "any USB device", "code you trust"):
             self.assertIn(needle, body)
+        # The board-host step keeps its condition of use: it needs sudo rights on the host.
+        step = body[body.index("2. Only where the container cannot open the probe"):body.index("\n3. ")]
+        self.assertIn("`sudo` rights", step)
 
     def test_the_dev_container_is_the_one_supported_route(self):
         text = read(DOCS / "getting-started.md")

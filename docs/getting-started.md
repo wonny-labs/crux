@@ -8,13 +8,13 @@ Git, Docker, VS Code with the Dev Containers extension, and 30 to 40 GiB of free
 
 ## The normal path
 
+On Windows, set up WSL2 first ([section 3](#3-windows-with-wsl2)).
+
 1. Clone the repository into an empty parent folder ([section 1](#1-use-a-git-clone), [section 2](#2-folder-layout)).
 2. Open the clone in VS Code and choose **Dev Containers: Reopen in Container**.
 3. Let the container set itself up ([section 6](#6-the-dev-container-sets-itself-up)).
    `scripts/bootstrap.sh status` shows each step.
 4. Follow the [Tutorial](tutorial.md).
-
-On Windows, set up WSL2 first ([section 3](#3-windows-with-wsl2)).
 
 The Dev Container is the supported set-up route for Crux.
 Outside it, only the framework has a guide: [Set up without the Dev Container](framework/native-setup.md).
@@ -87,7 +87,7 @@ The first set-up downloads from these places. Each one has to be reachable, dire
 
 What the code does about the network:
 
-- `scripts/check-host.sh` runs with dependency resolution off, so it needs the host step of the bootstrap to have fetched GoogleTest.
+- `scripts/check-host.sh` runs with dependency resolution off, so it needs the `host` step of the bootstrap to have fetched GoogleTest.
 - `scripts/bootstrap-zephyr.sh` reads `CRUX_GITHUB_TOKEN`. When it is set, the script passes it to `west sdk install` as `--personal-access-token`. Use it when the unauthenticated GitHub API rate limit stops the SDK download:
 
   ~~~sh
@@ -96,7 +96,7 @@ What the code does about the network:
   ~~~
 
 - Behind a proxy, the scripts set no proxy for you: [Network behind a proxy](build.md#network-behind-a-proxy) lists what to configure.
-- If downloads fail with `curl: (60) SSL certificate problem: unable to get local issuer certificate` (or a similar certificate error from pip, Git or west), a proxy re-signs TLS. Add your organisation's root CA as [`.devcontainer/certs/README.md`](../.devcontainer/certs/README.md) says.
+- If downloads fail with `curl: (60) SSL certificate problem: unable to get local issuer certificate` (or a similar certificate error from pip, Git or west), it usually means that a proxy re-signs TLS. Add your organisation's root CA as [`.devcontainer/certs/README.md`](../.devcontainer/certs/README.md) says.
 
 ## 5. Disk and memory
 
@@ -126,14 +126,14 @@ scripts/bootstrap.sh zephyr      # one step: host or zephyr
 CRUX_BOOTSTRAP_FORCE=1 scripts/bootstrap.sh   # run every step again, finished or not
 ~~~
 
-To set up less, set `CRUX_BOOTSTRAP` to `host` or `zephyr` in the shell that starts VS Code before the container is created; the default is `all`. Linux work needs only `host`; the Zephyr samples on `native_sim` and a board need `zephyr`.
+To set up less, set `CRUX_BOOTSTRAP` to `host` or `zephyr` in the shell that starts VS Code before the container is created; the default is `all`. Linux work needs only the `host` step; the Zephyr samples on `native_sim` and a board need `zephyr`.
 
 | What you want | Needs | Then |
 | --- | --- | --- |
-| Linux tests and samples | The host step | Part A of the [Tutorial](tutorial.md) |
+| Linux tests and samples | The `host` step | Part A of the [Tutorial](tutorial.md) |
 | Zephyr samples on `native_sim`, Twister, board cross-builds | The zephyr step. The west checkouts and the SDK are large downloads | Part B of the [Tutorial](tutorial.md#part-b-zephyr) |
 | A board | Both steps, the J-Link package and the Linux side ([section 7](#7-if-you-use-a-board)) | Part C of the [Tutorial](tutorial.md#part-c-run-on-your-board) |
-| Before a pull request | The host step, because `scripts/check-host.sh` runs offline and reuses the GoogleTest that it fetched | `scripts/check-host.sh`, then the [test guide](../tests/README.md#before-you-open-a-pull-request) |
+| Before a pull request | The `host` step, because `scripts/check-host.sh` runs offline and reuses the GoogleTest that it fetched | `scripts/check-host.sh`, then the [test guide](../tests/README.md#before-you-open-a-pull-request) |
 
 Disk and time of the steps have not been measured. None of these commands programs or resets a board.
 
@@ -171,7 +171,7 @@ For a SEGGER J-Link on Windows with WSL2, the Dev Container is already set up fo
 
    `usbipd list` shows each device's `BUSID` and `STATE`; the J-Link has vendor ID `1366`. Run `bind` only when the STATE is `Not shared` (it persists across reboots); skip it when `Shared`; with `Attached` there is nothing to do. `attach` needs no administrator after the bind ([Microsoft Learn](https://learn.microsoft.com/en-us/windows/wsl/connect-usb)).
 
-2. Only where the container cannot open the probe, for example on native Linux without the udev rule: in a shell on the host, in the repository checkout (not in the container), run `scripts/bootstrap.sh board-host`. It installs the udev rule and checks the probe's device node; [step 2 of the J-Link board route](board-jlink-usbipd.md#steps) says what it needs and prints.
+2. Only where the container cannot open the probe, for example on native Linux without the udev rule: in a shell on the host, in the repository checkout (not in the container), run `scripts/bootstrap.sh board-host`. It installs the udev rule and checks the probe's device node. It uses `sudo` for the privileged commands, so your user needs `sudo` rights on the host. [Step 2 of the J-Link board route](board-jlink-usbipd.md#steps) says what it needs and prints.
 
    ~~~sh
    scripts/bootstrap.sh board-host
