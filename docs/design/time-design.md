@@ -1,5 +1,12 @@
 # Typed Time redesign
 
+**Names in this design.** The function, type and header names below are the ones this
+design used, not the current interface. To write code, use the public headers and the
+[Time contract](../time-contract.md). The contract's
+[migration table](../time-contract.md#unified-time-migration-issue-87) maps each Time name to
+its current name, and the [Busy-wait table](../time-busy-wait.md#build-ownership-and-verification)
+maps the Delay names and `delay.h` to `crux_busy_wait()` in `<crux/time.h>`.
+
 This records the detailed Time proposal accepted for implementation under the
 current user-authorised Time redesign goal. PR #75 supplies the typed value
 foundation; its starting HEAD is `42b1ea0` on main `314e1ab`.
