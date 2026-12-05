@@ -42,7 +42,7 @@ application start with `crux_app_` (macros and enumerators `CRUX_APP_`), in `<cr
 `<crux/app_management.h>`. Every other name, internal names included, starts with `crux_framework_` or
 `CRUX_FRAMEWORK_`: the start function `crux_framework_start()` of `<crux/framework.h>`, the Kconfig symbols
 (`CRUX_FRAMEWORK`), the CMake alias target `crux::framework` (a CMake target name, not a C++ namespace) and the
-Twister ids `crux.framework.*`. Static functions need no prefix. The names that crux-controller used, with the
+Twister ids `crux.framework.*`. Static functions need no prefix. The names that the former separate framework repository used, with the
 prefix that check B-4 refuses, map to these in `scripts/framework/rename-map.tsv`.
 
 **Service.** One part of the framework that a product can leave out with its Kconfig switch: health supervision, web
@@ -153,8 +153,8 @@ Zephyr. Crux calls the matching environment the Linux Host; here the same tests 
 manifest. `west crux-pins` checks the pins in CI ([framework checks](contributing.md#the-workspace-manifest)).
 
 **Hashes and numbers.** Short hashes, pull request numbers and issue numbers (for example "pull request 50",
-"#44") name the history of the public repositories `wonny-labs/crux-controller` and `wonny-labs/crux` on
-GitHub. The facts that matter are stated in the text next to them, and the documents do not depend on the content
+"#44") name the history of the public repository `wonny-labs/crux` on GitHub, or of the former separate
+framework repository in older framework records. The facts that matter are stated in the text next to them, and the documents do not depend on the content
 of an issue.
 
 **Finding.** A point that a review raises (see PASS, REVISE and ESCALATE). The two

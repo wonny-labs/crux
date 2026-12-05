@@ -67,7 +67,7 @@ The owner took the decisions below on 2026-11-09, after being shown a table of e
 
 | Item | Decision | Where it is recorded | What it does **not** approve |
 | --- | --- | --- | --- |
-| 1 | **Board order:** a board stage of another project first (the owner postponed it later on 2026-11-09), then the crux-controller S2 run (done on 2026-11-09), then this integrated image's stage 3 once its prerequisites are done | This table | An ordering only: no stage, no operation |
+| 1 | **Board order:** a board stage of another project first (the owner postponed it later on 2026-11-09), then the S2 run of the former separate framework repository (done on 2026-11-09), then this integrated image's stage 3 once its prerequisites are done | This table | An ordering only: no stage, no operation |
 | 2 | **C7 (B1):** the platform maintainers proceed to a draft PR for the programmer's 30 s limit (`tests/target/capture_m3.py:58` (now `tests/target/capture_probe.py`)) and the split of `loadfile` from `verifybin`; the owner reviews it first | B1 above | The merge; and a measured load of the 562 KB image, a board operation that needs its own approval document |
 | 3 | **D-a:** the entropy line moves before the C1 refusal | D-a above; done in row C10 (#375), not repeated | |
 | 4 | **D-b:** option C (plaintext) for the first run; option A (an Access entry for a derived record) later | D-b above | A row for option A, which is not started |
