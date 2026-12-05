@@ -1,6 +1,6 @@
 # Portable GPIO contract
 
-> **Frozen as Experimental, to be removed** ([ADR-0001](decisions/0001-application-boundary-and-api-stability.md), D4). The header carries the opt-in frozen-header warning. The ADR plans the header's deprecation at the first tag and its removal in the next tagged release; neither is done. New product code, including an SPI backplane or other bus I/O, uses the Zephyr `gpio_dt_spec` directly in an adapter, with a product port above it. Do not build on `crux::gpio` (see [Choosing an API](choosing-an-api.md#frozen-then-removed-gpio-i2c-and-spi)). The text below is the contract as it stands.
+> **Frozen as Experimental, to be removed** ([ADR-0001](decisions/0001-application-boundary-and-api-stability.md), D4). The header carries the opt-in frozen-header warning. The ADR plans the header's deprecation at the first tag and its removal in the next tagged release; neither is done. New product code, including pin I/O on any board or backplane, uses the Zephyr `gpio_dt_spec` directly in an adapter, with a product port above it. Do not build on `crux::gpio` (see [Choosing an API](choosing-an-api.md#frozen-then-removed-gpio-i2c-and-spi)). The text below is the contract as it stands.
 
 `crux::gpio` provides synchronous access to one statically composed logical
 line through `<crux/gpio.h>`. The initial profile supports input configuration

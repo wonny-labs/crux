@@ -111,6 +111,23 @@ class ContractsHoldTheMovedRulesTest(unittest.TestCase):
     def test_serial_holds_its_separate_decision(self):
         self.assertIn("decided separately", flat("docs/serial-contract.md"))
 
+    def test_build_b_is_exempt_from_the_include_check_only(self):
+        text = flat("docs/thread-sync.md")
+        exempt = text[text.index("**Who is exempt.**"):text.index("**How it is checked.**")]
+        self.assertIn("D10", exempt)
+        self.assertRegex(exempt, r"Build B.{0,300}?is exempt from the domain include check")
+        self.assertNotRegex(exempt, r"[Tt]he checks exempt")
+        self.assertRegex(exempt, r"opt-in (?:header )?warning still applies to Build B")
+
+    def test_only_the_spi_contract_names_an_spi_backplane(self):
+        self.assertIn("SPI backplane or other bus I/O", flat("docs/spi-contract.md"))
+        for name, wording in (("gpio", "including pin I/O on any board or backplane"),
+                              ("i2c", "including any I2C bus I/O")):
+            text = flat(f"docs/{name}-contract.md")
+            with self.subTest(name=name):
+                self.assertNotIn("SPI backplane", text)
+                self.assertIn(wording, text)
+
     def test_gpio_i2c_and_spi_hold_the_removal_plan(self):
         for name, spec in (("gpio", "gpio_dt_spec"), ("i2c", "i2c_dt_spec"), ("spi", "spi_dt_spec")):
             text = flat(f"docs/{name}-contract.md")
@@ -118,7 +135,6 @@ class ContractsHoldTheMovedRulesTest(unittest.TestCase):
                 self.assertIn("first tag", text)
                 self.assertIn("next tagged release", text)
                 self.assertIn("neither is done", text)
-                self.assertIn("other bus I/O", text)
                 self.assertIn(f"Do not build on `crux::{name}`", text)
                 self.assertIn(spec, text)
 
