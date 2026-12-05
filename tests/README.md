@@ -2,7 +2,7 @@
 
 This guide is for anyone who changes Crux: which checks to run before a pull request, how to run one test while you work, and how the Zephyr scripts pick a board. The [test suites reference](suites.md) lists every suite, its runner and what it proves.
 
-No suite operates hardware, except the physical suites under `target/` (`scripts/test-target.sh` and the `capture_probe*.py` runners), which reset a flashed EVKB through J-Link and need a separately authorised hardware run. A Host, `native_sim` or simulator result is not board evidence, and a cross-build shows only that an image links. Other physical runs go through the [device-control tool](../tools/device_control/README.md).
+No suite operates hardware, except the physical suites under `target/` (`scripts/test-target.sh` and the `capture_probe*.py` runners), which reset a flashed EVKB through J-Link and need a separately authorised hardware run. A Linux, `native_sim` or simulator result is not board evidence, and a cross-build shows only that an image links. Other physical runs go through the [device-control tool](../tools/device_control/README.md).
 
 ## Before you open a pull request
 
@@ -16,10 +16,10 @@ Run these in the Dev Container, from the repository root. Choose the ones that f
 | Any code change | `scripts/analyze-host.sh` |
 | Any code change | `scripts/check-dependencies.sh` |
 | Framework (`framework/`, `tests/framework/`, `scripts/framework/`) | [Framework tutorial, Part A](../docs/framework/tutorial.md#part-a-host-tests) for the host tests, tooling tests and boundary check; [the `native_sim` scenarios](../docs/framework/tutorial.md#part-b-the-native_sim-scenarios) |
-| Documentation | `python3 scripts/check_docs.py` (Python 3.11 or later; the first run needs `python3 scripts/check_docs.py --install` for the pinned link checker) |
+| Documentation | `python3 scripts/check_docs.py` (Python 3.11 or later; the first run needs `python3 scripts/check_docs.py --install` for the pinned link checker), `python3 -m unittest discover -s tests/docs`, and the page checks in `tests/build` that [Documentation guidelines, Checks](../docs/documentation-guidelines.md#checks) lists |
 | Zephyr changes | `scripts/check-zephyr-smoke.sh`, and the `scripts/test-<component>.sh` of the component you changed (see the [test suites reference](suites.md)) |
 
-`scripts/check-host.sh` needs one earlier run of `scripts/bootstrap-host.sh`, because it works without network access. The container has 2 CPUs and 4 GiB, so full Zephyr suites are slow there. CI runs most of these checks; [`scripts/ci/checks.toml`](../scripts/ci/checks.toml) lists them and [Continuous integration](../docs/ci.md) says which tier runs each. Some runners named in [Component readiness](../docs/component-readiness.md) run locally only. On GitHub, push the branch to a draft pull request to see the fast tier's results, and mark it ready for the full tier. On Jenkins, a change request build runs the full tier, and a draft may not get one ([Drafts on Jenkins](../docs/ci.md#drafts-on-jenkins)). Say in the pull request which checks you did not run.
+`scripts/check-host.sh` needs one earlier run of `scripts/bootstrap-host.sh`, because it works without network access. The container has 2 CPUs and 4 GiB, so full Zephyr suites are slow there. CI runs most of these checks; [`scripts/ci/checks.toml`](../scripts/ci/checks.toml) lists them and [Continuous integration](../docs/ci.md) says which tier runs each. Some runners named in [Component readiness](../docs/component-readiness.md) run locally only. On GitHub, push the branch to a draft pull request to see the fast tier's results, and mark it ready for the full tier. On Jenkins, a change request build runs the full tier, and a draft may not get one ([Drafts on Jenkins](../docs/ci.md#drafts-on-jenkins)). Record the checks in the pull request as [Pull requests and review](../CONTRIBUTING.md#pull-requests-and-review) says, including the ones you did not run.
 
 ## Run one test
 
@@ -27,7 +27,7 @@ Run these from the repository root in the Dev Container, after one full run of t
 
 | What | Command |
 | --- | --- |
-| Host CTest tests whose name matches a regular expression | `ctest --preset host-debug -R '^Reboot\.'` (after `scripts/check-host.sh`, or `cmake --build --preset host-debug`) |
+| Linux CTest tests whose name matches a regular expression | `ctest --preset host-debug -R '^Reboot\.'` (after `scripts/check-host.sh`, or `cmake --build --preset host-debug`) |
 | The same under the sanitizers | `ctest --preset host-sanitize -R '^Reboot\.'` (after `CRUX_HOST_PRESET=host-sanitize scripts/check-host.sh`) |
 | One Python test file | `python3 -m unittest discover -s tests/build -p test_version.py` |
 | One Python test method | `python3 -m unittest discover -s tests/build -p test_version.py -k test_name_or_part` |
@@ -69,7 +69,7 @@ scripts/test-target.sh \
   -v --junitxml=build/evidence/m4/<new-run>.junit.xml
 ```
 
-The evidence directory must be new, so failed evidence is not overwritten. A run retains the raw and timestamped bytes, the transaction results, the firmware and source identity, and the reset output. The retained `reset.jlink` script only resets, starts and disconnects, and the final reset leaves the sample running at a fixed test date, not the host clock.
+The evidence directory must be new, so failed evidence is not overwritten. A run retains the raw and timestamped bytes, the transaction results, the firmware and source identity, and the reset output. The retained `reset.jlink` script only resets, starts and disconnects, and the final reset leaves the sample running at a fixed test date, not the development machine's clock.
 
 ## Where each suite is described
 
