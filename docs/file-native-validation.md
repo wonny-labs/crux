@@ -1,6 +1,6 @@
 # Simulator File provider candidate
 
-Status: dated record, first written on 2026-10-26. It is not current guidance.
+Status: dated record, first written on 2026-10-26.
 
 This page covers the VFS/LittleFS simulator candidate only. The FatFs provider, its `native_sim` fixture and the microSD results on one board are in [microsd-composition.md](microsd-composition.md).
 

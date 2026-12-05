@@ -1,6 +1,6 @@
 # Updating or recovering a deployed bootloader
 
-Status: dated record, first written on 2026-11-07. It is not current guidance.
+Status: dated record, first written on 2026-11-07.
 
 > **Status:** Investigation. This page is a desk investigation of how a deployed bootloader is updated or recovered. It concludes that no option should become a milestone now, that the M9 results should declare the bootloader's update and recovery level, and that the two-stage design (N2) stays the candidate if a field-update requirement is confirmed. The owner decides what to adopt, and whether anything is adopted at all.
 > **Verified:** Statements were read at the pinned Zephyr, MCUboot and `hal_nxp` revisions and in public vendor and project documents. Each row carries its evidence label, and no build was run. The rows are in `docs/evidence/boot-bootloader-update/`, described in its [README](evidence/boot-bootloader-update/README.md).

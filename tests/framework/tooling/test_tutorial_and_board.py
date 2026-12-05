@@ -358,7 +358,7 @@ class BoardPage(Common, unittest.TestCase):
         # The board page's run list says the recorded Crux run was attached without the option; no step or
         # command of any page uses it.
         for name in (BOARD_PAGE, TUTORIAL, "docs/framework/getting-started.md", "docs/framework/troubleshooting.md",
-                     "docs/framework/repository-readme.md"):
+                     "docs/framework/repository-readme.md", "docs/README.md"):
             text = read(name)
             if name == BOARD_PAGE:
                 text = text[text.index("## The route"):]
@@ -505,7 +505,8 @@ class ProbeAndCertificateHomes(unittest.TestCase):
 
     def test_the_jlink_version_has_one_home_the_dockerfile_pin(self):
         self.assertRegex(read(".devcontainer/Dockerfile"), r"(?m)^ARG CRUX_JLINK_SEGGER_VERSION=V\d{3}[a-z]$")
-        names = [n for n in (ROOT / "docs" / "framework").glob("*.md")] + [ROOT / "docs" / "framework" / "repository-readme.md"]
+        names = [n for n in (ROOT / "docs" / "framework").glob("*.md")] + [ROOT / "docs" / "framework" / "repository-readme.md",
+                                                                          ROOT / "docs" / "README.md"]
         for path in names:
             self.assertNotRegex(path.read_text(), r"\bV\d\.?\d{2}[a-z]\b", path.name)
 
@@ -542,7 +543,8 @@ class BenchSteps(unittest.TestCase):
 
     def test_the_jlink_default_stays_auto_and_no_page_says_to_switch_it_off(self):
         self.assertIn('"CRUX_JLINK": "auto"', read(".devcontainer/devcontainer.json"))
-        for path in sorted((ROOT / "docs" / "framework").glob("*.md")) + [ROOT / "docs" / "framework" / "repository-readme.md"]:
+        for path in sorted((ROOT / "docs" / "framework").glob("*.md")) + [ROOT / "docs" / "framework" / "repository-readme.md",
+                                                                           ROOT / "docs" / "README.md"]:
             self.assertNotRegex(path.read_text(), r"(?i)\bset\s+`?CRUX_JLINK=0", path.name)
 
     def test_the_time_server_steps_give_the_address_the_responder_and_the_windows_port_owner(self):

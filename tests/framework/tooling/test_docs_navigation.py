@@ -590,6 +590,7 @@ class StaticAnalysisLimits(unittest.TestCase):
                       "and one of the `net` image", flat("docs/framework/roadmap.md"))
         self.assertIn("it ran twice, on one RT1060-EVKB Rev B on one bench", flat("docs/framework/roadmap.md"))
         self.assertNotIn("ran twice", flat("docs/framework/repository-readme.md"))
+        self.assertNotIn("ran twice", " ".join(framework().split()))
 
 
 class BaseResetButtonRecord(unittest.TestCase):
@@ -622,7 +623,7 @@ class ShellExamples(unittest.TestCase):
         # Backticks inside double quotes run a command in bash and zsh.
         pattern = re.compile(r"^git commit .*-m \"[^\"]*`", re.M)
         offenders = []
-        files = ["docs/framework/repository-readme.md", "docs/framework/contributing.md"]
+        files = ["docs/framework/repository-readme.md", "docs/framework/contributing.md", MAP]
         files += [f"docs/framework/{name}" for name in documents()]
         for name in files:
             for block in re.findall(r"```bash\n(.*?)```", read(name), re.S):

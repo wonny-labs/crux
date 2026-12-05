@@ -16,19 +16,23 @@ Records of single studies, runs and reviews are listed only under [Studies and r
 
 ## Application developer
 
-You compose a product on Crux, on Zephyr or on Linux.
+You compose a product on Crux.
+You build product firmware on Zephyr, and you build and test Crux and your portable product code on Linux.
+Today the Linux providers serve development and tests; a Linux product environment is not yet implemented ([Choose a path](../README.md#choose-a-path)).
 
 ### Read first
 
-1. [Getting started](getting-started.md): the clone, the folder layout and the Dev Container set-up.
+1. [Getting started](getting-started.md): the clone, the folder layout and the Dev Container set-up; start with [the normal path](getting-started.md#the-normal-path).
 2. [Tutorial: your first build and sample](tutorial.md): samples on Linux, on `native_sim` and on your board.
+   The first success on Linux is [Run Hello Crux on Linux](tutorial.md#2-run-hello-crux-on-linux).
+   The first success on Zephyr, without a board, is [Run Hello Crux on `native_sim`](tutorial.md#7-run-hello-crux-on-native_sim).
 3. [Choosing an API](choosing-an-api.md): the rule for where each kind of product code goes: the operating system's own API, a Crux service, or plain C in the product's own domain.
 4. [Architecture overview](architecture.md): the three layers of a product, component ownership and the capability inventory.
 5. [Component readiness](component-readiness.md): for each component, which environments and which evidence exist, its provisional tier, and what is missing.
 
 ### Read when
 
-- You build Crux with CMake on Linux, or consume it from another CMake project: the [Build and Integration Guide](build.md). Its section [Testing a consumer application](build.md#testing-a-consumer-application) covers the tests of your own code.
+- You build and test Crux with CMake on Linux, or consume it from another CMake project: the [Build and Integration Guide](build.md). Its section [Testing a consumer application](build.md#testing-a-consumer-application) covers the tests of your own code.
 - You use a platform service: [Use a platform service](#use-a-platform-service).
 - You run samples or images on a board: [Set up and build](#set-up-and-build).
 - Your product stores files or settings: the [File composition interface](file-composition-interface.md), the [File contract](file-contract.md) with its [LittleFS mapping](file-contract.md#littlefs-block-device-mapping), and the [eMMC and Reliance Edge composition](emmc-reliance-composition.md).
@@ -301,7 +305,7 @@ The [glossary](glossary.md) defines the terms and decision codes that the pages 
 
 Skip these pages unless a current page links one for a fact, or you review what a study found.
 Each record states what one investigation, run, qualification or review found, and opens with its dated status line.
-It is not current guidance: the current pages above hold the rules and the state.
+A record is not the home of current rules. Where a current page cites a record's decision, that decision applies.
 
 - **Boot and update studies:** [boot and update](boot-update-investigation.md), [eMMC boot](boot-emmc-investigation.md), [bootloader update](boot-bootloader-update-investigation.md), the [eMMC backend prototype](boot-emmc-backend-prototype.md) and the [HAB status page](boot-hab-status.md), which says what exists for HAB.
 - **Validation records of the contracts:** [configuration](configuration-validation.md), [configuration on `native_sim`](configuration-native-validation.md), [file](file-validation.md), [file on `native_sim`](file-native-validation.md), [logging](logging-validation.md), [messaging](messaging-validation.md), [serial](serial-validation.md) and [system health and reset](system-validation.md).

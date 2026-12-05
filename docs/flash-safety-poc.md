@@ -1,6 +1,6 @@
 # Isolated Flash safety remediation PoC
 
-Status: dated record, first written on 2026-10-22. It is not current guidance.
+Status: dated record, first written on 2026-10-22.
 
 > **Status: historical experiment.** A software-only proof of concept, not an adopted design. For the current state see [Component readiness](component-readiness.md).
 

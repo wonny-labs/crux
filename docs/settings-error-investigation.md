@@ -1,6 +1,6 @@
 # Settings error-propagation experiment
 
-Status: dated record, first written on 2026-10-23. It is not current guidance.
+Status: dated record, first written on 2026-10-23.
 
 ## Decision and scope
 

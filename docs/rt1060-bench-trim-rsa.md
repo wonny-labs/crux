@@ -1,6 +1,6 @@
 # RSA trimmed from the RT1060-EVKB bench image (row C9, decision D11)
 
-Status: dated record, first written on 2026-11-09. It is not current guidance.
+Status: dated record, first written on 2026-11-09.
 
 Row C9 of stage 2 of the [RT1060-EVKB bench image](rt1060-management-image-feasibility.md#code-changes-and-their-order). Owner decision D11 (2026-11-08) asked to "also trim RSA": the linked bench image held RSA code (`sp_ModExp_3072`, `psa_asymmetric_generate_key_rsa`) that comes from the wolfSSL module's defaults and that the declared profile never uses. The declared profile is TLS 1.3 with P-256, SSH with Ed25519 and `ecdsa-sha2-nistp256`, PBKDF2 login, SFTP, and ECDSA and Ed25519 stored keys.
 

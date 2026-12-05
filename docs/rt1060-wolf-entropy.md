@@ -1,6 +1,6 @@
 # Wolf profile entropy: a failed random read fails closed (row C5)
 
-Status: dated record, first written on 2026-11-09. It is not current guidance.
+Status: dated record, first written on 2026-11-09.
 
 Row C5 of stage 2 of the [RT1060-EVKB bench image](rt1060-management-image-feasibility.md#entropy-and-what-happens-when-the-read-fails): the integrated management image (HTTPS web, the command line over SSH, SFTP) needs the Wolf profile, because wolfSSH needs wolfSSL.
 The Mbed profile has [fail-closed entropy](psa-crypto-qualification.md#entropy-failure) since 6 November 2026. Stage 0 read from source that the Wolf profile fails closed too, and did not run it. This record runs it.

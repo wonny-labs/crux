@@ -1,6 +1,6 @@
 # M6 physical verification plan (GPIO, I2C, SPI)
 
-Status: dated record, first written on 2026-11-01. It is not current guidance.
+Status: dated record, first written on 2026-11-01.
 
 > **Status: historical plan, not maintained.** It is neither the current state of GPIO, I2C and SPI nor an approval of any hardware operation. See [Component readiness](component-readiness.md) and the [GPIO](gpio-contract.md), [I2C](i2c-contract.md) and [SPI](spi-contract.md) contracts for the current state.
 

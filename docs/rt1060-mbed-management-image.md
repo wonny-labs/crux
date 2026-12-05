@@ -1,6 +1,6 @@
 # The management image for RT1060-EVK Rev B on the Mbed TLS profile
 
-Status: dated record, first written on 2026-11-15. It is not current guidance.
+Status: dated record, first written on 2026-11-15.
 
 Status: **Experimental.** A management image that is meant to **run** on the board, built here and never flashed or reset by anything in this repository. **Nothing in this document has run on a board.** What runs is the static Host checks of the image's text and the cross-build check (`scripts/test-management-mbed-rt1060.sh build`), which `psa-crypto.yml` runs, without flashing, on each pull request and push to `main` that changes more than documentation; everything on the board is for the team that runs it. It uses no Wolf stack, no SSH and no GPL source: HTTPS only, on Mbed TLS with TF-PSA-Crypto (Apache-2.0 option).
 

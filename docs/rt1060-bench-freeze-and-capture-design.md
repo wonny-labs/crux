@@ -1,6 +1,6 @@
 # The bench image: freezing the patched Zephyr copy and a capture window above 300 s
 
-Status: dated record, first written on 2026-11-09. It is not current guidance.
+Status: dated record, first written on 2026-11-09.
 
 How the RT1060-EVKB management bench image records the patched Zephyr copy it is built from (blocker B2 of the [bench image plan](rt1060-bench-image-plan.md#what-blocks-the-plan-today)), and how a UART capture longer than 300 s is taken (blocker B4).
 

@@ -32,12 +32,12 @@ Next: choose a path.
 
 ## Choose a path
 
-Both paths start in the same Dev Container. Take one, or both.
+Both paths start in the same Dev Container: set it up on [the normal path](docs/getting-started.md#the-normal-path). Take one path, or both.
 
 | | Zephyr path | Linux path |
 | --- | --- | --- |
-| What you build | Product firmware on Zephyr: samples on `native_sim` without hardware, then on your board | Crux and its samples with CMake on Linux. Today the Linux providers serve development and tests; a Linux product environment is not implemented |
-| Start with | [Tutorial](docs/tutorial.md), Parts B and C | [Tutorial](docs/tutorial.md), Part A |
+| What you build | Product firmware on Zephyr: samples on `native_sim` without hardware, then on your board | Crux and its samples with CMake on Linux. Today the Linux providers serve development and tests; a Linux product environment is not yet implemented |
+| First success | [Run Hello Crux on `native_sim`](docs/tutorial.md#7-run-hello-crux-on-native_sim): no board is needed; the board is optional and comes later | [Run Hello Crux on Linux](docs/tutorial.md#2-run-hello-crux-on-linux) |
 | Then | [Boards](docs/boards/README.md) and the [Zephyr build](docs/build.md#zephyr-build-and-module-integration) of the build guide | The [Linux build](docs/build.md#linux-host-build) and external CMake applications in the build guide |
 
 The Zephyr path assumes Zephyr basics; the [Zephyr documentation](https://docs.zephyrproject.org/latest/) teaches them.
