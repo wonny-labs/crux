@@ -377,6 +377,31 @@ class OneDocumentationRuleSet(unittest.TestCase):
             self.assertIn(f"](../glossary.md#{slug})", section("docs/framework/glossary.md", f"## {heading}"))
             self.assertIn(f"\n## {heading}\n", read("docs/glossary.md"))
 
+    def test_contributing_names_the_one_guideline_and_the_merged_checks(self):
+        body = flat("CONTRIBUTING.md")
+        self.assertIn("follows the [documentation guidelines](docs/documentation-guidelines.md)", body)
+        self.assertIn("[glossary](docs/glossary.md)", body)
+        self.assertIn("`tests/build/test_docs_page_types.py`", body)
+        self.assertIn("`tests/docs/test_stable_anchors.py`", body)
+        self.assertNotIn("tests/framework/tooling/test_docs_page_types.py", body)
+        self.assertNotIn("docs/framework/documentation-guidelines.md", body)
+
+    def test_the_glossary_keeps_the_profile_choice_of_https(self):
+        self.assertIn("The Mbed TLS profile selects Mbed TLS for HTTPS", flat("docs/glossary.md"))
+
+    def test_the_framework_specification_links_the_glossary_itself(self):
+        spec = read("docs/framework/design/controller-framework-spec.md")
+        self.assertNotIn("](../glossary.md", spec)
+        self.assertNotIn("`docs/framework/glossary.md`", spec)
+        self.assertIn("](../../glossary.md", spec)
+
+    def test_the_framework_map_describes_the_pointer_pages(self):
+        rows = [line for line in read("docs/framework/README.md").splitlines() if line.startswith("| [")]
+        for page, target in (("glossary.md", "../glossary.md"),
+                             ("documentation-guidelines.md", "../documentation-guidelines.md")):
+            row = next(r for r in rows if r.startswith(f"| [{page}]({page})"))
+            self.assertIn(f"]({target})", row, row)
+
     def test_the_glossary_holds_the_framework_terms(self):
         body = read("docs/glossary.md")
         for entry in ("Platform", "Portable component", "Framework", "Area words `framework` and `app`",

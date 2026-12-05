@@ -68,8 +68,8 @@ The [capabilities](capabilities.md), the [roadmap](roadmap.md), [why a zone](com
 | [adding-a-capability.md](adding-a-capability.md) | How-to guide | Add a capability (a service of the framework in the base image), with the checklist. |
 | [reviewing.md](reviewing.md) | Explanation | A checklist for the reviewer. |
 | [composition-zone.md](composition-zone.md) | Reference | The include rules of the composition and adapter zones. |
-| [glossary.md](glossary.md) | Reference | The words that this repository uses in a particular sense. |
-| [documentation-guidelines.md](documentation-guidelines.md) | Reference | The checklist, page types and homes for every page, and the check that guards them. |
+| [glossary.md](glossary.md) | Reference | A pointer page: the words are in the Crux [glossary](../glossary.md). |
+| [documentation-guidelines.md](documentation-guidelines.md) | Reference | A pointer page: the rules for every page are in the Crux [documentation guidelines](../documentation-guidelines.md). |
 | [dependencies.md](dependencies.md) | Reference | What `west.yml` fetches, why, under which licence, and how the Crux import is narrowed. |
 | [board-bring-up.md](board-bring-up.md) | How-to guide | The RT1060-EVKB Rev B board route. |
 | [repository-readme.md](repository-readme.md) | Entry | What the repository is, what it provides, the quick start and where to read next. |

@@ -25,7 +25,7 @@ TARGETS = (
     ("docs/decisions/0032-one-repository-for-crux-and-its-framework.md", "prefix", "Boundary checks",
      "scripts/check-core-framework-boundary.py:14"),
     ("docs/framework/adding-a-capability.md", "anchor", "files-that-need-a-reviewed-change",
-     "tests/framework/tooling/test_docs_navigation.py, docs/framework/glossary.md"),
+     "tests/framework/tooling/test_docs_navigation.py, docs/glossary.md"),
     ("docs/framework/architecture.md", "anchor", "how-crux-is-consumed",
      "tests/framework/tooling/test_docs_navigation.py"),
     ("docs/framework/architecture.md", "anchor", "why-the-evidence-comes-from-ci",

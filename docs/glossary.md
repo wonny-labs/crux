@@ -53,6 +53,7 @@ It is the single maintained starter image of a product ([ADR-0032](decisions/003
 
 **Profile.** A named choice of what an interface is built on.
 The [Sockets profile](#boundary-and-zones) is the set of POSIX socket headers of Crux's networking contract.
+The Mbed TLS profile selects Mbed TLS for HTTPS.
 The Mbed profile and the Wolf profile are the two TLS and PSA profiles; the framework's `native_sim` scenarios use the Mbed TLS modules.
 
 **Mbed profile, Wolf profile.** The two sets of TLS and PSA libraries a composition can select: Mbed TLS with TF-PSA-Crypto, or wolfSSL with wolfPSA.
@@ -90,8 +91,8 @@ The framework has two, each with a CI build job named after it, its own row in t
 
 `base` is built from `tests/framework/fixture/image/prj.conf` with the fragment `tests/framework/fixture/image/conf/base.conf`, which turns on the framework's symbol,
 and the overlays `boards/net.overlay`, `boards/management.overlay` and `boards/retained.overlay`; `minimal` is
-`tests/framework/fixture/image/prj.conf` alone. `scripts/framework/build-board.sh` builds either. What each one has and has not run is in
-the [framework roadmap](framework/roadmap.md), and how a service is added is in [adding-a-capability.md](framework/adding-a-capability.md).
+`tests/framework/fixture/image/prj.conf` alone. `scripts/framework/build-board.sh` builds either. The [framework roadmap](framework/roadmap.md) says
+where each one runs, and how a service is added is in [adding-a-capability.md](framework/adding-a-capability.md).
 
 **Base image.** The image of the build configuration `base`.
 
