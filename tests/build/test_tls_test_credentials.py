@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 CREDENTIALS = REPO / "tests/native/tls_offload_probe/credentials"
@@ -134,6 +135,33 @@ class GeneratedCredentials(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             generator.certificate_for(self.tmp / "no-build" / "zephyr" / "zephyr.exe")
         self.assertIn("build the image again", str(raised.exception))
+
+    def test_the_ssh_integrated_driver_trusts_the_certificate_of_its_image(self):
+        spec = importlib.util.spec_from_file_location(
+            "ssh_integrated_driver", REPO / "tests/native/management_ssh/driver.py")
+        driver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(driver)
+        commands = []
+        real_run = subprocess.run
+
+        def fake_run(command, *arguments, **keywords):
+            if command[0] != "curl":
+                return real_run(command, *arguments, **keywords)
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0, stdout="\n200", stderr="")
+
+        def run_cases(binary, directory, output):
+            driver.Curl(directory).run("GET", "/")
+
+        executable = self.tmp / "build" / "zephyr" / "zephyr.exe"
+        output = self.tmp / "ssh-driver-output"
+        with mock.patch.object(driver, "run_cases", run_cases), \
+                mock.patch.object(driver.subprocess, "run", fake_run), \
+                mock.patch.object(sys, "argv", ["driver.py", str(executable), "--output", str(output)]):
+            self.assertEqual(0, driver.main())
+        self.assertEqual(1, len(commands))
+        command = commands[0]
+        self.assertEqual(str(self.certificate), command[command.index("--cacert") + 1])
 
     def test_a_missing_openssl_stops_with_one_action(self):
         run = subprocess.run([sys.executable, str(GENERATOR), "--openssl", str(self.tmp / "no-openssl"),

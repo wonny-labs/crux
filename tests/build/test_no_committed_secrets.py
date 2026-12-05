@@ -1,9 +1,11 @@
 """No tracked file holds a private key block or a password in a URL.
 
 Test credentials are generated when they are needed, and tests that prove a secret never reaches output
-build their URLs at run time, so secret scanners stay quiet on the repository. The private key pattern is
-the private-key rule of Gitleaks' default configuration. The URL pattern is a scheme, a user, a colon, a
-literal password and an @; a ${VARIABLE} in place of the password is a reference, not a literal.
+build their URLs at run time, so secret-detection tools find nothing in the repository. This guard checks
+every tracked text file. The private key pattern is the private-key rule of Gitleaks' default
+configuration. The URL pattern is a scheme, a user, a colon, a literal password and an @; a password that
+is exactly ${VARIABLE} is a reference, not a literal, and any other password, with $, { or } or not, is a
+literal.
 """
 from pathlib import Path
 import re
@@ -12,7 +14,8 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 PRIVATE_KEY = re.compile(r"(?i)-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----[\s\S-]{64,}?KEY(?: BLOCK)?-----")
-PASSWORD_IN_URL = re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:@\"'`${}]+:[^\s/@\"'`${}]+@")
+PASSWORD_IN_URL = re.compile(
+    r"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:@\"'`${}]+:(?!\$\{[A-Za-z_][A-Za-z0-9_]*\}@)[^\s/@\"'`]+@")
 
 
 def tracked_text_files():
@@ -31,7 +34,7 @@ class NoCommittedSecrets(unittest.TestCase):
     def setUpClass(cls):
         cls.files = list(tracked_text_files())
 
-    def test_the_scan_sees_the_repository(self):
+    def test_the_guard_reads_the_tracked_files(self):
         self.assertIn("AGENTS.md", [name for name, _ in self.files])
 
     def test_no_tracked_file_holds_a_private_key_block(self):
@@ -48,6 +51,10 @@ class NoCommittedSecrets(unittest.TestCase):
         self.assertTrue(PRIVATE_KEY.search(marker + "\n" + "A" * 64 + "\n-----END PRIVATE KEY-----"))
         self.assertTrue(PASSWORD_IN_URL.search("https://" + "user:pass" + "@host/"))
         self.assertFalse(PASSWORD_IN_URL.search("https://" + "x-access-token:${TOKEN}" + "@host/"))
+        self.assertFalse(PASSWORD_IN_URL.search("https://" + "user:${TOKEN}" + "@host/"))
+        self.assertTrue(PASSWORD_IN_URL.search("https://" + "user:pa$$" + "@host/"))
+        self.assertTrue(PASSWORD_IN_URL.search("https://" + "user:p{a}ss" + "@host/"))
+        self.assertTrue(PASSWORD_IN_URL.search("https://" + "user:${TOKEN}x" + "@host/"))
         self.assertFalse(PASSWORD_IN_URL.search("ssh://git@host:7999/repo.git"))
 
 

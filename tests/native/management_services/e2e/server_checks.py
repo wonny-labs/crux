@@ -14,7 +14,7 @@ a real server shows, and that the browser cases in web/e2e do not show as direct
   plain 409 for a route another client holds, the real 503 busy of a full login table, and the idle limit on
   the real session clock.
 
-The entropy is test-only and the listener's certificate is the declared test certificate, whose key is public.
+The entropy is test-only and the listener's certificate is the declared test certificate, whose key is unprotected.
 Timings come from an emulated container. Nothing here is device evidence.
 
     server_checks.py <zephyr.exe> --build <build dir> --style strict|inline --profile mbed|wolf --app <name>

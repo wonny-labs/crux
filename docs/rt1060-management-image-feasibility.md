@@ -459,7 +459,7 @@ The native files hold the declared test forms, so each refuses a board. None was
 | --- | --- | --- |
 | `composition/composition.cmake:13` and `:17` | A board, and test entropy that changed | The vehicle repeats the source lists in `management_target.cmake` |
 | `composition/ssh.cmake:16` and `:20`, `ssh_test_host_key_guard.h:12` | A board, an image that is not a declared native test image, the test host key | `ssh_target.c` is a copy without the native parts, and holds the test host key form only under the bench declaration (C1) |
-| `tests/native/tls_offload_probe/credentials/test_tls_credentials.h:10` | Any build but `native_sim`, because the key of the declared test certificate is public. **The first build failed here.** | The vehicle compiles copies of two native files (`mgmt_start.c`, `mgmt_services.c`) whose only difference is the certificate hand-off. `test_management_target_lists.py` fails when a copy differs from its native file by anything else. |
+| `tests/native/tls_offload_probe/credentials/test_tls_credentials.h:10` | Any build but `native_sim`, because the key of the declared test certificate is unprotected. **The first build failed here.** | The vehicle compiles copies of two native files (`mgmt_start.c`, `mgmt_services.c`) whose only difference is the certificate hand-off. `test_management_target_lists.py` fails when a copy differs from its native file by anything else. |
 | The bench image's own guards (`bench_guard.cmake`, `src/bench_guard.h`, `Kconfig.bench`) | Anything that is not the declared bench: [the list](#what-each-guard-refuses) | Broken one at a time by `check_bench_guard.py`: [controls](#checks-and-controls) |
 
 ## Item by item

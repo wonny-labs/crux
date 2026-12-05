@@ -13,7 +13,7 @@ include("${CRUX_NATIVE_MANAGEMENT_ROOT}/tests/native/tls_offload_probe/credentia
 function(crux_native_management_compose)
     if(NOT CONFIG_BOARD_NATIVE_SIM)
         message(FATAL_ERROR "This composition is restricted to native_sim: its entropy is test-only, "
-                            "and its certificate and key are public")
+                            "and its test certificate key is unprotected")
     endif()
     if(NOT CONFIG_FAKE_ENTROPY_NATIVE_SIM)
         message(FATAL_ERROR "The test-only declaration needs review: the entropy source changed")

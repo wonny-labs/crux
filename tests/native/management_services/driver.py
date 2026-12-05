@@ -11,7 +11,7 @@ providers. It runs twice on one disk file, as separate processes:
 - the first boot then serves HTTPS, and this client runs permitted, unauthenticated and unpermitted
   requests through every route the components define, and checks that nothing else is served.
 
-The entropy is test-only and the listener's certificate is the declared test certificate, whose key is public.
+The entropy is test-only and the listener's certificate is the declared test certificate, whose key is unprotected.
 Timings come from an emulated container. Nothing here is device evidence.
 
     driver.py <zephyr.exe> --profile mbed|wolf [--output dir]

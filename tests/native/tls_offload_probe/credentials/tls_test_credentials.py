@@ -50,7 +50,7 @@ def certificate_for(executable):
 
 
 def include_text(data):
-    """The bytes as comma-separated hex, 16 a line, as Zephyr's file2hex.py writes them."""
+    """The bytes in the comma-separated 0x form of Zephyr's file2hex.py, 16 a line."""
     return "".join(", ".join(f"0x{byte:02x}" for byte in data[start:start + 16]) + ",\n"
                    for start in range(0, len(data), 16))
 

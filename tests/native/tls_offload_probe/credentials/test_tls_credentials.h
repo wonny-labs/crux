@@ -7,7 +7,7 @@
 #define CRUX_TEST_TLS_CREDENTIALS_H
 
 #ifndef CONFIG_BOARD_NATIVE_SIM
-#error "This test certificate is CA:TRUE for 100 years and its key is public: native_sim only"
+#error "This test certificate is CA:TRUE for 100 years and its key is unprotected: native_sim only"
 #else
 
 static const unsigned char crux_test_tls_certificate[] = {

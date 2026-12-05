@@ -5,7 +5,7 @@
  * the network settings service, security events and status. Each prints one CASE line. Then the
  * HTTPS listener serves, and driver.py runs the web cases.
  *
- * Test only: the entropy is test-only, the listener's certificate key is public, and the first
+ * Test only: the entropy is test-only, the listener's certificate key is unprotected, and the first
  * account and the CLI's transport are declared test steps.
  */
 #include "crux_native_management_services.h"

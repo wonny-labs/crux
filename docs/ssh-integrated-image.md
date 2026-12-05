@@ -21,7 +21,7 @@ secret is safe.
 | Command line and SFTP entry points | **Real**: `crux_ssh_cli.c` and `crux_ssh_sftp.c` on the real CLI core and the real file service on FatFs | `native_sim` |
 | Host key | **Real store, test form.** The credential store generates it from test entropy at the first boot and keeps it on the disk. The provider borrows it from a static buffer that is never wiped. | `native_sim`, [guards](#the-test-image-declaration) |
 | Entropy | **Test-only**, `fake_entropy_native_sim`, refused outside a declared test image | `native_sim` |
-| Listener certificate | **The declared test certificate** of #185, whose key is public | `native_sim` |
+| Listener certificate | **The declared test certificate** of #185, whose key is unprotected | `native_sim` |
 | First account, and a public key for two accounts | **Declared test steps**: provisioned by the image, the key from `-testargs key=` | `native_sim` |
 | Network path | The host's TCP through the socket offload. **No TAP interface**, so no host privilege is needed. | `native_sim` |
 | Commands over SSH | The built-in commands (`help`, `logout`, `passwd`, `account list`) and what the services register. No test command. | `native_sim` |
@@ -316,7 +316,7 @@ EOF
 diff build/ssh-demo/hello.txt build/ssh-demo/hello.down && echo "identical"
 ```
 
-**5. HTTPS with `curl`**: the two-request login, then two calls. The certificate is the declared test certificate, whose key is public.
+**5. HTTPS with `curl`**: the two-request login, then two calls. The certificate is the declared test certificate, whose key is unprotected.
 
 ```bash
 CURL="curl -sS --cacert build/ssh-integrated/build/tls_test_credentials/test-server.crt --resolve localhost:18242:127.0.0.1 -b build/ssh-demo/jar -c build/ssh-demo/jar"

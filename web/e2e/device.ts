@@ -2,7 +2,7 @@
 // device for the browser cases. Each case gets a fresh device, as each mock case gets a fresh mock: the image
 // boots once on a blank disk, which creates the accounts, and every case then boots a copy of that disk. The
 // configuration values are not saved (no Configuration provider, decision C6), so each boot starts from the
-// defaults. The listener serves the declared test certificate, whose key is public. Nothing here operates
+// defaults. The listener serves the declared test certificate, whose key is unprotected. Nothing here operates
 // hardware, and nothing here is device timing.
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
