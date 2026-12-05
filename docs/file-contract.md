@@ -344,16 +344,16 @@ File has no append call or open mode ([the list of excluded operations](#file-al
 Appending is the three existing calls in this order, on a handle that the caller alone uses:
 
 1. `crux_file_open(name, CRUX_FILE_READ_WRITE, &file)` for an existing file. A missing file gives
-   `CRUX_FILE_ERR_NOT_FOUND` (`tests/native/file_fatfs/main.c:252`). Do not reach for
+   `CRUX_FILE_ERR_NOT_FOUND` (`tests/native/file_fatfs/main.c:257`). Do not reach for
    `CRUX_FILE_CREATE_REPLACE` first: it truncates an existing file. After NOT_FOUND, and only when
    no other code can create the same name meanwhile, open it with `CREATE_REPLACE`. Same-file
    conflicts are the caller's to serialise, except that a writer excludes every other handle on its
    name (INVALID_STATE for the second open).
 2. `crux_file_size(file, &size)`. The size includes unsynced writes, and the call leaves the
    position where it was.
-3. `crux_file_seek(file, size)`. EOF itself is a valid offset (`tests/native/file_fatfs/main.c:529`).
+3. `crux_file_seek(file, size)`. EOF itself is a valid offset (`tests/native/file_fatfs/main.c:534`).
    A larger offset gives `CRUX_FILE_ERR_OUT_OF_RANGE` and a sparse extension is not supported
-   (`components/file/ports/linux/file_linux.c:158-170`, `components/file/ports/zephyr/file_native.c:326-352`).
+   (`components/file/ports/linux/file_linux.c:183-199`, `components/file/ports/zephyr/file_native.c:426-456`).
 4. `crux_file_write(file, data, length, &transferred)`, then `crux_file_sync(file)` where the data
    must reach the medium.
 
@@ -362,7 +362,7 @@ returns `CRUX_FILE_PARTIAL`, and an explicit no-space error returns `CRUX_FILE_E
 Accepted bytes are not rolled back, and after an error `transferred` may be lower than what
 reached the file. On the Zephyr FatFs path Zephyr's `fatfs_write` discards the count of `f_write`
 when it fails (`subsys/fs/fat_fs.c:225-232`, Zephyr v4.4.0), and
-`components/file/ports/zephyr/file_native.c:312-315` then reports zero transferred. For errors
+`components/file/ports/zephyr/file_native.c:412-415` then reports zero transferred. For errors
 from other providers the count is not verified. Read the size again and seek again before
 retrying, and do not retry the whole record blindly.
 `crux_file_sync()` returning OK acknowledges the provider's flush and not power-loss safety, and no
@@ -374,7 +374,7 @@ nothing more about it.
 
 - Every open file holds one slot of a pool of `CRUX_FILE_POOL_SIZE` handles. When all are in use,
   `crux_file_open` returns `CRUX_FILE_ERR_NO_RESOURCES`, before any provider call
-  (`components/file/src/file.c:96-102`). A listing uses a separate pool, `CRUX_FILE_DIR_POOL_SIZE`.
+  (`components/file/src/file.c:201-208`). A listing uses a separate pool, `CRUX_FILE_DIR_POOL_SIZE`.
 - `CRUX_FILE_POOL_SIZE` and `CRUX_FILE_DIR_POOL_SIZE` are compile definitions of `crux::file`, so a product can state its
   budget at build time, for example `_Static_assert(PRODUCT_MAX_OPEN_FILES <= CRUX_FILE_POOL_SIZE,
   "...")`. Count the most handles that the product's code holds at once, and add those that other
