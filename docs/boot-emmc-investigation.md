@@ -1,5 +1,7 @@
 # eMMC boot and update feasibility for the boot platform
 
+Status: dated record, first written on 2026-11-07. It is not current guidance.
+
 > **Status:** Investigation. This is a desk investigation of eMMC boot and update feasibility. It makes no eMMC support claim and adds no M8 or M9 exit criterion. The project owner decides what to adopt.
 > **Verified:** Source and documents only. Zephyr, MCUboot and `hal_nxp` source was read at pinned revisions, and Linux, U-Boot and mmc-utils source and public vendor documents were read. The RT1060 reference manual (Rev. 3) was read in a third-party-hosted copy. The evidence is in [docs/evidence/boot-emmc/](evidence/boot-emmc/README.md), whose README lists the files and their limits. No build was run.
 > **Not verified:** No build, hardware, fuse or debugger operation was run, so nothing is shown for a real eMMC device. The reference manual copy was not compared with the `nxp.com` document, and the JEDEC eMMC standard could not be read. The pins in the record are Zephyr v4.4.0, while `main` now pins v4.4.2 (the cited files are identical at both). The statements about the repository were checked at `3e0a5d7` and are not re-derived against the current `main`; the Reliance Edge row of "What exists on `main`" is corrected.

@@ -52,13 +52,38 @@ class ReadmeScopeTest(unittest.TestCase):
             with self.subTest(sample=sample):
                 self.assertEqual(1, len(findings(sample)))
 
-    def test_the_intro_names_zephyr_and_holds_no_forward_looking_intent(self):
+    # Approved behaviour change (owner decision of 2026-12-05, docs plan PR2): the intro describes Crux in
+    # operating-system-neutral terms and names Zephyr and Linux as peers, instead of "It runs on Zephyr".
+    def test_the_intro_is_operating_system_neutral_and_holds_no_forward_looking_intent(self):
         intro = README.read_text(encoding="utf-8").split("\n## ", 1)[0]
         self.assertNotIn("Zephyr firmware products", intro)
-        self.assertIn("runs on Zephyr", intro)
+        self.assertNotIn("runs on Zephyr", intro)
+        self.assertNotRegex(intro, r"(?i)zephyr[- ]based|zephyr module|zephyr add-on")
+        self.assertIn("Zephyr", intro)
+        self.assertIn("Linux", intro)
         self.assertNotRegex(intro, r"(?i)embedded linux")
         self.assertNotIn("docs/decisions/", intro)
         self.assertNotRegex(intro, r"(?i)supports? (embedded )?linux products")
+
+    def test_the_readme_offers_a_zephyr_path_and_a_linux_path_side_by_side(self):
+        text = README.read_text(encoding="utf-8")
+        self.assertIn("\n## Choose a path\n", text)
+        section = text.split("\n## Choose a path\n", 1)[1].split("\n## ", 1)[0]
+        header = next(line for line in section.splitlines() if line.startswith("| "))
+        self.assertIn("Zephyr path", header)
+        self.assertIn("Linux path", header)
+        # Each path is one link from the README.
+        rows = [line for line in section.splitlines() if line.startswith("| ") and "](docs/tutorial.md" in line]
+        self.assertTrue(rows, "no row links the tutorial")
+        self.assertEqual(2, rows[0].count("](docs/tutorial.md"))
+        # Today's Linux scope is stated where the Linux path starts, without dates or promised features.
+        self.assertIn("development and tests", section)
+        self.assertNotRegex(section, r"20\d\d")
+
+    def test_reader_facing_text_says_linux_not_host(self):
+        text = re.sub(r"`[^`]*`", "", README.read_text(encoding="utf-8"))
+        self.assertNotRegex(text, r"Linux Host|Host \(Linux\)|\bHost\b")
+        self.assertNotIn("use Zephyr directly", text)
 
     def test_the_status_is_one_sentence_under_the_intro(self):
         text = README.read_text(encoding="utf-8")

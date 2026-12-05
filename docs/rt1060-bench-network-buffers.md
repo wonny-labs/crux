@@ -1,5 +1,7 @@
 # The network buffers and the heap arena of the RT1060-EVKB bench image
 
+Status: dated record, first written on 2026-11-09. It is not current guidance.
+
 Status: **row C6 of stage 2** of [the RT1060-EVKB feasibility report](rt1060-management-image-feasibility.md), for review in a Draft PR. Refs #183. It authorises no hardware operation, and **nothing here ran on a board**: the sizes below are **paper rules** that a Zephyr source reading and the carried `native_sim` figures support, a configure and link for `mimxrt1060_evk@B//qspi`, and host scripts. The image still refuses to start (row C1's switch is untouched). The session sizes of D9 are not changed.
 
 ## Result

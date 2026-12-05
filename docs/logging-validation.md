@@ -1,5 +1,7 @@
 # Portable Logging validation
 
+Status: dated record, first written on 2026-10-24. It is not current guidance.
+
 This records software evidence for Issue #29. The final revision and hosted Host
 and Zephyr check results are recorded on the Draft PR. Physical acceptance remains
 separate; no programming, reset, UART access or hardware measurement was performed.

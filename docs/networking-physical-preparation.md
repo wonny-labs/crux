@@ -1,5 +1,7 @@
 # Issue #28 physical networking preparation
 
+Status: dated record, first written on 2026-10-23. It is not current guidance.
+
 Status: software preparation only. No physical result, programming, reset, cable operation, merge or Issue closure is authorised by this document. Baseline is merged PR #38 (`df52a62c0475fe87e67bde1fa50c49090a146936`). The approved BSD/POSIX client profile and read-only primary-interface contract remain unchanged.
 
 A proposal to let other images use the same reviewed programming and restore path through image profiles is in [Image profiles](board-image-profiles.md). It changes no gate.

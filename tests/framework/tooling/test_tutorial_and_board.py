@@ -244,10 +244,12 @@ class Tutorial(Common, unittest.TestCase):
         self.assertNotIn("`.pem`", part)
         self.assertLess(part.index(".devcontainer/certs/"), part.index("before the container is built"))
 
-    def test_it_is_linked_at_the_top_of_the_readme_and_of_the_index(self):
-        for name, before in (("docs/framework/repository-readme.md", "## What it provides"), ("docs/framework/README.md", "## Paths by task")):
-            top = read(name).split(before)[0]
-            self.assertRegex(top, r"\]\((?:docs/framework/)?tutorial\.md\)", name)
+    # Approved behaviour change (docs plan PR2): the framework entry pages fold into the documentation map, whose
+    # Framework section links the tutorial from its quick start, before the status and the boards.
+    def test_it_is_linked_at_the_top_of_the_framework_section_of_the_map(self):
+        body = read("docs/README.md")
+        top = body[body.index("\n## Framework\n"):body.index("\n### Status and limits of the framework\n")]
+        self.assertIn("](framework/tutorial.md)", top)
 
 
 class BoardPage(Common, unittest.TestCase):
@@ -410,7 +412,10 @@ class ProbeAndCertificateHomes(unittest.TestCase):
 
     def test_the_set_up_output_is_quoted_from_the_script(self):
         # Crux's scripts/bootstrap.sh status prints one line per step: "bootstrap: " and the step padded to 7.
-        quick = section("docs/framework/repository-readme.md", r"Quick start")
+        # Approved behaviour change (docs plan PR2): the framework quick start lives in the documentation map.
+        body = read("docs/README.md")
+        start = body.index("\n### Framework quick start\n")
+        quick = body[start:body.index("\n### ", start + 1)]
         self.assertNotIn("as each step starts", quick)
         self.assertIn("bootstrap: zephyr  ok", quick)
         script = read("scripts/bootstrap.sh")

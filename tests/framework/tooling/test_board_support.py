@@ -45,17 +45,25 @@ class Twister(unittest.TestCase):
 
 
 class Readme(unittest.TestCase):
+    # Approved behaviour change (docs plan PR2): the framework entry page folds into the documentation map, so the
+    # table lives in the map's Framework section and the old page keeps the "Supported boards" heading as a pointer.
     def test_the_readme_lists_the_supported_boards_in_one_table(self):
-        text = (ROOT / "docs" / "framework" / "repository-readme.md").read_text()
-        section = text.split("## Supported boards\n", 1)[1].split("\n## ", 1)[0]
+        text = (ROOT / "docs" / "README.md").read_text()
+        section = text.split("### Boards of the framework\n", 1)[1].split("\n## ", 1)[0].split("\n### ", 1)[0]
         rows = [line for line in section.splitlines() if line.startswith("| ") and "---" not in line]
         self.assertEqual(2, len(rows), rows)  # the header and one board
         self.assertIn(f"`{BOARD}`", rows[1])
         self.assertIn("SEGGER J-Link", rows[1])
-        self.assertIn("(board-bring-up.md)", section)
+        self.assertIn("(framework/board-bring-up.md)", section)
         # The short spelling that CI uses is stated once, as the same board target.
         self.assertIn("`mimxrt1060_evk@B//qspi`", section)
-        self.assertIn("(board-bring-up.md#other-boards)", section)
+        self.assertIn("(framework/board-bring-up.md#other-boards)", section)
+
+    def test_the_old_supported_boards_anchor_points_to_the_table(self):
+        text = (ROOT / "docs" / "framework" / "repository-readme.md").read_text()
+        section = text.split("## Supported boards\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("(../README.md#boards-of-the-framework)", section)
+        self.assertNotIn("| Board |", section)
 
     def test_the_readme_table_is_the_only_list_of_boards(self):
         for page in ("docs/framework/tutorial.md", "docs/framework/board-bring-up.md"):

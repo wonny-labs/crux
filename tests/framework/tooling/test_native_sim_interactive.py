@@ -311,7 +311,7 @@ class Page(unittest.TestCase):
         page = read(PAGE)
         self.assertIn("bash scripts/framework/run-native-sim.sh", page)
         self.assertIn(f"https://127.0.0.1:{PORT}", page)
-        self.assertIn("(native-sim-interactive.md)", read("docs/framework/README.md"))
+        self.assertIn("(framework/native-sim-interactive.md)", read("docs/README.md"))
 
     def test_the_page_states_the_abrupt_close_limit_and_its_interim_fix(self):
         page = " ".join(read(PAGE).split())

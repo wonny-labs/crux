@@ -1,5 +1,7 @@
 # Web examples: the core configuration flow
 
+Status: dated record, first written on 2026-11-06. It is not current guidance.
+
 Status: merged in [PR #288](https://github.com/wonny-labs/crux/pull/288) and [PR #289](https://github.com/wonny-labs/crux/pull/289) for Issue #243. It shows the core configuration flow end to end on the **mock server only**,
 in both web examples. Nothing here ran on a device, over TLS or on `native_sim`, and nothing was run on a
 board. Mock results are mock evidence and stand in for none of those. [#220](web-e2e-native.md) ran the shared browser cases against real HTTPS on `native_sim`: 38 of the 65 shared cases ran and passed on each example, and a successful save is not shown there, because the image has no Configuration save provider.

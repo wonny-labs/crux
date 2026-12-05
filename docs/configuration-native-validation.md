@@ -1,5 +1,7 @@
 # Simulator Configuration provider candidate
 
+Status: dated record, first written on 2026-10-26. It is not current guidance.
+
 This D3 candidate composes the unchanged portable Configuration implementation
 with Settings, NVS and simulated Flash. It is not production adoption, a target
 layout, physical reboot evidence, or permission for target writes. The private

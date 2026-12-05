@@ -1,7 +1,7 @@
 # Glossary
 
 Each entry says how this repository uses the word, with the file where the use can be checked. Where
-the repository is not consistent, the entry says so. Start with the [README](repository-readme.md) and the
+the repository is not consistent, the entry says so. Start with the [framework section of the documentation map](../README.md#framework) and the
 [architecture](architecture.md) if the terms are new. The sections are: product, platform and
 composition; framework and build configurations; boundary and zones; build, pin and evidence; time; people and board
 procedures; terms from outside this repository; and wording that differs between files.

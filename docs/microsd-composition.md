@@ -1,5 +1,7 @@
 # RT1060-EVKB microSD composition
 
+Status: dated record, first written on 2026-11-01. It is not current guidance.
+
 Issue [#14](https://github.com/wonny-labs/crux/issues/14), acceptance criterion 2.
 This records the approved composition and its evidence. The software evidence is below; the
 physical results (one board, one card: mount, reboot persistence, power cuts) are in their own

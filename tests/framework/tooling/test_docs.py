@@ -402,14 +402,13 @@ class ParagraphRules(unittest.TestCase):
 
 
 class EntryTable(unittest.TestCase):
-    def test_the_documentation_map_is_the_last_row_of_where_to_read_next(self):
-        # Reader order as in Crux: the task rows first, the map for any other page last.
+    # Approved behaviour change (docs plan PR2): the framework entry page folds into the documentation map, and
+    # its "Where to read next" heading stays as a pointer to the map's Framework section.
+    def test_where_to_read_next_points_at_the_documentation_map(self):
         body = (ROOT / "docs" / "framework" / "repository-readme.md").read_text()
         part = body[body.index("## Where to read next"):]
-        part = part[:part.index("\n## ")]
-        rows = [line for line in part.splitlines() if line.startswith("| ") and not line.startswith("| You want")]
-        self.assertEqual("| Find any other page by task | [Documentation map](README.md) |", rows[-1])
-        self.assertEqual(1, sum("](README.md)" in row for row in rows))
+        self.assertIn("](../README.md#framework)", part)
+        self.assertNotIn("| You want", part)
 
 
 if __name__ == "__main__":
