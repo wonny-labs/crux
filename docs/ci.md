@@ -456,13 +456,13 @@ The framework guide lists what each framework job checks ([framework checks](fra
 
 ## Boundary checks
 
-These checks of the map file cover the boundary checks that replace the separate framework repository ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md#boundary-checks-that-replace-the-separate-repository)), B-2 and B-4 only in part, as the table says.
+These checks of the map file cover the boundary checks that replace the separate framework repository ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md#boundary-checks-that-replace-the-separate-repository)), B-4 only in part, as the table says.
 Each runs in the full tier, and the comment above it in `scripts/ci/checks.toml` names its rule; `tests/build/test_ci_tiers.py` fails when one is missing.
 
 | Rule | Checks | What fails |
 | --- | --- | --- |
 | B-1 | `template-check` (`framework-tooling`); `template-workspace`, `template-build`, `template-run`, `template-test` and `template-joining-steps` (`framework-template`) | A build file of the application template that reaches outside it, or an out-of-tree copy that does not build, run and pass its test with the public headers, targets and composition interfaces |
-| B-2, include half | `boundary-check` (`framework-boundary`) | A file under `framework/` that includes a header outside its zone's rule. The link half of B-2 (only `crux::` targets) is not checked, and `framework/` links `zephyr_interface` and `app` today: an open owner decision |
+| B-2 | `boundary-check` (`framework-boundary`) | A file under `framework/` that includes a header outside its zone's rule, or a CMake file under `framework/` that links an item other than a `crux::` target, `zephyr_interface` or a framework target, or links into a target other than a framework target or `app`. The owner allowed `zephyr_interface` and `app` on 2026-12-05 |
 | B-3 | `core-framework-boundary` (`host`), [`scripts/check-core-framework-boundary.py`](../scripts/check-core-framework-boundary.py) | A file under `components/` that includes a framework header, uses a framework name (`crux_framework`, `crux_app`, `CONFIG_CRUX_FRAMEWORK` and so on) or links `crux::framework` |
 | B-4, retired-name half | `retired-prefix-check` (`framework-tooling`) | A retired framework name (the old prefix of `scripts/framework/rename-map.tsv` and its spellings) anywhere in the tree. The other half of B-4, a framework name or `framework/src` path in the template or a product fixture that no public header declares, has no check yet |
 

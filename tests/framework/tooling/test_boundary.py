@@ -1653,6 +1653,149 @@ class TemplateApplication(unittest.TestCase):
         self.assertEqual([], run(files))
 
 
+class FrameworkLinks(unittest.TestCase):
+    """The link half of check B-2 (ADR-0032): a CMake file under framework/ links only crux:: targets.
+
+    Owner decision of 2026-12-05: the framework may also link zephyr_interface and add links to the
+    image's target app. The framework's own targets (crux_framework, crux_framework_api, which
+    crux::framework names, and crux_framework_compose) are inside the boundary. Every other linked
+    item, and a link into any other target, fails.
+    """
+
+    def links(self, text, name="framework/CMakeLists.txt"):
+        return run({name: text, "framework/src/framework.c": ""})
+
+    def test_crux_targets_pass(self):
+        text = "target_link_libraries(crux_framework_compose PRIVATE crux::file_zephyr crux::web)\n"
+        self.assertEqual([], self.links(text))
+
+    def test_zephyr_interface_passes_as_a_linked_item(self):
+        text = "target_link_libraries(crux_framework_compose PRIVATE zephyr_interface crux::file_zephyr)\n"
+        self.assertEqual([], self.links(text, "framework/compose/CMakeLists.txt"))
+
+    def test_a_link_into_the_target_app_passes(self):
+        self.assertEqual([], self.links("target_link_libraries(app PRIVATE crux::web)\n"))
+
+    def test_the_framework_targets_pass_as_items_and_as_the_linking_target(self):
+        text = ("target_link_libraries(crux_framework_api INTERFACE crux::mgmt_status)\n"
+                "zephyr_library_link_libraries(crux_framework_api crux::time crux::logging)\n"
+                "zephyr_library_link_libraries(crux_framework_compose crux::security_event)\n"
+                "target_link_libraries(crux_framework PUBLIC crux_framework_compose)\n")
+        self.assertEqual([], self.links(text))
+
+    def test_a_target_that_is_not_a_crux_target_fails(self):
+        violations = self.links("# The TLS library.\n"
+                                "target_link_libraries(crux_framework_compose PRIVATE mbedTLS)\n")
+        self.assertEqual(["mbedTLS"], reasons(violations))
+        self.assertEqual(("framework/CMakeLists.txt", 2), (violations[0].path, violations[0].line))
+
+    def test_the_private_name_behind_a_crux_alias_fails(self):
+        for item in ("crux_web", "crux_file_zephyr", "kernel", "zephyr", "app"):
+            with self.subTest(item=item):
+                text = f"zephyr_library_link_libraries({item})\n"
+                self.assertEqual([item], reasons(self.links(text)))
+
+    def test_a_link_into_a_target_outside_the_framework_fails(self):
+        for target in ("crux_web", "zephyr_interface", "kernel", "crux::web"):
+            with self.subTest(target=target):
+                text = f"target_link_libraries({target} PRIVATE crux::time)\n"
+                self.assertEqual([target], reasons(self.links(text)))
+
+    def test_a_link_into_every_target_fails(self):
+        # link_libraries and zephyr_link_libraries link into targets that the framework does not own.
+        for command in ("link_libraries", "zephyr_link_libraries"):
+            with self.subTest(command=command):
+                violations = self.links(f"{command}(crux::time)\n")
+                self.assertEqual(1, len(violations))
+                self.assertIn(command, violations[0].reason)
+
+    def test_an_operand_that_cannot_be_checked_fails(self):
+        for item in ("${MBEDTLS_TARGET}", "$<TARGET_NAME_IF_EXISTS:mbedTLS>", "-lm", "/usr/lib/libssl.a",
+                     "crux::a::b", "crux::"):
+            with self.subTest(item=item):
+                text = f"target_link_libraries(crux_framework_compose PRIVATE {item})\n"
+                self.assertEqual([item], reasons(self.links(text)))
+
+    def test_a_linking_target_that_cannot_be_checked_fails(self):
+        text = "target_link_libraries(${ZEPHYR_CURRENT_LIBRARY} PRIVATE crux::time)\n"
+        self.assertEqual(["${ZEPHYR_CURRENT_LIBRARY}"], reasons(self.links(text)))
+
+    def test_command_names_are_read_without_case(self):
+        # CMake command names are case-insensitive (cmake-language(7), "Command Invocations").
+        text = "TARGET_LINK_LIBRARIES(crux_framework_compose PRIVATE mbedTLS)\nZephyr_Library_Link_Libraries(kernel)\n"
+        self.assertEqual(["mbedTLS", "kernel"], reasons(self.links(text)))
+
+    def test_a_command_over_several_lines_reports_the_line_of_the_item(self):
+        text = ("target_link_libraries(crux_framework_compose PRIVATE crux::web_zephyr\n"
+                "    crux::access # mbedTLS in a comment is not linked\n"
+                "    #[[ kernel in a bracket comment\n"
+                "        is not linked either ]]\n"
+                "    mbedTLS)\n")
+        violations = self.links(text)
+        self.assertEqual(["mbedTLS"], reasons(violations))
+        self.assertEqual(5, violations[0].line)
+
+    def test_a_commented_out_command_is_ignored(self):
+        self.assertEqual([], self.links("# target_link_libraries(app PRIVATE mbedTLS)\n"))
+
+    def test_quoted_items_are_read_without_their_quotes(self):
+        text = 'target_link_libraries(crux_framework_compose PRIVATE "crux::time" "mbedTLS")\n'
+        self.assertEqual(["mbedTLS"], reasons(self.links(text)))
+
+    def test_scope_and_configuration_keywords_are_not_items(self):
+        text = ("target_link_libraries(crux_framework_compose PUBLIC crux::time LINK_PRIVATE crux::web\n"
+                "    debug crux::logging optimized mbedTLS general crux::file)\n")
+        self.assertEqual(["mbedTLS"], reasons(self.links(text)))
+
+    def test_the_toggle_of_a_conditional_link_command_is_not_an_item(self):
+        text = "zephyr_library_link_libraries_ifdef(CONFIG_CRUX_NETIF crux::netif)\nzephyr_library_link_libraries_ifndef(CONFIG_X mbedTLS)\n"
+        self.assertEqual(["mbedTLS"], reasons(self.links(text)))
+
+    def test_a_link_through_a_target_property_fails(self):
+        for text in ("set_property(TARGET crux_framework APPEND PROPERTY LINK_LIBRARIES crux::time)\n",
+                     "set_target_properties(crux_framework_api PROPERTIES INTERFACE_LINK_LIBRARIES crux::time)\n"):
+            with self.subTest(text=text):
+                violations = self.links(text)
+                self.assertEqual(1, len(violations))
+                self.assertIn("LINK_LIBRARIES", violations[0].include)
+
+    def test_every_cmake_file_under_framework_is_read(self):
+        for name in ("framework/compose/CMakeLists.txt", "framework/management/management.cmake",
+                     "framework/cmake/image_identity.cmake"):
+            with self.subTest(name=name):
+                self.assertEqual(["mbedTLS"], reasons(self.links("target_link_libraries(app PRIVATE mbedTLS)\n", name)))
+
+    def test_build_files_outside_framework_are_not_read_for_links(self):
+        files = {"templates/product/app/CMakeLists.txt": "target_link_libraries(app PRIVATE mbedTLS)\n",
+                 "tests/framework/fixture/CMakeLists.txt": "target_link_libraries(app PRIVATE kernel)\n",
+                 "framework/src/framework.c": ""}
+        self.assertEqual([], run(files))
+
+    def test_the_command_line_reports_a_link_violation(self):
+        repo = Repo({"framework/CMakeLists.txt": "zephyr_library_link_libraries(mbedTLS)\n",
+                     "framework/src/framework.c": ""})
+        self.addCleanup(repo.close)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / "check_boundary.py"), "--repo", str(repo.root)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(1, result.returncode)
+        self.assertIn("framework/CMakeLists.txt:1: mbedTLS:", result.stdout)
+
+    def test_each_framework_target_is_defined_by_the_framework(self):
+        # The allow-list names only targets that framework/ itself creates, so it cannot let a Crux
+        # target in under another name.
+        text = "\n".join(p.read_text() for p in sorted((ROOT / "framework").rglob("*"))
+                         if p.name == "CMakeLists.txt" or p.suffix == ".cmake")
+        for target in sorted(check_boundary.FRAMEWORK_TARGETS):
+            with self.subTest(target=target):
+                self.assertRegex(text, rf"\b(?:add_library|zephyr_library_named)\({target}\b")
+
+    def test_the_owner_allowances_are_exactly_zephyr_interface_and_app(self):
+        self.assertEqual(frozenset({"zephyr_interface"}), check_boundary.LINK_ITEM_EXCEPTIONS)
+        self.assertEqual(frozenset({"app"}), check_boundary.LINK_TARGET_EXCEPTIONS)
+
+
 class BuildFiles(unittest.TestCase):
     """The check reads includes only, so the build files must not add include paths."""
 

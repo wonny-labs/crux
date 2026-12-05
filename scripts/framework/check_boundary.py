@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Fail when product source includes a header outside the public boundary.
+"""Fail when product source includes a header outside the public boundary, or the framework links outside it.
 
 Seven trees are checked: the sources of the image of ``app``, the four trees of the controller
 framework module and its interface header, the fixture application of the scenarios and the
@@ -71,6 +71,18 @@ backslash (as C joins them, with nothing in between), reading CRLF line ends, th
 (a macro, for example) fails, because it cannot be checked. The check does not see include
 paths added by CMake, so the build must not add any; ``tests/framework/tooling/test_boundary.py`` checks
 ``tests/framework/fixture/image/CMakeLists.txt`` for that.
+
+The links of the framework (the link half of boundary check B-2 of ADR-0032): every CMake file under
+``framework/`` (``CMakeLists.txt`` and ``*.cmake``) links only ``crux::NAME`` targets. An owner
+decision of 2026-12-05 also allows ``zephyr_interface`` as a linked item (``LINK_ITEM_EXCEPTIONS``)
+and links into the image's target ``app`` (``LINK_TARGET_EXCEPTIONS``). The framework's own targets
+(``FRAMEWORK_TARGETS``) are inside the boundary. The check reads ``target_link_libraries``,
+``zephyr_library_link_libraries`` and its ``_ifdef`` and ``_ifndef`` forms. It fails on any other
+linked item (a Crux target by its real name, a Zephyr or third-party library, a path or a flag), on a
+link into a target that is neither the framework's nor ``app``, on an item or target that is not a
+literal name (a variable or a generator expression), on a link command that links into targets the
+framework does not own (``link_libraries``, ``zephyr_link_libraries``) and on a link set through a
+target property (``LINK_LIBRARIES``, ``INTERFACE_LINK_LIBRARIES``).
 """
 
 import argparse
@@ -170,6 +182,32 @@ MODULE_TREES = ("tests/framework/fixture/image", "framework", FIXTURE_ROOT, TEMP
 SOURCE_SUFFIXES = frozenset(
     ".c .h .inc .cc .cpp .cxx .hh .hpp .hxx .s .S".split()
 )
+# The link half of check B-2. Adding a name to any of these sets is a reviewed change of this file and
+# of tests/framework/tooling/test_boundary.py.
+CRUX_TARGET = re.compile(r"^crux::[A-Za-z0-9_]+$")
+# The targets that framework/CMakeLists.txt and framework/compose/CMakeLists.txt create. A test checks
+# that framework/ defines each one, so the list cannot let a Crux target in under another name.
+FRAMEWORK_TARGETS = frozenset({"crux_framework", "crux_framework_api", "crux_framework_compose"})
+# The owner decision of 2026-12-05: the composition zone needs the Zephyr headers of the image
+# (zephyr_interface), and the framework adds the route table's links to the image's target app.
+LINK_ITEM_EXCEPTIONS = frozenset({"zephyr_interface"})
+LINK_TARGET_EXCEPTIONS = frozenset({"app"})
+# Keywords of target_link_libraries that are not items (cmake --help-command target_link_libraries).
+LINK_KEYWORDS = frozenset(
+    "PRIVATE PUBLIC INTERFACE LINK_PRIVATE LINK_PUBLIC LINK_INTERFACE_LIBRARIES debug optimized general".split()
+)
+# Link commands by name (lower case): how many leading arguments to skip (a feature toggle), and
+# whether the first argument after them is the target that links.
+LINK_COMMANDS = {
+    "target_link_libraries": (0, True),
+    "zephyr_library_link_libraries": (0, False),
+    "zephyr_library_link_libraries_ifdef": (1, False),
+    "zephyr_library_link_libraries_ifndef": (1, False),
+}
+LINK_PROPERTIES = frozenset({"LINK_LIBRARIES", "INTERFACE_LINK_LIBRARIES", "LINK_INTERFACE_LIBRARIES"})
+PROPERTY_COMMANDS = frozenset({"set_property", "set_target_properties"})
+BRACKET_OPEN = re.compile(r"\[(=*)\[")
+
 DIRECTIVE = re.compile(r"^[ \t\f\v]*#[ \t\f\v]*(include_next|include|import)\b(.*)$", re.DOTALL)
 OPERAND = re.compile(r'^\s*(?:<([^>\n]+)>|"([^"\n]+)")')
 
@@ -491,7 +529,160 @@ def check(repo, crux_root=None):
                 if reason:
                     violations.append(Violation(relative, line, include, reason))
     violations.extend(uncovered_sources(repo))
+    violations.extend(link_violations(repo))
     return violations
+
+
+def cmake_commands(text):
+    """Yield (name, line, [(argument, line), ...]) for each command invocation of a CMake file.
+
+    It follows cmake-language(7): line and bracket comments are skipped, quoted and bracket
+    arguments are read whole and without their delimiters, and unquoted parentheses inside the
+    arguments nest without being arguments themselves.
+    """
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    i, n, line = 0, len(text), 1
+
+    def skip_comment(i, line):
+        bracket = BRACKET_OPEN.match(text, i + 1)
+        if bracket:
+            close = "]" + bracket.group(1) + "]"
+            end = text.find(close, bracket.end())
+            end = n if end < 0 else end + len(close)
+        else:
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+        return end, line + text.count("\n", i, end)
+
+    name_pattern = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            line += 1
+            i += 1
+            continue
+        if c == "#":
+            i, line = skip_comment(i, line)
+            continue
+        match = name_pattern.match(text, i)
+        if not match:
+            i += 1
+            continue
+        name, name_line = match.group(0), line
+        j = match.end()
+        while j < n and text[j] in " \t":
+            j += 1
+        if j >= n or text[j] != "(":
+            i = match.end()
+            continue
+        i, depth, arguments = j + 1, 1, []
+        while i < n and depth:
+            c = text[i]
+            if c == "\n":
+                line += 1
+                i += 1
+            elif c in " \t":
+                i += 1
+            elif c == "#":
+                i, line = skip_comment(i, line)
+            elif c == "(":
+                depth += 1
+                i += 1
+            elif c == ")":
+                depth -= 1
+                i += 1
+            elif c == '"':
+                start_line, j, value = line, i + 1, []
+                while j < n and text[j] != '"':
+                    if text[j] == "\\" and j + 1 < n:
+                        value.append(text[j : j + 2])
+                        j += 2
+                        continue
+                    value.append(text[j])
+                    j += 1
+                value = "".join(value)
+                line += value.count("\n")
+                arguments.append((value, start_line))
+                i = j + 1
+            elif BRACKET_OPEN.match(text, i):
+                bracket = BRACKET_OPEN.match(text, i)
+                close = "]" + bracket.group(1) + "]"
+                end = text.find(close, bracket.end())
+                end = n if end < 0 else end
+                value = text[bracket.end() : end]
+                arguments.append((value, line))
+                line += value.count("\n")
+                i = min(n, end + len(close))
+            else:
+                j = i
+                while j < n and text[j] not in ' \t\n()#"':
+                    j += 1
+                arguments.append((text[i:j], line))
+                i = j
+        yield name, name_line, arguments
+
+
+def framework_build_files(repo):
+    top = repo / "framework"
+    if not top.is_dir():
+        return []
+    return sorted(p for p in top.rglob("*") if p.is_file() and (p.name == "CMakeLists.txt" or p.suffix == ".cmake"))
+
+
+def link_violations(repo):
+    """The link half of check B-2: a violation for each link of a framework CMake file outside the rule."""
+    found = []
+    for path in framework_build_files(repo):
+        relative = path.relative_to(repo).as_posix()
+        text = path.read_bytes().decode("utf-8", errors="replace")
+        for name, line, arguments in cmake_commands(text):
+            command = name.lower()
+            if command in PROPERTY_COMMANDS:
+                for value, at in arguments:
+                    if value in LINK_PROPERTIES:
+                        found.append(Violation(relative, at, value,
+                                               "link set through a target property: use target_link_libraries"))
+                continue
+            if "link_libraries" not in command:
+                continue
+            if command not in LINK_COMMANDS:
+                found.append(Violation(
+                    relative, line, name,
+                    f"{name} links into targets that the framework does not own: "
+                    "use target_link_libraries or zephyr_library_link_libraries"))
+                continue
+            skip, has_target = LINK_COMMANDS[command]
+            arguments = arguments[skip:]
+            if has_target and arguments:
+                (target, at), arguments = arguments[0], arguments[1:]
+                reason = link_target_reason(target)
+                if reason:
+                    found.append(Violation(relative, at, target, reason))
+            for value, at in arguments:
+                reason = link_item_reason(value)
+                if reason:
+                    found.append(Violation(relative, at, value, reason))
+    return found
+
+
+def link_target_reason(target):
+    """Return a reason when the framework may not add links to this target, otherwise None."""
+    if "$" in target:
+        return "linking target is not a literal name, so it cannot be checked"
+    if target in FRAMEWORK_TARGETS or target in LINK_TARGET_EXCEPTIONS:
+        return None
+    return "link into a target that is neither the framework's nor app (check B-2)"
+
+
+def link_item_reason(item):
+    """Return a reason when the framework may not link this item, otherwise None."""
+    if item in LINK_KEYWORDS:
+        return None
+    if "$" in item:
+        return "link item is not a literal target name, so it cannot be checked"
+    if CRUX_TARGET.match(item) or item in FRAMEWORK_TARGETS or item in LINK_ITEM_EXCEPTIONS:
+        return None
+    return "not a crux:: target, zephyr_interface or a framework target (check B-2)"
 
 
 def uncovered_sources(repo):
