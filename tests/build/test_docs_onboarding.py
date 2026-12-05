@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Pin the onboarding structure that docs/documentation-guidelines.md sets.
 
-Getting started sets up the environment, the tutorial is one path (A Linux,
-B native_sim, C your board) with one table of supported boards, and every board
+Getting started sets up the environment, the tutorial offers Part A (Linux) or
+Part B (native_sim) as first runs, then Part C (your board) with one table of supported boards, and every board
 detail lives on one page under docs/boards/. Adding a board is one new page and
 one row in docs/boards/README.md and in the tutorial's board table.
 """
@@ -98,10 +98,27 @@ class Tutorial(unittest.TestCase):
     def setUp(self):
         self.text = read(DOCS / "tutorial.md")
 
-    def test_one_path_in_three_parts(self):
+    def test_three_parts_in_order(self):
         headings = re.findall(r"(?m)^## (Part [A-Z]\. .*)$", self.text)
         self.assertEqual(["Part A. Linux", "Part B. Zephyr", "Part C. Run on your board"],
                          headings)
+
+    def test_the_intro_offers_either_part_a_or_part_b(self):
+        # After the shared set-up the reader chooses Linux or Zephyr; neither part needs the other.
+        intro = self.text[:self.text.index("## Prerequisites and the Dev Container")]
+        self.assertNotIn("one path", intro)
+        self.assertIn("(#part-a-linux)", intro)
+        self.assertIn("(#part-b-zephyr)", intro)
+        self.assertIn("a Linux product environment is not yet implemented", " ".join(intro.split()))
+        part_b_intro = section(self.text, "Part B. Zephyr")
+        part_b_intro = part_b_intro[:part_b_intro.index("### 6.")]
+        self.assertIn("needs none of the Part A steps", " ".join(part_b_intro.split()))
+
+    def test_the_zephyr_steps_do_not_point_back_to_part_a(self):
+        # A reader who starts with Part B never needs a Part A step.
+        body = section(self.text, "Part B. Zephyr")
+        for step in range(1, 6):
+            self.assertIsNone(re.search(rf"\bstep {step}\b", body), f"step {step}")
 
     def test_the_first_successes_are_two_steps_that_open_with_command_and_output(self):
         # Each first success shows what to expect at the start of its step, before any explanation.
@@ -264,6 +281,32 @@ class GettingStarted(unittest.TestCase):
         for anchor in FIRST_SUCCESS.values():
             self.assertIn(f"(tutorial.md#{anchor})", body)
         self.assertIn("needs no board", body)
+
+    def test_the_normal_path_offers_either_first_run_after_the_shared_set_up(self):
+        body = section(read(DOCS / "getting-started.md"), "The normal path")
+        set_up = body.index("(#6-the-dev-container-sets-itself-up)")
+        self.assertLess(body.index("Reopen in Container"), set_up)
+        items = re.split(r"(?m)^\s*- ", body[set_up:])
+        linux = [item for item in items if f"(tutorial.md#{FIRST_SUCCESS['linux']})" in item]
+        zephyr = [item for item in items if f"(tutorial.md#{FIRST_SUCCESS['zephyr']})" in item]
+        self.assertEqual(1, len(linux))
+        self.assertEqual(1, len(zephyr))
+        self.assertNotEqual(linux, zephyr, "the two first runs are two choices")
+        self.assertIn("either", body[set_up:].lower())
+        # The Zephyr start links its workspace check and needs no Linux step.
+        self.assertIn("(tutorial.md#6-check-that-the-zephyr-workspace-is-ready)", zephyr[0])
+        for linux_anchor in ("#1-check-that-the-linux-build-is-ready", FIRST_SUCCESS["linux"]):
+            self.assertNotIn(linux_anchor, zephyr[0])
+        # The Linux start needs no Zephyr step and keeps the Linux scope at the point of choice.
+        for zephyr_anchor in ("#6-check-that-the-zephyr-workspace-is-ready", FIRST_SUCCESS["zephyr"]):
+            self.assertNotIn(zephyr_anchor, linux[0])
+        self.assertIn("a Linux product environment is not yet implemented", " ".join(linux[0].split()))
+
+    def test_the_zephyr_start_anchor_exists(self):
+        headings = re.findall(r"(?m)^### (.*)$", read(DOCS / "tutorial.md"))
+        anchors = {re.sub(r"[^a-z0-9_ -]", "", h.lower()).replace(" ", "-") for h in headings}
+        self.assertIn("6-check-that-the-zephyr-workspace-is-ready", anchors)
+        self.assertIn("1-check-that-the-linux-build-is-ready", anchors)
 
     def test_the_security_limit_stays_at_its_point_of_use(self):
         body = section(read(DOCS / "getting-started.md"), "7. If you use a board")

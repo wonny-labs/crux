@@ -1,9 +1,14 @@
 # Tutorial: your first build and sample
 
 This tutorial takes you from a working Dev Container to running Crux samples, changing a build, and running a sample on
-your board. It is one path: Part A runs on Linux, Part B on Zephyr's `native_sim`, and Part C on a board. Parts
-A and B need no board. Each step gives the command and what you should see; the
-[Build and Integration Guide](build.md) goes deeper.
+your board. After the shared set-up, start with either part, or do both in any order; neither needs the other:
+
+- [Part A. Linux](#part-a-linux): Linux development and tests. Today the Linux providers serve development and tests;
+  a Linux product environment is not yet implemented.
+- [Part B. Zephyr](#part-b-zephyr): Zephyr samples on `native_sim`.
+
+Parts A and B need no board. [Part C](#part-c-run-on-your-board) runs a Part B sample on your board. Each step gives
+the command and what you should see; the [Build and Integration Guide](build.md) goes deeper.
 
 ## Prerequisites and the Dev Container
 
@@ -82,6 +87,7 @@ matter for products.
 ## Part B. Zephyr
 
 Part B uses Zephyr, and this tutorial does not teach it.
+It needs none of the Part A steps and not the `host` step of the container set-up: only the `zephyr` step and the shared `tools` step before it, which step 6 checks.
 Before you start, know these Zephyr basics from the official documentation:
 
 - [west](https://docs.zephyrproject.org/latest/develop/west/index.html), the tool that manages the workspace and builds, flashes and tests.
@@ -95,7 +101,7 @@ The Dev Container also creates the west workspace and installs the Zephyr SDK wh
 
 ### 7. Run Hello Crux on native_sim
 
-Your first success on Zephyr: the Zephyr form of step 2, on `native_sim`.
+Your first success on Zephyr: build and run `samples/hello_crux`, the smallest application that uses Crux, on `native_sim`.
 The physical board is optional: `native_sim` runs on your computer and needs no board.
 It needs the west workspace and the Zephyr SDK that the container set-up installs: [step 6](#6-check-that-the-zephyr-workspace-is-ready) checks that its `zephyr` step finished.
 Expected output, after the boot banner:

@@ -16,10 +16,12 @@ On Windows, set up WSL2 first ([section 3](#3-windows-with-wsl2)).
    Then open the clone in VS Code and choose **Dev Containers: Reopen in Container**.
 3. Let the container set itself up ([section 6](#6-the-dev-container-sets-itself-up)).
    `scripts/bootstrap.sh status` shows each step.
-4. Get a first success on Linux: [Run Hello Crux on Linux](tutorial.md#2-run-hello-crux-on-linux).
-5. Get a first success on Zephyr: [Run Hello Crux on native_sim](tutorial.md#7-run-hello-crux-on-native_sim).
-   `native_sim` needs no board.
-6. Continue with the rest of the [Tutorial](tutorial.md).
+4. Choose your first run. Take either one, or both in any order; neither needs the other:
+   - Linux development and tests: [check the Linux build](tutorial.md#1-check-that-the-linux-build-is-ready), then [Run Hello Crux on Linux](tutorial.md#2-run-hello-crux-on-linux).
+     Today the Linux providers serve development and tests; a Linux product environment is not yet implemented ([section 8](#8-supported-environments)).
+   - Zephyr on `native_sim`: [check that the Zephyr workspace is ready](tutorial.md#6-check-that-the-zephyr-workspace-is-ready), then [Run Hello Crux on native_sim](tutorial.md#7-run-hello-crux-on-native_sim).
+     It needs no Linux tutorial step, and `native_sim` needs no board.
+5. Continue with the rest of that part of the [Tutorial](tutorial.md).
 
 The Dev Container is the supported set-up route for Crux.
 Outside it, only the framework has a guide: [Set up without the Dev Container](framework/native-setup.md).
