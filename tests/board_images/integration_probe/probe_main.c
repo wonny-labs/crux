@@ -81,7 +81,8 @@ static void publish_network(struct network_snapshot value)
 static bool fault_budget(int64_t now, int64_t request_deadline)
 {
     struct network_snapshot value = read_network();
-    return value.active && controller_probe_fault_allowed(now, request_deadline, value.window_end_ms);
+    return value.active &&
+           controller_probe_fault_allowed(now, request_deadline, value.window_end_ms);
 }
 
 static void run_network(void *a, void *b, void *c)

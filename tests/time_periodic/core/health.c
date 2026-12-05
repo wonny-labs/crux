@@ -65,7 +65,8 @@ bool controller_probe_arm_allowed(int64_t now_ms, int64_t healthy_since_ms, int6
            window_end_ms - now_ms >= 40000;
 }
 
-bool controller_probe_fault_allowed(int64_t now_ms, int64_t request_deadline_ms, int64_t window_end_ms)
+bool controller_probe_fault_allowed(int64_t now_ms, int64_t request_deadline_ms,
+                                    int64_t window_end_ms)
 {
     return now_ms >= 0 && request_deadline_ms > now_ms && window_end_ms >= now_ms &&
            window_end_ms - now_ms >= 25000;

@@ -37,7 +37,7 @@ bool controller_health_joint_observe(controller_health_t *time_health,
 /* Bounds for this finite validation scenario, not platform guarantees. */
 bool controller_probe_arm_allowed(int64_t now_ms, int64_t healthy_since_ms, int64_t window_end_ms);
 bool controller_probe_fault_allowed(int64_t now_ms, int64_t request_deadline_ms,
-                                 int64_t window_end_ms);
+                                    int64_t window_end_ms);
 controller_readiness_t controller_readiness(bool time_ready, bool device_ready, bool network_ready,
                                             bool optional_ready);
 #ifdef __cplusplus
