@@ -1,6 +1,6 @@
 # Product Composition Guide
 
-**Status: adopted practice, 2026-11-04. Vendor ref names: owner decision of 2 December 2026, see [Vendor branch](third-party-code.md#vendor-branch).** The routes are provisional until the first products have tried them. No Crux release tag exists yet: the first tag waits for that trial. A provisional schema and checker for the release bundle now exist in this repository, see [Release bundle](product-release.md#release-bundle). They are not frozen, and no product release has been made with them. The baseline gate warns by default until consumers reach the baseline. See [Limits](#limits) for what was run.
+**Status: adopted practice, 2026-11-04. Vendor ref names: owner decision of 2 December 2026, see [Vendor branch](third-party-code.md#vendor-branch).** The routes on the how-to pages are provisional until the first products have tried them. No Crux release tag exists yet: the first tag waits for that trial. A provisional schema and checker for the release bundle now exist in this repository, see [Release bundle](product-release.md#release-bundle). They are not frozen, and no product release has been made with them. The baseline gate warns by default until consumers reach the baseline. See [Limits](#limits) for what was run.
 
 This page is the reference for a product on Crux: who owns what, the checks, the version forms, the pin bot's scripts, the firmware identity and the SBOM.
 The tasks have their own how-to pages:
@@ -393,6 +393,6 @@ What a release bundle holds is in [Release bundle](product-release.md#release-bu
 - A real product bundle through the [release bundle checker](release-bundle-checker.md). Its tests use invented bundles, and nothing was built with Zephyr for them. No generic product assembler is built.
 - Signing, a physical board, or a baseline upgrade through a fork.
 - A real Zephyr patch release, or the baseline gate on one. The [steps](product-dependencies.md#taking-a-zephyr-patch-release) ran on fake repositories only.
-- A vendor project built as a Zephyr module. What [Vendor branch](third-party-code.md#vendor-branch) says of its place in the SBOM, and of a purl on an `https://` URL, comes from reading `zspdx/walker.py` at v4.4.2.
+- A vendor project built as a Zephyr module. What [Vendor branch](third-party-code.md#vendor-branch) says of its place in the SBOM, and what [SBOM](#sbom) says of a purl on an `https://` URL, come from reading `zspdx/walker.py` at v4.4.2.
 - More than one application or SDK. Image comparison across paths holds for that one case, on each machine it ran on.
 - Linux, Yocto or any other build system.

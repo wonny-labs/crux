@@ -1,6 +1,6 @@
 # Vendor kits across repositories
 
-**Status: Experimental, a recommended convention, 2026-11-17. Not adopted as a platform commitment.** This page adds to the [Product Composition Guide](product-composition.md) for an organisation that builds products from one or more vendor kits: source, libraries and identity files that a vendor delivers, in numbered deliveries, on more than one maintained line. It recommends how the kit, the module that compiles it and the products that use it fit together, how a build proves which delivery it compiled, and what a release records. Where the Product Composition Guide already says something, this page links to it and does not repeat it. What was run, and what was not, is in [Limits](#limits).
+**Status: Experimental, a recommended convention, 2026-11-17. Not adopted as a platform commitment.** This page adds to the [Product Composition Guide](product-composition.md) and its how-to pages [Modifying third-party code in a product](third-party-code.md) and [Releasing a product](product-release.md), for an organisation that builds products from one or more vendor kits: source, libraries and identity files that a vendor delivers, in numbered deliveries, on more than one maintained line. It recommends how the kit, the module that compiles it and the products that use it fit together, how a build proves which delivery it compiled, and what a release records. Where those pages already say something, this page links to it and does not repeat it. What was run, and what was not, is in [Limits](#limits).
 
 The names `acme`, `acmeco`, `kit-a`, `kit-a-module`, `product-x`, `git.example` and every delivery number on this page are invented.
 
@@ -13,7 +13,7 @@ The names `acme`, `acmeco`, `kit-a`, `kit-a-module`, `product-x`, `git.example` 
 | Delivery | One numbered drop of a line, as received, such as `1.1.0` |
 | Kit repository | The organisation's internal Git repository that holds the deliveries of one kit, on the [vendor branch](third-party-code.md#vendor-branch) pattern, with the ref names given there |
 | Kit module | A Zephyr module, owned by the organisation, that compiles the kit for Zephyr and Crux: CMake, Kconfig, glue code and the committed hash lists of the deliveries it accepts |
-| Product | A product repository, as in the Product Composition Guide. It pins one line of each kit it uses |
+| Product | A product repository, as in [Managing a product's dependencies](product-dependencies.md#composition). It pins one line of each kit it uses |
 
 ## Who holds what
 
@@ -89,7 +89,7 @@ A hash list taken after unpacking proves that the vendor branch equals what was 
 Import each delivery into a clean working tree (`git clean -fdx` first), with `core.autocrlf=false`, and refuse symbolic links, so that what git stores is what was received. A line-ending conversion on checkout changes the bytes, and the tree then shows as unknown, so:
 
 - **Working branches** (`work-<line>`): commit a `.gitattributes` with `* -text`. Their lists come from work tags, so the file is part of what those lists describe.
-- **Upstream branches** (`upstream/<line>`): commit nothing extra. A committed file would be an extra file in the `upstream/<delivery>` tag, so the guide's tag check against the delivery's list would always report it, a whole-tree list of a checkout at that tag would no longer equal the delivery's list, and the `git rm -rq .` before each delivery would delete it anyway. Rely on `core.autocrlf=false` at import and the guide's `git cat-file` check, or put `* -text` in each clone's own, uncommitted `.git/info/attributes`.
+- **Upstream branches** (`upstream/<line>`): commit nothing extra. A committed file would be an extra file in the `upstream/<delivery>` tag, so the tag check of [Vendor branch](third-party-code.md#vendor-branch) against the delivery's list would always report it, a whole-tree list of a checkout at that tag would no longer equal the delivery's list, and the `git rm -rq .` before each delivery would delete it anyway. Rely on `core.autocrlf=false` at import and the guide's `git cat-file` check, or put `* -text` in each clone's own, uncommitted `.git/info/attributes`.
 - **Kit module**: commit a `.gitattributes` with `*.sha256 -text`. Then check the delivery tag against its list, as the [vendor branch](third-party-code.md#vendor-branch) section shows. Sign the `upstream/*` and `work/*` tags if the organisation's Git server can verify tag signatures.
 
 ## A worked example: one kit, two lines
@@ -240,7 +240,7 @@ These points come from a public reference product that pins Crux by full SHA. Th
 
   Recommended: the first for a private product and the second for a public one. In both, after `west init --mf` from the lock, check that every kit the product needs is present and active before building, because a missing kit is otherwise silent until the build fails or, worse, builds without it.
 - **The lock of a public product.** The frozen manifest of a build with restricted kits names internal URLs and SHAs. This differs from the accepted [release steps](product-release.md#release-flow), which commit `locks/west.frozen.yml` on the product's release branch, tag it, and build from it with `west init --mf` from the product repository. Two options, neither decided:
-  - **(a) Internal lock only.** The full lock is kept outside the public tree, in the internal release record or an internal branch, and the fresh-workspace step initialises from an internal mirror of the product repository that holds it. For: no internal URL or SHA becomes public. Against: a public reader has no lock at all and cannot see which public revisions the release used, and the release flow differs from the guide's.
+  - **(a) Internal lock only.** The full lock is kept outside the public tree, in the internal release record or an internal branch, and the fresh-workspace step initialises from an internal mirror of the product repository that holds it. For: no internal URL or SHA becomes public. Against: a public reader has no lock at all and cannot see which public revisions the release used, and the release flow differs from the [release flow](product-release.md#release-flow).
   - **(b) Public partial lock and internal full lock.** The public tree holds a lock with the restricted projects removed; the internal record holds the full lock, and the public bundle carries the SHA-256 of the internal lock. For: a public reader can reproduce the public part and see that a full lock exists. Against: two locks to keep consistent, and the public lock alone does not build the product.
 
   Recommendation, not adopted: keep the full lock internal and publish hashes only, which (a) and (b) both allow. The [release bundle checker](release-bundle-checker.md) has no rule for internal URLs today. The choice between (a) and (b) is [open question 3](#open-questions).
@@ -291,7 +291,7 @@ Sources opened on 2026-11-17. "Verified" means the statement was read on that pa
 
 None of these is adopted, and none changes an existing rule.
 
-1. **Licence enforcement.** The guide says to check the licence of a GPL-only group before enabling it, and nothing checks it. Yocto refuses packages by licence (`INCOMPATIBLE_LICENSE`) and records a checksum of each licence file (`LIC_FILES_CHKSUM`); this was not read on the Yocto pages above and is stated from general knowledge, **not verified**. Recommended: a release check that refuses a lock holding a GPL-only project unless the release record lists an approved exception, and each kit's licence file in its hash list. The check would touch protected code; see [Follow-ups](#follow-ups-that-need-a-protected-path-change).
+1. **Licence enforcement.** [Commercial editions](third-party-code.md#commercial-editions) says to check the licence of a GPL-only group before enabling it, and nothing checks it. Yocto refuses packages by licence (`INCOMPATIBLE_LICENSE`) and records a checksum of each licence file (`LIC_FILES_CHKSUM`); this was not read on the Yocto pages above and is stated from general knowledge, **not verified**. Recommended: a release check that refuses a lock holding a GPL-only project unless the release record lists an approved exception, and each kit's licence file in its hash list. The check would touch protected code; see [Follow-ups](#follow-ups-that-need-a-protected-path-change).
 2. **Kits in the SBOM.** A vendor delivery that is not a Zephyr module, and a kit outside the checkout, appear in no `west spdx` document ([SBOM](product-composition.md#sbom)). Recommended: a release step that adds one SPDX package per kit, with supplier, delivery, the hash-list digest as a checksum and a `LicenseRef-` licence.
 3. **Vulnerability information for kits.** A commercial kit has no public advisory feed. Recommended: a named owner per kit who collects the vendor's advisories, and, once the release record's vulnerability check exists, a statement per kit of whether each known issue affects the product.
 4. **Long-lived products on a short-lived baseline.** Products live far longer than a regular Zephyr release is maintained. Recommended: prefer an LTS baseline for a product that ships, or record the plan to move off the current one; keep an inventory of maintained kit and fork lines with their planned end dates.
@@ -302,7 +302,7 @@ None of these is adopted, and none changes an existing rule.
 
 1. Licence inputs in a release build: option A or B of [Licence and identity inputs](#licence-and-identity-inputs).
 2. Manifest layering: keep option A, or adopt B, of [Manifest layering](#manifest-layering).
-3. A public product with restricted kits: option (a) internal lock only, or (b) public partial lock and internal full lock, of [The lock of a public product](#restricted-kits-public-repositories-and-ci). Both differ from the accepted release steps of the Product Composition Guide.
+3. A public product with restricted kits: option (a) internal lock only, or (b) public partial lock and internal full lock, of [The lock of a public product](#restricted-kits-public-repositories-and-ci). Both differ from the accepted [release steps](product-release.md#release-flow).
 4. The release manifest extension: the `kits` and `modules` lists, and whether `schema_version` rises with them.
 5. Whether a kit module declares prebuilt libraries as Zephyr blobs.
 

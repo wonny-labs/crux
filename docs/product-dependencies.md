@@ -3,6 +3,7 @@
 This how-to is for a product team on Crux. It shows how to compose the product's west workspace, keep the Crux pin current, and take upgrades and security fixes.
 Start from a product repository copied from the [product template](../templates/product/README.md).
 The checks, version forms and pin bot options are in the [Product Composition Guide](product-composition.md), and what was run is in its [Limits](product-composition.md#limits).
+This practice is adopted but provisional until the first products have tried it, and no product release has been made with it. See [Limits](product-composition.md#limits).
 
 ## Composition
 
@@ -120,6 +121,7 @@ To move the pin, change the Crux `revision` in the product manifest to a newer S
 ## Keeping the Crux pin current
 
 A product pins Crux by full commit SHA. A bot keeps one pull request open that moves the pin to the head of Crux `main`, and a person merges it.
+The bot's scripts, options and CI conditions are in the [Pin bot reference](product-composition.md#pin-bot-reference).
 
 - **Pin.** A full SHA, or a tag once Crux has them. A branch pin rebuilds differently from day to day, as Yocto's `AUTOREV` does, and the [build record](product-release.md#release-flow) refuses it.
 - **One bot pull request.** The bot rebuilds the branch `bot/crux-pin` as one commit on the product's `main` and updates the one open pull request, as the Chromium autoroller and Renovate or Dependabot do, instead of opening one per Crux commit. Its text lists the Crux commits since the old pin. Zephyr moves its own module pins with reviewed manifest pull requests in the same way.
@@ -138,7 +140,7 @@ A team may later let the bot pull request merge itself. Allow it only on the def
 
 ### CI wrappers
 
-Run the command on a schedule, hourly to daily, one run at a time, on fresh checkouts. Turn the schedule on only once the token exists and the pin has reached a Crux commit that holds the scripts. A shallow checkout works, but the script then fetches the whole history, so the examples fetch it at once. These examples use `product-x` and a Crux project named `crux`, as the template does. Replace both names with your own. Both split the run as [Keeping the token from the build](product-composition.md#keeping-the-token-from-the-build) says. The GitHub Actions example takes the manifest and the text from the update job, which a person reviews before merging; only the Jenkins example uses `crux-pin-stage.py`, which closes that gap.
+Run [the command](product-composition.md#the-command) on a schedule, hourly to daily, one run at a time, on fresh checkouts. Turn the schedule on only once the token exists and the pin has reached a Crux commit that holds the scripts. A shallow checkout works, but the script then fetches the whole history, so the examples fetch it at once. These examples use `product-x` and a Crux project named `crux`, as the template does. Replace both names with your own. Both split the run as [Keeping the token from the build](product-composition.md#keeping-the-token-from-the-build) says. The GitHub Actions example takes the manifest and the text from the update job, which a person reviews before merging; only the Jenkins example uses `crux-pin-stage.py`, which closes that gap.
 
 GitHub Actions. The update job has no token. The propose job's checkout keeps the token in `.git/config` for the push, so add no other steps to that job.
 

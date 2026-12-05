@@ -143,6 +143,74 @@ class MovedHeadingsLeaveAStubTest(unittest.TestCase):
                     self.assertIn(anchor, anchors)
 
 
+RELEASE_PAGE = REPO / "docs/product-release.md"
+PREFLIGHT = "Release preflight"
+# Headings whose steps freeze, tag or build a release: the preflight comes before each.
+RELEASE_STEPS = ("Release flow", "Build path", "Release bundle")
+# Destinations that the preflight must link, as written relative to docs/.
+PREFLIGHT_TARGETS = (
+    "../templates/product/RELEASE.md",  # the release record checklist a product copies
+    "../templates/product/README.md#make-a-product-build",  # the template's product-build rules
+    "product-composition.md#sbom",  # the SBOM prerequisites
+)
+
+
+def preflight_links():
+    body = "\n".join(section_body(RELEASE_PAGE, PREFLIGHT))
+    return re.findall(r"\]\(([^)\s]+)\)", body)
+
+
+class ReleasePreflightTest(unittest.TestCase):
+    def test_the_preflight_comes_before_the_freeze_tag_and_build_steps(self):
+        names = headings(RELEASE_PAGE)
+        self.assertIn(PREFLIGHT, names)
+        for step in RELEASE_STEPS:
+            with self.subTest(step=step):
+                self.assertLess(names.index(PREFLIGHT), names.index(step))
+
+    def test_the_preflight_links_the_checklist_the_build_rules_and_the_sbom_prerequisites(self):
+        links = preflight_links()
+        for target in PREFLIGHT_TARGETS:
+            with self.subTest(target=target):
+                self.assertIn(target, links)
+
+    def test_each_preflight_link_resolves_to_a_file_and_anchor(self):
+        links = [link for link in preflight_links() if not link.startswith(("http:", "https:"))]
+        self.assertTrue(links)
+        for link in links:
+            with self.subTest(link=link):
+                path, _, anchor = link.partition("#")
+                target = (RELEASE_PAGE.parent / path).resolve() if path else RELEASE_PAGE
+                self.assertTrue(target.is_file(), target)
+                if anchor:
+                    self.assertIn(anchor, {slug(h) for h in headings(target)})
+
+
+def intro(path):
+    """The text of a page before its first second-level heading."""
+    return Path(path).read_text().split("\n## ", 1)[0]
+
+
+class ConditionsOfUseTest(unittest.TestCase):
+    """The guide's provisional status stays where a reader uses the practice."""
+
+    def test_each_how_to_page_states_the_provisional_status_at_its_top(self):
+        for page in ("docs/product-dependencies.md", "docs/product-release.md"):
+            with self.subTest(page=page):
+                text = intro(REPO / page).lower()
+                self.assertIn("provisional until the first products have tried it", text)
+                self.assertIn("no product release has been made", text)
+                self.assertIn("product-composition.md#limits", text)
+
+    def test_the_release_page_states_the_signing_limit_at_its_top(self):
+        self.assertIn("signing", intro(RELEASE_PAGE).lower())
+
+    def test_the_limit_on_an_https_purl_links_the_sbom_section(self):
+        line = next(line for line in GUIDE.read_text().splitlines()
+                    if "purl on an `https://` URL" in line and line.startswith("- A vendor project"))
+        self.assertIn("](#sbom)", line)
+
+
 class PageTypesTest(unittest.TestCase):
     def test_each_page_has_one_recorded_type(self):
         types = json.loads(FIXTURE.read_text())["types"]

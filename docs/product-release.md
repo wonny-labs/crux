@@ -3,6 +3,21 @@
 This how-to is for a product team that releases firmware built on Crux.
 It shows how to freeze the manifest, build in a fresh workspace, record the build and assemble the release bundle.
 The firmware identity and the SBOM are defined in the [Product Composition Guide](product-composition.md#identity), and what was run is in its [Limits](product-composition.md#limits).
+This practice is adopted but provisional until the first products have tried it. No product release has been made with it, and it does not cover signing. See [Limits](product-composition.md#limits).
+
+## Release preflight
+
+Check these points before you freeze, tag or build a release.
+Each one restates a requirement that its linked source holds.
+
+1. **Release record.** Copy the product's [release record checklist](../templates/product/RELEASE.md) for this release and fill it in as you go.
+   Its release steps link this guide at the Crux revision that the release pins.
+2. **Crux pin.** `west.yml` pins Crux by a tag or a full commit SHA, never a branch.
+   The build record refuses a branch pin ([Keeping the Crux pin current](product-dependencies.md#keeping-the-crux-pin-current)).
+3. **Pin state.** `west crux-pins` reports no `MISMATCH` in the release workspace ([`west crux-pins`](product-composition.md#west-crux-pins)).
+4. **Product build.** The release configuration meets the template's [product-build requirements](../templates/product/README.md#make-a-product-build), not the development configuration in `app/prj.conf`.
+5. **CI gate.** The product's own CI runs the Crux checks and keeps the results ([Who owns what](product-composition.md#who-owns-what)), including the [whole-repository include check](../templates/product/README.md#check-the-whole-product-repository).
+6. **SBOM prerequisites.** The build sets `CONFIG_BUILD_OUTPUT_META`, which the template sets, and the workspace has the Python package `spdx-python-model` for SPDX 3.0 ([SBOM](product-composition.md#sbom)).
 
 ## Release flow
 
