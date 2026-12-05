@@ -7,9 +7,9 @@ a board image. Each step gives the command and what you should see.
 
 Finish [Getting started](getting-started.md#set-up-the-dev-container) first. The framework uses Crux's Dev Container,
 the same one as Crux's [Tutorial](../tutorial.md), with its `zephyr` step done. If your network's proxy re-signs TLS
-(the symptom is in [Getting started](getting-started.md#prerequisites)), put your organisation's root CA
-(PEM or DER, as a `.crt`, `.pem` or `.cer` file) in `.devcontainer/certs/` before the container is built; the
-[folder README](../../.devcontainer/certs/README.md) gives the steps.
+(the symptom is in [Getting started](getting-started.md#prerequisites)), add your organisation's root CA
+to `.devcontainer/certs/` before the container is built, as the [folder README](../../.devcontainer/certs/README.md)
+says.
 
 Run each command of this page in a terminal of the Dev Container, from the repository root (`/workspace/crux`).
 

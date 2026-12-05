@@ -240,7 +240,8 @@ class Tutorial(Common, unittest.TestCase):
         self.assertIn("re-signs TLS", part)
         self.assertIn("(../../.devcontainer/certs/README.md)", part)
         self.assertIn("getting-started.md#prerequisites", part)
-        self.assertIn("PEM or DER, as a `.crt`, `.pem` or `.cer` file", part)
+        # The accepted file types live only in the folder README (tests/docs/test_root_ca_single_home.py).
+        self.assertNotIn("`.pem`", part)
         self.assertLess(part.index(".devcontainer/certs/"), part.index("before the container is built"))
 
     def test_it_is_linked_at_the_top_of_the_readme_and_of_the_index(self):
