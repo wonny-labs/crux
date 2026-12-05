@@ -103,7 +103,7 @@ Write the current rule instead of the change:
 
 ## 6. Onboarding and board pages
 
-Onboarding follows the structure of [Zephyr's Getting Started Guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html): one path in which the board is a parameter (`-b <board>`), ending with a build and flash for the reader's board; `native_sim` is one more target. The structure is the rule for Crux, for its [family repositories](naming-registry.md#who-may-use-the-crux-prefix), such as crux-controller and crux-codesys, and for product repositories.
+Onboarding follows the structure of [Zephyr's Getting Started Guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html): one path in which the board is a parameter (`-b <board>`), ending with a build and flash for the reader's board; `native_sim` is one more target. The structure is the rule for Crux, for its [family repositories](naming-registry.md#who-may-use-the-crux-prefix), such as crux-codesys, and for product repositories.
 
 | Page | Holds | Leaves out |
 | --- | --- | --- |

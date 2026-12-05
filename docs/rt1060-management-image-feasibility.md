@@ -666,7 +666,7 @@ The owner took these on 2026-11-09, as recommended, after being shown a table of
 
 | Decision | State |
 | --- | --- |
-| Board order: a board stage of another project first (postponed by the owner later on 2026-11-09), then the crux-controller S2 run (done on 2026-11-09), then this image's stage 3 once its prerequisites are done | An ordering only |
+| Board order: a board stage of another project first (postponed by the owner later on 2026-11-09), then the S2 run of the former separate framework repository (done on 2026-11-09), then this image's stage 3 once its prerequisites are done | An ordering only |
 | C7 (D11): draft PR, reviewed by the owner first | Not a merge; a measured load needs its own approval document |
 | D-a, the entropy line before the C1 refusal | Done in row C10 (#375) |
 | D-b: plaintext first password for the first run (option C), an Access entry for a derived record later (option A) | Option A is a later row, not started |

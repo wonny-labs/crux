@@ -169,9 +169,10 @@ class Guidelines(unittest.TestCase):
     def test_the_rule_is_recorded(self):
         text = read(DOCS / "documentation-guidelines.md")
         body = section(text, "6. Onboarding and board pages")
-        for needle in ("getting-started.md", "tutorial.md", "docs/boards/", "crux-controller",
-                       "crux-codesys"):
+        for needle in ("getting-started.md", "tutorial.md", "docs/boards/", "crux-codesys"):
             self.assertIn(needle, body)
+        # The framework is part of this repository; the former separate repository is not named.
+        self.assertNotIn("crux-controller", body)
 
     def test_the_map_links_the_board_pages(self):
         self.assertIn("boards/README.md", read(DOCS / "README.md"))

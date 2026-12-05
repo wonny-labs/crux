@@ -6,11 +6,11 @@
  * Crux serial console wrote to another.
  *
  * The cases run in order, in one image, because the start function runs once per program. The
- * behaviour of each service is the subject of the scenarios of crux-controller; this test shows
+ * behaviour of each service is the subject of the scenarios in tests/framework; this test shows
  * that a product that imports the framework builds it and runs it, and that its main() passes a
  * descriptor with the four entries of the application interface (criterion 14, delivery stage 3).
  * The product's application here does nothing in its entries; the fixture application of
- * crux-controller's tests/framework exercises the interface. */
+ * tests/framework/fixture exercises the interface. */
 
 #include <stdbool.h>
 #include <stddef.h>
