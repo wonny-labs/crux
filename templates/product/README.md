@@ -138,8 +138,8 @@ An adapter that calls Zephyr kernel objects (for example `k_msgq_*`) is the exce
 | Board values live in `app/boards/<board>.conf` and `.overlay` | *Standard*: Zephyr "Setting Kconfig configuration values", `boards/<BOARD>.conf` of the application |
 | The first test is a Twister console harness | *Standard*: Zephyr "Test Runner (Twister)", `harness: console` |
 | The copy records `template-revision` under `self: userdata` | Decision; *documented but optional*: west manifest `userdata` |
-| Template sources include only the framework's interface headers, ISO C and public Crux headers | Decision (framework specification sections 7.3 and 7.5, criterion 48) |
-| One application template, `app/` with `src/main.c` and `src/app.c` | Decision (ADR-0032 M2) |
+| Template application sources include only the framework's interface headers, ISO C and public Crux headers | Decision (framework specification sections 7.3 and 7.5, criterion 48) |
+| One template application, `app/` with `src/main.c` and `src/app.c` | Decision (ADR-0032 M2) |
 
 The rules behind these choices are in the framework's [specification](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/controller-framework-spec.md), section 7.5, and its [overview](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/controller-framework.md#how-a-product-joins).
 
