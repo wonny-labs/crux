@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Rename the framework's names from crux-controller to Crux, driven by rename-map.tsv.
+"""Rename the framework's names from the former separate framework repository to Crux, driven by
+rename-map.tsv.
 
 Every renamed name is one row of the map, public (kinds c, kconfig, cmake, dts, twister, header) or
 internal (kind internal): no pattern decides what a name becomes. Names a map marks "keep" are
