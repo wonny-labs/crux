@@ -172,7 +172,7 @@ class OldNamesAreGone(unittest.TestCase):
         self.assertEqual([], missing)
 
     def test_the_glossary_defines_the_area_words(self):
-        glossary = (ROOT / "docs" / "framework" / "glossary.md").read_text()
+        glossary = (ROOT / "docs" / "glossary.md").read_text()
         self.assertRegex(glossary, r"(?m)^\*\*Area words `framework` and `app`\.\*\*")
 
 

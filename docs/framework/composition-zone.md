@@ -1,7 +1,7 @@
 # The composition zone
 
 This page is the reference for the include rules of the source trees: what each tree may include and why. "Composition"
-has four meanings; see the [glossary](glossary.md#product-platform-and-composition).
+has four meanings; see the [glossary](../glossary.md#product-platform-and-composition).
 The composition zone `framework/compose` mounts the file system and binds it to Crux File
 (`framework/compose/storage_mount.c` implements the port `framework/src/storage_port.h`).
 
@@ -21,7 +21,7 @@ The first command checks the eight trees of `RULES` in the script: `tests/framew
 `framework/ports/zephyr`), the fixture application `tests/framework/fixture` and the template application,
 `templates/product/app`, against the public
 `<crux/NAME.h>` headers of the checkout. The second is the product include check, the script
-`templates/product/check_domain_includes.py` of Crux (see [the glossary](glossary.md#boundary-and-zones)).
+`templates/product/check_domain_includes.py` of Crux (see [the glossary](../glossary.md#boundary-and-zones)).
 The second command runs it on a copy of the framework's tracked files. In product mode (`--product`) it reads every C
 and C++ source of that copy, the tests included, and fails on
 an include of `<crux/thread.h>`, `<crux/sync.h>`, `<crux/serial.h>` or `<crux/queue.h>`. Its stricter rules apply only

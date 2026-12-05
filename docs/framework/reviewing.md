@@ -5,7 +5,7 @@ This page is a checklist for the person who reviews a pull request in this repos
 "Practice." is something the repository's own files show but CONTRIBUTING.md does not state as a rule. Where
 CONTRIBUTING.md says nothing, the page says so and invents no rule.
 
-The words `PASS`, `REVISE`, `ESCALATE`, "owner" and "reviewer" are in the [glossary](glossary.md#people-and-board-procedures).
+The words `PASS`, `REVISE`, `ESCALATE`, "owner" and "reviewer" are in the [glossary](../glossary.md#people-and-board-procedures).
 
 ## 1. Who reviews, and what they read
 

@@ -18,7 +18,7 @@ As a downstream integration project, it checks Crux against a real consumer: CI 
 - It is not evidence for any Crux security claim. That evidence lives in Crux.
 - The build configurations `minimal` and `base` are built in CI. `base`: the controller image with every
   framework service and no application. `minimal`: a build check of Crux and Zephyr alone, the first build
-  a new board must pass. Both are defined in the [glossary](glossary.md#framework-and-build-configurations).
+  a new board must pass. Both are defined in the [glossary](../glossary.md#framework-and-build-configurations).
 - Of the images that `main` builds, only boot log lines of `base` across resets are recorded from a board
   ([board record](../evidence/framework/base-reset-buttons.md)). The other board record is of the `net` image, which `main` does not
   build ([board record](../evidence/framework/s2-first-board-run.md)), and a change must not claim otherwise.
@@ -159,7 +159,7 @@ read at that commit.
 
 Known gaps, not scheduled: of the 33 sources above, those of `tests/framework/fixture/image/` and of the scenarios other than the application scenario have no clang-tidy analysis.
 
-The framework's names use the Crux area words `framework` and `app` ([glossary](glossary.md#framework-and-build-configurations)): its C names start with `crux_framework_` or `crux_app_` and its macros, enumerators and header guards with `CRUX_FRAMEWORK_` or `CRUX_APP_`, and `tests/framework/fixture/image/`, `framework/` and `include/` define no other `crux_` or `CRUX_` name. Its headers are `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`, and its CMake alias target is `crux::framework`, a CMake target name and not a C++ namespace.
+The framework's names use the Crux area words `framework` and `app` ([glossary](../glossary.md#framework-and-build-configurations)): its C names start with `crux_framework_` or `crux_app_` and its macros, enumerators and header guards with `CRUX_FRAMEWORK_` or `CRUX_APP_`, and `tests/framework/fixture/image/`, `framework/` and `include/` define no other `crux_` or `CRUX_` name. Its headers are `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`, and its CMake alias target is `crux::framework`, a CMake target name and not a C++ namespace.
 Its Kconfig symbols are the enabling symbol `CRUX_FRAMEWORK` and the options `CRUX_FRAMEWORK_`; they are the framework's own symbols, not Crux platform symbols of a component.
 
 A Crux test image (`tests/board_images/integration_probe/Kconfig`) defines
