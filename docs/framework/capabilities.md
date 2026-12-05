@@ -12,7 +12,7 @@ function.
 
 ## Build configurations
 
-CI builds two [build configurations](glossary.md#framework-and-build-configurations) of `tests/framework/fixture/image/`: `base` and `minimal`.
+CI builds two [build configurations](../glossary.md#framework-and-build-configurations) of `tests/framework/fixture/image/`: `base` and `minimal`.
 
 | Capability | Build configuration | Code to read |
 |---|---|---|

@@ -5,7 +5,7 @@ image runs and that a product can leave out with its Kconfig switch. It is worke
 (`CRUX_FRAMEWORK_TIME_SYNC`: an SNTP query that sets the Crux Time realtime clock), because it touches
 every part: a switch, a portable policy with a host test, glue, an adapter, a startup step, a scenario and the checks
 of the base image. Every file named here exists on `main`. Read the [architecture](architecture.md) and the
-[glossary](glossary.md) first if the terms are new, and [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rules that apply
+[glossary](../glossary.md) first if the terms are new, and [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rules that apply
 to every change.
 
 Ground rules that shape the order of work:
@@ -22,7 +22,7 @@ Ground rules that shape the order of work:
   or a Crux private header in `framework/src`, stop: that is either a new zone entry (a separate reviewed pull
   request) or a *finding*. Section 5 says what the rule is for drivers.
 - **A build is not a release and not a board run.** A green CI build does not mean the image ran on a board,
-  and the pull request must not say so. Merging needs the owner's approval (see [the owner](glossary.md#people-and-board-procedures)); a green CI and a
+  and the pull request must not say so. Merging needs the owner's approval (see [the owner](../glossary.md#people-and-board-procedures)); a green CI and a
   review `PASS` do not give it.
 
 ## 1. Decide the shape
