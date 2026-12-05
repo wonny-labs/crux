@@ -69,7 +69,7 @@ scripts/test-target.sh \
   -v --junitxml=build/evidence/m4/<new-run>.junit.xml
 ```
 
-The evidence directory must be new, so failed evidence is not overwritten. A run retains the raw and timestamped bytes, the transaction results, the firmware and source identity, and the reset output. The retained `reset.jlink` script only resets, starts and disconnects, and the final reset leaves the sample running at a fixed test date, not the host clock.
+The evidence directory must be new, so failed evidence is not overwritten. A run retains the raw and timestamped bytes, the transaction results, the firmware and source identity, and the reset output. The retained `reset.jlink` script only resets, starts and disconnects, and the final reset leaves the sample running at a fixed test date, not the development machine's clock.
 
 ## Where each suite is described
 

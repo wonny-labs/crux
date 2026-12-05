@@ -350,7 +350,7 @@ class Guides(unittest.TestCase):
 
     def test_the_test_guide_names_every_documentation_check_that_ci_runs(self):
         # The docs job runs the tests/docs suite as well as the link check, and the page checks
-        # in tests/build run in the Host job, so a documentation change must find all of them here.
+        # in tests/build run in the host-build-tests job, so a documentation change must find all of them here.
         docs_row = re.search(r"(?m)^\| Documentation \|.*$", read("tests/README.md")).group(0)
         self.assertIn("python3 scripts/check_docs.py", docs_row)
         self.assertIn("python3 -m unittest discover -s tests/docs", docs_row)
