@@ -75,6 +75,8 @@ for a limited time (the default is 90 days), so a result that matters is copied 
 
 ## Zephyr builds, Twister and the pin
 
+These rows assume the Zephyr basics of [Twister](https://docs.zephyrproject.org/latest/develop/twister/index.html), [Kconfig](https://docs.zephyrproject.org/latest/build/kconfig/index.html) and [west](https://docs.zephyrproject.org/latest/develop/west/index.html).
+
 | Symptom | Where it appears | Cause | Fix | More |
 |---|---|---|---|---|
 | Twister runs fewer than 11 configurations (the cause of a lower count was not reproduced) | `west twister -T crux/tests/framework` | a wrong `-T` path or platform name, or a command not run from the folder that the `-T` path is relative to (the workspace folder for `crux/tests/framework`, the clone for `tests/framework`, as the tutorial runs it) | run from that folder with `-p native_sim/native/64` | [Run the base image scenarios](native-setup.md#run-the-base-image-scenarios) |
