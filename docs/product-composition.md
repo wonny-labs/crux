@@ -4,7 +4,7 @@
 
 Use it with the [product template](../templates/product/README.md), a small directory you copy to start a product repository. For other ways to consume Crux, see the [Build and Integration Guide](build.md).
 
-A product composes the Crux services itself, as this guide describes, or uses the optional [framework](README.md#framework), which starts them in a fixed order, supervises their health and hosts one application ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M5).
+A product composes the Crux services itself, as this guide describes, or uses the optional [framework](framework/README.md), which starts them in a fixed order, supervises their health and hosts one application ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M5).
 
 ## Who owns what
 

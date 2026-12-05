@@ -24,7 +24,7 @@ DOCS = (
     # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8).
     "docs/framework/repository-readme.md", "docs/framework/security.md", "docs/framework/release.md", "docs/framework/dependencies.md",
     "docs/framework/contributing.md",
-    # docs plan PR2: the framework entry text moved to the Framework section of the documentation map.
+    # docs plan PR2: the documentation map links the framework pages and follows the same wording rule.
     "docs/README.md",
 )
 
@@ -40,7 +40,7 @@ class Role(unittest.TestCase):
         self.assertIn(ROLE, text("docs/framework/contributing.md"))
         self.assertNotIn("milestone", text("docs/framework/repository-readme.md"))
         self.assertNotIn("exit criterion", text("docs/framework/repository-readme.md"))
-        # docs plan PR2: the framework entry text moved to the Framework section of the documentation map.
+        # docs plan PR2: the map's Framework section links the framework pages and repeats no milestone wording.
         framework = text("docs/README.md").split("## Framework ", 1)[1].split(" ## ", 1)[0]
         self.assertNotIn("milestone", framework)
         self.assertNotIn("exit criterion", framework)
@@ -403,19 +403,20 @@ class ParagraphRules(unittest.TestCase):
     def test_no_page_has_two_blank_lines_in_a_row(self):
         names = ["docs/framework/repository-readme.md", "docs/framework/contributing.md", "docs/framework/release.md", "docs/framework/security.md",
                  "docs/README.md"]
-        names += [str(p.relative_to(ROOT)) for p in sorted((ROOT / "docs" / "framework").glob("*.md"))]
+        names +=[str(p.relative_to(ROOT)) for p in sorted((ROOT / "docs" / "framework").glob("*.md"))]
         for name in names:
             self.assertNotIn("\n\n\n", (ROOT / name).read_text(), name)
 
 
 class EntryTable(unittest.TestCase):
-    # Approved behaviour change (docs plan PR2): the framework entry page folds into the documentation map, and
-    # its "Where to read next" heading stays as a pointer to the map's Framework section.
-    def test_where_to_read_next_points_at_the_documentation_map(self):
+    def test_the_documentation_map_is_the_last_row_of_where_to_read_next(self):
+        # Reader order as in Crux: the task rows first, the map for any other page last.
         body = (ROOT / "docs" / "framework" / "repository-readme.md").read_text()
         part = body[body.index("## Where to read next"):]
-        self.assertIn("](../README.md#framework)", part)
-        self.assertNotIn("| You want", part)
+        part = part[:part.index("\n## ")]
+        rows = [line for line in part.splitlines() if line.startswith("| ") and not line.startswith("| You want")]
+        self.assertEqual("| Find any other page by task | [Documentation map](README.md) |", rows[-1])
+        self.assertEqual(1, sum("](README.md)" in row for row in rows))
 
 
 if __name__ == "__main__":

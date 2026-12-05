@@ -322,12 +322,13 @@ class SecureBootOpenQuestions(unittest.TestCase):
 
 
 class Guides(unittest.TestCase):
-    # Approved behaviour change (docs plan PR2): the framework entry pages fold into the map's Framework section.
+    # Approved behaviour change (docs plan PR2): the map's framework section is named "Framework". Owner decision of
+    # 2026-12-05 ("slim the map now"): the framework pages keep their own list, which the map links.
     def test_the_documentation_map_has_a_framework_section_and_the_reporting_route(self):
         names = headings("docs/README.md")
         self.assertIn("Framework", names)
         body = flat("docs/README.md")
-        self.assertNotIn("(framework/README.md)", body)
+        self.assertIn("(framework/README.md)", body)
         self.assertIn("(framework/security.md)", body)
         self.assertNotIn("no recorded route for reporting a vulnerability", body)
 
@@ -386,6 +387,41 @@ def map_links(text):
     return found
 
 
+def doc_path(target):
+    """The repository path of a link target written in docs/README.md."""
+    return os.path.relpath(REPO / "docs" / target, REPO).replace(os.sep, "/")
+
+
+def section_of(text, heading):
+    """The text under a "##" heading, up to the next "##" heading."""
+    start = text.index(f"\n## {heading}\n")
+    end = text.find("\n## ", start + 1)
+    return text[start:end if end != -1 else len(text)]
+
+
+def role_list(text, role, name):
+    """One "###" list of a role section of the map."""
+    part = section_of(text, role)
+    start = part.index(f"\n### {name}\n")
+    end = part.find("\n### ", start + 1)
+    return part[start:end if end != -1 else len(part)]
+
+
+def framework_list_links():
+    """Repository paths that docs/framework/README.md links."""
+    found = set()
+    for target in RELATIVE_LINK.findall(read("docs/framework/README.md")):
+        if not re.match(r"[a-z]+:", target):
+            found.add(os.path.relpath(REPO / "docs/framework" / target, REPO).replace(os.sep, "/"))
+    return found
+
+
+# Framework detail that left the map for its home pages (owner decision of 2026-12-05): headings it had on this branch.
+FRAMEWORK_DETAIL = ("What the framework provides", "Framework quick start", "Status and limits of the framework",
+                    "Boards of the framework", "Start a product on the framework", "Change the framework",
+                    "Where the framework's decisions are recorded", "Framework pages")
+
+
 def split_map():
     text = read(MAP)
     start = text.index(f"\n{RECORDS_HEADING}\n")
@@ -435,18 +471,46 @@ class OneEntryPoint(unittest.TestCase):
                 undated.append(path)
         self.assertEqual([], undated)
 
-    def test_every_framework_page_is_listed_in_the_map(self):
-        linked = map_links(read(MAP))
+    # Owner decision of 2026-12-05 ("slim the map now"): the map is navigation only. The framework pages are listed
+    # on docs/framework/README.md, which the map links and which sends the reader back to the map.
+    def test_every_framework_page_is_listed_on_the_framework_page_list_and_the_map_links_it(self):
+        listed = framework_list_links()
         pages = sorted(p.relative_to(REPO).as_posix() for p in (REPO / "docs/framework").rglob("*.md")
-                       if p.name not in ("README.md", "repository-readme.md"))
-        self.assertEqual([], [p for p in pages if p not in linked])
+                       if p.name != "README.md")
+        self.assertEqual([], [p for p in pages if p not in listed])
+        self.assertIn("docs/framework/README.md", map_links(read(MAP)))
 
-    def test_the_framework_entry_pages_only_point_to_the_map(self):
-        for path in ("docs/framework/README.md", "docs/framework/repository-readme.md"):
-            with self.subTest(path=path):
-                body = read(path)
-                self.assertIn("(../README.md#framework)", body)
-                self.assertLessEqual(len([line for line in body.splitlines() if line.strip()]), 8)
+    def test_the_framework_pages_are_reachable_from_the_map_and_point_back_to_it(self):
+        linked = map_links(section_of(read(MAP), "Framework"))
+        for page in ("docs/framework/README.md", "docs/framework/repository-readme.md"):
+            self.assertIn(page, linked)
+        opening = read("docs/framework/README.md").split("\n## ", 1)[0]
+        self.assertIn("](../README.md)", opening)
+
+    def test_the_map_holds_none_of_the_moved_framework_sections(self):
+        names = headings(MAP)
+        for moved in FRAMEWORK_DETAIL:
+            self.assertNotIn(moved, names)
+        # The Framework section is a few links, with no subsections of its own.
+        self.assertNotIn("\n### ", section_of(read(MAP), "Framework"))
+
+    def test_the_application_developer_reads_three_pages_first(self):
+        part = role_list(read(MAP), "Application developer", "Read first")
+        items = re.findall(r"(?m)^\d+\. (.*)$", part)
+        first = [doc_path(RELATIVE_LINK.findall(item)[0]) for item in items]
+        self.assertEqual(["docs/getting-started.md", "docs/tutorial.md", "docs/choosing-an-api.md"], first)
+
+    def test_the_application_developer_reads_the_overview_pages_when_a_task_needs_them(self):
+        linked = map_links(role_list(read(MAP), "Application developer", "Read when"))
+        for page in ("docs/architecture.md", "docs/component-readiness.md", "docs/framework/native-sim-interactive.md"):
+            self.assertIn(page, linked)
+        # The first Hello Crux success leads on to operating the base image by hand.
+        first = role_list(read(MAP), "Application developer", "Read first")
+        self.assertIn("docs/framework/native-sim-interactive.md", map_links(first))
+
+    def test_every_page_the_map_links_exists(self):
+        missing = sorted(p for p in map_links(read(MAP)) if not (REPO / p).exists())
+        self.assertEqual([], missing)
 
 
 if __name__ == "__main__":

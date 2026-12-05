@@ -433,7 +433,7 @@ class SntpFindings(unittest.TestCase):
     # Approved behaviour change: the board column is on the status page, the roadmap, and the row per capability
     # is in the capabilities reference, which the README links.
     def test_the_roadmap_lists_time_synchronisation_in_base_and_never_run_on_a_board(self):
-        self.assertIn("(framework/capabilities.md)", (ROOT / "docs" / "README.md").read_text())
+        self.assertIn("(capabilities.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
         reference = (ROOT / "docs" / "framework" / "capabilities.md").read_text()
         # Time synchronisation over SNTP is a service of the base image.
         self.assertRegex(reference, r"(?m)^\|[^|\n]*SNTP[^|\n]*\|\s*`base`\s*\|")

@@ -29,11 +29,7 @@ PLANNED_ANCHORS = set()
 # The board records of the framework, moved unchanged from the removed findings folder. Only the folder README is
 # written for the new place; the records keep their text, so their relative links name the old folder.
 BOARD_RECORDS = "docs/evidence/framework/README.md"
-# Approved behaviour change (docs plan PR2): the framework entry pages fold into the Framework section of the
-# documentation map. docs/framework/README.md and repository-readme.md keep only pointers to that section.
-MAP = "docs/README.md"
-STUBS = ("docs/framework/README.md", "docs/framework/repository-readme.md")
-FIVE = ("docs/framework/roadmap.md", "docs/framework/architecture.md", "docs/framework/getting-started.md",
+FIVE = ("docs/framework/repository-readme.md", "docs/framework/roadmap.md", "docs/framework/architecture.md", "docs/framework/getting-started.md",
         "docs/framework/contributing.md")
 
 
@@ -100,51 +96,30 @@ def section(name, heading):
     return body[start:end if end != -1 else len(body)]
 
 
-def framework():
-    """The Framework section of the documentation map, up to the next top-level section."""
-    return section(MAP, "Framework\n")
-
-
-def subsection(heading):
-    """One "###" subsection of the map's Framework section."""
-    body = framework()
-    start = body.index(f"\n### {heading}\n")
-    end = body.find("\n#", start + 5)
-    return body[start:end if end != -1 else len(body)]
-
-
-def map_targets():
-    return {path for path, _, _ in links(MAP)}
-
-
 class Index(unittest.TestCase):
     def test_the_index_exists(self):
         self.assertTrue((DOCS / "README.md").is_file())
 
     def test_the_index_lists_every_document_of_docs(self):
-        targets = map_targets()
-        missing = [f"docs/framework/{n}" for n in documents()
-                   if f"docs/framework/{n}" not in targets and f"docs/framework/{n}" not in STUBS]
-        self.assertEqual([], missing, "docs/README.md does not link these documents")
+        targets = {path for path, _, _ in links("docs/framework/README.md")}
+        missing = [f"docs/framework/{n}" for n in documents() if f"docs/framework/{n}" not in targets]
+        self.assertEqual([], missing, "docs/framework/README.md does not link these documents")
 
-    def test_the_index_has_a_path_for_each_task(self):
-        for heading in ("Framework quick start", "Start a product on the framework", "Change the framework"):
-            self.assertIn(f"\n### {heading}\n", framework(), heading)
-        part = subsection("Change the framework")
-        for page in ("first-change.md", "adding-a-capability.md", "reviewing.md", "capabilities.md", "roadmap.md",
-                     "composition-zone.md#why-a-zone", "decisions/README.md"):
-            self.assertIn(page, part, page)
-        quick = subsection("Framework quick start")
-        for page in ("tutorial.md", "troubleshooting.md", "native-sim-interactive.md", "native-setup.md"):
-            self.assertIn(page, quick, page)
+    def test_the_index_has_a_role_path_for_each_task(self):
+        body = read("docs/framework/README.md")
+        for heading in ("I want to run it", "I want to change code", "I want to add a capability",
+                        "I want to review", "I want to know why"):
+            self.assertRegex(body, rf"(?m)^#{{2,3}} {heading}\b", heading)
 
     def test_the_index_says_where_decisions_are_recorded(self):
-        part = subsection("Where the framework's decisions are recorded")
+        body = read("docs/framework/README.md")
+        self.assertRegex(body, r"(?m)^## Where decisions are recorded$")
+        part = section("docs/framework/README.md", "Where decisions are recorded")
         for needle in ("docs/decisions/", "roadmap.md", "CONTRIBUTING.md"):
             self.assertIn(needle, part, needle)
 
     def test_every_listed_page_has_a_type_and_no_reading_time(self):
-        rows = [line for line in subsection("Framework pages").splitlines()
+        rows = [line for line in read("docs/framework/README.md").splitlines()
                 if line.startswith("|") and "](" in line]
         self.assertGreaterEqual(len(rows), len(documents()))
         # The type names are the ones the documentation guidelines define in "Page types and homes".
@@ -156,7 +131,8 @@ class Index(unittest.TestCase):
             cells = [c.strip() for c in row.strip().strip("|").split("|")]
             self.assertEqual(3, len(cells), row)
             self.assertIn(cells[1], types, row)
-        self.assertNotIn("Reading time", read(MAP))
+        self.assertNotIn("Reading time", read("docs/framework/README.md"))
+        self.assertNotIn("Reading time", read("docs/README.md"))
 
 
 class Links(unittest.TestCase):
@@ -189,34 +165,33 @@ class Links(unittest.TestCase):
             if anchor and (ROOT / path).suffix == ".md":
                 self.assertIn(anchor, anchors(path), f"{name}: {target}")
 
-    def test_the_new_pages_are_linked_from_the_map(self):
-        targets = map_targets()
+    def test_the_new_pages_are_linked_from_the_readme(self):
+        targets = {path for path, _, _ in links("docs/framework/repository-readme.md")}
         for name in NEW_PAGES:
-            if name not in STUBS:
-                self.assertIn(name, targets, name)
+            self.assertIn(name, targets, name)
 
 
 class IndexCoverage(unittest.TestCase):
     def index_pages(self):
-        return map_targets()
+        return {path for path, _, _ in links("docs/framework/README.md")}
 
     def test_the_five_documents_of_the_reading_path_are_in_the_index(self):
         pages = self.index_pages()
         for name in FIVE:
             self.assertIn(name, pages, name)
 
-    def test_the_framework_section_points_at_the_main_pages_for_the_next_read(self):
-        targets = map_targets()
-        for name in FIVE:
+    def test_the_readme_points_at_the_main_pages_for_the_next_read(self):
+        # The README task table links the main pages, and the index lists every page.
+        targets = {path for path, _, _ in links("docs/framework/repository-readme.md")}
+        for name in FIVE[1:]:
             self.assertIn(name, targets, name)
         self.assertIn("docs/framework/tutorial.md", targets)
 
     def test_the_board_record_index_is_in_the_index(self):
         self.assertIn(BOARD_RECORDS, self.index_pages())
 
-    def test_the_old_entry_pages_point_at_the_map(self):
-        for name in STUBS:
-            self.assertIn(MAP, {p for p, _, _ in links(name)}, name)
+    def test_the_readme_reading_path_points_at_the_index(self):
+        self.assertIn("docs/framework/README.md", {p for p, _, _ in links("docs/framework/repository-readme.md")})
 
 
 class Glossary(unittest.TestCase):
@@ -246,7 +221,7 @@ class Glossary(unittest.TestCase):
         glossary = flat("docs/framework/glossary.md")
         self.assertIn("the repository owner", flat("docs/framework/security.md"))
         self.assertIn("\"the repository owner\"", glossary)
-        self.assertIn("the repository owner", " ".join(framework().split()))
+        self.assertIn("the repository owner", flat("docs/framework/repository-readme.md"))
 
     def test_the_verdict_entry_matches_contributing(self):
         glossary = flat("docs/framework/glossary.md")
@@ -288,7 +263,7 @@ class Terminology(unittest.TestCase):
 
     def test_the_readme_defines_its_acronyms_where_it_first_uses_them(self):
         # A term that the README does not use needs no definition there; the glossary has them all.
-        body = " ".join(framework().split())
+        body = flat("docs/framework/repository-readme.md")
         rules = {
             "EVKB": r"(evaluation board[^.]{0,40}EVKB|EVKB[^.]{0,60}evaluation board)",
             "SNTP": r"SNTP[^.]{0,5}\(?[^.]{0,20}(network time|Simple Network Time Protocol)",
@@ -312,11 +287,11 @@ class Terminology(unittest.TestCase):
             self.assertLessEqual(definition.start(), first.start() + 140, f"{term} is defined late")
 
     def test_the_long_readme_passages_are_short_sentences(self):
-        body = framework()
+        body = read("docs/framework/repository-readme.md")
         passages = {
             "first paragraphs": " ".join(body.split("\n\n")[1:4]),
-            "status": subsection("Status and limits of the framework"),
-            "quick start": subsection("Framework quick start"),
+            "status": section("docs/framework/repository-readme.md", "Status"),
+            "quick start": section("docs/framework/repository-readme.md", "Quick start"),
         }
         for label, text in passages.items():
             for sentence in sentences(text):
@@ -327,9 +302,9 @@ class Terminology(unittest.TestCase):
     def test_the_role_sentence_and_the_pinned_readme_facts_stay(self):
         # Approved behaviour change: "the framework", not "a controller framework".
         self.assertIn("The framework is the optional layer of Crux for building products", flat("docs/framework/contributing.md"))
-        text = " ".join(framework().split())
+        text = flat("docs/framework/repository-readme.md")
         self.assertIn("There is no release.", text)
-        self.assertIn("](framework/roadmap.md)", text)
+        self.assertIn("](roadmap.md)", text)
         # Behaviour change (issue 138): `base` has a narrow board record, `minimal` has none.
         self.assertIn("No `minimal` image has run on a board.", flat("docs/framework/roadmap.md"))
         self.assertIn("one of boot log lines of the `base` image across resets", flat("docs/framework/roadmap.md"))
@@ -338,29 +313,30 @@ class Terminology(unittest.TestCase):
 class EntryPageHomes(unittest.TestCase):
     """The README says what the repository is; the details and the contributor rules have their own homes."""
 
-    # Approved behaviour change (docs plan PR2): the opening is the first line of the map's Framework section.
-    OPENING = "The framework is the optional layer of Crux in `framework/`"
+    # Approved behaviour change: the opening says what the framework is of, not "a controller framework".
+    OPENING = ("The framework is the optional layer of [Crux](https://github.com/wonny-labs/crux), "
+               "a reusable embedded software platform, for building devices.")
 
     def test_the_readme_opens_with_what_it_is_its_two_parts_and_its_state(self):
-        intro = " ".join(framework().split("\n### ")[0].split())
-        for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(../templates/product/README.md)",
+        intro = " ".join(read("docs/framework/repository-readme.md").split("\n## ")[0].split())
+        for needle in (self.OPENING, "- **Framework:**", "- **Starter template:**", "(../../templates/product/README.md)",
                        "It is part of the Zephyr module `crux`.", "developers of device products",
                        "not a finished product", "There is no release.",
                        "On a board, only boot log lines of the `base` image across resets are recorded",
-                       "(#status-and-limits-of-the-framework)"):
+                       "(#status-and-limits)"):
             self.assertIn(needle, intro, needle)
         self.assertNotRegex(intro, r"(?i)linux")
 
     def test_the_readme_summarises_what_it_provides_and_links_the_reference(self):
-        part = subsection("What the framework provides")
+        part = section("docs/framework/repository-readme.md", "What it provides")
         self.assertIn(len(re.findall(r"(?m)^- ", part)), (4, 5))
-        self.assertIn("(framework/capabilities.md)", part)
+        self.assertIn("(capabilities.md)", part)
         self.assertNotIn("|", part)
 
     def test_the_readme_status_is_short_and_links_the_roadmap(self):
-        part = subsection("Status and limits of the framework")
-        self.assertLessEqual(len([line for line in part.strip().splitlines()[1:] if line.strip()]), 5)
-        self.assertIn("(framework/roadmap.md)", part)
+        part = section("docs/framework/repository-readme.md", "Status and limits")
+        self.assertLessEqual(len([line for line in part.splitlines()[1:] if line.strip()]), 5)
+        self.assertIn("(roadmap.md)", part)
 
     def test_the_build_configuration_table_is_in_the_capabilities_reference_only(self):
         reference = section("docs/framework/capabilities.md", "Build configurations")
@@ -368,7 +344,8 @@ class EntryPageHomes(unittest.TestCase):
         for needle in ("`base`", "`minimal`", "`framework/src/framework.c`", "`tests/framework/fixture/image/src/composition.c`",
                        "(architecture.md#how-crux-is-consumed)", "(adding-a-capability.md)"):
             self.assertIn(needle, reference, needle)
-        self.assertNotIn("Code to read |", read(MAP))
+        self.assertNotIn("Code to read |", read("docs/framework/repository-readme.md"))
+        self.assertNotIn("Code to read |", read("docs/README.md"))
         for path in re.findall(r"`([\w./]+/[\w./]*)`", reference):
             self.assertTrue((ROOT / path).exists(), path)
 
@@ -379,7 +356,7 @@ class EntryPageHomes(unittest.TestCase):
         self.assertIn("through public headers, public targets and approved composition interfaces only", architecture)
         self.assertIn("an optional layer of the repository", architecture)
         for moved in ("downstream integration project", "composition interfaces only", "adds no public interface"):
-            self.assertNotIn(moved, " ".join(framework().split()), moved)
+            self.assertNotIn(moved, flat("docs/framework/repository-readme.md"), moved)
 
     def test_the_glossary_platform_entry_is_one_line_with_a_link(self):
         entry = re.search(r"(?ms)^\*\*Platform\.\*\*.*?(?=\n\n)", read("docs/framework/glossary.md")).group(0)
@@ -450,8 +427,8 @@ class Changelog(unittest.TestCase):
         # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8);
         # the index, not a change log, records the new pages.
         self.assertFalse((ROOT / "docs/framework/changelog.md").exists())
-        index = read(MAP)
-        for name in ("(framework/first-change.md)", "(framework/reviewing.md)"):
+        index = read("docs/framework/README.md")
+        for name in ("(first-change.md)", "(reviewing.md)"):
             self.assertIn(name, index, name)
 
 
@@ -590,7 +567,7 @@ class StaticAnalysisLimits(unittest.TestCase):
                       "and one of the `net` image", flat("docs/framework/roadmap.md"))
         self.assertIn("it ran twice, on one RT1060-EVKB Rev B on one bench", flat("docs/framework/roadmap.md"))
         self.assertNotIn("ran twice", flat("docs/framework/repository-readme.md"))
-        self.assertNotIn("ran twice", " ".join(framework().split()))
+        self.assertNotIn("ran twice", flat("docs/README.md"))
 
 
 class BaseResetButtonRecord(unittest.TestCase):
@@ -623,7 +600,7 @@ class ShellExamples(unittest.TestCase):
         # Backticks inside double quotes run a command in bash and zsh.
         pattern = re.compile(r"^git commit .*-m \"[^\"]*`", re.M)
         offenders = []
-        files = ["docs/framework/repository-readme.md", "docs/framework/contributing.md", MAP]
+        files = ["docs/framework/repository-readme.md", "docs/framework/contributing.md", "docs/README.md"]
         files += [f"docs/framework/{name}" for name in documents()]
         for name in files:
             for block in re.findall(r"```bash\n(.*?)```", read(name), re.S):

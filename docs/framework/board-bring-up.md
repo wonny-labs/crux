@@ -113,7 +113,7 @@ The framework's entries are in Crux's [.vscode/tasks.json](../../.vscode/tasks.j
 It builds in `build/<board folder>/<configuration>`, where the board folder is the board target with `_` for each run of characters other than letters, digits, `_`, `.` and `-` (`build/mimxrt1060_evk_B_qspi/base`), with the CMake arguments of the `Budget` job.
 After a successful build it points the link `build/current` at that folder; a failed build leaves the link as it was.
 The other framework entries use the image behind the link, so one set serves every board and configuration.
-On the command line, the script takes `--board <board target>`; without it, it uses `CRUX_BOARD_TARGET`, then `west config build.board`, then the default board of [Boards of the framework](../README.md#boards-of-the-framework). The
+On the command line, the script takes `--board <board target>`; without it, it uses `CRUX_BOARD_TARGET`, then `west config build.board`, then the default board of the [README](repository-readme.md#supported-boards). The
 `base` configuration needs the framework's manifest and the Mbed TLS group with its modules, set up once as in [step 1](#1-build-the-image).
 
 | Task or profile | What it does |

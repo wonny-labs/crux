@@ -11,7 +11,7 @@ The code and CI at your revision are authoritative.
 | Change Crux itself: a component, a check, the framework or a document | [Platform contributor](#platform-contributor) |
 | Maintain a product repository, or a family repository that shares boards, drivers or vendor kits across products | [Product repository and family repository](#product-repository-and-family-repository) |
 
-The topic sections after the role lists hold every current page.
+The topic sections after the role lists hold every current Crux page; the framework pages have their own list, linked under [Framework](#framework).
 Records of single studies, runs and reviews are listed only under [Studies and records: skip unless](#studies-and-records-skip-unless).
 
 ## Application developer
@@ -26,12 +26,14 @@ Today the Linux providers serve development and tests; a Linux product environme
 2. [Tutorial: your first build and sample](tutorial.md): samples on Linux, on `native_sim` and on your board.
    The first success on Linux is [Run Hello Crux on Linux](tutorial.md#2-run-hello-crux-on-linux).
    The first success on Zephyr, without a board, is [Run Hello Crux on `native_sim`](tutorial.md#7-run-hello-crux-on-native_sim).
+   After it, [run the base image on your PC](framework/native-sim-interactive.md) and operate it by hand.
 3. [Choosing an API](choosing-an-api.md): the rule for where each kind of product code goes: the operating system's own API, a Crux service, or plain C in the product's own domain.
-4. [Architecture overview](architecture.md): the three layers of a product, component ownership and the capability inventory.
-5. [Component readiness](component-readiness.md): for each component, which environments and which evidence exist, its provisional tier, and what is missing.
 
 ### Read when
 
+- You have run Hello Crux and want to operate a full image without a board: [Run the base image on your PC](framework/native-sim-interactive.md), with its serial command line and web management on `native_sim`. It is for development only.
+- You need the layers of a product, component ownership or the capability inventory: the [Architecture overview](architecture.md).
+- You check what a component offers in each environment, its evidence and its provisional tier: [Component readiness](component-readiness.md).
 - You build and test Crux with CMake on Linux, or consume it from another CMake project: the [Build and Integration Guide](build.md). Its section [Testing a consumer application](build.md#testing-a-consumer-application) covers the tests of your own code.
 - You use a platform service: [Use a platform service](#use-a-platform-service).
 - You run samples or images on a board: [Set up and build](#set-up-and-build).
@@ -66,7 +68,7 @@ You change Crux itself: a component, a check, the framework or a document.
 - You change CI: [Continuous integration](ci.md) and [Zephyr CI shards](ci-zephyr-shards.md).
 - You change static analysis or coding rules: [static analysis of target code](coding-guidelines.md#static-analysis-of-target-code) and the [MISRA C position](coding-guidelines.md#misra-c-position).
 - You change a documentation page: the [documentation guidelines](documentation-guidelines.md) give the review checklist, one purpose per page and one home per fact.
-- You change the framework: [Change the framework](#change-the-framework).
+- You change the framework: [I want to change code](framework/README.md#i-want-to-change-code) in the framework page list.
 - You need the reason behind a rule: [Decisions](#decisions).
 - An AI agent works on the change: [AGENTS.md](../AGENTS.md).
 
@@ -171,122 +173,11 @@ To judge what is verified before a product relies on it, read the [secure manage
 
 The framework is the optional layer of Crux in `framework/` that starts the Crux services in a fixed order, supervises their health and hosts one application ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md)).
 A product that composes the services itself does not need it.
-It has two parts:
 
-- **Framework:** common controller services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
-- **Starter template:** the [application template](../templates/product/README.md), the starting point of a product repository, copied once.
-
-It is part of the Zephyr module `crux`.
-It is for developers of device products.
-It is not a finished product.
-There is no release.
-On a board, only boot log lines of the `base` image across resets are recorded ([Status and limits of the framework](#status-and-limits-of-the-framework)).
-
-### What the framework provides
-
-- **Startup:** one start function, `crux_framework_start()`, starts the services in a defined order, and a Kconfig switch leaves a service out.
-- **Web management over HTTPS:** status and parameters, with a packaged web page.
-- **Serial command line:** first-account setup, and operator commands such as reboot, recovery and factory reset behind a login.
-- **Time synchronisation:** sets the Crux Time clock over SNTP (Simple Network Time Protocol).
-- **Health supervision:** watchdog, boot counter and safe mode.
-
-[Services of the base image](framework/capabilities.md) gives their policy, settings and limits, the build configurations and the code to read.
-
-### Framework quick start
-
-You do not need a board, and building the board image needs none either.
-Supported: x86_64 Linux with Docker Engine, through the Dev Container;
-[Set up without the Dev Container](framework/native-setup.md) is the alternative on Ubuntu 24.04.
-
-1. Clone the repository and open it in Crux's Dev Container, as the framework's [Getting started](framework/getting-started.md#set-up-the-dev-container) describes.
-2. The first start sets up the workspace, Zephyr and the Zephyr SDK by itself, which downloads several gibibytes (GiB).
-   It is done when `scripts/bootstrap.sh status` prints `bootstrap: zephyr  ok`; any other state comes with the command that runs the step again.
-3. Follow the [framework Tutorial](framework/tutorial.md): the host tests, one run of the `native_sim` scenarios of the base image with Twister (Zephyr's test runner) and one build of the base image for the NXP RT1060 evaluation board (EVKB).
-
-Look a failure up by its message in [framework troubleshooting](framework/troubleshooting.md).
-To run the base image by hand without a board, use [native-sim-interactive.md](framework/native-sim-interactive.md).
-
-### Status and limits of the framework
-
-- The GitHub Actions workflows in `.github/workflows` build the [build configurations](framework/capabilities.md#build-configurations) `minimal` and `base` for the board, run the framework's `native_sim` scenarios and measure static size only, not stack use, heap use or timing. The results are the checks of each commit; this page claims none. The `Jenkinsfile` at the repository root has a stage for each framework job, and no run of them on a Jenkins server is recorded.
-- The application interface is at the lowest stability tier.
-- It is not evidence for any Crux security claim; that evidence is in Crux.
-
-The [roadmap](framework/roadmap.md) says what is built, which board results are recorded and why each limit stands.
-
-### Boards of the framework
-
-| Board | Board target | Probe | Page |
-|---|---|---|---|
-| NXP RT1060-EVKB Rev B evaluation board (EVKB for short) | `mimxrt1060_evk@B/mimxrt1062/qspi` | SEGGER J-Link | [Board bring-up](framework/board-bring-up.md) |
-
-CI writes the same board target as `mimxrt1060_evk@B//qspi`, with the default SoC left out; Zephyr resolves both to the same target.
-[Other boards](framework/board-bring-up.md#other-boards) says what a second board needs.
-Run an image on a board only with the authorisation that the [board page](framework/board-bring-up.md) requires.
-
-### Start a product on the framework
-
-A product is a firmware repository outside this one.
-It imports `crux`, the one Zephyr module of this repository, and adds its own application.
-Start it from the [application template](../templates/product/README.md), a folder that a product team copies once, with the [framework overview](framework/design/controller-framework.md) for how a product joins the framework.
-[`tests/framework/product_integration/west.yml`](../tests/framework/product_integration/west.yml) is the manifest of a fixture product that imports this repository in that way, and `run.sh` in the same folder builds and runs it on `native_sim`.
-Read these Crux guides: [Choosing an API](choosing-an-api.md), [Composition interfaces](composition-interfaces.md), the [Product Composition Guide](product-composition.md) with its [product template](../templates/product/README.md), and [Component readiness](component-readiness.md).
-
-### Change the framework
-
-- Make a first change: [first-change.md](framework/first-change.md), then [CONTRIBUTING.md](../CONTRIBUTING.md) and the [framework checks](framework/contributing.md).
-  [architecture.md](framework/architecture.md) says which directory holds what, how Crux is consumed and which threads run, with the [glossary](framework/glossary.md) for the terms; [composition-zone.md](framework/composition-zone.md) explains a failed boundary check.
-- Add a capability, a service of the base image: [adding-a-capability.md](framework/adding-a-capability.md), with [architecture.md](framework/architecture.md) for the zones and port headers.
-- Review: [reviewing.md](framework/reviewing.md), the three verdicts in [CONTRIBUTING.md](../CONTRIBUTING.md#pull-requests-and-review), and the [files that need a reviewed change](framework/adding-a-capability.md#files-that-need-a-reviewed-change).
-- Look up how a capability behaves: [capabilities.md](framework/capabilities.md), the reference for the services of the base image, the build configurations and the code to read.
-- Know why: the [capabilities](framework/capabilities.md), the [roadmap](framework/roadmap.md), [why a zone](framework/composition-zone.md#why-a-zone) and the [decision records](decisions/README.md).
-
-### Where the framework's decisions are recorded
-
-- **Rules for working here**: [CONTRIBUTING.md](../CONTRIBUTING.md), with the commands and CI jobs in the [framework checks](framework/contributing.md).
-  [release.md](framework/release.md) covers tags and releases, and [security.md](framework/security.md) covers vulnerability reports.
-- **Boundary rules and the reason for each allow-list entry**: [composition-zone.md](framework/composition-zone.md).
-  The lists themselves are in `scripts/framework/check_boundary.py`.
-- **Platform-wide decisions**: the decision records in `docs/decisions/` ([index](decisions/README.md)).
-- **What exists and which board results are recorded**: the [roadmap](framework/roadmap.md), with the board records in `docs/evidence/framework/` (listed under [Studies and records](#studies-and-records-skip-unless)).
-- **Tracking**: the issues and pull requests of the public repository.
-- **Ownership**: the repository owner ([glossary](framework/glossary.md#people-and-board-procedures)).
-  Licence: Apache-2.0 ([LICENSE](../LICENSE)).
-  Ask a question or report a problem as an issue at <https://github.com/wonny-labs/crux/issues>; changes come as pull requests under the rules of [CONTRIBUTING.md](../CONTRIBUTING.md), and release notes per tag record what a release changes.
-
-### Framework pages
-
-Each framework page has one type; the [framework documentation guidelines](framework/documentation-guidelines.md) say how.
-
-| Document | Type | What it is |
-|---|---|---|
-| [architecture.md](framework/architecture.md) | Explanation | How the repository is built: the source trees, how Crux is consumed, the threads, and why the evidence comes from CI. |
-| [capabilities.md](framework/capabilities.md) | Reference | How the services of the base image behave: policy, settings and limits; the build configurations and the code to read. |
-| [roadmap.md](framework/roadmap.md) | Reference | What is built on `main`, the static size per build configuration and the recorded board results. |
-| [tutorial.md](framework/tutorial.md) | Tutorial | The first build and run: the host tests, the `native_sim` scenarios and the board image. |
-| [getting-started.md](framework/getting-started.md) | Entry | Prerequisites, the Dev Container set-up and a first command. |
-| [native-sim-interactive.md](framework/native-sim-interactive.md) | How-to guide | Run the base image on `native_sim` and operate it by hand: the serial command line in a terminal, web management in a browser. |
-| [native-setup.md](framework/native-setup.md) | How-to guide | Set up on Ubuntu 24.04 without the Dev Container, run the scenarios and checks, and build the base image. |
-| [troubleshooting.md](framework/troubleshooting.md) | Reference | A failure looked up by its message: cause, fix and the page that explains more. |
-| [first-change.md](framework/first-change.md) | Tutorial | One small host-test change from branch to pull request. |
-| [adding-a-capability.md](framework/adding-a-capability.md) | How-to guide | Add a capability (a service of the framework in the base image), with the checklist. |
-| [reviewing.md](framework/reviewing.md) | Explanation | A checklist for the reviewer. |
-| [composition-zone.md](framework/composition-zone.md) | Reference | The include rules of the composition and adapter zones. |
-| [glossary.md](framework/glossary.md) | Reference | The words that this repository uses in a particular sense. |
-| [documentation-guidelines.md](framework/documentation-guidelines.md) | Reference | The checklist, page types and homes for every page, and the check that guards them. |
-| [dependencies.md](framework/dependencies.md) | Reference | What `west.yml` fetches, why, under which licence, and how the Crux import is narrowed. |
-| [board-bring-up.md](framework/board-bring-up.md) | How-to guide | The RT1060-EVKB Rev B board route. |
-| [contributing.md](framework/contributing.md) | Reference | The framework checks: the boundary trees, build and test, the CI jobs and tiers, the workspace manifest and the analysis scope. |
-| [release.md](framework/release.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
-| [security.md](framework/security.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
-| [security-advisory-template.md](framework/security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
-| [design/controller-framework.md](framework/design/controller-framework.md) | Explanation | The framework: what it is, who does what, its services and how a product joins it. |
-| [design/controller-framework-spec.md](framework/design/controller-framework-spec.md) | Reference | The framework's requirements, application interface, operating model, verification and decisions. |
-| [design/controller-framework-platform-gaps.md](framework/design/controller-framework-platform-gaps.md) | Reference | The Crux constraints on the framework, with the Crux change that lifts each one. |
-| [design/controller-framework-threat-model.md](framework/design/controller-framework-threat-model.md) | Reference | The framework's assets, interfaces, threats and Annex I applicability. |
-| [templates/product/README.md](../templates/product/README.md) | How-to guide | Start a product repository from a copy of the application template. |
-
-`docs/framework/README.md` and `docs/framework/repository-readme.md` only point to this section.
+- [Framework](framework/repository-readme.md): what the framework provides, its quick start, its status and limits, and its boards.
+- [Framework page list](framework/README.md): every framework page by task, with its type, and where the framework's decisions are recorded.
+- [Framework tutorial](framework/tutorial.md): the first build and run: tests, the `native_sim` scenarios and a build of the board image, with no board needed.
+- [Run the base image on your PC](framework/native-sim-interactive.md): operate the base image by hand on `native_sim`.
 
 ## Decisions
 

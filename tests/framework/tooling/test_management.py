@@ -1058,8 +1058,7 @@ class ManagementStepNote(unittest.TestCase):
     PIN = "bf9a0bb1fbc0b8cec48e311fc2dedff40096ba1d"
 
     def test_the_readme_links_the_index(self):
-        # Approved behaviour change (docs plan PR2): the entry page points at the map's Framework section.
-        self.assertIn("(../README.md#framework)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
+        self.assertIn("(README.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
 
     def test_the_documents_no_longer_say_that_no_step_selects_thread_and_sync_or_that_no_web_source_exists(self):
         zone = " ".join((ROOT / "docs" / "framework" / "composition-zone.md").read_text().split())
@@ -1093,7 +1092,7 @@ class ManagementFindings(unittest.TestCase):
     # Approved behaviour change: management exists, so the capabilities reference, which the README links, has
     # its row and the roadmap its board column.
     def test_the_reference_presents_https_management_in_base(self):
-        self.assertIn("(framework/capabilities.md)", (ROOT / "docs" / "README.md").read_text())
+        self.assertIn("(capabilities.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
         reference = (ROOT / "docs" / "framework" / "capabilities.md").read_text()
         # HTTPS management is a service of the base image.
         self.assertRegex(reference, r"(?m)^\|[^|\n]*HTTPS[^|\n]*\|\s*`base`\s*\|")
