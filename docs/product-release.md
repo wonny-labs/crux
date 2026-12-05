@@ -1,0 +1,101 @@
+# Releasing a product
+
+This how-to is for a product team that releases firmware built on Crux.
+It shows how to freeze the manifest, build in a fresh workspace, record the build and assemble the release bundle.
+The firmware identity and the SBOM are defined in the [Product Composition Guide](product-composition.md#identity), and what was run is in its [Limits](product-composition.md#limits).
+
+## Release flow
+
+Release from a fresh workspace and a frozen manifest. West does not update a project's git remote when a manifest URL changes, so a reused workspace can record an old location.
+
+```mermaid
+flowchart TD
+    P["west crux-pins, so that a failure does not burn a tag"] --> A["Freeze: west manifest --freeze --active-only"]
+    A --> B["Commit the lock on a release branch, then tag it"]
+    B --> C["Fresh workspace: west init --mf"]
+    C --> D["west update, with mirror rewrites active"]
+    D --> E["west crux-pins"]
+    E --> F["Rewrites off: capture inputs, west build with the Zephyr gate required"]
+    F --> G["scripts/record-build-provenance.py --repo"]
+    G --> H["west spdx: SPDX 2.3 and SPDX 3.0, then check-spdx-output.py"]
+    H --> I["Assemble the release bundle"]
+```
+
+Freeze with `--active-only`, because plain `--freeze` fails when a declared optional project is not cloned.
+
+```sh
+west crux-pins
+mkdir -p product-x/locks
+west manifest --freeze --active-only > product-x/locks/west.frozen.yml
+git -C product-x switch -c release/1.2
+git -C product-x add locks/west.frozen.yml
+git -C product-x commit -m "build: lock the manifest for 1.2.3"
+git -C product-x tag -a product-x-1.2.3 -m "product-x 1.2.3"
+git -C product-x push origin release/1.2 product-x-1.2.3
+```
+
+Build in a fresh workspace. Replace `<board>` with your board target.
+
+```sh
+west init -m https://git.example/scm/acme/product-x --mr product-x-1.2.3 \
+    --mf locks/west.frozen.yml release-1.2.3
+cd release-1.2.3
+
+# Mirror rewrites, if you use them, are active for this one command.
+GIT_CONFIG_GLOBAL="$HOME/mirror.gitconfig" west update
+west crux-pins
+
+python3 crux/scripts/record-build-provenance.py --repo product-x --workspace . \
+    --capture-inputs product-x/build/inputs.json
+west build -b <board> -d product-x/build/app product-x/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+west build -d product-x/build/app -t rom_report
+west build -d product-x/build/app -t ram_report
+python3 crux/scripts/record-build-provenance.py --repo product-x --workspace . \
+    --build-dir product-x/build/app --target <board> --inputs product-x/build/inputs.json
+west spdx -d product-x/build/app
+west spdx -d product-x/build/app --spdx-version 3.0 -s product-x/build/app/spdx3
+python3 crux/scripts/check-spdx-output.py --spdx2 product-x/build/app/spdx --spdx3 product-x/build/app/spdx3
+```
+
+- **West configuration.** The build record hashes `.west/config`. The first time that west runs an extension command in a workspace, such as `west crux-pins`, it adds `zephyr.base` to that file, whichever extension command runs first, `west build` included. A capture taken before that command and a record taken after it then differ, and the record stops with "Source or workspace inputs changed during verification". Run `west crux-pins` before the capture, as above. `west update` and `west list` leave the file unchanged. `west config zephyr.base zephyr` writes the same line when the project named `zephyr` has the path `zephyr`.
+- **Zephyr gate.** On its own the [baseline gate](product-composition.md#zephyr-baseline-gate) warns and the build continues. A release passes `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`, so another Zephyr release or an unreadable version stops the build. A release that uses another Zephyr on purpose leaves the option out and records why.
+- **Mirror rewrites.** `url.<base>.insteadOf` rules belong in a separate Git configuration file that is used only for `west update`. If the rules are active at build time, modules are marked `-off` and the SBOM records the mirror location.
+- **Pinned workspace.** The build record resolves each project's revision in its checkout, so it fails on a workspace that follows `revision: main`. Run it on the frozen workspace.
+- **Build directory.** The record refuses a build directory outside `--repo`. The template's `.gitignore` keeps `build/` out of the source tree the record hashes.
+- **Container recipe.** `--devcontainer DIR` names the recipe. By default the record uses `<repo>/.devcontainer` if present, otherwise Crux's own. It records a recipe only for a build inside a container. A build of Crux itself, with neither `--repo` nor `--devcontainer`, stops without its recipe and writes no record.
+- **Lock file.** The record's `west_manifest_sha256` is the hash of `west.yml`, not of the lock. The lock is covered by the source snapshot, and `west_projects` lists each commit.
+- **Toolchain.** West has no field for it. Pin it through the SDK version and container image recorded in the bundle.
+
+## Build path
+
+Build at the same absolute path when you compare two builds of one source. The evidence for this is limited, so the rule is only as strong as that.
+
+- **ELF files differ.** In [Stage 8](evidence/boot-update/stage8-reproducibility-and-signing.md), builds with different build directories gave ELF files that differed only in `.debug_info`, `.debug_line` and `.debug_str`, which hold the path. The unsigned `zephyr.bin` of all four pairs was byte-identical. The signed images differed only in the signature. That trial varied the build directory only, in one container, on an older trial tree. It did not vary the source or workspace path, and no rebuild at one path was made to confirm the path as the sole cause. Nothing has compared two real builds of the current composition ([boot reproducibility](boot-reproducibility.md)).
+- **What Zephyr strips.** Zephyr's `CONFIG_BUILD_OUTPUT_STRIP_PATHS` (on by default; Crux does not change it) passes `-fmacro-prefix-map` for the application source, `ZEPHYR_BASE` and the west top directory, so `__FILE__` does not carry them. Zephyr adds no `-fdebug-prefix-map` or `-ffile-prefix-map`, and the Crux presets and scripts add none, so debug sections keep the path. **Inference** from reading Zephyr 4.4.0 CMake: a path outside those three directories, in a macro or an assertion, could still reach the image. Not tested.
+- **Compare an ELF or its map only from the same path.** Compare flashable images (`zephyr.bin`, `.hex`) from another path only as a check that was expected to pass, not as a guarantee: a difference there means rebuild at the first path before you suspect the source.
+- **A prefix map is untested here.** On a host `clang` object file, `-fmacro-prefix-map` alone left the path in the debug info, and adding `-ffile-prefix-map` removed it, so the objects from two paths were identical. That is an illustration of the flags, not a Crux or Zephyr build. Whether the option would make a Crux ELF path-independent is **Not verified**, and it is not adopted.
+
+## Release bundle
+
+A bundle is a folder of text items and one `release-manifest.json` that lists the hash of each other item. It holds hashes and identities, never an image.
+
+A provisional schema and checker for it exist in this repository: the manifest schema [`docs/schemas/release-manifest.schema.json`](schemas/release-manifest.schema.json) and the checker [`scripts/check-release-bundle.py`](../scripts/check-release-bundle.py). [Release bundle schema and checker](release-bundle-checker.md) describes them, what the checker refuses and what it cannot detect. They can still change before a product's first real release, and no product release has been made with them. There is no generic product assembler, so a product writes its own bundle. The framework's release has its own assembler for the base image ([framework release](framework/release.md)). The checker is the last step before an item leaves the repository, and it only reads.
+
+| Item | Source | Audience |
+| --- | --- | --- |
+| Firmware image | `build/app/zephyr/zephyr.bin` | Outward to customers through a private delivery channel only. In a public product repository, publish only its SHA-256, in the release manifest. Never attach the image, `.elf` or `.map` as a release asset or CI artefact |
+| `licences/` | The licence texts of what the image contains | Outward |
+| Outward SBOM | Reduced by the product from the SPDX 3.0 set of the full SBOM | Customers |
+| `release-manifest.json` | Schema version, product version, release tag, toolchain (SDK) version, build image (container, runner or host), build target, hashes of the bundle's items, the SHA-256 of the image, the firmware identity and the name of its algorithm. Per vendor project, its delivery tag and the hash of its hash list. Each module replaced under a new name. The schema refuses any other top-level field, so a product's own fields, such as a security counter, and any other delivery the build record does not cover go in `extensions` | Internal |
+| Build record | `build/app/provenance.json` | Internal |
+| Lock file | `locks/west.frozen.yml` at the release tag | Internal |
+| Pin report | Output of `west crux-pins` | Internal |
+| Carried-changes list | For each fork and upstream branch, the history of local commits, `git log --no-merges <last-delivery-tag>..HEAD`, and what is actually carried, `git diff <last-delivery-tag> HEAD`. A fork names its upstream tag in place of the delivery tag | Internal |
+| Full SBOM | `build/app/spdx/` (SPDX 2.3) and `build/app/spdx3/` (SPDX 3.0) | Internal. Authorities receive it on request |
+| Debug files | `build/app/zephyr/zephyr.elf` and `zephyr.map` | Internal only |
+
+A public product repository publishes hashes only. This is the owner's binaries policy for product repositories: the firmware image, `.elf` and `.map` are never a release asset or a CI artefact, and customers receive the image through a private delivery channel. For the bundle, the checker enforces hashes only by default, and it has no mode that allows an image. It refuses a bundle that holds a file with an image suffix such as `.bin`, `.elf` or `.map`, a file that starts like an ELF, or a file whose SHA-256 equals the manifest's image hash. So in a public product repository the firmware image and the debug files of the table are not bundle items, and the manifest holds the image's hash. A mode for a private product that keeps the image in its bundle does not exist. It would be added when such a product needs it, with its own review. The rule is not a Crux-wide rule. The GitHub Actions workflows of crux itself upload test and sample images built from public source (ELF, BIN and map files, kept 14 days) as provenance checks and board-test evidence, an exception the owner accepted. The `Jenkinsfile` archives only `build/ci/**` (reports, logs and the CI image record) and keeps the last 30 builds of each branch and change request.
+
+The checker's no-image rules are structural, its path scan is a pattern and its private-string scan is a substring match, and the manifest is not signed, so the hashes show integrity and not origin. See [What is faked or heuristic](release-bundle-checker.md#what-is-faked-or-heuristic).
+
+Repairing identity and adding prebuilt libraries applies from the first release, also for the internal set. See [SBOM](product-composition.md#sbom). The reduction tool waits until an SBOM first goes outward.

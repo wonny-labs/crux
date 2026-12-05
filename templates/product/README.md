@@ -58,7 +58,7 @@ To give the product another name, rename `product-x` in `west.yml` (`self: path`
 
 ## Move the Crux pin
 
-Run the same script with the new commit, then `west update`, or let the pin bot of [Keeping the Crux pin current](https://github.com/wonny-labs/crux/blob/main/docs/product-composition.md#keeping-the-crux-pin-current) do it:
+Run the same script with the new commit, then `west update`, or let the pin bot of [Keeping the Crux pin current](https://github.com/wonny-labs/crux/blob/main/docs/product-dependencies.md#keeping-the-crux-pin-current) do it:
 
 ```sh
 python3 crux/scripts/update-crux-pin.py --manifest product-x/west.yml --to "$(git -C crux rev-parse HEAD)"

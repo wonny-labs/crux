@@ -2,7 +2,7 @@
 
 Status: **PROVISIONAL, a first shape.** The schema and the checker are not frozen before a product's first real release, and nothing here is a compatibility promise. This page authorises no tag, no publication, no release and no hardware operation, and nothing ran on a board or in a Zephyr build.
 
-The [product composition guide](product-composition.md#release-bundle) links this document and names the schema and the checker below as the provisional ones for the release bundle. This document records the first schema and the first checker. The checker is adapted from `release/check_bundle.py` of the former separate framework repository (commit `f03dc79`, Apache-2.0), so that the platform and its products share one checker. The framework's release flow runs this checker on the bundles that `scripts/framework/release/assemble_bundle.py` writes.
+The [release bundle section](product-release.md#release-bundle) of Releasing a product links this document and names the schema and the checker below as the provisional ones for the release bundle. This document records the first schema and the first checker. The checker is adapted from `release/check_bundle.py` of the former separate framework repository (commit `f03dc79`, Apache-2.0), so that the platform and its products share one checker. The framework's release flow runs this checker on the bundles that `scripts/framework/release/assemble_bundle.py` writes.
 
 ## Result
 

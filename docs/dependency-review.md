@@ -86,4 +86,4 @@ gh api repos/zephyrproject-rtos/<module>/compare/<fix commit>...<revision> --jq 
 - **`west crux-pins`** reports a mismatch with Crux's pin, not the line or version.
 - **The compatibility table** ([compatibility table](compatibility-table.md)) shows the commit, and shows a version only when `west.yml` carries a version comment, which the generator does not check against the commit.
 
-What a product can and must do about the pins is in [Crypto library pins](product-composition.md#crypto-library-pins).
+What a product can and must do about the pins is in [Crypto library pins](product-dependencies.md#crypto-library-pins).
