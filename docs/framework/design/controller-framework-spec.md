@@ -683,7 +683,7 @@ The fixture application is a test, not an image or variant: it has no board buil
 This section serves requirements PORT1 and PORT2.
 The split follows the ports-and-adapters pattern (A. Cockburn, "Hexagonal architecture"): the portable core defines its ports, and the adapter and composition zones implement them for Zephyr.
 `scripts/framework/check_boundary.py` on `main` checks only the trees in its `RULES` (`tests/framework/fixture/image/src`, `include/`, `framework/src`, `framework/compose`, `framework/ports/zephyr`, `tests/framework/fixture`, `template`); `check()` scans those trees, and `uncovered_sources()` fails a source under `MODULE_TREES` that no rule covers.
-A framework source outside the checked trees would escape the check, so every source of the module, the base image, the fixture application and the application template must lie in a checked tree.
+A framework source outside the checked trees would escape the check, so every source of the module, the base image, the fixture application and the template application must lie in a checked tree.
 
 | Tree | Holds | May include |
 |---|---|---|
@@ -740,7 +740,7 @@ Its builds are CI checks, not images that this repository releases.
 | Built from the same commit | A manifest cannot name the commit that holds it, so CI copies the folder into a new workspace and writes the commit under test as the framework revision, as `tests/framework/product_integration/run.sh` does for its fixture product | Project-specific workaround: the comment of Crux's `templates/product/west.yml` at the pin says that a template cannot name the Crux commit that holds it, so it follows `main`, and its README tells a copy to pin a SHA once |
 | What a copy does not receive | A copy has no Git link to this repository, so later changes to the template folder never reach it; only the framework reaches it, as part of Crux, when the product moves its Crux pin | Decision (D20); GitHub template repositories behave the same way: a repository made from one starts with one commit and an unrelated history, with no pull request or merge between them (GitHub "Creating a repository from a template") |
 | Version compatibility | A copy starts at the framework revision that it was copied from, at which the template and the framework come from one commit; afterwards the copy depends on the framework only through the items of the "No framework logic" row, whose changes follow the stability tiers of section 3.4 | Decision (D20); no external source read |
-| Relation to Crux `templates/product` | The same shape: a T2 manifest repository with `tests/framework/fixture/image/` and per-board `tests/framework/fixture/image/boards/<board>.conf` and `.overlay`, copied once and then pinned (Crux `templates/product/README.md` at the pin); the application template adds the framework import and the descriptor | Decision (D20); the shape follows the Crux README at the pin |
+| Relation to the framework fixture | The template application `templates/product/app` has the shape of the fixture image `tests/framework/fixture/image/`, with per-board `app/boards/<board>.conf` and `.overlay`; the application template is a T2 manifest repository, copied once and then pinned (Crux `templates/product/README.md` at the pin), and adds the framework import and the descriptor | Decision (D20); the shape follows the Crux README at the pin |
 
 Open points, decided at implementation unless stated:
 
@@ -959,7 +959,7 @@ D1 to D21 are decided, except D9, whose direction is decided and whose work star
 | Third-party application runtime | Software from another vendor that runs user programs with its own scheduling and execution model | Common usage |
 | Fixture application | A test-only application under `tests/` that exercises the interface in a contract test | Common test usage |
 | Application template | The folder `templates/product` of this repository that a product team copies once to start a product repository; the copy imports Crux, which holds the framework, at a pinned revision and receives no later change of the folder (section 7.5) | Zephyr "Application Development" (`example-application`); GitHub template repositories |
-| Template application | The application of the application template, the folder `templates/product/app`: `main()`, the descriptor, the configuration, the board files and the first test | Zephyr `example-application`, whose application folder is `app` |
+| Template application | The application of the application template, the folder `templates/product/app`: `main()`, the descriptor, the configuration, the board files and the first test | Project-specific term. Only the `app/` folder layout follows Zephyr `example-application` (documented but optional; its README builds with `west build -b $BOARD app` and names `app/boards`) |
 | Framework version | The version of the framework under Semantic Versioning, 0.y.z until its public interface is stable (section 7.6) | Semantic Versioning 2.0.0 |
 | Descriptor | The one structure an application defines, with its entry points, passed to the framework's start function | These pages |
 | Startup step, step deadline | One of the twelve steps of the start function (section 4.1); the software time limit of one step | These pages |
