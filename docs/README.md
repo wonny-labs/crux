@@ -89,6 +89,8 @@ A product team that consumes Crux as a west module starts with [Secure managemen
 
 - Reporting a vulnerability: the [security policy](framework/security.md) gives the private channels and the response times. It is the framework's policy and the only recorded route until the Crux security policy file (`SECURITY.md`) lands.
 
+To report a vulnerability or to see the supported versions once the policy file is published, read the [security policy](../SECURITY.md).
+
 ## Contribute to the platform
 
 1. [CONTRIBUTING.md](../CONTRIBUTING.md): code ownership, public interfaces, the framework rules, Git and pull request conventions, review requirements.
