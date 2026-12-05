@@ -32,7 +32,8 @@ ZEPHYR_PREREQUISITES = {
     "devicetree": ZEPHYR_DOCS + "build/dts/index.html",
     "board targets": ZEPHYR_DOCS + "hardware/porting/board_porting.html#board-terminology",
 }
-# The two first-success steps of the tutorial; README.md and docs/README.md link these anchors.
+# The two first-success steps of the tutorial. getting-started.md (the normal path) and build.md link these anchors;
+# README.md and docs/README.md will link them (#704).
 FIRST_SUCCESS = {
     "linux": "2-run-hello-crux-on-linux",
     "zephyr": "7-run-hello-crux-on-native_sim",
@@ -108,10 +109,9 @@ class Tutorial(unittest.TestCase):
         for heading, expected in (("2. Run Hello Crux on Linux", "CRUX_HELLO_READY composition=host"),
                                   ("7. Run Hello Crux on native_sim", "CRUX_HELLO_READY composition=zephyr")):
             body = section(self.text, heading)
-            start = body[:body.index("```sh") + 400]
-            self.assertIn("Expected output", start, heading)
-            self.assertIn(expected, body[:body.index("```sh")], heading)
-            self.assertIn("```sh", body)
+            before_command = body[:body.index("```sh")]
+            self.assertIn("Expected output", before_command, heading)
+            self.assertIn(expected, before_command, heading)
             anchors.append(re.sub(r"[^a-z0-9_ -]", "", heading.lower()).replace(" ", "-"))
         self.assertEqual(list(FIRST_SUCCESS.values()), anchors)
         self.assertEqual(2, len(set(anchors)))
@@ -241,6 +241,12 @@ class GettingStarted(unittest.TestCase):
         reopen = body.index("Reopen in Container")
         for needle in ("`sudo`", "any USB device", "code you trust"):
             self.assertLess(body.index(needle), reopen, needle)
+
+    def test_other_reopen_steps_link_back_to_the_usb_warning(self):
+        body = section(read(DOCS / "getting-started.md"), "2. Folder layout")
+        self.assertIn("(#the-normal-path)", body)
+        tutorial = section(read(DOCS / "tutorial.md"), "Prerequisites and the Dev Container")
+        self.assertIn("(getting-started.md#the-normal-path)", tutorial)
 
     def test_the_normal_path_links_both_first_successes(self):
         body = section(read(DOCS / "getting-started.md"), "The normal path")

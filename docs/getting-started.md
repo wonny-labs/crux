@@ -64,7 +64,7 @@ One layout, on the host and in the container:
   crux/  zephyr/  modules/    # never /workspace/crux/crux
 ~~~
 
-Open `~/crux-workspace/crux` in VS Code and choose **Dev Containers: Reopen in Container**. Crux has one Dev Container, for work with and without a board and for the optional [framework](#the-framework) ([section 6](#6-the-dev-container-sets-itself-up)). The container's pinned Ubuntu 24.04 amd64 environment, its tools and the arm64 caveat are described in the [Build and Integration Guide](build.md#development-environment).
+Open `~/crux-workspace/crux` in VS Code and choose **Dev Containers: Reopen in Container** (read the [USB warning](#the-normal-path) first). Crux has one Dev Container, for work with and without a board and for the optional [framework](#the-framework) ([section 6](#6-the-dev-container-sets-itself-up)). The container's pinned Ubuntu 24.04 amd64 environment, its tools and the arm64 caveat are described in the [Build and Integration Guide](build.md#development-environment).
 
 ## 3. Windows with WSL2
 
