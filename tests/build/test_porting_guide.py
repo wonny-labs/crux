@@ -24,6 +24,11 @@ def section(text, heading):
     return match.group(1)
 
 
+def role_line(role):
+    """A devicetree property (`role = &node;`) or node label (`role: node {`), not a comment."""
+    return rf'(?m)^\s*{re.escape(role)}\s*(=\s*&|:\s*\S+\s*\{{)'
+
+
 class ProductSkeletonTest(unittest.TestCase):
     def setUp(self):
         self.skeleton = section(GUIDE.read_text(encoding='utf-8'), '3.2 Product skeleton')
@@ -34,7 +39,19 @@ class ProductSkeletonTest(unittest.TestCase):
         for role in FRAMEWORK_ROLES:
             with self.subTest(role=role):
                 self.assertIn(f'`{role}`', readme)
-                self.assertIn(role, overlay)
+                self.assertRegex(overlay, role_line(role))
+
+    def test_a_comment_does_not_count_as_a_role(self):
+        self.assertNotRegex(' * through the alias crux-serial0, which ...\n', role_line('crux-serial0'))
+        self.assertNotRegex('/* crux_framework_storage, which the framework mounts */\n',
+                            role_line('crux_framework_storage'))
+
+    def test_the_template_is_framework_based(self):
+        prj = (ROOT / 'templates' / 'product' / 'app' / 'prj.conf').read_text(encoding='utf-8')
+        self.assertRegex(prj, r'(?m)^CONFIG_CRUX_FRAMEWORK=y$')
+
+    def test_the_guide_names_the_framework_symbol(self):
+        self.assertIn('`CONFIG_CRUX_FRAMEWORK=y`', self.skeleton)
 
     def test_the_guide_names_each_framework_role(self):
         for role in FRAMEWORK_ROLES:
@@ -48,6 +65,7 @@ class ProductSkeletonTest(unittest.TestCase):
         # The template has no domain/ (its README says so); the Core product sample shows one.
         self.assertFalse((ROOT / 'templates' / 'product' / 'domain').exists())
         self.assertNotIn('It has a domain', self.skeleton)
+        self.assertIn('no plain C domain folder', self.skeleton)
 
 
 class NeighbourLinksTest(unittest.TestCase):

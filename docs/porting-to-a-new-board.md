@@ -1,6 +1,6 @@
 # Porting Crux to a new board
 
-**Status: guide, written against `origin/main` at `35431b1e`, with the links and the boot section re-checked at `ea5eefdb`. Nothing in it is a qualification.** It tells a product team how to bring a Crux-based product up on a board that this repository has not seen. It adds no decision and no interface. Every statement cites a file or a document of this repository, and says what level of evidence stands behind it. Where the repository has no evidence, the text says **not verified**. Evidence levels E1 to E4 are those of [Component readiness](component-readiness.md#how-to-read-this): Host test, `native_sim`, target build, physical board.
+**Status: guide, written against `origin/main` at `35431b1e`, with the links and the boot section re-checked at `ea5eefdb` and section 3.2 at `f585d573`. Nothing in it is a qualification.** It tells a product team how to bring a Crux-based product up on a board that this repository has not seen. It adds no decision and no interface. Every statement cites a file or a document of this repository, and says what level of evidence stands behind it. Where the repository has no evidence, the text says **not verified**. Evidence levels E1 to E4 are those of [Component readiness](component-readiness.md#how-to-read-this): Host test, `native_sim`, target build, physical board.
 
 ## Quick path
 
@@ -62,7 +62,7 @@ west build -b '<your target>' -d product-x/build/app product-x/app
 
 The template is its own west manifest repository. It imports `crux`, so Zephyr and the allowlisted modules come at the revisions Crux pins ([Product Composition Guide](product-composition.md#composition)). Its application `app/` is framework based: `prj.conf` sets `CONFIG_CRUX_FRAMEWORK=y` with the management services, and the board files in `app/boards/` hold every board value. It has no plain C domain folder; the [Core product sample](../samples/core_product/README.md), for a product without the framework, shows one in `common/`.
 
-On a new board the framework needs four devicetree roles, which the template's reference board overlay sets: the aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), the `chosen` node `zephyr,log-uart` (logging) and the fstab node label `crux_framework_storage` (storage). The template's configuration does not build for a target without them. Add them in `app/boards/<board>.overlay`, as the [template's Boards section](../templates/product/README.md#boards) says. Board-specific files follow the [board-neutral conventions](#board-neutral-conventions) below. `check_domain_includes.py --product .` checks the include rules of the whole product repository; run it in the product's own CI. For versioning, locks and release records, use [`RELEASE.md`](../templates/product/RELEASE.md) and the [release flow](product-composition.md#release).
+On a new board the framework needs four devicetree roles. The template's reference board overlay sets them: the aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), the `chosen` node `zephyr,log-uart` (logging) and the fstab node label `crux_framework_storage` (storage). The template's configuration does not build for a target without them. Add them in `app/boards/<board>.overlay`, as the [template's Boards section](../templates/product/README.md#boards) says. On a board, the bindings behind the first three accept only `nxp,lpuart` UART nodes and `nxp,imx-wdog` watchdog nodes today ([3.3](#33-kconfig-and-devicetree)). Board-specific files follow the [board-neutral conventions](#board-neutral-conventions) below. `check_domain_includes.py --product .` checks the include rules of the whole product repository; run it in the product's own CI. For versioning, locks and release records, use [`RELEASE.md`](../templates/product/RELEASE.md) and the [release flow](product-composition.md#release).
 
 State of the template: its own build is E3 on the RT1060 target, and nothing ran on a board ([readiness row](component-readiness.md)). No Crux release tag exists, so the template follows `main` until you pin a revision.
 
@@ -206,7 +206,7 @@ Points that bite on a new board: the management worker stack default of 8192 B e
 
 ### RT1060-EVK Rev B (`mimxrt1060_evk@B//qspi`)
 
-The first target. Everything in sections 2 and 3 was written against it. Its [board page](boards/mimxrt1060_evkb.md) holds the switches, probe, flash, debug and recovery steps that have been run on it. What exists, and at what level ([readiness table](component-readiness.md#readiness-table)):
+The first target. Everything in sections 2 and 3 was written against it. Its [board page](boards/mimxrt1060_evkb.md) holds the board's switches, probe, flash, debug and recovery steps, and says which have been run on it. What exists, and at what level ([readiness table](component-readiness.md#readiness-table)):
 
 | Area | Exists | Level |
 | --- | --- | --- |
