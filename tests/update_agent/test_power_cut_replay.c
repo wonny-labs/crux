@@ -1,7 +1,7 @@
 /*
- * Power-cut replay of the update agent over the simulated medium, for one slot geometry per build. An
- * uncut attempt is counted once; then, for every medium operation of it and each of the three cut
- * modes (lands, torn, lost), the attempt runs again from the same start with the cut armed, the
+ * Power-cut replay of the update agent over the simulated medium, for one slot geometry per build.
+ * An uncut attempt is counted once; then, for every medium operation of it and each of the three
+ * cut modes (lands, torn, lost), the attempt runs again from the same start with the cut armed, the
  * device resets (the image state double's hand model of the bootloader runs) and the agent starts
  * again. The run fails closed when:
  *
@@ -15,11 +15,13 @@
  *
  * The geometry comes from compile definitions (tests/update_agent/CMakeLists.txt): sector size,
  * sector count, trailer size, header size and write block. These values are provisional until plan
- * decision D8 fixes the slot layout. The simulated medium keeps each slot in its own buffer, so a slot
- * offset is not a parameter here. In the emmc512 geometry (write block 512, header 1024) a torn slot
- * write lands no bytes, because half of a 512-byte write rounds down to zero write blocks, so for
- * slot writes a torn cut and a lost cut leave the same bytes. Torn erases and torn contract writes
- * still differ from lost ones.
+ * decision D8 fixes the slot layout. The simulated medium keeps each slot in its own buffer, so a
+ * slot offset is not a parameter here. In the emmc512 geometry (write block 512, header 512,
+ * trailer 1024) a torn slot write lands no bytes, because half of a 512-byte write rounds down to
+ * zero write blocks, so for slot writes a torn cut and a lost cut leave the same bytes. A torn
+ * erase or a torn contract write can differ from a lost one; it equals it when the sector is
+ * already blank or when neither flag condition of the contract write holds. Record store and clear
+ * treat a torn cut as a lost one in every geometry.
  *
  * These are results over a simulated medium and a hand model of the bootloader. They do not show
  * how a real eMMC device or flash part behaves on a power cut (write caching, reordering, torn
@@ -120,7 +122,10 @@ static void check_after_the_reset(void)
     }
 }
 
-/* A tampered image is refused with no operation; then the valid image stages and boots. */
+/*
+ * When the new image runs, it is confirmed. When the old image runs, a tampered image is refused
+ * with no operation; then the valid image stages and boots.
+ */
 static void check_recovery(void)
 {
     if (running_slot_now() == 1) {
