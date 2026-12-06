@@ -68,6 +68,12 @@ Outside CI it changes your local workspace:
 
 It checks the bootloader and application configuration, that the signed image verifies with the public key, that a key of another type and images changed after signing are refused, the padded confirmed image size and the image inspector. It also prints a report-only FlexSPI closure listing that never fails the run. Use a throw-away workspace or virtual environment to keep the group filter and the pip installs out of your main one.
 
+## Update agent: `update_agent/`
+
+CTest runs the update agent's Host suites (`ctest --preset host-debug -R '^UpdateAgent\.'`) over test fakes of its ports and the image state contract's Host double. The fake digest and signature are not SHA-256 and ECDSA. `UpdateAgent.negative` offers tampered images, a signature by an untrusted fake key, truncated or malformed headers and metadata, and slot geometries that cannot hold the image; each must be refused with no medium operation and with the active slot, the staging slot, the attempt record and the state unchanged. `UpdateAgent.power_cut_replay.<geometry>` cuts the power at every medium operation of an attempt, in three ways, for each slot geometry in `tests/update_agent/CMakeLists.txt`; those geometries are provisional until plan decision D8. Both run over a simulated medium and a hand model of the bootloader: they do not show how a real eMMC device or flash part behaves on a power cut, or what the real bootloader does. Rollback protection is not enabled and the update agent reads no security counter, so no suite covers it.
+
+`scripts/test-update-agent-native.sh` runs the agent on `native_sim` over its Zephyr providers and the real MCUboot bootutil library, including an image signed with a foreign ECDSA key and sampled power cuts on the flash simulator.
+
 ## Execution and reference controller
 
 `tests/execution` compares the pinned native Zephyr/POSIX subset; its POSIX cases also run on Linux. `tests/controller` verifies sample-owned Time observations, recovery and monotonic phase logic. The boundary-negative and host-runner failure checks are under `tests/build`. Host CTest includes the finite controller scenario. `scripts/test-time-periodic.sh` validates normal and RTC-absent `native_sim` compositions and cross-builds EVKB; its conditions are in [`tests/time_periodic/README.md`](time_periodic/README.md).

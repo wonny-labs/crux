@@ -15,14 +15,46 @@ target_include_directories(update_agent_test_medium PUBLIC ${CMAKE_CURRENT_LIST_
 target_link_libraries(update_agent_test_medium PUBLIC crux::update_agent)
 target_compile_options(update_agent_test_medium PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-foreach(suite IN ITEMS gates table power_cut)
+foreach(suite IN ITEMS gates table power_cut negative)
     add_executable(update_agent_${suite} test_${suite}.c)
     target_link_libraries(update_agent_${suite} PRIVATE update_agent_test_medium Threads::Threads)
     target_compile_options(update_agent_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME UpdateAgent.${suite} COMMAND update_agent_${suite})
 endforeach()
-set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut PROPERTIES
-    TIMEOUT 60)
+set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut
+    UpdateAgent.negative PROPERTIES TIMEOUT 60)
+
+# The power-cut replay, once per slot geometry. Each geometry builds its own copy of the medium,
+# because the medium's sizes are compile-time values. The values are provisional until plan
+# decision D8 fixes the slot layout: sector size, sector count, trailer size, header size, write
+# block.
+set(UPDATE_AGENT_REPLAY_GEOMETRIES
+    "sector512:512:32:512:256:1"
+    "sector4k:4096:8:4096:512:8"
+    "emmc512:512:64:1024:512:512")
+foreach(geometry IN LISTS UPDATE_AGENT_REPLAY_GEOMETRIES)
+    string(REPLACE ":" ";" fields "${geometry}")
+    list(GET fields 0 name)
+    list(GET fields 1 sector_size)
+    list(GET fields 2 sector_count)
+    list(GET fields 3 trailer_size)
+    list(GET fields 4 header_size)
+    list(GET fields 5 write_block)
+    set(target update_agent_power_cut_replay_${name})
+    add_executable(${target} test_power_cut_replay.c harness.c medium.c
+        $<TARGET_OBJECTS:crux_image_state_host>)
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+        ${UPDATE_AGENT_DIR}/src ${UPDATE_AGENT_IMAGE_STATE_DIR}/src
+        ${UPDATE_AGENT_IMAGE_STATE_DIR}/ports/host)
+    target_compile_definitions(${target} PRIVATE MEDIUM_SECTOR_SIZE=${sector_size}u
+        MEDIUM_SECTOR_COUNT=${sector_count}u MEDIUM_TRAILER_SIZE=${trailer_size}u
+        MEDIUM_HEADER_SIZE=${header_size}u REPLAY_WRITE_BLOCK=${write_block}u
+        REPLAY_LABEL="${name}")
+    target_link_libraries(${target} PRIVATE crux::update_agent Threads::Threads)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME UpdateAgent.power_cut_replay.${name} COMMAND ${target})
+    set_tests_properties(UpdateAgent.power_cut_replay.${name} PROPERTIES TIMEOUT 120)
+endforeach()
 
 # The record encoding and the signature conversion that the Zephyr providers use. Pure functions
 # of the core library; no fake is needed.
