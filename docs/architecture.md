@@ -1,6 +1,6 @@
 # Crux architecture
 
-This page is for an application developer who needs the layers of a product, who owns which code and what each Crux capability offers, and for a platform contributor who extends Crux. It explains the structure of Crux; it does not describe one product's architecture and does not replace the API contracts.
+This page is for an application developer who needs the layers of a product, the owner of each part of the code and what each Crux capability offers, and for a platform contributor who extends Crux. It explains the structure of Crux; it does not describe one product's architecture and does not replace the API contracts.
 
 For setup and initial builds, start with the [README](../README.md). For contribution rules, use [CONTRIBUTING](../CONTRIBUTING.md). Current supported behaviour is defined by the public headers, adopted capability contracts, and recorded validation evidence. Historical proposals do not override implemented contracts.
 
@@ -12,7 +12,7 @@ Crux Core is the set of components under `components/`, with their public header
 
 A product lives in its own repository and imports Crux with west at a pinned commit. The product owns its behaviour, as plain C in its domain, and the adapters that call Zephyr directly for threads, queues, devices and buses. It also owns the platform composition: board configuration, Devicetree, Kconfig and provider selection. Crux owns the public contracts, the usage targets and the providers. Zephyr keeps the kernel, the drivers and board support. [Choosing an API](choosing-an-api.md) says where each kind of product code goes.
 
-Product firmware is built on Zephyr. Zephyr's simulated board, `native_sim`, runs the samples without hardware. Linux is for development and tests: Crux and the product's portable code are built and tested there. A Linux product environment is not yet implemented.
+Product firmware is built on Zephyr. Zephyr's simulated board, `native_sim`, runs the Zephyr samples without hardware. Linux is for development and tests: Crux and the product's portable code are built and tested there. A Linux product environment is not yet implemented.
 
 ```mermaid
 flowchart TB
@@ -30,7 +30,7 @@ flowchart TB
     LIN["Linux<br/>development and tests"]
     PRODUCT -.->|"optional: passes its descriptor"| FW
     DOM -->|"public headers and usage targets"| CORE
-    ADP -->|"composition interfaces"| CORE
+    ADP -->|"public headers and composition interfaces"| CORE
     ADP -->|"direct calls"| ZEP
     CORE -->|"Zephyr providers"| ZEP
     CORE -.->|"Linux providers"| LIN
