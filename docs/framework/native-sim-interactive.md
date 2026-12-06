@@ -10,11 +10,11 @@ not board evidence.
 
 ## Before you start
 
-- The Dev Container, opened in VS Code ([Getting started](getting-started.md)). The browser step needs VS Code's port
-  forwarding; see [Limits](#limits) for a terminal without VS Code.
-- The framework's west manifest and the Mbed TLS modules in the workspace, once: steps 3 and 4 of the
-  [Tutorial](tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest), in the container's terminal. Leave the
-  group on while you use this page.
+- The Dev Container, opened in VS Code ([the framework's Getting started](getting-started.md)). The browser step needs
+  VS Code's port forwarding; see [Limits](#limits) for a terminal without VS Code.
+- The framework's west manifest and the Mbed TLS modules in the workspace, once:
+  [steps 3 and 4 of the framework tutorial](tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest), in the
+  container's terminal. Leave the group on while you use this page.
 
 ## Build and run
 

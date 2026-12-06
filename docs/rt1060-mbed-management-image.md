@@ -21,7 +21,7 @@ It is a different image from the [bench image](rt1060-management-image-feasibili
 | Entropy | The i.MX RT TRNG through its driver, with the fail-closed correction of Zephyr's Mbed TLS glue | See [entropy](#entropy). |
 | Storage | A FatFs volume on a **RAM disk** of 512 KiB in SDRAM | **Nothing persists across a reset**: accounts, keys, certificate and configuration are made again at each boot. No card driver is in the image, so no card can be mounted or formatted. |
 
-Not in the image: SSH, SFTP, the serial console and command line (composed in no image), a first-account setup step, certificate replacement, events over HTTP, persistence of anything.
+Not in the image: SSH, SFTP, the serial console and command line (not composed in this image), a first-account setup step, certificate replacement, events over HTTP, persistence of anything.
 
 ## Where it lives, and why
 
@@ -56,7 +56,7 @@ Kconfig settings of the image: `CRUX_MBED_MGMT_IPV4_ADDRESS` (default `192.168.7
 
 ## The first account
 
-**The gap.** The first account may be created on the serial channel only, and no image composes the serial console, so there is no supported way to create one in this image. Without a first account nobody can log in. The serial setup step is not built ([management in a product](management-in-a-product.md)).
+**The gap.** The first account may be created on the serial channel only, and this image does not compose the serial console, so there is no supported way to create one in this image. Without a first account nobody can log in. The serial setup step is built: it runs on Host and on `native_sim` (`tests/native/cli_console` and the framework's interactive image), and the framework's images and the application template compose it ([management in a product](management-in-a-product.md)).
 
 **The test form.** `CONFIG_CRUX_MBED_MGMT_TEST_FIRST_ACCOUNT` is **off by default and named as test only**. Nothing selects it. When it is on, the build reads a password from the file named by the environment variable `CRUX_MBED_MGMT_PASSWORD_FILE` and refuses a missing file, a file inside any git work tree, a length outside 16 to 128 bytes and any byte that is not printable ASCII (so no trailing newline). It embeds the bytes by an assembler `.incbin`, so the plaintext is in the binary's read-only data and in no generated source, log or configuration file. At each boot, on an empty store, the image creates the account `admin` with the role `administrator`. The password is never printed. **The plaintext is in Flash**: a bench form, not a product's.
 
