@@ -136,7 +136,7 @@ Onboarding follows the structure of [Zephyr's Getting Started Guide](https://doc
 | Page | Holds | Leaves out |
 | --- | --- | --- |
 | [Getting started](getting-started.md) | The Dev Container, a first build and one short "If you use a board" section with the one-time probe steps | Any step specific to one board |
-| [Tutorial](tutorial.md) | Part A on Linux or Part B on `native_sim`, as the reader chooses after the shared set-up; neither needs the other. Part C on your board with the table of supported boards | Board detail, and status (it links [Component readiness](component-readiness.md)) |
+| [Tutorial](tutorial.md) | Part A on Linux or Part B on Zephyr with `native_sim`, as the reader chooses after the shared set-up; neither needs the other. Part C runs a Part B sample on your board, with the table of supported boards | Board detail, and status (it links [Component readiness](component-readiness.md)) |
 | Board pages: `docs/boards/<board>.md`, indexed by [`docs/boards/README.md`](boards/README.md) | Everything specific to one board, in the sections Board target, Switches and jumpers, Probe and connection, Flash and debug, Recovery, Board image profiles, Known limits | Anything not specific to that board |
 
 Only the Crux board pages describe a board that Crux supports. A family or product repository links them and keeps only its own board steps, such as its image, wiring or fixtures. Adding a board is one board page, one row in the board index and one row in the tutorial's board table.
