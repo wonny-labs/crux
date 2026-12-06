@@ -35,7 +35,7 @@ precondition and is not checked.
 
 The Host provider is a deterministic loopback fixture, not a bus model: received bytes echo the
 transmitted bytes (`components/spi/host/spi_port_host.c`), and a Zephyr build cannot select it
-(`zephyr/CMakeLists.txt:95-97` adds only `ports/zephyr`). The `native_sim` test uses
+(`zephyr/CMakeLists.txt:100-103` adds only `ports/zephyr`). The `native_sim` test uses
 Zephyr's SPI emulation controller and a test peripheral to verify data exchange, the composed
 frequency, mode, bit-order and chip-select values, the provider's fixed 8-bit word size, and native
 error mapping. No physical SPI peripheral
