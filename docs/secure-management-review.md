@@ -211,7 +211,7 @@ The parts are those of [what you get](management-in-a-product.md#what-you-get-an
 | Reboot routes | **Host only for the routes: the only image that composes them is the RT1060 Mbed image, which has not run.** The service itself starts in one `native_sim` fixture (`CONFIG_CRUX_REBOOT`), which makes no request, so nothing calls a real reset. |
 | Packaged web assets | Real on `native_sim`. Chrome loaded both examples over HTTPS. |
 | TLS certificate model | Real on `native_sim` on both PSA providers. **The listener of every `native_sim` composition still serves the declared test certificate**, whose key is unprotected. The RT1060 bench image registers a generated one in code that is compile-only: the image refuses to start, and no board has run it. |
-| Command line, serial | Host. The serial console is **composed in no image**. LPUART3 wiring compiles for RT1060-EVKB. |
+| Command line, serial | Host. The serial console is **composed in no image**. LPUART3 wiring compiles for RT1060-EVKB. Known lag: the `native_sim` fixture `tests/native/cli_console` composes the serial console; the code wins. |
 | Command line over SSH | Real on `native_sim` with OpenSSH 9.6. |
 | SFTP | Real on `native_sim` with OpenSSH 9.6. Two recorded WinSCP 6.7 runs. |
 | Example frontends | Mock in CI. Chrome over HTTPS on `native_sim`. |

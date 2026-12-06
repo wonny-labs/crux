@@ -23,6 +23,13 @@ Programming a board needs approval for that task and the [board test procedure](
 2. **Prepare Python for imgtool.**
    Install the packages that imgtool imports into the Python that the build uses, as the [prerequisites](boot-composition.md#prerequisites) say.
    Without them the signing step fails (**Inference** on that page).
+   The repository's boot composition check installs them with this command:
+
+   ```text
+   python3 -m pip install -r <workspace>/bootloader/mcuboot/scripts/requirements.txt
+   ```
+
+   **Pass:** the command exits 0. Step 3 shows whether signing works.
 3. **Build with the argument set and your key.**
    Use the [argument set](boot-composition.md#the-argument-set), and add your own files to its `EXTRA` arguments as that page says.
    Add your key:
@@ -45,6 +52,7 @@ Programming a board needs approval for that task and the [board test procedure](
    This checks the signing tool on the build output, not a boot result.
 5. **Pick the output file.**
    The build writes the unconfirmed `zephyr.signed.bin` and the padded, confirmed `zephyr.signed.confirmed.bin` ([what the build produces](boot-composition.md#what-the-build-produces)).
+   **No automatic check:** both files exist after step 3.
    Which file a bench revert test uses is an open decision: [review, section 5](secure-boot-and-update-review.md#5-revert-confirmation-and-the-zephyr-v442-confirmed-image-erratum).
 
 ## What your product builds itself
@@ -53,8 +61,8 @@ Crux gives the build and the signing above. A product that updates in the field 
 
 | Part | Where to start |
 | --- | --- |
-| An update path that receives a new image and writes the inactive slot. No code implements it. | The accepted rules and the recommended path in [review, section 4](secure-boot-and-update-review.md#4-the-update-flow-as-designed) |
-| A test request and a confirm of the running image | The [image state contract](image-state-contract.md) and the [update agent contract](update-agent-contract.md); their readiness is in [component readiness](component-readiness.md) |
+| A transport that receives a new image. No Crux code receives an image: the transport is the product's. | The accepted rules and the recommended path in [review, section 4](secure-boot-and-update-review.md#4-the-update-flow-as-designed) |
+| Staging and confirming the image. The update agent checks a supplied image, writes it to the inactive slot and asks for a test boot (`crux_update_begin()`); `crux_update_confirm()` confirms the running image on trial. | The [update agent contract](update-agent-contract.md) and the [image state contract](image-state-contract.md); their readiness is in [component readiness](component-readiness.md) |
 | Production key handling: algorithm, custody, number of keys, rotation and revocation, where signing happens | The questions in [review, section 3](secure-boot-and-update-review.md#3-image-format-and-signing) |
 | A recovery route for a damaged bootloader or image | [Review, section 6](secure-boot-and-update-review.md#6-recovery) |
 

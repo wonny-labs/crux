@@ -179,4 +179,4 @@ Every `native_sim` result about these services holds for the protocol and the co
 - The reboot route resets the board on request. Its event and wait are tested on the Host only.
 - A certificate and key are new at every boot, so a client sees a new fingerprint each time.
 - The certificate's validity starts at the module's fixed default date because no clock is trusted, and has no expiry.
-- Safari and Edge were never run against firmware, and a frontend is the product's: [management in a product](management-in-a-product.md#browsers).
+- Safari and Edge were never run against firmware, and a frontend is the product's: [browsers](secure-management-review.md#browsers).
