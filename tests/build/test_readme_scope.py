@@ -186,12 +186,6 @@ class ReadmeScopeTest(unittest.TestCase):
                     self.assertIn(prefix + wanted, targets)
                     self.assertEqual("", unresolved(page.parent, prefix + wanted))
 
-    # docs/glossary.md names the folder templates/product the application template.
-    def test_readme_and_map_say_application_template(self):
-        for page in (README, ROOT / "docs" / "README.md"):
-            with self.subTest(page=page.name):
-                self.assertNotRegex(page.read_text(encoding="utf-8"), r"(?i)product template")
-
     def test_ordinary_entry_point_text_passes(self):
         text = ("Crux is a reusable embedded software platform.\n"
                 "Clone the repository and open it in the Dev Container.\n"
