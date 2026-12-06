@@ -178,7 +178,7 @@ go to CMake. They stay in the build directory's cache, so use `-p always` when y
 
 #### Kconfig
 
-A build merges Kconfig options from `prj.conf`, a board file in the application folder, named after the board target (for example `templates/product/app/boards/native_sim_native_64.conf` for `-b native_sim/native/64`; Zephyr does not read a file named `native_sim.conf` for that target), the files in `-DEXTRA_CONF_FILE=<file>[;<file>...]` (a variant such as a debug profile, without editing the application) and single `-DCONFIG_<NAME>=<value>` options (a quick experiment).
+A build merges Kconfig options from `prj.conf`, a board file in the application folder, named after the board target (for example `templates/product/app/boards/native_sim_native_64.conf` for `-b native_sim/native/64`; Zephyr does not read a file named `native_sim.conf` for that target: standard Zephyr behaviour, `zephyr_build_string()` in `cmake/modules/extensions.cmake`, checked in Zephyr v4.4.0, with the pinned v4.5.0 not verified), the files in `-DEXTRA_CONF_FILE=<file>[;<file>...]` (a variant such as a debug profile, without editing the application) and single `-DCONFIG_<NAME>=<value>` options (a quick experiment).
 [Setting Kconfig configuration values](https://docs.zephyrproject.org/latest/build/kconfig/setting.html) gives the order, and [Important build system variables](https://docs.zephyrproject.org/latest/develop/application/index.html#important-build-system-variables) the options.
 
 For example, turn off Zephyr's boot banner for one build:
