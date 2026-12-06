@@ -22,6 +22,7 @@ On Windows, set up WSL2 first ([section 3](#3-windows-with-wsl2)).
    - Zephyr on `native_sim`: [check that the Zephyr workspace is ready](tutorial.md#6-check-that-the-zephyr-workspace-is-ready), then [Run Hello Crux on native_sim](tutorial.md#7-run-hello-crux-on-native_sim).
      It needs no Linux tutorial step, and `native_sim` needs no board.
 5. Continue with the rest of that part of the [Tutorial](tutorial.md).
+   After your first `native_sim` run, you can [run the base image interactively on your computer](framework/native-sim-interactive.md), for development only.
 
 The Dev Container is the supported set-up route for Crux.
 Outside it, only the framework has a guide: [Set up without the Dev Container](framework/native-setup.md).

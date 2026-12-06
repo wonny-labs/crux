@@ -327,6 +327,27 @@ class GettingStarted(unittest.TestCase):
             self.assertIsNone(re.search(r"\bHost\b", prose), page)
 
 
+class InteractiveNativeSimNextStep(unittest.TestCase):
+    """After the first native_sim success, both first-run pages point to the interactive base image page."""
+
+    LINK = "](framework/native-sim-interactive.md)"
+
+    def test_the_link_resolves_from_docs(self):
+        self.assertTrue((DOCS / "framework" / "native-sim-interactive.md").is_file())
+
+    def test_the_tutorial_points_to_it_after_the_first_native_sim_run(self):
+        body = section(read(DOCS / "tutorial.md"), "7. Run Hello Crux on native_sim")
+        self.assertIn(self.LINK, body)
+        self.assertLess(body.index("```sh"), body.index(self.LINK))
+        self.assertIn("development only", " ".join(body.split()))
+
+    def test_the_normal_path_points_to_it_after_the_first_native_sim_run(self):
+        body = section(read(DOCS / "getting-started.md"), "The normal path")
+        self.assertIn(self.LINK, body)
+        self.assertLess(body.index(f"(tutorial.md#{FIRST_SUCCESS['zephyr']})"), body.index(self.LINK))
+        self.assertIn("development only", " ".join(body.split()))
+
+
 class ZephyrPrerequisitesAndLinks(unittest.TestCase):
     """Crux pages state the Zephyr knowledge they rely on and link the official page instead of teaching it."""
 
