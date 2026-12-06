@@ -83,13 +83,16 @@ You maintain a repository that consumes Crux: a product repository started from 
 
 ### Read first
 
-1. The [Product Composition Guide](product-composition.md) and the [product template](../templates/product/README.md): repository layout, west manifest, versions and release.
+1. The [Product Composition Guide](product-composition.md): repository layout, west manifest and versions.
+   An application can use Crux Core directly or use the optional framework: start a product with the framework from the [application template](../templates/product/README.md); the [Core product sample](../samples/core_product/README.md) shows a product that uses Crux Core without the framework.
 2. [Shared boards and drivers across products](shared-hardware-modules.md), when several products share boards or drivers.
 3. [Vendor kits across repositories](vendor-kits.md), when products compile vendor kits delivered on more than one line.
 
 ### Read when
 
-- You release: [Security, releases and CRA work](#security-releases-and-cra-work).
+- You add, pin or upgrade a dependency, or move the Crux pin: [Managing a product's dependencies](product-dependencies.md).
+- You must change code you do not own, such as Zephyr, a module or a vendor delivery: [Modifying third-party code in a product](third-party-code.md).
+- You release: [Releasing a product](product-release.md), and [Security, releases and CRA work](#security-releases-and-cra-work).
 - You add a board page: [section 6 of the documentation guidelines](documentation-guidelines.md#6-onboarding-and-board-pages) says what a product repository links and what it keeps.
 - You write driver code in the product: [Zephyr and driver code in a product repository](coding-guidelines.md#zephyr-and-driver-code-in-a-product-repository), the [driver review checklist](driver-review-checklist.md) and the [contribution guide template](../templates/product/CONTRIBUTING.md).
 - You name a family repository or its tags: the [naming registry](naming-registry.md).
@@ -116,7 +119,7 @@ You maintain a repository that consumes Crux: a product repository started from 
 
 - [Porting Crux to a new board](porting-to-a-new-board.md): the test ladder, what to review, a checklist and a first-board-run outline.
 - [Writing a product driver](writing-a-product-driver.md): module layout, binding, driver, emulator and `native_sim` tests, and the hardware scenario that stays gated.
-- [Zephyr and driver code in a product repository](coding-guidelines.md#zephyr-and-driver-code-in-a-product-repository) and the [driver review checklist](driver-review-checklist.md). A [contribution guide template](../templates/product/CONTRIBUTING.md) is part of the product template.
+- [Zephyr and driver code in a product repository](coding-guidelines.md#zephyr-and-driver-code-in-a-product-repository) and the [driver review checklist](driver-review-checklist.md). A [contribution guide template](../templates/product/CONTRIBUTING.md) is part of the application template.
 - [Board image profiles](board-image-profiles.md): the registered images that the board test tooling may program and restore.
 - [Boards](boards/README.md): adding a board page once a board runs.
 - Physical gates: the procedures for the [microSD](microsd-physical-gate.md) and the [eMMC with Reliance Edge](emmc-reliance-physical-gate.md) board runs. Neither approves a board operation.
@@ -163,7 +166,7 @@ To judge what is verified before a product relies on it, read the [secure manage
 
 ## Security, releases and CRA work
 
-- SBOM and releases: the [SBOM section](product-composition.md#sbom) and [upgrades and security fixes](product-composition.md#upgrades-and-security-fixes) of the product composition guide, the [product release record](../templates/product/RELEASE.md), the [compatibility table](compatibility-table.md) and the [release bundle checker](release-bundle-checker.md).
+- SBOM and releases: the [SBOM section](product-composition.md#sbom) of the product composition guide, [upgrades and security fixes](product-dependencies.md#upgrades-and-security-fixes), [Releasing a product](product-release.md), the [product release record](../templates/product/RELEASE.md), the [compatibility table](compatibility-table.md) and the [release bundle checker](release-bundle-checker.md).
 - Dependencies and vulnerabilities: the [dependency review procedure](dependency-review.md). Its review records are under [Studies and records](#studies-and-records-skip-unless).
 - Static analysis and coding rules: [static analysis of target code](coding-guidelines.md#static-analysis-of-target-code) and the [MISRA C position](coding-guidelines.md#misra-c-position).
 
@@ -185,7 +188,8 @@ Platform-wide decisions are recorded as ADRs in [`decisions/`](decisions/README.
 The research notes behind them are under [Studies and records](#studies-and-records-skip-unless).
 
 Four approved designs live under `design/`.
-They are current contracts: [Time design](design/time-design.md), [Logging design](design/logging-design.md), [Serial design](design/serial-design.md) and [System health design](design/system-health-design.md).
+The [Time design](design/time-design.md) gives the reasons for the Time API; some of its names differ from the code, and the [Time contract](time-contract.md) is the current contract.
+The other three are current contracts: [Logging design](design/logging-design.md), [Serial design](design/serial-design.md) and [System health design](design/system-health-design.md).
 
 ## Stability and terms
 

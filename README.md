@@ -15,7 +15,7 @@ Crux is in development, not production-qualified and has no release; [Component 
 - **Platform services with written contracts:** typed time and clocks, file storage, configuration, logging, system health and reset, and network status and sockets.
 - **Secure remote management:** accounts, roles and sessions, security events, HTTPS web management, a command line over serial and SSH, and services for files, configuration, network settings, certificates and reboot.
 - **Boot and update building blocks:** an MCUboot build composition and an image-state interface.
-- **A product starting point:** a product template, board and driver guides, samples, and tests that run on Linux and on Zephyr `native_sim` without hardware.
+- **A product starting point:** an application template, board and driver guides, samples, and tests that run on Linux and on Zephyr `native_sim` without hardware.
 
 The [architecture overview](docs/architecture.md) describes the public capabilities.
 
@@ -48,7 +48,7 @@ The Zephyr path assumes Zephyr basics; the [Zephyr documentation](https://docs.z
 | Find your way around the repository | [Repository layout](docs/architecture.md#repository-layout) |
 | Understand the layers and ownership | [Architecture overview](docs/architecture.md) and [Choosing an API](docs/choosing-an-api.md) |
 | Build Crux or consume it from another CMake project | [Build and Integration Guide](docs/build.md) |
-| Start, version and release a product | [Product Composition Guide](docs/product-composition.md) and the [product template](templates/product/README.md) |
+| Start, version and release a product | [Product Composition Guide](docs/product-composition.md). An application can use Crux Core directly or use the optional framework: start a product with the framework from the [application template](templates/product/README.md); the [Core product sample](samples/core_product/README.md) shows a product that uses Crux Core without the framework |
 | Add a board or a driver | [Porting to a new board](docs/porting-to-a-new-board.md) and [Writing a product driver](docs/writing-a-product-driver.md) |
 | Add remote management or secure boot | [Secure management in a product](docs/management-in-a-product.md) and the [boot overview](docs/boot-overview.md) |
 | Use the optional framework | [Framework](docs/README.md#framework) |
