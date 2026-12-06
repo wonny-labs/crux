@@ -1,5 +1,6 @@
 # The update agent on the Host: the checks and staging path, the transition table, and the
-# power-interruption table, over the Host fakes of the ports and the image state contract's Host
+# power-interruption table, the negative cases and the power-cut replay over several slot
+# geometries, over the Host fakes of the ports and the image state contract's Host
 # double; the usage-target checks and the boundary check. The fakes, the double and the private
 # ports are named only by the test targets that need them. Every executable fails closed.
 set(UPDATE_AGENT_DIR ${CMAKE_CURRENT_LIST_DIR}/../../components/update_agent)

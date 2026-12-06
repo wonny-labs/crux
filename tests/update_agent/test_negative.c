@@ -50,7 +50,7 @@ static void snapshot_take(snapshot_t *s)
     for (crux_image_slot_t slot = 0; slot < CRUX_IMAGE_SLOT_COUNT; slot++) {
         s->slot_state[slot] = medium_slot_state(slot);
         s->writes[slot] = medium_slot_write_count(slot);
-        memcpy(s->bytes[slot], medium_slot_bytes(slot), MEDIUM_SLOT_SIZE);
+        memcpy(s->bytes[slot], medium_slot_bytes(slot), sizeof(s->bytes[slot]));
     }
 }
 
@@ -74,7 +74,7 @@ static void check_unchanged(const snapshot_t *s)
     for (crux_image_slot_t slot = 0; slot < CRUX_IMAGE_SLOT_COUNT; slot++) {
         CHECK_INT(s->slot_state[slot], medium_slot_state(slot));
         CHECK_INT(s->writes[slot], medium_slot_write_count(slot));
-        CHECK(memcmp(s->bytes[slot], medium_slot_bytes(slot), MEDIUM_SLOT_SIZE) == 0);
+        CHECK(memcmp(s->bytes[slot], medium_slot_bytes(slot), sizeof(s->bytes[slot])) == 0);
     }
 }
 
@@ -403,13 +403,13 @@ static void wrong_slot_geometry(void)
     CASE("Wrong slot size: room for the image less one byte before the trailer is refused");
     size = fresh_image();
     medium_set_reported_geometry(MEDIUM_SLOT_SIZE, MEDIUM_SECTOR_SIZE,
-                                 (uint32_t)(MEDIUM_SLOT_SIZE - (size - 1u)));
+                                 (uint32_t)((size_t)MEDIUM_SLOT_SIZE - (size - 1u)));
     expect_fail_closed(image, size, CRUX_UPDATE_ERR_TOO_LARGE);
 
     CASE("Slot size boundary: room for exactly the image is accepted (the control)");
     size = fresh_image();
     medium_set_reported_geometry(MEDIUM_SLOT_SIZE, MEDIUM_SECTOR_SIZE,
-                                 (uint32_t)(MEDIUM_SLOT_SIZE - size));
+                                 (uint32_t)((size_t)MEDIUM_SLOT_SIZE - size));
     {
         medium_source_t state;
         crux_update_source_t source = medium_source(&state, image, size);

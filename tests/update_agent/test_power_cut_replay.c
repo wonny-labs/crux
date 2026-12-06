@@ -15,7 +15,8 @@
  * The geometry comes from compile definitions (tests/update_agent/CMakeLists.txt): sector size,
  * sector count, trailer size, header size and write block. These values are provisional until plan
  * decision D8 fixes the slot layout. The Host medium keeps each slot in its own buffer, so a slot
- * offset is not a parameter here.
+ * offset is not a parameter here. In the emmc512 geometry (write block 512, header 1024) a torn cut
+ * and a lost cut leave the same bytes; that is expected, not a gap in the cut modes.
  *
  * These are results over a simulated medium and a hand model of the bootloader. They do not show
  * how a real eMMC device or flash part behaves on a power cut (write caching, reordering, torn
@@ -82,6 +83,10 @@ static void check_at_the_cut(crux_update_result_t result)
     if (memcmp(slot, candidate, 4) == 0) { /* a whole magic is never over a torn header */
         CHECK(memcmp(slot, candidate, MEDIUM_HEADER_SIZE) == 0 ||
               (standby_size != 0 && memcmp(slot, standby, MEDIUM_HEADER_SIZE) == 0));
+    }
+    if (memcmp(slot, candidate, MEDIUM_HEADER_SIZE) == 0) {
+        /* the agent writes the body before the header, so a whole header means a whole image */
+        CHECK(slot1_holds(candidate, candidate_size));
     }
 }
 
