@@ -331,7 +331,7 @@ needs `CONFIG_RTC` with a driver for its device, and `CONFIG_CRUX_TIME=y`, which
 `crux_realtime_*` calls need and which defaults to y when `CONFIG_RTC` is set
 (`zephyr/Kconfig:9-11`). Crux's own test does a similar sequence with the private adapter's read:
 it sets MANUAL time, stores and reads the RTC, then sets the RTC value with source RTC
-(`tests/time/zephyr/main.c:177-204`).
+(`tests/time/zephyr/main.c:184-216`).
 
 **Errors and what they leave behind.** The product decides what to do after each one. Crux's part
 is this:

@@ -60,6 +60,23 @@ class RootCaSingleHome(unittest.TestCase):
         # The drift this guards against: "with the extension `.crt` (for example ...)", one extension only.
         self.assertNotRegex(text, r"with the extension `\.crt`(?!,)")
 
+    def test_the_home_states_the_lowercase_extension_rule_and_the_rename(self):
+        # install-org-ca.sh matches the extensions with a case-sensitive shell case, so org-root.CER is skipped.
+        text = (ROOT / HOME).read_text(encoding="utf-8")
+        steps = text[text.index("## Add the CA"):text.index("## What trusts the CA")]
+        flat = " ".join(steps.split())
+        self.assertRegex(flat, r"(?i)extension must be lowercase")
+        self.assertIn("renamed to `.cer`", flat)
+        self.assertNotIn("needs no new name", flat)
+
+    def test_no_other_page_repeats_the_rename_instruction(self):
+        repeats = []
+        for name in markdown_pages():
+            text = (ROOT / name).read_text(encoding="utf-8")
+            if re.search(r"org-root\.CER|rename[^.\n]*\.CER|\.CER[^.\n]*rename", text):
+                repeats.append(name)
+        self.assertEqual([], repeats, f"state the rename only in {HOME}")
+
     def test_other_pages_link_the_home_instead_of_repeating_the_file_types(self):
         repeats = []
         unlinked = []
