@@ -1,5 +1,5 @@
 /*
- * Power-cut replay of the update agent over the Host medium, for one slot geometry per build. An
+ * Power-cut replay of the update agent over the simulated medium, for one slot geometry per build. An
  * uncut attempt is counted once; then, for every medium operation of it and each of the three cut
  * modes (lands, torn, lost), the attempt runs again from the same start with the cut armed, the
  * device resets (the image state double's hand model of the bootloader runs) and the agent starts
@@ -9,14 +9,17 @@
  *  - a whole header magic is never over a torn header;
  *  - after the reset either the old image runs, confirmed, with the staging slot empty or holding
  *    a whole image, or the new image runs on trial and its slot holds every byte of it;
- *  - a tampered image offered after the cut is refused with no medium operation;
- *  - a retry with the valid image then succeeds and boots on trial.
+ *  - when the old image runs, a tampered image offered after the cut is refused with no medium
+ *    operation;
+ *  - when the old image runs, a retry with the valid image then succeeds and boots on trial.
  *
  * The geometry comes from compile definitions (tests/update_agent/CMakeLists.txt): sector size,
  * sector count, trailer size, header size and write block. These values are provisional until plan
- * decision D8 fixes the slot layout. The Host medium keeps each slot in its own buffer, so a slot
- * offset is not a parameter here. In the emmc512 geometry (write block 512, header 1024) a torn cut
- * and a lost cut leave the same bytes; that is expected, not a gap in the cut modes.
+ * decision D8 fixes the slot layout. The simulated medium keeps each slot in its own buffer, so a slot
+ * offset is not a parameter here. In the emmc512 geometry (write block 512, header 1024) a torn slot
+ * write lands no bytes, because half of a 512-byte write rounds down to zero write blocks, so for
+ * slot writes a torn cut and a lost cut leave the same bytes. Torn erases and torn contract writes
+ * still differ from lost ones.
  *
  * These are results over a simulated medium and a hand model of the bootloader. They do not show
  * how a real eMMC device or flash part behaves on a power cut (write caching, reordering, torn
