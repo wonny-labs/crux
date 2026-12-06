@@ -72,7 +72,7 @@ For each release, copy `RELEASE.md` and fill it in. For a product that compiles 
 
 - The framework reaches the copy with Crux, when the product moves its pin.
 - Later changes to this template folder never reach a copy. A copy has no Git link to `crux`, as a repository made from a GitHub template repository has none to its template.
-- The copy depends on the framework only through `<crux/app.h>` and the other headers of `framework/include/`, the start function, the Kconfig symbol `CONFIG_CRUX_FRAMEWORK` and the build options. Their changes follow the stability tiers of the framework specification, section 3.4.
+- The copy depends on the framework only through `<crux/app.h>` and the other headers of `framework/include/`, the start function, the Kconfig symbol `CONFIG_CRUX_FRAMEWORK` and the build options. They are a framework interface ([ADR-0032](https://github.com/wonny-labs/crux/blob/main/docs/decisions/0032-one-repository-for-crux-and-its-framework.md#decisions) M4). Their tier is in the framework row of [Component readiness](https://github.com/wonny-labs/crux/blob/main/docs/component-readiness.md#readiness-table) (`docs/component-readiness.md` in `crux`), and what each tier lets change is in [ADR-0001 section 4.1](https://github.com/wonny-labs/crux/blob/main/docs/decisions/0001-application-boundary-and-api-stability.md#41-tiers). No framework header carries a `Status:` line yet.
 - `template-revision` tells you which version of this folder to compare when you want to adopt a later template change by hand.
 
 ## Boards

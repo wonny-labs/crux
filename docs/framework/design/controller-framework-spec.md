@@ -175,7 +175,7 @@ IEC 61508-4 defines "safe state" for functional safety; these pages use the word
 
 - The interface starts at the lowest stability tier, because no consumer exists to confirm its shape.
 - It is validated against a first real runtime consumer (a product's control software or a third-party application runtime, not the fixture application or the application template) before its tier is raised.
-- This repository defines no stability tiers; the tiers are open, decided at implementation, modelled on Crux ADR-0001 Decision 4.
+- The tiers are those of [ADR-0001 section 4.1](../../decisions/0001-application-boundary-and-api-stability.md#41-tiers). [ADR-0032](../../decisions/0032-one-repository-for-crux-and-its-framework.md#decisions) M4 makes the framework headers a framework interface and sets its tier rule (F5); the framework [roadmap](../roadmap.md) records the status. No framework header carries a `Status:` line yet.
 - A framework-owned periodic task that calls an application entry point is not part of the first version of this interface.
 
 ## 4. Operating model

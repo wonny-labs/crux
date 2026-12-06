@@ -279,7 +279,7 @@ flowchart TD
 
 - **Owner.** Each product names one owner.
 - **Maintenance branch.** A released product is maintained on a maintenance branch from its release tag.
-- **Support period.** Each product must set its own. This guide gives no number.
+- **Support period.** Each product must set its own. This guide gives no number, and Crux gives no support period of its own ([security policy](framework/security.md#support)).
 
 ### Crypto library pins
 
