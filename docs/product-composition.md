@@ -9,7 +9,7 @@ The tasks have their own how-to pages:
 - [Modifying third-party code in a product](third-party-code.md): choose a route for a change to code that the product does not own.
 - [Releasing a product](product-release.md): freeze, build, record and assemble a release.
 
-To start a product, use the [product template](../templates/product/README.md), a small directory you copy to start a product repository. For other ways to consume Crux, see the [Build and Integration Guide](build.md).
+To start a product, use the [application template](../templates/product/README.md), a small directory you copy to start a product repository. For other ways to consume Crux, see the [Build and Integration Guide](build.md).
 
 A product composes the Crux services itself, as this guide and its how-to pages describe, or uses the optional [framework](framework/README.md), which starts them in a fixed order, supervises their health and hosts one application ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md), M5).
 

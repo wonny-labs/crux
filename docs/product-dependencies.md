@@ -1,7 +1,7 @@
 # Managing a product's dependencies
 
 This how-to is for a product team on Crux. It shows how to compose the product's west workspace, keep the Crux pin current, and take upgrades and security fixes.
-Start from a product repository copied from the [product template](../templates/product/README.md).
+Start from a product repository copied from the [application template](../templates/product/README.md).
 The checks, version forms and pin bot options are in the [Product Composition Guide](product-composition.md), and what was run is in its [Limits](product-composition.md#limits).
 This practice is adopted but provisional until the first products have tried it, and no product release has been made with it. See [Limits](product-composition.md#limits).
 
