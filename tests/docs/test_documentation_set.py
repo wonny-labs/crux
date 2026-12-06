@@ -370,6 +370,17 @@ class Guides(unittest.TestCase):
         self.assertNotIn("The two named applications", body)
         self.assertNotIn("| `io_controller` |", body)
 
+    def test_the_architecture_opens_with_an_overview_diagram_and_both_starting_points(self):
+        # A new product developer meets the concepts before the implementation detail.
+        text = read("docs/architecture.md")
+        self.assertEqual("Overview", re.findall(r"(?m)^## (.+)$", text)[0])
+        start = text.index("\n## Overview\n")
+        overview = text[start:text.index("\n## ", start + 1)]
+        self.assertIn("```mermaid", overview)
+        linked = {os.path.normpath(os.path.join("docs", t)) for t in RELATIVE_LINK.findall(overview)}
+        for page in ("templates/product/README.md", "samples/core_product/README.md", "docs/choosing-an-api.md"):
+            self.assertIn(page, linked)
+
 
 MAP = "docs/README.md"
 ROLES = ("Application developer", "Platform contributor", "Product repository and family repository")
