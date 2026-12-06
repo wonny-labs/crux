@@ -341,9 +341,11 @@ class BeforeYouShip(unittest.TestCase):
         self.assertIn("(product-release.md#before-you-ship)", flat("docs/README.md"))
 
     def test_the_map_says_a_private_reporting_route_is_not_confirmed(self):
-        body = flat("docs/README.md")
-        self.assertIn("(framework/security.md)", body)
-        self.assertRegex(body, r"not (?:yet )?confirmed")
+        # The status must sit in the paragraph that links the policy, so that "not confirmed"
+        # elsewhere on the map cannot satisfy this test. A list item counts as one paragraph.
+        blocks = re.split(r"\n\s*\n|\n(?=- )", read("docs/README.md"))
+        route = [" ".join(block.split()) for block in blocks if "(framework/security.md)" in block]
+        self.assertTrue(any(re.search(r"not (?:yet )?confirmed", paragraph) for paragraph in route), route)
 
 
 class Guides(unittest.TestCase):
@@ -524,7 +526,9 @@ class StartingPointAndReadinessSummary(unittest.TestCase):
         # in the same component's readiness cell: tier in "Provisional tier", evidence in "Strongest
         # evidence recorded", limit in "Known blockers or gaps". Only the first letter's case may differ.
         summary, readiness = readiness_tables(read("docs/component-readiness.md"))
-        self.assertEqual(summarised_components(readiness), {row[0] for row in summary})
+        names = [row[0] for row in summary]
+        self.assertEqual(summarised_components(readiness), set(names))
+        self.assertEqual(len(names), len(set(names)), "a component has more than one summary row")
         for name, tier, evidence, limit in summary:
             matches = [row for row in readiness if row[0] == name or row[0].startswith(name + " (")]
             with self.subTest(component=name):
@@ -742,9 +746,15 @@ class OneEntryPoint(unittest.TestCase):
         linked = map_links(role_list(read(MAP), "Application developer", "Read when"))
         for page in ("docs/architecture.md", "docs/component-readiness.md", "docs/framework/native-sim-interactive.md"):
             self.assertIn(page, linked)
-        # The first Hello Crux success leads on to operating the base image by hand.
+        # The first Hello Crux success leads on to operating the base image by hand. The map offers it once,
+        # under "Read when", with its development-only limit and its linked prerequisites.
+        item = next(line for line in role_list(read(MAP), "Application developer", "Read when").splitlines()
+                    if "(framework/native-sim-interactive.md)" in line)
+        for words in ("Hello Crux", "development only",
+                      "(framework/tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest)"):
+            self.assertIn(words, item)
         first = role_list(read(MAP), "Application developer", "Read first")
-        self.assertIn("docs/framework/native-sim-interactive.md", map_links(first))
+        self.assertNotIn("docs/framework/native-sim-interactive.md", map_links(first))
 
     def test_every_page_the_map_links_exists(self):
         missing = sorted(p for p in map_links(read(MAP)) if not (REPO / p).exists())
