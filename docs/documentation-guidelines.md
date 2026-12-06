@@ -126,7 +126,7 @@ Do not move such a limit away to Component readiness or a record, because a read
 | --- | --- |
 | `Nothing here has run on a board yet; see issue #123 from November.` | `Physical verification: no board evidence exists for this driver.`, with a link to its readiness row |
 
-[`test_docs_page_types.py`](../tests/build/test_docs_page_types.py) does not count lifecycle words such as `Experimental`, `deprecated` or `frozen`, so a limit stated with them needs no allowlist entry ([Checks](#checks) lists what it counts).
+A limit stated with a lifecycle word needs no allowlist entry in [`test_docs_page_types.py`](../tests/build/test_docs_page_types.py); [Checks](#checks) lists what it counts.
 Its allowlist falls only in the change that fixes the page: lower the entry in that change.
 Never delete a limit to lower a count.
 

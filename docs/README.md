@@ -26,12 +26,11 @@ Today the Linux providers serve development and tests; a Linux product environme
 2. [Tutorial: your first build and sample](tutorial.md): samples on Linux, on `native_sim` and on your board.
    The first success on Linux is [Run Hello Crux on Linux](tutorial.md#2-run-hello-crux-on-linux).
    The first success on Zephyr, without a board, is [Run Hello Crux on `native_sim`](tutorial.md#7-run-hello-crux-on-native_sim).
-   After it, [run the base image on your PC](framework/native-sim-interactive.md) and operate it by hand; it first needs the framework's west manifest and the west group `crux-secure-management` ([steps 3 and 4 of the framework tutorial](framework/tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest)).
 3. [Choosing an API](choosing-an-api.md): the rule for where each kind of product code goes: the operating system's own API, a Crux service, or plain C in the product's own domain.
 
 ### Read when
 
-- You have run Hello Crux and want to operate a full image without a board: [Run the base image on your PC](framework/native-sim-interactive.md), with its serial command line and web management on `native_sim`. It is for development only.
+- You have run Hello Crux and want to operate a full image without a board: [Run the base image on your PC](framework/native-sim-interactive.md), with its serial command line and web management on `native_sim`. It is for development only. It first needs the framework's west manifest and the west group `crux-secure-management` ([steps 3 and 4 of the framework tutorial](framework/tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest)).
 - You need the layers of a product, component ownership or the capability inventory: the [Architecture overview](architecture.md).
 - You check what a component offers in each environment, its evidence and its provisional tier: [Component readiness](component-readiness.md).
 - You build and test Crux with CMake on Linux, or consume it from another CMake project: the [Build and Integration Guide](build.md). Its section [Testing a consumer application](build.md#testing-a-consumer-application) covers the tests of your own code.
@@ -158,7 +157,7 @@ To judge what is verified before a product relies on it, read the [secure manage
 
 ## Secure boot and firmware update
 
-1. The [boot overview](boot-overview.md), then the [secure boot and update review](secure-boot-and-update-review.md). A product team that builds and signs its image follows [secure boot and update in a product](boot-in-a-product.md).
+1. The [boot overview](boot-overview.md), then the [secure boot and update review](secure-boot-and-update-review.md). A product team builds an image for MCUboot and signs it with its own key by following [secure boot and update in a product](boot-in-a-product.md). That how-to does not validate the image on a board and does not cover field update: board validation follows the [board test procedure](secure-boot-board-test-procedure.md) in step 5, and the parts a product needs for field update are listed in [What your product builds itself](boot-in-a-product.md#what-your-product-builds-itself).
 2. [Boot composition](boot-composition.md) and [taking the composition to an RT1062 product board](boot-porting-rt1062.md) (its eMMC variant is section 4), and the [eMMC boot path](boot-emmc-boot-path.md) design for the first-stage image and the RAM-resident bootloader.
 3. Developer tools, not Crux interfaces: the [boot image inspection](boot-image-inspection.md) and the [boot reproducibility check](boot-reproducibility.md).
 4. The [verification ladder](secure-boot-verification-ladder.md): which level of test can prove which claim.
@@ -180,7 +179,6 @@ A product that composes the services itself does not need it.
 - [Framework](framework/repository-readme.md): what the framework provides, its quick start, its status and limits, and its boards.
 - [Framework page list](framework/README.md): every framework page by task, with its type, and where the framework's decisions are recorded.
 - [Framework tutorial](framework/tutorial.md): the first build and run: tests, the `native_sim` scenarios and a build of the board image, with no board needed.
-- [Run the base image on your PC](framework/native-sim-interactive.md): operate the base image by hand on `native_sim`.
 
 ## Decisions
 
