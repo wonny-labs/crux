@@ -3,7 +3,7 @@
 This page defines the terms and decision codes that the Crux documentation uses, the framework pages under `docs/framework/` included.
 It is for every reader of those pages.
 Each entry says how the repository uses the word, with the file where the use can be checked; where files differ, the entry says so.
-The lifecycle of Thread, Sync and Serial is explained in [Choosing an API](choosing-an-api.md), each component's tier and removal in [Component readiness](component-readiness.md), and the stability tiers in [ADR-0001 Decision 4](decisions/0001-application-boundary-and-api-stability.md#decision-4-api-stability-and-change-policy).
+The lifecycle of Thread, Sync and Serial is explained in the [Thread and Sync contract](thread-sync.md#freeze-for-new-product-code), each component's tier and removal in [Component readiness](component-readiness.md), and the stability tiers in [ADR-0001 Decision 4](decisions/0001-application-boundary-and-api-stability.md#decision-4-api-stability-and-change-policy).
 The terms of the management services are in the [management glossary](management-glossary.md).
 
 The sections are: product, platform and composition; framework and build configurations; boundary and zones; environments, builds and evidence; decisions; time; people and board procedures; terms from outside Crux; and wording that differs between files.

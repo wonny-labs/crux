@@ -1,5 +1,7 @@
 # PSA Crypto qualification for Zephyr and Linux Host
 
+Status: dated record, first written on 2026-11-04.
+
 **Status: provider results recorded and decisions adopted under the owner's approval, merged in [PR #153](https://github.com/wonny-labs/crux/pull/153).** This record supports
 [Issue #142](https://github.com/wonny-labs/crux/issues/142). The design of how consumers reach a provider is in
 [the design document](psa-crypto-design.md), and the declared subset is in [the native-free consumer

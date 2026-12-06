@@ -44,7 +44,7 @@ Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories
 
 | Tool | Where it is described |
 | --- | --- |
-| Crux pin bot scripts | [Keeping the Crux pin current](../docs/product-composition.md#keeping-the-crux-pin-current) |
+| Crux pin bot scripts | [Keeping the Crux pin current](../docs/product-dependencies.md#keeping-the-crux-pin-current) |
 | `scripts/gen-compat-table.py` | [Compatibility table](../docs/compatibility-table.md) |
 | `scripts/check-release-bundle.py` | [Release bundle checker](../docs/release-bundle-checker.md) |
 | `scripts/check-spdx-output.py` | [SBOM](../docs/product-composition.md#sbom) |

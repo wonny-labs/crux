@@ -1,6 +1,6 @@
 # I2C contract
 
-> **Frozen as Experimental, to be removed** ([ADR-0001](decisions/0001-application-boundary-and-api-stability.md), D4). The header carries the opt-in frozen-header warning. New product code uses the Zephyr `i2c_dt_spec` in an adapter instead (see [Choosing an API](choosing-an-api.md#frozen-then-removed-gpio-i2c-and-spi)). The text below is the contract as it stands.
+> **Frozen as Experimental, to be removed** ([ADR-0001](decisions/0001-application-boundary-and-api-stability.md), D4). The header carries the opt-in frozen-header warning. The ADR plans the header's deprecation at the first tag and its removal in the next tagged release; neither is done. New product code, including any I2C bus I/O, uses the Zephyr `i2c_dt_spec` directly in an adapter, with a product port above it. Do not build on `crux::i2c` (see [Choosing an API](choosing-an-api.md#frozen-then-removed-gpio-i2c-and-spi)). The text below is the contract as it stands.
 
 `crux_i2c_transfer` performs one synchronous transfer through the controller selected by the
 Zephyr composition's `crux-i2c0` alias. The target address is supplied per call and must be a
@@ -45,7 +45,7 @@ and makes no concurrency guarantee; separate calls are not an atomic application
 The Host provider is a deterministic loopback fixture: received bytes echo transmitted bytes, and
 read-only transfers return zero bytes. It is for portable consumer tests, not a bus model: it ignores the target address
 (`components/i2c/host/i2c_port_host.c`), so a transfer to any address succeeds, and a Zephyr build
-cannot select it (`zephyr/CMakeLists.txt:90-92` adds only `ports/zephyr`).
+cannot select it (`zephyr/CMakeLists.txt:95-98` adds only `ports/zephyr`).
 The `native_sim` test uses Zephyr's I2C emulation controller and a register-backed emulated target to
 exercise writes and combined repeated-start reads. No physical bus is selected by this increment,
 and these results do not qualify hardware.

@@ -32,6 +32,11 @@ SHELL = SAMPLE / "zephyr"
 CRUX_IMPORT = ("      import:\n        name-blocklist:\n          - wolfssl\n          - wolfssh\n"
                "          - wolfpsa\n")
 GUIDE = REPO / "docs/product-composition.md"
+# The how-to pages that hold the guide's task sections.
+DEPENDENCIES = REPO / "docs/product-dependencies.md"
+THIRD_PARTY = REPO / "docs/third-party-code.md"
+RELEASE_GUIDE = REPO / "docs/product-release.md"
+GUIDES = (GUIDE, DEPENDENCIES, THIRD_PARTY, RELEASE_GUIDE)
 RELEASE = TEMPLATE / "RELEASE.md"
 WEST = shutil.which("west")
 GIT = shutil.which("git")
@@ -54,12 +59,17 @@ def public_header_text():
     return "\n".join(header.read_text() for header in headers)
 
 
-def guide_section(heading):
-    """Return one section of the guide, from its heading to the next at that level or above."""
+def guide_text():
+    """Return the guide and its how-to pages as one text."""
+    return "\n".join(page.read_text() for page in GUIDES)
+
+
+def guide_section(heading, page=GUIDE):
+    """Return one section of a guide page, from its heading to the next at that level or above."""
     level = len(heading.split(" ")[0])
     kept = None
     fenced = False
-    for line in GUIDE.read_text().splitlines():
+    for line in page.read_text().splitlines():
         if line.startswith("```"):
             fenced = not fenced
         hashes = re.match(r"#+ ", line) if not fenced else None
@@ -74,7 +84,7 @@ def guide_section(heading):
 
 def guide_commands(marker):
     """Return the fenced shell block of the guide that holds a marker, so a test runs what it says."""
-    blocks = re.findall(r"```sh\n(.*?)```", GUIDE.read_text(), re.DOTALL)
+    blocks = re.findall(r"```sh\n(.*?)```", guide_text(), re.DOTALL)
     return next(block for block in blocks if marker in block)
 
 
@@ -754,6 +764,7 @@ class GuideTest(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertNotIn("bitbucket.example", path.read_text())
                 self.assertIn("git.example", path.read_text())
+        self.assertNotIn("bitbucket.example", guide_text())
 
     def test_readers_can_reach_the_guide(self):
         self.assertIn("docs/product-composition.md", (REPO / "README.md").read_text())
@@ -761,65 +772,65 @@ class GuideTest(unittest.TestCase):
         self.assertIn("product-composition.md", (TEMPLATE / "README.md").read_text())
 
     def test_guide_draws_its_structure_decision_upgrade_and_release_flows(self):
-        self.assertGreaterEqual(GUIDE.read_text().count("```mermaid"), 4)
+        self.assertGreaterEqual(guide_text().count("```mermaid"), 4)
 
     def test_guide_chooses_the_modification_route_by_kind_of_code(self):
-        text = GUIDE.read_text().lower()
+        text = THIRD_PARTY.read_text().lower()
         for route in ("vendor branch", "different project name", "soft fork", "west blobs",
                       "outside the checkout"):
             with self.subTest(route=route):
                 self.assertIn(route, text)
 
     def test_guide_says_a_hand_pinned_product_must_name_the_commands(self):
-        self.assertIn("west-commands: scripts/west-commands.yml", GUIDE.read_text())
+        self.assertIn("west-commands: scripts/west-commands.yml", DEPENDENCIES.read_text())
 
     def test_guide_lists_the_carried_changes_of_a_vendor_branch_as_tested(self):
-        self.assertIn("git log --no-merges upstream/1.1.0..HEAD", GUIDE.read_text())
+        self.assertIn("git log --no-merges upstream/1.1.0..HEAD", THIRD_PARTY.read_text())
 
     def test_guide_gives_each_delivery_line_its_own_branches(self):
-        text = guide_section("### Vendor branch")
+        text = guide_section("## Vendor branch", THIRD_PARTY)
         for name in ("upstream/1.x", "work-1.x", "upstream/2.x", "work-2.x"):
             with self.subTest(name=name):
                 self.assertIn(name, text)
         self.assertIn("never `upstream/1.x` beside a branch `upstream`", text)
         self.assertNotIn("git switch upstream\n", text)
-        self.assertIn("work/1.0.1-acme1", GUIDE.read_text(), "a released SHA needs a durable ref")
+        self.assertIn("work/1.0.1-acme1", THIRD_PARTY.read_text(), "a released SHA needs a durable ref")
 
     def test_guide_says_what_the_build_record_holds_of_a_delivery(self):
-        text = guide_section("### Vendor branch")
+        text = guide_section("## Vendor branch", THIRD_PARTY)
         self.assertIn("holds only the commit", text)
         self.assertIn("git describe --tags --match 'upstream/*'", text)
         self.assertIn("not a count of local changes", text)
         self.assertRegex(text, r"only if it is a Zephyr module.*not built")
 
     def test_release_manifest_lists_deliveries_and_replaced_modules(self):
-        row = next(line for line in guide_section("### Release bundle").splitlines()
+        row = next(line for line in guide_section("## Release bundle", RELEASE_GUIDE).splitlines()
                    if line.startswith("| `release-manifest.json`"))
         for words in ("delivery tag", "hash of its hash list", "replaced"):
             with self.subTest(words=words):
                 self.assertIn(words, row)
 
     def test_bundle_row_gives_the_history_and_what_is_carried(self):
-        section = guide_section("### Release bundle")
+        section = guide_section("## Release bundle", RELEASE_GUIDE)
         row = next(line for line in section.splitlines() if line.startswith("| Carried-changes list"))
         self.assertIn("git log --no-merges <last-delivery-tag>..HEAD", row)
         self.assertIn("git diff <last-delivery-tag> HEAD", row)
         self.assertNotIn("command above", section)
 
     def test_guide_gives_the_steps_for_a_zephyr_patch_release(self):
-        text = guide_section("## Upgrades and security fixes")
+        text = guide_section("## Upgrades and security fixes", DEPENDENCIES)
         for words in ("`MISMATCH`", "`crux-override`", "allowlist", "each module", "CRUX_REQUIRE_VERIFIED_ZEPHYR",
                       "reachable"):
             with self.subTest(words=words):
                 self.assertIn(words, text)
 
     def test_guide_covers_a_product_that_imports_zephyr_only(self):
-        text = guide_section("### Pinning by hand")
+        text = guide_section("### Pinning by hand", DEPENDENCIES)
         self.assertIn("name-allowlist: [hal_nxp, <a module Crux did not allow>]", text)
         self.assertRegex(text, r"older Crux revision has no `west crux-pins`")
 
     def test_guide_states_the_patch_the_tls_backend_needs(self):
-        bullet = next(line for line in GUIDE.read_text().splitlines() if "Optional groups are off" in line)
+        bullet = next(line for line in DEPENDENCIES.read_text().splitlines() if "Optional groups are off" in line)
         self.assertIn("not stored in this repository", bullet)
         self.assertIn("Issue #185", bullet)
         self.assertIn("Issue #185", (REPO / "patches/zephyr/README.md").read_text())
@@ -838,7 +849,7 @@ class GuideTest(unittest.TestCase):
         self.assertIn("scripts/check-spdx-output.py", text)
 
     def test_release_flow_writes_both_sboms_and_checks_them(self):
-        guide = GUIDE.read_text()
+        guide = RELEASE_GUIDE.read_text()
         commands = ["west spdx -d product-x/build/app\n",
                     "west spdx -d product-x/build/app --spdx-version 3.0 -s product-x/build/app/spdx3",
                     "crux/scripts/check-spdx-output.py --spdx2 product-x/build/app/spdx "
@@ -854,58 +865,58 @@ class GuideTest(unittest.TestCase):
         self.assertRegex(GUIDE.read_text(), r"carries the host and path.*reduction must remove it")
 
     def test_guide_calls_the_bundle_checks_a_schema_and_checker(self):
-        text = GUIDE.read_text()
+        text = guide_text()
         self.assertGreaterEqual(text.count("schema"), 3)
         self.assertNotRegex(text, r"convention with no tool|A tool to assemble|No bundle, signing")
 
     def test_guide_points_at_the_provisional_schema_and_checker_in_this_repository(self):
-        text = GUIDE.read_text()
+        text = RELEASE_GUIDE.read_text()
         for path in ("release-bundle-checker.md", "schemas/release-manifest.schema.json",
                      "scripts/check-release-bundle.py"):
             with self.subTest(path=path):
                 linked = re.findall(r"\]\(([^)#]*" + re.escape(path) + r")[^)]*\)", text)
                 self.assertTrue(linked, path + " is named without a link")
                 for target in linked:
-                    self.assertTrue((GUIDE.parent / target).resolve().is_file(), target)
-        section = guide_section("### Release bundle").lower()
-        for words in ("provisional", "not frozen", "no product release", "assembler", "hashes only"):
+                    self.assertTrue((RELEASE_GUIDE.parent / target).resolve().is_file(), target)
+        section = guide_section("## Release bundle", RELEASE_GUIDE).lower()
+        for words in ("provisional", "can still change", "no product release", "assembler", "hashes only"):
             with self.subTest(words=words):
                 self.assertIn(words, section)
-        self.assertIn("provisional schema and checker", text[:1200].lower())
+        self.assertIn("provisional schema and checker", GUIDE.read_text()[:1200].lower())
 
     def test_guide_no_longer_calls_the_bundle_a_convention_without_a_checker(self):
-        text = GUIDE.read_text()
+        text = guide_text()
         for stale in ("is a convention", "adopted neither", "No adopted bundle schema or checker",
                       "exist in a product repository", "comes at the first product release"):
             with self.subTest(stale=stale):
                 self.assertNotIn(stale, text)
 
     def test_guide_gives_no_number_of_years_of_support(self):
-        self.assertNotRegex(GUIDE.read_text(), r"(?i)\b(\d+|one|two|three|five|ten)[- ]years?\b")
+        self.assertNotRegex(guide_text(), r"(?i)\b(\d+|one|two|three|five|ten)[- ]years?\b")
 
     def test_release_flow_checks_the_pins_before_it_burns_a_tag(self):
-        text = GUIDE.read_text()
+        text = RELEASE_GUIDE.read_text()
         tag = text.index("git -C product-x tag -a")
         self.assertLess(text.index("west crux-pins\n"), tag)
         self.assertGreater(text.rindex("west crux-pins\n"), tag)
 
     def test_release_bundle_lists_the_manifest_and_licences(self):
-        text = GUIDE.read_text()
+        text = RELEASE_GUIDE.read_text()
         self.assertIn("`release-manifest.json`", text)
         self.assertIn("`licences/`", text)
 
     def test_release_flow_creates_the_lock_directory_before_writing_to_it(self):
-        text = GUIDE.read_text()
+        text = RELEASE_GUIDE.read_text()
         self.assertLess(text.index("mkdir -p product-x/locks\n"), text.index("> product-x/locks/west.frozen.yml"))
 
     def test_release_build_requires_the_verified_zephyr(self):
         self.assertIn("west build -b <board> -d product-x/build/app product-x/app -- "
-                      "-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON\n", GUIDE.read_text())
+                      "-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON\n", RELEASE_GUIDE.read_text())
 
     def test_release_flow_settles_the_west_configuration_before_the_capture(self):
         block = guide_commands("--capture-inputs")
         self.assertLess(block.index("west crux-pins"), block.index("--capture-inputs"))
-        bullet = next((line for line in guide_section("## Release").splitlines()
+        bullet = next((line for line in guide_section("## Release flow", RELEASE_GUIDE).splitlines()
                        if line.startswith("- **West configuration.**")), "")
         for words in (".west/config", "`zephyr.base`", "extension", "before the capture",
                       "west config zephyr.base zephyr"):
@@ -1003,7 +1014,7 @@ class ReleaseTemplateTest(unittest.TestCase):
 
     def test_modified_upstreams_name_the_guides_routes_and_ask_why(self):
         section = release_section("Modified upstreams")
-        guide = GUIDE.read_text().lower()
+        guide = guide_text().lower()
         routes = ("vendor branch", "commercial edition", "soft fork", "west patch",
                   "binary-only", "outside the checkout")
         for route in routes:
@@ -1048,7 +1059,8 @@ class ReleaseTemplateTest(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertTrue(url.startswith("https://github.com/wonny-labs/crux/blob/<crux-revision>/"), url)
         self.assertNotRegex(self.text, r"/(blob|tree)/(main|master|HEAD)\b")
-        self.assertIn("## Release", GUIDE.read_text().splitlines())
+        # A copy pins any Crux revision, so it cites the guide's Release anchor, which stays as a stub.
+        self.assertIn("### Release", GUIDE.read_text().splitlines())
         self.assertIn("product-composition.md#release`", self.text)
         section = release_section("Release steps")
         self.assertRegex(section, r"(?i)moving branch")
@@ -1056,7 +1068,7 @@ class ReleaseTemplateTest(unittest.TestCase):
 
     def test_release_steps_use_commands_the_guide_gives(self):
         section = release_section("Release steps")
-        guide = GUIDE.read_text()
+        guide = RELEASE_GUIDE.read_text()
         for command in ("west crux-pins", "west manifest --freeze --active-only",
                         "-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", "record-build-provenance.py"):
             with self.subTest(command=command):

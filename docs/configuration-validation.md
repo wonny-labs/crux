@@ -1,5 +1,7 @@
 # Portable Configuration software qualification
 
+Status: dated record, first written on 2026-10-23.
+
 See [the subsequent isolated Settings/NVS candidate](configuration-native-validation.md) for separately authorised native simulator integration. Its copied-source patches remain unadopted; the historical evidence and physical gates below are preserved.
 
 Issue [#16](https://github.com/wonny-labs/crux/issues/16) now has the
