@@ -406,8 +406,39 @@ class Guides(unittest.TestCase):
             self.assertIn(page, linked)
 
 
+TEMPLATE_README = "templates/product/README.md"
+STARTING_POINT = "## Choose a starting point"
+STARTING_POINT_ANCHOR = "templates/product/README.md#choose-a-starting-point"
+
+
+class StartingPointAndReadinessSummary(unittest.TestCase):
+    """One comparison of the two starting points, in one home, and a summary over the readiness table."""
+
+    def test_the_template_readme_compares_the_two_starting_points_in_one_table(self):
+        body = section(TEMPLATE_README, STARTING_POINT)
+        self.assertIn("| | Application template | Core product sample |", body)
+        for row in ("Application example", "Own repository layout", "West manifest and pin",
+                    "Steps to create the product repository", "Board support"):
+            with self.subTest(row=row):
+                self.assertIn(f"| {row} |", body)
+
+    def test_the_comparison_has_one_home_that_the_map_and_the_sample_link(self):
+        self.assertIn(f"(../{STARTING_POINT_ANCHOR})", flat("docs/README.md"))
+        self.assertIn("(../../templates/product/README.md#choose-a-starting-point)",
+                      flat("samples/core_product/README.md"))
+        for page in ("docs/README.md", "samples/core_product/README.md", "docs/product-composition.md"):
+            with self.subTest(page=page):
+                self.assertNotIn("| Board support |", read(page))
+
+    def test_component_readiness_opens_with_a_summary_table_before_the_readiness_table(self):
+        text = read("docs/component-readiness.md")
+        summary = text.index("| Component | Stability | Evidence level | Main limit |")
+        self.assertLess(summary, text.index("\n## How to read this\n"))
+        self.assertLess(summary, text.index("| Component or item | Portable core status |"))
+
+
 MAP = "docs/README.md"
-ROLES = ("Application developer", "Platform contributor", "Product repository and family repository")
+ROLES =("Application developer", "Platform contributor", "Product repository and family repository")
 RECORDS_HEADING = "## Studies and records: skip unless"
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 DATE = re.compile(rf"20\d\d-\d\d-\d\d|\d{{1,2}} (?:{MONTHS}) 20\d\d")
