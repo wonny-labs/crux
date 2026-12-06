@@ -32,7 +32,7 @@ Programming a board needs approval for that task and the [board test procedure](
    **Pass:** the command exits 0. Step 3 shows whether signing works.
 3. **Build with the argument set and your key.**
    Use the [argument set](boot-composition.md#the-argument-set), and add your own files to its `EXTRA` arguments as that page says.
-   Add your key:
+   Add your key. It must be an ECDSA P-256 key, because the argument set selects `SB_CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256`:
 
    ```text
    -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\"<path>\"
@@ -52,7 +52,7 @@ Programming a board needs approval for that task and the [board test procedure](
    This checks the signing tool on the build output, not a boot result.
 5. **Pick the output file.**
    The build writes the unconfirmed `zephyr.signed.bin` and the padded, confirmed `zephyr.signed.confirmed.bin` ([what the build produces](boot-composition.md#what-the-build-produces)).
-   **No automatic check:** both files exist after step 3.
+   Both files exist after step 3, so no check tells you which one to use; choose it yourself.
    Which file a bench revert test uses is an open decision: [review, section 5](secure-boot-and-update-review.md#5-revert-confirmation-and-the-zephyr-v442-confirmed-image-erratum).
 
 ## What your product builds itself

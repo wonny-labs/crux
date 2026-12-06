@@ -405,7 +405,7 @@ The steps are those of the factory reset, with `crux_credential_erase_accounts()
 <a id="decided-and-open"></a>
 
 1. Check each row of the [security assumptions](secure-management-review.md#security-assumptions-of-a-product-composition) against your image.
-   In particular, never ship the test certificate that every `native_sim` composition serves: install your own.
+   The test certificate is one of them: see [Releasing a product, Before you ship](product-release.md#before-you-ship), item 2.
 2. Read the [open items](secure-management-review.md#open-items): each row, decided or open, can be a limit or a task for your product.
 3. Check [what CI covers](secure-management-review.md#what-ci-covers) and test the rest on your own image and board.
 
