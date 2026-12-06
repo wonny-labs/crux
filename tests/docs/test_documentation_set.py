@@ -432,13 +432,58 @@ class StartingPointAndReadinessSummary(unittest.TestCase):
 
     def test_component_readiness_opens_with_a_summary_table_before_the_readiness_table(self):
         text = read("docs/component-readiness.md")
-        summary = text.index("| Component | Stability | Evidence level | Main limit |")
+        summary = text.index(SUMMARY_HEADER)
         self.assertLess(summary, text.index("\n## How to read this\n"))
         self.assertLess(summary, text.index("| Component or item | Portable core status |"))
 
+    def test_each_summary_cell_quotes_the_readiness_row_of_its_component(self):
+        # A summary cell is one or more fragments separated by "; ". Each fragment appears word for word
+        # in the same component's readiness cell: tier in "Provisional tier", evidence in "Strongest
+        # evidence recorded", limit in "Known blockers or gaps". Only the first letter's case may differ.
+        summary, readiness = readiness_tables(read("docs/component-readiness.md"))
+        self.assertEqual(32, len(summary))
+        for name, tier, evidence, limit in summary:
+            matches = [row for row in readiness if row[0] == name or row[0].startswith(name + " (")]
+            with self.subTest(component=name):
+                self.assertEqual(1, len(matches), name)
+                row = matches[0]
+                for cell, source in ((tier, row[6]), (evidence, row[4]), (limit, row[5])):
+                    for fragment in cell.split("; "):
+                        self.assertTrue(quoted(fragment, source), f"{fragment!r} not in {source!r}")
+
+
+SUMMARY_HEADER = "| Component | Provisional tier | Evidence level | Main limit |"
+
+
+def plain_cell(cell):
+    """A table cell without links, bold markup or repeated spaces."""
+    cell = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", cell).replace("**", "")
+    return " ".join(cell.split())
+
+
+def table_rows(text, header):
+    """The body rows of the Markdown table under a header line, as lists of plain cells."""
+    lines = text[text.index(header):].splitlines()[2:]
+    rows = []
+    for line in lines:
+        if not line.startswith("|"):
+            break
+        rows.append([plain_cell(c) for c in line.strip().strip("|").split(" | ")])
+    return rows
+
+
+def readiness_tables(text):
+    summary = table_rows(text, SUMMARY_HEADER)
+    readiness = table_rows(text, "| Component or item | Portable core status |")
+    return summary, readiness
+
+
+def quoted(fragment, source):
+    return fragment in source or (fragment[:1].swapcase() + fragment[1:]) in source
+
 
 MAP = "docs/README.md"
-ROLES =("Application developer", "Platform contributor", "Product repository and family repository")
+ROLES = ("Application developer", "Platform contributor", "Product repository and family repository")
 RECORDS_HEADING = "## Studies and records: skip unless"
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 DATE = re.compile(rf"20\d\d-\d\d-\d\d|\d{{1,2}} (?:{MONTHS}) 20\d\d")

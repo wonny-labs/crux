@@ -16,7 +16,7 @@ Crux has two starting points for a product: this application template, and the [
 | Application example | `app/`: `main()` passes the product's descriptor to the framework, which starts the services | `common/` holds a plain C domain with one port; `zephyr/` is a Zephyr application that owns the threads and is the only caller of the domain. No framework |
 | Own repository layout | Yes: the folder is copied once as the product repository ([What the copy holds](#what-the-copy-holds)) | No: it is a folder of `crux`, built from the root of the Crux repository |
 | West manifest and pin | `west.yml` imports Crux's manifest, and `update-crux-pin.py` pins Crux by a full commit SHA | None: it builds in Crux's own west workspace |
-| Steps to create the product repository | [Start a product](#start-a-product) | Not written yet |
+| Steps to create the product repository | [Start a product](#start-a-product) | None |
 | Board support | One application for every board, with board files for `native_sim` and the RT1060-EVKB; a new board needs the devicetree roles in [Boards](#boards) | Runs on `native_sim/native/64`. CI also builds it for the board under test (`scripts/test-product-template.sh`). It has no board files |
 
 ## What the copy holds
