@@ -22,11 +22,10 @@
 # 2. An export of every tracked file of the index (git checkout-index, whose manual gives this
 #    "export an entire tree" use; sparse-checkout entries included), so Crux's own files are
 #    scanned too, and untracked build output and .git are not.
-# Then the tests of this script run on the downloaded binary: a fake token, planted in a temporary
-# repository, must fail the scan in a framework path and in a Crux path.
-#
-# CRUX_GITLEAKS names a local Gitleaks binary for the tests and for a run outside Linux; it must
-# report the pinned version. CI does not set it, so CI always uses the checked archive.
+# Then the tests of this script run with the downloaded binary: a fake token, planted in a temporary
+# repository, must fail the scan in a framework path and in a Crux path. The tests run a copy of
+# this script whose download lines name that binary instead; the copy's repository holds no tests,
+# so the copy does not start them again.
 set -euo pipefail
 
 GITLEAKS_VERSION=8.30.1
@@ -35,22 +34,11 @@ GITLEAKS_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 repo="$PWD"
 tool="$(mktemp -d)"
 trap 'rm -rf "$tool"' EXIT
-if [[ -n "${CRUX_GITLEAKS:-}" ]]; then
-  if [[ "$("$CRUX_GITLEAKS" version)" != "$GITLEAKS_VERSION" ]]; then
-    echo "CRUX_GITLEAKS is not Gitleaks ${GITLEAKS_VERSION}. Unset it, or name a binary of that release." >&2
-    exit 2
-  fi
-  echo "Using the local Gitleaks binary of CRUX_GITLEAKS: no SHA-256 check and no self-test." >&2
-  cp "$CRUX_GITLEAKS" "$tool/gitleaks"
-  downloaded=0
-else
-  archive="$tool/gitleaks.tar.gz"
-  curl --fail --silent --show-error --location --retry 3 --output "$archive" \
-    "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-  echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check --strict -
-  tar -xzf "$archive" -C "$tool" gitleaks
-  downloaded=1
-fi
+archive="$tool/gitleaks.tar.gz"
+curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+  "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check --strict -
+tar -xzf "$archive" -C "$tool" gitleaks
 mkdir "$tool/tree"
 root="$(python3 scripts/framework/framework_trees.py --copy "$tool/tree")"
 cd "$root"
@@ -60,6 +48,9 @@ git checkout-index --all --ignore-skip-worktree-bits --prefix="$tool/all/"
 cd "$tool/all"
 "$tool/gitleaks" dir . --redact --no-banner --verbose --exit-code 1
 cd "$repo"
-if [[ "$downloaded" == 1 ]]; then
-  CRUX_GITLEAKS="$tool/gitleaks" python3 -m unittest discover -s tests/framework/tooling -p test_secret_scan.py -v
+tests=tests/framework/tooling/test_secret_scan.py
+if [[ -f "$tests" ]]; then
+  CRUX_TEST_GITLEAKS_BIN="$tool/gitleaks" python3 -m unittest discover -s "$(dirname "$tests")" -p "$(basename "$tests")" -v
+else
+  echo "No $tests in this tree: the scan tests did not run." >&2
 fi

@@ -6,15 +6,17 @@ Gitleaks skips a finding whose fingerprint (file:rule:line for a scan of a folde
 reviewed allowlist: it holds only the entries listed here, and each entry must still point at the
 line it was written for, so that a moved line fails this test instead of hiding another finding.
 
-The scan tests run the script on a small temporary Git repository with a fake token that the test
-builds at run time, so no file holds one. They need the pinned Gitleaks release: CRUX_GITLEAKS names
-its binary. The secret-scan check sets it to the binary it downloaded; elsewhere they skip.
+The scan tests run a copy of the script in a small temporary Git repository with a fake token that
+the test builds at run time, so no file holds one. In the copy, only the lines that download and
+verify Gitleaks are replaced by a copy of a local binary of the pinned release, which the test-only
+variable CRUX_TEST_GITLEAKS_BIN names. The secret-scan check sets it to the binary that it
+downloaded and verified; elsewhere the scan tests skip unless it is set. No script reads it.
 """
 
 import os
 import secrets
+import shlex
 import shutil
-import stat
 import string
 import subprocess
 import tempfile
@@ -24,7 +26,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 IGNORE = ROOT / ".gitleaksignore"
 SCRIPT = "scripts/ci/secret-scan.sh"
-GITLEAKS = os.environ.get("CRUX_GITLEAKS")
+TEST_BINARY = "CRUX_TEST_GITLEAKS_BIN"
+GITLEAKS = os.environ.get(TEST_BINARY)
+DOWNLOAD_FIRST = 'archive="$tool/gitleaks.tar.gz"'
+DOWNLOAD_LAST = 'tar -xzf "$archive" -C "$tool" gitleaks'
+
+
+def download_block(lines):
+    """Indexes of the first and last line that download and verify the pinned archive."""
+    stripped = [line.strip() for line in lines]
+    return stripped.index(DOWNLOAD_FIRST), stripped.index(DOWNLOAD_LAST)
+
+
+def script_with_local_binary(binary):
+    """The scan script with only its download lines replaced by a copy of binary."""
+    lines = (ROOT / SCRIPT).read_text().splitlines()
+    first, last = download_block(lines)
+    copy = f'cp {shlex.quote(binary)} "$tool/gitleaks"'
+    return "\n".join(lines[:first] + [copy] + lines[last + 1:]) + "\n"
 
 # Fingerprint -> text that the named line must contain. Each is a reviewed generic-api-key finding of
 # the scan of all tracked files, and none is a credential: a board build-folder name, a function name
@@ -81,6 +100,7 @@ class GitleaksIgnore(unittest.TestCase):
         for index, line in enumerate(lines):
             if line and not line.startswith("#"):
                 with self.subTest(line):
+                    self.assertGreater(index, 0)
                     self.assertTrue(lines[index - 1].startswith("# "))
 
     def test_the_scan_script_names_the_ignore_file(self):
@@ -115,32 +135,42 @@ class ScanScope(unittest.TestCase):
         self.assertEqual('cd "$tool/all"', lines[scans[1] - 1])
 
     def test_the_check_runs_the_scan_tests_with_the_downloaded_binary(self):
-        self.assertIn('CRUX_GITLEAKS="$tool/gitleaks" python3 -m unittest', self.script)
+        self.assertIn('CRUX_TEST_GITLEAKS_BIN="$tool/gitleaks" python3 -m unittest', self.script)
         self.assertIn("test_secret_scan.py", self.script)
 
 
-class LocalBinary(unittest.TestCase):
-    def test_a_binary_of_another_release_is_refused(self):
-        with tempfile.TemporaryDirectory() as directory:
-            fake = Path(directory) / "gitleaks"
-            fake.write_text("#!/bin/sh\necho 8.0.0\n")
-            fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
-            result = subprocess.run(["bash", str(ROOT / SCRIPT)], cwd=ROOT, capture_output=True,
-                                    text=True, env={**os.environ, "CRUX_GITLEAKS": str(fake)})
-        self.assertNotEqual(0, result.returncode)
-        self.assertIn("8.30.1", result.stderr)
+class PinnedBinaryOnly(unittest.TestCase):
+    """The script always downloads the pinned archive and checks its SHA-256; nothing replaces it."""
+
+    def setUp(self):
+        self.script = (ROOT / SCRIPT).read_text()
+
+    def test_the_script_reads_no_variable_that_names_a_binary(self):
+        self.assertNotIn("CRUX_GITLEAKS", self.script)
+        self.assertNotIn("$" + TEST_BINARY, self.script)
+        self.assertNotIn("${" + TEST_BINARY, self.script)
+
+    def test_the_download_lines_fetch_and_verify_the_pinned_archive(self):
+        lines = self.script.splitlines()
+        first, last = download_block(lines)
+        block = "\n".join(lines[first:last + 1])
+        self.assertIn("curl ", block)
+        self.assertIn("sha256sum --check --strict", block)
+        self.assertIn("${GITLEAKS_VERSION}_linux_x64.tar.gz", block)
+        self.assertNotIn("if ", block)
 
 
-@unittest.skipUnless(GITLEAKS, "CRUX_GITLEAKS names no Gitleaks binary (the secret-scan check sets it)")
+@unittest.skipUnless(GITLEAKS, f"{TEST_BINARY} names no Gitleaks binary (the secret-scan check sets it)")
 class Scan(unittest.TestCase):
     """The script fails on a finding anywhere in the tracked files, and only there."""
 
     def run_scan(self, files, untracked=None, ignore=()):
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
-            for name in (SCRIPT, "scripts/framework/framework_trees.py"):
-                (repo / name).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(ROOT / name, repo / name)
+            (repo / SCRIPT).parent.mkdir(parents=True)
+            (repo / SCRIPT).write_text(script_with_local_binary(GITLEAKS))
+            (repo / "scripts/framework").mkdir(parents=True)
+            shutil.copy2(ROOT / "scripts/framework/framework_trees.py", repo / "scripts/framework")
             files = {".gitleaksignore": "".join(f"# Test entry\n{line}\n" for line in ignore), **files}
             for name, text in files.items():
                 (repo / name).parent.mkdir(parents=True, exist_ok=True)
@@ -150,8 +180,7 @@ class Scan(unittest.TestCase):
             for name, text in (untracked or {}).items():
                 (repo / name).parent.mkdir(parents=True, exist_ok=True)
                 (repo / name).write_text(text)
-            env = {key: value for key, value in os.environ.items() if key != "CRUX_GITLEAKS"}
-            env["CRUX_GITLEAKS"] = GITLEAKS
+            env = {key: value for key, value in os.environ.items() if key != TEST_BINARY}
             return subprocess.run(["bash", SCRIPT], cwd=repo, capture_output=True, text=True, env=env)
 
     def clean_files(self):
@@ -161,9 +190,9 @@ class Scan(unittest.TestCase):
         result = self.run_scan(self.clean_files())
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
-    def test_the_log_says_that_the_local_binary_is_used(self):
+    def test_the_copy_does_not_start_the_scan_tests_again(self):
         result = self.run_scan(self.clean_files())
-        self.assertIn("Using the local Gitleaks binary of CRUX_GITLEAKS", result.stderr)
+        self.assertIn("the scan tests did not run", result.stderr)
 
     def test_a_token_in_a_framework_path_fails_the_scan(self):
         token = fake_token()
