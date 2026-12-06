@@ -1,6 +1,6 @@
 # Choosing an API for product code
 
-This page tells an application developer where each kind of product code goes. It adds no public interface. [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) decides the rule and the shared-state pattern below; the [platform direction review](research/platform-direction-review.md) holds the reasoning and the alternatives. The product template carries the domain include check and the shared-state example. The three layers that the rule builds on are in [Three layers for a product](architecture.md#three-layers-for-a-product-adr-0001).
+This page tells an application developer where each kind of product code goes. It adds no public interface. [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) decides the rule and the shared-state pattern below; the [platform direction review](research/platform-direction-review.md) holds the reasoning and the alternatives. The application template carries the domain include check and the shared-state example. The three layers that the rule builds on are in [Three layers for a product](architecture.md#three-layers-for-a-product-adr-0001).
 
 ## The rule: three questions
 

@@ -6,7 +6,7 @@ For the contracts and a prose inventory, see the [capability inventory](architec
 
 ## Summary
 
-One line per component and for the framework, quoted from the [readiness table](#readiness-table), which holds the sources, the file variants and the compositions. Each cell repeats words of the same component's readiness cell: the provisional tier, the strongest evidence recorded and the known blockers or gaps. A semicolon separates two quoted parts. The evidence levels E1 to E4 are defined in [How to read this](#how-to-read-this). Where this summary and the readiness table differ, the readiness table holds.
+One line per component and for the framework, quoted from the [readiness table](#readiness-table), which holds the sources, the file variants and the compositions. Each cell repeats words of the same component's readiness cell: the provisional tier, the strongest evidence recorded and the known blockers or gaps. In any cell, a semicolon separates quoted parts, and a cell can hold more than two. The evidence levels E1 to E4 are defined in [How to read this](#how-to-read-this). Where this summary and the readiness table differ, the readiness table holds.
 
 | Component | Provisional tier | Evidence level | Main limit |
 | --- | --- | --- | --- |

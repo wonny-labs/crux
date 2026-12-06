@@ -64,7 +64,7 @@ Read these Crux guides:
 
 - [Choosing an API](../choosing-an-api.md)
 - [Composition interfaces](../composition-interfaces.md)
-- [Product Composition Guide](../product-composition.md), with its [product template](../../templates/product/README.md)
+- [Product Composition Guide](../product-composition.md), with its [application template](../../templates/product/README.md)
 - [Component readiness](../component-readiness.md)
 
 ## Where to read next

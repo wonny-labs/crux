@@ -122,7 +122,7 @@ The File provider on Reliance Edge needs a mounted volume, and a composition mou
 | Check | Where | Status |
 |---|---|---|
 | The header compiles alone against a stand-in for `<zephyr/fs/fs.h>`, includes no other native header, has one definition, and gives the same value through the private header; the samples and fixtures name the type through the public header; this document and the readiness table record the tier | `tests/build/test_file_reliance_edge_zephyr_public.py`, Host | run locally; Host CI had not run when this was written |
-| The product template's domain check rejects the new header as a composition interface | `tests/build/test_product_template.py`, Host | run locally; Host CI had not run when this was written |
+| The application template's domain check rejects the new header as a composition interface | `tests/build/test_product_template.py`, Host | run locally; Host CI had not run when this was written |
 | A consumer mounts and formats a Reliance Edge volume on the eMMC simulator using only the public header | `tests/native/file_emmc_composition`, `native_sim`: `scripts/test-storage-emmc.sh` | **not run locally** (Docker); left to CI |
 | The two samples and the configuration fixture build without the private include path | Zephyr CI: `scripts/test-file-emmc-compile.sh` and `scripts/test-storage-emmc.sh` | **not run locally** (Docker); left to CI |
 | The tier is Experimental | The header's `Status:` line and the readiness table | recorded |
