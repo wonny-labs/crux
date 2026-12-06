@@ -37,6 +37,7 @@ The [plan](plans/secure-boot-development-plan.md) has six phases. Two work items
 | --- | --- |
 | I review secure boot and update for a product: what exists, what is verified, what is open? | [Secure boot and update review](secure-boot-and-update-review.md) |
 | I run the bench tests on a board: how, with which expected results? | [Secure boot board test procedure](secure-boot-board-test-procedure.md) (not yet run) |
+| I build and sign my product's image with my own key: which steps, and how do I check each? | [Secure boot and update in a product](boot-in-a-product.md) |
 | How do I build an image with MCUboot for the RT1060-EVK Rev B, and what does CI check? | [Boot composition](boot-composition.md) |
 | I take the composition to another i.MX RT1062 board (QSPI NOR or eMMC): what carries over, and what do I check or supply? | [Boot composition on an RT1062 product board](boot-porting-rt1062.md) |
 | Do two builds of the composition reproduce, and how would that be checked? | [Boot composition reproducibility](boot-reproducibility.md) (prepared, not run) |

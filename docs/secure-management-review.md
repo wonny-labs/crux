@@ -1,6 +1,7 @@
 # Secure management: a review guide
 
-Status: a guide for a reviewer who must judge the secure communication and management stack of Crux for a real product, from the documents alone. It adds no behaviour and no decision. Each claim cites the code, a test or a document that was read on `origin/main` for this guide, and a claim that could not be checked is marked **unverified**. A product checks its own board with its own board test procedure; this repository has none for the management services. Terms are in [the glossary](management-glossary.md), and the product integration steps are in [secure management in a product](management-in-a-product.md).
+Status: a guide for a reviewer who must judge the secure communication and management stack of Crux for a real product, from the documents alone. It adds no behaviour and no decision. Each claim cites the code, a test or a document that was read on `origin/main` for this guide, and a claim that could not be checked is marked **unverified**.
+The [security assumptions of a product composition](#security-assumptions-of-a-product-composition), the [evidence for each part](#evidence-for-each-part), [what CI covers](#what-ci-covers), the [clients](#clients-that-ran) and [browsers](#browsers) that ran and the [product guide's snippets](#the-product-guides-snippets) cite their documents, which were not re-read against the code for this guide. A product checks its own board with its own board test procedure; this repository has none for the management services. Terms are in [the glossary](management-glossary.md), and the product integration steps are in [secure management in a product](management-in-a-product.md).
 
 **Nothing in the management stack has run on a board.** Every result is a Host test, a `native_sim` run or a compile for RT1060-EVKB. Two board compositions exist and neither has run: the RT1060-EVKB bench image on the Wolf profile, which refuses to start in `main()` and has never been programmed, and the [Mbed management image](rt1060-mbed-management-image.md) (HTTPS only, Mbed profile), which `psa-crypto.yml` cross-builds, without flashing, on each pull request and push to `main`; the step passed on `main` at `164b0428`: [what is verified, and where](#what-is-verified-and-where).
 
@@ -155,6 +156,21 @@ The model rests on these **assumptions**, each from the cited document and none 
 5. The product binds the listeners to a management interface (`CONFIG_CRUX_WEB_BIND_ADDRESS`, `CONFIG_CRUX_SSH_BIND_ADDRESS`); by default they listen on every address.
 6. The image has no Zephyr shell: the shell rule refuses `CONFIG_SHELL` in a management image that is not marked as a development image ([shell rule](cli-contract.md#zephyr-shell-rule)). No document records the image check on an image that sets `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH`.
 
+### Security assumptions of a product composition
+
+| Assumption | State | Source |
+| --- | --- | --- |
+| The [test certificate](../tests/native/tls_offload_probe/credentials/README.md), which each `native_sim` build generates as `tls_test_credentials/test-server.crt`, has an unprotected key and is a `CA:TRUE` certificate. **It must never ship in a product.** The listener of every `native_sim` composition serves it today. The RT1060 bench image does not: the test certificate's header (`test_tls_credentials.h:10`) refuses every build but `native_sim`, and the bench image's code generates a certificate and registers it with Zephyr's TLS credentials before the listener starts. That image is compile-only, refuses to start in `main()`, and no board has ever run it. | A product must install its own. [TLS certificate](tls-certificate.md) step 6 describes the hand-off. No `native_sim` composition does it, and the bench image does it only in code that has compiled and refuses to start, and that no board has run. | [TLS certificate](tls-certificate.md), [services image](native-management-services.md), [bench image](rt1060-management-image-feasibility.md) |
+| First connection to a device: the product's user checks the SHA-256 fingerprint by hand, which is trust on first use. | Procedure written. The composition must print the fingerprint. | [TLS certificate](tls-certificate.md#the-first-connection) |
+| The private key of the device certificate sits in RAM as PKCS #8 for the life of the program. | By design. The store's confidentiality basis applies to the stored copy only. | [TLS certificate](tls-certificate.md) |
+| The credential store is **not confidential** on the planned basis, and entropy on `native_sim` is test-only, so no token or key strength is shown. | Declared | [Credential store](credential-store.md), [PSA design](psa-crypto-design.md) |
+| The shell rule (L5): an image that has `CONFIG_CRUX_CLI`, `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH` and is not marked as a development image must have no Zephyr shell. | Checked at configuration for every image. Whether it ran on the integrated image is not recorded in a document. An image that selects SFTP alone still selects `CONFIG_CRUX_SSH`. | [Command line contract](cli-contract.md#zephyr-shell-rule) |
+| No HSTS and no CORS header. Plain HTTP is not offered, and no redirect exists. | Real on `native_sim` | [Web session](web-session.md#rules) |
+| TLS 1.3 only. | Declared, not yet final: [open items](#open-items), HTTPS approval A2 | [HTTPS composition](https-composition.md) |
+| A listener accepts on its interface. Which interface is the product's. | Not built | [Integrated image](ssh-integrated-image.md) |
+| Silent clients hold server resources: a bound, not a defence. A web client that trickles its headers is closed at `CONFIG_CRUX_WEB_HEADER_DEADLINE_MS` from its first byte, 10 s by default, but one that reconnects holds a slot for up to that long per connection, and a body trickled after the server's own plain `404` or `405` has no time limit. | Declared; the header deadline's `native_sim` cases are recorded in the pull request that adds it | [Issue #268](https://github.com/wonny-labs/crux/issues/268), [Web contract](web-contract.md#trickled-headers-the-header-phase-deadline) |
+| A refusal by the SSH provider before a callback emits no event. A refused CSRF token or `Origin`, the SSH limit and a missing host key do emit. | Reserved for the SSH refusal; the others tested on the Host only | The events table of the [product guide](management-in-a-product.md#errors-and-events) |
+
 ## What is verified, and where
 
 | Area | Host | `native_sim` | Target compile | Board |
@@ -174,6 +190,74 @@ What exists for a board, exactly:
 - **One Mbed-profile image meant to run**, `samples/boards/nxp/mimxrt1060_evk/web_management`: HTTPS only, no refusal switch, a RAM disk, and a test-only first account that is off by default. Its static Host checks run (`tests/build/test_management_mbed_rt1060_image.py`), and its cross-build check, `scripts/test-management-mbed-rt1060.sh build`, runs in CI: `psa-crypto.yml` runs it, without flashing, on each pull request and push to `main`; the step passed on `main` at `164b0428`, and the script checks that the linked ELF defines the start functions of the services and holds no Wolf or SSH symbol. It has not run on a board ([Mbed management image](rt1060-mbed-management-image.md)).
 - **A plan for a board run**, which is not an approval and has not run. Its blocker table has nine rows; by its [state of 2026-11-14](rt1060-bench-image-plan.md#state-on-2026-11-14) the tool rows are merged, and still open are the first real freeze and the registration of the bench profile, the refusal in `main()` (B3), the named reset step (B5) and the approval itself (B9) ([what blocks the plan](rt1060-bench-image-plan.md#what-blocks-the-plan-today)).
 - No record under `docs/evidence/` shows a management image running on a board.
+
+### Evidence for each part
+
+The parts are those of [what you get](management-in-a-product.md#what-you-get-and-what-is-not-built) in the product guide.
+**Real** means that the code a product links ran, with real cryptography and a real client, on `native_sim`.
+**Faked** means that a test double stands in, and a product must supply the real thing.
+**Untested** means that no run exists.
+
+| Part | Evidence |
+| --- | --- |
+| Access core | Real on `native_sim` with the PSA ports. Host on fakes. |
+| Credential store | Real on `native_sim`. Entropy is test-only there. |
+| Factory reset | Both erases and the restart run on `native_sim`. |
+| Security events | Real on `native_sim`. |
+| HTTPS adapter | Real on `native_sim`, both TLS profiles. |
+| Login, sessions, CSRF and `Origin` checks | Real over HTTPS on `native_sim`. |
+| Status, configuration, account routes | Real over HTTPS on `native_sim`. A configuration save has no provider, so none succeeds. |
+| Network settings routes | Real over HTTPS on `native_sim` with a no-op apply port. Nothing is applied to an interface, and nothing can be saved. |
+| Reboot routes | **Host only for the routes: the only image that composes them is the RT1060 Mbed image, which has not run.** The service itself starts in one `native_sim` fixture (`CONFIG_CRUX_REBOOT`), which makes no request, so nothing calls a real reset. |
+| Packaged web assets | Real on `native_sim`. Chrome loaded both examples over HTTPS. |
+| TLS certificate model | Real on `native_sim` on both PSA providers. **The listener of every `native_sim` composition still serves the declared test certificate**, whose key is unprotected. The RT1060 bench image registers a generated one in code that is compile-only: the image refuses to start, and no board has run it. |
+| Command line, serial | Host. On `native_sim` the serial console with `!setup` runs in the test fixture `tests/native/cli_console`, on an emulated UART, and in the framework's interactive image (Twister scenario `crux.framework.native_sim.interactive`), through a pseudo-terminal. The framework's images and the application template also compose it (`CONFIG_CRUX_CLI_CONSOLE`), including their RT1060-EVKB builds. LPUART3 wiring compiles for RT1060-EVKB. |
+| Command line over SSH | Real on `native_sim` with OpenSSH 9.6. |
+| SFTP | Real on `native_sim` with OpenSSH 9.6. Two recorded WinSCP 6.7 runs. |
+| Example frontends | Mock in CI. Chrome over HTTPS on `native_sim`. |
+
+### What CI covers
+
+"CI" means the automated checks that run on a pull request; on GitHub they are the workflows under `.github/workflows`, which the table names. A row marked local ran only on a developer's machine, and its result is recorded in the cited document.
+
+| Area | In CI | Only local |
+| --- | --- | --- |
+| Web adapter, Host | `host.yml`: `scripts/test-web.sh host`, Access, command line, the command line over SSH under ThreadSanitizer | |
+| Web adapter on `native_sim` | `zephyr.yml`: plain HTTP (`scripts/test-web.sh native`) and packaged assets (`scripts/test-web-assets.sh native`) | |
+| HTTPS, Mbed profile | `psa-crypto.yml`: the management composition, and the adapter over HTTPS. Login and sessions run there over plain HTTP. The services image runs in the same Mbed mode. | |
+| HTTPS, **Wolf profile** | | Local only. A default workflow must not fetch a GPL stack. |
+| SSH on `native_sim` (provider, CLI, SFTP, integrated image) | CLI entry points compile for `native_sim` and RT1060-EVKB in `zephyr.yml`. | **OpenSSH runs on `native_sim`**: `scripts/test-ssh-provider.sh`, `scripts/test-ssh-sftp-native.sh`, `scripts/test-ssh-integrated.sh`. No workflow runs these scripts or builds the RT1060 bench image (`tests/zephyr/management_rt1060_compile`), so the Wolf profile, SSH and SFTP have no `native_sim` or target run in CI (the Host tests of the command line over SSH run in `host.yml`). |
+| Module integration of Access, the store and the events (`CRUX_ACCESS`; its tier is in the [product guide's Kconfig table](management-in-a-product.md#kconfig)) | `host.yml` runs all of `tests/build`, so the static checks of `test_management_module.py`, for Access, the store, the events, the Configuration service and the status service. Existing `zephyr.yml` and `psa-crypto.yml` steps still build and pass with the module's symbols unset. | `scripts/test-management-module.sh` (the `native_sim` fixture `tests/native/management_module`, the four refusals and the default-off check) has no workflow step; it runs locally. |
+| Browser cases against firmware (`e2e-mbed`, `e2e-wolf`) | | **Local only.** No workflow runs them. |
+| Browser cases on the mock, the Angular example, the specification lint | `web.yml` | |
+| Firefox and Chromium header capture, WinSCP | | By hand |
+| RT1060-EVKB | Compiles in CI for some parts (the web adapter on Mbed, the PSA ports) | Nothing runs on a board. `scripts/test-management-mbed-rt1060.sh build`, the cross-build check of the [Mbed management image](rt1060-mbed-management-image.md), runs in `psa-crypto.yml` on each pull request and push to `main` that changes more than documentation, without flashing. |
+
+### Clients that ran
+
+| Client | What ran | Source |
+| --- | --- | --- |
+| OpenSSH 9.6 | Every case of the provider, CLI and SFTP records, in a container, against `native_sim`. Rekeys that the client starts. | [Provider record](ssh-wolf-provider.md#results) |
+| OpenSSH 9.9 | `mlkem768x25519-sha256`, `curve25519-sha256` and `ecdh-sha2-nistp256` each log in by key, on the development machine | [Provider record](ssh-wolf-provider.md#results) |
+| WinSCP 6.7 on Windows 11 | Two recorded SFTP runs against a `native_sim` image, one with keepalive on | [SFTP design](sftp-design.md#winscp) |
+| PuTTY, interactive | **None.** | [SFTP design](sftp-design.md#winscp) |
+| Any other client, OpenSSH 10.1 | **Not run** | [Provider record](ssh-wolf-provider.md#what-was-not-verified) |
+
+### Browsers
+
+| Browser | What ran | Not shown |
+| --- | --- | --- |
+| Chrome (headless, through Playwright) | **Both examples end to end over HTTPS** on `native_sim`, both TLS profiles: 38 of the 65 shared cases, on each example. | A successful configuration save (no provider). Reboot (not composed). Timing is emulated. [End to end](web-e2e-native.md) |
+| Chromium 152 (in an Electron host) | Header capture over plain HTTP on `localhost`, by hand. The `Secure` cookies were kept. | HTTPS |
+| Firefox 159.0.1 | Header capture over plain HTTP, by a script, and over HTTPS by hand, in a container | Loading a packaged folder. Not in CI. [Web contract](web-contract.md#header-capture), [HTTPS composition](https-composition.md) |
+| **Safari** | **Never run against firmware.** One observation by hand, **on the mock server of the web examples only**: a `Secure` cookie set over plain HTTP did not work in Safari. Firmware over HTTPS in Safari was not run. | Everything else. The 825-day rule for TLS server certificates is untested: [TLS certificate](tls-certificate.md), decision A. [Web session](web-session.md#decisions-taken-without-an-answer) |
+| **Edge** | **Never run** | |
+
+No issue tracks running firmware in Safari ([Web contract](web-contract.md#header-capture)).
+
+### The product guide's snippets
+
+**Which snippets were compiled or run.** None was compiled or run as written. The names and arguments were checked by reading `cmake/CruxWebAssets.cmake`, `cmake/CruxWebRoutes.cmake`, `components/ssh/ports/zephyr/wolf_ssh_settings.cmake`, `zephyr/Kconfig`, the `sources.cmake` files that set the four `CRUX_WEB_*_ROUTES` variables, and the two test images `tests/native/management_services` and `tests/native/management_ssh`, which use the same calls and ran. A product's own paths, `src/my_routes.c`, and a product build were **not** tried. No Dev Container and no west build ran for the product guide.
 
 ## Test evidence matrix
 
