@@ -19,7 +19,7 @@ NEW_PAGES = ("docs/framework/README.md", "docs/framework/first-change.md", "docs
 # Documents whose wording this change owns. Findings are kept as recorded and are not listed.
 OWNED = (
     "docs/framework/repository-readme.md", "docs/framework/README.md", "docs/framework/first-change.md", "docs/framework/reviewing.md",
-    "docs/framework/adding-a-capability.md", "docs/framework/glossary.md", "docs/framework/architecture.md", "docs/framework/composition-zone.md",
+    "docs/framework/adding-a-capability.md", "docs/glossary.md", "docs/framework/architecture.md", "docs/framework/composition-zone.md",
 )
 # Pages that another change writes. A link to one of them is checked as soon as the page, or the
 # heading for an anchor, exists, and is skipped while it is missing. Remove an entry from this set
@@ -122,11 +122,10 @@ class Index(unittest.TestCase):
         rows = [line for line in read("docs/framework/README.md").splitlines()
                 if line.startswith("|") and "](" in line]
         self.assertGreaterEqual(len(rows), len(documents()))
-        # The type names are the ones the documentation guidelines define in "Page types and homes".
-        types = set(re.findall(r"(?m)^\| ([A-Z][A-Za-z -]+?) \| \[",
-                               section("docs/framework/documentation-guidelines.md", "Page types and homes")
-                               .split("Each fact has one home")[0]))
-        self.assertEqual({"Entry", "Tutorial", "How-to guide", "Reference", "Explanation", "Dated"}, types)
+        # The type names are the ones the documentation guidelines define in "One purpose per page".
+        types = set(re.findall(r"(?m)^\| \*\*([A-Z][A-Za-z -]+?)\*\*",
+                               section("docs/documentation-guidelines.md", "2. One purpose per page")))
+        self.assertEqual({"Entry", "Tutorial", "How-to guide", "Reference", "Explanation", "Dated", "Template"}, types)
         for row in rows:
             cells = [c.strip() for c in row.strip().strip("|").split("|")]
             self.assertEqual(3, len(cells), row)
@@ -202,29 +201,29 @@ class Glossary(unittest.TestCase):
     )
 
     def test_the_glossary_defines_the_new_entries(self):
-        body = read("docs/framework/glossary.md")
+        body = read("docs/glossary.md")
         for entry in self.ENTRIES:
             self.assertRegex(body, rf"(?m)^\*\*{re.escape(entry)}\.\*\*", entry)
 
     def test_the_glossary_says_what_product_means_and_does_not_mean(self):
-        body = flat("docs/framework/glossary.md")
+        body = flat("docs/glossary.md")
         # Approved behaviour change: the entry takes Crux's sense of the word.
         self.assertIn("a firmware repository outside this repository that is built on Crux", body)
         self.assertIn("This repository is not a product.", body)
 
     def test_the_composition_entry_lists_four_meanings(self):
-        part = re.search(r"\*\*Composition\.\*\*(.*?)\n\n\*\*", read("docs/framework/glossary.md"), re.S)
+        part = re.search(r"\*\*Composition\.\*\*(.*?)\n\n\*\*", read("docs/glossary.md"), re.S)
         self.assertIsNotNone(part)
         self.assertGreaterEqual(len(re.findall(r"(?m)^\d\. ", part.group(1))), 4)
 
     def test_the_owner_entries_agree_with_the_readme_and_security(self):
-        glossary = flat("docs/framework/glossary.md")
+        glossary = flat("docs/glossary.md")
         self.assertIn("the repository owner", flat("docs/framework/security.md"))
         self.assertIn("\"the repository owner\"", glossary)
         self.assertIn("the repository owner", flat("docs/framework/repository-readme.md"))
 
     def test_the_verdict_entry_matches_contributing(self):
-        glossary = flat("docs/framework/glossary.md")
+        glossary = flat("docs/glossary.md")
         contributing = flat("docs/framework/contributing.md")
         self.assertIn("`PASS`, `REVISE` or `ESCALATE`", contributing)
         for needle in ("`PASS`", "`REVISE`", "`ESCALATE`", "one re-check",
@@ -233,7 +232,7 @@ class Glossary(unittest.TestCase):
 
     def test_the_reviewed_files_entry_points_at_the_list(self):
         self.assertIn("adding-a-capability.md#files-that-need-a-reviewed-change",
-                      read("docs/framework/glossary.md"))
+                      read("docs/glossary.md"))
         self.assertIn("files-that-need-a-reviewed-change", anchors("docs/framework/adding-a-capability.md"))
 
 
@@ -247,7 +246,7 @@ class Terminology(unittest.TestCase):
             for old in self.OLD_NAMES:
                 self.assertNotIn(old, body, f"{name}: {old}")
         self.assertIn("the product include check", flat("docs/framework/composition-zone.md"))
-        self.assertIn("the product include check", flat("docs/framework/glossary.md"))
+        self.assertIn("the product include check", flat("docs/glossary.md"))
 
     def test_the_new_pages_use_no_process_wording(self):
         for name in NEW_PAGES:
@@ -275,7 +274,7 @@ class Terminology(unittest.TestCase):
         }
         for term in ("EVKB", "SNTP", "Twister"):
             self.assertIn(term, body, term)
-        glossary = flat("docs/framework/glossary.md")
+        glossary = flat("docs/glossary.md")
         for term in rules:
             self.assertIn(term, glossary, term)
         for term, pattern in rules.items():
@@ -359,9 +358,10 @@ class EntryPageHomes(unittest.TestCase):
             self.assertNotIn(moved, flat("docs/framework/repository-readme.md"), moved)
 
     def test_the_glossary_platform_entry_is_one_line_with_a_link(self):
-        entry = re.search(r"(?ms)^\*\*Platform\.\*\*.*?(?=\n\n)", read("docs/framework/glossary.md")).group(0)
+        entry = re.search(r"(?ms)^\*\*Platform\.\*\*.*?(?=\n\n)", read("docs/glossary.md")).group(0)
         self.assertEqual(1, len(entry.splitlines()))
-        for needle in ("(https://github.com/wonny-labs/crux)", "Zephyr", "this firmware"):
+        # Approved change (one glossary for all of Crux): "this firmware" of the framework's own glossary is a product's firmware.
+        for needle in ("(https://github.com/wonny-labs/crux)", "Zephyr", "a product's firmware"):
             self.assertIn(needle, entry, needle)
 
 

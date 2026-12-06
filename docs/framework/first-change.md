@@ -6,7 +6,7 @@ machine, commit it, and read what CI and the reviewer do next. The example chang
 steps. You do not need to keep it.
 
 Read the [README](repository-readme.md) and [CONTRIBUTING.md](contributing.md) first if you have not. Words such as
-`PASS`, "owner" and "pin" are in the [glossary](glossary.md).
+`PASS`, "owner" and "pin" are in the [glossary](../glossary.md).
 
 ## 1. What you need
 

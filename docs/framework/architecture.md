@@ -2,7 +2,7 @@
 
 This page explains how the repository is built, for a reader who has not seen Crux or this
 repository before. Terms in italics on first use, and the words "product", "platform" and "composition",
-are used as the [glossary](glossary.md#product-platform-and-composition) explains. What exists is in the
+are used as the [glossary](../glossary.md#product-platform-and-composition) explains. What exists is in the
 [roadmap](roadmap.md), and the rules for a change are in [CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework).
 
 ## What the controller is and does
@@ -21,8 +21,8 @@ It adds no interface to a Crux component; its own public headers are a framework
 
 The framework builds two images of `tests/framework/fixture/image/`, each for the board and in CI:
 
-- `base`: the controller image with every framework service and no application ([definition](glossary.md#framework-and-build-configurations)).
-- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](glossary.md#framework-and-build-configurations)).
+- `base`: the controller image with every framework service and no application ([definition](../glossary.md#framework-and-build-configurations)).
+- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](../glossary.md#framework-and-build-configurations)).
 
 The base image is `tests/framework/fixture/image/` with the fragment `tests/framework/fixture/image/conf/base.conf` and the board overlays `net.overlay`,
 `management.overlay` and `retained.overlay`; its services are those of [The framework](#the-framework).

@@ -221,7 +221,7 @@ class Tracking(unittest.TestCase):
         # The roadmap no longer links the tracking history: how the work was tracked is not status.
         # Approved change (one documentation set): the tracking history page is deleted, so
         # no page links it; the roadmap keeps the one current fact.
-        for name in ("docs/framework/README.md", "docs/framework/glossary.md"):
+        for name in ("docs/framework/README.md", "docs/glossary.md"):
             self.assertNotIn("history/board-runs-and-tracking.md", text(name), name)
         self.assertIn("Nothing has been filed in Crux", text("docs/framework/roadmap.md"))
 
@@ -371,7 +371,7 @@ class GenericWording(unittest.TestCase):
         self.assertEqual([], self.NUMBER.findall(" ".join(self.west_comments().split())))
 
     def test_the_glossary_states_the_queue_removal_without_a_number(self):
-        entry = text("docs/framework/glossary.md")
+        entry = text("docs/glossary.md")
         entry = entry[entry.index("**Frozen headers.**"):]
         entry = entry[: entry.index("**", len("**Frozen headers.**"))]
         self.assertEqual([], self.NUMBER.findall(entry))
@@ -385,15 +385,16 @@ class GenericWording(unittest.TestCase):
 
     def test_the_documents_say_the_ci_where_the_sentence_is_not_about_github(self):
         self.assertNotIn("GitHub Actions", text("docs/framework/roadmap.md"))
-        self.assertNotIn("GitHub Actions", text("docs/framework/glossary.md"))
+        self.assertNotIn("GitHub Actions", text("docs/glossary.md"))
 
 
 class ParagraphRules(unittest.TestCase):
     """The guidelines carry Crux's paragraph and blank-line rules, and no page has two blank lines in a row."""
 
     def test_the_guidelines_state_the_paragraph_and_blank_line_rules(self):
-        body = text("docs/framework/documentation-guidelines.md")
-        self.assertIn("\n## Paragraphs and line breaks\n", (ROOT / "docs/framework/documentation-guidelines.md").read_text())
+        # One set of guidelines covers the framework pages: docs/documentation-guidelines.md.
+        body = text("docs/documentation-guidelines.md")
+        self.assertIn("\n### Paragraphs and line breaks\n", (ROOT / "docs/documentation-guidelines.md").read_text())
         for rule in ("one sentence on each line", "Do not reflow text that a change does not otherwise touch",
                      "one blank line between paragraphs and around every heading, list, table and fenced code block",
                      "Never put two blank lines in a row", "https://sembr.org/",

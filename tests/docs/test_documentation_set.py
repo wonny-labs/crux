@@ -406,6 +406,121 @@ class Guides(unittest.TestCase):
             self.assertIn(page, linked)
 
 
+class OneDocumentationRuleSet(unittest.TestCase):
+    """One set of documentation guidelines and one glossary cover all of Crux, the framework included."""
+
+    GUIDE = "docs/documentation-guidelines.md"
+
+    def test_the_framework_pages_point_at_the_one_guideline_and_glossary(self):
+        guide = read("docs/framework/documentation-guidelines.md")
+        self.assertIn("](../documentation-guidelines.md)", guide)
+        self.assertNotIn("| # | Test |", guide)
+        self.assertLessEqual(len(guide.splitlines()), 10)
+        glossary = read("docs/framework/glossary.md")
+        self.assertIn("](../glossary.md)", glossary)
+        self.assertNotIn("**Area words", glossary)
+        # Pages that link these anchors keep working; each anchor points to the merged section.
+        for heading in ("Product, platform and composition", "Framework and build configurations",
+                        "Boundary and zones", "People and board procedures"):
+            self.assertIn(f"\n## {heading}\n", glossary)
+            slug = heading.lower().replace(",", "").replace(" ", "-")
+            self.assertIn(f"](../glossary.md#{slug})", section("docs/framework/glossary.md", f"## {heading}"))
+            self.assertIn(f"\n## {heading}\n", read("docs/glossary.md"))
+
+    def test_contributing_names_the_one_guideline_and_the_merged_checks(self):
+        body = flat("CONTRIBUTING.md")
+        self.assertIn("follows the [documentation guidelines](docs/documentation-guidelines.md)", body)
+        self.assertIn("[glossary](docs/glossary.md)", body)
+        self.assertIn("`tests/build/test_docs_page_types.py`", body)
+        self.assertIn("`tests/docs/test_stable_anchors.py`", body)
+        self.assertNotIn("tests/framework/tooling/test_docs_page_types.py", body)
+        self.assertNotIn("docs/framework/documentation-guidelines.md", body)
+
+    def test_the_glossary_keeps_the_profile_choice_of_https(self):
+        self.assertIn("The Mbed TLS profile selects Mbed TLS for HTTPS", flat("docs/glossary.md"))
+
+    def test_the_framework_specification_links_the_glossary_itself(self):
+        spec = read("docs/framework/design/controller-framework-spec.md")
+        self.assertNotIn("](../glossary.md", spec)
+        self.assertNotIn("`docs/framework/glossary.md`", spec)
+        self.assertIn("](../../glossary.md", spec)
+
+    def test_the_framework_map_describes_the_pointer_pages(self):
+        rows = [line for line in read("docs/framework/README.md").splitlines() if line.startswith("| [")]
+        for page, target in (("glossary.md", "../glossary.md"),
+                             ("documentation-guidelines.md", "../documentation-guidelines.md")):
+            row = next(r for r in rows if r.startswith(f"| [{page}]({page})"))
+            self.assertIn(f"]({target})", row, row)
+
+    def test_the_glossary_holds_the_framework_terms(self):
+        body = read("docs/glossary.md")
+        for entry in ("Platform", "Portable component", "Framework", "Area words `framework` and `app`",
+                      "Composition", "Composition interface", "Frozen headers", "Provider", "Linux",
+                      "`native_sim`", "EVKB", "Owner", "Decision codes", "Time Authority", "west"):
+            self.assertRegex(body, rf"(?m)^\*\*{re.escape(entry)}\.\*\*", entry)
+        # One entry per term.
+        terms = re.findall(r"(?m)^\*\*(.+?)\.\*\*", body)
+        self.assertEqual(sorted(set(terms)), sorted(terms))
+
+    def test_the_guideline_covers_the_framework_pages(self):
+        body = flat(self.GUIDE)
+        self.assertIn("`docs/framework/`", body)
+        for home in ("framework/roadmap.md", "evidence/framework/README.md", "framework/composition-zone.md",
+                     "decisions/0008-versioning-and-release-rules.md"):
+            self.assertIn(home, body)
+        self.assertIn("its VS Code tasks and debug profiles, and the log it expects", body)
+
+    def test_section_5_keeps_limits_at_their_point_of_use(self):
+        body = section(self.GUIDE, "### Limits stay where the reader uses them")
+        for needle in ("experimental", "unsupported configuration", "physical verification", "security limit",
+                       "conditions of use", "one short sentence", "provenance", "change narrative",
+                       "only in the change that fixes the page"):
+            self.assertIn(needle, body)
+
+    def test_section_7_sets_the_operating_system_and_platform_wording(self):
+        body = section(self.GUIDE, "## 7. Operating systems, Zephyr and other platforms")
+        for needle in ("any operating system", "Zephyr-based platform", "side by side", "\"Linux\"",
+                       "\"Host (Linux)\"", "`host-sanitize`", "`scripts/check-host.sh`",
+                       "architecture.md#component-ownership-and-source-layout", "official Zephyr page",
+                       "prerequisite", "previous platform", "FreeRTOS", "lwIP", "migration guide",
+                       "Dated pages"):
+            self.assertIn(needle, body)
+
+    def test_section_3_keeps_the_cited_targets(self):
+        body = section(self.GUIDE, "### Paths and anchors that other files cite")
+        self.assertIn("tests/docs/test_stable_anchors.py", body)
+        self.assertIn("heading at the old place", body)
+
+    def test_every_description_gives_the_guideline_scope(self):
+        # The guideline covers the Markdown under docs/ and every README.md, not every Markdown page.
+        places = {
+            "guideline": flat(self.GUIDE),
+            "CONTRIBUTING.md": " ".join(section("CONTRIBUTING.md", "## Documentation").split()),
+            "framework pointer page": flat("docs/framework/documentation-guidelines.md"),
+        }
+        for place, body in places.items():
+            with self.subTest(place=place):
+                self.assertFalse("every markdown page" in body.lower(), "names every Markdown page")
+                self.assertTrue("Markdown under `docs/`" in body and "every `README.md`" in body,
+                                "does not name the Markdown under docs/ and every README.md")
+
+    def test_the_stable_anchor_descriptions_say_only_registered_targets_are_checked(self):
+        # The test reads its own TARGETS list; it does not search the repository for references.
+        checks_row = next(line for line in read(self.GUIDE).splitlines()
+                          if line.startswith("| [`test_stable_anchors.py`]"))
+        places = {
+            "guideline section 3": section(self.GUIDE, "### Paths and anchors that other files cite"),
+            "guideline checks table": checks_row,
+            "CONTRIBUTING.md": section("CONTRIBUTING.md", "## Documentation"),
+            "test module docstring": read("tests/docs/test_stable_anchors.py").split('"""')[1],
+        }
+        for place, text in places.items():
+            with self.subTest(place=place):
+                text = " ".join(text.split())
+                self.assertTrue("registered" in text and "not every reference" in text,
+                                "does not say that only registered targets are checked, not every reference")
+
+
 TEMPLATE_README = "templates/product/README.md"
 STARTING_POINT = "## Choose a starting point"
 STARTING_POINT_ANCHOR = "templates/product/README.md#choose-a-starting-point"

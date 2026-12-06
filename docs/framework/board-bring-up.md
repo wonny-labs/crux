@@ -4,7 +4,7 @@ This page is for running an image of this repository on the NXP RT1060-EVKB Rev 
 debug and recovery are on the Crux board pages, and the Dev Container with the probe and the J-Link software is Crux's
 ([J-Link and usbipd guide](../board-jlink-usbipd.md)); this page holds only what is specific to the framework: its
 base image and its build command, the connection of the probe, the checks in the container, its VS Code tasks and
-debug profiles, and the network and console values of the base image. The [glossary](glossary.md) defines the terms.
+debug profiles, and the network and console values of the base image. The [glossary](../glossary.md) defines the terms.
 
 **Authorisation.** Physical programming, reset and any other operation on the board need the project
 owner's explicit authorisation for each task (for example one run of one image), a verified target, probe and flash configuration, and a
