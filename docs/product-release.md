@@ -19,6 +19,21 @@ Each one restates a requirement that its linked source holds.
 5. **CI gate.** The product's own CI runs the Crux checks and keeps the results ([Who owns what](product-composition.md#who-owns-what)), including the [whole-repository include check](../templates/product/README.md#check-the-whole-product-repository).
 6. **SBOM prerequisites.** The build sets `CONFIG_BUILD_OUTPUT_META`, which the template sets, and the workspace has the Python package `spdx-python-model` for SPDX 3.0 ([SBOM](product-composition.md#sbom)).
 
+## Before you ship
+
+Crux's defaults suit development, not a shipped device. Decide each point below for the product before the first release; the linked page holds the fact and its evidence.
+
+1. **Listener addresses.** The web and SSH listeners bind to every address unless the composition sets one ([What you get, and what is not built](management-in-a-product.md#what-you-get-and-what-is-not-built), row "Interface binding").
+2. **TLS certificate.** Every `native_sim` composition serves the test certificate, which must never ship; the product installs its own ([Security assumptions](management-in-a-product.md#security-assumptions)).
+3. **Credential store.** The credential store is not confidential ([Security assumptions](management-in-a-product.md#security-assumptions)).
+4. **Debug port and serial downloader.** On the RT1060-EVKB, debug is not locked ([threat model](secure-boot-and-update-review.md#8-threat-model-summary-and-assumptions)) and the ROM serial downloader stays reachable; closing either is a product choice ([per-board inputs](boot-porting-rt1062.md#3-what-must-be-re-derived-or-measured-per-board), row "Boot mode and serial downloader access").
+5. **Boot profile.** No check confirms that a product's boot composition keeps signature validation on and leaves out development entry points ([What stays out](boot-emmc-boot-path.md#what-stays-out)).
+
+Checks that exist today:
+
+- The release image has no RTT console ([check](rtt-development-console.md#check-that-a-release-image-has-no-rtt)).
+- The eMMC image tool refuses a bootloader that trusts a published MCUboot test key ([Signing key](boot-emmc-boot-path.md#signing-key)).
+
 ## Release flow
 
 Release from a fresh workspace and a frozen manifest. West does not update a project's git remote when a manifest URL changes, so a reused workspace can record an old location.

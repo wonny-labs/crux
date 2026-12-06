@@ -20,6 +20,8 @@ This page defines the terms and decision codes that the Crux documentation uses.
 | **Bench image** | The management image built for the RT1060 EVKB board (`tests/zephyr/management_rt1060_compile`), described in [the bench image plan](rt1060-bench-image-plan.md). Not a product image |
 | **Sysbuild** | Zephyr's way to build several images, here MCUboot and the application, in one build |
 | **RAM load, trailer** | The MCUboot mode that copies the signed application to RAM and starts it there. The trailer is the state area at the end of an image slot (magic, `image_ok`, `copy_done`) that MCUboot and the image-state contract read and write |
+| **Rollback protection** (anti-rollback) | A device's refusal to install or start a firmware image older than an allowed minimum, so that an older signed image with a fixed vulnerability cannot be brought back. Rollback protection is not enabled and the update agent reads no security counter ([update agent contract](update-agent-contract.md#design-choices-and-their-sources)) |
+| **Security counter** | An integer in a signed firmware image, separate from its version number, that a device can compare with a stored minimum for rollback protection |
 | **HAB** | The i.MX RT boot ROM's check of the first-stage image. See the [HAB status page](boot-hab-status.md) |
 | **Host** | The Linux development and test composition on a developer machine or in CI. It is not an Embedded Linux product variant |
 | **`native_sim`** | Zephyr's simulated board, which runs a Zephyr image as a process on the Host. A `native_sim` result does not prove behaviour on a board |
