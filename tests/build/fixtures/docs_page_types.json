@@ -190,41 +190,22 @@
   },
   "allowlist": {
     "docs/access-contract.md": {
-      "history": 1,
-      "status": 2
-    },
-    "docs/architecture.md": {
-      "status": 16
+      "history": 1
     },
     "docs/board-image-profiles.md": {
-      "status": 14
+      "status": 5
     },
     "docs/boot-composition.md": {
       "status": 1
     },
-    "docs/boot-image-inspection.md": {
-      "status": 1
-    },
     "docs/boot-overview.md": {
-      "status": 5
-    },
-    "docs/boot-porting-rt1062.md": {
-      "status": 1
-    },
-    "docs/build.md": {
       "status": 2
     },
     "docs/choosing-an-api.md": {
-      "status": 4
+      "status": 1
     },
     "docs/ci-zephyr-shards.md": {
       "history": 1
-    },
-    "docs/cli-contract.md": {
-      "status": 1
-    },
-    "docs/coding-guidelines.md": {
-      "status": 1
     },
     "docs/compatibility-table.md": {
       "provenance": 1
@@ -233,19 +214,14 @@
       "provenance": 1
     },
     "docs/composition-interfaces.md": {
-      "provenance": 1,
-      "status": 5
+      "provenance": 1
     },
     "docs/configuration-contract.md": {
       "history": 1,
       "provenance": 1
     },
     "docs/credential-store.md": {
-      "provenance": 1,
-      "status": 1
-    },
-    "docs/driver-review-checklist.md": {
-      "status": 2
+      "provenance": 1
     },
     "docs/web-e2e-native.md": {
       "history": 2,
@@ -257,37 +233,33 @@
     },
     "docs/file-composition-interface.md": {
       "provenance": 3,
-      "status": 5
+      "status": 2
     },
     "docs/file-contract.md": {
-      "provenance": 2,
-      "status": 1
+      "provenance": 2
     },
     "docs/file-service-contract.md": {
       "provenance": 1
     },
     "docs/gpio-contract.md": {
-      "status": 4
+      "status": 1
     },
     "docs/https-composition.md": {
       "status": 1
     },
     "docs/i2c-contract.md": {
-      "status": 4
+      "status": 1
     },
     "docs/image-state-contract.md": {
       "history": 1,
       "provenance": 2,
-      "status": 3
+      "status": 1
     },
     "docs/logging-contract.md": {
       "history": 1
     },
-    "docs/management-glossary.md": {
-      "status": 1
-    },
     "docs/management-in-a-product.md": {
-      "status": 18
+      "status": 2
     },
     "docs/microsd-physical-gate.md": {
       "provenance": 1
@@ -296,35 +268,31 @@
       "status": 1
     },
     "docs/native-interface-policy.md": {
-      "provenance": 1,
-      "status": 1
-    },
-    "docs/native-management-composition.md": {
-      "status": 2
+      "provenance": 1
     },
     "docs/network-settings-service.md": {
-      "status": 2
+      "status": 1
     },
     "docs/networking-contract.md": {
       "provenance": 1
     },
     "docs/porting-to-a-new-board.md": {
-      "status": 8
+      "status": 2
     },
     "docs/product-composition.md": {
       "history": 1,
-      "status": 3
+      "status": 1
     },
     "docs/reboot-service.md": {
       "history": 1,
       "status": 1
     },
     "docs/release-bundle-checker.md": {
-      "status": 3
+      "status": 1
     },
     "docs/secure-boot-and-update-review.md": {
       "provenance": 11,
-      "status": 9
+      "status": 3
     },
     "docs/secure-boot-bench-session.md": {
       "status": 1
@@ -334,23 +302,17 @@
       "status": 1
     },
     "docs/secure-boot-verification-ladder.md": {
-      "status": 6
+      "status": 2
     },
     "docs/secure-management-review.md": {
-      "status": 4
-    },
-    "docs/security-event-contract.md": {
-      "status": 1
-    },
-    "docs/serial-contract.md": {
-      "status": 1
+      "status": 3
     },
     "docs/sftp-design.md": {
       "provenance": 2,
       "status": 1
     },
     "docs/spi-contract.md": {
-      "status": 4
+      "status": 1
     },
     "docs/ssh-provider-contract.md": {
       "history": 1,
@@ -374,19 +336,18 @@
       "provenance": 1
     },
     "docs/thread-sync.md": {
-      "history": 1,
-      "status": 5
+      "history": 1
     },
     "docs/time-contract.md": {
       "status": 1
     },
     "docs/tls-certificate.md": {
       "history": 1,
-      "status": 5
+      "status": 4
     },
     "docs/vendor-kits.md": {
       "history": 1,
-      "status": 2
+      "status": 1
     },
     "docs/web-assets.md": {
       "status": 1
@@ -396,36 +357,23 @@
       "status": 1
     },
     "docs/web-management-apis.md": {
-      "status": 2
+      "status": 1
     },
     "docs/web-session.md": {
-      "status": 6
+      "status": 2
     },
     "docs/writing-a-product-driver.md": {
       "status": 3
     },
-    "samples/core_product/README.md": {
-      "status": 2
-    },
-    "templates/product/README.md": {
-      "status": 5
-    },
     "tools/device_control/README.md": {
       "history": 1
-    },
-    "docs/framework/contributing.md": {
-      "provenance": 1,
-      "verification": 1
-    },
-    "docs/framework/release.md": {
-      "status": 1
     },
     "docs/framework/adding-a-capability.md": {
       "history": 1,
       "verification": 1
     },
     "docs/framework/architecture.md": {
-      "verification": 3
+      "verification": 2
     },
     "docs/framework/native-setup.md": {
       "verification": 3
@@ -434,10 +382,10 @@
       "verification": 2
     },
     "docs/framework/roadmap.md": {
-      "verification": 5
+      "verification": 3
     },
     "docs/framework/troubleshooting.md": {
-      "verification": 8
+      "verification": 7
     }
   }
 }
