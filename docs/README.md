@@ -141,8 +141,8 @@ The records of the tests behind a contract are under [Studies and records](#stud
 
 ### Secure management
 
-A product team that consumes Crux as a west module starts with [Secure management in a product](management-in-a-product.md): what to enable, what is not built, limits, tested clients and browsers, and the open decisions.
-To judge what is verified before a product relies on it, read the [secure management review guide](secure-management-review.md).
+A product team that consumes Crux as a west module starts with [Secure management in a product](management-in-a-product.md): what to enable, what is not built, and limits.
+To judge what is verified before a product relies on it, read the [secure management review guide](secure-management-review.md): the evidence for each part, tested clients and browsers, what CI covers, and the open decisions.
 
 | Topic | Pages |
 | --- | --- |
@@ -158,7 +158,7 @@ To judge what is verified before a product relies on it, read the [secure manage
 
 ## Secure boot and firmware update
 
-1. The [boot overview](boot-overview.md), then the [secure boot and update review](secure-boot-and-update-review.md).
+1. The [boot overview](boot-overview.md), then the [secure boot and update review](secure-boot-and-update-review.md). A product team that builds and signs its image follows [secure boot and update in a product](boot-in-a-product.md).
 2. [Boot composition](boot-composition.md) and [taking the composition to an RT1062 product board](boot-porting-rt1062.md) (its eMMC variant is section 4), and the [eMMC boot path](boot-emmc-boot-path.md) design for the first-stage image and the RAM-resident bootloader.
 3. Developer tools, not Crux interfaces: the [boot image inspection](boot-image-inspection.md) and the [boot reproducibility check](boot-reproducibility.md).
 4. The [verification ladder](secure-boot-verification-ladder.md): which level of test can prove which claim.

@@ -19,7 +19,7 @@ Suggested order:
 4. Take the open decisions of section 10. Each row gives the current recommendation and its source.
 5. Use "How to challenge this page" at the end as a list of review questions.
 
-Who reviews what: a firmware reviewer takes sections 2, 4 and 5 and the build evidence; a security reviewer takes sections 3, 6 and 8; a storage reviewer takes section 7; the decision makers take section 10. The page for people who will run the bench tests is the board test procedure. No bench test has run.
+Who reviews what: a firmware reviewer takes sections 2, 4 and 5 and the build evidence; a security reviewer takes sections 3, 6 and 8; a storage reviewer takes section 7; the decision makers take section 10. The page for people who will run the bench tests is the board test procedure. No bench test has run. A product team that builds and signs its image follows [secure boot and update in a product](boot-in-a-product.md).
 
 ## 2. Architecture and chain of trust as built
 
@@ -59,7 +59,7 @@ The four board files hold only this placement: MCUboot's RAM moved to OCRAM2, it
 **Keys: the public test key for builds; a private development key for bench tests (decision 18).**
 
 - The sysbuild default key at v4.4.2 is MCUboot's published test key `root-ec-p256.pem`. The CI check uses it and the build log warns that it is for debug use. **It is public. Images signed with it must never be programmed to a board.** It signs no release (**Verified by build**, [boot composition](boot-composition.md)).
-- This repository holds no signing key and no script or build step that generates an MCUboot signing key; a tester generates a private development key at the bench (decision 18). The [HAB signing test](boot-hab-status.md#software-signing-test-throwaway-keys-no-board) creates and deletes throwaway HAB keys on each run. A test checks that no key or certificate file sits beside the board files (**Verified in repository**). A product passes its own key with `-DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE`.
+- This repository holds no signing key and no script or build step that generates an MCUboot signing key; a tester generates a private development key at the bench (decision 18). The [HAB signing test](boot-hab-status.md#software-signing-test-throwaway-keys-no-board) creates and deletes throwaway HAB keys on each run. A test checks that no key or certificate file sits beside the board files (**Verified in repository**). How a product builds with its own key is in [secure boot and update in a product](boot-in-a-product.md).
 - The Zephyr MCUboot port holds exactly one key, so a leaked signing key can only be answered by a new bootloader with another key (**Verified on pinned source**; the upstream statement of the problem is an open proposal, not a shipped feature).
 - For board tests, the project owner decided on 2 November 2026 that a fixed development key is generated outside the repository, in a directory that is not shared, when a hardware test is approved, and that only its public key is committed then ([boot and update investigation, owner decision 18](boot-update-investigation.md)). No such key exists yet.
 - `imgtool` is Apache-2.0. It imports `cryptography`, `cbor2`, `intelhex` and `click`; the Python of the unmodified Dev Container bootstrap has no `cryptography` and no `cbor2`, so a signing build needs its own environment (**Inference**, WP1a finding F5).
@@ -215,6 +215,7 @@ Unless a row says otherwise, nothing below is adopted. Recommendations are the o
 | Page | One line |
 | --- | --- |
 | [boot-overview.md](boot-overview.md) | Orientation, phases and what is merged |
+| [boot-in-a-product.md](boot-in-a-product.md) | The steps a product follows to build and sign with its own key |
 | [boot-composition.md](boot-composition.md) | The build recipe, the argument set, what the build produces |
 | [evidence/boot-composition/wp1a-evidence.md](evidence/boot-composition/wp1a-evidence.md) | WP1a builds, sysbuild mechanisms, layout decision, M7 baseline |
 | [plans/secure-boot-development-plan.md](plans/secure-boot-development-plan.md) | Phases, decisions D1 to D10, trust levels, tooling, risks |

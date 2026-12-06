@@ -1,12 +1,17 @@
 # Secure management in a product
 
-Status: a guide for a product team that uses Crux as a west module and wants HTTPS web management, the SSH command line and SFTP, without reading the code. It adds no behaviour and no decision. Each statement cites a document or a file, and says whether it is **real**, **faked** or **untested**. The page is not re-verified with every change: the authoritative state is the code and the CI at the revision you use. Known lag: this page says no image composes the serial console, while `tests/native/cli_console` composes it on `native_sim`; the code wins.
+Status: a how-to for a product team that uses Crux as a west module and wants HTTPS web management, the SSH command line and SFTP, without reading the code.
+It says what to enable, what to provide yourself, and how to operate the result.
+It adds no behaviour and no decision.
+The evidence behind each part, the security assumptions, the clients and browsers that ran, what CI covers and the open decisions are in the [secure management review guide](secure-management-review.md), which is also the page for reviewing the security model.
+The page is not re-verified with every change: the authoritative state is the code and the CI at the revision you use. Known lag: this page says no image composes the serial console, while `tests/native/cli_console` composes it on `native_sim`; the code wins.
 
 This guide composes the services yourself (ADR-0004 Route A, which [ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) M5 keeps); the optional [framework](framework/README.md) composes them for a product in its base image.
 
-To review the security model, read the [secure management review guide](secure-management-review.md); to check a board on your own bench, use your own board test procedure: none exists in this repository.
+To check a board on your own bench, use your own board test procedure: none exists in this repository.
 
-**Nothing in this guide has run on a board.** Every result is Host, `native_sim` or a compile for RT1060-EVKB. `native_sim` uses the host's TCP stack and a test entropy source, so a result there shows that protocols and algorithms run, and not that anything is fast, small or safe on a device. See [what "real" means on `native_sim`](psa-crypto-design.md#what-real-means-on-native_sim).
+**Nothing in this guide has run on a board.**
+What ran, and at which level (Host, `native_sim` or a compile for RT1060-EVKB), is in [what is verified, and where](secure-management-review.md#what-is-verified-and-where).
 
 The terms are in [the glossary](management-glossary.md). How to read the tables:
 
@@ -14,30 +19,30 @@ The terms are in [the glossary](management-glossary.md). How to read the tables:
 | --- | --- |
 | **Real** | The code that a product links ran, with real cryptography and a real client, on `native_sim`. |
 | **Host** | Ran in a Host test, usually on fakes of the layers around it. |
-| **Faked** | A test double stands in. A product must supply the real thing. |
-| **Untested** | No run exists. |
 | **Not built** | The code does not exist. |
 | "must" | The build or the program enforces it. A product team cannot choose otherwise without changing Crux. |
 
 ## What you get, and what is not built
 
-| Part | What it gives a product | Evidence | Where |
-| --- | --- | --- | --- |
-| Access core | Accounts, roles, permissions and sessions that every channel shares. 8 session slots, slot 0 reserved for serial. | Real on `native_sim` with the PSA ports. Host on fakes. | [Access contract](access-contract.md) |
-| Credential store | Accounts, device keys and certificates in two sealed slots. Protection basis is a device ID, and the store is **not confidential**. | Real on `native_sim`. Entropy is test-only there. | [Credential store](credential-store.md) |
-| Factory reset | An erase of the credential store, or of its accounts only, for a trigger that the product owns. Crux offers no trigger. | Both erases and the restart run on `native_sim`. | [Factory reset](#factory-reset) |
-| Security events | Bounded records of management activity, through Logging. No persistence. | Real on `native_sim`. | [Security event contract](security-event-contract.md) |
-| HTTPS adapter | The Zephyr HTTP server behind a route table with a mandatory access class. TLS 1.3 only, one suite, no plain listener. | Real on `native_sim`, both TLS profiles. | [HTTPS composition](https-composition.md), [web contract](web-contract.md) |
-| Login, sessions, CSRF and `Origin` checks | Cookie sessions, a synchronizer token, `Origin` verification and a custom header on the login poll. | Real over HTTPS on `native_sim`. | [Web session](web-session.md) |
-| Status, configuration, account routes | `GET /api/v1/status`, the configuration list, read, update and save. | Real over HTTPS on `native_sim`. A configuration save has no provider, so none succeeds. | [Management APIs](web-management-apis.md) |
-| Network settings routes | `GET` and `PUT /api/v1/network`. | Real over HTTPS on `native_sim` with a no-op apply port. Nothing is applied to an interface, and nothing can be saved. | [Network settings](network-settings-service.md) |
-| Reboot routes | `GET` and `POST /api/v1/system/reboot`. | **Host only for the routes: the only image that composes them is the RT1060 Mbed image, which has not run.** The service itself starts in one `native_sim` fixture (`CONFIG_CRUX_REBOOT`), which makes no request, so nothing calls a real reset. | [Reboot service](reboot-service.md) |
-| Packaged web assets | A built frontend folder, compressed, hashed and served as public `GET` routes, with a content policy and a size budget. | Real on `native_sim`. Chrome loaded both examples over HTTPS. | [Web assets](web-assets.md) |
-| TLS certificate model | A P-256 key and a self-signed certificate made at first boot, requests, and checked uploads. | Real on `native_sim` on both PSA providers. **The listener of every `native_sim` composition still serves the declared test certificate**, whose key is unprotected. The RT1060 bench image registers a generated one in code that is compile-only: the image refuses to start and has not run on a board. | [TLS certificate](tls-certificate.md) |
-| Command line, serial | Registry, login, first-account setup `!setup`. | Host. The serial console is **composed in no image**. LPUART3 wiring compiles for RT1060-EVKB. | [Command line contract](cli-contract.md) |
-| Command line over SSH | `shell` and `exec` entry points on the wolfSSH provider. | Real on `native_sim` with OpenSSH 9.6. | [Command line over SSH](cli-over-ssh.md), [integrated image](ssh-integrated-image.md) |
-| SFTP | File transfer on the file service, direct writes only, no times. | Real on `native_sim` with OpenSSH 9.6. Two recorded WinSCP 6.7 runs. | [SFTP design](sftp-design.md) |
-| Example frontends | A Preact and an Angular example, and a mock server. Examples, not a product interface. | Mock in CI. Chrome over HTTPS on `native_sim`. | [Web guide](../web/README.md), [end to end](web-e2e-native.md) |
+What ran for each part is in [evidence for each part](secure-management-review.md#evidence-for-each-part).
+
+| Part | What it gives a product | Where |
+| --- | --- | --- |
+| Access core | Accounts, roles, permissions and sessions that every channel shares. 8 session slots, slot 0 reserved for serial. | [Access contract](access-contract.md) |
+| Credential store | Accounts, device keys and certificates in two sealed slots. Protection basis is a device ID, and the store is **not confidential**. | [Credential store](credential-store.md) |
+| Factory reset | An erase of the credential store, or of its accounts only, for a trigger that the product owns. Crux offers no trigger. | [Factory reset](#factory-reset) |
+| Security events | Bounded records of management activity, through Logging. No persistence. | [Security event contract](security-event-contract.md) |
+| HTTPS adapter | The Zephyr HTTP server behind a route table with a mandatory access class. TLS 1.3 only, one suite, no plain listener. | [HTTPS composition](https-composition.md), [web contract](web-contract.md) |
+| Login, sessions, CSRF and `Origin` checks | Cookie sessions, a synchronizer token, `Origin` verification and a custom header on the login poll. | [Web session](web-session.md) |
+| Status, configuration, account routes | `GET /api/v1/status`, the configuration list, read, update and save. | [Management APIs](web-management-apis.md) |
+| Network settings routes | `GET` and `PUT /api/v1/network`. | [Network settings](network-settings-service.md) |
+| Reboot routes | `GET` and `POST /api/v1/system/reboot`. | [Reboot service](reboot-service.md) |
+| Packaged web assets | A built frontend folder, compressed, hashed and served as public `GET` routes, with a content policy and a size budget. | [Web assets](web-assets.md) |
+| TLS certificate model | A P-256 key and a self-signed certificate made at first boot, requests, and checked uploads. | [TLS certificate](tls-certificate.md) |
+| Command line, serial | Registry, login, first-account setup `!setup`. | [Command line contract](cli-contract.md) |
+| Command line over SSH | `shell` and `exec` entry points on the wolfSSH provider. | [Command line over SSH](cli-over-ssh.md), [integrated image](ssh-integrated-image.md) |
+| SFTP | File transfer on the file service, direct writes only, no times. | [SFTP design](sftp-design.md) |
+| Example frontends | A Preact and an Angular example, and a mock server. Examples, not a product interface. | [Web guide](../web/README.md), [end to end](web-e2e-native.md) |
 
 What is **not built**, and so is the product's work or an open decision:
 
@@ -60,10 +65,12 @@ The numbers follow the order of a first integration. Steps 1 to 3 are the same f
 1. **Import Crux and fetch the optional stacks.** Import `crux` in your west manifest, as the [product template](../templates/product/west.yml) does, and enable the group that holds the TLS and SSH libraries: `west config manifest.group-filter -- +crux-secure-management`, then `west update`. The group is off by default in Crux's manifest. The template's manifest switches it on for the Mbed profile and blocks the wolf projects by name, so a product on the Wolf profile removes those three names from its `name-blocklist`. See [product composition](product-composition.md).
 2. **Choose a TLS profile.** The Mbed profile gives HTTPS only. The Wolf profile gives HTTPS and SSH, because wolfSSH needs wolfSSL, and `CONFIG_CRUX_SSH` is refused with Mbed at configuration. The Wolf profile also needs a Zephyr patch for its TLS socket backend that this repository does not store, and how a product applies it is not decided yet (the recommended route is a Zephyr fork in your own manifest): [HTTPS composition](https-composition.md#how-a-product-applies-the-wolfssl-patch). The public wolfSSL and wolfSSH are offered under GPL-3.0-or-later or a commercial licence: [product composition](product-composition.md), licence bullet.
 3. **Set the Kconfig symbols.** The table [below](#kconfig) lists the web and SSH symbols that Crux defines. `zephyr/Kconfig` has others, such as `CRUX_CLI` and `CRUX_DEVELOPMENT_IMAGE`, which the command line contract describes. The network, TLS credentials, PSA algorithm, key type and file system symbols, but not the locks of the PSA core (see below), come from the profile files that the test images use, which are the reference: [`tests/native/management_composition/profile-psa.conf`](../tests/native/management_composition/profile-psa.conf), [`tests/native/web_https/mbed.conf`](../tests/native/web_https/mbed.conf) or [`wolf.conf`](../tests/native/web_https/wolf.conf), and [`tests/native/management_services/prj.conf`](../tests/native/management_services/prj.conf). **For SSH** the reference list is the one in [`tests/native/management_ssh/CMakeLists.txt`](../tests/native/management_ssh/CMakeLists.txt): it adds [`tests/native/tls_offload_probe/wolf.conf`](../tests/native/tls_offload_probe/wolf.conf) and [`components/ssh/ports/zephyr/wolf-ssh.conf`](../components/ssh/ports/zephyr/wolf-ssh.conf). The module refuses `CONFIG_CRUX_SSH` unless `CONFIG_WOLFSSH_SETTINGS_FILE` is `crux_wolfssh_settings.h`, which `wolf-ssh.conf` sets. **SSH also needs the security event core at link time**: the access adapter calls `crux_security_event_emit`, so an image that selects `CONFIG_CRUX_SSH` must link the core, or it does not link. `CONFIG_CRUX_ACCESS` builds it, because it selects `CONFIG_CRUX_SECURITY_EVENT`; a composition that gets Access some other way links the core itself. **The locks of the Mbed profile's PSA core** are a public module option, not a test file: set `CONFIG_CRUX_PSA_THREADING=y` (**Experimental**), as the snippet below does. `CONFIG_CRUX_ACCESS` refuses an Mbed profile image without locks, and the refusal names this option. A product that has locks of its own sets `CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE` to its header instead and leaves this option off.
+   **Pass:** the configuration completes, and the build's `zephyr/.config` still sets each `CONFIG_CRUX_*` symbol that you asked for. Zephyr turns a symbol with an unmet dependency into `n` with a warning only ([`CRUX_SSH`](#kconfig)).
 4. **Name the routes and the frontend in CMake.** See the snippet below.
 5. **Write the composition.** Start the layers in the [boot order](#boot-order). A product writes this code. The test composition is [`tests/native/management_composition/composition`](../tests/native/management_composition/composition), and it is **test-only**: it refuses to build outside a declared `native_sim` test image.
 6. **Provide what is not built**: the host key, the first account, user keys, the certificate, the frontend, the interface binding. See the table above.
 7. **Review the route list.** `crux_web_routes(... REVIEWED <file>)` fails the build for a public or session-only route that is not on your reviewed list. Start from [`components/web/reviewed-routes.txt`](../components/web/reviewed-routes.txt), and add the one line `public GET @assets` if you package a folder, as [`tests/native/management_services/reviewed-routes.txt`](../tests/native/management_services/reviewed-routes.txt) does.
+   **Pass:** the build completes with your reviewed list.
 
 The snippet below shows the Crux part of a product's `CMakeLists.txt` and `prj.conf`. `CRUX_DIR` is the directory of the `crux` project in your workspace, and the product sets it. The test images compute their own from the location of their `CMakeLists.txt`.
 
@@ -113,8 +120,7 @@ CONFIG_CRUX_SSH_PORT=22
 ```
 
 **The snippet is not complete.** The route sources also need their `CRUX_WEB_SESSION_SOURCES`, `CRUX_WEB_SESSION_PSA_PORT`, `CRUX_WEB_MANAGEMENT_SOURCES` and `CRUX_WEB_MANAGEMENT_NETWORK_SOURCES` added to `app`, the adapter linked, and the services started, which `services.cmake` and `crux_native_management_services.c` show for the test image. A product writes this part.
-
-**Which snippets were compiled or run.** None was compiled or run as written. The names and arguments were checked by reading `cmake/CruxWebAssets.cmake`, `cmake/CruxWebRoutes.cmake`, `components/ssh/ports/zephyr/wolf_ssh_settings.cmake`, `zephyr/Kconfig`, the `sources.cmake` files that set the four `CRUX_WEB_*_ROUTES` variables, and the two test images `tests/native/management_services` and `tests/native/management_ssh`, which use the same calls and ran. A product's own paths, `src/my_routes.c`, and a product build were **not** tried. No Dev Container and no west build ran for this guide.
+The snippets were not compiled or run as written: [what was checked](secure-management-review.md#the-product-guides-snippets).
 
 ## Boot order
 
@@ -301,15 +307,7 @@ The authority is the [identifier table](security-event-contract.md#what-exists).
 | User keys | `ssh-ed25519`, `ecdsa-sha2-nistp256` (P-256 only). **No RSA**, by decision. | `ssh-rsa` and `rsa-sha2-256` (refused by OpenSSH in the cases), P-384 and P-521 (refused by the Host wire checks). Access accepts the same two types and refuses a P-384 or P-521 key as `INVALID_ARGUMENT` ([Issue #316](https://github.com/wonny-labs/crux/issues/316), [Access contract](access-contract.md#user-key-types-issue-316)). |
 | Host key | Ed25519 or ECDSA P-256 | |
 
-**Clients that ran.**
-
-| Client | What ran | Source |
-| --- | --- | --- |
-| OpenSSH 9.6 | Every case of the provider, CLI and SFTP records, in a container, against `native_sim`. Rekeys that the client starts. | [Provider record](ssh-wolf-provider.md#results) |
-| OpenSSH 9.9 | `mlkem768x25519-sha256`, `curve25519-sha256` and `ecdh-sha2-nistp256` each log in by key, on the development machine | [Provider record](ssh-wolf-provider.md#results) |
-| WinSCP 6.7 on Windows 11 | Two recorded SFTP runs against a `native_sim` image, one with keepalive on | [SFTP design](sftp-design.md#winscp) |
-| PuTTY, interactive | **None.** | [SFTP design](sftp-design.md#winscp) |
-| Any other client, OpenSSH 10.1 | **Not run** | [Provider record](ssh-wolf-provider.md#what-was-not-verified) |
+The SSH clients and the browsers that ran against these images are in [clients that ran](secure-management-review.md#clients-that-ran) and [browsers](secure-management-review.md#browsers).
 
 **Licence.** wolfSSL and wolfSSH are offered under GPL-3.0-or-later or a commercial licence. Check their terms before enabling the optional group: [product composition](product-composition.md). The Mbed profile avoids wolfSSL, and then has no SSH.
 
@@ -329,16 +327,6 @@ The authority is the [identifier table](security-event-contract.md#what-exists).
 The product decides where its keys come from (a manufacturing step, a setup step, a file it reads) and how it holds them. Crux does not store them for the product: the keys live in the account store, which persists as that store does. On the RT1060-EVKB bench image the store is on a RAM disk, so keys do not survive a restart there.
 
 The example is the function `crux_native_management_ssh_add_keys` in [`tests/native/management_composition/composition/crux_native_management_ssh.c`](../tests/native/management_composition/composition/crux_native_management_ssh.c): it decodes one key, given as hex in the test arguments (`-testargs key=...`), and adds it to each listed account with an administrator session. A product takes its key from its own source and passes the decoded blob. Treat it as a shape to follow, not as code to ship: it is test-only and refuses to build outside a declared `native_sim` test image.
-
-## Browsers
-
-| Browser | What ran | Not shown |
-| --- | --- | --- |
-| Chrome (headless, through Playwright) | **Both examples end to end over HTTPS** on `native_sim`, both TLS profiles: 38 of the 65 shared cases, on each example. | A successful configuration save (no provider). Reboot (not composed). Timing is emulated. [End to end](web-e2e-native.md) |
-| Chromium 152 (in an Electron host) | Header capture over plain HTTP on `localhost`, by hand. The `Secure` cookies were kept. | HTTPS |
-| Firefox 159.0.1 | Header capture over plain HTTP, by a script, and over HTTPS by hand, in a container | Loading a packaged folder. Not in CI. [Web contract](web-contract.md#header-capture), [HTTPS composition](https-composition.md) |
-| **Safari** | **Never run against firmware.** One observation by hand, **on the mock server of the web examples only**: a `Secure` cookie set over plain HTTP did not work in Safari. Firmware over HTTPS in Safari was not run. | Everything else. The 825-day rule for TLS server certificates is untested: [TLS certificate](tls-certificate.md), decision A. [Web session](web-session.md#decisions-taken-without-an-answer) |
-| **Edge** | **Never run** | |
 
 ## Factory reset
 
@@ -409,66 +397,23 @@ The steps are those of the factory reset, with `crux_credential_erase_accounts()
 
 `tests/native/management_module` runs the account-only reset and the restart on a disk of its own, and the restart checks the certificate fingerprint.
 
-## Security assumptions
+## Before you ship
 
-| Assumption | State | Source |
-| --- | --- | --- |
-| The [test certificate](../tests/native/tls_offload_probe/credentials/README.md), which each `native_sim` build generates as `tls_test_credentials/test-server.crt`, has an unprotected key and is a `CA:TRUE` certificate. **It must never ship in a product.** The listener of every `native_sim` composition serves it today. The RT1060 bench image does not: the test certificate's header (`test_tls_credentials.h:10`) refuses every build but `native_sim`, and the bench image's code generates a certificate and registers it with Zephyr's TLS credentials before the listener starts. That image is compile-only, refuses to start in `main()` and has never run on a board. | A product must install its own. [TLS certificate](tls-certificate.md) step 6 describes the hand-off. No `native_sim` composition does it, and the bench image does it only in code that has compiled, refuses to start and has not run on a board. | [TLS certificate](tls-certificate.md), [services image](native-management-services.md), [bench image](rt1060-management-image-feasibility.md) |
-| First connection to a device: the product's user checks the SHA-256 fingerprint by hand, which is trust on first use. | Procedure written. The composition must print the fingerprint. | [TLS certificate](tls-certificate.md#the-first-connection) |
-| The private key of the device certificate sits in RAM as PKCS #8 for the life of the program. | By design. The store's confidentiality basis applies to the stored copy only. | [TLS certificate](tls-certificate.md) |
-| The credential store is **not confidential** on the planned basis, and entropy on `native_sim` is test-only, so no token or key strength is shown. | Declared | [Credential store](credential-store.md), [PSA design](psa-crypto-design.md) |
-| The shell rule (L5): an image that has `CONFIG_CRUX_CLI`, `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH` and is not marked as a development image must have no Zephyr shell. | Checked at configuration for every image. Whether it ran on the integrated image is not recorded in a document. An image that selects SFTP alone still selects `CONFIG_CRUX_SSH`. | [Command line contract](cli-contract.md#zephyr-shell-rule) |
-| No HSTS and no CORS header. Plain HTTP is not offered, and no redirect exists. | Real on `native_sim` | [Web session](web-session.md#rules) |
-| TLS 1.3 only. | Declared, not yet final: [decided and open](#decided-and-open) | [HTTPS composition](https-composition.md) |
-| A listener accepts on its interface. Which interface is the product's. | Not built | [Integrated image](ssh-integrated-image.md) |
-| Silent clients hold server resources: a bound, not a defence. A web client that trickles its headers is closed at `CONFIG_CRUX_WEB_HEADER_DEADLINE_MS` from its first byte, 10 s by default, but one that reconnects holds a slot for up to that long per connection, and a body trickled after the server's own plain `404` or `405` has no time limit. | Declared; the header deadline's `native_sim` cases are recorded in the pull request that adds it | [Issue #268](https://github.com/wonny-labs/crux/issues/268), [Web contract](web-contract.md#trickled-headers-the-header-phase-deadline) |
-| A refusal by the SSH provider before a callback emits no event. A refused CSRF token or `Origin`, the SSH limit and a missing host key do emit. | Reserved for the SSH refusal; the others tested on the Host only | See the events table |
+<a id="security-assumptions"></a>
+<a id="what-ci-covers"></a>
+<a id="browsers"></a>
+<a id="decided-and-open"></a>
 
-## What CI covers
+1. Check each row of the [security assumptions](secure-management-review.md#security-assumptions-of-a-product-composition) against your image.
+   In particular, never ship the test certificate that every `native_sim` composition serves: install your own.
+2. Read the [open items](secure-management-review.md#open-items): each open decision there is a limit or a task for your product.
+3. Check [what CI covers](secure-management-review.md#what-ci-covers) and test the rest on your own image and board.
 
-"CI" means the automated checks that run on a pull request; on GitHub they are the workflows under `.github/workflows`, which the table names. A row marked local ran only on a developer's machine, and its result is recorded in the cited document.
-
-| Area | In CI | Only local |
-| --- | --- | --- |
-| Web adapter, Host | `host.yml`: `scripts/test-web.sh host`, Access, command line, the command line over SSH under ThreadSanitizer | |
-| Web adapter on `native_sim` | `zephyr.yml`: plain HTTP (`scripts/test-web.sh native`) and packaged assets (`scripts/test-web-assets.sh native`) | |
-| HTTPS, Mbed profile | `psa-crypto.yml`: the management composition, and the adapter over HTTPS. Login and sessions run there over plain HTTP. The services image runs in the same Mbed mode. | |
-| HTTPS, **Wolf profile** | | Local only. A default workflow must not fetch a GPL stack. |
-| SSH on `native_sim` (provider, CLI, SFTP, integrated image) | CLI entry points compile for `native_sim` and RT1060-EVKB in `zephyr.yml`. | **OpenSSH runs on `native_sim`**: `scripts/test-ssh-provider.sh`, `scripts/test-ssh-sftp-native.sh`, `scripts/test-ssh-integrated.sh`. No workflow runs these scripts or builds the RT1060 bench image (`tests/zephyr/management_rt1060_compile`), so the Wolf profile, SSH and SFTP have no `native_sim` or target run in CI (the Host tests of the command line over SSH run in `host.yml`). |
-| Module integration of Access, the store and the events (`CRUX_ACCESS`, Experimental) | `host.yml` runs all of `tests/build`, so the static checks of `test_management_module.py`, for Access, the store, the events, the Configuration service and the status service. Existing `zephyr.yml` and `psa-crypto.yml` steps still build and pass with the module's symbols unset. | `scripts/test-management-module.sh` (the `native_sim` fixture `tests/native/management_module`, the four refusals and the default-off check) has no workflow step; it runs locally. |
-| Browser cases against firmware (`e2e-mbed`, `e2e-wolf`) | | **Local only.** No workflow runs them. |
-| Browser cases on the mock, the Angular example, the specification lint | `web.yml` | |
-| Firefox and Chromium header capture, WinSCP | | By hand |
-| RT1060-EVKB | Compiles in CI for some parts (the web adapter on Mbed, the PSA ports) | Nothing runs on a board. `scripts/test-management-mbed-rt1060.sh build`, the cross-build check of the [Mbed management image](rt1060-mbed-management-image.md), runs in `psa-crypto.yml` on each pull request and push to `main` that changes more than documentation, without flashing. |
-
-## Decided and open
-
-Decided, and so a limit or a task for a product:
-
-- **User key types.** Access accepts and SSH offers Ed25519 and ECDSA P-256 only. Built, and tested on the Host only. A stored P-384 or P-521 key is skipped and reported ([Access contract](access-contract.md#stored-keys-of-an-unsupported-type)).
-- **SSH security events.** `ssh.auth_limit` and `ssh.host_key_missing` are emitted; refusals before the first callback stay reserved. Built, and tested on the Host only.
-- **User key registration.** The product registers keys itself ([how](#registering-a-user-key)); a command and a web API come only when a consumer needs one.
-- **Events for a refused CSRF token or `Origin`.** Emitted, with rate limiting. Built, and tested on the Host only.
-- **A server deadline for trickled headers.** A header-phase deadline, as a build-local patch ([Issue #268](https://github.com/wonny-labs/crux/issues/268)). Implemented as `CONFIG_CRUX_WEB_HEADER_DEADLINE_MS`, `native_sim` cases only ([patches README](../patches/zephyr/README.md#http-header-phase-deadline)).
-- **Events for file operations refused with no identifier.** The direction is accepted, and the row-by-row table in the [SFTP design](sftp-design.md#each-refusal-and-its-event) is a proposal ([Issue #270](https://github.com/wonny-labs/crux/issues/270)). No event is implemented yet.
-
-Not decided:
-
-| Question | Where |
-| --- | --- |
-| How a product applies the wolfSSL patch (a Zephyr fork in your own manifest is recommended) | [HTTPS composition](https-composition.md#how-a-product-applies-the-wolfssl-patch) |
-| Acceptance of the HTTPS criteria with one case open on the Wolf profile, the late first read | [HTTPS composition](https-composition.md), [Issue #280](https://github.com/wonny-labs/crux/issues/280) |
-| TLS 1.3 only as the final rule | [HTTPS composition](https-composition.md) |
-| A physical run on RT1060-EVKB, which needs its own approval | [HTTPS composition](https-composition.md) |
-| Certificate validity, the private key as PKCS #8 in RAM, `psa_sign_hash` outside the qualified subset, event identifiers | [TLS certificate](tls-certificate.md#owner-decisions-needed-before-adoption), decisions A to D |
-| Passing the terminal flag to the SSH `exec` callback | [Issue #269](https://github.com/wonny-labs/crux/issues/269) |
-
-Not built and not tracked by a decision: replacing the host key and printing its fingerprint ([wolfSSH provider](ssh-wolf-provider.md#decisions-for-review), decision 24). No issue tracks running firmware in Safari ([Web contract](web-contract.md#header-capture)).
 ## Where the evidence is
 
 | Question | Document |
 | --- | --- |
-| The security model, for a review | [Secure management review guide](secure-management-review.md) |
+| The security model, the evidence for each part, the clients and browsers that ran, what CI covers and the open decisions, for a review | [Secure management review guide](secure-management-review.md) |
 | What ran, and how | [Services image](native-management-services.md), [integrated image](ssh-integrated-image.md), [end to end](web-e2e-native.md) |
 | What each component promises | The contracts linked in the first table |
 | The API | [`web/api/openapi.yaml`](../web/api/openapi.yaml) |
