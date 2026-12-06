@@ -26,6 +26,15 @@ A usage target is not an installed package or a binary SDK.
 **Zephyr-direct.** Product code that uses Zephyr's own APIs for OS and hardware facilities, such as threads, locks, queues, devices and buses, instead of going through a Crux wrapper.
 The [developer rule](choosing-an-api.md) makes this the default for those facilities.
 
+**Crux Core** (Core). The Crux components under `components/`, with their public headers, usage targets and Zephyr module selections, without the optional framework.
+A product uses Core directly, as the [Core product sample](../samples/core_product/README.md) shows, or through the framework.
+No Core component depends on the framework ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md#decisions) M4, F3).
+
+**Execution shell** (shell). The product's environment code that owns the threads, queues and locks and is the only caller of the domain.
+In a Zephyr product it is the product's Zephyr application, such as `zephyr/` of the [Core product sample](../samples/core_product/README.md), which calls it the Zephyr shell.
+It is not the Zephyr Shell subsystem (`CONFIG_SHELL`), the interactive command line that `samples/time/shell` uses.
+The split is close to the "functional core, imperative shell" pattern (documented but optional: the screencast [Functional Core, Imperative Shell](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell), Destroy All Software, 2012).
+
 **Composition.** The word has four meanings. The context says which one is meant:
 
 1. Platform composition: the board- or project-specific configuration and initialisation that choose OS
@@ -193,6 +202,13 @@ Not a product image.
 
 **RAM load, trailer.** The MCUboot mode that copies the signed application to RAM and starts it there.
 The trailer is the state area at the end of an image slot (magic, `image_ok`, `copy_done`) that MCUboot and the image-state contract read and write.
+
+**Rollback protection** (anti-rollback). A bootloader's refusal to start a firmware image older than a minimum stored on the device.
+Rollback protection is not enabled and the update agent reads no security counter ([update agent contract](update-agent-contract.md#design-choices-and-their-sources)).
+Label: not verified.
+
+**Security counter.** An integer in a signed firmware image, separate from its version number, that a device can compare with a stored minimum for rollback protection.
+Label: not verified.
 
 **HAB.** The i.MX RT boot ROM's check of the first-stage image.
 See the [HAB status page](boot-hab-status.md).

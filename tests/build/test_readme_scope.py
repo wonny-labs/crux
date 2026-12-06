@@ -168,6 +168,24 @@ class ReadmeScopeTest(unittest.TestCase):
         self.assertNotIn("README.md#status-and-limits", section)
         self.assertIn("pin a source revision", section)
 
+    # The map links the three guides split out of the product composition guide in #703.
+    def test_the_map_links_the_product_guides_and_they_exist(self):
+        docs = ROOT / "docs" / "README.md"
+        targets = [t.partition("#")[0] for t in links_of(docs.read_text(encoding="utf-8"))]
+        for wanted in ("product-dependencies.md", "third-party-code.md", "product-release.md"):
+            with self.subTest(wanted=wanted):
+                self.assertIn(wanted, targets)
+                self.assertEqual("", unresolved(docs.parent, wanted))
+
+    # README and map link both starts of a product: the application template and the Core product sample.
+    def test_readme_and_map_link_both_starts_of_a_product_and_they_exist(self):
+        for page, prefix in ((README, ""), (ROOT / "docs" / "README.md", "../")):
+            targets = links_of(page.read_text(encoding="utf-8"))
+            for wanted in ("templates/product/README.md", "samples/core_product/README.md"):
+                with self.subTest(page=page.name, wanted=wanted):
+                    self.assertIn(prefix + wanted, targets)
+                    self.assertEqual("", unresolved(page.parent, prefix + wanted))
+
     def test_ordinary_entry_point_text_passes(self):
         text = ("Crux is a reusable embedded software platform.\n"
                 "Clone the repository and open it in the Dev Container.\n"

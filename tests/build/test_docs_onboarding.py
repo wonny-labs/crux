@@ -162,7 +162,7 @@ class Tutorial(unittest.TestCase):
             self.assertIn(ZEPHYR_DOCS + page, section(self.text, heading), heading)
         # The Crux commands of step 11 stay.
         step = section(self.text, "11. Change a Zephyr build")
-        for command in ("samples/time/shell/zephyr/boards/native_sim.conf", "-DCONFIG_BOOT_BANNER=n",
+        for command in ("templates/product/app/boards/native_sim_native_64.conf", "-DCONFIG_BOOT_BANNER=n",
                         "-DEXTRA_CONF_FILE=$PWD/build/no-banner.conf", "-t menuconfig",
                         "tests/time/zephyr/boards/native_sim_no_rtc.overlay", "zephyr.dts", ".config"):
             self.assertIn(command, step)

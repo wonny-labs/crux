@@ -21,7 +21,7 @@ that the protocols and the algorithms run for real. It does not mean that any se
 | Configuration and network saves | **No provider**: this image links no Configuration provider (decision C6). A configuration save reports `not_supported`, and a network change gets `501 not_supported`, as #281 and #287 define. | `native_sim` |
 | Listener certificate | **The declared test certificate** of #263, as in #185's image. The TLS certificate module's own certificate is generated and checked, and **not handed to the listener**: see [how #242 relies on #284](#how-this-relies-on-the-tls-certificate-decisions). | Named in results |
 | First account | **Declared test step**: serial provisioning called directly, in place of the console of #181 | Named in results |
-| Command line transport | **Test transport**: `crux_cli_exec` on the serial channel into a buffer. The serial console over Crux Serial is not composed on `native_sim`, as the [CLI contract](cli-contract.md) records. | `native_sim` |
+| Command line transport | **Test transport**: `crux_cli_exec` on the serial channel into a buffer. The serial console over Crux Serial is not composed in this image; the [CLI contract](cli-contract.md) records the images that compose it. | `native_sim` |
 | Entropy | **Test-only**, `fake_entropy_native_sim`. In any build of the services composition, a tripwire refuses it unless the image declares itself a `native_sim` test image. Other builds, such as #263's and #185's images, are outside its reach. | `native_sim`, [guards](#entropy-guards) |
 | Routes | **Exactly the components' routes**: 12 from three route sources, and the packaged folder. No test route. | Image check, driver |
 | SSH, SFTP | **Not composed in this image**: not in the list of #242's services, and wolfSSH is not in it. [The integrated image](ssh-integrated-image.md) of #197 composes them with this one, as `tests/native/management_ssh`. | |
@@ -277,7 +277,7 @@ sections and the build directory.
 | Limit | Seen as |
 | --- | --- |
 | The listener serves the declared test certificate, not the module's | Decision B is open |
-| The CLI runs over a test transport, not the serial console | No `native_sim` console exists |
+| The CLI runs over a test transport, not the serial console | This image composes no serial console ([decision 8](#decisions-for-review)) |
 | No save provider, so network and configuration changes cannot persist | Decision C6: this image links no Configuration provider |
 | The apply port applies nothing, and `GET /api/v1/network` reports no running address | #287 wrote no `net_if` port |
 | Entropy is test-only: keys, tokens and nonces repeat for a seed | Declared, and guarded |
@@ -297,7 +297,7 @@ sections and the build directory.
 | 5 | The file service's records carry the area as subject and never a file name | A file name is client input, and the port's own comment keeps refused names out | |
 | 6 | Permissions `file.read`, `file.write` and `tls.manage` are added to the composition's roles only in the services image | The file area and the certificate need them, and the other images stay unchanged | |
 | 7 | In any build of the services composition, a tripwire refuses test entropy unless the image declares itself a `native_sim` test image, and refuses Zephyr's test random generator outright. The PSA ports' own guards stay what stops a board. | The task asks for a guard on a non-test build, and `native_sim` has no other entropy driver | A product composition sets neither |
-| 8 | The command line runs through `crux_cli_exec` on a test transport | No `native_sim` serial console exists, and the CLI's own checks are what #242 needs | Compose the console on a UART emulator |
+| 8 | The command line runs through `crux_cli_exec` on a test transport | The CLI's own checks are what #242 needs. The serial console on a UART emulator is tested in `tests/native/cli_console` instead | Compose the console in this image |
 | 9 | The checks join the existing family: `check-composition-image.py --services`, `scripts/test-native-composition.sh` mbed and wolf, `check_cmake_guard.py`, `tests/build/test_composition_image.py`, `tests/management_providers` | The task asks for it, and CI's PSA workflow already runs `test-native-composition.sh mbed`, so no workflow changes | |
 | 10 | The image reuses #185's offload FIN fix copy | Without it a client that closes TCP without `close_notify` spins the Mbed server | Drop it when the driver is fixed upstream |
 | 11 | The follow-ups of the re-check on #242 are done in the documents: the clock exception in the access contract, the CPU share, the iteration mutation, and the composition directory's exemption | Small, and in documents that #242 already edits | |

@@ -119,6 +119,7 @@ west build -p always -b native_sim/native/64 -d build/hello_crux samples/hello_c
 
 Stop it with Ctrl+C. The sample's [README](../samples/hello_crux/README.md) explains how it uses Crux.
 Next, you can [run the base image interactively on your computer](framework/native-sim-interactive.md) on `native_sim`, for development only.
+That page first needs the framework's west manifest and the west group `crux-secure-management` in the workspace, as [steps 3 and 4 of the framework tutorial](framework/tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest) set them up.
 
 ### 8. Run the Time shell
 
@@ -177,7 +178,7 @@ go to CMake. They stay in the build directory's cache, so use `-p always` when y
 
 #### Kconfig
 
-A build merges Kconfig options from `prj.conf`, a board file in the application folder (for example `samples/time/shell/zephyr/boards/native_sim.conf`), the files in `-DEXTRA_CONF_FILE=<file>[;<file>...]` (a variant such as a debug profile, without editing the application) and single `-DCONFIG_<NAME>=<value>` options (a quick experiment).
+A build merges Kconfig options from `prj.conf`, a board file in the application folder, named after the board target (for example `templates/product/app/boards/native_sim_native_64.conf` for `-b native_sim/native/64`; Zephyr does not read a file named `native_sim.conf` for that target: standard Zephyr behaviour, `zephyr_build_string()` in `cmake/modules/extensions.cmake`, checked in Zephyr v4.4.0, with the pinned v4.5.0 not verified), the files in `-DEXTRA_CONF_FILE=<file>[;<file>...]` (a variant such as a debug profile, without editing the application) and single `-DCONFIG_<NAME>=<value>` options (a quick experiment).
 [Setting Kconfig configuration values](https://docs.zephyrproject.org/latest/build/kconfig/setting.html) gives the order, and [Important build system variables](https://docs.zephyrproject.org/latest/develop/application/index.html#important-build-system-variables) the options.
 
 For example, turn off Zephyr's boot banner for one build:
@@ -294,5 +295,6 @@ In VS Code, press F5 (**Run and Debug**) and pick the profile **Board: Debug**. 
 - [J-Link board route](board-jlink-usbipd.md): the other ways to debug, `west debug`, `west attach` and the VS Code profile **Board: Attach**.
 - [Choosing an API](choosing-an-api.md): where each kind of product code goes.
 - [Framework tutorial](framework/tutorial.md): the first build and run of the optional framework.
+- [Application template](../templates/product/README.md) and [Product Composition Guide](product-composition.md): start your own product repository, and the choices behind it.
 - [Test guide](../tests/README.md): every suite and the checks to run before a pull request.
 - [Documentation map](README.md): every other page, by task.

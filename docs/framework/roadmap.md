@@ -22,8 +22,10 @@ are the reference when this page and a commit disagree. Terms such as
   recovery and factory reset behind a login, and no application. The SSH command line, SFTP, the network settings
   service and web routes for files and reboot are not built, and each has a recorded reason.
 - The application interface (descriptor, channels, status items, parameters, data root, operator stop and start) is
-  in the module at the lowest stability tier; a fixture application exercises it in `native_sim` scenarios only, and
-  no product uses it yet.
+  in the module at the lowest stability tier, where [ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md#decisions)
+  M4 F5 keeps it until a product has validated it on a board ([component readiness](../component-readiness.md#readiness-table)
+  names the tier); no framework header carries a `Status:` line yet. A fixture
+  application exercises it in `native_sim` scenarios only, and no product uses it yet.
 - The application template (`templates/product/`) is a folder that a product team copies once. A copy builds and runs on
   `native_sim` and builds for the board in the nightly checks; it has not run on a board.
 - No readiness level of the [specification](design/controller-framework-spec.md#83-readiness-levels) is declared.
