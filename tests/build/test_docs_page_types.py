@@ -56,8 +56,8 @@ MONTHS = ("January|February|March|April|May|June|July|August|September|"
 RULES = {
     "history": "change history: the release notes, the contract's migration notes or docs/history/",
     "provenance": "provenance and dates: the pull request, the issue or docs/history/",
-    "status": "lifecycle status: docs/component-readiness.md, or one short limit at its point of use "
-              "(guidelines section 5)",
+    "status": "planned removal, board runs and status lines: docs/component-readiness.md, "
+              "or one short limit at its point of use (guidelines section 5)",
     "verification": "verification trails and routes not run: the pull request or the issue",
     "wording": "Crux for any operating system, with no previous platform: guidelines section 7",
 }
@@ -77,11 +77,10 @@ MARKERS = (
     ("provenance",
      rf"\bof \d{{1,2}} (?:{MONTHS}) 20\d\d\b|\b(?:{MONTHS}) \d{{1,2}},? 20\d\d\b",
      re.IGNORECASE, FRAMEWORK_ONLY),
-    ("status", r"\bExperimental\b|\bUnstable\b|\bto be removed\b|\bdeprecated\b", 0, EVERYWHERE),
-    ("status",
-     # "frozen manifest", "frozen lock" and the like are release terms, not status.
-     r"\bfrozen\b(?![ -](?:manifest|lock|inputs?|evidence|copy|tree|workspace|revision|patched|Zephyr|style))"
-     r"|\b(?:ran|run|been run|executed) on (?:a|the|any) (?:real |physical )?board\b",
+    # Lifecycle words such as Experimental, deprecated or frozen are not markers: section 5 of the
+    # guidelines keeps such a limit at its point of use.
+    ("status", r"\bto be removed\b", 0, EVERYWHERE),
+    ("status", r"\b(?:ran|run|been run|executed) on (?:a|the|any) (?:real |physical )?board\b",
      0, OUTSIDE_FRAMEWORK),
     ("status", r"^Status:", re.MULTILINE, FRAMEWORK_ONLY),
     ("verification",
@@ -207,13 +206,20 @@ class DocsPageTypesTest(unittest.TestCase):
                         "This template moved from samples/product_template"],
             "provenance": ["Status: merged in [PR #210](x)", "for review in a Draft PR",
                            "approved on 23 October 2026"],
-            "status": ["`image_state` is Experimental", "GPIO is frozen",
-                       "Device I/O, to be removed", "Nothing here ran on a board"],
+            "status": ["Device I/O, to be removed", "Nothing here ran on a board"],
         }
         for rule, lines in samples.items():
             for line in lines:
                 with self.subTest(line=line):
                     self.assertEqual([rule], [r for r, _, _ in findings("x.md", line, "how-to")])
+
+    def test_lifecycle_words_are_not_markers(self):
+        # Section 5 keeps such a limit at its point of use, so the words are not counted.
+        for line in ("`image_state` is Experimental", "The API is Unstable", "GPIO is frozen",
+                     "The symbol is deprecated"):
+            for path in ("docs/x.md", "docs/framework/x.md"):
+                with self.subTest(line=line, path=path):
+                    self.assertEqual([], findings(path, line, "how-to"))
 
     def test_current_text_and_other_types_pass(self):
         text = ("Build the sample with west.\n"
@@ -231,7 +237,7 @@ class DocsPageTypesTest(unittest.TestCase):
         self.assertEqual(2, len(findings("x.md", text, "how-to")))
 
     def test_the_status_home_may_state_status(self):
-        self.assertEqual([], findings("docs/component-readiness.md", "GPIO is frozen", "reference"))
+        self.assertEqual([], findings("docs/component-readiness.md", "Nothing here ran on a board", "reference"))
 
     def test_unclassified_pages_and_typed_folders(self):
         self.assertEqual("reference", page_type("docs/new-page.md", {}))
@@ -283,7 +289,7 @@ class OneCheckForEveryPage(unittest.TestCase):
                     self.assertEqual([], self.kinds("docs/x.md", line))
 
     def test_the_other_markers_skip_framework_pages(self):
-        for line in ("GPIO is frozen", "Nothing here ran on a board"):
+        for line in ("Nothing here ran on a board",):
             with self.subTest(line=line):
                 self.assertEqual(["status"], self.kinds("docs/x.md", line))
                 self.assertEqual([], self.kinds(self.FRAMEWORK_PAGE, line))
@@ -291,7 +297,7 @@ class OneCheckForEveryPage(unittest.TestCase):
     def test_the_shared_markers_apply_everywhere(self):
         for path in ("docs/x.md", self.FRAMEWORK_PAGE):
             for rule, line in (("history", "The queue header was removed"), ("provenance", "Approved on 23 November 2026"),
-                               ("status", "The symbol is deprecated")):
+                               ("status", "The symbol is to be removed")):
                 with self.subTest(path=path, line=line):
                     self.assertEqual([rule], self.kinds(path, line))
 

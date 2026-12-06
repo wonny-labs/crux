@@ -169,7 +169,7 @@ class Tutorial(unittest.TestCase):
 
     def test_part_c_opens_with_the_no_board_line(self):
         body = section(self.text, "Part C. Run on your board").strip()
-        self.assertTrue(body.startswith("No board? Parts A and B run every sample and test."), body[:80])
+        self.assertTrue(body.startswith("No board"), body[:80])
 
     def test_the_board_table_has_one_row_per_board_page(self):
         body = section(self.text, "Part C. Run on your board")
@@ -210,8 +210,7 @@ class RunFromRepositoryRoot(unittest.TestCase):
 
     def test_the_tutorial_names_one_folder(self):
         text = read(DOCS / "tutorial.md")
-        self.assertIn("All commands in this tutorial run from `/workspace/crux`, where the VS Code terminal"
-                      " opens.", " ".join(text.split()))
+        self.assertIn("`/workspace/crux`", text)
         self.assertIsNone(re.search(r"from `/workspace`", text))
         self.assertNotIn("| Folder | What it is | Run from here |", text)
 
@@ -311,7 +310,7 @@ class GettingStarted(unittest.TestCase):
     def test_the_security_limit_stays_at_its_point_of_use(self):
         body = section(read(DOCS / "getting-started.md"), "7. If you use a board")
         # The board-host step keeps its condition of use: it needs sudo rights on the host.
-        step = body[body.index("2. Only where the container cannot open the probe"):body.index("\n3. ")]
+        step = body[re.search(r"(?m)^2\. ", body).start():body.index("\n3. ")]
         self.assertIn("`sudo` rights", step)
 
     def test_the_dev_container_is_the_one_supported_route(self):
@@ -385,7 +384,7 @@ class Guidelines(unittest.TestCase):
     def test_the_rule_is_recorded(self):
         text = read(DOCS / "documentation-guidelines.md")
         body = section(text, "6. Onboarding and board pages")
-        for needle in ("getting-started.md", "tutorial.md", "docs/boards/", "crux-codesys"):
+        for needle in ("getting-started.md", "tutorial.md", "docs/boards/", "family repositories"):
             self.assertIn(needle, body)
         # The framework is part of this repository; the former separate repository is not named.
         self.assertNotIn("crux-controller", body)

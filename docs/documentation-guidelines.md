@@ -126,7 +126,8 @@ Do not move such a limit away to Component readiness or a record, because a read
 | --- | --- |
 | `Nothing here has run on a board yet; see issue #123 from November.` | `Physical verification: no board evidence exists for this driver.`, with a link to its readiness row |
 
-The allowlist of [`test_docs_page_types.py`](../tests/build/test_docs_page_types.py) falls only in the change that fixes the page: lower the entry in that change.
+[`test_docs_page_types.py`](../tests/build/test_docs_page_types.py) does not count lifecycle words such as `Experimental`, `deprecated` or `frozen`, so a limit stated with them needs no allowlist entry ([Checks](#checks) lists what it counts).
+Its allowlist falls only in the change that fixes the page: lower the entry in that change.
 Never delete a limit to lower a count.
 
 ## 6. Onboarding and board pages
@@ -168,7 +169,7 @@ These rules apply to every current-state page, and most of all to entry pages.
 
 | Check | What it enforces |
 | --- | --- |
-| [`test_docs_page_types.py`](../tests/build/test_docs_page_types.py) | Current-state pages, the framework pages included, hold no more change, provenance, status or verification markers than their allowlist entry in the fixture, and none of the wording that section 7 rules out. Verification markers, `Status:` lines and month-first dates count on `docs/framework/` pages only; `frozen` and board-run wording count on the other pages only. Every framework page has a type in the fixture. Lower or remove an entry when you fix a page; never raise one. Raise a false positive in review. |
+| [`test_docs_page_types.py`](../tests/build/test_docs_page_types.py) | Current-state pages, the framework pages included, hold no more change, provenance, status or verification markers than their allowlist entry in the fixture, and none of the wording that section 7 rules out. Verification markers, `Status:` lines and month-first dates count on `docs/framework/` pages only; board-run wording counts on the other pages only; `to be removed` counts everywhere. Lifecycle words such as `Experimental`, `Unstable`, `deprecated` and `frozen` do not count. Every framework page has a type in the fixture. Lower or remove an entry when you fix a page; never raise one. Raise a false positive in review. |
 | [`test_stable_anchors.py`](../tests/docs/test_stable_anchors.py) | Each registered path, anchor, heading, numbered section and step that other files cite resolves; not every reference is checked ([section 3](#paths-and-anchors-that-other-files-cite)) |
 | [`test_docs_onboarding.py`](../tests/build/test_docs_onboarding.py) | The structure of section 6 |
 | [`test_readme_scope.py`](../tests/build/test_readme_scope.py) | No history or lifecycle markers in the repository README |
