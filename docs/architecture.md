@@ -83,7 +83,7 @@ Consumers of Crux-owned APIs include `<crux/...>` headers and use their public C
 
 ### Three layers for a product (ADR-0001)
 
-[ADR-0001](decisions/0001-application-boundary-and-api-stability.md), Decisions 1 and 2: the domain is the "portable application logic", adapters are part of "platform composition", and the native-free boundary is unchanged. It refines the roles above and replaces none of the roles. It prescribes no directory layout and adds no check. The two existing checks stay (`scripts/check-native-interfaces.py` and `cmake/CruxConsumerBoundary.cmake`). The product template carries an example include check for its domain (`templates/product/check_domain_includes.py`). A Host build of the domain is exercised by Crux's template test and is not yet a script that a product copies.
+[ADR-0001](decisions/0001-application-boundary-and-api-stability.md), Decisions 1 and 2: the domain is the "portable application logic", adapters are part of "platform composition", and the native-free boundary is unchanged. It refines the roles above and replaces none of the roles. It prescribes no directory layout and adds no check. The two existing checks stay (`scripts/check-native-interfaces.py` and `cmake/CruxConsumerBoundary.cmake`). The application template carries an example include check for its domain (`templates/product/check_domain_includes.py`). A Host build of the domain is exercised by Crux's template test and is not yet a script that a product copies.
 
 | Layer | Owns | May use | Must not use | Tested by |
 | --- | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ Consumers of Crux-owned APIs include `<crux/...>` headers and use their public C
 
 A **port** is a header that the product owns, in the domain's tree, written in the product's terms (a temperature, a valve position, a measurement period) and not in a device's terms such as a register or a bus. It holds no Zephyr type. An adapter implements it, and a Host fake implements it in tests. Crux publishes no product ports. A port becomes a Crux capability only under [Extending Crux](#extending-crux) and the rule against pass-through wrappers of native APIs in [AGENTS.md](../AGENTS.md#engineering-approach). A product that needs a Zephyr feature that Crux does not offer writes an adapter.
 
-**Which API to use.** Follow the [developer rule in Choosing an API](choosing-an-api.md). Thread, Sync and Serial are frozen for new product code: no new features, no real-time extension, existing users keep working, and the deprecation decision waits. In the layer table above, the domain's "public `<crux/NAME.h>` headers" therefore means the non-frozen ones. The product template's include check rejects the three frozen headers in the domain. It also rejects `<crux/queue.h>`, which Crux does not publish.
+**Which API to use.** Follow the [developer rule in Choosing an API](choosing-an-api.md). Thread, Sync and Serial are frozen for new product code: no new features, no real-time extension, existing users keep working, and the deprecation decision waits. In the layer table above, the domain's "public `<crux/NAME.h>` headers" therefore means the non-frozen ones. The application template's include check rejects the three frozen headers in the domain. It also rejects `<crux/queue.h>`, which Crux does not publish.
 
 Where Zephyr is allowed (Decision 2):
 

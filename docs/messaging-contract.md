@@ -4,7 +4,7 @@ This page tells a product developer what Crux offers for queues and events betwe
 
 Crux has no queue or event API.
 A product uses Zephyr's `k_msgq` for message queues, and Zephyr semaphores, events or condition variables for notification, in its own Zephyr code ([Choosing an API](choosing-an-api.md)).
-The product template's [include check](../templates/product/README.md#check-the-whole-product-repository) and `style/check-includes.sh` reject `<crux/queue.h>`.
+The application template's [include check](../templates/product/README.md#check-the-whole-product-repository) and `style/check-includes.sh` reject `<crux/queue.h>`.
 `CRUX_BUILD_QUEUE` stops the Host configure with a message that names `k_msgq`.
 
 ## Migration notes

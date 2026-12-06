@@ -329,7 +329,7 @@ class BeforeYouShip(unittest.TestCase):
         body = section("docs/product-release.md", "## Before you ship")
         for link in (
             "management-in-a-product.md#what-you-get-and-what-is-not-built",
-            "management-in-a-product.md#security-assumptions",
+            "secure-management-review.md#security-assumptions-of-a-product-composition",
             "secure-boot-and-update-review.md#8-threat-model-summary-and-assumptions",
             "boot-porting-rt1062.md#3-what-must-be-re-derived-or-measured-per-board",
             "boot-emmc-boot-path.md#what-stays-out",
@@ -566,6 +566,16 @@ class StartingPointAndReadinessSummary(unittest.TestCase):
                     for fragment in cell.split("; "):
                         self.assertTrue(quoted(fragment, source), f"{fragment!r} not in {source!r}")
 
+    def test_each_summary_row_keeps_the_leading_tier_and_strongest_evidence_level_of_its_readiness_row(self):
+        # Quoting alone lets a summary reorder tier parts or drop to a lower level that the readiness
+        # cell also mentions. The first tier word and the highest evidence level must stay the same.
+        summary, readiness = readiness_tables(read("docs/component-readiness.md"))
+        for name, tier, evidence, _limit in summary:
+            row = next(row for row in readiness if row[0] == name or row[0].startswith(name + " ("))
+            with self.subTest(component=name):
+                self.assertEqual(leading_tier(row[6]), leading_tier(tier))
+                self.assertEqual(strongest_level(row[4]), strongest_level(evidence))
+
 
 SUMMARY_HEADER = "| Component | Provisional tier | Evidence level | Main limit |"
 
@@ -595,6 +605,18 @@ def readiness_tables(text):
 
 def quoted(fragment, source):
     return fragment in source or (fragment[:1].swapcase() + fragment[1:]) in source
+
+
+def leading_tier(cell):
+    """The first word of a tier cell, such as "Experimental"."""
+    return re.match(r"[A-Za-z]+", cell).group(0)
+
+
+def strongest_level(cell):
+    """The highest evidence level E1 to E4 that a cell records, or None. "No E3 or E4 recorded" does not count."""
+    cell = re.sub(r"\bNo E[1-4](?: or E[1-4])*", "", cell)
+    levels = re.findall(r"\bE[1-4]\b", cell)
+    return max(levels) if levels else None
 
 
 MAP = "docs/README.md"

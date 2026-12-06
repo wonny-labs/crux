@@ -131,7 +131,10 @@ scripts/test-zephyr-time.sh 'mimxrt1060_evk@B//qspi'
 
 Both commands use the module from this checkout. The current EVKB target is `mimxrt1060_evk@B//qspi`, limited to its documented configuration.
 
-Crux pins Zephyr v4.5.0. Its Host, `native_sim` and cross-build checks run on that release in CI. The physical board results under `docs/evidence/` and in the board records were recorded on Zephyr 4.4.x and have not been repeated on v4.5.0, except the two framework records under `docs/evidence/framework/`, which do not record their Zephyr version.
+Crux pins Zephyr v4.5.0.
+CI runs the Linux, `native_sim` and cross-build checks on that release.
+The physical board results under `docs/evidence/` and in the board records were recorded on Zephyr v4.4.x and do not cover v4.5.0.
+The exception is the two framework records under `docs/evidence/framework/`, which do not record their Zephyr version.
 
 The Crux module compares the Zephyr release in use with the one Crux was verified on. On another release, every build that enables the module warns and continues without Crux evidence. `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON` stops such a build instead. `west crux-pins` compares the workspace's project commits with the ones Crux pins and fails on an undeclared difference; see [its description](product-composition.md#west-crux-pins).
 

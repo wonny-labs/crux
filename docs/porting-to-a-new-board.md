@@ -5,7 +5,7 @@
 ## Quick path
 
 1. Prove the bare board with Zephyr's own samples ([3.1](#31-zephyr-board-support)).
-2. Copy the product template and build it for the target ([3.2](#32-product-skeleton)).
+2. Copy the application template and build it for the target ([3.2](#32-product-skeleton)).
 3. Add Crux components one at a time, and list every Crux binding that does not accept your board's devices ([3.3](#33-kconfig-and-devicetree)).
 4. Review each Zephyr patch against your own drivers ([3.3](#33-kconfig-and-devicetree)).
 5. Choose the storage medium, then the management services, then the boot composition ([3.3](#33-kconfig-and-devicetree) to [3.5](#35-secure-boot-composition)).

@@ -11,7 +11,7 @@ Where boards and drivers go, and when one moves into the shared module, is in [S
 
 ## When to introduce the layer
 
-Start without it. A single product imports Crux directly, as the [product template](../product/README.md) does, and keeps its own boards and drivers.
+Start without it. A single product imports Crux directly, as the [application template](../product/README.md) does, and keeps its own boards and drivers.
 
 Introduce the organisation manifest when two or more products share a composition: the same Crux revision, the same fork or vendor repository, or the same boards and drivers. It then holds those shared pins once, so that the products move together. It costs one more repository, one more pin to move in each product, and an owner for that repository.
 
