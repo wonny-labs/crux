@@ -118,6 +118,7 @@ west build -p always -b native_sim/native/64 -d build/hello_crux samples/hello_c
 ```
 
 Stop it with Ctrl+C. The sample's [README](../samples/hello_crux/README.md) explains how it uses Crux.
+Next, you can [run the base image interactively on your computer](framework/native-sim-interactive.md) on `native_sim`, for development only.
 
 ### 8. Run the Time shell
 
