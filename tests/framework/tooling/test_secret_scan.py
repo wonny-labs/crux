@@ -28,7 +28,7 @@ GITLEAKS = os.environ.get("CRUX_GITLEAKS")
 
 # Fingerprint -> text that the named line must contain. Each is a reviewed generic-api-key finding of
 # the scan of all tracked files, and none is a credential: a board build-folder name, a function name
-# that follows a function named like a secret in a static stack chain, a test board token, a counter
+# that follows a function named like a secret in a static stack chain, a test board ID, a counter
 # name, and the SHA-256 of the public native test password.
 EVIDENCE = "docs/evidence/rt1060-management-image-feasibility/"
 VEHICLE = EVIDENCE + "integrated-vehicle/static-stack-chains-2.json"
@@ -110,7 +110,8 @@ class ScanScope(unittest.TestCase):
         scans = [i for i, line in enumerate(lines) if line.startswith('"$tool/gitleaks" dir')]
         self.assertEqual(2, len(scans))
         self.assertEqual(lines[scans[0]], lines[scans[1]])
-        self.assertIn('git checkout-index --all --prefix="$tool/all/"', lines[:scans[1]])
+        self.assertIn('git checkout-index --all --ignore-skip-worktree-bits --prefix="$tool/all/"',
+                      lines[:scans[1]])
         self.assertEqual('cd "$tool/all"', lines[scans[1] - 1])
 
     def test_the_check_runs_the_scan_tests_with_the_downloaded_binary(self):
@@ -159,6 +160,10 @@ class Scan(unittest.TestCase):
     def test_a_clean_tree_passes(self):
         result = self.run_scan(self.clean_files())
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_the_log_says_that_the_local_binary_is_used(self):
+        result = self.run_scan(self.clean_files())
+        self.assertIn("Using the local Gitleaks binary of CRUX_GITLEAKS", result.stderr)
 
     def test_a_token_in_a_framework_path_fails_the_scan(self):
         token = fake_token()

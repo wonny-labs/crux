@@ -20,8 +20,8 @@
 # 1. A copy of the framework's tracked files (scripts/framework/framework_trees.py), as the
 #    framework's own repository was scanned before it became part of Crux (ADR-0032).
 # 2. An export of every tracked file of the index (git checkout-index, whose manual gives this
-#    "export an entire tree" use), so Crux's own files are scanned too, and untracked build output
-#    and .git are not.
+#    "export an entire tree" use; sparse-checkout entries included), so Crux's own files are
+#    scanned too, and untracked build output and .git are not.
 # Then the tests of this script run on the downloaded binary: a fake token, planted in a temporary
 # repository, must fail the scan in a framework path and in a Crux path.
 #
@@ -40,6 +40,7 @@ if [[ -n "${CRUX_GITLEAKS:-}" ]]; then
     echo "CRUX_GITLEAKS is not Gitleaks ${GITLEAKS_VERSION}. Unset it, or name a binary of that release." >&2
     exit 2
   fi
+  echo "Using the local Gitleaks binary of CRUX_GITLEAKS: no SHA-256 check and no self-test." >&2
   cp "$CRUX_GITLEAKS" "$tool/gitleaks"
   downloaded=0
 else
@@ -55,7 +56,7 @@ root="$(python3 scripts/framework/framework_trees.py --copy "$tool/tree")"
 cd "$root"
 "$tool/gitleaks" dir . --redact --no-banner --verbose --exit-code 1
 cd "$repo"
-git checkout-index --all --prefix="$tool/all/"
+git checkout-index --all --ignore-skip-worktree-bits --prefix="$tool/all/"
 cd "$tool/all"
 "$tool/gitleaks" dir . --redact --no-banner --verbose --exit-code 1
 cd "$repo"

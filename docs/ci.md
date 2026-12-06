@@ -473,9 +473,10 @@ Any finding fails the check, and the output shows each finding with the secret r
 
 - **Scope.** Every tracked file of the repository. The script scans a copy of the framework's tracked files, then an export of every tracked file (`git checkout-index`). Untracked files, build output and `.git` are not scanned. Git history is not scanned. After the scans, the script runs its own tests with the downloaded binary: a test token planted in a temporary repository must fail the scan in a framework path and in a Crux path.
 - **Reviewed false positives.** [`.gitleaksignore`](../.gitleaksignore) lists one fingerprint (`path:rule:line`) per reviewed finding, with a comment line that says what it is. It never holds a secret value. [`tests/framework/tooling/test_secret_scan.py`](../tests/framework/tooling/test_secret_scan.py) holds the same list and fails when an entry no longer names its line.
-- **Run it on another system.** The script downloads the Linux x64 build. Elsewhere, set `CRUX_GITLEAKS` to a Gitleaks binary of the pinned release, and stage your changes first: the export reads the staged files.
+- **Run it on another system.** The script downloads the Linux x64 build. Elsewhere, set `CRUX_GITLEAKS` to a Gitleaks binary of the pinned release, and stage your changes first: the export reads the staged files. With `CRUX_GITLEAKS` set, the script skips the SHA-256 check and its own tests, and says so in the log.
 
 To add a reviewed false positive, copy the fingerprint from the check output into `.gitleaksignore` under a comment line, add it with the text of its line to `ALLOWED` in the test, and say in the pull request why it is not a credential.
+When an edit moves a listed line, change the line number in both places.
 A real secret is never added: remove it and rotate it.
 
 ## Add a check

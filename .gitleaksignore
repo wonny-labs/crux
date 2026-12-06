@@ -17,9 +17,9 @@ docs/evidence/rt1060-management-image-feasibility/trim-rsa-c9/build/after/static
 docs/evidence/rt1060-management-image-feasibility/trim-rsa-c9/build/base/static-stack-chains.json:generic-api-key:414
 # Function name that follows a function named like a secret in a static stack chain. Not a credential.
 docs/evidence/rt1060-management-image-feasibility/trim-rsa-c9/build/base/static-stack-chains.json:generic-api-key:990
-# Small integer test token beside a fixed test board ID in a supervisor replay test. Not a credential.
+# Fixed 12-character test board ID after the argument named token in a supervisor replay test. Not a credential.
 tests/build/test_m5_supervisor_order.py:generic-api-key:92
-# The same test token pattern in the idle-window test. Not a credential.
+# The same test board ID in the idle-window test. Not a credential.
 tests/build/test_m5_supervisor_order.py:generic-api-key:119
 # Expected crux.boardKey (RT1060-EVKB build-folder name) in a test constant. Not a credential.
 tests/build/test_vscode_workspace.py:generic-api-key:52
