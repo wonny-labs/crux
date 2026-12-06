@@ -203,7 +203,7 @@ Not a product image.
 **RAM load, trailer.** The MCUboot mode that copies the signed application to RAM and starts it there.
 The trailer is the state area at the end of an image slot (magic, `image_ok`, `copy_done`) that MCUboot and the image-state contract read and write.
 
-**Rollback protection** (anti-rollback). A bootloader's refusal to start a firmware image older than a minimum stored on the device.
+**Rollback protection.** A bootloader's refusal to start a firmware image older than a minimum stored on the device.
 Rollback protection is not enabled and the update agent reads no security counter ([update agent contract](update-agent-contract.md#design-choices-and-their-sources)).
 Label: not verified.
 

@@ -84,7 +84,7 @@ You maintain a repository that consumes Crux: a product repository started from 
 ### Read first
 
 1. The [Product Composition Guide](product-composition.md): repository layout, west manifest and versions.
-   An application can use Crux Core directly or use the optional framework: start a product with the framework from the [application template](../templates/product/README.md); the [Core product sample](../samples/core_product/README.md) shows a product that uses Crux Core without the framework.
+   An application can use Crux Core directly or use the optional framework: start a product with the framework from the [application template](../templates/product/README.md); the [Core product sample](../samples/core_product/README.md) shows a product that uses Crux Core without the framework. [Choose a starting point](../templates/product/README.md#choose-a-starting-point) compares what each provides.
 2. [Shared boards and drivers across products](shared-hardware-modules.md), when several products share boards or drivers.
 3. [Vendor kits across repositories](vendor-kits.md), when products compile vendor kits delivered on more than one line.
 
@@ -141,8 +141,8 @@ The records of the tests behind a contract are under [Studies and records](#stud
 
 ### Secure management
 
-A product team that consumes Crux as a west module starts with [Secure management in a product](management-in-a-product.md): what to enable, what is not built, limits, tested clients and browsers, and the open decisions.
-To judge what is verified before a product relies on it, read the [secure management review guide](secure-management-review.md).
+A product team that consumes Crux as a west module starts with [Secure management in a product](management-in-a-product.md): what to enable, what is not built, and limits.
+To judge what is verified before a product relies on it, read the [secure management review guide](secure-management-review.md): the evidence for each part, tested clients and browsers, what CI covers, and the open decisions.
 
 | Topic | Pages |
 | --- | --- |
@@ -158,7 +158,7 @@ To judge what is verified before a product relies on it, read the [secure manage
 
 ## Secure boot and firmware update
 
-1. The [boot overview](boot-overview.md), then the [secure boot and update review](secure-boot-and-update-review.md).
+1. The [boot overview](boot-overview.md), then the [secure boot and update review](secure-boot-and-update-review.md). A product team that builds and signs its image follows [secure boot and update in a product](boot-in-a-product.md).
 2. [Boot composition](boot-composition.md) and [taking the composition to an RT1062 product board](boot-porting-rt1062.md) (its eMMC variant is section 4), and the [eMMC boot path](boot-emmc-boot-path.md) design for the first-stage image and the RAM-resident bootloader.
 3. Developer tools, not Crux interfaces: the [boot image inspection](boot-image-inspection.md) and the [boot reproducibility check](boot-reproducibility.md).
 4. The [verification ladder](secure-boot-verification-ladder.md): which level of test can prove which claim.

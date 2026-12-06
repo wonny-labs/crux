@@ -26,7 +26,7 @@ Crux's defaults suit development, not a shipped device. Decide each point below 
 1. **Listener addresses.** The web and SSH listeners bind to every address unless the composition sets one ([What you get, and what is not built](management-in-a-product.md#what-you-get-and-what-is-not-built), row "Interface binding").
 2. **TLS certificate.** Every `native_sim` composition serves the test certificate, which must never ship; the product installs its own ([Security assumptions](management-in-a-product.md#security-assumptions)).
 3. **Credential store.** The credential store is not confidential ([Security assumptions](management-in-a-product.md#security-assumptions)).
-4. **Debug port and serial downloader.** On the RT1060-EVKB, debug is not locked ([threat model](secure-boot-and-update-review.md#8-threat-model-summary-and-assumptions)). The ROM serial downloader stays reachable, and removing or fixing it is a product choice ([per-board inputs](boot-porting-rt1062.md#3-what-must-be-re-derived-or-measured-per-board), row "Boot mode and serial downloader access").
+4. **Debug port and serial downloader.** On the RT1060-EVKB, debug is not locked ([threat model](secure-boot-and-update-review.md#8-threat-model-summary-and-assumptions)). The ROM serial downloader stays reachable, and removing it or fixing the boot configuration in fuses is a product choice ([per-board inputs](boot-porting-rt1062.md#3-what-must-be-re-derived-or-measured-per-board), row "Boot mode and serial downloader access").
 5. **Boot profile.** No check confirms that a product's boot composition keeps signature validation on and leaves out development entry points ([What stays out](boot-emmc-boot-path.md#what-stays-out)).
 
 Checks that exist today:

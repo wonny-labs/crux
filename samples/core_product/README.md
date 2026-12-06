@@ -1,6 +1,6 @@
 # Core product
 
-This sample is for a product team that builds on Crux Core without the framework. It shows a product shape: a plain C domain with one product-owned port, and a Zephyr shell that owns the threads. A product that uses the framework starts from the [application template](../../templates/product/README.md) instead.
+This sample is for a product team that builds on Crux Core without the framework. It shows a product shape: a plain C domain with one product-owned port, and a Zephyr shell that owns the threads. A product that uses the framework starts from the [application template](../../templates/product/README.md) instead. [Choose a starting point](../../templates/product/README.md#choose-a-starting-point) compares the two.
 
 | Folder | Holds |
 | --- | --- |
