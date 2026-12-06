@@ -26,7 +26,7 @@ Today the Linux providers serve development and tests; a Linux product environme
 2. [Tutorial: your first build and sample](tutorial.md): samples on Linux, on `native_sim` and on your board.
    The first success on Linux is [Run Hello Crux on Linux](tutorial.md#2-run-hello-crux-on-linux).
    The first success on Zephyr, without a board, is [Run Hello Crux on `native_sim`](tutorial.md#7-run-hello-crux-on-native_sim).
-   After it, [run the base image on your PC](framework/native-sim-interactive.md) and operate it by hand.
+   After it, [run the base image on your PC](framework/native-sim-interactive.md) and operate it by hand; it first needs the framework's west manifest and the west group `crux-secure-management` ([steps 3 and 4 of the framework tutorial](framework/tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest)).
 3. [Choosing an API](choosing-an-api.md): the rule for where each kind of product code goes: the operating system's own API, a Crux service, or plain C in the product's own domain.
 
 ### Read when

@@ -90,7 +90,7 @@ flowchart TB
         CON["Public contracts<br/>Time, Logging, File, Config, System, Sockets"]
         MGT["12 management services<br/>10 use Crux Sync"]
         FRZ["Frozen API<br/>Thread, Sync, Serial"]
-        MGT -->|"10 use Sync, cli uses Thread and Serial"| FRZ
+        MGT -->|"10 use Sync, 4 of them also Thread; cli uses Thread and Serial"| FRZ
     end
     subgraph VAR["Platform variants"]
         direction LR
@@ -108,7 +108,7 @@ flowchart TB
     ZEP --> HW
 ```
 
-The domain reaches the platform only through Crux's public contracts and service APIs, never Zephyr. The adapters use Zephyr threads, locks, queues, devices and buses directly (dashed). Of the 12 management services, 10 use Crux Sync; `cli` uses Thread and Serial instead, and `ssh` uses native threads and none of the three frozen APIs. The Linux providers serve the services' Host tests. Sockets has no Crux Linux provider, as it uses the standard socket API of the C library.
+The domain reaches the platform only through Crux's public contracts and service APIs, never Zephyr. The adapters use Zephyr threads, locks, queues, devices and buses directly (dashed). Of the 12 management services, 10 use Crux Sync, and 4 of these, `network_settings`, `reboot`, `security_event` and `web`, also start Crux Thread workers; `cli` uses Thread and Serial and not Sync, and `ssh` uses native threads and none of the three frozen APIs. The Linux providers serve the services' Host tests. Sockets has no Crux Linux provider, as it uses the standard socket API of the C library.
 
 Zephyr is the execution layer: products use it directly for OS and hardware facilities, and Crux keeps its services and public contracts. Embedded Linux has no provider: the Linux providers are test providers.
 

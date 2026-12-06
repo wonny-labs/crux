@@ -257,7 +257,7 @@ class Readme(unittest.TestCase):
         steps = readme_block("Start a product")
         text = (TEMPLATE / "README.md").read_text()
         self.assertIn("west build -b native_sim/native/64", text)
-        self.assertIn("west build -b mimxrt1060_evk@B/mimxrt1062/qspi", text)
+        self.assertIn("west build -b 'mimxrt1060_evk@B//qspi'", text)
         self.assertNotIn("west build", "\n".join(steps))
 
 

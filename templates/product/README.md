@@ -2,7 +2,7 @@
 
 This page is for a product team that starts a product on Crux. Copy this folder once, follow [Start a product](#start-a-product), and you have a product repository that builds and runs on `native_sim` and builds for the reference board.
 The application is framework based: `app/` passes the product's descriptor to the framework, which is part of the Zephyr module `crux`. The copy imports Crux with west at a pinned commit, so a Crux fix reaches the product when it moves that pin.
-A product that builds on Crux Core without the framework starts from the [Core product sample](https://github.com/wonny-labs/crux/blob/main/samples/core_product/README.md) (`samples/core_product` in `crux`) instead.
+A product that builds on Crux Core without the framework has no template of its own. The [Core product sample](https://github.com/wonny-labs/crux/blob/main/samples/core_product/README.md) (`samples/core_product` in `crux`) shows the shape of its application, a plain C domain and a Zephyr application that owns the threads; it holds no west manifest and no repository steps.
 
 The [Product Composition Guide](https://github.com/wonny-labs/crux/blob/main/docs/product-composition.md) (`docs/product-composition.md` in `crux`) explains the choices.
 
@@ -25,7 +25,7 @@ The [Product Composition Guide](https://github.com/wonny-labs/crux/blob/main/doc
 ## Start a product
 
 You need a clone of `crux` at the commit to start from, in a folder named `crux`, and the tools of Crux's [Getting started](https://github.com/wonny-labs/crux/blob/main/docs/getting-started.md) page.
-Run these commands in the folder that holds the clone. That folder must not be inside another west workspace: otherwise `west init` stops with "already initialized". Unset `ZEPHYR_BASE` if it points into a west workspace: west also searches from it, and stops with "already initialized" when it does. The Dev Container of Crux mounts Crux's own west workspace at `/workspace`, so make the product workspace outside it, for example with a clone of `crux` in your home folder.
+Run these commands in the folder that holds the clone. That folder must not be inside another west workspace: otherwise `west init` stops with "already initialized". Unset `ZEPHYR_BASE` if it points into a west workspace: west also searches from it, and stops with "already initialized" when it does. The Dev Container of Crux mounts Crux's own west workspace at `/workspace`, so make the product workspace outside it. The container keeps only `/workspace` and its named volumes across a rebuild (`workspaceMount` and `mounts` in `.devcontainer/devcontainer.json` in `crux`): a product workspace anywhere else in the container, such as the home folder of the container's user, is lost when the container is rebuilt.
 
 ```sh
 mkdir product-workspace
@@ -47,7 +47,7 @@ Check the pins, then build and run, from `product-workspace`:
 ```sh
 west crux-pins
 west build -b native_sim/native/64 -d product-x/build/native_sim product-x/app -t run
-west build -b mimxrt1060_evk@B/mimxrt1062/qspi -d product-x/build/evkb product-x/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+west build -b 'mimxrt1060_evk@B//qspi' -d product-x/build/evkb product-x/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
 west twister -T product-x/app -p native_sim/native/64
 ```
 
@@ -78,7 +78,7 @@ For each release, copy `RELEASE.md` and fill it in. For a product that compiles 
 ## Boards
 
 The application is the same for every board: the board is the `-b` argument of `west build`, and `west config build.board <board>` sets a default for a workspace.
-Put what one board needs in `app/boards/<board>.conf` and `app/boards/<board>.overlay`, where `<board>` is the board target with `/` replaced by `_` and without the revision, for example `native_sim_native_64` for `native_sim/native/64` and `mimxrt1060_evk_mimxrt1062_qspi` for `mimxrt1060_evk@B/mimxrt1062/qspi`. Zephyr ignores a file under any other name, such as `native_sim.conf` (Zephyr `cmake/modules/extensions.cmake`, `zephyr_build_string()`). Keep `prj.conf` free of board values.
+Put what one board needs in `app/boards/<board>.conf` and `app/boards/<board>.overlay`, where `<board>` is the board target with `/` replaced by `_` and without the revision, for example `native_sim_native_64` for `native_sim/native/64` and `mimxrt1060_evk_mimxrt1062_qspi` for `mimxrt1060_evk@B/mimxrt1062/qspi`. The build command above writes it as `mimxrt1060_evk@B//qspi`: a board with one SoC may leave the SoC out, and Zephyr fills it in (Zephyr "Board terminology"). Zephyr ignores a file under any other name, such as `native_sim.conf` (Zephyr `cmake/modules/extensions.cmake`, `zephyr_build_string()`). Keep `prj.conf` free of board values.
 A new board needs the devicetree roles that the framework looks up: the aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), the `chosen` node `zephyr,log-uart` (logging) and the fstab node label `crux_framework_storage` (storage).
 Kconfig in this repository depends on generic or `DT_HAS_<compatible>_ENABLED` symbols, as `drivers/sensor/example_temp/Kconfig` does, never on a board or SoC symbol.
 The [porting guide](https://github.com/wonny-labs/crux/blob/main/docs/porting-to-a-new-board.md#board-neutral-conventions) (`docs/porting-to-a-new-board.md` in `crux`) lists the conventions with their Zephyr references.
