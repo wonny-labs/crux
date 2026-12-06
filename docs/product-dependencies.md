@@ -272,12 +272,10 @@ flowchart TD
     C --> D["Freeze again"]
     D --> E["Build"]
     E --> F["New product version"]
-    F --> G{"Must rollback be blocked?"}
-    G -->|Yes| H["Also raise the security counter"]
-    G -->|No| I["Leave the security counter"]
 ```
 
 - **Owner.** Each product names one owner.
+- **Rollback protection.** Rollback protection is not enabled and the update agent reads no security counter ([update agent contract](update-agent-contract.md#design-choices-and-their-sources)).
 - **Maintenance branch.** A released product is maintained on a maintenance branch from its release tag.
 - **Support period.** Each product must set its own. This guide gives no number, and Crux gives no support period of its own ([security policy](framework/security.md#support)).
 

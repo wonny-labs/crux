@@ -166,11 +166,11 @@ To judge what is verified before a product relies on it, read the [secure manage
 
 ## Security, releases and CRA work
 
-- SBOM and releases: the [SBOM section](product-composition.md#sbom) of the product composition guide, [upgrades and security fixes](product-dependencies.md#upgrades-and-security-fixes), [Releasing a product](product-release.md), the [product release record](../templates/product/RELEASE.md), the [compatibility table](compatibility-table.md) and the [release bundle checker](release-bundle-checker.md).
+- SBOM and releases: the [SBOM section](product-composition.md#sbom) of the product composition guide, [upgrades and security fixes](product-dependencies.md#upgrades-and-security-fixes), [Releasing a product](product-release.md) with its [Before you ship](product-release.md#before-you-ship) checklist of development defaults, the [product release record](../templates/product/RELEASE.md), the [compatibility table](compatibility-table.md) and the [release bundle checker](release-bundle-checker.md).
 - Dependencies and vulnerabilities: the [dependency review procedure](dependency-review.md). Its review records are under [Studies and records](#studies-and-records-skip-unless).
 - Static analysis and coding rules: [static analysis of target code](coding-guidelines.md#static-analysis-of-target-code) and the [MISRA C position](coding-guidelines.md#misra-c-position).
 
-- Reporting a vulnerability: the [security policy](framework/security.md) gives the private channels and the response times. It is the framework's policy and the only recorded route until the Crux security policy file (`SECURITY.md`) lands.
+- Reporting a vulnerability: the [security policy](framework/security.md) gives the private channels and the response times. It is the framework's policy and the only recorded route until the Crux security policy file (`SECURITY.md`) lands. A private reporting route is not yet confirmed: the policy offers GitHub private reporting only when the Security tab shows it, and it publishes no contact address.
 
 ## Framework
 

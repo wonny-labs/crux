@@ -321,6 +321,30 @@ class SecureBootOpenQuestions(unittest.TestCase):
             self.assertNotIn("bench-session-notes", text)
 
 
+class BeforeYouShip(unittest.TestCase):
+    # CRA and vulnerability review of 2026-12-06, item I3: one checklist that links the scattered
+    # secure-by-default facts instead of repeating them, reachable from the documentation map.
+    def test_the_release_guide_has_a_before_you_ship_checklist_that_links_each_fact(self):
+        self.assertIn("Before you ship", headings("docs/product-release.md"))
+        body = section("docs/product-release.md", "## Before you ship")
+        for link in (
+            "management-in-a-product.md#what-you-get-and-what-is-not-built",
+            "management-in-a-product.md#security-assumptions",
+            "secure-boot-and-update-review.md#8-threat-model-summary-and-assumptions",
+            "boot-porting-rt1062.md#3-what-must-be-re-derived-or-measured-per-board",
+            "boot-emmc-boot-path.md#what-stays-out",
+            "rtt-development-console.md#check-that-a-release-image-has-no-rtt",
+            "boot-emmc-boot-path.md#signing-key",
+        ):
+            self.assertIn(f"({link})", body)
+
+    def test_the_documentation_map_links_the_checklist(self):
+        self.assertIn("(product-release.md#before-you-ship)", flat("docs/README.md"))
+
+    def test_the_map_says_a_private_reporting_route_is_not_confirmed(self):
+        self.assertIn("private reporting route is not yet confirmed", flat("docs/README.md"))
+
+
 class Guides(unittest.TestCase):
     # Approved behaviour change (docs plan PR2): the map's framework section is named "Framework". Owner decision of
     # 2026-12-05 ("slim the map now"): the framework pages keep their own list, which the map links.

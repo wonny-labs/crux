@@ -13,7 +13,7 @@ Crux is in development, not production-qualified and has no release; [Component 
 
 - **A clear rule for where code goes.** OS and hardware facilities, such as threads, queues and buses, use the operating system's own APIs, such as Zephyr's. Platform services use Crux. Product behaviour is plain C in the product's own domain ([Choosing an API](docs/choosing-an-api.md)).
 - **Platform services with written contracts:** typed time and clocks, file storage, configuration, logging, system health and reset, and network status and sockets.
-- **Secure remote management:** accounts, roles and sessions, security events, HTTPS web management, a command line over serial and SSH, and services for files, configuration, network settings, certificates and reboot.
+- **Remote management with access control:** accounts, roles and sessions, security events, HTTPS web management, a command line over serial and SSH, and services for files, configuration, network settings, certificates and reboot.
 - **Boot and update building blocks:** an MCUboot build composition and an image-state interface.
 - **A product starting point:** an application template, board and driver guides, samples, and tests that run on Linux and on Zephyr `native_sim` without hardware.
 
