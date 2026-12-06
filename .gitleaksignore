@@ -1,2 +1,31 @@
 # Reviewed false positives of the secret scan (scripts/ci/secret-scan.sh); one fingerprint per line.
 # tests/framework/tooling/test_secret_scan.py holds the allowed entries and checks that each still names its line.
+# Each fingerprint is path:rule:line, with the path relative to the repository root, as the script's
+# scans print it. The comment line above each entry says what the finding is. None is a credential.
+
+# Board build-folder name in crux.boardKey, derived from crux.board. Not a credential.
+.vscode/settings.json:generic-api-key:13
+# Function name that follows a function named like a secret in a static stack chain. Not a credential.
+docs/evidence/rt1060-management-image-feasibility/integrated-vehicle/static-stack-chains-2.json:generic-api-key:5
+# Function name that follows DeriveMasterSecret in a static stack chain. Not a credential.
+docs/evidence/rt1060-management-image-feasibility/integrated-vehicle/static-stack-chains-2.json:generic-api-key:106
+# Function name that follows DeriveMasterSecret in a static stack chain. Not a credential.
+docs/evidence/rt1060-management-image-feasibility/trim-rsa-c9/build/after/static-stack-chains.json:generic-api-key:412
+# Function name that follows a function named like a secret in a static stack chain. Not a credential.
+docs/evidence/rt1060-management-image-feasibility/trim-rsa-c9/build/after/static-stack-chains.json:generic-api-key:984
+# Function name that follows DeriveMasterSecret in a static stack chain. Not a credential.
+docs/evidence/rt1060-management-image-feasibility/trim-rsa-c9/build/base/static-stack-chains.json:generic-api-key:414
+# Function name that follows a function named like a secret in a static stack chain. Not a credential.
+docs/evidence/rt1060-management-image-feasibility/trim-rsa-c9/build/base/static-stack-chains.json:generic-api-key:990
+# Small integer test token beside a fixed test board ID in a supervisor replay test. Not a credential.
+tests/build/test_m5_supervisor_order.py:generic-api-key:92
+# The same test token pattern in the idle-window test. Not a credential.
+tests/build/test_m5_supervisor_order.py:generic-api-key:119
+# Expected crux.boardKey (RT1060-EVKB build-folder name) in a test constant. Not a credential.
+tests/build/test_vscode_workspace.py:generic-api-key:52
+# Expected crux.boardKey (RT1180 EVK build-folder name) in a test constant. Not a credential.
+tests/build/test_vscode_workspace.py:generic-api-key:55
+# Name of a result-counter dictionary key (acknowledged intact or lost). Not a credential.
+tests/native/emmc_powercut/run_replay.py:generic-api-key:436
+# SHA-256 of the public native test password of tests/native/management_composition. Not a credential.
+tests/zephyr/management_rt1060_compile/bench_first_account_file.py:generic-api-key:42

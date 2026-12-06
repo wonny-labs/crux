@@ -466,6 +466,18 @@ Each runs in the full tier, and the comment above it in `scripts/ci/checks.toml`
 | B-3 | `core-framework-boundary` (`host`), [`scripts/check-core-framework-boundary.py`](../scripts/check-core-framework-boundary.py) | A file under `components/` that includes a framework header, uses a framework name (`crux_framework`, `crux_app`, `CONFIG_CRUX_FRAMEWORK` and so on) or links `crux::framework` |
 | B-4, retired-name half | `retired-prefix-check` (`framework-tooling`) | A retired framework name (the old prefix of `scripts/framework/rename-map.tsv` and its spellings) anywhere in the tree. The other half of B-4, a framework name or `framework/src` path in the template or a product fixture that no public header declares, has no check yet |
 
+## Secret scan
+
+The check `secret-scan` (`framework-tooling`, every change) runs [`scripts/ci/secret-scan.sh`](../scripts/ci/secret-scan.sh): Gitleaks, at the release pinned in the script and checked against its SHA-256, with its default rules.
+Any finding fails the check, and the output shows each finding with the secret redacted.
+
+- **Scope.** Every tracked file of the repository. The script scans a copy of the framework's tracked files, then an export of every tracked file (`git checkout-index`). Untracked files, build output and `.git` are not scanned. Git history is not scanned. After the scans, the script runs its own tests with the downloaded binary: a test token planted in a temporary repository must fail the scan in a framework path and in a Crux path.
+- **Reviewed false positives.** [`.gitleaksignore`](../.gitleaksignore) lists one fingerprint (`path:rule:line`) per reviewed finding, with a comment line that says what it is. It never holds a secret value. [`tests/framework/tooling/test_secret_scan.py`](../tests/framework/tooling/test_secret_scan.py) holds the same list and fails when an entry no longer names its line.
+- **Run it on another system.** The script downloads the Linux x64 build. Elsewhere, set `CRUX_GITLEAKS` to a Gitleaks binary of the pinned release, and stage your changes first: the export reads the staged files.
+
+To add a reviewed false positive, copy the fingerprint from the check output into `.gitleaksignore` under a comment line, add it with the text of its line to `ALLOWED` in the test, and say in the pull request why it is not a credential.
+A real secret is never added: remove it and rotate it.
+
 ## Add a check
 
 1. Add a `[[check]]` to `scripts/ci/checks.toml` in the job whose work is closest, at the place in the order where its inputs exist.
