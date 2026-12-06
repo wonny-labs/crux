@@ -23,6 +23,7 @@ On Windows, set up WSL2 first ([section 3](#3-windows-with-wsl2)).
      It needs no Linux tutorial step, and `native_sim` needs no board.
 5. Continue with the rest of that part of the [Tutorial](tutorial.md).
    After your first `native_sim` run, you can [run the base image interactively on your computer](framework/native-sim-interactive.md), for development only.
+   It first needs the framework's west manifest and the west group `crux-secure-management`, from [steps 3 and 4 of the framework tutorial](framework/tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest).
 
 The Dev Container is the supported set-up route for Crux.
 Outside it, only the framework has a guide: [Set up without the Dev Container](framework/native-setup.md).
@@ -37,6 +38,8 @@ Make a real clone inside Linux or WSL2. It keeps the executable bits and the LF 
 mkdir -p ~/crux-workspace
 git clone <repository-url> ~/crux-workspace/crux
 ~~~
+
+Replace `<repository-url>` with the clone address of the Crux repository you work from, as its Git host shows it.
 
 If you received an archive instead of a clone, the [Tutorial's troubleshooting](tutorial.md#troubleshooting) says how to make it a Git repository.
 

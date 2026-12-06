@@ -1,6 +1,6 @@
 # Command line contract
 
-Status: implemented on Host with fake providers and a scripted transport. The owner's gate #183 has passed. It runs on `native_sim` in [the services image](native-management-services.md), over a test transport and over SSH in [the integrated image](ssh-integrated-image.md). The serial console has not run on `native_sim` or a board. A product starts it with `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (target `crux::cli_zephyr`, ADR-0004 phase 1b, Experimental), which owns the console thread and the UART of the devicetree alias `crux-serial0`. The decisions and reasoning are in
+Status: implemented on Host with fake providers and a scripted transport. The owner's gate #183 has passed. It runs on `native_sim` in [the services image](native-management-services.md), over a test transport and over SSH in [the integrated image](ssh-integrated-image.md). The serial console runs on `native_sim` in `tests/native/cli_console` and in the framework's interactive image; [Component readiness](component-readiness.md) records its board state. A product starts it with `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (target `crux::cli_zephyr`, ADR-0004 phase 1b, Experimental), which owns the console thread and the UART of the devicetree alias `crux-serial0`. The decisions and reasoning are in
 [the accepted proposal](plans/cli-contract-proposal.md), which this document does not repeat. L1 to L6 are accepted and AC2 is declined, as [the gate record, PR #209](https://github.com/wonny-labs/crux/pull/209) says. Where this document and the proposal differ, the choices below say why.
 
 Owner: `components/cli`.
@@ -21,16 +21,16 @@ Owner: `components/cli`.
 | Session entry points `crux_cli_run` and `crux_cli_exec` | Built | Host |
 | Transport `crux_cli_io_t`, with `crux_cli_write_terminal` for line ends | Built | Host, for serial and for a transport shaped like #205's |
 | Built-in commands `help`, `logout`, `passwd`, `account list` | Built | Host, on a scripted and on the real `crux_access` |
-| Serial login loop and first-account setup `!setup` (L4) | Built | Host, on both |
+| Serial login loop and first-account setup `!setup` (L4) | Built | Host, on both. `native_sim` in `tests/native/cli_console` and in the scenario `crux.framework.native_sim.interactive` |
 | Serial console over `crux_serial` (L1) | Built | Host: a scripted Serial and the real Linux provider on a pseudo-terminal |
 | Security events | Port and recording fake. #234 is on `main`, and the provider that connects them was not added here. **#242 added it**, `crux_cli_security_events`, mapped as [the event contract](security-event-contract.md#from-the-command-line-and-file-service-ports) states. | Host here. The provider: Host, and `native_sim` in the [services image](native-management-services.md). |
 | Shell rule (L5) at configuration, at compilation, by script and by image check | Built | Host for the rule's logic. Real builds in `scripts/test-cli.sh --zephyr`, which runs in the Zephyr CI job. |
 | LPUART3 wiring | Compile only: `tests/zephyr/cli_serial_compile` | RT1060-EVKB compile and link, in CI. **Never flashed, and not evidence of a console.** |
-| `crux_access` on Zephyr | Available to a composition, which lists the PSA ports: it runs on `native_sim` in [the management composition](native-management-composition.md). **The serial console is composed in no image**, so it has not run there. | `native_sim` for Access. None for the console. |
+| `crux_access` on Zephyr | Available to a composition, which lists the PSA ports: it runs on `native_sim` in [the management composition](native-management-composition.md). The serial console is composed under `CONFIG_CRUX_CLI_CONSOLE` in the test fixture `tests/native/cli_console` and in the framework's `native_sim` images (for example `tests/framework/interactive/prj.conf`, `tests/framework/fixture/image/conf/base.conf` and the application template's `templates/product/app/prj.conf`); [Component readiness](component-readiness.md) records its board state. | `native_sim` for Access. For the console, `native_sim` in `tests/native/cli_console` and in the Twister scenario `crux.framework.native_sim.interactive`, which makes the first account with `!setup` through the console's pseudo-terminal. No board. |
 | `status`, `config *`, `device fingerprint` | Not built. They need #180 and #178. They register in a table when those land. | |
 | Recovery command of #213 | Not built. Its shape is tested, below. | Host |
 | SSH shell and exec | Built in [the CLI over SSH](cli-over-ssh.md), as below | Host through the fake provider. `native_sim` with OpenSSH: see that document. |
-| `native_sim` console over a UART emulator | Not built | |
+| `native_sim` console over a UART emulator | Built: the test fixture `tests/native/cli_console` starts the console on an emulated UART and creates the first account with `!setup` | `native_sim`, run by `tests/native/cli_console/run.sh` from `scripts/test-management-module.sh` |
 | Physical serial login, acceptance criterion 3 of #181 | Not done. Hardware was not approved. | |
 
 ## Structure

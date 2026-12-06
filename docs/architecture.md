@@ -1,8 +1,43 @@
 # Crux architecture
 
-Purpose: the component boundaries of `crux`, for developers who extend the code. This is an implementation overview, not a product architecture or a replacement for the API contracts.
+This page is for an application developer who needs the layers of a product, the owner of each part of the code and what each Crux capability offers, and for a platform contributor who extends Crux. It explains the structure of Crux; it does not describe one product's architecture and does not replace the API contracts.
 
 For setup and initial builds, start with the [README](../README.md). For contribution rules, use [CONTRIBUTING](../CONTRIBUTING.md). Current supported behaviour is defined by the public headers, adopted capability contracts, and recorded validation evidence. Historical proposals do not override implemented contracts.
+
+## Overview
+
+Crux is a reusable embedded software platform for firmware products, such as controllers. It provides portable C components and platform services with written contracts, and build tooling.
+
+Crux Core is the set of components under `components/`, with their public headers, usage targets and providers. The [framework](framework/repository-readme.md) is an optional layer in `framework/` above the components: it starts the Crux services in a fixed order, supervises their health and hosts one application. The framework uses Crux Core through public headers, usage targets and composition interfaces only, as a product does. So a product always uses Crux Core, either directly or through the framework. To use the framework, start from the [application template](../templates/product/README.md); without it, start from the [Core product sample](../samples/core_product/README.md).
+
+A product lives in its own repository and imports Crux with west at a pinned commit. The product owns its behaviour, as plain C in its domain, and the adapters that call Zephyr directly for threads, queues, devices and buses. It also owns the platform composition: board configuration, Devicetree, Kconfig and provider selection. Crux owns the public contracts, the usage targets and the providers. Zephyr keeps the kernel, the drivers and board support. [Choosing an API](choosing-an-api.md) says where each kind of product code goes.
+
+Product firmware is built on Zephyr. Zephyr's simulated board, `native_sim`, runs the Zephyr samples without hardware. Linux is for development and tests: Crux and the product's portable code are built and tested there. A Linux product environment is not yet implemented.
+
+```mermaid
+flowchart TB
+    subgraph PRODUCT["Product repository"]
+        direction LR
+        DOM["Domain<br/>product behaviour in plain C"]
+        ADP["Adapters and platform composition<br/>board configuration, Devicetree, Kconfig, providers"]
+    end
+    subgraph CRUX["Crux"]
+        FW["Framework, optional<br/>start order, health supervision, one application"]
+        CORE["Crux Core<br/>public contracts, usage targets, providers"]
+        FW -->|"public headers, usage targets, composition interfaces"| CORE
+    end
+    ZEP["Zephyr<br/>kernel, drivers, board support"]
+    LIN["Linux<br/>development and tests"]
+    PRODUCT -.->|"optional: passes its descriptor"| FW
+    DOM -->|"public headers and usage targets"| CORE
+    ADP -->|"public headers and composition interfaces"| CORE
+    ADP -->|"direct calls"| ZEP
+    CORE -->|"Zephyr providers"| ZEP
+    CORE -.->|"Linux providers"| LIN
+    DOM -.->|"tests with fakes of its ports"| LIN
+```
+
+The sections below give the detail: [Scope and support boundaries](#scope-and-support-boundaries), the [Architecture model](#architecture-model) with the three layers of a product, [Component ownership and source layout](#component-ownership-and-source-layout) with the repository layout and each capability's integration, [Build and platform composition](#build-and-platform-composition) and [Extending Crux](#extending-crux).
 
 ## Scope and support boundaries
 
@@ -90,7 +125,7 @@ flowchart TB
         CON["Public contracts<br/>Time, Logging, File, Config, System, Sockets"]
         MGT["12 management services<br/>10 use Crux Sync"]
         FRZ["Frozen API<br/>Thread, Sync, Serial"]
-        MGT -->|"10 use Sync, cli uses Thread and Serial"| FRZ
+        MGT -->|"10 use Sync, 4 of them also Thread; cli uses Thread and Serial"| FRZ
     end
     subgraph VAR["Platform variants"]
         direction LR
@@ -108,7 +143,7 @@ flowchart TB
     ZEP --> HW
 ```
 
-The domain reaches the platform only through Crux's public contracts and service APIs, never Zephyr. The adapters use Zephyr threads, locks, queues, devices and buses directly (dashed). Of the 12 management services, 10 use Crux Sync; `cli` uses Thread and Serial instead, and `ssh` uses native threads and none of the three frozen APIs. The Linux providers serve the services' Host tests. Sockets has no Crux Linux provider, as it uses the standard socket API of the C library.
+The domain reaches the platform only through Crux's public contracts and service APIs, never Zephyr. The adapters use Zephyr threads, locks, queues, devices and buses directly (dashed). Of the 12 management services, 10 use Crux Sync, and 4 of these, `network_settings`, `reboot`, `security_event` and `web`, also start Crux Thread workers; `cli` uses Thread and Serial and not Sync, and `ssh` uses native threads and none of the three frozen APIs. The Linux providers serve the services' Host tests. Sockets has no Crux Linux provider, as it uses the standard socket API of the C library.
 
 Zephyr is the execution layer: products use it directly for OS and hardware facilities, and Crux keeps its services and public contracts. Embedded Linux has no provider: the Linux providers are test providers.
 
