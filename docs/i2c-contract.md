@@ -1,6 +1,6 @@
 # I2C contract
 
-> **Frozen as Experimental, to be removed** ([ADR-0001](decisions/0001-application-boundary-and-api-stability.md), D4). The header carries the opt-in frozen-header warning. New product code uses the Zephyr `i2c_dt_spec` in an adapter instead (see [Choosing an API](choosing-an-api.md#frozen-then-removed-gpio-i2c-and-spi)). The text below is the contract as it stands.
+> **Frozen as Experimental, to be removed** ([ADR-0001](decisions/0001-application-boundary-and-api-stability.md), D4). The header carries the opt-in frozen-header warning. The ADR plans the header's deprecation at the first tag and its removal in the next tagged release; neither is done. New product code, including any I2C bus I/O, uses the Zephyr `i2c_dt_spec` directly in an adapter, with a product port above it. Do not build on `crux::i2c` (see [Choosing an API](choosing-an-api.md#frozen-then-removed-gpio-i2c-and-spi)). The text below is the contract as it stands.
 
 `crux_i2c_transfer` performs one synchronous transfer through the controller selected by the
 Zephyr composition's `crux-i2c0` alias. The target address is supplied per call and must be a
