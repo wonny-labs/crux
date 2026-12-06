@@ -1,5 +1,7 @@
 # Documentation map
 
+The Crux documentation starts at the [Crux documentation map](../README.md); this page covers the framework pages only.
+
 This page finds the right page for what you want to do. The [framework entry page](repository-readme.md) says what the
 framework is and holds the quick start; the [Tutorial](tutorial.md) is the first build and run. Each page has one type, listed in [All documents](#all-documents), and links to
 the one page that owns a fact; the [documentation guidelines](documentation-guidelines.md) say how.

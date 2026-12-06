@@ -1,5 +1,7 @@
 # File service and credential store on Reliance Edge: assessment
 
+Status: dated record, first written on 2026-11-07.
+
 Issue [#257](https://github.com/wonny-labs/crux/issues/257), item 9 of the [eMMC design](plans/emmc-reliance-design.md). **This document authorises nothing: no implementation, no dependency adoption, no hardware operation and no merge.** It changes no source, script, test or evidence file, and it takes no decision. By the owner's decision of 4 November 2026 (session, recorded in the design) the File contract stays as it is, and whether File should offer atomic replace is reconsidered after physical evidence. The recommendation below is input to that reconsideration. It needs the owner's decision and the physical evidence of Stage A and Stage B of the eMMC physical gate (`docs/emmc-reliance-physical-gate.md`, issue [#256](https://github.com/wonny-labs/crux/issues/256), merged in pull request #312 after the baseline below).
 
 Baseline: `main` at `be38631b530ead8e22c2c51c802cf529ee105424`, where the observations were read. The citations were checked again at the head of this branch, which also holds the merge of pull request #312 (`db5adca`).

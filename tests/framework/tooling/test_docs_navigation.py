@@ -132,6 +132,7 @@ class Index(unittest.TestCase):
             self.assertEqual(3, len(cells), row)
             self.assertIn(cells[1], types, row)
         self.assertNotIn("Reading time", read("docs/framework/README.md"))
+        self.assertNotIn("Reading time", read("docs/README.md"))
 
 
 class Links(unittest.TestCase):
@@ -344,6 +345,7 @@ class EntryPageHomes(unittest.TestCase):
                        "(architecture.md#how-crux-is-consumed)", "(adding-a-capability.md)"):
             self.assertIn(needle, reference, needle)
         self.assertNotIn("Code to read |", read("docs/framework/repository-readme.md"))
+        self.assertNotIn("Code to read |", read("docs/README.md"))
         for path in re.findall(r"`([\w./]+/[\w./]*)`", reference):
             self.assertTrue((ROOT / path).exists(), path)
 
@@ -565,6 +567,7 @@ class StaticAnalysisLimits(unittest.TestCase):
                       "and one of the `net` image", flat("docs/framework/roadmap.md"))
         self.assertIn("it ran twice, on one RT1060-EVKB Rev B on one bench", flat("docs/framework/roadmap.md"))
         self.assertNotIn("ran twice", flat("docs/framework/repository-readme.md"))
+        self.assertNotIn("ran twice", flat("docs/README.md"))
 
 
 class BaseResetButtonRecord(unittest.TestCase):
@@ -597,7 +600,7 @@ class ShellExamples(unittest.TestCase):
         # Backticks inside double quotes run a command in bash and zsh.
         pattern = re.compile(r"^git commit .*-m \"[^\"]*`", re.M)
         offenders = []
-        files = ["docs/framework/repository-readme.md", "docs/framework/contributing.md"]
+        files = ["docs/framework/repository-readme.md", "docs/framework/contributing.md", "docs/README.md"]
         files += [f"docs/framework/{name}" for name in documents()]
         for name in files:
             for block in re.findall(r"```bash\n(.*?)```", read(name), re.S):

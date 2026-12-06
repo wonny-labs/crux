@@ -322,9 +322,11 @@ class SecureBootOpenQuestions(unittest.TestCase):
 
 
 class Guides(unittest.TestCase):
+    # Approved behaviour change (docs plan PR2): the map's framework section is named "Framework". Owner decision of
+    # 2026-12-05 ("slim the map now"): the framework pages keep their own list, which the map links.
     def test_the_documentation_map_has_a_framework_section_and_the_reporting_route(self):
         names = headings("docs/README.md")
-        self.assertIn("Build a product with the framework", names)
+        self.assertIn("Framework", names)
         body = flat("docs/README.md")
         self.assertIn("(framework/README.md)", body)
         self.assertIn("(framework/security.md)", body)
@@ -367,6 +369,161 @@ class Guides(unittest.TestCase):
         self.assertIn("M8", body)
         self.assertNotIn("The two named applications", body)
         self.assertNotIn("| `io_controller` |", body)
+
+
+MAP = "docs/README.md"
+ROLES = ("Application developer", "Platform contributor", "Product repository and family repository")
+RECORDS_HEADING = "## Studies and records: skip unless"
+MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
+DATE = re.compile(rf"20\d\d-\d\d-\d\d|\d{{1,2}} (?:{MONTHS}) 20\d\d")
+# Folders and pages whose content is dated (docs/documentation-guidelines.md, section 2).
+DATED_PREFIXES = ("docs/research/", "docs/plans/", "docs/history/", "docs/evidence/", "docs/baseline.md",
+                  "docs/implementation-status.md")
+
+
+def page_types():
+    import json
+    return json.loads(read("tests/build/fixtures/docs_page_types.json"))["types"]
+
+
+def top_level_records():
+    return sorted(p for p, kind in page_types().items() if kind == "record" and p.count("/") == 1)
+
+
+def map_links(text):
+    """Repository paths that a part of the map links, without anchors."""
+    found = set()
+    for target in RELATIVE_LINK.findall(text):
+        if re.match(r"[a-z]+:", target):
+            continue
+        found.add(os.path.relpath(REPO / "docs" / target, REPO).replace(os.sep, "/"))
+    return found
+
+
+def doc_path(target):
+    """The repository path of a link target written in docs/README.md."""
+    return os.path.relpath(REPO / "docs" / target, REPO).replace(os.sep, "/")
+
+
+def section_of(text, heading):
+    """The text under a "##" heading, up to the next "##" heading."""
+    start = text.index(f"\n## {heading}\n")
+    end = text.find("\n## ", start + 1)
+    return text[start:end if end != -1 else len(text)]
+
+
+def role_list(text, role, name):
+    """One "###" list of a role section of the map."""
+    part = section_of(text, role)
+    start = part.index(f"\n### {name}\n")
+    end = part.find("\n### ", start + 1)
+    return part[start:end if end != -1 else len(part)]
+
+
+def framework_list_links():
+    """Repository paths that docs/framework/README.md links."""
+    found = set()
+    for target in RELATIVE_LINK.findall(read("docs/framework/README.md")):
+        if not re.match(r"[a-z]+:", target):
+            found.add(os.path.relpath(REPO / "docs/framework" / target, REPO).replace(os.sep, "/"))
+    return found
+
+
+# Framework detail that left the map for its home pages (owner decision of 2026-12-05): headings it had on this branch.
+FRAMEWORK_DETAIL = ("What the framework provides", "Framework quick start", "Status and limits of the framework",
+                    "Boards of the framework", "Start a product on the framework", "Change the framework",
+                    "Where the framework's decisions are recorded", "Framework pages")
+
+
+def split_map():
+    text = read(MAP)
+    start = text.index(f"\n{RECORDS_HEADING}\n")
+    end = text.find("\n## ", start + 1)
+    records = text[start:end if end != -1 else len(text)]
+    return text[:start] + (text[end:] if end != -1 else ""), records
+
+
+class OneEntryPoint(unittest.TestCase):
+    """docs/README.md is the one map: three lists per role, and records only in their own section (docs plan PR2)."""
+
+    def test_each_role_has_read_first_read_when_and_skip_unless_lists(self):
+        text = read(MAP)
+        for role in ROLES:
+            with self.subTest(role=role):
+                start = text.index(f"\n## {role}\n")
+                end = text.index("\n## ", start + 1)
+                part = text[start:end]
+                found = re.findall(r"(?m)^### (.+)$", part)
+                self.assertEqual(["Read first", "Read when", "Skip unless"], found)
+
+    def test_no_list_outside_the_records_section_links_a_record(self):
+        current, _ = split_map()
+        records = set(top_level_records())
+        offenders = sorted(p for p in map_links(current) if p in records or p.startswith(DATED_PREFIXES))
+        self.assertEqual([], offenders)
+
+    def test_the_records_section_lists_every_top_level_record(self):
+        _, records = split_map()
+        missing = [p for p in top_level_records() if p not in map_links(records)]
+        self.assertEqual([], missing)
+
+    def test_the_rt1060_pages_are_linked(self):
+        linked = map_links(read(MAP))
+        pages = sorted(p.relative_to(REPO).as_posix() for p in (REPO / "docs").glob("rt1060-*.md"))
+        self.assertTrue(pages)
+        self.assertEqual([], [p for p in pages if p not in linked])
+
+    def test_every_top_level_record_opens_with_a_dated_status_line(self):
+        undated = []
+        for path in top_level_records():
+            if path.startswith(FROZEN):
+                continue
+            opening = [line for line in read(path).splitlines() if line.strip() and not line.startswith("#")][:3]
+            head = "\n".join(opening)
+            if not (re.search(r"(?i)status", head) and DATE.search(head)):
+                undated.append(path)
+        self.assertEqual([], undated)
+
+    # Owner decision of 2026-12-05 ("slim the map now"): the map is navigation only. The framework pages are listed
+    # on docs/framework/README.md, which the map links and which sends the reader back to the map.
+    def test_every_framework_page_is_listed_on_the_framework_page_list_and_the_map_links_it(self):
+        listed = framework_list_links()
+        pages = sorted(p.relative_to(REPO).as_posix() for p in (REPO / "docs/framework").rglob("*.md")
+                       if p.name != "README.md")
+        self.assertEqual([], [p for p in pages if p not in listed])
+        self.assertIn("docs/framework/README.md", map_links(read(MAP)))
+
+    def test_the_framework_pages_are_reachable_from_the_map_and_point_back_to_it(self):
+        linked = map_links(section_of(read(MAP), "Framework"))
+        for page in ("docs/framework/README.md", "docs/framework/repository-readme.md"):
+            self.assertIn(page, linked)
+        opening = read("docs/framework/README.md").split("\n## ", 1)[0]
+        self.assertIn("](../README.md)", opening)
+
+    def test_the_map_holds_none_of_the_moved_framework_sections(self):
+        names = headings(MAP)
+        for moved in FRAMEWORK_DETAIL:
+            self.assertNotIn(moved, names)
+        # The Framework section is a few links, with no subsections of its own.
+        self.assertNotIn("\n### ", section_of(read(MAP), "Framework"))
+
+    def test_the_application_developer_reads_three_pages_first(self):
+        part = role_list(read(MAP), "Application developer", "Read first")
+        items = re.findall(r"(?m)^\d+\. (.*)$", part)
+        first = [doc_path(RELATIVE_LINK.findall(item)[0]) for item in items]
+        self.assertEqual(["docs/getting-started.md", "docs/tutorial.md", "docs/choosing-an-api.md"], first)
+
+    def test_the_application_developer_reads_the_overview_pages_when_a_task_needs_them(self):
+        linked = map_links(role_list(read(MAP), "Application developer", "Read when"))
+        for page in ("docs/architecture.md", "docs/component-readiness.md", "docs/framework/native-sim-interactive.md"):
+            self.assertIn(page, linked)
+        # The first Hello Crux success leads on to operating the base image by hand.
+        first = role_list(read(MAP), "Application developer", "Read first")
+        self.assertIn("docs/framework/native-sim-interactive.md", map_links(first))
+
+    def test_every_page_the_map_links_exists(self):
+        missing = sorted(p for p in map_links(read(MAP)) if not (REPO / p).exists())
+        self.assertEqual([], missing)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 # Serial software qualification — Issue #27
 
+Status: dated record, first written on 2026-10-24.
+
 Status: software implementation and independent source reviews PASS. Hosted CI
 for implementation revision `ae10819f6f48893ca7e4fe7b98b2d66258875653` completed
 with all four runs successful:

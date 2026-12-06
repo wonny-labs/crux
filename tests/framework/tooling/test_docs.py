@@ -24,6 +24,8 @@ DOCS = (
     # Approved change (one documentation set): the framework change log is deleted (ADR-0008 O8).
     "docs/framework/repository-readme.md", "docs/framework/security.md", "docs/framework/release.md", "docs/framework/dependencies.md",
     "docs/framework/contributing.md",
+    # docs plan PR2: the documentation map links the framework pages and follows the same wording rule.
+    "docs/README.md",
 )
 
 
@@ -38,6 +40,10 @@ class Role(unittest.TestCase):
         self.assertIn(ROLE, text("docs/framework/contributing.md"))
         self.assertNotIn("milestone", text("docs/framework/repository-readme.md"))
         self.assertNotIn("exit criterion", text("docs/framework/repository-readme.md"))
+        # docs plan PR2: the map's Framework section links the framework pages and repeats no milestone wording.
+        framework = text("docs/README.md").split("## Framework ", 1)[1].split(" ## ", 1)[0]
+        self.assertNotIn("milestone", framework)
+        self.assertNotIn("exit criterion", framework)
 
     def test_no_document_says_it_is_simply_not_an_exit_criterion(self):
         for name in DOCS:
@@ -395,8 +401,9 @@ class ParagraphRules(unittest.TestCase):
             self.assertIn(rule, body, rule)
 
     def test_no_page_has_two_blank_lines_in_a_row(self):
-        names = ["docs/framework/repository-readme.md", "docs/framework/contributing.md", "docs/framework/release.md", "docs/framework/security.md"]
-        names += [str(p.relative_to(ROOT)) for p in sorted((ROOT / "docs" / "framework").glob("*.md"))]
+        names = ["docs/framework/repository-readme.md", "docs/framework/contributing.md", "docs/framework/release.md", "docs/framework/security.md",
+                 "docs/README.md"]
+        names +=[str(p.relative_to(ROOT)) for p in sorted((ROOT / "docs" / "framework").glob("*.md"))]
         for name in names:
             self.assertNotIn("\n\n\n", (ROOT / name).read_text(), name)
 
