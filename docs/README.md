@@ -84,7 +84,7 @@ You maintain a repository that consumes Crux: a product repository started from 
 ### Read first
 
 1. The [Product Composition Guide](product-composition.md): repository layout, west manifest and versions.
-   An application can use Crux Core directly or use the optional framework: start a product with the framework from the [application template](../templates/product/README.md); the [Core product sample](../samples/core_product/README.md) shows a product that uses Crux Core without the framework.
+   An application can use Crux Core directly or use the optional framework: start a product with the framework from the [application template](../templates/product/README.md); the [Core product sample](../samples/core_product/README.md) shows a product that uses Crux Core without the framework. [Choose a starting point](../templates/product/README.md#choose-a-starting-point) compares what each provides.
 2. [Shared boards and drivers across products](shared-hardware-modules.md), when several products share boards or drivers.
 3. [Vendor kits across repositories](vendor-kits.md), when products compile vendor kits delivered on more than one line.
 

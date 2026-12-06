@@ -1,8 +1,47 @@
 # Component readiness
 
-One table: what exists for each component, in which environments, with which evidence, and what is missing. It is a reading aid over the sources it cites. It adds no decision, no approval and no claim beyond those sources. A cell says `unknown` where the sources do not settle it. The code, the tests and CI at your revision are authoritative; where a cell and the code differ, the code wins.
+This page shows what exists for each component, in which environments, with which evidence, and what is missing. It is a reading aid over the sources it cites. It adds no decision, no approval and no claim beyond those sources. A cell says `unknown` where the sources do not settle it. The code, the tests and CI at your revision are authoritative; where a cell and the code differ, the code wins.
 
 For the contracts and a prose inventory, see the [capability inventory](architecture.md#current-capability-integration). It is not a qualification matrix, and neither is this table.
+
+## Summary
+
+One line per component and for the framework, quoted from the [readiness table](#readiness-table), which holds the sources, the file variants and the compositions. Each cell repeats words of the same component's readiness cell: the provisional tier, the strongest evidence recorded and the known blockers or gaps. A semicolon separates two quoted parts. The evidence levels E1 to E4 are defined in [How to read this](#how-to-read-this). Where this summary and the readiness table differ, the readiness table holds.
+
+| Component | Provisional tier | Evidence level | Main limit |
+| --- | --- | --- | --- |
+| `base` | Unassigned | E3 through the components that include it | None recorded |
+| `time` | Unstable | E3 | No physical evidence of the current implementation |
+| `thread` | Experimental; frozen for new product code | E3 | No physical scheduling evidence |
+| `sync` | Experimental; frozen for new product code | E3 | As `thread` |
+| `queue` | Removed | Historical only | Not applicable |
+| `netif` | Unstable | E4, narrow slice | Physical acceptance pending |
+| `sockets` | Unstable, as `netif` | As `netif` | IPv4 client TCP and connected UDP only |
+| `configuration` | Experimental | E3 link only | A physical restart is not demonstrated; the Settings File backend is not qualified |
+| `file` | Unstable; Experimental: the root byte limit, no physical run; Deprecated: the Kconfig aliases `CONFIG_CRUX_FILE_FATFS_RT1060`, `_RT1060_RAM_DISK` and `_RT1060_COMPILE_CHECK` of the three FatFs selections | E4, narrow slice, for one selection; FatFs on the microSD, on earlier source | No physical run covers the roots, stat, rename and listing additions |
+| `serial` | Experimental; frozen for new product code | E3 | No physical UART test has been performed |
+| `logging` | Experimental | E3 | Physical acceptance remains open |
+| `system` | Experimental | E3 | Physical acceptance pending |
+| `gpio` | Experimental; frozen as Experimental | E3 | Neither board is qualified for physical use; no output or interrupt API |
+| `i2c` | Experimental, as `gpio`: frozen | E3 | No application consumer or physical bus |
+| `spi` | Experimental, as `gpio`: frozen | E3 | No application consumer or physical peripheral |
+| `interrupt` | Internal | Indirect, through the components that use it | None recorded |
+| `service_priority` | Internal | E2 | Whether an EVKB build selects it: `unknown` |
+| `image_state` | Experimental | E2 | On `native_sim` only cases N1 and V2 run; the target cases that need the real bootloader are not run |
+| `update_agent` | Experimental | E2 | Power-cut rows run over the image state hand model, not the bootloader; rollback protection is not enabled and the update agent reads no security counter |
+| `access` | Experimental | E3 | Nothing has run on a board |
+| `credential` | Experimental | E3 | Not confidential against the medium and chip ID on the current basis |
+| `security_event` | Experimental | E3 | No persistence |
+| `config_service` | Experimental | E3 | No save provider without `CONFIG_CRUX_CONFIGURATION_SETTINGS_FILE`: a save returns an error and values stay in memory |
+| `mgmt_status` | Experimental | E3 | Timing and its effect on control threads are unmeasured |
+| `network_settings` | Experimental | E3 | Nothing applies an address to an interface |
+| `reboot` | Experimental | E3 | No real reset has run |
+| `tls_certificate` | Experimental | E3 | The `native_sim` images serve the declared test certificate, whose key is unprotected |
+| `file_service` | Experimental | E3 | Not atomic across power loss |
+| `cli` | Experimental | E3 | The serial console has not run on a board |
+| `web` | Experimental | E3 | Nothing has run on a target |
+| `ssh` (private) | Experimental, for the `CRUX_SSH*` Kconfig symbols | E3 | Not in a default workflow; the host key sits in a static buffer that is never wiped |
+| Framework `framework/` | Experimental | E3 | No framework service has run on a board |
 
 ## How to read this
 
