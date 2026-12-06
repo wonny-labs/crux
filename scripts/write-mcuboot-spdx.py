@@ -23,8 +23,9 @@ two packages and their relationships:
 It refuses (exit 1) and writes nothing when the image is missing or empty, when the build's
 ``.config`` does not mark it as the MCUboot image (``CONFIG_MCUBOOT=y``), when the manifest has
 no such project, or when the checkout is not at the pinned commit or is not clean. A malformed
-argument, a malformed ``SOURCE_DATE_EPOCH`` or an output folder that holds the documents of
-``west spdx`` is a usage error (exit 2): ``check-spdx-output.py`` refuses an extra file there.
+argument, a malformed ``SOURCE_DATE_EPOCH`` or an output folder that holds the SPDX 2.3 or
+SPDX 3.0 documents of ``west spdx`` is a usage error (exit 2): ``check-spdx-output.py`` refuses
+an extra file there.
 
 ``Created`` is ``SOURCE_DATE_EPOCH`` when it is set, so the same inputs give the same bytes; the
 document namespace is a version 5 UUID of the rest of the document. The document holds no
@@ -45,11 +46,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 GUIDE = "docs/product-composition.md#mcuboot-image"
-WEST_SPDX_DOCUMENTS = ("app.spdx", "zephyr.spdx", "build.spdx", "modules-deps.spdx", "sdk.spdx")
+# The documents of west spdx in both forms, SPDX 2.3 (.spdx) and SPDX 3.0 (.jsonld).
+WEST_SPDX_DOCUMENTS = tuple(f"{name}{suffix}" for suffix in (".spdx", ".jsonld")
+                            for name in ("app", "zephyr", "build", "modules-deps", "sdk"))
 RELEASE_TAG = re.compile(r"v(\d+\.\d+\.\d+)")
 GITHUB = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?")
 SUPPLIER = re.compile(r"(?:Organization|Person): \S.*")
-CREATOR = "Tool: Crux write-mcuboot-spdx.py"
+CREATOR = "Tool: crux-write-mcuboot-spdx-1"  # SPDX 2.3 clause 6.8: toolidentifier-version
 
 
 class Refused(Exception):
@@ -261,6 +264,8 @@ def render(body: list, prefix: str) -> str:
 
 
 def check_output(path: Path) -> None:
+    if path.is_dir():
+        raise UsageError(f"--output names the folder {path.name}: name the .spdx file to write")
     found = [name for name in WEST_SPDX_DOCUMENTS if (path.parent / name).exists()]
     if found:
         raise UsageError(f"the output folder holds {', '.join(found)} of west spdx, and "

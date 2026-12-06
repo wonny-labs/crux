@@ -290,7 +290,7 @@ A real product must scan its own image for private strings. `.elf` and `.map` st
 
 ### MCUboot image
 
-A product that ships the MCUboot bootloader lists its image in the full SBOM as well, because the Cyber Resilience Act (CRA), Annex I Part II (1), asks for an SBOM of the components of the product. `west spdx` on the application's build folder covers the application image only. `scripts/write-mcuboot-spdx.py` writes one SPDX 2.3 tag-value document for the MCUboot image of a sysbuild build. Run it in the release workspace right after the build:
+A product that ships the MCUboot bootloader lists its image in the full SBOM as well. The Cyber Resilience Act (CRA), Annex I Part II (1), asks the manufacturer to identify and document the components of the product, including by an SBOM in a commonly used, machine-readable format that covers at least the top-level dependencies. The bootloader image is one of them. `west spdx` on the application's build folder covers the application image only. `scripts/write-mcuboot-spdx.py` writes one SPDX 2.3 tag-value document for the MCUboot image of a sysbuild build. `--build-dir` is the sysbuild build folder, which holds the `mcuboot` folder next to the application's folder; the [release flow](product-release.md#release-flow) builds without sysbuild, so a product that ships MCUboot builds with `--sysbuild` instead. Run the script in the release workspace right after the build:
 
 ```sh
 python3 crux/scripts/write-mcuboot-spdx.py --build-dir product-x/build/boot \
@@ -308,7 +308,7 @@ The document holds two packages:
 
 `SPDXRef-DOCUMENT DESCRIBES SPDXRef-mcuboot-image` and `SPDXRef-mcuboot-image GENERATED_FROM SPDXRef-mcuboot` relate them. The element check `scripts/framework/release/check_sbom.py --dir <folder>` finds no missing element in this document when the URL is on `github.com`.
 
-The script refuses (exit 1) and writes nothing when the image is missing or empty, when `mcuboot/zephyr/.config` lacks `CONFIG_MCUBOOT=y` (the folder is not the MCUboot image), when the manifest has no `mcuboot` project, or when the checkout is not at the pinned commit or is not clean. It refuses an output folder that holds the `west spdx` documents, because `check-spdx-output.py` refuses any other file there. With `SOURCE_DATE_EPOCH` set, the same inputs give the same bytes. The document holds file names, never an absolute path.
+The script refuses (exit 1) and writes nothing when the image is missing or empty, when `mcuboot/zephyr/.config` lacks `CONFIG_MCUBOOT=y` (the folder is not the MCUboot image), when the manifest has no `mcuboot` project, or when the checkout is not at the pinned commit or is not clean. It refuses an output folder that holds the SPDX 2.3 or SPDX 3.0 documents of `west spdx`, because `check-spdx-output.py` refuses any other file there. With `SOURCE_DATE_EPOCH` set, the same inputs give the same bytes. The document holds file names, never an absolute path.
 
 Choices and their sources:
 
@@ -317,17 +317,23 @@ Choices and their sources:
 | SPDX 2.3 tag-value, the form of the release gates' input | Standard | SPDX 2.3 specification; the SPDX 2.3 output of `west spdx` above |
 | The SHA-256 of the image, in `PackageChecksum` | Documented but optional | SPDX 2.3 clause 7.10 (0..*); NTIA "The Minimum Elements for an SBOM" lists the hash among its recommended fields, not its minimum |
 | `GENERATED_FROM` from the image to the source | Standard | SPDX 2.3 clause 11 relationship types |
-| The supplier of the source is the GitHub owner of the pinned URL | Project-specific | SPDX 2.3 clause 7.5 defines the supplier as the actual distribution source. NTIA describes the supplier as the originator or manufacturer, which the manifest does not record, so no `PackageOriginator` is written |
-| The version from an exact `vX.Y.Z` tag, otherwise the commit | Project-specific | The same rule as the Zephyr SPDX walker (`zspdx/walker.py`, read at Zephyr v4.4.0) |
+| `PrimaryPackagePurpose` `FIRMWARE` for the image and `SOURCE` for the source | Standard | SPDX 2.3 clause 7.24 |
+| The download location `git+<URL>@<commit>` | Standard | SPDX 2.3 clause 7.7, VCS location |
+| The supplier of the image is the `--supplier` argument | Project-specific | The product that builds and ships the image names itself; nothing in the build records it |
+| The supplier of the source is the GitHub owner of the pinned URL | Project-specific | SPDX 2.3 clause 7.5 defines the supplier as the actual distribution source. NTIA defines it as the entity that creates, defines and identifies components, and adds that it refers to the originator or manufacturer. The manifest records neither, so no `PackageOriginator` is written |
+| The version from an exact `vX.Y.Z` tag, otherwise the commit | Project-specific | The rule that the Zephyr SPDX walker applies to its `zephyr-deps` package (`zspdx/walker.py`, read at Zephyr v4.4.0) |
+| The version of the image is the version of the MCUboot source | Project-specific | The image has no version of its own in the build output |
 | `pkg:github` and `pkg:generic` with a `checksum` qualifier | Documented but optional | The purl specification, type definitions `github` and `generic` |
-| The namespace is a version 5 UUID of the document | Standard | SPDX 2.3 clause 6.5 |
+| The namespace is a version 5 UUID of the rest of the document | Documented but optional | SPDX 2.3 clause 6.5 requires a unique URI and suggests the form `<website>/<path>/<name>-<UUID>` with a version 4 UUID or a version 5 UUID from a SHA-1 checksum. A content-derived UUID keeps the output reproducible; `west spdx` uses a random one |
 | `Created` from `SOURCE_DATE_EPOCH` | Standard | The `SOURCE_DATE_EPOCH` specification of reproducible-builds.org |
 | The licence from the title of `LICENSE` only | Project-specific | A heuristic; any other text gives `NOASSERTION` |
 
 Limits:
 
 - The checkout is read after the build, so the document does not prove which source was compiled. Zephyr's `zephyr.meta` (`CONFIG_BUILD_OUTPUT_META`) records that at build time, and the script does not read it.
-- The files compiled into the image, Zephyr and its modules among them, are not in this document. `west spdx -d <build>/mcuboot` writes them, as Zephyr's documentation of `west spdx` with sysbuild describes; it needs `-Dmcuboot_CONFIG_BUILD_OUTPUT_META=y` on the build command, which the [boot composition](boot-composition.md) does not set. The two are not linked by an `ExternalDocumentRef`.
+- The files compiled into the image, Zephyr and its modules among them, are not in this document. Zephyr's documentation of `west spdx` says to run it on the image's own folder in a sysbuild build. **Inference, not run:** `west spdx -d <build>/mcuboot` would write them, given `-Dmcuboot_CONFIG_BUILD_OUTPUT_META=y` on the build command, which the [boot composition](boot-composition.md) does not set. The two documents are not linked by an `ExternalDocumentRef`.
+- The document is SPDX 2.3 only. The outward SBOM is reduced from the SPDX 3.0 set ([Release bundle](product-release.md#release-bundle)), so the image reaches it only if the product adds it there.
+- `scripts/framework/release/assemble_bundle.py` hashes the `.spdx` files of one folder, so a bundle made by it records no hash of this document.
 - The supplier of the source for a URL outside `github.com`, the originator, the copyright text and a concluded licence are `NOASSERTION`.
 - A mirror URL appears in `PackageDownloadLocation`. Reduce it before the document goes outward, as for the rest of the SBOM.
 - No real sysbuild output has been read by the script: its tests use built folders that they make themselves (`tests/build/test_write_mcuboot_spdx.py`). No CI check runs it.

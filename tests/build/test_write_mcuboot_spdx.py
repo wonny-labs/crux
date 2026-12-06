@@ -234,6 +234,27 @@ class WriteMcubootSpdxTest(unittest.TestCase):
         self.assertIn("app.spdx", result.stderr)
         self.assertFalse((folder / "mcuboot-image.spdx").exists())
 
+    def test_output_beside_west_spdx_3_documents_is_refused(self):
+        folder = self.root / "spdx3"
+        folder.mkdir()
+        (folder / "zephyr.jsonld").write_text("{}\n")
+        result = self.fixture.run(output=folder / "mcuboot-image.spdx")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("zephyr.jsonld", result.stderr)
+        self.assertFalse((folder / "mcuboot-image.spdx").exists())
+
+    def test_output_that_is_a_folder_is_a_usage_error(self):
+        self.fixture.output.mkdir(parents=True)
+        result = self.fixture.run()
+        self.assertEqual(2, result.returncode)
+        self.assertIn("folder", result.stderr)
+
+    def test_namespace_prefix_must_be_an_absolute_uri(self):
+        result = self.fixture.run("--namespace-prefix", "spdxdocs#here")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("--namespace-prefix", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
     def test_malformed_source_date_epoch_is_a_usage_error(self):
         result = self.fixture.run(epoch="yesterday")
         self.assertEqual(2, result.returncode)
@@ -284,7 +305,6 @@ class IdentityFallbackTest(unittest.TestCase):
 @unittest.skipUnless(HAVE_YAML, "PyYAML is not installed (west installs it)")
 class RealManifestTest(unittest.TestCase):
     def test_crux_manifest_resolves_the_mcuboot_project(self):
-        sys.path.insert(0, str(REPO / "scripts"))
         import importlib.util
         spec = importlib.util.spec_from_file_location("write_mcuboot_spdx", SCRIPT)
         module = importlib.util.module_from_spec(spec)
