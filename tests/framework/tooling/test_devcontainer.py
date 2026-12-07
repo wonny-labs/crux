@@ -68,7 +68,10 @@ class LineEnds(unittest.TestCase):
 
 
 class Requirements(unittest.TestCase):
-    """The Python tools of the framework's Jenkins jobs, at the versions of its GitHub workflows."""
+    """The Python tools of the framework's Jenkins jobs, at the versions of the GitHub workflows.
+
+    cmake, ninja and west come from framework.yml; clang-format from the host job of Crux's host.yml.
+    """
 
     @ci_map.needs_workflows
     def test_the_tool_pins_are_those_of_the_ci_jobs(self):
@@ -89,7 +92,10 @@ class Requirements(unittest.TestCase):
 
 
 class ContainerToolPins(unittest.TestCase):
-    """The tools that the container installs (tool_pins of scripts/bootstrap.sh) are those of the framework's CI."""
+    """The tools that the container installs (tool_pins of scripts/bootstrap.sh) are those of CI.
+
+    cmake, ninja and west come from framework.yml; clang-format from the host job of Crux's host.yml.
+    """
 
     @ci_map.needs_workflows
     def test_the_bootstrap_pins_are_those_of_the_framework_ci_jobs(self):
