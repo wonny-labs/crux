@@ -1,6 +1,6 @@
 # Network settings service
 
-Status: merged in [PR #287](https://github.com/wonny-labs/crux/pull/287) for Issue #213. Host results, and the routes run over HTTPS on `native_sim` in [the services image](native-composition-242.md) with a no-op apply port. Nothing here has run on a board, and nothing applies an address to a real interface. Host and `native_sim` results are interim
+Status: Host results, and the routes run over HTTPS on `native_sim` in [the services image](native-management-services.md) with a no-op apply port. Nothing here has run on a board, and nothing applies an address to a real interface. Host and `native_sim` results are interim
 results, and physical evidence stays tracked apart. Decisions W5 to W8 and W14 of [the frontend foundation
 design](plans/web-frontend-foundation-design.md#network-settings) and [the owner's approval on #183](https://github.com/wonny-labs/crux/issues/183#issuecomment-6637976084)
 are the basis.
@@ -25,8 +25,8 @@ The routes are in `components/web/management/web_management_network.c` and are d
 | The mock and the TypeScript client | **Changed, small** | Node.js unit tests, including the shared vectors |
 | Apply port: Host fake, and a no-op provider for a composition that applies nothing | **Built** | The fake is used by every other suite. The no-op is linked by `tests/network_settings/no_apply.c`, which shows that its boot report reads not applied. |
 | Apply port on Zephyr, over `net_if` | **Not built.** [Decision 17](#decisions-taken-without-an-answer). | |
-| A composition that serves the routes, links the service or owns the table | **Not in #213.** [The services image](native-composition-242.md) of #242 does, with a no-op apply port. | `native_sim` |
-| `native_sim` | **Not run by #213.** Run later in [the services image](native-composition-242.md): the read, and a change that answers `501 not_supported` because nothing can be saved. | `native_sim` |
+| A composition that serves the routes, links the service or owns the table | **Not in #213.** [The services image](native-management-services.md) of #242 does, with a no-op apply port. | `native_sim` |
+| `native_sim` | **Not run by #213.** Run later in [the services image](native-management-services.md): the read, and a change that answers `501 not_supported` because nothing can be saved. | `native_sim` |
 | RT1060 compile | **Not run.** | |
 | Saving on the target | Only with the Settings File provider: [Saving on the target](#saving-on-the-target) | |
 | Applying saved values on RT1060-EVKB | **Not run.** It needs separately approved physical evidence. | |
@@ -472,7 +472,7 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 | --- | --- | --- |
 | `NetworkSettings.*`, 10 suites with 144 cases, `Web.network_*`, 5 suites, and `ManagementProviders.events`, debug preset, clang 18 | Host | Pass |
 | The same CTest entries on GCC 13 with `-fsanitize=address,undefined -fno-omit-frame-pointer -Wno-format-truncation` | Host, sanitizer | Pass. The local clang has no sanitizer runtime, so `host-sanitize` itself was **not** run locally, and CI's host workflow runs it. |
-| The whole host build and `ctest`, 294 tests of which 15 are this change's | Host | Pass, with the new suites included |
+| The whole host build and `ctest`, 294 tests of which 15 are the network settings suites | Host | Pass, with the new suites included |
 | clang-tidy 18 on the component, the web sources and every new suite | Host | No finding after six fixes |
 | `clang-format` 18 on every changed C and C++ file | Host | Clean |
 | `check-native-interfaces.py`, `check-web-routes.py`, `check-web-boundary.py`, `check-mgmt-services-boundary.py`, `check-cli-boundary.py` | Host | Pass |
@@ -504,7 +504,7 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 | 15 | The content-type check and the body read loop are repeated in the network source | #187's file stays unchanged | Move them to a shared file |
 | 16 | The network routes are separate sources, so a composition without them compiles none of this | They need `crux::network_settings`, which the other routes do not | Add them to the existing list |
 | 17 | No Zephyr apply port | It cannot be compiled here, and the last criterion needs separately approved physical evidence anyway | Write it untested |
-| 18 | `scripts/test-web.sh` gains the targets and the tidy path of the new suites, and `scripts/test-network-settings.sh` is new | A protected path, edited only to add targets and a source directory, as the test runner of a component that this change adds. No suite, board, option or warning flag is removed. | Leave the suites to the full host preset alone |
+| 18 | `scripts/test-web.sh` gains the targets and the tidy path of the new suites, and `scripts/test-network-settings.sh` is new | A protected path, edited only to add targets and a source directory, as the test runner of a component added in the same work. No suite, board, option or warning flag is removed. | Leave the suites to the full host preset alone |
 | 19 | `tests/configuration/fault_provider.c` gains a log of the written keys | Additive, and the only way to see the order of the writes | A provider of its own |
 | 20 | The top-level `CMakeLists.txt` gains the option `CRUX_BUILD_NETWORK_SETTINGS`, on by default as the other components are | The component list | None |
 | 21 | The web network sources include `web_management_internal.h`, which includes the status header | The writer functions are there, and `crux_mgmt_status_api` is headers only | Split the writer out |

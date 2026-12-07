@@ -1,6 +1,6 @@
 # Web contract and private HTTP adapter
 
-Status: merged in [PR #266](https://github.com/wonny-labs/crux/pull/266) for Issue #184. Nothing here has run on a board. #184's own image uses plain HTTP, and the adapter runs over TLS in [HTTPS composition](https-composition.md) (#185) and [the services image](native-composition-242.md) (#242).
+Status: Nothing here has run on a board. #184's own image uses plain HTTP, and the adapter runs over TLS in [HTTPS composition](https-composition.md) (#185) and [the services image](native-management-services.md) (#242).
 
 Owner: `components/web`. Public header `<crux/web.h>`, usage target `crux::web`. Adapter header `crux_web_adapter.h`,
 internal target `crux_web_adapter`.
@@ -15,9 +15,9 @@ internal target `crux_web_adapter`.
 | Adapter over the Zephyr HTTP server | Built | `native_sim`, plain HTTP on loopback |
 | Wildcard resources on RT1060 | Compile and link only | Mbed TLS and wolfSSL profiles, not run |
 | Login, sessions, CSRF and `Origin` rules | **Built** in #186: see [web-session.md](web-session.md). This suite still uses stand-ins. | Host, and `native_sim` in `tests/native/web_session` |
-| Status, configuration and account routes | **Built** in #187: see [web-management-apis.md](web-management-apis.md). Host, and served over HTTPS by [the services image](native-composition-242.md) on `native_sim`. | Host, `native_sim` |
-| Network settings routes | **Built** in #213: see [network-settings-service.md](network-settings-service.md). Host, and served by [the services image](native-composition-242.md) on `native_sim`, which links no Configuration provider. | Host, `native_sim` |
-| Reboot routes | **Built** in #214: see [reboot-service.md](reboot-service.md). Host only: **no image composes it**, not even [the services image](native-composition-242.md), and nothing calls a real reset. A composition that leaves the service out has no reboot route. | Host |
+| Status, configuration and account routes | **Built** in #187: see [web-management-apis.md](web-management-apis.md). Host, and served over HTTPS by [the services image](native-management-services.md) on `native_sim`. | Host, `native_sim` |
+| Network settings routes | **Built** in #213: see [network-settings-service.md](network-settings-service.md). Host, and served by [the services image](native-management-services.md) on `native_sim`, which links no Configuration provider. | Host, `native_sim` |
+| Reboot routes | **Built** in #214: see [reboot-service.md](reboot-service.md). Host only: **no image composes it**, not even [the services image](native-management-services.md), and nothing calls a real reset. A composition that leaves the service out has no reboot route. | Host |
 | Access core on Zephyr | **Faked on `native_sim`** by a double, until #242. The real core and its fake ports run on Host | |
 | Socket shutdown on `native_sim` | **Shimmed in the test image**, see [below](#three-limits-of-native_sim-found-here) | |
 | A send that returns `-EAGAIN` on `native_sim` | **Injected in the test image** by a wrapped send, because the offload rarely produces one | |
@@ -204,8 +204,7 @@ none. A stall past the inactivity timer has a second effect: the system work que
 client's connection is closed during the stall if it was idle, or if its request is sitting unread, which then loses that
 request. A client whose request was delayed by the stall cannot tell this from a refusal. At the defaults, 5.25 s is under the 10 s timer, which is why this
 pull request lowers the default send timeout from 1,000 to 250 ms. That is close to a TCP retransmit of about 200 ms, so an
-honest client on a lossy link can lose a response to it, and #197 sizes it against the integrated image. A later change could halve the sends by passing the headers in one value, which would also mean fewer TLS records,
-but that leans on how the server writes them, so it is left for #185 to weigh.
+honest client on a lossy link can lose a response to it, and #197 sizes it against the integrated image.
 
 ### A response that stops part-way
 
@@ -346,7 +345,7 @@ The table was written for the issues that followed #184, and each now uses these
 
 | Issue | What it uses | From |
 | --- | --- | --- |
-| #186 | `crux_web_authenticate_t`, which returns `crux_web_auth_t` and sets the session | `crux/web.h` (moved from `crux_web_adapter.h` by ADR-0004 phase 1a) |
+| #186 | `crux_web_authenticate_t`, which returns `crux_web_auth_t` and sets the session | `crux/web.h` |
 | #186 | `crux_web_start(const crux_web_config_t *)` | `crux_web_adapter.h`, and for a product `<crux/web_zephyr.h>` (target `crux::web_zephyr`, ADR-0004 phase 1a), with `crux_web_config_t` in `<crux/web.h>` |
 | #186 | `crux_web_request_head(request)`, for `Origin` on login and `X-Crux-Request` on the poll | `crux_web_adapter.h` |
 | #186 | `crux_web_add_header(request, "Set-Cookie", value)`, up to four headers and 384 bytes | `crux/web.h` |
@@ -367,7 +366,7 @@ per client, and 512 bytes on a route unless `CRUX_WEB_ROUTE_BODY` says otherwise
 | A mismatch of a fixed path's method gives the server's `405`, and the core answers `404` if one ever reaches it | No `method_not_allowed` code exists | A wider mask, which would let any client hold a `GET` route with a partial `POST` |
 | A resource mask holds only that path's methods | A partial `POST` cannot hold a `GET`-only route, so `GET /api/v1/session/x` gets the plain `405` and not the JSON `404` | Every method on every resource, at the price above |
 | Whole-request deadline closes with nothing sent | The specification allows a closed connection, and no client but a trickling one sees it | `408`, which has no code |
-| Path parameters hold unreserved characters only, with no decoding | Removes encoded traversal for every later route | Decoding per route. A file name with a space would need this, and rule F4 keeps those out for now. |
+| Path parameters hold unreserved characters only, with no decoding | Removes encoded traversal for every later route | Decoding per route. A file name with a space would need this, and rule F4 keeps those out. |
 | Duplicate captured headers are refused | No ambiguity over which one a check reads | First or last wins |
 | One copied response buffer shared by all clients | A response is sent before another callback runs, so one suffices, and it saves RAM | One per client |
 | Responses go in 1 KiB pieces with a deadline | A large body is bounded, which the send timeout alone does not do. #189: 3 s can cut a large asset for a slow but honest client, so its size and this deadline are set together, and [the packager's budget](web-assets.md#budget-and-the-response-deadline) states the largest asset that fits. | A send on one call, with no bound on a slow reader |

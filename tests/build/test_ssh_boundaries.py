@@ -169,13 +169,13 @@ class SshBoundaryTests(unittest.TestCase):
         self.assert_rejected("rejects a wolfSSL settings file")
 
     def test_group_on_by_default(self):
-        self.edit("west.yml", "group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt]",
-                  "group-filter: [-crux-rtt]")
+        self.edit("west.yml", "group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt, -crux-framework-test]",
+                  "group-filter: [-crux-rtt, -crux-framework-test]")
         self.assert_rejected("must stay off by default")
 
     def test_reliance_group_on_by_default(self):
-        self.edit("west.yml", "group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt]",
-                  "group-filter: [-crux-secure-management, -crux-boot, -crux-rtt]")
+        self.edit("west.yml", "group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt, -crux-framework-test]",
+                  "group-filter: [-crux-secure-management, -crux-boot, -crux-rtt, -crux-framework-test]")
         self.assert_rejected("the Reliance Edge group must stay off by default")
 
     def test_default_workflow_selects_the_stacks(self):

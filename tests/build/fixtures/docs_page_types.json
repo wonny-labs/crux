@@ -1,8 +1,9 @@
 {
-  "comment": "Page types and marker allowlist for tests/build/test_docs_page_types.py. Recorded by docs/plans/documentation-audit-2026-11.md. Lower a count when a page is fixed; never raise one.",
+  "comment": "Page types and marker allowlist for tests/build/test_docs_page_types.py, for every page, the framework pages included. Recorded by docs/plans/documentation-audit-2026-11.md outside docs/framework/. Lower a count when a page is fixed; never raise one.",
   "types": {
     "docs/README.md": "entry",
     "docs/access-contract.md": "reference",
+    "docs/adding-a-component.md": "how-to",
     "docs/architecture.md": "explanation",
     "docs/board-image-profiles.md": "reference",
     "docs/board-jlink-usbipd.md": "how-to",
@@ -10,9 +11,11 @@
     "docs/boards/mimxrt1060_evkb.md": "how-to",
     "docs/boot-bootloader-update-investigation.md": "record",
     "docs/boot-composition.md": "reference",
+    "docs/boot-emmc-boot-path.md": "explanation",
     "docs/boot-emmc-investigation.md": "record",
     "docs/boot-hab-status.md": "record",
     "docs/boot-image-inspection.md": "how-to",
+    "docs/boot-in-a-product.md": "how-to",
     "docs/boot-overview.md": "explanation",
     "docs/boot-porting-rt1062.md": "how-to",
     "docs/boot-reproducibility.md": "how-to",
@@ -35,22 +38,49 @@
     "docs/dependency-review-mbed-tls-4.1.1.md": "record",
     "docs/dependency-review-wolf-pins.md": "record",
     "docs/dependency-review.md": "how-to",
+    "docs/design/logging-design.md": "reference",
+    "docs/design/serial-design.md": "reference",
+    "docs/design/system-health-design.md": "reference",
+    "docs/design/time-design.md": "reference",
     "docs/documentation-guidelines.md": "reference",
     "docs/driver-review-checklist.md": "how-to",
-    "docs/e2e-native-220.md": "how-to",
     "docs/emmc-reliance-composition.md": "reference",
     "docs/emmc-reliance-file-service-assessment.md": "record",
     "docs/emmc-reliance-physical-gate.md": "how-to",
-    "docs/execution-profile.md": "record",
     "docs/file-composition-interface.md": "reference",
     "docs/file-contract.md": "reference",
     "docs/file-native-validation.md": "record",
     "docs/file-service-contract.md": "reference",
     "docs/file-validation.md": "record",
-    "docs/first-hour.md": "tutorial",
     "docs/flash-safety-acceptance.md": "record",
     "docs/flash-safety-poc.md": "record",
     "docs/flash-xip-evidence.md": "record",
+    "docs/framework/README.md": "entry",
+    "docs/framework/adding-a-capability.md": "how-to",
+    "docs/framework/architecture.md": "explanation",
+    "docs/framework/board-bring-up.md": "how-to",
+    "docs/framework/capabilities.md": "reference",
+    "docs/framework/composition-zone.md": "reference",
+    "docs/framework/contributing.md": "reference",
+    "docs/framework/dependencies.md": "reference",
+    "docs/framework/design/controller-framework-platform-gaps.md": "reference",
+    "docs/framework/design/controller-framework-spec.md": "reference",
+    "docs/framework/design/controller-framework-threat-model.md": "reference",
+    "docs/framework/design/controller-framework.md": "explanation",
+    "docs/framework/documentation-guidelines.md": "reference",
+    "docs/framework/first-change.md": "tutorial",
+    "docs/framework/getting-started.md": "entry",
+    "docs/framework/glossary.md": "reference",
+    "docs/framework/native-setup.md": "how-to",
+    "docs/framework/native-sim-interactive.md": "how-to",
+    "docs/framework/release.md": "reference",
+    "docs/framework/repository-readme.md": "entry",
+    "docs/framework/reviewing.md": "explanation",
+    "docs/framework/roadmap.md": "reference",
+    "docs/framework/security-advisory-template.md": "reference",
+    "docs/framework/security.md": "reference",
+    "docs/framework/troubleshooting.md": "reference",
+    "docs/framework/tutorial.md": "tutorial",
     "docs/getting-started.md": "entry",
     "docs/glossary.md": "reference",
     "docs/gpio-contract.md": "reference",
@@ -60,9 +90,6 @@
     "docs/implementation-status.md": "record",
     "docs/logging-contract.md": "reference",
     "docs/logging-validation.md": "record",
-    "docs/m2-physical-verification.md": "record",
-    "docs/m3-validation.md": "record",
-    "docs/m5-pilot-validation-plan.md": "record",
     "docs/management-glossary.md": "reference",
     "docs/management-in-a-product.md": "how-to",
     "docs/messaging-contract.md": "reference",
@@ -70,18 +97,17 @@
     "docs/microsd-composition.md": "record",
     "docs/microsd-physical-gate.md": "how-to",
     "docs/naming-registry.md": "reference",
-    "docs/native-composition-242.md": "reference",
     "docs/native-interface-policy.md": "reference",
     "docs/native-management-composition.md": "reference",
+    "docs/native-management-services.md": "reference",
     "docs/network-settings-service.md": "reference",
     "docs/networking-contract.md": "reference",
     "docs/networking-physical-preparation.md": "record",
-    "docs/nvs-capacity-investigation.md": "record",
-    "docs/nvs-startup-read-investigation.md": "record",
     "docs/physical-verification-plan.md": "record",
-    "docs/platform-m1-readiness.md": "record",
     "docs/porting-to-a-new-board.md": "how-to",
-    "docs/product-composition.md": "how-to",
+    "docs/product-composition.md": "reference",
+    "docs/product-dependencies.md": "how-to",
+    "docs/product-release.md": "how-to",
     "docs/psa-crypto-design.md": "explanation",
     "docs/psa-crypto-qualification.md": "record",
     "docs/reboot-service.md": "reference",
@@ -116,13 +142,9 @@
     "docs/static-analysis-coverage.md": "record",
     "docs/status-configuration-services.md": "reference",
     "docs/storage-configuration-assessment.md": "record",
-    "docs/storage-pilot-software-handoff.md": "record",
-    "docs/design/logging-design.md": "reference",
-    "docs/design/serial-design.md": "reference",
-    "docs/design/system-health-design.md": "reference",
-    "docs/design/time-design.md": "reference",
     "docs/system-validation.md": "record",
     "docs/test-foundation-proposal.md": "record",
+    "docs/third-party-code.md": "how-to",
     "docs/thread-sync.md": "reference",
     "docs/time-busy-wait.md": "reference",
     "docs/time-contract.md": "reference",
@@ -134,15 +156,15 @@
     "docs/web-assets.md": "reference",
     "docs/web-config-flow.md": "record",
     "docs/web-contract.md": "reference",
+    "docs/web-e2e-native.md": "how-to",
     "docs/web-management-apis.md": "reference",
     "docs/web-session.md": "reference",
     "docs/writing-a-product-driver.md": "how-to",
     "patches/zephyr/README.md": "reference",
     "samples/README.md": "how-to",
-    "samples/messaging/README.md": "how-to",
+    "samples/core_product/README.md": "how-to",
     "samples/time/shell/README.md": "how-to",
     "samples/web/angular/README.md": "how-to",
-    "samples/web_project/README.md": "how-to",
     "templates/hardware-module/README.md": "how-to",
     "templates/kit-module/README.md": "how-to",
     "templates/organisation-manifest/README.md": "how-to",
@@ -151,7 +173,7 @@
     "templates/product/RELEASE.md": "template",
     "templates/product/drivers/README.md": "how-to",
     "templates/product/style/README.md": "how-to",
-    "tests/README.md": "reference",
+    "tests/README.md": "how-to",
     "tests/consumer_poc/README.md": "reference",
     "tests/consumer_system/README.md": "reference",
     "tests/controller_network_stack/README.md": "reference",
@@ -160,6 +182,7 @@
     "tests/native/integrated_output/README.md": "reference",
     "tests/native/logger_phase/README.md": "reference",
     "tests/native/tls_offload_probe/credentials/README.md": "reference",
+    "tests/suites.md": "reference",
     "tests/target/boot-bench/README.md": "how-to",
     "tools/device_control/README.md": "reference",
     "web/README.md": "how-to",
@@ -167,81 +190,41 @@
   },
   "allowlist": {
     "docs/access-contract.md": {
-      "history": 1,
-      "provenance": 1,
-      "status": 2
-    },
-    "docs/architecture.md": {
-      "history": 3,
-      "provenance": 14,
-      "status": 20
+      "history": 1
     },
     "docs/board-image-profiles.md": {
-      "status": 14
+      "status": 5
     },
     "docs/boot-composition.md": {
       "status": 1
     },
-    "docs/boot-image-inspection.md": {
-      "status": 1
-    },
     "docs/boot-overview.md": {
-      "provenance": 3,
-      "status": 5
-    },
-    "docs/boot-porting-rt1062.md": {
-      "provenance": 2,
-      "status": 1
-    },
-    "docs/build.md": {
-      "history": 3,
       "status": 2
     },
     "docs/choosing-an-api.md": {
-      "history": 1,
-      "provenance": 3,
-      "status": 8
+      "status": 1
     },
     "docs/ci-zephyr-shards.md": {
       "history": 1
-    },
-    "docs/cli-contract.md": {
-      "provenance": 1,
-      "status": 1
-    },
-    "docs/cli-over-ssh.md": {
-      "history": 1,
-      "provenance": 2
-    },
-    "docs/coding-guidelines.md": {
-      "status": 1
     },
     "docs/compatibility-table.md": {
       "provenance": 1
     },
     "docs/component-readiness.md": {
-      "history": 1,
       "provenance": 1
     },
     "docs/composition-interfaces.md": {
-      "history": 2,
-      "provenance": 2,
-      "status": 5
+      "provenance": 1
     },
     "docs/configuration-contract.md": {
       "history": 1,
       "provenance": 1
     },
     "docs/credential-store.md": {
-      "provenance": 2,
-      "status": 1
+      "provenance": 1
     },
-    "docs/driver-review-checklist.md": {
-      "status": 2
-    },
-    "docs/e2e-native-220.md": {
+    "docs/web-e2e-native.md": {
       "history": 2,
-      "provenance": 1,
       "status": 1
     },
     "docs/emmc-reliance-physical-gate.md": {
@@ -249,84 +232,67 @@
       "status": 1
     },
     "docs/file-composition-interface.md": {
-      "history": 2,
-      "provenance": 4,
-      "status": 5
+      "provenance": 3,
+      "status": 2
     },
     "docs/file-contract.md": {
-      "provenance": 2,
-      "status": 1
-    },
-    "docs/file-service-contract.md": {
       "provenance": 2
     },
+    "docs/file-service-contract.md": {
+      "provenance": 1
+    },
     "docs/gpio-contract.md": {
-      "status": 6
+      "status": 1
     },
     "docs/https-composition.md": {
-      "provenance": 1,
       "status": 1
     },
     "docs/i2c-contract.md": {
-      "status": 6
+      "status": 1
     },
     "docs/image-state-contract.md": {
       "history": 1,
       "provenance": 2,
-      "status": 3
+      "status": 1
     },
     "docs/logging-contract.md": {
       "history": 1
     },
-    "docs/management-glossary.md": {
-      "status": 1
-    },
     "docs/management-in-a-product.md": {
-      "status": 22
+      "status": 2
     },
     "docs/microsd-physical-gate.md": {
       "provenance": 1
     },
-    "docs/native-composition-242.md": {
+    "docs/native-management-services.md": {
       "status": 1
     },
     "docs/native-interface-policy.md": {
-      "history": 1,
-      "provenance": 3,
-      "status": 2
-    },
-    "docs/native-management-composition.md": {
-      "provenance": 1,
-      "status": 2
+      "provenance": 1
     },
     "docs/network-settings-service.md": {
-      "provenance": 1,
-      "status": 2
+      "status": 1
     },
     "docs/networking-contract.md": {
       "provenance": 1
     },
     "docs/porting-to-a-new-board.md": {
-      "history": 1,
-      "status": 8
+      "status": 2
     },
     "docs/product-composition.md": {
-      "history": 3,
-      "status": 4
+      "history": 1,
+      "status": 1
     },
     "docs/reboot-service.md": {
       "history": 1,
-      "provenance": 1,
       "status": 1
     },
     "docs/release-bundle-checker.md": {
-      "history": 2,
-      "provenance": 1,
-      "status": 3
+      "status": 1
     },
     "docs/secure-boot-and-update-review.md": {
-      "provenance": 13,
-      "status": 9
+      "provenance": 11,
+      "status": 3
     },
     "docs/secure-boot-bench-session.md": {
       "status": 1
@@ -336,41 +302,27 @@
       "status": 1
     },
     "docs/secure-boot-verification-ladder.md": {
-      "status": 6
-    },
-    "docs/secure-management-review.md": {
-      "status": 4
-    },
-    "docs/security-event-contract.md": {
-      "provenance": 1,
-      "status": 1
-    },
-    "docs/serial-contract.md": {
       "status": 2
     },
+    "docs/secure-management-review.md": {
+      "status": 3
+    },
     "docs/sftp-design.md": {
-      "provenance": 3,
+      "provenance": 2,
       "status": 1
     },
-    "docs/shared-hardware-modules.md": {
-      "history": 1
-    },
     "docs/spi-contract.md": {
-      "status": 6
-    },
-    "docs/ssh-integrated-image.md": {
-      "provenance": 1
+      "status": 1
     },
     "docs/ssh-provider-contract.md": {
       "history": 1,
-      "provenance": 2
-    },
-    "docs/ssh-wolf-provider.md": {
-      "history": 3,
       "provenance": 1
     },
+    "docs/ssh-wolf-provider.md": {
+      "history": 3
+    },
     "docs/status-configuration-services.md": {
-      "provenance": 3
+      "provenance": 1
     },
     "docs/design/logging-design.md": {
       "provenance": 2
@@ -384,52 +336,56 @@
       "provenance": 1
     },
     "docs/thread-sync.md": {
-      "history": 1,
-      "provenance": 2,
-      "status": 6
+      "history": 1
     },
     "docs/time-contract.md": {
       "status": 1
     },
     "docs/tls-certificate.md": {
       "history": 1,
-      "provenance": 1,
-      "status": 5
+      "status": 4
     },
     "docs/vendor-kits.md": {
       "history": 1,
-      "status": 2
+      "status": 1
     },
     "docs/web-assets.md": {
-      "provenance": 1,
       "status": 1
     },
     "docs/web-contract.md": {
-      "history": 2,
-      "provenance": 1,
+      "history": 1,
       "status": 1
     },
     "docs/web-management-apis.md": {
-      "provenance": 1,
-      "status": 2
+      "status": 1
     },
     "docs/web-session.md": {
-      "provenance": 1,
-      "status": 6
+      "status": 2
     },
     "docs/writing-a-product-driver.md": {
       "status": 3
     },
-    "samples/messaging/README.md": {
-      "status": 1
-    },
-    "templates/product/README.md": {
-      "history": 1,
-      "provenance": 1,
-      "status": 7
-    },
     "tools/device_control/README.md": {
       "history": 1
+    },
+    "docs/framework/adding-a-capability.md": {
+      "history": 1,
+      "verification": 1
+    },
+    "docs/framework/architecture.md": {
+      "verification": 2
+    },
+    "docs/framework/native-setup.md": {
+      "verification": 3
+    },
+    "docs/framework/reviewing.md": {
+      "verification": 2
+    },
+    "docs/framework/roadmap.md": {
+      "verification": 3
+    },
+    "docs/framework/troubleshooting.md": {
+      "verification": 7
     }
   }
 }

@@ -310,6 +310,10 @@ class TierTriggersTest(unittest.TestCase):
             with self.subTest(job=job):
                 if job.startswith("zephyr-"):
                     self.assertIn(job[len("zephyr-"):], re.search(r"shard: \[(.+)\]", texts).group(1))
+                elif job.startswith("framework-"):
+                    # .github/workflows/framework.yml runs them, with its own matrices;
+                    # tests/framework/tooling/test_ci_tiers.py (WorkflowTest) checks that each runs once.
+                    self.assertIn("framework-", (REPO / ".github/workflows/framework.yml").read_text())
                 elif not job.startswith("coverage-"):
                     self.assertTrue(f"--job {job}" in texts or job in matrices, f"no workflow runs {job}")
                 self.assertIn(job, jenkins)

@@ -221,6 +221,12 @@ class WiringTest(unittest.TestCase):
         self.assertEqual(expected, called)
         self.assertGreaterEqual(len(expected), 5)
 
+    def test_the_framework_jobs_run_in_one_called_workflow(self):
+        # The framework jobs have a clone folder and west workspace of their own, so they keep a
+        # workflow of their own: one, called by the job framework.
+        self.assertEqual([], sorted(p.name for p in WORKFLOWS.glob("framework-*.yml")))
+        self.assertEqual("./.github/workflows/framework.yml", job_key(self.jobs.get("framework", []), "uses"))
+
     def test_the_gate_needs_every_other_job_and_runs_whatever_they_concluded(self):
         gate = self.jobs["ci-gate"]
         listed = set(re.findall(r"[a-z][a-z0-9-]*", job_key(gate, "needs") or ""))

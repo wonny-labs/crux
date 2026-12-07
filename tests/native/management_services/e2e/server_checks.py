@@ -14,7 +14,7 @@ a real server shows, and that the browser cases in web/e2e do not show as direct
   plain 409 for a route another client holds, the real 503 busy of a full login table, and the idle limit on
   the real session clock.
 
-The entropy is test-only and the listener's certificate is the declared test certificate, whose key is public.
+The entropy is test-only and the listener's certificate is the declared test certificate, whose key is unprotected.
 Timings come from an emulated container. Nothing here is device evidence.
 
     server_checks.py <zephyr.exe> --build <build dir> --style strict|inline --profile mbed|wolf --app <name>
@@ -38,7 +38,11 @@ NAME = "localhost"
 PORT = 18220
 ORIGIN = f"https://{NAME}:{PORT}"
 REPOSITORY = pathlib.Path(__file__).resolve().parents[4]
-TEST_CERTIFICATE = REPOSITORY / "tests/native/tls_offload_probe/credentials/test-server.crt"
+sys.path.insert(0, str(REPOSITORY / "tests/native/tls_offload_probe/credentials"))
+import tls_test_credentials  # noqa: E402
+
+# The test certificate that the image's build generated, which main() finds from the image path.
+TEST_CERTIFICATE = None
 PASSWORD = "example-password-not-real"
 # The two policies of docs/web-assets.md, and the core's own for its JSON answers.
 ASSET_POLICY = {
@@ -432,6 +436,7 @@ def revision():
 
 
 def main():
+    global TEST_CERTIFICATE
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("executable", type=pathlib.Path)
     parser.add_argument("--build", type=pathlib.Path, required=True)
@@ -441,6 +446,7 @@ def main():
     parser.add_argument("--idle-s", type=int, default=30)
     parser.add_argument("--output", type=pathlib.Path, default=pathlib.Path("."))
     args = parser.parse_args()
+    TEST_CERTIFICATE = tls_test_credentials.certificate_for(args.executable)
     args.output.mkdir(parents=True, exist_ok=True)
     results.update({"app": args.app, "profile": args.profile, "style": args.style, **revision()})
     with tempfile.TemporaryDirectory() as temporary:

@@ -23,11 +23,23 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/*
+ * The slot geometry. A suite may build its own copy of the medium with other values (compile
+ * definitions), as the power-cut replay does; the defaults are those of the other suites.
+ */
+#ifndef MEDIUM_SECTOR_SIZE
 #define MEDIUM_SECTOR_SIZE 512u
+#endif
+#ifndef MEDIUM_SECTOR_COUNT
 #define MEDIUM_SECTOR_COUNT 32u
+#endif
 #define MEDIUM_SLOT_SIZE (MEDIUM_SECTOR_SIZE * MEDIUM_SECTOR_COUNT)
+#ifndef MEDIUM_TRAILER_SIZE
 #define MEDIUM_TRAILER_SIZE MEDIUM_SECTOR_SIZE
+#endif
+#ifndef MEDIUM_HEADER_SIZE
 #define MEDIUM_HEADER_SIZE 256u
+#endif
 #define MEDIUM_LOAD_ADDRESS 0x80000000u
 #define MEDIUM_IMAGE_MAX MEDIUM_SLOT_SIZE
 
@@ -62,7 +74,7 @@ extern const crux_update_config_t medium_config;
  */
 void medium_init(void);
 
-/** Sets the slot write block for the next operations (a power of two up to 256). */
+/** Sets the slot write block for the next operations (a power of two up to 1024). */
 void medium_set_write_block(uint32_t write_block);
 
 /** Arms a cut at the n-th operation from now (1 is the next one). 0 disarms. */
@@ -99,6 +111,14 @@ void medium_record_fail_next_clear(bool fails);
 void medium_fail_next_slot_erase(bool fails);
 void medium_fail_slot_erase_after(size_t erases);
 
+/**
+ * The geometry that the slot port reports, for tests of a wrong slot size. Zero for all three
+ * restores the medium's own. The medium's bytes keep their size: only the report changes.
+ */
+void medium_set_reported_geometry(uint32_t size, uint32_t sector_size, uint32_t trailer_size);
+/** The slot port's geometry call fails while @p fails is true. */
+void medium_fail_slot_geometry(bool fails);
+
 /** Progress: calls seen, and a hook called from every progress call. */
 size_t medium_progress_count(void);
 void medium_set_progress_hook(void (*hook)(crux_update_state_t phase, uint32_t done,
@@ -120,6 +140,16 @@ medium_image_spec_t medium_image_default(uint8_t major, uint8_t minor, uint16_t 
 size_t medium_image_build(const medium_image_spec_t *spec, uint8_t *out, size_t capacity);
 /** Offsets in a built image, for tests that corrupt it. */
 size_t medium_image_tlv_value_offset(const uint8_t *image, size_t size, uint16_t type);
+/**
+ * Writes the SHA-256 entry again over the image as it is now, as a tamperer can, and leaves the
+ * signature as it was. The image must have a SHA-256 entry.
+ */
+void medium_image_reseal_digest(uint8_t *image, size_t size);
+/**
+ * Replaces the signature with one over the same digest by a key that the fake verify does not
+ * trust. The fake verify models one trusted key; this is a second fake key, not ECDSA.
+ */
+void medium_image_sign_with_untrusted_key(uint8_t *image, size_t size);
 
 /**
  * A source over a buffer that can change between the agent's two reads: after a read has reached

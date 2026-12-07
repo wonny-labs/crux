@@ -4,7 +4,7 @@
  
  #define DT_DRV_COMPAT nxp_enet_mdio
  
-+#ifdef CONFIG_CRUX_M3_MDIO_FAILURE_TRACE
++#ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
 +#include "network_mdio_trace.h"
 +#endif
 +
@@ -17,7 +17,7 @@
  	bool interrupt_up;
 +	/* A timed-out operation remains uncertain until a new boot. */
 +	bool xfer_failed;
-+#ifdef CONFIG_CRUX_M3_MDIO_FAILURE_TRACE
++#ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
 +	uint32_t trace_wait_interrupt;
 +	struct crux_m3_mdio_failure first_failure;
 +#endif
@@ -31,7 +31,7 @@
 - * not possible, or 0 on success.
 - */
 -static int nxp_enet_mdio_wait_xfer(const struct device *dev)
-+#ifdef CONFIG_CRUX_M3_MDIO_FAILURE_TRACE
++#ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
 +BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(nxp_enet_mdio) == 1);
 +
 +static void nxp_enet_mdio_capture_failure(struct nxp_enet_mdio_data *data,
@@ -101,14 +101,14 @@
 +	struct nxp_enet_mdio_data *data = dev->data;
 +
 +	if (!data->interrupt_up) {
-+#ifdef CONFIG_CRUX_M3_MDIO_FAILURE_TRACE
++#ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
 +		data->trace_wait_interrupt = 0;
 +#endif
 +		return WAIT_FOR(data->base->EIR & ENET_EIR_MII_MASK,
 +				CONFIG_MDIO_NXP_ENET_TIMEOUT, k_busy_wait(1)) ? 0 : -ETIMEDOUT;
 +	}
 +
-+#ifdef CONFIG_CRUX_M3_MDIO_FAILURE_TRACE
++#ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
 +	data->trace_wait_interrupt = 1;
 +#endif
 +	return k_sem_take(&data->mdio_sem, K_USEC(CONFIG_MDIO_NXP_ENET_TIMEOUT)) == 0
@@ -121,7 +121,7 @@
  	struct nxp_enet_mdio_data *data = dev->data;
  	int ret;
 +	unsigned int key;
-+#ifdef CONFIG_CRUX_M3_MDIO_FAILURE_TRACE
++#ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
 +	uint32_t started;
 +#endif
  
@@ -147,7 +147,7 @@
  	 * TA = Turnaround, must be 2 to be valid
  	 * data = data to be written to the PHY register
  	 */
-+#ifdef CONFIG_CRUX_M3_MDIO_FAILURE_TRACE
++#ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
 +	started = k_cycle_get_32();
 +#endif
  	data->base->MMFR = ENET_MMFR_ST(c45 ? 0x0U : 0x1U)
@@ -163,7 +163,7 @@
  	if (ret) {
 +		/* Do not let a late completion satisfy any subsequent transaction. */
 +		data->xfer_failed = true;
-+#ifdef CONFIG_CRUX_M3_MDIO_FAILURE_TRACE
++#ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
 +		nxp_enet_mdio_capture_failure(data, prtad, regad, op, ret, started);
 +#endif
  		(void)k_mutex_unlock(&data->mdio_mutex);

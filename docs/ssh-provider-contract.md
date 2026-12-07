@@ -1,14 +1,13 @@
 # SSH provider contract
 
-Status: merged in [PR #239](https://github.com/wonny-labs/crux/pull/239) for Issue #205, part of gate #183, which has
-passed. It fixes what the SSH, CLI and SFTP session channels share, and [the wolfSSH provider](ssh-wolf-provider.md), the
+Status: part of the owner's gate #183, which has passed. It fixes what the SSH, CLI and SFTP session channels share, and [the wolfSSH provider](ssh-wolf-provider.md), the
 [command line over SSH](cli-over-ssh.md) and [SFTP](sftp-design.md) now implement it. It authorises no hardware operation.
 
 The evidence is of three different kinds. Host tests run the fake provider and the conformance cases. Build results come
 from compiling and linking probe images, which the work of #239 never ran. Statements about wolfSSH behaviour come from reading its
 source at v1.6.0 (`8221e4e`). See [Evidence and limits](#evidence-and-limits).
 
-Issue #192 has since implemented the provider: [the wolfSSH provider](ssh-wolf-provider.md) records what it chose and what ran.
+The provider is recorded in [the wolfSSH provider](ssh-wolf-provider.md): what it chose and what ran.
 
 ## The interface
 
@@ -66,7 +65,7 @@ arrives with #238, takes a `timeout_ms` for each call, and an adapter on this in
 A connection carries one session channel, and the first `shell`, `exec` or SFTP request starts its session. The provider
 refuses a second channel and ends the connection when the session ends. This matches the flow of `wolfSSH_accept` and is
 the simplest bound on memory. It rules out OpenSSH connection sharing (`ControlMaster`): each `ssh` or `sftp` client process
-then needs its own connection and slot. A later change could relax this, and it would be a change to this contract.
+then needs its own connection and slot. Relaxing this would be a contract change.
 
 ### User names and attempts
 

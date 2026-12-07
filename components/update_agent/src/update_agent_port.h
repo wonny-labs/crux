@@ -2,7 +2,7 @@
  * Private ports of the update agent's core. Not a public header: it is not under include/, no
  * usage target exports it, and only a provider and the core include it. A composition links one
  * provider of each port. The Host fakes of the tests implement them over memory; the Zephyr
- * providers (flash areas, NVS, PSA Crypto) are a separate piece of work.
+ * providers (flash areas, NVS, PSA Crypto) are in ports/zephyr.
  *
  * Every port function returns true on success. A provider carries no Zephyr or bootloader type
  * across this seam.
@@ -20,6 +20,11 @@
  * Slot port: the staging slot. Sectors are uniform; sector 0 holds the image header. The trailer
  * area is the last trailer_size bytes of the slot, and the capacity for an image is size minus
  * trailer_size. A provider refuses a slot that is not the staging slot of this boot.
+ *
+ * The core refuses a geometry outside these limits before any write (CRUX_UPDATE_ERR_WRITE): size
+ * a non-zero multiple of sector_size, trailer_size below size, and write_block non-zero, at most
+ * 512 bytes (the core's chunk, one eMMC sector), dividing 512 and dividing sector_size. A medium
+ * with a larger write block needs the core's chunk widened first.
  */
 typedef struct {
     uint32_t size;         /**< The whole slot, trailer included. A multiple of sector_size. */
@@ -42,7 +47,8 @@ bool crux_update_port_slot_read(crux_image_slot_t slot, uint32_t offset, void *d
  * Record port: the attempt record. store() returns true only when the record is durable. After a
  * power cut at any point of a store, load() returns the new record or the previous one, never a
  * mixture, and a torn store is detected, not accepted (row U2). load() returns false when the
- * store cannot be read at all; *present is then meaningless.
+ * store cannot be read, or when it holds a record that fails its own check; *present is then
+ * meaningless.
  */
 bool crux_update_port_record_load(bool *present, crux_image_attempt_t *attempt);
 bool crux_update_port_record_store(const crux_image_attempt_t *attempt);

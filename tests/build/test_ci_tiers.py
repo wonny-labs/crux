@@ -74,6 +74,7 @@ ctest --test-dir build/file-consumers --output-on-failure
             ("system-host", "./scripts/test-system.sh --host-only"),
             ("static-analysis", "./scripts/analyze-host.sh"),
             ("build-boundaries", "./scripts/check-dependencies.sh"),
+            ("core-framework-boundary", "python3 scripts/check-core-framework-boundary.py"),
         ],
     },
     "host-build-tests": {
@@ -108,7 +109,9 @@ scripts/ci/check-patch-range.sh
 """),
             ("storage-simulators", "scripts/test-storage-simulators.sh"),
             ("flash-poc-fault-paths", 'ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr" python3 tests/native/flash_safety/test_driver.py'),
+            ("emmc-flash-disk-native-sim", "scripts/test-emmc-flash-disk.sh"),
             ("zephyr-time-evkb", 'scripts/test-zephyr-time.sh "$CRUX_BOARD_TARGET"'),
+            ("boot-composition-emmc", "scripts/test-boot-composition-emmc.sh"),
         ],
     },
     "zephyr-file": {
@@ -185,6 +188,8 @@ scripts/test-networking.sh
             ("psa-ports-host", "scripts/test-native-composition.sh host"),
             ("tls-offload-mbed", "scripts/test-tls-offload-probe.sh mbed"),
             ("psa-ports-evkb", "scripts/test-native-composition.sh target-mbed"),
+            ("update-agent-native-sim", "scripts/test-update-agent-native.sh"),
+            ("update-agent-header-privacy", "scripts/check-update-agent-headers.sh"),
         ],
     },
     "psa-management": {
@@ -253,12 +258,14 @@ node tools/compare.ts | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
             ("docs-links", "python3 scripts/check_docs.py"),
         ],
     },
-    # Host coverage joined the full tier with ADR-0009 T11; it was nightly-only before.
+    # Host coverage joined the full tier with ADR-0009 T11; it was nightly-only before. The gate
+    # (ADR-0009 T12) is the one coverage threshold of the repository, Core and the framework.
     "coverage-host": {
         "env": {},
         "checks": [
             ("coverage-host-run", "scripts/coverage-host.sh run"),
             ("coverage-host-report", "scripts/coverage-host.sh report"),
+            ("coverage-host-gate", "scripts/coverage-host.sh gate"),
         ],
     },
 }
@@ -277,6 +284,11 @@ def by_job(checks):
     return result
 
 
+def core(checks):
+    """Return the checks of the Crux jobs; tests/framework/tooling/test_ci_tiers.py holds the framework jobs."""
+    return [c for c in checks if not c.job.startswith("framework-")]
+
+
 def ids_of(prefix):
     """Return the ids of the full tier's checks in every job whose name starts with prefix."""
     return {check_id for job, ids in EXPECTED_IDS.items() if job.startswith(prefix) for check_id in ids}
@@ -291,7 +303,7 @@ class ManifestTest(unittest.TestCase):
         return tiers.plan(self.manifest, tier, changed).checks
 
     def test_the_full_tier_runs_every_recorded_check_in_order(self):
-        self.assertEqual(EXPECTED_IDS, by_job(self.plan("full", None)))
+        self.assertEqual(EXPECTED_IDS, by_job(core(self.plan("full", None))))
 
     def test_every_check_keeps_its_commands_and_job_environment(self):
         actual = {}
@@ -304,7 +316,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_nightly_tier_adds_only_coverage_to_the_full_tier(self):
         expected = {**EXPECTED_IDS, **EXPECTED_NIGHTLY_ONLY}
-        self.assertEqual(expected, by_job(self.plan("nightly", None)))
+        self.assertEqual(expected, by_job(core(self.plan("nightly", None))))
 
     def test_the_nightly_tier_ignores_the_change(self):
         self.assertEqual(self.plan("nightly", None), self.plan("nightly", ["docs/a.md"]))
@@ -324,16 +336,97 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_optional_west_groups_are_enabled_by_the_last_check_of_their_job(self):
         # A check that enables an optional west group changes the workspace for every later check
-        # of its runner. scripts/test-boot-composition.sh enables crux-boot itself.
+        # of its runner. scripts/test-boot-composition.sh and scripts/test-boot-composition-emmc.sh enable
+        # crux-boot themselves.
         jobs = by_job(self.plan("full", None))
-        enabling = [c for c in self.manifest.checks
+        enabling = [c for c in core(self.manifest.checks)
                     if "manifest.group-filter" in c.run or "scripts/test-boot-composition.sh" in c.run
+                    or "scripts/test-boot-composition-emmc.sh" in c.run
                     or "scripts/test-rtt-development.sh" in c.run]
-        self.assertEqual({"emmc-reliance-edge", "file-emmc-compile", "boot-composition", "rtt-development"},
+        self.assertEqual({"emmc-reliance-edge", "file-emmc-compile", "boot-composition", "boot-composition-emmc",
+                          "rtt-development"},
                          {c.id for c in enabling})
         for check in enabling:
             with self.subTest(check=check.id):
                 self.assertEqual(check.id, jobs[check.job][-1])
+
+
+# The jobs of the framework (framework/, tests/framework, templates/product). They run from the same
+# map file and runner as every other job (ADR-0032 follow-up change 4); the prefix keeps their names
+# apart from the Crux jobs of the same purpose.
+FRAMEWORK_JOBS = [
+    "framework-tooling", "framework-pins", "framework-host-OFF", "framework-host-ON", "framework-boundary",
+    "framework-patch-style", "framework-minimal", "framework-base", "framework-static",
+    "framework-budget-minimal", "framework-budget-base", "framework-devcontainer", "framework-rebuild",
+    "framework-release", "framework-product-integration", "framework-template",
+]
+# The starter image's build, run and test in a workspace of its own (ADR-0032 M2: built by CI on
+# every change).
+TEMPLATE_CHECKS = ["template-workspace", "template-build", "template-run", "template-test",
+                   "template-joining-steps"]
+# The boundary checks of ADR-0032 that replace the separate framework repository, and the checks of
+# the map file that perform them.
+BOUNDARY_CHECKS = {
+    "B-1": ["template-check", *TEMPLATE_CHECKS],
+    "B-2": ["boundary-check"],
+    "B-3": ["core-framework-boundary"],
+    "B-4": ["retired-prefix-check"],
+}
+# The first check of each group above, whose comment in the map file names the rule.
+NAMED_IN_MAP = {"template-check", "template-workspace", "boundary-check", "core-framework-boundary",
+                "retired-prefix-check"}
+
+
+def comment_before(text, check_id):
+    """Return the comment lines right above the [[check]] line of a check in the map file."""
+    lines = text.splitlines()
+    index = lines.index(f'id = "{check_id}"') - 1
+    assert lines[index] == "[[check]]", check_id
+    comment = []
+    for line in reversed(lines[:index]):
+        if not line.startswith("#"):
+            break
+        comment.insert(0, line)
+    return "\n".join(comment)
+
+
+class OneMapTest(unittest.TestCase):
+    """One map file, one runner and one Jenkins wrapper run every CI job, the framework's included."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = tiers.load_manifest(MANIFEST)
+
+    def test_there_is_one_map_runner_and_jenkins_wrapper(self):
+        names = ("checks.toml", "tiers.py", "run-tier.sh", "run-job.sh", "Jenkinsfile")
+        listed = subprocess.run(["git", "-C", str(REPO), "ls-files", "--", *(f":(glob)**/{n}" for n in names)],
+                                capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(["Jenkinsfile", "scripts/ci/checks.toml", "scripts/ci/jenkins/run-job.sh",
+                          "scripts/ci/run-tier.sh", "scripts/ci/tiers.py"], sorted(listed))
+        self.assertFalse((REPO / "scripts/framework/ci").exists())
+
+    def test_the_framework_jobs_are_jobs_of_the_map_file(self):
+        self.assertEqual(FRAMEWORK_JOBS, [job for job in self.manifest.jobs if job.startswith("framework-")])
+
+    def test_every_boundary_check_runs_in_the_full_tier_and_names_its_rule(self):
+        text = MANIFEST.read_text()
+        full = {c.id for c in tiers.plan(self.manifest, "full", None).checks}
+        for rule, ids in BOUNDARY_CHECKS.items():
+            for check_id in ids:
+                with self.subTest(rule=rule, check=check_id):
+                    self.assertIn(check_id, full)
+                    if check_id in NAMED_IN_MAP:
+                        self.assertIn(f"Check {rule}", comment_before(text, check_id))
+
+    def test_the_starter_image_is_built_and_tested_in_the_pull_request_tier(self):
+        full = by_job(tiers.plan(self.manifest, "full", ["templates/product/app/src/app.c"]).checks)
+        self.assertEqual(TEMPLATE_CHECKS, full.get("framework-template"))
+
+    def test_a_documentation_change_builds_no_framework_image(self):
+        for path in ("docs/framework/glossary.md", "docs/ci.md", "README.md"):
+            with self.subTest(path=path):
+                jobs = by_job(tiers.plan(self.manifest, "full", [path]).checks)
+                self.assertEqual({"framework-tooling"}, {job for job in jobs if job.startswith("framework-")})
 
 
 class FullTierScopeTest(unittest.TestCase):
@@ -344,7 +437,7 @@ class FullTierScopeTest(unittest.TestCase):
         cls.manifest = tiers.load_manifest(MANIFEST)
 
     def ids(self, changed, event="change-request"):
-        return {c.id for c in tiers.plan(self.manifest, "full", changed, event).checks}
+        return {c.id for c in core(tiers.plan(self.manifest, "full", changed, event).checks)}
 
     def test_a_documentation_change_runs_only_the_checks_that_read_documentation(self):
         self.assertEqual(DOCS_READERS, self.ids(["docs/build.md", "tests/README.md"]))
@@ -393,6 +486,17 @@ class FastTierTest(unittest.TestCase):
         result = self.fast(changed)
         self.assertTrue(result.fallback, f"{changed} must fall back to the full tier")
         self.assertEqual(self.full(changed).checks, result.checks)
+
+    def test_a_framework_source_change_runs_the_coverage_gate_in_the_fast_tier(self):
+        # The framework's own gate ran in the fast tier for these changes; the one gate keeps that
+        # (ADR-0009 T12).
+        for changed in (["framework/src/startup.c"], ["tests/framework/host/test_startup.c"]):
+            with self.subTest(changed=changed):
+                result = self.fast(changed)
+                self.assertFalse(result.fallback)
+                ids = [c.id for c in result.checks]
+                for check_id in ("coverage-host-run", "coverage-host-report", "coverage-host-gate"):
+                    self.assertIn(check_id, ids)
 
     def test_unsure_changes_fall_back_to_the_full_tier(self):
         cases = [
@@ -461,7 +565,7 @@ class FastTierTest(unittest.TestCase):
     def test_a_documentation_change_runs_only_the_documentation_readers(self):
         result = self.fast(["docs/build.md"])
         self.assertFalse(result.fallback)
-        self.assertEqual(DOCS_READERS - {"build-tests-large"}, {c.id for c in result.checks})
+        self.assertEqual(DOCS_READERS - {"build-tests-large"}, {c.id for c in core(result.checks)})
 
     def test_a_web_client_change_runs_the_web_jobs(self):
         ids = {c.id for c in self.fast(["web/client/app.tsx"]).checks}
@@ -593,9 +697,10 @@ class ChangedFilesTest(unittest.TestCase):
         git(root, "clone", "-q", str(origin), str(self.clone))
         git(self.clone, "checkout", "-q", "-b", "topic")
         self.origin = origin
+        self.root = root
 
-    def changed(self, base="origin/main"):
-        return tiers.changed_files(self.clone, base)
+    def changed(self, base="origin/main", clone=None):
+        return tiers.changed_files(clone or self.clone, base)
 
     def docs_only(self):
         files = self.changed().files
@@ -637,6 +742,18 @@ class ChangedFilesTest(unittest.TestCase):
         change = self.changed()
         self.assertEqual(["docs/mine.md"], change.files)
         self.assertEqual(git(self.clone, "rev-parse", f"{mine}^"), change.diff_base)
+
+    def test_a_previous_commit_that_a_shallow_clone_lacks_is_fetched(self):
+        # The post-merge comparison base is the commit before the push; a clone without it fetches it.
+        before = commit(self.origin, {"src/b.c": "int BAD;\n"})
+        commit(self.origin, {"src/c.c": "int c;\n"})
+        commit(self.origin, {"src/d.c": "int d;\n"})
+        shallow = self.root / "shallow"
+        git(self.root, "clone", "-q", "--depth", "1", f"file://{self.origin}", str(shallow))
+        lacks = subprocess.run(["git", "-C", str(shallow), "cat-file", "-e", before + "^{commit}"],
+                               capture_output=True)
+        self.assertNotEqual(0, lacks.returncode, "the clone must lack the previous commit")
+        self.assertEqual(["src/c.c", "src/d.c"], self.changed(before, shallow).files)
 
     def test_an_unknown_base_gives_no_change(self):
         self.assertIsNone(self.changed(base="origin/no-such-branch").files)
@@ -900,13 +1017,25 @@ class JenkinsTest(unittest.TestCase):
         self.fail(f"run-job.sh has no tools line for {job}")
 
     def test_every_job_has_a_stage_that_runs_it(self):
-        stages = re.findall(r"stage\('([\w-]+)'\) \{\n\s+agent .*\n\s+steps \{ script \{ run(?:Web)?Job\('([\w-]+)'\) \} \}",
+        stages = re.findall(r"stage\('([\w-]+)'\) \{\n\s+agent .*\n\s+steps \{ script \{ run(?:Web|Agent)?Job\('([\w-]+)'\) \} \}",
                             self.jenkinsfile)
-        # The sonar stage of Code Analysis runs coverage-host through scripts/ci/jenkins/sonar.sh.
+        # The sonar stage of Code Analysis also runs coverage-host, through scripts/ci/jenkins/sonar.sh,
+        # for the SonarCloud report.
         self.assertIn("stage('sonar') {", self.jenkinsfile)
         self.assertIn("run-job.sh coverage-host", (REPO / "scripts/ci/jenkins/sonar.sh").read_text())
-        stages.append(("coverage-host", "coverage-host"))
         self.assertEqual(sorted((job, job) for job in self.manifest.jobs), sorted(stages))
+
+    def test_the_coverage_gate_runs_in_a_blocking_stage(self):
+        # The one coverage gate (ADR-0009 T12) is coverage-host-gate. The framework gate that it
+        # replaced ran in the blocking Build and Test stage, so coverage-host runs there too. The
+        # sonar stage of Code Analysis, in warning mode, runs the job again for its report.
+        build = self.jenkinsfile[self.jenkinsfile.index("        stage('Build and Test') {"):
+                                 self.jenkinsfile.index("        stage('Code Analysis') {")]
+        self.assertRegex(build, r"stage\('coverage-host'\) \{\n\s+agent .*\n\s+steps \{ script \{ runJob\('coverage-host'\) \} \}")
+        self.assertRegex(self.jenkinsfile, r"'Build and Test'\s*: 'blocking'")
+        gate = next(c for c in self.manifest.checks if c.id == "coverage-host-gate")
+        self.assertEqual("coverage-host", gate.job)
+        self.assertFalse(gate.advisory)
 
     def test_every_job_has_tools_in_the_jenkins_set_up(self):
         for job in self.manifest.jobs:
@@ -959,7 +1088,7 @@ class JenkinsTest(unittest.TestCase):
         # coverage.yml calls the coverage scripts directly (ADR-0009, acceptance criterion 5).
         coverage = (REPO / ".github/workflows/coverage.yml").read_text()
         checks = [c for c in self.manifest.checks if c.job in COVERAGE_JOBS]
-        self.assertEqual(4, len(checks))
+        self.assertEqual(5, len(checks))
         for check in checks:
             with self.subTest(check=check.id):
                 self.assertIn(check.run, coverage)

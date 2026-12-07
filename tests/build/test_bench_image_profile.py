@@ -2,7 +2,7 @@
 
 The configuration fixture is an unchanged extract of the resolved ``.config`` of the real cross-build recorded in
 docs/evidence/rt1060-management-image-feasibility/image-plan-c8. The ELF and BIN are synthetic layout fixtures built from
-``test_m3_image`` and are never flashable; their symbol sizes are the ones that ``nm -S`` printed for the real image.
+``test_probe_image`` and are never flashable; their symbol sizes are the ones that ``nm -S`` printed for the real image.
 """
 import hashlib
 import importlib.util
@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[0]
 sys.path.insert(0, str(ROOT / 'target'))
 sys.path.insert(0, str(HERE))
-from test_m3_image import OTHER_OPTIMIZATIONS, fixture
+from test_probe_image import OTHER_OPTIMIZATIONS, fixture
 import bench_image
 import image_profile
 import m5_image
@@ -291,7 +291,7 @@ class Profile(unittest.TestCase):
         self.assertEqual((p.name, p.manifest_path, p.commit_tag, p.errno_suffix, p.capture),
                          ('crux-mgmt-bench-rt1060-evkb-b', 'crux-pilot', False, None, 'raw'))
         self.assertEqual((dict(p.modules), dict(p.module_paths)), ({}, {}))
-        self.assertEqual(p.tool_scripts, ('record-build-provenance.py', 'freeze-patched-zephyr.sh'))
+        self.assertEqual(p.tool_scripts, ('record-build-provenance.py', 'firmware_identity.py', 'freeze-patched-zephyr.sh'))
         self.assertEqual(p.extra_roles, ('bench_manifest', 'patched_zephyr'))
         self.assertIs(p.check_image, bench_image.check_image)
         self.assertIn('crux-mgmt-bench-rt1060-evkb-b', PLAN)

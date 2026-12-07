@@ -18,13 +18,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'target'))
-import capture_m3
-import capture_m3_network as m3net
+import capture_probe
+import capture_probe_network as m3net
 import m5_capture_adapter as adapter
-import m3_clock
+import probe_clock
 import host_fixtures as real
 import program_m5_image as program
-from capture_m3 import HardwareStop
+from capture_probe import HardwareStop
 
 REPO = Path(__file__).resolve().parents[2]
 UART = '/dev/cu.usbmodem11402'
@@ -37,9 +37,9 @@ class GuardCheck(unittest.TestCase):
         executable.write_text('guard')
         log = Path(directory) / 'guard.log'
         log.write_text('1.0 DENIED exact_DAPLink_USB_serial=%s disk=disk4 mount_target=disk4\n' % m3net.USB_SERIAL)
-        return dict(clock=m3_clock.CLOCK_NAME, serial=m3net.USB_SERIAL, disk='/dev/disk4', pid=1, log=str(log),
+        return dict(clock=probe_clock.CLOCK_NAME, serial=m3net.USB_SERIAL, disk='/dev/disk4', pid=1, log=str(log),
                     boot_session_uuid=real.text('sysctl_kern_bootsessionuuid'), executable=str(executable),
-                    sha256=capture_m3.sha(executable), deadline=m3_clock.monotonic() + 1000,
+                    sha256=capture_probe.sha(executable), deadline=probe_clock.monotonic() + 1000,
                     process_identity=real.text('ps_p_guard_lstart'))
 
     def run_guard(self, directory, mount=None, tree=None):
@@ -74,8 +74,8 @@ class GuardCheck(unittest.TestCase):
 class Ownership(unittest.TestCase):
     def test_the_unowned_pair_passes_the_accepted_before_acquisition_check(self):
         answers = {'lsof': real.completed('lsof_uart_pair_unowned'), 'ps': real.completed('ps_axo_system_processes')}
-        with tempfile.TemporaryDirectory() as directory, patch.object(capture_m3, 'inventory', lambda command, output: answers[command[0]]):
-            capture_m3.check_owners(UART, Path(directory) / 'owners.txt')
+        with tempfile.TemporaryDirectory() as directory, patch.object(capture_probe, 'inventory', lambda command, output: answers[command[0]]):
+            capture_probe.check_owners(UART, Path(directory) / 'owners.txt')
 
     def test_the_real_lsof_forms_are_what_the_helper_expects(self):
         import os
@@ -188,7 +188,7 @@ class Nic(unittest.TestCase):
 
 class UartSelection(unittest.TestCase):
     def test_the_real_port_listing_maps_the_uart_to_the_guarded_usb_serial(self):
-        capture_m3.select_uart(real.comports(), UART, '02290000325182c300000000000000000000000097969905')
+        capture_probe.select_uart(real.comports(), UART, '02290000325182c300000000000000000000000097969905')
 
 
 class JLinkOutput(unittest.TestCase):
@@ -199,9 +199,9 @@ class JLinkOutput(unittest.TestCase):
         def popen(command, stdout, stderr, start_new_session, env):
             stdout.write(text.encode())
             return SimpleNamespace(wait=lambda timeout=None: 0, pid=1)
-        with tempfile.TemporaryDirectory() as directory, patch.object(capture_m3, 'verify_jlink_tools', lambda: '/x/JLinkExe'), \
-                patch.object(capture_m3.subprocess, 'Popen', popen):
-            return capture_m3.commander('602003106', 'q\n', Path(directory) / 'out.log')
+        with tempfile.TemporaryDirectory() as directory, patch.object(capture_probe, 'verify_jlink_tools', lambda: '/x/JLinkExe'), \
+                patch.object(capture_probe.subprocess, 'Popen', popen):
+            return capture_probe.commander('602003106', 'q\n', Path(directory) / 'out.log')
 
     def test_real_connect_transcripts_pass_the_wrapper_and_the_identity_check(self):
         for name in ('blank-preflight.log', 'blank-reset.log', 'blank-flash.log'):

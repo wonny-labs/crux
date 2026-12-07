@@ -11,7 +11,8 @@ add_library(crux_update_agent_api INTERFACE)
 target_include_directories(crux_update_agent_api INTERFACE include)
 target_link_libraries(crux_update_agent_api INTERFACE crux_image_state_api)
 
-add_library(crux_update_agent_core STATIC src/update_agent.c src/update_agent_image.c)
+add_library(crux_update_agent_core STATIC src/update_agent.c src/update_agent_image.c
+    src/update_agent_record_codec.c src/update_agent_der.c)
 target_include_directories(crux_update_agent_core PRIVATE src)
 target_link_libraries(crux_update_agent_core PUBLIC crux_update_agent_api crux_image_state_core)
 target_compile_options(crux_update_agent_core PRIVATE -Wall -Wextra -Wpedantic -Werror)

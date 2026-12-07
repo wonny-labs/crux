@@ -154,9 +154,9 @@ static crux_status_t fake_advance(controller_schedule_t *schedule, int64_t now)
     return CRUX_OK;
 }
 
-#define CONFIG_CRUX_M3_INTEGRATED 1
-#define CONFIG_CRUX_M3_TEST_COMMANDS 1
-#define CRUX_M3_SOURCE "controlled-composition-fixture"
+#define CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED 1
+#define CONFIG_CRUX_INTEGRATION_PROBE_TEST_COMMANDS 1
+#define CRUX_INTEGRATION_PROBE_SOURCE "controlled-composition-fixture"
 #define main composition_main
 #define k_uptime_get fake_now
 #define k_sleep fake_sleep

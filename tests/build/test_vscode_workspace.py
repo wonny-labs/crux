@@ -37,6 +37,11 @@ DELETED_TASKS = ["Build firmware", "Clean firmware", "Board: Build and flash",
 # Hidden tasks ("hide": true) run only as a dependency or a preLaunchTask.
 HIDDEN_TASKS = ["Board: Check probe", "Board: Check probe and build"]
 PROFILES = ["Board: Debug", "Board: Attach", "Board: Attach (external)", "native_sim: Debug"]
+# The framework's board entries, merged from its own editor files (ADR-0032); the framework's tests
+# (tests/framework/tooling/test_vscode_board.py) check them, and docs/framework/board-bring-up.md names them.
+FRAMEWORK_TASKS = ["Framework image: Build", "Framework image: Flash", "Framework image: Clean"]
+FRAMEWORK_HIDDEN_TASKS = ["Framework image: Check probe and build"]
+FRAMEWORK_PROFILES = ["Framework image: Debug", "Framework image: Attach"]
 NATIVE_SIM_EXE = "${workspaceFolder}/build/native_sim/zephyr/zephyr.exe"
 NATIVE_SIM_GDB_SCRIPT = VSCODE / "native_sim_debug.py"
 PROBE_MESSAGE = ("No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> "
@@ -56,7 +61,9 @@ GCC_ONLY_FLAGS = {"-fno-reorder-functions", "-fno-defer-pop", "--param=min-pages
 CLANGD_USER_CONFIG = "/home/vscode/.config/clangd/config.yaml"
 # Dated pages record what was true when they were written; they keep the old names.
 DATED = ("docs/evidence/", "docs/history/", "docs/plans/", "docs/superpowers/", "docs/research/",
-         "docs/decisions/", "docs/baseline.md")
+         "docs/decisions/", "docs/baseline.md",
+         # The framework's change log, kept byte-identical by its import (ADR-0032).
+         "docs/framework/changelog.md")
 
 
 def current_pages(root):
@@ -88,12 +95,12 @@ class TasksTest(unittest.TestCase):
         self.document = load(VSCODE / "tasks.json")
         self.tasks = {t["label"]: t for t in self.document["tasks"]}
 
-    def test_exactly_the_six_tasks_and_two_hidden_helpers(self):
+    def test_exactly_the_six_tasks_and_two_hidden_helpers_and_the_framework_entries(self):
         visible = [t["label"] for t in self.document["tasks"] if not t.get("hide")]
         hidden = [t["label"] for t in self.document["tasks"] if t.get("hide")]
-        self.assertEqual(visible, TASKS)
-        self.assertEqual(hidden, HIDDEN_TASKS)
-        for label in TASKS + ["Board: Check probe"]:
+        self.assertEqual(visible, TASKS + FRAMEWORK_TASKS)
+        self.assertEqual(hidden, HIDDEN_TASKS + FRAMEWORK_HIDDEN_TASKS)
+        for label in TASKS + FRAMEWORK_TASKS + ["Board: Check probe"]:
             task = self.tasks[label]
             with self.subTest(task=label):
                 self.assertEqual(task["type"], "process")
@@ -185,13 +192,16 @@ class TasksTest(unittest.TestCase):
 
     def test_one_sample_prompt_serves_both_build_tasks(self):
         inputs = self.document["inputs"]
-        self.assertEqual([i["id"] for i in inputs], ["sample"])
+        # The second prompt, configuration, is the build configuration of Framework image: Build.
+        self.assertEqual([i["id"] for i in inputs], ["sample", "configuration"])
         self.assertEqual(inputs[0]["type"], "promptString")
         self.assertEqual(inputs[0]["default"], "samples/hello_crux/zephyr")
         used = {label for label, task in self.tasks.items() if "${input:sample}" in json.dumps(task)}
         self.assertEqual(used, {"Board: Build", "native_sim: Build"})
+        used = {label for label, task in self.tasks.items() if "${input:configuration}" in json.dumps(task)}
+        self.assertEqual(used, {"Framework image: Build"})
         self.assertEqual(set(re.findall(r"\$\{input:([^}]+)\}", json.dumps(self.document["tasks"]))),
-                         {"sample"})
+                         {"sample", "configuration"})
 
     def run_build_task(self, label, entered, settings=None):
         # Run a build task as VS Code would, in a tree with two samples, with stub west and build script.
@@ -423,8 +433,8 @@ class LaunchTest(unittest.TestCase):
         self.launch = {c["name"]: c for c in load(VSCODE / "launch.json")["configurations"]}
         self.tasks = {t["label"] for t in load(VSCODE / "tasks.json")["tasks"]}
 
-    def test_the_four_profiles(self):
-        self.assertEqual(list(self.launch), PROFILES)
+    def test_the_four_profiles_and_the_framework_profiles(self):
+        self.assertEqual(list(self.launch), PROFILES + FRAMEWORK_PROFILES)
 
     def test_every_pre_launch_task_exists(self):
         for name, profile in self.launch.items():

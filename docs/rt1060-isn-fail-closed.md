@@ -1,5 +1,7 @@
 # TCP initial sequence number that fails closed (row C11, decision D-c)
 
+Status: dated record, first written on 2026-11-10.
+
 Row C11 of stage 2 of the [RT1060-EVKB bench image](rt1060-management-image-feasibility.md). It closes the follow-up of [row C5](rt1060-wolf-entropy.md#follow-up): Zephyr's `tcp_init_isn` ignores a failed `sys_csrand_get`.
 Refs #183.
 

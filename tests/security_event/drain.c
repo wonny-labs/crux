@@ -201,6 +201,37 @@ static void failed_wait_pauses_and_keeps_the_count(void)
     stop_drain();
 }
 
+/* A failed wait does not end the burst, so it does not allow a second report in it either. */
+static void failed_wait_keeps_the_report_used(void)
+{
+    start_drain();
+    crux_security_event_emit(NULL);
+    emit_routine_lines(1);
+    wait_for(2, 0);
+    wait_for_idle();
+    CHECK(report_lines() == 1);
+
+    /* A new loss, and a wake whose wait fails: only the record is written. */
+    crux_security_event_emit(NULL);
+    event_test_signal_next_reports(CRUX_ERR_IO);
+    emit_routine_lines(1);
+    wait_for(3, 1);
+    wait_for_idle();
+    CHECK(event_test_line_count() == 3);
+    CHECK(event_test_pauses() == 1);
+    CHECK(report_lines() == 1);
+
+    /* The burst's last lines are records, and the waiting report opens the next burst. */
+    emit_routine_lines(BURST - 3u);
+    wait_for(BURST + 1u, 2);
+    wait_for_idle();
+    CHECK(event_test_line_count() == BURST + 1u);
+    CHECK(event_test_pauses() == 2);
+    CHECK(report_lines() == 2);
+    CHECK(strncmp(event_test_last_line(), "evt=event.lost ", 15) == 0);
+    stop_drain();
+}
+
 /* One report in a burst, across wakes. A later loss waits for the next burst, and is not lost. */
 static void one_report_in_a_burst_across_wakes(void)
 {
@@ -260,6 +291,7 @@ int main(void)
     pause_comes_at_the_burst_size();
     idle_timeout_restarts_the_count();
     failed_wait_pauses_and_keeps_the_count();
+    failed_wait_keeps_the_report_used();
     one_report_in_a_burst_across_wakes();
     idle_timeout_allows_a_report();
     event_test_reset();

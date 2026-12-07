@@ -1,6 +1,6 @@
 # HTTPS composition on the Wolf and Mbed TLS profiles
 
-Status: merged in [PR #277](https://github.com/wonny-labs/crux/pull/277) for [Issue #185](https://github.com/wonny-labs/crux/issues/185). Host and
+Status: Host and
 `native_sim` evidence only, an interim result by decision W18. **Nothing here ran on a board.** RT1060-EVKB results are
 compile only, and the handshake time and memory on RT1060 stay open for a separately approved run.
 
@@ -9,7 +9,7 @@ under amd64 emulation, on a loaded machine. It says nothing about a target.
 
 ## Acceptance criteria of #185
 
-**Not every criterion is met.** Accepting this pull request with criterion 1 partly met and #280 open, or holding it until
+**Not every criterion is met.** Whether to accept criterion 1 as partly met with #280 open, or to hold until
 the #280 late first read is explained, is the owner's decision, listed under [approvals needed](#approvals-needed).
 
 | # | Criterion | State | Evidence |
@@ -32,14 +32,14 @@ the #280 late first read is explained, is the owner's decision, listed under [ap
 | The management composition of #263: real Access, store, events, status, configuration, PSA | **Composed**, `tests/native/web_https` | `native_sim` |
 | Declared test certificate of #263 | **Declared test input**, in place of #190 | Named in results |
 | First account | **Declared test step**, serial provisioning called directly, in place of #181 | |
-| Session lookup and CSRF | **Faked in this image only.** A cookie names one of two real sessions that start logs in. #186 implements them, and the sessions run over HTTPS in [the services image](native-composition-242.md). | |
+| Session lookup and CSRF | **Faked in this image only.** A cookie names one of two real sessions that start logs in. #186 implements them, and the sessions run over HTTPS in [the services image](native-management-services.md). | |
 | The offload's FIN fix | **Test image only**: a build-local copy of the driver's host side | `native_sim`, with a control |
 | Entropy, key confidentiality | **Test-only**, as [#242 declares](native-management-composition.md#declarations) | |
 | Firefox 159.0.1 over TLS | **Run by hand** in the container, not in CI | `native_sim` |
 | Results | Retained in [`docs/evidence/https-composition/`](evidence/https-composition/): from `4ed6eb9`, and `*-after-review.json` from `b9c9fbc` plus the review fixes that are in `b197d15` | |
 | Wolf profile in CI | **Not run.** A default workflow must not fetch a GPL stack. | Local |
 | RT1060-EVKB | Compile and link of `tests/zephyr/web_compile` with the declared profile: Mbed 197,364 B Flash and 209,856 B RAM, Wolf 336,836 B and 213,652 B, from the linker report, so RAM is configured and not used. Handshake time and memory not measured. | Compile |
-| Safari, Chromium over TLS | Not run by #185. Chrome ran both examples over HTTPS later: [#220](e2e-native-220.md). Safari was never run. | |
+| Safari, Chromium over TLS | Not run by #185. Chrome ran both examples over HTTPS later: [#220](web-e2e-native.md). Safari was never run. | |
 
 ## How a connection runs
 
@@ -352,7 +352,7 @@ to 1.07 s, are declared, and both go away when #280 is fixed. Whether the #280 l
 | **B. Recommended for a product: the product's own West manifest pins a Zephyr fork with the patch applied**, at the merged tree that `scripts/test-web.sh` checks, `1d00f38` | One reviewed commit, no download at build time, and the licence question stays with the product, which needs a commercial wolfSSL licence anyway |
 | C. Zephyr's `west patch` with the patch in a product repository | Fine once its terms are confirmed. Crux cannot hold it here. |
 
-**Decided here: A for every Crux check, and B recorded as the recommendation.** Nothing in this pull request adopts B,
+**Decided here: A for every Crux check, and B recorded as the recommendation.** Nothing here adopts B,
 because it is a product decision and the owner's.
 
 ## Limits found here
@@ -372,7 +372,7 @@ because it is a product decision and the owner's.
 | # | Approval | Options |
 | --- | --- | --- |
 | A1 | **Criterion 1 with one case open on Wolf** | Accept the issue's software result as partly met with #280 open, or have the #280 late first read explained first |
-| A2 | **TLS 1.3 only**, a security and compatibility decision, below | Keep TLS 1.3 only, the narrower choice and this pull request's default, or the alternative below |
+| A2 | **TLS 1.3 only**, a security and compatibility decision, below | Keep TLS 1.3 only, the narrower choice and the current default, or the alternative below |
 | A3 | How a product applies the wolfSSL patch | [Above](#how-a-product-applies-the-wolfssl-patch) |
 | A4 | A separately approved physical run | RT1060 handshake time, memory, and the connect timeout's target value, criterion 3 |
 
@@ -391,7 +391,7 @@ published support, not tested here:
 **Alternative:** TLS 1.2 and 1.3 on both profiles. On Mbed that is the server's own `NET_IPPROTO_TLS_1_2`, which Mbed
 TLS reads as a minimum. On Wolf it needs the wolfSSL socket patch changed to use a method that allows both versions
 with 1.2 as the minimum, which the patch does not offer at this pin. TLS 1.2 would then need its own declared suite,
-`ECDHE-ECDSA-AES128-GCM-SHA256`. **This pull request keeps TLS 1.3 only, as the narrower choice**, until the owner decides.
+`ECDHE-ECDSA-AES128-GCM-SHA256`. **The composition keeps TLS 1.3 only, as the narrower choice**, until the owner decides.
 
 ## Decisions for review
 
@@ -413,17 +413,15 @@ with 1.2 as the minimum, which the patch does not offer at this pin. TLS 1.2 wou
 | 14 | The Wolf arena is declared at the RT1060 compile's 131,072 B, not from a measurement at 16 KiB records | Only small records were measured | #197 |
 | 15 | The no-certificate case expects no listener at all | The TLS layer refuses a tag with no credential, so the service does not start. That fails closed, and no plain fallback exists. | |
 
-## What the later work builds on
+## What a composition still has to do or measure
 
-Written when #186 to #197 were to come. #186, #189 and #190 have merged, so the third column of their rows is history. The row of #187, which has merged too, is gone: its routes are in [the management APIs](web-management-apis.md). The facts in the second column still hold.
-
-| Issue | What it has now | What it had to do |
-| --- | --- | --- |
-| #186, login and sessions | An HTTPS image with the real Access core and the composition behind the adapter, `tests/native/web_https`, and a driver that runs any case over TLS: set `test_driver.TLS`. `https_authenticate` in `src/main.c` is the stand-in to replace. `Origin` over HTTPS is 23 bytes from Firefox. | Real session tokens, CSRF and `Origin` rules, the attempt worker |
-| #189, assets | Over TLS a response stops at the first send that cannot finish within the send timeout, so a slow client gets a cut asset sooner than on plain text | Size assets and the response deadline together, as #266 said. Done in the [packager's budget](web-assets.md#budget-and-the-response-deadline), with no TLS run of its own. |
-| #190, certificate model | The listener takes whatever certificate is under `CRUX_WEB_TLS_SEC_TAG`, and with none it does not listen at all | Put the stored key and certificate under that tag before `crux_web_start` |
-| #197, integrated image | The declared heap formula, the client limit's backlog behaviour, and the Nagle figure | Measure them on RT1060 |
-| #268, trickled headers | Each reconnect also costs a handshake on the server thread, bounded at 2 s | |
+| Area | What holds, and what is open |
+| --- | --- |
+| Login and sessions | `tests/native/web_https` runs an HTTPS image with the real Access core and a driver that runs any case over TLS: set `test_driver.TLS`. `https_authenticate` in `src/main.c` is a test stand-in; Crux's sessions, CSRF and `Origin` checks are in [web sessions](web-session.md). `Origin` over HTTPS is 23 bytes from Firefox. |
+| Assets | Over TLS a response stops at the first send that cannot finish within the send timeout, so a slow client gets a cut asset sooner than on plain text. Size assets and the response deadline together, as in the [packager's budget](web-assets.md#budget-and-the-response-deadline). There is no TLS run of its own. |
+| Certificate | The listener takes whatever certificate is under `CRUX_WEB_TLS_SEC_TAG`, and with none it does not listen at all. Put the stored key and certificate under that tag before `crux_web_start`. |
+| Integrated image | The declared heap formula, the client limit's backlog behaviour and the Nagle figure are not measured on RT1060. |
+| Trickled headers | Each reconnect also costs a handshake on the server thread, bounded at 2 s. |
 
 ## Tests
 

@@ -7,7 +7,7 @@ mount of exactly that USB device while the capture runs.
 
 This program is the guard. It uses DiskArbitration mount approval, which macOS allows
 only to root. It writes the session record and the log that
-``capture_m3_network._guard_check`` and the M5 adapter expect. It never writes to the
+``capture_probe_network._guard_check`` and the M5 adapter expect. It never writes to the
 DAPLink volume, never programs, never touches the probe, and does nothing to any other
 disk.
 
@@ -58,7 +58,7 @@ import re
 import signal
 import subprocess
 import sys
-import m3_clock
+import probe_clock
 from m5_bench import BENCH
 
 SERIAL = BENCH['uart_usb_serial']
@@ -400,7 +400,7 @@ class Guard:
     def write_session(self):
         pid = os.getpid()
         record = dict(
-            schema=1, clock=m3_clock.CLOCK_NAME, serial=self.serial, disk='/dev/' + self.disk,
+            schema=1, clock=probe_clock.CLOCK_NAME, serial=self.serial, disk='/dev/' + self.disk,
             boot_session_uuid=self.host.boot_session(),
             executable=self.executable, sha256=sha256_file(self.executable),
             interpreter=self.interpreter, interpreter_sha256=sha256_file(os.path.realpath(self.interpreter)),
@@ -604,7 +604,7 @@ def probe(host=None, da=None, out=print):
     return rows
 
 
-def read_report(descriptor, timeout, clock=m3_clock.monotonic, on_line=None):
+def read_report(descriptor, timeout, clock=probe_clock.monotonic, on_line=None):
     """Read the child's report lines until a READY or FAILED line, EOF or the timeout; returns (text, finished).
 
     Progress lines before the final one (ARMED, ...) go to ``on_line`` as they arrive, so the owner sees them at once.
@@ -677,7 +677,7 @@ def start_detached(args, host=None):
     host = host or SystemHost()
     arm = getattr(args, 'arm', False)
     arm_wait = getattr(args, 'arm_wait', ARM_WAIT)
-    Guard(None, host, m3_clock.monotonic, args.session, args.log, args.lifetime, arm=arm, arm_wait=arm_wait).validate()   # fail before forking
+    Guard(None, host, probe_clock.monotonic, args.session, args.log, args.lifetime, arm=arm, arm_wait=arm_wait).validate()   # fail before forking
     reader, writer = os.pipe()
     pid = os.fork()
     if pid:
@@ -704,7 +704,7 @@ def start_detached(args, host=None):
         def install(guard):
             signal.signal(signal.SIGTERM, lambda *_: guard.request_stop('sigterm'))
             signal.signal(signal.SIGINT, lambda *_: guard.request_stop('sigint'))
-        code = run_child(Guard(DiskArbitration(), host, m3_clock.monotonic, args.session, args.log, args.lifetime, arm=arm, arm_wait=arm_wait), report, install)
+        code = run_child(Guard(DiskArbitration(), host, probe_clock.monotonic, args.session, args.log, args.lifetime, arm=arm, arm_wait=arm_wait), report, install)
     except BaseException as error:
         try:
             if not sent:

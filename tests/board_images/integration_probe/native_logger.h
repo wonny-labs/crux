@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 /* Sample-owned observations of the native, statically allocated logger. */
-struct m3_logger_resources {
+struct probe_logger_resources {
     unsigned int found;
     int status;
     size_t usable;
@@ -12,6 +12,6 @@ struct m3_logger_resources {
     int priority;
 };
 
-struct m3_logger_resources m3_logger_resources_get(void);
+struct probe_logger_resources probe_logger_resources_get(void);
 
 #endif

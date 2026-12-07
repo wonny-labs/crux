@@ -95,6 +95,29 @@ class SelectionTests(unittest.TestCase):
             )
 
 
+class RepositoryPolicyTests(unittest.TestCase):
+    """Every framework page is a maintained page, so the link check reads all of them. Approved
+    changes: the framework change log is deleted (ADR-0008 O8), and the framework's findings notes
+    and setup-check history are deleted (owner decision of 2 December 2026), so no framework folder
+    is a frozen record any more."""
+
+    def setUp(self):
+        policy = docs.load_policy()
+        self.rules = policy.get("selection", {}).get("exclude", [])
+        self.selected, self.excluded = docs.select_paths(
+            docs.tracked_markdown(REPO), policy.get("selection", {})
+        )
+
+    def test_no_framework_path_is_excluded(self):
+        self.assertEqual([], [r["path"] for r in self.rules if r["path"].startswith("docs/framework/")])
+
+    def test_every_framework_page_is_checked(self):
+        framework = [p for p in docs.tracked_markdown(REPO) if p.startswith("docs/framework/")]
+        self.assertIn("docs/framework/README.md", framework)
+        for path in framework:
+            self.assertTrue(path in self.selected, path)
+
+
 class InstallationTests(unittest.TestCase):
     def test_checksum_mismatch_rejects_install_without_extraction(self):
         with tempfile.TemporaryDirectory() as folder:

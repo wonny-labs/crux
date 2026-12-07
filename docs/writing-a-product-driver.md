@@ -37,7 +37,7 @@ The template is the repository root. Paths are relative to it, and every path ex
 | `dts/bindings/vendor-prefixes.txt` | The vendor prefixes of the product's own bindings |
 | `boards/vnd/example_rt1062` | The product's board, `boards/<vendor>/<board>` |
 | `tests/drivers/sensor/example_temp/testcase.yaml` | The tests of the driver and the Twister scenarios that select them |
-| `app/`, `domain/` | The application and the domain of the [template](../templates/product/README.md), unchanged by the kit |
+| `app/` | The framework-based application of the [application template](../templates/product/README.md); the kit does not change it |
 
 The kit's own overview, with the commands to run its tests from a product workspace, is [`templates/product/drivers/README.md`](../templates/product/drivers/README.md).
 
@@ -150,7 +150,7 @@ Run the tests where `native_sim` runs: **on Linux, in the Dev Container**. `nati
 scripts/test-product-template.sh 'mimxrt1060_evk@B//qspi'
 ```
 
-That is the command that CI runs. It also builds the application of the template, which takes longest. To run only the driver tests, use the line that the script uses, with the path of the template or of your product:
+That is the command that CI runs. It also builds the template application, which takes longest. To run only the driver tests, use the line that the script uses, with the path of the template or of your product:
 
 ```sh
 ZEPHYR_EXTRA_MODULES=<path-to-the-module> west twister -p native_sim -p native_sim/native/64 \
@@ -196,7 +196,7 @@ The probe `tests/product_template_link` tests this. `scripts/test-product-templa
 
 ## Zephyr versions
 
-This guide and the kit are written against Zephyr v4.4, and Crux's CI builds the kit at its v4.5.0 pin. Crux plans to move its pin to Zephyr 4.6 when it is released (planned, not decided or dated; see [ADR-0006](decisions/0006-cryptographic-dependency-policy.md)); the move is a change of its own. A product that follows the pin does the same. When a pin moves:
+This guide and the kit are written against Zephyr v4.4, and Crux's CI builds the kit at its v4.5.0 pin. A move of the pin is a change of its own, and a product that follows the pin moves with it. When a pin moves:
 
 - Re-run the kit's tests: they are the check that the example still builds and passes with the new tree.
 - Read the Zephyr migration guides for each release between the two, for the classes that your drivers use. The sensor API and the board model have both changed in recent releases.

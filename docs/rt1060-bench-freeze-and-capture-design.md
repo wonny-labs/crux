@@ -1,5 +1,7 @@
 # The bench image: freezing the patched Zephyr copy and a capture window above 300 s
 
+Status: dated record, first written on 2026-11-09.
+
 How the RT1060-EVKB management bench image records the patched Zephyr copy it is built from (blocker B2 of the [bench image plan](rt1060-bench-image-plan.md#what-blocks-the-plan-today)), and how a UART capture longer than 300 s is taken (blocker B4).
 
 | Part | Where it is |
@@ -216,7 +218,7 @@ The tools, the profile roles, `check_image` and the list declaration are in the 
 
 ## The read-only `watch` mode
 
-This is option X of the original design; the options not taken are in the [history record](history/rt1060-bench-freeze-and-capture-record.md).
+This is option X of the original design; the options not taken are in Git history.
 
 A fourth driver mode, **`watch`**, that only reads the UART and **runs no probe command**: no identity probe, no verify, no load, no reset. It runs after `program` has finished and released the port. The full decision list and failure orders are in [board image profiles](board-image-profiles.md#the-read-only-watch-mode-blocker-b4-option-x).
 
@@ -256,4 +258,4 @@ Before the first board run of `watch`, the effect of opening the port (DTR and R
 | Whether the identity-only probe leaves the core running | **Unknown.** |
 | Everything on hardware | Nothing ran. |
 
-The proposal this design was drafted as, with its options, comparisons, open questions and review requirements, is in [history/rt1060-bench-freeze-and-capture-record.md](history/rt1060-bench-freeze-and-capture-record.md).
+The proposal this design was drafted as, with its options, comparisons, open questions and review requirements, is in Git history.

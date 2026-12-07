@@ -18,7 +18,8 @@ STYLE = TEMPLATE / "style"
 GUIDELINES = REPO / "docs/coding-guidelines.md"
 CHOOSING = REPO / "docs/choosing-an-api.md"
 BUILD = REPO / "docs/build.md"
-TESTS_README = REPO / "tests/README.md"
+# Approved change (one documentation set): the per-suite text moved to tests/suites.md.
+TESTS_README = REPO / "tests/suites.md"
 BASH = shutil.which("bash")
 GIT = shutil.which("git")
 PERL = shutil.which("perl")
@@ -213,7 +214,7 @@ class StyleFilesTest(unittest.TestCase):
                      "/ws/product/tests/unit/fake.h"):
             self.assertIsNotNone(effective.search(path), path)
         for path in ("/ws/zephyr/include/zephyr/kernel.h", "/ws/build/zephyr/include/generated/x.h",
-                     "/ws/crux-pilot/components/gpio/include/crux/gpio.h",
+                     "/ws/crux/components/gpio/include/crux/gpio.h",
                      "/ws/zephyr/drivers/sensor/bme280/bme280.h", "/ws/zephyr/tests/lib/x.h",
                      "/ws/product/build/zephyr/include/generated/autoconf.h",
                      "/ws/product/modules/vendor/include/x.h", "/ws/other/product/app/x.h"):

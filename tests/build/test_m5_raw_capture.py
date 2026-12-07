@@ -17,7 +17,7 @@ from pathlib import Path
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 sys.path.insert(0, str(TARGET))
 import uart_raw_capture as subject
-from capture_m3 import HardwareStop
+from capture_probe import HardwareStop
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'program-capture'
 REPOSITORY = Path(__file__).resolve().parents[2]

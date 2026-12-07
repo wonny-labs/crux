@@ -1,12 +1,14 @@
 # Settings error-propagation experiment
 
+Status: dated record, first written on 2026-10-23.
+
 ## Decision and scope
 
 This is a software-only proposal for Issue #16, authorised by the user's
-23 October 2026 M4 Final Software Acceptance and Settings Investigation Decision.
+23 October 2026 storage final software acceptance and Settings investigation decision.
 Crux Zephyr Native Integration owns the investigation and any separately approved
 downstream maintenance. No native provider, upstream patch, production storage
-layout or writable Flash configuration is adopted here. Issue #16 and M4 remain
+layout or writable Flash configuration is adopted here. Issue #16 and storage qualification remain
 incomplete. PRs #42 and #43 retain their software acceptance; merge authority is
 still required, in order #42 then refreshed/retested #43.
 

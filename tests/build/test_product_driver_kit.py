@@ -100,8 +100,7 @@ class KitFilesTest(unittest.TestCase):
 
     def test_the_existing_template_files_are_unchanged_in_place(self):
         for name in ("west.yml", "RELEASE.md", ".gitignore", "check_domain_includes.py",
-                     "app/CMakeLists.txt", "app/prj.conf", "app/src/main.c",
-                     "domain/product_domain.c", "domain/product_domain.h", "domain/product_port.h"):
+                     "app/CMakeLists.txt", "app/prj.conf", "app/src/main.c", "app/src/app.c"):
             with self.subTest(name=name):
                 self.assertTrue((TEMPLATE / name).is_file())
 
@@ -348,9 +347,9 @@ class ScriptTest(unittest.TestCase):
             'test_product_template.py -v',
             '(cd "$workspace" && west crux-pins)',
             '(cd "$workspace" && west build -p always -b "$board" -d "$build" \\',
-            '"$repo/templates/product/app" -- -DZEPHYR_EXTRA_MODULES="$repo")',
+            '"$sample" -- -DZEPHYR_EXTRA_MODULES="$repo")',
             "for output in zephyr.bin zephyr.meta; do",
-            "Product template built for %s. No flash, reset, or hardware command was run.",
+            "Product template checked and Core product sample built for %s. No flash, reset, or hardware command was run.",
         ):
             with self.subTest(line=line):
                 self.assertIn(line, self.text)
@@ -416,9 +415,10 @@ class GuideTest(unittest.TestCase):
             with self.subTest(topic=topic):
                 self.assertIn(topic, joined)
 
-    def test_the_guide_states_the_zephyr_version_and_what_changes_at_the_lts_move(self):
+    def test_the_guide_states_the_zephyr_version_and_what_changes_when_the_pin_moves(self):
         self.assertIn("v4.4", self.text)
-        self.assertIn("4.6", self.text)
+        self.assertIn("When a pin moves:", self.text)
+        self.assertNotIn("4.6", self.text)
 
     def test_every_relative_link_resolves(self):
         for target in re.findall(r"\]\((?!https?://|#|mailto:)([^)#\s]+)(?:#[^)\s]*)?\)", self.text):

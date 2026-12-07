@@ -9,7 +9,7 @@ The reasons and the options considered are in [ADR-0009](decisions/0009-tiered-c
 | Tier | Runs | Checks | Purpose |
 | --- | --- | --- | --- |
 | `fast` | On GitHub, on every push to a draft pull request; on Jenkins, on a build of a branch other than `main` | The quick checks of every change (format, static analysis, Host build and unit tests, the Python tooling tests, documentation links, Zephyr smoke builds and patch style) plus the checks of the components that the change touches | Feedback within minutes while a change is developed |
-| `full` | On GitHub, on a pull request that is ready for review and on every push to it; on Jenkins, on every change request build, draft or not; on both, after a merge to the default branch | Every check that the change can affect, with advisory Host coverage | The gate before merge |
+| `full` | On GitHub, on a pull request that is ready for review and on every push to it; on Jenkins, on every change request build, draft or not; on both, after a merge to the default branch | Every check that the change can affect, with Host coverage and its gate | The gate before merge |
 | `nightly` | Once a day on the default branch | Every full check whatever the change, plus advisory `native_sim` coverage | Catch what path rules and merge order can miss |
 
 A product repository uses the same three names and the same rules: its own map file lists its own checks.
@@ -50,7 +50,7 @@ A check sees `CRUX_CI_TIER`, `CRUX_CI_EVENT`, `CRUX_CI_JOB` and, when the change
 
 ## Map file
 
-[`scripts/ci/checks.toml`](../scripts/ci/checks.toml) is the one list of CI checks. [`scripts/ci/tiers.py`](../scripts/ci/tiers.py) reads it.
+[`scripts/ci/checks.toml`](../scripts/ci/checks.toml) is the one list of CI checks, the [framework jobs](#framework-jobs) included. [`scripts/ci/tiers.py`](../scripts/ci/tiers.py) reads it.
 
 | Table | Holds |
 | --- | --- |
@@ -94,7 +94,7 @@ It never runs a check that the full tier would not run for the same change.
 
 **Nightly.** Every check of the full and nightly tiers, whatever the change.
 
-**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage. A GitHub draft pull request measures it only when its fast run falls back to the full tier. The `coverage-native-sim` checks are nightly-only.
+**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage and checks the [coverage gate](../tests/suites.md#test-coverage). A fast run selects them too for a change to `framework-product` or `framework-host-tests`, as the framework's own gate did before ([ADR-0009 T12](decisions/0009-tiered-ci.md#t12-one-host-coverage-gate)); otherwise a GitHub draft pull request measures it only when its fast run falls back to the full tier. The `coverage-native-sim` checks are nightly-only.
 On GitHub both run in `coverage.yml`, which plans with the entry point and then calls the coverage scripts directly with its own report steps; the map file lists the same commands for other CI systems, and `tests/build/test_ci_tiers.py` keeps them equal.
 
 ### Comparison base
@@ -141,7 +141,7 @@ Even with it, an administrator can change the rule, a bypass actor of the rule c
 ## Merge gate
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) is the only workflow that pull requests, merges to `main` and the nightly schedule start.
-It calls `docs.yml`, `host.yml`, `zephyr.yml`, `psa-crypto.yml`, `hab-signing.yml`, `web.yml` and `coverage.yml` as reusable workflows, and its last job, `ci-gate`, needs all of them.
+It calls `docs.yml`, `host.yml`, `zephyr.yml`, `psa-crypto.yml`, `hab-signing.yml`, `web.yml`, `coverage.yml` and `framework.yml` as reusable workflows, and its last job, `ci-gate`, needs all of them.
 Each called workflow can still run alone by hand.
 
 - `ci-gate` passes only when every called job concluded `success`; a failed, cancelled or skipped job fails it ([`scripts/ci/ci_gate.py`](../scripts/ci/ci_gate.py)). It runs with `always()`, so it also reports when a job before it failed or the run was cancelled.
@@ -149,7 +149,7 @@ Each called workflow can still run alone by hand.
 - A called workflow reports `success` to `ci-gate` when one of its own jobs is skipped by a condition, so no job in a called workflow has one, except the Zephyr summary's `always()`.
 - A fast run, from a draft pull request or a manual run with tier `fast`, reports the gate as `ci-gate (fast)`. Only a full or nightly run reports `ci-gate`, so a draft's pass never satisfies a rule that requires `ci-gate` on the same commit.
 - A called job's check name starts with the name of the job that calls it, for example `zephyr / zephyr io`.
-- A coverage job fails `ci-gate` when its instrumented build or its tests fail. The coverage figures and a failed report step never fail it: the figures have no threshold, and the report step only leaves a warning.
+- A coverage job fails `ci-gate` when its instrumented build or its tests fail, and the Host job also when its [coverage gate](../tests/suites.md#test-coverage) fails. A failed report step only leaves a warning; the gate then fails, because nothing was measured.
 - [`tests/build/test_ci_gate.py`](../tests/build/test_ci_gate.py) fails when another workflow runs for pull requests, a called workflow is not called or not needed by `ci-gate`, a called job gains a condition or a path filter returns.
 
 | Part | Basis |
@@ -159,6 +159,7 @@ Each called workflow can still run alone by hand.
 | A job with `needs` and `always()` as the only required check | Documented but optional: built from documented features ([workflow syntax, `needs`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)); one aggregate check is this project's choice |
 | Another name for fast runs | Project-specific: a job name may use the `github` and `inputs` contexts ([contexts](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts)) |
 | Host coverage on every ready pull request | Project choice, the owner's decision of 28 November 2026 ([ADR-0009 T11](decisions/0009-tiered-ci.md#t11-host-coverage-in-the-full-tier)); whether coverage per change is common practice is not verified |
+| One Host line-coverage gate for Core and the framework | Project policy, the owner's decision of 2 December 2026 ([ADR-0009 T12](decisions/0009-tiered-ci.md#t12-one-host-coverage-gate)); the threshold check is modelled on gcovr's documented `--fail-under-line` |
 
 Limits:
 
@@ -183,8 +184,8 @@ A stage workspace path with a single quote stops the job with an error.
 | --- | --- | --- |
 | 1 | Checkout | The pipeline's checkout, then the [pre-check](#pre-check) of the agent |
 | 2 | Prepare CI Image | [`scripts/ci/jenkins/ci-image.sh`](../scripts/ci/jenkins/ci-image.sh) `prepare` pulls or builds the [CI image](#ci-image), pushes a new one from the default branch, checks its tools, records its digest in `build/ci/ci-image.txt` and hands its reference to the later stages |
-| 3 | Build and Test | Every job of `scripts/ci/checks.toml` except `coverage-host`, one parallel stage each, for the tier of the build |
-| 4 | Code Analysis | The `sonar` stage for every build: Host coverage, then the [SonarCloud](#sonarcloud) analysis of the first-party C code |
+| 3 | Build and Test | Every job of `scripts/ci/checks.toml`, one parallel stage each, for the tier of the build; the `coverage-host` stage holds the [coverage gate](../tests/suites.md#test-coverage) |
+| 4 | Code Analysis | The `sonar` stage for every build: the `coverage-host` job again, for the report, then the [SonarCloud](#sonarcloud) analysis of the first-party C code; a job failure after the report, such as the gate, still sends the analysis and then fails the stage |
 | 5 | Quality Gate | Passes only when the quality gate of this build's analysis is `OK` |
 | 6 | Security Scan | No content yet |
 | 7 | Package | No content yet |
@@ -208,7 +209,7 @@ The job stages keep the job ids as their names, for example `Build and Test / ze
 | 1 | Checkout | `blocking` | A build without its sources or with a blocked required host cannot pass |
 | 2 | Prepare CI Image | `blocking` | Every job stage needs the image |
 | 3 | Build and Test | `blocking` | The full tier is the gate before merge ([Merge rule](#merge-rule)) |
-| 4 | Code Analysis | `warning` | Host coverage was advisory; making it block a merge is a decision still open |
+| 4 | Code Analysis | `warning` | Making the SonarCloud analysis block a merge is a decision still open; the Host coverage gate blocks in Build and Test |
 | 5 | Quality Gate | `warning` | Making the gate block a merge is a decision still open; until SonarCloud is set up the stage fails, so the build is `UNSTABLE` |
 | 6 | Security Scan | `off` | No content yet |
 | 7 | Package | `off` | No content yet |
@@ -266,7 +267,7 @@ Set them as environment variables of the agent. The checks run on the agent itse
 
 Replace every `example` value with your own. This repository holds no host name, credential ID or certificate of any organisation.
 
-1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither. Agents for job stages run directly on the host, not in a container, because the job containers mount a host path.
+1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither. The `framework-devcontainer` stage builds the Dev Container image itself, so it needs an agent labelled `docker` with Docker and Python 3.11 or later. Agents for job stages run directly on the host, not in a container, because the job containers mount a host path.
 2. **Job.** Create a Multibranch Pipeline with your repository as the branch source, discovering branches and change requests. The script path is `Jenkinsfile`. The checkout must also fetch the target branch: without it the change is unknown and the full set runs.
 3. **Credentials.** Create the ones you use. The pipeline reads their IDs from the Jenkins environment variables below, never from this repository.
 
@@ -315,12 +316,13 @@ If a file of that name is already in the workspace, the script stops and keeps i
 
 The `sonar` stage of Code Analysis runs [`scripts/ci/jenkins/sonar.sh`](../scripts/ci/jenkins/sonar.sh) in the CI image:
 
-1. It runs the `coverage-host` job with the tier `nightly`. The job's checks are in the full tier and skip documentation-only changes; the `nightly` tier selects them for every build, so a fast branch build measures Host coverage too. The token is removed from that job's environment.
-2. It converts the gcovr report to SonarQube's generic coverage format (`build/ci/sonar/coverage.xml`).
-3. Without the settings below, it fails here: Host coverage ran and no analysis was sent. The stage is then never green.
-4. It runs `sonar-scanner` from the CI image with [`sonar-project.properties`](../sonar-project.properties) and the compilation database of the coverage build, `build/coverage/host/compile_commands.json`. The `ci` stage of the Dockerfile installs the scanner with its version and the published SHA-256 of each platform's archive pinned and checked; it downloads from `binaries.sonarsource.com`.
+1. It runs the `coverage-host` job with the tier `nightly`. The job's checks are in the full tier and skip documentation-only changes; the `nightly` tier selects them for every build, so a fast branch build measures Host coverage too. The token is removed from that job's environment. The job ends with the coverage gate, which blocks in the `coverage-host` stage of Build and Test; when the job fails after its report exists, the script goes on, sends the analysis and fails at the end with the job's exit status.
+2. It converts the gcovr reports of the components and, when it exists, of the framework to SonarQube's generic coverage format (`build/ci/sonar/coverage.xml`).
+3. It configures, without building, the framework host tests (`tests/framework/host`) for their compilation database and adds it to the one of the coverage build, `build/coverage/host/compile_commands.json`, in `build/ci/sonar/compile_commands.json`; the scanner reads one database.
+4. Without the settings below, it fails here: Host coverage ran and no analysis was sent. The stage is then never green.
+5. It runs `sonar-scanner` from the CI image with [`sonar-project.properties`](../sonar-project.properties) and that compilation database. The `ci` stage of the Dockerfile installs the scanner with its version and the published SHA-256 of each platform's archive pinned and checked; it downloads from `binaries.sonarsource.com`.
 
-Scope: the C code under `components/` as main code; the C and C++ tests under `tests/` as test code, which is analysed with test rules and does not count towards coverage. SonarCloud analyses the files that are both in the compilation database and in this scope, so files the build fetched, such as GoogleTest, are not analysed. Samples, templates, Python and TypeScript are out of this first scope; change `sonar-project.properties` to widen it.
+Scope: the C code under `components/` and `framework/` as main code; the C and C++ tests under `tests/` as test code, which is analysed with test rules and does not count towards coverage. Of the framework, only the sources that its host tests build are in the database, and their coverage comes from the framework report of the same `coverage-host` job. SonarCloud analyses the files that are both in the compilation database and in this scope, so files the build fetched, such as GoogleTest, are not analysed. Samples, templates, Python and TypeScript are out of this first scope; change `sonar-project.properties` to widen it.
 
 The project uses the built-in quality gate, Sonar way, on new code. In a change request, new code is the change against its target. On the default branch, new code is what changed since the last version: the pipeline passes `sonar.projectVersion` from `components/base/include/crux/version.h`.
 
@@ -397,7 +399,7 @@ Open decisions that change these defaults:
 
 Two job stages on one agent without a registry can build the same tag at once; the result is the same image.
 
-Every job stage gets the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build; the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
+Every job stage gets the image and checks the repository out even when its job has nothing selected; the stage then marks itself not built before the set-up. Host coverage adds about 5 minutes of agent time to every build in the `sonar` stage (not re-measured since the framework host tests joined the job), and as much again in the `coverage-host` stage when the tier selects it (the gate); the nightly build also runs `coverage-native-sim`, an hour or more of `native_sim` agent time.
 
 The `changeset` condition of Jenkins is not used: in a change request build it reports the commits since the last build, not the change against the target ([JENKINS-54285](https://issues.jenkins.io/browse/JENKINS-54285)).
 
@@ -414,6 +416,7 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | BuildKit checked through `docker buildx` | Documented but optional: [BuildKit](https://docs.docker.com/build/buildkit/) |
 | `llvm-cov-18` from the Ubuntu package `llvm-18` | Standard: [Ubuntu package file list](https://packages.ubuntu.com/noble/amd64/llvm-18/filelist) |
 | Host coverage on every build by running the `coverage-host` job with the tier `nightly` | Project-specific workaround: the job's checks are in the full tier, which a fast branch build does not run |
+| The framework jobs as parallel stages of `Build and Test`, `framework-devcontainer` on an agent selected by the label `docker` | Standard: a `parallel` section of nested stages and `agent { node { label ...; customWorkspace ... } }` ([Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/)). The label name is this project's choice |
 | Job stages in a prepared image through `docker.image(...).inside(...)` and `docker.withRegistry` | Documented but optional: [Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/) |
 | `<stage workspace>` bind-mounted into the job container at the same path | Project-specific workaround. Extra volumes on `inside()` are documented but optional ([Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/)); the plugin itself mounts only the workspace and its `@tmp` folder ([WithContainerStep.java](https://github.com/jenkinsci/docker-workflow-plugin/blob/master/src/main/java/org/jenkinsci/plugins/docker/workflow/WithContainerStep.java)). Rejected: `checkoutToSubdirectory('crux')` ([Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/)), which would make the workspace the west workspace but move every stage's paths, including report, archive and clean-up steps. It would also work for an agent in a container (inferred). |
 | Image tag from a hash of the image inputs, so the image is rebuilt only when they change | Project-specific workaround, required for this project. Docker's documented tags name the commit, branch, version or date ([metadata-action](https://github.com/docker/metadata-action)) and reuse unchanged layers through a build cache ([Registry cache](https://docs.docker.com/build/cache/backends/registry/)); that rebuilds the image on every commit. A key from a hash of the input files is the documented pattern for CI caches ([Dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)) |
@@ -434,15 +437,54 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 
 A copy of the repository without `.github/` runs CI through the `Jenkinsfile` only. In such a copy:
 
-- the tests that read `.github/workflows` skip with a reason when the folder is missing (a single missing workflow fails them): the workflow parts of `tests/build/test_ci_tiers.py` (`JenkinsTest`), `test_zephyr_ci_shards.py`, `test_ci_wiring.py`, the workflow part of `test_ci_gate.py`, `test_coverage_workflow.py`, the workflow part of `test_ci_apt_sources.py` and the matrix part of `test_boot_composition.py`; the map file and Jenkinsfile parts still run;
+- the tests that read `.github/workflows` skip with a reason when the folder is missing (a single missing workflow fails them): the workflow parts of `tests/build/test_ci_tiers.py` (`JenkinsTest`), `test_zephyr_ci_shards.py`, `test_ci_wiring.py`, the workflow part of `test_ci_gate.py`, `test_coverage_workflow.py`, the workflow part of `test_ci_apt_sources.py` and the matrix part of `test_boot_composition.py`, and the workflow parts of the framework tooling tests (`ci_map.needs_workflows` in `tests/framework/tooling/ci_map.py`); the map file and Jenkinsfile parts still run;
 - the link to `zephyr.yml` in [Zephyr CI shards](ci-zephyr-shards.md) points at a missing file and must be rewritten or removed;
 - the copy gate must check both, because a skip passes.
+
+## Framework jobs
+
+The jobs whose names start with `framework-` check the framework (`framework/`, `tests/framework`) and the application template (`templates/product`).
+They are jobs of the same map file and run through the same entry point, tiers and selection rules as every other job. The differences:
+
+- **Workspace.** The clone is the folder `crux` of a west workspace folder made from [`scripts/ci/west-framework.yml`](../scripts/ci/west-framework.yml), Crux's manifest without the wolf projects. [`scripts/ci/prepare-job.sh`](../scripts/ci/prepare-job.sh) sets up that workspace before the first check of a job, and a check that needs it starts with `cd ..`.
+- **Runners.** On GitHub they run in [`framework.yml`](../.github/workflows/framework.yml), which `ci.yml` calls; its job ids keep the names they had before the jobs joined the map file (`tooling`, `base`, `budget` and so on). On Jenkins each is a stage of `Build and Test` named after the job. `framework-devcontainer` builds the Dev Container image on its agent ([Set up a Jenkins job](#set-up-a-jenkins-job)); the other stages run in the [CI image](#ci-image) with the tools of [`scripts/ci/requirements-tools.txt`](../scripts/ci/requirements-tools.txt) and the image's default compiler, not the `clang-18` of the Crux jobs.
+- **Components.** The framework parts are the `framework-*` entries of `[components]`. A change to any CMake file, the framework budgets or a framework part outside the components falls back to the full tier, as a change to a Crux build file does.
+- **Scopes.** Most framework checks have the scope `code`, so a documentation-only change runs only the five checks of `framework-tooling`, which read documents. `framework-devcontainer`, `framework-rebuild` and `framework-release` run only for the paths in their named scopes.
+- **Application template.** `framework-template` builds, runs and tests a copy of `templates/product` on `native_sim` in the full tier, so every ready pull request builds the application template (ADR-0032 M2). Its board build stays in the nightly checks of `framework-base`.
+
+The framework guide lists what each framework job checks ([framework checks](framework/contributing.md#build-and-test)).
+
+## Boundary checks
+
+These checks of the map file cover the boundary checks that replace the separate framework repository ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md#boundary-checks-that-replace-the-separate-repository)), B-4 only in part, as the table says.
+Each runs in the full tier, and the comment above it in `scripts/ci/checks.toml` names its rule; `tests/build/test_ci_tiers.py` fails when one is missing.
+
+| Rule | Checks | What fails |
+| --- | --- | --- |
+| B-1 | `template-check` (`framework-tooling`); `template-workspace`, `template-build`, `template-run`, `template-test` and `template-joining-steps` (`framework-template`) | A build file of the application template that reaches outside it, or an out-of-tree copy that does not build, run and pass its test with the public headers, targets and composition interfaces |
+| B-2 | `boundary-check` (`framework-boundary`) | A file under `framework/` that includes a header outside its zone's rule, or a CMake file under `framework/` that links an item other than a `crux::` target, `zephyr_interface` or a framework target, or links into a target other than a framework target or `app`. The owner allowed `zephyr_interface` and `app` on 2026-12-05 |
+| B-3 | `core-framework-boundary` (`host`), [`scripts/check-core-framework-boundary.py`](../scripts/check-core-framework-boundary.py) | A file under `components/` that includes a framework header, uses a framework name (`crux_framework`, `crux_app`, `CONFIG_CRUX_FRAMEWORK` and so on) or links `crux::framework` |
+| B-4, retired-name half | `retired-prefix-check` (`framework-tooling`) | A retired framework name (the old prefix of `scripts/framework/rename-map.tsv` and its spellings) anywhere in the tree. The other half of B-4, a framework name or `framework/src` path in the template or a product fixture that no public header declares, has no check yet |
+
+## Secret scan
+
+The check `secret-scan` (`framework-tooling`, every change) runs [`scripts/ci/secret-scan.sh`](../scripts/ci/secret-scan.sh): Gitleaks, at the release pinned in the script and checked against its SHA-256, with its default rules.
+Any finding fails the check, and the output shows each finding with the secret redacted.
+
+- **Scope.** Every tracked file of the repository. The script scans a copy of the framework's tracked files, then an export of every tracked file (`git checkout-index`). Untracked files, build output and `.git` are not scanned. Git history is not scanned. After the scans, the script runs its own tests with the downloaded binary: a test token planted in a temporary repository must fail the scan in a framework path and in a Crux path.
+- **Reviewed false positives.** [`.gitleaksignore`](../.gitleaksignore) lists one fingerprint (`path:rule:line`) per reviewed finding, with a comment line that says what it is. It never holds a secret value. [`tests/framework/tooling/test_secret_scan.py`](../tests/framework/tooling/test_secret_scan.py) holds the same list and fails when the line that an entry names does not hold the expected text.
+- **Files read.** The framework-copy scan reads the working-tree files. The whole-tree scan reads the staged files (the index), which in CI are the files of the commit under test.
+- **Run it locally.** The script runs on Linux x64 only, because it downloads that build. On another system, run the scan tests with `CRUX_TEST_GITLEAKS_BIN` set to a Gitleaks binary of the pinned release; only the tests read this variable.
+
+To add a reviewed false positive, copy the fingerprint from the check output into `.gitleaksignore` under a comment line, add it with the text of its line to `ALLOWED` in the test, and say in the pull request why it is not a credential.
+When an edit moves a listed line, change the line number in both places.
+A real secret is never added: remove it and rotate it.
 
 ## Add a check
 
 1. Add a `[[check]]` to `scripts/ci/checks.toml` in the job whose work is closest, at the place in the order where its inputs exist.
 2. Give it `fast` if one component owns it and it takes a few minutes at most.
-3. Add its id to `EXPECTED_FULL` in [`tests/build/test_ci_tiers.py`](../tests/build/test_ci_tiers.py).
+3. Add its id to `EXPECTED_FULL` in [`tests/build/test_ci_tiers.py`](../tests/build/test_ci_tiers.py), or, for a framework job, in [`tests/framework/tooling/test_ci_tiers.py`](../tests/framework/tooling/test_ci_tiers.py).
 4. Add new output paths to the job's upload step in its GitHub workflow.
 
 A new job also needs a runner in each CI system: a matrix entry or job in a GitHub workflow, a stage in the `Jenkinsfile`, and its tools in `run-job.sh`.

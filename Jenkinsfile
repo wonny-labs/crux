@@ -7,9 +7,10 @@
 // warning or off (docs/ci.md#stage-switches). Every job stage runs in the CI image of
 // scripts/ci/jenkins/ci-image.sh (docs/ci.md#ci-image) and runs one job of scripts/ci/checks.toml
 // through scripts/ci/jenkins/run-job.sh. The web stages need an agent labelled crux-web with
-// Node.js and Google Chrome. Code Analysis and Quality Gate send the first-party C code to
-// SonarCloud (docs/ci.md#sonarcloud). Organisation values come from the Jenkins environment;
-// this file holds none.
+// Node.js and Google Chrome. The framework-devcontainer stage builds the Dev Container image itself,
+// so it runs on an agent labelled docker with Docker and Python 3.11 or later (docs/ci.md#jenkins).
+// Code Analysis and Quality Gate send the first-party C code to SonarCloud (docs/ci.md#sonarcloud).
+// Organisation values come from the Jenkins environment; this file holds none.
 
 // Stage switches: the one place that sets each stage (docs/ci.md#stage-switches).
 //   blocking  a failure fails the stage and the build
@@ -181,13 +182,17 @@ def parentMount(String workspace) {
 
 // Runs one job under the stage's switch, publishes its JUnit report and logs, then removes the
 // stage's workspace, which also holds the west workspace of the build. A job whose tier selects no
-// check marks its stage NOT_BUILT and skips the job's set-up. A web job runs on its agent, not in
-// the CI image.
+// check marks its stage NOT_BUILT and skips the job's set-up. A web job, and the framework job that
+// builds the Dev Container image, run on their agent, not in the CI image.
 def runJob(String job) {
     runJob(job, 'Build and Test', env.TIER, true)
 }
 
 def runWebJob(String job) {
+    runJob(job, 'Build and Test', env.TIER, false)
+}
+
+def runAgentJob(String job) {
     runJob(job, 'Build and Test', env.TIER, false)
 }
 
@@ -303,6 +308,7 @@ pipeline {
         CRUX_CI_IMAGE_PUSH = "${env.BRANCH_NAME == 'main' ? '1' : '0'}"
         CRUX_CI_TRIGGER = "${currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause') ? 'timer' : ''}"
         CRUX_CACHE_DIR = '/opt/crux-cache'
+        SDK_VERSION = '1.0.1'
         ZEPHYR_SDK_INSTALL_DIR = '/opt/crux-cache/sdk/zephyr-sdk-1.0.1'
         CLANG_FORMAT = 'clang-format'
         CC = 'clang-18'
@@ -382,6 +388,12 @@ pipeline {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/docs/crux" } }
                     steps { script { runJob('docs') } }
                 }
+                // The one coverage gate (ADR-0009 T12) blocks here, for the tier of the build. The
+                // sonar stage of Code Analysis runs the job again for its report, in warning mode.
+                stage('coverage-host') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/coverage-host/crux" } }
+                    steps { script { runJob('coverage-host') } }
+                }
                 stage('coverage-native-sim') {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/coverage-native-sim/crux" } }
                     steps { script { runJob('coverage-native-sim') } }
@@ -402,14 +414,78 @@ pipeline {
                     agent { node { label 'crux-web'; customWorkspace "crux-ci/${env.BUILD_TAG}/web-angular/crux" } }
                     steps { script { runWebJob('web-angular') } }
                 }
+                stage('framework-tooling') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-tooling/crux" } }
+                    steps { script { runJob('framework-tooling') } }
+                }
+                stage('framework-pins') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-pins/crux" } }
+                    steps { script { runJob('framework-pins') } }
+                }
+                stage('framework-host-OFF') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-host-OFF/crux" } }
+                    steps { script { runJob('framework-host-OFF') } }
+                }
+                stage('framework-host-ON') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-host-ON/crux" } }
+                    steps { script { runJob('framework-host-ON') } }
+                }
+                stage('framework-boundary') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-boundary/crux" } }
+                    steps { script { runJob('framework-boundary') } }
+                }
+                stage('framework-patch-style') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-patch-style/crux" } }
+                    steps { script { runJob('framework-patch-style') } }
+                }
+                stage('framework-minimal') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-minimal/crux" } }
+                    steps { script { runJob('framework-minimal') } }
+                }
+                stage('framework-base') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-base/crux" } }
+                    steps { script { runJob('framework-base') } }
+                }
+                stage('framework-static') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-static/crux" } }
+                    steps { script { runJob('framework-static') } }
+                }
+                stage('framework-budget-minimal') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-budget-minimal/crux" } }
+                    steps { script { runJob('framework-budget-minimal') } }
+                }
+                stage('framework-budget-base') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-budget-base/crux" } }
+                    steps { script { runJob('framework-budget-base') } }
+                }
+                stage('framework-devcontainer') {
+                    agent { node { label 'docker'; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-devcontainer/crux" } }
+                    steps { script { runAgentJob('framework-devcontainer') } }
+                }
+                stage('framework-rebuild') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-rebuild/crux" } }
+                    steps { script { runJob('framework-rebuild') } }
+                }
+                stage('framework-release') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-release/crux" } }
+                    steps { script { runJob('framework-release') } }
+                }
+                stage('framework-product-integration') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-product-integration/crux" } }
+                    steps { script { runJob('framework-product-integration') } }
+                }
+                stage('framework-template') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-template/crux" } }
+                    steps { script { runJob('framework-template') } }
+                }
             }
         }
         stage('Code Analysis') {
             when { beforeAgent true; expression { stageOn('Code Analysis') } }
             parallel {
-                // Host coverage on every build and the SonarCloud analysis. The coverage-host job's
+                // Host coverage on every build for the SonarCloud analysis. The coverage-host job's
                 // checks are in the full tier, so sonar.sh runs the job with the nightly tier to cover
-                // fast branch builds too (docs/ci.md#sonarcloud).
+                // fast branch builds too (docs/ci.md#sonarcloud). Its gate blocks in Build and Test.
                 stage('sonar') {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/sonar/crux" } }
                     steps { script { runAnalysis('Code Analysis') } }

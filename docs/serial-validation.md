@@ -1,5 +1,7 @@
 # Serial software qualification — Issue #27
 
+Status: dated record, first written on 2026-10-24.
+
 Status: software implementation and independent source reviews PASS. Hosted CI
 for implementation revision `ae10819f6f48893ca7e4fe7b98b2d66258875653` completed
 with all four runs successful:
@@ -51,7 +53,7 @@ Affected evidence and independent review results are recorded under
 `docs/evidence/m5-serial/`. A cross-build is compilation/resource evidence only,
 not physical functionality, scheduling or electrical qualification.
 
-## Updated early M5 composition criteria
+## Updated early composition criteria
 
 See the [static composition validation and Logging handoff](evidence/m5-serial/composition-validation.md)
 for the new build-time requirements, affected checks and environment-specific

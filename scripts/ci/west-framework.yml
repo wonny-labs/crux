@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# West manifest of the west workspace of the framework's CI jobs (scripts/ci/prepare-job.sh
+# and the checks of scripts/ci/checks.toml that make a workspace):
+#
+#   west init -l --mf scripts/ci/west-framework.yml crux
+#
+# It imports Crux's own west.yml, so every project comes at the revision that Crux pins, with two
+# changes:
+#
+# - The wolf projects are blocked by name. Crux puts Mbed TLS and TF-PSA-Crypto in the same optional
+#   group as wolfSSL, wolfSSH and wolfPSA, which are GPL or commercial. With the block, switching
+#   that group on activates the Mbed modules and no GPL stack. scripts/framework/check_mbed_only.py
+#   checks the resolved project list, and the West pins job runs it.
+# - picolibc is always active. The native_sim scenarios of tests/framework need it, and Crux keeps it
+#   in the optional group crux-framework-test, which is off. West resolves a self import before this
+#   file's projects and group filter, so the import blocks picolibc and the entry below lists it
+#   again without the group. Its revision must stay Crux's: west crux-pins reports a difference
+#   as MISMATCH, and tests/framework/tooling/test_ci_tiers.py compares the two entries.
+#
+# No optional group is enabled here; the jobs that build the base image switch the Mbed TLS group
+# on in their own runner, after the project-list check.
+manifest:
+  version: "1.2"
+
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: picolibc
+      remote: zephyrproject-rtos
+      revision: 01254932e8e81085817ed61fd858648584ffe37c
+      path: modules/lib/picolibc
+
+  self:
+    path: crux
+    west-commands: scripts/west-commands.yml
+    import:
+      file: west.yml
+      name-blocklist:
+        - wolfssl
+        - wolfssh
+        - wolfpsa
+        - picolibc

@@ -1,7 +1,6 @@
 # One `native_sim` image with HTTPS, the command line over SSH and SFTP
 
-Status: merged in [PR #313](https://github.com/wonny-labs/crux/pull/313), the first part of [Issue #197](https://github.com/wonny-labs/crux/issues/197). It is
-the integration that [the wolfSSH provider](ssh-wolf-provider.md#decisions-for-review) (decision 25) and
+Status: The integration that [the wolfSSH provider](ssh-wolf-provider.md#decisions-for-review) (decision 25) and
 [the command line over SSH](cli-over-ssh.md) left open: the provider beside the TLS socket backend and wolfPSA in one image, selected by a
 Kconfig symbol, on the real Access core and the real PSA providers. It authorises no hardware operation, and **nothing here ran on a
 board**. Every result is from `native_sim`, which uses the host's TCP stack through the socket offload and the simulator's clock.
@@ -22,7 +21,7 @@ secret is safe.
 | Command line and SFTP entry points | **Real**: `crux_ssh_cli.c` and `crux_ssh_sftp.c` on the real CLI core and the real file service on FatFs | `native_sim` |
 | Host key | **Real store, test form.** The credential store generates it from test entropy at the first boot and keeps it on the disk. The provider borrows it from a static buffer that is never wiped. | `native_sim`, [guards](#the-test-image-declaration) |
 | Entropy | **Test-only**, `fake_entropy_native_sim`, refused outside a declared test image | `native_sim` |
-| Listener certificate | **The declared test certificate** of #185, whose key is public | `native_sim` |
+| Listener certificate | **The declared test certificate** of #185, whose key is unprotected | `native_sim` |
 | First account, and a public key for two accounts | **Declared test steps**: provisioned by the image, the key from `-testargs key=` | `native_sim` |
 | Network path | The host's TCP through the socket offload. **No TAP interface**, so no host privilege is needed. | `native_sim` |
 | Commands over SSH | The built-in commands (`help`, `logout`, `passwd`, `account list`) and what the services register. No test command. | `native_sim` |
@@ -133,7 +132,7 @@ does not set. The composition therefore stops with `CONFIG_CRUX_SSH is not selec
 ## What a consumer uses, and what is test-only
 
 A platform composition, its board and project configuration, its provider selection and its linkage, belongs to the product and not to a Crux
-component. This change therefore gives the parts a composition reuses, in the Zephyr layer, and keeps **one thin test composition** that calls them, as
+component. Crux therefore gives the parts a composition reuses, in the Zephyr layer, and this image is **one thin test composition** that calls them, as
 `tests/native/management_services` does.
 
 | Part | Who uses it | Where |
@@ -317,10 +316,10 @@ EOF
 diff build/ssh-demo/hello.txt build/ssh-demo/hello.down && echo "identical"
 ```
 
-**5. HTTPS with `curl`**: the two-request login, then two calls. The certificate is the declared test certificate, whose key is public.
+**5. HTTPS with `curl`**: the two-request login, then two calls. The certificate is the declared test certificate, whose key is unprotected.
 
 ```bash
-CURL="curl -sS --cacert tests/native/tls_offload_probe/credentials/test-server.crt --resolve localhost:18242:127.0.0.1 -b build/ssh-demo/jar -c build/ssh-demo/jar"
+CURL="curl -sS --cacert build/ssh-integrated/build/tls_test_credentials/test-server.crt --resolve localhost:18242:127.0.0.1 -b build/ssh-demo/jar -c build/ssh-demo/jar"
 ID=$($CURL -H 'Origin: https://localhost:18242' -H 'Content-Type: application/json' -d '{"user":"admin","password":"composition test password"}' https://localhost:18242/api/v1/session | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
 for i in 1 2 3 4 5; do R=$($CURL -H 'X-Crux-Request: 1' https://localhost:18242/api/v1/session/attempt/$ID); echo "$R"; case "$R" in *pending*) sleep 1 ;; *) break ;; esac; done
 $CURL https://localhost:18242/api/v1/session/me; echo
@@ -329,7 +328,7 @@ $CURL https://localhost:18242/api/v1/status | python3 -m json.tool | head -20
 
 **6. A browser.** Open `https://localhost:18242/`. It shows the services image's one-page folder, which proves the TLS listener and the packaged folder
 and has no login: the management API is for `curl`, as in step 5, and a product brings its own frontend. The certificate is self-signed, so
-the browser warns: continue, or import `tests/native/tls_offload_probe/credentials/test-server.crt`. In a Dev Container the port must be
+the browser warns: continue, or import `build/ssh-integrated/build/tls_test_credentials/test-server.crt`, which the build generated. In a Dev Container the port must be
 forwarded to the machine that runs the browser, which VS Code does for a port that a process listens on, and the Ports panel can do by hand for 18242 and 2222.
 
 **This step was not run in a browser.** The built-in browser of the session refuses a self-signed certificate, and changing what the machine trusts is
@@ -388,6 +387,6 @@ Each was taken without the owner, and the narrower choice was taken where there 
 | WinSCP, PuTTY, any client but OpenSSH 9.6 | OpenSSH is what the harnesses use |
 | Real TAP networking, IPv6 | The offload reaches the host through loopback |
 | Concurrent large transfers with CPU contention, a full file area, a full arena | Not walked in this image. #192 walked the arena on its own image. |
-| `ssh-audit` and the algorithm audit of #195 | Not part of this change |
+| `ssh-audit` and the algorithm audit of #195 | Not part of this image |
 | The Mbed profile with SSH | Refused by design |
 | Product composition, product host key, board support | Not built |

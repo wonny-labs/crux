@@ -35,6 +35,10 @@ static bool record_clear_fails;
 
 static bool slot_erase_fails;
 static size_t slot_erases_before_failure;
+static uint32_t reported_size;
+static uint32_t reported_sector_size;
+static uint32_t reported_trailer_size;
+static bool geometry_fails;
 
 static size_t progress_calls;
 static void (*progress_hook)(crux_update_state_t, uint32_t, uint32_t);
@@ -73,12 +77,22 @@ static void fake_hash_final(const fake_hash_t *h, uint8_t out[CRUX_UPDATE_DIGEST
     }
 }
 
-static void fake_signature(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE], uint8_t *out)
+/* The trusted fake key is 0; another value is a key that the fake verify does not trust. */
+#define TRUSTED_KEY 0x00u
+#define UNTRUSTED_KEY 0x5Au
+
+static void fake_signature_by(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE], uint8_t key,
+                              uint8_t *out)
 {
     for (unsigned i = 0; i < CRUX_UPDATE_DIGEST_SIZE; i++) {
-        out[i] = digest[i];
-        out[CRUX_UPDATE_DIGEST_SIZE + i] = (uint8_t)~digest[i];
+        out[i] = (uint8_t)(digest[i] ^ key);
+        out[CRUX_UPDATE_DIGEST_SIZE + i] = (uint8_t)(~digest[i] ^ key);
     }
+}
+
+static void fake_signature(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE], uint8_t *out)
+{
+    fake_signature_by(digest, TRUSTED_KEY, out);
 }
 
 /* ---- the medium ---- */
@@ -202,6 +216,8 @@ void medium_init(void)
     record_clear_fails = false;
     slot_erase_fails = false;
     slot_erases_before_failure = 0;
+    medium_set_reported_geometry(0, 0, 0);
+    geometry_fails = false;
     progress_calls = 0;
     progress_hook = NULL;
 
@@ -387,6 +403,20 @@ void medium_fail_slot_erase_after(size_t erases)
     slot_erases_before_failure = erases + 1u;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in medium.h
+void medium_set_reported_geometry(uint32_t size, uint32_t sector_size, uint32_t trailer_size)
+{
+    const bool own = size == 0 && sector_size == 0 && trailer_size == 0;
+    reported_size = own ? MEDIUM_SLOT_SIZE : size;
+    reported_sector_size = own ? MEDIUM_SECTOR_SIZE : sector_size;
+    reported_trailer_size = own ? MEDIUM_TRAILER_SIZE : trailer_size;
+}
+
+void medium_fail_slot_geometry(bool fails)
+{
+    geometry_fails = fails;
+}
+
 size_t medium_progress_count(void)
 {
     return progress_calls;
@@ -407,11 +437,11 @@ static bool staging_slot(crux_image_slot_t slot)
 
 bool crux_update_port_slot_geometry(crux_image_slot_t slot, crux_update_port_slot_geometry_t *geo)
 {
-    if (!staging_slot(slot)) {
+    if (geometry_fails || !staging_slot(slot)) {
         return false;
     }
-    *geo = (crux_update_port_slot_geometry_t){MEDIUM_SLOT_SIZE, MEDIUM_SECTOR_SIZE,
-                                              MEDIUM_TRAILER_SIZE, write_block, ERASED};
+    *geo = (crux_update_port_slot_geometry_t){reported_size, reported_sector_size,
+                                              reported_trailer_size, write_block, ERASED};
     return true;
 }
 
@@ -644,6 +674,35 @@ size_t medium_image_tlv_value_offset(const uint8_t *image, size_t size, uint16_t
         at += 4u + l;
     }
     return 0;
+}
+
+/* The digest of the range that the SHA-256 entry covers: header, body and protected area. */
+static void covered_digest(const uint8_t *image, uint8_t digest[CRUX_UPDATE_DIGEST_SIZE])
+{
+    uint32_t header = image[8] | (image[9] << 8);
+    uint32_t protected_size = image[10] | (image[11] << 8);
+    fake_hash_t h;
+    fake_hash_init(&h);
+    fake_hash_update(&h, image, header + read_u32(&image[12]) + protected_size);
+    fake_hash_final(&h, digest);
+}
+
+void medium_image_reseal_digest(uint8_t *image, size_t size)
+{
+    size_t at = medium_image_tlv_value_offset(image, size, 0x10u);
+    if (at != 0) {
+        covered_digest(image, &image[at]);
+    }
+}
+
+void medium_image_sign_with_untrusted_key(uint8_t *image, size_t size)
+{
+    size_t at = medium_image_tlv_value_offset(image, size, 0x22u);
+    if (at != 0) {
+        uint8_t digest[CRUX_UPDATE_DIGEST_SIZE];
+        covered_digest(image, digest);
+        fake_signature_by(digest, UNTRUSTED_KEY, &image[at]);
+    }
 }
 
 /* ---- source ---- */

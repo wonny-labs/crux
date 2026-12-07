@@ -69,6 +69,39 @@
         }
       ],
       "preLaunchTask": "native_sim: Build"
+    },
+    {
+      "name": "Framework image: Debug",
+      "type": "cortex-debug",
+      "request": "launch",
+      "servertype": "jlink",
+      "cwd": "${workspaceFolder}",
+      "executable": "${workspaceFolder}/build/current/zephyr/zephyr.elf",
+      "device": "${config:crux.jlinkDevice}",
+      "interface": "swd",
+      "serverArgs": [
+        "-speed",
+        "auto"
+      ],
+      "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb",
+      "preLaunchTask": "Framework image: Check probe and build",
+      "runToEntryPoint": "main"
+    },
+    {
+      "name": "Framework image: Attach",
+      "type": "cortex-debug",
+      "request": "attach",
+      "servertype": "jlink",
+      "cwd": "${workspaceFolder}",
+      "executable": "${workspaceFolder}/build/current/zephyr/zephyr.elf",
+      "device": "${config:crux.jlinkDevice}",
+      "interface": "swd",
+      "serverArgs": [
+        "-speed",
+        "auto"
+      ],
+      "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb",
+      "preLaunchTask": "Board: Check probe"
     }
   ]
 }

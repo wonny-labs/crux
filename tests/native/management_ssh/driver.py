@@ -53,7 +53,8 @@ WEB_PORT = services.PORT
 ADMIN, ADMIN_PASSWORD = services.ADMIN
 VIEWER, VIEWER_PASSWORD = services.VIEWER
 GUEST, GUEST_PASSWORD = services.GUEST
-CERTIFICATE = services.TEST_CERTIFICATE
+# The test certificate that the image's build generated, which main() finds from the image path.
+CERTIFICATE = None
 ORIGIN = services.ORIGIN
 EXPECTED_CASES = services.EXPECTED_CASES
 AREA = "files"
@@ -665,12 +666,14 @@ def revision():
 
 
 def main():
+    global CERTIFICATE
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("executable", type=pathlib.Path)
     parser.add_argument("--output", type=pathlib.Path, default=pathlib.Path("."))
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     results.update(revision())
+    CERTIFICATE = services.tls_test_credentials.certificate_for(args.executable)
     with tempfile.TemporaryDirectory() as temporary:
         run_cases(args.executable.resolve(), temporary, args.output)
     results["failures"] = failures

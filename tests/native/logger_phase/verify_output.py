@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'target'))
-from m3_integrated_output import exact, initial_idle_queue_samples, validate_grammar
+from probe_integrated_output import exact, initial_idle_queue_samples, validate_grammar
 spec = importlib.util.spec_from_file_location('integrated_fixture_formats',
     Path(__file__).resolve().parents[1] / 'integrated_output/verify_output.py')
 fixture = importlib.util.module_from_spec(spec)
@@ -30,7 +30,7 @@ def require(condition, message):
 def verify_case(folder, raw=None):
     unshifted = folder.name.endswith('_unshifted')
     header = (folder / 'production_phase.h').read_text()
-    require(re.fullmatch(r'#define CRUX_M3_INITIAL_OBSERVER_PHASE_MS 50\n', header) is not None,
+    require(re.fullmatch(r'#define CRUX_INTEGRATION_PROBE_INITIAL_OBSERVER_PHASE_MS 50\n', header) is not None,
             'Unreviewed production phase')
     phase = 0 if unshifted else 50
     config = set((folder / 'zephyr/.config').read_text().splitlines())

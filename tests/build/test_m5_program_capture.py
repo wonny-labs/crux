@@ -19,7 +19,7 @@ import test_m5_program as base
 import prepare_m5_network as prepare
 import program_m5_image as program
 import uart_raw_capture as raw
-from capture_m3 import HardwareStop
+from capture_probe import HardwareStop
 from image_profile import ImageProfile
 
 GOOD, OK, MISMATCH = base.GOOD, base.OK, base.MISMATCH

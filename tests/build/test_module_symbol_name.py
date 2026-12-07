@@ -21,6 +21,8 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 OLD = re.compile(r"(?<!ZEPHYR_)CRUX_PILOT_MODULE\b")
 RECORDED = ("docs/evidence/", "docs/history/", "docs/superpowers/", "tests/build/fixtures/recorded/",
+            # The framework's change log, kept byte-identical by its import (ADR-0032).
+            "docs/framework/changelog.md",
             "docs/decisions/0005-native-sim-test-watchdog-for-system-consumers.md",
             # The real, hash-locked .config of the S2 build at an older pin.
             "tests/build/fixtures/s2-controller/",

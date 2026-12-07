@@ -16,7 +16,7 @@ import struct
 
 from image_profile import ImageProfile, MAX_CAPTURE_SECONDS
 import patched_zephyr as zephyr_freeze
-from m3_image import check_image_bytes, check_optimization, require
+from probe_image import check_image_bytes, check_optimization, require
 
 NAME = 'crux-mgmt-bench-rt1060-evkb-b'          # the image id of the declaration and of the banner; the registry key must equal it
 MANIFEST_PATH = 'crux-pilot'
@@ -159,6 +159,6 @@ def bench_profile():
     """The bench image profile. Not registered: see the module docstring and docs/board-image-profiles.md."""
     return ImageProfile(name=NAME, manifest_path=MANIFEST_PATH, pinned=PINNED, pinned_paths=PINNED_PATHS,
                         check_image=check_image, commit_tag=False, errno_suffix=None,
-                        tool_scripts=('record-build-provenance.py', 'freeze-patched-zephyr.sh'), capture='raw',
+                        tool_scripts=('record-build-provenance.py', 'firmware_identity.py', 'freeze-patched-zephyr.sh'), capture='raw',
                         capture_seconds=BENCH_CAPTURE_SECONDS, extra_roles=('bench_manifest', 'patched_zephyr'),
                         watch_seconds=BENCH_WATCH_SECONDS)

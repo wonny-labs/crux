@@ -5,7 +5,7 @@ import selectors
 import signal
 import socket
 import struct
-import m3_clock as clock
+import probe_clock as clock
 
 FRAME=struct.Struct('!4sIHHI16s')
 PAYLOAD=b'crux-m5-echo-v1\0'

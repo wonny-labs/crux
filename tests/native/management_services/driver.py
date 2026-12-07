@@ -11,7 +11,7 @@ providers. It runs twice on one disk file, as separate processes:
 - the first boot then serves HTTPS, and this client runs permitted, unauthenticated and unpermitted
   requests through every route the components define, and checks that nothing else is served.
 
-The entropy is test-only and the listener's certificate is the declared test certificate, whose key is public.
+The entropy is test-only and the listener's certificate is the declared test certificate, whose key is unprotected.
 Timings come from an emulated container. Nothing here is device evidence.
 
     driver.py <zephyr.exe> --profile mbed|wolf [--output dir]
@@ -34,7 +34,11 @@ PORT = 18242
 ORIGIN = f"https://{NAME}:{PORT}"
 HOST_HEADER = f"{NAME}:{PORT}"
 REPOSITORY = pathlib.Path(__file__).resolve().parents[3]
-TEST_CERTIFICATE = REPOSITORY / "tests/native/tls_offload_probe/credentials/test-server.crt"
+sys.path.insert(0, str(REPOSITORY / "tests/native/tls_offload_probe/credentials"))
+import tls_test_credentials  # noqa: E402
+
+# The test certificate that the image's build generated, which main() finds from the image path.
+TEST_CERTIFICATE = None
 ADMIN = ("admin", "composition test password")
 VIEWER = ("viewer1", "a password changed at first login")
 GUEST = ("guest1", "a password changed at first login")
@@ -362,11 +366,13 @@ def revision():
 
 
 def main():
+    global TEST_CERTIFICATE
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("executable", type=pathlib.Path)
     parser.add_argument("--profile", required=True, choices=("mbed", "wolf"))
     parser.add_argument("--output", type=pathlib.Path, default=pathlib.Path("."))
     args = parser.parse_args()
+    TEST_CERTIFICATE = tls_test_credentials.certificate_for(args.executable)
     args.output.mkdir(parents=True, exist_ok=True)
     results["profile"] = args.profile
     results.update(revision())

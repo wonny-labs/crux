@@ -42,7 +42,7 @@ A note on what the EVKB socket might do. Whether the ROM can boot an eMMC from t
 
 **Option 3, both, with the adapter as the first and partial step.** This is the plan's recommendation for D3 and the one #298 names as the first, partial step. Reason: the adapter is the only route to real-device results for the MMC stack, the cache and the slot handling while no product-class board exists, and it needs no board support in this repository. It cannot answer the ROM and HAB questions, so the product-class board stays the target for those. Choosing option 1 alone would leave the ROM boot path unvalidated for good, and choosing option 2 alone would delay every device result until a board exists.
 
-An alternative that this record does not recommend: **option 2 alone**, if the owner prefers to spend no effort on an adapter whose working with the RT1060 is not shown. The cost is that no real-device result exists until the board does, and the Draft driver prototype (#435) and the replay results stay simulator-only until then.
+An alternative that this record does not recommend: **option 2 alone**, if the owner prefers to spend no effort on an adapter whose working with the RT1060 is not shown. The cost is that no real-device result exists until the board does, and the prototype driver (#435, off by default) and the replay results stay simulator-only until then.
 
 ## Departure from #298 on adapters
 
@@ -83,15 +83,15 @@ Framing from other records, **not part of the D3 wording**: the order "adapter f
 | 4 | **Who provides the product-class board**, and where its board support lives. The issue says board support stays outside this repository. | The owner | Open. No board is named and none is available to this repository. |
 | 5 | **Independent access to EXT_CSD and raw partitions**, for example a host with an MMC-capable controller and `mmc-utils`. Whether a USB card reader passes eMMC commands is not shown. | The owner | Open. Not established. |
 | 6 | **Sacrificial eMMC parts**, if any OTP field is ever written (see the [profile record](emmc-provisioning-profile.md)). | The owner | Open |
-| 7 | **Board custody.** The RT1060-EVKB Rev B is the single physical validation board of M8. No task may use it without the owner's explicit authorisation for **that task** (`AGENTS.md`, safety and workspace boundaries), and past approvals do not carry over. Work packages that need the same board, such as the M8 boot evidence and the secure management board tests ([secure boot test procedure](../secure-boot-board-test-procedure.md), [secure management test procedure](../history/secure-management-board-test-procedure.md)), have to be sequenced so that only one holds it at a time. An adapter test would be one more such task. The sequencing and any hand-over are the owner's and are not decided here. | The owner | Open. The board is not available to any task without the owner's go. |
+| 7 | **Board custody.** The RT1060-EVKB Rev B is the single physical validation board of M8. No task may use it without the owner's explicit authorisation for **that task** (`AGENTS.md`, safety and workspace boundaries), and past approvals do not carry over. Work packages that need the same board, such as the M8 boot evidence and the secure management board tests ([secure boot test procedure](../secure-boot-board-test-procedure.md); the repository has no secure management board test procedure), have to be sequenced so that only one holds it at a time. An adapter test would be one more such task. The sequencing and any hand-over are the owner's and are not decided here. | The owner | Open. The board is not available to any task without the owner's go. |
 | 8 | **Product inputs (D8)** that fix the slot layout and the provisioning profile: I/O voltage and bus width wiring, reset pin wiring, capacity and boot partition size, erase and write-protect group sizes, cache behaviour and timeouts, and the EXT_CSD state of units in service. The table is in the [profile record](emmc-provisioning-profile.md#product-inputs-still-needed-plan-d8). | The product | Not provided. Nothing is requested now (D8). |
-| 9 | **The flash-API driver** (D2) that would let MCUboot reach the eMMC. Not adopted. The Draft PR [#435](https://github.com/wonny-labs/crux-pilot/pull/435) stays Draft. | The owner, later | Open |
+| 9 | **The flash-API driver** (D2) that would let MCUboot reach the eMMC. Not adopted. The prototype in [#435](https://github.com/wonny-labs/crux-pilot/pull/435) is merged and off by default. | The owner, later | Open |
 | 10 | **Whether the ROM boots an eMMC from the EVKB socket**, with which settings, and whether anything of that kind should be tried at all. It would need fuse or pin settings, which are not approved. | The owner, per task | Open. Not verified. |
 
 ## Dependencies
 
 - Issue #476 (the provisioning profile record) waits for this decision, and records every setting as deferred until the D8 inputs.
-- Issues A, B and C of the plan wait for this decision and for D2 before work beyond the Draft prototype. D2 is not adopted.
+- Issues A, B and C of the plan wait for this decision and for D2 before work beyond the prototype. D2 is not adopted.
 - This record adds no M8, M9 or M14 exit criterion. M8's exit criteria stay on the RT1060-EVKB, and the 7 November 2026 decision that eMMC adds no M8 or M9 exit criterion is not revised.
 
 ## Method

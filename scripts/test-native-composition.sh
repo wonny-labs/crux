@@ -191,7 +191,7 @@ e2e_prepare() {
     # Angular script exceeds. The e2e image takes the default 3,000 ms. This control holds that finding.
     if python3 "$repo/components/web/tools/web_assets.py" "$angular/dist" --style inline --response-deadline-ms 1500 \
         > "$out/e2e-angular-1500.log" 2>&1; then
-        fail 'the Angular example fitted a 1,500 ms deadline: update docs/e2e-native-220.md and e2e.conf'
+        fail 'the Angular example fitted a 1,500 ms deadline: update docs/web-e2e-native.md and e2e.conf'
     fi
     python3 "$repo/components/web/tools/web_assets.py" "$angular/dist" --style inline --response-deadline-ms 3000 \
         > "$out/e2e-angular-3000.log" 2>&1 || fail 'the Angular example does not fit the default deadline'
