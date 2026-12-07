@@ -71,7 +71,9 @@ EXPECTED_FULL = {
              "base-native-sim-report", "base-native-sim-interactive-report", "static-analysis-zephyr",
              "base-prerequisite-refused", "base-settings-file-sources", "base-build", "base-outputs",
              "base-config", "base-tls-policy", "base-symbols", "base-sbom", "native-sim-coverage"],
-    "framework-static": ["framework-format", "framework-static-analysis"],
+    # The format check of every C file is the check format of the Crux job host (approved removal of
+    # the duplicate framework-format, 2026-12-07).
+    "framework-static": ["framework-static-analysis"],
     **BUDGET,
     "framework-budget-base": ["budget-base-mbed", "budget-base-sdk", "budget-base"],
     "framework-devcontainer": ["devcontainer-image", "devcontainer-tooling-tests", "devcontainer-format",
@@ -139,7 +141,7 @@ FRAMEWORK_MANIFEST = REPO / "scripts/ci/west-framework.yml"
 # The framework checks that every fast run selects, and that a documentation-only change runs: the
 # tooling tests, the SPDX headers and the template check (B-1), which also read documents.
 DOCS_READERS = {"tooling-tests", "spdx", "template-check"}
-C_CHECKS = {"framework-format", "framework-static-analysis", "patch-style-fetch-zephyr", "framework-patch-style"}
+C_CHECKS = {"framework-static-analysis", "patch-style-fetch-zephyr", "framework-patch-style"}
 # The Twister run of tests/framework and the steps before it in the base job: a change of the
 # framework sources that the scenarios build (product, management) runs them in the fast tier.
 BASE_TWISTER = {"base-mbed-default", "base-mbed-group-on", "base-mbed-fetch", "base-sdk", "base-native-sim",

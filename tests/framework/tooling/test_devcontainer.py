@@ -19,6 +19,7 @@ DEVCONTAINER = ROOT / ".devcontainer"
 WORKFLOWS = ROOT / ".github" / "workflows"
 CI = WORKFLOWS / "framework.yml"
 WORKFLOW = WORKFLOWS / "framework.yml"
+HOST = WORKFLOWS / "host.yml"
 TOOLS = ROOT / "scripts" / "ci" / "requirements-tools.txt"
 EXEC = "scripts/ci/devcontainer-exec.sh"
 
@@ -35,6 +36,14 @@ def ci_step(job, fragment):
     matches = [step for step in ci_job(job)["steps"] if fragment in step.get("name", "")]
     assert len(matches) == 1, f"{fragment!r} in {job}: {len(matches)} steps"
     return matches[0]
+
+
+def host_formatter_pin():
+    # The one CI pin of clang-format: the Crux job host, which runs the format check of every C file.
+    host = yaml.safe_load(read(HOST))["jobs"]["host"]
+    steps = [step for step in host["steps"] if step.get("name") == "Install host tools"]
+    assert len(steps) == 1, f"Install host tools in host: {len(steps)} steps"
+    return re.search(r"clang-format==(\S+)", steps[0]["run"]).group(1)
 
 
 def norm(text):
@@ -59,7 +68,10 @@ class LineEnds(unittest.TestCase):
 
 
 class Requirements(unittest.TestCase):
-    """The Python tools of the framework's Jenkins jobs, at the versions of its GitHub workflows."""
+    """The Python tools of the framework's Jenkins jobs, at the versions of the GitHub workflows.
+
+    cmake, ninja and west come from framework.yml; clang-format from the host job of Crux's host.yml.
+    """
 
     @ci_map.needs_workflows
     def test_the_tool_pins_are_those_of_the_ci_jobs(self):
@@ -70,8 +82,7 @@ class Requirements(unittest.TestCase):
         self.assertEqual({"cmake", "ninja", "west"}, set(ci_tools))
         for name, version in ci_tools.items():
             self.assertEqual(version, pins.get(name), name)
-        formatter = re.search(r"clang-format==(\S+)", ci_step("static", "Install the pinned tools")["run"])
-        self.assertEqual(formatter.group(1), pins.get("clang-format"))
+        self.assertEqual(host_formatter_pin(), pins.get("clang-format"))
         self.assertIn("pyyaml", pins)
 
     def test_every_line_is_pinned(self):
@@ -81,7 +92,10 @@ class Requirements(unittest.TestCase):
 
 
 class ContainerToolPins(unittest.TestCase):
-    """The tools that the container installs (tool_pins of scripts/bootstrap.sh) are those of the framework's CI."""
+    """The tools that the container installs (tool_pins of scripts/bootstrap.sh) are those of CI.
+
+    cmake, ninja and west come from framework.yml; clang-format from the host job of Crux's host.yml.
+    """
 
     @ci_map.needs_workflows
     def test_the_bootstrap_pins_are_those_of_the_framework_ci_jobs(self):
@@ -94,8 +108,7 @@ class ContainerToolPins(unittest.TestCase):
         self.assertEqual({"cmake", "ninja", "west"}, set(ci_tools))
         for name, version in ci_tools.items():
             self.assertEqual(version, pins.get(name), name)
-        formatter = re.search(r"clang-format==(\S+)", ci_step("static", "Install the pinned tools")["run"])
-        self.assertEqual(formatter.group(1), pins.get("clang-format"))
+        self.assertEqual(host_formatter_pin(), pins.get("clang-format"))
 
 
 @ci_map.needs_workflows

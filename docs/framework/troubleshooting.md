@@ -22,7 +22,7 @@ the step that failed names the command: the step names are the `name:` lines of 
 place to look:
 
 - A change to a script, a test or a document fails `Tooling tests`; a changed or new C file also meets
-  `Static analysis` and `Patch style`.
+  `Static analysis`, `Patch style` and the format check of Crux's `host` job.
 - A change to an include fails `Boundary check`.
 - A change to `west.yml` meets `West pins`, and a change under `tests/framework/fixture/image/`, `zephyr/`, `conf`, overlays or
   `tests/framework` meets the build jobs (`base build`, `minimal build`) and `Budget`.
@@ -61,7 +61,7 @@ for a limited time (the default is 90 days), so a result that matters is copied 
 
 | Symptom | Where it appears | Cause | Fix | More |
 |---|---|---|---|---|
-| `check-format: cannot run clang-format. Install clang-format 18.1.8` (exit status 2) | `scripts/check-format.sh`; the `Static analysis` job | the tool is not installed, or not on `PATH` | `python3 -m pip install clang-format==18.1.8` in the virtual environment, or `CLANG_FORMAT=/path/to/clang-format` | [CONTRIBUTING.md](contributing.md#static-analysis-and-coding-standard) |
+| `check-format: cannot run clang-format. Install clang-format 18.1.8` (exit status 2) | `scripts/check-format.sh`; Crux's `host` job | the tool is not installed, or not on `PATH` | `python3 -m pip install clang-format==18.1.8` in the virtual environment, or `CLANG_FORMAT=/path/to/clang-format` | [CONTRIBUTING.md](contributing.md#static-analysis-and-coding-standard) |
 | `check-format: clang-format is "...", but clang-format 18.1.8 is required` (exit status 2) | `scripts/check-format.sh` | another version, for example the distribution's, formats differently | install the pinned version as in the row above | [CONTRIBUTING.md](contributing.md#static-analysis-and-coding-standard) |
 | `error: code should be clang-formatted [-Wclang-format-violations]` for many files, or for every file | `scripts/check-format.sh` with 18.1.8 | real differences, or `.clang-format` is missing, so clang-format uses its default style (CRLF alone did not cause it in the author's run) | `ls -a` must list `.clang-format`; otherwise run `clang-format -i` with 18.1.8 on the files that the message names | [CONTRIBUTING.md](contributing.md#static-analysis-and-coding-standard) |
 | a line such as `tests/framework/fixture/image/src/x.c:12: zephyr/kernel.h: Zephyr header`, then `1 boundary violation(s)` (exit status 1) | `scripts/framework/check_boundary.py`; the `Boundary check` job | the format is `path:line: include: reason`: the file, the line of the `#include`, the header it names, and why that tree may not include it | change the include, using a port header of `framework/src` where a zone needs a facility; widening the boundary is a reviewed change | [composition-zone.md](composition-zone.md#running-the-check), [CONTRIBUTING.md](contributing.md#the-boundary) |
