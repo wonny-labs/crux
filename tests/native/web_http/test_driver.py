@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """A client for the adapter on the real Zephyr server, on native_sim over plain HTTP on loopback.
 
 Each case runs against the real server's resource matching, holders and timers, and on the host's TCP
@@ -579,14 +580,18 @@ def peer_closed(client):
         return True
 
 
-def case_trickled_headers_closed_by_deadline():
-    """Received bytes restart the inactivity timer but not the header-phase deadline (#268)."""
+def three_tricklers_closed_by_header_deadline(first, piece):
+    """Three clients take every slot: each sends `first`, then `piece` every third of the inactivity
+    timeout, reading whatever arrives, while a fourth client waits for /probe/stats. Each client must be
+    closed by the header-phase deadline from its first byte, and the fourth served within that bound.
+
+    Returns the measurements and what each of the three received.
+    """
     interval = INACTIVITY_S / 3.0
-    prefix = b"GET /api/v1/status HTTP/1.1\r\nHost: padding-so-the-preface-passes\r\nX-Slow: "
     holders = [Client() for _ in range(3)]
     started = time.monotonic()
     for holder in holders:
-        holder.send(prefix)
+        holder.send(first)
     waiting = {}
 
     def fourth_client():
@@ -611,7 +616,7 @@ def case_trickled_headers_closed_by_deadline():
                 closed_at[index] = time.monotonic() - started
                 continue
             try:
-                holder.send(b"a")
+                holder.send(piece)
                 sent[index] += 1
             except OSError:
                 closed_at[index] = time.monotonic() - started
@@ -626,7 +631,7 @@ def case_trickled_headers_closed_by_deadline():
     check(not thread.is_alive() and waiting.get("status") == 200, f"the fourth client: {waiting}")
     check(waiting["served_after_s"] <= HEADER_DEADLINE_S + SLACK_S + interval,
           f"the fourth client waited {waiting['served_after_s']:.2f} s")
-    results["trickled_headers"] = {
+    measured = {
         "clients": len(holders),
         "header_deadline_s": HEADER_DEADLINE_S,
         "inactivity_s": INACTIVITY_S,
@@ -634,6 +639,62 @@ def case_trickled_headers_closed_by_deadline():
         "bytes_after_first_send": sent,
         "fourth_client_served_after_s": round(waiting["served_after_s"], 2),
     }
+    return measured, [holder.buffer for holder in holders]
+
+
+def case_trickled_headers_closed_by_deadline():
+    """Received bytes restart the inactivity timer but not the header-phase deadline (#268)."""
+    prefix = b"GET /api/v1/status HTTP/1.1\r\nHost: padding-so-the-preface-passes\r\nX-Slow: "
+    results["trickled_headers"], _ = three_tricklers_closed_by_header_deadline(prefix, b"a")
+
+
+def trickled_body_after_plain_answer(method, path, answer):
+    """A body to a request the server has already answered itself (#529).
+
+    No route callback runs, so the request deadline does not apply, and every body byte restarts the
+    inactivity timer. The header-phase deadline, kept running from the first byte, must bound it.
+    """
+    head = encode(method, path, {"Content-Length": "100000"})
+    measured, received = three_tricklers_closed_by_header_deadline(head, b"x")
+    for data in received:
+        check(data.startswith(answer), f"the server's own answer came first: {data[:60]!r}")
+    return measured
+
+
+def case_trickled_body_after_plain_404_closed_by_deadline():
+    results["trickled_body_after_plain_404"] = trickled_body_after_plain_answer("POST", "/nothing",
+                                                                                PLAIN_404)
+
+
+def case_trickled_body_after_plain_405_closed_by_deadline():
+    # /api/v1/status takes GET only, so the server answers PUT before any callback.
+    results["trickled_body_after_plain_405"] = trickled_body_after_plain_answer("PUT", "/api/v1/status",
+                                                                                PLAIN_405)
+
+
+def case_body_to_wrong_path_within_deadline_kept():
+    """A body to a path with no resource that ends within the deadline keeps the connection, and the
+    next request after an idle gap longer than the deadline is served."""
+    client = Client()
+    try:
+        client.send(encode("POST", "/nothing", {"Content-Length": "4"}, b"ab"))
+        response = client.read_response()
+        check(response.status == 404 and response.body == b"Not Found", f"status {response.status}")
+        time.sleep(HEADER_DEADLINE_S / 4.0)
+        client.send(b"cd")
+        # Idle past the header deadline, within the inactivity timer.
+        time.sleep(HEADER_DEADLINE_S + 0.3)
+        client.send(encode("GET", "/probe/stats"))
+        # Zephyr v4.5.0 answers each later piece of that body with another plain 404.
+        for _ in range(3):
+            response = client.read_response()
+            if response.status != 404:
+                break
+        check(response.status == 200, f"the next request on the kept connection: {response.status}")
+    finally:
+        client.close()
+    results["body_to_wrong_path_kept_connection"] = {"body_spread_s": HEADER_DEADLINE_S / 4.0,
+                                                     "idle_between_s": HEADER_DEADLINE_S + 0.3}
 
 
 def case_split_headers_within_deadline_are_served():
