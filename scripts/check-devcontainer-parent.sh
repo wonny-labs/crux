@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Check, on the host and before the Dev Container is created, the folder that the container mounts.
-# .devcontainer/devcontainer.json runs it as its initializeCommand:
+# Check, on the host, the folder that the Dev Container mounts. .devcontainer/devcontainer.json runs it as
+# its initializeCommand, before the container is created and on every start:
 #
 #   bash scripts/check-devcontainer-parent.sh [<clone folder>]
 #
 # The container mounts the parent folder of the clone (${localWorkspaceFolder}/..) at /workspace, and
 # scripts/bootstrap-zephyr.sh writes .west, zephyr/ and modules/ into it. So the parent folder must not
-# be the root directory, the home directory or a folder that holds the home directory. It must not hold
-# home-directory files such as .ssh or .gnupg, and no folder in it may hold .ssh or .gnupg, as /home
-# holds the home directories of other users. Without an argument it checks the clone it is in.
+# be the root directory, the home directory or a folder that holds the home directory. Neither it nor a
+# folder in it may hold home-directory files such as .ssh, .bashrc or NTUSER.DAT, as /home holds the
+# home directories of other users and /mnt/c/Users the Windows ones, and a folder in it that cannot be
+# searched may hide them. It must not hold Users/<name>/NTUSER.DAT, as the root of a Windows drive in
+# WSL2 (/mnt/c) does. Without an argument it checks the clone it is in.
 #
 # A mount of <folder>/.. may resolve to the folder that a clone link is in or to the parent of the
 # link's target, so both parents are checked. Folders are compared with -ef (same device and inode),
@@ -22,7 +24,6 @@ set -euo pipefail
 me=check-devcontainer-parent
 markers=(.ssh .gnupg .aws .kube .docker .netrc .git-credentials .gitconfig
     .bashrc .bash_profile .profile .zshrc .zprofile AppData NTUSER.DAT)
-key_folders=(.ssh .gnupg)
 
 # refuse <parent folder> <problem>: what failed, one action, one link.
 refuse() {
@@ -39,7 +40,7 @@ is_or_holds() {
         if [[ "$folder" -ef "$path" ]]; then
             return 0
         fi
-        if [[ "$path" == "/" || "$path" == "." ]]; then
+        if [[ "$path" == "/" || "$path" == "//" || "$path" == "." ]]; then
             return 1
         fi
         path="$(dirname "$path")"
@@ -95,10 +96,16 @@ for parent in "${parents[@]}"; do
     done
     for sub in "$parent"/*/; do
         sub="${sub%/}"
-        for marker in "${key_folders[@]}"; do
+        if [[ ! -x "$sub" ]]; then
+            refuse "$parent" "holds a folder that cannot be searched (${sub##*/})"
+        fi
+        for marker in "${markers[@]}"; do
             if present "$sub/$marker"; then
                 refuse "$parent" "holds home-directory files (${sub##*/}/$marker)"
             fi
         done
+    done
+    for profile in "$parent"/Users/*/NTUSER.DAT; do
+        refuse "$parent" "holds home-directory files (${profile#"$parent"/})"
     done
 done

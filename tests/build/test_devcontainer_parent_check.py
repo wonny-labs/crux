@@ -46,7 +46,7 @@ class Layout:
     def check(self, *args, home=None, script=SCRIPT):
         env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home if home is None else home)}
         return subprocess.run(["bash", str(script), *[str(arg) for arg in args]],
-                              env=env, capture_output=True, text=True)
+                              env=env, capture_output=True, text=True, timeout=30)
 
 
 class CheckDevcontainerParent(unittest.TestCase):
@@ -129,15 +129,56 @@ class CheckDevcontainerParent(unittest.TestCase):
         result = self.layout.check(self.layout.repo)
         self.assertRefused(result, "holds home-directory files (.ssh)")
 
-    def test_key_folders_one_level_down_are_refused(self):
-        # As a parent folder /home holds other users' home directories.
-        for marker in (".ssh", ".gnupg"):
+    def test_each_home_directory_file_one_level_down_is_refused(self):
+        # As /home holds other users' home directories, and /mnt/c/Users holds Windows ones.
+        for marker in MARKERS:
             with self.subTest(marker=marker):
                 path = self.layout.workspace / "alice" / marker
                 path.mkdir(parents=True)
                 result = self.layout.check(self.layout.repo)
                 self.assertRefused(result, f"holds home-directory files (alice/{marker})")
                 shutil.rmtree(self.layout.workspace / "alice")
+
+    def test_a_skeleton_home_directory_one_level_down_is_refused(self):
+        # A new Linux account has .bashrc and .profile from /etc/skel, and no .ssh yet.
+        (self.layout.workspace / "alice").mkdir()
+        (self.layout.workspace / "alice" / ".bashrc").write_text("# bashrc\n", encoding="utf-8")
+        result = self.layout.check(self.layout.repo)
+        self.assertRefused(result, "holds home-directory files (alice/.bashrc)")
+
+    def test_a_windows_users_folder_as_the_parent_folder_is_refused(self):
+        # A clone at /mnt/c/Users/crux: Windows has a Default profile with NTUSER.DAT and no .ssh.
+        (self.layout.workspace / "Default").mkdir()
+        (self.layout.workspace / "Default" / "NTUSER.DAT").write_bytes(b"regf")
+        result = self.layout.check(self.layout.repo)
+        self.assertRefused(result, "holds home-directory files (Default/NTUSER.DAT)")
+
+    def test_a_windows_drive_root_as_the_parent_folder_is_refused(self):
+        # A clone at /mnt/c/crux, or under another WSL automount root: the drive holds Users/<name>/.
+        (self.layout.workspace / "Users" / "Default").mkdir(parents=True)
+        (self.layout.workspace / "Users" / "Default" / "NTUSER.DAT").write_bytes(b"regf")
+        (self.layout.workspace / "Windows").mkdir()
+        result = self.layout.check(self.layout.repo)
+        self.assertRefused(result, "holds home-directory files (Users/Default/NTUSER.DAT)")
+
+    @unittest.skipIf(os.geteuid() == 0, "root can search every folder")
+    def test_a_folder_in_the_parent_folder_that_cannot_be_searched_is_refused(self):
+        # As another user's home directory with mode 750: what it holds cannot be checked.
+        closed = self.layout.workspace / "bob"
+        closed.mkdir()
+        closed.chmod(0o600)
+        self.addCleanup(closed.chmod, 0o700)
+        result = self.layout.check(self.layout.repo)
+        self.assertRefused(result, "holds a folder that cannot be searched (bob)")
+
+    def test_a_home_directory_of_two_slashes_ends(self):
+        # POSIX leaves dirname // to the implementation; the walk up from the home directory must end.
+        result = self.layout.check(self.layout.repo, home="//")
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_the_repository_top_level_holds_no_home_directory_file(self):
+        # The clone is a folder of the parent folder, so a marker in it would refuse every layout.
+        self.assertEqual([], [marker for marker in MARKERS if os.path.lexists(ROOT / marker)])
 
     def test_without_an_argument_it_checks_the_clone_it_is_in(self):
         (self.layout.repo / "scripts").mkdir()
