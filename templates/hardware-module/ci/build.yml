@@ -47,6 +47,7 @@ jobs:
             url."https://x-access-token:${ACME_READ_TOKEN}@git.example/".insteadOf \
             https://git.example/
 
+      # The Python install needs a Crux revision that has scripts/requirements-constraints.txt.
       - name: Fetch the workspace at the organisation baseline
         run: |
           pip install west==1.5.0

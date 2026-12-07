@@ -63,7 +63,7 @@ This script builds, signs and checks the MCUboot RAM-load composition of [boot c
 Outside CI it changes your local workspace:
 
 - It adds `+crux-boot` to `manifest.group-filter` with `west config` (keeping any filter already set) and runs `west update mcuboot`. The group filter stays on afterwards.
-- It runs `pip install -r bootloader/mcuboot/scripts/requirements.txt` into the Python given by `CRUX_PYTHON` (`python3` by default), because imgtool imports packages that the Zephyr requirements do not list.
+- It runs `pip install -r <workspace>/bootloader/mcuboot/scripts/requirements.txt -c <workspace>/crux/scripts/requirements-constraints.txt` into the Python given by `CRUX_PYTHON` (`python3` by default), because imgtool imports packages that the Zephyr requirements do not list.
 - It writes under `build/zephyr/boot-composition/`.
 
 It checks the bootloader and application configuration, that the signed image verifies with the public key, that a key of another type and images changed after signing are refused, the padded confirmed image size and the image inspector. It also prints a report-only FlexSPI closure listing that never fails the run. Use a throw-away workspace or virtual environment to keep the group filter and the pip installs out of your main one.

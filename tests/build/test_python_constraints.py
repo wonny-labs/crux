@@ -15,21 +15,11 @@ REPO = Path(__file__).resolve().parents[2]
 CONSTRAINTS = REPO / "scripts" / "requirements-constraints.txt"
 WORKSPACE = Path(os.environ.get("CRUX_WORKSPACE", REPO.parent))
 ZEPHYR_FILES = ("requirements-base.txt", "requirements-build-test.txt", "requirements-run-test.txt")
-# Each install of those requirement files, and each documented one, passes the constraints file.
-INSTALLERS = {
-    "scripts/bootstrap-zephyr.sh": "$repo/scripts/requirements-constraints.txt",
-    "scripts/test-boot-composition.sh": "$repo/scripts/requirements-constraints.txt",
-    "scripts/test-boot-composition-emmc.sh": "$repo/scripts/requirements-constraints.txt",
-    "scripts/ci/prepare-job.sh": "crux/scripts/requirements-constraints.txt",
-    "scripts/ci/checks.toml": "crux/scripts/requirements-constraints.txt",
-    "tests/framework/template/run.sh": "crux/scripts/requirements-constraints.txt",
-    "tests/framework/product_integration/run.sh": "crux/scripts/requirements-constraints.txt",
-    "tests/target/compare-mcuboot-crypto-backends.sh": "$repo/scripts/requirements-constraints.txt",
-    "templates/hardware-module/ci/build.yml": "crux/scripts/requirements-constraints.txt",
-    "docs/framework/native-setup.md": "crux/scripts/requirements-constraints.txt",
-    "docs/boot-in-a-product.md": "<workspace>/crux/scripts/requirements-constraints.txt",
-}
+# Each pip install of those requirement files in a tracked file, documented ones included, passes the
+# constraints file. Accepted evidence records keep their historical commands.
 REQUIREMENTS = re.compile(r"(zephyr|mcuboot)/scripts/requirements")
+CONSTRAINT_ARGUMENT = re.compile(r'-c "?\S*scripts/requirements-constraints\.txt"?')
+HISTORICAL = ("docs/evidence/", "docs/baseline.md")
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9.+!-]+)$")
 
 
@@ -94,14 +84,26 @@ class PythonConstraintsTest(unittest.TestCase):
         dockerfile = (REPO / ".devcontainer" / "Dockerfile").read_text()
         self.assertIn(f"pytest=={pins.get('pytest')}", dockerfile)
 
-    def test_installs_pass_the_constraints_file(self):
-        for path, constraint in INSTALLERS.items():
-            with self.subTest(path=path):
-                commands = (REPO / path).read_text().replace("\\\n", " ").splitlines()
-                installs = [line for line in commands if "pip install" in line and REQUIREMENTS.search(line)]
-                self.assertTrue(installs)
-                for line in installs:
-                    self.assertRegex(line, rf'-c "?{re.escape(constraint)}"?(\s|$)')
+    def test_every_install_in_the_repository_passes_the_constraints_file(self):
+        tracked = subprocess.run(["git", "-C", str(REPO), "ls-files"], capture_output=True, text=True,
+                                 check=True).stdout.splitlines()
+        missing = []
+        found = 0
+        for path in tracked:
+            if path.startswith(HISTORICAL) or not (REPO / path).is_file():
+                continue
+            try:
+                text = (REPO / path).read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            # A shell continuation joins into one command; prose keeps the command on one line.
+            for line in text.replace("\\\n", " ").splitlines():
+                if "pip install" in line and REQUIREMENTS.search(line):
+                    found += 1
+                    if not CONSTRAINT_ARGUMENT.search(line):
+                        missing.append(f"{path}: {line.strip()[:120]}")
+        self.assertGreater(found, 10)
+        self.assertEqual(missing, [])
 
     def test_zephyr_requirements_are_all_pinned(self):
         zephyr = WORKSPACE / "zephyr"
