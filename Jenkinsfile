@@ -388,6 +388,11 @@ pipeline {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/docs/crux" } }
                     steps { script { runJob('docs') } }
                 }
+                // A parallel stage of its own, so no other job's failure stops the secret scan.
+                stage('secret-scan') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/secret-scan/crux" } }
+                    steps { script { runJob('secret-scan') } }
+                }
                 // The one coverage gate (ADR-0009 T12) blocks here, for the tier of the build. The
                 // sonar stage of Code Analysis runs the job again for its report, in warning mode.
                 stage('coverage-host') {
