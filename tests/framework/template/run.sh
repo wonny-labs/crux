@@ -21,7 +21,8 @@
 #   board      build the copy for the reference board (CRUX_TEMPLATE_BOARD, by default
 #              mimxrt1060_evk@B/mimxrt1062/qspi) with the Zephyr SDK and the verified Zephyr gate,
 #              then its signed build with sysbuild and MCUboot, and verify the signature with
-#              MCUboot's published development key
+#              MCUboot's published development key; it pip-installs MCUboot's
+#              scripts/requirements.txt into the active Python ($PYTHON, by default python3) for imgtool
 #   all        workspace, build, run and test in order
 #
 # FOLDER must not exist, be empty, or be a workspace that this script made earlier (it holds the file

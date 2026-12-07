@@ -947,6 +947,14 @@ class GuideTest(unittest.TestCase):
             with self.subTest(image=image):
                 self.assertIn(image, text)
 
+    def test_a_signed_release_says_that_the_gate_only_warns_in_the_mcuboot_image(self):
+        # zephyr_get(... SYSBUILD LOCAL) gives the unprefixed option to the main image only.
+        gate = next(line for line in guide_section(self.SIGNED, RELEASE_GUIDE).splitlines()
+                    if line.startswith("- **Zephyr gate.**"))
+        for words in ("SYSBUILD LOCAL", "MCUboot image", "only warns"):
+            with self.subTest(words=words):
+                self.assertIn(words, gate)
+
     def test_a_signed_release_states_what_it_does_not_cover_yet(self):
         text = guide_section(self.SIGNED, RELEASE_GUIDE)
         for words in ("scripts/record-build-provenance.py", "#723", "Not verified"):

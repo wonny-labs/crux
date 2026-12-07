@@ -224,6 +224,13 @@ class Configuration(unittest.TestCase):
                 self.assertIn(role, text)
 
 
+def prose(path):
+    """The text of a file with comment markers removed and white space collapsed, so that a sentence
+    wrapped across comment lines reads as one line."""
+    lines = [re.sub(r"^\s*(?:#|/\*|\*/|\*)?\s?", "", line) for line in path.read_text().splitlines()]
+    return " ".join(" ".join(lines).replace("*/", " ").split())
+
+
 def sysbuild_assignments(path):
     """{symbol: value} of the SB_CONFIG_ lines of a sysbuild Kconfig fragment."""
     return dict(line.strip().split("=", 1) for line in path.read_text().splitlines()
@@ -253,7 +260,7 @@ class SecureBoot(unittest.TestCase):
                 with self.subTest(file=path.name):
                     self.assertFalse([line for line in settings if "KEY_FILE" in line or ".pem" in line])
 
-    def test_mcuboot_runs_from_ocram2_and_loads_the_image_into_the_sdram(self):
+    def test_mcuboot_keeps_its_ram_in_ocram2_and_loads_the_image_into_the_sdram(self):
         conf = assignments(self.SYSBUILD / "mcuboot.conf")
         self.assertEqual("0x80000000", conf["CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_START"])
         self.assertEqual("33554432", conf["CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_SIZE"])
@@ -275,6 +282,17 @@ class SecureBoot(unittest.TestCase):
         self.assertIn(trim, (self.SYSBUILD / "mcuboot.overlay").read_text())
         self.assertIn(trim, (BOARDS / f"{REFERENCE}.overlay").read_text())
         self.assertNotIn("bootloader-info", (self.SYSBUILD / "mcuboot.overlay").read_text())
+
+    def test_the_files_say_that_mcuboot_runs_from_the_flash_and_keeps_its_ram_in_ocram2(self):
+        # The code partition is the boot partition, so MCUboot runs in place from the QSPI Flash;
+        # only zephyr,sram is in OCRAM2.
+        sentence = ("MCUboot runs from the QSPI Flash and keeps its RAM in OCRAM2, so copying the application "
+                    "into the SDRAM cannot overwrite it")
+        for path in (TEMPLATE / "README.md", self.SYSBUILD / "mcuboot.conf", self.SYSBUILD / "mcuboot.overlay"):
+            text = prose(path)
+            with self.subTest(file=path.name):
+                self.assertIn(sentence, text)
+                self.assertNotIn("runs from OCRAM2", text)
 
     def test_the_native_sim_test_does_not_use_sysbuild(self):
         self.assertNotIn("sysbuild", (APP / "testcase.yaml").read_text())
@@ -322,6 +340,24 @@ class Readme(unittest.TestCase):
                       "zephyr.signed.bin"):
             with self.subTest(words=words):
                 self.assertIn(words, section)
+
+    def test_the_signed_build_states_its_board_limit(self):
+        section = (TEMPLATE / "README.md").read_text().split("\n## Build a signed image\n", 1)[1].split("\n## ", 1)[0]
+        for words in ("Build only", "no board has booted, loaded or reverted these images",
+                      "only with the development key", "Not verified"):
+            with self.subTest(words=words):
+                self.assertIn(words, section)
+
+    def test_the_update_mode_is_labelled_documented_but_optional_not_a_decision(self):
+        # docs/boot-composition.md: the update mode is not an adopted decision.
+        row = next(line for line in (TEMPLATE / "README.md").read_text().splitlines()
+                   if line.startswith("| RAM load with revert and ECDSA P-256 |"))
+        cell = row.split("|")[2]
+        self.assertTrue(cell.strip().startswith("*Documented but optional*"), cell)
+        self.assertNotIn("Decision", cell)
+        for words in ("share/sysbuild/images/bootloader/Kconfig", "boot composition", "not an adopted"):
+            with self.subTest(words=words):
+                self.assertIn(words, cell)
 
     def test_the_build_commands_name_both_boards(self):
         steps = readme_block("Start a product")

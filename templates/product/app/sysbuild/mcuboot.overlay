@@ -7,8 +7,8 @@
 / {
     chosen {
         zephyr,code-partition = &boot_partition;
-        /* MCUboot runs from OCRAM2, so that copying the application into the SDRAM cannot overwrite
-         * it. */
+        /* MCUboot runs from the QSPI Flash and keeps its RAM in OCRAM2, so copying the application
+         * into the SDRAM cannot overwrite it. */
         zephyr,sram = &ocram2;
     };
 };
