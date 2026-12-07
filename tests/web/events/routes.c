@@ -174,19 +174,38 @@ static void a_cursor_ahead_restarts_at_the_oldest(void)
         "{\"events\":[" ONE_FAILED_LOGIN(1) "," ONE_FAILED_LOGIN(2) "],\"next\":3,\"more\":false}");
 }
 
+/* 32 of these records take about 4.2 KB, more than one response, so the read follows `next`. */
 static void an_overwritten_record_shows_as_a_gap(void)
 {
-    const fake_reply_t *reply;
+    const session_jar_t *jar;
+    unsigned long cursor = 1ul, expected_seq = 3ul;
+    unsigned pages = 0;
+    bool more = true;
 
     web_events_setup();
     /* The ring holds 32 records, so the first two are gone. */
     emit_failed_logins(34u);
-    reply = web_events_get(web_events_jar("auditor"), "cursor=1");
-    CHECK(reply->status == 200);
-    CHECK(strncmp(reply->body, "{\"events\":[{\"seq\":3,", 20u) == 0);
-    CHECK(count_of(reply->body, "\"seq\":") == 32u);
-    CHECK(number_after(reply->body, "\"next\":") == 35ul);
-    CHECK(strstr(reply->body, "\"more\":false}") != NULL);
+    jar = web_events_jar("auditor");
+    while (more && pages < 4u) {
+        char query[32];
+        const fake_reply_t *reply;
+        unsigned records;
+
+        snprintf(query, sizeof(query), "cursor=%lu", cursor);
+        reply = web_events_get(jar, query);
+        CHECK(reply->status == 200);
+        records = count_of(reply->body, "\"seq\":");
+        CHECK(records > 0u);
+        CHECK(number_after(reply->body, "{\"events\":[{\"seq\":") == expected_seq);
+        expected_seq += records;
+        cursor = number_after(reply->body, "\"next\":");
+        CHECK(cursor == expected_seq);
+        more = strstr(reply->body, "\"more\":true}") != NULL;
+        CHECK(more || strstr(reply->body, "\"more\":false}") != NULL);
+        ++pages;
+    }
+    CHECK(!more);
+    CHECK(expected_seq == 35ul);
 }
 
 static void the_sequence_wraps_past_zero(void)
