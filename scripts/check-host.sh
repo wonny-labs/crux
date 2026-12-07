@@ -14,4 +14,5 @@ cmake --build --preset "$host_preset"
 "$repo/scripts/select-clangd-database.sh" "$repo/build/linux/${host_preset#host-}"
 ctest --preset "$host_preset" \
     --output-junit "$repo/build/linux/${host_preset#host-}/ctest-junit.xml"
+python3 "$repo/scripts/check-assert-live.py" "$repo/build/linux/${host_preset#host-}/compile_commands.json"
 "$repo/scripts/check-host-sample.sh" "$host_preset"
