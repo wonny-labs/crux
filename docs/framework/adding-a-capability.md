@@ -70,8 +70,14 @@ A capability changes the size of the image, and the `Budget base` job measures i
 same pull request to make a build pass: the file's own comment says a change to it is a reviewed change. A new image
 needs its row first, in its own commit, because `scripts/framework/budgets/check.py` fails a configuration that has no row.
 
-The job also compares the image with `tests/framework/fixture/image/budgets/baseline.json` and warns when a region or
-report total grows by 2 percent or more. The warning does not fail the job. If the growth is intended, replace the
+The job also compares the image with `tests/framework/fixture/image/budgets/baseline.json` and warns when:
+
+- a region or report total grows by 2 percent or more of its baseline value;
+- a region that had 0 bytes in the baseline starts to be used;
+- a measured region or report total, or the whole configuration, has no baseline value;
+- a baseline value names a region that was not measured.
+
+A warning does not fail the job. If the change is intended, replace the
 `base` entry of the baseline with the entry that the job prints, in the same pull request, and say why in its description.
 
 ### 2.2 The policy as plain C

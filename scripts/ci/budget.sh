@@ -4,7 +4,7 @@
 # check that the configuration is what was built, then collect its static resource use, check it
 # against tests/framework/fixture/image/budgets/limits.json, compare it with the size baseline
 # tests/framework/fixture/image/budgets/baseline.json (advisory, never fails) and summarise it.
-# It prints the numbers to the log, and on GitHub also to the job summary (scripts/framework/pin_evidence.py reads the table from the log for the pin pull request).
+# It prints the numbers to the log, and on GitHub also to the job summary.
 # No image, ELF or map file is uploaded, because the repository publishes hashes only.
 #
 # The job env of the Budget jobs in scripts/ci/checks.toml gives BOARD, CONFIG (the configuration

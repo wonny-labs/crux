@@ -56,13 +56,14 @@ Around the configurations:
 
 The `Budget` job builds each configuration for the RT1060-EVKB and reads the Zephyr memory region table. The
 numbers below are the `FLASH` and `RAM` rows of that table, in bytes used, as the `Budget` jobs print them. They
-were read from the job logs of the `budget` workflow at `b407d2c4`. The region sizes are the ones that the table prints: `FLASH` 8 MB and `RAM` 32 MB. The `Budget`
+were read from the logs of the `Budget` jobs of CI run 47879316095 on `main`, the values that
+`tests/framework/fixture/image/budgets/baseline.json` holds. The region sizes are the ones that the table prints: `FLASH` 8 MB and `RAM` 32 MB. The `Budget`
 jobs of a commit give its current sizes.
 
-| Build configuration | FLASH used (bytes) | FLASH of region | RAM used (bytes) | RAM of region |
-|---|---|---|---|---|
-| `minimal` | 34556 | 0.41 % | 4416 | 0.01 % |
-| `base` | 342556 | 4.08 % | 1275832 | 3.80 % |
+| Build configuration | Revision | FLASH used (bytes) | FLASH of region | RAM used (bytes) | RAM of region |
+|---|---|---|---|---|---|
+| `minimal` | `416aad65` | 34556 | 0.41 % | 4416 | 0.01 % |
+| `base` | `416aad65` | 342460 | 4.08 % | 1275832 | 3.80 % |
 
 **The declared limits are not derived figures, and the run-time values are not measured.** `tests/framework/fixture/image/budgets/limits.json` asks
 for at least 25 percent free in every region, which the owner confirmed on 2026-12-07 but which is not derived from a product; every

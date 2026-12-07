@@ -6,14 +6,16 @@
 The metrics are the used bytes of each memory region and the ``rom_report`` and ``ram_report``
 totals of the measurement that ``collect.py`` writes.
 
-The rule is the one of Twister's ``--footprint-threshold``: a metric is reported when it grew by at
-least the threshold percentage of its baseline value, and a threshold of zero reports any growth.
-One difference: growth from a baseline of zero is always reported, because Twister computes 0 %
-there and would hide a region that starts to be used. A metric with no baseline, or a baseline
-metric that was not measured, is reported too.
+The rule is the one of Twister's ``--footprint-threshold`` (Zephyr at the Crux pin 41d10b59,
+``scripts/pylib/twister/twisterlib/reports.py``, ``compare_metrics`` and ``footprint_reports``): a
+metric is reported when it grew by at least the threshold percentage of its baseline value, and a
+threshold of zero reports any growth. One difference: growth from a baseline of zero is always
+reported, because Twister computes 0 % there and would hide a region that starts to be used. A
+metric or configuration with no baseline, and a baseline metric that was not measured, are reported
+too.
 
 Nothing here fails the job: the exit code is 0 whatever the comparison finds, and 2 only when a
-file cannot be read. ``check.py`` keeps the blocking limit check.
+file cannot be read or is malformed. ``check.py`` keeps the blocking limit check.
 """
 
 import argparse
