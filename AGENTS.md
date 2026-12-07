@@ -89,7 +89,7 @@ that covers that change. A new check script or evidence record may be added
 within the task. An approved work package also covers edits to the test runner
 of a component that it changes, such as `scripts/test-spi.sh`, as long as no
 suite, board, build option or warning flag is removed. Keep accepted evidence
-unchanged. In the PR description, name each entry of the list above that the
+unchanged. In the PR description, name each path of the list above that the
 change touches, with its number of changed files (for example `scripts/`,
 2 files), and the human approval that covers it: a link or, when it was given
 in a session, a quote with its time and place. The per-file list is the diff:
@@ -104,9 +104,8 @@ Nothing enforces this list yet. A ruleset on `main` blocks deletion and
 force-push and requires a pull request and the `ci-gate` check, but it requires
 no approving review and has no rule for these paths. The standard control, a
 `CODEOWNERS` file for these paths with required review from code owners, is not
-set up. Issue #162 tests which
-GitHub controls hold. A ruleset alone cannot check the scope of an approval or
-that the independent review ran.
+set up. Issue #162 tests which GitHub controls hold. A ruleset alone cannot
+check the scope of an approval or that the independent review ran.
 
 ## Validation and evidence
 
