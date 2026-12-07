@@ -20,6 +20,11 @@
     "-v",
     "/dev/bus/usb:/dev/bus/usb"
   ],
+  "initializeCommand": [
+    "bash",
+    "${localWorkspaceFolder}/scripts/check-devcontainer-parent.sh",
+    "${localWorkspaceFolder}"
+  ],
   "workspaceMount": "source=${localWorkspaceFolder}/..,target=/workspace,type=bind",
   "workspaceFolder": "/workspace/${localWorkspaceFolderBasename}",
   "mounts": [
