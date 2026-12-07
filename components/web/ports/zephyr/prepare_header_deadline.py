@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 
 BASE_SHA256 = "db56e2d173caed14e3b5e463b2a3e98bf40944ad6aab1a95f789b9ed04dabb9b"
-PATCHED_SHA256 = "98ef028ab7496ba84a7c48a092d8db8db957a774ffb48a12833c3d83ec44b539"
+PATCHED_SHA256 = "593261943218db199a601bfbd6b430966692bfa68163a9b1aa415c1b773084fc"
 RELATIVE_SOURCE = Path("subsys/net/lib/http/http_server_core.c")
 PATCH = Path(__file__).resolve().parents[4] / "patches/zephyr/http-header-deadline.patch"
 
@@ -54,7 +54,8 @@ def prepare(zephyr, output):
         "upstream_sha256": digest(original),
         "patch_sha256": digest(patch),
         "generated_sha256": digest(corrected),
-        "scope": "an HTTP/1 request head must be complete within CONFIG_CRUX_WEB_HEADER_DEADLINE_MS",
+        "scope": ("an HTTP/1 request head, and the body of a request the server answered itself, must "
+                  "be complete within CONFIG_CRUX_WEB_HEADER_DEADLINE_MS"),
     }
     output.with_suffix(".json").write_text(json.dumps(metadata, indent=2) + "\n")
     return metadata

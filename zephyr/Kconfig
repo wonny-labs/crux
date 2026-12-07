@@ -699,12 +699,13 @@ config CRUX_WEB_HEADER_DEADLINE_MS
       callback, so without this a client that trickles an incomplete request head holds a client
       slot for as long as the parser accepts headers. The web adapter builds the server with a
       build-local patch (patches/zephyr/http-header-deadline.patch) that closes such a client this
-      long after the request's first byte, whatever it sends meanwhile. A client idle between
-      requests stays under the inactivity timer, and the body of a request that reaches a route
-      under CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
-      inactivity timeout of 10 s (Issue #268). Two limits remain: a client that reconnects holds a
-      slot for up to this long per connection, and a body trickled after a plain 404 or 405 that the
-      server sends itself runs no callback and has no time limit (Issue #529).
+      long after the request's first byte, whatever it sends meanwhile. The same deadline covers
+      the body of a request that the server answers itself, with its plain 404 or 405, because that
+      body runs no callback (Issue #529). A client idle between requests stays under the inactivity
+      timer, and the body of a request that reaches a route under
+      CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
+      inactivity timeout of 10 s (Issue #268). One limit remains: a client that reconnects holds a
+      slot for up to this long per connection.
 
 config CRUX_WEB_PLAIN_HTTP_FOR_TESTS
     bool "Plain HTTP on loopback, for tests of the adapter only"

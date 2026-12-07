@@ -1,6 +1,6 @@
 --- a/subsys/net/lib/http/http_server_core.c
 +++ b/subsys/net/lib/http/http_server_core.c
-@@ -92,6 +92,69 @@
+@@ -92,6 +92,77 @@
  static void restore_h3_stream_state(struct http_client_ctx *client, int slot);
  static void store_h3_stream_state(struct http_client_ctx *client, int slot);
  static void close_all_sockets(struct http_server_ctx *ctx);
@@ -9,7 +9,8 @@
 + * timer alone does not bound a client that trickles an incomplete request head. From the first
 + * byte of a request until its headers are complete, the timer is set to the earlier of the
 + * inactivity timeout and the end of CONFIG_CRUX_WEB_HEADER_DEADLINE_MS, and a read past that
-+ * end closes the client.
++ * end closes the client. The same deadline goes on through the body of a request that the
++ * server has answered itself, because no callback runs for it.
 + */
 +#if !defined(CONFIG_CRUX_WEB_HEADER_DEADLINE_MS)
 +#error "the header-phase deadline needs CONFIG_CRUX_WEB_HEADER_DEADLINE_MS"
@@ -31,7 +32,14 @@
 +		 */
 +		return client->data_len > 0;
 +	case HTTP_SERVER_REQUEST_STATE:
-+		return client->parser_state < HTTP1_RECEIVED_HEADER_STATE;
++		if (client->parser_state < HTTP1_RECEIVED_HEADER_STATE) {
++			return true;
++		}
++		/* The server has answered this request itself (its plain 404 or 405) and the body is
++		 * not complete. No callback runs, so the adapter's request deadline does not apply.
++		 */
++		return client->http1_headers_sent &&
++		       client->parser_state != HTTP1_MESSAGE_COMPLETE_STATE;
 +	default:
 +		return false;
 +	}
@@ -70,7 +78,7 @@
  
  HTTP_SERVER_CONTENT_TYPE(html, "text/html")
  HTTP_SERVER_CONTENT_TYPE(css, "text/css")
-@@ -760,6 +823,7 @@
+@@ -760,6 +831,7 @@
  
  	memset(client->buffer, 0, sizeof(client->buffer));
  	memset(client->url_buffer, 0, sizeof(client->url_buffer));
@@ -78,7 +86,7 @@
  	k_work_init_delayable(&client->inactivity_timer, client_timeout);
  	http_client_timer_restart(client);
  
-@@ -1302,6 +1366,8 @@
+@@ -1302,6 +1374,8 @@
  	} else if (client->data_len >= sizeof(client->buffer)) {
  		LOG_ERR("RX buffer too small to handle request");
  		close_client_connection(client);
