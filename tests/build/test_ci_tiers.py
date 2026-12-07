@@ -75,6 +75,8 @@ ctest --test-dir build/file-consumers --output-on-failure
             ("static-analysis", "./scripts/analyze-host.sh"),
             ("build-boundaries", "./scripts/check-dependencies.sh"),
             ("core-framework-boundary", "python3 scripts/check-core-framework-boundary.py"),
+            # Check B-4 reads every file of the repository; it moved here from framework-tooling.
+            ("retired-prefix-check", "python scripts/framework/check_retired_prefix.py\n"),
         ],
     },
     "host-build-tests": {
@@ -258,6 +260,14 @@ node tools/compare.ts | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
             ("docs-links", "python3 scripts/check_docs.py"),
         ],
     },
+    # The secret scan reads every tracked file. It is the only check of its job, so no other check
+    # can stop it, and it needs no west workspace (it moved here from framework-tooling).
+    "secret-scan": {
+        "env": {},
+        "checks": [
+            ("secret-scan", "scripts/ci/secret-scan.sh\n"),
+        ],
+    },
     # Host coverage joined the full tier with ADR-0009 T11; it was nightly-only before. The gate
     # (ADR-0009 T12) is the one coverage threshold of the repository, Core and the framework.
     "coverage-host": {
@@ -274,7 +284,8 @@ EXPECTED_NIGHTLY_ONLY = {
     "coverage-native-sim": ["coverage-native-sim-run", "coverage-native-sim-report"],
 }
 COVERAGE_JOBS = ("coverage-host", "coverage-native-sim")
-DOCS_READERS = {"build-tests", "build-tests-large", "lychee-install", "docs-selection-rules", "docs-links"}
+DOCS_READERS = {"build-tests", "build-tests-large", "lychee-install", "docs-selection-rules", "docs-links",
+                "secret-scan", "retired-prefix-check"}
 
 
 def by_job(checks):
@@ -428,6 +439,22 @@ class OneMapTest(unittest.TestCase):
                 jobs = by_job(tiers.plan(self.manifest, "full", [path]).checks)
                 self.assertEqual({"framework-tooling"}, {job for job in jobs if job.startswith("framework-")})
 
+    def test_the_secret_scan_runs_alone_in_its_job_for_every_change_and_tier(self):
+        # The first failing check stops a job, so a check before the secret scan could hide its
+        # result. Its job is not a framework job, so no west workspace is prepared for it.
+        for tier in ("fast", "full", "nightly"):
+            for changed in (None, [], ["docs/build.md"], ["components/gpio/src/gpio.c"], ["framework/src/startup.c"]):
+                with self.subTest(tier=tier, changed=changed):
+                    jobs = by_job(tiers.plan(self.manifest, tier, changed).checks)
+                    self.assertEqual(["secret-scan"], jobs.get("secret-scan"))
+                    self.assertEqual(["secret-scan"], [job for job, ids in jobs.items() if "secret-scan" in ids])
+        check = next(c for c in self.manifest.checks if c.id == "secret-scan")
+        self.assertFalse(check.run.lstrip().startswith("cd .."))
+
+    def test_the_retired_name_check_runs_after_the_core_boundary_check_in_the_host_job(self):
+        ids = by_job(tiers.plan(self.manifest, "full", None).checks)["host"]
+        self.assertEqual(["core-framework-boundary", "retired-prefix-check"], ids[-2:])
+
 
 class FullTierScopeTest(unittest.TestCase):
     """The full tier keeps the path rules that the workflows applied before tiers."""
@@ -451,7 +478,7 @@ class FullTierScopeTest(unittest.TestCase):
         # The host workflow skipped its checks for documentation in pull requests only; a push to
         # main ran them all. The Zephyr, PSA and web workflows kept their path filters on push.
         ids = self.ids(["docs/build.md", "README.md"], "post-merge")
-        self.assertEqual(ids_of("host") | {"lychee-install", "docs-selection-rules", "docs-links"}, ids)
+        self.assertEqual(ids_of("host") | {"lychee-install", "docs-selection-rules", "docs-links", "secret-scan"}, ids)
         self.assertIn("power-cut-wrapper", ids)
 
     def test_a_dependency_review_record_also_runs_the_psa_crypto_jobs(self):
@@ -1041,6 +1068,11 @@ class JenkinsTest(unittest.TestCase):
         for job in self.manifest.jobs:
             with self.subTest(job=job):
                 self.jenkins_pins(job)
+
+    def test_the_secret_scan_stage_installs_no_tool_and_runs_in_the_ci_image(self):
+        # scripts/ci/secret-scan.sh downloads its own pinned Gitleaks; the stage needs only the image.
+        self.assertEqual(set(), self.jenkins_pins("secret-scan"))
+        self.assertRegex(self.jenkinsfile, r"stage\('secret-scan'\) \{\n\s+agent .*\n\s+steps \{ script \{ runJob\('secret-scan'\) \} \}")
 
     def test_every_container_stage_uses_the_image_without_j_link(self):
         # Only the web stages run on their agent; every other job runs in the CI image, which

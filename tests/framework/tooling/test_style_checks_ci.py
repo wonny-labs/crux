@@ -75,8 +75,9 @@ class SpdxStep(CannotBeSilenced):
         # CRUX_FRAMEWORK_REQUIRE_CMAKE=1: the CMake tests of the image identity fail instead of skipping without cmake.
         self.assertEqual("CRUX_FRAMEWORK_REQUIRE_CMAKE=1 python -m unittest discover -s tests/framework/tooling -v",
                          ci_map.run("tooling-tests").strip())
-        # The secret scan of criterion 41 joined the job before the SPDX headers.
-        self.assertEqual(["tooling-tests", "secret-scan", "spdx", "retired-prefix-check", "template-check"], ci_map.ids("framework-tooling"))
+        # The secret scan and the retired-name check read the whole repository, so they run in the
+        # Crux jobs secret-scan and host.
+        self.assertEqual(["tooling-tests", "spdx", "template-check"], ci_map.ids("framework-tooling"))
 
 
 def git(repo, *args):
