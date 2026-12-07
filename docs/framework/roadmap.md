@@ -46,8 +46,9 @@ Around the configurations:
 - The boundary check (`scripts/framework/check_boundary.py`) with `main()` in `tests/framework/fixture/image/src`, the zones `framework/compose` and
   `framework/ports/zephyr`, the portable core `framework/src`, the interface header in `include/`, the fixture application and
   the application template.
-- Declared resource limits for `minimal` and `base` (`tests/framework/fixture/image/budgets/limits.json`), which are placeholders, checked in CI
-  against static size only. Stack use, heap use and timing are not measured.
+- Declared resource limits for `minimal` and `base` (`tests/framework/fixture/image/budgets/limits.json`), confirmed by the owner, checked in CI
+  against static size only, and an advisory size delta against `tests/framework/fixture/image/budgets/baseline.json`.
+  Stack use, heap use and timing are not measured.
 - Release tooling and a dry run of the base image that publishes nothing, a rebuild comparison of the base image at
   another path.
 
@@ -63,10 +64,11 @@ jobs of a commit give its current sizes.
 | `minimal` | 34556 | 0.41 % | 4416 | 0.01 % |
 | `base` | 342556 | 4.08 % | 1275832 | 3.80 % |
 
-**The declared limits are placeholders, and the run-time values are not measured.** `tests/framework/fixture/image/budgets/limits.json` asks
-for at least 25 percent free in every region, which is a placeholder and not a derived figure; every
+**The declared limits are not derived figures, and the run-time values are not measured.** `tests/framework/fixture/image/budgets/limits.json` asks
+for at least 25 percent free in every region, which the owner confirmed on 2026-12-07 but which is not derived from a product; every
 configuration uses far less than the 75 percent that the limit allows, so a pass says that the image fits the
-placeholder and says nothing about margins in a product. These are static sizes of the linked image. Stack use,
+limit and says nothing about margins in a product. The advisory size delta (2 percent against
+`tests/framework/fixture/image/budgets/baseline.json`) is what shows a growth well inside that limit. These are static sizes of the linked image. Stack use,
 heap peaks and timing are not measured by any job. The sizes change with the Crux code, with Kconfig
 and with the code.
 
