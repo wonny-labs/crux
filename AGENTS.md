@@ -89,10 +89,12 @@ that covers that change. A new check script or evidence record may be added
 within the task. An approved work package also covers edits to the test runner
 of a component that it changes, such as `scripts/test-spi.sh`, as long as no
 suite, board, build option or warning flag is removed. Keep accepted evidence
-unchanged. In the PR description, list each changed protected file from
-`git diff --name-only --no-renames origin/main...HEAD`, with a link to the human
-approval or, when it was given in a session, a quote with its time and place.
-Get a material independent review.
+unchanged. In the PR description, name each entry of the list above that the
+change touches, with its number of changed files (for example `scripts/`,
+2 files), and the human approval that covers it: a link or, when it was given
+in a session, a quote with its time and place. The per-file list is the diff:
+`git diff --name-only --no-renames origin/main...HEAD`. Get a material
+independent review.
 
 Tests change with behaviour under test-driven development and are not protected.
 Change an existing assertion only when the approved behaviour changes, and never
@@ -100,7 +102,9 @@ weaken or delete a test to make a check pass.
 
 Nothing enforces this list yet. A ruleset on `main` blocks deletion and
 force-push and requires a pull request and the `ci-gate` check, but it requires
-no approving review and has no rule for these paths. Issue #162 tests which
+no approving review and has no rule for these paths. The standard control, a
+`CODEOWNERS` file for these paths with required review from code owners, is not
+set up. Issue #162 tests which
 GitHub controls hold. A ruleset alone cannot check the scope of an approval or
 that the independent review ran.
 
