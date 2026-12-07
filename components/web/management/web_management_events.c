@@ -22,10 +22,8 @@
 #include <string.h>
 
 /* The core's response buffer, CRUX_WEB_RESPONSE_MAX. A larger body is refused by crux_web_respond.
- */
-#ifndef CRUX_WEB_EVENTS_BODY_MAX
-#define CRUX_WEB_EVENTS_BODY_MAX 4096u
-#endif
+ * The route scan refuses a CRUX_WEB_ macro defined in a route source, so the name is local. */
+#define BODY_MAX 4096u
 /* The longest record is about 340 bytes, with every field at its bound. */
 #define RECORD_MAX 512u
 /* The end of a page, `],"next":4294967295,"more":false}`, is at most this long. */
@@ -282,7 +280,7 @@ static crux_web_result_t on_events_get(crux_web_request_t *request, crux_access_
                                        void *context)
 {
     /* Static, because the server thread's stack is small and only that thread runs handlers. */
-    static char body[CRUX_WEB_EVENTS_BODY_MAX];
+    static char body[BODY_MAX];
     static char item[RECORD_MAX];
     writer_t page = {body, sizeof(body) - TAIL_MAX, 0u, false};
     crux_security_event_record_t record;

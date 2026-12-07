@@ -215,7 +215,7 @@ burst also holds at most one `event.lost` line. A pause after a failed wait only
 | --- | --- | --- |
 | Access class | `events.read`, enforced by the web core before the handler, which records the denial; `crux_security_event_read` checks it again | Same as every permission route; nothing is added to `reviewed-routes.txt` |
 | Cursor | None, or `cursor=` and 1 to 10 digits up to 4294967295. Anything else is `400` `bad_request`. | The read function's own cursor rules apply: 0, or a cursor ahead of the numbering, starts at the oldest record |
-| Page | As many whole records as fit `CRUX_WEB_EVENTS_BODY_MAX` (4,096 bytes, the core's response size). `next` is the cursor for the next call, and `more` is true when a record did not fit. | The core answers one buffer; the client pages with `next` |
+| Page | As many whole records as fit 4,096 bytes, the core's response size `CRUX_WEB_RESPONSE_MAX`. `next` is the cursor for the next call, and `more` is true when a record did not fit. | The core answers one buffer; the client pages with `next` |
 | 64-bit values | `uptime_ms` and `wall_s` are decimal strings | A JSON number loses precision above 2^53 in a browser, as for `StatusItemU64` |
 | Source | The log line's text: an IPv4 address, or an IPv6 `/64` prefix | One form for both outputs |
 | Errors | An ended session `401`; a denial `403`; the ring not started or its lock not taken in 10 ms `503` `not_ready` with `Retry-After`. Any error drops the page. | A partial page could hide a record behind a later cursor |
