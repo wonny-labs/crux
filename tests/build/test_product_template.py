@@ -1217,11 +1217,12 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(set(), own & pinned)
 
     def test_the_starter_image_groups_are_on_and_the_examples_show_module_and_override(self):
-        # The starter image needs Mbed TLS (crux-secure-management) and, on native_sim, picolibc
-        # (crux-framework-test). The blocklist keeps the wolf projects of the first group out.
+        # The starter image needs Mbed TLS (crux-secure-management), on native_sim picolibc
+        # (crux-framework-test), and for its signed build MCUboot (crux-boot). The blocklist keeps
+        # the wolf projects of the first group out.
         crux_groups = {group for entry in self.crux["projects"] for group in entry.get("groups", [])}
         enabled = [entry.lstrip("+") for entry in self.product["group-filter"]]
-        self.assertEqual(["crux-secure-management", "crux-framework-test"], enabled)
+        self.assertEqual(["crux-secure-management", "crux-framework-test", "crux-boot"], enabled)
         self.assertTrue(all(entry.startswith("+") for entry in self.product["group-filter"]))
         self.assertLessEqual(set(enabled), crux_groups)
         examples = yaml.safe_load(with_examples(self.text))["manifest"]

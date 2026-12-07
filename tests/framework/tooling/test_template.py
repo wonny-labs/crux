@@ -115,8 +115,10 @@ class Manifest(unittest.TestCase):
         self.assertEqual("main", self.manifest["projects"][0]["revision"])
         self.assertEqual("none", self.manifest["self"]["userdata"]["template-revision"])
 
-    def test_the_mbed_and_framework_test_groups_are_on_and_no_other_optional_group(self):
-        self.assertEqual(["+crux-secure-management", "+crux-framework-test"], self.manifest["group-filter"])
+    def test_the_mbed_framework_test_and_boot_groups_are_on_and_no_other_optional_group(self):
+        # crux-boot brings MCUboot for the signed build of app/sysbuild.conf.
+        self.assertEqual(["+crux-secure-management", "+crux-framework-test", "+crux-boot"],
+                         self.manifest["group-filter"])
 
 
 class Application(unittest.TestCase):
@@ -220,6 +222,62 @@ class Configuration(unittest.TestCase):
                      "crux_framework_storage: crux-framework-storage", "zephyr,uart-emul"):
             with self.subTest(role=role):
                 self.assertIn(role, text)
+
+
+def sysbuild_assignments(path):
+    """{symbol: value} of the SB_CONFIG_ lines of a sysbuild Kconfig fragment."""
+    return dict(line.strip().split("=", 1) for line in path.read_text().splitlines()
+                if line.strip().startswith("SB_CONFIG_"))
+
+
+class SecureBoot(unittest.TestCase):
+    """The signed build of the reference board: sysbuild with MCUboot, read only with --sysbuild."""
+
+    SYSBUILD = APP / "sysbuild"
+
+    def test_sysbuild_turns_on_mcuboot_in_the_mode_that_crux_builds(self):
+        # scripts/test-boot-composition.sh builds RAM load with revert and ECDSA P-256 for this board.
+        self.assertEqual({"SB_CONFIG_BOOTLOADER_MCUBOOT": "y", "SB_CONFIG_MCUBOOT_MODE_RAM_LOAD_WITH_REVERT": "y",
+                          "SB_CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256": "y"},
+                         sysbuild_assignments(APP / "sysbuild.conf"))
+
+    def test_no_file_of_the_template_sets_a_signing_key(self):
+        # A product passes its own key on the command line; the repository holds none.
+        for path in sorted(TEMPLATE.rglob("*")):
+            with self.subTest(file=str(path.relative_to(TEMPLATE))):
+                self.assertNotIn(path.suffix, (".pem", ".key", ".der", ".crt"))
+        for path in sorted(APP.rglob("*")):
+            if path.is_file() and path.suffix in (".conf", ".txt", ".cmake"):
+                settings = [line for line in path.read_text().splitlines()
+                            if line.strip() and not line.lstrip().startswith("#")]
+                with self.subTest(file=path.name):
+                    self.assertFalse([line for line in settings if "KEY_FILE" in line or ".pem" in line])
+
+    def test_mcuboot_runs_from_ocram2_and_loads_the_image_into_the_sdram(self):
+        conf = assignments(self.SYSBUILD / "mcuboot.conf")
+        self.assertEqual("0x80000000", conf["CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_START"])
+        self.assertEqual("33554432", conf["CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_SIZE"])
+        overlay = (self.SYSBUILD / "mcuboot.overlay").read_text()
+        self.assertIn("zephyr,sram = &ocram2;", overlay)
+        # The file replaces MCUboot's own app.overlay (sysbuild_extensions.cmake), so it repeats its
+        # code partition.
+        self.assertIn("zephyr,code-partition = &boot_partition;", overlay)
+
+    def test_mcuboot_leaves_the_retained_region_of_the_framework_alone(self):
+        # Crux's boot composition puts MCUboot's shared boot information at 0x2027ff00, where the
+        # template keeps the framework's retained region, so the template shares no boot data and
+        # MCUboot's RAM ends where the application's OCRAM2 ends.
+        conf = assignments(self.SYSBUILD / "mcuboot.conf")
+        for symbol in ("CONFIG_BOOT_SHARE_DATA", "CONFIG_BOOT_SHARE_DATA_BOOTINFO", "CONFIG_RETENTION"):
+            with self.subTest(symbol=symbol):
+                self.assertNotEqual("y", conf.get(symbol))
+        trim = "reg = <0x20200000 0x7ff00>;"
+        self.assertIn(trim, (self.SYSBUILD / "mcuboot.overlay").read_text())
+        self.assertIn(trim, (BOARDS / f"{REFERENCE}.overlay").read_text())
+        self.assertNotIn("bootloader-info", (self.SYSBUILD / "mcuboot.overlay").read_text())
+
+    def test_the_native_sim_test_does_not_use_sysbuild(self):
+        self.assertNotIn("sysbuild", (APP / "testcase.yaml").read_text())
 
 
 class Readme(unittest.TestCase):
