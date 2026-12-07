@@ -671,6 +671,9 @@ config CRUX_WEB_SEND_TIMEOUT_MS
     help
       A small response is about twenty sends in one callback, and each can wait this long while the
       server thread serves nobody else. A stall past the inactivity timer also closes other clients.
+      The web adapter's build-local server patch (patches/zephyr/http-header-deadline.patch) sets it
+      on every accepted socket, so it also bounds the plain answers that the server sends itself,
+      such as its 404, to a client that never reads them (Issue #729).
 
 config CRUX_WEB_RESPONSE_PIECE
     int "Bytes of a response body passed to the server at a time"
@@ -704,10 +707,9 @@ config CRUX_WEB_HEADER_DEADLINE_MS
       a plain 404 or 405, because that body runs no callback (Issue #529). A client idle between
       requests stays under the inactivity timer, and the body of a request that reaches a route
       under CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
-      inactivity timeout of 10 s (Issue #268). Two limits remain: a client that reconnects holds a
-      slot for up to this long per connection, and the bound on a self-answered body holds for a
-      client that reads the answers; one that never reads may block the server in its send
-      (Issue #729).
+      inactivity timeout of 10 s (Issue #268). A client that reconnects holds a slot for up to this
+      long per connection. A client that never reads the server's answers is bounded by
+      CONFIG_CRUX_WEB_SEND_TIMEOUT_MS per answer (Issue #729).
 
 config CRUX_WEB_PLAIN_HTTP_FOR_TESTS
     bool "Plain HTTP on loopback, for tests of the adapter only"
