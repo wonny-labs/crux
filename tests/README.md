@@ -43,11 +43,11 @@ Every host test target keeps `assert()` live in Release builds: add `-UNDEBUG` t
 
 `scripts/check-assert-live.py` checks the rule on the compile databases it is given ([`CMAKE_EXPORT_COMPILE_COMMANDS`](https://cmake.org/cmake/help/latest/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html)), Debug or Release. It fails, naming the file and the target, when a source under `tests/` reaches `<assert.h>` or `<cassert>`, directly or through a quoted header inside the repository, and `-UNDEBUG` is not its last `NDEBUG` option. It checks all given databases together; at least one of them must compile such a source. `TestSupport.assert_live` shows that `-UNDEBUG` keeps a false assertion aborting.
 
-`scripts/check-host.sh` runs the check on the database of its preset build only (`build/linux/debug` or `build/linux/sanitize`). That build does not contain `tests/logging_consumer`, `tests/serial_consumer` and `tests/system_consumer`: `scripts/test-logging.sh`, `test-serial.sh` and `test-system.sh` build them separately, without a compile database. To check them, configure each with the database on and pass all of them:
+`scripts/check-host.sh` runs the check on the database of its preset build only (`build/linux/debug` or `build/linux/sanitize`). That build does not contain `tests/logging_consumer`, `tests/serial_consumer` and `tests/system_consumer`: `scripts/test-logging.sh`, `test-serial.sh` and `test-system.sh` build them separately, each into `build/<name>-consumer`, with its own compile database (the projects set `CMAKE_EXPORT_COMPILE_COMMANDS`). After those scripts run, or after the configure step below, pass all four databases:
 
 ```sh
 for name in logging serial system; do
-    cmake -S tests/${name}_consumer -B build/${name}-consumer -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake -S tests/${name}_consumer -B build/${name}-consumer -G Ninja
 done
 python3 scripts/check-assert-live.py build/linux/debug/compile_commands.json \
     build/logging-consumer/compile_commands.json build/serial-consumer/compile_commands.json \
