@@ -1,6 +1,6 @@
 --- a/subsys/net/lib/http/http_server_core.c
 +++ b/subsys/net/lib/http/http_server_core.c
-@@ -92,6 +92,77 @@
+@@ -92,6 +92,96 @@
  static void restore_h3_stream_state(struct http_client_ctx *client, int slot);
  static void store_h3_stream_state(struct http_client_ctx *client, int slot);
  static void close_all_sockets(struct http_server_ctx *ctx);
@@ -75,10 +75,44 @@
 +	}
 +	return true;
 +}
- 
++
++/* Send timeout, set on every accepted socket. The server sends on a blocking socket, and it sends
++ * some answers itself before any callback, such as its plain 404 or 405. Without a timeout, a
++ * client that never reads them can block the server thread, and so every client, in one send.
++ * The web adapter's responses go out under the same timeout.
++ */
++#if !defined(CONFIG_CRUX_WEB_SEND_TIMEOUT_MS)
++#error "the send timeout of an accepted socket needs CONFIG_CRUX_WEB_SEND_TIMEOUT_MS"
++#endif
++
++static int set_send_timeout(int fd)
++{
++	static const struct zsock_timeval timeout = {
++		.tv_sec = CONFIG_CRUX_WEB_SEND_TIMEOUT_MS / 1000,
++		.tv_usec = (CONFIG_CRUX_WEB_SEND_TIMEOUT_MS % 1000) * 1000,
++	};
++
++	return zsock_setsockopt(fd, ZSOCK_SOL_SOCKET, ZSOCK_SO_SNDTIMEO, &timeout, sizeof(timeout));
++}
+
  HTTP_SERVER_CONTENT_TYPE(html, "text/html")
  HTTP_SERVER_CONTENT_TYPE(css, "text/css")
-@@ -760,6 +831,7 @@
+@@ -500,6 +590,14 @@
+ 		LOG_DBG("[%d] accept failed (%d)", server_fd, new_socket);
+ 		return new_socket;
+ 	}
++
++	if (set_send_timeout(new_socket) < 0) {
++		int error = -errno;
++
++		LOG_DBG("[%d] send timeout failed (%d)", new_socket, error);
++		(void)zsock_close(new_socket);
++		return error;
++	}
+
+ 	const char * const addrstr =
+ 		net_sprint_addr(sa.ss_family, &net_sin((struct net_sockaddr *)&sa)->sin_addr);
+@@ -760,6 +858,7 @@
  
  	memset(client->buffer, 0, sizeof(client->buffer));
  	memset(client->url_buffer, 0, sizeof(client->url_buffer));
@@ -86,7 +120,7 @@
  	k_work_init_delayable(&client->inactivity_timer, client_timeout);
  	http_client_timer_restart(client);
  
-@@ -1302,6 +1374,8 @@
+@@ -1302,6 +1401,8 @@
  	} else if (client->data_len >= sizeof(client->buffer)) {
  		LOG_ERR("RX buffer too small to handle request");
  		close_client_connection(client);
