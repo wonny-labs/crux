@@ -75,7 +75,7 @@ The job also compares the image with `tests/framework/fixture/image/budgets/base
 - a region or report total grows by 2 percent or more of its baseline value;
 - a region that had 0 bytes in the baseline starts to be used;
 - a measured region or report total, or the whole configuration, has no baseline value;
-- a baseline value names a region that was not measured.
+- a baseline value names a region that the job did not measure.
 
 A warning does not fail the job. If the change is intended, replace the
 `base` entry of the baseline with the entry that the job prints, in the same pull request, and say why in its description.
