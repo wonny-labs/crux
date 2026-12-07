@@ -238,6 +238,10 @@ build_signed() {
     refuse_options "$build/mcuboot/zephyr/.config" CONFIG_BOOT_SHARE_DATA=y CONFIG_BOOT_SHARE_BACKEND_RETENTION=y
     "$python" "$mcuboot/scripts/imgtool.py" verify -k "$key" "$build/app/zephyr/zephyr.signed.bin" ||
         fail 'the signed application does not verify with the key it was signed with'
+    # The SBOM of the application image, from its own folder, as docs/product-release.md writes it.
+    west spdx -d "$build/app"
+    west spdx -d "$build/app" --spdx-version 3.0 -s "$build/app/spdx3"
+    "$python" "$repo/scripts/check-spdx-output.py" --spdx2 "$build/app/spdx" --spdx3 "$build/app/spdx3"
     printf 'ok: the copy of the template builds a signed image with MCUboot for %s, signed with the published development key of MCUboot (never program it). No flash, reset or hardware command was run.\n' "$board"
 }
 

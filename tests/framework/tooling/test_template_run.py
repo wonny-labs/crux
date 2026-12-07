@@ -44,6 +44,10 @@ MCUBOOT_OPTIONS = ("CONFIG_BOOT_RAM_LOAD=y", "CONFIG_BOOT_RAM_LOAD_REVERT=y", "C
 # sysbuild does, without the output named by FAKE_SKIP. Anything else fails.
 FAKE_WEST = """#!/usr/bin/env bash
 set -euo pipefail
+if [[ "$1" == spdx ]]; then
+    echo "west $*"
+    exit "${FAKE_SPDX:-0}"
+fi
 [[ "$1" == build ]] || exit 9
 dir=
 sysbuild=
@@ -78,6 +82,10 @@ FAKE_PYTHON = """#!/usr/bin/env bash
 if [[ "$1" == */imgtool.py ]]; then
     echo "imgtool $*"
     exit "${FAKE_VERIFY:-0}"
+fi
+if [[ "$1" == */check-spdx-output.py ]]; then
+    echo "check-spdx-output $*"
+    exit 0
 fi
 exit 9
 """
@@ -233,6 +241,16 @@ class BuildSteps(unittest.TestCase):
 
     def test_the_signed_build_fails_when_the_signature_does_not_verify(self):
         self.assertEqual(1, self.build("board", BOARD_OPTIONS, FAKE_VERIFY="1").returncode)
+
+    def test_the_signed_build_writes_and_checks_the_sbom_of_the_application_image(self):
+        # docs/product-release.md runs west spdx on the image folder of a sysbuild build.
+        result = self.build("board", BOARD_OPTIONS)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        app = self.fakes.folder / "build" / "signed" / "app"
+        self.assertIn(f"west spdx -d {app}\n", result.stdout)
+        self.assertIn(f"west spdx -d {app} --spdx-version 3.0 -s {app}/spdx3\n", result.stdout)
+        self.assertIn(f"check-spdx-output.py --spdx2 {app}/spdx --spdx3 {app}/spdx3", result.stdout)
+        self.assertEqual(1, self.build("board", BOARD_OPTIONS, FAKE_SPDX="1").returncode)
 
     def test_the_signed_build_needs_mcuboot_in_the_workspace(self):
         (self.fakes.folder / "bootloader" / "mcuboot" / "root-ec-p256.pem").unlink()
