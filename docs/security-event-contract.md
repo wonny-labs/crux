@@ -23,7 +23,7 @@ Provider of the Access event port: object target `crux_security_event_access_por
 | Providers of the command line's and the file service's ports | `crux_cli_security_events` and `crux_file_service_security_events`, in those components, added by #242: [below](#from-the-command-line-and-file-service-ports). Host against the recording fake, and `native_sim` in the [services image](native-management-services.md). |
 | Provider of the network settings service's port | `crux_network_settings_security_events`, in that component. It records `network.changed`, `network.save_failed` and `network.saved_ignored`, with no subject: [network settings service](network-settings-service.md#security-events). |
 | Provider of the reboot service's port | `crux_reboot_security_events`, in that component. It records `system.reboot_requested`, `system.reboot_refused` and `system.reboot_failed`, with a user and a channel and no subject: [reboot service](reboot-service.md#security-events). It also answers whether recorded events are still waiting for Logging, from the counts of `crux_security_event_get_stats`. |
-| `GET /api/v1/events` | Not implemented (HTTPS web management). The read function it needs exists. |
+| `GET /api/v1/events` | `components/web/management/web_management_events.c`, listed in `CRUX_WEB_MANAGEMENT_EVENTS_ROUTES` and composed into the Mbed management image ([Issue #110](https://github.com/wonny-labs/crux/issues/110)). Host tests only (`tests/web/events`); the services image on `native_sim` does not serve it yet. [Rules below](#read-over-https). |
 | Status items from the counts | `crux_mgmt_status_security_events`, in [the status service](status-configuration-services.md) |
 | Zephyr composition on `native_sim` | [For tests](native-management-composition.md), on the Crux Logging provider with an emulated UART, which shows the drain's counts and nothing on a wire |
 | Target | Compiled and linked, drained to Crux Logging on LPUART1, in the Mbed management image (`samples/boards/nxp/mimxrt1060_evk/web_management`), which `psa-crypto.yml` cross-builds on each pull request and push to `main` that changes more than documentation, and in the RT1060-EVKB bench image (`tests/zephyr/management_rt1060_compile`, `target.conf`, one local cross-build), which refuses to start. Nothing has run on a target. See [What is not known](#what-is-not-known). |
@@ -205,6 +205,21 @@ The drain counts lines across wakes, and sleeps `CRUX_SECURITY_EVENT_DRAIN_PAUSE
 `CRUX_SECURITY_EVENT_DRAIN_BURST`. A timed wake with nothing signalled restarts the count, because the log buffer has had a whole
 wait to empty. So a wake never writes more than the burst has left, whether the records arrive together or in small batches. The
 burst also holds at most one `event.lost` line. A pause after a failed wait only stops the drain spinning, and the burst goes on.
+
+### Read over HTTPS
+
+`GET /api/v1/events?cursor=N` reads the retained records after `N`, oldest first, on the web server thread. The schema is
+`SecurityEventPage` in `web/api/openapi.yaml`.
+
+| Rule | Value | Why |
+| --- | --- | --- |
+| Access class | `events.read`, enforced by the web core before the handler, which records the denial; `crux_security_event_read` checks it again | Same as every permission route; nothing is added to `reviewed-routes.txt` |
+| Cursor | None, or `cursor=` and 1 to 10 digits up to 4294967295. Anything else is `400` `bad_request`. | The read function's own cursor rules apply: 0, or a cursor ahead of the numbering, starts at the oldest record |
+| Page | As many whole records as fit `CRUX_WEB_EVENTS_BODY_MAX` (4,096 bytes, the core's response size). `next` is the cursor for the next call, and `more` is true when a record did not fit. | The core answers one buffer; the client pages with `next` |
+| 64-bit values | `uptime_ms` and `wall_s` are decimal strings | A JSON number loses precision above 2^53 in a browser, as for `StatusItemU64` |
+| Source | The log line's text: an IPv4 address, or an IPv6 `/64` prefix | One form for both outputs |
+| Errors | An ended session `401`; a denial `403`; the ring not started or its lock not taken in 10 ms `503` `not_ready` with `Retry-After`. Any error drops the page. | A partial page could hide a record behind a later cursor |
+| Static RAM | About 4.5 KiB: the response and one record | Server thread only; emitters never wait for a reader |
 
 ## Identifiers
 

@@ -64,6 +64,10 @@ export interface MockConfig {
   rebootPendingPolls: number;
   rebootAwayPolls: number;
   statusItems: MockStatusItem[];
+  /** Retained security event records, oldest first, as GET /api/v1/events returns them. */
+  securityEvents: Record<string, unknown>[];
+  /** Records per page. The device sizes a page by its response buffer instead. */
+  eventsPerPage: number;
 }
 
 export interface RecordedRequest {
@@ -131,8 +135,10 @@ const ALL_PERMISSIONS = [
   'config.read',
   'config.write',
   'config.save',
+  'events.read',
 ];
 const STRING_MAX = 128;
+const CURSOR_MAX = 4294967295;
 const BODY_LIMIT = 4096;
 const DEFAULT_NETWORK: Record<string, unknown> = { address: '192.0.2.10', prefix_length: 24 };
 
@@ -223,7 +229,53 @@ function defaultConfig(): MockConfig {
     rebootPendingPolls: 1,
     rebootAwayPolls: 1,
     statusItems: defaultStatusItems(),
+    securityEvents: defaultSecurityEvents(),
+    eventsPerPage: 8,
   };
+}
+
+function defaultSecurityEvents(): Record<string, unknown>[] {
+  return [
+    { seq: 1, event: 'access.login_failed', result: 'denied', uptime_ms: '61000', clock: 'none', channel: 'web', source: '192.0.2.7' },
+    {
+      seq: 2,
+      event: 'access.login',
+      result: 'ok',
+      uptime_ms: '64000',
+      clock: 'rtc',
+      wall_s: '1793750400',
+      channel: 'web',
+      source: '192.0.2.7',
+      user: 'operator',
+    },
+    {
+      seq: 3,
+      event: 'config.save',
+      result: 'ok',
+      uptime_ms: '90000',
+      clock: 'rtc',
+      wall_s: '1793750426',
+      channel: 'web',
+      source: '192.0.2.7',
+      user: 'operator',
+      subject: 'net.ipv4',
+    },
+  ];
+}
+
+/** The cursor from a query, as the device reads it: none, or cursor= and one to ten digits. */
+function eventCursor(url: string): number | null {
+  const mark = url.indexOf('?');
+  const query = mark < 0 ? '' : url.slice(mark + 1);
+  if (query === '') {
+    return 0;
+  }
+  const match = /^cursor=([0-9]{1,10})$/.exec(query);
+  if (!match) {
+    return null;
+  }
+  const value = Number(match[1]);
+  return value <= CURSOR_MAX ? value : null;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -1004,6 +1056,26 @@ export async function startMock(options: MockOptions = {}): Promise<MockHandle> 
     return config.statusItems.filter((entry) => account.permissions.includes(entry.permission)).map((entry) => entry.item);
   }
 
+  /** GET /api/v1/events: the records after the cursor, oldest first; a cursor ahead of them restarts at the oldest. */
+  function handleGetEvents(request: IncomingMessage, response: ServerResponse, operation: SpecOperation): void {
+    const cursor = eventCursor(request.url ?? '');
+    if (cursor === null) {
+      error(response, request, operation, 400, 'bad_request');
+      return;
+    }
+    const records = config.securityEvents;
+    const newest = records.length > 0 ? Number(records[records.length - 1]?.['seq']) : 0;
+    const from = cursor > newest ? 0 : cursor;
+    const after = records.filter((entry) => Number(entry['seq']) > from);
+    const page = after.slice(0, Math.max(1, config.eventsPerPage));
+    const last = page[page.length - 1];
+    json(response, request, operation.id, 200, {
+      events: page,
+      next: last === undefined ? cursor : Number(last['seq']),
+      more: after.length > page.length,
+    });
+  }
+
   /** The operation's stateful behaviour. */
   async function handleOperation(
     request: IncomingMessage,
@@ -1081,6 +1153,9 @@ export async function startMock(options: MockOptions = {}): Promise<MockHandle> 
         return;
       case 'requestReboot':
         handlePostReboot(request, response, operation);
+        return;
+      case 'getSecurityEvents':
+        handleGetEvents(request, response, operation);
         return;
       default:
         throw new Error(`no behaviour for ${operation.id}`);
