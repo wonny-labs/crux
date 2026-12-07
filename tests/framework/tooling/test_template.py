@@ -311,6 +311,18 @@ class Readme(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_the_signed_build_is_a_sysbuild_build_of_the_board_with_the_products_key(self):
+        steps = readme_block("Build a signed image")
+        self.assertEqual("west build --sysbuild -b 'mimxrt1060_evk@B//qspi' -d product-x/build/signed product-x/app -- \\",
+                         steps[0])
+        self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", "\n".join(steps))
+        section = (TEMPLATE / "README.md").read_text().split("\n## Build a signed image\n", 1)[1].split("\n## ", 1)[0]
+        for words in ("-DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE", "published development key", "never program",
+                      "native_sim", "app/sysbuild.conf", "app/sysbuild/mcuboot.conf", "app/sysbuild/mcuboot.overlay",
+                      "zephyr.signed.bin"):
+            with self.subTest(words=words):
+                self.assertIn(words, section)
+
     def test_the_build_commands_name_both_boards(self):
         steps = readme_block("Start a product")
         text = (TEMPLATE / "README.md").read_text()
