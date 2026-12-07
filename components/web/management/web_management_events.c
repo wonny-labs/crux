@@ -101,6 +101,7 @@ static void put_string(writer_t *writer, const char *text)
     put_text(writer, "\"");
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a member name, then its value, as JSON
 static void put_member(writer_t *writer, const char *name, const char *value)
 {
     put_text(writer, ",\"");
