@@ -20,6 +20,7 @@ int main(void)
     if (pid == 0) {
         struct rlimit limit = {0, 0};
         if (setrlimit(RLIMIT_CORE, &limit) != 0) {
+            perror("setrlimit(RLIMIT_CORE)");
             crux_test_child_exit(3);
         }
         int deliberately_false = 0;
@@ -31,6 +32,14 @@ int main(void)
     int status = 0;
     if (waitpid(pid, &status, 0) != pid) {
         perror("waitpid");
+        return 2;
+    }
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 3) {
+        fputs("setrlimit(RLIMIT_CORE) failed in the child, so assert() did not run\n", stderr);
+        return 2;
+    }
+    if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
+        fprintf(stderr, "child exited with status %d before assert() ran\n", WEXITSTATUS(status));
         return 2;
     }
     if (!WIFSIGNALED(status) || WTERMSIG(status) != SIGABRT) {
