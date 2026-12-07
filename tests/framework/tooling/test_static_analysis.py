@@ -458,7 +458,7 @@ class AnalyzeScript(unittest.TestCase):
 @ci_map.needs_workflows
 @ci_map.needs_tomllib
 class CiJob(unittest.TestCase):
-    """The workflow runs both checks in one job, with pinned tools, and a finding fails it."""
+    """The workflow runs the analysis in its job, with pinned tools, and a finding fails it."""
 
     @classmethod
     def setUpClass(cls):

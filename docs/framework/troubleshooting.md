@@ -22,7 +22,7 @@ the step that failed names the command: the step names are the `name:` lines of 
 place to look:
 
 - A change to a script, a test or a document fails `Tooling tests`; a changed or new C file also meets
-  `Static analysis` and `Patch style`.
+  `Static analysis`, `Patch style` and the format check of Crux's `host` job.
 - A change to an include fails `Boundary check`.
 - A change to `west.yml` meets `West pins`, and a change under `tests/framework/fixture/image/`, `zephyr/`, `conf`, overlays or
   `tests/framework` meets the build jobs (`base build`, `minimal build`) and `Budget`.
