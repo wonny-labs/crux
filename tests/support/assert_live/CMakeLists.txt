@@ -1,4 +1,4 @@
-# -DNDEBUG copies what a Release build passes, so every build type checks the -UNDEBUG rule.
+# -DNDEBUG copies what a Release build passes; this target checks that -UNDEBUG keeps assert() live.
 add_executable(crux_test_assert_live assert_live_test.c)
 target_compile_features(crux_test_assert_live PRIVATE c_std_17)
 target_compile_definitions(crux_test_assert_live PRIVATE _POSIX_C_SOURCE=200809L)

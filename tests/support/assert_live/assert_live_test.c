@@ -1,9 +1,12 @@
 /* Host test targets rely on assert(). A Release build defines NDEBUG, which turns assert() into
  * a no-op, so test targets add -UNDEBUG. This target is built with -DNDEBUG and then the same
  * -UNDEBUG, and checks that a false assertion still aborts. */
+#include "../child_exit/child_exit.h"
+
 #include <assert.h>
 #include <signal.h>
 #include <stdio.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -15,10 +18,15 @@ int main(void)
         return 2;
     }
     if (pid == 0) {
+        struct rlimit limit = {0, 0};
+        if (setrlimit(RLIMIT_CORE, &limit) != 0) {
+            crux_test_child_exit(3);
+        }
         int deliberately_false = 0;
         (void)deliberately_false; /* keeps -Werror quiet if assert() is compiled out */
+        /* The child's "Assertion failed" message on stderr is expected. */
         assert(deliberately_false);
-        _exit(0);
+        crux_test_child_exit(0);
     }
     int status = 0;
     if (waitpid(pid, &status, 0) != pid) {
