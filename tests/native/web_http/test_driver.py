@@ -45,6 +45,13 @@ SMALL_RESPONSE_SEND_BUFFER = 8192
 # Pieces before the failing one in /probe/fail: the shim fails a body piece, one sendmsg() each from
 # Zephyr v4.5.0, so 1 lets the first piece (with the headers) through and stops the second.
 SENDS_BEFORE_SECOND_BODY_PIECE = 1
+# The server's plain 404 is one send. On the offload that send can wait out the send timeout twice: for room,
+# then in the host's own send, which has the same timeout.
+PLAIN_ANSWER_STALL_BOUND_S = 2 * SEND_TIMEOUT_S + SLACK_S
+# The smallest segment size Linux lets a client announce. Linux sizes a new connection's send buffer from the
+# segment size, so a client that announces this keeps the server's buffer small enough for plain answers to
+# fill it.
+SMALL_SEGMENT = 88
 
 ADMIN = "crux_session=admin"
 VIEWER = "crux_session=viewer"
@@ -100,10 +107,13 @@ class TlsSocket:
 
 
 class Client:
-    def __init__(self, rcvbuf=None, timeout=20.0):
+    def __init__(self, rcvbuf=None, timeout=20.0, segment=None):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         if rcvbuf is not None:
             self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, rcvbuf)
+        if segment is not None:
+            # Announced in the SYN, so it limits the server's segments to this client.
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, segment)
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.sock.settimeout(timeout)
         self.sock.connect((HOST, PORT))
@@ -961,6 +971,56 @@ def case_slow_reader_small_responses():
     results["slow_reader_small_responses"] = {
         **summary, "attempts": len(attempts), "send_timeout_ms": int(SEND_TIMEOUT_S * 1000),
         "sends_waited": round(summary["max_ms"] / (SEND_TIMEOUT_S * 1000), 1)}
+
+
+def case_silent_reader_of_plain_answers_does_not_stall_others():
+    """A client that asks only for a path with no resource and never reads (#729).
+
+    The server sends its plain 404 itself, before any route callback, so the adapter's request code never
+    sees this client. Once the answers fill the client's window and the server's send buffer, each answer's
+    send waits. Another client must still be served within one plain answer's bound.
+    """
+    reader = Client(rcvbuf=2048, timeout=1.0, segment=SMALL_SEGMENT)
+    request = encode("GET", "/x")
+    sent = 0
+    filled_at = None
+    stalled = False
+    reader_closed = False
+    with Pinger(timeout=4 * PLAIN_ANSWER_STALL_BOUND_S) as pinger:
+        limit = time.monotonic() + 30.0
+        while time.monotonic() < limit:
+            if pinger.waiting_s() > PLAIN_ANSWER_STALL_BOUND_S:
+                stalled = True
+                break
+            if filled_at is None and pinger.latencies and max(pinger.latencies) >= 0.8 * SEND_TIMEOUT_S:
+                filled_at = time.monotonic()
+            if filled_at is not None and time.monotonic() - filled_at > 3 * PLAIN_ANSWER_STALL_BOUND_S:
+                break
+            if reader_closed:
+                time.sleep(0.05)
+                continue
+            try:
+                reader.send(request)
+                sent += 1
+            except TimeoutError:
+                # The server has stopped reading this client too. Keep watching the other one.
+                pass
+            except OSError:
+                reader_closed = True
+            # One request a read, as far as pacing can make it: requests read together share one answer.
+            time.sleep(0.005)
+        # Free the server thread whatever happened, so that the other client's wait ends and is counted.
+        reader.reset()
+        time.sleep(0.5)
+    summary = pinger.summary()
+    wait_for_settled()
+    measured = {**summary, "requests_sent": sent, "reader_closed_by_server": reader_closed,
+                "segment": SMALL_SEGMENT, "send_timeout_ms": int(SEND_TIMEOUT_S * 1000),
+                "bound_ms": int(PLAIN_ANSWER_STALL_BOUND_S * 1000)}
+    results["silent_reader_of_plain_answers"] = measured
+    check(not stalled and summary["unfinished"] == 0, f"the server thread stalled: {measured}")
+    check(summary["max_ms"] <= PLAIN_ANSWER_STALL_BOUND_S * 1000, f"another client waited: {measured}")
+    check(filled_at is not None, f"the answers never filled the socket, so this shows nothing: {measured}")
 
 
 # A send that returns -EAGAIN: the server swallows it, and holder and slot stay.
