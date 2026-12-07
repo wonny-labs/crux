@@ -37,26 +37,45 @@ test('the events route needs a session and events.read', async () => {
   assert.deepEqual(viewer.body, { code: 'permission_denied' });
 });
 
+test('a logged-out cookie gets 401', async () => {
+  await h.login();
+  assert.equal((await h.call('DELETE', '/api/v1/session')).status, 200);
+  const reply = await h.call('GET', '/api/v1/events');
+  assert.equal(reply.status, 401);
+  assert.deepEqual(reply.body, { code: 'unauthorized' });
+});
+
 test('an empty ring gives an empty page that keeps the cursor', async () => {
   await h.login();
   h.mock.control.set({ securityEvents: [] });
   assert.deepEqual((await h.call('GET', '/api/v1/events')).body, { events: [], next: 0, more: false });
 });
 
-test('the pages follow the cursor, and more says another page is waiting', async () => {
+// As on the device: a page reads from the cursor on, and next is the first sequence it did not return.
+test('the pages read from the cursor on, and more says another page is waiting', async () => {
   await h.login();
   h.mock.control.set({ securityEvents: [1, 2, 3].map(record), eventsPerPage: 2 });
   assert.deepEqual((await h.call('GET', '/api/v1/events')).body, {
     events: [record(1), record(2)],
-    next: 2,
+    next: 3,
     more: true,
   });
-  assert.deepEqual((await h.call('GET', '/api/v1/events?cursor=2')).body, {
+  assert.deepEqual((await h.call('GET', '/api/v1/events?cursor=3')).body, {
     events: [record(3)],
-    next: 3,
+    next: 4,
     more: false,
   });
-  assert.deepEqual((await h.call('GET', '/api/v1/events?cursor=3')).body, { events: [], next: 3, more: false });
+  assert.deepEqual((await h.call('GET', '/api/v1/events?cursor=4')).body, { events: [], next: 4, more: false });
+});
+
+test('a cursor names the first record it reads', async () => {
+  await h.login();
+  h.mock.control.set({ securityEvents: [1, 2, 3].map(record) });
+  assert.deepEqual((await h.call('GET', '/api/v1/events?cursor=2')).body, {
+    events: [record(2), record(3)],
+    next: 4,
+    more: false,
+  });
 });
 
 test('a cursor ahead of the numbering starts again at the oldest record', async () => {
@@ -64,9 +83,18 @@ test('a cursor ahead of the numbering starts again at the oldest record', async 
   h.mock.control.set({ securityEvents: [5, 6].map(record) });
   assert.deepEqual((await h.call('GET', '/api/v1/events?cursor=4294967295')).body, {
     events: [record(5), record(6)],
-    next: 6,
+    next: 7,
     more: false,
   });
+});
+
+test('the default records use identifiers that the device has', async () => {
+  await h.login();
+  const events = ((await h.call('GET', '/api/v1/events')).body as { events: { event: string }[] }).events;
+  assert.deepEqual(
+    events.map((entry) => entry.event),
+    ['access.login_failed', 'access.login_ok', 'config.saved'],
+  );
 });
 
 test('a malformed query gets 400 bad_request', async () => {

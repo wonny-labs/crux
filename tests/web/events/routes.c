@@ -304,6 +304,17 @@ static void no_session_is_unauthorized(void)
     web_events_expect_error(web_events_anonymous(), 401, "unauthorized");
 }
 
+static void a_logged_out_cookie_is_unauthorized(void)
+{
+    const session_jar_t *jar;
+
+    web_events_setup();
+    emit_failed_logins(1u);
+    jar = web_events_jar("auditor");
+    CHECK(session_with(jar, CRUX_WEB_DELETE, "/api/v1/session", NULL)->status == 200);
+    web_events_expect_error(web_events_get(jar, NULL), 401, "unauthorized");
+}
+
 static void a_session_without_the_permission_is_refused(void)
 {
     const session_jar_t *jar;
@@ -376,6 +387,7 @@ int main(void)
                         a_full_ring_takes_more_than_one_page);
     web_events_run_case("a malformed query is refused", a_malformed_query_is_refused);
     web_events_run_case("no session is unauthorized", no_session_is_unauthorized);
+    web_events_run_case("a logged-out cookie is unauthorized", a_logged_out_cookie_is_unauthorized);
     web_events_run_case("a session without the permission is refused",
                         a_session_without_the_permission_is_refused);
     web_events_run_case("a forced password change is refused", a_forced_password_change_is_refused);

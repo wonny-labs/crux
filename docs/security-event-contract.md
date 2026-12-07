@@ -208,14 +208,14 @@ burst also holds at most one `event.lost` line. A pause after a failed wait only
 
 ### Read over HTTPS
 
-`GET /api/v1/events?cursor=N` reads the retained records after `N`, oldest first, on the web server thread. The schema is
-`SecurityEventPage` in `web/api/openapi.yaml`.
+`GET /api/v1/events?cursor=N` reads the retained records from sequence `N` on, oldest first, on the web server thread.
+`next` is the first sequence that the page did not return. The schema is `SecurityEventPage` in `web/api/openapi.yaml`.
 
 | Rule | Value | Why |
 | --- | --- | --- |
 | Access class | `events.read`, enforced by the web core before the handler, which records the denial; `crux_security_event_read` checks it again | Same as every permission route; nothing is added to `reviewed-routes.txt` |
 | Cursor | None, or `cursor=` and 1 to 10 digits up to 4294967295. Anything else is `400` `bad_request`. | The read function's own cursor rules apply: 0, or a cursor ahead of the numbering, starts at the oldest record |
-| Page | As many whole records as fit 4,096 bytes, the core's response size `CRUX_WEB_RESPONSE_MAX`. `next` is the cursor for the next call, and `more` is true when a record did not fit. | The core answers one buffer; the client pages with `next` |
+| Page | As many whole records as fit, after the opening `{"events":[`, in 4,056 bytes: the core's 4,096-byte response (`CRUX_WEB_RESPONSE_MAX`) less 40 bytes kept for the end of the page (`],"next":...,"more":...}`). `next` is the cursor for the next call: the record that did not fit, or the last record returned plus one. An empty page keeps the cursor. `more` is true when a record did not fit. | The core answers one buffer; the client pages with `next` |
 | 64-bit values | `uptime_ms` and `wall_s` are decimal strings | A JSON number loses precision above 2^53 in a browser, as for `StatusItemU64` |
 | Source | The log line's text: an IPv4 address, or an IPv6 `/64` prefix | One form for both outputs |
 | Errors | An ended session `401`; a denial `403`; the ring not started or its lock not taken in 10 ms `503` `not_ready` with `Retry-After`. Any error drops the page. | A partial page could hide a record behind a later cursor |

@@ -239,7 +239,7 @@ function defaultSecurityEvents(): Record<string, unknown>[] {
     { seq: 1, event: 'access.login_failed', result: 'denied', uptime_ms: '61000', clock: 'none', channel: 'web', source: '192.0.2.7' },
     {
       seq: 2,
-      event: 'access.login',
+      event: 'access.login_ok',
       result: 'ok',
       uptime_ms: '64000',
       clock: 'rtc',
@@ -250,7 +250,7 @@ function defaultSecurityEvents(): Record<string, unknown>[] {
     },
     {
       seq: 3,
-      event: 'config.save',
+      event: 'config.saved',
       result: 'ok',
       uptime_ms: '90000',
       clock: 'rtc',
@@ -258,7 +258,6 @@ function defaultSecurityEvents(): Record<string, unknown>[] {
       channel: 'web',
       source: '192.0.2.7',
       user: 'operator',
-      subject: 'net.ipv4',
     },
   ];
 }
@@ -1056,7 +1055,11 @@ export async function startMock(options: MockOptions = {}): Promise<MockHandle> 
     return config.statusItems.filter((entry) => account.permissions.includes(entry.permission)).map((entry) => entry.item);
   }
 
-  /** GET /api/v1/events: the records after the cursor, oldest first; a cursor ahead of them restarts at the oldest. */
+  /**
+   * GET /api/v1/events, as crux_security_event_read: the records from the cursor on, oldest first. Cursor 0, or
+   * one above the newest record plus one, restarts at the oldest. next is the first sequence not returned, and
+   * an empty page keeps the cursor. The mock ignores the wrap past 4294967295.
+   */
   function handleGetEvents(request: IncomingMessage, response: ServerResponse, operation: SpecOperation): void {
     const cursor = eventCursor(request.url ?? '');
     if (cursor === null) {
@@ -1065,15 +1068,18 @@ export async function startMock(options: MockOptions = {}): Promise<MockHandle> 
     }
     const records = config.securityEvents;
     const newest = records.length > 0 ? Number(records[records.length - 1]?.['seq']) : 0;
-    const from = cursor > newest ? 0 : cursor;
-    const after = records.filter((entry) => Number(entry['seq']) > from);
-    const page = after.slice(0, Math.max(1, config.eventsPerPage));
+    const from = cursor === 0 || cursor > newest + 1 ? 0 : cursor;
+    const remaining = records.filter((entry) => Number(entry['seq']) >= from);
+    const page = remaining.slice(0, Math.max(1, config.eventsPerPage));
     const last = page[page.length - 1];
-    json(response, request, operation.id, 200, {
-      events: page,
-      next: last === undefined ? cursor : Number(last['seq']),
-      more: after.length > page.length,
-    });
+    const left = remaining[page.length];
+    let next = cursor;
+    if (left !== undefined) {
+      next = Number(left['seq']);
+    } else if (last !== undefined) {
+      next = Number(last['seq']) + 1;
+    }
+    json(response, request, operation.id, 200, { events: page, next, more: left !== undefined });
   }
 
   /** The operation's stateful behaviour. */
