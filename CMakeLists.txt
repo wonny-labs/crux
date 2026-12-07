@@ -226,6 +226,7 @@ if(CRUX_BUILD_TESTS)
     set(gtest_force_shared_crt ON CACHE BOOL "Use the shared CRT on Windows" FORCE)
     FetchContent_MakeAvailable(googletest)
 
+    add_subdirectory(tests/support/assert_live)
     add_subdirectory(tests/support/child_exit)
     add_subdirectory(tests/time)
 
