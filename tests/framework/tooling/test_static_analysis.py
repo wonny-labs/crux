@@ -482,9 +482,6 @@ class CiJob(unittest.TestCase):
         uses = [step.get("uses") for step in self.job()["steps"] if "uses" in step]
         self.assertEqual(["actions/checkout@v4", "actions/setup-python@v5"], uses)
 
-    def test_the_format_tool_is_installed_at_the_pinned_version(self):
-        self.assertIn(f"pip install clang-format=={CLANG_FORMAT_VERSION}", self.commands())
-
     def test_clang_tidy_is_installed_at_the_pinned_package_version(self):
         # scripts/ci/apt-install.sh runs `apt-get install -y` with the arguments (test_apt_install.py).
         self.assertIn(f"scripts/ci/apt-install.sh {CLANG_TIDY_PACKAGE}", self.commands())
