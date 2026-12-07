@@ -57,7 +57,9 @@ needs_selector = unittest.skipIf(tiers is None, "scripts/ci/tiers.py needs Pytho
 # removes the check, and say so in the pull request.
 BUDGET = {f"framework-budget-{c}": [f"budget-{c}"] for c in ("minimal",)}
 EXPECTED_FULL = {
-    "framework-tooling": ["tooling-tests", "secret-scan", "spdx", "retired-prefix-check", "template-check"],
+    # The secret scan and the retired-name check (B-4) read the whole repository: they run in the
+    # Crux jobs secret-scan and host (tests/build/test_ci_tiers.py).
+    "framework-tooling": ["tooling-tests", "spdx", "template-check"],
     "framework-pins": ["pins-contract", "pins-mbed-default", "pins-mbed-group-on", "pins-negative-unnarrowed-import",
              "pins-negative-pin-without-reason"],
     "framework-host-OFF": ["host-tests-sanitize-off"],
@@ -134,10 +136,9 @@ WORKFLOW_JOBS = {
 CLONE = "crux"
 # The west manifest of the framework jobs' workspace (scripts/ci/prepare-job.sh).
 FRAMEWORK_MANIFEST = REPO / "scripts/ci/west-framework.yml"
-# The checks that every fast run selects, and that a documentation-only change runs: the tooling tests,
-# the secret scan, the SPDX headers, the retired-name check (B-4) and the template check (B-1), which
-# also read documents.
-DOCS_READERS = {"tooling-tests", "secret-scan", "spdx", "retired-prefix-check", "template-check"}
+# The framework checks that every fast run selects, and that a documentation-only change runs: the
+# tooling tests, the SPDX headers and the template check (B-1), which also read documents.
+DOCS_READERS = {"tooling-tests", "spdx", "template-check"}
 C_CHECKS = {"framework-format", "framework-static-analysis", "patch-style-fetch-zephyr", "framework-patch-style"}
 # The Twister run of tests/framework and the steps before it in the base job: a change of the
 # framework sources that the scenarios build (product, management) runs them in the fast tier.
