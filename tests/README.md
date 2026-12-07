@@ -37,6 +37,12 @@ Run these from the repository root in the Dev Container, after one full run of t
 
 CTest names are set by `add_test(NAME ...)` in each `tests/*/CMakeLists.txt`; `ctest --preset host-debug -N` lists them. The Twister command runs from the west workspace folder, the parent of the clone, as the `scripts/test-*.sh` scripts do; each of those scripts states its own Twister arguments.
 
+## Keep assert() live in host tests
+
+Every host test target keeps `assert()` live in Release builds: add `-UNDEBUG` to its `target_compile_options`. A Release build passes `-DNDEBUG`, and `assert()` does nothing when `NDEBUG` is defined where `<assert.h>` is included ([cppreference, `assert`](https://en.cppreference.com/w/c/error/assert)). GCC and Clang process `-D` and `-U` in command-line order ([GCC, Preprocessor Options](https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html)), and CMake puts target options after the build-type flags, so `-UNDEBUG` wins.
+
+`scripts/check-assert-live.py <build>/compile_commands.json` checks the rule. It fails, naming the file and the target, when a source under `tests/` reaches `<assert.h>` or `<cassert>` and `-UNDEBUG` is not its last `NDEBUG` option. It reads the compile database of a host build ([`CMAKE_EXPORT_COMPILE_COMMANDS`](https://cmake.org/cmake/help/latest/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html), on in the host presets), Debug or Release. `TestSupport.assert_live` shows that `-UNDEBUG` keeps a false assertion aborting.
+
 ## Board input
 
 The Zephyr scripts take the board from `CRUX_BOARD_TARGET`, a `west build -b` board target such as `mimxrt1060_evk@B//qspi`. It does for these scripts what west's `build.board` option does for `west build` ([Setting a Default Board](https://docs.zephyrproject.org/latest/develop/west/build-flash-debug.html#setting-a-default-board)). Unset, each script builds the board it always built. `scripts/lib/board.sh` holds the rules.

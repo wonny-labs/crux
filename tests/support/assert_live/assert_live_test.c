@@ -33,6 +33,11 @@ int main(void)
         perror("waitpid");
         return 2;
     }
+    if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
+        /* Status 3: setrlimit failed, so the child stopped before assert(). */
+        fprintf(stderr, "child exited with status %d before assert() ran\n", WEXITSTATUS(status));
+        return 2;
+    }
     if (!WIFSIGNALED(status) || WTERMSIG(status) != SIGABRT) {
         fputs("assert() did not abort: NDEBUG reached a test target\n", stderr);
         return 1;
