@@ -26,7 +26,8 @@ Programming a board needs approval for that task and the [board test procedure](
    The repository's boot composition check installs them with this command:
 
    ```text
-   python3 -m pip install -r <workspace>/bootloader/mcuboot/scripts/requirements.txt
+   python3 -m pip install -r <workspace>/bootloader/mcuboot/scripts/requirements.txt \
+       -c <workspace>/crux/scripts/requirements-constraints.txt
    ```
 
    **Pass:** the command exits 0. Step 3 shows whether signing works.

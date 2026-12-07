@@ -15,12 +15,21 @@ REPO = Path(__file__).resolve().parents[2]
 CONSTRAINTS = REPO / "scripts" / "requirements-constraints.txt"
 WORKSPACE = Path(os.environ.get("CRUX_WORKSPACE", REPO.parent))
 ZEPHYR_FILES = ("requirements-base.txt", "requirements-build-test.txt", "requirements-run-test.txt")
-# Each install of those requirement files outside a protected path passes the constraints file.
+# Each install of those requirement files, and each documented one, passes the constraints file.
 INSTALLERS = {
+    "scripts/bootstrap-zephyr.sh": "$repo/scripts/requirements-constraints.txt",
+    "scripts/test-boot-composition.sh": "$repo/scripts/requirements-constraints.txt",
+    "scripts/test-boot-composition-emmc.sh": "$repo/scripts/requirements-constraints.txt",
+    "scripts/ci/prepare-job.sh": "crux/scripts/requirements-constraints.txt",
+    "scripts/ci/checks.toml": "crux/scripts/requirements-constraints.txt",
     "tests/framework/template/run.sh": "crux/scripts/requirements-constraints.txt",
     "tests/framework/product_integration/run.sh": "crux/scripts/requirements-constraints.txt",
     "tests/target/compare-mcuboot-crypto-backends.sh": "$repo/scripts/requirements-constraints.txt",
+    "templates/hardware-module/ci/build.yml": "crux/scripts/requirements-constraints.txt",
+    "docs/framework/native-setup.md": "crux/scripts/requirements-constraints.txt",
+    "docs/boot-in-a-product.md": "<workspace>/crux/scripts/requirements-constraints.txt",
 }
+REQUIREMENTS = re.compile(r"(zephyr|mcuboot)/scripts/requirements")
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9.+!-]+)$")
 
 
@@ -85,11 +94,11 @@ class PythonConstraintsTest(unittest.TestCase):
         dockerfile = (REPO / ".devcontainer" / "Dockerfile").read_text()
         self.assertIn(f"pytest=={pins.get('pytest')}", dockerfile)
 
-    def test_installs_outside_protected_paths_pass_the_constraints_file(self):
+    def test_installs_pass_the_constraints_file(self):
         for path, constraint in INSTALLERS.items():
             with self.subTest(path=path):
                 commands = (REPO / path).read_text().replace("\\\n", " ").splitlines()
-                installs = [line for line in commands if "pip install" in line and "requirements" in line]
+                installs = [line for line in commands if "pip install" in line and REQUIREMENTS.search(line)]
                 self.assertTrue(installs)
                 for line in installs:
                     self.assertRegex(line, rf'-c "?{re.escape(constraint)}"?(\s|$)')
