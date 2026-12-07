@@ -691,7 +691,7 @@ config CRUX_WEB_REQUEST_DEADLINE_MS
       client that trickles a body. A composition passes this in crux_web_config_t.
 
 config CRUX_WEB_HEADER_DEADLINE_MS
-    int "Longest time from a request's first byte to the end of its headers"
+    int "Longest time from a request's first byte to the end of its headers or self-answered body"
     default 10000
     range 100 600000
     help
@@ -700,12 +700,14 @@ config CRUX_WEB_HEADER_DEADLINE_MS
       slot for as long as the parser accepts headers. The web adapter builds the server with a
       build-local patch (patches/zephyr/http-header-deadline.patch) that closes such a client this
       long after the request's first byte, whatever it sends meanwhile. The same deadline covers
-      the body of a request that the server answers itself, with its plain 404 or 405, because that
-      body runs no callback (Issue #529). A client idle between requests stays under the inactivity
-      timer, and the body of a request that reaches a route under
-      CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
-      inactivity timeout of 10 s (Issue #268). One limit remains: a client that reconnects holds a
-      slot for up to this long per connection.
+      any request that the server has answered itself while its body is pending, for example with
+      a plain 404 or 405, because that body runs no callback (Issue #529). A client idle between
+      requests stays under the inactivity timer, and the body of a request that reaches a route
+      under CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
+      inactivity timeout of 10 s (Issue #268). Two limits remain: a client that reconnects holds a
+      slot for up to this long per connection, and the bound on a self-answered body holds for a
+      client that reads the answers; one that never reads may block the server in its send
+      (Issue #729).
 
 config CRUX_WEB_PLAIN_HTTP_FOR_TESTS
     bool "Plain HTTP on loopback, for tests of the adapter only"

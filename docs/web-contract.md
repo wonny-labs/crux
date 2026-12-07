@@ -167,7 +167,7 @@ test image uses shortened settings, in the first row. The revision and raw outpu
 | Silent partial body | `native_sim` | Closed at 3.02 s by the inactivity timer | The route is held, and others get the plain `409`, until then. Anyone who can reach the port can do this, including to login, so network login can be kept busy by repeating it, as the frontend design declares. The serial console is not affected. |
 | Disconnect mid-request | Host and `native_sim` | Route free within 10 ms of a FIN or a reset, and on Host the body cleared | The registered resources get the server's release, which a fallback resource would not |
 | Trickled headers (Slowloris), three clients, one byte per second | `native_sim` | Before the header deadline, all three outlived four inactivity periods, 12.3 s, and a fourth client was served only when they stopped, after 12.0 s. With it, the case expects each closed at the deadline, 2 s in the suite, and the fourth client served; the result is recorded in the pull request that adds the deadline | See [below](#trickled-headers-the-header-phase-deadline). A client that reconnects holds a slot for up to the deadline per connection. |
-| Trickled body after the server's plain `404` or `405`, three clients, one byte per second | `native_sim` | The cases expect each closed at the header deadline from its first byte, 2 s in the suite, and a fourth client served; the result is recorded in the pull request that adds the bound ([#529](https://github.com/wonny-labs/crux/issues/529)) | See [below](#a-body-after-the-servers-own-answer). A body to a wrong path that ends within the deadline keeps its connection. |
+| Trickled body after the server's plain `404` or `405`, three clients that read the answers, one byte per second | `native_sim` | The cases expect each closed at the header deadline from its first byte, 2 s in the suite, and a fourth client served; the result is recorded in the pull request that adds the bound ([#529](https://github.com/wonny-labs/crux/issues/529)) | See [below](#a-body-after-the-servers-own-answer). A body to a wrong path that ends within the deadline keeps its connection. A client that never reads is not covered ([#729](https://github.com/wonny-labs/crux/issues/729)). |
 | Client slots, three idle keep-alive connections | `native_sim` | A fourth request waited 3.0 s | An idle browser connection holds a slot for one inactivity period. A real browser's eight parallel requests all succeeded through three slots. |
 | Slow handler, 500 ms | `native_sim` | Another client's largest wait 506 ms, against a median of 48 ms, and the overrun counted | A handler stalls every client for as long as it runs |
 | Reader that reads nothing, 8 MB body (slow-read attack) | `native_sim` | Another client's largest wait 2.09 s | See [the slow reader bound](#the-slow-reader-bound) |
@@ -259,8 +259,8 @@ still keep the interface busy, at the cost of a TCP connection, and over TLS a h
 
 #### A body after the server's own answer
 
-The server answers some requests itself, before any callback: the plain `404` of a path with no resource and the plain
-`405` of a method outside the mask. It then stays in its request state while the body is incomplete, and every byte
+The server answers some requests itself, before any callback, for example with a plain `404` for a path with no resource
+or a plain `405` for a method outside the mask. It then stays in its request state while the body is incomplete, and every byte
 restarts the inactivity timer. No callback runs, so the request deadline cannot bound that body. The owner decided on
 2026-12-07 ([Issue #529](https://github.com/wonny-labs/crux/issues/529)) that the header-phase deadline goes on through
 such a body: the patched server closes the client `CONFIG_CRUX_WEB_HEADER_DEADLINE_MS` after the request's first byte,
@@ -268,6 +268,11 @@ silently, as for trickled headers. A client that finishes the body in time keeps
 starts a new deadline. The rejected alternative was to close straight after the plain answer: closing with request bytes
 still unread can make TCP reset the connection and lose the answer at the client (RFC 9112, section 9.6), and the
 server's plain answer carries no `Connection: close`.
+
+**This bound holds for a client that reads the answers.** The server sends its plain answer on a blocking socket with
+no send timeout, because the adapter sets one only in a route callback. A client that never reads may therefore block the
+server thread in that send, and so every client. This is a hypothesis from the source, not reproduced
+([Issue #729](https://github.com/wonny-labs/crux/issues/729)).
 
 ### Flow control for large transfers
 
