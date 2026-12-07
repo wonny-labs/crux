@@ -1,7 +1,7 @@
 add_executable(crux_test_child_exit child_exit_test.c)
 target_compile_features(crux_test_child_exit PRIVATE c_std_17)
 target_compile_definitions(crux_test_child_exit PRIVATE _POSIX_C_SOURCE=200809L)
-target_compile_options(crux_test_child_exit PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_compile_options(crux_test_child_exit PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
 if(CMAKE_C_FLAGS MATCHES "--coverage")
     set(coverage ON)
 else()
