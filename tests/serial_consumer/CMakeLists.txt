@@ -27,7 +27,7 @@ foreach(kind IN ITEMS c cpp controller controller_stale)
         "${CRUX_SOURCE_DIR}/components/serial/ports/linux")
     target_link_libraries(serial_consumer_${kind} PRIVATE serial_runtime serial_controller_portable
         crux::serial crux::time )
-    target_compile_options(serial_consumer_${kind} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    target_compile_options(serial_consumer_${kind} PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
     add_test(NAME SerialConsumer.${kind} COMMAND serial_consumer_${kind})
     set_tests_properties(SerialConsumer.${kind} PROPERTIES TIMEOUT 5)
 endforeach()
@@ -39,6 +39,6 @@ add_executable(serial_consumer_policy src/contract_test.c src/runtime.c "${CRUX_
 target_link_libraries(serial_consumer_policy PRIVATE crux::base)
 target_include_directories(serial_consumer_policy PRIVATE "${CRUX_SOURCE_DIR}/components/serial/include"
     "${CRUX_SOURCE_DIR}/components/time/include")
-target_compile_options(serial_consumer_policy PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_compile_options(serial_consumer_policy PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
 set_target_properties(serial_consumer_policy PROPERTIES C_STANDARD 17 C_EXTENSIONS OFF)
 add_test(NAME SerialConsumer.Policy COMMAND serial_consumer_policy)
