@@ -128,5 +128,14 @@ class CheckAssertLiveTest(unittest.TestCase):
         self.assertEqual(2, result.returncode)
 
 
+class CheckHostWiringTest(unittest.TestCase):
+    def test_check_host_runs_the_check_on_the_preset_database(self):
+        """CI runs scripts/check-host.sh for host-debug and host-sanitize, so the check runs on both."""
+        text = (REPO / "scripts/check-host.sh").read_text()
+        call = 'python3 "$repo/scripts/check-assert-live.py" "$repo/build/linux/${host_preset#host-}/compile_commands.json"'
+        self.assertIn(call, text)
+        self.assertGreater(text.index(call), text.index("cmake --build --preset"))
+
+
 if __name__ == "__main__":
     unittest.main()
