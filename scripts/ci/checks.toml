@@ -278,7 +278,7 @@ env = { BOARD = "mimxrt1060_evk@B//qspi" }
 description = "base build (base image, native_sim and RT1060-EVKB)"
 env = { BOARD = "mimxrt1060_evk@B//qspi" }
 [jobs.framework-static]
-description = "Static analysis: clang-format and clang-tidy"
+description = "Static analysis: clang-tidy"
 
 # The Budget jobs build minimal and the base image and check their static resource use against
 # tests/framework/fixture/image/budgets/limits.json with scripts/ci/budget.sh, which reads CONFIG, CONF, OVERLAY and REQUIRE.
@@ -1803,17 +1803,9 @@ grep -q '^framework/' "$report" || { echo "no framework/ row in the table: $repo
 '''
 
 # --- framework-static ----------------------------------------------------------------------------
-# The tool versions are pinned: another clang-format or clang-tidy may report differently.
-# scripts/check-format.sh and scripts/framework/analyze_host.py also check the version they run.
-# framework-format runs the same script as the check format of the host job.
-
-[[check]]
-id = "framework-format"
-job = "framework-static"
-run = '''
-./scripts/check-format.sh
-'''
-fast = ["framework-product", "framework-management", "framework-host-tests", "framework-scenarios"]
+# The clang-tidy version is pinned: another version may report differently.
+# scripts/framework/analyze_host.py also checks the version it runs. The format check of every C
+# file is the check format of the host job.
 
 # Configures tests/framework/host for its compile database and analyses every source in it with the
 # checks of .clang-tidy. The sources that are not in the database (the ones that need Zephyr)

@@ -489,10 +489,19 @@ class CiJob(unittest.TestCase):
         # scripts/ci/apt-install.sh runs `apt-get install -y` with the arguments (test_apt_install.py).
         self.assertIn(f"scripts/ci/apt-install.sh {CLANG_TIDY_PACKAGE}", self.commands())
 
-    def test_both_scripts_run_in_the_job(self):
+    def test_the_analysis_runs_in_the_job_and_the_format_check_in_the_host_job(self):
+        # One format check of every C file: the check format of the Crux job host. The framework
+        # copy framework-format ran the same script over the same files and was removed (2026-12-07).
         commands = self.commands()
-        self.assertIn("./scripts/check-format.sh", commands)
+        self.assertNotIn("./scripts/check-format.sh", commands)
         self.assertIn("scripts/framework/analyze_host.py", commands)
+        # ci_map.data() holds the framework jobs only; the host job is in the whole map file.
+        whole = ci_map.tomllib.loads(ci_map.MAP.read_text())["check"]
+        host_format = [c for c in whole if c["id"] == "format"]
+        self.assertEqual(1, len(host_format))
+        self.assertEqual("host", host_format[0]["job"])
+        self.assertEqual("./scripts/check-format.sh", host_format[0]["run"])
+        self.assertEqual("always", host_format[0]["fast"])
 
     def test_a_finding_fails_the_job(self):
         job = self.job()
