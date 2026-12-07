@@ -122,6 +122,43 @@ class CheckAssertLiveTest(unittest.TestCase):
         self.compile("components/gpio/src/gpio.c", "crux_gpio", RELEASE)
         self.assertEqual(2, self.check().returncode)
 
+    def save(self, name):
+        """Write the entries so far as the database of a separate build, and start a new one."""
+        database = self.root / "build" / name / "compile_commands.json"
+        database.parent.mkdir(parents=True, exist_ok=True)
+        database.write_text(json.dumps(self.entries))
+        self.entries = []
+        return database
+
+    def run_check(self, *databases):
+        return subprocess.run([sys.executable, str(SCRIPT), "--root", str(self.root), *map(str, databases)],
+                              capture_output=True, text=True, check=False)
+
+    def test_a_database_without_assert_users_passes_beside_one_with_them(self):
+        """The preset build and a consumer build are checked together; one consumer may use no assert()."""
+        self.compile("tests/gpio/host_test.c", "crux_gpio_host_tests", [*RELEASE, "-UNDEBUG"])
+        preset = self.save("linux/release")
+        self.compile("tests/serial_consumer/src/stub.c", "serial_consumer_stub", RELEASE, text=PLAIN_SOURCE)
+        consumer = self.save("serial-consumer")
+        result = self.run_check(preset, consumer)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_a_failure_in_a_second_database_fails(self):
+        self.compile("tests/gpio/host_test.c", "crux_gpio_host_tests", [*RELEASE, "-UNDEBUG"])
+        preset = self.save("linux/release")
+        self.compile("tests/logging_consumer/host/main.c", "logging_consumer", RELEASE)
+        consumer = self.save("logging-consumer")
+        result = self.run_check(preset, consumer)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("tests/logging_consumer/host/main.c (target logging_consumer)", result.stderr)
+
+    def test_databases_without_any_assert_user_are_an_error(self):
+        self.compile("tests/a/stub.c", "a_stub", RELEASE, text=PLAIN_SOURCE)
+        first = self.save("a")
+        self.compile("tests/b/stub.c", "b_stub", RELEASE, text=PLAIN_SOURCE)
+        second = self.save("b")
+        self.assertEqual(2, self.run_check(first, second).returncode)
+
     def test_a_missing_database_is_an_error(self):
         result = subprocess.run([sys.executable, str(SCRIPT), "--root", str(self.root),
                                  str(self.build / "missing.json")], capture_output=True, text=True, check=False)

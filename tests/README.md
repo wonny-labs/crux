@@ -41,7 +41,20 @@ CTest names are set by `add_test(NAME ...)` in each `tests/*/CMakeLists.txt`; `c
 
 Every host test target keeps `assert()` live in Release builds: add `-UNDEBUG` to its `target_compile_options`. A Release build passes `-DNDEBUG`, and `assert()` does nothing when `NDEBUG` is defined where `<assert.h>` is included ([cppreference, `assert`](https://en.cppreference.com/w/c/error/assert)). GCC and Clang process `-D` and `-U` in command-line order ([GCC, Preprocessor Options](https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html)), and CMake puts target options after the build-type flags, so `-UNDEBUG` wins.
 
-`scripts/check-assert-live.py <build>/compile_commands.json` checks the rule. It fails, naming the file and the target, when a source under `tests/` reaches `<assert.h>` or `<cassert>` and `-UNDEBUG` is not its last `NDEBUG` option. It reads the compile database of a host build ([`CMAKE_EXPORT_COMPILE_COMMANDS`](https://cmake.org/cmake/help/latest/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html), on in the host presets), Debug or Release. `TestSupport.assert_live` shows that `-UNDEBUG` keeps a false assertion aborting.
+`scripts/check-assert-live.py` checks the rule on the compile databases it is given ([`CMAKE_EXPORT_COMPILE_COMMANDS`](https://cmake.org/cmake/help/latest/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html)), Debug or Release. It fails, naming the file and the target, when a source under `tests/` reaches `<assert.h>` or `<cassert>`, directly or through a quoted header inside the repository, and `-UNDEBUG` is not its last `NDEBUG` option. It checks all given databases together; at least one of them must compile such a source. `TestSupport.assert_live` shows that `-UNDEBUG` keeps a false assertion aborting.
+
+`scripts/check-host.sh` runs the check on the database of its preset build only (`build/linux/debug` or `build/linux/sanitize`). That build does not contain `tests/logging_consumer`, `tests/serial_consumer` and `tests/system_consumer`: `scripts/test-logging.sh`, `test-serial.sh` and `test-system.sh` build them separately, without a compile database. To check them, configure each with the database on and pass all of them:
+
+```sh
+for name in logging serial system; do
+    cmake -S tests/${name}_consumer -B build/${name}-consumer -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+done
+python3 scripts/check-assert-live.py build/linux/debug/compile_commands.json \
+    build/logging-consumer/compile_commands.json build/serial-consumer/compile_commands.json \
+    build/system-consumer/compile_commands.json
+```
+
+The builds under `tests/native/` are outside this rule and this check, because they are not host CMake builds: some are Zephyr `native_sim` probes, and the others are compiled by their Python drivers with their own `cc` command.
 
 ## Board input
 

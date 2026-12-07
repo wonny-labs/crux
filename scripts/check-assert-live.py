@@ -5,8 +5,9 @@
 A Release build passes -DNDEBUG, which turns assert() into a no-op. Each source under tests/ that
 reaches <assert.h> or <cassert>, directly or through a quoted header in the repository, must have
 -UNDEBUG as its last NDEBUG option: GCC and Clang process -D and -U in command-line order. The check
-reads the compile_commands.json of a host build (CMAKE_EXPORT_COMPILE_COMMANDS). It works on a Debug
-build too, because a target without -UNDEBUG fails there as well.
+reads the compile_commands.json of one or more host builds (CMAKE_EXPORT_COMPILE_COMMANDS) together;
+at least one of them must compile such a source. It works on a Debug build too, because a target
+without -UNDEBUG fails there as well.
 
 Exit status: 0 pass, 1 a source loses assert(), 2 the input is unusable.
 """
@@ -109,21 +110,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1],
                         help="repository root (default: this repository)")
-    parser.add_argument("databases", nargs="+", type=Path, help="compile_commands.json of a host build")
+    parser.add_argument("databases", nargs="+", type=Path,
+                        help="compile_commands.json of one or more host builds, checked together")
     args = parser.parse_args()
     root = args.root.resolve()
-    failures = []
+    checked, failures = 0, []
     for database in args.databases:
         try:
-            checked, found = check(database, root)
+            count, found = check(database, root)
         except (OSError, ValueError, KeyError, TypeError) as error:
             print(f"check-assert-live: cannot read {database}: {error}", file=sys.stderr)
             return 2
-        if checked == 0:
-            print(f"check-assert-live: {database} compiles no source under tests/ that includes assert.h; "
-                  "pass the compile_commands.json of a host build", file=sys.stderr)
-            return 2
+        checked += count
         failures.extend(found)
+    if checked == 0:
+        print("check-assert-live: no given database compiles a source under tests/ that includes assert.h; "
+              "pass the compile_commands.json of a host build", file=sys.stderr)
+        return 2
     for failure in sorted(set(failures)):
         print(failure, file=sys.stderr)
     if failures:
