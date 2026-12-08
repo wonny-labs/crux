@@ -258,6 +258,63 @@ ZTEST(record_port, test_an_unmountable_partition_is_lost_until_the_next_store)
     expect_record(&next, "after the store");
 }
 
+static bool all_erased(const uint8_t *bytes, size_t length)
+{
+    for (size_t i = 0; i < length; i++) {
+        if (bytes[i] != 0xFFu) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/*
+ * A cut after garbage collection wrote its done entry and before the erase of the collected
+ * sector landed (the power-cut replay found it under every device model). ZMS's mount finds the
+ * done entry, erases that sector and continues; a store after that mount must be loaded after a
+ * reset. The case runs stores until one collects a sector that was in use, then writes that
+ * sector's previous bytes back, as if its erase had not landed. With one 512-byte entry per write
+ * block, the last two blocks of a sector hold ZMS's close and empty entries.
+ */
+ZTEST(record_port, test_a_store_after_a_mount_that_finishes_an_interrupted_erase_is_loaded)
+{
+    FRESH_OR_SKIP();
+    const struct flash_area *fa = partition();
+    struct flash_pages_info info;
+    zassert_ok(flash_get_page_info_by_offs(flash_area_get_device(fa), fa->fa_off, &info));
+    static uint8_t before[0x4000];
+    static uint8_t sector[0x4000];
+    zassert_true(fa->fa_size <= sizeof(before) && info.size <= sizeof(sector), "buffers too small");
+    const size_t close_block = info.size - 2u * BLOCK;
+
+    uint32_t i = 0;
+    off_t collected = -1;
+    while (collected < 0 && i < STORES) {
+        i++;
+        zassert_ok(flash_area_read(fa, 0, before, fa->fa_size), "read failed");
+        const crux_image_attempt_t a = attempt(i, false);
+        zassert_true(crux_update_port_record_store(&a), "store %u failed", i);
+        for (off_t s = 0; s < (off_t)fa->fa_size && collected < 0; s += (off_t)info.size) {
+            zassert_ok(flash_area_read(fa, s, sector, info.size), "read failed");
+            if (!all_erased(&before[s + close_block], BLOCK) &&
+                all_erased(sector, info.size - BLOCK) &&
+                !all_erased(&sector[info.size - BLOCK], BLOCK)) {
+                collected = s;
+            }
+        }
+    }
+    zassert_true(collected >= 0, "no store collected a sector that was in use");
+    zassert_ok(flash_area_erase(fa, collected, info.size), "erase failed");
+    zassert_ok(flash_area_write(fa, collected, &before[collected], info.size), "write failed");
+    flash_area_close(fa);
+
+    const crux_image_attempt_t stored = attempt(i, false);
+    expect_record(&stored, "after a mount that finishes an interrupted erase");
+    const crux_image_attempt_t next = attempt(i + 1u, true);
+    zassert_true(crux_update_port_record_store(&next), "store after that mount failed");
+    expect_record(&next, "a store after that mount");
+}
+
 /* ---- ramlike: the provider refuses a medium without explicit erase ---- */
 
 ZTEST(record_ramlike, test_a_medium_without_explicit_erase_is_refused)

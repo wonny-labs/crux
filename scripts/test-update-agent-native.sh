@@ -58,8 +58,8 @@ python3 - "$out/twister.json" "$summary" <<'PY'
 import json, sys
 expected = {  # configuration: (passed, skipped)
     "crux.update_agent.native.tf_psa_crypto": (7, 0),
-    "crux.update_agent.zms_record.emmc": (4, 2),
-    "crux.update_agent.zms_record.ramlike": (1, 5),
+    "crux.update_agent.zms_record.emmc": (5, 2),
+    "crux.update_agent.zms_record.ramlike": (1, 6),
 }
 suites = json.load(open(sys.argv[1]))["testsuites"]
 with open(sys.argv[2], "w") as summary:
