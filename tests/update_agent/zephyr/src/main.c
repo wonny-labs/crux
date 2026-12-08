@@ -305,6 +305,11 @@ ZTEST(update_agent_native, test_corrupt_record_sets_record_lost)
 }
 
 /*
+ * The cut freezes only the flash simulator (flash_cut.c). With the slots on the eMMC model it would
+ * reach the record alone, so the emmc configuration leaves this case out.
+ */
+#if !SUITE_SLOTS_ON_EMMC
+/*
  * Row U5 on native_sim: a power cut at a sampled operation of a whole attempt, then a reset. The
  * running image is never lost, the agent derives a consistent state, and it recovers: an image on
  * trial confirms, otherwise a new attempt succeeds and boots on trial.
@@ -314,11 +319,6 @@ static bool cut_point_sampled(uint32_t n, uint32_t total)
     return n < 64u || n + 160u > total || n % 97u == 0;
 }
 
-/*
- * The cut freezes only the flash simulator (flash_cut.c). With the slots on the eMMC model it would
- * reach the record alone, so the emmc configuration leaves this case out.
- */
-#if !SUITE_SLOTS_ON_EMMC
 ZTEST(update_agent_native, test_power_cut_across_an_attempt)
 {
     flash_cut_arm(UINT32_MAX);
