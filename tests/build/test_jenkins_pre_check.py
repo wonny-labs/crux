@@ -196,6 +196,16 @@ class PreCheckTest(unittest.TestCase):
                           "https://mcr.microsoft.com/v2/", "https://binaries.sonarsource.com/",
                           "https://sonarcloud.io"], defaults)
 
+    def test_the_basis_of_the_release_check_cites_its_sources(self):
+        text = (REPO / "docs/ci.md").read_text()
+        basis = text[text.index("### Basis of the Jenkins choices"):]
+        row = next(line for line in basis.splitlines() if line.startswith("| Pre-check of release downloads"))
+        self.assertIn("(https://curl.se/docs/manpage.html)", row)
+        for option in ["`-L`", "`-r`", "`url_effective`"]:
+            self.assertIn(option, row)
+        self.assertIn("(https://docs.github.com/en/rest/releases/assets)", row)
+        self.assertIn("seen in a live run on 8 December 2026", row)
+
     def test_the_release_check_fetches_the_sdk_of_the_jenkinsfile(self):
         version = re.search(r"SDK_VERSION = '([\d.]+)'", (REPO / "Jenkinsfile").read_text()).group(1)
         self.assertIn(f"/sdk-ng/releases/download/v{version}/sha256.sum}}", PRE_CHECK.read_text())
