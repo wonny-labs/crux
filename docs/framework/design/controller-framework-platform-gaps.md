@@ -230,10 +230,11 @@ Crux refuses every form of it:
 ### C16. Security counter
 
 - Evidence: Crux's image state contract has query, test request and confirm operations and no security counter (`components/image_state/include/crux/image_state.h`).
+- Evidence: the update agent has an experimental security counter check (gate G8, `CONFIG_CRUX_UPDATE_AGENT_COUNTER`, off by default). It refuses an image whose counter is below the higher of a stored minimum and the running image's verified counter, keeps the stored minimum in two copies behind private ports, and raises it only after a confirmed trial boot. It is tested on Host and `native_sim` with a fake store; no counter store provider exists for a board ([update agent contract](../../update-agent-contract.md#security-counter-check-g8)).
 - Evidence (Crux at the pin): MCUboot's downgrade prevention is optional with no default, and the Zephyr port has no non-volatile counter backend; a trusted counter on RT1060 would need fuses (`docs/evidence/boot-update/stage1-pinned-source-findings.md` B13; `docs/boot-update-investigation.md:135`).
-- Crux change: a security counter in the image state contract and its storage, with the secure boot work. State: Crux change needed. Priority 2.
-- Contract items for that work: the stored minimum advances only when an image is confirmed, and a reverted trial image leaves the earlier image bootable; whether MCUboot already advances its counter only at confirmation: not read.
-- Interim state: nothing enforces the image security counter. Replacement criterion: none; RDY7 needs the change.
+- Crux change: a security counter check on the update path and its storage, with the secure boot work. The update agent owns the check, not the image state contract, because the image state contract stores nothing and the agent is the only writer on the update path. A counter store provider for a board is still needed. State: Crux change needed. Priority 2.
+- Contract items for that work: the stored minimum advances only when an image is confirmed, and a reverted trial image leaves the earlier image bootable. G8 meets both on Host and `native_sim`. Whether MCUboot already advances its counter only at confirmation: not read.
+- Interim state: nothing enforces the image security counter in a product, because G8 is off by default and has no store provider. Replacement criterion: RDY7 needs a store provider and G8 turned on.
 
 ## Security events and at-rest protection
 
