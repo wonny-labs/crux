@@ -4,7 +4,16 @@ Every documentation change in Crux passes this standard: what goes on each page,
 
 ## 1. Review checklist
 
-Apply these tests in order to each page, section and sentence that a change adds or keeps. Act on the first test that fails.
+A change updates the whole page, not only the text that it adds.
+
+- Remove or correct any text that the change makes wrong.
+- Reorganise the sections, or move text to another page, when the change calls for it.
+- Keep headings short, in [standard terms](https://developers.google.com/style/headings).
+- Keep every rule, condition, limit, decision, open question and safety item that is still true; never cut one to save length.
+  Never delete a fact that a reader needs and that has no other home: move it to a page whose type fits.
+
+Then apply these tests in order to each page, section and sentence that the change adds or keeps.
+Act on the first test that fails.
 
 | # | Test | If it fails |
 | --- | --- | --- |
@@ -14,8 +23,6 @@ Apply these tests in order to each page, section and sentence that a change adds
 | 4 | The reader of this page would fail or be confused without it ([section 4](#4-only-what-the-reader-needs)). | Move it to a page whose reader needs it, such as a record, the issue or the pull request, or cut it if no reader does. |
 | 5 | It holds no history, provenance, status line, verification trail or measurement of a run, and no steps for a route that nobody ran; a limit stays in one short form ([section 5](#5-current-state-only)). | Move it to its home in section 3, or cut it if no reader needs it. |
 | 6 | Its wording fits [section 7](#7-operating-systems-zephyr-and-other-platforms): Crux for any operating system, "Linux" in reader text, Zephyr linked rather than taught, no previous platform. | Reword it as section 7 says. |
-
-Never delete a fact that a reader needs and that has no other home: move it to a page whose type fits.
 
 ## 2. One purpose per page
 
@@ -179,4 +186,4 @@ The checks match text and structure only. Review applies the checklist in sectio
 
 ## Sources
 
-[Diátaxis](https://diataxis.fr/) and its [compass](https://diataxis.fr/compass/); Google [timeless documentation](https://developers.google.com/style/timeless-documentation) and [future features](https://developers.google.com/style/future); Google [paragraph structure](https://developers.google.com/style/paragraph-structure); Microsoft [top 10 tips](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice) and [scannable content](https://learn.microsoft.com/en-us/style-guide/scannable-content/); [semantic line breaks](https://sembr.org/); Write the Docs [principles](https://www.writethedocs.org/guide/writing/docs-principles/) and [docs as code](https://www.writethedocs.org/guide/docs-as-code/); Kubernetes [content guide](https://kubernetes.io/docs/contribute/style/content-guide/) and [page content types](https://kubernetes.io/docs/contribute/style/page-content-types/); GitLab [documentation style guide](https://docs.gitlab.com/development/documentation/styleguide/); [Zephyr Getting Started](https://docs.zephyrproject.org/latest/develop/getting_started/index.html). Crux departs from GitLab and Kubernetes on one point: version notes stay out of current pages and go to the release notes and migration notes. As the Kubernetes [feature-state shortcode](https://kubernetes.io/docs/contribute/style/hugo-shortcodes/) shows a feature's state in the page that documents it, a Crux page keeps a limit where it applies, in one short form (section 5); the evidence level stays in Component readiness.
+[Diátaxis](https://diataxis.fr/), its [compass](https://diataxis.fr/compass/) and [how to use Diátaxis](https://diataxis.fr/how-to-use-diataxis/); Google [headings](https://developers.google.com/style/headings), [timeless documentation](https://developers.google.com/style/timeless-documentation) and [future features](https://developers.google.com/style/future); Google [paragraph structure](https://developers.google.com/style/paragraph-structure); Microsoft [top 10 tips](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice) and [scannable content](https://learn.microsoft.com/en-us/style-guide/scannable-content/); [semantic line breaks](https://sembr.org/); Write the Docs [principles](https://www.writethedocs.org/guide/writing/docs-principles/) and [docs as code](https://www.writethedocs.org/guide/docs-as-code/); Kubernetes [content guide](https://kubernetes.io/docs/contribute/style/content-guide/) and [page content types](https://kubernetes.io/docs/contribute/style/page-content-types/); GitLab [documentation style guide](https://docs.gitlab.com/development/documentation/styleguide/); [Zephyr Getting Started](https://docs.zephyrproject.org/latest/develop/getting_started/index.html). Keeping every rule, limit and safety item that is still true when a page is updated (section 1) is a Crux rule. Crux departs from GitLab and Kubernetes on one point: version notes stay out of current pages and go to the release notes and migration notes. As the Kubernetes [feature-state shortcode](https://kubernetes.io/docs/contribute/style/hugo-shortcodes/) shows a feature's state in the page that documents it, a Crux page keeps a limit where it applies, in one short form (section 5); the evidence level stays in Component readiness.
