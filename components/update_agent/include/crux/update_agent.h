@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief The update agent: check a candidate image, stage it in the inactive slot, ask for a test
@@ -93,7 +94,13 @@ typedef enum {
     CRUX_UPDATE_ERR_VERIFY = -17,       /**< The read-back did not match the checked image. */
     CRUX_UPDATE_ERR_REQUEST = -18,      /**< The test-boot request failed. */
     CRUX_UPDATE_ERR_CANCELLED = -19,    /**< crux_update_cancel() ended the attempt. */
-    CRUX_UPDATE_ERR_IO = -20            /**< The confirm write failed. */
+    CRUX_UPDATE_ERR_IO = -20,           /**< The confirm write failed. */
+    /** The security counter check (G8) is built in, and the image's protected metadata has no
+        security counter entry, or its value is below the stored minimum. */
+    CRUX_UPDATE_ERR_COUNTER = -21,
+    /** The security counter check is built in, and the stored minimum could not be read or
+        written, or failed its integrity check while the running image could not be verified. */
+    CRUX_UPDATE_ERR_COUNTER_IO = -22
 } crux_update_result_t;
 
 /** Composition inputs. The signature key is the verify provider's input, not the agent's. */

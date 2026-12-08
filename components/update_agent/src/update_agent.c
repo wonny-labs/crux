@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The update agent's core: the transition table of row U1 (TR1 to TR19), the checks of TR6 (gates
  * G1 to G7 and the version policy of U3), and the staging path of U4. See crux/update_agent.h.
@@ -811,3 +812,10 @@ crux_update_source_t crux_update_source_memory(crux_update_memory_source_t *memo
     memory->size = size;
     return (crux_update_source_t){size, memory_read, memory};
 }
+
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+crux_update_result_t crux_update_counter_provision(void)
+{
+    return CRUX_UPDATE_ERR_STATE;
+}
+#endif

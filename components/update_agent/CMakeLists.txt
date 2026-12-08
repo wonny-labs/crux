@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The update agent: the transition table of the update agent design proposal (rows U1 to U6), its
 # checks and its staging path. The core is portable C over private ports (src/update_agent_port.h)
 # for the staging slot, the attempt record, the digest and signature check and a progress hook, and
@@ -7,15 +8,28 @@ if(NOT TARGET crux_image_state_api)
     message(FATAL_ERROR "CRUX_BUILD_UPDATE_AGENT needs CRUX_BUILD_IMAGE_STATE")
 endif()
 
+# The security counter check (gate G8) and its ports. Off by default; with it on, a composition
+# links the counter store, running-image read and fallback ports. The Host suites build their own
+# core with the check on (tests/update_agent).
+option(CRUX_UPDATE_AGENT_COUNTER "Experimental: refuse an image whose security counter is below the stored minimum" OFF)
+
 add_library(crux_update_agent_api INTERFACE)
 target_include_directories(crux_update_agent_api INTERFACE include)
 target_link_libraries(crux_update_agent_api INTERFACE crux_image_state_api)
 
-add_library(crux_update_agent_core STATIC src/update_agent.c src/update_agent_image.c
+set(CRUX_UPDATE_AGENT_CORE_SOURCES src/update_agent.c src/update_agent_image.c
     src/update_agent_record_codec.c src/update_agent_der.c)
+list(TRANSFORM CRUX_UPDATE_AGENT_CORE_SOURCES PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
+set(CRUX_UPDATE_AGENT_CORE_SOURCES "${CRUX_UPDATE_AGENT_CORE_SOURCES}" CACHE INTERNAL
+    "Portable update agent core sources")
+
+add_library(crux_update_agent_core STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
 target_include_directories(crux_update_agent_core PRIVATE src)
 target_link_libraries(crux_update_agent_core PUBLIC crux_update_agent_api crux_image_state_core)
 target_compile_options(crux_update_agent_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
+if(CRUX_UPDATE_AGENT_COUNTER)
+    target_compile_definitions(crux_update_agent_core PRIVATE CRUX_UPDATE_AGENT_COUNTER=1)
+endif()
 
 add_library(crux_update_agent INTERFACE)
 add_library(crux::update_agent ALIAS crux_update_agent)
