@@ -1,0 +1,17 @@
+{
+  "_comment": "Test baseline for budget-measurement.json, the values that collect.py reads from build.log, rom_report.log and ram_report.log in this folder. FLASH grows 1.35 percent, RAM 2.10 percent, ram_report shrinks.",
+  "warn_increase_percent": 2,
+  "used": {
+    "base": {
+      "FLASH": 32000,
+      "RAM": 4200,
+      "ITCM": 0,
+      "DTCM": 0,
+      "OCRAM": 0,
+      "OCRAM2": 0,
+      "IDT_LIST": 0,
+      "rom_report": 32080,
+      "ram_report": 4300
+    }
+  }
+}
