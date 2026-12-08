@@ -153,7 +153,7 @@ export ZEPHYR_BASE="$workspace/zephyr"
 MCUboot itself is not added as a module: it is the plain west project `mcuboot` in the optional group `crux-boot`, which the script enables with `west config manifest.group-filter` and fetches with `west update mcuboot`.
 Do not pass MCUboot through the module flags.
 
-The signing step needs packages that the Zephyr requirements do not list; the script installs them with `python3 -m pip install -r <workspace>/bootloader/mcuboot/scripts/requirements.txt` after the fetch.
+The signing step needs packages that the Zephyr requirements do not list; the script installs them with `python3 -m pip install -r <workspace>/bootloader/mcuboot/scripts/requirements.txt -c <workspace>/crux/scripts/requirements-constraints.txt` after the fetch.
 Run it by hand the same way if you build outside the script.
 The [boot composition](boot-composition.md) page gives the argument set and its status.
 

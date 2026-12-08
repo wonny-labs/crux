@@ -104,7 +104,8 @@ make_workspace() {
         [[ -d "modules/crypto/$name" ]] || fail "missing $name in the workspace"
     done
     [[ "$(git -C crux rev-parse HEAD)" == "$sha" ]] || fail "crux is not at $sha"
-    "$python" -m pip install --quiet -r zephyr/scripts/requirements-base.txt
+    "$python" -m pip install --quiet -r zephyr/scripts/requirements-base.txt \
+        -c crux/scripts/requirements-constraints.txt
     printf 'ok: a new workspace at %s imports crux at %s\n' "$folder" "$sha"
 }
 
