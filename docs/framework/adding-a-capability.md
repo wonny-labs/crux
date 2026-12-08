@@ -314,7 +314,7 @@ asks for the three boundary files to change together.
   framework's CI (CONTRIBUTING, "The framework", and [framework checks](contributing.md#the-workspace-manifest)); `docs/framework/dependencies.md` lists its projects.
 - `tests/framework/fixture/image/budgets/limits.json`: its own `_comment` says that a change there is a reviewed change; CONTRIBUTING says a
   limit is not changed in the same pull request to make a change pass.
-- `scripts/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/budgets/` (`collect.py`, `check.py` and the size delta `delta.py`): the files under `scripts/` and `.github/` are protected paths of AGENTS.md, and
-  `.gitleaksignore` and `Jenkinsfile` are not. All of them hold the checks or the licence gate of the Mbed TLS group, and a
+- `scripts/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/budgets/` (the size budget scripts; see the [source map](architecture.md#source-map)): the files under `scripts/` and `.github/` and the `Jenkinsfile` are protected paths of AGENTS.md, and
+  `.gitleaksignore` is not. All of them hold the checks or the licence gate of the Mbed TLS group, and a
   reviewer should look at a change to them.
 - `CONTRIBUTING.md` itself.
