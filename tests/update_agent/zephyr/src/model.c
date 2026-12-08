@@ -1,12 +1,14 @@
 /*
- * A hand model of the bootloader for RAM load with revert, run on the slots' medium (the flash
- * simulator, or the eMMC model in the emmc configuration) between two simulated boots. It applies the same rules as the image state Host double
+ * A hand model of the bootloader for RAM load with revert, run on the flash simulator between two
+ * simulated boots. It applies the same rules as the image state Host double
  * (image_state_host_boot()): the slot with the highest version and a valid header is tried first,
  * the lower slot on equal versions; a slot whose magic is not good, or whose copy_done is set
  * without image_ok, is erased whole; otherwise copy_done is written and the slot runs. It reads and
  * writes the trailers through bootutil, so it uses the same trailer layout as the providers. It
  * does not validate the image (the agent's own check is under test), and whether the real
  * bootloader behaves like this model is Not verified: it needs a board.
+ *
+ * In the emmc configuration the slots, and so the model's reads and writes, are on the eMMC model.
  */
 #include "suite.h"
 
