@@ -14,6 +14,17 @@
  * load() returns false when the partition cannot be opened, ZMS cannot be mounted or read, or ZMS
  * returns a record that does not decode (row U2 rule 4); the agent then starts with record_lost
  * and uses no data. Only an id that ZMS does not hold is reported as no record.
+ *
+ * Fail closed, as decision D7 adopts (explicit erase with record_lost):
+ * - The provider refuses a device that does not report explicit erase. Without explicit erase ZMS
+ *   treats any invalid entry as free space, and the power-cut replay then found older records
+ *   readable after a cut; with explicit erase it found none. Every port function then fails.
+ * - A power cut can leave a write block that is neither old nor new where ZMS expects erased
+ *   space, and zms_mount() then fails (-ESPIPE). load() mounts with zms_mount() and reports the
+ *   record lost, so the agent starts with record_lost. A store or a clear mounts with
+ *   zms_mount_force(), which wipes the partition and formats it when the mount fails, and then
+ *   writes: the record that the start already reported lost is replaced, and the agent can make
+ *   its next attempt.
  */
 #include "update_agent_port.h"
 #include "update_agent_record_codec.h"
@@ -38,7 +49,14 @@ void crux_update_zephyr_record_reset(void)
     sequence = 0;
 }
 
-static bool mount(void)
+static bool explicit_erase(const struct device *dev)
+{
+    const struct flash_parameters *params = flash_get_parameters(dev);
+    return params != NULL && (flash_params_get_erase_cap(params) & FLASH_ERASE_C_EXPLICIT) != 0;
+}
+
+/* format: a mount that fails wipes and formats the partition (a store or a clear). */
+static bool mount(bool format)
 {
     if (mounted) {
         return true;
@@ -49,8 +67,9 @@ static bool mount(void)
     }
     const struct device *dev = flash_area_get_device(fa);
     struct flash_pages_info info;
-    bool ok = dev != NULL && flash_get_page_info_by_offs(dev, fa->fa_off, &info) == 0 &&
-              info.size != 0 && fa->fa_size % info.size == 0 && fa->fa_size / info.size >= 2u;
+    bool ok = dev != NULL && explicit_erase(dev) &&
+              flash_get_page_info_by_offs(dev, fa->fa_off, &info) == 0 && info.size != 0 &&
+              fa->fa_size % info.size == 0 && fa->fa_size / info.size >= 2u;
     if (ok) {
         memset(&fs, 0, sizeof(fs));
         fs.flash_device = dev;
@@ -59,7 +78,7 @@ static bool mount(void)
         fs.sector_count = (uint32_t)(fa->fa_size / info.size);
     }
     flash_area_close(fa);
-    if (!ok || zms_mount(&fs) != 0) {
+    if (!ok || (format ? zms_mount_force(&fs) : zms_mount(&fs)) != 0) {
         return false;
     }
     mounted = true;
@@ -68,7 +87,7 @@ static bool mount(void)
 
 bool crux_update_port_record_load(bool *present, crux_image_attempt_t *attempt)
 {
-    if (!mount()) {
+    if (!mount(false)) {
         return false;
     }
     uint8_t bytes[UPDATE_RECORD_ENCODED_SIZE];
@@ -93,7 +112,7 @@ bool crux_update_port_record_load(bool *present, crux_image_attempt_t *attempt)
 
 bool crux_update_port_record_store(const crux_image_attempt_t *attempt)
 {
-    if (!mount()) {
+    if (!mount(true)) {
         return false;
     }
     uint8_t bytes[UPDATE_RECORD_ENCODED_SIZE];
@@ -107,7 +126,7 @@ bool crux_update_port_record_store(const crux_image_attempt_t *attempt)
 
 bool crux_update_port_record_clear(void)
 {
-    if (!mount()) {
+    if (!mount(true)) {
         return false;
     }
     return zms_delete(&fs, RECORD_ID) == 0;

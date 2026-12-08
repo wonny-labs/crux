@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * What a Zephyr composition of the update agent supplies, and the test controls of its providers.
  * Not a public header of the agent: a composition that links the Zephyr providers includes it.
@@ -13,7 +14,8 @@
  *
  * Partitions, by node label: slot0_partition and slot1_partition (MCUboot's image 0 slots), and
  * crux_update_record_partition, the dedicated attempt record partition of row W3, at least two
- * erase sectors for NVS.
+ * erase sectors for NVS or ZMS (CONFIG_CRUX_UPDATE_AGENT_RECORD). The ZMS provider needs a device
+ * that reports explicit erase.
  */
 #ifndef CRUX_UPDATE_AGENT_ZEPHYR_H
 #define CRUX_UPDATE_AGENT_ZEPHYR_H

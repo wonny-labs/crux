@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The transition table of row U1 (TR1 to TR19): every resting state against every event (START,
  * BEGIN, CANCEL, CONFIRM, ACK), the refused pairs included, and the states inside an attempt
