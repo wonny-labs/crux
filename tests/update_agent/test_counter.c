@@ -372,7 +372,9 @@ static void raise_points(void)
         size_t store = medium_op_find(MEDIUM_OP_COUNTER_STORE, UINT32_MAX);
         size_t record = medium_op_find(MEDIUM_OP_RECORD_STORE, UINT32_MAX);
         CHECK(store != 0 && store < record);
-        CHECK_INT(1, store); /* nothing written before it */
+        /* The log counts from the last reboot: before the raise, only the confirm write. */
+        CHECK_INT(MEDIUM_OP_CONTRACT_WRITE, medium_op(store - 2u).kind);
+        CHECK_INT(2, store);
     }
 
     CASE("raise_write_failure_at_staging_fails_before_slot: FAILED, COUNTER_IO");

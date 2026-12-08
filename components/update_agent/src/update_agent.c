@@ -3,6 +3,14 @@
  * The update agent's core: the transition table of row U1 (TR1 to TR19), the checks of TR6 (gates
  * G1 to G7 and the version policy of U3), and the staging path of U4. See crux/update_agent.h.
  *
+ * Security counter (gate G8), built only with CRUX_UPDATE_AGENT_COUNTER. At the start of TR6 the
+ * core loads the stored minimum and verifies the running image (SHA-256 and signature) to read its
+ * counter; the comparison value is the higher of the two. G8 runs after G7, on the copy of the
+ * protected metadata area that the hash pass made, so the compared value is the signed one. The
+ * stored minimum is raised only to the counter of the confirmed, verified running image: best
+ * effort after crux_image_confirm(), retried at the next staging before the first record store,
+ * and by crux_update_counter_provision(). It is never lowered. See docs/update-agent-contract.md.
+ *
  * Locking. One try-lock serialises start, begin, confirm and acknowledge: a caller that finds it
  * taken gets CRUX_UPDATE_ERR_BUSY at once, a bounded wait of zero, so that a higher-priority thread
  * never spins on a preempted holder. The state is written only under that lock, so there is one
@@ -41,6 +49,10 @@ typedef struct {
     uint32_t total; /* the whole image: header, body, both metadata areas */
     uint8_t image_digest[CRUX_UPDATE_DIGEST_SIZE];
     uint8_t copy_digest[CRUX_UPDATE_DIGEST_SIZE];
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    uint32_t protected_start;
+    uint16_t protected_total; /* protect_tlv_size; 0 when the image has no protected area */
+#endif
 } attempt_t;
 
 typedef struct {
@@ -57,12 +69,32 @@ typedef struct {
     crux_update_result_t start_result;
     crux_update_config_t config;
     crux_image_boot_record_t boot;
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    bool counter_corrupt_reported; /* the corrupt-store event of this boot was raised */
+#endif
 } agent_t;
 
 static agent_t agent;
 static attempt_t current;
 static uint8_t chunk[CHUNK_SIZE];
 static uint8_t tlv_area[TLV_AREA_MAX];
+
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+/* A copy of the protected metadata area, information header included. Larger is refused. */
+static uint8_t protected_area[TLV_AREA_MAX];
+
+/* What TR6 learned about the stored minimum and the running image, for G8 and the raise. */
+typedef struct {
+    crux_update_port_counter_result_t load;
+    uint32_t stored;  /* valid when load is OK */
+    bool verified;    /* the running image verified and carries a security counter entry */
+    uint32_t running; /* valid when verified */
+    bool has_minimum; /* a comparison value exists */
+    uint32_t minimum; /* the comparison value */
+} counter_view_t;
+
+static counter_view_t counter_view;
+#endif
 
 static atomic_flag lock = ATOMIC_FLAG_INIT;
 static atomic_bool in_attempt;
@@ -279,6 +311,11 @@ static crux_update_result_t check_layout(const crux_update_source_t *source, att
     uint16_t total = 0;
     uint64_t protected_start = (uint64_t)h->header_size + h->image_size;
     uint64_t tlv_start = protected_start + h->protect_tlv_size;
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    if (h->protect_tlv_size > TLV_AREA_MAX) {
+        return CRUX_UPDATE_ERR_FORMAT; /* the hash pass copies the area for G8 */
+    }
+#endif
     if (h->protect_tlv_size != 0) {
         if (protected_start + UPDATE_IMAGE_TLV_INFO_SIZE > source->size) {
             return CRUX_UPDATE_ERR_LENGTH; /* G3 */
@@ -308,6 +345,10 @@ static crux_update_result_t check_layout(const crux_update_source_t *source, att
     a->tlv_start = (uint32_t)tlv_start;
     a->tlv_total = total;
     a->total = (uint32_t)source->size;
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    a->protected_start = (uint32_t)protected_start;
+    a->protected_total = h->protect_tlv_size;
+#endif
 
     if (align_up(a->total, a->geo.write_block) > a->geo.size - a->geo.trailer_size) {
         return CRUX_UPDATE_ERR_TOO_LARGE; /* G4 */
@@ -315,7 +356,36 @@ static crux_update_result_t check_layout(const crux_update_source_t *source, att
     return CRUX_UPDATE_OK;
 }
 
-/* One pass front to back: the two digests and a copy of the unprotected metadata area. */
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+/* Copies into @p area the part of [start, start + size) that @p n bytes read at @p offset hold. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a window, then a chunk, in that order
+static void copy_window(uint8_t *area, uint32_t start, uint32_t size, const uint8_t *data,
+                        uint32_t offset, uint32_t n)
+{
+    const uint32_t from = offset > start ? offset : start;
+    const uint32_t to = min_u32(start + size, offset + n);
+    if (from < to) {
+        memcpy(&area[from - start], &data[from - offset], to - from);
+    }
+}
+
+/* The copy's information header: the protected magic and the declared total, or no area. */
+static bool protected_copy_ok(uint16_t protected_total)
+{
+    if (protected_total == 0) {
+        return true;
+    }
+    uint16_t magic = 0;
+    uint16_t total = 0;
+    update_image_tlv_info_read(protected_area, &magic, &total);
+    return magic == UPDATE_IMAGE_TLV_PROT_INFO_MAGIC && total == protected_total;
+}
+#endif
+
+/*
+ * One pass front to back: the two digests and a copy of the unprotected metadata area, and with the
+ * security counter check a copy of the protected area.
+ */
 static crux_update_result_t hash_pass(const crux_update_source_t *source, attempt_t *a,
                                       const uint8_t fields[UPDATE_IMAGE_HEADER_FIELDS_SIZE])
 {
@@ -343,6 +413,9 @@ static crux_update_result_t hash_pass(const crux_update_source_t *source, attemp
             uint32_t from = offset < a->tlv_start ? a->tlv_start - offset : 0u;
             memcpy(&tlv_area[offset + from - a->tlv_start], &chunk[from], n - from);
         }
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+        copy_window(protected_area, a->protected_start, a->protected_total, chunk, offset, n);
+#endif
         offset += n;
         progress(CRUX_UPDATE_STATE_CHECKED, offset, a->total);
     }
@@ -356,33 +429,224 @@ static crux_update_result_t hash_pass(const crux_update_source_t *source, attemp
     if (magic != UPDATE_IMAGE_TLV_INFO_MAGIC || total != a->tlv_total) {
         return CRUX_UPDATE_ERR_SOURCE; /* the metadata changed while it was checked */
     }
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    if (!protected_copy_ok(a->protected_total)) {
+        return CRUX_UPDATE_ERR_SOURCE; /* the protected area changed while it was checked */
+    }
+#endif
     return CRUX_UPDATE_OK;
 }
 
-/* G6 and G7 on the copied metadata area. */
-static crux_update_result_t check_integrity(const attempt_t *a)
+/* G6 and G7 on a copied unprotected metadata area of @p total bytes and the image's digest. */
+static crux_update_result_t check_metadata(uint16_t total,
+                                           const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE])
 {
     const uint8_t *value = NULL;
     uint16_t length = 0;
-    int found =
-        update_image_tlv_find(tlv_area, a->tlv_total, UPDATE_IMAGE_TLV_SHA256, &value, &length);
+    int found = update_image_tlv_find(tlv_area, total, UPDATE_IMAGE_TLV_SHA256, &value, &length);
     if (found < 0) {
         return CRUX_UPDATE_ERR_FORMAT;
     }
     if (found == 0 || length != CRUX_UPDATE_DIGEST_SIZE ||
-        memcmp(value, a->image_digest, CRUX_UPDATE_DIGEST_SIZE) != 0) {
+        memcmp(value, digest, CRUX_UPDATE_DIGEST_SIZE) != 0) {
         return CRUX_UPDATE_ERR_HASH; /* G6 */
     }
-    found =
-        update_image_tlv_find(tlv_area, a->tlv_total, UPDATE_IMAGE_TLV_ECDSA_SIG, &value, &length);
+    found = update_image_tlv_find(tlv_area, total, UPDATE_IMAGE_TLV_ECDSA_SIG, &value, &length);
     if (found < 0) {
         return CRUX_UPDATE_ERR_FORMAT;
     }
-    if (found == 0 || !crux_update_port_signature_verify(a->image_digest, value, length)) {
+    if (found == 0 || !crux_update_port_signature_verify(digest, value, length)) {
         return CRUX_UPDATE_ERR_SIGNATURE; /* G7, required (W5) */
     }
     return CRUX_UPDATE_OK;
 }
+
+static crux_update_result_t check_integrity(const attempt_t *a)
+{
+    return check_metadata(a->tlv_total, a->image_digest);
+}
+
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+/*
+ * The security counter entry of a copied protected area of @p total bytes: CRUX_UPDATE_OK with
+ * the value, CRUX_UPDATE_ERR_COUNTER when there is none, CRUX_UPDATE_ERR_FORMAT when the entries
+ * are malformed, the entry occurs twice or its value is not 4 bytes.
+ */
+static crux_update_result_t counter_entry(uint16_t total, uint32_t *counter)
+{
+    if (total == 0) {
+        return CRUX_UPDATE_ERR_COUNTER;
+    }
+    const uint8_t *value = NULL;
+    uint16_t length = 0;
+    int found =
+        update_image_tlv_find(protected_area, total, UPDATE_IMAGE_TLV_SEC_CNT, &value, &length);
+    if (found < 0 || (found == 1 && length != 4u)) {
+        return CRUX_UPDATE_ERR_FORMAT;
+    }
+    if (found == 0) {
+        return CRUX_UPDATE_ERR_COUNTER;
+    }
+    *counter = (uint32_t)value[0] | ((uint32_t)value[1] << 8) | ((uint32_t)value[2] << 16) |
+               ((uint32_t)value[3] << 24);
+    return CRUX_UPDATE_OK;
+}
+
+/* G8: the signed counter of the candidate against the comparison value of TR6. */
+static crux_update_result_t check_counter(const attempt_t *a)
+{
+    uint32_t counter = 0;
+    crux_update_result_t result = counter_entry(a->protected_total, &counter);
+    if (result != CRUX_UPDATE_OK) {
+        return result;
+    }
+    if (counter_view.has_minimum && counter < counter_view.minimum) {
+        return CRUX_UPDATE_ERR_COUNTER;
+    }
+    return CRUX_UPDATE_OK;
+}
+
+/*
+ * Verifies the running image as G6 and G7 verify a candidate, over the running-image read, and
+ * reads its security counter. True only when it verifies and carries a well-formed entry. The pass
+ * uses the image hash context, the chunk and both metadata copies, so it runs under the lock and
+ * finishes before a candidate pass begins.
+ */
+static bool running_counter(uint32_t *counter)
+{
+    uint8_t fields[UPDATE_IMAGE_HEADER_FIELDS_SIZE];
+    if (!crux_update_port_running_read(0, fields, sizeof(fields))) {
+        return false;
+    }
+    update_image_header_t h;
+    update_image_header_read(fields, &h);
+    if (h.magic != UPDATE_IMAGE_MAGIC || h.header_size < UPDATE_IMAGE_HEADER_FIELDS_SIZE ||
+        h.protect_tlv_size > TLV_AREA_MAX) {
+        return false;
+    }
+    const uint64_t protected_start = (uint64_t)h.header_size + h.image_size;
+    const uint64_t tlv_start = protected_start + h.protect_tlv_size;
+    uint8_t info[UPDATE_IMAGE_TLV_INFO_SIZE];
+    uint16_t magic = 0;
+    uint16_t tlv_total = 0;
+    if (tlv_start + UPDATE_IMAGE_TLV_INFO_SIZE > UINT32_MAX ||
+        !crux_update_port_running_read((uint32_t)tlv_start, info, sizeof(info))) {
+        return false;
+    }
+    update_image_tlv_info_read(info, &magic, &tlv_total);
+    if (magic != UPDATE_IMAGE_TLV_INFO_MAGIC || tlv_total < UPDATE_IMAGE_TLV_INFO_SIZE ||
+        tlv_total > TLV_AREA_MAX || tlv_start + tlv_total > UINT32_MAX) {
+        return false;
+    }
+    const uint32_t total = (uint32_t)(tlv_start + tlv_total);
+    if (!crux_update_port_hash_begin(CRUX_UPDATE_HASH_IMAGE)) {
+        return false;
+    }
+    for (uint32_t offset = 0; offset < total;) {
+        const uint32_t n = min_u32(STEP_MIN, total - offset);
+        if (!crux_update_port_running_read(offset, chunk, n)) {
+            return false;
+        }
+        if (offset == 0 && memcmp(chunk, fields, sizeof(fields)) != 0) {
+            return false; /* the header changed while it was read */
+        }
+        if (offset < tlv_start &&
+            !crux_update_port_hash_update(CRUX_UPDATE_HASH_IMAGE, chunk,
+                                          min_u32(n, (uint32_t)tlv_start - offset))) {
+            return false;
+        }
+        copy_window(protected_area, (uint32_t)protected_start, h.protect_tlv_size, chunk, offset,
+                    n);
+        copy_window(tlv_area, (uint32_t)tlv_start, tlv_total, chunk, offset, n);
+        offset += n;
+    }
+    uint8_t digest[CRUX_UPDATE_DIGEST_SIZE];
+    if (!crux_update_port_hash_finish(CRUX_UPDATE_HASH_IMAGE, digest)) {
+        return false;
+    }
+    update_image_tlv_info_read(tlv_area, &magic, &tlv_total);
+    if (magic != UPDATE_IMAGE_TLV_INFO_MAGIC || (uint64_t)tlv_start + tlv_total != total ||
+        !protected_copy_ok(h.protect_tlv_size)) {
+        return false; /* the metadata changed while it was read */
+    }
+    return check_metadata(tlv_total, digest) == CRUX_UPDATE_OK &&
+           counter_entry(h.protect_tlv_size, counter) == CRUX_UPDATE_OK;
+}
+
+/* The corrupt-store event, at most once per boot. */
+static void report_corrupt(bool recovered, uint32_t value)
+{
+    if (!agent.counter_corrupt_reported) {
+        agent.counter_corrupt_reported = true;
+        crux_update_port_counter_corrupt(recovered, value);
+    }
+}
+
+/* Loads the stored minimum and verifies the running image. IO is reported and nothing else read. */
+static void counter_read(counter_view_t *v)
+{
+    memset(v, 0, sizeof(*v));
+    v->load = crux_update_port_counter_load(&v->stored);
+    if (v->load == CRUX_UPDATE_PORT_COUNTER_OK || v->load == CRUX_UPDATE_PORT_COUNTER_EMPTY ||
+        v->load == CRUX_UPDATE_PORT_COUNTER_CORRUPT) {
+        v->verified = running_counter(&v->running);
+    } else {
+        v->load = CRUX_UPDATE_PORT_COUNTER_IO; /* an unknown result fails closed */
+    }
+}
+
+/*
+ * TR6, before the candidate is read: the comparison value. Each load result has its own branch,
+ * so that a rule for one of them (for example a refusal of EMPTY without a verified running
+ * counter) changes that branch only.
+ */
+static crux_update_result_t counter_prepare(counter_view_t *v)
+{
+    counter_read(v);
+    switch (v->load) {
+    case CRUX_UPDATE_PORT_COUNTER_OK:
+        v->has_minimum = true;
+        v->minimum = v->verified && v->running > v->stored ? v->running : v->stored;
+        return CRUX_UPDATE_OK;
+    case CRUX_UPDATE_PORT_COUNTER_EMPTY:
+        v->has_minimum = v->verified; /* without it: no stored minimum, G5 alone (exception 3) */
+        v->minimum = v->running;
+        return CRUX_UPDATE_OK;
+    case CRUX_UPDATE_PORT_COUNTER_CORRUPT:
+        if (!v->verified) {
+            report_corrupt(false, 0);
+            return CRUX_UPDATE_ERR_COUNTER_IO; /* decision Q2: fail closed */
+        }
+        report_corrupt(true, v->running); /* decided recovery: fall back to the running counter */
+        v->has_minimum = true;
+        v->minimum = v->running;
+        return CRUX_UPDATE_OK;
+    default:
+        return CRUX_UPDATE_ERR_COUNTER_IO;
+    }
+}
+
+/* A raise is due when the verified running counter is above what the store validly holds. */
+static bool raise_due(const counter_view_t *v)
+{
+    return v->verified && (v->load == CRUX_UPDATE_PORT_COUNTER_EMPTY ||
+                           v->load == CRUX_UPDATE_PORT_COUNTER_CORRUPT ||
+                           (v->load == CRUX_UPDATE_PORT_COUNTER_OK && v->running > v->stored));
+}
+
+/* After a successful confirm: the raise, best effort. A failure leaves the retry to staging. */
+static void counter_raise_at_confirm(void)
+{
+    counter_view_t v;
+    counter_read(&v);
+    if (v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT && v.verified) {
+        report_corrupt(true, v.running);
+    }
+    if (raise_due(&v)) {
+        (void)crux_update_port_counter_store(v.running);
+    }
+}
+#endif
 
 static crux_update_result_t check_source(const crux_update_source_t *source, attempt_t *a)
 {
@@ -404,7 +668,15 @@ static crux_update_result_t check_source(const crux_update_source_t *source, att
     if (result != CRUX_UPDATE_OK) {
         return result;
     }
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    result = check_integrity(a);
+    if (result != CRUX_UPDATE_OK) {
+        return result;
+    }
+    return check_counter(a); /* G8 */
+#else
     return check_integrity(a);
+#endif
 }
 
 /* ---- TR8 to TR17: staging ---- */
@@ -569,6 +841,13 @@ static crux_update_result_t stage(const crux_update_source_t *source, attempt_t 
         return CRUX_UPDATE_ERR_CANCELLED;
     }
 
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    /* The retry of a raise that confirm could not make, after all checks, before any write. */
+    if (raise_due(&counter_view) && !crux_update_port_counter_store(counter_view.running)) {
+        return fail(CRUX_UPDATE_ERR_COUNTER_IO);
+    }
+#endif
+
     /* TR8: the record before the first change to the slot. */
     crux_image_attempt_t record = {a->slot, a->header.version, false};
     if (!crux_update_port_record_store(&record)) {
@@ -644,7 +923,14 @@ static crux_update_result_t begin_locked(const crux_update_source_t *source)
 
     atomic_store_explicit(&cancel_requested, false, memory_order_release);
     atomic_store_explicit(&in_attempt, true, memory_order_release);
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    crux_update_result_t result = counter_prepare(&counter_view); /* TR6, before the candidate */
+    if (result == CRUX_UPDATE_OK) {
+        result = check_source(source, &current);
+    }
+#else
     crux_update_result_t result = check_source(source, &current); /* TR6 */
+#endif
     if (result != CRUX_UPDATE_OK) {
         agent.last_result = result; /* a refusal: nothing written, state unchanged */
         publish();
@@ -696,6 +982,9 @@ static crux_update_result_t confirm_locked(void)
         publish();
         return CRUX_UPDATE_ERR_IO;
     }
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    counter_raise_at_confirm(); /* best effort: confirm's result does not depend on it */
+#endif
     agent.last_result = CRUX_UPDATE_OK;
     if (agent.attempt_present && agent.attempt.slot == agent.boot.running_slot &&
         crux_image_version_compare(&agent.attempt.version, &agent.boot.running_version) == 0) {
@@ -814,8 +1103,39 @@ crux_update_source_t crux_update_source_memory(crux_update_memory_source_t *memo
 }
 
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
+/* ---- provisioning (decision Q1) ---- */
+
+static crux_update_result_t provision_locked(void)
+{
+    if (agent.state == CRUX_UPDATE_STATE_NOT_STARTED ||
+        agent.state == CRUX_UPDATE_STATE_UNAVAILABLE) {
+        return CRUX_UPDATE_ERR_NOT_READY;
+    }
+    if (agent.state == CRUX_UPDATE_STATE_TESTING || !agent.boot.running_confirmed) {
+        return CRUX_UPDATE_ERR_NOT_CONFIRMED; /* never the counter of an image on trial */
+    }
+    counter_view_t v;
+    counter_read(&v);
+    if (v.load == CRUX_UPDATE_PORT_COUNTER_IO || v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT) {
+        return CRUX_UPDATE_ERR_COUNTER_IO; /* not a reset: begin applies the corrupt-store rule */
+    }
+    if (!v.verified) {
+        return CRUX_UPDATE_ERR_COUNTER;
+    }
+    if (!raise_due(&v)) {
+        return CRUX_UPDATE_OK; /* already at or above: never lowered */
+    }
+    return crux_update_port_counter_store(v.running) ? CRUX_UPDATE_OK
+                                                     : CRUX_UPDATE_ERR_COUNTER_IO;
+}
+
 crux_update_result_t crux_update_counter_provision(void)
 {
-    return CRUX_UPDATE_ERR_STATE;
+    if (!lock_take()) {
+        return CRUX_UPDATE_ERR_BUSY;
+    }
+    crux_update_result_t result = provision_locked();
+    lock_give();
+    return result;
 }
 #endif
