@@ -205,6 +205,27 @@ export interface RebootAccepted {
   state: 'pending';
 }
 
+export interface SecurityEventPage {
+  events: SecurityEvent[];
+  next: number;
+  more: boolean;
+}
+
+/** One record. A member with nothing to say is left out. The fields and their rules are those of the security event contract, and its log line prints the same values. */
+export interface SecurityEvent {
+  seq: number;
+  event: string;
+  result: 'ok' | 'denied' | 'delayed' | 'busy' | 'limit' | 'invalid' | 'failed';
+  uptime_ms?: string;
+  clock: 'none' | 'unknown' | 'rtc' | 'manual' | 'external';
+  wall_s?: string;
+  channel?: 'serial' | 'web' | 'ssh';
+  source?: string;
+  user?: string;
+  subject?: string;
+  subject_truncated?: boolean;
+}
+
 export const operations = {
   createSession: { method: 'POST', path: '/api/v1/session' },
   deleteSession: { method: 'DELETE', path: '/api/v1/session' },
@@ -220,6 +241,7 @@ export const operations = {
   putNetwork: { method: 'PUT', path: '/api/v1/network' },
   getRebootState: { method: 'GET', path: '/api/v1/system/reboot' },
   requestReboot: { method: 'POST', path: '/api/v1/system/reboot' },
+  getSecurityEvents: { method: 'GET', path: '/api/v1/events' },
 } as const;
 
 export type OperationId = keyof typeof operations;
