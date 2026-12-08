@@ -32,10 +32,16 @@ HAVE_SPSDK = bool(shutil.which("nxpimage") and shutil.which("nxpcrypto"))
 
 
 def load(name, path):
+    """Import a file as a module without writing __pycache__ beside it: test_boot_composition.py reads
+    every file under zephyr/boot as text, and this loads the tools there when the test is discovered."""
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
     return module
 
 

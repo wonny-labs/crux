@@ -25,10 +25,15 @@ SHARED_PATH = Path(__file__).resolve().parents[1] / "test_hab_sign_image.py"
 
 
 def _load(name, path):
+    """Import a file as a module without writing __pycache__ beside it (see test_hab_sign_image.load)."""
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
     return module
 
 
