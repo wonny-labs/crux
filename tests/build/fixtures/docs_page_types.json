@@ -13,6 +13,7 @@
     "docs/boot-composition.md": "reference",
     "docs/boot-emmc-boot-path.md": "explanation",
     "docs/boot-emmc-investigation.md": "record",
+    "docs/boot-hab-signing.md": "how-to",
     "docs/boot-hab-status.md": "record",
     "docs/boot-image-inspection.md": "how-to",
     "docs/boot-in-a-product.md": "how-to",
