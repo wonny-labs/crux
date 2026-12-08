@@ -913,6 +913,56 @@ class GuideTest(unittest.TestCase):
         self.assertIn("west build -b <board> -d product-x/build/app product-x/app -- "
                       "-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON\n", RELEASE_GUIDE.read_text())
 
+    SIGNED = "## Signed release with sysbuild and MCUboot"
+
+    def test_a_signed_release_builds_with_sysbuild_the_gate_and_the_products_own_key(self):
+        text = guide_section(self.SIGNED, RELEASE_GUIDE)
+        self.assertIn("west build --sysbuild -b <board> -d product-x/build/signed product-x/app -- \\\n", text)
+        self.assertIn("    -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \\\n", text)
+        self.assertIn('    -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\\"<', text)
+        for words in ("its own key", "outside every repository", "published development key",
+                      "never program", "templates/product/app/sysbuild.conf"):
+            with self.subTest(words=words):
+                self.assertIn(words, text)
+
+    def test_a_signed_release_takes_reports_and_the_sbom_from_the_application_image_folder(self):
+        text = guide_section(self.SIGNED, RELEASE_GUIDE)
+        commands = ["west build -d product-x/build/signed/app -t rom_report\n",
+                    "west build -d product-x/build/signed/app -t ram_report\n",
+                    "west spdx -d product-x/build/signed/app\n",
+                    "west spdx -d product-x/build/signed/app --spdx-version 3.0 -s product-x/build/signed/app/spdx3\n",
+                    "crux/scripts/check-spdx-output.py --spdx2 product-x/build/signed/app/spdx "
+                    "--spdx3 product-x/build/signed/app/spdx3"]
+        positions = []
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertIn(command, text)
+            positions.append(text.find(command))
+        self.assertEqual(sorted(positions), positions)
+
+    def test_a_signed_release_names_each_image_and_what_it_is_for(self):
+        text = guide_section(self.SIGNED, RELEASE_GUIDE)
+        for image in ("build/signed/mcuboot/zephyr/zephyr.bin", "build/signed/app/zephyr/zephyr.signed.bin",
+                      "build/signed/app/zephyr/zephyr.signed.confirmed.bin"):
+            with self.subTest(image=image):
+                self.assertIn(image, text)
+
+    def test_a_signed_release_says_that_the_gate_only_warns_in_the_mcuboot_image(self):
+        # zephyr_get(... SYSBUILD LOCAL) gives the unprefixed option to the main image only.
+        gate = next(line for line in guide_section(self.SIGNED, RELEASE_GUIDE).splitlines()
+                    if line.startswith("- **Zephyr gate.**"))
+        for words in ("SYSBUILD LOCAL", "MCUboot image", "only warns"):
+            with self.subTest(words=words):
+                self.assertIn(words, gate)
+
+    def test_a_signed_release_states_what_it_does_not_cover_yet(self):
+        text = guide_section(self.SIGNED, RELEASE_GUIDE)
+        for words in ("scripts/record-build-provenance.py", "#723", "Not verified"):
+            with self.subTest(words=words):
+                self.assertIn(words, text)
+        # The opening no longer says that the guide leaves signing out.
+        self.assertNotIn("it does not cover signing", RELEASE_GUIDE.read_text())
+
     def test_release_flow_settles_the_west_configuration_before_the_capture(self):
         block = guide_commands("--capture-inputs")
         self.assertLess(block.index("west crux-pins"), block.index("--capture-inputs"))
@@ -1217,11 +1267,12 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(set(), own & pinned)
 
     def test_the_starter_image_groups_are_on_and_the_examples_show_module_and_override(self):
-        # The starter image needs Mbed TLS (crux-secure-management) and, on native_sim, picolibc
-        # (crux-framework-test). The blocklist keeps the wolf projects of the first group out.
+        # The starter image needs Mbed TLS (crux-secure-management), on native_sim picolibc
+        # (crux-framework-test), and for its signed build MCUboot (crux-boot). The blocklist keeps
+        # the wolf projects of the first group out.
         crux_groups = {group for entry in self.crux["projects"] for group in entry.get("groups", [])}
         enabled = [entry.lstrip("+") for entry in self.product["group-filter"]]
-        self.assertEqual(["crux-secure-management", "crux-framework-test"], enabled)
+        self.assertEqual(["crux-secure-management", "crux-framework-test", "crux-boot"], enabled)
         self.assertTrue(all(entry.startswith("+") for entry in self.product["group-filter"]))
         self.assertLessEqual(set(enabled), crux_groups)
         examples = yaml.safe_load(with_examples(self.text))["manifest"]
