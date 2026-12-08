@@ -255,7 +255,7 @@ class SignWithFakes(unittest.TestCase):
 
     def signer_source(self, *extra):
         return ["--signer", f"{sys.executable} {self.signer}", "--public-key", str(self.public),
-                "--key-id", "akv-test/key/0001", *extra]
+                "--key-id", "remote-test/key/0001", *extra]
 
     def test_a_key_file_gives_an_update_and_a_factory_image_with_the_build_arguments(self):
         status, err = self.run_tool()
@@ -308,7 +308,7 @@ class SignWithFakes(unittest.TestCase):
         expected = base64.b64encode(self.tool.raw_to_der(raw))
         self.assertTrue((self.out / "zephyr.update.bin").read_bytes().endswith(b" sig=" + expected))
         record = json.loads((self.out / "zephyr.signing.json").read_text())
-        self.assertEqual((record["key_source"], record["key_id"]), ("external signer", "akv-test/key/0001"))
+        self.assertEqual((record["key_source"], record["key_id"]), ("external signer", "remote-test/key/0001"))
 
     def test_a_signer_answer_of_the_wrong_length_writes_nothing(self):
         with unittest.mock.patch.dict(os.environ, {"FAKE_SIGNER_LENGTH": "70"}):

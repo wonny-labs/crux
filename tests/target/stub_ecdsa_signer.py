@@ -5,7 +5,7 @@
     stub_ecdsa_signer.py --key <bench-key.pem> < digest > signature
 
 It reads a 32-byte SHA-256 digest on standard input and writes the raw ECDSA P-256 signature r||s
-(64 bytes, big-endian) on standard output, the form an external signer such as a cloud key vault
+(64 bytes, big-endian) on standard output, the form an external signer such as a cloud key service
 returns. It stands in for such a signer in tests. It never prints the key. Needs the `cryptography`
 package, which MCUboot's imgtool also needs.
 """
