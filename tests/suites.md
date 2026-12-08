@@ -54,7 +54,7 @@ Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories
 | `scripts/check-boot-config.py` | [Boot composition](../docs/boot-composition.md) |
 | `tests/target/compare-mcuboot-crypto-backends.sh` | [Comparison record](../docs/plans/mcuboot-crypto-backend-comparison.md) |
 
-`tests/build/test_hab_signing.py` signs a synthetic image with throwaway HAB keys that it creates in a temporary directory and deletes, using a pinned SPSDK (`tests/target/hab-requirements.txt` and `hab-constraints.txt`), and runs the structure checker on the result. It is skipped when SPSDK is not installed, and the `hab-signing` workflow installs it and requires it. It needs no board, fuse or stored key and verifies no signature. See the [HAB status page](../docs/boot-hab-status.md).
+`tests/build/test_hab_signing.py` signs a synthetic image with throwaway HAB keys that it creates in a temporary directory and deletes, using a pinned SPSDK (`tests/target/hab-requirements.txt` and `hab-constraints.txt`), and runs the structure checker on the result. It also signs through the spike signature provider `tests/target/hab_signature_provider.py` (a local stub, no key service) and checks the CMS signatures in the CSF with OpenSSL. It is skipped when SPSDK is not installed, and the `hab-signing` workflow installs it and requires it. It needs no board, fuse, stored key or network. See the [HAB status page](../docs/boot-hab-status.md).
 
 ### Boot composition: `scripts/test-boot-composition.sh`
 
