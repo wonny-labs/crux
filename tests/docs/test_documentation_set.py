@@ -7,6 +7,7 @@ These tests pin the owner decisions for the documentation clean-up: one rulebook
 
 import os
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -89,15 +90,24 @@ class OneRulebook(unittest.TestCase):
 class TemplateCheckTier(unittest.TestCase):
     """The application template built through its own manifest runs on native_sim in the full tier."""
 
-    def template_checks(self):
-        blocks = read("scripts/ci/checks.toml").split("\n[[check]]\n")[1:]
-        return [block.split("\n# ", 1)[0] for block in blocks if 'job = "framework-template"' in block]
-
     def test_the_template_job_runs_in_the_full_tier(self):
-        checks = self.template_checks()
+        checks = [check for check in tomllib.loads(read("scripts/ci/checks.toml"))["check"]
+                  if check["job"] == "framework-template"]
         self.assertTrue(checks)
         for check in checks:
-            self.assertNotIn("tiers =", check)
+            with self.subTest(check=check["id"]):
+                self.assertIn("full", check.get("tiers", ["full"]))
+                # The default scope code skips a documentation-only change, which the pages must say.
+                self.assertEqual("code", check.get("scope", "code"))
+
+    def test_the_pages_say_a_documentation_only_change_skips_the_template_job(self):
+        for page, claim in (("docs/component-readiness.md", "every ready pull request"),
+                            ("docs/ci.md", "every ready pull request"),
+                            ("docs/product-composition.md", "every ready pull request")):
+            for sentence in re.split(r"(?<=[.;|])\s", flat(page)):
+                if claim in sentence and "template" in sentence:
+                    with self.subTest(page=page):
+                        self.assertIn("not documentation-only", sentence)
 
     def test_component_readiness_does_not_call_the_template_build_nightly_only(self):
         row = next(line for line in read("docs/component-readiness.md").splitlines()

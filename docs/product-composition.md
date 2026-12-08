@@ -387,7 +387,7 @@ What a release bundle holds is in [Release bundle](product-release.md#release-bu
 - `tests/build/test_product_template.py` also takes these routes through real west 1.5.0 and `west crux-pins`: an upstream branch across two deliveries, delivery lines with a fix on the older one, the hash-list check, a commercial edition under a new project name, a reused project name that must fail, a hand-pinned manifest with no import or with a Zephyr-only import, and the steps for a Zephyr patch release. All of these used invented local repositories. None of these routes built anything with Zephyr.
 - `tests/build/test_crux_pins.py` runs `west crux-pins` through real west 1.5.0 on local throwaway repositories, and `tests/build/test_zephyr_baseline.py` evaluates the gate in `zephyr/CMakeLists.txt` with a mock Zephyr. Neither uses a real Zephyr build.
 - `tests/build/test_update_crux_pin.py`, `tests/build/test_open_pin_pr.py` and `tests/build/test_crux_pin_bot.py` run the pin scripts on local throwaway Git repositories, with a fake `gh` and a local fake of the Bitbucket Cloud pull request API. No real GitHub, Bitbucket or Jenkins job ran them.
-- `tests/framework/template/run.sh` builds a copy of the application template through its own manifest in the `framework-template` CI job, which every ready pull request runs.
+- `tests/framework/template/run.sh` builds a copy of the application template through its own manifest in the `framework-template` CI job, which every ready pull request that is not documentation-only runs.
 
 **What was not run**
 
