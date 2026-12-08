@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # The Budget check of one build configuration: build it with the Zephyr baseline gate required,
 # check that the configuration is what was built, then collect its static resource use, check it
-# against tests/framework/fixture/image/budgets/limits.json and summarise it. It prints the numbers to the log, and on GitHub also
-# to the job summary (scripts/framework/pin_evidence.py reads the table from the log for the pin pull request).
+# against tests/framework/fixture/image/budgets/limits.json, compare it with the size baseline
+# tests/framework/fixture/image/budgets/baseline.json (advisory, never fails) and summarise it.
+# It prints the numbers to the log, and on GitHub also to the job summary.
 # No image, ELF or map file is uploaded, because the repository publishes hashes only.
 #
 # The job env of the Budget jobs in scripts/ci/checks.toml gives BOARD, CONFIG (the configuration
@@ -50,5 +51,9 @@ PY
   echo '```'
   echo "Run-time values (stack use, heap peaks, timing) are not measured."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# The size delta against the committed baseline is advisory: it warns and never fails the job.
+python crux/scripts/framework/budgets/delta.py --measurement measurement.json \
+  --baseline crux/tests/framework/fixture/image/budgets/baseline.json \
+  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" || echo "warning: the size delta was not compared"
 python crux/scripts/framework/budgets/check.py --measurement measurement.json \
   --limits crux/tests/framework/fixture/image/budgets/limits.json

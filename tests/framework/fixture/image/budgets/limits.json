@@ -1,5 +1,5 @@
 {
-  "_comment": "Placeholder limits, declared before the first measurement. The minimum free margin of 25 percent is a placeholder until the owner confirms the numbers. A change here is a reviewed change.",
+  "_comment": "Minimum free margin of 25 percent per region, declared before the first measurement and confirmed by the owner on 2026-12-07 (decision D4, issue #247). A change here is a reviewed change.",
   "min_free_percent": {
     "minimal": {
       "FLASH": 25,
