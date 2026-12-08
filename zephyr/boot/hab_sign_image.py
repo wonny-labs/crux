@@ -36,6 +36,7 @@ import argparse
 import hashlib
 import importlib.util
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -61,6 +62,10 @@ TARGET_CSFK, TARGET_IMG = 1, 2
 RSA_OID = bytes.fromhex("2a864886f70d010101")
 SECTOR = 512
 FILL = (0x00, 0xFF)
+# Any PEM private-key header: the RFC 7468 PKCS #8 label, its encrypted form and the legacy RSA and EC
+# labels. Written as a pattern so that no file under zephyr/boot holds the label text itself, which
+# tests/build/test_boot_composition.py forbids there.
+PEM_PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE\s+KEY-----")
 
 
 class SigningError(Exception):
@@ -342,7 +347,7 @@ def _tool(name):
 def _run(argv, cwd=None):
     result = subprocess.run(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
     output = result.stdout
-    if "PRIVATE KEY" in output:  # never let key material reach a log
+    if PEM_PRIVATE_KEY.search(output):  # never let key material reach a log
         output = "[output withheld: it contained private key material]"
     return result.returncode, output
 

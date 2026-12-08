@@ -347,6 +347,26 @@ class PathGuards(unittest.TestCase):
             self.assertFalse(output.exists())
 
 
+class ToolOutputGuard(unittest.TestCase):
+    """SPSDK output that holds a PEM private key never reaches the console or a log."""
+
+    def run_printing(self, text):
+        return tool._run([sys.executable, "-c", f"print({text!r})"])
+
+    def test_each_pem_private_key_header_is_withheld(self):
+        for label in ("PRIVATE KEY", "RSA PRIVATE KEY", "ENCRYPTED PRIVATE KEY", "EC PRIVATE KEY"):
+            with self.subTest(label=label):
+                code, out = self.run_printing(f"saved\n-----BEGIN {label}-----\nMIIE\n-----END {label}-----")
+                self.assertEqual(0, code)
+                self.assertNotIn("MIIE", out)
+                self.assertIn("withheld", out)
+
+    def test_other_output_passes_through(self):
+        code, out = self.run_printing("-----BEGIN CERTIFICATE-----\nkeys/CSF1_1_key.pem written")
+        self.assertEqual(0, code)
+        self.assertIn("CSF1_1_key.pem written", out)
+
+
 # --- Signing with the pinned SPSDK ----------------------------------------------------------------
 
 @unittest.skipUnless(HAVE_SPSDK or REQUIRED,
