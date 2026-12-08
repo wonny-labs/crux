@@ -3,10 +3,11 @@
 # module's CMake adds this directory only under CONFIG_CRUX_WEB_MANAGEMENT, which needs
 # CONFIG_CRUX_WEB_SESSION, CONFIG_CRUX_CONFIG_SERVICE and CONFIG_CRUX_MGMT_STATUS.
 #
-# The route sources (web_management_routes.c, web_management_network.c, web_management_reboot.c) are not
-# compiled here: they hold CRUX_WEB_ROUTE uses, and the application names the ones it wants to
-# crux_web_routes(), through CRUX_WEB_MANAGEMENT_ROUTES, CRUX_WEB_MANAGEMENT_NETWORK_ROUTES and
-# CRUX_WEB_MANAGEMENT_REBOOT_ROUTES of components/web/management/sources.cmake. The save worker's priority
+# The route sources (web_management_routes.c, web_management_network.c, web_management_reboot.c,
+# web_management_events.c) are not compiled here: they hold CRUX_WEB_ROUTE uses, and the application names
+# the ones it wants to crux_web_routes(), through CRUX_WEB_MANAGEMENT_ROUTES,
+# CRUX_WEB_MANAGEMENT_NETWORK_ROUTES, CRUX_WEB_MANAGEMENT_REBOOT_ROUTES and
+# CRUX_WEB_MANAGEMENT_EVENTS_ROUTES of components/web/management/sources.cmake. The save worker's priority
 # is the Kconfig symbol of ADR-0002 P3, CONFIG_CRUX_WEB_MANAGEMENT_WORKER_PRIORITY.
 #
 # It publishes the portable target crux::web_management (ADR-0004 phase 1a, Experimental). The init, the
