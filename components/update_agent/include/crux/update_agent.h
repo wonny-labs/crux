@@ -14,7 +14,9 @@
  *
  * Before the first erase or write it checks the whole image: the header, the load address, the
  * length, the version (strictly newer than the running image on major, minor and revision, row U3),
- * the SHA-256 and the signature. It records the attempt before it changes the slot, writes the body
+ * the SHA-256 and the signature, and, when the experimental security counter check is built in
+ * (CRUX_UPDATE_AGENT_COUNTER, gate G8), the signed security counter against the stored minimum.
+ * It records the attempt before it changes the slot, writes the body
  * first and the header last, reads the slot back, records that the request is made, and only then
  * asks the bootloader for a test boot (rows U4 and U5).
  *
@@ -166,7 +168,9 @@ CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_start(const crux_update_c
  * could not), and never touches the running image.
  *
  * It refuses while the running image is on trial (CRUX_UPDATE_ERR_NOT_CONFIRMED) and after a
- * request (CRUX_UPDATE_ERR_BUSY).
+ * request (CRUX_UPDATE_ERR_BUSY). With the security counter check built in, it may also refuse
+ * with CRUX_UPDATE_ERR_COUNTER or CRUX_UPDATE_ERR_COUNTER_IO, and it may raise the stored minimum
+ * to the running image's verified counter before it records the attempt.
  *
  * @param source The candidate image. Must not be NULL and must stay valid during the call.
  * @return CRUX_UPDATE_OK, a refusal, or the failure of the step that failed.
@@ -184,7 +188,9 @@ crux_update_result_t crux_update_cancel(void);
 /**
  * Confirms the running image in TESTING (row TR14). On success the state is OUTCOME with
  * CONFIRMED when the attempt record names the running image, and IDLE when no record does. A
- * failed write keeps TESTING, and a retry is allowed.
+ * failed write keeps TESTING, and a retry is allowed. With the security counter check built in, a
+ * successful confirm then raises the stored minimum, best effort; its failure does not change the
+ * result and the raise is retried at the next staging.
  *
  * @return CRUX_UPDATE_OK, CRUX_UPDATE_ERR_NOT_READY, CRUX_UPDATE_ERR_STATE, CRUX_UPDATE_ERR_IO or
  *         CRUX_UPDATE_ERR_BUSY.

@@ -4,7 +4,7 @@ For integrators and reviewers of `components/update_agent`. It says what the age
 
 The header carries `Status: Experimental` (row W4 of the [update agent design proposal](plans/update-agent-design-proposal.md)); what that tier means for your code, and what is verified, is in the [readiness table](component-readiness.md#readiness-table). The agent has a portable core with Host fakes (pull request 2 of the U8 work package), and Zephyr providers with a `native_sim` suite (pull request 3). The CI check `update-agent-native-sim` builds the providers and runs the suite on `native_sim`, with a model in place of the bootloader; the build-only check `update-agent-header-privacy` keeps the bootutil and private headers off the exported include paths and compiles the boot data reader over `blinfo_lookup()` ([result](#what-is-verified-and-by-what)). There is no board or power-fixture result.
 
-Owner: `components/update_agent`. Public header `<crux/update_agent.h>`, usage target `crux::update_agent`, build option `CRUX_BUILD_UPDATE_AGENT` (needs `CRUX_BUILD_IMAGE_STATE`). The header includes `<stdbool.h>`, `<stddef.h>`, `<stdint.h>` and `<crux/image_state.h>` only.
+Owner: `components/update_agent`. Public header `<crux/update_agent.h>`, usage target `crux::update_agent`, build option `CRUX_BUILD_UPDATE_AGENT` (needs `CRUX_BUILD_IMAGE_STATE`). The header includes `<stdbool.h>`, `<stddef.h>`, `<stdint.h>` and `<crux/image_state.h>` only. The experimental security counter check (gate G8, [below](#security-counter-check-g8)) is off by default: build option `CRUX_UPDATE_AGENT_COUNTER` on the Host, `CONFIG_CRUX_UPDATE_AGENT_COUNTER` on Zephyr.
 
 ## What it does
 
@@ -15,7 +15,7 @@ One attempt at a time, on the caller's thread. The agent never resets the device
 | `crux_update_start()` | TR1 to TR5 | Starts the [image state contract](image-state-contract.md), loads the attempt record and classifies the outcome. Writes nothing. A failed contract start leaves the agent `UNAVAILABLE`. |
 | `crux_update_begin()` | TR6 to TR13, TR16, TR17, TR19 | Checks the whole image, then stages it in the inactive slot and asks for a test boot. |
 | `crux_update_cancel()` | TR16, TR19 | Stops a running attempt between two sector operations, before the request. |
-| `crux_update_confirm()` | TR14 | Confirms the running image on trial. |
+| `crux_update_confirm()` | TR14 | Confirms the running image on trial. With G8, then raises the stored minimum, best effort. |
 | `crux_update_acknowledge()` | TR15 | Clears the attempt record after an outcome or a failure. |
 | `crux_update_status_get()` | | A consistent snapshot, readable from another thread during an attempt. |
 
@@ -34,9 +34,33 @@ The states, events and transitions are the table in section U1 of the proposal. 
 | G5 | Strictly newer than the running image on major, minor and revision; the build number is ignored (U3) | `CRUX_UPDATE_ERR_NOT_NEWER` |
 | G6 | The SHA-256 entry matches the digest of header, body and protected area | `CRUX_UPDATE_ERR_HASH` |
 | G7 | The ECDSA signature entry verifies over that digest. Required (W5). | `CRUX_UPDATE_ERR_SIGNATURE` |
+| G8 | Only with the counter option. The protected area holds exactly one security counter entry of 4 bytes, and its value is at least the comparison value below. The protected area is at most 1024 bytes. | `CRUX_UPDATE_ERR_COUNTER` for a missing entry or a lower value; `FORMAT` for a duplicate or malformed entry or a larger area; `CRUX_UPDATE_ERR_COUNTER_IO` when the stored minimum cannot be used |
+
+### Security counter check (G8)
+
+The comparison value is the higher of the stored minimum and the counter of the running image. The agent uses the running image's counter only after it has verified that image in full, as G6 and G7 verify a candidate. `crux_update_start()` reads nothing for G8; `crux_update_begin()` reads the store and the running image before G1.
+
+| Stored minimum (`counter_load()`) | Running image verified, with a counter | Running image not verified, or without a counter |
+| --- | --- | --- |
+| OK | Compare with the higher of the two | Compare with the stored minimum |
+| Empty (never written) | Compare with the running counter | The entry is still required, but its value is not compared (an owner decision is open, see below) |
+| Fails its integrity check | Compare with the running counter, and report through `counter_corrupt(true, value)` once per boot | Refuse with `COUNTER_IO`, and report through `counter_corrupt(false, 0)` (fail closed) |
+| Cannot be read | Refuse with `COUNTER_IO` | Refuse with `COUNTER_IO` |
+
+The stored minimum rises to the running image's verified counter and never falls:
+
+- after `crux_update_confirm()` succeeds, best effort; a failure is retried at the next staging;
+- at staging, before TR8, when the store is empty, failed its integrity check or holds less than the running counter. A failed write refuses the attempt with `COUNTER_IO` before any slot change.
+
+An image on trial does not raise it, so a revert stays possible.
+
+Provisioning writes the first value: the private function `crux_update_counter_provision()` in `src/update_agent_port.h` stores the counter of the confirmed, verified running image. It refuses with `CRUX_UPDATE_ERR_NOT_READY` before a successful start, `NOT_CONFIRMED` while that image is on trial or unconfirmed, `COUNTER` when it does not verify or has no counter, `COUNTER_IO` when the store cannot be read or written or fails its integrity check, and `BUSY` during another call. It never lowers the stored minimum.
+
+Three rules await an owner decision and are not built: two copies of the stored minimum; refusing an empty store after provisioning when no verified running counter exists; and keeping the store through a product reset. The first and third belong to a counter store provider; the second is one branch of the empty-store case in `counter_prepare()` (`src/update_agent.c`). None needs a change to a port or to the public header.
 
 ### Staging order
 
+0. With G8, raise the stored minimum when it is due (above).
 1. Record `{slot, version, requested = false}` (TR8).
 2. Erase every sector that is not blank, header sector first, then blank-check the whole slot, trailer included (TR9).
 3. Write the body (TR10), then the header with the write block that holds the magic last (TR11).
@@ -56,6 +80,7 @@ The core includes `src/update_agent_port.h`, a private header that no usage targ
 | Verify | `crux_update_port_hash_*`, `crux_update_port_signature_verify()` | SHA-256 in two independent contexts. The public key is the provider's input. |
 | Progress | `crux_update_port_progress()` | Called between sector operations, for example to feed a watchdog. May call `crux_update_cancel()` only. |
 | Image state | `crux/image_state.h` | The public contract and one of its providers. |
+| Security counter (G8 only) | `crux_update_port_counter_load()`, `crux_update_port_counter_store()`, `crux_update_port_counter_corrupt()`, `crux_update_port_running_read()` | `load()` returns OK, empty, failed integrity check or unreadable. `store()` returns true only when the value is durable, and refuses a value lower than a valid stored one; after a cut, `load()` returns the new or the previous value, never a mixture. `corrupt()` is the report of a store that failed its integrity check, for a security event. `running_read()` reads the running image's slot, read only. A composition without the option links none of them. |
 
 The source is the caller's: a size and a random-access read. `crux_update_source_memory()` makes one over a buffer.
 
@@ -70,6 +95,8 @@ The source is the caller's: a size and a random-access read. `crux_update_source
 | Verify | PSA Crypto: SHA-256, and ECDSA P-256 over the digest after the DER signature entry is converted to raw r and s (`src/update_agent_der.h`) | `crux_update_zephyr_public_key()`: an uncompressed P-256 point |
 | Progress | none | `crux_update_port_progress()` |
 | Image state | Slots through `boot_image_load_header()`, `boot_read_swap_state()` and `boot_set_next()`; boot data through `blinfo_lookup()` (`CONFIG_CRUX_IMAGE_STATE_BLINFO`) | `CONFIG_RETENTION_BOOTLOADER_INFO_OUTPUT_FUNCTION`, or the composition's own `crux_image_port_shared_data_get()` |
+| Security counter, running-image read | Flash areas: the slot that the boot record names as running, bounds-checked, read only | none |
+| Security counter store and report | none: Crux has no provider yet. `CONFIG_CRUX_UPDATE_AGENT_COUNTER` needs one that selects `CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE`; the `native_sim` suite uses a RAM fake. | The provider |
 
 `components/update_agent/ports/zephyr/update_agent_zephyr.h` declares the composition inputs. How a product obtains the public key is open question Q3 of the proposal.
 
@@ -81,7 +108,15 @@ A CRA point in this table is an engineering mapping to Annex I of the EU Cyber R
 | --- | --- | --- |
 | Test boot first, confirm by the application, revert by the bootloader | Standard (not verified here) | MCUboot's design, as the [image state contract proposal](plans/image-state-contract-proposal.md) records it. Not read again for this change. |
 | Strictly newer version, checked by the application before any write | Project-specific workaround for a standard requirement (not verified here) | Proposal U3 and owner decisions 4 and 5. The planning record cites RFC 9019 and MCUboot's overwrite-only downgrade prevention; neither was read for this change. |
-| Anti-rollback is gate G5 only. The agent reads no security counter entry, and neither boot composition turns on MCUboot's hardware downgrade prevention (`CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION`). Whether to turn it on together with RAM load and revert is an open decision. | Project-specific (owner decision D4: an application-side check only until D1, [HAB status page](boot-hab-status.md#owner-decisions-on-record)) | Verified on repository source: the agent looks up only the SHA-256 and signature entries (`src/update_agent_image.h`). Neither `mcuboot.conf` of the [boot composition](boot-composition.md) or the [eMMC boot path](boot-emmc-boot-path.md) sets the option. Verified on pinned source: in `boot/zephyr/Kconfig` at MCUboot `725d63c9` it is part of an optional choice with no default. |
+| Anti-rollback is an application-side check: gate G5, and with the counter option gate G8. Neither boot composition turns on MCUboot's hardware downgrade prevention (`CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION`). Whether to turn it on together with RAM load and revert is an open decision. | Project-specific (owner decision D4: an application-side check only until D1, [HAB status page](boot-hab-status.md#owner-decisions-on-record)) | Verified on repository source: without the option the agent looks up only the SHA-256 and signature entries (`src/update_agent_image.h`, `src/update_agent.c`). Neither `mcuboot.conf` of the [boot composition](boot-composition.md) or the [eMMC boot path](boot-emmc-boot-path.md) sets the option. Verified on pinned source: in `boot/zephyr/Kconfig` at MCUboot `725d63c9` it is part of an optional choice with no default. |
+| G8: a stored minimum, and refusal of an image with a lower security counter | Standard | RFC 9124 (SUIT information model), 3.2 "Monotonic Sequence Number" and REQ.SEC.SEQUENCE, read 2026-12-07: a device rejects a sequence number smaller than the one it holds. |
+| G8 refuses an image without a security counter entry | Standard | RFC 9124, 3.2: the element is required. An image without it would pass around the check. |
+| The stored minimum rises only after a confirmed trial boot, to a verified counter | Documented but optional | PSA Certified Firmware Update API 1.0, 4.2.1, 4.2.5 and 4.5.4, read 2026-12-07: a trial must be accepted explicitly to become permanent, without compromising rollback prevention. No source read states the exact moment of the raise; raising at staging would block the revert. |
+| The comparison value includes the running image's verified counter; a store that fails its integrity check falls back to it and is reported | Project-specific workaround (owner decision of 2026-12-07) | TUF specification section 5 and Uptane Standard 2.1.0 5.4.4, read 2026-12-07: errors should not leave a device unrecoverable; neither defines the handling of a damaged stored counter. Treating a damaged store as empty would reset the floor to zero. |
+| A store that fails its integrity check, with no verified running counter, refuses the update (fail closed) | Project-specific (owner decision Q2 of 2026-12-08) | No source read covers this case. |
+| A private provisioning function writes the first value, only from a confirmed image | Project-specific (owner decision Q1 of 2026-12-08) | No source read covers provisioning. |
+| Security counter entry: type `0x50`, a 4-byte little-endian value, in the protected area | Standard (MCUboot image format) | Verified on pinned source: `IMAGE_TLV_SEC_CNT` in `boot/bootutil/include/bootutil/image.h` at MCUboot `725d63c9`. Restated in `src/update_agent_image.h`. |
+| Protected area at most 1024 bytes | Project-specific | The core copies it into a static buffer of that size (`TLV_AREA_MAX` in `src/update_agent.c`) during the hash pass, so G8 reads the bytes that G6 hashed. |
 | Header and metadata layout: magic `0x96f3b83d`, RAM-load flag `0x20`, metadata magics `0x6907` and `0x6908`, entries of a 16-bit type and a 16-bit length, `SHA256` `0x10`, `ECDSA_SIG` `0x22` | Standard (MCUboot image format) | Verified on pinned source: MCUboot `725d63c9` (the revision `west.yml` pins), `boot/bootutil/include/bootutil/image.h`. Restated in `src/update_agent_image.h`, not copied. |
 | The signed range is header, body and protected area | Standard | Verified on pinned source for the pure-signature path: `boot/bootutil/src/image_validate.c` at `725d63c9`. That the SHA-256 entry covers the same range on the hashed path is Inference (the hashing function was not read). |
 | The agent looks for the SHA-256 and signature entries in the unprotected area only | Project-specific | The bootloader accepts the signature entry in either area (`image_validate.c`). An image that carries it in the protected area is refused, which is the safe side. |
@@ -107,10 +142,15 @@ A CRA point in this table is an engineering mapping to Annex I of the EU Cyber R
 | `UpdateAgent.power_cut_replay.<geometry>` | A cut at every medium operation of an attempt, as landed, torn and lost, once per slot geometry in `tests/update_agent/CMakeLists.txt`; after the reset the old image runs or the new image runs whole, and when the old image runs, a tampered image is then refused and a valid retry succeeds. In the `emmc512` geometry a torn slot write lands no bytes, so for slot writes a torn cut and a lost cut leave the same bytes; a torn erase or a torn contract write can differ from a lost one, and record store and clear treat torn as lost in every geometry. The geometries are provisional until [plan decision D8](plans/secure-boot-development-plan.md#6-decisions-the-owner-needs-to-make). Run in the Host setup above, over the simulated medium and a hand model of the bootloader only: nothing here shows how a real eMMC device or the real bootloader behaves on a power cut |
 | `UpdateAgent.nodiscard`, `UpdateAgent.boundary` | An ignored result fails the build; the public header and the core name no Zephyr, bootloader, NVS or PSA facility |
 | `UpdateAgent.encoding` | The record encoding rejects every single-bit flip, every torn prefix and every field outside its range; the DER signature conversion is strict |
+| `UpdateAgent.counter` | With the counter option: G8 against the stored minimum and the running counter; missing, unprotected, duplicate and malformed entries; each store result, the fall-back and the fail-closed case with their report; the raise at confirm and its retry at staging, never on trial and never lower; power cuts at the raise; provisioning, including its refusal while the image is on trial |
+| `UpdateAgent.counter_off` | Without the option: no counter port is called, and an image without an entry, with a lower counter or with a larger protected area is accepted as before |
+| `UpdateAgent.power_cut.counter_on`, `UpdateAgent.power_cut_replay.<geometry>.counter_on` | The power-cut suites above, repeated with the counter option |
 
 The fakes are not real facilities. The digest is not SHA-256 and the signature is not ECDSA: they stand in for the verify port. The bootloader is the image state contract's hand model, not MCUboot. A pass shows that the agent follows its own tables over these fakes, and nothing more.
 
 **The `native_sim` suite** (`tests/update_agent/zephyr`, run by `scripts/test-update-agent-native.sh`) runs the agent over the Zephyr providers, MCUboot's bootutil library on the flash simulator, NVS and TF-PSA-Crypto, with images signed by keys generated at run time. It covers a confirmed test boot, a revert, refusals that leave the staging slot untouched, the version rule against the model's transcription of MCUboot's `boot_compare_version()` (image state case V2), the NVS record with a cut at every byte of a store and a clear, a corrupt record that starts the agent with `record_lost`, and power cuts at sampled operations of a whole attempt followed by recovery. Between two boots a hand model of the bootloader applies the rules of the Host double; it is not MCUboot's loader and does not validate images. The suite supplies the boot data itself. **Result:** every case passed on `native_sim/native/64` in the CI check `update-agent-native-sim` of the `psa-crypto` job. The [evidence record](evidence/update-agent/package-results.md) gives the revision, the run and the mapping to the criteria of #297 for the first six cases. The corrupt-record case passed with them, 7 of 7, at `fcbedf9c` in [run 46834361115](https://github.com/wonny-labs/crux/actions/runs/46834361115). This is software evidence only ([ADR-0005](decisions/0005-native-sim-test-watchdog-for-system-consumers.md)). It shows nothing about a board or a real bootloader.
+
+A second configuration of the suite, `crux.update_agent.native.tf_psa_crypto.counter`, turns on `CONFIG_CRUX_UPDATE_AGENT_COUNTER` with a RAM fake of the counter store (`src/counter_store.c`). It runs the seven cases above with a counter entry in every image, and five more: a lower counter refused, the entry read from the signed protected area, the raise at confirm, the running image verified through the flash provider's running-image read, and provisioning. Its result is recorded in the pull request that adds it.
 
 **Not verified:**
 
@@ -119,6 +159,8 @@ The fakes are not real facilities. The digest is not SHA-256 and the signature i
 - Staging over a 512-byte write block on Zephyr, such as the `crux,flash-disk` driver: the `native_sim` suite runs only on the flash simulator, whose write block is 1. Only the Host suites cover 512.
 - PSA verification with known-answer vectors: no such case exists. The suite signs with keys generated at run time.
 - The boot data through `blinfo_lookup()` (`image_state_blinfo.c`): compiled by `update-agent-header-privacy`, never run. The suite sets `CONFIG_CRUX_IMAGE_STATE_BLINFO=n`, and no bootloader runs on `native_sim`.
-- An image signed by `imgtool`: the suite builds and signs its own images.
+- An image signed by `imgtool`: the suite builds and signs its own images, the security counter entry included.
+- A counter store provider: Crux has none, so neither a durable store nor its behaviour under a power cut is tested on Zephyr.
+- The running-image verification of G8 reports no progress, so a watchdog is not fed during it.
 - NVS garbage collection under a cut.
 - Board items (section U7 of the proposal): the real bootloader's select, erase and validation; how a real device tears a header, magic or flag write; erase durations and watchdog behaviour; any board or power-fixture case.

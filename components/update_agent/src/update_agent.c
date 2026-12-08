@@ -32,7 +32,7 @@
  */
 #define CHUNK_SIZE 512u
 #define STEP_MIN 256u
-#define TLV_AREA_MAX 1024u /* the unprotected metadata area, information header included */
+#define TLV_AREA_MAX 1024u /* a metadata area, information header included (protected: G8 only) */
 #define SNAPSHOT_TRIES 8u
 #define HEADER_MAGIC_SIZE 4u
 

@@ -204,11 +204,14 @@ Not a product image.
 The trailer is the state area at the end of an image slot (magic, `image_ok`, `copy_done`) that MCUboot and the image-state contract read and write.
 
 **Rollback protection.** A bootloader's refusal to start a firmware image older than a minimum stored on the device.
-Rollback protection is not enabled and the update agent reads no security counter ([update agent contract](update-agent-contract.md#design-choices-and-their-sources)).
+Rollback protection is not enabled in the bootloader. The update agent's experimental security counter check (gate G8, off by default) refuses an older image before it is staged ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
 Label: not verified.
 
 **Security counter.** An integer in a signed firmware image, separate from its version number, that a device can compare with a stored minimum for rollback protection.
 Label: not verified.
+
+**Stored minimum.** The lowest security counter that a device accepts, kept in non-volatile storage and never lowered. The update agent raises it after a confirmed trial boot ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
+Label: standard (RFC 9124, 3.2 "Monotonic Sequence Number").
 
 **HAB.** The i.MX RT boot ROM's check of the first-stage image.
 See the [HAB status page](boot-hab-status.md).
