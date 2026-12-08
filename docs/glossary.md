@@ -246,7 +246,9 @@ is kept as written, so each names the revision it was read at.
 **Budget.** The static resource check. The `Budget` job in `.github/workflows/framework.yml` builds `minimal` and
 `base`, reads the memory region table and the ROM and RAM reports, and `scripts/framework/budgets/check.py` compares them
 with `tests/framework/fixture/image/budgets/limits.json`, which declares a minimum percentage of free space per region for each
-configuration (placeholder values, 25 percent). It measures size only, not stack use, heap use or timing. A new
+configuration (25 percent, confirmed by the owner). `scripts/framework/budgets/delta.py` then compares the same
+numbers with `tests/framework/fixture/image/budgets/baseline.json` and warns, without failing the job, when one grows by
+2 percent or more. It measures size only, not stack use, heap use or timing. A new
 configuration needs a row in the limits file first, because the checker fails one that has none.
 
 **Scenario.** One Zephyr test application under `tests/framework/<name>`, with a `testcase.yaml` for Twister. A
