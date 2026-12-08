@@ -2,7 +2,8 @@
 # The update agent on native_sim/native/64 over its Zephyr providers and the real MCUboot bootutil
 # library (tests/update_agent/zephyr): a confirmed test boot, a revert, refused images, the version
 # rule against the bootloader model (case V2), the NVS record with a cut at every byte, a corrupt
-# record, and power cuts across a whole attempt. Software evidence only: no board, no bootloader
+# record, and power cuts across a whole attempt; a second configuration repeats them with the
+# security counter check and adds its cases. Software evidence only: no board, no bootloader
 # binary, no power fixture. The test images are signed with keys that the suite generates at run
 # time; no key is read or stored.
 #
@@ -56,12 +57,16 @@ with open(sys.argv[2], "w") as summary:
     for s in suites:
         for c in s.get("testcases", []):
             summary.write(f"{s['name']} {c.get('identifier')} {c.get('status')}\n")
-if len(suites) != 1 or suites[0]["status"] != "passed":
-    sys.exit(f"expected one passed configuration, got {[(s['name'], s['status']) for s in suites]}")
-cases = suites[0].get("testcases", [])
-expected = 7
-passed = [c for c in cases if c.get("status") == "passed"]
-if len(passed) != expected or len(cases) != expected:
-    sys.exit(f"expected {expected} passed cases, got {[(c.get('identifier'), c.get('status')) for c in cases]}")
-print(f"update agent native_sim: {len(passed)} cases passed (software evidence, no board)")
+# The default configuration, and the one with the security counter check, which adds five cases.
+expected = {"crux.update_agent.native.tf_psa_crypto": 7,
+            "crux.update_agent.native.tf_psa_crypto.counter": 12}
+got = {s["name"].rsplit("/", 1)[-1]: s for s in suites}
+if sorted(got) != sorted(expected) or any(s["status"] != "passed" for s in suites):
+    sys.exit(f"expected {sorted(expected)} passed, got {[(s['name'], s['status']) for s in suites]}")
+for name, count in expected.items():
+    cases = got[name].get("testcases", [])
+    passed = [c for c in cases if c.get("status") == "passed"]
+    if len(passed) != count or len(cases) != count:
+        sys.exit(f"{name}: expected {count} passed cases, got {[(c.get('identifier'), c.get('status')) for c in cases]}")
+    print(f"update agent native_sim, {name}: {len(passed)} cases passed (software evidence, no board)")
 PY

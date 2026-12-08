@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Shared pieces of the update agent's native_sim suite. */
 #ifndef CRUX_UPDATE_AGENT_NATIVE_SUITE_H
 #define CRUX_UPDATE_AGENT_NATIVE_SUITE_H
@@ -17,9 +18,29 @@ extern const crux_update_config_t suite_config;
 
 /* image.c: signed test images in the MCUboot layout, with keys generated at run time. */
 void image_keys_init(void);
-/** Builds an image of the version; @p foreign_key signs it with a key the agent does not trust. */
+/**
+ * Builds an image of the version; @p foreign_key signs it with a key the agent does not trust.
+ * With CONFIG_CRUX_UPDATE_AGENT_COUNTER the image carries a protected security counter entry of
+ * 1, so the cases written for the default configuration keep their meaning.
+ */
 size_t image_build(uint8_t *out, size_t capacity, uint8_t major, uint8_t minor, uint16_t revision,
                    bool foreign_key);
+/** As image_build(), with a protected security counter entry of @p counter, or none. */
+size_t image_build_counter(uint8_t *out, size_t capacity, uint8_t major, uint8_t minor,
+                           uint16_t revision, bool foreign_key, bool counter_entry,
+                           uint32_t counter);
+
+/* counter_store.c: the fake security counter store of the configuration with the check on. */
+typedef enum {
+    COUNTER_STORE_OK = 0,
+    COUNTER_STORE_EMPTY = 1,
+    COUNTER_STORE_CORRUPT = 2
+} counter_store_state_t;
+/** Sets the store and clears the call counts. */
+void counter_store_set(counter_store_state_t state, uint32_t value);
+counter_store_state_t counter_store_get(uint32_t *value);
+size_t counter_store_calls(void);
+size_t counter_store_corrupt_calls(void);
 /** The public key of the trusted signing key, as an uncompressed point. */
 void image_public_key(const uint8_t **key, size_t *length);
 

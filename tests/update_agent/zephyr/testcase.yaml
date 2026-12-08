@@ -6,3 +6,8 @@ tests:
   crux.update_agent.native.tf_psa_crypto:
     tags: [crux, update_agent, psa-tf-psa-crypto]
     extra_args: EXTRA_CONF_FILE=tf-psa-crypto.conf
+  crux.update_agent.native.tf_psa_crypto.counter:
+    tags: [crux, update_agent, psa-tf-psa-crypto]
+    extra_args: EXTRA_CONF_FILE=tf-psa-crypto.conf
+    extra_configs:
+      - CONFIG_CRUX_UPDATE_AGENT_COUNTER=y
