@@ -1,0 +1,48 @@
+/*
+ * The emmc configuration: the slots move from native_sim's flash simulator to Crux's eMMC model
+ * through the crux,flash-disk driver, with a write block of one 512-byte sector and 4 KiB pages,
+ * as the eMMC boot composition's application overlay places them. The attempt record partition
+ * (app.overlay) stays on the flash simulator, because NVS refuses a write block above 32 bytes.
+ * The eMMC model and the driver node follow tests/native/emmc_flash_disk/app.overlay.
+ */
+
+/delete-node/ &slot0_partition;
+/delete-node/ &slot1_partition;
+
+/ {
+	emmc_sim0: emmc_sim {
+		compatible = "crux,emmc-sim";
+		status = "okay";
+
+		mmc {
+			compatible = "zephyr,mmc-disk";
+			disk-name = "MMC";
+			bus-width = <4>;
+			status = "okay";
+		};
+	};
+
+	mmcflash: flash_disk {
+		compatible = "crux,flash-disk";
+		disk-name = "MMC";
+		write-block-size = <512>;
+		erase-block-size = <4096>;
+		status = "okay";
+
+		/* Two 64 KiB slots at the start of the user area, on pages of erase-block-size. */
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			slot0_partition: partition@0 {
+				label = "image-0";
+				reg = <0x00000000 0x00010000>;
+			};
+			slot1_partition: partition@10000 {
+				label = "image-1";
+				reg = <0x00010000 0x00010000>;
+			};
+		};
+	};
+};
