@@ -5,13 +5,14 @@ manifest:
   version: "1.2"
 
   # Fetch the optional modules that the application template needs: Mbed TLS and
-  # TF-PSA-Crypto for web management, and the test-only picolibc of the native_sim
-  # build. The import of Crux below blocks the wolf projects of the same group by
-  # name, so this fetches no GPL stack. No revision is repeated here. Check the
-  # licences of the modules before you distribute a binary.
+  # TF-PSA-Crypto for web management, the test-only picolibc of the native_sim
+  # build, and MCUboot (Apache-2.0) for the signed build of app/sysbuild.conf. The
+  # import of Crux below blocks the wolf projects of the same group by name, so this
+  # fetches no GPL stack. No revision is repeated here. Check the licences of the
+  # modules before you distribute a binary.
   # Crux has another optional group, crux-reliance, for the GPLv2 Reliance Edge
   # file system source. It stays off, and its licence needs the same check.
-  group-filter: [+crux-secure-management, +crux-framework-test]
+  group-filter: [+crux-secure-management, +crux-framework-test, +crux-boot]
 
   remotes:
     - name: crux
