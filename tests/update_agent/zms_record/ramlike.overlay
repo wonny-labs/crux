@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Configuration ramlike, on top of app.overlay: the record partition moves to native_sim's flash
+ * simulator, which ramlike.conf builds without explicit erase, in the unused upper half of its
+ * 2 MiB. Two 4 KiB sectors, the size of the agent suite's partition.
+ */
+/delete-node/ &crux_update_record_partition;
+
+&flash0 {
+    partitions {
+        crux_update_record_partition: partition@100000 {
+            compatible = "zephyr,mapped-partition";
+            label = "crux-update-record";
+            reg = <0x00100000 0x00002000>;
+        };
+    };
+};

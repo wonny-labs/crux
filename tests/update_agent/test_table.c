@@ -409,6 +409,24 @@ static void start_cases(void)
     CHECK(status_now().record_lost);
     CHECK(!status_now().attempt_present);
 
+    /*
+     * A provider that loses its record on a power cut, as the ZMS provider does when ZMS cannot
+     * mount, relies on this: the agent still stores the next attempt's record, and record_lost
+     * belongs to the start that found the loss.
+     */
+    CASE("TR5, TR8: after record_lost the next attempt stores its record; the next start reads it");
+    use_image(1, 1, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+    {
+        crux_image_attempt_t stored = {0};
+        CHECK(medium_record_get(&stored));
+        CHECK(stored.requested);
+    }
+    reboot_and_start();
+    CHECK(!status_now().record_lost);
+    CHECK(status_now().attempt_present);
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+
     CASE("START: a NULL config or a zero header size is an invalid argument and starts nothing");
     medium_init();
     CHECK_INT(CRUX_UPDATE_ERR_INVALID_ARGUMENT, crux_update_start(NULL));
