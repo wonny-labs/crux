@@ -18,11 +18,12 @@ static uint8_t running[MEDIUM_IMAGE_MAX];
 #define COUNTER_VALUE_OFFSET (MEDIUM_HEADER_SIZE + 3000u + 8u) /* protected info + entry header */
 
 /* An image of version 1.minor.0 whose protected security counter entry holds @p counter. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): version and counter are distinct inputs
 static size_t build_counter(uint8_t *out, uint8_t minor, uint32_t counter)
 {
     medium_image_spec_t spec = medium_image_default(1, minor, 0);
     spec.security_counter = counter;
-    return medium_image_build(&spec, out, MEDIUM_IMAGE_MAX);
+    return medium_image_build(&spec, out, (size_t)MEDIUM_IMAGE_MAX);
 }
 
 static size_t build_spec(const medium_image_spec_t *spec)
@@ -710,6 +711,7 @@ static void durability(void)
 
 static crux_update_result_t provision_from_hook;
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the progress port fixes this signature
 static void provision_hook(crux_update_state_t phase, uint32_t done, uint32_t total)
 {
     (void)phase;
