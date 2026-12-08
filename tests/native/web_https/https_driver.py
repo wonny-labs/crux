@@ -717,6 +717,35 @@ def run_cases(cases):
     return failures
 
 
+# TEMPORARY, NOT TO MERGE (PR #732): repeat the silent reader case after the suite, to estimate how often
+# its fill guard fails over TLS. Its failures are printed and counted here, not in the exit status.
+TEMPORARY_REPEAT = 40
+
+
+def temporary_repeat_silent_reader(count):
+    case = suite.case_silent_reader_of_plain_answers_does_not_stall_others
+    kept = suite.results.get("silent_reader_of_plain_answers")
+    outcomes = []
+    for index in range(count):
+        try:
+            case()
+            error = None
+        except Exception as failure:  # Record every failure, and go on.
+            error = f"{type(failure).__name__}: {str(failure)[:200]}"
+        measured = suite.results.get("silent_reader_of_plain_answers")
+        outcomes.append({"pass": error is None, "error": error, "measured": measured})
+        print(f"REPEAT {index + 1}/{count} {'PASS' if error is None else 'FAIL'} {error or ''} "
+              f"{json.dumps(measured, sort_keys=True)}", flush=True)
+        if error is not None:
+            suite.print_image_log_tail(log_path)
+        time.sleep(suite.INACTIVITY_S + 0.5)
+    suite.results["silent_reader_of_plain_answers"] = kept
+    failed = sum(1 for outcome in outcomes if not outcome["pass"])
+    print(f"REPEAT silent_reader_of_plain_answers_does_not_stall_others over TLS ({profile}): "
+          f"{failed} of {count} failed", flush=True)
+    results["temporary_repeat"] = {"count": count, "failed": failed}
+
+
 def main():
     global profile, CA, log_path
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -740,6 +769,8 @@ def main():
         start(args.executable, log)
         try:
             failures += run_cases(cases)
+            if TEMPORARY_REPEAT and not wanted:
+                temporary_repeat_silent_reader(TEMPORARY_REPEAT)
             if args.firefox:
                 def case_firefox():
                     firefox(args.firefox)
