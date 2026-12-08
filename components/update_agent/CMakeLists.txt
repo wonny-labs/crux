@@ -35,3 +35,15 @@ add_library(crux_update_agent INTERFACE)
 add_library(crux::update_agent ALIAS crux_update_agent)
 target_link_libraries(crux_update_agent INTERFACE crux_update_agent_api crux_update_agent_core
     crux::image_state)
+
+# The provider of crux_update_port_counter_corrupt over the security event contract, which a
+# composition with the counter check links by name. It is an object target, so that a final link
+# always takes it, and a second provider of the port is a duplicate symbol.
+if(CRUX_BUILD_SECURITY_EVENT)
+    add_library(crux_update_agent_security_events OBJECT src/update_agent_security_events.c)
+    target_include_directories(crux_update_agent_security_events PRIVATE src)
+    target_link_libraries(crux_update_agent_security_events
+        PRIVATE crux_update_agent_api crux_security_event_api)
+    target_compile_options(crux_update_agent_security_events PRIVATE -Wall -Wextra -Wpedantic
+        -Werror)
+endif()

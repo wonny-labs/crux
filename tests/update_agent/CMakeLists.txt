@@ -133,3 +133,16 @@ add_test(NAME UpdateAgent.boundary
     COMMAND ${CMAKE_COMMAND} -DCOMPONENT_DIR=${UPDATE_AGENT_DIR}
         -P ${CMAKE_CURRENT_LIST_DIR}/check_boundary.cmake)
 set_tests_properties(UpdateAgent.boundary PROPERTIES TIMEOUT 20)
+
+# The security event provider of the counter check, against the recording fake of the contract.
+# Both exist only when Crux builds the security event component and its tests.
+if(TARGET crux_update_agent_security_events AND TARGET crux_security_event_fake)
+    add_executable(update_agent_security_events test_security_events.c harness.c)
+    target_include_directories(update_agent_security_events PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+        ${UPDATE_AGENT_DIR}/src)
+    target_link_libraries(update_agent_security_events PRIVATE crux_update_agent_security_events
+        crux_security_event_fake crux_update_agent_api Threads::Threads)
+    target_compile_options(update_agent_security_events PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME UpdateAgent.security_events COMMAND update_agent_security_events)
+    set_tests_properties(UpdateAgent.security_events PROPERTIES TIMEOUT 20)
+endif()

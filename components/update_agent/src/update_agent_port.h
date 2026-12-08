@@ -119,7 +119,8 @@ bool crux_update_port_running_read(uint32_t offset, void *data, uint32_t length)
  * during an update or after a confirm. @p recovered is true
  * when the stored minimum fell back to the running image's verified security counter @p value,
  * and false when no verified running counter exists and the update was refused (@p value is then
- * 0). The composition records a security event. It must not call any function of the agent.
+ * 0). The composition records a security event: crux_update_agent_security_events implements
+ * this port over crux_security_event_emit(). It must not call any function of the agent.
  */
 void crux_update_port_counter_corrupt(bool recovered, uint32_t value);
 
