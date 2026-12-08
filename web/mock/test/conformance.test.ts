@@ -69,7 +69,7 @@ for (const operation of spec.operations.values()) {
 }
 
 test('every operation in the specification has a route in the mock, with no forced answer', async () => {
-  assert.equal(spec.operations.size, 14);
+  assert.equal(spec.operations.size, 15);
   for (const operation of spec.operations.values()) {
     harness.mock.control.reset();
     harness.jar.clear();
