@@ -3,7 +3,9 @@
  * boot that is confirmed, a test boot that reverts, refused images that leave the staging slot
  * untouched, the record provider's store contract with a cut at every byte (row U2), and power
  * cuts across a whole attempt with the recovery that follows (row U5). Between two boots the hand
- * model of the bootloader runs (model.c). Software evidence only (ADR-0005).
+ * model of the bootloader runs (model.c). The emmc configuration runs the same cases with the slots
+ * on the eMMC model (write block 512) instead of the flash simulator, except the power cuts, and
+ * adds a geometry case. Software evidence only (ADR-0005).
  */
 #include "image_state_port.h"
 #include "suite.h"
@@ -312,6 +314,11 @@ static bool cut_point_sampled(uint32_t n, uint32_t total)
     return n < 64u || n + 160u > total || n % 97u == 0;
 }
 
+/*
+ * The cut freezes only the flash simulator (flash_cut.c). With the slots on the eMMC model it would
+ * reach the record alone, so the emmc configuration leaves this case out.
+ */
+#if !SUITE_SLOTS_ON_EMMC
 ZTEST(update_agent_native, test_power_cut_across_an_attempt)
 {
     flash_cut_arm(UINT32_MAX);
@@ -352,3 +359,28 @@ ZTEST(update_agent_native, test_power_cut_across_an_attempt)
     }
     printk("power cut cases: %u of %u operations\n", cases, total);
 }
+#endif /* !SUITE_SLOTS_ON_EMMC */
+
+#if SUITE_SLOTS_ON_EMMC
+/*
+ * The emmc configuration really stages on 512-byte blocks: the slot provider reports the eMMC
+ * sector as the write block, bootutil's trailer alignment is at least that block (else
+ * boot_write_trailer() refuses each flag write), and the staged slot's header block reads back
+ * as the image.
+ */
+ZTEST(update_agent_native, test_slots_on_emmc_use_a_512_byte_write_block)
+{
+    crux_update_port_slot_geometry_t geo;
+    zassert_true(crux_update_port_slot_geometry(1, &geo), "no geometry for the staging slot");
+    zassert_equal(geo.write_block, 512u, "write block %u", geo.write_block);
+    zassert_equal(geo.sector_size % geo.write_block, 0u, "sector %u", geo.sector_size);
+    zassert_true((uint32_t)BOOT_MAX_ALIGN >= geo.write_block,
+                 "BOOT_MAX_ALIGN %u below the write block %u", (unsigned)BOOT_MAX_ALIGN,
+                 geo.write_block);
+
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "begin failed");
+    uint8_t block[512];
+    zassert_true(crux_update_port_slot_read(1, 0, block, sizeof(block)), "slot read failed");
+    zassert_mem_equal(block, candidate, sizeof(block), "the header block differs");
+}
+#endif /* SUITE_SLOTS_ON_EMMC */
