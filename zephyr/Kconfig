@@ -372,8 +372,11 @@ config CRUX_UPDATE_AGENT_COUNTER_STORE
     bool
     help
       Selected by a provider of the update agent's security counter store, its corrupt-store
-      report and its provisioning caller (components/update_agent/src/update_agent_port.h). Crux
-      has no such provider yet; the native_sim test application selects it with a fake store.
+      report and its provisioning caller (components/update_agent/src/update_agent_port.h). The
+      provider keeps two independent copies, and its storage must survive a product reset and any
+      erase of product data: it must not share storage with the attempt record, the settings or a
+      file system that a factory reset erases. Crux has no such provider yet; the native_sim test
+      application selects it with a fake store.
 
 config CRUX_UPDATE_AGENT_COUNTER
     bool "Experimental: refuse an image whose security counter is below the stored minimum"

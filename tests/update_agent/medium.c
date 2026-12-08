@@ -44,8 +44,8 @@ static bool geometry_fails;
 static size_t progress_calls;
 static void (*progress_hook)(crux_update_state_t, uint32_t, uint32_t);
 
-static medium_counter_state_t counter_state;
-static uint32_t counter_value;
+static medium_counter_state_t counter_state[MEDIUM_COUNTER_COPIES];
+static uint32_t counter_value[MEDIUM_COUNTER_COPIES];
 static bool counter_store_fails;
 static size_t counter_store_calls;
 static size_t counter_load_calls;
@@ -232,8 +232,7 @@ void medium_init(void)
     geometry_fails = false;
     progress_calls = 0;
     progress_hook = NULL;
-    counter_state = MEDIUM_COUNTER_OK;
-    counter_value = 1;
+    medium_counter_set(MEDIUM_COUNTER_OK, 1);
     counter_store_fails = false;
     counter_store_calls = 0;
     counter_load_calls = 0;
@@ -443,16 +442,38 @@ void medium_fail_slot_geometry(bool fails)
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in medium.h
 void medium_counter_set(medium_counter_state_t state, uint32_t value)
 {
-    counter_state = state;
-    counter_value = value;
+    for (uint32_t c = 0; c < MEDIUM_COUNTER_COPIES; c++) {
+        medium_counter_copy_set(c, state, value);
+    }
 }
 
 medium_counter_state_t medium_counter_get(uint32_t *value)
 {
-    if (value != NULL) {
-        *value = counter_value;
+    for (uint32_t c = 1; c < MEDIUM_COUNTER_COPIES; c++) {
+        if (counter_state[c] != counter_state[0] ||
+            (counter_state[0] == MEDIUM_COUNTER_OK && counter_value[c] != counter_value[0])) {
+            return MEDIUM_COUNTER_MIXED;
+        }
     }
-    return counter_state;
+    if (value != NULL) {
+        *value = counter_value[0];
+    }
+    return counter_state[0];
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in medium.h
+void medium_counter_copy_set(uint32_t copy, medium_counter_state_t state, uint32_t value)
+{
+    counter_state[copy] = state;
+    counter_value[copy] = value;
+}
+
+medium_counter_state_t medium_counter_copy_get(uint32_t copy, uint32_t *value)
+{
+    if (value != NULL) {
+        *value = counter_value[copy];
+    }
+    return counter_state[copy];
 }
 
 void medium_counter_fail_next_store(bool fails)
@@ -661,12 +682,15 @@ bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_S
            memcmp(signature, expected, FAKE_SIGNATURE_SIZE) == 0;
 }
 
-crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t *value)
+crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t copy, uint32_t *value)
 {
     counter_load_calls++;
-    switch (counter_state) {
+    if (copy >= MEDIUM_COUNTER_COPIES) {
+        return CRUX_UPDATE_PORT_COUNTER_IO;
+    }
+    switch (counter_state[copy]) {
     case MEDIUM_COUNTER_OK:
-        *value = counter_value;
+        *value = counter_value[copy];
         return CRUX_UPDATE_PORT_COUNTER_OK;
     case MEDIUM_COUNTER_EMPTY:
         return CRUX_UPDATE_PORT_COUNTER_EMPTY;
@@ -677,23 +701,32 @@ crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t *value)
     }
 }
 
-/* The store contract: durable on true, old or new after a cut, never lower than a valid value. */
-bool crux_update_port_counter_store(uint32_t value)
+/*
+ * The store contract for one copy: durable on true, the other copy untouched, never lower than a
+ * valid value. After a cut the copy holds the previous value (lost) or fails its integrity check
+ * (torn). The operation's offset is the copy.
+ */
+bool crux_update_port_counter_store(uint32_t copy, uint32_t value)
 {
     counter_store_calls++;
     if (counter_store_fails) {
         counter_store_fails = false;
         return false;
     }
-    if (counter_state == MEDIUM_COUNTER_IO ||
-        (counter_state == MEDIUM_COUNTER_OK && value < counter_value)) {
+    if (copy >= MEDIUM_COUNTER_COPIES || counter_state[copy] == MEDIUM_COUNTER_IO ||
+        (counter_state[copy] == MEDIUM_COUNTER_OK && value < counter_value[copy])) {
         return false;
     }
-    if (op_begin(MEDIUM_OP_COUNTER_STORE, 0, value, 4) != OP_FULL) {
-        return false; /* torn or lost: the previous value stays */
+    op_effect_t result = op_begin(MEDIUM_OP_COUNTER_STORE, 0, copy, 4);
+    if (result == OP_TORN) {
+        counter_state[copy] = MEDIUM_COUNTER_CORRUPT;
+        return false;
     }
-    counter_state = MEDIUM_COUNTER_OK;
-    counter_value = value;
+    if (result != OP_FULL) {
+        return false; /* lost: the previous value stays */
+    }
+    counter_state[copy] = MEDIUM_COUNTER_OK;
+    counter_value[copy] = value;
     return true;
 }
 

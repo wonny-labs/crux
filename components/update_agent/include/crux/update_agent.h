@@ -101,7 +101,8 @@ typedef enum {
         security counter entry, or its value is below the stored minimum. */
     CRUX_UPDATE_ERR_COUNTER = -21,
     /** The security counter check is built in, and the stored minimum could not be read or
-        written, or failed its integrity check while the running image could not be verified. */
+        written, or was empty or failed its integrity check while the running image could not be
+        verified. */
     CRUX_UPDATE_ERR_COUNTER_IO = -22
 } crux_update_result_t;
 

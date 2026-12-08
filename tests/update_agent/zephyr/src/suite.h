@@ -30,15 +30,18 @@ size_t image_build_counter(uint8_t *out, size_t capacity, uint8_t major, uint8_t
                            uint16_t revision, bool foreign_key, bool counter_entry,
                            uint32_t counter);
 
-/* counter_store.c: the fake security counter store of the configuration with the check on. */
+/* counter_store.c: the fake counter store, two copies, of the configuration with the check on. */
 typedef enum {
     COUNTER_STORE_OK = 0,
     COUNTER_STORE_EMPTY = 1,
-    COUNTER_STORE_CORRUPT = 2
+    COUNTER_STORE_CORRUPT = 2,
+    COUNTER_STORE_MIXED = 3 /**< counter_store_get() only: the copies differ. */
 } counter_store_state_t;
-/** Sets the store and clears the call counts. */
+/** Sets both copies and clears the call counts. */
 void counter_store_set(counter_store_state_t state, uint32_t value);
+/** The state of both copies, and the value when it is OK; MIXED when the copies differ. */
 counter_store_state_t counter_store_get(uint32_t *value);
+/** Store calls, one per copy written. */
 size_t counter_store_calls(void);
 size_t counter_store_corrupt_calls(void);
 /** The public key of the trusted signing key, as an uncompressed point. */

@@ -304,12 +304,29 @@ static void store_results(void)
     CHECK_INT(5, stored_value());
     CHECK_INT(0, medium_counter_corrupt_calls());
 
-    CASE("An empty store and a running image that does not verify: no minimum, no raise");
+    CASE("empty_store_unverified_running_refuses (E3): COUNTER_IO, no write, no report");
     fresh_with(5, 5, false, MEDIUM_COUNTER_EMPTY, 0);
-    size = build_counter(image, 6, 1);
-    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
-    CHECK_INT(0, medium_counter_store_calls());
+    size = build_counter(image, 6, 9);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
+    CHECK_INT(0, medium_counter_corrupt_calls());
     CHECK_INT(MEDIUM_COUNTER_EMPTY, medium_counter_get(NULL));
+
+    CASE("E3: an empty store and a running image that cannot be read refuse");
+    fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
+    medium_running_read_fails(true);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
+
+    CASE("E3: an empty store and a running image without a counter entry refuse");
+    medium_init();
+    {
+        medium_image_spec_t spec = medium_image_default(1, 5, 0);
+        spec.counter_entry = MEDIUM_COUNTER_ENTRY_NONE;
+        size_t running_size = medium_image_build(&spec, running, sizeof(running));
+        medium_slot_load(0, running, running_size, true);
+    }
+    medium_counter_set(MEDIUM_COUNTER_EMPTY, 0);
+    start_ok();
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
 
     CASE("running_image_unverified_skips_raise: bad signature, stored minimum only");
     fresh_with(5, 5, false, MEDIUM_COUNTER_OK, 3);
@@ -517,22 +534,178 @@ static void power_cuts(void)
     size = build_counter(image, 6, 6);
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
 
+    /*
+     * A cut at the store of the first or the second copy (E1): the copy that was cut holds the
+     * new value, the old one or fails its check, the other copy is untouched, and the next staging
+     * brings both copies to the running counter.
+     */
     static const medium_cut_t modes[] = {MEDIUM_CUT_LANDS, MEDIUM_CUT_TORN, MEDIUM_CUT_LOST};
-    for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
-        CASE("cut_during_raise: old or new value, and the next raise completes");
-        fresh(5, 5, MEDIUM_COUNTER_OK, 5);
-        size = build_counter(image, 7, 7);
-        CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
-        reboot_and_start();
-        medium_cut_at(op, modes[m]);
-        CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
-        reboot_and_start();
-        uint32_t value = stored_value();
-        CHECK(value == (modes[m] == MEDIUM_CUT_LANDS ? 7u : 5u));
-        size = build_counter(image, 8, 8);
-        CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
-        CHECK_INT(7, stored_value());
+    for (uint32_t copy = 0; copy < MEDIUM_COUNTER_COPIES; copy++) {
+        for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
+            CASE("cut_during_raise: the cut copy is old, new or damaged; the next raise completes");
+            fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+            size = build_counter(image, 7, 7);
+            CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+            reboot_and_start();
+            medium_cut_at(op + copy, modes[m]);
+            CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+            reboot_and_start();
+            uint32_t value = 0;
+            medium_counter_state_t cut = medium_counter_copy_get(copy, &value);
+            if (modes[m] == MEDIUM_CUT_TORN) {
+                CHECK_INT(MEDIUM_COUNTER_CORRUPT, cut);
+            } else {
+                CHECK_INT(MEDIUM_COUNTER_OK, cut);
+                CHECK_INT(modes[m] == MEDIUM_CUT_LANDS ? 7 : 5, value);
+            }
+            CHECK_INT(MEDIUM_COUNTER_OK, medium_counter_copy_get(1u - copy, &value));
+            CHECK_INT(copy == 0 ? 5 : 7, value);
+            size = build_counter(image, 8, 8);
+            CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+            CHECK_INT(7, stored_value());
+        }
     }
+}
+
+static void expect_copies(uint32_t first, uint32_t second)
+{
+    uint32_t value = 0;
+    CHECK_INT(MEDIUM_COUNTER_OK, medium_counter_copy_get(0, &value));
+    CHECK_INT(first, value);
+    CHECK_INT(MEDIUM_COUNTER_OK, medium_counter_copy_get(1, &value));
+    CHECK_INT(second, value);
+}
+
+static void copies(void)
+{
+    size_t size;
+
+    CASE("copy_corrupt_uses_other_copy (E1): the valid copy is the minimum; no report, no write");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 7);
+    medium_counter_copy_set(0, MEDIUM_COUNTER_CORRUPT, 0);
+    size = build_counter(image, 6, 6);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER);
+    CHECK_INT(0, medium_counter_corrupt_calls());
+
+    CASE("copy_corrupt_repaired_at_staging (E1): one write, to the damaged copy, before TR8");
+    size = build_counter(image, 6, 7);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    expect_copies(7, 7);
+    CHECK_INT(1, medium_counter_store_calls());
+    {
+        size_t store = medium_op_find(MEDIUM_OP_COUNTER_STORE, 0);
+        size_t record = medium_op_find(MEDIUM_OP_RECORD_STORE, UINT32_MAX);
+        CHECK(store != 0 && store < record);
+    }
+    CHECK_INT(0, medium_counter_corrupt_calls());
+
+    CASE("E1: the second copy is repaired from the first");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 7);
+    medium_counter_copy_set(1, MEDIUM_COUNTER_CORRUPT, 0);
+    size = build_counter(image, 6, 7);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    expect_copies(7, 7);
+    CHECK(medium_op_find(MEDIUM_OP_COUNTER_STORE, 1) != 0);
+    CHECK_INT(0, medium_op_find(MEDIUM_OP_COUNTER_STORE, 0));
+
+    CASE("copies_differ_higher_wins (E1): a raise cut between the copies keeps the new value");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 7);
+    medium_counter_copy_set(1, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 6, 6);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER);
+    size = build_counter(image, 6, 7);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    expect_copies(7, 7);
+    CHECK_INT(1, medium_counter_store_calls());
+
+    CASE("E1: an empty copy beside a valid one is repaired, with no report");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    medium_counter_copy_set(1, MEDIUM_COUNTER_EMPTY, 0);
+    size = build_counter(image, 6, 5);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    expect_copies(5, 5);
+    CHECK_INT(0, medium_counter_corrupt_calls());
+
+    CASE("E1: a damaged copy is repaired from the other when the running image does not verify");
+    fresh_with(5, 5, false, MEDIUM_COUNTER_OK, 7);
+    medium_counter_copy_set(0, MEDIUM_COUNTER_CORRUPT, 0);
+    size = build_counter(image, 6, 6);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER);
+    size = build_counter(image, 6, 7);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    expect_copies(7, 7);
+
+    CASE("E1: both copies damaged apply the damaged-store rules: fall back and report");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 0);
+    medium_counter_copy_set(0, MEDIUM_COUNTER_CORRUPT, 0);
+    medium_counter_copy_set(1, MEDIUM_COUNTER_CORRUPT, 0);
+    size = build_counter(image, 6, 4);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER);
+    CHECK_INT(1, medium_counter_corrupt_calls());
+    CHECK(medium_counter_corrupt_recovered());
+    size = build_counter(image, 6, 5);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    expect_copies(5, 5);
+
+    CASE("E1: a damaged copy beside an empty one applies the damaged-store rules (Q2)");
+    fresh_with(5, 5, false, MEDIUM_COUNTER_EMPTY, 0);
+    medium_counter_copy_set(0, MEDIUM_COUNTER_CORRUPT, 0);
+    size = build_counter(image, 6, 9);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
+    CHECK_INT(1, medium_counter_corrupt_calls());
+    CHECK(!medium_counter_corrupt_recovered());
+
+    CASE("E1: an unreadable copy refuses even when the other copy is valid");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    medium_counter_copy_set(1, MEDIUM_COUNTER_IO, 0);
+    size = build_counter(image, 6, 9);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
+
+    CASE("E1: the raise at confirm writes both copies and repairs a damaged one");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 7, 7);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    reboot_and_start();
+    medium_counter_copy_set(1, MEDIUM_COUNTER_CORRUPT, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+    expect_copies(7, 7);
+    CHECK_INT(0, medium_counter_corrupt_calls());
+
+    CASE("E1: provisioning repairs a damaged copy from the other");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    medium_counter_copy_set(0, MEDIUM_COUNTER_CORRUPT, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
+    expect_copies(5, 5);
+    CHECK_INT(1, medium_counter_store_calls());
+}
+
+static void durability(void)
+{
+    size_t size;
+    size_t stores;
+
+    CASE("store_survives_acknowledge (E4): acknowledge and the next start write no counter");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    stage_and_confirm(7, 7);
+    stores = medium_counter_store_calls();
+    reboot_and_start();
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_acknowledge());
+    reboot_and_start();
+    CHECK_INT(stores, medium_counter_store_calls());
+    expect_copies(7, 7);
+
+    CASE("E4: a lost record and a failed attempt with its acknowledge leave the store");
+    medium_record_set_unreadable(true);
+    reboot_and_start();
+    CHECK(status_now().record_lost);
+    medium_record_set_unreadable(false);
+    medium_fail_next_slot_erase(true);
+    size = build_counter(image, 8, 8);
+    CHECK(begin(image, size) != CRUX_UPDATE_OK);
+    CHECK_INT(CRUX_UPDATE_STATE_FAILED, state_now());
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_acknowledge());
+    CHECK_INT(stores, medium_counter_store_calls());
+    expect_copies(7, 7);
 }
 
 static crux_update_result_t provision_from_hook;
@@ -553,7 +726,7 @@ static void provisioning(void)
     fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
     CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
     CHECK_INT(5, stored_value());
-    CHECK_INT(1, medium_counter_store_calls());
+    CHECK_INT(2, medium_counter_store_calls()); /* one per copy */
     CHECK_INT(CRUX_UPDATE_STATE_IDLE, state_now());
 
     CASE("Q1: after provisioning, a set-back meets the stored minimum");
@@ -651,6 +824,8 @@ int main(void)
     raise_points();
     exceptions();
     power_cuts();
+    copies();
+    durability();
     provisioning();
     return harness_finish("update_agent_counter");
 }

@@ -1,30 +1,38 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * A fake security counter store and corrupt-store report for the configuration with
- * CONFIG_CRUX_UPDATE_AGENT_COUNTER. RAM only: it keeps its value across the suite's simulated
- * boots, as a non-volatile store would. It is not a provider for a product; Crux has none yet.
+ * A fake security counter store, two copies, and the corrupt-store report for the configuration
+ * with CONFIG_CRUX_UPDATE_AGENT_COUNTER. RAM only: it keeps its copies across the suite's
+ * simulated boots, as a non-volatile store would. It is not a provider for a product; Crux has
+ * none yet.
  */
 #include "suite.h"
 #include "update_agent_port.h"
 
-static counter_store_state_t state = COUNTER_STORE_EMPTY;
-static uint32_t value;
+static counter_store_state_t state[CRUX_UPDATE_PORT_COUNTER_COPIES];
+static uint32_t value[CRUX_UPDATE_PORT_COUNTER_COPIES];
 static size_t store_calls;
 static size_t corrupt_calls;
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in suite.h
 void counter_store_set(counter_store_state_t new_state, uint32_t new_value)
 {
-    state = new_state;
-    value = new_value;
+    for (uint32_t c = 0; c < CRUX_UPDATE_PORT_COUNTER_COPIES; c++) {
+        state[c] = new_state;
+        value[c] = new_value;
+    }
     store_calls = 0;
     corrupt_calls = 0;
 }
 
 counter_store_state_t counter_store_get(uint32_t *out)
 {
-    *out = value;
-    return state;
+    for (uint32_t c = 1; c < CRUX_UPDATE_PORT_COUNTER_COPIES; c++) {
+        if (state[c] != state[0] || (state[0] == COUNTER_STORE_OK && value[c] != value[0])) {
+            return COUNTER_STORE_MIXED;
+        }
+    }
+    *out = value[0];
+    return state[0];
 }
 
 size_t counter_store_calls(void)
@@ -37,11 +45,14 @@ size_t counter_store_corrupt_calls(void)
     return corrupt_calls;
 }
 
-crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t *out)
+crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t copy, uint32_t *out)
 {
-    switch (state) {
+    if (copy >= CRUX_UPDATE_PORT_COUNTER_COPIES) {
+        return CRUX_UPDATE_PORT_COUNTER_IO;
+    }
+    switch (state[copy]) {
     case COUNTER_STORE_OK:
-        *out = value;
+        *out = value[copy];
         return CRUX_UPDATE_PORT_COUNTER_OK;
     case COUNTER_STORE_EMPTY:
         return CRUX_UPDATE_PORT_COUNTER_EMPTY;
@@ -50,14 +61,15 @@ crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t *out)
     }
 }
 
-bool crux_update_port_counter_store(uint32_t new_value)
+bool crux_update_port_counter_store(uint32_t copy, uint32_t new_value)
 {
     store_calls++;
-    if (state == COUNTER_STORE_OK && new_value < value) {
+    if (copy >= CRUX_UPDATE_PORT_COUNTER_COPIES ||
+        (state[copy] == COUNTER_STORE_OK && new_value < value[copy])) {
         return false;
     }
-    state = COUNTER_STORE_OK;
-    value = new_value;
+    state[copy] = COUNTER_STORE_OK;
+    value[copy] = new_value;
     return true;
 }
 

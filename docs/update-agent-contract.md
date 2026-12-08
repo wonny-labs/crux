@@ -40,23 +40,27 @@ The states, events and transitions are the table in section U1 of the proposal. 
 
 The comparison value is the higher of the stored minimum and the counter of the running image. The agent uses the running image's counter only after it has verified that image in full, as G6 and G7 verify a candidate. `crux_update_start()` reads nothing for G8; `crux_update_begin()` reads the store and the running image before G1.
 
-| Stored minimum (`counter_load()`) | Running image verified, with a counter | Running image not verified, or without a counter |
-| --- | --- | --- |
-| OK | Compare with the higher of the two | Compare with the stored minimum |
-| Empty (never written) | Compare with the running counter | The entry is still required, but its value is not compared (an owner decision is open, see below) |
-| Fails its integrity check | Compare with the running counter, and report through `counter_corrupt(true, value)` once per boot | Refuse with `COUNTER_IO`, and report through `counter_corrupt(false, 0)` (fail closed) |
-| Cannot be read | Refuse with `COUNTER_IO` | Refuse with `COUNTER_IO` |
+The store keeps the stored minimum in two independent copies. The agent combines them as the first column of the table says, and uses the higher valid copy.
 
-The stored minimum rises to the running image's verified counter and never falls:
+| Stored minimum (both copies) | Running image verified, with a counter | Running image not verified, or without a counter |
+| --- | --- | --- |
+| At least one copy valid | Compare with the higher of the valid copy and the running counter | Compare with the valid copy |
+| Both copies empty (never written) | Compare with the running counter | Refuse with `COUNTER_IO` (fail closed) |
+| No copy valid, and one fails its integrity check | Compare with the running counter, and report through `counter_corrupt(true, value)` once per boot | Refuse with `COUNTER_IO`, and report through `counter_corrupt(false, 0)` (fail closed) |
+| A copy cannot be read | Refuse with `COUNTER_IO` | Refuse with `COUNTER_IO` |
+
+An unreadable copy refuses even when the other copy is valid, because it may hold the higher value.
+
+Both copies rise to the target, the higher of the valid copies and the running image's verified counter, and never fall. A copy that is damaged, empty or lower than the other is repaired at the same points, so a refusal still writes nothing:
 
 - after `crux_update_confirm()` succeeds, best effort; a failure is retried at the next staging;
-- at staging, before TR8, when the store is empty, failed its integrity check or holds less than the running counter. A failed write refuses the attempt with `COUNTER_IO` before any slot change.
+- at staging, before TR8. A failed write refuses the attempt with `COUNTER_IO` before any slot change.
 
-An image on trial does not raise it, so a revert stays possible.
+The agent writes the copies in order and stops at the first failure, so a cut between them leaves one copy at the new value. An image on trial does not raise the store, so a revert stays possible.
 
-Provisioning writes the first value: the private function `crux_update_counter_provision()` in `src/update_agent_port.h` stores the counter of the confirmed, verified running image. It refuses with `CRUX_UPDATE_ERR_NOT_READY` before a successful start, `NOT_CONFIRMED` while that image is on trial or unconfirmed, `COUNTER` when it does not verify or has no counter, `COUNTER_IO` when the store cannot be read or written or fails its integrity check, and `BUSY` during another call. It never lowers the stored minimum.
+Provisioning writes the first value: the private function `crux_update_counter_provision()` in `src/update_agent_port.h` stores the counter of the confirmed, verified running image in both copies. It refuses with `CRUX_UPDATE_ERR_NOT_READY` before a successful start, `NOT_CONFIRMED` while that image is on trial or unconfirmed, `COUNTER` when it does not verify or has no counter, `COUNTER_IO` when a copy cannot be read or written or no copy is valid and one fails its integrity check, and `BUSY` during another call. It never lowers a copy.
 
-Three rules await an owner decision and are not built: two copies of the stored minimum; refusing an empty store after provisioning when no verified running counter exists; and keeping the store through a product reset. The first and third belong to a counter store provider; the second is one branch of the empty-store case in `counter_prepare()` (`src/update_agent.c`). None needs a change to a port or to the public header.
+The store must survive a product reset and any erase of product data. The agent has no call that clears it, and acknowledging an outcome, a lost attempt record and a failed attempt leave it unchanged. A counter store provider must keep it on storage that a [factory reset](management-in-a-product.md#factory-reset), a settings erase or a file system format does not touch, and apart from the attempt record.
 
 ### Staging order
 
@@ -80,7 +84,7 @@ The core includes `src/update_agent_port.h`, a private header that no usage targ
 | Verify | `crux_update_port_hash_*`, `crux_update_port_signature_verify()` | SHA-256 in two independent contexts. The public key is the provider's input. |
 | Progress | `crux_update_port_progress()` | Called between sector operations, for example to feed a watchdog. May call `crux_update_cancel()` only. |
 | Image state | `crux/image_state.h` | The public contract and one of its providers. |
-| Security counter (G8 only) | `crux_update_port_counter_load()`, `crux_update_port_counter_store()`, `crux_update_port_counter_corrupt()`, `crux_update_port_running_read()` | `load()` returns OK, empty, failed integrity check or unreadable. `store()` returns true only when the value is durable, and refuses a value lower than a valid stored one; after a cut, `load()` returns the new or the previous value, never a mixture. `corrupt()` is the report of a store that failed its integrity check, for a security event. `running_read()` reads the running image's slot, read only. A composition without the option links none of them. |
+| Security counter (G8 only) | `crux_update_port_counter_load()`, `crux_update_port_counter_store()`, `crux_update_port_counter_corrupt()`, `crux_update_port_running_read()` | `load()` and `store()` take a copy, 0 or 1 (`CRUX_UPDATE_PORT_COUNTER_COPIES`). `load()` returns OK, empty, failed integrity check or unreadable for that copy. `store()` returns true only when the value is durable in that copy, never changes the other copy, and refuses a value lower than a valid one; after a cut, the copy holds the previous value, the new value or fails its integrity check. The store survives a product reset (above). `corrupt()` is the report of a store that failed its integrity check, for a security event. `running_read()` reads the running image's slot, read only. A composition without the option links none of them. |
 
 The source is the caller's: a size and a random-access read. `crux_update_source_memory()` makes one over a buffer.
 
@@ -96,7 +100,7 @@ The source is the caller's: a size and a random-access read. `crux_update_source
 | Progress | none | `crux_update_port_progress()` |
 | Image state | Slots through `boot_image_load_header()`, `boot_read_swap_state()` and `boot_set_next()`; boot data through `blinfo_lookup()` (`CONFIG_CRUX_IMAGE_STATE_BLINFO`) | `CONFIG_RETENTION_BOOTLOADER_INFO_OUTPUT_FUNCTION`, or the composition's own `crux_image_port_shared_data_get()` |
 | Security counter, running-image read | Flash areas: the slot that the boot record names as running, bounds-checked, read only | none |
-| Security counter store and report | none: Crux has no provider yet. `CONFIG_CRUX_UPDATE_AGENT_COUNTER` needs one that selects `CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE`; the `native_sim` suite uses a RAM fake. | The provider |
+| Security counter store and report | none: Crux has no provider yet. `CONFIG_CRUX_UPDATE_AGENT_COUNTER` needs one that selects `CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE`, keeps two copies and survives a product reset; the `native_sim` suite uses a RAM fake. | The provider and its storage |
 
 `components/update_agent/ports/zephyr/update_agent_zephyr.h` declares the composition inputs. How a product obtains the public key is open question Q3 of the proposal.
 
@@ -114,6 +118,9 @@ A CRA point in this table is an engineering mapping to Annex I of the EU Cyber R
 | The stored minimum rises only after a confirmed trial boot, to a verified counter | Documented but optional | PSA Certified Firmware Update API 1.0, 4.2.1, 4.2.5 and 4.5.4, read 2026-12-07: a trial must be accepted explicitly to become permanent, without compromising rollback prevention. No source read states the exact moment of the raise; raising at staging would block the revert. |
 | The comparison value includes the running image's verified counter; a store that fails its integrity check falls back to it and is reported | Project-specific workaround (owner decision of 2026-12-07) | TUF specification section 5 and Uptane Standard 2.1.0 5.4.4, read 2026-12-07: errors should not leave a device unrecoverable; neither defines the handling of a damaged stored counter. Treating a damaged store as empty would reset the floor to zero. |
 | A store that fails its integrity check, with no verified running counter, refuses the update (fail closed) | Project-specific (owner decision Q2 of 2026-12-08) | No source read covers this case. |
+| An empty store, with no verified running counter, refuses the update (fail closed) | Project-specific (owner decision E3 of 2026-12-08) | No source read covers this case. Provisioning writes the store before the first update, so an empty store afterwards means it was erased. |
+| Two copies of the stored minimum, combined and repaired by the core over a per-copy port | Project-specific (owner decision E1 of 2026-12-08) | Not verified against an external source. The core combines the copies, so every provider gets the same rules and the Host suite tests them. |
+| The store survives a product reset and data erase; the agent has no call that clears it | Project-specific (owner decision E4 of 2026-12-08) | Not verified against an external source. An erase would otherwise lower the floor to the running image's counter. |
 | A private provisioning function writes the first value, only from a confirmed image | Project-specific (owner decision Q1 of 2026-12-08) | No source read covers provisioning. |
 | Security counter entry: type `0x50`, a 4-byte little-endian value, in the protected area | Standard (MCUboot image format) | Verified on pinned source: `IMAGE_TLV_SEC_CNT` in `boot/bootutil/include/bootutil/image.h` at MCUboot `725d63c9`. Restated in `src/update_agent_image.h`. |
 | Protected area at most 1024 bytes | Project-specific | The core copies it into a static buffer of that size (`TLV_AREA_MAX` in `src/update_agent.c`) during the hash pass, so G8 reads the bytes that G6 hashed. |
@@ -142,7 +149,7 @@ A CRA point in this table is an engineering mapping to Annex I of the EU Cyber R
 | `UpdateAgent.power_cut_replay.<geometry>` | A cut at every medium operation of an attempt, as landed, torn and lost, once per slot geometry in `tests/update_agent/CMakeLists.txt`; after the reset the old image runs or the new image runs whole, and when the old image runs, a tampered image is then refused and a valid retry succeeds. In the `emmc512` geometry a torn slot write lands no bytes, so for slot writes a torn cut and a lost cut leave the same bytes; a torn erase or a torn contract write can differ from a lost one, and record store and clear treat torn as lost in every geometry. The geometries are provisional until [plan decision D8](plans/secure-boot-development-plan.md#6-decisions-the-owner-needs-to-make). Run in the Host setup above, over the simulated medium and a hand model of the bootloader only: nothing here shows how a real eMMC device or the real bootloader behaves on a power cut |
 | `UpdateAgent.nodiscard`, `UpdateAgent.boundary` | An ignored result fails the build; the public header and the core name no Zephyr, bootloader, NVS or PSA facility |
 | `UpdateAgent.encoding` | The record encoding rejects every single-bit flip, every torn prefix and every field outside its range; the DER signature conversion is strict |
-| `UpdateAgent.counter` | With the counter option: G8 against the stored minimum and the running counter; missing, unprotected, duplicate and malformed entries; each store result, the fall-back and the fail-closed case with their report; the raise at confirm and its retry at staging, never on trial and never lower; power cuts at the raise; provisioning, including its refusal while the image is on trial |
+| `UpdateAgent.counter` | With the counter option: G8 against the stored minimum and the running counter; missing, unprotected, duplicate and malformed entries; each store result, the fall-back and the fail-closed cases; the two copies, their combination and repair; the raise at confirm and its retry at staging, never on trial and never lower; power cuts at the store of either copy; the store unchanged by acknowledge, a lost record and a failed attempt; provisioning, including its refusal while the image is on trial |
 | `UpdateAgent.counter_off` | Without the option: no counter port is called, and an image without an entry, with a lower counter or with a larger protected area is accepted as before |
 | `UpdateAgent.power_cut.counter_on`, `UpdateAgent.power_cut_replay.<geometry>.counter_on` | The power-cut suites above, repeated with the counter option |
 

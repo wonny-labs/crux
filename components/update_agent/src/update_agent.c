@@ -83,8 +83,14 @@ static uint8_t tlv_area[TLV_AREA_MAX];
 /* A copy of the protected metadata area, information header included. Larger is refused. */
 static uint8_t protected_area[TLV_AREA_MAX];
 
-/* What TR6 learned about the stored minimum and the running image, for G8 and the raise. */
+/*
+ * What TR6 learned about the stored minimum and the running image, for G8 and the raise. load
+ * combines the copies: IO when a copy cannot be read, else OK when a copy is valid (stored is the
+ * higher valid copy), else CORRUPT when a copy fails its check, else EMPTY.
+ */
 typedef struct {
+    crux_update_port_counter_result_t copy[CRUX_UPDATE_PORT_COUNTER_COPIES];
+    uint32_t copy_value[CRUX_UPDATE_PORT_COUNTER_COPIES]; /* valid when its copy is OK */
     crux_update_port_counter_result_t load;
     uint32_t stored;  /* valid when load is OK */
     bool verified;    /* the running image verified and carries a security counter entry */
@@ -582,23 +588,105 @@ static void report_corrupt(bool recovered, uint32_t value)
     }
 }
 
-/* Loads the stored minimum and verifies the running image. IO is reported and nothing else read. */
+/*
+ * Loads both copies of the stored minimum, combines them (counter_view_t) and verifies the running
+ * image. A copy that cannot be read, or an unknown result, makes the whole load IO (fail closed),
+ * and nothing else is read: the unread copy may hold the higher value.
+ */
 static void counter_read(counter_view_t *v)
 {
     memset(v, 0, sizeof(*v));
-    v->load = crux_update_port_counter_load(&v->stored);
-    if (v->load == CRUX_UPDATE_PORT_COUNTER_OK || v->load == CRUX_UPDATE_PORT_COUNTER_EMPTY ||
-        v->load == CRUX_UPDATE_PORT_COUNTER_CORRUPT) {
-        v->verified = running_counter(&v->running);
-    } else {
-        v->load = CRUX_UPDATE_PORT_COUNTER_IO; /* an unknown result fails closed */
+    bool any_ok = false;
+    bool any_corrupt = false;
+    for (uint32_t c = 0; c < CRUX_UPDATE_PORT_COUNTER_COPIES; c++) {
+        v->copy[c] = crux_update_port_counter_load(c, &v->copy_value[c]);
+        switch (v->copy[c]) {
+        case CRUX_UPDATE_PORT_COUNTER_OK:
+            if (!any_ok || v->copy_value[c] > v->stored) {
+                v->stored = v->copy_value[c];
+            }
+            any_ok = true;
+            break;
+        case CRUX_UPDATE_PORT_COUNTER_EMPTY:
+            break;
+        case CRUX_UPDATE_PORT_COUNTER_CORRUPT:
+            any_corrupt = true;
+            break;
+        default:
+            v->load = CRUX_UPDATE_PORT_COUNTER_IO;
+            return;
+        }
     }
+    v->load = any_ok        ? CRUX_UPDATE_PORT_COUNTER_OK
+              : any_corrupt ? CRUX_UPDATE_PORT_COUNTER_CORRUPT
+                            : CRUX_UPDATE_PORT_COUNTER_EMPTY;
+    v->verified = running_counter(&v->running);
 }
 
 /*
- * TR6, before the candidate is read: the comparison value. Each load result has its own branch,
- * so that a rule for one of them (for example a refusal of EMPTY without a verified running
- * counter) changes that branch only.
+ * The value both copies should hold: the higher of the valid copies and the verified running
+ * counter. False when there is none, that is no valid copy and no verified running counter.
+ */
+static bool counter_target(const counter_view_t *v, uint32_t *target)
+{
+    if (v->load == CRUX_UPDATE_PORT_COUNTER_OK) {
+        *target = v->verified && v->running > v->stored ? v->running : v->stored;
+        return true;
+    }
+    if ((v->load == CRUX_UPDATE_PORT_COUNTER_EMPTY ||
+         v->load == CRUX_UPDATE_PORT_COUNTER_CORRUPT) &&
+        v->verified) {
+        *target = v->running;
+        return true;
+    }
+    return false;
+}
+
+static bool copy_holds(const counter_view_t *v, uint32_t c, uint32_t target)
+{
+    return v->copy[c] == CRUX_UPDATE_PORT_COUNTER_OK && v->copy_value[c] == target;
+}
+
+/*
+ * A write is due when a copy does not hold the target: a raise to the verified running counter,
+ * or the repair of a copy that is damaged, empty or behind the other (E1). It never lowers a copy,
+ * because the target is at least every valid copy.
+ */
+static bool counter_write_due(const counter_view_t *v)
+{
+    uint32_t target = 0;
+    if (!counter_target(v, &target)) {
+        return false;
+    }
+    for (uint32_t c = 0; c < CRUX_UPDATE_PORT_COUNTER_COPIES; c++) {
+        if (!copy_holds(v, c, target)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
+ * Writes the target to each copy that does not hold it, in copy order, and stops at the first
+ * failure. A cut between two copies leaves one copy at the target, which the next load uses.
+ */
+static bool counter_write(const counter_view_t *v)
+{
+    uint32_t target = 0;
+    if (!counter_target(v, &target)) {
+        return false;
+    }
+    for (uint32_t c = 0; c < CRUX_UPDATE_PORT_COUNTER_COPIES; c++) {
+        if (!copy_holds(v, c, target) && !crux_update_port_counter_store(c, target)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/*
+ * TR6, before the candidate is read: the comparison value. Each combined load result has its own
+ * branch, so that a rule for one of them changes that branch only.
  */
 static crux_update_result_t counter_prepare(counter_view_t *v)
 {
@@ -609,7 +697,10 @@ static crux_update_result_t counter_prepare(counter_view_t *v)
         v->minimum = v->verified && v->running > v->stored ? v->running : v->stored;
         return CRUX_UPDATE_OK;
     case CRUX_UPDATE_PORT_COUNTER_EMPTY:
-        v->has_minimum = v->verified; /* without it: no stored minimum, G5 alone (exception 3) */
+        if (!v->verified) {
+            return CRUX_UPDATE_ERR_COUNTER_IO; /* E3: an empty store fails closed, like CORRUPT */
+        }
+        v->has_minimum = true;
         v->minimum = v->running;
         return CRUX_UPDATE_OK;
     case CRUX_UPDATE_PORT_COUNTER_CORRUPT:
@@ -626,14 +717,6 @@ static crux_update_result_t counter_prepare(counter_view_t *v)
     }
 }
 
-/* A raise is due when the verified running counter is above what the store validly holds. */
-static bool raise_due(const counter_view_t *v)
-{
-    return v->verified && (v->load == CRUX_UPDATE_PORT_COUNTER_EMPTY ||
-                           v->load == CRUX_UPDATE_PORT_COUNTER_CORRUPT ||
-                           (v->load == CRUX_UPDATE_PORT_COUNTER_OK && v->running > v->stored));
-}
-
 /* After a successful confirm: the raise, best effort. A failure leaves the retry to staging. */
 static void counter_raise_at_confirm(void)
 {
@@ -642,8 +725,8 @@ static void counter_raise_at_confirm(void)
     if (v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT && v.verified) {
         report_corrupt(true, v.running);
     }
-    if (raise_due(&v)) {
-        (void)crux_update_port_counter_store(v.running);
+    if (counter_write_due(&v)) {
+        (void)counter_write(&v);
     }
 }
 #endif
@@ -842,8 +925,11 @@ static crux_update_result_t stage(const crux_update_source_t *source, attempt_t 
     }
 
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
-    /* The retry of a raise that confirm could not make, after all checks, before any write. */
-    if (raise_due(&counter_view) && !crux_update_port_counter_store(counter_view.running)) {
+    /*
+     * The retry of a raise that confirm could not make, and the repair of a damaged or lagging
+     * copy, after all checks and before any slot or record write.
+     */
+    if (counter_write_due(&counter_view) && !counter_write(&counter_view)) {
         return fail(CRUX_UPDATE_ERR_COUNTER_IO);
     }
 #endif
@@ -1122,11 +1208,10 @@ static crux_update_result_t provision_locked(void)
     if (!v.verified) {
         return CRUX_UPDATE_ERR_COUNTER;
     }
-    if (!raise_due(&v)) {
-        return CRUX_UPDATE_OK; /* already at or above: never lowered */
+    if (!counter_write_due(&v)) {
+        return CRUX_UPDATE_OK; /* both copies already at or above: never lowered */
     }
-    return crux_update_port_counter_store(v.running) ? CRUX_UPDATE_OK
-                                                     : CRUX_UPDATE_ERR_COUNTER_IO;
+    return counter_write(&v) ? CRUX_UPDATE_OK : CRUX_UPDATE_ERR_COUNTER_IO;
 }
 
 crux_update_result_t crux_update_counter_provision(void)
