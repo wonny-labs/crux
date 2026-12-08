@@ -11,7 +11,7 @@ the repository, never reused and never programmed anywhere. No board, fuse, SRK 
 configuration is involved, and no vendor image is used: the input is built in memory below.
 
 The spike tests near the end also sign through tests/target/hab_signature_provider.py, an SPSDK signature
-provider of type `akv` whose key service is a local stub, and check the CMS signatures in the CSF with
+provider of type `remote` whose remote signing service is a local stub, and check the CMS signatures in the CSF with
 OpenSSL against the throwaway certificates. That is a signature check of the CMS data only: not of the SRK
 table, the certificate chain or what the ROM decides.
 
@@ -260,9 +260,9 @@ class ThrowawayHabSigning(unittest.TestCase):
 
     # --- Signature-provider spike, offline part -------------------------------------------------------
     # The plugin in tests/target/hab_signature_provider.py is registered under the SPSDK entry point group
-    # `spsdk.sp` and selected with `Signer: type=akv;...`. It hashes with SHA-256 and passes only the digest
-    # to a sign-digest call shaped like the Azure Key Vault Sign operation (RS256, digest in, raw signature
-    # out). In this spike that call is a local stub over a throwaway key file: no vault is called.
+    # `spsdk.sp` and selected with `Signer: type=remote;...`. It hashes with SHA-256 and passes only the digest
+    # to a sign-digest call shaped like the sign operation of a cloud key service (RS256, digest in, raw
+    # signature out). In this spike that call is a local stub over a throwaway key file: no service is called.
 
     def plugin_env(self):
         """An environment in which nxpimage finds the plugin through its entry point."""
@@ -273,14 +273,14 @@ class ThrowawayHabSigning(unittest.TestCase):
         dist.mkdir(parents=True, exist_ok=True)
         shutil.copy(PLUGIN, site / PLUGIN.name)
         (dist / "METADATA").write_text("Metadata-Version: 2.1\nName: crux-hab-signature-provider\nVersion: 0.0.0\n")
-        (dist / "entry_points.txt").write_text(f"[spsdk.sp]\nakv = {PLUGIN.stem}\n")
+        (dist / "entry_points.txt").write_text(f"[spsdk.sp]\nremote = {PLUGIN.stem}\n")
         env = dict(os.environ)
         env["PYTHONPATH"] = str(site)
         return env
 
     @staticmethod
     def stub_signer(role):
-        return f"type=akv;stub_key_file=pki/keys/{role}0_0_{KEY_TYPE}_key.pem"
+        return f"type=remote;stub_key_file=pki/keys/{role}0_0_{KEY_TYPE}_key.pem"
 
     def openssl_verify(self, name, signature, cert):
         if not self.openssl:
@@ -302,7 +302,7 @@ class ThrowawayHabSigning(unittest.TestCase):
         for medium in LAYOUTS:
             with self.subTest(medium=medium):
                 by_file = self.export(f"file-{medium}", medium, signed=True)
-                by_plugin = self.export(f"akv-{medium}", medium, signed=True, csf_signer=self.stub_signer("CSF"),
+                by_plugin = self.export(f"remote-{medium}", medium, signed=True, csf_signer=self.stub_signer("CSF"),
                                         img_signer=self.stub_signer("IMG"), env=self.plugin_env())
                 self.assertEqual(by_file, by_plugin)
                 report = self.check(by_plugin, medium, "present", "container")
@@ -311,13 +311,13 @@ class ThrowawayHabSigning(unittest.TestCase):
     def test_openssl_verifies_both_csf_signatures_of_the_plugin_output(self):
         for medium in LAYOUTS:
             with self.subTest(medium=medium):
-                container = self.export(f"akv-verify-{medium}", medium, signed=True,
+                container = self.export(f"remote-verify-{medium}", medium, signed=True,
                                         csf_signer=self.stub_signer("CSF"), img_signer=self.stub_signer("IMG"),
                                         env=self.plugin_env())
                 signatures = {s["kind"]: s for s in csf_signatures(container)}
                 self.assertEqual({"csf", "image"}, set(signatures))
                 for kind, role in (("csf", "CSF"), ("image", "IMG")):
-                    code, out = self.openssl_verify(f"akv-{medium}-{kind}", signatures[kind], self.cert(role))
+                    code, out = self.openssl_verify(f"remote-{medium}-{kind}", signatures[kind], self.cert(role))
                     self.assertEqual(0, code, out[-1500:])
                     self.assertIn("Verification successful", out)
 
@@ -325,23 +325,23 @@ class ThrowawayHabSigning(unittest.TestCase):
         # SPSDK 3.13.0 does not compare the signer's key with the installed certificate when it builds the
         # Authenticate CSF or Authenticate Data command from a configuration (commands/cmd_auth_data.py sets
         # the certificate after the signer), so the export succeeds. Only the signature check catches it.
-        container = self.export("akv-wrong-key", "nor", signed=True, csf_signer=self.stub_signer("IMG"),
+        container = self.export("remote-wrong-key", "nor", signed=True, csf_signer=self.stub_signer("IMG"),
                                 img_signer=self.stub_signer("CSF"), env=self.plugin_env())
         self.assertTrue(self.check(container, "nor", "present", "container")["ok"])
         signatures = {s["kind"]: s for s in csf_signatures(container)}
         for kind, role in (("csf", "CSF"), ("image", "IMG")):
-            code, out = self.openssl_verify(f"akv-wrong-key-{kind}", signatures[kind], self.cert(role))
+            code, out = self.openssl_verify(f"remote-wrong-key-{kind}", signatures[kind], self.cert(role))
             self.assertNotEqual(0, code, out[-1500:])
 
     def test_openssl_rejects_the_wrong_certificate_and_a_changed_payload(self):
-        container = bytearray(self.export("akv-negative", "nor", signed=True, csf_signer=self.stub_signer("CSF"),
+        container = bytearray(self.export("remote-negative", "nor", signed=True, csf_signer=self.stub_signer("CSF"),
                                           img_signer=self.stub_signer("IMG"), env=self.plugin_env()))
         image = next(s for s in csf_signatures(bytes(container)) if s["kind"] == "image")
-        code, out = self.openssl_verify("akv-negative-wrong-cert", image, self.cert("CSF"))
+        code, out = self.openssl_verify("remote-negative-wrong-cert", image, self.cert("CSF"))
         self.assertNotEqual(0, code, out[-1500:])
         container[0x1800] ^= 0xFF  # the same payload byte that the structure checker does not notice
         image = next(s for s in csf_signatures(bytes(container)) if s["kind"] == "image")
-        code, out = self.openssl_verify("akv-negative-tampered", image, self.cert("IMG"))
+        code, out = self.openssl_verify("remote-negative-tampered", image, self.cert("IMG"))
         self.assertNotEqual(0, code, out[-1500:])
 
     def test_keys_stay_in_the_temporary_directory(self):
