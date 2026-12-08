@@ -24,7 +24,7 @@ Dependencies run one way: product to Crux to Zephyr. Crux knows nothing about an
 | Checks | `west crux-pins`, the Zephyr baseline gate and `scripts/record-build-provenance.py` | Running them in its own CI and keeping the results |
 | Third-party changes | Only what Crux itself needs | The route it takes and the pin in its manifest. The organisation, not a product, owns each fork and vendor repository, its tags, its `-acmeN` counter and its carried-changes list |
 | Versions | Its own tags, once they exist | The product version and its security counter. Rollback protection is not enabled and the update agent reads no security counter ([update agent contract](update-agent-contract.md#design-choices-and-their-sources)) |
-| Release | A provisional [bundle schema and checker](release-bundle-checker.md), not frozen. No generic product assembler, no signing and no SBOM reduction tool | The release branch, the lock file, signing and what goes outward. A public product repository publishes hashes only, see [Release bundle](product-release.md#release-bundle) |
+| Release | A provisional [bundle schema and checker](release-bundle-checker.md), not frozen, and the template's [signed build](product-release.md#signed-release-with-sysbuild-and-mcuboot) with sysbuild and MCUboot. No generic product assembler, no signing key and no SBOM reduction tool | The release branch, the lock file, signing and what goes outward. A public product repository publishes hashes only, see [Release bundle](product-release.md#release-bundle) |
 | Commercial modules | Nothing. Crux's manifest names only public modules | Their names, URLs and licences, in product or organisation manifests |
 | Vulnerability handling | For the framework: a private reporting channel, response targets and coordinated disclosure in its [security policy](framework/security.md). For the rest of Crux, that page is the only recorded way to report a vulnerability ([documentation map](README.md#security-releases-and-cra-work)); whether its response targets apply is open. For Crux's pinned dependencies: the [dependency review procedure](dependency-review.md). For the framework base image: known-vulnerability matching, nightly and report only, and OpenVEX triage in the [release dry run](framework/release.md#triage-of-known-vulnerabilities) | Vulnerability handling for the whole product, Crux included: its named owner decides on each advisory and the product issues the fix ([Upgrades and security fixes](product-dependencies.md#upgrades-and-security-fixes)) |
 | Support period | None. Crux promises no support period, and no Crux release exists yet ([security policy](framework/security.md#support)) | Its own support period, and the security support of everything it ships for that whole period. The product team maintains the Crux revision pinned in its own west manifest |
@@ -253,7 +253,7 @@ One real measurement backs the table. The template application, built from one f
 | `.elf`, `.map` | No | Hold absolute paths |
 | Whole-file `.config` | No | Its comment lines and, since Zephyr v4.5.0, some quoted values hold absolute paths |
 
-Signing was not tested. Whether identity is taken before or after signing is undecided.
+`firmware_identity` hashes the unsigned `zephyr.bin`. The template's signed build is built and its signature checked in CI with MCUboot's development key only ([Signed release](product-release.md#signed-release-with-sysbuild-and-mcuboot)). Whether identity is taken before or after signing is undecided.
 
 ## SBOM
 
@@ -387,7 +387,7 @@ What a release bundle holds is in [Release bundle](product-release.md#release-bu
 - `tests/build/test_product_template.py` also takes these routes through real west 1.5.0 and `west crux-pins`: an upstream branch across two deliveries, delivery lines with a fix on the older one, the hash-list check, a commercial edition under a new project name, a reused project name that must fail, a hand-pinned manifest with no import or with a Zephyr-only import, and the steps for a Zephyr patch release. All of these used invented local repositories. None of these routes built anything with Zephyr.
 - `tests/build/test_crux_pins.py` runs `west crux-pins` through real west 1.5.0 on local throwaway repositories, and `tests/build/test_zephyr_baseline.py` evaluates the gate in `zephyr/CMakeLists.txt` with a mock Zephyr. Neither uses a real Zephyr build.
 - `tests/build/test_update_crux_pin.py`, `tests/build/test_open_pin_pr.py` and `tests/build/test_crux_pin_bot.py` run the pin scripts on local throwaway Git repositories, with a fake `gh` and a local fake of the Bitbucket Cloud pull request API. No real GitHub, Bitbucket or Jenkins job ran them.
-- `tests/framework/template/run.sh` builds a copy of the application template through its own manifest in the `framework-template` CI job, which every ready pull request runs.
+- `tests/framework/template/run.sh` builds a copy of the application template through its own manifest in the `framework-template` CI job, which every ready pull request runs. Its board step, nightly in the `framework-base` job, also makes the template's signed build with sysbuild and MCUboot, signed with MCUboot's published development key, checks it with `imgtool verify` and writes and checks the SBOM of the application image.
 
 **What was not run**
 
@@ -396,7 +396,7 @@ What a release bundle holds is in [Release bundle](product-release.md#release-bu
 - The comparison of a soft fork with patch files on a fresh workspace.
 - `west blobs`, or a delivery kept outside the checkout. What [Modifying third-party code in a product](third-party-code.md) says of `west blobs` comes from reading its source at v4.4.2.
 - A real product bundle through the [release bundle checker](release-bundle-checker.md). Its tests use invented bundles, and nothing was built with Zephyr for them. No generic product assembler is built.
-- Signing, a physical board, or a baseline upgrade through a fork.
+- Signing with a product key, a build record of a sysbuild build, a physical board, or a baseline upgrade through a fork.
 - A real Zephyr patch release, or the baseline gate on one. The [steps](product-dependencies.md#taking-a-zephyr-patch-release) ran on fake repositories only.
 - A vendor project built as a Zephyr module. What [Vendor branch](third-party-code.md#vendor-branch) says of its place in the SBOM, and what [SBOM](#sbom) says of a purl on an `https://` URL, come from reading `zspdx/walker.py` at v4.4.2.
 - More than one application or SDK. Image comparison across paths holds for that one case, on each machine it ran on.
