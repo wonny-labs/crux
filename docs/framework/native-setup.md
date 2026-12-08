@@ -53,7 +53,8 @@ west init -l --mf scripts/ci/west-framework.yml crux
 west update
 python -m pip install -r zephyr/scripts/requirements-base.txt \
   -r zephyr/scripts/requirements-build-test.txt \
-  -r zephyr/scripts/requirements-run-test.txt
+  -r zephyr/scripts/requirements-run-test.txt \
+  -c crux/scripts/requirements-constraints.txt
 ```
 
 `west update` fetches Zephyr and its modules from GitHub. It fetches nothing for Crux: the clone is the manifest

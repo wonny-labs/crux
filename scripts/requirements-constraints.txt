@@ -1,0 +1,121 @@
+# pip constraints file: exact versions for the Python requirements of the Zephyr and MCUboot
+# revisions that west.yml pins, so that the same lock installs the same packages on another day.
+# Pass it with -c next to the requirement files, for example:
+#   pip install -r zephyr/scripts/requirements-base.txt -c crux/scripts/requirements-constraints.txt
+# A constraint only fixes the version of a package that something else requires; it installs
+# nothing by itself. Versions only, no hashes, as in tests/target/hab-constraints.txt.
+#
+# Resolved for:
+#   zephyr 41d10b59730406bbab4ca9f1fbbe9e96aafb4966 (v4.5.0): scripts/requirements-base.txt,
+#     requirements-build-test.txt and requirements-run-test.txt
+#   mcuboot 725d63c9d5bc1bb572d802e7a768daf504186daf: scripts/requirements.txt
+#   with west==1.5.0 and pytest==9.0.3, the versions that scripts/bootstrap-zephyr.sh and
+#   .devcontainer/Dockerfile install.
+# Produced on 7 December 2026 with `pip install --dry-run --report` for CPython 3.12 (the Python of
+# Ubuntu 24.04 and of the CI jobs), checked for Linux x86_64 wheels. PyYAML is held at 6.0.3, the
+# version the other Python pins of this repository use. windows-curses is required on Windows only.
+# When west.yml moves Zephyr or MCUboot, resolve again and update the two revisions above;
+# tests/build/test_python_constraints.py checks them.
+anytree==2.13.0
+appdirs==1.4.4
+ast_serialize==0.13.1
+attrs==26.1.0
+beartype==0.23.1
+boolean.py==5.0
+canopen==2.4.1
+capstone==5.0.9
+cbor==1.0.0
+cbor2==6.3.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+cmsis-pack-manager==0.6.0
+colorama==0.4.6
+colorlog==6.12.0
+coverage==7.18.0
+cryptography==51.0.1
+docopt==0.6.2
+gcovr==8.9
+halo==0.0.31
+hidapi==0.16.0
+html5rdf==1.2.1
+idna==3.21
+ifaddr==0.2.0
+importlib_metadata==10.2.0
+importlib_resources==7.1.0
+iniconfig==2.3.1
+intelhex==2.3.0
+intervaltree==3.2.1
+Jinja2==3.1.6
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+junitparser==5.0.3
+lark==1.3.1
+lazy-importer==0.1.0
+librt==0.17.0
+libusb-package==1.0.30.1
+license-expression==30.4.4
+log-symbols==0.0.14
+lxml==6.2.1
+MarkupSafe==3.0.4
+mypy==2.4.1
+mypy_extensions==1.2.0
+natsort==8.4.0
+numpy==2.5.5
+opencv-python==5.1.0.95
+owlrl==7.6.2
+packaging==26.4
+pathspec==1.1.1
+patool==4.1.0
+pluggy==1.7.0
+ply==3.11
+prettytable==3.19.0
+psutil==7.2.2
+pycparser==3.12
+pyelftools==0.33
+Pygments==2.21.0
+pykwalify==1.8.0
+pylink-square==1.7.0
+pyocd==0.46.1
+pyparsing==3.3.3
+pyserial==3.5
+pyshacl==0.40.2
+pytest==9.0.3
+python-can==4.6.1
+python-dateutil==4.0.0
+python-debian==1.1.1
+python-dotenv==1.2.4
+python-magic==0.4.27
+pyusb==1.3.1
+PyYAML==6.0.3
+rdflib==7.6.0
+referencing==0.37.0
+requests==2.34.2
+reuse==6.3.0
+rpds-py==2026.9.1
+ruamel.yaml==0.19.1
+semantic-version==2.10.0
+semver==3.2.1
+setuptools==84.2.1
+six==1.17.0
+sortedcontainers==2.4.0
+spdx-python-model==0.0.6
+spdx-tools==0.8.5
+spdx3-validate==0.0.7
+spinners==0.0.24
+tabulate==0.10.0
+termcolor==3.4.0
+tomlkit==0.15.3
+tqdm==4.70.1
+typing_extensions==4.16.0
+tzdata==2026.6
+uritools==7.0.2
+urllib3==2.8.0
+wcwidth==0.9.6
+west==1.5.0
+windows-curses==2.4.2
+wrapt==1.17.3
+xmltodict==1.0.6
+zeroconf==0.154.0
+zipp==4.1.2

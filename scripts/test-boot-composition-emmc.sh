@@ -50,7 +50,8 @@ fi
 (cd "$workspace" && west update mcuboot)
 [[ -f "$public_key" ]] || fail "the public test key is not in the MCUboot checkout: $public_key"
 "$python" -m pip install --disable-pip-version-check --no-cache-dir \
-    -r "$mcuboot/scripts/requirements.txt"
+    -r "$mcuboot/scripts/requirements.txt" \
+    -c "$repo/scripts/requirements-constraints.txt"
 
 export ZEPHYR_BASE="$workspace/zephyr"
 (cd "$workspace" && west build --sysbuild -p always -b "$board" -d "$build" "$app" -- \
