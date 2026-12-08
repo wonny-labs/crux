@@ -269,50 +269,40 @@ static bool all_erased(const uint8_t *bytes, size_t length)
 }
 
 /*
- * A cut after garbage collection wrote its done entry and before the erase of the collected
- * sector landed (the power-cut replay found it under every device model). ZMS's mount finds the
- * done entry, erases that sector and continues; a store after that mount must be loaded after a
- * reset. The case runs stores until one collects a sector that was in use, then writes that
- * sector's previous bytes back, as if its erase had not landed. With one 512-byte entry per write
- * block, the last two blocks of a sector hold ZMS's close and empty entries.
+ * The medium of the power-cut replay's stuck recoveries: a cut after ZMS closed sector 0 and
+ * before the next sector got its empty entry (zms_gc() erases a sector that was never used, then
+ * writes that entry). Two stores and a clear fill sector 0 (one 512-byte entry per write block;
+ * the last two blocks of a sector hold the close and empty entries); the fourth operation closes
+ * it, and the case erases every other sector, as if the cut came before them. ZMS mounts this
+ * medium and writes into the sector without its header. The load reads the clear; a store must
+ * then be loaded after a reset, and a clear after it must hold.
  */
-ZTEST(record_port, test_a_store_after_a_mount_that_finishes_an_interrupted_erase_is_loaded)
+ZTEST(record_port, test_a_store_into_a_sector_that_a_cut_left_without_its_header_is_loaded)
 {
     FRESH_OR_SKIP();
+    const crux_image_attempt_t first = attempt(1, false);
+    const crux_image_attempt_t second = attempt(2, true);
+    const crux_image_attempt_t fourth = attempt(4, false);
+    zassert_true(crux_update_port_record_store(&first), "store 1 failed");
+    zassert_true(crux_update_port_record_store(&second), "store 2 failed");
+    zassert_true(crux_update_port_record_clear(), "clear 3 failed");
+    zassert_true(crux_update_port_record_store(&fourth), "store 4 failed");
+
     const struct flash_area *fa = partition();
     struct flash_pages_info info;
     zassert_ok(flash_get_page_info_by_offs(flash_area_get_device(fa), fa->fa_off, &info));
-    static uint8_t before[0x4000];
-    static uint8_t sector[0x4000];
-    zassert_true(fa->fa_size <= sizeof(before) && info.size <= sizeof(sector), "buffers too small");
-    const size_t close_block = info.size - 2u * BLOCK;
-
-    uint32_t i = 0;
-    off_t collected = -1;
-    while (collected < 0 && i < STORES) {
-        i++;
-        zassert_ok(flash_area_read(fa, 0, before, fa->fa_size), "read failed");
-        const crux_image_attempt_t a = attempt(i, false);
-        zassert_true(crux_update_port_record_store(&a), "store %u failed", i);
-        for (off_t s = 0; s < (off_t)fa->fa_size && collected < 0; s += (off_t)info.size) {
-            zassert_ok(flash_area_read(fa, s, sector, info.size), "read failed");
-            if (!all_erased(&before[s + close_block], BLOCK) &&
-                all_erased(sector, info.size - BLOCK) &&
-                !all_erased(&sector[info.size - BLOCK], BLOCK)) {
-                collected = s;
-            }
-        }
-    }
-    zassert_true(collected >= 0, "no store collected a sector that was in use");
-    zassert_ok(flash_area_erase(fa, collected, info.size), "erase failed");
-    zassert_ok(flash_area_write(fa, collected, &before[collected], info.size), "write failed");
+    static uint8_t block[BLOCK];
+    zassert_ok(flash_area_read(fa, info.size - 2u * BLOCK, block, BLOCK), "read failed");
+    zassert_false(all_erased(block, BLOCK), "store 4 did not close sector 0");
+    zassert_ok(flash_area_erase(fa, info.size, fa->fa_size - info.size), "erase failed");
     flash_area_close(fa);
 
-    const crux_image_attempt_t stored = attempt(i, false);
-    expect_record(&stored, "after a mount that finishes an interrupted erase");
-    const crux_image_attempt_t next = attempt(i + 1u, true);
-    zassert_true(crux_update_port_record_store(&next), "store after that mount failed");
-    expect_record(&next, "a store after that mount");
+    expect_none("after the cut");
+    const crux_image_attempt_t recovery = attempt(RECOVERY_BUILD, true);
+    zassert_true(crux_update_port_record_store(&recovery), "store after the cut failed");
+    expect_record(&recovery, "a store after the cut");
+    zassert_true(crux_update_port_record_clear(), "clear after the cut failed");
+    expect_none("a clear after the cut");
 }
 
 /* ---- ramlike: the provider refuses a medium without explicit erase ---- */
