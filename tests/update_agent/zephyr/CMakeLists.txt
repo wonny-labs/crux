@@ -6,12 +6,21 @@
 #
 # Needs the mcuboot project (crux-boot west group) and TF-PSA-Crypto (crux-secure-management west
 # group); scripts/test-update-agent-native.sh runs it.
+#
+# The emmc configuration (testcase.yaml) puts the slots on Crux's eMMC model through the
+# crux,flash-disk driver (emmc.overlay, emmc.conf); the binding and the model come from
+# tests/support/emmc_sim, as in tests/native/emmc_flash_disk.
 cmake_minimum_required(VERSION 3.20.0)
+set(repo "${CMAKE_CURRENT_LIST_DIR}/../../..")
+include(${repo}/tests/support/emmc_sim/emmc_sim.cmake)
+list(APPEND DTS_ROOT "${repo}/tests/support/emmc_sim")
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(crux_update_agent_native LANGUAGES C)
 
-set(repo "${CMAKE_CURRENT_LIST_DIR}/../../..")
 target_sources(app PRIVATE src/main.c src/image.c src/model.c src/composition.c src/flash_cut.c)
+if(CONFIG_CRUX_EMMC_SIM)
+  crux_emmc_sim_add(app)
+endif()
 # The private ports and the providers' composition header, as the Host suites name them, and the
 # version vectors of case V1 (tests/image_state/version_vectors.h) for case V2.
 target_include_directories(app PRIVATE src

@@ -7,11 +7,14 @@
  * writes the trailers through bootutil, so it uses the same trailer layout as the providers. It
  * does not validate the image (the agent's own check is under test), and whether the real
  * bootloader behaves like this model is Not verified: it needs a board.
+ *
+ * In the emmc configuration the slots, and so the model's reads and writes, are on the eMMC model.
  */
 #include "suite.h"
 
 #include <bootutil/bootutil_public.h>
 #include <bootutil/image.h>
+#include <string.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/ztest.h>
 
@@ -42,19 +45,43 @@ void model_erase_all(void)
     erase_area(PARTITION_ID(crux_update_record_partition));
 }
 
+/* The largest write block of the configurations: one eMMC sector of crux,flash-disk. */
+#define MODEL_WRITE_BLOCK_MAX 512u
+
+/*
+ * The slot's write block, which every write of the model fills with the erased value, as
+ * bootutil's boot_write_trailer() pads to flash_area_align(): 1 on the flash simulator, 512 on the
+ * eMMC model.
+ */
+static size_t write_block(const struct flash_area *fa)
+{
+    const size_t align = flash_area_align(fa);
+    zassert_true(align > 0 && align <= MODEL_WRITE_BLOCK_MAX, "write block %zu", align);
+    return align;
+}
+
 /* copy_done sits one alignment unit above the swap information (bootutil's trailer layout). */
 static void write_copy_done(const struct flash_area *fa)
 {
-    const uint8_t set = BOOT_FLAG_SET;
-    zassert_ok(flash_area_write(fa, (off_t)(boot_swap_info_off(fa) + BOOT_MAX_ALIGN), &set, 1),
+    static uint8_t block[MODEL_WRITE_BLOCK_MAX];
+    const size_t n = write_block(fa);
+    memset(block, flash_area_erased_val(fa), n);
+    block[0] = BOOT_FLAG_SET;
+    zassert_ok(flash_area_write(fa, (off_t)(boot_swap_info_off(fa) + BOOT_MAX_ALIGN), block, n),
                "copy_done write failed");
 }
 
 void model_install_confirmed(crux_image_slot_t slot, const uint8_t *image, size_t size)
 {
+    static uint8_t padded[SUITE_IMAGE_MAX + MODEL_WRITE_BLOCK_MAX];
     erase_area(slot_area[slot]);
     const struct flash_area *fa = open_slot(slot);
-    zassert_ok(flash_area_write(fa, 0, image, size), "image write failed");
+    const size_t n = write_block(fa);
+    const size_t length = (size + n - 1u) / n * n;
+    zassert_true(length <= sizeof(padded), "image too large");
+    memset(padded, flash_area_erased_val(fa), length);
+    memcpy(padded, image, size);
+    zassert_ok(flash_area_write(fa, 0, padded, length), "image write failed");
     /* As a programming tool leaves a confirmed image: magic and image_ok, then copy_done. */
     zassert_ok(boot_set_next(fa, false, true), "trailer write failed");
     write_copy_done(fa);
