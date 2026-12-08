@@ -21,7 +21,10 @@ def sign_digest(key_path, digest):
     """Returns the raw r||s signature of a SHA-256 digest with an unencrypted P-256 key file."""
     if len(digest) != 32:
         raise ValueError(f"a SHA-256 digest is 32 bytes, not {len(digest)}")
-    key = serialization.load_pem_private_key(Path(key_path).read_bytes(), password=None)
+    try:
+        key = serialization.load_pem_private_key(Path(key_path).read_bytes(), password=None)
+    except TypeError:  # raised by cryptography for an encrypted key loaded without a password
+        raise ValueError("the key is encrypted; the stub signer takes only an unencrypted bench key") from None
     if not isinstance(key, ec.EllipticCurvePrivateKey) or key.curve.name != "secp256r1":
         raise ValueError("the key is not an ECDSA P-256 key")
     der = key.sign(digest, ec.ECDSA(utils.Prehashed(hashes.SHA256())))

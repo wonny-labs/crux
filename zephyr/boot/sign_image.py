@@ -24,7 +24,9 @@ name. `--signer` runs an external signer once: imgtool writes the SHA-256 digest
 covers (`--vector-to-sign digest`), the signer command reads those 32 bytes on its standard input and
 writes the raw ECDSA P-256 signature r||s (64 bytes) on its standard output, this script converts it
 to the DER form that MCUboot images carry, and imgtool inserts it into both outputs (`--fix-sig`, with
-`--fix-sig-pubkey` for the key hash entry). The key id recorded is `--key-id`. This script never reads,
+`--fix-sig-pubkey` for the key hash entry). The key id recorded is `--key-id`. A signer that does not
+answer within `--signer-timeout` seconds (default 60) fails the run. `--key-id` and `--public-key` are
+refused with `--key`. This script never reads,
 generates or stores a private key itself.
 
 `compare` reads two MCUboot images and reports the parts that differ among the header, the body, the
@@ -179,7 +181,11 @@ def _external_signature(args, layout, work):
     digest = digest_file.read_bytes()
     if len(digest) != DIGEST_SIZE:
         raise SigningError(f"imgtool wrote a digest of {len(digest)} bytes, not {DIGEST_SIZE}")
-    done = subprocess.run(shlex.split(args.signer), input=digest, capture_output=True)
+    try:
+        done = subprocess.run(shlex.split(args.signer), input=digest, capture_output=True,
+                              timeout=args.signer_timeout)
+    except subprocess.TimeoutExpired:
+        raise SigningError(f"the external signer did not answer within {args.signer_timeout:g} s") from None
     if done.returncode != 0:
         raise SigningError(f"the external signer failed (exit {done.returncode})")
     try:
@@ -255,7 +261,9 @@ def parse_arguments(argv):
     source.add_argument("--key", type=Path, help="a private key file (bench key)")
     source.add_argument("--signer", help="an external signer command: digest on stdin, raw r||s on stdout")
     signing.add_argument("--public-key", type=Path, help="with --signer: the signer's public key (PEM)")
-    signing.add_argument("--key-id", help="the key id or key version to record; required with --signer")
+    signing.add_argument("--key-id", help="with --signer: the key id or key version to record (required)")
+    signing.add_argument("--signer-timeout", type=float, default=60.0,
+                         help="with --signer: seconds to wait for the signer's answer (default 60)")
 
     comparing = commands.add_parser("compare", help="compare two signed images, signature entry excluded")
     comparing.add_argument("first", type=Path)
@@ -264,6 +272,11 @@ def parse_arguments(argv):
     args = parser.parse_args(argv)
     if args.command == "sign" and args.signer and not (args.public_key and args.key_id):
         signing.error("--signer needs --public-key and --key-id")
+    if args.command == "sign" and args.key:
+        # With a key file, the key id recorded is the file name and imgtool derives the public key.
+        for option, value in (("--key-id", args.key_id), ("--public-key", args.public_key)):
+            if value is not None:
+                signing.error(f"{option} is only for --signer; with --key the key id is the key file name")
     return args
 
 

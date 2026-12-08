@@ -204,8 +204,9 @@ open(out, "wb").write(data)
 
 FAKE_SIGNER = r'''#!/usr/bin/env python3
 """FAKE external signer for tests/build/test_sign_image.py. It signs nothing: it returns a fixed value."""
-import os, sys
+import os, sys, time
 digest = sys.stdin.buffer.read()
+time.sleep(float(os.environ.get("FAKE_SIGNER_SLEEP", "0")))
 with open(os.environ["FAKE_SIGNER_LOG"], "ab") as log:
     log.write(digest)
 length = int(os.environ.get("FAKE_SIGNER_LENGTH", "64"))
@@ -323,6 +324,25 @@ class SignWithFakes(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertIn("signer", err)
         self.assertFalse(self.out.exists() and any(self.out.iterdir()))
+
+    def test_a_signer_that_does_not_answer_in_time_writes_nothing(self):
+        with unittest.mock.patch.dict(os.environ, {"FAKE_SIGNER_SLEEP": "10"}):
+            status, err = self.run_tool("--signer-timeout", "1", source=self.signer_source())
+        self.assertNotEqual(status, 0)
+        self.assertIn("did not answer within 1", err)
+        self.assertFalse(self.out.exists() and any(self.out.iterdir()))
+
+    def test_a_key_file_refuses_a_key_id_or_a_public_key(self):
+        # With --key the key id is the file name (docs/boot-composition.md), so neither option has a use.
+        for option, value in (("--key-id", "bench/v3"), ("--public-key", str(self.public))):
+            argv = ["sign", "--imgtool", str(self.imgtool), "--input", str(self.app), "--output-dir", str(self.out),
+                    "--version", "1.0.0", "--security-counter", "1", "--header-size", "0x400",
+                    "--slot-size", "4096", "--key", str(self.key), option, value]
+            stderr = io.StringIO()
+            with self.subTest(option=option), contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit):
+                self.tool.main(argv)
+            self.assertIn(f"{option} is only for --signer", stderr.getvalue())
+        self.assertEqual(self.calls(), [])
 
     def test_a_failing_imgtool_writes_nothing(self):
         with unittest.mock.patch.dict(os.environ, {"FAKE_IMGTOOL_FAIL": "1"}):
@@ -485,13 +505,18 @@ class SignWithImgtool(unittest.TestCase):
             raise AssertionError(f"CRUX_REQUIRE_IMGTOOL=1, but imgtool is not usable: {IMGTOOL}")
         cls.tool = tool()
         cls.tmp = Path(tempfile.mkdtemp())
-        cls.key = cls.tmp / "throwaway-p256.pem"
-        cls.imgtool(["keygen", "-k", str(cls.key), "-t", "ecdsa-p256"])
-        os.chmod(cls.key, 0o600)
-        cls.public = cls.tmp / "throwaway-p256.pub.pem"
-        cls.public.write_text(cls.imgtool(["getpub", "-k", str(cls.key), "-e", "pem"]).stdout)
-        cls.app = cls.tmp / "zephyr.bin"
-        cls.app.write_bytes(unsigned_application())
+        try:
+            cls.key = cls.tmp / "throwaway-p256.pem"
+            cls.imgtool(["keygen", "-k", str(cls.key), "-t", "ecdsa-p256"])
+            os.chmod(cls.key, 0o600)
+            cls.public = cls.tmp / "throwaway-p256.pub.pem"
+            cls.public.write_text(cls.imgtool(["getpub", "-k", str(cls.key), "-e", "pem"]).stdout)
+            cls.app = cls.tmp / "zephyr.bin"
+            cls.app.write_bytes(unsigned_application())
+        except BaseException:
+            # tearDownClass does not run when setUpClass fails: never leave the throwaway key behind.
+            shutil.rmtree(cls.tmp, ignore_errors=True)
+            raise
 
     @classmethod
     def tearDownClass(cls):
@@ -582,10 +607,25 @@ class SignWithImgtool(unittest.TestCase):
         sig = out / "raw.b64"
         sig.write_bytes(base64.b64encode(raw))
         unconverted = out / "unconverted.bin"
+        # imgtool inserts the 64 bytes without checking them, so the refusal must come from verify.
         done = self.imgtool(["sign", *self.layout(7), "--fix-sig", str(sig), "--fix-sig-pubkey", str(self.public),
                              str(self.app), str(unconverted)], check=False)
-        if done.returncode == 0:
-            self.assertNotEqual(self.verify(unconverted), 0, "an unconverted r||s signature verified")
+        self.assertEqual(done.returncode, 0, done.stderr[-1000:])
+        self.assertNotEqual(self.verify(unconverted), 0, "an unconverted r||s signature verified")
+
+    def test_the_stub_signer_refuses_an_encrypted_key_without_a_traceback(self):
+        encrypted = Path(tempfile.mkdtemp(dir=self.tmp)) / "encrypted.pem"
+        reencrypt = ("import sys; from cryptography.hazmat.primitives import serialization as s; "
+                     "k = s.load_pem_private_key(open(sys.argv[1], 'rb').read(), password=None); "
+                     "open(sys.argv[2], 'wb').write(k.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, "
+                     "s.BestAvailableEncryption(b'test-only')))")
+        subprocess.run([IMGTOOL_PYTHON, "-c", reencrypt, str(self.key), str(encrypted)], check=True)
+        done = subprocess.run([IMGTOOL_PYTHON, str(STUB_SIGNER), "--key", str(encrypted)], input=b"\x00" * 32,
+                              capture_output=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(done.stdout, b"")
+        self.assertIn(b"encrypted", done.stderr)
+        self.assertNotIn(b"Traceback", done.stderr)
 
     def test_a_signature_by_another_key_does_not_verify(self):
         out = Path(tempfile.mkdtemp(dir=self.tmp))
