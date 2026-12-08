@@ -13,6 +13,8 @@ The rules held here:
 - Quality Gate passes only on the gate status OK of this build's analysis,
 - the job stages run in the image of scripts/ci/jenkins/ci-image.sh, and the registry login and
   the organisation CA reach only that script, never a job container,
+- a job container can write its cache and HOME whatever the agent's user ID: the cache is a folder
+  of the agent's user, not a named volume, and HOME is the stage folder,
 - docs/ci.md lists the same stages and defaults.
 
 The Jenkinsfile is read as text: no Jenkins runs here, so these tests prove the file's shape,
@@ -225,22 +227,36 @@ class ImageTest(unittest.TestCase):
     def test_every_container_stage_runs_in_the_ensured_image(self):
         inside = function(self.text, "inImage")
         self.assertIn("String image = imageScript('scripts/ci/jenkins/ci-image.sh ensure')", inside)
-        self.assertIn("docker.image(image).inside(\"-v crux-ci-cache:/opt/crux-cache ${parentMount(pwd())}\") {",
-                      inside)
+        self.assertIn("docker.image(image).inside(\"${bindMount(cache, '/opt/crux-cache')} "
+                      "${bindMount(stage, stage)}\") {", inside)
         self.assertNotIn("dockerfile {", self.text)
+
+    def test_the_container_user_owns_its_cache_and_home(self):
+        # Docker Pipeline runs the container as the agent's uid:gid and does not pass the agent's
+        # HOME. A named volume takes the owner of the image's /opt/crux-cache (vscode, uid 1000), and
+        # HOME is / for a uid the image does not know, so neither is writable on such an agent.
+        inside = function(self.text, "inImage")
+        self.assertNotIn("crux-ci-cache", self.text)
+        self.assertIn("String cache = sh(returnStdout: true, script: 'scripts/ci/jenkins/cache-dir.sh').trim()",
+                      inside)
+        self.assertIn("String stage = stageFolder(pwd())", inside)
+        self.assertRegex(inside, r"withEnv\(\[\"HOME=\$\{stage\}\"\]\) \{\n\s+body\(\)")
+        self.assertLess(inside.index("cache-dir.sh"), inside.index(".inside("))
 
     def test_the_container_gets_the_folder_above_the_checkout_at_the_same_path(self):
         # Docker Pipeline mounts only the workspace (<stage workspace>/crux) and its @tmp sibling;
         # run-job.sh and bootstrap-zephyr.sh write the tools and the west workspace one level up.
-        mount = function(self.text, "parentMount")
-        self.assertIn("def parentMount(String workspace) {", mount)
+        folder = function(self.text, "stageFolder")
         # Plain String methods only, which the script-security sandbox allows; no java.io.File.
-        self.assertIn("String parent = workspace.substring(0, workspace.lastIndexOf('/'))", mount)
-        self.assertNotRegex(mount, r"\bnew File\b|\.getParent|\.parent\b|Paths\.")
-        # Same path inside and outside, single-quoted for the shell-like tokenizer of inside().
-        self.assertIn("return \"-v '${parent}:${parent}'\"", mount)
+        self.assertIn("return workspace.substring(0, workspace.lastIndexOf('/'))", folder)
+        self.assertNotRegex(folder, r"\bnew File\b|\.getParent|\.parent\b|Paths\.")
+        mount = function(self.text, "bindMount")
+        self.assertIn("def bindMount(String host, String container) {", mount)
+        # Single-quoted for the shell-like tokenizer of inside(), with the rw,z options that Docker
+        # Pipeline gives its own mounts, so SELinux agents relabel the folder for the container.
+        self.assertIn("return \"-v '${host}:${container}:rw,z'\"", mount)
         # A single quote cannot be carried inside single quotes, so it stops with an error.
-        self.assertIn("if (parent.contains(\"'\")) {", mount)
+        self.assertIn("if (host.contains(\"'\")) {", mount)
         self.assertIn("error(", mount)
 
     def test_the_registry_login_and_the_ca_reach_only_the_image_script(self):
