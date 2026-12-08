@@ -86,6 +86,29 @@ class OneRulebook(unittest.TestCase):
                     self.assertRegex(sentence, r"framework(?: workflows|-\*\.yml)", f"{page}: {sentence}")
 
 
+class TemplateCheckTier(unittest.TestCase):
+    """The application template built through its own manifest runs on native_sim in the full tier."""
+
+    def template_checks(self):
+        blocks = read("scripts/ci/checks.toml").split("\n[[check]]\n")[1:]
+        return [block.split("\n# ", 1)[0] for block in blocks if 'job = "framework-template"' in block]
+
+    def test_the_template_job_runs_in_the_full_tier(self):
+        checks = self.template_checks()
+        self.assertTrue(checks)
+        for check in checks:
+            self.assertNotIn("tiers =", check)
+
+    def test_component_readiness_does_not_call_the_template_build_nightly_only(self):
+        row = next(line for line in read("docs/component-readiness.md").splitlines()
+                   if line.startswith("| Application template `templates/product` |"))
+        self.assertNotIn("nightly only", row)
+        self.assertNotIn("`tests/framework/template/run.sh`, nightly;", row)
+
+    def test_the_test_foundation_page_does_not_call_the_manifest_route_unrun_on_native_sim(self):
+        self.assertNotIn("not a `native_sim` run", flat("docs/test-foundation-proposal.md"))
+
+
 class ReleaseNotesNotChangeLog(unittest.TestCase):
     def test_the_framework_change_log_is_gone(self):
         self.assertFalse((REPO / "docs/framework/changelog.md").exists())
