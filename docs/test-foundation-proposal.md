@@ -90,7 +90,7 @@ The implementation settles these points that the table leaves open:
 - An interrupt raised inside the console close or the lock release does not skip the rest of the cleanup, and it reaches the caller unless writing `result.json` also fails. Other interrupt windows remain; see the [tool's README](../tools/device_control/README.md#tests-and-what-they-do-not-show).
 - `identity.json` is written before the manifest is read. A null `board` means the manifest could not be read.
 
-## Split hosts
+## Build and flash hosts
 
 A consumer may build in a Linux container and keep tools, probe and UART on a separate machine,
 possibly Windows. So the contract assumes no shared filesystem, path layout or operating system:
@@ -122,7 +122,7 @@ Upstream marks it Alpha, version 0.0.1.
 
 The source reading below is of v4.4.0; upstream's history shows no commit under
 `scripts/pylib/pytest-twister-harness` between v4.4.0 and v4.4.2.
-Whether it still holds at the Zephyr version that `west.yml` pins today, v4.5.0, is not verified.
+Whether it still holds at Zephyr v4.5.0, which `west.yml` pins at Crux `b28fd9d0`, is not verified.
 The `zephyr-software` workflow runs the `native` device at the pin; nothing else in this section was rerun.
 
 **Executed: only the Linux import chain and the `native` device, marked "ran" below. Every other
