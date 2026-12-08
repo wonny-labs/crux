@@ -57,7 +57,7 @@ Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories
 
 `tests/build/test_hab_signing.py` signs a synthetic image with throwaway HAB keys that it creates in a temporary directory and deletes, using a pinned SPSDK (`tests/target/hab-requirements.txt` and `hab-constraints.txt`), and runs the structure checker on the result. It is skipped when SPSDK is not installed, and the `hab-signing` workflow installs it and requires it. It needs no board, fuse or stored key and verifies no signature. See the [HAB status page](../docs/boot-hab-status.md).
 
-`tests/build/test_hab_sign_image.py` tests the offline signing step. Its CSF, header and path tests use synthetic images and the standard library, so the `build-tests` check runs them. Its signing tests need the pinned SPSDK on PATH: they create throwaway RSA-3072 and RSA-2048 key sets in a temporary directory, sign Zephyr-shaped NOR and eMMC images and delete everything. They are skipped without SPSDK unless `CRUX_REQUIRE_SPSDK=1`; no CI job installs SPSDK for them.
+`tests/build/test_hab_sign_image.py` tests the offline signing step. Its CSF, header and path tests use synthetic images and the standard library, so the `build-tests` check runs them. Its signing tests need the pinned SPSDK on PATH: they create throwaway RSA-3072 and RSA-2048 key sets in a temporary directory, sign synthetic NOR and eMMC images laid out as the repository's MCUboot builds (the eMMC one as `tests/build/test_emmc_boot_image.py` builds it) and delete everything. They are skipped without SPSDK unless `CRUX_REQUIRE_SPSDK=1`; no CI job installs SPSDK for them.
 
 ### Boot composition: `scripts/test-boot-composition.sh`
 

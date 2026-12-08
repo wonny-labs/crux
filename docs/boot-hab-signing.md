@@ -2,8 +2,8 @@
 
 > **Reader and purpose:** an engineer who prepares HAB-signed MCUboot images for an open-configuration bench step. Follow the steps to sign the NOR or the eMMC MCUboot image on your own machine and check the result offline.
 > **Status:** A developer tool, not a Crux interface: [`zephyr/boot/hab_sign_image.py`](../zephyr/boot/hab_sign_image.py). It has no stable contract.
-> **Verified:** By host tests on synthetic images ([`tests/build/test_hab_sign_image.py`](../tests/build/test_hab_sign_image.py)); with SPSDK installed, the same tests sign Zephyr-shaped NOR and eMMC images with throwaway RSA-3072 and RSA-2048 key sets.
-> **Not verified:** That the boot ROM accepts any signed image, and that any signature is valid. The tool verifies no signature. What the signing step showed is on the [HAB status page](boot-hab-status.md#offline-signing-step).
+> **Verified:** By host tests on synthetic images ([`tests/build/test_hab_sign_image.py`](../tests/build/test_hab_sign_image.py)) laid out as the repository's MCUboot builds: NOR from `0x60000000` with the IVT at `0x1000`, and eMMC from `0x20210000` with the IVT at `0x400` and the vector table at `0x2000`. With SPSDK installed, the same tests sign both with throwaway RSA-3072 and RSA-2048 key sets. No real build was signed.
+> **Not verified:** That the boot ROM accepts any signed image, and that any signature is valid. The tool verifies no signature. What the signing step showed, and the label of each mechanism, are on the [HAB status page](boot-hab-status.md#offline-signing-step).
 
 This page approves no board, fuse or key operation. The rules on keys and the approvals in force are on the [HAB status page](boot-hab-status.md#owner-decisions-on-record).
 
@@ -15,7 +15,7 @@ You need:
   - NOR: `mcuboot/zephyr/zephyr.bin` of a [boot composition](boot-composition.md) build that passes your own MCUboot key (`-DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE`);
   - eMMC: `mcuboot.emmc.bin`, written by `zephyr/boot/make_emmc_boot_image.py make` as the [eMMC boot path](boot-emmc-boot-path.md) describes. Sign it after that step, never before;
 - Python 3.12, and SPSDK at the version pinned in [`tests/target/hab-requirements.txt`](../tests/target/hab-requirements.txt), installed outside the repository (step 1);
-- a key folder outside every Git work tree and outside any folder that a cloud service synchronises or backs up.
+- a key folder outside every Git work tree and outside any folder that a cloud service synchronises or backs up. Name a folder that does not exist yet; the tool creates it with mode 700 and refuses an existing folder that is not empty or not mode 700.
 
 Rules for every run:
 
@@ -59,13 +59,13 @@ python3 zephyr/boot/hab_sign_image.py sign mcuboot.emmc.bin --medium emmc \
 
 The tool keeps the bytes before the IVT (the FCB for NOR, the zeroed area for eMMC), signs the image's own DCD and the payload after the header area (`0x2000` for NOR, `0x1000` for eMMC), and writes the result only if all of these pass:
 
-1. `nxpimage hab parse` reads the signed container;
+1. `nxpimage hab parse` reads the signed container. For eMMC it cannot: SPSDK 3.13.0 does not look for a vector table at `0x2000`. The tool then prints `note: nxpimage hab parse cannot read this layout` and goes on; any other parse error stops it;
 2. `tests/target/check_hab_structure.py` reports "structure consistent" with the CSF and the DCD declared present;
 3. every SRK, the CSF key (CSFK) and IMG certificates, and both signatures have the declared RSA size;
-4. the prefix, the payload, the DCD, the start and the entry equal the input, and the image signature covers the IVT, the boot data, the DCD and the payload;
+4. the prefix, the payload, the DCD, the start and the entry equal the input byte for byte, and the image signature covers the IVT, the boot data, the DCD and the payload. This comparison finds a changed byte; it is not a signature check;
 5. the boot data length equals the file size, and an eMMC image is a whole number of 512-byte sectors.
 
-It refuses an input that already has a CSF pointer, and an input whose header area holds bytes other than the IVT, the boot data, the DCD and `0x00` or `0xFF` fill, because signing would drop them.
+It refuses an input that already has a CSF pointer, and an input whose header area holds bytes other than the IVT, the boot data, the DCD and `0x00` or `0xFF` fill, because signing would drop them. It also refuses a key folder whose CSF or IMG key file holds no PEM private key; it does not check that the key matches its certificate.
 
 ## 4. Check the signed image and the controls
 
