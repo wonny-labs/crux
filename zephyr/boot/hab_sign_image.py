@@ -19,8 +19,11 @@ export`, and writes the prefix followed by the HAB container. It refuses an imag
 CSF, or whose header area holds bytes other than the IVT, boot data, DCD and fill, which signing would
 drop. It then checks the result in the order of the repository's HAB records: the tool's own parse,
 tests/target/check_hab_structure.py with the CSF and DCD declared, the key and signature sizes, and the
-payload, DCD, entry and prefix against the input. The output must be outside every Git work tree,
-because the signed image holds certificates.
+payload, DCD, entry and prefix against the input (a byte comparison, not a signature check). For eMMC,
+SPSDK 3.13.0's parse cannot find the vector table at 0x2000 (see parse_limit_known); the tool says so
+and the other checks still decide. The output must be outside every Git work tree, because the signed
+image holds certificates. An existing key folder must have mode 700, and the CSF and IMG key files
+must hold a PEM private key.
 
 inspect reads the CSF of a signed image: the RSA size of each SRK in the SRK table, of the CSFK and IMG
 certificates, the length of each CMS signature, and the address ranges of the image signature. It
@@ -54,6 +57,9 @@ LAYOUTS = {
     "nor": {"ivt": 0x1000, "load": 0x2000, "device": "flexspi_nor"},
     "emmc": {"ivt": 0x400, "load": 0x1000, "device": "mmc"},
 }
+# HAB tags and CSF command values as the open-source SPSDK 3.13.0 defines them (public source, read):
+# spsdk/image/hab/hab_header.py lines 35-39 (DCD, CSF, IVT, CRT, SIG), hab_srk.py line 78 (KEY_PUBLIC),
+# constants.py line 58 (CMS) and lines 123-124 (INS_KEY, AUT_DAT). Not compared with the vendor manual.
 IVT_TAG, DCD_TAG, CSF_TAG, CERT_TAG, SIG_TAG, SRK_ITEM_TAG = 0xD1, 0xD2, 0xD4, 0xD7, 0xD8, 0xE1
 IVT_AND_BOOT_DATA = 0x2C
 INSTALL_KEY, AUTHENTICATE = 0xBE, 0xCA
@@ -66,6 +72,7 @@ FILL = (0x00, 0xFF)
 # labels. Written as a pattern so that no file under zephyr/boot holds the label text itself, which
 # tests/build/test_boot_composition.py forbids there.
 PEM_PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE\s+KEY-----")
+PARSE_LIMIT_MESSAGE = "SPSDKParsingError: SPSDK: Application offset could not be found"
 
 
 class SigningError(Exception):
@@ -339,9 +346,27 @@ def _tool(name):
         raise FileNotFoundError(f"{name} is not on PATH; install SPSDK as tests/target/hab-requirements.txt says")
     code, out = _run([path, "--version"])
     pinned = _pinned_version()
-    if pinned not in out:
+    if code or not version_matches(out, pinned):
         raise FileNotFoundError(f"{name} is not SPSDK {pinned}: {out.strip()[:120]}")
     return path
+
+
+def version_matches(output, pinned):
+    """Whether `<tool> --version` output (`nxpimage, version 3.13.0`) names exactly the pinned version."""
+    found = re.search(r"\bversion\s+(\S+)\s*$", output.strip())
+    return found is not None and found.group(1) == pinned
+
+
+def parse_limit_known(medium, output):
+    """Whether a failed `nxpimage hab parse` is the one known limit of SPSDK 3.13.0 for the eMMC layout.
+
+    Its application search (spsdk/image/hab/segments/seg_app.py) tries the container offsets 0x100,
+    0x400, 0xc00, 0x1000 and 0x2000 for a vector table. The eMMC MCUboot's vector table is at device
+    offset 0x2000 (ROM_START_OFFSET), which is container offset 0x1c00 behind an IVT at 0x400, so the
+    search fails on a correct image. Any other message, or this one for NOR, is a real failure.
+    """
+    errors = [line for line in output.splitlines() if "Error" in line]
+    return medium == "emmc" and errors == [PARSE_LIMIT_MESSAGE]
 
 
 def _run(argv, cwd=None):
@@ -479,6 +504,10 @@ def command_keys(args):
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         print(f"refused: {output} exists and is not an empty folder", file=sys.stderr)
         return 1
+    if output.exists() and output.stat().st_mode & 0o777 != 0o700:
+        print(f"refused: {output} has mode {output.stat().st_mode & 0o777:03o}; a key folder must be 700 "
+              f"(chmod 700 it, or name a folder that does not exist yet)", file=sys.stderr)
+        return 1
     nxpcrypto = _tool("nxpcrypto")
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     name = f"rsa{args.key_size}"
@@ -521,6 +550,13 @@ def command_sign(args):
         print(f"refused: {keys} holds no RSA-{args.key_size} key set made by the keys command (missing "
               f"{', '.join(missing)})", file=sys.stderr)
         return 1
+    # The key files are read only to see a PEM private-key header; their text is never printed.
+    unreadable = [str(path.relative_to(keys)) for path in (needed[2], needed[4])
+                  if not PEM_PRIVATE_KEY.search(path.read_text(errors="replace"))]
+    if unreadable:
+        print(f"refused: {', '.join(unreadable)} holds no PEM private key; use the files that the keys "
+              "command wrote", file=sys.stderr)
+        return 1
     image = Path(args.image).read_bytes()
     try:
         sizes = srk_table_file_bits(needed[0].read_bytes())
@@ -542,7 +578,11 @@ def command_sign(args):
             print(f"nxpimage hab export failed:\n{out[-1500:]}", file=sys.stderr)
             return 1
         code, out = _run([nxpimage, "hab", "parse", "-b", "container.bin", "-f", FAMILY, "-o", "parsed"], cwd=work)
-        if code:
+        if code and parse_limit_known(args.medium, out):
+            print("note: nxpimage hab parse cannot read this layout: SPSDK looks for the vector table only at "
+                  "fixed container offsets, and the eMMC MCUboot's is at 0x1c00. The checks below still run.",
+                  file=sys.stderr)
+        elif code:
             print(f"nxpimage hab parse failed on the signed container:\n{out[-1500:]}", file=sys.stderr)
             return 1
         device = parts["prefix"] + (work / "container.bin").read_bytes()

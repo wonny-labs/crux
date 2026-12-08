@@ -11,9 +11,12 @@ each, checks the results and deletes everything. It is skipped without SPSDK unl
 A pass shows that the signed output is well formed and carries keys and signatures of the declared
 size. It verifies no signature and says nothing about what a boot ROM accepts.
 """
+import contextlib
 import importlib.util
+import io
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -38,10 +41,18 @@ def load(name, path):
 
 
 tool = load("hab_sign_image_under_test", TOOL)
+# The eMMC MCUboot binary is built here exactly as tests/build/test_emmc_boot_image.py builds it.
+emmc_shape = load("test_emmc_boot_image_shape_for_hab", REPO / "tests/build/test_emmc_boot_image.py")
+emmc_tool = load("make_emmc_boot_image_for_hab", EMMC_TOOL)
 
-# Start addresses as the repository's boot builds use them: NOR XIP, and MCUboot in RAM for eMMC.
-START = {"nor": 0x60000000, "emmc": 0x20200000}
-IVT = {"nor": 0x1000, "emmc": 0x400}
+# Image start, IVT offset and vector table offset of the repository's MCUboot builds: NOR runs in place
+# from 0x60000000 (IVT 0x1000, vectors at 0x2000); the eMMC MCUboot runs from OCRAM2 at 0x20210000
+# (mcuboot.overlay, mcuboot_sram) with its IVT at 0x400 and its vectors at ROM_START_OFFSET 0x2000
+# (docs/boot-emmc-boot-path.md).
+START = {"nor": 0x60000000, "emmc": emmc_shape.BASE}
+IVT = {"nor": 0x1000, "emmc": emmc_shape.IVT_OFFSET}
+VECTORS = {"nor": 0x2000, "emmc": emmc_shape.ROM_START_OFFSET}
+# Where the tool splits the header area from the payload: the SPSDK initial load size of the medium.
 LOAD = {"nor": 0x2000, "emmc": 0x1000}
 
 
@@ -157,20 +168,34 @@ DCD = bytes.fromhex("d2001841") + bytes.fromhex("cc001404") + struct.pack(">IIII
                                                                              0x400FC06C, 0xFFFFFFFF)
 
 
+def entry_of(medium):
+    """The IVT entry of a Zephyr build: the address of its vector table, as test_emmc_boot_image.py
+    places it (soc/nxp/imxrt/imxrt10xx/soc.c of the pinned Zephyr, as that file reads it)."""
+    return START[medium] + VECTORS[medium]
+
+
 def zephyr_image(medium, payload_size=0x3000, dcd=DCD):
-    """An unsigned image laid out as Zephyr builds MCUboot: FCB or zeroed area, IVT, boot data, DCD,
-    then the vector table at the start of the payload. The eMMC one is padded to 512 bytes, as
-    make_emmc_boot_image.py writes it."""
-    start, ivt, load = START[medium], IVT[medium], LOAD[medium]
-    data = bytearray(load) + bytes(range(256)) * (payload_size // 256)
-    if medium == "nor":
-        data[0:4] = b"FCFB"
+    """An unsigned MCUboot image in the layout that the pinned Zephyr writes, before signing.
+
+    NOR: FCB at 0, IVT at 0x1000, boot data and DCD after it, vector table at 0x2000, all from
+    0x60000000. eMMC: the binary of tests/build/test_emmc_boot_image.py (start 0x20210000, IVT at
+    0x400, vector table at 0x2000) with this file's DCD, after make_emmc_boot_image.py has cleared the
+    bytes before the IVT, set the boot data length and padded it to 512-byte sectors. That tool's
+    output is what the signing step takes for eMMC.
+    """
+    start, ivt, vectors = START[medium], IVT[medium], VECTORS[medium]
     dcd_offset = ivt + 0x30
+    if medium == "emmc":
+        data = bytearray(emmc_shape.zephyr_image(program=payload_size, dcd_length=len(dcd)))
+        data[dcd_offset:dcd_offset + len(dcd)] = dcd
+        return emmc_tool.make_image(bytes(data))
+    data = bytearray(vectors) + bytes(range(256)) * (payload_size // 256)
+    data[0:4] = b"FCFB"
     data[dcd_offset:dcd_offset + len(dcd)] = dcd
-    entry = start + load + 0x101
-    struct.pack_into("<4s7I", data, ivt, bytes.fromhex("d1002041"), entry, 0, start + dcd_offset if dcd else 0,
-                     start + ivt + 0x20, start + ivt, 0, 0)
-    struct.pack_into("<II", data, load, 0x20010000, entry)
+    struct.pack_into("<4s7I", data, ivt, bytes.fromhex("d1002041"), entry_of(medium), 0,
+                     start + dcd_offset if dcd else 0, start + ivt + 0x20, start + ivt, 0, 0)
+    # Initial stack pointer and reset vector (Thumb bit set), as test_emmc_boot_image.py writes them.
+    struct.pack_into("<II", data, vectors, start + 0x8000, entry_of(medium) + 0x101)
     data += bytes(-len(data) % 0x200)
     struct.pack_into("<III", data, ivt + 0x20, start, len(data), 0)
     return bytes(data)
@@ -206,7 +231,7 @@ class CsfInspection(unittest.TestCase):
 
     def test_reads_the_blocks_of_the_image_signature(self):
         report = tool.read_csf(container("emmc"), "emmc", "container")
-        self.assertEqual([(0x20200400, 0x40), (0x20201000, 0x1000)], report["blocks"])
+        self.assertEqual([(0x20210400, 0x40), (0x20211000, 0x1000)], report["blocks"])
 
     def test_reads_a_device_image_at_the_ivt_offset_of_its_medium(self):
         for medium in ("nor", "emmc"):
@@ -254,13 +279,26 @@ class CsfInspection(unittest.TestCase):
 # --- The Zephyr header and the signing input ------------------------------------------------------
 
 class ZephyrHeader(unittest.TestCase):
+    def test_the_emmc_fixture_has_the_layout_of_the_repositorys_emmc_mcuboot(self):
+        overlay = (REPO / "zephyr/boot/boards/mimxrt1060_evk_mimxrt1062_qspi_B/emmc/mcuboot.overlay").read_text()
+        ram = re.search(r"mcuboot_sram:[^{]*\{[^}]*reg = <(0x[0-9a-fA-F]+)", overlay)
+        self.assertIsNotNone(ram, "mcuboot_sram node not found in the eMMC MCUboot overlay")
+        self.assertEqual(int(ram.group(1), 16), START["emmc"])
+        page = (REPO / "docs/boot-emmc-boot-path.md").read_text()
+        self.assertIn("`ROM_START_OFFSET` (`0x2000`)", page)
+        data = zephyr_image("emmc")
+        self.assertEqual(START["emmc"], struct.unpack_from("<I", data, 0x400 + 0x20)[0])  # boot data start
+        self.assertEqual(START["emmc"] + 0x2000, struct.unpack_from("<I", data, 0x400 + 4)[0])  # IVT entry
+        self.assertNotEqual(0, struct.unpack_from("<I", data, 0x2004)[0])  # reset vector at 0x2000 + 4
+        self.assertEqual(bytes(0x400), data[:0x400])  # cleared by make_emmc_boot_image.py
+
     def test_splits_the_header_from_the_payload(self):
         for medium in ("nor", "emmc"):
             with self.subTest(medium=medium):
                 data = zephyr_image(medium)
                 parts = tool.split_image(data, medium)
                 self.assertEqual(START[medium], parts["start"])
-                self.assertEqual(START[medium] + LOAD[medium] + 0x101, parts["entry"])
+                self.assertEqual(entry_of(medium), parts["entry"])
                 self.assertEqual(DCD, parts["dcd"])
                 self.assertEqual(data[LOAD[medium]:], parts["payload"])
                 self.assertEqual(data[:IVT[medium]], parts["prefix"])
@@ -287,7 +325,7 @@ class ZephyrHeader(unittest.TestCase):
 
     def test_refuses_an_entry_inside_the_header_area(self):
         data = bytearray(zephyr_image("emmc"))
-        struct.pack_into("<I", data, 0x400 + 4, 0x20200801)
+        struct.pack_into("<I", data, 0x400 + 4, 0x20210801)
         with self.assertRaisesRegex(tool.SigningError, "entry"):
             tool.split_image(bytes(data), "emmc")
 
@@ -346,6 +384,58 @@ class PathGuards(unittest.TestCase):
                                            "--key-size", "3072", "-o", str(output)]))
             self.assertFalse(output.exists())
 
+    def test_an_existing_empty_key_folder_must_be_private_to_its_owner(self):
+        with tempfile.TemporaryDirectory(prefix="crux-hab-guard-") as work:
+            folder = Path(work) / "keys"
+            folder.mkdir(mode=0o755)
+            folder.chmod(0o755)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(1, tool.main(["keys", "-o", str(folder), "--key-size", "3072"]))
+            self.assertIn("700", err.getvalue())
+            self.assertEqual([], list(folder.iterdir()))
+
+    def test_key_files_without_a_pem_private_key_header_are_refused_before_signing(self):
+        with tempfile.TemporaryDirectory(prefix="crux-hab-guard-") as work:
+            keys = Path(work) / "keys"
+            for name in ("crts/CSF0_0_rsa3072_cert.pem", "keys/CSF0_0_rsa3072_key.pem",
+                         "crts/IMG0_0_rsa3072_cert.pem", "keys/IMG0_0_rsa3072_key.pem"):
+                (keys / name).parent.mkdir(parents=True, exist_ok=True)
+                (keys / name).write_text("not a key\n")
+            (keys / "srk_table.bin").write_bytes(srk_table(3072))
+            image = Path(work) / "mcuboot.bin"
+            image.write_bytes(zephyr_image("nor"))
+            output = Path(work) / "signed.bin"
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(1, tool.main(["sign", str(image), "--medium", "nor", "--keys", str(keys),
+                                               "--key-size", "3072", "-o", str(output)]))
+            self.assertIn("PEM", err.getvalue())
+            self.assertNotIn("not a key", err.getvalue())
+            self.assertFalse(output.exists())
+
+
+class PinnedVersion(unittest.TestCase):
+    def test_the_version_must_equal_the_pin(self):
+        self.assertTrue(tool.version_matches("nxpimage, version 3.13.0\n", "3.13.0"))
+        for other in ("nxpimage, version 3.13.01", "nxpimage, version 13.13.0", "nxpimage, version 3.13",
+                      "3.13.0", "nxpimage, version 3.13.0rc1"):
+            with self.subTest(output=other):
+                self.assertFalse(tool.version_matches(other, "3.13.0"))
+
+
+class ParseLimit(unittest.TestCase):
+    """SPSDK 3.13.0 `hab parse` looks for the vector table only at fixed container offsets
+    (spsdk/image/hab/segments/seg_app.py), and the eMMC MCUboot's sits at container offset 0x1c00."""
+
+    LIMIT = "SPSDKParsingError: SPSDK: Application offset could not be found\nSee debug log file: x"
+
+    def test_only_the_emmc_application_search_failure_is_a_known_limit(self):
+        self.assertTrue(tool.parse_limit_known("emmc", self.LIMIT))
+        self.assertFalse(tool.parse_limit_known("nor", self.LIMIT))
+        self.assertFalse(tool.parse_limit_known("emmc", "SPSDKParsingError: SPSDK: Invalid CSF header"))
+        self.assertFalse(tool.parse_limit_known("emmc", self.LIMIT + "\nSPSDKError: another failure"))
+
 
 class ToolOutputGuard(unittest.TestCase):
     """SPSDK output that holds a PEM private key never reaches the console or a log."""
@@ -379,7 +469,6 @@ class ThrowawaySigning(unittest.TestCase):
         if not HAVE_SPSDK:
             raise AssertionError("CRUX_REQUIRE_SPSDK=1 but nxpimage or nxpcrypto is not on PATH")
         cls.checker = load("check_hab_structure_sign_image", CHECKER)
-        emmc_tool = load("make_emmc_boot_image_sign_image", EMMC_TOOL)
         cls._tmp = tempfile.TemporaryDirectory(prefix="crux-hab-throwaway-")
         cls.addClassCleanup(cls._tmp.cleanup)
         cls.work = Path(cls._tmp.name).resolve()
@@ -388,7 +477,7 @@ class ThrowawaySigning(unittest.TestCase):
         for bits in cls.SIZES:
             if tool.main(["keys", "-o", str(cls.work / f"rsa{bits}"), "--key-size", str(bits)]) != 0:
                 raise AssertionError(f"creating the RSA-{bits} key set failed")
-        cls.inputs = {"nor": zephyr_image("nor"), "emmc": emmc_tool.make_image(zephyr_image("emmc"))}
+        cls.inputs = {"nor": zephyr_image("nor"), "emmc": zephyr_image("emmc")}
         for medium, data in cls.inputs.items():
             (cls.work / f"{medium}.bin").write_bytes(data)
 
@@ -428,6 +517,20 @@ class ThrowawaySigning(unittest.TestCase):
                 dcd = struct.unpack_from("<I", signed, IVT[medium] + 12)[0] - START[medium]
                 self.assertEqual(parts["dcd"], signed[dcd:dcd + len(parts["dcd"])])
                 self.assertEqual(parts["entry"], struct.unpack_from("<I", signed, IVT[medium] + 4)[0])
+
+    def test_the_emmc_parse_limit_is_reported_and_the_other_checks_run(self):
+        output = self.work / "emmc-parse-note.signed.bin"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = tool.main(["sign", str(self.work / "emmc.bin"), "--medium", "emmc", "--keys",
+                              str(self.work / "rsa3072"), "--key-size", "3072", "-o", str(output)])
+        self.assertEqual(0, code)
+        self.assertIn("nxpimage hab parse cannot read this layout", err.getvalue())
+        # The checks after the parse still decide: a wrong declared size is still refused.
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(1, tool.main(["sign", str(self.work / "emmc.bin"), "--medium", "emmc", "--keys",
+                                           str(self.work / "rsa3072"), "--key-size", "2048", "-o",
+                                           str(self.work / "emmc-wrong.bin")]))
 
     def test_the_emmc_image_stays_a_whole_number_of_sectors(self):
         code, output = self.sign("emmc", 2048)
