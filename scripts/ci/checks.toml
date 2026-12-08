@@ -1432,7 +1432,8 @@ for name in mbedtls tf-psa-crypto; do
 done
 python -m pip install -r zephyr/scripts/requirements-base.txt \
   -r zephyr/scripts/requirements-build-test.txt \
-  -r zephyr/scripts/requirements-run-test.txt
+  -r zephyr/scripts/requirements-run-test.txt \
+  -c crux/scripts/requirements-constraints.txt
 '''
 fast = ["framework-scenarios", "framework-product", "framework-management"]
 
@@ -2180,7 +2181,7 @@ done
 for name in mbedtls tf-psa-crypto; do
   test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
 done
-python -m pip install -r zephyr/scripts/requirements-base.txt
+python -m pip install -r zephyr/scripts/requirements-base.txt -c crux/scripts/requirements-constraints.txt
 '''
 scope = "framework-rebuild"
 
@@ -2417,7 +2418,7 @@ west list --all -f '{name} {active}' > list-frozen.txt
 cat list-frozen.txt
 python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed < list-frozen.txt
 west update
-python -m pip install -r zephyr/scripts/requirements-base.txt
+python -m pip install -r zephyr/scripts/requirements-base.txt -c crux/scripts/requirements-constraints.txt
 west crux-pins
 '''
 scope = "framework-release"

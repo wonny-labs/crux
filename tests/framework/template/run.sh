@@ -122,7 +122,8 @@ make_workspace() {
     [[ "$(west list crux -f '{sha}')" == "$sha" ]] || fail "west does not resolve crux at $sha"
     "$python" "$repo/scripts/framework/check_template.py" --root "$folder/product-x/app"
     "$python" -m pip install --quiet -r zephyr/scripts/requirements-base.txt \
-        -r zephyr/scripts/requirements-build-test.txt -r zephyr/scripts/requirements-run-test.txt
+        -r zephyr/scripts/requirements-build-test.txt -r zephyr/scripts/requirements-run-test.txt \
+        -c crux/scripts/requirements-constraints.txt
     printf 'ok: a copy of the template at %s imports crux at %s\n' "$folder/product-x" "$sha"
 }
 
