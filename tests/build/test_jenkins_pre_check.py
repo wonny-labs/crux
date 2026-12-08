@@ -204,7 +204,10 @@ class PreCheckTest(unittest.TestCase):
         for option in ["`-L`", "`-r`", "`url_effective`"]:
             self.assertIn(option, row)
         self.assertIn("(https://docs.github.com/en/rest/releases/assets)", row)
-        self.assertIn("seen in a live run on 8 December 2026", row)
+        # The date of that run belongs in the pull request: docs/ci.md is a reference page, and
+        # tests/build/test_docs_page_types.py refuses dates there.
+        self.assertIn("seen in a live run", row)
+        self.assertNotRegex(row, r"\b20\d\d\b")
 
     def test_the_release_check_fetches_the_sdk_of_the_jenkinsfile(self):
         version = re.search(r"SDK_VERSION = '([\d.]+)'", (REPO / "Jenkinsfile").read_text()).group(1)
