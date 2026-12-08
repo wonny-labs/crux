@@ -37,6 +37,7 @@ fi
     -r "$workspace/zephyr/scripts/requirements-base.txt" \
     -r "$workspace/zephyr/scripts/requirements-build-test.txt" \
     -r "$workspace/zephyr/scripts/requirements-run-test.txt" \
+    -c "$repo/scripts/requirements-constraints.txt" \
     west==1.5.0
 printf '\nWorkspace: %s\n' "$(cd "$workspace" && west topdir)"
 printf 'Zephyr:    %s\n' "$workspace/zephyr"
