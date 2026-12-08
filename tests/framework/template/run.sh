@@ -22,7 +22,8 @@
 #              mimxrt1060_evk@B/mimxrt1062/qspi) with the Zephyr SDK and the verified Zephyr gate,
 #              then its signed build with sysbuild and MCUboot, and verify the signature with
 #              MCUboot's published development key; it pip-installs MCUboot's
-#              scripts/requirements.txt into the active Python ($PYTHON, by default python3) for imgtool
+#              scripts/requirements.txt into the active Python ($PYTHON, by default python3) for imgtool,
+#              pinned by the framework's scripts/requirements-constraints.txt
 #   all        workspace, build, run and test in order
 #
 # FOLDER must not exist, be empty, or be a workspace that this script made earlier (it holds the file
@@ -224,7 +225,8 @@ build_signed() {
     local build="$folder/build/signed"
     [[ -f "$key" ]] || fail "MCUboot is not in the workspace: the copy's west.yml must switch on crux-boot"
     # imgtool, which signs the image, imports packages that the Zephyr requirements do not list.
-    "$python" -m pip install --quiet -r "$mcuboot/scripts/requirements.txt"
+    "$python" -m pip install --quiet -r "$mcuboot/scripts/requirements.txt" \
+        -c "$folder/crux/scripts/requirements-constraints.txt"
     west build -p always --sysbuild -b "$board" -d "$folder/build/signed" product-x/app -- \
         -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON -DPython3_EXECUTABLE="$(command -v "$python")"
     for output in app/zephyr/zephyr.signed.bin app/zephyr/zephyr.signed.confirmed.bin mcuboot/zephyr/zephyr.bin; do
