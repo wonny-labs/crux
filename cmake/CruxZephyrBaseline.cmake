@@ -22,6 +22,13 @@ set(CRUX_ZEPHYR_BASELINE "4.5.0")
 function(crux_check_zephyr_baseline)
     # Read the option on every path. A build that matches the baseline never needs its value, and
     # CMake would then report -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON as a variable that no code used.
+    # In a sysbuild image the option arrives through the sysbuild cache, which only zephyr_get()
+    # reads: -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON for the main image, -D<image>_CRUX_...=ON for any
+    # image (Zephyr "Sysbuild", CMake variable namespacing). Outside sysbuild the CMake variable
+    # alone counts, so the environment never sets it.
+    if(SYSBUILD AND COMMAND zephyr_get)
+        zephyr_get(CRUX_REQUIRE_VERIFIED_ZEPHYR SYSBUILD LOCAL)
+    endif()
     set(require_verified "${CRUX_REQUIRE_VERIFIED_ZEPHYR}")
     if(DEFINED KERNEL_VERSION_MAJOR AND DEFINED KERNEL_VERSION_MINOR AND DEFINED KERNEL_PATCHLEVEL)
         set(used "${KERNEL_VERSION_MAJOR}.${KERNEL_VERSION_MINOR}.${KERNEL_PATCHLEVEL}")
