@@ -174,9 +174,14 @@ To enforce the gate, a ruleset on the default branch requires the status check `
 The root [`Jenkinsfile`](../Jenkinsfile) is a declarative Multibranch Pipeline with nine stages in a fixed order.
 Each job of the map file runs as one parallel stage inside `Build and Test` or `Code Analysis`.
 A job stage checks the repository out as `<stage workspace>/crux`, runs in the [CI image](#ci-image), and runs [`scripts/ci/jenkins/run-job.sh`](../scripts/ci/jenkins/run-job.sh), which installs the job's pinned tools, prepares the west workspace and calls the entry point.
-A Docker volume `crux-ci-cache` at `/opt/crux-cache` keeps the Zephyr SDK between builds.
+Docker Pipeline runs the job container as the agent's user (`-u` with its user and group IDs) and does not pass the agent's `HOME`, so the image need not know that user. Two settings make that work for any user ID:
+
+- A folder on the agent, mounted at `/opt/crux-cache`, keeps the Zephyr SDK between builds. [`scripts/ci/jenkins/cache-dir.sh`](../scripts/ci/jenkins/cache-dir.sh) creates it as the agent's user before the container starts, so that user owns it. The folder is `$HOME/.cache/crux-ci` of the agent's user, or the absolute path in `CRUX_CI_AGENT_CACHE`.
+- `HOME` in the container is `<stage workspace>`, which the stage removes at its end.
+
 The container also gets `<stage workspace>` at the same path, because the job writes its tools and the west workspace there; Docker Pipeline mounts only the checkout and its `@tmp` folder.
-A stage workspace path with a single quote stops the job with an error.
+Both mounts carry the options `rw,z`, as Docker Pipeline's own mounts do, so an agent with SELinux relabels them for the container.
+A stage workspace or cache path with a single quote stops the job with an error.
 
 ### Stages
 
@@ -240,6 +245,7 @@ scripts/ci/jenkins/pre-check.sh
 | Target | Default | Checks | Required by default |
 | --- | --- | --- | --- |
 | `github` | `https://github.com` | HTTPS answer. Builds fetch Zephyr, its modules, the SDK and GoogleTest from GitHub | Yes |
+| `releases` | A GitHub release download: the Zephyr SDK checksum file | The first byte, following redirects, with an HTTP 2xx answer. GitHub redirects release downloads (the Zephyr SDK, gitleaks, grype) to another host, `release-assets.githubusercontent.com` today; a proxy can block it while `github.com` passes. The line names the host that answered last | Yes |
 | `bitbucket` | `https://bitbucket.org` | HTTPS answer | No |
 | `pypi` | `https://pypi.org/simple/` | HTTPS answer. The jobs install pinned Python tools | Yes |
 | `registry` | `https://mcr.microsoft.com/v2/` | HTTPS answer of the base image registry | Yes |
@@ -249,14 +255,14 @@ scripts/ci/jenkins/pre-check.sh
 | `disk` | 50 GiB in the current folder | Free space | Yes |
 | `ca` | Agent trust store | No host failed certificate checks; when `CRUX_PRECHECK_CA_FILE` is set, that file holds a PEM certificate | Yes |
 
-A host counts as reachable when it answers with HTTP 2xx, 3xx or 401. Any other answer, or a DNS, connection, timeout, TLS or certificate error, is a failure, and the line names the cause.
+A host counts as reachable when it answers with HTTP 2xx, 3xx or 401; for `releases`, only 2xx after the redirects. Any other answer, or a DNS, connection, timeout, TLS or certificate error, is a failure, and the line names the cause.
 A required target that fails prints `FAIL` and fails the script; another target prints `warn`. A target whose URL is set to the empty string prints `skip`, and fails when it is required.
 The output shows host names only: no user name, password, path or proxy setting.
 
 | Setting | Effect |
 | --- | --- |
-| `CRUX_PRECHECK_GITHUB_URL`, `CRUX_PRECHECK_BITBUCKET_URL`, `CRUX_PRECHECK_PYPI_URL`, `CRUX_PRECHECK_REGISTRY_URL`, `CRUX_PRECHECK_SCANNER_URL`, `CRUX_PRECHECK_SONAR_URL` | The URL to check, such as your mirror or `https://registry.example.com/v2/`; empty skips the target |
-| `CRUX_PRECHECK_REQUIRED` | The targets that fail the script, separated by spaces; default `github pypi registry scanner docker disk ca` |
+| `CRUX_PRECHECK_GITHUB_URL`, `CRUX_PRECHECK_RELEASES_URL`, `CRUX_PRECHECK_BITBUCKET_URL`, `CRUX_PRECHECK_PYPI_URL`, `CRUX_PRECHECK_REGISTRY_URL`, `CRUX_PRECHECK_SCANNER_URL`, `CRUX_PRECHECK_SONAR_URL` | The URL to check, such as your mirror or `https://registry.example.com/v2/`; empty skips the target |
+| `CRUX_PRECHECK_REQUIRED` | The targets that fail the script, separated by spaces; default `github releases pypi registry scanner docker disk ca` |
 | `CRUX_PRECHECK_CA_FILE` | Your organisation's root CA as PEM, checked when set |
 | `CRUX_PRECHECK_DISK_PATH`, `CRUX_PRECHECK_MIN_DISK_GIB` | The folder whose free space is checked, and the minimum in GiB |
 | `CRUX_PRECHECK_TIMEOUT` | Seconds per host, default 15 |
@@ -267,22 +273,24 @@ Set them as environment variables of the agent. The checks run on the agent itse
 
 Replace every `example` value with your own. This repository holds no host name, credential ID or certificate of any organisation.
 
-1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither. The `framework-devcontainer` stage builds the Dev Container image itself, so it needs an agent labelled `docker` with Docker and Python 3.11 or later. Agents for job stages run directly on the host, not in a container, because the job containers mount a host path.
-2. **Job.** Create a Multibranch Pipeline with your repository as the branch source, discovering branches and change requests. The script path is `Jenkinsfile`. The checkout must also fetch the target branch: without it the change is unknown and the full set runs.
+1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The agent's user can have any user ID; the job cache lives in its home folder unless `CRUX_CI_AGENT_CACHE` names another folder that the user owns ([Jenkins](#jenkins)). The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither. The `framework-devcontainer` stage builds the Dev Container image itself, so it needs an agent labelled `docker` with Docker and Python 3.11 or later. Agents for job stages run directly on the host, not in a container, because the job containers mount a host path.
+2. **Job.** Create a Multibranch Pipeline with your repository as the branch source, discovering branches and change requests; for Bitbucket Cloud, the source is Bitbucket from the Bitbucket Branch Source plugin. The script path is `Jenkinsfile`. The checkout must also fetch the target branch: without it the change is unknown and the full set runs. The job container cannot fetch it later, because the checkout credential does not reach it. The Bitbucket source fetches only the built branch for a branch build, and the target branch of a pull request only with the merge strategy ([`BitbucketGitSCMBuilder.java`](https://github.com/jenkinsci/bitbucket-branch-source-plugin/blob/master/src/main/java/com/cloudbees/jenkins/plugins/bitbucket/BitbucketGitSCMBuilder.java)). So add the behaviour **Specify ref specs** with `+refs/heads/*:refs/remotes/@{remote}/*`, which fetches every branch (not verified on a server).
 3. **Credentials.** Create the ones you use. The pipeline reads their IDs from the Jenkins environment variables below, never from this repository.
 
    | Purpose | Jenkins credential kind | Example ID | Environment variable |
    | --- | --- | --- | --- |
-   | Read the repository | SSH username with private key, or username with password | `example-scm-read` | None: the branch source |
+   | Read the repository (Bitbucket Cloud) | Secret text: a repository or workspace access token with read access to repositories. Or username with password: a user API token with read access to workspace, project, repositories and pull requests, and the Atlassian account e-mail, not the user name, as the user name. App passwords no longer work | `example-scm-read` | None: the branch source |
    | Pull and push the CI image | Username with password | `example-registry` | `CRUX_CI_REGISTRY_CREDENTIALS` |
    | SonarCloud token | Secret text | `example-sonar-token` | `CRUX_SONAR_CREDENTIALS` |
    | Organisation root CA | Secret file | `example-org-ca` | `CRUX_CI_ORG_CA_CREDENTIALS` |
 
-4. **Environment.** Set the Jenkins URL in the system configuration. Jenkins sets `JENKINS_URL` only then ([Using a Jenkinsfile](https://www.jenkins.io/doc/book/pipeline/jenkinsfile/)). Without it, `auto` treats every build as a local run: `fast` against `origin/main`, also for a change request, `main` and the nightly timer. Then set the variables of [CI image](#ci-image) and [SonarCloud](#sonarcloud) as global or folder environment variables in Jenkins. For these variables, empty or unset means not used.
-5. **CA.** Where a proxy re-signs HTTPS, the agent itself must trust your root CA: its operating system trust store for checkout and the pre-check, and the Docker daemon for image pulls. For the CI image, set `CRUX_CI_ORG_CA_CREDENTIALS` ([Organisation CA](#organisation-ca)).
-6. **Registry.** The image's base comes from `mcr.microsoft.com`. Behind a mirror, set `CRUX_PRECHECK_REGISTRY_URL` to it. Setting up the registry for the CI image is your organisation's task; give the pipeline its address in `CRUX_CI_REGISTRY`.
-7. **SonarCloud.** Do the steps in [Before the first analysis](#before-the-first-analysis).
-8. **Stage switches.** Start with the defaults. Run the pre-check on each agent, then build a branch and a change request before relying on the job.
+   The repository credential of the branch source also checks out the sources. To check out over SSH instead, add the behaviour **Checkout over SSH** with an SSH username with private key credential; the scan still uses the token. These kinds follow the plugin's [user guide](https://github.com/jenkinsci/bitbucket-branch-source-plugin/blob/master/docs/USER_GUIDE.adoc).
+4. **Triggers.** Bitbucket Cloud sends its webhooks from Atlassian's network to `<Jenkins URL>/bitbucket-scmsource-hook/notify`, so that URL must be reachable from the internet, and your firewall may have to allow Bitbucket Cloud's IP addresses ([Manage webhooks](https://support.atlassian.com/bitbucket-cloud/docs/manage-webhooks/)). Jenkins registers the webhooks itself when **Manage hooks** is on in the Bitbucket endpoint of the system configuration; its credential then also needs read and write access to webhooks. When Bitbucket Cloud cannot reach Jenkins, turn on **Scan Multibranch Pipeline Triggers**, **Periodically if not otherwise run** in the job instead ([Multibranch Pipelines](https://www.jenkins.io/doc/book/pipeline/multibranch/)); a build then starts up to one interval after a push. Do not turn on the webhook's **Skip certificate verification**; give Jenkins a publicly trusted certificate.
+5. **Environment.** Set the Jenkins URL in the system configuration. Jenkins sets `JENKINS_URL` only then ([Using a Jenkinsfile](https://www.jenkins.io/doc/book/pipeline/jenkinsfile/)). Without it, `auto` treats every build as a local run: `fast` against `origin/main`, also for a change request, `main` and the nightly timer. Then set the variables of [CI image](#ci-image) and [SonarCloud](#sonarcloud) as global or folder environment variables in Jenkins. For these variables, empty or unset means not used.
+6. **CA.** Where a proxy re-signs HTTPS, the agent itself must trust your root CA: its operating system trust store for checkout and the pre-check, and the Docker daemon for image pulls. For the CI image, set `CRUX_CI_ORG_CA_CREDENTIALS` ([Organisation CA](#organisation-ca)).
+7. **Registry.** The image's base comes from `mcr.microsoft.com`. Behind a mirror, set `CRUX_PRECHECK_REGISTRY_URL` to it. Setting up the registry for the CI image is your organisation's task; give the pipeline its address in `CRUX_CI_REGISTRY`.
+8. **SonarCloud.** Do the steps in [Before the first analysis](#before-the-first-analysis).
+9. **Stage switches.** Start with the defaults. Run the pre-check on each agent, then build a branch and a change request before relying on the job. Until SonarCloud is set up, Code Analysis and Quality Gate fail in `warning` mode, so a build whose other stages pass ends `UNSTABLE`, not `SUCCESS`. That result is expected: a build is green only when every stage with content ran ([Stage switches](#stage-switches)).
 
 ### CI image
 
@@ -357,6 +365,8 @@ Which subscription plan, gate mode and scope apply are open decisions; see [Limi
 | Pre-check: `cannot resolve`, `cannot connect`, `no answer` or `answered HTTP 403` | DNS, firewall or proxy blocks the host | Allow the host for the agent, or set its URL setting to your mirror |
 | Pre-check: `the certificate of <host> is not trusted` | A proxy re-signs HTTPS with a CA the agent does not trust. The required `ca` target then fails too, even when the host itself is optional | Add your root CA to the agent's trust store |
 | Pre-check: `the proxy asks for authentication` | The proxy needs credentials | Give the agent proxy credentials |
+| Pre-check: `releases` fails while `github` passes | A proxy or firewall allows `github.com` but blocks the host that GitHub redirects release downloads to; the line names it | Allow that host for the agent, or set `CRUX_PRECHECK_RELEASES_URL` to your mirror |
+| `the agent's user cannot create or write <folder>` | The job cache folder belongs to another user, or its parent is not writable | Give the agent's user the folder, or set `CRUX_CI_AGENT_CACHE` to a folder it owns |
 | Pre-check: `the Docker daemon does not answer this user` | Docker is stopped, or the user is not in the `docker` group | Start Docker, or add the user to the group |
 | Pre-check: `has no BuildKit (buildx)` | The buildx plugin is missing | Install the Docker buildx plugin |
 | `the CI image did not build` | Dockerfile, CA or proxy problem during `docker build` | Read the build output above it; run the pre-check |
@@ -379,10 +389,10 @@ The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 
 - whether the Bitbucket Cloud branch source passes a draft flag to the pipeline, and what it builds when it skips drafts ([Drafts on Jenkins](#drafts-on-jenkins));
 - whether a Multibranch checkout fetches the target branch for `git merge-base`;
-- the ownership of the `crux-ci-cache` volume for the agent's user;
+- the agent cache folder and `HOME` of the job container on a Jenkins agent: a plain `docker run` showed that the former named volume and `HOME=/` are not writable for a user ID the image lacks, and that an agent-owned folder and a `HOME` in the stage workspace are;
 - how each Jenkins view shows a skipped, `NOT_BUILT` or `UNSTABLE` stage, and whether `catchError` accepts `NOT_BUILT` as a stage result;
 - whether `agent { node { label '' } }` takes any agent, and whether the later stages see the `CRUX_CI_IMAGE` that Prepare CI Image sets;
-- an agent that runs in a container is not supported, because the mount of the stage workspace can hide the checkout (inferred, not tested); the parent mount has not been tried on a real agent and has no SELinux `z` option;
+- an agent that runs in a container is not supported, because the mount of the stage workspace can hide the checkout (inferred, not tested); the stage workspace and cache mounts have not been tried on a real agent, and their `z` option not on an SELinux host;
 - whether `waitForQualityGate` finds the analysis when the scanner's working directory is `build/sonar-work`.
 
 Open decisions that change these defaults:
@@ -420,6 +430,13 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | The secret scan as a parallel stage of its own, so another job's failure cannot stop it | Documented but optional: parallel stages are aborted together only with `failFast true` or the option `parallelsAlwaysFailFast()`, which this pipeline does not set ([Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/)). The [OWASP DevSecOps Guideline](https://owasp.github.io/www-project-devsecops-guideline/latest) lists secrets management as a step of its own (section 1-a, in its pre-commit phase); it names no CI job layout |
 | Job stages in a prepared image through `docker.image(...).inside(...)` and `docker.withRegistry` | Documented but optional: [Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/) |
 | `<stage workspace>` bind-mounted into the job container at the same path | Project-specific workaround. Extra volumes on `inside()` are documented but optional ([Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/)); the plugin itself mounts only the workspace and its `@tmp` folder ([WithContainerStep.java](https://github.com/jenkinsci/docker-workflow-plugin/blob/master/src/main/java/org/jenkinsci/plugins/docker/workflow/WithContainerStep.java)). Rejected: `checkoutToSubdirectory('crux')` ([Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/)), which would make the workspace the west workspace but move every stage's paths, including report, archive and clean-up steps. It would also work for an agent in a container (inferred). |
+| The job cache in a folder of the agent's user, bind-mounted at `/opt/crux-cache` | Documented but optional: a host folder mounted with `inside()` arguments is Jenkins' example for caching data for containers ([Using Docker with Pipeline](https://www.jenkins.io/doc/book/pipeline/docker/)). The folder is created before the container starts, because Docker creates a missing source folder itself ([Bind mounts](https://docs.docker.com/engine/storage/bind-mounts/)). Rejected: a named volume, which takes the owner of the image's folder, so a container run as another user ID cannot write it |
+| `HOME` set to `<stage workspace>` in the job container | Project-specific workaround: Docker Pipeline passes the agent's user ID with `-u` and drops the variables that equal the agent's own, `HOME` among them ([WithContainerStep.java](https://github.com/jenkinsci/docker-workflow-plugin/blob/master/src/main/java/org/jenkinsci/plugins/docker/workflow/WithContainerStep.java), [DockerClient.java](https://github.com/jenkinsci/docker-workflow-plugin/blob/master/src/main/java/org/jenkinsci/plugins/docker/workflow/client/DockerClient.java)); for a user ID the image lacks, `HOME` is then `/` (seen with `docker run -u`) |
+| `rw,z` on the bind mounts | Documented: `z` marks bind-mount content as shared between containers for SELinux ([Bind mounts](https://docs.docker.com/engine/storage/bind-mounts/)); Docker Pipeline gives its own mounts `rw,z` ([DockerClient.java](https://github.com/jenkinsci/docker-workflow-plugin/blob/master/src/main/java/org/jenkinsci/plugins/docker/workflow/client/DockerClient.java)). The mounted folders are the job's own, never a system folder such as `/home` |
+| Pre-check of release downloads through the redirect, one byte (`curl -L -r 0-0`) | Project-specific workaround: GitHub answers a release download with a redirect to another host, so a check of `github.com` alone passes while the download fails. The check fetches the first byte as the build's download would |
+| Bitbucket Cloud credential kinds, webhook path, **Manage hooks** and **Checkout over SSH** | Standard: the Bitbucket Branch Source [user guide](https://github.com/jenkinsci/bitbucket-branch-source-plugin/blob/master/docs/USER_GUIDE.adoc) |
+| Periodic branch scanning when webhooks cannot reach Jenkins | Standard: [Multibranch Pipelines](https://www.jenkins.io/doc/book/pipeline/multibranch/) |
+| **Specify ref specs** with the default `+refs/heads/*:refs/remotes/@{remote}/*` | Documented but optional: the trait and its default are in the Git plugin ([RefSpecsSCMSourceTrait.java](https://github.com/jenkinsci/git-plugin/blob/master/src/main/java/jenkins/plugins/git/traits/RefSpecsSCMSourceTrait.java), [AbstractGitSCMSource.java](https://github.com/jenkinsci/git-plugin/blob/master/src/main/java/jenkins/plugins/git/AbstractGitSCMSource.java)), and the Bitbucket source builds on that plugin's builder. Not verified on a server |
 | Image tag from a hash of the image inputs, so the image is rebuilt only when they change | Project-specific workaround, required for this project. Docker's documented tags name the commit, branch, version or date ([metadata-action](https://github.com/docker/metadata-action)) and reuse unchanged layers through a build cache ([Registry cache](https://docs.docker.com/build/cache/backends/registry/)); that rebuilds the image on every commit. A key from a hash of the input files is the documented pattern for CI caches ([Dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)) |
 | Push from the default branch only; other builds build without pushing | Documented but optional: Docker's examples build pull requests without pushing ([Manage tags and labels](https://docs.docker.com/build/ci/github-actions/manage-tags-labels/)) |
 | Job stages pull the recorded digest; regular rebuild with `--no-cache` | Standard: [Docker build best practices](https://docs.docker.com/build/building/best-practices/) (pin by digest, rebuild often with `--no-cache`). The monthly interval and the manual trigger are this project's choice |
