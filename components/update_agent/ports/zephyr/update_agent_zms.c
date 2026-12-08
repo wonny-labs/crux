@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The record port over Zephyr ZMS (zephyr/kvss/zms.h) on the dedicated partition
+ * crux_update_record_partition (row W3), selected by CONFIG_CRUX_UPDATE_AGENT_RECORD_ZMS. One ZMS
+ * id holds the record, encoded with its own format version, sequence number and CRC-32
+ * (update_agent_record_codec.h), so a store does not rely on ZMS's own CRC-8 alone (row U2). ZMS
+ * fits a medium with a write block above NVS's limit, such as an eMMC device through the
+ * flash-disk driver (512 bytes); one sector of ZMS is one erase page of the partition.
+ *
+ * ZMS writes the data and then the entry that names it, and at mount it ignores data without a
+ * valid entry (Zephyr's ZMS documentation). store() returns after zms_write() returned, which
+ * returns after the flash driver's write returned. A clear writes ZMS's deletion entry.
+ *
+ * load() returns false when the partition cannot be opened, ZMS cannot be mounted or read, or ZMS
+ * returns a record that does not decode (row U2 rule 4); the agent then starts with record_lost
+ * and uses no data. Only an id that ZMS does not hold is reported as no record.
+ */
+#include "update_agent_port.h"
+#include "update_agent_record_codec.h"
+#include "update_agent_zephyr.h"
+
+#include <errno.h>
+#include <string.h>
+#include <zephyr/drivers/flash.h>
+#include <zephyr/kvss/zms.h>
+#include <zephyr/storage/flash_map.h>
+
+#define RECORD_ID 1u
+
+static struct zms_fs fs;
+static bool mounted;
+static uint32_t sequence;
+
+void crux_update_zephyr_record_reset(void)
+{
+    memset(&fs, 0, sizeof(fs));
+    mounted = false;
+    sequence = 0;
+}
+
+static bool mount(void)
+{
+    if (mounted) {
+        return true;
+    }
+    const struct flash_area *fa = NULL;
+    if (flash_area_open(PARTITION_ID(crux_update_record_partition), &fa) != 0) {
+        return false;
+    }
+    const struct device *dev = flash_area_get_device(fa);
+    struct flash_pages_info info;
+    bool ok = dev != NULL && flash_get_page_info_by_offs(dev, fa->fa_off, &info) == 0 &&
+              info.size != 0 && fa->fa_size % info.size == 0 && fa->fa_size / info.size >= 2u;
+    if (ok) {
+        memset(&fs, 0, sizeof(fs));
+        fs.flash_device = dev;
+        fs.offset = fa->fa_off;
+        fs.sector_size = (uint32_t)info.size;
+        fs.sector_count = (uint32_t)(fa->fa_size / info.size);
+    }
+    flash_area_close(fa);
+    if (!ok || zms_mount(&fs) != 0) {
+        return false;
+    }
+    mounted = true;
+    return true;
+}
+
+bool crux_update_port_record_load(bool *present, crux_image_attempt_t *attempt)
+{
+    if (!mount()) {
+        return false;
+    }
+    uint8_t bytes[UPDATE_RECORD_ENCODED_SIZE];
+    ssize_t n = zms_read(&fs, RECORD_ID, bytes, sizeof(bytes));
+    if (n == -ENOENT) {
+        *present = false;
+        return true;
+    }
+    if (n < 0 || (size_t)n != sizeof(bytes)) {
+        return false; /* zms_read() returns the stored length, which may exceed the buffer */
+    }
+    uint32_t stored = 0;
+    crux_image_attempt_t decoded;
+    if (!update_record_decode(bytes, (size_t)n, &decoded, &stored)) {
+        return false; /* damaged: unreadable, not absent */
+    }
+    *present = true;
+    *attempt = decoded;
+    sequence = stored;
+    return true;
+}
+
+bool crux_update_port_record_store(const crux_image_attempt_t *attempt)
+{
+    if (!mount()) {
+        return false;
+    }
+    uint8_t bytes[UPDATE_RECORD_ENCODED_SIZE];
+    update_record_encode(attempt, sequence + 1u, bytes);
+    if (zms_write(&fs, RECORD_ID, bytes, sizeof(bytes)) < 0) {
+        return false;
+    }
+    sequence++;
+    return true;
+}
+
+bool crux_update_port_record_clear(void)
+{
+    if (!mount()) {
+        return false;
+    }
+    return zms_delete(&fs, RECORD_ID) == 0;
+}
