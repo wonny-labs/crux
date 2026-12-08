@@ -513,7 +513,7 @@ class Slice4Test(unittest.TestCase):
     def test_no_route_source_is_compiled_into_a_library(self):
         for directory in ("session", "management"):
             for name in sources_in(f"components/web/ports/zephyr/{directory}"):
-                self.assertNotRegex(name, r"_routes\.c$|web_management_network\.c$|web_management_reboot\.c$")
+                self.assertNotRegex(name, r"_routes\.c$|web_management_network\.c$|web_management_reboot\.c$|web_management_events\.c$")
 
     def test_the_service_slots_grow_with_the_management_services_and_not_without_them(self):
         blocks = kconfig_blocks()
