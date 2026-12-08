@@ -8,8 +8,9 @@
  * flash-disk driver (512 bytes); one sector of ZMS is one erase page of the partition.
  *
  * ZMS writes the data and then the entry that names it, and at mount it ignores data without a
- * valid entry (Zephyr's ZMS documentation). store() returns after zms_write() returned, which
- * returns after the flash driver's write returned. A clear writes ZMS's deletion entry.
+ * valid entry (Zephyr's ZMS documentation). zms_write() returns after the flash driver's write
+ * returned; store() then reads the record back through a new mount (see store()). A clear writes
+ * ZMS's deletion entry and checks the same way that no record is read.
  *
  * load() returns false when the partition cannot be opened, ZMS cannot be mounted or read, or ZMS
  * returns a record that does not decode (row U2 rule 4); the agent then starts with record_lost
@@ -110,6 +111,34 @@ bool crux_update_port_record_load(bool *present, crux_image_attempt_t *attempt)
     return true;
 }
 
+/* Mounts again from the medium, as the next start does, and reads the record back. */
+static bool stored_as(const uint8_t *bytes, size_t length)
+{
+    mounted = false;
+    if (!mount(false)) {
+        return false;
+    }
+    uint8_t back[UPDATE_RECORD_ENCODED_SIZE];
+    ssize_t n = zms_read(&fs, RECORD_ID, back, sizeof(back));
+    return n >= 0 && (size_t)n == length && memcmp(back, bytes, length) == 0;
+}
+
+static bool write_and_verify(const uint8_t *bytes, size_t length)
+{
+    return zms_write(&fs, RECORD_ID, bytes, length) >= 0 && stored_as(bytes, length);
+}
+
+/*
+ * A store reads its record back through a new mount, so that it returns true only when the next
+ * start loads the record. A power cut between ZMS's sector close and the empty entry of the next
+ * sector leaves that sector without its header; ZMS at Zephyr 41d10b59 (subsys/kvss/zms/zms.c,
+ * zms_init()) then writes entries there with a cycle count that its own reads reject, and the
+ * power-cut replay found stores that returned true and were not loaded. When the record does not
+ * read back, the store clears the partition, which holds only this record, mounts it formatted
+ * and writes the record again. A cut during that clear can leave older sectors readable (ZMS
+ * erases the sectors in address order); this needs a second cut during the recovery from the
+ * first, and is an open decision.
+ */
 bool crux_update_port_record_store(const crux_image_attempt_t *attempt)
 {
     if (!mount(true)) {
@@ -117,17 +146,32 @@ bool crux_update_port_record_store(const crux_image_attempt_t *attempt)
     }
     uint8_t bytes[UPDATE_RECORD_ENCODED_SIZE];
     update_record_encode(attempt, sequence + 1u, bytes);
-    if (zms_write(&fs, RECORD_ID, bytes, sizeof(bytes)) < 0) {
-        return false;
+    if (!write_and_verify(bytes, sizeof(bytes))) {
+        mounted = false;
+        bool cleared = mount(true) && zms_clear(&fs) == 0;
+        mounted = false;
+        if (!cleared || !mount(true) || !write_and_verify(bytes, sizeof(bytes))) {
+            return false;
+        }
     }
     sequence++;
     return true;
 }
 
+/* A clear checks through a new mount that no record is read, and clears the partition if one is. */
 bool crux_update_port_record_clear(void)
 {
     if (!mount(true)) {
         return false;
     }
-    return zms_delete(&fs, RECORD_ID) == 0;
+    if (zms_delete(&fs, RECORD_ID) == 0) {
+        mounted = false;
+        if (mount(false) && zms_read(&fs, RECORD_ID, NULL, 0) == -ENOENT) {
+            return true;
+        }
+    }
+    mounted = false;
+    bool cleared = mount(true) && zms_clear(&fs) == 0;
+    mounted = false;
+    return cleared && mount(true);
 }
