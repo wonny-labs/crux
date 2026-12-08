@@ -6,6 +6,7 @@ last NDEBUG option, so a Release build (-DNDEBUG) keeps its assertions. Each cas
 tree and a compile_commands.json for it. Only the standard library is used.
 """
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -172,6 +173,61 @@ class CheckHostWiringTest(unittest.TestCase):
         call = 'python3 "$repo/scripts/check-assert-live.py" "$repo/build/linux/${host_preset#host-}/compile_commands.json"'
         self.assertIn(call, text)
         self.assertGreater(text.index(call), text.index("cmake --build --preset"))
+
+
+STUB = """#!/bin/sh
+printf '%s\\n' "$(basename "$0") $*" >> "$STUB_LOG"
+if [ "$(basename "$0")" = python3 ]; then exit "${STUB_PYTHON_STATUS:-0}"; fi
+exit 0
+"""
+
+
+class ConsumerRunnerWiringTest(unittest.TestCase):
+    """The logging, serial and system consumers build outside the preset, so their runners run the check.
+
+    Stub cmake, ctest and python3 record each call; the runner runs in --host-only mode, as CI runs it.
+    """
+
+    RUNNERS = ("logging", "serial", "system")
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.bin = Path(folder.name) / "bin"
+        self.bin.mkdir()
+        for tool in ("cmake", "ctest", "python3"):
+            stub = self.bin / tool
+            stub.write_text(STUB)
+            stub.chmod(0o755)
+        self.log = Path(folder.name) / "calls.log"
+        self.repo = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=REPO, capture_output=True,
+                                   text=True, check=True).stdout.strip()
+
+    def run_runner(self, name, python_status=0):
+        self.log.write_text("")
+        env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+               "STUB_LOG": str(self.log), "STUB_PYTHON_STATUS": str(python_status)}
+        result = subprocess.run(["bash", str(REPO / f"scripts/test-{name}.sh"), "--host-only"], cwd=REPO, env=env,
+                                capture_output=True, text=True, check=False)
+        return result, self.log.read_text().splitlines()
+
+    def test_runner_checks_its_consumer_database_after_ctest(self):
+        for name in self.RUNNERS:
+            with self.subTest(runner=name):
+                result, calls = self.run_runner(name)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                check = (f"python3 {self.repo}/scripts/check-assert-live.py "
+                         f"{self.repo}/build/{name}-consumer/compile_commands.json")
+                self.assertIn(check, calls)
+                ctest = next(index for index, call in enumerate(calls) if call.startswith("ctest "))
+                self.assertGreater(calls.index(check), ctest)
+
+    def test_a_failing_check_fails_the_runner(self):
+        for name in self.RUNNERS:
+            with self.subTest(runner=name):
+                result, calls = self.run_runner(name, python_status=1)
+                self.assertTrue(any("check-assert-live.py" in call for call in calls), calls)
+                self.assertNotEqual(0, result.returncode)
 
 
 if __name__ == "__main__":
