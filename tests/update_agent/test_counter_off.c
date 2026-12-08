@@ -22,6 +22,8 @@ static void expect_no_counter_port_called(void)
     CHECK_INT(0, medium_counter_store_calls());
     CHECK_INT(0, medium_running_read_calls());
     CHECK_INT(0, medium_counter_corrupt_calls());
+    CHECK(!status_now().stored_minimum_behind);
+    CHECK(!status_now().stored_minimum_reset);
 }
 
 int main(void)

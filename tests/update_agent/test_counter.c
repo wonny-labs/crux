@@ -239,6 +239,8 @@ static void store_results(void)
     CHECK(medium_counter_corrupt_recovered());
     CHECK_INT(5, medium_counter_corrupt_value());
     CHECK_INT(MEDIUM_COUNTER_CORRUPT, medium_counter_get(NULL));
+    CHECK(status_now().stored_minimum_reset);
+    CHECK(status_now().stored_minimum_behind); /* the fallback value is not yet written */
 
     CASE("store_corrupt_falls_back_to_running_counter: equal accepted, 5 stored at staging");
     size = build_counter(image, 6, 5);
@@ -250,6 +252,13 @@ static void store_results(void)
         size_t record = medium_op_find(MEDIUM_OP_RECORD_STORE, UINT32_MAX);
         CHECK(store != 0 && store < record);
     }
+    CHECK(status_now().stored_minimum_reset); /* since this boot */
+    CHECK(!status_now().stored_minimum_behind);
+
+    CASE("stored_minimum_reset: a new boot clears it");
+    reboot_and_start();
+    CHECK(!status_now().stored_minimum_reset);
+    CHECK(!status_now().stored_minimum_behind);
 
     CASE("store_corrupt_running_unverified_refuses (Q2): fail closed, one event, no write");
     fresh_with(5, 5, false, MEDIUM_COUNTER_CORRUPT, 0);
@@ -257,6 +266,8 @@ static void store_results(void)
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
     CHECK_INT(1, medium_counter_corrupt_calls());
     CHECK(!medium_counter_corrupt_recovered());
+    CHECK(!status_now().stored_minimum_reset);
+    CHECK(!status_now().stored_minimum_behind); /* no verified running counter to compare */
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
     CHECK_INT(1, medium_counter_corrupt_calls()); /* once per boot */
 
@@ -298,6 +309,8 @@ static void store_results(void)
     size = build_counter(image, 6, 4);
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER);
     CHECK_INT(MEDIUM_COUNTER_EMPTY, medium_counter_get(NULL));
+    CHECK(status_now().stored_minimum_behind);
+    CHECK(!status_now().stored_minimum_reset);
 
     CASE("store_empty_uses_running_counter: equal accepted, written by the staging raise");
     size = build_counter(image, 6, 5);
@@ -337,6 +350,7 @@ static void store_results(void)
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
     CHECK_INT(0, medium_counter_store_calls());
     CHECK_INT(3, stored_value());
+    CHECK(!status_now().stored_minimum_behind); /* nothing verified to compare with */
 
     CASE("running_image_unverified_skips_raise: unreadable running image, stored minimum only");
     fresh(5, 5, MEDIUM_COUNTER_OK, 3);
@@ -370,8 +384,9 @@ static void raise_points(void)
     CHECK_INT(7, stored_value());
     CHECK_INT(CRUX_UPDATE_STATE_OUTCOME, state_now());
     CHECK_INT(CRUX_UPDATE_OK, status_now().last_result);
+    CHECK(!status_now().stored_minimum_behind);
 
-    CASE("confirm_raise_failure_keeps_confirm_result");
+    CASE("confirm_raise_failure_keeps_confirm_result: OK, stored_minimum_behind set");
     fresh(5, 5, MEDIUM_COUNTER_OK, 5);
     size = build_counter(image, 7, 7);
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
@@ -381,11 +396,14 @@ static void raise_points(void)
     CHECK_INT(CRUX_UPDATE_STATE_OUTCOME, state_now());
     CHECK_INT(CRUX_UPDATE_OK, status_now().last_result);
     CHECK_INT(5, stored_value());
+    CHECK(status_now().stored_minimum_behind);
+    CHECK(!status_now().stored_minimum_reset);
 
     CASE("raise_retried_at_staging: after all checks, before the first record store");
     size = build_counter(image, 8, 8);
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
     CHECK_INT(7, stored_value());
+    CHECK(!status_now().stored_minimum_behind);
     {
         size_t store = medium_op_find(MEDIUM_OP_COUNTER_STORE, UINT32_MAX);
         size_t record = medium_op_find(MEDIUM_OP_RECORD_STORE, UINT32_MAX);
@@ -405,10 +423,12 @@ static void raise_points(void)
     CHECK_INT(0, medium_op_count());
     CHECK_INT(0, medium_slot_write_count(1));
     CHECK(!medium_record_get(NULL));
+    CHECK(status_now().stored_minimum_behind);
 
     CASE("A raise at staging after a FAILED attempt is retried by the next one");
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
     CHECK_INT(5, stored_value());
+    CHECK(!status_now().stored_minimum_behind);
 
     CASE("reverted_image_never_raises");
     fresh(5, 5, MEDIUM_COUNTER_OK, 5);
@@ -453,6 +473,8 @@ static void raise_points(void)
     CHECK_INT(0, medium_counter_load_calls());
     CHECK_INT(0, medium_counter_store_calls());
     CHECK_INT(0, medium_running_read_calls());
+    CHECK(!status_now().stored_minimum_behind); /* unknown until a load: reported as false */
+    CHECK(!status_now().stored_minimum_reset);
 }
 
 static void exceptions(void)
@@ -730,6 +752,7 @@ static void provisioning(void)
     CHECK_INT(5, stored_value());
     CHECK_INT(2, medium_counter_store_calls()); /* one per copy */
     CHECK_INT(CRUX_UPDATE_STATE_IDLE, state_now());
+    CHECK(!status_now().stored_minimum_behind);
 
     CASE("Q1: after provisioning, a set-back meets the stored minimum");
     {
@@ -794,6 +817,7 @@ static void provisioning(void)
     medium_counter_fail_next_store(true);
     CHECK_INT(CRUX_UPDATE_ERR_COUNTER_IO, crux_update_counter_provision());
     CHECK_INT(MEDIUM_COUNTER_EMPTY, medium_counter_get(NULL));
+    CHECK(status_now().stored_minimum_behind);
 
     CASE("provision_refuses_unverified_running (Q1): bad signature");
     fresh_with(5, 5, false, MEDIUM_COUNTER_EMPTY, 0);
@@ -815,6 +839,18 @@ static void provisioning(void)
     CHECK_INT(0, medium_counter_store_calls());
     CHECK_INT(5, stored_value());
     CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+
+    CASE("provision_after_confirm_in_the_same_boot (Q1): the confirmed image is provisioned");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 6, 6);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    reboot_and_start();
+    medium_counter_fail_next_store(true); /* confirm's raise fails, so provisioning has work */
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+    CHECK_INT(5, stored_value());
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
+    CHECK_INT(6, stored_value());
+    CHECK(!status_now().stored_minimum_behind);
 }
 
 int main(void)

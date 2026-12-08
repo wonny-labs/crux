@@ -69,6 +69,8 @@ typedef struct {
     crux_update_result_t start_result;
     crux_update_config_t config;
     crux_image_boot_record_t boot;
+    bool stored_minimum_behind; /* status: a raise was due at the last load */
+    bool stored_minimum_reset;  /* status: the store fell back to the running counter this boot */
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
     bool counter_corrupt_reported; /* the corrupt-store event of this boot was raised */
 #endif
@@ -111,6 +113,8 @@ static atomic_bool cancel_requested;
 #define FLAG_REQUESTED 2u
 #define FLAG_RECORD_LOST 4u
 #define FLAG_SLOT_STAGED 8u
+#define FLAG_STORED_MINIMUM_BEHIND 16u
+#define FLAG_STORED_MINIMUM_RESET 32u
 
 static atomic_uint snap_seq;
 static atomic_int snap_state;
@@ -132,7 +136,9 @@ static void publish(void)
     unsigned flags = (agent.attempt_present ? FLAG_ATTEMPT_PRESENT : 0u) |
                      (agent.attempt.requested ? FLAG_REQUESTED : 0u) |
                      (agent.record_lost ? FLAG_RECORD_LOST : 0u) |
-                     (agent.slot_staged ? FLAG_SLOT_STAGED : 0u);
+                     (agent.slot_staged ? FLAG_SLOT_STAGED : 0u) |
+                     (agent.stored_minimum_behind ? FLAG_STORED_MINIMUM_BEHIND : 0u) |
+                     (agent.stored_minimum_reset ? FLAG_STORED_MINIMUM_RESET : 0u);
     unsigned version = (unsigned)agent.attempt.version.major |
                        ((unsigned)agent.attempt.version.minor << 8) |
                        ((unsigned)agent.attempt.version.revision << 16);
@@ -579,9 +585,15 @@ static bool running_counter(uint32_t *counter)
            counter_entry(h.protect_tlv_size, counter) == CRUX_UPDATE_OK;
 }
 
-/* The corrupt-store event, at most once per boot. */
+/*
+ * The corrupt-store event, at most once per boot. A recovery also sets the status field
+ * stored_minimum_reset until the next boot.
+ */
 static void report_corrupt(bool recovered, uint32_t value)
 {
+    if (recovered) {
+        agent.stored_minimum_reset = true;
+    }
     if (!agent.counter_corrupt_reported) {
         agent.counter_corrupt_reported = true;
         crux_update_port_counter_corrupt(recovered, value);
@@ -621,6 +633,17 @@ static void counter_read(counter_view_t *v)
               : any_corrupt ? CRUX_UPDATE_PORT_COUNTER_CORRUPT
                             : CRUX_UPDATE_PORT_COUNTER_EMPTY;
     v->verified = running_counter(&v->running);
+}
+
+/*
+ * The status field stored_minimum_behind after a load: no valid stored minimum, or one below the
+ * verified running counter. False without a verified running counter, which leaves nothing to
+ * compare. A write of the target clears it.
+ */
+static void counter_note(const counter_view_t *v)
+{
+    agent.stored_minimum_behind =
+        v->verified && (v->load != CRUX_UPDATE_PORT_COUNTER_OK || v->stored < v->running);
 }
 
 /*
@@ -681,6 +704,7 @@ static bool counter_write(const counter_view_t *v)
             return false;
         }
     }
+    agent.stored_minimum_behind = false;
     return true;
 }
 
@@ -691,6 +715,7 @@ static bool counter_write(const counter_view_t *v)
 static crux_update_result_t counter_prepare(counter_view_t *v)
 {
     counter_read(v);
+    counter_note(v);
     switch (v->load) {
     case CRUX_UPDATE_PORT_COUNTER_OK:
         v->has_minimum = true;
@@ -722,6 +747,7 @@ static void counter_raise_at_confirm(void)
 {
     counter_view_t v;
     counter_read(&v);
+    counter_note(&v);
     if (v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT && v.verified) {
         report_corrupt(true, v.running);
     }
@@ -1068,6 +1094,7 @@ static crux_update_result_t confirm_locked(void)
         publish();
         return CRUX_UPDATE_ERR_IO;
     }
+    agent.boot.running_confirmed = true; /* the boot record read at start is now out of date */
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
     counter_raise_at_confirm(); /* best effort: confirm's result does not depend on it */
 #endif
@@ -1163,6 +1190,8 @@ crux_update_result_t crux_update_status_get(crux_update_status_t *status)
         status->attempt.requested = (flags & FLAG_REQUESTED) != 0;
         status->record_lost = (flags & FLAG_RECORD_LOST) != 0;
         status->slot_staged = (flags & FLAG_SLOT_STAGED) != 0;
+        status->stored_minimum_behind = (flags & FLAG_STORED_MINIMUM_BEHIND) != 0;
+        status->stored_minimum_reset = (flags & FLAG_STORED_MINIMUM_RESET) != 0;
         status->progress_done = done;
         status->progress_total = total;
         return CRUX_UPDATE_OK;
@@ -1202,6 +1231,7 @@ static crux_update_result_t provision_locked(void)
     }
     counter_view_t v;
     counter_read(&v);
+    counter_note(&v);
     if (v.load == CRUX_UPDATE_PORT_COUNTER_IO || v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT) {
         return CRUX_UPDATE_ERR_COUNTER_IO; /* not a reset: begin applies the corrupt-store rule */
     }
@@ -1220,6 +1250,7 @@ crux_update_result_t crux_update_counter_provision(void)
         return CRUX_UPDATE_ERR_BUSY;
     }
     crux_update_result_t result = provision_locked();
+    publish(); /* the status field stored_minimum_behind */
     lock_give();
     return result;
 }

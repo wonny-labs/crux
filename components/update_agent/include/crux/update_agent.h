@@ -98,7 +98,9 @@ typedef enum {
     CRUX_UPDATE_ERR_CANCELLED = -19,    /**< crux_update_cancel() ended the attempt. */
     CRUX_UPDATE_ERR_IO = -20,           /**< The confirm write failed. */
     /** The security counter check (G8) is built in, and the image's protected metadata has no
-        security counter entry, or its value is below the stored minimum. */
+        security counter entry, or its value is below the comparison value: the higher of the
+        stored minimum and the verified running image's counter. From the provisioning step: the
+        running image has no verified security counter. */
     CRUX_UPDATE_ERR_COUNTER = -21,
     /** The security counter check is built in, and the stored minimum could not be read or
         written, or was empty or failed its integrity check while the running image could not be
@@ -143,6 +145,17 @@ typedef struct {
     bool slot_staged; /**< FAILED left a staged image that the bootloader erases at the reset. */
     uint32_t progress_done;  /**< Bytes erased, written or read back in the current phase. */
     uint32_t progress_total; /**< Bytes of the current phase. */
+    /**
+     * The security counter check is built in, and at the last load of the stored minimum it was
+     * below the verified running image's counter: a raise is still due. False when no verified
+     * running counter exists, before the first load of this boot, and with the check not built in.
+     */
+    bool stored_minimum_behind;
+    /**
+     * The security counter check is built in, and since this boot the stored minimum failed its
+     * integrity check and fell back to the verified running image's counter.
+     */
+    bool stored_minimum_reset;
 } crux_update_status_t;
 
 /**
