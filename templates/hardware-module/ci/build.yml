@@ -47,6 +47,7 @@ jobs:
             url."https://x-access-token:${ACME_READ_TOKEN}@git.example/".insteadOf \
             https://git.example/
 
+      # The Python install needs a Crux revision that has scripts/requirements-constraints.txt.
       - name: Fetch the workspace at the organisation baseline
         run: |
           pip install west==1.5.0
@@ -54,7 +55,8 @@ jobs:
           west update --narrow -o=--depth=1
           pip install -r zephyr/scripts/requirements-base.txt \
             -r zephyr/scripts/requirements-build-test.txt \
-            -r zephyr/scripts/requirements-run-test.txt
+            -r zephyr/scripts/requirements-run-test.txt \
+            -c crux/scripts/requirements-constraints.txt
           west zephyr-export
 
       # The module's tests use Crux's pins. This fails when the organisation
