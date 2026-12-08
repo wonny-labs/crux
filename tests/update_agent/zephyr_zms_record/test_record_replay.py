@@ -92,6 +92,35 @@ class ScheduleTest(unittest.TestCase):
         self.assertEqual(allowed(2, OPS), {(2, True), None})
         self.assertEqual(allowed(OPS, OPS), {None})
 
+    def test_the_program_kinds_name_each_operation(self):
+        self.assertEqual([op_kind(op, 'srcd') for op in range(1, 5)],
+                         ['store', 'request', 'clear', 'damage'])
+        self.assertEqual([op_kind(op, 'src' * 6) for op in range(1, 7)],
+                         [op_kind(op) for op in range(1, 7)])
+
+    def test_damage_keeps_the_record_stored_before_it(self):
+        kinds = 'srds'
+        self.assertEqual(state_after(3, kinds), (2, True))
+        self.assertEqual(state_after(4, kinds), (4, False))
+        self.assertEqual(allowed(2, 4, kinds), {(2, True)})
+        self.assertEqual(allowed(3, 4, kinds), {(2, True), (4, False)})
+
+
+class DamageClassifyTest(unittest.TestCase):
+    KINDS = 'srsrds'
+
+    def reading(self, load=1, present=1, build=1, requested=0):
+        return Reading(load, present, build, requested, 1, 1, 1, RECOVERY_BUILD)
+
+    def test_during_the_store_after_damage_the_last_store_or_a_failed_load_is_ok(self):
+        self.assertEqual(classify(self.reading(build=4, requested=1), 5, 6, self.KINDS), 'ok')
+        self.assertEqual(classify(self.reading(build=6), 5, 6, self.KINDS), 'ok')
+        self.assertEqual(classify(self.reading(load=0, present=0), 5, 6, self.KINDS), 'lost')
+
+    def test_during_the_store_after_damage_an_older_store_is_stale_and_none_is_absent(self):
+        self.assertEqual(classify(self.reading(build=3), 5, 6, self.KINDS), 'stale')
+        self.assertEqual(classify(self.reading(present=0), 5, 6, self.KINDS), 'absent')
+
 
 class ClassifyTest(unittest.TestCase):
     def reading(self, load=1, present=1, build=1, requested=0):
@@ -143,10 +172,14 @@ class ProgramOutputTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_check(out)
 
-    def test_the_recorded_line_gives_the_number_of_operations(self):
-        self.assertEqual(parse_recorded('x\nRECORD_REPLAY recorded ops=18\n'), 18)
-        with self.assertRaises(ValueError):
-            parse_recorded('PROJECT EXECUTION SUCCESSFUL\n')
+    def test_the_recorded_line_gives_the_operations_and_their_kinds(self):
+        self.assertEqual(parse_recorded('x\nRECORD_REPLAY recorded ops=4 kinds=srcd\n'),
+                         (4, 'srcd'))
+        for out in ('PROJECT EXECUTION SUCCESSFUL\n', 'RECORD_REPLAY recorded ops=18\n',
+                    'RECORD_REPLAY recorded ops=3 kinds=srcd\n',
+                    'RECORD_REPLAY recorded ops=2 kinds=sx\n'):
+            with self.assertRaises(ValueError):
+                parse_recorded(out)
 
     def test_replay_runs_select_only_the_replay_suite(self):
         self.assertEqual(program_args('/x/zephyr.exe', 'record', '/t/m.img', '/t/m.trace'),

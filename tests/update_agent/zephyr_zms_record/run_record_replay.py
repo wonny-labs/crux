@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Replay power cuts over the update agent's ZMS record provider on the eMMC model.
 
-The program built from this directory runs a fixed workload through the record port on the eMMC
-simulator: it prepares the partition (trace mark 1), then runs OPS operations in the order of an
-attempt (store, store with requested set, clear) with mark op+1 after operation op returns. A store
-records its operation number as the version's build number. This script reads the simulator's
+The program built from this directory runs two fixed workloads (WORKLOADS) through the record port
+on the eMMC simulator: it prepares the partition (trace mark 1), then runs its operations with mark
+op+1 after operation op returns, and names the kind of each (KINDS). "record" follows the order of
+an attempt (store, store with requested set, clear); "record-clear" turns the ZMS sectors with
+stores, damages the partition so that ZMS cannot mount it, and stores again, so that the clear
+that the store needs is cut too. Damage keeps the record that the operations before it stored. A
+store records its operation number as the version's build number. This script reads the simulator's
 trace (parse_trace of tests/native/emmc_powercut), rebuilds the medium at every cut under the
 device and tear models of the trailer record (DEVICES and rebuild of
 tests/native/emmc_trailer/write_path.py), starts the program again on each medium in check mode and
@@ -51,7 +54,7 @@ TORN = ('torn-sector', 'torn-sector-wide', 'torn-native')
 REQUIRED_RECORD = ('ok', 'lost')
 MIN_CASES = 1000  # a replay with a handful of cases would pass for want of a cut
 MIN_ERASES = 2  # the workload must turn ZMS sectors, so that garbage collection is cut too
-SELF_TESTS = 23
+SELF_TESTS = 27
 EXAMPLES = 4  # cases kept per device and model that are not ok
 
 Reading = namedtuple('Reading', 'load present build requested store reload represent rebuild')
@@ -59,40 +62,51 @@ Cut = namedtuple('Cut', 'position acked device model seed')
 
 _CHECK = re.compile(r'^RECORD_REPLAY check load=(\d) present=(\d) build=(\d+) requested=(\d) '
                     r'store=(\d) reload=(\d) represent=(\d) rebuild=(\d+)$', re.M)
-_RECORDED = re.compile(r'^RECORD_REPLAY recorded ops=(\d+)$', re.M)
+_RECORDED = re.compile(r'^RECORD_REPLAY recorded ops=(\d+) kinds=([srcd]+)$', re.M)
+KINDS = {'s': 'store', 'r': 'request', 'c': 'clear', 'd': 'damage'}
+WORKLOADS = ('record', 'record-clear')  # the program's record modes
 
 
-def op_kind(op):
-    """Operation op (from 1) of the workload: the program's order, as an attempt runs."""
-    return ('clear', 'store', 'request')[op % 3]
+def op_kind(op, kinds=None):
+    """Operation op (from 1) of the workload. `kinds` is the program's string, one letter per
+    operation; without it, the order of an attempt: store, store with requested set, clear."""
+    if kinds is None:
+        return ('clear', 'store', 'request')[op % 3]
+    return KINDS[kinds[op - 1]]
 
 
-def state_after(op):
-    """The record after operation op: (build, requested), or None when there is none."""
-    if op == 0 or op_kind(op) == 'clear':
-        return None
-    return op, op_kind(op) == 'request'
+def state_after(op, kinds=None):
+    """The record after operation op: (build, requested), or None when there is none. Damage
+    leaves the record that the operations before it stored."""
+    state = None
+    for n in range(1, op + 1):
+        kind = op_kind(n, kinds)
+        if kind == 'clear':
+            state = None
+        elif kind != 'damage':
+            state = (n, kind == 'request')
+    return state
 
 
-def allowed(acked, ops):
+def allowed(acked, ops, kinds=None):
     """The states a load may return after `acked` acknowledged operations of `ops`."""
-    states = {state_after(acked)}
+    states = {state_after(acked, kinds)}
     if acked < ops:
-        states.add(state_after(acked + 1))
+        states.add(state_after(acked + 1, kinds))
     return states
 
 
-def classify(reading, acked, ops):
+def classify(reading, acked, ops, kinds=None):
     if reading is None:
         return 'error'
     if not reading.load:
         return 'lost'
     state = (reading.build, bool(reading.requested)) if reading.present else None
-    if state in allowed(acked, ops):
+    if state in allowed(acked, ops, kinds):
         return 'ok'
     if state is None:
         return 'absent'
-    if 1 <= reading.build <= acked and state_after(reading.build) == state:
+    if 1 <= reading.build <= acked and state_after(reading.build, kinds) == state:
         return 'stale'
     return 'wrong'
 
@@ -114,10 +128,11 @@ def parse_check(out):
 
 
 def parse_recorded(out):
+    """(operations, kinds) from the record run's last line."""
     found = _RECORDED.findall(out)
-    if len(found) != 1:
+    if len(found) != 1 or len(found[0][1]) != int(found[0][0]):
         raise ValueError('the program did not report the recorded operations')
-    return int(found[0])
+    return int(found[0][0]), found[0][1]
 
 
 def replay_start(events, ops):
@@ -175,7 +190,7 @@ def describe(events, position):
     return {'kind': 'write', 'sector': event.sector, 'erased': event.data == b'\xff' * SECTOR}
 
 
-def evaluate(baseline, events, ops, seeds, check, executor=None, in_flight=64):
+def evaluate(baseline, events, ops, seeds, check, executor=None, in_flight=64, kinds=None):
     """Start `check` once on every distinct cut medium (it returns a Reading or None) and count
     the outcomes per device and model. With an executor the checks run in parallel."""
     start = replay_start(events, ops)
@@ -206,7 +221,7 @@ def evaluate(baseline, events, ops, seeds, check, executor=None, in_flight=64):
     kept = Counter()
     for cut, key in cases:
         reading = readings[key]
-        record = classify(reading, cut.acked, ops)
+        record = classify(reading, cut.acked, ops, kinds)
         recovered = recovery(reading)
         entry = devices.setdefault(cut.device.name, {}).setdefault(
             cut.model, {'cases': 0, 'record': Counter(), 'recovery': Counter()})
@@ -221,7 +236,7 @@ def evaluate(baseline, events, ops, seeds, check, executor=None, in_flight=64):
                              'reading': reading._asdict() if reading else None,
                              'event': describe(events, cut.position)})
     uncut = hashlib.sha256(rebuild(baseline, events, len(events), 'lost', 0)).digest()
-    final = (classify(readings[uncut], ops, ops), recovery(readings[uncut]))
+    final = (classify(readings[uncut], ops, ops, kinds), recovery(readings[uncut]))
     for device in devices.values():
         for entry in device.values():
             entry['record'] = dict(entry['record'])
@@ -261,20 +276,20 @@ def program_args(exe, mode, image, trace=None):
             [f'--record-replay={mode}', '-test=record_replay::*'])
 
 
-def run_record(exe, workdir):
-    image = os.path.join(workdir, 'record.img')
-    trace = os.path.join(workdir, 'record.trace')
-    result = subprocess.run(program_args(exe, 'record', image, trace), capture_output=True,
+def run_record(exe, workdir, mode='record'):
+    image = os.path.join(workdir, f'{mode}.img')
+    trace = os.path.join(workdir, f'{mode}.trace')
+    result = subprocess.run(program_args(exe, mode, image, trace), capture_output=True,
                             text=True, timeout=300)
     if result.returncode != 0:
-        raise RuntimeError(f'the record run exited {result.returncode}: '
+        raise RuntimeError(f'the {mode} run exited {result.returncode}: '
                            f'{result.stdout[-2000:]}{result.stderr[-1000:]}')
-    ops = parse_recorded(result.stdout)
+    ops, kinds = parse_recorded(result.stdout)
     with open(trace, 'rb') as handle:
         events = parse_trace(handle.read())
     # The simulator creates the medium file from its zero-filled memory, so the baseline of the
     # trace is zeros of the file's size.
-    return bytes(os.path.getsize(image)), events, ops
+    return bytes(os.path.getsize(image)), events, ops, kinds
 
 
 def checker(exe, workdir):
@@ -315,30 +330,36 @@ def main(argv=None):
 
     sys.path.insert(0, HERE)
     problems = self_test()
+    reports = {}
     workdir = tempfile.mkdtemp(prefix='zms-record-replay-')
     try:
-        baseline, events, ops = run_record(args.exe, workdir)
-        start = replay_start(events, ops)
-        erases = count_erases(events, start)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
-            report = evaluate(baseline, events, ops, range(args.seeds),
-                              checker(args.exe, workdir), executor)
+        for mode in WORKLOADS:
+            baseline, events, ops, kinds = run_record(args.exe, workdir, mode)
+            start = replay_start(events, ops)
+            erases = count_erases(events, start)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
+                report = evaluate(baseline, events, ops, range(args.seeds),
+                                  checker(args.exe, workdir), executor, kinds=kinds)
+            report['erases'] = erases
+            report['kinds'] = kinds
+            reports[mode] = report
+            problems += [f'{mode}: {p}' for p in problems_of(report, erases)]
+            print(f"{mode}: ops={ops} kinds={kinds} events={report['events']} start={start} "
+                  f"erases={erases} cases={report['cases']} "
+                  f"distinct media={report['distinct_media']}")
+            for device, models in sorted(report['devices'].items()):
+                for model, entry in sorted(models.items()):
+                    print(f"{mode}: {device:13} {model:17} cases={entry['cases']:6} "
+                          f"record={dict(sorted(entry['record'].items()))} "
+                          f"recovery={dict(sorted(entry['recovery'].items()))}")
+            for example in report['examples']:
+                print(f'{mode}: example: {json.dumps(example, sort_keys=True)}')
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
-    report['erases'] = erases
-    problems += problems_of(report, erases)
-    print(f"ops={ops} events={report['events']} start={start} erases={erases} "
-          f"cases={report['cases']} distinct media={report['distinct_media']}")
-    for device, models in sorted(report['devices'].items()):
-        for model, entry in sorted(models.items()):
-            print(f"{device:13} {model:17} cases={entry['cases']:6} "
-                  f"record={dict(sorted(entry['record'].items()))} "
-                  f"recovery={dict(sorted(entry['recovery'].items()))}")
-    for example in report['examples']:
-        print(f'example: {json.dumps(example, sort_keys=True)}')
     if args.out:
         with open(args.out, 'w', encoding='utf-8') as handle:
-            json.dump({'report': report, 'problems': problems}, handle, indent=1, sort_keys=True)
+            json.dump({'reports': reports, 'problems': problems}, handle, indent=1,
+                      sort_keys=True)
             handle.write('\n')
     print('all required outcomes hold' if not problems else 'PROBLEMS: ' + '; '.join(problems))
     return 1 if problems else 0

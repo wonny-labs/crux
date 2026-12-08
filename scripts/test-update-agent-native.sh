@@ -47,19 +47,22 @@ fi
 export ZEPHYR_BASE="$workspace/zephyr"
 export ZEPHYR_TOOLCHAIN_VARIANT=host
 mkdir -p "$(dirname "$out")"
+# Every stage runs even when an earlier one fails, so that one run shows every failure; the script
+# fails at the end if any stage failed.
+status=0
 (cd "$workspace" && west twister -j 2 -p native_sim/native/64 -T "$repo/tests/update_agent/zephyr" \
-    -T "$repo/tests/update_agent/zephyr_zms_record" -O "$out" --inline-logs)
+    -T "$repo/tests/update_agent/zephyr_zms_record" -O "$out" --inline-logs) || status=1
 
 # Every configuration must have run and passed with exactly the expected numbers of passed and
 # skipped cases, so that a dropped or newly skipped case fails. Cases that do not apply to a
 # configuration skip themselves. Update the counts with the tests.
 mkdir -p "$(dirname "$summary")"
-python3 - "$out/twister.json" "$summary" <<'PY'
+python3 - "$out/twister.json" "$summary" <<'PY' || status=1
 import json, sys
 expected = {  # configuration: (passed, skipped)
     "crux.update_agent.native.tf_psa_crypto": (7, 0),
-    "crux.update_agent.zms_record.emmc": (5, 2),
-    "crux.update_agent.zms_record.ramlike": (1, 6),
+    "crux.update_agent.zms_record.emmc": (6, 2),
+    "crux.update_agent.zms_record.ramlike": (1, 7),
 }
 suites = json.load(open(sys.argv[1]))["testsuites"]
 with open(sys.argv[2], "w") as summary:
@@ -85,8 +88,12 @@ PY
 # harness's own tests. Every model that damages no more than the sector being written must load
 # the old or the new record, or fail the load (record_lost), and the next store must recover.
 zms_out="$repo/build/zephyr/update-agent-zms-record"
-(cd "$workspace" && west build -p always -b native_sim/native/64 -d "$zms_out/replay" \
-    "$repo/tests/update_agent/zephyr_zms_record")
-python3 "$repo/tests/update_agent/zephyr_zms_record/run_record_replay.py" \
-    --exe "$zms_out/replay/zephyr/zephyr.exe" --out "$zms_out/replay.json" 2>&1 \
-    | tee "$(dirname "$summary")/update-agent-zms-record-replay.txt"
+if (cd "$workspace" && west build -p always -b native_sim/native/64 -d "$zms_out/replay" \
+    "$repo/tests/update_agent/zephyr_zms_record"); then
+    python3 "$repo/tests/update_agent/zephyr_zms_record/run_record_replay.py" \
+        --exe "$zms_out/replay/zephyr/zephyr.exe" --out "$zms_out/replay.json" 2>&1 \
+        | tee "$(dirname "$summary")/update-agent-zms-record-replay.txt" || status=1
+else
+    status=1
+fi
+exit "$status"
