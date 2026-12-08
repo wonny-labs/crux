@@ -4,7 +4,7 @@
 # library (tests/update_agent/zephyr): a confirmed test boot, a revert, refused images, the version
 # rule against the bootloader model (case V2), the NVS record with a cut at every byte, a corrupt
 # record, and power cuts across a whole attempt. Then the ZMS record provider
-# (tests/update_agent/zms_record) on the eMMC model and on a medium without explicit erase, and
+# (tests/update_agent/zephyr_zms_record) on the eMMC model and on a medium without explicit erase, and
 # the power-cut replay of its store, clear and recovery through the eMMC model's trace. Software
 # evidence only: no board, no bootloader binary, no power fixture, no eMMC device. The test images
 # are signed with keys that the suite generates at run time; no key is read or stored.
@@ -48,7 +48,7 @@ export ZEPHYR_BASE="$workspace/zephyr"
 export ZEPHYR_TOOLCHAIN_VARIANT=host
 mkdir -p "$(dirname "$out")"
 (cd "$workspace" && west twister -j 2 -p native_sim/native/64 -T "$repo/tests/update_agent/zephyr" \
-    -T "$repo/tests/update_agent/zms_record" -O "$out" --inline-logs)
+    -T "$repo/tests/update_agent/zephyr_zms_record" -O "$out" --inline-logs)
 
 # Every configuration must have run and passed with exactly the expected numbers of passed and
 # skipped cases, so that a dropped or newly skipped case fails. Cases that do not apply to a
@@ -86,7 +86,7 @@ PY
 # the old or the new record, or fail the load (record_lost), and the next store must recover.
 zms_out="$repo/build/zephyr/update-agent-zms-record"
 (cd "$workspace" && west build -p always -b native_sim/native/64 -d "$zms_out/replay" \
-    "$repo/tests/update_agent/zms_record")
-python3 "$repo/tests/update_agent/zms_record/run_record_replay.py" \
+    "$repo/tests/update_agent/zephyr_zms_record")
+python3 "$repo/tests/update_agent/zephyr_zms_record/run_record_replay.py" \
     --exe "$zms_out/replay/zephyr/zephyr.exe" --out "$zms_out/replay.json" 2>&1 \
     | tee "$(dirname "$summary")/update-agent-zms-record-replay.txt"
