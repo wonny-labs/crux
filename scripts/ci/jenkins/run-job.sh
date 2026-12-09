@@ -54,7 +54,13 @@ need() {
 need_node() {
     need node
     local wanted found
-    wanted=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["engines"]["node"])' "$1")
+    wanted=$("${CRUX_CI_PYTHON:-python3}" -c 'import json, sys; print(json.load(open(sys.argv[1]))["engines"]["node"])' \
+        "$1" 2>/dev/null) || wanted=""
+    if [[ -z "$wanted" ]]; then
+        printf 'error: job %s cannot read engines.node from %s. Pin the Node.js version there, as GitHub CI reads it. See docs/ci.md#jenkins.\n' \
+            "$job" "$1" >&2
+        exit 2
+    fi
     found=$(node --version)
     found=${found#v}
     if [[ "$found" != "$wanted" ]]; then

@@ -86,11 +86,12 @@ class RunJobNodeTest(unittest.TestCase):
         if node is not None:
             self.write_executable(self.bin / "node", f"#!/bin/sh\necho v{node}\n")
 
-    def run_job(self, job):
+    def run_job(self, job, **extra):
         self.log.write_text("")
         env = {key: value for key, value in os.environ.items()
                if key not in ("TIER", "CRUX_WORKSPACE", "CRUX_CI_PYTHON")}
         env.update(PATH=f"{self.bin}{os.pathsep}{SYSTEM_PATH}", STUB_LOG=str(self.log))
+        env.update(extra)
         return subprocess.run(["bash", str(self.script), job], capture_output=True, text=True, env=env,
                               cwd=self.root, timeout=60)
 
@@ -117,6 +118,32 @@ class RunJobNodeTest(unittest.TestCase):
                         f"and the agent has {found}. Install Node.js {PINS[name]} on the agent. "
                         "See docs/ci.md#jenkins.\n", result.stderr)
                     self.assertFalse(self.ran_checks(job))
+
+    def test_an_unreadable_version_file_stops_the_job_before_its_checks(self):
+        cases = {"no engines.node": '{"engines": {}}\n', "not JSON": "{\n", "no file": None}
+        for case, text in cases.items():
+            with self.subTest(case=case):
+                path = self.root / "web/package.json"
+                path.unlink(missing_ok=True)
+                if text is not None:
+                    path.write_text(text)
+                self.agent(node="1.0.1")
+                result = self.run_job("web-client")
+                self.assertEqual(2, result.returncode)
+                self.assertEqual("error: job web-client cannot read engines.node from web/package.json. Pin the "
+                                 "Node.js version there, as GitHub CI reads it. See docs/ci.md#jenkins.\n",
+                                 result.stderr)
+                self.assertFalse(self.ran_checks("web-client"))
+
+    def test_the_version_file_is_read_with_the_python_of_run_tier(self):
+        # run-tier.sh takes its Python from CRUX_CI_PYTHON, so the Node.js check does too.
+        python = self.bin / "chosen-python"
+        self.write_executable(python, f'#!/bin/sh\necho chosen-python >> "$STUB_LOG"\nexec "{sys.executable}" "$@"\n')
+        self.agent(node=PINS["web/package.json"])
+        result = self.run_job("web-client", CRUX_CI_PYTHON=str(python))
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("chosen-python", self.log.read_text().splitlines())
+        self.assertTrue(self.ran_checks("web-client"))
 
     @unittest.skipIf(shutil.which("node", path=SYSTEM_PATH), "node is installed in the system folders")
     def test_no_node_stops_the_job_before_its_checks(self):
