@@ -51,6 +51,7 @@ Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories
 | `tests/target/inspect_boot_image.py` | [Boot image inspection](../docs/boot-image-inspection.md) |
 | `tests/target/check_hab_structure.py` | [HAB status](../docs/boot-hab-status.md) |
 | `zephyr/boot/hab_sign_image.py` | [HAB signing of MCUboot offline](../docs/boot-hab-signing.md) |
+| `zephyr/boot/hab_verify_image.py` | [HAB signing of MCUboot offline, step 5](../docs/boot-hab-signing.md#5-verify-the-signature-independently) |
 | `tests/target/compare_boot_builds.py`, `check_boot_reproducibility.sh` | [Boot reproducibility](../docs/boot-reproducibility.md) |
 | `scripts/check-boot-config.py` | [Boot composition](../docs/boot-composition.md) |
 | `tests/target/compare-mcuboot-crypto-backends.sh` | [Comparison record](../docs/plans/mcuboot-crypto-backend-comparison.md) |
@@ -58,6 +59,8 @@ Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories
 `tests/build/test_hab_signing.py` signs a synthetic image with throwaway HAB keys that it creates in a temporary directory and deletes, using a pinned SPSDK (`tests/target/hab-requirements.txt` and `hab-constraints.txt`), and runs the structure checker on the result. It is skipped when SPSDK is not installed, and the `hab-signing` workflow installs it and requires it. It needs no board, fuse or stored key and verifies no signature. See the [HAB status page](../docs/boot-hab-status.md).
 
 `tests/build/test_hab_sign_image.py` tests the offline signing step. Its CSF, header and path tests, and its sign tests with stand-ins for the SPSDK commands, use synthetic images and the standard library, so the `build-tests` check runs them. The signing tests are in `tests/build/hab_sign_image_spsdk/test_hab_signing.py` and need the pinned SPSDK on PATH: they create throwaway RSA-3072 and RSA-2048 key sets in a temporary directory, sign synthetic NOR and eMMC images laid out as the repository's MCUboot builds (the eMMC one as `tests/build/test_emmc_boot_image.py` builds it) and delete everything. They are skipped without SPSDK unless `CRUX_REQUIRE_SPSDK=1`. The file has the name `test_hab_signing.py` because the `hab-signing` job selects that name anywhere under `tests/build` and installs SPSDK and sets `CRUX_REQUIRE_SPSDK=1` for it. Do not rename it.
+
+`tests/build/test_hab_verify_image.py` tests the independent signature check on synthetic CSFs with the standard library: every refusal that comes before a signature check (no CSF, an unreadable or unknown CSF command, the command order, the coverage of the image signature, the SRK table hash). The `build-tests` check runs it. The signature, certificate and chain tests are in `tests/build/hab_verify_image_spsdk/test_hab_signing.py`, named and run like the signing tests above: they create two throwaway RSA-3072 key sets, sign synthetic NOR and eMMC images, make wrongly signed images by calling `nxpimage hab export` directly, and delete everything. The check itself uses no SPSDK; it needs the `cryptography` package of that environment.
 
 ### Boot composition: `scripts/test-boot-composition.sh`
 

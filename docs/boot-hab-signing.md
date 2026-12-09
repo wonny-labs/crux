@@ -1,9 +1,9 @@
 # HAB signing of MCUboot offline: sign a first-stage image with a throwaway key set
 
-> **Reader and purpose:** an engineer who prepares HAB-signed MCUboot images for an open-configuration bench step. Follow the steps to sign the NOR or the eMMC MCUboot image on your own machine and check the result offline.
-> **Status:** A developer tool, not a Crux interface: [`zephyr/boot/hab_sign_image.py`](../zephyr/boot/hab_sign_image.py). It has no stable contract.
-> **Verified:** By host tests on synthetic images laid out as the repository's MCUboot builds: NOR from `0x60000000` with the IVT at `0x1000`, and eMMC from `0x20210000` with the IVT at `0x400` and the vector table at `0x2000`. [`tests/build/test_hab_sign_image.py`](../tests/build/test_hab_sign_image.py) needs no SPSDK and uses stand-ins for the SPSDK commands. [`tests/build/hab_sign_image_spsdk/test_hab_signing.py`](../tests/build/hab_sign_image_spsdk/test_hab_signing.py) signs both images with the pinned SPSDK and throwaway RSA-3072 and RSA-2048 key sets. No real build was signed.
-> **Not verified:** That the boot ROM accepts any signed image, and that any signature is valid. The tool verifies no signature. What the signing step showed, and the label of each mechanism, are on the [HAB status page](boot-hab-status.md#offline-signing-step).
+> **Reader and purpose:** an engineer who prepares HAB-signed MCUboot images for an open-configuration bench step, or who hands a HAB-signed image on in a release. Follow the steps to sign the NOR or the eMMC MCUboot image on your own machine, check the result offline and verify its signature independently.
+> **Status:** Developer tools, not Crux interfaces: [`zephyr/boot/hab_sign_image.py`](../zephyr/boot/hab_sign_image.py) signs, [`zephyr/boot/hab_verify_image.py`](../zephyr/boot/hab_verify_image.py) verifies the signature. They have no stable contract.
+> **Verified:** By host tests on synthetic images laid out as the repository's MCUboot builds: NOR from `0x60000000` with the IVT at `0x1000`, and eMMC from `0x20210000` with the IVT at `0x400` and the vector table at `0x2000`. [`tests/build/test_hab_sign_image.py`](../tests/build/test_hab_sign_image.py) and [`tests/build/test_hab_verify_image.py`](../tests/build/test_hab_verify_image.py) need no SPSDK. [`tests/build/hab_sign_image_spsdk/test_hab_signing.py`](../tests/build/hab_sign_image_spsdk/test_hab_signing.py) signs both images with the pinned SPSDK and throwaway RSA-3072 and RSA-2048 key sets; [`tests/build/hab_verify_image_spsdk/test_hab_signing.py`](../tests/build/hab_verify_image_spsdk/test_hab_signing.py) verifies such images and refuses wrongly signed and changed ones. No real build was signed.
+> **Not verified:** That the boot ROM accepts any signed image. The signing tool verifies no signature; the check in step 5 verifies the signatures by its own reading of the CSF, which follows SPSDK's public source and has not been compared with the boot ROM. What the signing step and the check showed, and the label of each mechanism, are on the HAB status page: [Offline signing step](boot-hab-status.md#offline-signing-step) and [Independent signature check](boot-hab-status.md#independent-signature-check).
 
 This page approves no board, fuse or key operation. The rules on keys and the approvals in force are on the [HAB status page](boot-hab-status.md#owner-decisions-on-record).
 
@@ -89,7 +89,41 @@ Expected: exit 1, `Result: structure inconsistent`. The IVT offset is `0x400` fo
 
 Record the SHA-256 of each signed image (`shasum -a 256`), the key size, the input path and the Crux revision. Two signings of the same input with the same key set give the same file.
 
-## 5. Delete the keys
+## 5. Verify the signature independently
+
+SPSDK signs without an error even with a wrong key, and steps 3 and 4 check structure, sizes and bytes, not signatures. `zephyr/boot/hab_verify_image.py` checks that the signature in the signed image is valid and chains to the intended root of trust. It uses no SPSDK command and does not call the signing tool. Run it on every signed image before the image leaves your machine. In a release, run it as the last step before a HAB-signed image is handed on.
+
+First get the expected SRK hash. In a release, take it from the product's fuse record, never from the key set that signed the image: the check is independent only if its expected value is. For the throwaway set of step 2, compute it from the four SRK certificates, in the order in which the keys command built the SRK table:
+
+```sh
+set -- "$KEYS"/rsa3072/crts/SRK*_rsa3072_ca_cert.pem
+nxpcrypto rot calculate-hash -f mimxrt1060 -k "$1" -k "$2" -k "$3" -k "$4"
+```
+
+Expected: `RoT hash: '<64 hexadecimal digits>'`. Then run the check with the Python of the SPSDK environment, which holds the `cryptography` package that the check needs (step 1 put it first on `PATH`):
+
+```sh
+python3 zephyr/boot/hab_verify_image.py "$OUT/mcuboot.nor.rsa3072.bin" --medium nor --srk-hash <64 hexadecimal digits>
+```
+
+Expected: exit 0 and one line that starts with `PASS:`. Use `--medium emmc` for the eMMC image. On a failure the check prints one line that starts with `FAIL:`, names the failed check and says what to do, and exits 1. Exit 2 means a usage error, an unreadable file or a missing `cryptography` package. Do not hand on an image that does not pass. Keep the `PASS:` line with the image's SHA-256 in the record.
+
+A pass shows:
+
+- the SRK table in the image has the expected hash, computed as SPSDK computes the fuse value: SHA-256 over the SHA-256 of each table entry;
+- the CSFK certificate and the IMG certificate are signed by the SRK that the Install SRK command selects;
+- the CSF signature verifies with the CSFK over the CSF header and commands, and the image signature verifies with the IMG key over its address blocks;
+- the image signature covers the IVT, the boot data, the DCD and the entry address, and every unsigned byte from the IVT to the CSF is `0x00` or `0xFF` fill.
+
+The check fails closed: a missing or unreadable CSF, a CSF command other than Install Key and Authenticate Data, commands in another order than this signing step writes them, and an RSA key under 2048 bits each fail it.
+
+A pass does not show:
+
+- that the boot ROM accepts the image. The ROM's own rules, such as the certificate fields it reads, SRK revocation and engine settings, are not public and are not checked, and no board ran the image;
+- anything about the bytes before the IVT (the FCB for NOR), which HAB does not sign;
+- certificate validity dates or extensions, which the check does not read.
+
+## 6. Delete the keys
 
 ```sh
 rm -rf "$KEYS"
