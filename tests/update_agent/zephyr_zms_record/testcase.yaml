@@ -9,3 +9,6 @@ tests:
     extra_args:
       - EXTRA_CONF_FILE=ramlike.conf
       - EXTRA_DTC_OVERLAY_FILE=ramlike.overlay
+  crux.update_agent.zms_record.twopage:
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=twopage.overlay

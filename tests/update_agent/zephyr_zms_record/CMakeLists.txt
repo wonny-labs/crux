@@ -2,8 +2,9 @@
 # The update agent's ZMS record provider (CONFIG_CRUX_UPDATE_AGENT_RECORD_ZMS), linked through the
 # agent's Zephyr library as a composition links it, on native_sim/native/64: the record partition
 # on the flash-disk driver over the eMMC model (512-byte write block, explicit erase), or on the
-# flash simulator built without explicit erase (configuration ramlike). The agent itself is not
-# started. Software evidence only: no board, no eMMC device.
+# flash simulator built without explicit erase (configuration ramlike), or on a partition of two
+# erase pages (configuration twopage). The agent itself is not started. Software evidence only: no
+# board, no eMMC device.
 #
 # Needs the mcuboot project (crux-boot west group) and TF-PSA-Crypto (crux-secure-management west
 # group), which the agent's library links; scripts/test-update-agent-native.sh runs it.
@@ -25,3 +26,6 @@ target_include_directories(app PRIVATE
     ${CRUX_ROOT}/components/update_agent/ports/zephyr)
 target_link_libraries(app PRIVATE crux::update_agent)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
+# A failing delete and an erase that leaves data, for one case of src/main.c. GNU ld's --wrap, as
+# Zephyr's own native-based tests use it (tests/bsim/bluetooth/host/iso/frag).
+target_link_options(app PUBLIC -Wl,--wrap=zms_delete -Wl,--wrap=flash_area_erase)

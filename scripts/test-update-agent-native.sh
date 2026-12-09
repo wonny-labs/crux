@@ -6,10 +6,10 @@
 # record, and power cuts across a whole attempt. A second configuration runs the same cases with the
 # slots on the eMMC model at a write block of 512 (no power cuts there, which reach only the flash
 # simulator) and a geometry case. Then the ZMS record provider (tests/update_agent/zephyr_zms_record)
-# on the eMMC model and on a medium without explicit erase, and the power-cut replay of its store,
-# clear and recovery through the eMMC model's trace. Software evidence only: no board, no
-# bootloader binary, no power fixture, no eMMC device. The test images are signed with keys that the
-# suite generates at run time; no key is read or stored.
+# on the eMMC model, on a medium without explicit erase and on a partition of two erase pages, and
+# the power-cut replay of its store, clear and recovery through the eMMC model's trace. Software
+# evidence only: no board, no bootloader binary, no power fixture, no eMMC device. The test images
+# are signed with keys that the suite generates at run time; no key is read or stored.
 #
 # Needs TF-PSA-Crypto (crux-secure-management west group) and MCUboot (crux-boot west group). Run
 # outside CI it changes the local workspace like scripts/test-boot-composition.sh: it adds +crux-boot
@@ -65,8 +65,9 @@ import json, sys
 expected = {  # configuration: (passed, skipped)
     "crux.update_agent.native.tf_psa_crypto": (7, 0),
     "crux.update_agent.native.tf_psa_crypto.emmc": (7, 0),
-    "crux.update_agent.zms_record.emmc": (6, 2),
-    "crux.update_agent.zms_record.ramlike": (1, 7),
+    "crux.update_agent.zms_record.emmc": (7, 3),
+    "crux.update_agent.zms_record.ramlike": (1, 9),
+    "crux.update_agent.zms_record.twopage": (1, 9),
 }
 suites = json.load(open(sys.argv[1]))["testsuites"]
 with open(sys.argv[2], "w") as summary:

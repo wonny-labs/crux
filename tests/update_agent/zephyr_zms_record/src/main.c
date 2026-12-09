@@ -3,8 +3,9 @@
  * The update agent's ZMS record provider through the record port (src/update_agent_port.h), on
  * the flash-disk driver over the eMMC model: a 512-byte write block and an erase that the driver
  * carries out by writing the erased value (explicit erase). The record_port suite covers the store
- * contract, sector turns and remounts, a record that does not decode, and a partition that ZMS
- * cannot mount; configuration ramlike covers a medium without explicit erase.
+ * contract, sector turns and remounts, a record that does not decode, a partition that ZMS cannot
+ * mount, and a clear that leaves the record; configuration ramlike covers a medium without explicit
+ * erase, and configuration twopage a partition of two erase pages.
  *
  * The record_replay suite skips itself unless --record-replay is given. run_record_replay.py gives
  * it with -test=record_replay::*, so that the record_port suite does not run:
@@ -28,6 +29,7 @@
 #include <cmdline.h>
 #include <posix_native_task.h>
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <zephyr/drivers/flash.h>
@@ -36,6 +38,9 @@
 #include <zephyr/ztest.h>
 
 #define RAMLIKE IS_ENABLED(CONFIG_FLASH_SIMULATOR_RAMLIKE)
+/* Configuration twopage: the partition on the eMMC model holds two 4 KiB erase pages. */
+#define TWO_PAGES                                                                                  \
+    (!RAMLIKE && DT_REG_SIZE(DT_NODELABEL(crux_update_record_partition)) == 2u * 4096u)
 #define RECORD_ID 1u /* the provider's one ZMS id (update_agent_zms.c) */
 #define BLOCK 512u
 #define STORES 64u
@@ -62,6 +67,26 @@ void crux_update_port_progress(crux_update_state_t phase, uint32_t done, uint32_
     (void)phase;
     (void)done;
     (void)total;
+}
+
+/*
+ * Faults through GNU ld's --wrap (CMakeLists.txt): a delete that fails, and an erase of the ZMS
+ * sectors (offset 0) that returns success and leaves the data, as a faulty device can. Off unless a
+ * case sets them; the record_port suite turns them off after every case.
+ */
+static bool delete_fails;
+static bool erase_keeps_zms_sectors;
+
+int __real_zms_delete(struct zms_fs *fs, uint32_t id);
+int __wrap_zms_delete(struct zms_fs *fs, uint32_t id)
+{
+    return delete_fails ? -EIO : __real_zms_delete(fs, id);
+}
+
+int __real_flash_area_erase(const struct flash_area *fa, off_t off, size_t len);
+int __wrap_flash_area_erase(const struct flash_area *fa, off_t off, size_t len)
+{
+    return erase_keeps_zms_sectors && off == 0 ? 0 : __real_flash_area_erase(fa, off, len);
 }
 
 /* ---- helpers ---- */
@@ -190,10 +215,10 @@ static uint32_t partition_pages(void)
 
 /* ---- record_port: the store contract on the eMMC model ---- */
 
-/* Every case starts on an erased partition; configuration ramlike skips them. */
+/* Every case starts on an erased partition; configurations ramlike and twopage skip them. */
 static bool fresh(void)
 {
-    if (RAMLIKE) {
+    if (RAMLIKE || TWO_PAGES) {
         return false;
     }
     erase_partition();
@@ -207,7 +232,14 @@ static bool fresh(void)
         }                                                                                          \
     } while (0)
 
-ZTEST_SUITE(record_port, NULL, NULL, NULL, NULL, NULL);
+static void faults_off(void *fixture)
+{
+    (void)fixture;
+    delete_fails = false;
+    erase_keeps_zms_sectors = false;
+}
+
+ZTEST_SUITE(record_port, NULL, NULL, NULL, faults_off, NULL);
 
 /* An erased partition holds no record; a store is loaded after a reset; a clear removes it. */
 ZTEST(record_port, test_store_load_and_clear)
@@ -352,6 +384,29 @@ ZTEST(record_port, test_a_store_into_a_sector_that_a_cut_left_without_its_header
     expect_none("a clear after the cut");
 }
 
+/*
+ * A clear returns true only when no record is read afterwards. Here the delete fails, so the clear
+ * clears the partition, and the erase of the ZMS sectors returns success but leaves the record. The
+ * clear must fail and leave the marker set, so that the load fails (record_lost) instead of
+ * reading the record; the next store recovers.
+ */
+ZTEST(record_port, test_a_clear_fails_when_the_record_survives_the_recovery)
+{
+    FRESH_OR_SKIP();
+    const crux_image_attempt_t a = attempt(7, true);
+    zassert_true(crux_update_port_record_store(&a), "store failed");
+
+    delete_fails = true;
+    erase_keeps_zms_sectors = true;
+    zassert_false(crux_update_port_record_clear(), "a clear that left the record returned true");
+    faults_off(NULL);
+    expect_lost("after a clear that left the record");
+
+    const crux_image_attempt_t next = attempt(8, false);
+    zassert_true(crux_update_port_record_store(&next), "store after the failed clear failed");
+    expect_record(&next, "after the store");
+}
+
 /* ---- ramlike: the provider refuses a medium without explicit erase ---- */
 
 ZTEST(record_ramlike, test_a_medium_without_explicit_erase_is_refused)
@@ -374,6 +429,32 @@ ZTEST(record_ramlike, test_a_medium_without_explicit_erase_is_refused)
 }
 
 ZTEST_SUITE(record_ramlike, NULL, NULL, NULL, NULL, NULL);
+
+/* ---- twopage: the provider refuses a partition without room for the marker page ---- */
+
+/* ZMS needs two sectors and the marker needs its own page, so two erase pages are refused even on
+ * a medium with explicit erase. */
+ZTEST(record_two_pages, test_a_partition_of_two_erase_pages_is_refused)
+{
+    if (!TWO_PAGES) {
+        ztest_test_skip();
+    }
+    const struct flash_area *fa = partition();
+    const struct flash_parameters *params = flash_get_parameters(flash_area_get_device(fa));
+    flash_area_close(fa);
+    zassert_not_null(params, "no flash parameters");
+    zassert_not_equal(flash_params_get_erase_cap(params) & FLASH_ERASE_C_EXPLICIT, 0,
+                      "the medium reports no explicit erase");
+    zassert_equal(partition_pages(), 2u, "the partition is not two erase pages");
+
+    erase_partition();
+    const crux_image_attempt_t a = attempt(7, false);
+    expect_lost("a partition of two erase pages");
+    zassert_false(crux_update_port_record_store(&a), "a store was accepted");
+    zassert_false(crux_update_port_record_clear(), "a clear was accepted");
+}
+
+ZTEST_SUITE(record_two_pages, NULL, NULL, NULL, NULL, NULL);
 
 /* ---- record_replay: the workload and the check of run_record_replay.py ---- */
 
