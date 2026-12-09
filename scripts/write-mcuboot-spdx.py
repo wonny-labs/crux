@@ -23,9 +23,11 @@ two packages and their relationships:
 
 It refuses (exit 1) and writes nothing when the image is missing or empty, when the build's
 ``.config`` does not mark it as the MCUboot image (``CONFIG_MCUBOOT=y``), when the build record
-is missing or malformed or marks the MCUboot module dirty or off the manifest, when the recorded
-commit is not the manifest's pin, or when the manifest has no such project. A malformed
-argument, a malformed ``SOURCE_DATE_EPOCH``, a block-YAML build record without PyYAML, or an
+is missing or malformed or marks the MCUboot module dirty, off the manifest or in another state,
+when it lists more than one ``vX.Y.Z`` tag, when the recorded commit is not the manifest's pin,
+when the manifest has no such project, or when the checkout is missing or lacks the recorded
+commit. A malformed argument, a malformed ``SOURCE_DATE_EPOCH``, a build record that is not JSON
+when PyYAML is missing, or an
 output folder that holds the SPDX 2.3 or SPDX 3.0 documents of ``west spdx`` is a usage error
 (exit 2): ``check-spdx-output.py`` refuses an extra file there.
 
@@ -157,7 +159,8 @@ def build_record(build_dir: Path, project: str) -> dict:
         try:
             record = json.loads(text)
         except json.JSONDecodeError:
-            raise UsageError(f"PyYAML is needed to read {name}: install west or PyYAML") from None
+            raise UsageError(f"{name} is not JSON, and PyYAML, which reads the block YAML that "
+                             "Zephyr writes, is not installed: install west or PyYAML") from None
     else:
         try:
             record = yaml.safe_load(text)
@@ -213,8 +216,15 @@ def source_identity(checkout: Path, revision: str, record: dict) -> dict:
     if commit != pinned:
         raise Refused(f"the build record names MCUboot {commit}, not the pin {pinned}. Pass the "
                       "manifest of this build")
-    git(checkout, "cat-file", "-e", f"{commit}^{{commit}}")
-    releases = sorted(match.group(1) for match in map(RELEASE_TAG.fullmatch, record["tags"]) if match)
+    present = subprocess.run(["git", "-C", str(checkout), "cat-file", "-e", f"{commit}^{{commit}}"],
+                             capture_output=True)
+    if present.returncode:
+        raise Refused(f"the MCUboot checkout lacks the recorded commit {commit}. Run west update")
+    releases = [match.group(1) for match in map(RELEASE_TAG.fullmatch, record["tags"]) if match]
+    if len(releases) > 1:
+        raise Refused("the build record lists more than one release tag for MCUboot ("
+                      f"{', '.join('v' + release for release in releases)}), so the version is "
+                      "ambiguous")
     return {"commit": commit, "version": releases[0] if releases else commit,
             "licence": declared_licence(checkout, commit)}
 

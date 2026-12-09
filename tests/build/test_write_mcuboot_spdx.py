@@ -295,6 +295,64 @@ class WriteMcubootSpdxTest(unittest.TestCase):
         self.assertIn("pin", result.stderr)
         self.assertFalse(self.fixture.output.exists())
 
+    def test_more_than_one_release_tag_fails_closed(self):
+        self.fixture.write_meta(self.fixture.revision, tags=["v2.5.0", "v2.10.0"])
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("v2.10.0", result.stderr)
+        self.assertEqual(1, len(result.stderr.strip().splitlines()), result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    def test_build_record_with_two_mcuboot_modules_fails_closed(self):
+        record = self.fixture.meta_record(self.fixture.revision, tags=["v2.5.0"])
+        record["modules"].append(dict(record["modules"][0]))
+        self.fixture.meta.write_text(json.dumps(record))
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("more than one", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    def test_build_record_revision_in_uppercase_or_short_fails_closed(self):
+        for revision in (self.fixture.revision.upper(), self.fixture.revision[:12]):
+            with self.subTest(revision=revision):
+                self.fixture.write_meta(revision)
+                result = self.fixture.run()
+                self.assertEqual(1, result.returncode)
+                self.assertIn("not a Git commit", result.stderr)
+                self.assertFalse(self.fixture.output.exists())
+
+    def test_build_record_tags_that_are_not_a_list_fail_closed(self):
+        record = self.fixture.meta_record(self.fixture.revision)
+        record["modules"][0]["tags"] = "v2.5.0"
+        self.fixture.meta.write_text(json.dumps(record))
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("tags", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    def test_extra_or_combined_states_fail_closed(self):
+        for suffix in ("-extra", "-dirty-off"):
+            with self.subTest(suffix=suffix):
+                self.fixture.write_meta(self.fixture.revision + suffix)
+                result = self.fixture.run()
+                self.assertEqual(1, result.returncode)
+                self.assertIn(suffix.split("-")[1], result.stderr)
+                self.assertFalse(self.fixture.output.exists())
+
+    def test_pin_that_is_a_tag_is_resolved_in_the_checkout(self):
+        self.fixture.write_manifest("v2.5.0")
+        source = packages(self.written())["mcuboot"]
+        self.assertIn(self.fixture.revision, source["PackageDownloadLocation"])
+
+    def test_recorded_commit_missing_from_the_checkout_fails_closed(self):
+        missing = "c" * 40
+        self.fixture.write_meta(missing)
+        self.fixture.write_manifest(missing)
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("lacks", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
     def test_missing_checkout_fails_closed(self):
         result = self.fixture.run("--workspace", str(self.root / "elsewhere"))
         self.assertEqual(1, result.returncode)
@@ -418,6 +476,15 @@ class BlockYamlBuildRecordTest(unittest.TestCase):
         result = self.fixture.run()
         self.assertEqual(2, result.returncode)
         self.assertIn("PyYAML", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    @unittest.skipIf(HAVE_YAML, "PyYAML is installed")
+    def test_record_that_is_not_json_without_pyyaml_says_so(self):
+        record = self.fixture.meta_record(self.fixture.revision, tags=["v2.5.0"])
+        self.fixture.meta.write_text("﻿" + json.dumps(record) + "\n", encoding="utf-8")
+        result = self.fixture.run()
+        self.assertEqual(2, result.returncode)
+        self.assertIn("is not JSON", result.stderr)
         self.assertFalse(self.fixture.output.exists())
 
 

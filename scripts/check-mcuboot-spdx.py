@@ -7,19 +7,24 @@
 The document is the one that ``scripts/write-mcuboot-spdx.py`` writes. The check passes (exit 0)
 only when
 
-* the ``SPDXRef-mcuboot-image`` package gives exactly one SHA-256, and it is the SHA-256 of
-  ``<build>/mcuboot/zephyr/zephyr.bin``;
+* the ``SPDXRef-mcuboot-image`` package gives exactly one SHA-256 in ``PackageChecksum``, and it
+  is the SHA-256 of ``<build>/mcuboot/zephyr/zephyr.bin``;
+* each purl of that package is ``pkg:generic/mcuboot-image`` with the package's version and a
+  ``checksum`` qualifier whose every ``sha256:`` value is that SHA-256, and it has at least one;
 * the image's build record ``<build>/mcuboot/zephyr/zephyr.meta`` (Zephyr
-  ``CONFIG_BUILD_OUTPUT_META``) gives the MCUboot module a clean commit, with no ``-dirty`` or
-  ``-off`` state;
-* every commit that the ``SPDXRef-mcuboot`` package states, in its download location and its
-  purl, is that commit, and it states at least one;
-* the version of both packages is that commit or ``X.Y.Z`` for a tag ``vX.Y.Z`` that the build
-  record lists.
+  ``CONFIG_BUILD_OUTPUT_META``) gives the MCUboot module a clean commit, with no ``-dirty``,
+  ``-off`` or other state;
+* every commit that the ``SPDXRef-mcuboot`` package states, in its ``git+`` download location and
+  the version of each of its purls, is that commit, and it states at least one;
+* the version of both packages is that commit or ``X.Y.Z`` for the one tag ``vX.Y.Z`` that the
+  build record lists.
 
-Anything else fails closed (exit 1) with one line that names the cause. A malformed argument, or
-a block-YAML build record without PyYAML, is a usage error (exit 2). Output names files by
-relative path only. Nothing is written. See docs/product-composition.md#mcuboot-image.
+Every ``ExternalRef`` whose locator starts with ``pkg:`` is parsed as a purl, whatever its
+category; one that does not parse fails. A download location other than ``NOASSERTION``,
+``NONE`` or ``git+<url>@<revision>`` fails. Anything else fails closed (exit 1) with one line
+that names the cause. A malformed argument, or a build record that is not JSON when PyYAML is
+missing, is a usage error (exit 2). Output names files by relative path only. Nothing is
+written. See docs/product-composition.md#mcuboot-image.
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "framework/release"))
 import parse_spdx  # noqa: E402
@@ -42,8 +48,7 @@ META_FIX = "build with -Dmcuboot_CONFIG_BUILD_OUTPUT_META=y"
 # appends ("-dirty", "-off" and, with state propagation, "-extra").
 META_REVISION = re.compile(r"([0-9a-f]{40})((?:-[a-z]+)*)")
 RELEASE_TAG = re.compile(r"v(\d+\.\d+\.\d+)")
-LOCATION_COMMIT = re.compile(r"git\+\S+@([^@\s]+)")
-PURL_VERSION = re.compile(r"PACKAGE-MANAGER purl pkg:[^@\s]+@([^?#\s]+)")
+LOCATION_COMMIT = re.compile(r"git\+[a-z0-9+.-]+://\S+@([^@\s#]+)(?:#\S*)?")
 
 
 class Mismatch(Exception):
@@ -115,7 +120,8 @@ def build_record(build_dir: Path, project: str) -> dict:
         try:
             record = json.loads(text)
         except json.JSONDecodeError:
-            raise UsageError(f"PyYAML is needed to read {META}: install west or PyYAML") from None
+            raise UsageError(f"{META} is not JSON, and PyYAML, which reads the block YAML that "
+                             "Zephyr writes, is not installed: install west or PyYAML") from None
     else:
         try:
             record = yaml.safe_load(text)
@@ -141,43 +147,120 @@ def build_record(build_dir: Path, project: str) -> dict:
     return {"commit": match.group(1), "tags": [str(tag) for tag in tags]}
 
 
+def parse_purl(locator: str, document: str) -> dict:
+    """Split a purl as the purl specification's "How to parse" steps do.
+
+    Returns type, namespace, name, version and qualifiers (a dict). The subpath is dropped.
+    """
+    rest = locator.rpartition("#")[0] if "#" in locator else locator
+    rest, _, query = rest.rpartition("?") if "?" in rest else (rest, "", "")
+    scheme, _, rest = rest.partition(":")
+    rest, at, version = rest.rpartition("@")
+    rest = rest.strip("/")
+    namespace_and_type, _, name = rest.rpartition("/")
+    kind, _, namespace = namespace_and_type.partition("/")
+    if scheme.lower() != "pkg" or not at or not version or not name or not kind:
+        raise Mismatch(f"{document} has a purl that does not parse with a type, name and version: "
+                       f"{one_line(locator)}")
+    qualifiers = {}
+    for pair in filter(None, query.split("&")):
+        key, _, value = pair.partition("=")
+        if value:
+            qualifiers[key.lower()] = unquote(value)
+    return {"type": kind.lower(), "namespace": unquote(namespace), "name": unquote(name),
+            "version": unquote(version), "qualifiers": qualifiers}
+
+
+def purls(element: dict, document: str) -> list:
+    """Every purl of a package: each ExternalRef whose locator starts with pkg:, any category."""
+    found = []
+    for value in element.get("ExternalRef", []):
+        fields = value.split()
+        if len(fields) == 3 and fields[2].startswith("pkg:"):
+            found.append(parse_purl(fields[2], document))
+    return found
+
+
+def check_image(image: dict, build_dir: Path, document: str) -> str:
+    """The image SHA-256, when PackageChecksum and every purl of the image agree with the file."""
+    stated = []
+    for value in image.get("PackageChecksum", []):
+        algorithm, colon, digest = value.partition(":")
+        if not colon or not digest.strip():
+            raise Mismatch(f"{document} has a malformed PackageChecksum: {one_line(value)}")
+        if algorithm.strip() == "SHA256":
+            stated.append(digest.strip())
+    if len(stated) != 1:
+        raise Mismatch(f"{document} gives {len(stated)} SHA-256 values for the MCUboot image in "
+                       "PackageChecksum, not exactly one")
+    actual = image_sha256(build_dir)
+    if stated[0].lower() != actual:
+        raise Mismatch(f"the SHA-256 of {IMAGE} is {actual}, but {document} gives {stated[0]}")
+
+    found = purls(image, document)
+    if not found:
+        raise Mismatch(f"{document} gives the MCUboot image no purl")
+    versions = image.get("PackageVersion", [])
+    for purl in found:
+        if (purl["type"], purl["namespace"], purl["name"]) != ("generic", "", "mcuboot-image"):
+            raise Mismatch(f"{document} gives the MCUboot image the purl of "
+                           f"{purl['type']}/{purl['name']}, not generic/mcuboot-image")
+        if purl["version"] not in versions:
+            raise Mismatch(f"{document} gives the MCUboot image a purl of version "
+                           f"{purl['version']}, not its PackageVersion")
+        sums = [entry.partition(":")[2] for entry in purl["qualifiers"].get("checksum", "").split(",")
+                if entry.partition(":")[0] == "sha256"]
+        if not sums:
+            raise Mismatch(f"{document} gives the MCUboot image a purl without a sha256 checksum")
+        for digest in sums:
+            if digest != actual:
+                raise Mismatch(f"the SHA-256 of {IMAGE} is {actual}, but the purl in {document} "
+                               f"gives {digest}")
+    return actual
+
+
+def check_source(source: dict, commit: str, project: str, document: str) -> None:
+    """Every commit that the source package states is the commit of the build record."""
+    revisions = []
+    for value in source.get("PackageDownloadLocation", []):
+        if value in ("NOASSERTION", "NONE"):
+            continue
+        match = LOCATION_COMMIT.fullmatch(value)
+        if not match:
+            raise Mismatch(f"{document} gives the MCUboot source a PackageDownloadLocation that is "
+                           f"not git+<url>@<revision>: {one_line(value)}")
+        revisions.append(("PackageDownloadLocation", match.group(1)))
+    revisions += [("ExternalRef", purl["version"]) for purl in purls(source, document)]
+    if not revisions:
+        raise Mismatch(f"{document} states no MCUboot revision in a download location or purl")
+    for field, revision in revisions:
+        if revision != commit:
+            raise Mismatch(f"{META} gives the {project} revision {commit}, but {document} gives "
+                           f"{revision} in {field}")
+
+
 def check(build_dir: Path, spdx: Path, project: str) -> tuple[str, str]:
     """Return the image SHA-256 and the MCUboot commit when the document matches the build."""
     document = spdx.name
     packages = read_document(spdx)
     image = package(packages, "SPDXRef-mcuboot-image", document)
     source = package(packages, "SPDXRef-mcuboot", document)
-
-    stated = [value.split(":", 1)[1].strip() for value in image.get("PackageChecksum", [])
-              if value.split(":", 1)[0].strip() == "SHA256"]
-    if len(stated) != 1:
-        raise Mismatch(f"{document} gives {len(stated)} SHA-256 values for the MCUboot image, "
-                       "not exactly one")
-    actual = image_sha256(build_dir)
-    if stated[0].lower() != actual:
-        raise Mismatch(f"the SHA-256 of {IMAGE} is {actual}, but {document} gives {stated[0]}")
+    actual = check_image(image, build_dir, document)
 
     record = build_record(build_dir, project)
     commit = record["commit"]
-    revisions = [(field, match.group(1))
-                 for field, pattern in (("PackageDownloadLocation", LOCATION_COMMIT),
-                                        ("ExternalRef", PURL_VERSION))
-                 for value in source.get(field, [])
-                 for match in [pattern.fullmatch(value)] if match]
-    if not revisions:
-        raise Mismatch(f"{document} states no MCUboot revision in a download location or purl")
-    for field, revision in revisions:
-        if revision.lower() != commit:
-            raise Mismatch(f"{META} gives the {project} revision {commit}, but {document} gives "
-                           f"{revision} in {field}")
+    check_source(source, commit, project, document)
 
-    allowed = {commit} | {match.group(1) for match in map(RELEASE_TAG.fullmatch, record["tags"])
-                          if match}
+    releases = [match.group(1) for match in map(RELEASE_TAG.fullmatch, record["tags"]) if match]
+    if len(releases) > 1:
+        raise Mismatch(f"{META} lists more than one release tag for {project}: "
+                       f"{', '.join('v' + release for release in releases)}")
+    allowed = {commit, *releases}
     for spdx_id, element in (("SPDXRef-mcuboot-image", image), ("SPDXRef-mcuboot", source)):
         for version in element.get("PackageVersion", ["(none)"]):
             if version not in allowed:
                 raise Mismatch(f"{document} gives {spdx_id} the version {version}, which is neither "
-                               f"the commit nor a vX.Y.Z tag that {META} lists")
+                               f"the commit nor the vX.Y.Z tag that {META} lists")
     return actual, commit
 
 

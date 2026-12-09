@@ -31,11 +31,15 @@ URL = "https://github.com/zephyrproject-rtos/mcuboot"
 
 
 def sbom(sha256, commit=COMMIT, version="2.5.0", *, location=None, purl=True,
-         checksums=None, purl_commit=None):
+         checksums=None, purl_commit=None, source_version=None, image_purl=None,
+         source_purl=None):
     """An SPDX 2.3 document in the form of scripts/write-mcuboot-spdx.py."""
     location = location or f"git+{URL}@{commit}"
     purl_commit = purl_commit or commit
+    source_version = source_version or version
     checksums = checksums if checksums is not None else [f"SHA256: {sha256}"]
+    image_purl = image_purl or f"pkg:generic/mcuboot-image@{version}?checksum=sha256:{sha256}"
+    source_purl = source_purl or f"pkg:github/zephyrproject-rtos/mcuboot@{purl_commit}"
     lines = [
         "SPDXVersion: SPDX-2.3",
         "DataLicense: CC0-1.0",
@@ -59,12 +63,11 @@ def sbom(sha256, commit=COMMIT, version="2.5.0", *, location=None, purl=True,
         "PackageLicenseDeclared: NOASSERTION",
         "PackageCopyrightText: NOASSERTION",
         "PrimaryPackagePurpose: FIRMWARE",
-        f"ExternalRef: PACKAGE-MANAGER purl pkg:generic/mcuboot-image@{version}"
-        f"?checksum=sha256:{sha256}",
+        f"ExternalRef: PACKAGE-MANAGER purl {image_purl}",
         "",
         "PackageName: mcuboot",
         "SPDXID: SPDXRef-mcuboot",
-        f"PackageVersion: {version}",
+        f"PackageVersion: {source_version}",
         "PackageSupplier: Organization: zephyrproject-rtos",
         f"PackageDownloadLocation: {location}",
         "FilesAnalyzed: false",
@@ -74,8 +77,7 @@ def sbom(sha256, commit=COMMIT, version="2.5.0", *, location=None, purl=True,
         "PrimaryPackagePurpose: SOURCE",
     ]
     if purl:
-        lines.append("ExternalRef: PACKAGE-MANAGER purl "
-                     f"pkg:github/zephyrproject-rtos/mcuboot@{purl_commit}")
+        lines.append(f"ExternalRef: PACKAGE-MANAGER purl {source_purl}")
     lines += ["", "Relationship: SPDXRef-mcuboot-image GENERATED_FROM SPDXRef-mcuboot", ""]
     return "\n".join(lines)
 
@@ -175,6 +177,78 @@ class CheckMcubootSpdxTest(unittest.TestCase):
         self.spdx.write_text(sbom(self.sha256, purl_commit="d" * 40))
         self.assert_refused("revision", "d" * 40, "ExternalRef")
 
+    def test_image_purl_checksum_mismatch_fails(self):
+        wrong = "e" * 64
+        self.spdx.write_text(sbom(self.sha256, image_purl=f"pkg:generic/mcuboot-image@2.5.0"
+                                                          f"?checksum=sha256:{wrong}"))
+        self.assert_refused("purl", wrong)
+
+    def test_image_purl_with_a_second_wrong_sha256_fails(self):
+        self.spdx.write_text(sbom(self.sha256, image_purl=f"pkg:generic/mcuboot-image@2.5.0"
+                                                          f"?checksum=sha256:{self.sha256},"
+                                                          f"sha256:{'e' * 64}"))
+        self.assert_refused("purl")
+
+    def test_image_purl_without_a_sha256_checksum_fails(self):
+        self.spdx.write_text(sbom(self.sha256, image_purl="pkg:generic/mcuboot-image@2.5.0"))
+        self.assert_refused("purl", "checksum")
+
+    def test_image_purl_version_mismatch_fails(self):
+        self.spdx.write_text(sbom(self.sha256, image_purl=f"pkg:generic/mcuboot-image@2.6.0"
+                                                          f"?checksum=sha256:{self.sha256}"))
+        self.assert_refused("purl", "2.6.0")
+
+    def test_image_purl_of_another_package_fails(self):
+        self.spdx.write_text(sbom(self.sha256, image_purl=f"pkg:generic/other-image@2.5.0"
+                                                          f"?checksum=sha256:{self.sha256}"))
+        self.assert_refused("purl", "other-image")
+
+    def test_image_without_a_purl_fails(self):
+        text = sbom(self.sha256)
+        text = "\n".join(line for line in text.splitlines() if "pkg:generic" not in line)
+        self.spdx.write_text(text + "\n")
+        self.assert_refused("purl")
+
+    def test_source_purl_with_a_qualifier_and_a_wrong_commit_fails(self):
+        self.spdx.write_text(sbom(self.sha256, source_purl="pkg:github/zephyrproject-rtos/mcuboot@"
+                                                           f"{'d' * 40}?vcs_url=x#boot"))
+        self.assert_refused("revision", "d" * 40)
+
+    def test_source_purl_with_a_qualifier_and_the_right_commit_passes(self):
+        self.spdx.write_text(sbom(self.sha256, source_purl="pkg:github/zephyrproject-rtos/mcuboot@"
+                                                           f"{COMMIT}?vcs_url=x#boot"))
+        result = self.run_check()
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_purl_that_cannot_be_parsed_fails(self):
+        self.spdx.write_text(sbom(self.sha256, source_purl="pkg:github"))
+        self.assert_refused("purl", "pkg:github")
+
+    def test_purl_in_another_category_is_still_checked(self):
+        text = sbom(self.sha256).replace(
+            f"ExternalRef: PACKAGE-MANAGER purl pkg:github/zephyrproject-rtos/mcuboot@{COMMIT}",
+            f"ExternalRef: OTHER purl pkg:github/zephyrproject-rtos/mcuboot@{'d' * 40}")
+        self.spdx.write_text(text)
+        self.assert_refused("revision", "d" * 40)
+
+    def test_download_location_that_is_not_a_git_location_fails(self):
+        self.spdx.write_text(sbom(self.sha256, location="https://example.invalid/mcuboot.tar.gz"))
+        self.assert_refused("PackageDownloadLocation")
+
+    def test_checksum_without_a_colon_fails_in_one_line(self):
+        self.spdx.write_text(sbom(self.sha256, checksums=["SHA256"]))
+        self.assert_refused("PackageChecksum")
+
+    def test_wrong_version_on_the_image_only_fails(self):
+        self.spdx.write_text(sbom(self.sha256, version="2.6.0", source_version="2.5.0",
+                                  image_purl=f"pkg:generic/mcuboot-image@2.6.0"
+                                             f"?checksum=sha256:{self.sha256}"))
+        self.assert_refused("SPDXRef-mcuboot-image", "2.6.0")
+
+    def test_wrong_version_on_the_source_only_fails(self):
+        self.spdx.write_text(sbom(self.sha256, source_version="2.6.0"))
+        self.assert_refused("SPDXRef-mcuboot ", "2.6.0")
+
     def test_version_not_from_the_build_record_fails(self):
         self.spdx.write_text(sbom(self.sha256, version="2.6.0"))
         self.assert_refused("version", "2.6.0")
@@ -197,6 +271,30 @@ class CheckMcubootSpdxTest(unittest.TestCase):
     def test_build_record_without_the_mcuboot_module_fails(self):
         self.write_meta(meta(name="hal_nxp"))
         self.assert_refused("zephyr.meta", "no module mcuboot")
+
+    def test_build_record_with_two_mcuboot_modules_fails(self):
+        record = meta()
+        record["modules"].append(dict(record["modules"][0]))
+        self.write_meta(record)
+        self.assert_refused("zephyr.meta", "more than one")
+
+    def test_build_record_revision_in_uppercase_or_short_fails(self):
+        for revision in (COMMIT.upper(), COMMIT[:12]):
+            with self.subTest(revision=revision):
+                self.write_meta(meta(revision=revision))
+                self.assert_refused("zephyr.meta", "not a Git commit")
+
+    def test_build_record_tags_that_are_not_a_list_fail(self):
+        record = meta()
+        record["modules"][0]["tags"] = "v2.5.0"
+        self.write_meta(record)
+        self.assert_refused("zephyr.meta", "tags")
+
+    def test_extra_or_combined_states_fail(self):
+        for suffix in ("-extra", "-dirty-off"):
+            with self.subTest(suffix=suffix):
+                self.write_meta(meta(revision=COMMIT + suffix))
+                self.assert_refused("zephyr.meta", suffix[1:])
 
     def test_dirty_build_fails(self):
         self.write_meta(meta(revision=COMMIT + "-dirty"))
@@ -236,6 +334,15 @@ class CheckMcubootSpdxTest(unittest.TestCase):
         result = self.run_check()
         self.assertEqual(2, result.returncode)
         self.assertIn("PyYAML", result.stderr)
+
+    @unittest.skipIf(HAVE_YAML, "PyYAML is installed")
+    def test_record_that_is_not_json_without_pyyaml_says_so(self):
+        # A byte order mark makes JSON refuse the record; the message must not blame PyYAML alone.
+        self.meta.write_text("﻿" + json.dumps(meta()) + "\n", encoding="utf-8")
+        result = self.run_check()
+        self.assertEqual(2, result.returncode)
+        self.assertIn("is not JSON", result.stderr)
+        self.assertEqual(1, len(result.stderr.strip().splitlines()), result.stderr)
 
 
 class GeneratorOutputTest(unittest.TestCase):

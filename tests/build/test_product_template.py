@@ -919,6 +919,7 @@ class GuideTest(unittest.TestCase):
         text = guide_section(self.SIGNED, RELEASE_GUIDE)
         self.assertIn("west build --sysbuild -b <board> -d product-x/build/signed product-x/app -- \\\n", text)
         self.assertIn("    -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \\\n", text)
+        self.assertIn("    -Dmcuboot_CONFIG_BUILD_OUTPUT_META=y \\\n", text)
         self.assertIn('    -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\\"<', text)
         for words in ("its own key", "outside every repository", "published development key",
                       "never program", "templates/product/app/sysbuild.conf"):
@@ -957,7 +958,8 @@ class GuideTest(unittest.TestCase):
 
     def test_a_signed_release_states_what_it_does_not_cover_yet(self):
         text = guide_section(self.SIGNED, RELEASE_GUIDE)
-        for words in ("scripts/record-build-provenance.py", "#723", "Not verified"):
+        for words in ("scripts/record-build-provenance.py", "product-composition.md#mcuboot-image",
+                      "Not verified"):
             with self.subTest(words=words):
                 self.assertIn(words, text)
         # The opening no longer says that the guide leaves signing out.
