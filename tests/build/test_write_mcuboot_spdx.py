@@ -414,6 +414,35 @@ class WriteMcubootSpdxTest(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         self.assertIn("Organization:", result.stderr)
 
+    def test_supplier_with_a_control_or_line_break_character_is_a_usage_error(self):
+        for character in ("\r", "\t", "\x0b", "\x85", " ", " "):
+            with self.subTest(character=repr(character)):
+                result = self.fixture.run("--supplier", f"Organization: Example{character}Products")
+                self.assertEqual(2, result.returncode, result.stderr)
+                self.assertIn("--supplier", result.stderr)
+                self.assertFalse(self.fixture.output.exists())
+
+    def test_project_name_with_other_characters_is_a_usage_error(self):
+        for project in ("mcu boot", "mcuboot ", "-mcuboot"):
+            with self.subTest(project=repr(project)):
+                result = self.fixture.run("--project", project)
+                self.assertEqual(2, result.returncode, result.stderr)
+                self.assertIn("--project", result.stderr)
+
+
+class ManifestUrlTest(unittest.TestCase):
+    """The manifest URL goes into the document, so it must stay one plain token."""
+
+    def test_url_with_whitespace_a_control_character_or_a_fragment_fails_closed(self):
+        for base in ("https://git.example/scm/a b", "https://git.example/scm/acme\\u2028x",
+                     "https://git.example/scm/acme\\r", "https://git.example/scm/acme#x"):
+            with self.subTest(base=base), tempfile.TemporaryDirectory() as temp:
+                fixture = Fixture(Path(temp).resolve(), url_base=base)
+                result = fixture.run()
+                self.assertEqual(1, result.returncode, result.stderr)
+                self.assertIn("URL", result.stderr)
+                self.assertFalse(fixture.output.exists())
+
 
 class IdentityFallbackTest(unittest.TestCase):
     def setUp(self):
@@ -430,6 +459,13 @@ class IdentityFallbackTest(unittest.TestCase):
         found = packages(fixture.output.read_text(encoding="utf-8"))
         self.assertEqual(fixture.revision, found["mcuboot"]["PackageVersion"])
         self.assertEqual(fixture.revision, found["mcuboot-image"]["PackageVersion"])
+
+    def test_tag_with_digits_other_than_ascii_is_not_a_release_tag(self):
+        fixture = Fixture(self.root, tag="v٢.٥.٠")
+        result = fixture.run()
+        self.assertEqual(0, result.returncode, result.stderr)
+        found = packages(fixture.output.read_text(encoding="utf-8"))
+        self.assertEqual(fixture.revision, found["mcuboot"]["PackageVersion"])
 
     def test_unknown_licence_is_noassertion(self):
         fixture = Fixture(self.root, license_text="Some other terms\n")

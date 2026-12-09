@@ -32,8 +32,10 @@ output folder that holds the SPDX 2.3 or SPDX 3.0 documents of ``west spdx`` is 
 (exit 2): ``check-spdx-output.py`` refuses an extra file there.
 
 ``Created`` is ``SOURCE_DATE_EPOCH`` when it is set, so the same inputs give the same bytes; the
-document namespace is a version 5 UUID of the rest of the document. The document holds no
-absolute path. Nothing is uploaded. See docs/product-composition.md#mcuboot-image.
+document namespace is a version 5 UUID of the rest of the document. The document is UTF-8 with LF
+line ends and holds no absolute path. ``scripts/check-mcuboot-spdx.py`` imports ``collect`` and
+``document`` to regenerate it. A supplier, project name or manifest URL with a control or line
+break character is refused. Nothing is uploaded. See docs/product-composition.md#mcuboot-image.
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ GUIDE = "docs/product-composition.md#mcuboot-image"
 # The documents of west spdx in both forms, SPDX 2.3 (.spdx) and SPDX 3.0 (.jsonld).
 WEST_SPDX_DOCUMENTS = tuple(f"{name}{suffix}" for suffix in (".spdx", ".jsonld")
                             for name in ("app", "zephyr", "build", "modules-deps", "sdk"))
-RELEASE_TAG = re.compile(r"v(\d+\.\d+\.\d+)")
+RELEASE_TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)")  # ASCII digits only, unlike \d
 # A revision in zephyr.meta: the commit, then the states that Zephyr's scripts/zephyr_module.py
 # appends ("-dirty", "-off" and, with state propagation, "-extra").
 META_REVISION = re.compile(r"([0-9a-f]{40})((?:-[a-z]+)*)")
@@ -61,7 +63,9 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 META_FIX = "build with -Dmcuboot_CONFIG_BUILD_OUTPUT_META=y"
 GITHUB = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?")
 SUPPLIER = re.compile(r"(?:Organization|Person): \S.*")
+PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 CREATOR = "Tool: crux-write-mcuboot-spdx-1"  # SPDX 2.3 clause 6.8: toolidentifier-version
+NAMESPACE_PREFIX = "https://spdx.org/spdxdocs"
 
 
 class Refused(Exception):
@@ -125,6 +129,9 @@ def manifest_project(path: Path, name: str) -> dict:
     revision = project.get("revision") or defaults.get("revision")
     if not url or not revision:
         raise Refused(f"project {name} in {path.name} has no URL or no revision")
+    if not isinstance(url, str) or not url.isprintable() or " " in url or "#" in url:
+        raise Refused(f"the URL of project {name} in {path.name} holds whitespace, a control or "
+                      "line break character, or a fragment, so it cannot go into the document")
     return {"name": name, "url": url, "revision": str(revision), "path": project.get("path", name)}
 
 
@@ -344,6 +351,35 @@ def render(body: list, prefix: str) -> str:
     return "\n".join(header) + "\n" + text
 
 
+def check_arguments(supplier: str, namespace_prefix: str, project: str) -> None:
+    """Refuse an argument that would put a malformed line into the document (UsageError)."""
+    # str.isprintable is false for control characters, CR, tab and every Unicode line or
+    # paragraph separator, so the supplier stays on its own line for every reader.
+    if not SUPPLIER.fullmatch(supplier) or not supplier.isprintable():
+        raise UsageError('--supplier must start with "Organization: " or "Person: " and hold no '
+                         "control or line break character")
+    if not re.match(r"[a-z][a-z0-9+.-]*://[^#\s]+$", namespace_prefix) or \
+            not namespace_prefix.isprintable():
+        raise UsageError("--namespace-prefix must be an absolute URI without a fragment")
+    if not PROJECT.fullmatch(project):
+        raise UsageError("--project must be a west project name: letters, digits, '_', '.' and '-'")
+
+
+def collect(build_dir: Path, manifest: Path, workspace: Path, project_name: str) -> dict:
+    """Every fact of the document except the supplier, the namespace prefix and the time."""
+    image = image_facts(build_dir)
+    record = build_record(build_dir, project_name)
+    project = manifest_project(manifest, project_name)
+    source = source_identity(workspace / project["path"], project["revision"], record)
+    return {"image": image, "project": project, "source": source}
+
+
+def document(facts: dict, supplier: str, namespace_prefix: str, created: str) -> tuple[str, list]:
+    """The document text and the notes on unknown fields. The same inputs give the same text."""
+    body, notes = document_body(facts["image"], facts["source"], facts["project"], supplier, created)
+    return render(body, namespace_prefix), notes
+
+
 def check_output(path: Path) -> None:
     if path.is_dir():
         raise UsageError(f"--output names the folder {path.name}: name the .spdx file to write")
@@ -366,22 +402,16 @@ def main(argv=None) -> int:
                              'or "Person: <name>"')
     parser.add_argument("--output", required=True, type=Path, help="the .spdx file to write")
     parser.add_argument("--project", default="mcuboot", help="the west project name of MCUboot")
-    parser.add_argument("--namespace-prefix", default="https://spdx.org/spdxdocs",
+    parser.add_argument("--namespace-prefix", default=NAMESPACE_PREFIX,
                         help="the start of the document namespace URI, as west spdx -n")
     args = parser.parse_args(argv)
     try:
-        if not SUPPLIER.fullmatch(args.supplier):
-            raise UsageError('--supplier must start with "Organization: " or "Person: "')
-        if not re.match(r"[a-z][a-z0-9+.-]*://[^#\s]+$", args.namespace_prefix):
-            raise UsageError("--namespace-prefix must be an absolute URI without a fragment")
+        check_arguments(args.supplier, args.namespace_prefix, args.project)
         created = created_timestamp(os.environ)
         check_output(args.output)
-        image = image_facts(args.build_dir)
-        record = build_record(args.build_dir, args.project)
-        project = manifest_project(args.manifest, args.project)
-        source = source_identity(args.workspace / project["path"], project["revision"], record)
-        body, notes = document_body(image, source, project, args.supplier, created)
-        text = render(body, args.namespace_prefix)
+        facts = collect(args.build_dir, args.manifest, args.workspace, args.project)
+        text, notes = document(facts, args.supplier, args.namespace_prefix, created)
+        image, source = facts["image"], facts["source"]
     except UsageError as error:
         print(f"write-mcuboot-spdx: {error}. See {GUIDE}.", file=sys.stderr)
         return 2
@@ -392,7 +422,7 @@ def main(argv=None) -> int:
         print(f"write-mcuboot-spdx: note: {note}", file=sys.stderr)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_name(args.output.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
+    temporary.write_bytes(text.encode("utf-8"))  # LF on every host, so the check can compare bytes
     temporary.replace(args.output)
     print(f"MCUboot image SBOM: {args.output.name}, image SHA-256 {image['sha256']}, "
           f"MCUboot {source['version']}")
