@@ -17,8 +17,10 @@ sign takes the unsigned image as the build writes it: the NOR MCUboot zephyr.bin
 bytes before the IVT, passes the image's DCD and the payload after the header area to `nxpimage hab
 export`, and writes the prefix followed by the HAB container. It refuses an image that already has a
 CSF, or whose header area holds bytes other than the IVT, boot data, DCD and fill, which signing would
-drop. Before signing, `nxpcrypto key verify` must confirm that the CSF key and the IMG key each match
-their certificate, because `nxpimage hab export` signs with a mismatched pair without an error. It then
+drop. It copies the key set into its private temporary work folder under fixed names, checks and signs
+with those copies, and removes the folder on every exit. Before signing, `nxpcrypto key verify` must
+confirm that the CSF key and the IMG key each match their certificate, because `nxpimage hab export`
+signs with a mismatched pair without an error; a key that SPSDK cannot load is refused too. It then
 checks the result in the order of the repository's HAB records: `nxpimage hab parse` for both media,
 tests/target/check_hab_structure.py with the CSF and DCD declared, the key and signature sizes, and the
 payload, DCD, entry and prefix against the input (a byte comparison, not a signature check). The output
@@ -32,12 +34,13 @@ fails when a size differs from --key-size.
 None of this verifies a signature or says what a boot ROM accepts. Records say "structure verified
 offline", never "authenticated" or "secure".
 
-Exit status: 0 done, 1 refused or inconsistent, 2 a usage error, an unreadable file or a missing tool.
-The standard library only.
+Exit status: 0 done, 1 refused or inconsistent, 2 a usage error, an unreadable file, a missing tool or a
+tool that did not finish in time. The standard library only.
 """
 import argparse
 import hashlib
 import importlib.util
+import os
 from pathlib import Path
 import re
 import shutil
@@ -72,6 +75,13 @@ FILL = (0x00, 0xFF)
 # labels. Written as a pattern so that no file under zephyr/boot holds the label text itself, which
 # tests/build/test_boot_composition.py forbids there.
 PEM_PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE\s+KEY-----")
+# The names of the key set's copies in the work folder. The SPSDK config names only these, so no part
+# of the --keys path reaches its YAML or its `type=file;file_path=...` signer string.
+SRK_TABLE, CSFK_CERT, CSF_KEY, IMG_CERT, IMG_KEY = (
+    "srk_table.bin", "csfk_cert.pem", "csf_key.pem", "img_cert.pem", "img_key.pem")
+# `nxpcrypto key verify` exits 1 when the keys are no pair (SPSDKAppError) and 2 or 3 when it could not
+# load or compare them (spsdk/apps/utils/utils.py catch_spsdk_error, SPSDK 3.14.1).
+KEYS_DIFFER = 1
 
 
 class SigningError(Exception):
@@ -375,9 +385,9 @@ def _covered(blocks, low, high):
     return position >= high
 
 
-def make_config(parts, medium, keys, key_size, has_dcd):
+def make_config(parts, medium, has_dcd):
+    """The `nxpimage hab export` config. It names the key set's copies in the work folder only."""
     layout = LAYOUTS[medium]
-    name = f"rsa{key_size}"
     lines = [
         "options:",
         "  flags: 8",
@@ -402,25 +412,25 @@ def make_config(parts, medium, keys, key_size, has_dcd):
         "      Header_CertificateFormat: x509",
         "      Header_SignatureFormat: CMS",
         "  - InstallSRK:",
-        f"      InstallSRK_Table: {keys / 'srk_table.bin'}",
+        f"      InstallSRK_Table: {SRK_TABLE}",
         "      InstallSRK_SourceIndex: 0",
         "  - InstallCSFK:",
-        f"      InstallCSFK_File: {keys / 'crts' / f'CSF0_0_{name}_cert.pem'}",
+        f"      InstallCSFK_File: {CSFK_CERT}",
         "      InstallCSFK_CertificateFormat: x509",
         "  - AuthenticateCSF:",
         "      AuthenticateCSF_EngineConfiguration: 0",
         "      AuthenticateCSF_CertificateFormat: x509",
         "      AuthenticateCSF_SignatureFormat: CMS",
-        f"      Signer: type=file;file_path={keys / 'keys' / f'CSF0_0_{name}_key.pem'}",
+        f"      Signer: type=file;file_path={CSF_KEY}",
         "  - InstallKey:",
-        f"      InstallKey_File: {keys / 'crts' / f'IMG0_0_{name}_cert.pem'}",
+        f"      InstallKey_File: {IMG_CERT}",
         "      InstallKey_VerificationIndex: 0",
         "      InstallKey_TargetIndex: 2",
         "  - AuthenticateData:",
         "      AuthenticateData_VerificationIndex: 2",
         "      AuthenticateData_Engine: ANY",
         "      AuthenticateData_EngineConfiguration: 0",
-        f"      Signer: type=file;file_path={keys / 'keys' / f'IMG0_0_{name}_key.pem'}",
+        f"      Signer: type=file;file_path={IMG_KEY}",
     ]
     return "\n".join(lines) + "\n"
 
@@ -523,60 +533,93 @@ def command_keys(args):
     return 0
 
 
+def _copy_private(source, target):
+    """Copy source to the new file target, created with mode 600 so that no copy of a key is wider."""
+    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "wb") as stream:
+        stream.write(source.read_bytes())
+
+
+def first_error(output):
+    """The first line of tool output that names an error, else its first line that is not a warning."""
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    found = [line for line in lines if "Error" in line] or [line for line in lines if not line.startswith("WARNING")]
+    return (found or ["no output"])[0][:200]
+
+
+def _sign_copies(work, image, args, shown):
+    """Check the key set's copies in work, sign with them, and return (device image, parts), or None
+    after printing why it refused. `shown` maps each copy's name to its path in the key folder."""
+    # The key files are read only to see a PEM private-key header; their text is never printed.
+    unreadable = [shown[copy] for copy in (CSF_KEY, IMG_KEY)
+                  if not PEM_PRIVATE_KEY.search((work / copy).read_text(errors="replace"))]
+    if unreadable:
+        print(f"refused: {', '.join(unreadable)} holds no PEM private key; use the files that the keys "
+              "command wrote", file=sys.stderr)
+        return None
+    try:
+        sizes = srk_table_file_bits((work / SRK_TABLE).read_bytes())
+        if sizes != [args.key_size] * len(sizes):
+            raise SigningError(f"the SRK table holds keys of {sizes} bits, not {args.key_size}")
+        parts = split_image(image, args.medium)
+    except SigningError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return None
+    nxpcrypto = _tool("nxpcrypto")
+    for key, certificate in ((CSF_KEY, CSFK_CERT), (IMG_KEY, IMG_CERT)):
+        code, out = _run([nxpcrypto, "key", "verify", "-k1", str(work / key), "-k2", str(work / certificate)])
+        if code == KEYS_DIFFER:
+            print(f"refused: {shown[key]} does not match {shown[certificate]} ({first_error(out)}); use a key set "
+                  "written by the keys command (docs/boot-hab-signing.md)", file=sys.stderr)
+            return None
+        if code:
+            print(f"refused: {shown[key]} could not be checked against {shown[certificate]} ({first_error(out)}); "
+                  "use an unencrypted key set written by the keys command (docs/boot-hab-signing.md)",
+                  file=sys.stderr)
+            return None
+    nxpimage = _tool("nxpimage")
+    (work / "payload.bin").write_bytes(parts["payload"])
+    if parts["dcd"]:
+        (work / "dcd.bin").write_bytes(parts["dcd"])
+    (work / "config.yaml").write_text(make_config(parts, args.medium, bool(parts["dcd"])))
+    code, out = _run([nxpimage, "hab", "export", "-c", "config.yaml", "-o", "container.bin"], cwd=work)
+    if code:
+        print(f"nxpimage hab export failed:\n{out[-1500:]}", file=sys.stderr)
+        return None
+    code, out = _run([nxpimage, "hab", "parse", "-b", "container.bin", "-f", FAMILY, "-o", "parsed"], cwd=work)
+    if code:
+        print(f"nxpimage hab parse failed on the signed container:\n{out[-1500:]}", file=sys.stderr)
+        return None
+    return parts["prefix"] + (work / "container.bin").read_bytes(), parts
+
+
 def command_sign(args):
     output = Path(args.output).resolve()
     keys = Path(args.keys).resolve()
     if _refuse_in_work_tree(output, "the signed image") or _refuse_in_work_tree(keys, "the key folder"):
         return 1
     name = f"rsa{args.key_size}"
-    needed = [keys / "srk_table.bin", keys / "crts" / f"CSF0_0_{name}_cert.pem",
-              keys / "keys" / f"CSF0_0_{name}_key.pem", keys / "crts" / f"IMG0_0_{name}_cert.pem",
-              keys / "keys" / f"IMG0_0_{name}_key.pem"]
-    missing = [str(path.relative_to(keys)) for path in needed if not path.is_file()]
+    # Each file of the key set and the name of its copy in the work folder.
+    key_set = [(keys / "srk_table.bin", SRK_TABLE),
+               (keys / "crts" / f"CSF0_0_{name}_cert.pem", CSFK_CERT),
+               (keys / "keys" / f"CSF0_0_{name}_key.pem", CSF_KEY),
+               (keys / "crts" / f"IMG0_0_{name}_cert.pem", IMG_CERT),
+               (keys / "keys" / f"IMG0_0_{name}_key.pem", IMG_KEY)]
+    missing = [str(source.relative_to(keys)) for source, _ in key_set if not source.is_file()]
     if missing:
         print(f"refused: {keys} holds no RSA-{args.key_size} key set made by the keys command (missing "
               f"{', '.join(missing)})", file=sys.stderr)
         return 1
-    # The key files are read only to see a PEM private-key header; their text is never printed.
-    unreadable = [str(path.relative_to(keys)) for path in (needed[2], needed[4])
-                  if not PEM_PRIVATE_KEY.search(path.read_text(errors="replace"))]
-    if unreadable:
-        print(f"refused: {', '.join(unreadable)} holds no PEM private key; use the files that the keys "
-              "command wrote", file=sys.stderr)
-        return 1
     image = Path(args.image).read_bytes()
-    try:
-        sizes = srk_table_file_bits(needed[0].read_bytes())
-        if sizes != [args.key_size] * len(sizes):
-            raise SigningError(f"the SRK table holds keys of {sizes} bits, not {args.key_size}")
-        parts = split_image(image, args.medium)
-    except SigningError as error:
-        print(f"refused: {error}", file=sys.stderr)
-        return 1
-    nxpcrypto = _tool("nxpcrypto")
-    for key, certificate in ((needed[2], needed[1]), (needed[4], needed[3])):
-        code, out = _run([nxpcrypto, "key", "verify", "-k1", str(key), "-k2", str(certificate)])
-        if code:
-            reason = (out.strip().splitlines() or ["no output"])[-1][:200]
-            print(f"refused: {key.relative_to(keys)} does not match {certificate.relative_to(keys)} ({reason}); "
-                  "use a key set written by the keys command (docs/boot-hab-signing.md)", file=sys.stderr)
-            return 1
-    nxpimage = _tool("nxpimage")
+    # mkdtemp makes the folder with mode 700; the context removes it, and the key copies, on every exit.
     with tempfile.TemporaryDirectory(prefix="crux-hab-sign-") as folder:
         work = Path(folder)
-        (work / "payload.bin").write_bytes(parts["payload"])
-        if parts["dcd"]:
-            (work / "dcd.bin").write_bytes(parts["dcd"])
-        (work / "config.yaml").write_text(make_config(parts, args.medium, keys, args.key_size, bool(parts["dcd"])))
-        code, out = _run([nxpimage, "hab", "export", "-c", "config.yaml", "-o", "container.bin"], cwd=work)
-        if code:
-            print(f"nxpimage hab export failed:\n{out[-1500:]}", file=sys.stderr)
-            return 1
-        code, out = _run([nxpimage, "hab", "parse", "-b", "container.bin", "-f", FAMILY, "-o", "parsed"], cwd=work)
-        if code:
-            print(f"nxpimage hab parse failed on the signed container:\n{out[-1500:]}", file=sys.stderr)
-            return 1
-        device = parts["prefix"] + (work / "container.bin").read_bytes()
+        for source, copy in key_set:
+            _copy_private(source, work / copy)
+        signed = _sign_copies(work, image, args, {copy: str(source.relative_to(keys)) for source, copy in key_set})
+    if signed is None:
+        return 1
+    device, parts = signed
     problems = verify_signed(device, parts, args.medium, args.key_size)
     if args.max_size is not None and len(device) > args.max_size:
         problems.append(f"the signed image is {len(device)} bytes, over --max-size {args.max_size}")
@@ -638,6 +681,11 @@ def main(argv=None):
         return {"keys": command_keys, "sign": command_sign, "inspect": command_inspect}[args.command](args)
     except FileNotFoundError as error:
         print(f"error: {error}", file=sys.stderr)
+        return 2
+    except subprocess.TimeoutExpired as error:
+        command = " ".join([Path(error.cmd[0]).name, *error.cmd[1:3]])
+        print(f"error: {command} did not finish within {error.timeout:g} s; nothing was written. Run it again, "
+              "or check the SPSDK install (docs/boot-hab-signing.md)", file=sys.stderr)
         return 2
     except OSError as error:
         print(f"error: {error.filename}: {error.strerror}", file=sys.stderr)

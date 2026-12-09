@@ -104,7 +104,7 @@ class ThrowawaySigning(unittest.TestCase):
                 self.assertEqual(parts["entry"], struct.unpack_from("<I", signed, IVT[medium] + 4)[0])
 
     def test_the_pinned_spsdk_parses_the_signed_container_of_each_medium(self):
-        """ADR-0015 decision 5, parse first, with no exception: eMMC as well as NOR."""
+        """The project rule: every signed image must pass `nxpimage hab parse`, NOR and eMMC alike."""
         for medium in ("nor", "emmc"):
             with self.subTest(medium=medium):
                 code, output = self.sign(medium, 3072)
@@ -128,6 +128,32 @@ class ThrowawaySigning(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertFalse(output.exists())
         self.assertIn("keys/IMG0_0_rsa3072_key.pem does not match crts/IMG0_0_rsa3072_cert.pem", err.getvalue())
+
+    def test_a_key_that_spsdk_cannot_load_is_refused_as_not_checked(self):
+        keys = self.work / "unloadable-rsa3072"
+        shutil.copytree(self.work / "rsa3072", keys)
+        # A PEM private-key header around bytes that are no key: SPSDK cannot load it.
+        (keys / "keys" / "IMG0_0_rsa3072_key.pem").write_text(
+            "-----BEGIN " + "PRIVATE KEY-----\nAAAA\n-----END " + "PRIVATE KEY-----\n")
+        output = self.work / "unloadable.signed.bin"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = tool.main(["sign", str(self.work / "nor.bin"), "--medium", "nor", "--keys", str(keys),
+                              "--key-size", "3072", "-o", str(output)])
+        self.assertEqual(1, code)
+        self.assertFalse(output.exists())
+        self.assertIn("keys/IMG0_0_rsa3072_key.pem could not be checked", err.getvalue())
+        self.assertNotIn("does not match", err.getvalue())
+
+    def test_a_key_folder_name_with_spsdk_and_yaml_separators_signs(self):
+        # `;` and `=` split SPSDK's signer string and ` #` starts a YAML comment.
+        keys = self.work / "odd;file_path=x #name"
+        shutil.copytree(self.work / "rsa3072", keys)
+        output = self.work / "odd-name.signed.bin"
+        code = tool.main(["sign", str(self.work / "nor.bin"), "--medium", "nor", "--keys", str(keys),
+                          "--key-size", "3072", "-o", str(output)])
+        self.assertEqual(0, code)
+        self.assertEqual([], tool.key_size_problems(tool.read_csf(output.read_bytes(), "nor", "image"), 3072))
 
     def test_the_emmc_image_stays_a_whole_number_of_sectors(self):
         code, output = self.sign("emmc", 2048)

@@ -19,6 +19,7 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -430,42 +431,157 @@ class PinnedVersion(unittest.TestCase):
                 self.assertFalse(tool.version_matches(other, "3.13.0"))
 
 
-class ParseFirst(unittest.TestCase):
-    """ADR-0015 decision 5: a failed `nxpimage hab parse` stops signing for every medium.
+KEY_SET_FILES = ("srk_table.bin", "crts/CSF0_0_rsa3072_cert.pem", "keys/CSF0_0_rsa3072_key.pem",
+                 "crts/IMG0_0_rsa3072_cert.pem", "keys/IMG0_0_rsa3072_key.pem")
 
-    The pinned SPSDK parses both media (hab_sign_image_spsdk/test_hab_signing.py). A parse failure can
-    then be shown only with a stand-in for the SPSDK commands, which this class uses."""
 
-    SEARCH_FAILURE = "SPSDKParsingError: SPSDK: Application offset could not be found\nSee debug log file: x"
+def fake_key_set(keys):
+    """An RSA-3072 key folder in the layout of the keys command, with placeholder PEM text and a real
+    synthetic SRK table. Only stand-ins for the SPSDK commands may be used with it."""
+    for name in KEY_SET_FILES[1:]:
+        (keys / name).parent.mkdir(parents=True, exist_ok=True)
+        label = "PRIVATE KEY" if name.startswith("keys/") else "CERTIFICATE"
+        (keys / name).write_text(f"-----BEGIN {label}-----\n{name}\n-----END {label}-----\n")
+    (keys / "srk_table.bin").write_bytes(srk_table(3072))
 
-    @staticmethod
-    def spsdk_stand_in(argv, cwd=None):
-        if "export" in argv:
-            (Path(cwd) / "container.bin").write_bytes(container("emmc"))
-            return 0, ""
-        if "parse" in argv:
-            return 1, ParseFirst.SEARCH_FAILURE
-        return 0, "Keys match."
+
+class StandInSigning(unittest.TestCase):
+    """The sign command with stand-ins for the SPSDK commands, for cases that the pinned SPSDK does not
+    produce on request: a failed parse, a key that SPSDK cannot load, a time-out, and the order of the
+    checks. The project rule that every signed image must pass `nxpimage hab parse`, NOR and eMMC
+    alike, is stated in docs/boot-hab-status.md (Offline signing step)."""
+
+    def setUp(self):
+        self._work = tempfile.TemporaryDirectory(prefix="crux-hab-stand-in-")
+        self.addCleanup(self._work.cleanup)
+        self.work = Path(self._work.name)
+        self.keys = self.work / "keys"
+        fake_key_set(self.keys)
+        self.output = self.work / "signed.bin"
+        self.calls = []
+
+    def sign(self, stand_in, medium="nor", keys=None):
+        """Run the sign command with `stand_in(argv, cwd)` in place of each SPSDK command."""
+        image = self.work / f"mcuboot.{medium}.bin"
+        image.write_bytes(zephyr_image(medium))
+
+        def record(argv, cwd=None):
+            self.calls.append((list(argv), cwd))
+            return stand_in(argv, cwd)
+
+        err = io.StringIO()
+        with mock.patch.object(tool, "_tool", lambda name: name), mock.patch.object(tool, "_run", record), \
+                contextlib.redirect_stderr(err):
+            code = tool.main(["sign", str(image), "--medium", medium, "--keys", str(keys or self.keys),
+                              "--key-size", "3072", "-o", str(self.output)])
+        return code, err.getvalue()
 
     def test_a_failed_parse_is_refused_for_emmc_too(self):
-        with tempfile.TemporaryDirectory(prefix="crux-hab-parse-") as work:
-            keys = Path(work) / "keys"
-            for name in ("crts/CSF0_0_rsa3072_cert.pem", "keys/CSF0_0_rsa3072_key.pem",
-                         "crts/IMG0_0_rsa3072_cert.pem", "keys/IMG0_0_rsa3072_key.pem"):
-                (keys / name).parent.mkdir(parents=True, exist_ok=True)
-                (keys / name).write_text("-----BEGIN " + "PRIVATE KEY-----\nMIIE\n-----END " + "PRIVATE KEY-----\n")
-            (keys / "srk_table.bin").write_bytes(srk_table(3072))
-            image = Path(work) / "mcuboot.emmc.bin"
-            image.write_bytes(zephyr_image("emmc"))
-            output = Path(work) / "signed.bin"
-            err = io.StringIO()
-            with mock.patch.object(tool, "_tool", lambda name: name), \
-                    mock.patch.object(tool, "_run", self.spsdk_stand_in), contextlib.redirect_stderr(err):
-                code = tool.main(["sign", str(image), "--medium", "emmc", "--keys", str(keys), "--key-size", "3072",
-                                  "-o", str(output)])
-            self.assertEqual(1, code)
-            self.assertIn("nxpimage hab parse failed", err.getvalue())
-            self.assertFalse(output.exists())
+        def stand_in(argv, cwd):
+            if "export" in argv:
+                (Path(cwd) / "container.bin").write_bytes(container("emmc"))
+                return 0, ""
+            if "parse" in argv:
+                return 1, "SPSDKParsingError: SPSDK: Application offset could not be found\nSee debug log file: x"
+            return 0, "Keys match."
+
+        code, err = self.sign(stand_in, medium="emmc")
+        self.assertEqual(1, code)
+        self.assertIn("nxpimage hab parse failed", err)
+        self.assertFalse(self.output.exists())
+
+    def test_a_mismatched_key_is_refused_before_export(self):
+        def stand_in(argv, cwd):
+            if "verify" in argv:
+                return 1, "SPSDKAppError: Keys are NOT a valid pair!"
+            self.fail(f"{argv[:3]} ran after the key check failed")
+
+        code, err = self.sign(stand_in)
+        self.assertEqual(1, code)
+        self.assertIn("keys/CSF0_0_rsa3072_key.pem does not match crts/CSF0_0_rsa3072_cert.pem", err)
+        self.assertFalse(self.output.exists())
+
+    def test_a_key_that_spsdk_cannot_load_is_reported_as_not_checked(self):
+        # SPSDK 3.14.1 exits 2 for an encrypted or unreadable key, with its error first (after any
+        # warning) and the debug log path last.
+        loading = "SPSDKError: SPSDK: Unable to load secret file 'csf_key.pem'."
+
+        def stand_in(argv, cwd):
+            if "verify" in argv:
+                return 2, f"WARNING:spsdk.utils.database:cache rebuilt\n{loading}\n  2. Private key: encrypted\n" \
+                          "See debug log file: /home/user/spsdk/debug.log for more info"
+            self.fail(f"{argv[:3]} ran after the key check failed")
+
+        code, err = self.sign(stand_in)
+        self.assertEqual(1, code)
+        self.assertIn("could not be checked", err)
+        self.assertIn(loading, err)
+        self.assertNotIn("does not match", err)
+        self.assertNotIn("debug log", err)
+        self.assertEqual(1, len(err.strip().splitlines()), err)
+        self.assertFalse(self.output.exists())
+
+    def test_a_tool_time_out_is_one_line_writes_nothing_and_removes_the_key_copies(self):
+        folders = []
+
+        def stand_in(argv, cwd):
+            if "verify" in argv:
+                folders.append(Path(argv[argv.index("-k1") + 1]).parent)
+                return 0, "Keys match."
+            raise subprocess.TimeoutExpired(argv, 600)
+
+        code, err = self.sign(stand_in)
+        self.assertEqual(2, code)
+        self.assertIn("did not finish within 600 s", err)
+        self.assertNotIn("Traceback", err)
+        self.assertEqual(1, len(err.strip().splitlines()), err)
+        self.assertFalse(self.output.exists())
+        self.assertTrue(folders)
+        self.assertFalse(any(folder.exists() for folder in folders), folders)
+
+    def test_signing_uses_checked_copies_of_the_keys_whatever_the_folder_name(self):
+        # `;` and `=` split SPSDK's `type=file;file_path=...` string, and ` #` starts a YAML comment, so
+        # a key folder path written into the config could name other files than the ones checked.
+        keys = self.work / "odd;file_path=x #name" / "keys"
+        shutil.copytree(self.keys, keys)
+        seen = {"verified": [], "modes": {}}
+
+        def stand_in(argv, cwd):
+            if "verify" in argv:
+                for flag in ("-k1", "-k2"):
+                    path = Path(argv[argv.index(flag) + 1])
+                    seen["verified"].append(path)
+                    seen["modes"][path.name] = path.stat().st_mode & 0o777
+                return 0, "Keys match."
+            if "export" in argv:
+                seen["folder"] = Path(cwd)
+                seen["config"] = (Path(cwd) / "config.yaml").read_text()
+                seen["files"] = {path.name: path.read_bytes() for path in Path(cwd).iterdir()}
+                return 1, "stopped by the test"
+            self.fail(f"{argv[:3]} ran after export failed")
+
+        code, _ = self.sign(stand_in, keys=keys)
+        self.assertEqual(1, code)
+        config, folder = seen["config"], seen["folder"]
+        self.assertNotIn("odd;file_path", config)
+        self.assertNotIn(str(keys), config)
+        values = re.findall(r"^\s*(?:InstallSRK_Table|InstallCSFK_File|InstallKey_File): (.+)$", config, re.M)
+        values += re.findall(r"^\s*Signer: type=file;file_path=(.+)$", config, re.M)
+        self.assertEqual(5, len(values), config)
+        originals = {(keys / name).read_bytes() for name in KEY_SET_FILES}
+        for value in values:
+            with self.subTest(value=value):
+                self.assertNotIn("/", value)
+                self.assertIn(value, seen["files"])
+                self.assertIn(seen["files"][value], originals)
+        self.assertEqual(4, len(seen["verified"]))
+        self.assertTrue(all(path.parent == folder for path in seen["verified"]), seen["verified"])
+        self.assertTrue(all(path.name in values for path in seen["verified"]), seen["verified"])
+        private_keys = {(keys / name).read_bytes() for name in KEY_SET_FILES if name.startswith("keys/")}
+        private = [name for name in seen["modes"] if seen["files"][name] in private_keys]
+        self.assertEqual(2, len(private), seen["modes"])
+        self.assertTrue(all(seen["modes"][name] == 0o600 for name in private), seen["modes"])
+        self.assertFalse(folder.exists())
 
 
 class ToolOutputGuard(unittest.TestCase):
