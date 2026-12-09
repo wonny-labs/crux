@@ -5,29 +5,29 @@
 
 ## Position
 
-Crux builds MCUboot together with the application, signs the application and checks the result, all in CI. It also holds the software for update and for first-stage (HAB) signing, tested on Host, on `native_sim` and on synthetic images. No step of this has been tried on hardware. So Crux can show that its recipe builds, signs and passes its checks. It cannot yet show that a board starts only correctly signed images, refuses others or recovers from a failed update. This is the project's reading of the evidence below, not a test result.
+A product built on Crux should start only an image whose signature a bootloader has checked, should be able to take a new signed image, and should come back from a failed update. Crux builds MCUboot together with the application, signs the application and checks the result, all in continuous integration (CI). It also holds the software for update and for signing the first-stage image for the boot ROM's High Assurance Boot (HAB) check, tested on Host, on `native_sim` and on synthetic images. No step of this has been tried on hardware. So Crux can show that its recipe builds, signs and passes its checks. It cannot yet show that a board starts only correctly signed images, refuses others or recovers from a failed update. This is the project's reading of the evidence below, not a test result.
 
 ## Terms and scope
 
 - **Secure boot** here means a bootloader that checks the signature of the application image before it runs it.
 - **Update** means replacing the application image in the field with a new signed one and being able to revert it if it is not confirmed.
 - **Recovery** means a way back when the bootloader or the image is damaged.
-- **HAB** (High Assurance Boot) is the i.MX RT boot ROM's check of the first-stage image, here MCUboot ([glossary](glossary.md)).
+- **HAB** is the i.MX RT boot ROM's check of the first-stage image, here MCUboot ([glossary](glossary.md)).
 
-The first board is the NXP RT1060-EVK Rev B (EVKB) with 8 MiB of QSPI NOR flash. The RT1170-EVK has no boot composition: its build-only evidence is set aside, and its design note (#445) and starting files (#460, Draft) are not merged. eMMC as the image medium is an investigation and a build-only path, not a feature.
+The first board is the NXP RT1060-EVK Rev B (EVKB) with 8 MiB of QSPI (Quad Serial Peripheral Interface) NOR flash, which the i.MX RT FlexSPI (flexible serial peripheral interface) controller reads and writes. The RT1170-EVK has no boot composition: its build-only evidence is set aside, and its design note (#445) and starting files (#460, Draft) are not merged. eMMC (embedded MultiMediaCard) as the image medium is an investigation and a build-only path, not a feature.
 
 ## Keys
 
-Keys are the product's business. This repository holds no signing key and no key-generation step. CI builds sign with MCUboot's published public test key, only to prove that the build works. Images signed with it must never be programmed to a board. The HAB signing tests create throwaway keys at run time and delete them ([HAB status](boot-hab-status.md#owner-decisions-on-record)).
+Keys are the product's business. This repository holds no signing key. CI builds sign with MCUboot's published public test key, only to prove that the build works. Images signed with it must never be programmed to a board. The only key-generation step is the `keys` command of the HAB signing tool (`zephyr/boot/hab_sign_image.py`): it creates throwaway HAB key sets outside every Git work tree, and the tests use it at run time and delete the keys ([step 2 of the HAB signing how-to](boot-hab-signing.md#2-create-a-throwaway-key-set)). A tester who runs the board test procedure makes a private development key for the hardware images, outside every repository ([procedure, section 2](secure-boot-board-test-procedure.md#2-safety-and-approvals)).
 
 ## Status of each part
 
 | Part | What exists | Evidence | Details |
 | --- | --- | --- | --- |
-| MCUboot composition for the EVKB | MCUboot as the optional west group `crux-boot`, off by default. The four board files in `zephyr/boot/boards/mimxrt1060_evk_mimxrt1062_qspi_B/`. A CI check that builds MCUboot and the controller sample with sysbuild in RAM load with revert mode, signs the application with the public test key and checks the signature with `imgtool verify`. It also checks that the signing tool refuses a key of another type and an image changed after signing | **Verified by build** | [Boot composition](boot-composition.md), [evidence record](evidence/boot-composition/wp1a-evidence.md) |
-| Image checks | The [boot image inspector](boot-image-inspection.md) with its `fit` decision for oversized or misaligned images, and a check of the CI-built images against it that the composition script calls. The FlexSPI closure check of the MCUboot write path runs in report mode on the MCUboot built with the public test key | Inspector: **Verified by command** on synthetic images, and by build in CI. That `imgtool` and MCUboot reject an oversized or misaligned image: **Not verified** | [Boot image inspection](boot-image-inspection.md), [closure scope](plans/mcuboot-flexspi-write-path-closure.md) |
+| MCUboot composition for the EVKB | MCUboot as the optional west group `crux-boot`, off by default. The four board files in `zephyr/boot/boards/mimxrt1060_evk_mimxrt1062_qspi_B/`. A CI check that builds MCUboot and the boot fixture application (`tests/boot_fixture/zephyr`) with sysbuild in RAM load with revert mode, signs the application with the published public test key and checks the signature with `imgtool verify`. It also checks that the signing tool refuses a key of another type and an image changed after signing | **Verified by build** | [Boot composition](boot-composition.md), [evidence record](evidence/boot-composition/wp1a-evidence.md) |
+| Image checks | The [boot image inspector](boot-image-inspection.md) with its `fit` decision for oversized or misaligned images, and a check of the CI-built images against it that the composition script calls. The FlexSPI closure check of the MCUboot write path runs in report mode on the MCUboot built with the published public test key | Inspector: **Verified by command** on synthetic images, and by build in CI. That `imgtool` and MCUboot reject an oversized or misaligned image: **Not verified** | [Boot image inspection](boot-image-inspection.md), [closure scope](plans/mcuboot-flexspi-write-path-closure.md) |
 | Reproducible builds | A comparison of two builds, prepared | **Not verified**: not run on two real builds | [Boot reproducibility](boot-reproducibility.md) |
-| Signed product build | The product template builds MCUboot and the application with sysbuild for the EVKB and signs the application. CI runs it in the nightly board build of the template, with MCUboot's development key, and checks the signature | **Verified by build**, development key only. A build with a product key: **Not verified** | [Signed release with sysbuild and MCUboot](product-release.md#signed-release-with-sysbuild-and-mcuboot) |
+| Signed product build | The product template builds MCUboot and the application with sysbuild for the EVKB and signs the application. CI runs it in the nightly board build of the template, with MCUboot's published public test key, and checks the signature | **Verified by build**, published public test key only. A build with a product key: **Not verified** | [Signed release with sysbuild and MCUboot](product-release.md#signed-release-with-sysbuild-and-mcuboot) |
 | HAB signing of MCUboot | An offline tool that HAB-signs the NOR or eMMC MCUboot image with a throwaway key set and checks the result's structure, sizes and bytes | **Verified by command** on synthetic images in the layouts of the repository's builds. No real MCUboot build is signed in the repository's checks | [HAB signing how-to](boot-hab-signing.md), steps 1 to 4 |
 | Independent HAB signature check | `zephyr/boot/hab_verify_image.py` verifies the signature chain of a HAB-signed image against the expected Super Root Key (SRK) hash, without the signing tool | **Verified by command** on synthetic images: it passes correctly signed images and refuses wrong keys and changed bytes. No release step runs it yet. A pass does not show that the boot ROM accepts the image | [Step 5 of the how-to](boot-hab-signing.md#5-verify-the-signature-independently) |
 | Image-state contract | Experimental public header `crux/image_state.h` (`components/image_state`, build option `CRUX_BUILD_IMAGE_STATE`), a Host test double and a Zephyr provider over MCUboot's bootutil library | **Verified by command**: Host tests, and the update agent's `native_sim` suite with a model in place of the bootloader. Not run with a real bootloader | [Image state contract](image-state-contract.md) |
@@ -40,10 +40,11 @@ Not started or not merged:
 - A recovery path. A design note on recovery options is a Draft (#459, not merged). The ROM serial downloader check ([#309](https://github.com/wonny-labs/crux/issues/309)) is planned and needs hardware.
 - The boot-result record of the update path.
 - HAB in open configuration on a board, and the closed configuration and production work (fuses, key custody, lockdown). These need owner decisions first.
-- A choice of MCUboot's cryptographic backend. It is an owner decision under [ADR-0006](decisions/0006-cryptographic-dependency-policy.md).
 - Any run of the image-state provider against a real bootloader.
 
 An earlier Draft prototype of the image state (#462) is still open and is not the merged code.
+
+MCUboot's cryptographic backend is decided: the owner chose to keep MCUboot's bundled tinycrypt for ECDSA (Elliptic Curve Digital Signature Algorithm) P-256 signature verification ([plan, section 6](plans/secure-boot-development-plan.md#6-decisions-the-owner-needs-to-make); [size comparison](plans/mcuboot-crypto-backend-comparison.md)). Still open is the dependency review of the vendored tinycrypt copy under the cryptographic dependency policy, [ADR-0006](decisions/0006-cryptographic-dependency-policy.md) (architecture decision record).
 
 ## Phases of the plan
 
@@ -51,7 +52,7 @@ The [secure boot development plan](plans/secure-boot-development-plan.md) has si
 
 | Phase | What | Where it stands |
 | --- | --- | --- |
-| 0 | Investigations of boot and update, eMMC, and bootloader update | Done, as desk results and build-only trial builds |
+| 0 | Investigations of boot and update, eMMC, and bootloader update | Done, as desk results and build-only trial builds. The three investigation records and the plan are records: they adopt only the owner decisions they list |
 | 1 | Boot platform on the EVKB: composition, board files, build check, then board evidence | Build parts exist. Board evidence is not started |
 | 2 | Update path: image-state contract, update agent, version policy, boot-result record | Contract and agent are Experimental, Host and `native_sim` only. The boot-result record is not started |
 | 3 | eMMC media path | Build only and simulator results |
@@ -62,7 +63,7 @@ The [secure boot development plan](plans/secure-boot-development-plan.md) has si
 
 Verified by build or by command, in CI or in local runs: the builds of the composition, the template and the eMMC path; Host tests; `native_sim` runs of the update agent and the image-state provider; replays on the eMMC simulator; structure and signature checks on synthetic images. The [verification ladder](secure-boot-verification-ladder.md) says what each of these levels can and cannot prove.
 
-No board evidence exists. No MCUboot boot, refusal, confirm, revert or update has happened on any board, and no HAB-signed image has been through the boot ROM. The [board test procedure](secure-boot-board-test-procedure.md) and the [bench session kit](secure-boot-bench-session.md) are prepared and have not been used. Steps in which the bootloader writes NOR also wait for the owner's gate on the FlexSPI write path ([#165](https://github.com/wonny-labs/crux/issues/165)), which is not met today ([procedure, section 2](secure-boot-board-test-procedure.md#2-safety-and-approvals)).
+No board evidence exists. No MCUboot boot, refusal, confirm, revert, update or power-cut case has happened on any board, and no HAB-signed image has been through the boot ROM. The [board test procedure](secure-boot-board-test-procedure.md) and the [bench session kit](secure-boot-bench-session.md) are prepared and have not been used. Steps in which the bootloader writes NOR also wait for the owner's gate on the FlexSPI write path ([#165](https://github.com/wonny-labs/crux/issues/165)), which is not met today ([procedure, section 2](secure-boot-board-test-procedure.md#2-safety-and-approvals)).
 
 ## Mechanisms and their labels
 
@@ -70,7 +71,7 @@ No board evidence exists. No MCUboot boot, refusal, confirm, revert or update ha
 | --- | --- | --- |
 | MCUboot built together with the application by Zephyr's sysbuild | Standard (Zephyr's documented way to build MCUboot) | Zephyr documentation, "Sysbuild (System build)", read 9 December 2026: enable MCUboot with `SB_CONFIG_BOOTLOADER_MCUBOOT` and build with `--sysbuild` |
 | RAM load with revert | Documented but optional (one of several MCUboot upgrade modes) | MCUboot design document, "RAM loading", read 9 December 2026 |
-| HAB signing with SPSDK, and the independent check | As labelled per mechanism on the HAB status page | [Offline signing step](boot-hab-status.md#offline-signing-step), [Independent signature check](boot-hab-status.md#independent-signature-check) |
+| HAB signing with SPSDK (NXP's Secure Provisioning SDK), and the independent check | As labelled per mechanism on the HAB status page | [Offline signing step](boot-hab-status.md#offline-signing-step), [Independent signature check](boot-hab-status.md#independent-signature-check) |
 | Stored minimum for the security counter | Standard (RFC 9124, section 3.2), as the contract records | [Update agent contract, design choices](update-agent-contract.md#design-choices-and-their-sources) |
 
 ## Which page answers which question
@@ -79,7 +80,7 @@ No board evidence exists. No MCUboot boot, refusal, confirm, revert or update ha
 | --- | --- |
 | I review secure boot and update for a product: what exists, what is verified, what is open? | [Secure boot and update review](secure-boot-and-update-review.md) |
 | Which level of testing can prove which property? | [Secure boot verification ladder](secure-boot-verification-ladder.md) |
-| I run the bench tests on a board: how, with which expected results? | [Secure boot board test procedure](secure-boot-board-test-procedure.md) and the [bench session kit](secure-boot-bench-session.md) (not yet used) |
+| I run the bench tests on a board: how, with which expected results? | [Secure boot board test procedure](secure-boot-board-test-procedure.md) and the [bench session kit](secure-boot-bench-session.md) (not yet used). Read the procedure before any bench work |
 | I build and sign my product's image with my own key: which steps, and how do I check each? | [Secure boot and update in a product](boot-in-a-product.md) |
 | How do I make a signed product release with sysbuild and MCUboot? | [Releasing a product](product-release.md#signed-release-with-sysbuild-and-mcuboot) |
 | How do I build an image with MCUboot for the EVKB, and what does CI check? | [Boot composition](boot-composition.md) |
