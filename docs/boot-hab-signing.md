@@ -117,14 +117,15 @@ A pass shows:
 - the CSF signature verifies with the CSFK over the CSF header and commands, and the image signature verifies with the IMG key over its address blocks;
 - the image signature covers the IVT, the boot data, the DCD and the entry address, and every unsigned byte from the IVT to the CSF is `0x00` or `0xFF` fill.
 
-The check fails closed. It accepts only the five commands that this signing step writes (Install SRK, Install CSFK, Authenticate CSF, Install Key from the SRK, Authenticate Data), with the fields it writes. A missing or unreadable CSF, any other command, field or order, a certificate it cannot read and an RSA key under 2048 bits each fail it.
+The check fails closed. It accepts exactly five commands, in this order: Install SRK with SHA-256 into slot 0; Install CSFK into slot 1 from slot 0; Authenticate CSF with slot 1; Install Key of the IMG key from slot 0 into slots 2 to 5; Authenticate Data with that slot and with blocks. A missing or unreadable CSF, any other command or order, a certificate it cannot read and an RSA key under 2048 bits each fail it.
 
 A pass does not show:
 
 - that the boot ROM accepts the image. The ROM's own rules, such as the certificate fields it reads, SRK revocation and engine settings, are not public and are not checked, and no board ran the image;
 - which build the image holds: any image signed with the same key set passes. Compare the image's SHA-256 with the recorded one;
 - anything about the bytes before the IVT (the FCB for NOR) or after the CSF records, which HAB does not sign;
-- certificate validity dates or extensions, which the check does not read.
+- certificate validity dates or extensions, which the check does not read;
+- the hash-algorithm bytes of Install CSFK and Install Key, the engine and engine-configuration bytes of both Authenticate Data commands and the CSF header parameter byte, which the check does not read. It also does not require the SRK index or the IMG slot that this signing step writes (0 and 2). A validly signed CSF with other values passes; changing these bytes in a signed image breaks the CSF signature.
 
 ## 6. Delete the keys
 

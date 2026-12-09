@@ -256,7 +256,7 @@ class IndependentVerification(unittest.TestCase):
         outer = bytes(image).rfind(sha256_rsa, record, end)  # the certificate's own signatureAlgorithm
         self.assertGreater(outer, record)
         image[outer + 10] = 0x63  # 1.2.840.113549.1.1.99: no algorithm
-        self.assert_fails(self.verify(bytes(image), "nor"), "CSFK certificate")
+        self.assert_fails(self.verify(bytes(image), "nor"), "the CSFK certificate cannot be read")
 
     def test_an_srk_that_is_no_valid_rsa_key_is_one_fail_line(self):
         image = bytearray(self.signed["nor", "release"])
@@ -268,7 +268,7 @@ class IndependentVerification(unittest.TestCase):
         image[exponent:exponent + exponent_length] = (1).to_bytes(exponent_length, "big")  # e = 1
         length = struct.unpack_from(">H", image, table + 1)[0]
         srk_hash = verifier.srk_table_hash(bytes(image[table + 4:table + length])).hex()
-        self.assert_fails(self.verify(bytes(image), "nor", srk_hash), "SRK 0")
+        self.assert_fails(self.verify(bytes(image), "nor", srk_hash), "SRK 0 is not a valid RSA public key")
 
     # --- tampered image ---
 

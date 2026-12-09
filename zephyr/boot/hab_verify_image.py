@@ -7,7 +7,7 @@
 A release step runs this on the HAB-signed first-stage image with the expected SRK hash.
 docs/boot-hab-signing.md (step 5) is the procedure. It uses no SPSDK and does not import or call the
 signing tool: it reads the CSF itself and checks the signatures with the `cryptography` package. Three
-small helpers, _header, _record and _covered, are copies of the signing tool's helpers of the same names.
+small helpers, _header, _record and _covered, are adapted copies of the signing tool's helpers of the same names.
 
 It passes only if all of these hold, in this order:
 1. the IVT sits at the medium's offset and its csf pointer names a CSF header inside the file;
@@ -23,7 +23,10 @@ It passes only if all of these hold, in this order:
    commands, and the image signature verifies with the IMG key over its blocks (RFC 5652, section 5.4
    and 5.6: signed attributes, content type id-data, message digest SHA-256, RSA PKCS #1 v1.5).
 
-It fails closed: a missing, unreadable or unknown part of the CSF is a failure. A pass does not show
+It fails closed: a missing or unreadable part of the CSF, or an unknown command, is a failure. It does not
+read the hash-algorithm bytes of Install CSFK and Install Key, the engine and engine-configuration bytes
+of Authenticate Data or the CSF header parameter byte, and does not require SRK index 0 or IMG slot 2,
+which the signing step writes; the CSF signature covers those bytes. A pass does not show
 that a boot ROM accepts the image: the ROM's own rules (certificate fields it reads, SRK revocation,
 engine settings) are not public and are not checked, the bytes before the IVT and after the CSF records
 are not signed by HAB, any image signed with the same key set passes (compare the SHA-256 to identify
@@ -182,9 +185,10 @@ def check_order(commands):
 
 
 def check_fields(commands):
-    """The fields of the five commands, as the signing step writes them: the SRK into slot 0 with SHA-256, the
-    CSFK into slot 1 from slot 0, the CSF signed with slot 1, the IMG key into an image slot from slot 0 (an
-    SRK-signed certificate), and the image signed with that slot over one or more blocks."""
+    """The key slots, formats and flags of the five commands: the SRK into slot 0 with SHA-256, the CSFK into
+    slot 1 from slot 0, the CSF signed with slot 1, the IMG key into slots 2 to 5 from slot 0 (an SRK-signed
+    certificate), and the image signed with that slot over one or more blocks. Hash-algorithm, engine and
+    engine-configuration bytes are not read."""
     srk, csfk, csf, img, image = commands
     fmt, hash_alg, _, target = srk["fields"]
     if fmt != FORMAT_SRK or srk["flags"] != FLAG_CLEAR or hash_alg != HASH_SHA256 or target != SRK_SLOT:
