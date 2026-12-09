@@ -88,8 +88,10 @@ def load_manifest(path: Path) -> dict:
     """Read a west manifest. JSON is valid YAML, so it is read without PyYAML as well."""
     try:
         text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
-        raise Refused(f"cannot read the manifest {path.name}: {error}") from None
+    except OSError as error:
+        raise Refused(f"cannot read the manifest {path.name}: {one_line(error.strerror)}") from None
+    except UnicodeDecodeError:
+        raise Refused(f"cannot read the manifest {path.name}: not UTF-8 text") from None
     try:
         import yaml  # PyYAML, which west installs
     except ImportError:
@@ -100,7 +102,7 @@ def load_manifest(path: Path) -> dict:
     try:
         return yaml.safe_load(text)
     except yaml.YAMLError as error:
-        raise Refused(f"{path.name} is not valid YAML: {error}") from None
+        raise Refused(f"{path.name} is not valid YAML: {one_line(error)}") from None
 
 
 def manifest_project(path: Path, name: str) -> dict:
@@ -151,8 +153,10 @@ def build_record(build_dir: Path, project: str) -> dict:
     except FileNotFoundError:
         raise Refused(f"no build record {name}, so the built MCUboot revision is unknown: "
                       f"{META_FIX}") from None
-    except (OSError, UnicodeDecodeError) as error:
-        raise Refused(f"cannot read {name}: {one_line(error)}") from None
+    except OSError as error:
+        raise Refused(f"cannot read {name}: {one_line(error.strerror)}") from None
+    except UnicodeDecodeError:
+        raise Refused(f"cannot read {name}: not UTF-8 text") from None
     try:
         import yaml  # PyYAML, which west and the Zephyr build install
     except ImportError:

@@ -5,26 +5,31 @@
     check-mcuboot-spdx.py --build-dir <sysbuild build> --spdx <folder>/mcuboot-image.spdx
 
 The document is the one that ``scripts/write-mcuboot-spdx.py`` writes. The check passes (exit 0)
-only when
+only when all of these hold:
 
-* the ``SPDXRef-mcuboot-image`` package gives exactly one SHA-256 in ``PackageChecksum``, and it
-  is the SHA-256 of ``<build>/mcuboot/zephyr/zephyr.bin``;
-* each purl of that package is ``pkg:generic/mcuboot-image`` with the package's version and a
-  ``checksum`` qualifier whose every ``sha256:`` value is that SHA-256, and it has at least one;
+* the document parses as SPDX 2.3 tag-value, has the packages ``SPDXRef-mcuboot-image`` and
+  ``SPDXRef-mcuboot``, and has no package tag after a ``Relationship`` line or another section
+  inside a package;
+* the image package gives exactly one SHA-256 in ``PackageChecksum``, and it is the SHA-256 of
+  ``<build>/mcuboot/zephyr/zephyr.bin``;
+* the image package has at least one purl, and each of its purls is ``pkg:generic/mcuboot-image``
+  with the package's version and a ``checksum`` qualifier that holds at least one ``sha256:``
+  value, every one of which is that SHA-256;
 * the image's build record ``<build>/mcuboot/zephyr/zephyr.meta`` (Zephyr
-  ``CONFIG_BUILD_OUTPUT_META``) gives the MCUboot module a clean commit, with no ``-dirty``,
-  ``-off`` or other state;
-* every commit that the ``SPDXRef-mcuboot`` package states, in its ``git+`` download location and
-  the version of each of its purls, is that commit, and it states at least one;
-* the version of both packages is that commit or ``X.Y.Z`` for the one tag ``vX.Y.Z`` that the
-  build record lists.
+  ``CONFIG_BUILD_OUTPUT_META``) lists one ``mcuboot`` module with one full lowercase commit and no
+  ``-dirty``, ``-off`` or other state, and at most one ``vX.Y.Z`` tag;
+* the source package's download location is ``NOASSERTION``, ``NONE`` or
+  ``git+<url>@<revision>``, and every commit that the package states, in that location and in the
+  version of each of its purls, is the recorded commit, and it states at least one;
+* the version of both packages is that commit or ``X.Y.Z`` for the recorded ``vX.Y.Z`` tag.
 
-Every ``ExternalRef`` whose locator starts with ``pkg:`` is parsed as a purl, whatever its
-category; one that does not parse fails. A download location other than ``NOASSERTION``,
-``NONE`` or ``git+<url>@<revision>`` fails. Anything else fails closed (exit 1) with one line
-that names the cause. A malformed argument, or a build record that is not JSON when PyYAML is
-missing, is a usage error (exit 2). Output names files by relative path only. Nothing is
-written. See docs/product-composition.md#mcuboot-image.
+An ``ExternalRef`` is a purl reference when its type field is ``purl`` or any field starts with
+``pkg:``, in any case and any category. It must have exactly three fields and a locator that
+parses, with each qualifier key once. Hex digests are compared without regard to case. When any
+condition does not hold, the check fails closed (exit 1) with one line that names the cause. A
+malformed argument, or a build record that is not JSON when PyYAML is missing, is a usage error
+(exit 2). Output names files by relative path only. Nothing is written. See
+docs/product-composition.md#mcuboot-image.
 """
 
 from __future__ import annotations
@@ -74,13 +79,18 @@ def read_document(path: Path) -> dict:
     except parse_spdx.SpdxError as error:
         raise Mismatch(f"{path.name} is not an SPDX 2.3 tag-value document: {one_line(error)}") from None
     packages, current = {}, None
-    for _number, tag, value in pairs:
+    for number, tag, value in pairs:
         if tag == "PackageName":
             current = {}
         elif tag in parse_spdx.SECTION_START or tag == "Relationship":
             current = None
             continue
         if current is None:
+            # Whether such a tag still belongs to the package above is not settled here (the
+            # repository's parse_spdx.py keeps it there), so refuse rather than guess.
+            if tag in parse_spdx.PACKAGE_TAGS:
+                raise Mismatch(f"{path.name} line {number}: {tag} follows a Relationship line or "
+                               "another section, so its package is ambiguous")
             continue
         current.setdefault(tag, []).append(value)
         if tag == "SPDXID":
@@ -112,8 +122,10 @@ def build_record(build_dir: Path, project: str) -> dict:
     except FileNotFoundError:
         raise Mismatch(f"no build record {META}, so the built MCUboot revision is unknown: "
                        f"{META_FIX}") from None
-    except (OSError, UnicodeDecodeError) as error:
-        raise Mismatch(f"cannot read {META}: {one_line(error)}") from None
+    except OSError as error:
+        raise Mismatch(f"cannot read {META}: {one_line(error.strerror)}") from None
+    except UnicodeDecodeError:
+        raise Mismatch(f"cannot read {META}: not UTF-8 text") from None
     try:
         import yaml  # PyYAML, which west and the Zephyr build install
     except ImportError:
@@ -165,19 +177,34 @@ def parse_purl(locator: str, document: str) -> dict:
     qualifiers = {}
     for pair in filter(None, query.split("&")):
         key, _, value = pair.partition("=")
+        key = key.lower()
+        if key in qualifiers:
+            # purl specification (ECMA-427) clause 5.6.6: each qualifier key is unique.
+            raise Mismatch(f"{document} has a purl that gives the qualifier {key} more than once: "
+                           f"{one_line(locator)}")
         if value:
-            qualifiers[key.lower()] = unquote(value)
+            qualifiers[key] = unquote(value)
     return {"type": kind.lower(), "namespace": unquote(namespace), "name": unquote(name),
             "version": unquote(version), "qualifiers": qualifiers}
 
 
 def purls(element: dict, document: str) -> list:
-    """Every purl of a package: each ExternalRef whose locator starts with pkg:, any category."""
+    """Every purl of a package.
+
+    An ExternalRef is a purl reference when its type field is ``purl`` or any of its fields
+    starts with ``pkg:``, in any case and any category. It must then have exactly the three
+    fields of SPDX 2.3 clause 7.21 (category, type, locator) and a locator that parses.
+    """
     found = []
     for value in element.get("ExternalRef", []):
         fields = value.split()
-        if len(fields) == 3 and fields[2].startswith("pkg:"):
-            found.append(parse_purl(fields[2], document))
+        if not (any(field.lower().startswith("pkg:") for field in fields)
+                or (len(fields) > 1 and fields[1].lower() == "purl")):
+            continue
+        if len(fields) != 3:
+            raise Mismatch(f"{document} has a purl ExternalRef without exactly three fields "
+                           f"(category, type, locator): {one_line(value)}")
+        found.append(parse_purl(fields[2], document))
     return found
 
 
@@ -213,7 +240,9 @@ def check_image(image: dict, build_dir: Path, document: str) -> str:
         if not sums:
             raise Mismatch(f"{document} gives the MCUboot image a purl without a sha256 checksum")
         for digest in sums:
-            if digest != actual:
+            # Compared without regard to case, as PackageChecksum is above: the purl
+            # specification asks for lowercase hex, but the digest is the same either way.
+            if digest.lower() != actual:
                 raise Mismatch(f"the SHA-256 of {IMAGE} is {actual}, but the purl in {document} "
                                f"gives {digest}")
     return actual

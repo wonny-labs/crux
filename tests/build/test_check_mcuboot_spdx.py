@@ -82,6 +82,14 @@ def sbom(sha256, commit=COMMIT, version="2.5.0", *, location=None, purl=True,
     return "\n".join(lines)
 
 
+def insert_after(text, prefix, line):
+    """Insert a line after the first line of the document that starts with prefix."""
+    lines = text.splitlines()
+    index = next(number for number, item in enumerate(lines) if item.startswith(prefix))
+    lines.insert(index + 1, line)
+    return "\n".join(lines) + "\n"
+
+
 def meta(revision=COMMIT, tags=("v2.5.0",), name="mcuboot"):
     """The build record as Zephyr's scripts/zephyr_module.py --meta-out writes it."""
     module = {"name": name, "path": "/workdir/bootloader/mcuboot", "revision": revision,
@@ -230,6 +238,69 @@ class CheckMcubootSpdxTest(unittest.TestCase):
             f"ExternalRef: OTHER purl pkg:github/zephyrproject-rtos/mcuboot@{'d' * 40}")
         self.spdx.write_text(text)
         self.assert_refused("revision", "d" * 40)
+
+    def test_purl_reference_with_two_fields_fails(self):
+        text = insert_after(sbom(self.sha256), "ExternalRef: PACKAGE-MANAGER purl pkg:github",
+                            f"ExternalRef: purl pkg:github/zephyrproject-rtos/mcuboot@{'d' * 40}")
+        self.spdx.write_text(text)
+        self.assert_refused("ExternalRef")
+
+    def test_purl_reference_with_four_fields_fails(self):
+        text = insert_after(sbom(self.sha256), "ExternalRef: PACKAGE-MANAGER purl pkg:github",
+                            "ExternalRef: PACKAGE-MANAGER purl "
+                            f"pkg:github/zephyrproject-rtos/mcuboot@{'d' * 40} x")
+        self.spdx.write_text(text)
+        self.assert_refused("ExternalRef")
+
+    def test_purl_with_an_uppercase_scheme_is_checked(self):
+        text = insert_after(sbom(self.sha256), "ExternalRef: PACKAGE-MANAGER purl pkg:github",
+                            "ExternalRef: PACKAGE-MANAGER purl "
+                            f"PKG:github/zephyrproject-rtos/mcuboot@{'d' * 40}")
+        self.spdx.write_text(text)
+        self.assert_refused("revision", "d" * 40)
+
+    def test_extra_malformed_image_purl_next_to_a_correct_one_fails(self):
+        text = insert_after(sbom(self.sha256), "ExternalRef: PACKAGE-MANAGER purl pkg:generic",
+                            f"ExternalRef: purl pkg:generic/mcuboot-image@2.5.0"
+                            f"?checksum=sha256:{'e' * 64}")
+        self.spdx.write_text(text)
+        self.assert_refused("ExternalRef")
+
+    def test_purl_reference_that_is_not_a_purl_fails(self):
+        text = insert_after(sbom(self.sha256), "ExternalRef: PACKAGE-MANAGER purl pkg:github",
+                            "ExternalRef: PACKAGE-MANAGER purl github/mcuboot@1")
+        self.spdx.write_text(text)
+        self.assert_refused("purl")
+
+    def test_repeated_qualifier_key_fails(self):
+        self.spdx.write_text(sbom(self.sha256, image_purl=f"pkg:generic/mcuboot-image@2.5.0"
+                                                          f"?checksum=sha256:{'e' * 64}"
+                                                          f"&checksum=sha256:{self.sha256}"))
+        self.assert_refused("checksum", "more than once")
+
+    def test_uppercase_hex_in_the_purl_checksum_passes(self):
+        self.spdx.write_text(sbom(self.sha256, image_purl=f"pkg:generic/mcuboot-image@2.5.0"
+                                                          f"?checksum=sha256:{self.sha256.upper()}"))
+        result = self.run_check()
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_uppercase_hex_in_package_checksum_passes(self):
+        self.spdx.write_text(sbom(self.sha256, checksums=[f"SHA256: {self.sha256.upper()}"]))
+        result = self.run_check()
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_package_tag_after_a_relationship_line_fails(self):
+        text = insert_after(sbom(self.sha256), "ExternalRef: PACKAGE-MANAGER purl pkg:github",
+                            "Relationship: SPDXRef-mcuboot-image GENERATED_FROM SPDXRef-mcuboot")
+        text = insert_after(text, "Relationship: SPDXRef-mcuboot-image GENERATED_FROM",
+                            f"ExternalRef: PACKAGE-MANAGER purl "
+                            f"pkg:github/zephyrproject-rtos/mcuboot@{'d' * 40}")
+        self.spdx.write_text(text)
+        self.assert_refused("Relationship")
+
+    def test_two_release_tags_in_the_build_record_fail(self):
+        self.write_meta(meta(tags=("v2.5.0", "v2.10.0")))
+        self.assert_refused("more than one release tag", "v2.10.0")
 
     def test_download_location_that_is_not_a_git_location_fails(self):
         self.spdx.write_text(sbom(self.sha256, location="https://example.invalid/mcuboot.tar.gz"))

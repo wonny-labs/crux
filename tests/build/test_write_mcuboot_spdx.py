@@ -353,6 +353,16 @@ class WriteMcubootSpdxTest(unittest.TestCase):
         self.assertIn("lacks", result.stderr)
         self.assertFalse(self.fixture.output.exists())
 
+    def test_unreadable_manifest_names_no_absolute_path(self):
+        self.fixture.manifest.unlink()
+        self.fixture.manifest.mkdir()
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("west.yml", result.stderr)
+        self.assertNotIn(str(self.root), result.stderr)
+        self.assertEqual(1, len(result.stderr.strip().splitlines()), result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
     def test_missing_checkout_fails_closed(self):
         result = self.fixture.run("--workspace", str(self.root / "elsewhere"))
         self.assertEqual(1, result.returncode)
@@ -467,6 +477,16 @@ class BlockYamlBuildRecordTest(unittest.TestCase):
         result = self.fixture.run()
         self.assertEqual(1, result.returncode)
         self.assertIn("zephyr.meta", result.stderr)
+        self.assertEqual(1, len(result.stderr.strip().splitlines()), result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    @unittest.skipUnless(HAVE_YAML, "PyYAML is not installed (west installs it)")
+    def test_manifest_that_is_not_yaml_fails_closed_in_one_line(self):
+        self.fixture.manifest.write_text("manifest: [\n  - broken: {\n")
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("west.yml", result.stderr)
+        self.assertNotIn(str(self.root), result.stderr)
         self.assertEqual(1, len(result.stderr.strip().splitlines()), result.stderr)
         self.assertFalse(self.fixture.output.exists())
 

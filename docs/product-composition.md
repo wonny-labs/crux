@@ -332,15 +332,16 @@ The script refuses (exit 1) and writes nothing when:
 
 A checkout that moves after the build changes nothing in the document. Reading a real `zephyr.meta`, which is block YAML, needs PyYAML, which west installs; without it a record that is not JSON stops the script with a usage error (exit 2). It refuses an output folder that holds the SPDX 2.3 or SPDX 3.0 documents of `west spdx`, because `check-spdx-output.py` refuses any other file there. With `SOURCE_DATE_EPOCH` set, the same inputs give the same bytes. The document holds file names, never an absolute path.
 
-`scripts/check-mcuboot-spdx.py --build-dir <sysbuild build> --spdx <document>` compares a written document with the build output. It passes (exit 0) only when:
+`scripts/check-mcuboot-spdx.py --build-dir <sysbuild build> --spdx <document>` compares a written document with the build output. It passes (exit 0) only when all of these hold:
 
+- the document parses as SPDX 2.3 tag-value, has the `mcuboot-image` and `mcuboot` packages, and has no package tag after a `Relationship` line or another section inside a package;
 - the `mcuboot-image` package gives exactly one SHA-256 in `PackageChecksum`, and it is the SHA-256 of `mcuboot/zephyr/zephyr.bin`;
-- each purl of that package is `pkg:generic/mcuboot-image` with the package's version and a `checksum` qualifier whose every `sha256:` value is that SHA-256, and the package has at least one;
-- `zephyr.meta` gives the `mcuboot` module one full commit with no state;
-- each commit that the `mcuboot` package states, in its `git+` download location and the version of each of its purls, is that commit, and the package states at least one;
-- the version of both packages is that commit, or `X.Y.Z` for the one `vX.Y.Z` tag that `zephyr.meta` lists.
+- the `mcuboot-image` package has at least one purl, and each of its purls is `pkg:generic/mcuboot-image` with the package's version and a `checksum` qualifier that holds at least one `sha256:` value, every one of which is that SHA-256;
+- `zephyr.meta` lists one `mcuboot` module with one full lowercase commit, no state and at most one `vX.Y.Z` tag;
+- the `mcuboot` package's download location is `NOASSERTION`, `NONE` or `git+<url>@<revision>`, and each commit that the package states, in that location and in the version of each of its purls, is the recorded commit, and the package states at least one;
+- the version of both packages is that commit, or `X.Y.Z` for the recorded `vX.Y.Z` tag.
 
-The check parses every `ExternalRef` whose locator starts with `pkg:` as a purl, whatever its category, and fails on one that does not parse; qualifiers and a subpath after the version are allowed. A download location other than `NOASSERTION`, `NONE` or `git+<url>@<revision>` fails. Anything else fails (exit 1) with one line that names the cause. It does not check the rest of the document; `check_sbom.py` above checks the elements. Nothing runs the check automatically: wiring it into CI or the release flow is a separate decision.
+An `ExternalRef` is a purl reference when its type field is `purl` or any of its fields starts with `pkg:`, in any case and any category. It must have exactly three fields (category, type, locator) and a locator that parses, with each qualifier key once; qualifiers and a subpath after the version are allowed. Hex digests are compared without regard to case. When any condition does not hold, the check fails (exit 1) with one line that names the cause. A package tag after a `Relationship` line fails because which package it belongs to was not verified in the SPDX specification; the repository's `parse_spdx.py` keeps it in the package above. It does not check the rest of the document; `check_sbom.py` above checks the elements. Nothing runs the check automatically: wiring it into CI or the release flow is a separate decision.
 
 Choices and their sources:
 
@@ -355,7 +356,10 @@ Choices and their sources:
 | `-Dmcuboot_CONFIG_BUILD_OUTPUT_META=y` sets the option in the MCUboot image only | Standard | Zephyr v4.5.0 "Sysbuild", Kconfig namespacing (`-D<namespace>_CONFIG_<var>=<value>`) |
 | Refuse a `-dirty` or `-off` revision and a commit other than the pin | Project-specific | A release must be built from the pinned source; Zephyr only records the state |
 | The check compares the image SHA-256 and the commit and version with the build | Project-specific | Nothing in Zephyr or SPDX checks an SBOM against the build output |
-| The check splits a purl from the right on `#`, `?` and `@`, and reads `checksum` as a comma-separated list of `algorithm:hex` | Standard | The purl specification, "How to parse" and "Common qualifiers" (`docs/specification/` of the purl-spec repository) |
+| The check splits a purl from the right on `#`, `?` and `@`, lowercases the scheme, and reads `checksum` as a comma-separated list of `algorithm:hex` | Standard | The purl specification, "How to parse" and "Common qualifiers" (`docs/specification/` of the purl-spec repository) |
+| A repeated qualifier key fails | Standard | The purl specification, ECMA-427 clause 5.6.6: "Each key shall be unique" |
+| Hex digests compared without regard to case | Project-specific | "Common qualifiers" asks for lowercase hex in `checksum`; the digest is the same in either case, so the check does not fail on case |
+| A purl `ExternalRef` must have three fields | Standard | SPDX 2.3 clause 7.21: `<category> <type> <locator>` |
 | The supplier of the image is the `--supplier` argument | Project-specific | The product that builds and ships the image names itself; nothing in the build records it |
 | The supplier of the source is the GitHub owner of the pinned URL | Project-specific | SPDX 2.3 clause 7.5 defines the supplier as the actual distribution source. NTIA defines it as the entity that creates, defines and identifies components, and adds that it refers to the originator or manufacturer. The manifest records neither, so no `PackageOriginator` is written |
 | The version from an exact `vX.Y.Z` tag, otherwise the commit | Project-specific | The rule that the Zephyr SPDX walker applies to its `zephyr-deps` package (`zspdx/walker.py`, read at Zephyr v4.4.0) |
