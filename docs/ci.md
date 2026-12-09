@@ -1,7 +1,8 @@
 # Continuous integration
 
-This page is the reference for Crux CI: the three tiers, the rules that pick the checks of each tier, the entry point that every CI system calls, and the map file that holds the checks.
-Read it to run, add or rerun a check, to set up CI in a product repository that follows the same model, or to set up a Jenkins job ([Set up a Jenkins job](#set-up-a-jenkins-job)).
+This page is the reference for Crux CI. Reader: a developer or maintainer who runs, adds or reruns a check, sets up CI in a product repository, or sets up a Jenkins job.
+Every CI system runs the same entry point, `scripts/ci/run-tier.sh`, in one of three tiers (`fast`, `full`, `nightly`). A map file, `scripts/ci/checks.toml`, holds the checks, and rules select which checks each tier runs.
+The Jenkins pipeline description starts at [Jenkins](#jenkins); its unverified and unmeasured points are in [Limits](#limits).
 The reasons and the options considered are in [ADR-0009](decisions/0009-tiered-ci.md).
 
 ## Tier model
@@ -94,7 +95,7 @@ It never runs a check that the full tier would not run for the same change.
 
 **Nightly.** Every check of the full and nightly tiers, whatever the change.
 
-**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage and checks the [coverage gate](../tests/suites.md#test-coverage). A fast run selects them too for a change to `framework-product` or `framework-host-tests`, as the framework's own gate did before ([ADR-0009 T12](decisions/0009-tiered-ci.md#t12-one-host-coverage-gate)); otherwise a GitHub draft pull request measures it only when its fast run falls back to the full tier. The `coverage-native-sim` checks are nightly-only.
+**Coverage.** The `coverage-host` checks are in the full tier with the scope `not-docs`, so every ready change except a documentation-only one measures Host coverage and checks the [coverage gate](../tests/suites.md#test-coverage). A fast run selects them too for a change to `framework-product` or `framework-host-tests`, as the framework's own gate did before ([ADR-0009](decisions/0009-tiered-ci.md#t12-one-host-coverage-gate)); otherwise a GitHub draft pull request measures it only when its fast run falls back to the full tier. The `coverage-native-sim` checks are nightly-only.
 On GitHub both run in `coverage.yml`, which plans with the entry point and then calls the coverage scripts directly with its own report steps; the map file lists the same commands for other CI systems, and `tests/build/test_ci_tiers.py` keeps them equal.
 
 ### Comparison base
@@ -158,8 +159,8 @@ Each called workflow can still run alone by hand.
 | One workflow calling the others | Standard: [reusing workflow configurations](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations) |
 | A job with `needs` and `always()` as the only required check | Documented but optional: built from documented features ([workflow syntax, `needs`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)); one aggregate check is this project's choice |
 | Another name for fast runs | Project-specific: a job name may use the `github` and `inputs` contexts ([contexts](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts)) |
-| Host coverage on every ready pull request | Project choice, the owner's decision of 28 November 2026 ([ADR-0009 T11](decisions/0009-tiered-ci.md#t11-host-coverage-in-the-full-tier)); whether coverage per change is common practice is not verified |
-| One Host line-coverage gate for Core and the framework | Project policy, the owner's decision of 2 December 2026 ([ADR-0009 T12](decisions/0009-tiered-ci.md#t12-one-host-coverage-gate)); the threshold check is modelled on gcovr's documented `--fail-under-line` |
+| Host coverage on every ready pull request | Project choice, the owner's decision of 28 November 2026 ([ADR-0009](decisions/0009-tiered-ci.md#t11-host-coverage-in-the-full-tier)); whether coverage per change is common practice is not verified |
+| One Host line-coverage gate for Core and the framework | Project policy, the owner's decision of 2 December 2026 ([ADR-0009](decisions/0009-tiered-ci.md#t12-one-host-coverage-gate)); the threshold check is modelled on gcovr's documented `--fail-under-line` |
 
 Limits:
 
@@ -173,7 +174,9 @@ To enforce the gate, a ruleset on the default branch requires the status check `
 
 The root [`Jenkinsfile`](../Jenkinsfile) is a declarative Multibranch Pipeline with nine stages in a fixed order.
 Each job of the map file runs as one parallel stage inside `Build and Test` or `Code Analysis`.
-A job stage checks the repository out as `<stage workspace>/crux`, runs in the [CI image](#ci-image), and runs [`scripts/ci/jenkins/run-job.sh`](../scripts/ci/jenkins/run-job.sh), which installs the job's pinned tools, prepares the west workspace and calls the entry point.
+A job stage checks the repository out as `<stage workspace>/crux` and runs [`scripts/ci/jenkins/run-job.sh`](../scripts/ci/jenkins/run-job.sh), which installs the job's pinned tools, prepares the west workspace and calls the entry point.
+Most job stages run in the [CI image](#ci-image). The four web jobs and `framework-devcontainer` run on their agent instead, which needs the tools that [Set up a Jenkins job](#set-up-a-jenkins-job) step 1 lists.
+A build stops after 3 hours, and Jenkins keeps the last 30 builds of each branch and change request.
 Docker Pipeline runs the job container as the agent's user (`-u` with its user and group IDs) and does not pass the agent's `HOME`, so the image need not know that user. Two settings make that work for any user ID:
 
 - A folder on the agent, mounted at `/opt/crux-cache`, keeps the Zephyr SDK between builds. [`scripts/ci/jenkins/cache-dir.sh`](../scripts/ci/jenkins/cache-dir.sh) creates it as the agent's user before the container starts, so that user owns it. The folder is `$HOME/.cache/crux-ci` of the agent's user, or the absolute path in `CRUX_CI_AGENT_CACHE`. To override it, set `CRUX_CI_AGENT_CACHE` as an environment variable in the node's configuration, or as a global or folder environment variable when every agent uses the same path.
@@ -273,7 +276,7 @@ Set them as environment variables of the agent. The checks run on the agent itse
 
 Replace every `example` value with your own. This repository holds no host name, credential ID or certificate of any organisation.
 
-1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The agent's user can have any user ID; the job cache lives in its home folder unless `CRUX_CI_AGENT_CACHE` names another folder that the user owns ([Jenkins](#jenkins)). The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome; the Dev Container has neither. The `framework-devcontainer` stage builds the Dev Container image itself, so it needs an agent labelled `docker` with Docker and Python 3.11 or later. Agents for job stages run directly on the host, not in a container, because the job containers mount a host path.
+1. **Agents.** Linux agents with Docker Engine and the buildx plugin, the agent's user in the `docker` group, and enough disk for the image and one west workspace per parallel stage. The agent's user can have any user ID; the job cache lives in its home folder unless `CRUX_CI_AGENT_CACHE` names another folder that the user owns ([Jenkins](#jenkins)). The four web jobs need an agent labelled `crux-web` with Node.js, npm and Google Chrome, and Python 3.11 or later as `python3`; the Dev Container has neither Node.js nor Chrome. They run on the agent, not in the CI image. `run-job.sh` checks that `npm` exists, and `google-chrome` for `web-browser`. It does not check or pin the Node.js version ([Limits](#limits)). The `framework-devcontainer` stage builds the Dev Container image itself, so it needs an agent labelled `docker` with Docker and Python 3.11 or later. Agents for job stages run directly on the host, not in a container, because the job containers mount a host path.
 2. **Job.** Create a Multibranch Pipeline with your repository as the branch source, discovering branches and change requests; for Bitbucket Cloud, the source is Bitbucket from the Bitbucket Branch Source plugin. The script path is `Jenkinsfile`. The checkout must also fetch the target branch: without it the change is unknown and the full set runs. The job container cannot fetch it later, because the checkout credential does not reach it. The Bitbucket source fetches only the built branch for a branch build, and the target branch of a pull request only with the merge strategy ([`BitbucketGitSCMBuilder.java`](https://github.com/jenkinsci/bitbucket-branch-source-plugin/blob/master/src/main/java/com/cloudbees/jenkins/plugins/bitbucket/BitbucketGitSCMBuilder.java)). So add the behaviour **Specify ref specs** with `+refs/heads/*:refs/remotes/@{remote}/*`, which fetches every branch (not verified on a server).
 3. **Credentials.** Create the ones you use. The pipeline reads their IDs from the Jenkins environment variables below, never from this repository.
 
@@ -290,7 +293,7 @@ Replace every `example` value with your own. This repository holds no host name,
 6. **CA.** Where a proxy re-signs HTTPS, the agent itself must trust your root CA: its operating system trust store for checkout and the pre-check, and the Docker daemon for image pulls. For the CI image, set `CRUX_CI_ORG_CA_CREDENTIALS` ([Organisation CA](#organisation-ca)).
 7. **Registry.** The image's base comes from `mcr.microsoft.com`. Behind a mirror, set `CRUX_PRECHECK_REGISTRY_URL` to it. Setting up the registry for the CI image is your organisation's task; give the pipeline its address in `CRUX_CI_REGISTRY`.
 8. **SonarCloud.** Do the steps in [Before the first analysis](#before-the-first-analysis).
-9. **Stage switches.** Start with the defaults. Run the pre-check on each agent, then build a branch and a change request before relying on the job. Until SonarCloud is set up, Code Analysis and Quality Gate fail in `warning` mode, so a build whose other stages pass ends `UNSTABLE`, not `SUCCESS`. That result is expected: a build is green only when every stage with content ran ([Stage switches](#stage-switches)).
+9. **Stage switches.** Start with the defaults. Run the pre-check on each agent, then build a branch and a change request before relying on the job. Until SonarCloud is set up, Code Analysis and Quality Gate fail in `warning` mode, so a build whose other stages pass ends `UNSTABLE`, not `SUCCESS`; that result is expected ([Stage switches](#stage-switches)).
 
 ### CI image
 
@@ -337,7 +340,7 @@ The project uses the built-in quality gate, Sonar way, on new code. In a change 
 | Environment variable | Effect |
 | --- | --- |
 | `CRUX_SONAR_ORGANIZATION`, `CRUX_SONAR_PROJECT_KEY` | Your SonarCloud organisation and project keys |
-| `CRUX_SONAR_GATE_MODE` | `scanner` (default): the scanner waits for the gate (`sonar.qualitygate.wait`). Exit status 0 hands `OK` to Quality Gate; a failure after the upload hands `NOT_PASSED` (the gate failed or the wait timed out; the scanner log says which). `webhook`: Quality Gate waits through the SonarQube plugin (`waitForQualityGate`) |
+| `CRUX_SONAR_GATE_MODE` | `scanner` (default): the scanner waits for the gate (`sonar.qualitygate.wait`). Exit status 0 hands `OK` to Quality Gate; a failure after the upload hands `NOT_PASSED` (the gate failed or the wait timed out; the scanner log says which). `webhook`: Quality Gate waits through the SonarQube plugin (`waitForQualityGate`), for up to 15 minutes |
 | `CRUX_SONAR_CREDENTIALS` | `scanner` mode: ID of the token credential, passed as `SONAR_TOKEN` |
 | `CRUX_SONAR_SERVER` | `webhook` mode: the name of the SonarQube server in the Jenkins configuration, used with `withSonarQubeEnv` |
 | `CRUX_SONAR_HOST_URL` | `scanner` mode: default `https://sonarcloud.io` |
@@ -394,6 +397,12 @@ The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 - whether `agent { node { label '' } }` takes any agent, and whether the later stages see the `CRUX_CI_IMAGE` that Prepare CI Image sets;
 - an agent that runs in a container is not supported, because the mount of the stage workspace can hide the checkout (inferred, not tested); the stage workspace and cache mounts have not been tried on a real agent, and their `z` option not on an SELinux host;
 - whether `waitForQualityGate` finds the analysis when the scanner's working directory is `build/sonar-work`.
+
+Other open items:
+
+- **Node.js is not pinned on Jenkins.** The web jobs use the Node.js of the `crux-web` agent. GitHub pins it through `node-version-file` in `web.yml`.
+- **The time of a first build on a cold cache is not measured.** It needs the Zephyr SDK download (`bootstrap-zephyr.sh --install-sdk`) and, without a registry that holds the tag, a build of the CI image.
+- **The 3-hour build timeout is not checked against a full build.** `Build and Test` has 39 parallel job stages, and agents with few executors queue them.
 
 Open decisions that change these defaults:
 
@@ -468,7 +477,7 @@ They are jobs of the same map file and run through the same entry point, tiers a
 - **Runners.** On GitHub they run in [`framework.yml`](../.github/workflows/framework.yml), which `ci.yml` calls; its job ids keep the names they had before the jobs joined the map file (`tooling`, `base`, `budget` and so on). On Jenkins each is a stage of `Build and Test` named after the job. `framework-devcontainer` builds the Dev Container image on its agent ([Set up a Jenkins job](#set-up-a-jenkins-job)); the other stages run in the [CI image](#ci-image) with the tools of [`scripts/ci/requirements-tools.txt`](../scripts/ci/requirements-tools.txt) and the image's default compiler, not the `clang-18` of the Crux jobs.
 - **Components.** The framework parts are the `framework-*` entries of `[components]`. A change to any CMake file, the framework budgets or a framework part outside the components falls back to the full tier, as a change to a Crux build file does.
 - **Scopes.** Most framework checks have the scope `code`, so a documentation-only change runs only the three checks of `framework-tooling`, which read documents. `framework-devcontainer`, `framework-rebuild` and `framework-release` run only for the paths in their named scopes.
-- **Application template.** `framework-template` builds, runs and tests a copy of `templates/product` on `native_sim` in the full tier, so every ready pull request that is not documentation-only builds the application template (ADR-0032 M2). Its board build stays in the nightly checks of `framework-base`.
+- **Application template.** `framework-template` builds, runs and tests a copy of `templates/product` on `native_sim` in the full tier, so every ready pull request that is not documentation-only builds the application template ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md)). Its board build stays in the nightly checks of `framework-base`.
 
 The framework guide lists what each framework job checks ([framework checks](framework/contributing.md#build-and-test)).
 
