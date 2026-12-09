@@ -18,7 +18,7 @@
  * rule 4); the agent then starts with record_lost and uses no data. Only an id that ZMS does not
  * hold is reported as no record.
  *
- * Fail closed, as decision D7 adopts (explicit erase with record_lost):
+ * Fail closed, as the owner decided on 2026-12-08 (explicit erase with record_lost):
  * - The provider refuses a device that does not report explicit erase. Without explicit erase ZMS
  *   treats any invalid entry as free space, and the power-cut replay then found older records
  *   readable after a cut; with explicit erase it found none. Every port function then fails.
