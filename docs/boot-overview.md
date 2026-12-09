@@ -18,7 +18,7 @@ The first board is the NXP RT1060-EVK Rev B (EVKB) with 8 MiB of QSPI (Quad Seri
 
 ## Keys
 
-Keys are the product's business. This repository holds no signing key. CI builds sign with MCUboot's published public test key, only to prove that the build works. Images signed with it must never be programmed to a board. The only key-generation step is the `keys` command of the HAB signing tool (`zephyr/boot/hab_sign_image.py`): it creates throwaway HAB key sets outside every Git work tree, and the tests use it at run time and delete the keys ([step 2 of the HAB signing how-to](boot-hab-signing.md#2-create-a-throwaway-key-set)). A tester who runs the board test procedure makes a private development key for the hardware images, outside every repository ([procedure, section 2](secure-boot-board-test-procedure.md#2-safety-and-approvals)).
+Keys are the product's business. This repository holds no signing key. CI builds sign with MCUboot's published public test key, only to prove that the build works. Images signed with it must never be programmed to a board. The repository's checks generate only throwaway keys, at run time, in temporary directories outside the repository that they delete. Two routes make the HAB key sets: the `keys` command of the HAB signing tool, `zephyr/boot/hab_sign_image.py` ([step 2 of the HAB signing how-to](boot-hab-signing.md#2-create-a-throwaway-key-set)), and `nxpcrypto pki-tree hab` of SPSDK (NXP's Secure Provisioning SDK) in the `hab-signing` test. A tester who runs the board test procedure makes a private development key for the hardware images, outside every repository ([procedure, section 2](secure-boot-board-test-procedure.md#2-safety-and-approvals)).
 
 ## Status of each part
 
@@ -33,7 +33,7 @@ Keys are the product's business. This repository holds no signing key. CI builds
 | Image-state contract | Experimental public header `crux/image_state.h` (`components/image_state`, build option `CRUX_BUILD_IMAGE_STATE`), a Host test double and a Zephyr provider over MCUboot's bootutil library | **Verified by command**: Host tests, and the update agent's `native_sim` suite with a model in place of the bootloader. Not run with a real bootloader | [Image state contract](image-state-contract.md) |
 | Update agent | Experimental portable core with Host tests, and Zephyr providers with a `native_sim` suite. No check builds it for a board | **Verified by command**, Host and `native_sim` only | [Update agent contract](update-agent-contract.md) |
 | Anti-rollback counter | An optional security counter check in the update agent: it refuses an image whose counter is lower than a stored minimum, before staging. Off by default. Crux has no counter store provider for a board. Rollback protection is not enabled in the bootloader composition | **Verified by command**: Host tests and a `native_sim` configuration with a RAM fake of the store | [Security counter check](update-agent-contract.md#security-counter-check-g8) |
-| eMMC boot path | Composition files for the EVKB and the `boot-composition-emmc` CI check, build only. MCUboot trailer replays on the eMMC simulator. A flash-API driver over the MMC disk, as a prototype (#435, `CONFIG_CRUX_FLASH_DISK`), off by default; its adoption is an open owner decision in the [plan](plans/secure-boot-development-plan.md) | **Verified by build** and **by command** on the simulator. MCUboot has not run on the driver, and nothing has run on eMMC hardware | [eMMC boot path](boot-emmc-boot-path.md) |
+| eMMC boot path | Composition files for the EVKB and the `boot-composition-emmc` CI check, build only. MCUboot trailer replays on the eMMC simulator. A driver for the flash application programming interface (API) over the MultiMediaCard (MMC) disk, as a prototype (#435, `CONFIG_CRUX_FLASH_DISK`), off by default; its adoption is an open owner decision in the [plan](plans/secure-boot-development-plan.md) | **Verified by build** and **by command** on the simulator. MCUboot has not run on the driver, and nothing has run on eMMC hardware | [eMMC boot path](boot-emmc-boot-path.md) |
 
 Not started or not merged:
 
@@ -56,7 +56,7 @@ The [secure boot development plan](plans/secure-boot-development-plan.md) has si
 | 1 | Boot platform on the EVKB: composition, board files, build check, then board evidence | Build parts exist. Board evidence is not started |
 | 2 | Update path: image-state contract, update agent, version policy, boot-result record | Contract and agent are Experimental, Host and `native_sim` only. The boot-result record is not started |
 | 3 | eMMC media path | Build only and simulator results |
-| 4 | HAB in open configuration | Not started as a phase. The offline signing step and the independent check exist as software |
+| 4 | HAB in open configuration | Not started as a phase. The offline signing step and the independent check exist as software. Proposed next steps: [HAB open-configuration plan](plans/hab-open-configuration-plan.md) (Proposed) |
 | 5 | Closed configuration and production | Not started. Needs owner decisions first |
 
 ## What is verified and what is not
@@ -71,7 +71,7 @@ No board evidence exists. No MCUboot boot, refusal, confirm, revert, update or p
 | --- | --- | --- |
 | MCUboot built together with the application by Zephyr's sysbuild | Standard (Zephyr's documented way to build MCUboot) | Zephyr documentation, "Sysbuild (System build)", read 9 December 2026: enable MCUboot with `SB_CONFIG_BOOTLOADER_MCUBOOT` and build with `--sysbuild` |
 | RAM load with revert | Documented but optional (one of several MCUboot upgrade modes) | MCUboot design document, "RAM loading", read 9 December 2026 |
-| HAB signing with SPSDK (NXP's Secure Provisioning SDK), and the independent check | As labelled per mechanism on the HAB status page | [Offline signing step](boot-hab-status.md#offline-signing-step), [Independent signature check](boot-hab-status.md#independent-signature-check) |
+| HAB signing with SPSDK, and the independent check | As labelled per mechanism on the HAB status page | [Offline signing step](boot-hab-status.md#offline-signing-step), [Independent signature check](boot-hab-status.md#independent-signature-check) |
 | Stored minimum for the security counter | Standard (RFC 9124, section 3.2), as the contract records | [Update agent contract, design choices](update-agent-contract.md#design-choices-and-their-sources) |
 
 ## Which page answers which question

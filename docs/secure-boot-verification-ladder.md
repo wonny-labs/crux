@@ -84,9 +84,9 @@ Summary first. "Next" is who runs the next step: **automation** (CI and local ru
 | Item | Content |
 | --- | --- |
 | Lowest level | **L3** for MCUboot refusing an unsigned image, an image signed with another key and an image changed after signing (cases T2 to T4). The refusals of the signing tool and the check that an image fits its slot are L0. In open configuration the ROM refuses nothing, so a ROM refusal can only be shown on a board that may be closed (C8). |
-| Current state | The signing tool refuses a key of another type and a changed byte: **Verified by build.** The inspector's `fit` decision on synthetic images: **Verified by command** (a model decision). The check of the CI-built images against the inspector and `imgtool` is wired into the composition check, and no result of it on a real build is recorded: **Not verified**. MCUboot's refusal on a board: **Not verified**. |
+| Current state | The signing tool refuses a key of another type and a changed byte: **Verified by build.** The inspector's `fit` decision on synthetic images: **Verified by command** (a model decision). The check of the CI-built images against the inspector and `imgtool` is wired into the composition check and passed on the real images of that check in CI at Zephyr v4.5.0: **Verified by build**, in CI only, no board ([boot image inspection](boot-image-inspection.md)). MCUboot's refusal on a board: **Not verified**. |
 | Evidence | [Boot image inspection](boot-image-inspection.md), [boot composition](boot-composition.md), [board test procedure](secure-boot-board-test-procedure.md), cases T2 to T4. |
-| Next step | Automation reads a CI run of the image check on a real build. The board owner runs T2 to T4 after T1. |
+| Next step | Automation keeps the image check running in CI, because a later run can differ. The board owner runs T2 to T4 after T1. |
 | Stays unproven at L0 | That MCUboot, not the tool, refuses the image, and that the ROM or the bootloader cannot be replaced by someone with flash or debug access (T0 has no hardware root of trust). |
 
 ### C3. Anti-rollback and version policy
