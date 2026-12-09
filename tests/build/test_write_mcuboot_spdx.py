@@ -470,6 +470,24 @@ class IdentityFallbackTest(unittest.TestCase):
         self.assertEqual(fixture.revision, found["mcuboot"]["PackageVersion"])
         self.assertEqual(fixture.revision, found["mcuboot-image"]["PackageVersion"])
 
+    def test_github_url_other_than_https_gives_no_supplier_or_purl(self):
+        # Only https://github.com/<owner>/<repository> gives the owner as supplier and a purl.
+        for base, location in (
+                ("git@github.com:zephyrproject-rtos", "NOASSERTION"),
+                ("ssh://git@github.com/zephyrproject-rtos",
+                 "git+ssh://git@github.com/zephyrproject-rtos/mcuboot@{commit}"),
+                ("http://github.com/zephyrproject-rtos",
+                 "git+http://github.com/zephyrproject-rtos/mcuboot@{commit}")):
+            with self.subTest(base=base), tempfile.TemporaryDirectory() as temp:
+                fixture = Fixture(Path(temp).resolve(), url_base=base)
+                result = fixture.run()
+                self.assertEqual(0, result.returncode, result.stderr)
+                source = packages(fixture.output.read_text(encoding="utf-8"))["mcuboot"]
+                self.assertEqual("NOASSERTION", source["PackageSupplier"])
+                self.assertEqual([], source["ExternalRef"])
+                self.assertEqual(location.format(commit=fixture.revision),
+                                 source["PackageDownloadLocation"])
+
     def test_tag_with_digits_other_than_ascii_is_not_a_release_tag(self):
         fixture = Fixture(self.root, tag="v٢.٥.٠")
         result = fixture.run()

@@ -15,8 +15,9 @@ two packages and their relationships:
 * ``mcuboot``: the MCUboot source at the commit that the image's build record
   ``<build>/mcuboot/zephyr/zephyr.meta`` names (Zephyr ``CONFIG_BUILD_OUTPUT_META``), with the
   version of an exact ``vX.Y.Z`` tag that the record lists for that commit (the commit itself
-  otherwise), a VCS download location, a ``pkg:github`` purl and the GitHub owner as supplier
-  when the manifest's URL is on ``github.com``, and ``Apache-2.0`` as the declared licence when
+  otherwise), a VCS download location for an ``http(s)://`` or ``ssh://`` URL, a ``pkg:github``
+  purl and the GitHub owner as supplier only when the manifest's URL is
+  ``https://github.com/<owner>/<repository>``, and ``Apache-2.0`` as the declared licence when
   the ``LICENSE`` file at that commit is the Apache License 2.0;
 * ``SPDXRef-DOCUMENT DESCRIBES SPDXRef-mcuboot-image`` and
   ``SPDXRef-mcuboot-image GENERATED_FROM SPDXRef-mcuboot``.
@@ -286,7 +287,8 @@ def document_body(image: dict, source: dict, project: dict, supplier: str,
     else:
         source_supplier = "NOASSERTION"
         source_refs = []
-        notes.append("the MCUboot URL is not on github.com: its supplier and purl are unknown")
+        notes.append("the MCUboot URL is not https://github.com/<owner>/<repository>: its supplier "
+                     "and purl are unknown")
     if source["licence"] == "NOASSERTION":
         notes.append("the MCUboot LICENSE file is not the Apache License 2.0: licence NOASSERTION")
     if source["version"] == source["commit"]:
