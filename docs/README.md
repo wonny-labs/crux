@@ -159,7 +159,7 @@ To judge what is verified before a product relies on it, read the [secure manage
 
 1. The [boot overview](boot-overview.md), then the [secure boot and update review](secure-boot-and-update-review.md). A product team builds an image for MCUboot and signs it with its own key by following [secure boot and update in a product](boot-in-a-product.md). That how-to does not validate the image on a board and does not cover field update: board validation follows the [board test procedure](secure-boot-board-test-procedure.md) in step 5, and the parts a product needs for field update are listed in [What your product builds itself](boot-in-a-product.md#what-your-product-builds-itself).
 2. [Boot composition](boot-composition.md) and [taking the composition to an RT1062 product board](boot-porting-rt1062.md) (its eMMC variant is section 4), and the [eMMC boot path](boot-emmc-boot-path.md) design for the first-stage image and the RAM-resident bootloader.
-3. Developer tools, not Crux interfaces: the [boot image inspection](boot-image-inspection.md) and the [boot reproducibility check](boot-reproducibility.md).
+3. Developer tools, not Crux interfaces: the [boot image inspection](boot-image-inspection.md), the [boot reproducibility check](boot-reproducibility.md) and [HAB signing of MCUboot offline](boot-hab-signing.md).
 4. The [verification ladder](secure-boot-verification-ladder.md): which level of test can prove which claim.
 5. The [board test procedure](secure-boot-board-test-procedure.md) and the [bench session kit](secure-boot-bench-session.md). Neither approves a board operation.
 
