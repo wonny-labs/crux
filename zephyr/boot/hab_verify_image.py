@@ -7,7 +7,8 @@
 A release step runs this on the HAB-signed first-stage image with the expected SRK hash.
 docs/boot-hab-signing.md (step 5) is the procedure. It uses no SPSDK and does not import or call the
 signing tool: it reads the CSF itself and checks the signatures with the `cryptography` package. Three
-small helpers, _header, _record and _covered, are adapted copies of the signing tool's helpers of the same names.
+small helpers come from the signing tool: _covered is an exact copy, and _header and _record are adapted
+copies of its helpers of the same names (another exception class and wording; _header has a `where` parameter).
 
 It passes only if all of these hold, in this order:
 1. the IVT sits at the medium's offset and its csf pointer names a CSF header inside the file;

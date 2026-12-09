@@ -3,7 +3,8 @@
 """Tests of zephyr/boot/hab_verify_image.py that need only the standard library.
 
 The verifier reads the CSF of a HAB-signed image and refuses, before any cryptographic step, an image
-with no CSF, a CSF it cannot read, a CSF command it does not know, an image signature that leaves part
+with no CSF, a CSF it cannot read, a CSF command it does not know, a command whose format, flags, key slot
+or blocks differ from the signing step's, an image signature that leaves part
 of the image uncovered, and an SRK table whose hash differs from the expected one. These tests use the
 synthetic CSF of tests/build/test_hab_sign_image.py, whose certificates and signatures are shaped like
 the real ones but are not valid; so every case here must fail before the signatures are checked.
@@ -125,6 +126,22 @@ def nor_image_with_csf(csf):
     return shared.device_image("nor", bytes(data))
 
 
+def image_with_blocks(csf_blocks, image_blocks):
+    """The five commands of the signing step, with these blocks on the Authenticate CSF and the image
+    Authenticate Data commands."""
+    data = [shared.srk_table(3072), shared.record(0xD7, 0x42, shared.certificate(3072)),
+            shared.record(0xD8, 0x42, shared.cms(384)), shared.record(0xD7, 0x42, shared.certificate(3072)),
+            shared.record(0xD8, 0x42, shared.cms(384))]
+    commands = [(0xBE, 0x00, (0x03, 0x17, 0, 0), 0, ()), (0xBE, 0x02, (0x09, 0x00, 0, 1), 1, ()),
+                (0xCA, 0x00, (1, 0xC5, 0, 0), 2, csf_blocks), (0xBE, 0x00, (0x09, 0x00, 0, 2), 3, ()),
+                (0xCA, 0x00, (2, 0xC5, 0, 0), 4, image_blocks)]
+    return nor_image_with_csf(csf_from(commands, data))
+
+
+# Byte positions inside a CSF command: 3 flags, then the four field bytes.
+FLAGS, FIELD1, FIELD2, FIELD3, FIELD4 = 3, 4, 5, 6, 7
+
+
 def image_with_extra_pair():
     """The five commands of the signing step plus a second Install Key and Authenticate Data pair."""
     start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
@@ -203,6 +220,7 @@ class RefusedBeforeCryptography(unittest.TestCase):
                          shared.record(0xD8, 0x42, shared.cms(384))])
         self.assertEqual(expected, five)
         self.assertEqual(signed_shape(), nor_image_with_csf(five))
+        self.assertEqual(signed_shape(), image_with_blocks((), [(start + ivt, 0x40), (start + load, 0x1000)]))
 
     def test_a_second_install_key_and_authenticate_pair_is_refused(self):
         self.assert_fails(self.run(image_with_extra_pair()), "order")
@@ -210,6 +228,45 @@ class RefusedBeforeCryptography(unittest.TestCase):
     def test_an_img_key_installed_from_a_slot_other_than_the_srk_is_refused(self):
         image = set_command_byte(signed_shape(), "nor", 3, 6, 2)  # the source slot of the IMG Install Key
         self.assert_fails(self.run(image), "from slot 0")
+
+    def assert_field_refused(self, index, cases, phrase):
+        for name, position, value in cases:
+            with self.subTest(field=name):
+                self.assert_fails(self.run(set_command_byte(signed_shape(), "nor", index, position, value)), phrase)
+
+    def test_an_install_srk_with_another_format_flag_hash_or_slot_is_refused(self):
+        self.assert_field_refused(0, [("format", FIELD1, 0x09), ("flags", FLAGS, 0x02),
+                                      ("hash algorithm", FIELD2, 0x00), ("target slot", FIELD4, 1)],
+                                  "not an Install SRK with SHA-256 into key slot 0")
+
+    def test_an_install_csfk_with_another_format_flag_or_slot_is_refused(self):
+        self.assert_field_refused(1, [("format", FIELD1, 0x03), ("flags", FLAGS, 0x00),
+                                      ("source slot", FIELD3, 1), ("target slot", FIELD4, 2)],
+                                  "not an Install CSFK of an X.509 certificate into key slot 1")
+
+    def test_an_authenticate_csf_with_another_flag_format_or_key_is_refused(self):
+        self.assert_field_refused(2, [("flags", FLAGS, 0x01), ("format", FIELD2, 0x00), ("key slot", FIELD1, 2)],
+                                  "is not an Authenticate CSF without blocks")
+
+    def test_an_authenticate_csf_with_blocks_is_refused(self):
+        start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
+        blocks = [(start + ivt, 0x40), (start + load, 0x1000)]
+        self.assert_fails(self.run(image_with_blocks(blocks, blocks)), "is not an Authenticate CSF without blocks")
+
+    def test_an_img_install_key_with_another_format_flag_or_target_slot_is_refused(self):
+        self.assert_field_refused(3, [("format", FIELD1, 0x03), ("flags", FLAGS, 0x02), ("target slot", FIELD4, 6)],
+                                  "does not install an X.509 IMG key into slots 2 to 5")
+
+    def test_an_image_authenticate_data_with_another_flag_format_or_key_is_refused(self):
+        self.assert_field_refused(4, [("flags", FLAGS, 0x01), ("format", FIELD2, 0x00), ("key slot", FIELD1, 3)],
+                                  "is not an image Authenticate Data with blocks")
+
+    def test_an_image_authenticate_data_without_blocks_is_refused(self):
+        self.assert_fails(self.run(image_with_blocks((), ())), "is not an image Authenticate Data with blocks")
+
+    def test_an_install_srk_index_beyond_the_table_is_refused(self):
+        image = set_command_byte(signed_shape(), "nor", 0, FIELD3, 4)  # the table holds SRK 0 to 3
+        self.assert_fails(self.run(image), "selects SRK 4, but the table holds 4")
 
     def test_an_srk_table_hash_other_than_the_expected_one_is_refused(self):
         other = hashlib.sha256(b"another root of trust").hexdigest()
@@ -224,6 +281,18 @@ class RefusedBeforeCryptography(unittest.TestCase):
         start, ivt = START["nor"], IVT["nor"]
         image = signed_shape(blocks=[(start + ivt, 0x40)])
         self.assert_fails(self.run(image), "not covered by the image signature")
+
+    def test_an_image_signature_that_leaves_the_boot_data_uncovered_is_refused(self):
+        start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
+        image = signed_shape(blocks=[(start + ivt, 0x20), (start + load, 0x1000)])  # the IVT only, not 0x20 on
+        self.assert_fails(self.run(image), "the boot data [")
+
+    def test_an_image_signature_that_leaves_the_dcd_uncovered_is_refused(self):
+        start, ivt = START["nor"], IVT["nor"]
+        data = bytearray(signed_shape())
+        struct.pack_into("<I", data, ivt + 12, start + ivt + 0x30)  # the IVT's DCD pointer
+        data[ivt + 0x30:ivt + 0x30 + len(shared.DCD)] = shared.DCD  # 24 bytes; the first block ends at 0x40
+        self.assert_fails(self.run(bytes(data)), "the DCD [")
 
     def test_uncovered_bytes_that_are_not_fill_are_refused(self):
         data = bytearray(signed_shape())
