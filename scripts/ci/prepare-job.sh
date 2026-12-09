@@ -26,7 +26,8 @@ cd "$(dirname "$repo")"
 fetch_workspace() {
     west init -l --mf scripts/ci/west-framework.yml crux
     west update
-    python -m pip install -r zephyr/scripts/requirements-base.txt "$@"
+    python -m pip install -r zephyr/scripts/requirements-base.txt \
+        -c crux/scripts/requirements-constraints.txt "$@"
 }
 
 install_sdk() {

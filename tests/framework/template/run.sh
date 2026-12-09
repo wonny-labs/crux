@@ -19,7 +19,11 @@
 #              start entries of the template's descriptor, in that order
 #   test       run the copy's first test with Twister on native_sim
 #   board      build the copy for the reference board (CRUX_TEMPLATE_BOARD, by default
-#              mimxrt1060_evk@B/mimxrt1062/qspi) with the Zephyr SDK and the verified Zephyr gate
+#              mimxrt1060_evk@B/mimxrt1062/qspi) with the Zephyr SDK and the verified Zephyr gate,
+#              then its signed build with sysbuild and MCUboot, and verify the signature with
+#              MCUboot's published development key; it pip-installs MCUboot's
+#              scripts/requirements.txt into the active Python ($PYTHON, by default python3) for imgtool,
+#              pinned by the framework's scripts/requirements-constraints.txt
 #   all        workspace, build, run and test in order
 #
 # FOLDER must not exist, be empty, or be a workspace that this script made earlier (it holds the file
@@ -122,7 +126,8 @@ make_workspace() {
     [[ "$(west list crux -f '{sha}')" == "$sha" ]] || fail "west does not resolve crux at $sha"
     "$python" "$repo/scripts/framework/check_template.py" --root "$folder/product-x/app"
     "$python" -m pip install --quiet -r zephyr/scripts/requirements-base.txt \
-        -r zephyr/scripts/requirements-build-test.txt -r zephyr/scripts/requirements-run-test.txt
+        -r zephyr/scripts/requirements-build-test.txt -r zephyr/scripts/requirements-run-test.txt \
+        -c crux/scripts/requirements-constraints.txt
     printf 'ok: a copy of the template at %s imports crux at %s\n' "$folder/product-x" "$sha"
 }
 
@@ -206,6 +211,47 @@ build_board() {
     for output in zephyr.bin zephyr.elf; do
         [[ -f "$build/$output" ]] || fail "missing $output"
     done
+    check_product_image "$build"
+    printf 'ok: the copy of the template builds for %s. No flash, reset or hardware command was run.\n' "$board"
+    build_signed
+}
+
+# The signed build of README.md, "Build a signed image": sysbuild builds MCUboot and the application
+# from app/sysbuild.conf and app/sysbuild/, and signs the application. No key argument is given, so
+# Zephyr signs with MCUboot's published development key, which only a build check may use.
+build_signed() {
+    local mcuboot="$folder/bootloader/mcuboot"
+    local key="$mcuboot/root-ec-p256.pem"
+    local build="$folder/build/signed"
+    [[ -f "$key" ]] || fail "MCUboot is not in the workspace: the copy's west.yml must switch on crux-boot"
+    # imgtool, which signs the image, imports packages that the Zephyr requirements do not list.
+    "$python" -m pip install --quiet -r "$mcuboot/scripts/requirements.txt" \
+        -c "$folder/crux/scripts/requirements-constraints.txt"
+    west build -p always --sysbuild -b "$board" -d "$folder/build/signed" product-x/app -- \
+        -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON -DPython3_EXECUTABLE="$(command -v "$python")"
+    for output in app/zephyr/zephyr.signed.bin app/zephyr/zephyr.signed.confirmed.bin mcuboot/zephyr/zephyr.bin; do
+        [[ -s "$build/$output" ]] || fail "missing $output in the signed build"
+    done
+    check_product_image "$build/app/zephyr"
+    require_options "$build/app/zephyr/.config" CONFIG_BOOTLOADER_MCUBOOT=y \
+        CONFIG_MCUBOOT_BOOTLOADER_MODE_RAM_LOAD_WITH_REVERT=y
+    require_options "$build/mcuboot/zephyr/.config" CONFIG_BOOT_RAM_LOAD=y CONFIG_BOOT_RAM_LOAD_REVERT=y \
+        CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256=y CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_START=0x80000000 \
+        CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_SIZE=33554432
+    # The framework's retained region is where Crux's boot composition keeps the shared boot data.
+    refuse_options "$build/mcuboot/zephyr/.config" CONFIG_BOOT_SHARE_DATA=y CONFIG_BOOT_SHARE_BACKEND_RETENTION=y
+    "$python" "$mcuboot/scripts/imgtool.py" verify -k "$key" "$build/app/zephyr/zephyr.signed.bin" ||
+        fail 'the signed application does not verify with the key it was signed with'
+    # The SBOM of the application image, from its own folder, as docs/product-release.md writes it.
+    west spdx -d "$build/app"
+    west spdx -d "$build/app" --spdx-version 3.0 -s "$build/app/spdx3"
+    "$python" "$repo/scripts/check-spdx-output.py" --spdx2 "$build/app/spdx" --spdx3 "$build/app/spdx3"
+    printf 'ok: the copy of the template builds a signed image with MCUboot for %s, signed with the published development key of MCUboot (never program it). No flash, reset or hardware command was run.\n' "$board"
+}
+
+# The options and devicetree roles of a product build on the reference board, in an image folder.
+check_product_image() {
+    local build=$1
     require_options "$build/.config" CONFIG_ZEPHYR_CRUX_MODULE=y CONFIG_CRUX_FRAMEWORK=y \
         CONFIG_CRUX_FRAMEWORK_SUPERVISION=y CONFIG_CRUX_FRAMEWORK_MANAGEMENT=y \
         CONFIG_CRUX_FRAMEWORK_CLI_SERIAL=y CONFIG_CRUX_FRAMEWORK_TIME_SYNC=y \
@@ -218,7 +264,6 @@ build_board() {
     for node in crux-watchdog0 crux_framework_storage crux_framework_retained; do
         grep -q "$node" "$build/zephyr.dts" || fail "no $node in the devicetree of the copy"
     done
-    printf 'ok: the copy of the template builds for %s. No flash, reset or hardware command was run.\n' "$board"
 }
 
 case "$step" in

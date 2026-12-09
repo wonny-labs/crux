@@ -1,11 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
 # The update agent on the Host: the checks and staging path, the transition table, and the
-# power-interruption table, over the Host fakes of the ports and the image state contract's Host
+# power-interruption table, the negative cases, the security counter check (on and off) and the
+# power-cut replay over several slot geometries, over the Host fakes of the ports and the image state contract's Host
 # double; the usage-target checks and the boundary check. The fakes, the double and the private
 # ports are named only by the test targets that need them. Every executable fails closed.
 set(UPDATE_AGENT_DIR ${CMAKE_CURRENT_LIST_DIR}/../../components/update_agent)
 set(UPDATE_AGENT_IMAGE_STATE_DIR ${CMAKE_CURRENT_LIST_DIR}/../../components/image_state)
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/CruxConsumerBoundary.cmake)
 find_package(Threads REQUIRED)
+# The suites of the default core expect the security counter check off; the suites with the check
+# on build their own core below.
+if(CRUX_UPDATE_AGENT_COUNTER)
+    message(FATAL_ERROR "The update agent Host suites build the counter check both ways themselves; "
+                        "configure them with CRUX_UPDATE_AGENT_COUNTER=OFF")
+endif()
 
 add_library(update_agent_test_medium STATIC harness.c medium.c
     $<TARGET_OBJECTS:crux_image_state_host>)
@@ -15,14 +23,79 @@ target_include_directories(update_agent_test_medium PUBLIC ${CMAKE_CURRENT_LIST_
 target_link_libraries(update_agent_test_medium PUBLIC crux::update_agent)
 target_compile_options(update_agent_test_medium PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-foreach(suite IN ITEMS gates table power_cut)
+foreach(suite IN ITEMS gates table power_cut negative counter_off)
     add_executable(update_agent_${suite} test_${suite}.c)
     target_link_libraries(update_agent_${suite} PRIVATE update_agent_test_medium Threads::Threads)
     target_compile_options(update_agent_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME UpdateAgent.${suite} COMMAND update_agent_${suite})
 endforeach()
-set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut PROPERTIES
-    TIMEOUT 60)
+set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut
+    UpdateAgent.negative UpdateAgent.counter_off PROPERTIES TIMEOUT 60)
+
+# The core with the security counter check built in (CRUX_UPDATE_AGENT_COUNTER), and the suites
+# that run over it: the counter suite, and the power-cut table with the check on. Each links its
+# own copy of the medium, because the medium library above links the default core.
+add_library(update_agent_core_counter STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
+target_include_directories(update_agent_core_counter PRIVATE ${UPDATE_AGENT_DIR}/src)
+target_compile_definitions(update_agent_core_counter PRIVATE CRUX_UPDATE_AGENT_COUNTER=1)
+target_link_libraries(update_agent_core_counter PUBLIC crux_update_agent_api crux_image_state_core)
+target_compile_options(update_agent_core_counter PRIVATE -Wall -Wextra -Wpedantic -Werror)
+
+foreach(suite IN ITEMS counter power_cut)
+    set(target update_agent_${suite}_counter_on)
+    add_executable(${target} test_${suite}.c harness.c medium.c
+        $<TARGET_OBJECTS:crux_image_state_host>)
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+        ${UPDATE_AGENT_DIR}/src ${UPDATE_AGENT_IMAGE_STATE_DIR}/src
+        ${UPDATE_AGENT_IMAGE_STATE_DIR}/ports/host)
+    target_link_libraries(${target} PRIVATE update_agent_core_counter Threads::Threads)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endforeach()
+add_test(NAME UpdateAgent.counter COMMAND update_agent_counter_counter_on)
+add_test(NAME UpdateAgent.power_cut.counter_on COMMAND update_agent_power_cut_counter_on)
+set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on PROPERTIES TIMEOUT 60)
+
+# The power-cut replay, once per slot geometry, over the default core and over the core with the
+# security counter check. Each geometry builds its own copy of the medium, because the medium's
+# sizes are compile-time values. The values are provisional until the secure boot development plan
+# fixes the slot layout: sector size, sector count, trailer size, header size, write block.
+set(UPDATE_AGENT_REPLAY_GEOMETRIES
+    "sector512:512:32:512:256:1"
+    "sector4k:4096:8:4096:512:8"
+    "emmc512:512:64:1024:512:512")
+foreach(geometry IN LISTS UPDATE_AGENT_REPLAY_GEOMETRIES)
+    string(REPLACE ":" ";" fields "${geometry}")
+    list(GET fields 0 name)
+    list(GET fields 1 sector_size)
+    list(GET fields 2 sector_count)
+    list(GET fields 3 trailer_size)
+    list(GET fields 4 header_size)
+    list(GET fields 5 write_block)
+    foreach(variant IN ITEMS default counter_on)
+        if(variant STREQUAL "default")
+            set(target update_agent_power_cut_replay_${name})
+            set(test_name UpdateAgent.power_cut_replay.${name})
+            set(core crux::update_agent)
+        else()
+            set(target update_agent_power_cut_replay_${name}_counter_on)
+            set(test_name UpdateAgent.power_cut_replay.${name}.counter_on)
+            set(core update_agent_core_counter)
+        endif()
+        add_executable(${target} test_power_cut_replay.c harness.c medium.c
+            $<TARGET_OBJECTS:crux_image_state_host>)
+        target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+            ${UPDATE_AGENT_DIR}/src ${UPDATE_AGENT_IMAGE_STATE_DIR}/src
+            ${UPDATE_AGENT_IMAGE_STATE_DIR}/ports/host)
+        target_compile_definitions(${target} PRIVATE MEDIUM_SECTOR_SIZE=${sector_size}u
+            MEDIUM_SECTOR_COUNT=${sector_count}u MEDIUM_TRAILER_SIZE=${trailer_size}u
+            MEDIUM_HEADER_SIZE=${header_size}u REPLAY_WRITE_BLOCK=${write_block}u
+            REPLAY_LABEL="${name}")
+        target_link_libraries(${target} PRIVATE ${core} Threads::Threads)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        add_test(NAME ${test_name} COMMAND ${target})
+        set_tests_properties(${test_name} PROPERTIES TIMEOUT 120)
+    endforeach()
+endforeach()
 
 # The record encoding and the signature conversion that the Zephyr providers use. Pure functions
 # of the core library; no fake is needed.
@@ -60,3 +133,16 @@ add_test(NAME UpdateAgent.boundary
     COMMAND ${CMAKE_COMMAND} -DCOMPONENT_DIR=${UPDATE_AGENT_DIR}
         -P ${CMAKE_CURRENT_LIST_DIR}/check_boundary.cmake)
 set_tests_properties(UpdateAgent.boundary PROPERTIES TIMEOUT 20)
+
+# The security event provider of the counter check, against the recording fake of the contract.
+# Both exist only when Crux builds the security event component and its tests.
+if(TARGET crux_update_agent_security_events AND TARGET crux_security_event_fake)
+    add_executable(update_agent_security_events test_security_events.c harness.c)
+    target_include_directories(update_agent_security_events PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+        ${UPDATE_AGENT_DIR}/src)
+    target_link_libraries(update_agent_security_events PRIVATE crux_update_agent_security_events
+        crux_security_event_fake crux_update_agent_api Threads::Threads)
+    target_compile_options(update_agent_security_events PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME UpdateAgent.security_events COMMAND update_agent_security_events)
+    set_tests_properties(UpdateAgent.security_events PROPERTIES TIMEOUT 20)
+endif()

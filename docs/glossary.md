@@ -192,7 +192,7 @@ CI passes it to `west build` as `mimxrt1060_evk@B//qspi`. In Zephyr's board nami
 `mimxrt1060_evk`, its revision `B` (`@B`) and the variant `qspi`, with the default SoC left out between the two
 slashes. An "EVKB build" means a cross-compile in CI. It never means a run.
 
-**Evidence levels.** E1 Host test, E2 `native_sim`, E3 EVKB build, E4 physical board, as defined in [Component readiness](component-readiness.md#how-to-read-this).
+**Evidence levels.** E1 Host test, E2 `native_sim`, E3 EVKB build, E4 physical board, as defined in [Component readiness](component-readiness.md#definitions).
 None implies another.
 
 **Bench image.** The management image built for the RT1060 EVKB board (`tests/zephyr/management_rt1060_compile`), described in [the bench image plan](rt1060-bench-image-plan.md).
@@ -204,11 +204,14 @@ Not a product image.
 The trailer is the state area at the end of an image slot (magic, `image_ok`, `copy_done`) that MCUboot and the image-state contract read and write.
 
 **Rollback protection.** A bootloader's refusal to start a firmware image older than a minimum stored on the device.
-Rollback protection is not enabled and the update agent reads no security counter ([update agent contract](update-agent-contract.md#design-choices-and-their-sources)).
+Rollback protection is not enabled in the bootloader. The update agent's experimental security counter check (gate G8, off by default) refuses an older image before it is staged ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
 Label: not verified.
 
 **Security counter.** An integer in a signed firmware image, separate from its version number, that a device can compare with a stored minimum for rollback protection.
 Label: not verified.
+
+**Stored minimum.** The lowest security counter that a device accepts, kept in non-volatile storage and never lowered. "Stored minimum" is Crux's term; RFC 9124 (SUIT information model, section 3.2) calls the standard concept a monotonic sequence number, and a device rejects a number smaller than the one it holds. The update agent raises it after a confirmed trial boot ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
+Label: standard (RFC 9124, 3.2 "Monotonic Sequence Number").
 
 **HAB.** The i.MX RT boot ROM's check of the first-stage image.
 See the [HAB status page](boot-hab-status.md).
@@ -246,7 +249,9 @@ is kept as written, so each names the revision it was read at.
 **Budget.** The static resource check. The `Budget` job in `.github/workflows/framework.yml` builds `minimal` and
 `base`, reads the memory region table and the ROM and RAM reports, and `scripts/framework/budgets/check.py` compares them
 with `tests/framework/fixture/image/budgets/limits.json`, which declares a minimum percentage of free space per region for each
-configuration (placeholder values, 25 percent). It measures size only, not stack use, heap use or timing. A new
+configuration (25 percent, confirmed by the owner). `scripts/framework/budgets/delta.py` then compares the same
+numbers with `tests/framework/fixture/image/budgets/baseline.json` and warns, without failing the job, when one grows by
+2 percent or more. It measures size only, not stack use, heap use or timing. A new
 configuration needs a row in the limits file first, because the checker fails one that has none.
 
 **Scenario.** One Zephyr test application under `tests/framework/<name>`, with a `testcase.yaml` for Twister. A

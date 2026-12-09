@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The Host test composition of the update agent. See medium.h. The fake digest is not SHA-256 and
  * the fake signature is not ECDSA: they stand in for the verify port, so that the agent's order and
@@ -35,9 +36,24 @@ static bool record_clear_fails;
 
 static bool slot_erase_fails;
 static size_t slot_erases_before_failure;
+static uint32_t reported_size;
+static uint32_t reported_sector_size;
+static uint32_t reported_trailer_size;
+static bool geometry_fails;
 
 static size_t progress_calls;
 static void (*progress_hook)(crux_update_state_t, uint32_t, uint32_t);
+
+static medium_counter_state_t counter_state[MEDIUM_COUNTER_COPIES];
+static uint32_t counter_value[MEDIUM_COUNTER_COPIES];
+static bool counter_store_fails;
+static size_t counter_store_calls;
+static size_t counter_load_calls;
+static size_t counter_corrupt_calls;
+static bool counter_corrupt_recovered;
+static uint32_t counter_corrupt_value;
+static bool running_read_fails;
+static size_t running_read_calls;
 
 /* ---- fake digest: four FNV-1a lanes, streaming ---- */
 
@@ -73,12 +89,22 @@ static void fake_hash_final(const fake_hash_t *h, uint8_t out[CRUX_UPDATE_DIGEST
     }
 }
 
-static void fake_signature(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE], uint8_t *out)
+/* The trusted fake key is 0; another value is a key that the fake verify does not trust. */
+#define TRUSTED_KEY 0x00u
+#define UNTRUSTED_KEY 0x5Au
+
+static void fake_signature_by(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE], uint8_t key,
+                              uint8_t *out)
 {
     for (unsigned i = 0; i < CRUX_UPDATE_DIGEST_SIZE; i++) {
-        out[i] = digest[i];
-        out[CRUX_UPDATE_DIGEST_SIZE + i] = (uint8_t)~digest[i];
+        out[i] = (uint8_t)(digest[i] ^ key);
+        out[CRUX_UPDATE_DIGEST_SIZE + i] = (uint8_t)(~digest[i] ^ key);
     }
+}
+
+static void fake_signature(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE], uint8_t *out)
+{
+    fake_signature_by(digest, TRUSTED_KEY, out);
 }
 
 /* ---- the medium ---- */
@@ -202,8 +228,19 @@ void medium_init(void)
     record_clear_fails = false;
     slot_erase_fails = false;
     slot_erases_before_failure = 0;
+    medium_set_reported_geometry(0, 0, 0);
+    geometry_fails = false;
     progress_calls = 0;
     progress_hook = NULL;
+    medium_counter_set(MEDIUM_COUNTER_OK, 1);
+    counter_store_fails = false;
+    counter_store_calls = 0;
+    counter_load_calls = 0;
+    counter_corrupt_calls = 0;
+    counter_corrupt_recovered = false;
+    counter_corrupt_value = 0;
+    running_read_fails = false;
+    running_read_calls = 0;
 
     static uint8_t image[MEDIUM_IMAGE_MAX];
     medium_image_spec_t spec = medium_image_default(1, 0, 0);
@@ -259,6 +296,7 @@ void medium_reboot(void)
     record_clear_fails = false;
     slot_erase_fails = false;
     slot_erases_before_failure = 0;
+    counter_store_fails = false;
     image_state_host_fail_nth_write(0);
     for (crux_image_slot_t s = 0; s < CRUX_IMAGE_SLOT_COUNT; s++) {
         before[s] = image_state_host_slot_peek(s);
@@ -387,6 +425,97 @@ void medium_fail_slot_erase_after(size_t erases)
     slot_erases_before_failure = erases + 1u;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in medium.h
+void medium_set_reported_geometry(uint32_t size, uint32_t sector_size, uint32_t trailer_size)
+{
+    const bool own = size == 0 && sector_size == 0 && trailer_size == 0;
+    reported_size = own ? MEDIUM_SLOT_SIZE : size;
+    reported_sector_size = own ? MEDIUM_SECTOR_SIZE : sector_size;
+    reported_trailer_size = own ? MEDIUM_TRAILER_SIZE : trailer_size;
+}
+
+void medium_fail_slot_geometry(bool fails)
+{
+    geometry_fails = fails;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in medium.h
+void medium_counter_set(medium_counter_state_t state, uint32_t value)
+{
+    for (uint32_t c = 0; c < MEDIUM_COUNTER_COPIES; c++) {
+        medium_counter_copy_set(c, state, value);
+    }
+}
+
+medium_counter_state_t medium_counter_get(uint32_t *value)
+{
+    for (uint32_t c = 1; c < MEDIUM_COUNTER_COPIES; c++) {
+        if (counter_state[c] != counter_state[0] ||
+            (counter_state[0] == MEDIUM_COUNTER_OK && counter_value[c] != counter_value[0])) {
+            return MEDIUM_COUNTER_MIXED;
+        }
+    }
+    if (value != NULL) {
+        *value = counter_value[0];
+    }
+    return counter_state[0];
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in medium.h
+void medium_counter_copy_set(uint32_t copy, medium_counter_state_t state, uint32_t value)
+{
+    counter_state[copy] = state;
+    counter_value[copy] = value;
+}
+
+medium_counter_state_t medium_counter_copy_get(uint32_t copy, uint32_t *value)
+{
+    if (value != NULL) {
+        *value = counter_value[copy];
+    }
+    return counter_state[copy];
+}
+
+void medium_counter_fail_next_store(bool fails)
+{
+    counter_store_fails = fails;
+}
+
+size_t medium_counter_store_calls(void)
+{
+    return counter_store_calls;
+}
+
+size_t medium_counter_load_calls(void)
+{
+    return counter_load_calls;
+}
+
+size_t medium_counter_corrupt_calls(void)
+{
+    return counter_corrupt_calls;
+}
+
+bool medium_counter_corrupt_recovered(void)
+{
+    return counter_corrupt_recovered;
+}
+
+uint32_t medium_counter_corrupt_value(void)
+{
+    return counter_corrupt_value;
+}
+
+void medium_running_read_fails(bool fails)
+{
+    running_read_fails = fails;
+}
+
+size_t medium_running_read_calls(void)
+{
+    return running_read_calls;
+}
+
 size_t medium_progress_count(void)
 {
     return progress_calls;
@@ -407,11 +536,11 @@ static bool staging_slot(crux_image_slot_t slot)
 
 bool crux_update_port_slot_geometry(crux_image_slot_t slot, crux_update_port_slot_geometry_t *geo)
 {
-    if (!staging_slot(slot)) {
+    if (geometry_fails || !staging_slot(slot)) {
         return false;
     }
-    *geo = (crux_update_port_slot_geometry_t){MEDIUM_SLOT_SIZE, MEDIUM_SECTOR_SIZE,
-                                              MEDIUM_TRAILER_SIZE, write_block, ERASED};
+    *geo = (crux_update_port_slot_geometry_t){reported_size, reported_sector_size,
+                                              reported_trailer_size, write_block, ERASED};
     return true;
 }
 
@@ -553,6 +682,73 @@ bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_S
            memcmp(signature, expected, FAKE_SIGNATURE_SIZE) == 0;
 }
 
+crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t copy, uint32_t *value)
+{
+    counter_load_calls++;
+    if (copy >= MEDIUM_COUNTER_COPIES) {
+        return CRUX_UPDATE_PORT_COUNTER_IO;
+    }
+    switch (counter_state[copy]) {
+    case MEDIUM_COUNTER_OK:
+        *value = counter_value[copy];
+        return CRUX_UPDATE_PORT_COUNTER_OK;
+    case MEDIUM_COUNTER_EMPTY:
+        return CRUX_UPDATE_PORT_COUNTER_EMPTY;
+    case MEDIUM_COUNTER_CORRUPT:
+        return CRUX_UPDATE_PORT_COUNTER_CORRUPT;
+    default:
+        return CRUX_UPDATE_PORT_COUNTER_IO;
+    }
+}
+
+/*
+ * The store contract for one copy: durable on true, the other copy untouched, never lower than a
+ * valid value. After a cut the copy holds the previous value (lost) or fails its integrity check
+ * (torn). The operation's offset is the copy.
+ */
+bool crux_update_port_counter_store(uint32_t copy, uint32_t value)
+{
+    counter_store_calls++;
+    if (counter_store_fails) {
+        counter_store_fails = false;
+        return false;
+    }
+    if (copy >= MEDIUM_COUNTER_COPIES || counter_state[copy] == MEDIUM_COUNTER_IO ||
+        (counter_state[copy] == MEDIUM_COUNTER_OK && value < counter_value[copy])) {
+        return false;
+    }
+    op_effect_t result = op_begin(MEDIUM_OP_COUNTER_STORE, 0, copy, 4);
+    if (result == OP_TORN) {
+        counter_state[copy] = MEDIUM_COUNTER_CORRUPT;
+        return false;
+    }
+    if (result != OP_FULL) {
+        return false; /* lost: the previous value stays */
+    }
+    counter_state[copy] = MEDIUM_COUNTER_OK;
+    counter_value[copy] = value;
+    return true;
+}
+
+bool crux_update_port_running_read(uint32_t offset, void *data, uint32_t length)
+{
+    running_read_calls++;
+    crux_image_slot_t running = 0;
+    if (running_read_fails || !running_slot(&running) || offset > MEDIUM_SLOT_SIZE ||
+        length > MEDIUM_SLOT_SIZE - offset) {
+        return false;
+    }
+    memcpy(data, &bytes[running][offset], length);
+    return true;
+}
+
+void crux_update_port_counter_corrupt(bool recovered, uint32_t value)
+{
+    counter_corrupt_calls++;
+    counter_corrupt_recovered = recovered;
+    counter_corrupt_value = value;
+}
+
 void crux_update_port_progress(crux_update_state_t phase, uint32_t done, uint32_t total)
 {
     progress_calls++;
@@ -565,9 +761,46 @@ void crux_update_port_progress(crux_update_state_t phase, uint32_t done, uint32_
 
 medium_image_spec_t medium_image_default(uint8_t major, uint8_t minor, uint16_t revision)
 {
-    return (medium_image_spec_t){
-        {major, minor, revision, 7}, 3000, 0x00000020u, MEDIUM_LOAD_ADDRESS,
-        MEDIUM_HEADER_SIZE,          true, true,        true};
+    return (medium_image_spec_t){{major, minor, revision, 7},
+                                 3000,
+                                 0x00000020u,
+                                 MEDIUM_LOAD_ADDRESS,
+                                 MEDIUM_HEADER_SIZE,
+                                 true,
+                                 true,
+                                 true,
+                                 1,
+                                 MEDIUM_COUNTER_ENTRY_PROTECTED,
+                                 0};
+}
+
+#define TLV_SEC_CNT 0x50u
+#define TLV_EXTRA 0x60u /* a protected entry of another type, for size tests */
+
+/* The protected area's size for the spec: information header and entries. */
+static uint16_t protected_size_of(const medium_image_spec_t *spec)
+{
+    if (!spec->protected_area) {
+        return 0;
+    }
+    uint32_t size = 4u;
+    switch (spec->counter_entry) {
+    case MEDIUM_COUNTER_ENTRY_PROTECTED:
+        size += 8u;
+        break;
+    case MEDIUM_COUNTER_ENTRY_DUPLICATE:
+        size += 16u;
+        break;
+    case MEDIUM_COUNTER_ENTRY_SHORT:
+        size += 6u;
+        break;
+    default:
+        break;
+    }
+    if (spec->protected_extra != 0) {
+        size += 4u + spec->protected_extra;
+    }
+    return (uint16_t)size;
 }
 
 static size_t put_tlv(uint8_t *out, uint16_t type, const uint8_t *value, uint16_t length)
@@ -580,7 +813,9 @@ static size_t put_tlv(uint8_t *out, uint16_t type, const uint8_t *value, uint16_
 
 size_t medium_image_build(const medium_image_spec_t *spec, uint8_t *out, size_t capacity)
 {
-    const uint16_t protected_size = spec->protected_area ? 12u : 0u;
+    const uint16_t protected_size = protected_size_of(spec);
+    uint8_t counter[4];
+    put_u32(counter, spec->security_counter);
     memset(out, 0, capacity);
     put_u32(&out[0], 0x96f3b83du);
     put_u32(&out[4], spec->load_address);
@@ -599,11 +834,24 @@ size_t medium_image_build(const medium_image_spec_t *spec, uint8_t *out, size_t 
     }
     at += spec->body_size;
     if (spec->protected_area) {
-        static const uint8_t counter[4] = {1, 0, 0, 0};
         put_u16(&out[at], 0x6908u);
         put_u16(&out[at + 2], protected_size);
         at += 4u;
-        at += put_tlv(&out[at], 0x50u, counter, sizeof(counter));
+        if (spec->counter_entry == MEDIUM_COUNTER_ENTRY_PROTECTED ||
+            spec->counter_entry == MEDIUM_COUNTER_ENTRY_DUPLICATE) {
+            at += put_tlv(&out[at], TLV_SEC_CNT, counter, sizeof(counter));
+        }
+        if (spec->counter_entry == MEDIUM_COUNTER_ENTRY_DUPLICATE) {
+            at += put_tlv(&out[at], TLV_SEC_CNT, counter, sizeof(counter));
+        }
+        if (spec->counter_entry == MEDIUM_COUNTER_ENTRY_SHORT) {
+            at += put_tlv(&out[at], TLV_SEC_CNT, counter, 2u);
+        }
+        if (spec->protected_extra != 0) {
+            put_u16(&out[at], TLV_EXTRA);
+            put_u16(&out[at + 2], spec->protected_extra);
+            at += 4u + spec->protected_extra; /* zero bytes, cleared above */
+        }
     }
 
     uint8_t digest[CRUX_UPDATE_DIGEST_SIZE];
@@ -623,6 +871,9 @@ size_t medium_image_build(const medium_image_spec_t *spec, uint8_t *out, size_t 
         uint8_t signature[FAKE_SIGNATURE_SIZE];
         fake_signature(digest, signature);
         at += put_tlv(&out[at], 0x22u, signature, sizeof(signature));
+    }
+    if (spec->counter_entry == MEDIUM_COUNTER_ENTRY_UNPROTECTED) {
+        at += put_tlv(&out[at], TLV_SEC_CNT, counter, sizeof(counter));
     }
     put_u16(&out[info], 0x6907u);
     put_u16(&out[info + 2], (uint32_t)(at - info));
@@ -644,6 +895,35 @@ size_t medium_image_tlv_value_offset(const uint8_t *image, size_t size, uint16_t
         at += 4u + l;
     }
     return 0;
+}
+
+/* The digest of the range that the SHA-256 entry covers: header, body and protected area. */
+static void covered_digest(const uint8_t *image, uint8_t digest[CRUX_UPDATE_DIGEST_SIZE])
+{
+    uint32_t header = image[8] | (image[9] << 8);
+    uint32_t protected_size = image[10] | (image[11] << 8);
+    fake_hash_t h;
+    fake_hash_init(&h);
+    fake_hash_update(&h, image, header + read_u32(&image[12]) + protected_size);
+    fake_hash_final(&h, digest);
+}
+
+void medium_image_reseal_digest(uint8_t *image, size_t size)
+{
+    size_t at = medium_image_tlv_value_offset(image, size, 0x10u);
+    if (at != 0) {
+        covered_digest(image, &image[at]);
+    }
+}
+
+void medium_image_sign_with_untrusted_key(uint8_t *image, size_t size)
+{
+    size_t at = medium_image_tlv_value_offset(image, size, 0x22u);
+    if (at != 0) {
+        uint8_t digest[CRUX_UPDATE_DIGEST_SIZE];
+        covered_digest(image, digest);
+        fake_signature_by(digest, UNTRUSTED_KEY, &image[at]);
+    }
 }
 
 /* ---- source ---- */

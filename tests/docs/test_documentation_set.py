@@ -7,6 +7,7 @@ These tests pin the owner decisions for the documentation clean-up: one rulebook
 
 import os
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -84,6 +85,46 @@ class OneRulebook(unittest.TestCase):
             for sentence in re.split(r"(?<=[.;])\s", flat(page)):
                 if claim.search(sentence):
                     self.assertRegex(sentence, r"framework(?: workflows|-\*\.yml)", f"{page}: {sentence}")
+
+
+class TemplateCheckTier(unittest.TestCase):
+    """The application template built through its own manifest runs on native_sim in the full tier."""
+
+    def test_the_template_job_runs_in_the_full_tier(self):
+        checks = [check for check in tomllib.loads(read("scripts/ci/checks.toml"))["check"]
+                  if check["job"] == "framework-template"]
+        self.assertTrue(checks)
+        for check in checks:
+            with self.subTest(check=check["id"]):
+                self.assertIn("full", check.get("tiers", ["full"]))
+                # The default scope code skips a documentation-only change, which the pages must say.
+                self.assertEqual("code", check.get("scope", "code"))
+
+    def test_the_pages_say_a_documentation_only_change_skips_the_template_job(self):
+        for page, claim in (("docs/component-readiness.md", "every ready pull request"),
+                            ("docs/ci.md", "every ready pull request"),
+                            ("docs/product-composition.md", "every ready pull request")):
+            for sentence in re.split(r"(?<=[.;|])\s", flat(page)):
+                if claim in sentence and "template" in sentence:
+                    with self.subTest(page=page):
+                        self.assertIn("not documentation-only", sentence)
+
+    def test_the_framework_pages_do_not_say_the_template_check_runs_on_every_change(self):
+        for page in ("docs/framework/dependencies.md", "docs/framework/architecture.md",
+                     "docs/framework/design/controller-framework.md"):
+            for sentence in re.split(r"(?<=[.|])\s", flat(page)):
+                if "every change" in sentence and "template" in sentence:
+                    with self.subTest(page=page, sentence=sentence):
+                        self.assertIn("documentation-only", sentence)
+
+    def test_component_readiness_does_not_call_the_template_build_nightly_only(self):
+        row = next(line for line in read("docs/component-readiness.md").splitlines()
+                   if line.startswith("| Application template `templates/product` |"))
+        self.assertNotIn("nightly only", row)
+        self.assertNotIn("`tests/framework/template/run.sh`, nightly;", row)
+
+    def test_the_test_foundation_page_does_not_call_the_manifest_route_unrun_on_native_sim(self):
+        self.assertNotIn("not a `native_sim` run", flat("docs/test-foundation-proposal.md"))
 
 
 class ReleaseNotesNotChangeLog(unittest.TestCase):
@@ -518,7 +559,7 @@ class StartingPointAndReadinessSummary(unittest.TestCase):
     def test_component_readiness_opens_with_a_summary_table_before_the_readiness_table(self):
         text = read("docs/component-readiness.md")
         summary = text.index(SUMMARY_HEADER)
-        self.assertLess(summary, text.index("\n## How to read this\n"))
+        self.assertLess(summary, text.index("\n## Definitions\n"))
         self.assertLess(summary, text.index("| Component or item | Portable core status |"))
 
     def test_each_summary_cell_quotes_the_readiness_row_of_its_component(self):

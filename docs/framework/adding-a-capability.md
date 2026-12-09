@@ -65,10 +65,20 @@ The tooling tests are ordinary `unittest` files that read the repository's files
 
 ### 2.1 Limits and budget
 
-The base image has one row in `tests/framework/fixture/image/budgets/limits.json`, with the placeholder margin of 25 percent free in every region.
+The base image has one row in `tests/framework/fixture/image/budgets/limits.json`, with the confirmed margin of 25 percent free in every region.
 A capability changes the size of the image, and the `Budget base` job measures it. Do not change a limit in the
 same pull request to make a build pass: the file's own comment says a change to it is a reviewed change. A new image
 needs its row first, in its own commit, because `scripts/framework/budgets/check.py` fails a configuration that has no row.
+
+The job also compares the image with `tests/framework/fixture/image/budgets/baseline.json` and warns when:
+
+- a region or report total grows by 2 percent or more of its baseline value;
+- a region that had 0 bytes in the baseline starts to be used;
+- a measured region or report total, or the whole configuration, has no baseline value;
+- a baseline value names a region that the job did not measure.
+
+A warning does not fail the job. If the change is intended, replace the
+`base` entry of the baseline with the entry that the job prints, in the same pull request, and say why in its description.
 
 ### 2.2 The policy as plain C
 
@@ -304,7 +314,7 @@ asks for the three boundary files to change together.
   framework's CI (CONTRIBUTING, "The framework", and [framework checks](contributing.md#the-workspace-manifest)); `docs/framework/dependencies.md` lists its projects.
 - `tests/framework/fixture/image/budgets/limits.json`: its own `_comment` says that a change there is a reviewed change; CONTRIBUTING says a
   limit is not changed in the same pull request to make a change pass.
-- `scripts/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/pin_evidence.py`: the files under `scripts/` and `.github/` are protected paths of AGENTS.md, and
-  `.gitleaksignore` and `Jenkinsfile` are not. All of them hold the checks or the licence gate of the Mbed TLS group, and a
+- `scripts/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/budgets/` (the size budget scripts; see the [source map](architecture.md#source-map)): the files under `scripts/` and `.github/` and the `Jenkinsfile` are protected paths of AGENTS.md, and
+  `.gitleaksignore` is not. All of them hold the checks or the licence gate of the Mbed TLS group, and a
   reviewer should look at a change to them.
 - `CONTRIBUTING.md` itself.

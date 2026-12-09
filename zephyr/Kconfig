@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 menuconfig CRUX_MODULE
 	bool "Crux Zephyr module"
 	default y
@@ -367,6 +368,25 @@ config CRUX_UPDATE_AGENT
       signature check through PSA Crypto. The composition supplies the public key and the progress
       hook (components/update_agent/ports/zephyr/update_agent_zephyr.h).
 
+config CRUX_UPDATE_AGENT_COUNTER_STORE
+    bool
+    help
+      Selected by a provider of the update agent's security counter store, its corrupt-store
+      report and its provisioning caller (components/update_agent/src/update_agent_port.h). The
+      provider keeps two independent copies, and its storage must survive a product reset and any
+      erase of product data: it must not share storage with the attempt record, the settings or a
+      file system that a factory reset erases. Crux has no such provider yet; the native_sim test
+      application selects it with a fake store.
+
+config CRUX_UPDATE_AGENT_COUNTER
+    bool "Experimental: refuse an image whose security counter is below the stored minimum"
+    depends on CRUX_UPDATE_AGENT && CRUX_UPDATE_AGENT_COUNTER_STORE
+    help
+      Experimental (docs/update-agent-contract.md, gate G8). Before staging, the update agent
+      compares the candidate's signed security counter with the higher of the stored minimum and
+      the running image's verified counter, and refuses a lower one. It raises the stored minimum
+      after a confirmed test boot. Needs a counter store provider (CRUX_UPDATE_AGENT_COUNTER_STORE).
+
 config CRUX_FILE_SIMULATOR
     bool "Crux File VFS simulator candidate"
     depends on CRUX_MODULE && BOARD_NATIVE_SIM && FLASH_SIMULATOR && FILE_SYSTEM
@@ -671,6 +691,9 @@ config CRUX_WEB_SEND_TIMEOUT_MS
     help
       A small response is about twenty sends in one callback, and each can wait this long while the
       server thread serves nobody else. A stall past the inactivity timer also closes other clients.
+      The web adapter's build-local server patch (patches/zephyr/http-header-deadline.patch) sets it
+      on every accepted socket, so it also bounds the plain answers that the server sends itself,
+      such as its 404, to a client that never reads them (Issue #729).
 
 config CRUX_WEB_RESPONSE_PIECE
     int "Bytes of a response body passed to the server at a time"
@@ -691,7 +714,7 @@ config CRUX_WEB_REQUEST_DEADLINE_MS
       client that trickles a body. A composition passes this in crux_web_config_t.
 
 config CRUX_WEB_HEADER_DEADLINE_MS
-    int "Longest time from a request's first byte to the end of its headers"
+    int "Longest time from a request's first byte to the end of its headers or self-answered body"
     default 10000
     range 100 600000
     help
@@ -699,12 +722,14 @@ config CRUX_WEB_HEADER_DEADLINE_MS
       callback, so without this a client that trickles an incomplete request head holds a client
       slot for as long as the parser accepts headers. The web adapter builds the server with a
       build-local patch (patches/zephyr/http-header-deadline.patch) that closes such a client this
-      long after the request's first byte, whatever it sends meanwhile. A client idle between
+      long after the request's first byte, whatever it sends meanwhile. The same deadline covers
+      any request that the server has answered itself while its body is pending, for example with
+      a plain 404 or 405, because that body runs no callback (Issue #529). A client idle between
       requests stays under the inactivity timer, and the body of a request that reaches a route
       under CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
-      inactivity timeout of 10 s (Issue #268). Two limits remain: a client that reconnects holds a
-      slot for up to this long per connection, and a body trickled after a plain 404 or 405 that the
-      server sends itself runs no callback and has no time limit (Issue #529).
+      inactivity timeout of 10 s (Issue #268). A client that reconnects holds a slot for up to this
+      long per connection. A client that never reads the server's answers is bounded by
+      CONFIG_CRUX_WEB_SEND_TIMEOUT_MS per answer (Issue #729).
 
 config CRUX_WEB_PLAIN_HTTP_FOR_TESTS
     bool "Plain HTTP on loopback, for tests of the adapter only"

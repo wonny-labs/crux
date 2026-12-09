@@ -57,6 +57,8 @@ If you received an archive instead of a clone, the [Tutorial's troubleshooting](
 - Make the parent folder an empty folder that is used only for Crux.
 - Do not clone directly into your home directory. Its parent would be your whole home directory, which would be mounted into the container and filled with west checkouts.
 
+Before the container is created, and again each time it starts, [`scripts/check-devcontainer-parent.sh`](../scripts/check-devcontainer-parent.sh) (the `initializeCommand` of `devcontainer.json`) checks the parent folder on the host. It stops with a message if the parent folder is `/`, your home directory or a folder that holds it, or the Windows system drive, such as `/mnt/c`. It also stops if the parent folder, or a folder in it, holds home-directory files such as `.ssh`, `.bashrc` or `NTUSER.DAT`, or if a folder in it cannot be searched. Move the clone as the message says, then open the container again.
+
 A clone in a folder named `crux-pilot` also works, with a note; [Old name crux-pilot](product-composition.md#old-name-crux-pilot) says how to rename it.
 
 One layout, on the host and in the container:

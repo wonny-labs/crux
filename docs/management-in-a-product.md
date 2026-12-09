@@ -55,7 +55,8 @@ What is **not built**, and so is the product's work or an open decision:
 | **A frontend.** | The product builds its own. Crux serves a built folder. | [Web guide](../web/README.md) |
 | **Interface binding.** | Which interface a listener binds is the composition's. Both listeners can be bound to one IPv4 address: `CONFIG_CRUX_WEB_BIND_ADDRESS` and `CONFIG_CRUX_SSH_BIND_ADDRESS`, empty by default, which keeps every address. The RT1060-EVKB bench image sets both. Zephyr's HTTP server falls back to every address for a text that is not an address, so `crux_web_start()` returns `CRUX_WEB_ERR_FAILED` for a web bind text that is not an address of an enabled family, and the server does not start (`native_sim`, `tests/native/web_http/bad-bind.conf`). | [Integrated image](ssh-integrated-image.md#what-a-consumer-uses-and-what-is-test-only), [RT1060 report](rt1060-management-image-feasibility.md#listeners-d10) |
 | Persisting a configuration or network change | No provider until Issue #16. A save answers `not_supported`. | [Management APIs](web-management-apis.md) |
-| `GET /api/v1/events`, web file upload and download, a browser console | Not built. | [Security event contract](security-event-contract.md), [Issue #188](https://github.com/wonny-labs/crux/issues/188), [Issue #204](https://github.com/wonny-labs/crux/issues/204) |
+| `GET /api/v1/events` | Built: name `CRUX_WEB_MANAGEMENT_EVENTS_ROUTES` to `crux_web_routes()` and give `events.read` to the roles that may read security events. Host tests only. | [Security event contract](security-event-contract.md#read-over-https) |
+| Web file upload and download, a browser console | Not built. | [Issue #188](https://github.com/wonny-labs/crux/issues/188), [Issue #204](https://github.com/wonny-labs/crux/issues/204) |
 | A board | Nothing ran on one. A Mbed-profile image for RT1060-EVK Rev B that is meant to run there (HTTPS only, a test-only first account, a RAM disk) is written; `psa-crypto.yml` cross-builds it without flashing on each pull request and push to `main` that changes more than documentation, and the image has not run: [RT1060 Mbed management image](rt1060-mbed-management-image.md). | Every document above |
 
 ## Steps
@@ -368,6 +369,7 @@ Crux gives the erase, and the product gives the trigger and the code that uses i
 
    The two removals are for a [Settings File](emmc-reliance-composition.md#selection) provider of Configuration; leave them out without one.
    Add the product's own data, such as files of the file service, according to the product's policy.
+   Never erase the update agent's security counter store: it must survive a factory reset ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
 3. Call it at the right point:
    - **Button:** after `crux_security_event_init()`, the mount, the File bindings and `crux_credential_start()`, and before the settings are initialised (`crux_config_zephyr_init()` in `<crux/configuration_zephyr.h>`) and `crux_access_init()` ([boot order](#boot-order)).
    - **Command:** from the handler. Stop whatever saves settings first, because a save that runs after the removal writes the file again.

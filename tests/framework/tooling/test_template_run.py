@@ -31,23 +31,63 @@ NATIVE_OPTIONS = ("CONFIG_ZEPHYR_CRUX_MODULE=y", "CONFIG_CRUX_FRAMEWORK=y",
                   "CONFIG_CRUX_FRAMEWORK_SUPERVISION=y", "CONFIG_CRUX_FRAMEWORK_MANAGEMENT=y",
                   "CONFIG_CRUX_FRAMEWORK_CLI_SERIAL=y", "CONFIG_CRUX_FRAMEWORK_TIME_SYNC=y")
 BOARD_OPTIONS = NATIVE_OPTIONS + ("CONFIG_STACK_CANARIES=y", "CONFIG_HW_STACK_PROTECTION=y", "CONFIG_RETENTION=y")
+# The signed build: the application as MCUboot's RAM load image, and MCUboot as
+# templates/product/app/sysbuild/ configures it.
+SIGNED_OPTIONS = ("CONFIG_BOOTLOADER_MCUBOOT=y", "CONFIG_MCUBOOT_BOOTLOADER_MODE_RAM_LOAD_WITH_REVERT=y")
+MCUBOOT_OPTIONS = ("CONFIG_BOOT_RAM_LOAD=y", "CONFIG_BOOT_RAM_LOAD_REVERT=y", "CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256=y",
+                   "CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_START=0x80000000",
+                   "CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_SIZE=33554432")
 
 # A fake west: `west build ... -d DIR ...` writes the outputs of a build into DIR from the variables
-# FAKE_CONFIG and FAKE_DTS, and the module list names FAKE_MODULE; anything else fails.
+# FAKE_CONFIG and FAKE_DTS, and the module list names FAKE_MODULE. With --sysbuild it writes the
+# image folders app (FAKE_CONFIG with FAKE_SIGNED_CONFIG) and mcuboot (FAKE_MCUBOOT_CONFIG) as
+# sysbuild does, without the output named by FAKE_SKIP. Anything else fails.
 FAKE_WEST = """#!/usr/bin/env bash
 set -euo pipefail
+if [[ "$1" == spdx ]]; then
+    echo "west $*"
+    exit "${FAKE_SPDX:-0}"
+fi
 [[ "$1" == build ]] || exit 9
 dir=
+sysbuild=
 while [[ $# -gt 0 ]]; do
     if [[ "$1" == -d ]]; then dir=$2; shift; fi
+    if [[ "$1" == --sysbuild ]]; then sysbuild=1; fi
     shift
 done
+if [[ -n "$sysbuild" ]]; then
+    rm -rf "$dir"  # as -p always does
+    mkdir -p "$dir/app/zephyr" "$dir/mcuboot/zephyr"
+    printf '%b' "$FAKE_CONFIG$FAKE_SIGNED_CONFIG" > "$dir/app/zephyr/.config"
+    printf '%b' "$FAKE_DTS" > "$dir/app/zephyr/zephyr.dts"
+    printf '%b' "$FAKE_MCUBOOT_CONFIG" > "$dir/mcuboot/zephyr/.config"
+    for output in app/zephyr/zephyr.bin app/zephyr/zephyr.signed.bin app/zephyr/zephyr.signed.confirmed.bin \\
+        mcuboot/zephyr/zephyr.bin; do
+        [[ "$output" == "${FAKE_SKIP:-}" ]] || printf x > "$dir/$output"
+    done
+    exit 0
+fi
 mkdir -p "$dir/zephyr"
 printf '%b' "$FAKE_CONFIG" > "$dir/zephyr/.config"
 printf '%b' "$FAKE_DTS" > "$dir/zephyr/zephyr.dts"
 printf '%s:%s\\n' crux "$FAKE_MODULE" > "$dir/zephyr_modules.txt"
 : > "$dir/zephyr/zephyr.bin"
 : > "$dir/zephyr/zephyr.elf"
+"""
+# A fake Python for the signed build: `-m pip` does nothing, and `imgtool.py verify -k KEY IMAGE`
+# prints its arguments and exits with FAKE_VERIFY (0 by default).
+FAKE_PYTHON = """#!/usr/bin/env bash
+[[ "$1" == -m && "$2" == pip ]] && exit 0
+if [[ "$1" == */imgtool.py ]]; then
+    echo "imgtool $*"
+    exit "${FAKE_VERIFY:-0}"
+fi
+if [[ "$1" == */check-spdx-output.py ]]; then
+    echo "check-spdx-output $*"
+    exit 0
+fi
+exit 9
 """
 # A host timeout for any host: drop -k SECONDS and the duration, run the rest.
 FAKE_TIMEOUT = """#!/usr/bin/env bash
@@ -75,6 +115,13 @@ class Fakes:
         self.bin.mkdir()
         executable(self.bin / "west", FAKE_WEST)
         executable(self.bin / "timeout", FAKE_TIMEOUT)
+        executable(self.bin / "python", FAKE_PYTHON)
+        # MCUboot as west update fetches it with the group crux-boot on.
+        mcuboot = self.folder / "bootloader" / "mcuboot"
+        (mcuboot / "scripts").mkdir(parents=True)
+        (mcuboot / "scripts" / "requirements.txt").write_text("")
+        (mcuboot / "scripts" / "imgtool.py").write_text("")
+        (mcuboot / "root-ec-p256.pem").write_text("public test key stand-in\n")
 
     def image(self, lines, status=0):
         exe = self.folder / "build" / "native_sim" / "zephyr" / "zephyr.exe"
@@ -85,7 +132,7 @@ class Fakes:
     def run(self, step, **env):
         return subprocess.run(["bash", str(RUN), step, str(self.folder)], capture_output=True, text=True,
                               env={**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
-                                   "CRUX_TEMPLATE_ANY_HOST": "1", **env})
+                                   "CRUX_TEMPLATE_ANY_HOST": "1", "PYTHON": str(self.bin / "python"), **env})
 
     def close(self):
         self._dir.cleanup()
@@ -123,9 +170,12 @@ class BuildSteps(unittest.TestCase):
         self.fakes = Fakes()
         self.addCleanup(self.fakes.close)
 
-    def build(self, step, options, dts="crux-watchdog0 crux_framework_storage crux_framework_retained\n", module=None):
+    def build(self, step, options, dts="crux-watchdog0 crux_framework_storage crux_framework_retained\n", module=None,
+              signed=SIGNED_OPTIONS, mcuboot=MCUBOOT_OPTIONS, **env):
         module = module or str(self.fakes.folder / "crux")
-        return self.fakes.run(step, FAKE_CONFIG="\\n".join(options) + "\\n", FAKE_DTS=dts, FAKE_MODULE=module)
+        return self.fakes.run(step, FAKE_CONFIG="\\n".join(options) + "\\n", FAKE_DTS=dts, FAKE_MODULE=module,
+                              FAKE_SIGNED_CONFIG="".join(f"{o}\\n" for o in signed),
+                              FAKE_MCUBOOT_CONFIG="".join(f"{o}\\n" for o in mcuboot), **env)
 
     def test_the_native_sim_build_passes_with_the_framework_of_the_workspace(self):
         result = self.build("build", NATIVE_OPTIONS)
@@ -154,6 +204,59 @@ class BuildSteps(unittest.TestCase):
             with self.subTest(missing=missing):
                 self.assertEqual(1, self.build("board", [o for o in BOARD_OPTIONS if o != missing]).returncode)
         self.assertEqual(1, self.build("board", BOARD_OPTIONS, dts="crux_framework_storage\n").returncode)
+
+    def test_the_board_step_also_builds_and_verifies_the_signed_image(self):
+        result = self.build("board", BOARD_OPTIONS)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        key = self.fakes.folder / "bootloader" / "mcuboot" / "root-ec-p256.pem"
+        signed = self.fakes.folder / "build" / "signed" / "app" / "zephyr" / "zephyr.signed.bin"
+        self.assertIn(f"imgtool {key.parent}/scripts/imgtool.py verify -k {key} {signed}", result.stdout)
+        self.assertIn("published development key", result.stdout)
+
+    def test_the_signed_build_needs_the_mcuboot_image_of_the_product_and_the_mode(self):
+        for missing in SIGNED_OPTIONS:
+            with self.subTest(missing=missing):
+                self.assertEqual(1, self.build("board", BOARD_OPTIONS,
+                                               signed=[o for o in SIGNED_OPTIONS if o != missing]).returncode)
+        for missing in MCUBOOT_OPTIONS:
+            with self.subTest(missing=missing):
+                self.assertEqual(1, self.build("board", BOARD_OPTIONS,
+                                               mcuboot=[o for o in MCUBOOT_OPTIONS if o != missing]).returncode)
+
+    def test_the_signed_build_keeps_the_options_of_a_product_build(self):
+        # A development option in the signed application fails it, though the plain build passed.
+        self.assertEqual(1, self.build("board", BOARD_OPTIONS, signed=SIGNED_OPTIONS + ("CONFIG_SHELL=y",)).returncode)
+
+    def test_mcuboot_shares_no_boot_data_with_the_template(self):
+        # The framework's retained region sits where Crux's boot composition puts the shared data.
+        for option in ("CONFIG_BOOT_SHARE_DATA=y", "CONFIG_BOOT_SHARE_BACKEND_RETENTION=y"):
+            with self.subTest(option=option):
+                self.assertEqual(1, self.build("board", BOARD_OPTIONS, mcuboot=MCUBOOT_OPTIONS + (option,)).returncode)
+
+    def test_the_signed_build_needs_every_image(self):
+        for output in ("app/zephyr/zephyr.signed.bin", "app/zephyr/zephyr.signed.confirmed.bin",
+                       "mcuboot/zephyr/zephyr.bin"):
+            with self.subTest(output=output):
+                self.assertEqual(1, self.build("board", BOARD_OPTIONS, FAKE_SKIP=output).returncode)
+
+    def test_the_signed_build_fails_when_the_signature_does_not_verify(self):
+        self.assertEqual(1, self.build("board", BOARD_OPTIONS, FAKE_VERIFY="1").returncode)
+
+    def test_the_signed_build_writes_and_checks_the_sbom_of_the_application_image(self):
+        # docs/product-release.md runs west spdx on the image folder of a sysbuild build.
+        result = self.build("board", BOARD_OPTIONS)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        app = self.fakes.folder / "build" / "signed" / "app"
+        self.assertIn(f"west spdx -d {app}\n", result.stdout)
+        self.assertIn(f"west spdx -d {app} --spdx-version 3.0 -s {app}/spdx3\n", result.stdout)
+        self.assertIn(f"check-spdx-output.py --spdx2 {app}/spdx --spdx3 {app}/spdx3", result.stdout)
+        self.assertEqual(1, self.build("board", BOARD_OPTIONS, FAKE_SPDX="1").returncode)
+
+    def test_the_signed_build_needs_mcuboot_in_the_workspace(self):
+        (self.fakes.folder / "bootloader" / "mcuboot" / "root-ec-p256.pem").unlink()
+        result = self.build("board", BOARD_OPTIONS)
+        self.assertEqual(1, result.returncode)
+        self.assertIn("crux-boot", result.stderr)
 
 
 class Script(unittest.TestCase):
@@ -237,8 +340,10 @@ class Script(unittest.TestCase):
                 self.assertEqual(2, result.returncode, result.stderr)
 
     def test_every_build_uses_the_verified_zephyr_gate(self):
-        self.assertEqual(2, self.text.count("west build -p always"))
-        self.assertEqual(3, self.text.count("CRUX_REQUIRE_VERIFIED_ZEPHYR=ON"))
+        self.assertEqual(3, self.text.count("west build -p always"))
+        self.assertEqual(4, self.text.count("CRUX_REQUIRE_VERIFIED_ZEPHYR=ON"))
+        # The signed build is a sysbuild build of the same application for the same board.
+        self.assertIn('west build -p always --sysbuild -b "$board" -d "$folder/build/signed" product-x/app', self.text)
         self.assertIn("mimxrt1060_evk@B/mimxrt1062/qspi", self.text)
         self.assertIn("native_sim/native/64", self.text)
 

@@ -248,6 +248,10 @@ description = "The Angular sample and the shared browser cases"
 env = { CRUX_REQUIRE_ANGULAR = "1" }
 [jobs.docs]
 description = "Documentation link and anchor checks"
+# The secret scan has a job of its own: within a job the first failing check stops the job, so no
+# other check runs before it. It reads only the checkout and needs no west workspace.
+[jobs.secret-scan]
+description = "Secret scan of every tracked file with Gitleaks"
 [jobs.coverage-host]
 description = "Host coverage of Core and the framework, and the one coverage gate"
 [jobs.coverage-native-sim]
@@ -256,7 +260,7 @@ description = "Advisory native_sim coverage"
 # The framework jobs: their clone is the folder crux of a west workspace folder (see the top of
 # this file).
 [jobs.framework-tooling]
-description = "Tooling tests, secret scan, SPDX headers, the retired-name check and the template check"
+description = "Tooling tests, SPDX headers and the template check"
 [jobs.framework-pins]
 description = "West pins: the contract check, the Mbed-only checks and two negative controls"
 [jobs.framework-host-OFF]
@@ -274,7 +278,7 @@ env = { BOARD = "mimxrt1060_evk@B//qspi" }
 description = "base build (base image, native_sim and RT1060-EVKB)"
 env = { BOARD = "mimxrt1060_evk@B//qspi" }
 [jobs.framework-static]
-description = "Static analysis: clang-format and clang-tidy"
+description = "Static analysis: clang-tidy"
 
 # The Budget jobs build minimal and the base image and check their static resource use against
 # tests/framework/fixture/image/budgets/limits.json with scripts/ci/budget.sh, which reads CONFIG, CONF, OVERLAY and REQUIRE.
@@ -448,6 +452,19 @@ fast = "always"
 id = "core-framework-boundary"
 job = "host"
 run = "python3 scripts/check-core-framework-boundary.py"
+fast = "always"
+
+# Check B-4, its retired-name half: no file of the repository uses a retired framework name of
+# the former separate framework repository (the old prefix, CMake target or header path that
+# scripts/framework/rename-map.tsv maps). The retained
+# records and the rename tool are left out. The other half of B-4 has no check yet.
+[[check]]
+id = "retired-prefix-check"
+job = "host"
+run = '''
+python scripts/framework/check_retired_prefix.py
+'''
+scope = "always"
 fast = "always"
 
 # --- host-build-tests ---------------------------------------------------------------------------
@@ -1026,6 +1043,18 @@ run = "python3 scripts/check_docs.py"
 scope = "always"
 fast = "always"
 
+# --- secret-scan --------------------------------------------------------------------------------
+
+# The secret scan of criterion 41, on every change: Gitleaks at a pinned release over the checkout.
+[[check]]
+id = "secret-scan"
+job = "secret-scan"
+run = '''
+scripts/ci/secret-scan.sh
+'''
+scope = "always"
+fast = "always"
+
 # --- coverage -----------------------------------------------------------------------------------
 # Host coverage runs in the full tier, so every ready change measures it (ADR-0009 T11); like the
 # Zephyr jobs it skips documentation-only changes, also after a merge. A change to the framework's
@@ -1085,16 +1114,6 @@ CRUX_FRAMEWORK_REQUIRE_CMAKE=1 python -m unittest discover -s tests/framework/to
 scope = "always"
 fast = "always"
 
-# The secret scan of criterion 41, on every change: Gitleaks at a pinned release over the checkout.
-[[check]]
-id = "secret-scan"
-job = "framework-tooling"
-run = '''
-scripts/ci/secret-scan.sh
-'''
-scope = "always"
-fast = "always"
-
 # Every covered first-party file starts with the licence identifier line. The list of the
 # files that predate the check is in the script and can only get shorter.
 [[check]]
@@ -1102,19 +1121,6 @@ id = "spdx"
 job = "framework-tooling"
 run = '''
 python scripts/framework/check_spdx.py
-'''
-scope = "always"
-fast = "always"
-
-# Check B-4, its retired-name half: no file of the repository uses a retired framework name of
-# the former separate framework repository (the old prefix, CMake target or header path that
-# scripts/framework/rename-map.tsv maps). The retained
-# records and the rename tool are left out. The other half of B-4 has no check yet.
-[[check]]
-id = "retired-prefix-check"
-job = "framework-tooling"
-run = '''
-python scripts/framework/check_retired_prefix.py
 '''
 scope = "always"
 fast = "always"
@@ -1426,7 +1432,8 @@ for name in mbedtls tf-psa-crypto; do
 done
 python -m pip install -r zephyr/scripts/requirements-base.txt \
   -r zephyr/scripts/requirements-build-test.txt \
-  -r zephyr/scripts/requirements-run-test.txt
+  -r zephyr/scripts/requirements-run-test.txt \
+  -c crux/scripts/requirements-constraints.txt
 '''
 fast = ["framework-scenarios", "framework-product", "framework-management"]
 
@@ -1797,17 +1804,9 @@ grep -q '^framework/' "$report" || { echo "no framework/ row in the table: $repo
 '''
 
 # --- framework-static ----------------------------------------------------------------------------
-# The tool versions are pinned: another clang-format or clang-tidy may report differently.
-# scripts/check-format.sh and scripts/framework/analyze_host.py also check the version they run.
-# framework-format runs the same script as the check format of the host job.
-
-[[check]]
-id = "framework-format"
-job = "framework-static"
-run = '''
-./scripts/check-format.sh
-'''
-fast = ["framework-product", "framework-management", "framework-host-tests", "framework-scenarios"]
+# The clang-tidy version is pinned: another version may report differently.
+# scripts/framework/analyze_host.py also checks the version it runs. The format check of every C
+# file is the check format of the host job.
 
 # Configures tests/framework/host for its compile database and analyses every source in it with the
 # checks of .clang-tidy. The sources that are not in the database (the ones that need Zephyr)
@@ -2182,7 +2181,7 @@ done
 for name in mbedtls tf-psa-crypto; do
   test -d "modules/crypto/$name" || { echo "missing $name" >&2; exit 1; }
 done
-python -m pip install -r zephyr/scripts/requirements-base.txt
+python -m pip install -r zephyr/scripts/requirements-base.txt -c crux/scripts/requirements-constraints.txt
 '''
 scope = "framework-rebuild"
 
@@ -2419,7 +2418,7 @@ west list --all -f '{name} {active}' > list-frozen.txt
 cat list-frozen.txt
 python crux/scripts/framework/check_mbed_only.py --crux-is-manifest --mode mbed < list-frozen.txt
 west update
-python -m pip install -r zephyr/scripts/requirements-base.txt
+python -m pip install -r zephyr/scripts/requirements-base.txt -c crux/scripts/requirements-constraints.txt
 west crux-pins
 '''
 scope = "framework-release"
