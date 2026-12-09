@@ -19,7 +19,7 @@ The owner wants every board-dependent step of the secure boot work in one bench 
 
 ## 2. Blocks at a glance
 
-Blocks run in this order. **Part 1** needs none of #165. **Part 2** starts with the gate G and needs a recorded decision on #165. **Part 3** is optional and separate.
+Blocks run in this order. **Part 1** needs none of #165. **Part 2** starts with the gate G and needs the owner's gate on #165 to be met (block G). **Part 3** is optional and separate.
 
 | Part | Block | What | Needs #165 | Can run now | Estimate (bench time) |
 | --- | --- | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ Blocks run in this order. **Part 1** needs none of #165. **Part 2** starts with 
 | 1 | P | Preflight: SW4, probe, double backup, slot 1 header check | No | Yes | 20 min |
 | 1 | T0 | Restore point boots, identity | No | Yes | 10 min after P |
 | 1 | N | [#309](https://github.com/wonny-labs/crux/issues/309): does a damaged first sector fall through to the serial downloader. Open configuration, no fuses | No (the ROM and the probe write; the bootloader does not) | Yes, for the observation. The flashloader recovery is **blocked** (origin and licence not decided) | 30 min without the flashloader recovery, 60 min or more with it |
-| 2 | G | Gate: the task record states the decision on #165 | | | 0 |
+| 2 | G | Gate: the task record states that the owner's gate on #165 is met | | Not met today (block G) | 0 |
 | 2 | T1 | MCUboot and the signed, confirmed application, two boots | **Yes** (`copy_done` write) | After G | 15 min |
 | 2 | M1 | Boot-time measurement, tinycrypt backend (D9) | **Yes** (needs MCUboot running; Inference: the resets write nothing) | After T1 | 10 min |
 | 2 | IS-T4 | Shared boot data present at application start (Q4) | **Yes** | **Pending**: the test image does not exist | 15 min once the image exists |
@@ -39,19 +39,19 @@ Blocks run in this order. **Part 1** needs none of #165. **Part 2** starts with 
 
 **Estimates** use the repository's measured Commander rates (at most 4.52 s per 128 KiB to load, about 4.9 s per 128 KiB to read back; [image profiles](board-image-profiles.md), decision 26): reading the 6 MiB backup takes about 4 min and is done twice, one 3 MiB slot load plus verify takes about 4 min, and a slot erase has no recorded duration, so each refusal case waits 360 s (the procedure's figure). Part 1 is about 1 h to 1.5 h, Part 2 about 2 h to 2.5 h (T1 15 + M1 10 + T2 to T4b 65 + T5 30 = 120 min, plus 15 min for IS-T4 once it exists), Part 3 about 3 h (30 + 14 x 10 = 170 min). Part 3 is the only part where the board's power is cut. These are **Estimates**, not measurements.
 
-**Splitting.** Part 1 needs neither the development key nor the hardware build (B0a only). Part 1 and Part 2 are separate sessions if #165 is not closed on the day (see [section 6](#6-splitting-the-session)). Part 3 is always its own session.
+**Splitting.** Part 1 needs neither the development key nor the hardware build (B0a only). Part 1 and Part 2 are separate sessions if the owner's gate on #165 is not met on the day (see [section 6](#6-splitting-the-session)). Part 3 is always its own session.
 
 ## 3. Consolidated approval checklist
 
 The procedure requires the person who owns the board to approve each hardware step in the task record, with the record reference written down before the step ([procedure section 2](secure-boot-board-test-procedure.md#2-safety-and-approvals)). This list is built so that the owner can write it into the task record once; an operator then cites the item ID of each step as its approval reference (`evidence_dir.py session --approval`). **This page grants none of it.** An approval from an earlier task does not carry over ([`AGENTS.md`](../AGENTS.md)), so the owner writes this list into the record of the task that runs the session.
 
-**Recommendation.** Approve Part 1 (H1 to H5) now. Approve Part 2 (H7, H8, H9, and DS if the session is split) only together with a recorded statement under D165, and keep H6, H10, H11 and H12 not approved until their conditions are met. Reason: Part 1 touches nothing that #165 covers and settles the recovery routes that Part 2 relies on; Part 2's bootloader writes are the exact risk #165 names. The alternative is to approve everything at once and write D165 as "run with the finding open": that is quicker, but the first MCUboot run then writes and erases NOR on a path the #22 matrix did not close, with a backup that stops 2 MiB short of the flash.
+**Recommendation.** Approve Part 1 (H1 to H5) now. Approve Part 2 (H7, H8, H9, and DS if the session is split) only together with a recorded statement under D165, and keep H6, H10, H11 and H12 not approved until their conditions are met. Reason: Part 1 touches nothing that #165 covers and settles the recovery routes that Part 2 relies on; Part 2's bootloader writes are the exact risk #165 names. Running Part 2 with the finding open is not an option: the owner's gate on #165 does not allow it, and only a new owner decision could change that.
 
 **Every item below is not approved until the owner writes it into the task record.** The Default column says what a blank answer means.
 
 | ID | What the owner approves | Covers | Default |
 | --- | --- | --- | --- |
-| **D165** | The decision on [#165](https://github.com/wonny-labs/crux/issues/165): (a) it is closed, reference: ___; or (b) Part 2 runs with the finding open, for T1 to T5, M1 and IS-T4 only; or (c) not approved, the session stops after Part 1 | G, and every block of Parts 2 and 3 | Not approved |
+| **D165** | The statement that the owner's gate on [#165](https://github.com/wonny-labs/crux/issues/165) is met, as [procedure section 2](secure-boot-board-test-procedure.md#2-safety-and-approvals) states it: (a) the pinned Zephyr relocates the FlexSPI memory-controller read-only data; (b) the FlexSPI closure check shows no S1, S3 or S4 finding on the exact MCUboot ELF to be programmed, reference: ___; (c) each S2 finding is removed or accepted by name by the owner, reference: ___. If it is not met, the session stops after Part 1. T1 with plain RAM load is never covered | G, and every block of Parts 2 and 3 | Not approved. Not met today: no S2 finding is accepted, and the check has not been run on the hardware ELF |
 | **H1** | Connect the approved probe (J-Link PLUS, SWD 400 kHz, 100 kHz as the one retry) and read identification. Read-only | P, T0, all later reads | Not approved |
 | **H2** | Read back flash `0x60000000` to `0x60600000` (backup twice) and the small reads of slot heads and tails (`0x60320000`, `0x60020000`, `0x6031F000`). Read-only | P, T0, Parts 2 and 3 | Not approved |
 | **H3** | Program and verify the restore image R1 (`time-baseline.bin`, at most `0x20000` bytes at `0x60000000`) with the wrapper scripts | T0, N, end-of-session restore | Not approved |
@@ -190,7 +190,7 @@ As procedure section 7, T0 with the T0 profile. The R1 programming (H3) now uses
 
 ### G. Gate: #165
 
-Part 2 starts here. **Do not start T1 until the task record states D165** (procedure section 2). If it says (c), end the session after N: the board is left on R1, verified. If it says (a) or (b) and Part 1 ran in the same sitting, continue with T1. If Part 2 is a later session, do the re-entry of [section 6](#6-splitting-the-session) first (this needs DS).
+Part 2 starts here. **Do not start T1 until the task record states D165** (procedure section 2). If the gate is not met, end the session after N: the board is left on R1, verified. If it is met and Part 1 ran in the same sitting, continue with T1. Condition (b) needs the FlexSPI closure check run on the hardware MCUboot ELF built in B0b (`<hwbuild>/mcuboot/zephyr/zephyr.elf`). Neither this kit nor the procedure has a step that runs it, and it has not been run: CI runs it only in report mode, on the MCUboot built with the public test key, which is a different ELF. If Part 2 is a later session, do the re-entry of [section 6](#6-splitting-the-session) first (this needs DS).
 
 ### T1. MCUboot and the signed application
 
@@ -291,7 +291,7 @@ If DS is not approved, session B repeats P and T0 in full. That costs about 30 m
 
 ## 8. Open questions
 
-- [ ] D165: which of (a), (b) or (c)? Every block of Parts 2 and 3 waits for it.
+- [ ] D165: who runs the FlexSPI closure check on the hardware MCUboot ELF, and does the owner remove or accept by name each S2 finding? Every block of Parts 2 and 3 waits for it.
 - [ ] DS: may a split session re-enter with the shortened check instead of repeating the backup and T0?
 - [ ] H12: is the R2 restore (6 MiB write) approved, or is reaching R2 a stop?
 - [ ] Which board connector carries the ROM serial downloader's USB device, and is it cabled during N-1? Without it N-1 cannot tell a downloader from a hang.
