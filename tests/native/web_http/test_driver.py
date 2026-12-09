@@ -1027,7 +1027,11 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
     """
     counters_before = tls_counters()
     wait_for_settled()
-    reader = Client(rcvbuf=2048, timeout=1.0, segment=SMALL_SEGMENT)
+    # Linux doubles SO_RCVBUF into the receive memory limit. At 2048 (limit 4096), a full window of small
+    # segments, once Linux collapses it into one buffer, takes 4352 bytes, so Linux drops a segment inside
+    # the window and the connection can stall before the answers fill the socket. 4096 (limit 8192) leaves
+    # room, and the window still closes because the reader reads nothing.
+    reader = Client(rcvbuf=4096, timeout=1.0, segment=SMALL_SEGMENT)
     reader_port = reader.sock.getsockname()[1]
     request = encode("GET", "/x")
     sent = 0
