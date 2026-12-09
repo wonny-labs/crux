@@ -378,7 +378,7 @@ Neither record has a subject, and none carries a header, a token or any text fro
 
 ### From the update agent port
 
-Added on the owner's decision of 2026-12-08 ("추가 승인 (추천)"), with the update agent's experimental security counter check (gate G8). The provider is `components/update_agent/src/update_agent_security_events.c`, a thin translation as for the ports above, over the private port `crux_update_port_counter_corrupt()`. The agent calls the port at most once per start, when no copy of the stored minimum is valid and one failed its integrity check ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
+Added on the owner's decision of 2026-12-09 ("추천대로"), with the update agent's experimental security counter check (gate G8). The provider is `components/update_agent/src/update_agent_security_events.c`, a thin translation as for the ports above, over the private port `crux_update_port_counter_corrupt()`. The agent calls the port at most once per start, when no copy of the stored minimum is valid and one failed its integrity check ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
 
 | Report | Identifier | Result | `user` | `channel`, `source` | `subject` | When |
 | --- | --- | --- | --- | --- | --- | --- |
