@@ -997,7 +997,10 @@ def tcp_queues(local_port, remote_port, tables=("/proc/net/tcp", "/proc/net/tcp6
             remote = int(fields[2].rsplit(":", 1)[1], 16)
             if (local, remote) == (local_port, remote_port):
                 tx_queue, rx_queue = (int(value, 16) for value in fields[4].split(":"))
-                return {"state": TCP_STATES.get(fields[3], fields[3]), "tx_queue": tx_queue, "rx_queue": rx_queue}
+                # TEMPORARY, NOT TO MERGE (PR #732): the timer kind and expiry (tr:tm->when; 1 retransmit,
+                # 4 zero-window probe) and the retransmit count, to see which direction of the TCP stream stalled.
+                return {"state": TCP_STATES.get(fields[3], fields[3]), "tx_queue": tx_queue, "rx_queue": rx_queue,
+                        "timer": fields[5], "retrnsmt": int(fields[6], 16)}
     return {"state": "absent"} if found else None
 
 
@@ -1041,6 +1044,19 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
     snapshots = []
     started = time.monotonic()
     next_snapshot = started + 5.0
+    # TEMPORARY, NOT TO MERGE (PR #732): both ends every 0.5 s for the first 5 s, from a thread, because one
+    # of the reader's sends can block for up to its 1 s timeout. Shows when the server closed the reader.
+    early = []
+    early_stop = threading.Event()
+
+    def sample_early():
+        for step in range(1, 11):
+            if early_stop.wait(max(0.0, started + 0.5 * step - time.monotonic())):
+                return
+            early.append({"t_s": round(time.monotonic() - started, 2), **reader_connection(reader_port)})
+
+    sampler = threading.Thread(target=sample_early, daemon=True)
+    sampler.start()
     with Pinger(timeout=4 * PLAIN_ANSWER_STALL_BOUND_S) as pinger:
         limit = time.monotonic() + 30.0
         while time.monotonic() < limit:
@@ -1075,6 +1091,8 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
             time.sleep(0.005)
         snapshots.append({"t_s": round(time.monotonic() - started, 1), "end": True,
                           **reader_connection(reader_port)})
+        early_stop.set()
+        sampler.join()
         # Free the server thread whatever happened, so that the other client's wait ends and is counted.
         reader.reset()
         time.sleep(0.5)
@@ -1091,6 +1109,7 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
         "filled_s": None if filled_at is None else round(filled_at - started, 2),
         "reader_error": reader_error,
         "connection": snapshots,
+        "early_connection": early,
         "tls_send_counters": None if counters_before is None else
         {name: counters_after[name] - counters_before[name] for name in counters_before},
     }
