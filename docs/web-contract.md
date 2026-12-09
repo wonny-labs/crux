@@ -168,7 +168,7 @@ test image uses shortened settings, in the first row. The revision and raw outpu
 | Disconnect mid-request | Host and `native_sim` | Route free within 10 ms of a FIN or a reset, and on Host the body cleared | The registered resources get the server's release, which a fallback resource would not |
 | Trickled headers (Slowloris), three clients, one byte per second | `native_sim` | Before the header deadline, all three outlived four inactivity periods, 12.3 s, and a fourth client was served only when they stopped, after 12.0 s. With it, the case expects each closed at the deadline, 2 s in the suite, and the fourth client served; the result is recorded in the pull request that adds the deadline | See [below](#trickled-headers-the-header-phase-deadline). A client that reconnects holds a slot for up to the deadline per connection. |
 | Trickled body after the server's plain `404` or `405`, three clients that read the answers, one byte per second | `native_sim` | The cases expect each closed at the header deadline from its first byte, 2 s in the suite, and a fourth client served; the result is recorded in the pull request that adds the bound ([#529](https://github.com/wonny-labs/crux/issues/529)) | See [below](#a-body-after-the-servers-own-answer). A body to a wrong path that ends within the deadline keeps its connection. For a client that never reads, see the next row. |
-| A client that never reads, asking only for a path with no resource | `native_sim` | Before the send timeout moved to accept, another client waited past the 2.5 s bound until the case reset the reader, plain and over TLS. With it, plain: another client's largest wait 1.03 s, and the server closed the reader | One plain answer holds the thread for at most one send timeout, two on the native socket offload. See [below](#a-client-that-never-reads-the-servers-own-answer). |
+| A client that never reads, asking only for a path with no resource | `native_sim` | Before the send timeout moved to accept, another client waited past the 2.5 s bound until the case reset the reader, plain and over TLS. With it, plain: another client's largest wait 1.03 s, and the server closed the reader. Over TLS: the case passed, and 0 of 80 repeats failed after the reader's receive buffer was set to 4,096 bytes, as reported by the implementer and not independently verified ([#732](https://github.com/wonny-labs/crux/pull/732)) | One plain answer holds the thread for at most one send timeout, two on the native socket offload. See [below](#a-client-that-never-reads-the-servers-own-answer). |
 | Client slots, three idle keep-alive connections | `native_sim` | A fourth request waited 3.0 s | An idle browser connection holds a slot for one inactivity period. A real browser's eight parallel requests all succeeded through three slots. |
 | Slow handler, 500 ms | `native_sim` | Another client's largest wait 506 ms, against a median of 48 ms, and the overrun counted | A handler stalls every client for as long as it runs |
 | Reader that reads nothing, 8 MB body (slow-read attack) | `native_sim` | Another client's largest wait 2.09 s | See [the slow reader bound](#the-slow-reader-bound) |
@@ -280,11 +280,12 @@ filled its window and the server's send buffer, and then blocked the server thre
 source, the inactivity timer does not end it: it calls `shutdown(SHUT_RD)`, which does not wake a blocked send.
 
 The patched server now sets the send timeout, `CONFIG_CRUX_WEB_SEND_TIMEOUT_MS`, on every socket it accepts, and closes a
-socket on which that fails. **The bound: one plain answer is one send, so it holds the server thread for at most one send
+socket on which that fails. **The bound: one plain answer is normally one send, so it holds the server thread for at most one send
 timeout, and on the native socket offload two** (`nsos_wait_for_poll` waits out the timeout and the host's send then
 waits once more). That is 0.5 s, or 1 s on the offload, in the test image, and 0.25 s, or 0.5 s, by default. A send that
 times out returns `-EAGAIN`, which the server swallows. In the case, another client's largest wait was then 1.03 s, two
-send timeouts, and the server closed the reader on a later request.
+send timeouts, and the server closed the reader on a later request. The answer is not always one send, because
+`http_server_sendall` loops on partial sends and TCP can queue part of a send; see [the slow reader bound](#the-slow-reader-bound).
 
 ### Flow control for large transfers
 
