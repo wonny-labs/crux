@@ -2,7 +2,7 @@
 
 This page is the reference for Crux CI. Reader: a developer or maintainer who runs, adds or reruns a check, sets up CI in a product repository, or sets up a Jenkins job.
 Every CI system runs the same entry point, `scripts/ci/run-tier.sh`, in one of three tiers (`fast`, `full`, `nightly`). A map file, `scripts/ci/checks.toml`, holds the checks, and rules select which checks each tier runs.
-The Jenkins pipeline is described from [Jenkins](#jenkins); its unverified and unmeasured points are in [Limits](#limits).
+The Jenkins pipeline description starts at [Jenkins](#jenkins); its unverified and unmeasured points are in [Limits](#limits).
 The reasons and the options considered are in [ADR-0009](decisions/0009-tiered-ci.md).
 
 ## Tier model
@@ -293,7 +293,7 @@ Replace every `example` value with your own. This repository holds no host name,
 6. **CA.** Where a proxy re-signs HTTPS, the agent itself must trust your root CA: its operating system trust store for checkout and the pre-check, and the Docker daemon for image pulls. For the CI image, set `CRUX_CI_ORG_CA_CREDENTIALS` ([Organisation CA](#organisation-ca)).
 7. **Registry.** The image's base comes from `mcr.microsoft.com`. Behind a mirror, set `CRUX_PRECHECK_REGISTRY_URL` to it. Setting up the registry for the CI image is your organisation's task; give the pipeline its address in `CRUX_CI_REGISTRY`.
 8. **SonarCloud.** Do the steps in [Before the first analysis](#before-the-first-analysis).
-9. **Stage switches.** Start with the defaults. Run the pre-check on each agent, then build a branch and a change request before relying on the job. Until SonarCloud is set up, a build whose other stages pass ends `UNSTABLE`, not `SUCCESS`; that result is expected ([Stage switches](#stage-switches)).
+9. **Stage switches.** Start with the defaults. Run the pre-check on each agent, then build a branch and a change request before relying on the job. Until SonarCloud is set up, Code Analysis and Quality Gate fail in `warning` mode, so a build whose other stages pass ends `UNSTABLE`, not `SUCCESS`; that result is expected ([Stage switches](#stage-switches)).
 
 ### CI image
 
@@ -398,7 +398,7 @@ The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 - an agent that runs in a container is not supported, because the mount of the stage workspace can hide the checkout (inferred, not tested); the stage workspace and cache mounts have not been tried on a real agent, and their `z` option not on an SELinux host;
 - whether `waitForQualityGate` finds the analysis when the scanner's working directory is `build/sonar-work`.
 
-Open items that are not unverified behaviour:
+Other open items:
 
 - **Node.js is not pinned on Jenkins.** The web jobs use the Node.js of the `crux-web` agent. GitHub pins it through `node-version-file` in `web.yml`.
 - **The time of a first build on a cold cache is not measured.** It needs the Zephyr SDK download (`bootstrap-zephyr.sh --install-sdk`) and, without a registry that holds the tag, a build of the CI image.
