@@ -1028,9 +1028,9 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
     counters_before = tls_counters()
     wait_for_settled()
     # Linux doubles SO_RCVBUF into the receive memory limit. At 2048 (limit 4096), a full window of small
-    # segments, once Linux collapses it into one buffer, takes 4352 bytes. The author infers from counters
-    # that Linux then drops a segment inside the window, so the connection can stall before the answers
-    # fill the socket. A packet trace did not show this, and passing runs also exceeded the memory limit
+    # segments, once Linux collapses it into one buffer, takes 4352 bytes. The counters in #732 and #759
+    # suggest that Linux then drops a segment inside the window, so the connection can stall before the answers
+    # fill the socket. No packet trace was taken, and passing runs also exceeded the memory limit
     # without dropping. 4096 (limit 8192) leaves room, and the window still closes because the reader
     # reads nothing.
     reader = Client(rcvbuf=4096, timeout=1.0, segment=SMALL_SEGMENT)
