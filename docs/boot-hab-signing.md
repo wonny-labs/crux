@@ -59,13 +59,13 @@ python3 zephyr/boot/hab_sign_image.py sign mcuboot.emmc.bin --medium emmc \
 
 The tool keeps the bytes before the IVT (the FCB for NOR, the zeroed area for eMMC), signs the image's own DCD and the payload after the header area (`0x2000` for NOR, `0x1000` for eMMC), and writes the result only if all of these pass:
 
-1. `nxpimage hab parse` reads the signed container. For eMMC it cannot: SPSDK 3.13.0 does not look for a vector table at `0x2000`. The tool then prints `note: nxpimage hab parse cannot read this layout` and goes on; any other parse error stops it;
+1. `nxpimage hab parse` reads the signed container, for NOR and eMMC alike;
 2. `tests/target/check_hab_structure.py` reports "structure consistent" with the CSF and the DCD declared present;
 3. every SRK, the CSF key (CSFK) and IMG certificates, and both signatures have the declared RSA size;
 4. the prefix, the payload, the DCD, the start and the entry equal the input byte for byte, and the image signature covers the IVT, the boot data, the DCD and the payload. This comparison finds a changed byte; it is not a signature check;
 5. the boot data length equals the file size, and an eMMC image is a whole number of 512-byte sectors.
 
-It refuses an input that already has a CSF pointer, and an input whose header area holds bytes other than the IVT, the boot data, the DCD and `0x00` or `0xFF` fill, because signing would drop them. It also refuses a key folder whose CSF or IMG key file holds no PEM private key; it does not check that the key matches its certificate.
+It refuses an input that already has a CSF pointer, and an input whose header area holds bytes other than the IVT, the boot data, the DCD and `0x00` or `0xFF` fill, because signing would drop them. It also refuses a key folder whose CSF or IMG key file holds no PEM private key, and, before signing, a CSF or IMG key that does not match its certificate (`nxpcrypto key verify`). SPSDK itself signs with a mismatched pair without an error.
 
 ## 4. Check the signed image and the controls
 

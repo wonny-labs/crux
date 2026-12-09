@@ -15,6 +15,7 @@ import contextlib
 import importlib.util
 import io
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
@@ -102,19 +103,31 @@ class ThrowawaySigning(unittest.TestCase):
                 self.assertEqual(parts["dcd"], signed[dcd:dcd + len(parts["dcd"])])
                 self.assertEqual(parts["entry"], struct.unpack_from("<I", signed, IVT[medium] + 4)[0])
 
-    def test_the_emmc_parse_limit_is_reported_and_the_other_checks_run(self):
-        output = self.work / "emmc-parse-note.signed.bin"
+    def test_the_pinned_spsdk_parses_the_signed_container_of_each_medium(self):
+        """ADR-0015 decision 5, parse first, with no exception: eMMC as well as NOR."""
+        for medium in ("nor", "emmc"):
+            with self.subTest(medium=medium):
+                code, output = self.sign(medium, 3072)
+                self.assertEqual(0, code)
+                container = self.work / f"{medium}-parse.container.bin"
+                container.write_bytes(output.read_bytes()[IVT[medium]:])
+                code, out = tool._run([shutil.which("nxpimage"), "hab", "parse", "-b", str(container), "-f",
+                                       tool.FAMILY, "-o", str(self.work / f"{medium}-parsed")])
+                self.assertEqual(0, code, out[-1500:])
+
+    def test_a_key_that_does_not_match_its_certificate_is_refused_before_signing(self):
+        keys = self.work / "mismatched-rsa3072"
+        shutil.copytree(self.work / "rsa3072", keys)
+        # A real RSA-3072 private key, but not the one of the IMG certificate.
+        shutil.copyfile(keys / "keys" / "CSF0_0_rsa3072_key.pem", keys / "keys" / "IMG0_0_rsa3072_key.pem")
+        output = self.work / "mismatched.signed.bin"
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            code = tool.main(["sign", str(self.work / "emmc.bin"), "--medium", "emmc", "--keys",
-                              str(self.work / "rsa3072"), "--key-size", "3072", "-o", str(output)])
-        self.assertEqual(0, code)
-        self.assertIn("nxpimage hab parse cannot read this layout", err.getvalue())
-        # The checks after the parse still decide: a wrong declared size is still refused.
-        with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(1, tool.main(["sign", str(self.work / "emmc.bin"), "--medium", "emmc", "--keys",
-                                           str(self.work / "rsa3072"), "--key-size", "2048", "-o",
-                                           str(self.work / "emmc-wrong.bin")]))
+            code = tool.main(["sign", str(self.work / "nor.bin"), "--medium", "nor", "--keys", str(keys),
+                              "--key-size", "3072", "-o", str(output)])
+        self.assertEqual(1, code)
+        self.assertFalse(output.exists())
+        self.assertIn("keys/IMG0_0_rsa3072_key.pem does not match crts/IMG0_0_rsa3072_cert.pem", err.getvalue())
 
     def test_the_emmc_image_stays_a_whole_number_of_sectors(self):
         code, output = self.sign("emmc", 2048)

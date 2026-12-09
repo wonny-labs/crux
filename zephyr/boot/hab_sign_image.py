@@ -17,13 +17,13 @@ sign takes the unsigned image as the build writes it: the NOR MCUboot zephyr.bin
 bytes before the IVT, passes the image's DCD and the payload after the header area to `nxpimage hab
 export`, and writes the prefix followed by the HAB container. It refuses an image that already has a
 CSF, or whose header area holds bytes other than the IVT, boot data, DCD and fill, which signing would
-drop. It then checks the result in the order of the repository's HAB records: the tool's own parse,
+drop. Before signing, `nxpcrypto key verify` must confirm that the CSF key and the IMG key each match
+their certificate, because `nxpimage hab export` signs with a mismatched pair without an error. It then
+checks the result in the order of the repository's HAB records: `nxpimage hab parse` for both media,
 tests/target/check_hab_structure.py with the CSF and DCD declared, the key and signature sizes, and the
-payload, DCD, entry and prefix against the input (a byte comparison, not a signature check). For eMMC,
-SPSDK 3.13.0's parse cannot find the vector table at 0x2000 (see parse_limit_known); the tool says so
-and the other checks still decide. The output must be outside every Git work tree, because the signed
-image holds certificates. An existing key folder must have mode 700, and the CSF and IMG key files
-must hold a PEM private key.
+payload, DCD, entry and prefix against the input (a byte comparison, not a signature check). The output
+must be outside every Git work tree, because the signed image holds certificates. An existing key
+folder must have mode 700, and the CSF and IMG key files must hold a PEM private key.
 
 inspect reads the CSF of a signed image: the RSA size of each SRK in the SRK table, of the CSFK and IMG
 certificates, the length of each CMS signature, and the address ranges of the image signature. It
@@ -72,7 +72,6 @@ FILL = (0x00, 0xFF)
 # labels. Written as a pattern so that no file under zephyr/boot holds the label text itself, which
 # tests/build/test_boot_composition.py forbids there.
 PEM_PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE\s+KEY-----")
-PARSE_LIMIT_MESSAGE = "SPSDKParsingError: SPSDK: Application offset could not be found"
 
 
 class SigningError(Exception):
@@ -357,18 +356,6 @@ def version_matches(output, pinned):
     return found is not None and found.group(1) == pinned
 
 
-def parse_limit_known(medium, output):
-    """Whether a failed `nxpimage hab parse` is the one known limit of SPSDK 3.13.0 for the eMMC layout.
-
-    Its application search (spsdk/image/hab/segments/seg_app.py) tries the container offsets 0x100,
-    0x400, 0xc00, 0x1000 and 0x2000 for a vector table. The eMMC MCUboot's vector table is at device
-    offset 0x2000 (ROM_START_OFFSET), which is container offset 0x1c00 behind an IVT at 0x400, so the
-    search fails on a correct image. Any other message, or this one for NOR, is a real failure.
-    """
-    errors = [line for line in output.splitlines() if "Error" in line]
-    return medium == "emmc" and errors == [PARSE_LIMIT_MESSAGE]
-
-
 def _run(argv, cwd=None):
     result = subprocess.run(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
     output = result.stdout
@@ -566,6 +553,14 @@ def command_sign(args):
     except SigningError as error:
         print(f"refused: {error}", file=sys.stderr)
         return 1
+    nxpcrypto = _tool("nxpcrypto")
+    for key, certificate in ((needed[2], needed[1]), (needed[4], needed[3])):
+        code, out = _run([nxpcrypto, "key", "verify", "-k1", str(key), "-k2", str(certificate)])
+        if code:
+            reason = (out.strip().splitlines() or ["no output"])[-1][:200]
+            print(f"refused: {key.relative_to(keys)} does not match {certificate.relative_to(keys)} ({reason}); "
+                  "use a key set written by the keys command (docs/boot-hab-signing.md)", file=sys.stderr)
+            return 1
     nxpimage = _tool("nxpimage")
     with tempfile.TemporaryDirectory(prefix="crux-hab-sign-") as folder:
         work = Path(folder)
@@ -578,11 +573,7 @@ def command_sign(args):
             print(f"nxpimage hab export failed:\n{out[-1500:]}", file=sys.stderr)
             return 1
         code, out = _run([nxpimage, "hab", "parse", "-b", "container.bin", "-f", FAMILY, "-o", "parsed"], cwd=work)
-        if code and parse_limit_known(args.medium, out):
-            print("note: nxpimage hab parse cannot read this layout: SPSDK looks for the vector table only at "
-                  "fixed container offsets, and the eMMC MCUboot's is at 0x1c00. The checks below still run.",
-                  file=sys.stderr)
-        elif code:
+        if code:
             print(f"nxpimage hab parse failed on the signed container:\n{out[-1500:]}", file=sys.stderr)
             return 1
         device = parts["prefix"] + (work / "container.bin").read_bytes()

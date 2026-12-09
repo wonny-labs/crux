@@ -4,7 +4,7 @@
 
 The classes here use synthetic images built below and the standard library only, so they run
 everywhere. The images have the layouts of the repository's MCUboot builds (see START and zephyr_image).
-The signing tests that need SPSDK 3.13.0 on PATH (tests/target/hab-requirements.txt) are in
+The signing tests that need the pinned SPSDK on PATH (tests/target/hab-requirements.txt) are in
 hab_sign_image_spsdk/test_hab_signing.py and use the fixtures of this file; they are skipped without
 SPSDK unless CRUX_REQUIRE_SPSDK=1.
 
@@ -22,6 +22,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 TOOL = REPO / "zephyr/boot/hab_sign_image.py"
@@ -429,17 +430,42 @@ class PinnedVersion(unittest.TestCase):
                 self.assertFalse(tool.version_matches(other, "3.13.0"))
 
 
-class ParseLimit(unittest.TestCase):
-    """SPSDK 3.13.0 `hab parse` looks for the vector table only at fixed container offsets
-    (spsdk/image/hab/segments/seg_app.py), and the eMMC MCUboot's sits at container offset 0x1c00."""
+class ParseFirst(unittest.TestCase):
+    """ADR-0015 decision 5: a failed `nxpimage hab parse` stops signing for every medium.
 
-    LIMIT = "SPSDKParsingError: SPSDK: Application offset could not be found\nSee debug log file: x"
+    The pinned SPSDK parses both media (hab_sign_image_spsdk/test_hab_signing.py). A parse failure can
+    then be shown only with a stand-in for the SPSDK commands, which this class uses."""
 
-    def test_only_the_emmc_application_search_failure_is_a_known_limit(self):
-        self.assertTrue(tool.parse_limit_known("emmc", self.LIMIT))
-        self.assertFalse(tool.parse_limit_known("nor", self.LIMIT))
-        self.assertFalse(tool.parse_limit_known("emmc", "SPSDKParsingError: SPSDK: Invalid CSF header"))
-        self.assertFalse(tool.parse_limit_known("emmc", self.LIMIT + "\nSPSDKError: another failure"))
+    SEARCH_FAILURE = "SPSDKParsingError: SPSDK: Application offset could not be found\nSee debug log file: x"
+
+    @staticmethod
+    def spsdk_stand_in(argv, cwd=None):
+        if "export" in argv:
+            (Path(cwd) / "container.bin").write_bytes(container("emmc"))
+            return 0, ""
+        if "parse" in argv:
+            return 1, ParseFirst.SEARCH_FAILURE
+        return 0, "Keys match."
+
+    def test_a_failed_parse_is_refused_for_emmc_too(self):
+        with tempfile.TemporaryDirectory(prefix="crux-hab-parse-") as work:
+            keys = Path(work) / "keys"
+            for name in ("crts/CSF0_0_rsa3072_cert.pem", "keys/CSF0_0_rsa3072_key.pem",
+                         "crts/IMG0_0_rsa3072_cert.pem", "keys/IMG0_0_rsa3072_key.pem"):
+                (keys / name).parent.mkdir(parents=True, exist_ok=True)
+                (keys / name).write_text("-----BEGIN " + "PRIVATE KEY-----\nMIIE\n-----END " + "PRIVATE KEY-----\n")
+            (keys / "srk_table.bin").write_bytes(srk_table(3072))
+            image = Path(work) / "mcuboot.emmc.bin"
+            image.write_bytes(zephyr_image("emmc"))
+            output = Path(work) / "signed.bin"
+            err = io.StringIO()
+            with mock.patch.object(tool, "_tool", lambda name: name), \
+                    mock.patch.object(tool, "_run", self.spsdk_stand_in), contextlib.redirect_stderr(err):
+                code = tool.main(["sign", str(image), "--medium", "emmc", "--keys", str(keys), "--key-size", "3072",
+                                  "-o", str(output)])
+            self.assertEqual(1, code)
+            self.assertIn("nxpimage hab parse failed", err.getvalue())
+            self.assertFalse(output.exists())
 
 
 class ToolOutputGuard(unittest.TestCase):
