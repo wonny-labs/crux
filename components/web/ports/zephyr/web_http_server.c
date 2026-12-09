@@ -11,8 +11,9 @@
  * - A response that goes through the server is complete only when the body is complete, and its
  *   chunked terminator goes after the last callback. To answer before the body ends, the adapter
  *   writes a complete response itself and closes. It never does this on a kept connection.
- * - The server sends on a blocking socket with no timeout of its own, so a timeout is set on each
- *   request's first callback. It bounds one send, not a response: the server makes several
+ * - The server sends on a blocking socket. The patched server core sets the send timeout on every
+ *   socket it accepts (patches/zephyr/README.md), so it also covers the answers the server sends
+ *   itself before any callback. It bounds one send, not a response: the server makes several
  * sends for a small response, in one callback, without returning to poll.
  * - A send that fails with -EAGAIN comes back through the server, which swallows it and leaves the
  *   client open with its resource and this slot held. The response stops there, and what the client
@@ -368,17 +369,9 @@ static int apply_step(struct http_client_ctx *client, int slot, crux_web_step_t 
 static int begin_request(struct http_client_ctx *client, const struct http_request_ctx *request,
                          crux_web_step_t *step, crux_web_response_t *response, int *slot)
 {
-    static const struct zsock_timeval send_timeout = {
-        .tv_sec = CONFIG_CRUX_WEB_SEND_TIMEOUT_MS / 1000,
-        .tv_usec = (CONFIG_CRUX_WEB_SEND_TIMEOUT_MS % 1000) * 1000,
-    };
     crux_web_request_head_t head;
     crux_web_exchange_t *exchange;
 
-    if (zsock_setsockopt(client->fd, ZSOCK_SOL_SOCKET, ZSOCK_SO_SNDTIMEO, &send_timeout,
-                         sizeof(send_timeout)) < 0) {
-        return -EIO;
-    }
     *slot = find_slot(NULL);
     exchange = *slot < 0 ? NULL : crux_web_exchange_open();
     if (exchange == NULL) {
