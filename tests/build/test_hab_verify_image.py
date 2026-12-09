@@ -77,15 +77,67 @@ def signed_shape(medium="nor", **options):
     return shared.device_image(medium, shared.container(medium, **options))
 
 
+def command_offset(image, medium, index):
+    """The file offset of CSF command number index (from 0)."""
+    offset = struct.unpack_from("<I", image, IVT[medium] + 24)[0] - START[medium] + 4
+    for _ in range(index):
+        offset += struct.unpack_from(">H", image, offset + 1)[0]
+    return offset
+
+
+def set_command_byte(image, medium, index, position, value):
+    """A copy of image with byte number position of CSF command number index set to value."""
+    data = bytearray(image)
+    data[command_offset(image, medium, index) + position] = value
+    return bytes(data)
+
+
 def set_command_tag(image, medium, index, tag):
     """A copy of image whose CSF command number index (from 0) has the given tag."""
-    data = bytearray(image)
-    csf = struct.unpack_from("<I", data, IVT[medium] + 24)[0] - START[medium]
-    offset = csf + 4
-    for _ in range(index):
-        offset += struct.unpack_from(">H", data, offset + 1)[0]
-    data[offset] = tag
-    return bytes(data)
+    return set_command_byte(image, medium, index, 0, tag)
+
+
+def csf_from(commands, data):
+    """A CSF with the given commands, each (tag, flags, four field bytes, index into data, blocks), followed by
+    the records of data at 4-byte aligned offsets, as test_hab_sign_image.csf_blob lays them out."""
+    size = sum(12 + 8 * len(blocks) for *_, blocks in commands)
+    offsets, offset = [], 4 + size
+    for item in data:
+        offsets.append(offset)
+        offset += len(item) + (-len(item) % 4)
+    body = b"".join(struct.pack(">BHB4BI", tag, 12 + 8 * len(blocks), flags, *fields, offsets[index])
+                    + b"".join(struct.pack(">II", a, n) for a, n in blocks)
+                    for tag, flags, fields, index, blocks in commands)
+    blob = bytearray(struct.pack(">BHB", 0xD4, 4 + size, 0x42) + body)
+    for item, at in zip(data, offsets):
+        blob += bytes(at - len(blob)) + item
+    return bytes(blob)
+
+
+def nor_image_with_csf(csf):
+    """A NOR device image laid out as test_hab_sign_image.container and device_image make it, with this CSF."""
+    start, ivt, load, csf_offset = START["nor"], IVT["nor"], LOAD["nor"], 0x2000
+    data = bytearray(csf_offset) + csf
+    data += bytes(-len(data) % 0x200)
+    struct.pack_into("<4s7I", data, 0, bytes.fromhex("d1002040"), start + load + 1, 0, 0, start + ivt + 0x20,
+                     start + ivt, start + ivt + csf_offset, 0)
+    struct.pack_into("<III", data, 0x20, start, ivt + len(data), 0)
+    return shared.device_image("nor", bytes(data))
+
+
+def image_with_extra_pair():
+    """The five commands of the signing step plus a second Install Key and Authenticate Data pair."""
+    start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
+    blocks = [(start + ivt, 0x40), (start + load, 0x1000)]
+    data = [shared.srk_table(3072), shared.record(0xD7, 0x42, shared.certificate(3072)),
+            shared.record(0xD8, 0x42, shared.cms(384)), shared.record(0xD7, 0x42, shared.certificate(3072)),
+            shared.record(0xD8, 0x42, shared.cms(384)), shared.record(0xD7, 0x42, shared.certificate(3072)),
+            shared.record(0xD8, 0x42, shared.cms(384))]
+    commands = [(0xBE, 0x00, (0x03, 0x17, 0, 0), 0, ()), (0xBE, 0x02, (0x09, 0x00, 0, 1), 1, ()),
+                (0xCA, 0x00, (1, 0xC5, 0, 0), 2, ()), (0xBE, 0x00, (0x09, 0x00, 0, 2), 3, ()),
+                (0xCA, 0x00, (2, 0xC5, 0, 0), 4, blocks), (0xBE, 0x00, (0x09, 0x00, 2, 3), 5, ()),
+                (0xCA, 0x00, (3, 0xC5, 0, 0), 6, blocks)]
+    return nor_image_with_csf(csf_from(commands, data))
 
 
 class RefusedBeforeCryptography(unittest.TestCase):
@@ -138,6 +190,26 @@ class RefusedBeforeCryptography(unittest.TestCase):
     def test_commands_out_of_the_srk_csfk_csf_order_are_refused(self):
         image = set_command_tag(signed_shape(), "nor", 2, 0xBE)  # an Install Key where the CSF is authenticated
         self.assert_fails(self.run(image), "order")
+
+    def test_the_builder_reproduces_the_five_command_csf(self):
+        """Guard for the builder of the next test: with the same five commands it writes the same CSF."""
+        start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
+        expected = shared.csf_blob(3072, blocks=[(start + ivt, 0x40), (start + load, 0x1000)])
+        five = csf_from([(0xBE, 0x00, (0x03, 0x17, 0, 0), 0, ()), (0xBE, 0x02, (0x09, 0x00, 0, 1), 1, ()),
+                         (0xCA, 0x00, (1, 0xC5, 0, 0), 2, ()), (0xBE, 0x00, (0x09, 0x00, 0, 2), 3, ()),
+                         (0xCA, 0x00, (2, 0xC5, 0, 0), 4, [(start + ivt, 0x40), (start + load, 0x1000)])],
+                        [shared.srk_table(3072), shared.record(0xD7, 0x42, shared.certificate(3072)),
+                         shared.record(0xD8, 0x42, shared.cms(384)), shared.record(0xD7, 0x42, shared.certificate(3072)),
+                         shared.record(0xD8, 0x42, shared.cms(384))])
+        self.assertEqual(expected, five)
+        self.assertEqual(signed_shape(), nor_image_with_csf(five))
+
+    def test_a_second_install_key_and_authenticate_pair_is_refused(self):
+        self.assert_fails(self.run(image_with_extra_pair()), "order")
+
+    def test_an_img_key_installed_from_a_slot_other_than_the_srk_is_refused(self):
+        image = set_command_byte(signed_shape(), "nor", 3, 6, 2)  # the source slot of the IMG Install Key
+        self.assert_fails(self.run(image), "from slot 0")
 
     def test_an_srk_table_hash_other_than_the_expected_one_is_refused(self):
         other = hashlib.sha256(b"another root of trust").hexdigest()

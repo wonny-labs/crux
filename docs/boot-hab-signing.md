@@ -93,7 +93,7 @@ Record the SHA-256 of each signed image (`shasum -a 256`), the key size, the inp
 
 SPSDK signs without an error even with a wrong key, and steps 3 and 4 check structure, sizes and bytes, not signatures. `zephyr/boot/hab_verify_image.py` checks that the signature in the signed image is valid and chains to the intended root of trust. It uses no SPSDK command and does not call the signing tool. Run it on every signed image before the image leaves your machine. In a release, run it as the last step before a HAB-signed image is handed on.
 
-First get the expected SRK hash. In a release, take it from the product's fuse record, never from the key set that signed the image: the check is independent only if its expected value is. For the throwaway set of step 2, compute it from the four SRK certificates, in the order in which the keys command built the SRK table:
+First get the expected SRK hash. In a release, take it from the product's fuse record, never from the key set that signed the image: the check is independent only if its expected value is. No product fuse record exists yet; it belongs to the closed-configuration work, which the [HAB status page](boot-hab-status.md#what-a-next-step-needs) lists as not started. For the throwaway set of step 2, compute it from the four SRK certificates, in the order in which the keys command built the SRK table:
 
 ```sh
 set -- "$KEYS"/rsa3072/crts/SRK*_rsa3072_ca_cert.pem
@@ -106,21 +106,24 @@ Expected: `RoT hash: '<64 hexadecimal digits>'`. Then run the check with the Pyt
 python3 zephyr/boot/hab_verify_image.py "$OUT/mcuboot.nor.rsa3072.bin" --medium nor --srk-hash <64 hexadecimal digits>
 ```
 
-Expected: exit 0 and one line that starts with `PASS:`. Use `--medium emmc` for the eMMC image. On a failure the check prints one line that starts with `FAIL:`, names the failed check and says what to do, and exits 1. Exit 2 means a usage error, an unreadable file or a missing `cryptography` package. Do not hand on an image that does not pass. Keep the `PASS:` line with the image's SHA-256 in the record.
+Expected: exit 0 and one line that starts with `PASS:`. Use `--medium emmc` for the eMMC image. On a failure the check prints one line that starts with `FAIL:`, names the failed check and says what to do, and exits 1. Exit 2 means a usage error, an unreadable file or a missing `cryptography` package. `-h` prints the usage and exits 0 without verifying, so a script that wraps the check must require exit 0 and a line that starts with `PASS:`. Do not hand on an image that does not pass.
+
+Keep the check's output beside the record, with the image's SHA-256, as tool output, not as a record statement. Whether a record may say more after a pass is an open owner decision (the record step of the [offline signing section of the HAB open-configuration plan](plans/hab-open-configuration-plan.md#block-d-offline-signing-and-structure-verification)); until it is decided, the record wording of [Before you start](#before-you-start) applies.
 
 A pass shows:
 
 - the SRK table in the image has the expected hash, computed as SPSDK computes the fuse value: SHA-256 over the SHA-256 of each table entry;
-- the CSFK certificate and the IMG certificate are signed by the SRK that the Install SRK command selects;
+- the CSFK certificate and the IMG certificate are both signed by the SRK that the Install SRK command selects, and every key is RSA of at least 2048 bits;
 - the CSF signature verifies with the CSFK over the CSF header and commands, and the image signature verifies with the IMG key over its address blocks;
 - the image signature covers the IVT, the boot data, the DCD and the entry address, and every unsigned byte from the IVT to the CSF is `0x00` or `0xFF` fill.
 
-The check fails closed: a missing or unreadable CSF, a CSF command other than Install Key and Authenticate Data, commands in another order than this signing step writes them, and an RSA key under 2048 bits each fail it.
+The check fails closed. It accepts only the five commands that this signing step writes (Install SRK, Install CSFK, Authenticate CSF, Install Key from the SRK, Authenticate Data), with the fields it writes. A missing or unreadable CSF, any other command, field or order, a certificate it cannot read and an RSA key under 2048 bits each fail it.
 
 A pass does not show:
 
 - that the boot ROM accepts the image. The ROM's own rules, such as the certificate fields it reads, SRK revocation and engine settings, are not public and are not checked, and no board ran the image;
-- anything about the bytes before the IVT (the FCB for NOR), which HAB does not sign;
+- which build the image holds: any image signed with the same key set passes. Compare the image's SHA-256 with the recorded one;
+- anything about the bytes before the IVT (the FCB for NOR) or after the CSF records, which HAB does not sign;
 - certificate validity dates or extensions, which the check does not read.
 
 ## 6. Delete the keys

@@ -220,6 +220,56 @@ class IndependentVerification(unittest.TestCase):
                                      tool.CSF_KEY: other / "keys/CSF0_0_rsa3072_key.pem"})
         self.assert_fails(self.verify(image, "emmc"), "CSFK certificate is not signed by SRK 0")
 
+    def test_an_img_key_under_2048_bits_is_refused(self):
+        """An RSA-1024 IMG certificate, correctly signed by the release set's first SRK. SPSDK 3.14.1 refuses to
+        sign with an RSA-1024 key, so the certificate replaces the IMG certificate record of a signed image;
+        the CSF signature does not cover that record."""
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        keys = self.work / "release"
+        srk_key = serialization.load_pem_private_key(
+            sorted((keys / "keys").glob("SRK*_rsa3072_ca_key.pem"))[0].read_bytes(), password=None)
+        srk_cert = x509.load_pem_x509_certificate(
+            sorted((keys / "crts").glob("SRK*_rsa3072_ca_cert.pem"))[0].read_bytes())
+        small = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+        name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "IMG RSA-1024 throwaway")])
+        certificate = (x509.CertificateBuilder().subject_name(name).issuer_name(srk_cert.subject)
+                       .public_key(small.public_key()).serial_number(x509.random_serial_number())
+                       .not_valid_before(srk_cert.not_valid_before_utc).not_valid_after(srk_cert.not_valid_after_utc)
+                       .sign(srk_key, hashes.SHA256()))
+        der = certificate.public_bytes(serialization.Encoding.DER)
+        image = bytearray(self.signed["nor", "release"])
+        offset, _, _ = commands(bytes(image), "nor")[3]
+        record = csf_offset(bytes(image), "nor") + struct.unpack_from(">I", image, offset + 8)[0]
+        old_length, param = struct.unpack_from(">HB", image, record + 1)
+        self.assertLessEqual(4 + len(der), old_length)
+        image[record:record + 4 + len(der)] = struct.pack(">BHB", 0xD7, 4 + len(der), param) + der
+        self.assert_fails(self.verify(bytes(image), "nor"), "RSA-1024, under RSA-2048")
+
+    def test_a_certificate_with_an_unknown_signature_algorithm_is_one_fail_line(self):
+        image = bytearray(self.signed["nor", "release"])
+        offset, _, _ = commands(bytes(image), "nor")[1]
+        record = csf_offset(bytes(image), "nor") + struct.unpack_from(">I", image, offset + 8)[0]
+        end = record + struct.unpack_from(">H", image, record + 1)[0]
+        sha256_rsa = bytes.fromhex("06092a864886f70d01010b")
+        outer = bytes(image).rfind(sha256_rsa, record, end)  # the certificate's own signatureAlgorithm
+        self.assertGreater(outer, record)
+        image[outer + 10] = 0x63  # 1.2.840.113549.1.1.99: no algorithm
+        self.assert_fails(self.verify(bytes(image), "nor"), "CSFK certificate")
+
+    def test_an_srk_that_is_no_valid_rsa_key_is_one_fail_line(self):
+        image = bytearray(self.signed["nor", "release"])
+        offset, _, _ = commands(bytes(image), "nor")[0]
+        table = csf_offset(bytes(image), "nor") + struct.unpack_from(">I", image, offset + 8)[0]
+        entry = table + 4
+        modulus_length, exponent_length = struct.unpack_from(">HH", image, entry + 8)
+        exponent = entry + 12 + modulus_length
+        image[exponent:exponent + exponent_length] = (1).to_bytes(exponent_length, "big")  # e = 1
+        length = struct.unpack_from(">H", image, table + 1)[0]
+        srk_hash = verifier.srk_table_hash(bytes(image[table + 4:table + length])).hex()
+        self.assert_fails(self.verify(bytes(image), "nor", srk_hash), "SRK 0")
+
     # --- tampered image ---
 
     def test_a_changed_payload_byte_is_refused(self):

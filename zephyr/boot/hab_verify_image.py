@@ -4,29 +4,33 @@
 
   hab_verify_image.py <signed image> --medium {nor,emmc} --srk-hash <64 hex digits>
 
-A release step runs this on the HAB-signed first-stage image with the SRK hash that the product fuses.
-docs/boot-hab-signing.md (step 5) is the procedure. It uses no SPSDK and does not call the signing
-tool: it reads the CSF itself and checks the signatures with the `cryptography` package.
+A release step runs this on the HAB-signed first-stage image with the expected SRK hash.
+docs/boot-hab-signing.md (step 5) is the procedure. It uses no SPSDK and does not import or call the
+signing tool: it reads the CSF itself and checks the signatures with the `cryptography` package. Three
+small helpers, _header, _record and _covered, are copies of the signing tool's helpers of the same names.
 
 It passes only if all of these hold, in this order:
 1. the IVT sits at the medium's offset and its csf pointer names a CSF header inside the file;
-2. the CSF holds only Install Key and Authenticate Data commands, in the order Install SRK, Install
-   CSFK, Authenticate CSF, then one or more pairs of Install Key and Authenticate Data for the image;
+2. the CSF holds exactly the five commands of the signing step: Install SRK (SHA-256, slot 0), Install
+   CSFK (slot 1 from slot 0), Authenticate CSF (slot 1), Install Key (an image slot from slot 0) and
+   Authenticate Data (that slot, with blocks);
 3. the image signature covers the IVT, the boot data, the DCD and the entry address, and every byte
    from the IVT to the CSF that it does not cover is 0x00 or 0xFF fill;
 4. the SHA-256 over the SHA-256 of each SRK table entry equals --srk-hash;
-5. the CSFK certificate and each image key certificate are signed by the key that their Install Key
-   command names (an SRK of that table, or an image key installed before);
+5. the CSFK certificate and the IMG certificate are signed by the SRK that Install SRK selects, and
+   every key is RSA of at least 2048 bits;
 6. the CMS signature of the Authenticate CSF command verifies with the CSFK over the CSF header and
-   commands, and each image signature verifies with its key over its blocks (RFC 5652, section 5.4
+   commands, and the image signature verifies with the IMG key over its blocks (RFC 5652, section 5.4
    and 5.6: signed attributes, content type id-data, message digest SHA-256, RSA PKCS #1 v1.5).
 
 It fails closed: a missing, unreadable or unknown part of the CSF is a failure. A pass does not show
 that a boot ROM accepts the image: the ROM's own rules (certificate fields it reads, SRK revocation,
-engine settings) are not public and are not checked, the bytes before the IVT are not signed by HAB,
-and no board ran the image.
+engine settings) are not public and are not checked, the bytes before the IVT and after the CSF records
+are not signed by HAB, any image signed with the same key set passes (compare the SHA-256 to identify
+the build), and no board ran the image.
 
 Exit status: 0 pass, 1 fail, 2 a usage error, an unreadable file or a missing `cryptography` package.
+`-h` prints the usage and exits 0 without verifying, so a wrapper must require the `PASS:` line.
 Output: one line, `PASS: ...` on stdout or `FAIL: ...` on stderr.
 """
 import argparse
@@ -168,14 +172,42 @@ def read_image(data, medium):
 
 
 def check_order(commands):
-    """Install SRK, Install CSFK, Authenticate CSF, then pairs of Install Key and Authenticate Data."""
+    """Exactly the five commands of the signing step: Install SRK, Install CSFK, Authenticate CSF, Install Key,
+    Authenticate Data."""
     tags = [command["tag"] for command in commands]
-    if (len(tags) < 5 or len(tags) % 2 == 0 or tags[:3] != [INSTALL_KEY, INSTALL_KEY, AUTHENTICATE]
-            or tags[3:] != [INSTALL_KEY, AUTHENTICATE] * ((len(tags) - 3) // 2)):
+    if tags != [INSTALL_KEY, INSTALL_KEY, AUTHENTICATE, INSTALL_KEY, AUTHENTICATE]:
         names = {INSTALL_KEY: "Install Key", AUTHENTICATE: "Authenticate Data"}
-        raise Refused("the CSF commands are not in the order Install SRK, Install CSFK, Authenticate CSF, then "
-                      "Install Key and Authenticate Data for the image: found " +
-                      ", ".join(names[tag] for tag in tags))
+        raise Refused("the CSF commands are not exactly Install SRK, Install CSFK, Authenticate CSF, Install Key "
+                      "and Authenticate Data in this order: found " + ", ".join(names[tag] for tag in tags))
+
+
+def check_fields(commands):
+    """The fields of the five commands, as the signing step writes them: the SRK into slot 0 with SHA-256, the
+    CSFK into slot 1 from slot 0, the CSF signed with slot 1, the IMG key into an image slot from slot 0 (an
+    SRK-signed certificate), and the image signed with that slot over one or more blocks."""
+    srk, csfk, csf, img, image = commands
+    fmt, hash_alg, _, target = srk["fields"]
+    if fmt != FORMAT_SRK or srk["flags"] != FLAG_CLEAR or hash_alg != HASH_SHA256 or target != SRK_SLOT:
+        raise Refused("the first CSF command is not an Install SRK with SHA-256 into key slot 0")
+    fmt, _, source, target = csfk["fields"]
+    if fmt != FORMAT_X509 or csfk["flags"] != FLAG_CSF or source != SRK_SLOT or target != CSFK_SLOT:
+        raise Refused("the second CSF command is not an Install CSFK of an X.509 certificate into key slot 1 "
+                      "from slot 0")
+    check_authenticate(csf, CSFK_SLOT, blocks=False)
+    fmt, _, source, target = img["fields"]
+    if fmt != FORMAT_X509 or img["flags"] != FLAG_CLEAR or source != SRK_SLOT or target not in IMAGE_SLOTS:
+        raise Refused(f"the Install Key at CSF offset {_hex(img['offset'])} does not install an X.509 IMG key into "
+                      "slots 2 to 5 from slot 0, the SRK")
+    check_authenticate(image, target, blocks=True)
+
+
+def check_authenticate(command, slot, blocks):
+    """An Authenticate Data command must be a CMS signature with the key in slot, with or without blocks."""
+    key, fmt, _, _ = command["fields"]
+    if command["flags"] != FLAG_CLEAR or fmt != FORMAT_CMS or key != slot or bool(command["blocks"]) != blocks:
+        what = "an image Authenticate Data with blocks" if blocks else "an Authenticate CSF without blocks"
+        raise Refused(f"the command at CSF offset {_hex(command['offset'])} is not {what}, a CMS signature with "
+                      f"the key in slot {slot}")
 
 
 def _covered(blocks, low, high):
@@ -318,17 +350,17 @@ def parse_cms(der):
 def _crypto():
     try:
         from cryptography import x509
-        from cryptography.exceptions import InvalidSignature
+        from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.asymmetric import padding, rsa
     except ImportError as error:
         raise ToolMissing("the Python package `cryptography` is not installed; run this check with the Python of "
                           "the SPSDK environment (docs/boot-hab-signing.md, step 1)") from error
-    return x509, InvalidSignature, hashes, padding, rsa
+    return x509, InvalidSignature, UnsupportedAlgorithm, hashes, padding, rsa
 
 
 def _rsa_key(key, what):
-    _, _, _, _, rsa = _crypto()
+    rsa = _crypto()[5]
     if not isinstance(key, rsa.RSAPublicKey):
         raise Refused(f"{what} is not an RSA key")
     if key.key_size < MIN_RSA_BITS:
@@ -336,14 +368,26 @@ def _rsa_key(key, what):
     return key
 
 
+def srk_public_key(entry, index):
+    """The RSA public key of an SRK table entry, refused when the numbers are no valid RSA key."""
+    rsa = _crypto()[5]
+    modulus, exponent = srk_key_numbers(entry, index)
+    try:
+        key = rsa.RSAPublicNumbers(exponent, modulus).public_key()
+    except ValueError as error:
+        raise Refused(f"SRK {index} is not a valid RSA public key ({error})") from error
+    return _rsa_key(key, f"SRK {index}")
+
+
 def verify_certificate(der, issuer, what, issuer_name):
     """The public key of a DER certificate after checking its signature with the issuer's key."""
-    x509, invalid, hashes, padding, _ = _crypto()
+    x509, invalid, unsupported, hashes, padding, _ = _crypto()
     try:
         certificate = x509.load_der_x509_certificate(bytes(der))
         algorithm = certificate.signature_hash_algorithm
         parameters = certificate.signature_algorithm_parameters
-    except (ValueError, TypeError) as error:
+        public_key = certificate.public_key()
+    except (ValueError, TypeError, unsupported) as error:
         raise Refused(f"the {what} certificate cannot be read ({error})") from error
     if not isinstance(algorithm, hashes.SHA256) or not isinstance(parameters, padding.PKCS1v15):
         raise Refused(f"the {what} certificate is not signed with SHA-256 and RSA PKCS #1 v1.5")
@@ -351,12 +395,12 @@ def verify_certificate(der, issuer, what, issuer_name):
         issuer.verify(certificate.signature, certificate.tbs_certificate_bytes, padding.PKCS1v15(), hashes.SHA256())
     except invalid as error:
         raise Refused(f"the {what} certificate is not signed by {issuer_name}") from error
-    return _rsa_key(certificate.public_key(), f"the key of the {what} certificate")
+    return _rsa_key(public_key, f"the key of the {what} certificate")
 
 
 def verify_cms(der, content, key, what):
     """Check a detached CMS signature over content with key (RFC 5652 section 5.6)."""
-    _, invalid, hashes, padding, _ = _crypto()
+    _, invalid, _, hashes, padding, _ = _crypto()
     cms = parse_cms(der)
     if cms["digest"] != hashlib.sha256(content).digest():
         raise Refused(f"the {what} signature does not verify: its message digest differs from the signed data")
@@ -366,25 +410,15 @@ def verify_cms(der, content, key, what):
         raise Refused(f"the {what} signature does not verify with its key") from error
 
 
-def check_authenticate(command, slot, blocks):
-    """An Authenticate Data command must be a CMS signature with the key in slot, with or without blocks."""
-    key, fmt, _, _ = command["fields"]
-    if command["flags"] != FLAG_CLEAR or fmt != FORMAT_CMS or key != slot or bool(command["blocks"]) != blocks:
-        what = "an image Authenticate Data with blocks" if blocks else "an Authenticate CSF without blocks"
-        raise Refused(f"the command at CSF offset {_hex(command['offset'])} is not {what}, a CMS signature with "
-                      f"the key in slot {slot}")
-
-
 def verify(data, medium, srk_hash):
     """Check a signed device image. Returns a one-line summary; raises Refused on the first failure."""
     image = read_image(data, medium)
     commands, csf = image["commands"], image["csf"]
     check_order(commands)
+    check_fields(commands)
     check_coverage(data, image, medium)
-    srk, csfk, authenticate_csf = commands[:3]
-    fmt, hash_alg, source, target = srk["fields"]
-    if fmt != FORMAT_SRK or srk["flags"] != FLAG_CLEAR or hash_alg != HASH_SHA256 or target != SRK_SLOT:
-        raise Refused("the first CSF command is not an Install SRK with SHA-256 into key slot 0")
+    srk, csfk, authenticate_csf, install_img, authenticate_image = commands
+    source = srk["fields"][2]
     entries_body = _record(csf, srk["location"], CERT_TAG, "SRK table")
     found = srk_table_hash(entries_body)
     if found != srk_hash:
@@ -394,36 +428,20 @@ def verify(data, medium, srk_hash):
     entries = srk_entries(entries_body)
     if source >= len(entries):
         raise Refused(f"Install SRK selects SRK {source}, but the table holds {len(entries)}")
-    _, _, _, _, rsa = _crypto()
-    modulus, exponent = srk_key_numbers(entries[source], source)
-    slots = {SRK_SLOT: (_rsa_key(rsa.RSAPublicNumbers(exponent, modulus).public_key(), f"SRK {source}"),
-                        f"SRK {source}")}
-    fmt, _, source, target = csfk["fields"]
-    if fmt != FORMAT_X509 or csfk["flags"] != FLAG_CSF or source != SRK_SLOT or target != CSFK_SLOT:
-        raise Refused("the second CSF command is not an Install CSFK of an X.509 certificate into key slot 1")
-    key = verify_certificate(_record(csf, csfk["location"], CERT_TAG, "CSFK certificate"), slots[SRK_SLOT][0],
-                             "CSFK", slots[SRK_SLOT][1])
-    slots[CSFK_SLOT] = (key, "the CSFK")
-    check_authenticate(authenticate_csf, CSFK_SLOT, blocks=False)
-    verify_cms(_record(csf, authenticate_csf["location"], SIG_TAG, "CSF signature"), image["signed_csf"],
-               slots[CSFK_SLOT][0], "CSF")
-    for install, authenticate in zip(commands[3::2], commands[4::2]):
-        fmt, _, source, target = install["fields"]
-        if (fmt != FORMAT_X509 or install["flags"] != FLAG_CLEAR or source not in slots or source == CSFK_SLOT
-                or target not in IMAGE_SLOTS):
-            raise Refused(f"the Install Key at CSF offset {_hex(install['offset'])} is not an X.509 image key "
-                          "verified by an installed SRK or image key")
-        issuer, issuer_name = slots[source]
-        key = verify_certificate(_record(csf, install["location"], CERT_TAG, "IMG certificate"), issuer, "IMG",
-                                 issuer_name)
-        slots[target] = (key, f"the IMG key in slot {target}")
-        check_authenticate(authenticate, target, blocks=True)
-        signed = b"".join(data[address - image["start"]:address - image["start"] + length]
-                          for address, length in authenticate["blocks"])
-        verify_cms(_record(csf, authenticate["location"], SIG_TAG, "image signature"), signed, key, "image")
-    blocks = ", ".join(f"[{_hex(a)}, {_hex(a + n)})" for command in commands[4::2] for a, n in command["blocks"])
-    return (f"the SRK table hash matches, the CSFK and IMG certificates chain to SRK {srk['fields'][2]}, and the "
-            f"CSF signature and the image signature over {blocks} verify")
+    srk_key = srk_public_key(entries[source], source)
+    srk_name = f"SRK {source}"
+    csfk_key = verify_certificate(_record(csf, csfk["location"], CERT_TAG, "CSFK certificate"), srk_key, "CSFK",
+                                  srk_name)
+    verify_cms(_record(csf, authenticate_csf["location"], SIG_TAG, "CSF signature"), image["signed_csf"], csfk_key,
+               "CSF")
+    img_key = verify_certificate(_record(csf, install_img["location"], CERT_TAG, "IMG certificate"), srk_key, "IMG",
+                                 srk_name)
+    signed = b"".join(data[address - image["start"]:address - image["start"] + length]
+                      for address, length in authenticate_image["blocks"])
+    verify_cms(_record(csf, authenticate_image["location"], SIG_TAG, "image signature"), signed, img_key, "image")
+    blocks = ", ".join(f"[{_hex(a)}, {_hex(a + n)})" for a, n in authenticate_image["blocks"])
+    return (f"the SRK table hash matches, the CSFK and IMG certificates chain to {srk_name}, and the CSF signature "
+            f"and the image signature over {blocks} verify")
 
 
 def _srk_hash(text):

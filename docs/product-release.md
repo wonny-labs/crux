@@ -33,7 +33,7 @@ Checks that exist today:
 
 - A script checks that a release image has no RTT ([check](rtt-development-console.md#check-that-a-release-image-has-no-rtt)).
 - The eMMC image tool refuses a bootloader that trusts a published MCUboot test key ([Signing key](boot-emmc-boot-path.md#signing-key)).
-- A script verifies the HAB signature of a HAB-signed first-stage image against the SRK hash in the product's fuse record, independently of the signing tool. Run it as the last step before such an image is handed on ([Verify the signature independently](boot-hab-signing.md#5-verify-the-signature-independently)).
+- A script verifies the HAB signature of a HAB-signed first-stage image against the expected SRK hash, independently of the signing tool. Run it as the last step before such an image is handed on ([Verify the signature independently](boot-hab-signing.md#5-verify-the-signature-independently)). The expected hash comes from the product's fuse record, which does not exist yet.
 
 ## Release flow
 
