@@ -2,8 +2,8 @@
 
 This how-to is for a product team that releases firmware built on Crux.
 It shows how to freeze the manifest, build in a fresh workspace, record the build and assemble the release bundle.
-The firmware identity and the SBOM are defined in the [Product Composition Guide](product-composition.md#identity), and what was run is in its [Limits](product-composition.md#limits).
-This practice is adopted but provisional until the first products have tried it. No product release has been made with it. A product that boots through MCUboot builds and signs as [Signed release with sysbuild and MCUboot](#signed-release-with-sysbuild-and-mcuboot) says; signing has been tried only with MCUboot's development key, never with a product key. See [Limits](product-composition.md#limits).
+The firmware identity and the SBOM are defined in the [Product Composition Guide](product-composition.md#identity).
+This practice is adopted but provisional until the first products have tried it. No product release has been made with it. A product that boots through MCUboot builds and signs as [Signed release with sysbuild and MCUboot](#signed-release-with-sysbuild-and-mcuboot) says; signing has been tried only with MCUboot's development key, never with a product key. What was run is in the guide's [Limits](product-composition.md#limits).
 
 ## Release preflight
 
@@ -157,7 +157,11 @@ A provisional schema and checker for it exist in this repository: the manifest s
 | Full SBOM | `build/app/spdx/` (SPDX 2.3) and `build/app/spdx3/` (SPDX 3.0) | Internal. Authorities receive it on request |
 | Debug files | `build/app/zephyr/zephyr.elf` and `zephyr.map` | Internal only |
 
-A public product repository publishes hashes only. This is the owner's binaries policy for product repositories: the firmware image, `.elf` and `.map` are never a release asset or a CI artefact, and customers receive the image through a private delivery channel. For the bundle, the checker enforces hashes only by default, and it has no mode that allows an image. It refuses a bundle that holds a file with an image suffix such as `.bin`, `.elf` or `.map`, a file that starts like an ELF, or a file whose SHA-256 equals the manifest's image hash. So in a public product repository the firmware image and the debug files of the table are not bundle items, and the manifest holds the image's hash. A mode for a private product that keeps the image in its bundle does not exist. It would be added when such a product needs it, with its own review. The rule is not a Crux-wide rule. The GitHub Actions workflows of crux itself upload test and sample images built from public source (ELF, BIN and map files, kept 14 days) as provenance checks and board-test evidence, an exception the owner accepted. The `Jenkinsfile` archives only `build/ci/**` (reports, logs and the CI image record) and keeps the last 30 builds of each branch and change request.
+A public product repository publishes hashes only:
+
+- **Policy.** This is the owner's binaries policy for product repositories: the firmware image, `.elf` and `.map` are never a release asset or a CI artefact, and customers receive the image through a private delivery channel.
+- **Checker.** For the bundle, the checker enforces hashes only by default, and it has no mode that allows an image. It refuses a bundle that holds a file with an image suffix such as `.bin`, `.elf` or `.map`, a file that starts like an ELF, or a file whose SHA-256 equals the manifest's image hash. So in a public product repository the firmware image and the debug files of the table are not bundle items, and the manifest holds the image's hash. A mode for a private product that keeps the image in its bundle does not exist. It would be added when such a product needs it, with its own review.
+- **Scope.** The rule is not a Crux-wide rule. The GitHub Actions workflows of crux itself upload test and sample images built from public source (ELF, BIN and map files, kept 14 days) as provenance checks and board-test evidence, an exception the owner accepted. The `Jenkinsfile` archives only `build/ci/**` (reports, logs and the CI image record) and keeps the last 30 builds of each branch and change request ([Jenkins](ci.md#jenkins)).
 
 The checker's no-image rules are structural, its path scan is a pattern and its private-string scan is a substring match, and the manifest is not signed, so the hashes show integrity and not origin. See [What is faked or heuristic](release-bundle-checker.md#what-is-faked-or-heuristic).
 
