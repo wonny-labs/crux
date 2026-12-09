@@ -12,20 +12,22 @@ two packages and their relationships:
 * ``mcuboot-image``: the built image ``<build>/mcuboot/zephyr/zephyr.bin``, with its SHA-256, the
   supplier given by ``--supplier``, the version of the MCUboot source, and a ``pkg:generic`` purl
   that carries the SHA-256;
-* ``mcuboot``: the MCUboot source at the revision that the west manifest pins, with the version
-  of an exact ``vX.Y.Z`` tag on that commit (the commit itself otherwise), a VCS download
-  location, a ``pkg:github`` purl and the GitHub owner as supplier when the pinned URL is on
-  ``github.com``, and ``Apache-2.0`` as the declared licence when the checkout's ``LICENSE`` file
-  is the Apache License 2.0;
+* ``mcuboot``: the MCUboot source at the commit that the image's build record
+  ``<build>/mcuboot/zephyr/zephyr.meta`` names (Zephyr ``CONFIG_BUILD_OUTPUT_META``), with the
+  version of an exact ``vX.Y.Z`` tag that the record lists for that commit (the commit itself
+  otherwise), a VCS download location, a ``pkg:github`` purl and the GitHub owner as supplier
+  when the manifest's URL is on ``github.com``, and ``Apache-2.0`` as the declared licence when
+  the ``LICENSE`` file at that commit is the Apache License 2.0;
 * ``SPDXRef-DOCUMENT DESCRIBES SPDXRef-mcuboot-image`` and
   ``SPDXRef-mcuboot-image GENERATED_FROM SPDXRef-mcuboot``.
 
 It refuses (exit 1) and writes nothing when the image is missing or empty, when the build's
-``.config`` does not mark it as the MCUboot image (``CONFIG_MCUBOOT=y``), when the manifest has
-no such project, or when the checkout is not at the pinned commit or is not clean. A malformed
-argument, a malformed ``SOURCE_DATE_EPOCH`` or an output folder that holds the SPDX 2.3 or
-SPDX 3.0 documents of ``west spdx`` is a usage error (exit 2): ``check-spdx-output.py`` refuses
-an extra file there.
+``.config`` does not mark it as the MCUboot image (``CONFIG_MCUBOOT=y``), when the build record
+is missing or malformed or marks the MCUboot module dirty or off the manifest, when the recorded
+commit is not the manifest's pin, or when the manifest has no such project. A malformed
+argument, a malformed ``SOURCE_DATE_EPOCH``, a block-YAML build record without PyYAML, or an
+output folder that holds the SPDX 2.3 or SPDX 3.0 documents of ``west spdx`` is a usage error
+(exit 2): ``check-spdx-output.py`` refuses an extra file there.
 
 ``Created`` is ``SOURCE_DATE_EPOCH`` when it is set, so the same inputs give the same bytes; the
 document namespace is a version 5 UUID of the rest of the document. The document holds no
@@ -50,6 +52,11 @@ GUIDE = "docs/product-composition.md#mcuboot-image"
 WEST_SPDX_DOCUMENTS = tuple(f"{name}{suffix}" for suffix in (".spdx", ".jsonld")
                             for name in ("app", "zephyr", "build", "modules-deps", "sdk"))
 RELEASE_TAG = re.compile(r"v(\d+\.\d+\.\d+)")
+# A revision in zephyr.meta: the commit, then the states that Zephyr's scripts/zephyr_module.py
+# appends ("-dirty", "-off" and, with state propagation, "-extra").
+META_REVISION = re.compile(r"([0-9a-f]{40})((?:-[a-z]+)*)")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+META_FIX = "build with -Dmcuboot_CONFIG_BUILD_OUTPUT_META=y"
 GITHUB = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?")
 SUPPLIER = re.compile(r"(?:Organization|Person): \S.*")
 CREATOR = "Tool: crux-write-mcuboot-spdx-1"  # SPDX 2.3 clause 6.8: toolidentifier-version
@@ -61,6 +68,10 @@ class Refused(Exception):
 
 class UsageError(Exception):
     """An argument or the environment is malformed (exit 2)."""
+
+
+def one_line(text) -> str:
+    return " ".join(str(text).split())
 
 
 def sha256_file(path: Path) -> str:
@@ -119,37 +130,93 @@ def git(checkout: Path, *args: str) -> str:
     except OSError as error:
         raise Refused(f"cannot run git: {error.strerror}") from None
     if result.returncode:
-        raise Refused(f"git {args[0]} failed in the MCUboot checkout: {result.stderr.strip()}")
+        raise Refused(f"git {args[0]} failed in the MCUboot checkout: {one_line(result.stderr)}")
     return result.stdout.strip()
 
 
-def declared_licence(checkout: Path) -> str:
-    """Apache-2.0 when the LICENSE file is the Apache License 2.0, NOASSERTION otherwise."""
+def build_record(build_dir: Path, project: str) -> dict:
+    """The commit and tags of the MCUboot module in the image's build record zephyr.meta.
+
+    Zephyr's scripts/zephyr_module.py --meta-out writes the record at build time with yaml.dump:
+    ``modules`` is a list of ``{name, path, revision, remote, tags}``, and the revision is the
+    commit followed by ``-dirty`` when the checkout had changes and ``-off`` when it was not at
+    the manifest's revision of the last ``west update``.
+    """
+    name = "mcuboot/zephyr/zephyr.meta"
+    path = build_dir / name
     try:
-        head = (checkout / "LICENSE").read_text(encoding="utf-8", errors="replace")[:400]
-    except OSError:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise Refused(f"no build record {name}, so the built MCUboot revision is unknown: "
+                      f"{META_FIX}") from None
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refused(f"cannot read {name}: {one_line(error)}") from None
+    try:
+        import yaml  # PyYAML, which west and the Zephyr build install
+    except ImportError:
+        try:
+            record = json.loads(text)
+        except json.JSONDecodeError:
+            raise UsageError(f"PyYAML is needed to read {name}: install west or PyYAML") from None
+    else:
+        try:
+            record = yaml.safe_load(text)
+        except yaml.YAMLError as error:
+            raise Refused(f"{name} is not valid YAML: {one_line(error)}") from None
+    modules = record.get("modules") if isinstance(record, dict) else None
+    if not isinstance(modules, list):
+        raise Refused(f"{name} has no list of modules: {META_FIX}")
+    found = [item for item in modules if isinstance(item, dict) and item.get("name") == project]
+    if len(found) != 1:
+        raise Refused(f"{name} lists no module {project} (or more than one). Pass the sysbuild "
+                      "build folder of an image built with the MCUboot module")
+    revision = found[0].get("revision")
+    match = META_REVISION.fullmatch(revision) if isinstance(revision, str) else None
+    if not match:
+        raise Refused(f"{name} gives the {project} revision {one_line(revision)!r}, not a Git "
+                      "commit. Build from a west workspace")
+    states = [state for state in match.group(2).split("-") if state]
+    if "dirty" in states:
+        raise Refused(f"{name} marks {project} dirty: the image was built from a checkout with "
+                      "changes. Build from a clean checkout")
+    if states:
+        raise Refused(f"{name} marks {project} {'-'.join(states)}: the image was built from a "
+                      "checkout off the manifest. Run west update and build again")
+    tags = found[0].get("tags") or []
+    if not isinstance(tags, list):
+        raise Refused(f"{name} gives the {project} tags in a form that is not a list")
+    return {"commit": match.group(1), "tags": [str(tag) for tag in tags]}
+
+
+def declared_licence(checkout: Path, commit: str) -> str:
+    """Apache-2.0 when LICENSE at the commit is the Apache License 2.0, NOASSERTION otherwise."""
+    result = subprocess.run(["git", "-C", str(checkout), "show", f"{commit}:LICENSE"],
+                            capture_output=True)
+    if result.returncode:
         return "NOASSERTION"
+    head = result.stdout[:400].decode("utf-8", errors="replace")
     return "Apache-2.0" if "Apache License Version 2.0" in " ".join(head.split()) else "NOASSERTION"
 
 
-def checkout_identity(checkout: Path, revision: str) -> dict:
-    """The commit, version and declared licence of a clean checkout at the pinned revision."""
+def source_identity(checkout: Path, revision: str, record: dict) -> dict:
+    """The commit, version and declared licence of the source that the build record names.
+
+    The commit and tags come from the build record, so a checkout that moved after the build
+    does not change them. The checkout serves only to resolve a pin that is not a commit and to
+    read LICENSE at the recorded commit.
+    """
     if not checkout.is_dir():
         raise Refused("the MCUboot checkout is missing. Enable the crux-boot group and run west update")
-    head = git(checkout, "rev-parse", "--verify", "HEAD")
-    pinned = git(checkout, "rev-parse", "--verify", f"{revision}^{{commit}}")
-    if head != pinned:
-        raise Refused(f"the MCUboot checkout is at {head}, not at the pin {pinned}. Run west update "
-                      "and build again")
-    status = git(checkout, "status", "--porcelain=v1", "--untracked-files=all", "--", ".",
-                 ":(exclude)**/.DS_Store", ":(exclude).DS_Store")
-    if status:
-        raise Refused("the MCUboot checkout is not clean, so the image may hold changes that the "
-                      "pin does not. Build from a clean checkout")
-    tags = git(checkout, "tag", "--points-at", head).split()
-    releases = sorted(match.group(1) for match in map(RELEASE_TAG.fullmatch, tags) if match)
-    return {"commit": head, "version": releases[0] if releases else head,
-            "licence": declared_licence(checkout)}
+    commit = record["commit"]
+    pinned = revision.lower() if COMMIT.fullmatch(revision.lower()) else \
+        git(checkout, "rev-parse", "--verify", f"{revision}^{{commit}}")
+    if commit != pinned:
+        raise Refused(f"the build record names MCUboot {commit}, not the pin {pinned}. Pass the "
+                      "manifest of this build")
+    git(checkout, "cat-file", "-e", f"{commit}^{{commit}}")
+    releases = sorted(match.group(1) for match in map(RELEASE_TAG.fullmatch, record["tags"]) if match)
+    return {"commit": commit, "version": releases[0] if releases else commit,
+            "licence": declared_licence(checkout, commit)}
 
 
 def image_facts(build_dir: Path) -> dict:
@@ -209,7 +276,7 @@ def document_body(image: dict, source: dict, project: dict, supplier: str,
         f"Creator: {CREATOR}",
         f"Created: {created}",
         "DocumentComment: <text>The MCUboot image of one sysbuild build and the MCUboot source "
-        "that the west manifest pins. The files compiled into the image are in the documents "
+        "that its build record zephyr.meta names. The files compiled into the image are in the documents "
         "that west spdx writes for the mcuboot build folder.</text>",
         "",
         "Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-mcuboot-image",
@@ -296,8 +363,9 @@ def main(argv=None) -> int:
         created = created_timestamp(os.environ)
         check_output(args.output)
         image = image_facts(args.build_dir)
+        record = build_record(args.build_dir, args.project)
         project = manifest_project(args.manifest, args.project)
-        source = checkout_identity(args.workspace / project["path"], project["revision"])
+        source = source_identity(args.workspace / project["path"], project["revision"], record)
         body, notes = document_body(image, source, project, args.supplier, created)
         text = render(body, args.namespace_prefix)
     except UsageError as error:

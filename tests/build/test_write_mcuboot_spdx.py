@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests of scripts/write-mcuboot-spdx.py, which writes the SPDX 2.3 document of the MCUboot image.
 
-Each test makes a throwaway sysbuild-shaped build folder (``mcuboot/zephyr/zephyr.bin`` and
-``.config``), a throwaway Git checkout of "MCUboot" with a LICENSE file and a tag, and a west
-manifest in JSON form, which is also valid YAML, so the tests run where PyYAML is missing. The
-real ``west.yml`` is read only where PyYAML is installed.
+Each test makes a throwaway sysbuild-shaped build folder (``mcuboot/zephyr/zephyr.bin``,
+``.config`` and the build record ``zephyr.meta``), a throwaway Git checkout of "MCUboot" with a
+LICENSE file and a tag, and a west manifest. The manifest and the build record are written in JSON
+form, which is also valid YAML, so the tests run where PyYAML is missing. The real ``west.yml`` and
+a block-YAML build record are read only where PyYAML is installed.
 """
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -65,7 +67,25 @@ class Fixture:
         self.revision = git(self.checkout, "rev-parse", "HEAD")
         self.manifest = root / "west.yml"
         self.write_manifest(self.revision, url_base)
+        self.meta = image_dir / "zephyr.meta"
+        self.write_meta(self.revision, tags=[tag] if tag else None)
         self.output = root / "sbom/mcuboot-image.spdx"
+
+    def meta_record(self, revision, tags=None, name="mcuboot"):
+        """The build record as Zephyr's scripts/zephyr_module.py --meta-out writes it."""
+        module = {"name": name, "path": str(self.checkout), "revision": revision,
+                  "remote": "https://github.com/zephyrproject-rtos/mcuboot"}
+        if tags:
+            module["tags"] = tags
+        zephyr = {"path": str(self.workspace / "zephyr"), "revision": "a" * 40,
+                  "remote": "https://github.com/zephyrproject-rtos/zephyr"}
+        return {"modules": [module],
+                "west": {"manifest": str(self.manifest), "projects": [dict(module)]},
+                "workspace": {"dirty": False, "extra": False, "off": False},
+                "zephyr": zephyr}
+
+    def write_meta(self, revision, tags=None, name="mcuboot"):
+        self.meta.write_text(json.dumps(self.meta_record(revision, tags, name)) + "\n")
 
     def write_manifest(self, revision, url_base="https://github.com/zephyrproject-rtos"):
         self.manifest.write_text(
@@ -200,19 +220,79 @@ class WriteMcubootSpdxTest(unittest.TestCase):
         self.assertIn("CONFIG_MCUBOOT=y", result.stderr)
         self.assertFalse(self.fixture.output.exists())
 
-    def test_checkout_off_the_pin_fails_closed(self):
+    def test_revision_comes_from_the_build_record_not_the_checkout(self):
+        # The checkout moves on after the build; the document still names the built commit.
         (self.fixture.checkout / "README.md").write_text("changed\n")
-        git(self.fixture.checkout, "commit", "-q", "-am", "local change")
+        git(self.fixture.checkout, "commit", "-q", "-am", "after the build")
+        git(self.fixture.checkout, "tag", "v9.9.9")
+        source = packages(self.written())["mcuboot"]
+        revision = self.fixture.revision
+        self.assertEqual("2.5.0", source["PackageVersion"])
+        self.assertEqual(f"git+https://github.com/zephyrproject-rtos/mcuboot@{revision}",
+                         source["PackageDownloadLocation"])
+
+    def test_version_comes_from_the_tags_of_the_build_record(self):
+        self.fixture.write_meta(self.fixture.revision, tags=["v2.6.0"])
+        self.fixture.write_manifest(self.fixture.revision)
+        found = packages(self.written())
+        self.assertEqual("2.6.0", found["mcuboot"]["PackageVersion"])
+        self.assertEqual("2.6.0", found["mcuboot-image"]["PackageVersion"])
+
+    def test_licence_is_read_at_the_built_commit(self):
+        (self.fixture.checkout / "LICENSE").write_text("Some other terms\n")
+        source = packages(self.written())["mcuboot"]
+        self.assertEqual("Apache-2.0", source["PackageLicenseDeclared"])
+
+    def test_missing_build_record_fails_closed(self):
+        self.fixture.meta.unlink()
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("zephyr.meta", result.stderr)
+        self.assertIn("mcuboot_CONFIG_BUILD_OUTPUT_META=y", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    def test_malformed_build_record_fails_closed(self):
+        for text in ("[]\n", '{"modules": "mcuboot"}\n', '{"modules": [{"name": "mcuboot"}]}\n'):
+            with self.subTest(text=text):
+                self.fixture.meta.write_text(text)
+                result = self.fixture.run()
+                self.assertEqual(1, result.returncode, result.stderr)
+                self.assertIn("zephyr.meta", result.stderr)
+                self.assertFalse(self.fixture.output.exists())
+
+    def test_build_record_without_the_mcuboot_module_fails_closed(self):
+        self.fixture.write_meta(self.fixture.revision, name="hal_nxp")
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("no module mcuboot", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    def test_build_record_revision_that_is_not_a_commit_fails_closed(self):
+        self.fixture.write_meta("unknown")
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("unknown", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    def test_dirty_build_fails_closed(self):
+        self.fixture.write_meta(self.fixture.revision + "-dirty", tags=["v2.5.0"])
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("dirty", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    def test_build_off_the_manifest_fails_closed(self):
+        self.fixture.write_meta(self.fixture.revision + "-off", tags=["v2.5.0"])
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("off", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    def test_build_record_off_the_pin_fails_closed(self):
+        self.fixture.write_meta("b" * 40)
         result = self.fixture.run()
         self.assertEqual(1, result.returncode)
         self.assertIn("pin", result.stderr)
-        self.assertFalse(self.fixture.output.exists())
-
-    def test_dirty_checkout_fails_closed(self):
-        (self.fixture.checkout / "README.md").write_text("changed\n")
-        result = self.fixture.run()
-        self.assertEqual(1, result.returncode)
-        self.assertIn("clean", result.stderr)
         self.assertFalse(self.fixture.output.exists())
 
     def test_missing_checkout_fails_closed(self):
@@ -300,6 +380,45 @@ class IdentityFallbackTest(unittest.TestCase):
         self.assertIn("supplier", result.stderr)
         _count, findings = check_sbom.check_dir(fixture.output.parent)
         self.assertIn("mcuboot-image.spdx: mcuboot: no supplier", findings)
+
+
+class BlockYamlBuildRecordTest(unittest.TestCase):
+    """A real zephyr.meta is block YAML from yaml.dump, which only PyYAML reads."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name).resolve()
+        self.fixture = Fixture(self.root)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    @unittest.skipUnless(HAVE_YAML, "PyYAML is not installed (west installs it)")
+    def test_block_yaml_build_record_is_read(self):
+        import yaml
+        record = self.fixture.meta_record(self.fixture.revision, tags=["v2.5.0"])
+        self.fixture.meta.write_text(yaml.dump(record))
+        result = self.fixture.run()
+        self.assertEqual(0, result.returncode, result.stderr)
+        source = packages(self.fixture.output.read_text(encoding="utf-8"))["mcuboot"]
+        self.assertEqual("2.5.0", source["PackageVersion"])
+
+    @unittest.skipUnless(HAVE_YAML, "PyYAML is not installed (west installs it)")
+    def test_build_record_that_is_not_yaml_fails_closed_in_one_line(self):
+        self.fixture.meta.write_text("modules: [\n  - broken: {\n")
+        result = self.fixture.run()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("zephyr.meta", result.stderr)
+        self.assertEqual(1, len(result.stderr.strip().splitlines()), result.stderr)
+        self.assertFalse(self.fixture.output.exists())
+
+    @unittest.skipIf(HAVE_YAML, "PyYAML is installed")
+    def test_block_yaml_without_pyyaml_is_a_usage_error(self):
+        self.fixture.meta.write_text("modules:\n- name: mcuboot\n")
+        result = self.fixture.run()
+        self.assertEqual(2, result.returncode)
+        self.assertIn("PyYAML", result.stderr)
+        self.assertFalse(self.fixture.output.exists())
 
 
 @unittest.skipUnless(HAVE_YAML, "PyYAML is not installed (west installs it)")

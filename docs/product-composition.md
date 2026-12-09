@@ -298,13 +298,17 @@ A real product must scan its own image for private strings. `.elf` and `.map` st
 
 ### MCUboot image
 
-A product that ships the MCUboot bootloader lists its image in the full SBOM as well. The Cyber Resilience Act (CRA), Annex I Part II (1), asks the manufacturer to identify and document the components of the product, including by an SBOM in a commonly used, machine-readable format that covers at least the top-level dependencies. The bootloader image is one of them. `west spdx` on the application's build folder covers the application image only. `scripts/write-mcuboot-spdx.py` writes one SPDX 2.3 tag-value document for the MCUboot image of a sysbuild build. `--build-dir` is the sysbuild build folder, which holds the `mcuboot` folder next to the application's folder; the [release flow](product-release.md#release-flow) builds without sysbuild, so a product that ships MCUboot builds with `--sysbuild` instead. Run the script in the release workspace right after the build:
+A product that ships the MCUboot bootloader lists its image in the full SBOM as well. The Cyber Resilience Act (CRA), Annex I Part II (1), asks the manufacturer to identify and document the components of the product, including by an SBOM in a commonly used, machine-readable format that covers at least the top-level dependencies. The bootloader image is one of them. `west spdx` on the application's build folder covers the application image only. `scripts/write-mcuboot-spdx.py` writes one SPDX 2.3 tag-value document for the MCUboot image of a sysbuild build. `--build-dir` is the sysbuild build folder, which holds the `mcuboot` folder next to the application's folder; the [release flow](product-release.md#release-flow) builds without sysbuild, so a product that ships MCUboot builds with `--sysbuild` instead.
+
+The script takes the MCUboot revision from the image's build record, `mcuboot/zephyr/zephyr.meta`, which Zephyr writes at build time when the image sets `CONFIG_BUILD_OUTPUT_META`. The template sets that option for the application only, so add `-Dmcuboot_CONFIG_BUILD_OUTPUT_META=y` to the build command of [Signed release](product-release.md#signed-release-with-sysbuild-and-mcuboot). Then write the document and check it against the build in the release workspace:
 
 ```sh
-python3 crux/scripts/write-mcuboot-spdx.py --build-dir product-x/build/boot \
+python3 crux/scripts/write-mcuboot-spdx.py --build-dir product-x/build/signed \
     --manifest product-x/locks/west.frozen.yml --workspace . \
     --supplier "Organization: <product maker>" \
-    --output product-x/build/boot/spdx-mcuboot/mcuboot-image.spdx
+    --output product-x/build/signed/spdx-mcuboot/mcuboot-image.spdx
+python3 crux/scripts/check-mcuboot-spdx.py --build-dir product-x/build/signed \
+    --spdx product-x/build/signed/spdx-mcuboot/mcuboot-image.spdx
 ```
 
 The document holds two packages:
@@ -312,11 +316,28 @@ The document holds two packages:
 | Package | Fields | Where each value comes from |
 | --- | --- | --- |
 | `mcuboot-image` | Version, file name, supplier, SHA-256, package URL (purl), `PrimaryPackagePurpose: FIRMWARE` | The image `mcuboot/zephyr/zephyr.bin` of the build folder; the supplier is the `--supplier` argument; the purl is `pkg:generic/mcuboot-image@<version>?checksum=sha256:<hash>` |
-| `mcuboot` | Version, supplier, download location, purl, declared licence, `PrimaryPackagePurpose: SOURCE` | The project of the west manifest (URL and revision) and its checkout: the version of an exact `vX.Y.Z` tag on the pinned commit, otherwise the commit; for a `github.com` URL the owner as `Organization:` supplier and `pkg:github/<owner>/<repository>@<commit>`; `Apache-2.0` when the checkout's `LICENSE` file is the Apache License 2.0 |
+| `mcuboot` | Version, supplier, download location, purl, declared licence, `PrimaryPackagePurpose: SOURCE` | The commit and tags of the `mcuboot` module in `zephyr.meta`: the version of an exact `vX.Y.Z` tag that it lists, otherwise the commit. The URL of the west manifest's project: for a `github.com` URL the owner as `Organization:` supplier and `pkg:github/<owner>/<repository>@<commit>`. `Apache-2.0` when the `LICENSE` file at the recorded commit, read from the checkout with `git show`, is the Apache License 2.0 |
 
 `SPDXRef-DOCUMENT DESCRIBES SPDXRef-mcuboot-image` and `SPDXRef-mcuboot-image GENERATED_FROM SPDXRef-mcuboot` relate them. The element check `scripts/framework/release/check_sbom.py --dir <folder>` finds no missing element in this document when the URL is on `github.com`.
 
-The script refuses (exit 1) and writes nothing when the image is missing or empty, when `mcuboot/zephyr/.config` lacks `CONFIG_MCUBOOT=y` (the folder is not the MCUboot image), when the manifest has no `mcuboot` project, or when the checkout is not at the pinned commit or is not clean. It refuses an output folder that holds the SPDX 2.3 or SPDX 3.0 documents of `west spdx`, because `check-spdx-output.py` refuses any other file there. With `SOURCE_DATE_EPOCH` set, the same inputs give the same bytes. The document holds file names, never an absolute path.
+The script refuses (exit 1) and writes nothing when:
+
+- the image is missing or empty;
+- `mcuboot/zephyr/.config` lacks `CONFIG_MCUBOOT=y`, so the folder is not the MCUboot image;
+- `zephyr.meta` is missing or malformed, lists no `mcuboot` module, or gives it a revision that is not a commit;
+- `zephyr.meta` marks the `mcuboot` revision `-dirty` (the checkout had changes at build time) or `-off` (it was not at the manifest's revision of the last `west update`, or its remote was not the manifest's URL);
+- the recorded commit is not the manifest's pin, or the manifest has no `mcuboot` project.
+
+A checkout that moves after the build changes nothing in the document. Reading a real `zephyr.meta`, which is block YAML, needs PyYAML, which west installs; without it the script stops with a usage error (exit 2). It refuses an output folder that holds the SPDX 2.3 or SPDX 3.0 documents of `west spdx`, because `check-spdx-output.py` refuses any other file there. With `SOURCE_DATE_EPOCH` set, the same inputs give the same bytes. The document holds file names, never an absolute path.
+
+`scripts/check-mcuboot-spdx.py --build-dir <sysbuild build> --spdx <document>` compares a written document with the build output. It passes (exit 0) only when:
+
+- the `mcuboot-image` package gives exactly one SHA-256, and it is the SHA-256 of `mcuboot/zephyr/zephyr.bin`;
+- `zephyr.meta` gives the `mcuboot` module a commit with no `-dirty` or `-off` state;
+- each commit that the `mcuboot` package states, in its download location and its purl, is that commit, and the package states at least one;
+- the version of both packages is that commit, or `X.Y.Z` for a `vX.Y.Z` tag that `zephyr.meta` lists.
+
+Anything else fails (exit 1) with one line that names the cause. It does not check the rest of the document; `check_sbom.py` above checks the elements. Nothing runs the check automatically: wiring it into CI or the release flow is a separate decision.
 
 Choices and their sources:
 
@@ -327,6 +348,10 @@ Choices and their sources:
 | `GENERATED_FROM` from the image to the source | Standard | SPDX 2.3 clause 11 relationship types |
 | `PrimaryPackagePurpose` `FIRMWARE` for the image and `SOURCE` for the source | Standard | SPDX 2.3 clause 7.24 |
 | The download location `git+<URL>@<commit>` | Standard | SPDX 2.3 clause 7.7, VCS location |
+| The MCUboot commit and tags from the image's build record `zephyr.meta` | Documented but optional | Zephyr v4.5.0 `Kconfig.zephyr`, `BUILD_OUTPUT_META` (off by default): a build meta file with the name, path and revision of each module, and the `dirty` and `off` states. Zephyr's `west spdx` page asks for the option. The key names (`modules`, `name`, `revision`, `tags`) and the `-dirty` and `-off` suffixes are not documented; they come from Zephyr v4.5.0 `scripts/zephyr_module.py` (`process_meta`) |
+| `-Dmcuboot_CONFIG_BUILD_OUTPUT_META=y` sets the option in the MCUboot image only | Standard | Zephyr v4.5.0 "Sysbuild", Kconfig namespacing (`-D<namespace>_CONFIG_<var>=<value>`) |
+| Refuse a `-dirty` or `-off` revision and a commit other than the pin | Project-specific | A release must be built from the pinned source; Zephyr only records the state |
+| The check compares the image SHA-256 and the commit and version with the build | Project-specific | Nothing in Zephyr or SPDX checks an SBOM against the build output |
 | The supplier of the image is the `--supplier` argument | Project-specific | The product that builds and ships the image names itself; nothing in the build records it |
 | The supplier of the source is the GitHub owner of the pinned URL | Project-specific | SPDX 2.3 clause 7.5 defines the supplier as the actual distribution source. NTIA defines it as the entity that creates, defines and identifies components, and adds that it refers to the originator or manufacturer. The manifest records neither, so no `PackageOriginator` is written |
 | The version from an exact `vX.Y.Z` tag, otherwise the commit | Project-specific | The rule that the Zephyr SPDX walker applies to its `zephyr-deps` package (`zspdx/walker.py`, read at Zephyr v4.4.0) |
@@ -338,13 +363,14 @@ Choices and their sources:
 
 Limits:
 
-- The checkout is read after the build, so the document does not prove which source was compiled. Zephyr's `zephyr.meta` (`CONFIG_BUILD_OUTPUT_META`) records that at build time, and the script does not read it.
+- `zephyr.meta` records the state of the MCUboot checkout when the build ran, not a hash of the compiled sources. Zephyr writes it in a post-build step, so it reflects the last build that linked the image. Zephyr's `-dirty` comes from `git diff-index HEAD`, which ignores untracked files, so an untracked file in the checkout does not mark it dirty. The script and the check read only the `mcuboot` module: a `-dirty` or `-off` state of Zephyr or another module does not stop them.
 - The files compiled into the image, Zephyr and its modules among them, are not in this document. Zephyr's documentation of `west spdx` says to run it on the image's own folder in a sysbuild build. **Inference, not run:** `west spdx -d <build>/mcuboot` would write them, given `-Dmcuboot_CONFIG_BUILD_OUTPUT_META=y` on the build command, which the [boot composition](boot-composition.md) does not set. The two documents are not linked by an `ExternalDocumentRef`.
+- The check needs a commit in the download location or the purl. For a URL that is neither `http(s)://` nor `ssh://`, nor on `github.com`, the document states none, so the check fails.
 - The document is SPDX 2.3 only. The outward SBOM is reduced from the SPDX 3.0 set ([Release bundle](product-release.md#release-bundle)), so the image reaches it only if the product adds it there.
 - `scripts/framework/release/assemble_bundle.py` hashes the `.spdx` files of one folder, so a bundle made by it records no hash of this document.
 - The supplier of the source for a URL outside `github.com`, the originator, the copyright text and a concluded licence are `NOASSERTION`.
 - A mirror URL appears in `PackageDownloadLocation`. Reduce it before the document goes outward, as for the rest of the SBOM.
-- No real sysbuild output has been read by the script: its tests use built folders that they make themselves (`tests/build/test_write_mcuboot_spdx.py`). No CI check runs it.
+- Neither script has read real sysbuild output: their tests use build folders and `zephyr.meta` files that they make themselves (`tests/build/test_write_mcuboot_spdx.py`, `tests/build/test_check_mcuboot_spdx.py`). No CI check runs them.
 
 ## Migration notes
 
