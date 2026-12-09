@@ -7,8 +7,9 @@
  *
  * The digest and the signature are those of the Host fakes (medium.c), not SHA-256 and ECDSA. A
  * wrong key here is a second fake key; the native_sim suite (tests/update_agent/zephyr) refuses an
- * image signed with a real foreign ECDSA key. Rollback protection is not enabled and the update
- * agent reads no security counter, so no case here covers it.
+ * image signed with a real foreign ECDSA key. Rollback protection is not enabled, so no case here
+ * covers it. This suite runs the default core, without the security counter check; the counter
+ * cases are in test_counter.c.
  */
 #include "common.h"
 

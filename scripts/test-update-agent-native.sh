@@ -2,9 +2,10 @@
 # The update agent on native_sim/native/64 over its Zephyr providers and the real MCUboot bootutil
 # library (tests/update_agent/zephyr): a confirmed test boot, a revert, refused images, the version
 # rule against the bootloader model (case V2), the NVS record with a cut at every byte, a corrupt
-# record, and power cuts across a whole attempt. A second configuration runs the same cases with the
-# slots on the eMMC model at a write block of 512 (no power cuts there, which reach only the flash
-# simulator) and a geometry case. Software evidence only: no board, no bootloader
+# record, and power cuts across a whole attempt. A second configuration repeats them with the
+# security counter check and adds its cases. A third runs the same cases with the slots on the eMMC
+# model at a write block of 512 (no power cuts there, which reach only the flash simulator) and a
+# geometry case. Software evidence only: no board, no bootloader
 # binary, no power fixture. The test images are signed with keys that the suite generates at run
 # time; no key is read or stored.
 #
@@ -58,9 +59,11 @@ with open(sys.argv[2], "w") as summary:
     for s in suites:
         for c in s.get("testcases", []):
             summary.write(f"{s['name']} {c.get('identifier')} {c.get('status')}\n")
-# The emmc configuration leaves out the power-cut case and adds the 512-byte geometry case.
+# The counter configuration adds five cases to the default seven. The emmc configuration leaves out
+# the power-cut case and adds the 512-byte geometry case.
 expected = {
     "crux.update_agent.native.tf_psa_crypto": 7,
+    "crux.update_agent.native.tf_psa_crypto.counter": 12,
     "crux.update_agent.native.tf_psa_crypto.emmc": 7,
 }
 found = {s["name"].rsplit("/", 1)[-1]: s for s in suites}
