@@ -388,11 +388,12 @@ config CRUX_UPDATE_AGENT_RECORD_ZMS
     bool "Experimental: ZMS, on a medium with explicit erase"
     depends on ZMS
     help
-      The record through Zephyr ZMS (update_agent_zms.c), on a partition of at least two erase
-      sectors of a device that reports explicit erase; the provider refuses any other device. If
-      ZMS cannot mount the partition, as after a power cut that leaves a write block neither old
-      nor new, the record is lost: the agent starts with record_lost, and the next store formats
-      the partition. A write block above 32 bytes needs ZMS_CUSTOMIZE_BLOCK_SIZE and
+      The record through Zephyr ZMS (update_agent_zms.c), on a partition of at least three erase
+      pages of a device that reports explicit erase; the provider refuses any other device. ZMS
+      uses every page but the last, which holds the provider's clear marker. If ZMS cannot mount
+      the partition, as after a power cut that leaves a write block neither old nor new, or a
+      clear was cut, the record is lost: the agent starts with record_lost, and the next store
+      clears the partition. A write block above 32 bytes needs ZMS_CUSTOMIZE_BLOCK_SIZE and
       ZMS_CUSTOM_BLOCK_SIZE of at least that size; ZMS then needs about twice that size more
       stack in the thread that calls the agent (computed from ZMS's buffers, not measured). No
       hardware result exists.

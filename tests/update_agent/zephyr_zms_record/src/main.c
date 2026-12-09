@@ -127,7 +127,8 @@ static void erase_partition(void)
     crux_update_zephyr_record_reset();
 }
 
-/* Writes raw bytes under the provider's ZMS id, through a mount of its own. */
+/* Writes raw bytes under the provider's ZMS id, through a mount of its own on the provider's ZMS
+ * sectors: every erase page but the last, which holds the provider's clear marker. */
 static void record_write_raw(const uint8_t *bytes, size_t length)
 {
     const struct flash_area *fa = partition();
@@ -139,7 +140,7 @@ static void record_write_raw(const uint8_t *bytes, size_t length)
     fs.flash_device = dev;
     fs.offset = fa->fa_off;
     fs.sector_size = (uint32_t)info.size;
-    fs.sector_count = (uint32_t)(fa->fa_size / info.size);
+    fs.sector_count = (uint32_t)(fa->fa_size / info.size) - 1u;
     flash_area_close(fa);
     zassert_ok(zms_mount(&fs), "mount failed");
     zassert_equal(zms_write(&fs, RECORD_ID, bytes, length), (ssize_t)length, "raw write failed");
