@@ -16,6 +16,7 @@ import pathlib
 import socket
 import ssl
 import struct
+import shutil  # TEMPORARY, NOT TO MERGE (PR #732)
 import subprocess
 import sys
 import threading
@@ -997,13 +998,52 @@ def tcp_queues(local_port, remote_port, tables=("/proc/net/tcp", "/proc/net/tcp6
             remote = int(fields[2].rsplit(":", 1)[1], 16)
             if (local, remote) == (local_port, remote_port):
                 tx_queue, rx_queue = (int(value, 16) for value in fields[4].split(":"))
-                return {"state": TCP_STATES.get(fields[3], fields[3]), "tx_queue": tx_queue, "rx_queue": rx_queue}
+                # TEMPORARY, NOT TO MERGE (PR #732): the timer kind and expiry (tr:tm->when; 1 retransmit,
+                # 4 zero-window probe) and the retransmit count, to see which direction of the TCP stream stalled.
+                return {"state": TCP_STATES.get(fields[3], fields[3]), "tx_queue": tx_queue, "rx_queue": rx_queue,
+                        "timer": fields[5], "retrnsmt": int(fields[6], 16)}
     return {"state": "absent"} if found else None
 
 
 def reader_connection(reader_port):
     """Both ends of a client's connection: the client's socket, and the server's host socket for it."""
     return {"reader": tcp_queues(reader_port, PORT), "server": tcp_queues(PORT, reader_port)}
+
+
+def kernel_tcp_counters():
+    """TEMPORARY, NOT TO MERGE (PR #732): the host's Tcp, TcpExt and IpExt counters, as nstat reads them.
+
+    From /proc/net/snmp and /proc/net/netstat, where each group is a line of names then a line of values.
+    Empty where the host has no such files, as on macOS.
+    """
+    counters = {}
+    for table in ("/proc/net/snmp", "/proc/net/netstat"):
+        path = pathlib.Path(table)
+        if not path.exists():
+            continue
+        lines = path.read_text(encoding="ascii").splitlines()
+        for names, values in zip(lines[::2], lines[1::2]):
+            group, *keys = names.split()
+            if group.rstrip(":") not in ("Tcp", "TcpExt", "IpExt"):
+                continue
+            for key, value in zip(keys, values.split()[1:]):
+                counters[f"{group.rstrip(':')}.{key}"] = int(value)
+    return counters
+
+
+def kernel_tcp_delta(before):
+    """The counters that moved since before."""
+    now = kernel_tcp_counters()
+    return {key: now[key] - before.get(key, 0) for key in sorted(now) if now[key] != before.get(key, 0)}
+
+
+def ss_connection(reader_port):
+    """TEMPORARY, NOT TO MERGE (PR #732): ss -tmi for both ends of the reader's connection, or None."""
+    if shutil.which("ss") is None:
+        return None
+    run = subprocess.run(["ss", "-H", "-t", "-a", "-n", "-m", "-i", f"( sport = :{reader_port} or dport = :{reader_port} )"],
+                         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5, check=False)
+    return " | ".join(" ".join(line.split()) for line in run.stdout.splitlines()) or run.stderr.strip()
 
 
 def tls_counters():
@@ -1041,6 +1081,22 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
     snapshots = []
     started = time.monotonic()
     next_snapshot = started + 5.0
+    # TEMPORARY, NOT TO MERGE (PR #732): both ends every 0.5 s for the first 5 s, from a thread, because one
+    # of the reader's sends can block for up to its 1 s timeout. Shows when the server closed the reader.
+    # Round 2 adds the host's TCP counters since the start of the case, and ss -tmi for both ends.
+    early = []
+    early_stop = threading.Event()
+    kernel_before = kernel_tcp_counters()
+
+    def sample_early():
+        for step in range(1, 11):
+            if early_stop.wait(max(0.0, started + 0.5 * step - time.monotonic())):
+                return
+            early.append({"t_s": round(time.monotonic() - started, 2), **reader_connection(reader_port),
+                          "kernel": kernel_tcp_delta(kernel_before), "ss": ss_connection(reader_port)})
+
+    sampler = threading.Thread(target=sample_early, daemon=True)
+    sampler.start()
     with Pinger(timeout=4 * PLAIN_ANSWER_STALL_BOUND_S) as pinger:
         limit = time.monotonic() + 30.0
         while time.monotonic() < limit:
@@ -1075,6 +1131,10 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
             time.sleep(0.005)
         snapshots.append({"t_s": round(time.monotonic() - started, 1), "end": True,
                           **reader_connection(reader_port)})
+        early_stop.set()
+        sampler.join()
+        kernel_whole_case = kernel_tcp_delta(kernel_before)
+        ss_at_end = ss_connection(reader_port)
         # Free the server thread whatever happened, so that the other client's wait ends and is counted.
         reader.reset()
         time.sleep(0.5)
@@ -1091,6 +1151,9 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
         "filled_s": None if filled_at is None else round(filled_at - started, 2),
         "reader_error": reader_error,
         "connection": snapshots,
+        "early_connection": early,
+        "kernel_whole_case": kernel_whole_case,
+        "ss_at_end": ss_at_end,
         "tls_send_counters": None if counters_before is None else
         {name: counters_after[name] - counters_before[name] for name in counters_before},
     }
