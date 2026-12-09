@@ -8,8 +8,10 @@ The document is the one that ``scripts/write-mcuboot-spdx.py`` writes. The check
 only when all of these hold:
 
 * the document parses as SPDX 2.3 tag-value, has the packages ``SPDXRef-mcuboot-image`` and
-  ``SPDXRef-mcuboot``, and has no package tag after a ``Relationship`` line or another section
-  inside a package;
+  ``SPDXRef-mcuboot`` (found by ``SPDXID``, not by ``PackageName``), gives each package one
+  ``SPDXID`` that no other package has, has no package tag or ``SPDXID`` after a ``Relationship``
+  line or another section inside a package, no text after ``</text>`` on a closing line, and no
+  line break character other than LF and CR (for example U+2028 or U+000B) inside a line;
 * the image package gives exactly one SHA-256 in ``PackageChecksum``, and it is the SHA-256 of
   ``<build>/mcuboot/zephyr/zephyr.bin``;
 * the image package has at least one purl, and each of its purls is ``pkg:generic/mcuboot-image``
@@ -25,7 +27,10 @@ only when all of these hold:
 
 An ``ExternalRef`` is a purl reference when its type field is ``purl`` or any field starts with
 ``pkg:``, in any case and any category. It must have exactly three fields and a locator that
-parses, with each qualifier key once. Hex digests are compared without regard to case. When any
+parses, with each qualifier key once (keys compared in lowercase, empty values included) and made
+of letters, digits, ``.``, ``-`` and ``_``. Only the ``checksum`` qualifier is read. An algorithm
+name counts as SHA-256 in any case and with or without ``-`` or ``_``, in ``PackageChecksum`` and
+in the purl. Hex digests are compared without regard to case. When any
 condition does not hold, the check fails closed (exit 1) with one line that names the cause. A
 malformed argument, or a build record that is not JSON when PyYAML is missing, is a usage error
 (exit 2). Output names files by relative path only. Nothing is written. See
@@ -54,6 +59,11 @@ META_FIX = "build with -Dmcuboot_CONFIG_BUILD_OUTPUT_META=y"
 META_REVISION = re.compile(r"([0-9a-f]{40})((?:-[a-z]+)*)")
 RELEASE_TAG = re.compile(r"v(\d+\.\d+\.\d+)")
 LOCATION_COMMIT = re.compile(r"git\+[a-z0-9+.-]+://\S+@([^@\s#]+)(?:#\S*)?")
+# Line boundaries of Python's str.splitlines other than LF and CR, which parse_spdx.py handles.
+LINE_BREAKS = frozenset("\x0b\x0c\x1c\x1d\x1e\x85  ")
+# purl specification (ECMA-427) clause 5.6.6: a key is lowercase ASCII letters, digits, '.', '-'
+# and '_', starts with a letter and is not percent-encoded. Keys are lowercased before the test.
+QUALIFIER_KEY = re.compile(r"[a-z][a-z0-9._-]*")
 
 
 class Mismatch(Exception):
@@ -68,33 +78,70 @@ def one_line(text) -> str:
     return " ".join(str(text).split())
 
 
+def check_lines(text: str, document: str) -> None:
+    """Refuse what parse_spdx.py reads differently from other line-based readers.
+
+    parse_spdx.py splits lines on LF and CR only and drops text after ``</text>`` on the closing
+    line. A reader that splits on every Unicode line boundary (Python's str.splitlines does) or
+    keeps that text would see other tag-value pairs, so the check refuses both.
+    """
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    in_text = False
+    for number, line in enumerate(lines, 1):
+        found = [character for character in line if character in LINE_BREAKS]
+        if found:
+            raise Mismatch(f"{document} line {number} holds the line break character "
+                           f"U+{ord(found[0]):04X} inside a line")
+        if not in_text:
+            match = parse_spdx.LINE.match(line)
+            if not match or not match.group(2).startswith("<text>"):
+                continue
+            line, in_text = match.group(2)[len("<text>"):], True
+        if "</text>" in line:
+            in_text = False
+            if line[line.index("</text>") + len("</text>"):].strip():
+                raise Mismatch(f"{document} line {number} has text after </text>")
+
+
 def read_document(path: Path) -> dict:
-    """The packages of the document by SPDXID, each tag a list of its values."""
+    """The packages of the document by SPDXID, each tag a list of its values.
+
+    Packages are found by SPDXID, never by PackageName. Each package has one SPDXID, and no two
+    packages share one, so no package can stand in for another.
+    """
     try:
         text = path.read_text(encoding="utf-8")
+        check_lines(text, path.name)
         parse_spdx.parse(text)
         pairs = parse_spdx.read_pairs(text)
     except (OSError, UnicodeDecodeError) as error:
         raise Mismatch(f"cannot read {path.name}: {one_line(getattr(error, 'strerror', error))}") from None
     except parse_spdx.SpdxError as error:
         raise Mismatch(f"{path.name} is not an SPDX 2.3 tag-value document: {one_line(error)}") from None
-    packages, current = {}, None
+    packages, current, after_relationship = {}, None, False
     for number, tag, value in pairs:
         if tag == "PackageName":
-            current = {}
+            current, after_relationship = {}, False
         elif tag in parse_spdx.SECTION_START or tag == "Relationship":
-            current = None
+            current, after_relationship = None, tag == "Relationship"
             continue
         if current is None:
             # Whether such a tag still belongs to the package above is not settled here (the
             # repository's parse_spdx.py keeps it there), so refuse rather than guess.
-            if tag in parse_spdx.PACKAGE_TAGS:
+            if tag in parse_spdx.PACKAGE_TAGS or (tag == "SPDXID" and after_relationship):
                 raise Mismatch(f"{path.name} line {number}: {tag} follows a Relationship line or "
                                "another section, so its package is ambiguous")
             continue
-        current.setdefault(tag, []).append(value)
         if tag == "SPDXID":
+            # parse_spdx.py keeps the first SPDXID of a package; a second one, or one that another
+            # package already has, would let this reader pick a different package.
+            if "SPDXID" in current:
+                raise Mismatch(f"{path.name} line {number}: a second SPDXID {value} in the package "
+                               f"{current['SPDXID'][0]}")
+            if value in packages:
+                raise Mismatch(f"{path.name} line {number}: SPDXID {value} is used by two packages")
             packages[value] = current
+        current.setdefault(tag, []).append(value)
     return packages
 
 
@@ -174,14 +221,19 @@ def parse_purl(locator: str, document: str) -> dict:
     if scheme.lower() != "pkg" or not at or not version or not name or not kind:
         raise Mismatch(f"{document} has a purl that does not parse with a type, name and version: "
                        f"{one_line(locator)}")
-    qualifiers = {}
+    qualifiers, keys = {}, set()
     for pair in filter(None, query.split("&")):
         key, _, value = pair.partition("=")
         key = key.lower()
-        if key in qualifiers:
-            # purl specification (ECMA-427) clause 5.6.6: each qualifier key is unique.
+        if not QUALIFIER_KEY.fullmatch(key):
+            raise Mismatch(f"{document} has a purl with the qualifier key {one_line(key)!r}, "
+                           f"which is not letters, digits, '.', '-' or '_': {one_line(locator)}")
+        if key in keys:
+            # Clause 5.6.6: each key is unique. A key given twice is refused even when one of its
+            # values is empty, because readers that drop empty values would see only the other.
             raise Mismatch(f"{document} has a purl that gives the qualifier {key} more than once: "
                            f"{one_line(locator)}")
+        keys.add(key)
         if value:
             qualifiers[key] = unquote(value)
     return {"type": kind.lower(), "namespace": unquote(namespace), "name": unquote(name),
@@ -208,6 +260,11 @@ def purls(element: dict, document: str) -> list:
     return found
 
 
+def is_sha256(algorithm: str) -> bool:
+    """SPDX writes SHA256 and purl writes sha256; any case, '-' or '_' counts, so none hides."""
+    return algorithm.strip().upper().replace("-", "").replace("_", "") == "SHA256"
+
+
 def check_image(image: dict, build_dir: Path, document: str) -> str:
     """The image SHA-256, when PackageChecksum and every purl of the image agree with the file."""
     stated = []
@@ -215,7 +272,7 @@ def check_image(image: dict, build_dir: Path, document: str) -> str:
         algorithm, colon, digest = value.partition(":")
         if not colon or not digest.strip():
             raise Mismatch(f"{document} has a malformed PackageChecksum: {one_line(value)}")
-        if algorithm.strip() == "SHA256":
+        if is_sha256(algorithm):
             stated.append(digest.strip())
     if len(stated) != 1:
         raise Mismatch(f"{document} gives {len(stated)} SHA-256 values for the MCUboot image in "
@@ -235,8 +292,9 @@ def check_image(image: dict, build_dir: Path, document: str) -> str:
         if purl["version"] not in versions:
             raise Mismatch(f"{document} gives the MCUboot image a purl of version "
                            f"{purl['version']}, not its PackageVersion")
+        # Only the "checksum" qualifier is read: purl specification Annex B.3.1 defines no other.
         sums = [entry.partition(":")[2] for entry in purl["qualifiers"].get("checksum", "").split(",")
-                if entry.partition(":")[0] == "sha256"]
+                if is_sha256(entry.partition(":")[0])]
         if not sums:
             raise Mismatch(f"{document} gives the MCUboot image a purl without a sha256 checksum")
         for digest in sums:

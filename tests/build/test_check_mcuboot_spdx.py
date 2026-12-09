@@ -298,6 +298,124 @@ class CheckMcubootSpdxTest(unittest.TestCase):
         self.spdx.write_text(text)
         self.assert_refused("Relationship")
 
+    def image_purl_with(self, query):
+        return sbom(self.sha256, image_purl=f"pkg:generic/mcuboot-image@2.5.0?{query}")
+
+    def test_second_spdxid_that_shadows_the_image_package_fails(self):
+        # Package A is the image package that SPDX readers see (its first SPDXID); it is wrong.
+        # Package B names itself SPDXRef-decoy, then claims SPDXRef-mcuboot-image with right values.
+        wrong = "0" * 64
+        text = sbom(self.sha256, checksums=[f"SHA256: {wrong}"],
+                    image_purl=f"pkg:generic/mcuboot-image@2.5.0?checksum=sha256:{wrong}")
+        text += "\n".join([
+            "",
+            "PackageName: mcuboot-image",
+            "SPDXID: SPDXRef-decoy",
+            "SPDXID: SPDXRef-mcuboot-image",
+            "PackageVersion: 2.5.0",
+            "PackageDownloadLocation: NOASSERTION",
+            "FilesAnalyzed: false",
+            f"PackageChecksum: SHA256: {self.sha256}",
+            "ExternalRef: PACKAGE-MANAGER purl "
+            f"pkg:generic/mcuboot-image@2.5.0?checksum=sha256:{self.sha256}",
+            ""])
+        self.spdx.write_text(text)
+        self.assert_refused("SPDXID", "SPDXRef-mcuboot-image")
+
+    def test_one_package_with_both_spdx_ids_fails(self):
+        # One package that would satisfy both the image and the source checks on its own.
+        text = sbom(self.sha256, version=COMMIT)
+        text = text[:text.index("PackageName: mcuboot\n")]
+        text = insert_after(text, "SPDXID: SPDXRef-mcuboot-image", "SPDXID: SPDXRef-mcuboot")
+        text = text.replace("PackageDownloadLocation: NOASSERTION",
+                            f"PackageDownloadLocation: git+{URL}@{COMMIT}")
+        self.spdx.write_text(text)
+        self.assert_refused("SPDXID", "SPDXRef-mcuboot")
+
+    def test_spdxid_after_a_relationship_line_fails(self):
+        text = insert_after(sbom(self.sha256), "ExternalRef: PACKAGE-MANAGER purl pkg:github",
+                            "Relationship: SPDXRef-mcuboot-image GENERATED_FROM SPDXRef-mcuboot")
+        text = insert_after(text, "Relationship: SPDXRef-mcuboot-image GENERATED_FROM",
+                            "SPDXID: SPDXRef-other")
+        self.spdx.write_text(text)
+        self.assert_refused("SPDXID", "Relationship")
+
+    def test_lowercase_sha256_next_to_the_right_value_fails(self):
+        for algorithm in ("sha256", "Sha256", "SHA-256"):
+            with self.subTest(algorithm=algorithm):
+                self.spdx.write_text(sbom(self.sha256, checksums=[f"SHA256: {self.sha256}",
+                                                                   f"{algorithm}: {'0' * 64}"]))
+                self.assert_refused("SHA-256")
+
+    def test_uppercase_sha256_in_the_purl_checksum_next_to_the_right_value_fails(self):
+        for algorithm in ("SHA256", "Sha256", "sha-256"):
+            with self.subTest(algorithm=algorithm):
+                self.spdx.write_text(self.image_purl_with(
+                    f"checksum=sha256:{self.sha256},{algorithm}:{'e' * 64}"))
+                self.assert_refused("purl", "e" * 64)
+
+    def test_text_after_a_closing_text_tag_fails(self):
+        for value in ("<text>2.5.0</text>9", "<text>2.5.0\n</text> 2.6.0"):
+            with self.subTest(value=value):
+                self.spdx.write_text(sbom(self.sha256).replace(
+                    "PackageVersion: 2.5.0", f"PackageVersion: {value}", 1))
+                self.assert_refused("</text>")
+
+    def test_line_break_character_inside_a_value_fails(self):
+        for character in (" ", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " "):
+            with self.subTest(character=repr(character)):
+                text = insert_after(sbom(self.sha256), "PackageFileName: zephyr.bin",
+                                    f"PackageComment: note{character}PackageChecksum: SHA256: "
+                                    f"{'0' * 64}")
+                self.spdx.write_text(text, encoding="utf-8")
+                self.assert_refused(f"U+{ord(character):04X}")
+
+    def test_tag_in_lowercase_fails(self):
+        text = insert_after(sbom(self.sha256), "PackageFileName: zephyr.bin",
+                            f"packagechecksum: SHA256: {'0' * 64}")
+        self.spdx.write_text(text)
+        self.assert_refused("packagechecksum")
+
+    def test_uppercase_purl_type_field_with_a_locator_that_is_not_a_purl_fails(self):
+        text = insert_after(sbom(self.sha256), "ExternalRef: PACKAGE-MANAGER purl pkg:github",
+                            "ExternalRef: PACKAGE-MANAGER PURL github/mcuboot@1")
+        self.spdx.write_text(text)
+        self.assert_refused("purl", "github/mcuboot@1")
+
+    def test_uppercase_purl_locator_under_another_type_field_is_checked(self):
+        text = insert_after(sbom(self.sha256), "ExternalRef: PACKAGE-MANAGER purl pkg:github",
+                            "ExternalRef: OTHER other "
+                            f"PKG:github/zephyrproject-rtos/mcuboot@{'d' * 40}")
+        self.spdx.write_text(text)
+        self.assert_refused("revision", "d" * 40)
+
+    def test_qualifier_keys_that_differ_only_in_case_fail(self):
+        self.spdx.write_text(self.image_purl_with(
+            f"checksum=sha256:{self.sha256}&CHECKSUM=sha256:{'e' * 64}"))
+        self.assert_refused("checksum", "more than once")
+
+    def test_purl_type_in_uppercase_is_read_as_lowercase(self):
+        self.spdx.write_text(sbom(self.sha256, image_purl="pkg:GENERIC/mcuboot-image@2.5.0"
+                                                          f"?checksum=sha256:{self.sha256}"))
+        result = self.run_check()
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_repeated_qualifier_key_with_an_empty_first_value_fails(self):
+        self.spdx.write_text(self.image_purl_with(f"checksum=&checksum=sha256:{self.sha256}"))
+        self.assert_refused("checksum", "more than once")
+
+    def test_percent_encoded_qualifier_key_fails(self):
+        self.spdx.write_text(self.image_purl_with(
+            f"checksum=sha256:{self.sha256}&check%73um=sha256:{'e' * 64}"))
+        self.assert_refused("qualifier", "check%73um")
+
+    def test_plural_checksums_qualifier_is_not_read(self):
+        # purl specification Annex B.3.1 defines only "checksum"; "checksums" is another key.
+        self.spdx.write_text(self.image_purl_with(
+            f"checksum=sha256:{self.sha256}&checksums=sha256:{'e' * 64}"))
+        result = self.run_check()
+        self.assertEqual(0, result.returncode, result.stderr)
+
     def test_two_release_tags_in_the_build_record_fail(self):
         self.write_meta(meta(tags=("v2.5.0", "v2.10.0")))
         self.assert_refused("more than one release tag", "v2.10.0")
