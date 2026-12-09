@@ -558,7 +558,7 @@ static void power_cuts(void)
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
 
     /*
-     * A cut at the store of the first or the second copy (E1): the copy that was cut holds the
+     * A cut at the store of the first or the second copy: the copy that was cut holds the
      * new value, the old one or fails its check, the other copy is untouched, and the next staging
      * brings both copies to the running counter.
      */

@@ -672,7 +672,7 @@ static bool copy_holds(const counter_view_t *v, uint32_t c, uint32_t target)
 
 /*
  * A write is due when a copy does not hold the target: a raise to the verified running counter,
- * or the repair of a copy that is damaged, empty or behind the other (E1). It never lowers a copy,
+ * or the repair of a copy that is damaged, empty or behind the other. It never lowers a copy,
  * because the target is at least every valid copy.
  */
 static bool counter_write_due(const counter_view_t *v)
@@ -723,7 +723,7 @@ static crux_update_result_t counter_prepare(counter_view_t *v)
         return CRUX_UPDATE_OK;
     case CRUX_UPDATE_PORT_COUNTER_EMPTY:
         if (!v->verified) {
-            return CRUX_UPDATE_ERR_COUNTER_IO; /* E3: an empty store fails closed, like CORRUPT */
+            return CRUX_UPDATE_ERR_COUNTER_IO; /* an empty store fails closed, like CORRUPT */
         }
         v->has_minimum = true;
         v->minimum = v->running;
@@ -731,7 +731,7 @@ static crux_update_result_t counter_prepare(counter_view_t *v)
     case CRUX_UPDATE_PORT_COUNTER_CORRUPT:
         if (!v->verified) {
             report_corrupt(false, 0);
-            return CRUX_UPDATE_ERR_COUNTER_IO; /* decision Q2: fail closed */
+            return CRUX_UPDATE_ERR_COUNTER_IO; /* damaged, no running counter: fail closed */
         }
         report_corrupt(true, v->running); /* decided recovery: fall back to the running counter */
         v->has_minimum = true;
@@ -1218,7 +1218,7 @@ crux_update_source_t crux_update_source_memory(crux_update_memory_source_t *memo
 }
 
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
-/* ---- provisioning (decision Q1) ---- */
+/* ---- provisioning: the first value of the stored minimum, from a confirmed image ---- */
 
 static crux_update_result_t provision_locked(void)
 {

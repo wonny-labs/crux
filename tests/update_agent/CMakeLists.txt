@@ -57,8 +57,8 @@ set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on PROPER
 
 # The power-cut replay, once per slot geometry, over the default core and over the core with the
 # security counter check. Each geometry builds its own copy of the medium, because the medium's
-# sizes are compile-time values. The values are provisional until plan decision D8 fixes the slot
-# layout: sector size, sector count, trailer size, header size, write block.
+# sizes are compile-time values. The values are provisional until the secure boot development plan
+# fixes the slot layout: sector size, sector count, trailer size, header size, write block.
 set(UPDATE_AGENT_REPLAY_GEOMETRIES
     "sector512:512:32:512:256:1"
     "sector4k:4096:8:4096:512:8"
