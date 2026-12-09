@@ -95,6 +95,7 @@ TARGETS = (
     ("docs/product-composition.md", "anchor", "structure", "templates/product, templates/organisation-manifest"),
     ("docs/product-composition.md", "anchor", "soft-forks", "templates/product, templates/organisation-manifest"),
     ("docs/product-composition.md", "anchor", "commercial-editions", "templates/product, templates/organisation-manifest"),
+    ("docs/product-release.md", "anchor", "clean-tree-check", "scripts/check-release-clean-tree.py"),
     ("docs/psa-crypto-qualification.md", "anchor", "decisions", "cmake/CruxPsaCrypto.cmake"),
     ("tests/README.md", "anchor", "board-input", "scripts/ci/checks.toml, scripts/lib/board.sh, .github/workflows/zephyr.yml"),
     ("patches/zephyr/README.md", "anchor", "tcp-initial-sequence-number-that-fails-closed", "scripts/prepare-tcp-isn.py"),
