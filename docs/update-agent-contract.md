@@ -51,12 +51,12 @@ The store keeps the stored minimum in two independent copies. The agent combines
 
 An unreadable copy refuses even when the other copy is valid, because it may hold the higher value.
 
-Both copies rise to the target, the higher of the valid copies and the running image's verified counter, and never fall. A copy that is damaged, empty or lower than the other is repaired at the same points, so a refusal still writes nothing:
+Both copies rise to the target: the higher of the valid copies and the running image's verified counter, or the running image's counter alone when no copy is valid. The agent never writes a copy below a valid copy. A copy that is damaged, empty or lower than the other is repaired at the same points, so a refusal still writes nothing:
 
 - after `crux_update_confirm()` succeeds, best effort; a failure is retried at the next staging;
-- at staging, before TR8. A failed write refuses the attempt with `COUNTER_IO` before any slot change.
+- at staging, before TR8. A failed write fails the attempt: the state is `FAILED`, the last result is `COUNTER_IO`, no attempt record is written and the slot is not changed. A copy written before the failure keeps the new value.
 
-The agent writes the copies in order and stops at the first failure, so a cut between them leaves one copy at the new value. An image on trial does not raise the store, so a revert stays possible.
+The agent writes the copies in order and stops at the first failure, so a cut between them leaves one copy at the new value. A cut that tears the write of copy 0 over an empty store can leave copy 0 failing its integrity check beside an empty copy 1; the next load reads that as a damaged store, as the table above says, and reports it as the security event `update.counter_corrupt`. An image on trial does not raise the store, so a revert stays possible.
 
 Provisioning writes the first value: the private function `crux_update_counter_provision()` in `src/update_agent_port.h` stores the counter of the confirmed, verified running image in both copies. It refuses with `CRUX_UPDATE_ERR_NOT_READY` before a successful start, `NOT_CONFIRMED` while that image is on trial or unconfirmed, `COUNTER` when it does not verify or has no counter, `COUNTER_IO` when a copy cannot be read or written or no copy is valid and one fails its integrity check, and `BUSY` during another call. It never lowers a copy. An image confirmed by `crux_update_confirm()` counts as confirmed at once, without a reboot.
 
@@ -86,6 +86,14 @@ Crux has no reset or clear call, local or remote. The recovery that it supports 
 3. Once the running image verifies with a counter, the agent compares with that counter, and the next confirm or staging writes both copies. For an empty store and a confirmed running image, the provisioning step writes them at once.
 
 **Requirement on a product.** Restrict the factory or service programming access to the manufacturer, and write the procedure into the product's service documentation. A product that adds another recovery, such as a service command that resets the store, must authenticate the requester as authorised by the manufacturer, record each use as a security event, and must not lower or clear the stored minimum without that authentication.
+
+#### Known limits of the check
+
+Three cases leave the floor lower than the highest confirmed counter. The suite `UpdateAgent.counter` tests each one:
+
+- **A set back inside the window between confirm and the raise** (`cut_between_confirm_and_raise: a set-back inside the window admits v6`). If the raise after `crux_update_confirm()` fails or is cut, the stored minimum stays at its earlier value until the next staging. A device that is set back to the earlier image in that window admits releases above that image again, including releases below the confirmed image's counter.
+- **A wiped store after a set back** (`wiped_store_after_set_back_admits_releases`). With the store erased, the comparison value is the running image's counter, so the device admits every signed release above that image. The requirement on a counter store provider above exists to prevent the erase.
+- **A factory image that was never provisioned** (`factory_confirmed_image_leaves_store_empty`). An empty store stays empty until a confirm, a staging or the provisioning step writes it. Until then, a device set back to an older image admits releases above that older image.
 
 ### Staging order
 
@@ -149,7 +157,7 @@ A CRA point in this table is an engineering mapping to Annex I of the EU Cyber R
 | The store survives a product reset and data erase; the agent has no call that clears it | Project-specific (owner decision of 2026-12-08) | Not verified against an external source. An erase would otherwise lower the floor to the running image's counter. |
 | The provider keeps each copy integrity-checked, writable only by trusted code where the hardware allows, and holding nothing but the value | Documented but optional | PSA Certified, "Anti-rollback explained", read 2026-12-09: the record must be stored where an attacker cannot alter it. TF-M, "Rollback protection in TF-M secure boot", read 2026-12-09: a version counter survives for the device's lifetime and only trusted access may increment it. CRA: Annex I Part I (2)(f), integrity of programs and report on corruptions. (2)(m) asks that users can remove all data and settings permanently, and (2)(b) asks for a reset to the original state. Keeping the store through a factory reset is in tension with both. The engineering reading is that the stored minimum is neither user data nor a setting, and that keeping it keeps (2)(f) and (2)(c); this reading is not verified with a legal source. |
 | A private provisioning function writes the first value, only from a confirmed image | Project-specific (owner decision of 2026-12-08) | No source read covers provisioning. |
-| Security counter entry: type `0x50`, a 4-byte little-endian value, in the protected area | Standard (MCUboot image format) | Verified on pinned source: `IMAGE_TLV_SEC_CNT` in `boot/bootutil/include/bootutil/image.h` at MCUboot `725d63c9`. Restated in `src/update_agent_image.h`. |
+| Security counter entry: type `0x50`, a 4-byte value, in the protected area | Standard (MCUboot image format) for the type; project-specific for the little-endian reading | Verified on pinned source for the type: `IMAGE_TLV_SEC_CNT` in `boot/bootutil/include/bootutil/image.h` at MCUboot `725d63c9`, restated in `src/update_agent_image.h`. The 4-byte length and the little-endian byte order are the core's reading in `counter_entry()` and are not verified against `imgtool` or bootutil. |
 | Protected area at most 1024 bytes | Project-specific | The core copies it into a static buffer of that size (`TLV_AREA_MAX` in `src/update_agent.c`) during the hash pass, so G8 reads the bytes that G6 hashed. |
 | Header and metadata layout: magic `0x96f3b83d`, RAM-load flag `0x20`, metadata magics `0x6907` and `0x6908`, entries of a 16-bit type and a 16-bit length, `SHA256` `0x10`, `ECDSA_SIG` `0x22` | Standard (MCUboot image format) | Verified on pinned source: MCUboot `725d63c9` (the revision `west.yml` pins), `boot/bootutil/include/bootutil/image.h`. Restated in `src/update_agent_image.h`, not copied. |
 | The signed range is header, body and protected area | Standard | Verified on pinned source for the pure-signature path: `boot/bootutil/src/image_validate.c` at `725d63c9`. That the SHA-256 entry covers the same range on the hashed path is Inference (the hashing function was not read). |

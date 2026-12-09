@@ -210,7 +210,7 @@ Label: not verified.
 **Security counter.** An integer in a signed firmware image, separate from its version number, that a device can compare with a stored minimum for rollback protection.
 Label: not verified.
 
-**Stored minimum.** The lowest security counter that a device accepts, kept in non-volatile storage and never lowered. The update agent raises it after a confirmed trial boot ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
+**Stored minimum.** The lowest security counter that a device accepts, kept in non-volatile storage and never lowered. "Stored minimum" is Crux's term; RFC 9124 (SUIT information model, section 3.2) calls the standard concept a monotonic sequence number, and a device rejects a number smaller than the one it holds. The update agent raises it after a confirmed trial boot ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
 Label: standard (RFC 9124, 3.2 "Monotonic Sequence Number").
 
 **HAB.** The i.MX RT boot ROM's check of the first-stage image.

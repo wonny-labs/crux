@@ -102,9 +102,12 @@ typedef enum {
         stored minimum and the verified running image's counter. From the provisioning step: the
         running image has no verified security counter. */
     CRUX_UPDATE_ERR_COUNTER = -21,
-    /** The security counter check is built in, and the stored minimum could not be read or
-        written, or was empty or failed its integrity check while the running image could not be
-        verified. */
+    /** The security counter check is built in, and the stored minimum could not be read (or, in the
+        provisioning step, written), or was empty or failed its integrity check while the running
+        image could not be verified. As the
+        result of a refusal it leaves the state as it was. At staging, a failed write of the stored
+        minimum fails the attempt instead: the state is FAILED, with this result as the last
+        result, and the slot and the attempt record are unchanged. */
     CRUX_UPDATE_ERR_COUNTER_IO = -22
 } crux_update_result_t;
 
@@ -146,14 +149,18 @@ typedef struct {
     uint32_t progress_done;  /**< Bytes erased, written or read back in the current phase. */
     uint32_t progress_total; /**< Bytes of the current phase. */
     /**
-     * The security counter check is built in, and at the last load of the stored minimum it was
-     * below the verified running image's counter: a raise is still due. False when no verified
-     * running counter exists, before the first load of this boot, and with the check not built in.
+     * The security counter check is built in, and at the last load of the stored minimum no copy
+     * was valid or the higher valid copy was below the verified running image's counter: a write
+     * is still due. False when no verified running counter exists (an unreadable copy included,
+     * because the running image is not read then), before the first load of this boot, and with
+     * the check not built in. A successful write clears it.
      */
     bool stored_minimum_behind;
     /**
-     * The security counter check is built in, and since this boot the stored minimum failed its
-     * integrity check and fell back to the verified running image's counter.
+     * The security counter check is built in, and since this boot no copy of the stored minimum was
+     * valid, one failed its integrity check, and the comparison fell back to the verified running
+     * image's counter. It is not set for an empty store, nor when the running image could not be
+     * verified (the update was refused). A new boot clears it.
      */
     bool stored_minimum_reset;
 } crux_update_status_t;
@@ -183,8 +190,11 @@ CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_start(const crux_update_c
  *
  * It refuses while the running image is on trial (CRUX_UPDATE_ERR_NOT_CONFIRMED) and after a
  * request (CRUX_UPDATE_ERR_BUSY). With the security counter check built in, it may also refuse
- * with CRUX_UPDATE_ERR_COUNTER or CRUX_UPDATE_ERR_COUNTER_IO, and it may raise the stored minimum
- * to the running image's verified counter before it records the attempt.
+ * with CRUX_UPDATE_ERR_COUNTER or CRUX_UPDATE_ERR_COUNTER_IO, before it reads the candidate or
+ * when the candidate's counter is too low. It may also write the stored minimum (a raise or a
+ * repair of a copy) before it records the attempt; if that write fails, the attempt fails with
+ * CRUX_UPDATE_ERR_COUNTER_IO: the state is FAILED, no record is written and the slot is not
+ * changed, and a copy written before the failure keeps its new value.
  *
  * @param source The candidate image. Must not be NULL and must stay valid during the call.
  * @return CRUX_UPDATE_OK, a refusal, or the failure of the step that failed.

@@ -3,7 +3,7 @@
  * The security counter check (G8) with the core built with CRUX_UPDATE_AGENT_COUNTER: the
  * comparison with the stored minimum and the running image's verified counter, the store's EMPTY,
  * CORRUPT and IO results, the raise after confirm and its retry at staging, provisioning, and the
- * exceptions that the update agent contract lists. A refusal must leave everything untouched: no
+ * known limits that the update agent contract lists. A refusal must leave everything untouched: no
  * medium operation (slot, record, image state contract or counter store) and the state it came
  * from.
  */
@@ -493,11 +493,11 @@ static void exceptions(void)
     size = build_counter(image, 6, 6);
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER);
 
-    CASE("wiped_store_after_set_back_admits_releases (exception 2)");
+    CASE("wiped_store_after_set_back_admits_releases");
     medium_counter_set(MEDIUM_COUNTER_EMPTY, 0);
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
 
-    CASE("factory_confirmed_image_leaves_store_empty (exception 3)");
+    CASE("factory_confirmed_image_leaves_store_empty");
     fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
     CHECK_INT(MEDIUM_COUNTER_EMPTY, medium_counter_get(NULL));
     {
@@ -545,7 +545,7 @@ static void power_cuts(void)
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
     CHECK_INT(7, stored_value());
 
-    CASE("cut_between_confirm_and_raise: a set-back inside the window admits v6 (exception 1)");
+    CASE("cut_between_confirm_and_raise: a set-back inside the window admits v6");
     fresh(5, 5, MEDIUM_COUNTER_OK, 5);
     size = build_counter(image, 7, 7);
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
