@@ -1,8 +1,11 @@
 /*
  * The dedicated attempt record partition of row W3, in the unused upper half of native_sim's
  * 2 MiB flash simulator: two 4 KiB erase sectors, the minimum for NVS. The slots are native_sim's
- * own slot0_partition and slot1_partition. Zephyr 4.5 gives a partition its flash area identifier
- * only through the zephyr,mapped-partition compatible, which native_sim's own partitions carry.
+ * own slot0_partition and slot1_partition. native_sim's partitions node has no compatible, so in
+ * Zephyr 4.5 a partition under it gets a flash area identifier only through the
+ * zephyr,mapped-partition compatible, as native_sim's own partitions do. The children of a
+ * fixed-partitions node, such as the slots of emmc.overlay, get one without it
+ * (subsys/storage/flash_map/flash_map_default.c).
  */
 &flash0 {
 	partitions {

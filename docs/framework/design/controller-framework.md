@@ -8,7 +8,7 @@ This page explains what the framework gives, who does what and how a product joi
 The [specification](controller-framework-spec.md) holds the requirements, the application interface, the operating model and the decisions, and the [platform gaps](controller-framework-platform-gaps.md) hold the Crux constraints at the pin and the Crux interface of each service.
 The [threat model](controller-framework-threat-model.md) holds the assets, interfaces and threats that the security requirements answer.
 
-## What it is
+## Concepts
 
 - A **product** is a firmware repository outside this repository that imports `crux`, which holds the framework, and adds an application.
 - An **application** is the product code that joins the framework: the product's own control software or a third-party application runtime.
@@ -33,7 +33,7 @@ flowchart TB
 
 The [startup sequence](controller-framework-spec.md#41-startup-steps) shows how the start function, the supervisor, the Crux services and the application interact.
 
-## Who does what
+## Responsibilities
 
 - **Crux** is responsible for hardware and OS abstraction and for the reusable platform services: Access, command line, web, configuration, status, logging, time, file, sockets, and system (reset cause and watchdog).
   It is not responsible for the startup order of a controller, its health policy or the application contract.
@@ -53,8 +53,8 @@ The [startup sequence](controller-framework-spec.md#41-startup-steps) shows how 
 | Configuration | Parameters of the framework and the application, shown and changed through device management | Not persistent ([C4](controller-framework-platform-gaps.md#c4-configuration-saving-needs-a-power-cut-safe-file-system), [C22](controller-framework-platform-gaps.md#c22-settings-file-initialisation-not-public)) | Saved on a power-cut-safe file system, LittleFS on the reference board |
 | Health monitoring | Controller state, application state, service health, reset cause, last-fault record and watchdog state in the status service | Each started Crux service thread supervised by its progress; Zephyr's threads read indirectly ([C8](controller-framework-platform-gaps.md#c8-crux-service-threads-and-supervision)) | Unchanged |
 | Fault recovery | A watchdog reset on a hang, a retained fault record, a boot counter, safe mode and health-gated image confirmation | Watchdog reset, retained fault record, boot counter and safe mode in the framework; images prepared for MCUboot with no confirmation ([C10](controller-framework-platform-gaps.md#c10-image-state)) | Health-gated confirmation through Crux's image state contract |
-| Application integration | A descriptor with four entries, watchdog channels, status items, parameters and a data root | In the framework at the lowest stability tier, tested with a fixture application on `native_sim`; no product uses it yet | Validated by a first real runtime consumer |
-| Project start | An application template to copy, whose copy imports Crux, which holds the framework, at a pinned revision | The application template `templates/product/`; a copy builds and runs on `native_sim` on every change and builds for the reference board in the nightly checks | Built and tested in CI from the same commit as the framework |
+| Application integration | A descriptor with four entries, watchdog channels, status items, parameters and a data root | In the framework at the lowest stability tier, tested with a fixture application on `native_sim`; no product uses it | Validated by a first real runtime consumer |
+| Project start | An application template to copy, whose copy imports Crux, which holds the framework, at a pinned revision | The application template `templates/product/`; a copy builds, runs and tests on `native_sim` in the full tier, which a documentation-only change skips while it is developed ([selection rules](../../ci.md#selection-rules)), and builds for the reference board in the nightly checks | Built and tested in CI from the same commit as the framework |
 | Platform integration | The Crux services for time, logging, network, storage, sockets and system, composed in one start order, with per-board values in board files | Composed in the base image; the reference board is the RT1060-EVKB | Further boards when one enters the scope ([C12](controller-framework-platform-gaps.md#c12-soc-gates)) |
 
 The [service mapping](controller-framework-platform-gaps.md#service-mapping) names the Crux interface behind each capability.

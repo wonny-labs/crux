@@ -1,8 +1,16 @@
 # Product Composition Guide
 
-**Status: adopted practice, 2026-11-04. Vendor ref names: owner decision of 2 December 2026, see [Vendor branch](third-party-code.md#vendor-branch).** The routes on the how-to pages are provisional until the first products have tried them. No Crux release tag exists yet: the first tag waits for that trial. A provisional schema and checker for the release bundle now exist in this repository, see [Release bundle](product-release.md#release-bundle). They are not frozen, and no product release has been made with them. The baseline gate warns by default until consumers reach the baseline. See [Limits](#limits) for what was run.
-
 This page is the reference for a product on Crux: who owns what, the checks, the version forms, the pin bot's scripts, the firmware identity and the SBOM.
+It describes adopted practice; the vendor ref names are an owner decision recorded in [Vendor branch](third-party-code.md#vendor-branch).
+
+Limits that apply to the whole page:
+
+- The routes on the how-to pages are provisional until the first products have tried them.
+- No Crux release tag exists: the first tag waits for that trial.
+- The [release bundle](product-release.md#release-bundle) has a provisional schema and checker in this repository; they are not frozen, and no product release has used them.
+- The baseline gate warns by default until consumers reach the baseline.
+- [Limits](#limits) lists what was run.
+
 The tasks have their own how-to pages:
 
 - [Managing a product's dependencies](product-dependencies.md): compose the west workspace, keep the Crux pin current, and take upgrades and security fixes.
@@ -23,7 +31,7 @@ Dependencies run one way: product to Crux to Zephyr. Crux knows nothing about an
 | Code | Public `crux::` usage targets and `<crux/...>` headers | Application code, Kconfig, Devicetree and board choices |
 | Checks | `west crux-pins`, the Zephyr baseline gate and `scripts/record-build-provenance.py` | Running them in its own CI and keeping the results |
 | Third-party changes | Only what Crux itself needs | The route it takes and the pin in its manifest. The organisation, not a product, owns each fork and vendor repository, its tags, its `-acmeN` counter and its carried-changes list |
-| Versions | Its own tags, once they exist | The product version and its security counter. Rollback protection is not enabled and the update agent reads no security counter ([update agent contract](update-agent-contract.md#design-choices-and-their-sources)) |
+| Versions | Its own tags, once they exist | The product version and its security counter. Rollback protection is not enabled. The update agent's experimental security counter check (gate G8, off by default) refuses an image whose counter is below the stored minimum ([update agent contract](update-agent-contract.md#security-counter-check-g8)) |
 | Release | A provisional [bundle schema and checker](release-bundle-checker.md), not frozen, and the template's [signed build](product-release.md#signed-release-with-sysbuild-and-mcuboot) with sysbuild and MCUboot. No generic product assembler, no signing key and no SBOM reduction tool | The release branch, the lock file, signing and what goes outward. A public product repository publishes hashes only, see [Release bundle](product-release.md#release-bundle) |
 | Commercial modules | Nothing. Crux's manifest names only public modules | Their names, URLs and licences, in product or organisation manifests |
 | Vulnerability handling | For the framework: a private reporting channel, response targets and coordinated disclosure in its [security policy](framework/security.md). For the rest of Crux, that page is the only recorded way to report a vulnerability ([documentation map](README.md#security-releases-and-cra-work)); whether its response targets apply is open. For Crux's pinned dependencies: the [dependency review procedure](dependency-review.md). For the framework base image: known-vulnerability matching, nightly and report only, and OpenVEX triage in the [release dry run](framework/release.md#triage-of-known-vulnerabilities) | Vulnerability handling for the whole product, Crux included: its named owner decides on each advisory and the product issues the fix ([Upgrades and security fixes](product-dependencies.md#upgrades-and-security-fixes)) |
@@ -101,23 +109,23 @@ The gate runs while `CONFIG_CRUX_MODULE` is on, so an application that sets it t
 
 | What | Form | Example | Notes |
 | --- | --- | --- | --- |
-| Crux | `v0.y.z`, SemVer | None yet | No tag exists yet |
+| Crux | `v0.y.z`, SemVer | None | No tag exists |
 | Fork | `v<upstream>-<org><n>` | `v4.4.2-acme3` | The upstream release, then a counter the organisation owns |
 | Vendor delivery | `upstream/<delivery>` | `upstream/1.0.0` | The delivery as received, on its line's upstream branch |
 | Released working-branch commit | `work/<delivery>-<org><n>` | `work/1.0.1-acme1` | A durable ref on the released SHA of a working branch |
 | Product | `major.minor.patch+build` | `1.2.3+45` | Fits MCUboot's 8, 8, 16 and 32-bit fields |
-| Security counter | A separate integer | `7` | Not derived from the version. Rollback protection is not enabled and the update agent reads no security counter ([update agent contract](update-agent-contract.md#design-choices-and-their-sources)) |
+| Security counter | A separate integer | `7` | Not derived from the version. Rollback protection is not enabled. The update agent's experimental security counter check (gate G8, off by default) compares it with the stored minimum ([update agent contract](update-agent-contract.md#security-counter-check-g8)) |
 
 The field widths limit the product version to major and minor up to 255, patch up to 65535 and build up to 4294967295. MCUboot is only an example. A product with another boot loader records its own image identity.
 
 `v0.y.z` promises a recorded pin set, a stated Zephyr baseline and listed breaking changes. It makes no compatibility promise before `v1`. A Zephyr baseline move or a change to a pinned module is listed in the release notes and raises `y`, except a move within the module's own patch line, which a `z` release may carry.
 The version source, the bump rules and the release triggers are in [ADR-0008](decisions/0008-versioning-and-release-rules.md). The table of pinned revisions in the release notes is generated from `west.yml`, never written by hand: see the [compatibility table](compatibility-table.md), a provisional generator.
 
-## Pin bot reference
+## Pin bot
 
 The steps that use these scripts are in [Keeping the Crux pin current](product-dependencies.md#keeping-the-crux-pin-current). This section is the reference of the scripts and of the conditions on the CI system.
 
-### The command
+### Command
 
 Run `crux-pin-bot.py` from the product repository in a west workspace that holds Crux. It needs Python 3, Git and PyYAML, which west installs.
 
@@ -139,7 +147,7 @@ It runs the two scripts below and exits `0` when the pull request is open and cu
 
 The push goes to the `url` of the remote `origin`, never to its `pushurl`, or to `--push-url`, with the job's own Git credentials, which must be allowed to push the bot branch: an SSH key in the agent, or the header that the checkout stored in `.git/config`. A CI checkout that keeps the credential outside `.git/config`, or rewrites the remote, needs `--push-url` with the product's own URL, as a Jenkins checkout over HTTPS does. Git credential helpers are not used. The commit uses the repository's Git identity, or `Crux pin bot` when none is set.
 
-### The two scripts
+### Scripts
 
 `update-crux-pin.py` resolves the target to a full SHA, rewrites only the `revision:` value of the Crux project and drops that line's comment, which described the old revision. Exit status `0` means the pin moved, `3` that it is already current. Anything else is an error.
 
@@ -166,7 +174,7 @@ If the product has an executable `scripts/crux-pin-hook`, it runs after the move
 | `CRUX_PIN_MANIFEST` | The manifest's absolute path |
 | `CRUX_PIN_CHECKOUT` | The Crux checkout, still at the old revision, or empty when none was found |
 
-`open-pin-pr.py` commits the working tree's changes on top of `HEAD`, with a `Pin-Bot: open-pin-pr` trailer. Every changed or untracked file must lie under `--allow-path`, or it commits nothing and fails with the list. Repository hooks do not run in either script, and their Git processes do not get the token's variable. `open-pin-pr.py` also turns off `core.fsmonitor` and credential helpers for every Git call, and pushes to an explicit URL. With `--git-config-sha256`, it refuses to push when `.git/config`, followed by `config.worktree` when there is one, no longer has that SHA-256, which is what `sha256sum .git/config` prints for a plain clone. A token that the checkout stored in `.git/config` stays there for the push. It pushes the commit to the bot branch with `--force-with-lease`, and creates or updates the pull request. When the branch already holds the same change, it pushes nothing and leaves the open pull request's text alone, so evidence added to it stays. It never merges, never prints the token and never pushes another branch. Exit status `0` means the pull request is open and current, `3` that the working tree has no change, `4` that the bot branch holds a commit without the trailer. Anything else is an error.
+`open-pin-pr.py` commits the working tree's changes on top of `HEAD`, with a `Pin-Bot: open-pin-pr` trailer. Every changed or untracked file must lie under `--allow-path`, or it commits nothing and fails with the list. Repository hooks do not run in either script, and their Git processes do not get the token's variable. `open-pin-pr.py` also turns off `core.fsmonitor` and credential helpers for every Git call, and pushes to an explicit URL. With `--git-config-sha256`, it refuses to push when `.git/config`, followed by `config.worktree` when there is one, has a SHA-256 other than that value, which is what `sha256sum .git/config` prints for a plain clone. A token that the checkout stored in `.git/config` stays there for the push. It pushes the commit to the bot branch with `--force-with-lease`, and creates or updates the pull request. When the branch already holds the same change, it pushes nothing and leaves the open pull request's text alone, so evidence added to it stays. It never merges, never prints the token and never pushes another branch. Exit status `0` means the pull request is open and current, `3` that the working tree has no change, `4` that the bot branch holds a commit without the trailer. Anything else is an error.
 
 | Option | Default | Use |
 | --- | --- | --- |
@@ -229,7 +237,7 @@ The stage keeps the token from a build and from the new Crux. It does not protec
 
 `<workspace>` is the west `topdir` that `west build` writes into `build_info.yml` in the build directory, without trailing `/` characters. If nothing is left of it, nothing is replaced. The script refuses a build without a `topdir`, and a build whose `topdir` is not the resolved workspace of the captured inputs: name a workspace that is reached through a symbolic link by its real path. No record holds the path.
 
-`tests/build/test_firmware_identity.py` checks the module against vectors computed before the framework moved into this repository, so the move changed no value.
+`tests/build/test_firmware_identity.py` checks the module against fixed vectors.
 
 **Why v2.** Since Zephyr v4.5.0, the Mbed TLS module sets the promptless Kconfig strings `TF_PSA_CRYPTO_MODULE_DIR` and `TF_PSA_CRYPTO_DISPATCH_DIR` to absolute paths in the workspace, and a configuration file cannot change them. `crux-firmware-identity-v1` hashed step 1 only, so the same firmware built in two workspaces got two identities. v2 replaces only the workspace prefix, so another module path or a path outside the workspace still gives another identity: a fault shows as "different", never as "same". Building every time in one fixed path was rejected, because it hides path faults and binds every setup to one layout. Removing the two symbols before hashing was rejected, because it is a deny list that misses the next path symbol.
 
@@ -325,7 +333,7 @@ To move a clone, rename its folder to `crux`, then run `west config manifest.pat
 
 ## Linux
 
-Linux products are not covered yet. There is no Yocto layer.
+This page does not cover Linux products. There is no Yocto layer.
 
 ## Tasks on other pages
 
@@ -337,7 +345,7 @@ How a product writes its `west.yml` is in [Composition](product-dependencies.md#
 
 ### Keeping the Crux pin current
 
-The steps of the pin bot are in [Keeping the Crux pin current](product-dependencies.md#keeping-the-crux-pin-current), and its options in the [Pin bot reference](#pin-bot-reference).
+The steps of the pin bot are in [Keeping the Crux pin current](product-dependencies.md#keeping-the-crux-pin-current), and its options in [Pin bot](#pin-bot).
 
 ### Upgrades and security fixes
 

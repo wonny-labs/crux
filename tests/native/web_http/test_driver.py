@@ -45,6 +45,19 @@ SMALL_RESPONSE_SEND_BUFFER = 8192
 # Pieces before the failing one in /probe/fail: the shim fails a body piece, one sendmsg() each from
 # Zephyr v4.5.0, so 1 lets the first piece (with the headers) through and stops the second.
 SENDS_BEFORE_SECOND_BODY_PIECE = 1
+# The server's plain 404 is one send. On the offload that send can wait out the send timeout twice: for room,
+# then in the host's own send, which has the same timeout.
+PLAIN_ANSWER_STALL_BOUND_S = 2 * SEND_TIMEOUT_S + SLACK_S
+# The smallest segment size Linux lets a client announce. Linux sizes a new connection's send buffer from the
+# segment size, so a client that announces this keeps the server's buffer small enough for plain answers to
+# fill it.
+SMALL_SEGMENT = 88
+# TCP states as Linux numbers them in /proc/net/tcp (include/net/tcp_states.h).
+TCP_STATES = {"01": "ESTABLISHED", "02": "SYN_SENT", "03": "SYN_RECV", "04": "FIN_WAIT1", "05": "FIN_WAIT2",
+              "06": "TIME_WAIT", "07": "CLOSE", "08": "CLOSE_WAIT", "09": "LAST_ACK", "0A": "LISTEN",
+              "0B": "CLOSING"}
+# Lines of the image's output printed after a failed case.
+IMAGE_LOG_TAIL_LINES = 60
 
 ADMIN = "crux_session=admin"
 VIEWER = "crux_session=viewer"
@@ -100,10 +113,13 @@ class TlsSocket:
 
 
 class Client:
-    def __init__(self, rcvbuf=None, timeout=20.0):
+    def __init__(self, rcvbuf=None, timeout=20.0, segment=None):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         if rcvbuf is not None:
             self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, rcvbuf)
+        if segment is not None:
+            # Announced in the SYN, so it limits the server's segments to this client.
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, segment)
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.sock.settimeout(timeout)
         self.sock.connect((HOST, PORT))
@@ -963,6 +979,131 @@ def case_slow_reader_small_responses():
         "sends_waited": round(summary["max_ms"] / (SEND_TIMEOUT_S * 1000), 1)}
 
 
+def tcp_queues(local_port, remote_port, tables=("/proc/net/tcp", "/proc/net/tcp6")):
+    """State and queued bytes of one loopback TCP socket, from Linux's /proc/net/tcp tables.
+
+    tx_queue is what the socket has sent but not had acknowledged, or not sent yet; rx_queue is what it has
+    received and its owner has not read. None where the host has no such table, as on macOS.
+    """
+    found = False
+    for table in tables:
+        path = pathlib.Path(table)
+        if not path.exists():
+            continue
+        found = True
+        for line in path.read_text(encoding="ascii").splitlines()[1:]:
+            fields = line.split()
+            local = int(fields[1].rsplit(":", 1)[1], 16)
+            remote = int(fields[2].rsplit(":", 1)[1], 16)
+            if (local, remote) == (local_port, remote_port):
+                tx_queue, rx_queue = (int(value, 16) for value in fields[4].split(":"))
+                return {"state": TCP_STATES.get(fields[3], fields[3]), "tx_queue": tx_queue, "rx_queue": rx_queue}
+    return {"state": "absent"} if found else None
+
+
+def reader_connection(reader_port):
+    """Both ends of a client's connection: the client's socket, and the server's host socket for it."""
+    return {"reader": tcp_queues(reader_port, PORT), "server": tcp_queues(PORT, reader_port)}
+
+
+def tls_counters():
+    """The TLS image's send counters, or None over plain HTTP, whose image has no such route."""
+    if TLS is None:
+        return None
+    counters = one("GET", "/probe/tls/stats").json()
+    return {name: counters[name] for name in ("outer_sends", "inner_sends", "real_eagain")}
+
+
+def case_silent_reader_of_plain_answers_does_not_stall_others():
+    """A client that asks only for a path with no resource and never reads (#729).
+
+    The server sends its plain 404 itself, before any route callback, so the adapter's request code never
+    sees this client. Once the answers fill the client's window and the server's send buffer, each answer's
+    send waits. Another client must still be served within one plain answer's bound.
+
+    The diagnostics (the reader's send timeouts, its last send, both ends' queues and, over TLS, the server's
+    send counters) only describe the run: no check reads them. They are there to explain a run in which the
+    answers never fill the socket.
+    """
+    counters_before = tls_counters()
+    wait_for_settled()
+    # Linux doubles SO_RCVBUF into the receive memory limit. At 2048 (limit 4096), a full window of small
+    # segments, once Linux collapses it into one buffer, takes 4352 bytes, so Linux drops a segment inside
+    # the window and the connection can stall before the answers fill the socket. 4096 (limit 8192) leaves
+    # room, and the window still closes because the reader reads nothing.
+    reader = Client(rcvbuf=4096, timeout=1.0, segment=SMALL_SEGMENT)
+    reader_port = reader.sock.getsockname()[1]
+    request = encode("GET", "/x")
+    sent = 0
+    filled_at = None
+    stalled = False
+    reader_closed = False
+    send_timeouts = 0
+    first_timeout_s = None
+    last_sent_s = None
+    reader_error = None
+    snapshots = []
+    started = time.monotonic()
+    next_snapshot = started + 5.0
+    with Pinger(timeout=4 * PLAIN_ANSWER_STALL_BOUND_S) as pinger:
+        limit = time.monotonic() + 30.0
+        while time.monotonic() < limit:
+            if time.monotonic() >= next_snapshot:
+                snapshots.append({"t_s": round(time.monotonic() - started, 1), **reader_connection(reader_port)})
+                next_snapshot += 5.0
+            if pinger.waiting_s() > PLAIN_ANSWER_STALL_BOUND_S:
+                stalled = True
+                break
+            if filled_at is None and pinger.latencies and max(pinger.latencies) >= 0.8 * SEND_TIMEOUT_S:
+                filled_at = time.monotonic()
+                snapshots.append({"t_s": round(filled_at - started, 1), "filled": True,
+                                  **reader_connection(reader_port)})
+            if filled_at is not None and time.monotonic() - filled_at > 3 * PLAIN_ANSWER_STALL_BOUND_S:
+                break
+            if reader_closed:
+                time.sleep(0.05)
+                continue
+            try:
+                reader.send(request)
+                sent += 1
+                last_sent_s = time.monotonic() - started
+            except TimeoutError:
+                # The server has stopped reading this client too. Keep watching the other one.
+                send_timeouts += 1
+                if first_timeout_s is None:
+                    first_timeout_s = time.monotonic() - started
+            except OSError as error:
+                reader_closed = True
+                reader_error = f"{type(error).__name__}: {error}"
+            # One request a read, as far as pacing can make it: requests read together share one answer.
+            time.sleep(0.005)
+        snapshots.append({"t_s": round(time.monotonic() - started, 1), "end": True,
+                          **reader_connection(reader_port)})
+        # Free the server thread whatever happened, so that the other client's wait ends and is counted.
+        reader.reset()
+        time.sleep(0.5)
+    summary = pinger.summary()
+    wait_for_settled()
+    counters_after = tls_counters()
+    measured = {**summary, "requests_sent": sent, "reader_closed_by_server": reader_closed,
+                "segment": SMALL_SEGMENT, "send_timeout_ms": int(SEND_TIMEOUT_S * 1000),
+                "bound_ms": int(PLAIN_ANSWER_STALL_BOUND_S * 1000)}
+    measured["diagnostics"] = {
+        "reader_send_timeouts": send_timeouts,
+        "first_timeout_s": None if first_timeout_s is None else round(first_timeout_s, 2),
+        "last_sent_s": None if last_sent_s is None else round(last_sent_s, 2),
+        "filled_s": None if filled_at is None else round(filled_at - started, 2),
+        "reader_error": reader_error,
+        "connection": snapshots,
+        "tls_send_counters": None if counters_before is None else
+        {name: counters_after[name] - counters_before[name] for name in counters_before},
+    }
+    results["silent_reader_of_plain_answers"] = measured
+    check(not stalled and summary["unfinished"] == 0, f"the server thread stalled: {measured}")
+    check(summary["max_ms"] <= PLAIN_ANSWER_STALL_BOUND_S * 1000, f"another client waited: {measured}")
+    check(filled_at is not None, f"the answers never filled the socket, so this shows nothing: {measured}")
+
+
 # A send that returns -EAGAIN: the server swallows it, and holder and slot stay.
 
 def stalled_response():
@@ -1133,6 +1274,15 @@ def case_upload_flow_control():
 CASES = [value for name, value in list(globals().items()) if name.startswith("case_")]
 
 
+def print_image_log_tail(log_path, lines=IMAGE_LOG_TAIL_LINES):
+    """The end of the image's output, after a failed case: CI keeps the job log, not this file."""
+    text = pathlib.Path(log_path).read_text(encoding="utf-8", errors="replace").splitlines()
+    print(f"--- last {min(lines, len(text))} of {len(text)} lines of the image output ({log_path})", flush=True)
+    for line in text[-lines:]:
+        print(f"image| {line}", flush=True)
+    print("--- end of the image output", flush=True)
+
+
 def start_server(executable, log):
     process = subprocess.Popen([str(executable)], stdout=log, stderr=subprocess.STDOUT)
     deadline = time.monotonic() + 60.0
@@ -1214,6 +1364,8 @@ def main():
                 except Exception as error:  # A failed case should not hide the others.
                     failures += 1
                     print(f"FAIL {case.__name__[5:]}: {type(error).__name__}: {error}", flush=True)
+                    log.flush()
+                    print_image_log_tail(log_path)
                 # Slots held by an earlier case end within the inactivity timer.
                 time.sleep(INACTIVITY_S + 0.5 if failures else 0.1)
             if process.poll() is not None:

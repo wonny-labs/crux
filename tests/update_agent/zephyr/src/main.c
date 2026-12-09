@@ -1,8 +1,11 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The update agent on native_sim over the real providers and MCUboot's bootutil library: a test
  * boot that is confirmed, a test boot that reverts, refused images that leave the staging slot
  * untouched, the record provider's store contract with a cut at every byte (row U2), and power
- * cuts across a whole attempt with the recovery that follows (row U5). Between two boots the hand
+ * cuts across a whole attempt with the recovery that follows (row U5). With
+ * CONFIG_CRUX_UPDATE_AGENT_COUNTER, the security counter check (G8) over the flash provider's read
+ * of the running image and a fake counter store (counter_store.c). Between two boots the hand
  * model of the bootloader runs (model.c). The emmc configuration runs the same cases with the slots
  * on the eMMC model (write block 512) instead of the flash simulator, except the power cuts, and
  * adds a geometry case. Software evidence only (ADR-0005).
@@ -96,6 +99,9 @@ static void fresh(void *fixture)
     model_erase_all();
     model_install_confirmed(0, running_image, running_size);
     composition_set_running_slot(true, 0);
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
+    counter_store_set(COUNTER_STORE_OK, 1u); /* the running image's counter, provisioned */
+#endif
     restart();
     zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "not IDLE after a fresh start");
 }
@@ -360,6 +366,87 @@ ZTEST(update_agent_native, test_power_cut_across_an_attempt)
     printk("power cut cases: %u of %u operations\n", cases, total);
 }
 #endif /* !SUITE_SLOTS_ON_EMMC */
+
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
+static uint32_t stored_counter(void)
+{
+    uint32_t value = 0;
+    zassert_equal(counter_store_get(&value), COUNTER_STORE_OK, "no stored minimum");
+    return value;
+}
+
+/* G8: a newer image whose counter is below the stored minimum is refused before any write. */
+ZTEST(update_agent_native, test_counter_refuses_lower_image)
+{
+    counter_store_set(COUNTER_STORE_OK, 5u);
+    size_t size = image_build_counter(other, sizeof(other), 1, 1, 0, false, true, 4u);
+    expect_refusal(other, size, CRUX_UPDATE_ERR_COUNTER);
+    zassert_equal(stored_counter(), 5u, "a refusal changed the stored minimum");
+
+    size = image_build_counter(other, sizeof(other), 1, 1, 0, false, true, 5u);
+    zassert_equal(begin(other, size), CRUX_UPDATE_OK, "an equal counter was refused");
+}
+
+/* G8: the counter is read from the signed protected area; an image without the entry is refused. */
+ZTEST(update_agent_native, test_counter_entry_read_from_signed_image)
+{
+    size_t size = image_build_counter(other, sizeof(other), 1, 1, 0, false, false, 0u);
+    expect_refusal(other, size, CRUX_UPDATE_ERR_COUNTER);
+
+    /* A changed counter byte breaks the hash over the protected area. */
+    size = image_build_counter(other, sizeof(other), 1, 1, 0, false, true, 2u);
+    other[SUITE_HEADER_SIZE + SUITE_BODY_SIZE + 8u] ^= 0x01u;
+    expect_refusal(other, size, CRUX_UPDATE_ERR_HASH);
+}
+
+/* The stored minimum rises to the new image's counter at confirm, not while it is on trial. */
+ZTEST(update_agent_native, test_counter_raised_at_confirm)
+{
+    size_t size = image_build_counter(other, sizeof(other), 1, 1, 0, false, true, 3u);
+    zassert_equal(begin(other, size), CRUX_UPDATE_OK, "begin failed");
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "not TESTING");
+    zassert_equal(stored_counter(), 1u, "raised while on trial");
+
+    zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
+    zassert_equal(stored_counter(), 3u, "not raised at confirm");
+}
+
+/*
+ * The running image is verified through the flash provider's read of the running slot before its
+ * counter is used. Signed by another key, it is not: a corrupt store then refuses the update
+ * (fail closed) and reports once; signed by the trusted key, the agent falls back to its counter
+ * and rewrites the store at staging.
+ */
+ZTEST(update_agent_native, test_running_image_verified_before_raise)
+{
+    size_t size = image_build_counter(other, sizeof(other), 1, 0, 0, true, true, 9u);
+    model_erase_all();
+    model_install_confirmed(0, other, size);
+    composition_set_running_slot(true, 0);
+    counter_store_set(COUNTER_STORE_CORRUPT, 0u);
+    restart();
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_calls(), 0u, "an unverified counter was stored");
+    zassert_equal(counter_store_corrupt_calls(), 1u, "the corrupt store was not reported");
+
+    fresh(NULL);
+    counter_store_set(COUNTER_STORE_CORRUPT, 0u);
+    restart();
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "no fallback");
+    zassert_equal(stored_counter(), 1u, "the running counter was not restored at staging");
+    zassert_equal(counter_store_corrupt_calls(), 1u, "the corrupt store was not reported");
+}
+
+/* Provisioning writes the confirmed running image's verified counter to an empty store. */
+ZTEST(update_agent_native, test_provision_writes_running_counter)
+{
+    counter_store_set(COUNTER_STORE_EMPTY, 0u);
+    restart();
+    zassert_equal(crux_update_counter_provision(), CRUX_UPDATE_OK, "provisioning failed");
+    zassert_equal(stored_counter(), 1u, "the running counter was not written");
+}
+#endif /* CONFIG_CRUX_UPDATE_AGENT_COUNTER */
 
 #if SUITE_SLOTS_ON_EMMC
 /*

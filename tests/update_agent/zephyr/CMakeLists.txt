@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The update agent on native_sim over the real providers: MCUboot's bootutil library for the image
 # state, flash areas on Zephyr's flash simulator for the staging slot, NVS for the attempt record and
 # TF-PSA-Crypto for the digest and the signature. No bootloader runs on native_sim, so the suite
@@ -5,7 +6,8 @@
 # simulated boots (src/model.c). Software evidence only (ADR-0005): it says nothing about a board.
 #
 # Needs the mcuboot project (crux-boot west group) and TF-PSA-Crypto (crux-secure-management west
-# group); scripts/test-update-agent-native.sh runs it.
+# group); scripts/test-update-agent-native.sh runs it. The counter configuration adds the security
+# counter check (CONFIG_CRUX_UPDATE_AGENT_COUNTER) with a fake counter store (src/counter_store.c).
 #
 # The emmc configuration (testcase.yaml) puts the slots on Crux's eMMC model through the
 # crux,flash-disk driver (emmc.overlay, emmc.conf); the binding and the model come from
@@ -18,6 +20,7 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(crux_update_agent_native LANGUAGES C)
 
 target_sources(app PRIVATE src/main.c src/image.c src/model.c src/composition.c src/flash_cut.c)
+target_sources_ifdef(CONFIG_CRUX_UPDATE_AGENT_COUNTER app PRIVATE src/counter_store.c)
 if(CONFIG_CRUX_EMMC_SIM)
   crux_emmc_sim_add(app)
 endif()

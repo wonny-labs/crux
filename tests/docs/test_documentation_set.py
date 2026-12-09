@@ -109,6 +109,14 @@ class TemplateCheckTier(unittest.TestCase):
                     with self.subTest(page=page):
                         self.assertIn("not documentation-only", sentence)
 
+    def test_the_framework_pages_do_not_say_the_template_check_runs_on_every_change(self):
+        for page in ("docs/framework/dependencies.md", "docs/framework/architecture.md",
+                     "docs/framework/design/controller-framework.md"):
+            for sentence in re.split(r"(?<=[.|])\s", flat(page)):
+                if "every change" in sentence and "template" in sentence:
+                    with self.subTest(page=page, sentence=sentence):
+                        self.assertIn("documentation-only", sentence)
+
     def test_component_readiness_does_not_call_the_template_build_nightly_only(self):
         row = next(line for line in read("docs/component-readiness.md").splitlines()
                    if line.startswith("| Application template `templates/product` |"))
@@ -551,7 +559,7 @@ class StartingPointAndReadinessSummary(unittest.TestCase):
     def test_component_readiness_opens_with_a_summary_table_before_the_readiness_table(self):
         text = read("docs/component-readiness.md")
         summary = text.index(SUMMARY_HEADER)
-        self.assertLess(summary, text.index("\n## How to read this\n"))
+        self.assertLess(summary, text.index("\n## Definitions\n"))
         self.assertLess(summary, text.index("| Component or item | Portable core status |"))
 
     def test_each_summary_cell_quotes_the_readiness_row_of_its_component(self):

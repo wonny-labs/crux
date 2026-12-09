@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The slot port over Zephyr flash areas: the staging slot is the flash partition slot0_partition
  * or slot1_partition that the boot record names as inactive. Any other slot is refused, so the
@@ -143,3 +144,27 @@ bool crux_update_port_slot_read(crux_image_slot_t slot, uint32_t offset, void *d
     flash_area_close(fa);
     return ok;
 }
+
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+/*
+ * The running-image read of the security counter check: read only, from the partition that the
+ * boot record names as running. Nothing here writes that partition.
+ */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in update_agent_port.h
+bool crux_update_port_running_read(uint32_t offset, void *data, uint32_t length)
+{
+    crux_image_boot_record_t record;
+    if (crux_image_boot_record_get(&record) != CRUX_IMAGE_OK ||
+        record.running_slot >= CRUX_IMAGE_SLOT_COUNT) {
+        return false;
+    }
+    const struct flash_area *fa = NULL;
+    if (flash_area_open(slot_area[record.running_slot], &fa) != 0) {
+        return false;
+    }
+    bool ok = (uint64_t)offset + length <= fa->fa_size &&
+              flash_area_read(fa, (off_t)offset, data, length) == 0;
+    flash_area_close(fa);
+    return ok;
+}
+#endif

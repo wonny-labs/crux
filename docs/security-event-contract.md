@@ -22,6 +22,7 @@ Provider of the Access event port: object target `crux_security_event_access_por
 | Emitters outside Access: web, SSH | Identifiers exist. **No emitter exists** for `web.tls_failed`. The web session module emits `web.csrf_rejected` and `web.origin_rejected` for a refused CSRF token or `Origin`, rate-limited ([Issue #319](https://github.com/wonny-labs/crux/issues/319), [below](#from-the-web-session-port)), tested on the Host only. The SSH access adapter emits `ssh.auth_limit` and `ssh.host_key_missing` through its provider ([Issue #317](https://github.com/wonny-labs/crux/issues/317), [below](#from-the-ssh-adapter-port)), tested on the Host only: the same code is compiled into images that select `CONFIG_CRUX_SSH`, and no run of one has shown a record. A refusal by the SSH provider before a first callback stays **reserved**: it has no identifier and no event. The certificate model emits `web.certificate_*` through its provider. The file service and the command line emit through the providers of the next rows. The credential store, the configuration service, the network settings service and the reboot service emit, through their providers. |
 | Providers of the command line's and the file service's ports | `crux_cli_security_events` and `crux_file_service_security_events`, in those components, added by #242: [below](#from-the-command-line-and-file-service-ports). Host against the recording fake, and `native_sim` in the [services image](native-management-services.md). |
 | Provider of the network settings service's port | `crux_network_settings_security_events`, in that component. It records `network.changed`, `network.save_failed` and `network.saved_ignored`, with no subject: [network settings service](network-settings-service.md#security-events). |
+| Provider of the update agent's corrupt-store port | `crux_update_agent_security_events`, in that component. It records `update.counter_corrupt` with no user, no channel and the subject `recovered` or `refused`: [below](#from-the-update-agent-port). Tested on the Host against the recording fake only; no composition outside `tests/` links it. |
 | Provider of the reboot service's port | `crux_reboot_security_events`, in that component. It records `system.reboot_requested`, `system.reboot_refused` and `system.reboot_failed`, with a user and a channel and no subject: [reboot service](reboot-service.md#security-events). It also answers whether recorded events are still waiting for Logging, from the counts of `crux_security_event_get_stats`. |
 | `GET /api/v1/events` | `components/web/management/web_management_events.c`, listed in `CRUX_WEB_MANAGEMENT_EVENTS_ROUTES` and composed into the Mbed management image ([Issue #110](https://github.com/wonny-labs/crux/issues/110)). Host tests only (`tests/web/events`); the services image on `native_sim` does not serve it yet. [Rules below](#read-over-https). |
 | Status items from the counts | `crux_mgmt_status_security_events`, in [the status service](status-configuration-services.md) |
@@ -287,6 +288,7 @@ Values are stable. A later change adds values and never reuses one. Projects use
 | 0x0900 | `system.reboot_requested` | C | Reboot service, #214: an accepted request, including one made while another was pending |
 | 0x0901 | `system.reboot_refused` | R | Reboot service, #214: the policy refused, at the request or at the check before the reset |
 | 0x0902 | `system.reboot_failed` | C | Reboot service, #214: the restart did not happen, because the reset returned, because a save stayed in flight for the whole wait, or because the sleep port could not sleep |
+| 0x0A00 | `update.counter_corrupt` | C | Update agent, with its security counter check built in: the stored minimum failed its integrity check. Result `FAILED`, subject `recovered` (fell back to the verified running image's counter) or `refused` (no verified running counter, so the update was refused). [Below](#from-the-update-agent-port) |
 | 0x0F00 | `event.unknown` | R | This component |
 | 0x0F01 | `event.lost` | R | This component, a line only |
 
@@ -373,6 +375,17 @@ Added by #319, on the owner's decision of 2026-11-14 (option A, with rate limiti
 Neither record has a subject, and none carries a header, a token or any text from the request. A request with no session, which answers `401`, and a poll without `X-Crux-Request` are not reported.
 
 **The bound.** Class R admission alone lets a flood of refused requests hold the ring at its 24 pending records for as long as it lasts, and so drop every other routine record. The module therefore reports at most `CRUX_WEB_SESSION_FORGERY_EVENTS` (3) refusals of each kind in a fixed window of `CRUX_WEB_SESSION_FORGERY_WINDOW_MS` (60 s), and counts the rest in `crux_web_session_stats_t.forgery_suppressed`. That is 6 records in a window, 12 across the edge of two, against the 24 that the default ring admits as routine. The window is the web module's, not a rule of this contract, and a product with a smaller ring sets the macros lower. The details and the other decisions are in [web session](web-session.md#security-events-for-a-refused-csrf-token-or-origin).
+
+### From the update agent port
+
+Added on the owner's decision of 2026-12-09 ("추천대로"), with the update agent's experimental security counter check (gate G8). The provider is `components/update_agent/src/update_agent_security_events.c`, a thin translation as for the ports above, over the private port `crux_update_port_counter_corrupt()`. The agent calls the port at most once per boot, when no copy of the stored minimum is valid and one failed its integrity check ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
+
+| Report | Identifier | Result | `user` | `channel`, `source` | `subject` | When |
+| --- | --- | --- | --- | --- | --- | --- |
+| `recovered = true` | `update.counter_corrupt` | `FAILED` | None | None | `recovered` | The comparison value fell back to the verified running image's counter |
+| `recovered = false` | `update.counter_corrupt` | `FAILED` | None | None | `refused` | No verified running counter exists, and the update was refused |
+
+The agent acts for no session, so the record names nobody. The counter value is not recorded.
 
 ## Decisions for review
 

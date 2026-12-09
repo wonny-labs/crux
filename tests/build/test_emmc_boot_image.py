@@ -87,18 +87,21 @@ def app_config(**overrides):
     values = {
         "CONFIG_SRAM_BASE_ADDRESS": "0x80000000",
         "CONFIG_SRAM_SIZE": "32768",
+        "CONFIG_MCUBOOT_BOOTUTIL_LIB": "y",
+        "CONFIG_MCUBOOT_BOOT_MAX_ALIGN": "512",
     }
     values.update(overrides)
-    return "\n".join(f"{key}={value}" for key, value in values.items()) + "\n"
+    return "\n".join(f"{key}={value}" for key, value in values.items() if value is not None) + "\n"
 
 
 def mcuboot_layout_config(**overrides):
     values = {
         "CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_START": "0x80000000",
         "CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_SIZE": "33554432",
+        "CONFIG_MCUBOOT_BOOT_MAX_ALIGN": "512",
     }
     values.update(overrides)
-    extra = "\n".join(f"{key}={value}" for key, value in values.items())
+    extra = "\n".join(f"{key}={value}" for key, value in values.items() if value is not None)
     return zephyr_config() + extra + "\n"
 
 
@@ -232,6 +235,37 @@ class LayoutTest(ToolCase):
     def test_a_missing_value_is_a_problem_and_not_a_crash(self):
         problems = self.layout(app="CONFIG_SRAM_SIZE=1\n")
         self.assertTrue(any("CONFIG_SRAM_BASE_ADDRESS" in problem for problem in problems), problems)
+
+    # Both images compile bootutil with BOOT_MAX_ALIGN from their own CONFIG_MCUBOOT_BOOT_MAX_ALIGN,
+    # and every trailer offset and the magic depend on it (boot/bootutil/src/bootutil_misc.h and
+    # bootutil_public.c at the pinned MCUboot).
+    def test_an_application_trailer_alignment_other_than_the_bootloaders_is_a_problem(self):
+        # The default of the application follows its zephyr,flash, the board's NOR.
+        problems = self.layout(app=app_config(CONFIG_MCUBOOT_BOOT_MAX_ALIGN="1"))
+        self.assertTrue(any("CONFIG_MCUBOOT_BOOT_MAX_ALIGN" in problem for problem in problems), problems)
+
+    def test_the_same_trailer_alignment_is_no_problem(self):
+        self.assertEqual([], self.layout(mcuboot_layout_config(CONFIG_MCUBOOT_BOOT_MAX_ALIGN="32"),
+                                         app_config(CONFIG_MCUBOOT_BOOT_MAX_ALIGN="32")))
+
+    def test_alignments_of_8_and_less_give_the_same_trailer(self):
+        # mcuboot_config.h defines MCUBOOT_BOOT_MAX_ALIGN only above 8; bootutil_public.h then uses 8.
+        self.assertEqual([], self.layout(mcuboot_layout_config(CONFIG_MCUBOOT_BOOT_MAX_ALIGN="8"),
+                                         app_config(CONFIG_MCUBOOT_BOOT_MAX_ALIGN="1")))
+        self.assertEqual([], self.layout(mcuboot_layout_config(CONFIG_MCUBOOT_BOOT_MAX_ALIGN=None),
+                                         app_config(CONFIG_MCUBOOT_BOOT_MAX_ALIGN="4")))
+
+    def test_a_bootloader_without_the_option_is_compared_as_8(self):
+        problems = self.layout(mcuboot_layout_config(CONFIG_MCUBOOT_BOOT_MAX_ALIGN=None))
+        self.assertTrue(any("CONFIG_MCUBOOT_BOOT_MAX_ALIGN" in problem for problem in problems), problems)
+
+    def test_an_application_without_bootutil_writes_no_trailer_and_has_no_alignment_problem(self):
+        app = app_config(CONFIG_MCUBOOT_BOOTUTIL_LIB=None, CONFIG_MCUBOOT_BOOT_MAX_ALIGN=None)
+        self.assertEqual([], self.layout(app=app))
+
+    def test_an_alignment_that_is_not_a_number_is_a_problem_and_not_a_crash(self):
+        problems = self.layout(app=app_config(CONFIG_MCUBOOT_BOOT_MAX_ALIGN="x"))
+        self.assertTrue(any("CONFIG_MCUBOOT_BOOT_MAX_ALIGN" in problem for problem in problems), problems)
 
 
 # The slot trailer of the pinned MCUboot (725d63c9): the magic is the last 16 bytes of the slot
@@ -501,6 +535,15 @@ class CommandLineTest(ToolCase):
             app.write_text(app_config(CONFIG_SRAM_BASE_ADDRESS="0x20210000", CONFIG_SRAM_SIZE="64"))
             self.assertEqual(1, self.run_main(argv)[0])
 
+    def test_layout_exits_1_and_names_the_option_when_the_trailer_alignments_differ(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mcuboot, app = Path(tmp, "mcuboot.config"), Path(tmp, "app.config")
+            mcuboot.write_text(mcuboot_layout_config())
+            app.write_text(app_config(CONFIG_MCUBOOT_BOOT_MAX_ALIGN="1"))
+            code, text = self.run_main(["layout", "--mcuboot-config", str(mcuboot), "--app-config", str(app)])
+            self.assertEqual(1, code, text)
+            self.assertIn("CONFIG_MCUBOOT_BOOT_MAX_ALIGN=512", text)
+
     def test_an_unreadable_file_is_a_usage_error(self):
         self.assertEqual(2, self.run_main(["make", "/nonexistent/zephyr.bin", "-o", "/nonexistent/out"])[0])
 
@@ -612,6 +655,17 @@ class CompositionFilesTest(unittest.TestCase):
         lines = conf_lines("app.conf")
         self.assertIn("CONFIG_MCUBOOT_GENERATE_CONFIRMED_IMAGE=n", lines)
         self.assertIn("CONFIG_RETENTION_BOOTLOADER_INFO_TYPE_MCUBOOT=y", lines)
+
+    def test_both_images_set_the_trailer_alignment_to_the_slot_write_block(self):
+        # The application links bootutil (CONFIG_RETENTION_BOOTLOADER_INFO_TYPE_MCUBOOT selects
+        # CONFIG_MCUBOOT_BOOTUTIL_LIB). Its default alignment follows its zephyr,flash, the NOR, so
+        # app.conf sets the value. The cross-build compares the built .config files ("layout").
+        values = [dict(line.split("=", 1) for line in conf_lines(name)).get("CONFIG_MCUBOOT_BOOT_MAX_ALIGN")
+                  for name in ("mcuboot.conf", "app.conf")]
+        self.assertEqual(values[0], values[1], "CONFIG_MCUBOOT_BOOT_MAX_ALIGN of mcuboot.conf and app.conf")
+        for name in ("mcuboot.overlay", "app.overlay"):
+            block = re.search(r"write-block-size\s*=\s*<(\d+)>", read(name)).group(1)
+            self.assertEqual(block, values[0], f"the write block in {name}")
 
     def test_the_overlays_say_the_image_must_not_be_programmed_to_an_evkb(self):
         for name in ("mcuboot.overlay", "app.overlay"):

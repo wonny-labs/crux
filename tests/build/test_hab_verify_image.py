@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Tests of zephyr/boot/hab_verify_image.py that need only the standard library.
+
+The verifier reads the CSF of a HAB-signed image and refuses, before any cryptographic step, an image
+with no CSF, a CSF it cannot read, a CSF command it does not know, a command whose format, flags, key slot
+or blocks differ from the signing step's, an image signature that leaves part
+of the image uncovered, and an SRK table whose hash differs from the expected one. These tests use the
+synthetic CSF of tests/build/test_hab_sign_image.py, whose certificates and signatures are shaped like
+the real ones but are not valid; so every case here must fail before the signatures are checked.
+The signature, certificate and chain checks need real signed images and are tested in
+hab_verify_image_spsdk/test_hab_signing.py with the pinned SPSDK.
+"""
+import contextlib
+import hashlib
+import importlib.util
+import io
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+
+REPO = Path(__file__).resolve().parents[2]
+VERIFIER = REPO / "zephyr/boot/hab_verify_image.py"
+
+
+def load(name, path):
+    """Import a file as a module without writing __pycache__ beside it (see test_hab_sign_image.load)."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
+    return module
+
+
+shared = load("test_hab_sign_image_shared_for_verify", REPO / "tests/build/test_hab_sign_image.py")
+verifier = load("hab_verify_image_under_test", VERIFIER)
+START, IVT, LOAD = shared.START, shared.IVT, shared.LOAD
+
+
+def table_hash(table_record):
+    """The SRK hash as SPSDK 3.14.1 SrkTable.export_fuses computes it: SHA-256 over the SHA-256 of each
+    entry. Written here from that source so that the test does not reuse the verifier's code."""
+    digests, offset, body = b"", 4, table_record
+    while offset < len(body):
+        length = struct.unpack_from(">H", body, offset + 1)[0]
+        digests += hashlib.sha256(body[offset:offset + length]).digest()
+        offset += length
+    return hashlib.sha256(digests).digest()
+
+
+FAKE_SRK_HASH = table_hash(shared.srk_table(3072)).hex()
+
+
+class Run:
+    """Runs the verifier's main with arguments and captures exit status, stdout and stderr."""
+
+    def __init__(self, test):
+        self.test = test
+        self.tmp = tempfile.TemporaryDirectory(prefix="crux-hab-verify-")
+        test.addCleanup(self.tmp.cleanup)
+
+    def __call__(self, image, medium="nor", srk_hash=FAKE_SRK_HASH, extra=()):
+        path = Path(self.tmp.name) / "image.bin"
+        path.write_bytes(image)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = verifier.main([str(path), "--medium", medium, "--srk-hash", srk_hash, *extra])
+        return code, out.getvalue(), err.getvalue()
+
+
+def signed_shape(medium="nor", **options):
+    return shared.device_image(medium, shared.container(medium, **options))
+
+
+def command_offset(image, medium, index):
+    """The file offset of CSF command number index (from 0)."""
+    offset = struct.unpack_from("<I", image, IVT[medium] + 24)[0] - START[medium] + 4
+    for _ in range(index):
+        offset += struct.unpack_from(">H", image, offset + 1)[0]
+    return offset
+
+
+def set_command_byte(image, medium, index, position, value):
+    """A copy of image with byte number position of CSF command number index set to value."""
+    data = bytearray(image)
+    data[command_offset(image, medium, index) + position] = value
+    return bytes(data)
+
+
+def set_command_tag(image, medium, index, tag):
+    """A copy of image whose CSF command number index (from 0) has the given tag."""
+    return set_command_byte(image, medium, index, 0, tag)
+
+
+def csf_from(commands, data):
+    """A CSF with the given commands, each (tag, flags, four field bytes, index into data, blocks), followed by
+    the records of data at 4-byte aligned offsets, as test_hab_sign_image.csf_blob lays them out."""
+    size = sum(12 + 8 * len(blocks) for *_, blocks in commands)
+    offsets, offset = [], 4 + size
+    for item in data:
+        offsets.append(offset)
+        offset += len(item) + (-len(item) % 4)
+    body = b"".join(struct.pack(">BHB4BI", tag, 12 + 8 * len(blocks), flags, *fields, offsets[index])
+                    + b"".join(struct.pack(">II", a, n) for a, n in blocks)
+                    for tag, flags, fields, index, blocks in commands)
+    blob = bytearray(struct.pack(">BHB", 0xD4, 4 + size, 0x42) + body)
+    for item, at in zip(data, offsets):
+        blob += bytes(at - len(blob)) + item
+    return bytes(blob)
+
+
+def nor_image_with_csf(csf):
+    """A NOR device image laid out as test_hab_sign_image.container and device_image make it, with this CSF."""
+    start, ivt, load, csf_offset = START["nor"], IVT["nor"], LOAD["nor"], 0x2000
+    data = bytearray(csf_offset) + csf
+    data += bytes(-len(data) % 0x200)
+    struct.pack_into("<4s7I", data, 0, bytes.fromhex("d1002040"), start + load + 1, 0, 0, start + ivt + 0x20,
+                     start + ivt, start + ivt + csf_offset, 0)
+    struct.pack_into("<III", data, 0x20, start, ivt + len(data), 0)
+    return shared.device_image("nor", bytes(data))
+
+
+def image_with_blocks(csf_blocks, image_blocks):
+    """The five commands of the signing step, with these blocks on the Authenticate CSF and the image
+    Authenticate Data commands."""
+    data = [shared.srk_table(3072), shared.record(0xD7, 0x42, shared.certificate(3072)),
+            shared.record(0xD8, 0x42, shared.cms(384)), shared.record(0xD7, 0x42, shared.certificate(3072)),
+            shared.record(0xD8, 0x42, shared.cms(384))]
+    commands = [(0xBE, 0x00, (0x03, 0x17, 0, 0), 0, ()), (0xBE, 0x02, (0x09, 0x00, 0, 1), 1, ()),
+                (0xCA, 0x00, (1, 0xC5, 0, 0), 2, csf_blocks), (0xBE, 0x00, (0x09, 0x00, 0, 2), 3, ()),
+                (0xCA, 0x00, (2, 0xC5, 0, 0), 4, image_blocks)]
+    return nor_image_with_csf(csf_from(commands, data))
+
+
+# Byte positions inside a CSF command: 3 flags, then the four field bytes.
+FLAGS, FIELD1, FIELD2, FIELD3, FIELD4 = 3, 4, 5, 6, 7
+
+
+def image_with_extra_pair():
+    """The five commands of the signing step plus a second Install Key and Authenticate Data pair."""
+    start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
+    blocks = [(start + ivt, 0x40), (start + load, 0x1000)]
+    data = [shared.srk_table(3072), shared.record(0xD7, 0x42, shared.certificate(3072)),
+            shared.record(0xD8, 0x42, shared.cms(384)), shared.record(0xD7, 0x42, shared.certificate(3072)),
+            shared.record(0xD8, 0x42, shared.cms(384)), shared.record(0xD7, 0x42, shared.certificate(3072)),
+            shared.record(0xD8, 0x42, shared.cms(384))]
+    commands = [(0xBE, 0x00, (0x03, 0x17, 0, 0), 0, ()), (0xBE, 0x02, (0x09, 0x00, 0, 1), 1, ()),
+                (0xCA, 0x00, (1, 0xC5, 0, 0), 2, ()), (0xBE, 0x00, (0x09, 0x00, 0, 2), 3, ()),
+                (0xCA, 0x00, (2, 0xC5, 0, 0), 4, blocks), (0xBE, 0x00, (0x09, 0x00, 2, 3), 5, ()),
+                (0xCA, 0x00, (3, 0xC5, 0, 0), 6, blocks)]
+    return nor_image_with_csf(csf_from(commands, data))
+
+
+class RefusedBeforeCryptography(unittest.TestCase):
+    def setUp(self):
+        self.run = Run(self)
+
+    def assert_fails(self, result, phrase):
+        code, out, err = result
+        self.assertEqual(1, code, err)
+        self.assertEqual("", out)
+        lines = err.strip().splitlines()
+        self.assertEqual(1, len(lines), err)
+        self.assertTrue(lines[0].startswith("FAIL: "), err)
+        self.assertIn(phrase, lines[0])
+        self.assertIn("do not release", lines[0])
+
+    def test_an_unsigned_image_has_no_csf(self):
+        for medium in ("nor", "emmc"):
+            with self.subTest(medium=medium):
+                self.assert_fails(self.run(shared.zephyr_image(medium), medium), "no CSF")
+
+    def test_a_zeroed_csf_pointer_is_no_csf(self):
+        data = bytearray(signed_shape())
+        struct.pack_into("<I", data, IVT["nor"] + 24, 0)
+        self.assert_fails(self.run(bytes(data)), "no CSF")
+
+    def test_a_csf_pointer_beyond_the_file_is_refused(self):
+        data = bytearray(signed_shape())
+        struct.pack_into("<I", data, IVT["nor"] + 24, START["nor"] + len(data) + 0x100)
+        self.assert_fails(self.run(bytes(data)), "CSF")
+
+    def test_a_csf_header_with_another_tag_is_refused(self):
+        data = bytearray(signed_shape())
+        csf = struct.unpack_from("<I", data, IVT["nor"] + 24)[0] - START["nor"]
+        data[csf] = 0x00
+        self.assert_fails(self.run(bytes(data)), "CSF header")
+
+    def test_a_truncated_csf_is_refused(self):
+        data = signed_shape()
+        csf = struct.unpack_from("<I", data, IVT["nor"] + 24)[0] - START["nor"]
+        self.assert_fails(self.run(data[:csf + 20]), "CSF")
+
+    def test_a_medium_whose_ivt_offset_does_not_match_is_refused(self):
+        self.assert_fails(self.run(signed_shape("nor"), "emmc"), "IVT")
+
+    def test_an_unknown_csf_command_is_refused(self):
+        image = set_command_tag(signed_shape(), "nor", 3, 0xCC)  # 0xCC: a Write Data command in HAB
+        self.assert_fails(self.run(image), "unexpected CSF command 0xcc")
+
+    def test_commands_out_of_the_srk_csfk_csf_order_are_refused(self):
+        image = set_command_tag(signed_shape(), "nor", 2, 0xBE)  # an Install Key where the CSF is authenticated
+        self.assert_fails(self.run(image), "order")
+
+    def test_the_builder_reproduces_the_five_command_csf(self):
+        """Guard for the builder of the next test: with the same five commands it writes the same CSF."""
+        start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
+        expected = shared.csf_blob(3072, blocks=[(start + ivt, 0x40), (start + load, 0x1000)])
+        five = csf_from([(0xBE, 0x00, (0x03, 0x17, 0, 0), 0, ()), (0xBE, 0x02, (0x09, 0x00, 0, 1), 1, ()),
+                         (0xCA, 0x00, (1, 0xC5, 0, 0), 2, ()), (0xBE, 0x00, (0x09, 0x00, 0, 2), 3, ()),
+                         (0xCA, 0x00, (2, 0xC5, 0, 0), 4, [(start + ivt, 0x40), (start + load, 0x1000)])],
+                        [shared.srk_table(3072), shared.record(0xD7, 0x42, shared.certificate(3072)),
+                         shared.record(0xD8, 0x42, shared.cms(384)), shared.record(0xD7, 0x42, shared.certificate(3072)),
+                         shared.record(0xD8, 0x42, shared.cms(384))])
+        self.assertEqual(expected, five)
+        self.assertEqual(signed_shape(), nor_image_with_csf(five))
+        self.assertEqual(signed_shape(), image_with_blocks((), [(start + ivt, 0x40), (start + load, 0x1000)]))
+
+    def test_a_second_install_key_and_authenticate_pair_is_refused(self):
+        self.assert_fails(self.run(image_with_extra_pair()), "order")
+
+    def test_an_img_key_installed_from_a_slot_other_than_the_srk_is_refused(self):
+        image = set_command_byte(signed_shape(), "nor", 3, 6, 2)  # the source slot of the IMG Install Key
+        self.assert_fails(self.run(image), "from slot 0")
+
+    def assert_field_refused(self, index, cases, phrase):
+        for name, position, value in cases:
+            with self.subTest(field=name):
+                self.assert_fails(self.run(set_command_byte(signed_shape(), "nor", index, position, value)), phrase)
+
+    def test_an_install_srk_with_another_format_flag_hash_or_slot_is_refused(self):
+        self.assert_field_refused(0, [("format", FIELD1, 0x09), ("flags", FLAGS, 0x02),
+                                      ("hash algorithm", FIELD2, 0x00), ("target slot", FIELD4, 1)],
+                                  "not an Install SRK with SHA-256 into key slot 0")
+
+    def test_an_install_csfk_with_another_format_flag_or_slot_is_refused(self):
+        self.assert_field_refused(1, [("format", FIELD1, 0x03), ("flags", FLAGS, 0x00),
+                                      ("source slot", FIELD3, 1), ("target slot", FIELD4, 2)],
+                                  "not an Install CSFK of an X.509 certificate into key slot 1")
+
+    def test_an_authenticate_csf_with_another_flag_format_or_key_is_refused(self):
+        self.assert_field_refused(2, [("flags", FLAGS, 0x01), ("format", FIELD2, 0x00), ("key slot", FIELD1, 2)],
+                                  "is not an Authenticate CSF without blocks")
+
+    def test_an_authenticate_csf_with_blocks_is_refused(self):
+        start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
+        blocks = [(start + ivt, 0x40), (start + load, 0x1000)]
+        self.assert_fails(self.run(image_with_blocks(blocks, blocks)), "is not an Authenticate CSF without blocks")
+
+    def test_an_img_install_key_with_another_format_flag_or_target_slot_is_refused(self):
+        self.assert_field_refused(3, [("format", FIELD1, 0x03), ("flags", FLAGS, 0x02), ("target slot", FIELD4, 6)],
+                                  "does not install an X.509 IMG key into slots 2 to 5")
+
+    def test_an_image_authenticate_data_with_another_flag_format_or_key_is_refused(self):
+        self.assert_field_refused(4, [("flags", FLAGS, 0x01), ("format", FIELD2, 0x00), ("key slot", FIELD1, 3)],
+                                  "is not an image Authenticate Data with blocks")
+
+    def test_an_image_authenticate_data_without_blocks_is_refused(self):
+        self.assert_fails(self.run(image_with_blocks((), ())), "is not an image Authenticate Data with blocks")
+
+    def test_an_install_srk_index_beyond_the_table_is_refused(self):
+        image = set_command_byte(signed_shape(), "nor", 0, FIELD3, 4)  # the table holds SRK 0 to 3
+        self.assert_fails(self.run(image), "selects SRK 4, but the table holds 4")
+
+    def test_an_srk_table_hash_other_than_the_expected_one_is_refused(self):
+        other = hashlib.sha256(b"another root of trust").hexdigest()
+        self.assert_fails(self.run(signed_shape(), srk_hash=other), "SRK table hash")
+
+    def test_an_image_signature_that_leaves_the_ivt_uncovered_is_refused(self):
+        start, load = START["nor"], LOAD["nor"]
+        image = signed_shape(blocks=[(start + load, 0x1000)])
+        self.assert_fails(self.run(image), "not covered by the image signature")
+
+    def test_an_image_signature_that_leaves_the_entry_uncovered_is_refused(self):
+        start, ivt = START["nor"], IVT["nor"]
+        image = signed_shape(blocks=[(start + ivt, 0x40)])
+        self.assert_fails(self.run(image), "not covered by the image signature")
+
+    def test_an_image_signature_that_leaves_the_boot_data_uncovered_is_refused(self):
+        start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
+        image = signed_shape(blocks=[(start + ivt, 0x20), (start + load, 0x1000)])  # the IVT only, not 0x20 on
+        self.assert_fails(self.run(image), "the boot data [")
+
+    def test_an_image_signature_that_leaves_the_dcd_uncovered_is_refused(self):
+        start, ivt = START["nor"], IVT["nor"]
+        data = bytearray(signed_shape())
+        struct.pack_into("<I", data, ivt + 12, start + ivt + 0x30)  # the IVT's DCD pointer
+        data[ivt + 0x30:ivt + 0x30 + len(shared.DCD)] = shared.DCD  # 24 bytes; the first block ends at 0x40
+        self.assert_fails(self.run(bytes(data)), "the DCD [")
+
+    def test_uncovered_bytes_that_are_not_fill_are_refused(self):
+        data = bytearray(signed_shape())
+        # Between the IVT and boot data block (0x40 bytes) and the payload block at the load offset.
+        data[IVT["nor"] + 0x80] = 0x5A
+        self.assert_fails(self.run(bytes(data)), "not covered by the image signature")
+
+    def test_a_block_outside_the_file_is_refused(self):
+        start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
+        image = signed_shape(blocks=[(start + ivt, 0x40), (start + load, 0x100000)])
+        self.assert_fails(self.run(image), "outside the file")
+
+
+class Usage(unittest.TestCase):
+    def setUp(self):
+        self.run = Run(self)
+
+    def test_an_srk_hash_that_is_not_64_hex_digits_is_a_usage_error(self):
+        for value in ("", "00" * 31, "zz" * 32, "00" * 33):
+            with self.subTest(value=value):
+                code, _, err = self.run(signed_shape(), srk_hash=value)
+                self.assertEqual(2, code, err)
+
+    def test_an_unreadable_image_is_exit_status_2(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = verifier.main([str(REPO / "no-such-image.bin"), "--medium", "nor", "--srk-hash", FAKE_SRK_HASH])
+        self.assertEqual(2, code)
+        self.assertIn("no-such-image.bin", err.getvalue())
+
+    def test_the_srk_table_hash_follows_the_spsdk_definition(self):
+        table = shared.srk_table(2048)
+        self.assertEqual(table_hash(table), verifier.srk_table_hash(table[4:]))
+
+
+if __name__ == "__main__":
+    unittest.main()
