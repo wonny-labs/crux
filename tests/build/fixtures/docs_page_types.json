@@ -211,9 +211,6 @@
     "docs/compatibility-table.md": {
       "provenance": 1
     },
-    "docs/component-readiness.md": {
-      "provenance": 1
-    },
     "docs/composition-interfaces.md": {
       "provenance": 1
     },
@@ -281,7 +278,6 @@
       "status": 2
     },
     "docs/product-composition.md": {
-      "history": 1,
       "status": 1
     },
     "docs/reboot-service.md": {
@@ -372,9 +368,6 @@
     "docs/framework/adding-a-capability.md": {
       "history": 1,
       "verification": 1
-    },
-    "docs/framework/architecture.md": {
-      "verification": 2
     },
     "docs/framework/native-setup.md": {
       "verification": 3

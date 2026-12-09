@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# The eMMC model, enabled only where emmc.overlay adds its node.
+rsource "../../support/emmc_sim/Kconfig"
+source "Kconfig.zephyr"

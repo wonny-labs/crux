@@ -23,20 +23,20 @@ Nothing here has run on hardware or on Windows, and none of it qualifies a physi
 
 | Part | Implemented | Tested | Not tested |
 | --- | --- | --- | --- |
-| Consumer test guide | [Build guide](build.md#testing-a-consumer-application) and [test guide](../tests/suites.md#testing-a-consumer-application) | Its `west build`, `west twister` and harness commands, through `run_poc.sh` on Linux and in `zephyr-software` | Listing Crux in an application's manifest on `native_sim`: the [Product Composition Guide](product-composition.md) records cross-builds and west-level tests for that route, not a `native_sim` run. `ZEPHYR_MODULES` without a workspace, beyond configuring |
+| Consumer test guide | [Build guide](build.md#testing-a-consumer-application) and [test guide](../tests/suites.md#testing-a-consumer-application) | Its `west build`, `west twister` and harness commands, through `run_poc.sh` on Linux and in `zephyr-software`. Listing Crux in an application's manifest: a copy of the application template builds, runs and tests on `native_sim` through its own manifest in CI ([Framework jobs](ci.md#framework-jobs)) | `ZEPHYR_MODULES` without a workspace, beyond configuring |
 | Maintained consumer check | `tests/consumer_poc` and `tests/build/test_consumer_poc.py` | Unit and Host integration levels, in Host CI through `tests/build` discovery. `native_sim` and functional levels, in `zephyr-software`, at the `west.yml` pin, with the controlled defect | The consumer workspace layout, which ran at Zephyr v4.4.0 only. CI's workspace already lists Crux, so it cannot show that `EXTRA_ZEPHYR_MODULES` is what supplies it |
 | Device-control tool | `tools/device_control` | Fake transports and scripted tools: Linux in Host CI and macOS by hand. Locking across real processes on both. Real pyserial on one disposable pseudo-terminal | Windows. Any real serial port, probe, reset or flash. No CI job runs it on macOS |
 | Harness findings | [Recorded below](#pytest-twister-harness-findings) | Linux import chain and `native` device, at Zephyr v4.4.0 and then in `zephyr-software` at the `west.yml` pin | Everything else in that section is source reading |
 | Hand-off manifest writer, pytest plugin for the gate flags | No. Both wait for the first real consumer | None | Not applicable |
 | Use from a real consumer (step 5) | No. Not started in this repository, and needs its own approval | None | Not applicable |
 
-## What Crux provides and what applications own
+## Responsibilities
 
-| Level | Crux provides | The application owns | Supported entry point today |
+| Level | Crux provides | The application owns | Supported entry point |
 | --- | --- | --- | --- |
 | Unit | Nothing is required. Portable logic can avoid Crux entirely behind its own port | Tests, framework and doubles | The application's own CTest |
 | Host integration | Root `add_subdirectory()`, explicit provider selection, `crux_assert_portable_consumer()` | Scenarios, timing tolerances, the final executable's composition | [External Linux application](build.md#external-linux-application-using-crux-source) |
-| `native_sim` | Zephyr module, Kconfig, the pinned revision in `west.yml` | Ztest applications, `testcase.yaml`, Devicetree and Kconfig choices | `west build` or `west twister` with `EXTRA_ZEPHYR_MODULES` in a west workspace. Listing Crux in the application's manifest is documented in the [Product Composition Guide](product-composition.md), whose recorded runs are cross-builds and west-level tests, not a `native_sim` run |
+| `native_sim` | Zephyr module, Kconfig, the pinned revision in `west.yml` | Ztest applications, `testcase.yaml`, Devicetree and Kconfig choices | `west build` or `west twister` with `EXTRA_ZEPHYR_MODULES` in a west workspace. Listing Crux in the application's manifest is documented in the [Product Composition Guide](product-composition.md); CI builds, runs and tests a copy of the application template that way on `native_sim` ([Framework jobs](ci.md#framework-jobs)) |
 | Functional | Guidance only, plus the Zephyr revision that fixes the harness version | Oracle, console protocol, scenarios | Upstream `pytest-twister-harness`, standalone |
 | Hardware | The internal [device-control tool](../tools/device_control/README.md), which has not run on hardware | Board profile, fixtures and peers, oracle, the approval to operate, evidence retention | None. `tests/target` is Crux's own suite, not a consumer interface |
 
@@ -90,7 +90,7 @@ The implementation settles these points that the table leaves open:
 - An interrupt raised inside the console close or the lock release does not skip the rest of the cleanup, and it reaches the caller unless writing `result.json` also fails. Other interrupt windows remain; see the [tool's README](../tools/device_control/README.md#tests-and-what-they-do-not-show).
 - `identity.json` is written before the manifest is read. A null `board` means the manifest could not be read.
 
-## Build and flash host split
+## Build and flash hosts
 
 A consumer may build in a Linux container and keep tools, probe and UART on a separate machine,
 possibly Windows. So the contract assumes no shared filesystem, path layout or operating system:
@@ -120,9 +120,10 @@ Standalone use **ran on Linux** at Zephyr v4.4.0, the pin at that time, with no 
 process at test time: `pytest --twister-harness --device-type=native --build-dir=... -p twister_harness.plugin`.
 Upstream marks it Alpha, version 0.0.1.
 
-`west.yml` now pins Zephyr v4.4.2. Upstream's history shows no commit between the two pins under
-`scripts/pylib/pytest-twister-harness`, so the source reading below still applies. The `zephyr-software`
-workflow runs the `native` device at the pin; nothing else in this section was rerun.
+The source reading below is of v4.4.0; upstream's history shows no commit under
+`scripts/pylib/pytest-twister-harness` between v4.4.0 and v4.4.2.
+Whether it still holds at Zephyr v4.5.0, which `west.yml` pins at Crux `b28fd9d0`, is not verified.
+The `zephyr-software` workflow runs the `native` device at the pin; nothing else in this section was rerun.
 
 **Executed: only the Linux import chain and the `native` device, marked "ran" below. Every other
 entry in this section is source reading, not execution.** No macOS, Windows, serial or hardware
@@ -164,15 +165,13 @@ safety claim. A hardware tool can keep the same small reading surface (`readline
   `if(WEST OR ZEPHYR_MODULES)`. With only `ZEPHYR_BASE` set, the failure is a missing
   `kconfig_module_dirs.cmake`, then undefined `CRUX_*` symbols, which does not point at the cause.
   `ZEPHYR_MODULES` configures successfully there. The
-  [consumer test guide](build.md#testing-a-consumer-application) now warns about this.
+  [consumer test guide](build.md#testing-a-consumer-application) warns about this.
 - A consumer's own west workspace that does not list Crux works with `EXTRA_ZEPHYR_MODULES`. In
   the Dev Container layout west already finds Crux, so the variable is redundant there. Only the
   consumer workspace proves it matters.
-- The module name follows the checkout directory (`crux-pilot`, `crux-src`) because
-  `zephyr/module.yml` sets no `name`. A consumer must not depend on `ZEPHYR_<NAME>_*` variables.
-  Update 2026-11-21: no longer true. `zephyr/module.yml` now sets `name: crux` (PR #534), so the
-  generated names no longer depend on the folder; see
-  [Module name](product-composition.md#module-name).
+- The PoC found that the module name followed the checkout directory, because `zephyr/module.yml`
+  set no `name`. It sets `name: crux`, so the generated `ZEPHYR_CRUX_*` names do not depend on the
+  folder; see [Module name](product-composition.md#module-name).
 
 ## Recommended order
 

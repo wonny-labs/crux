@@ -16,7 +16,8 @@ info:
     url: https://github.com/wonny-labs/crux
   description: |
     The API that a controller serves to its own web interface, over HTTPS only. It covers session,
-    attempt polling, current user, own password change, status, configuration, network settings and reboot.
+    attempt polling, current user, own password change, status, configuration, network settings, reboot and
+    security events.
     Other areas are added by a change to this file.
 
     **Change rule.** A change to this file is one reviewed PR that the firmware and frontend tracks
@@ -106,6 +107,8 @@ servers:
 tags:
   - name: config
     description: Configuration parameters that this session may see, and their saving
+  - name: events
+    description: Security events recorded since this boot, read by cursor
   - name: network
     description: Static IPv4 settings, saved for the next boot
   - name: session
@@ -963,6 +966,88 @@ paths:
           $ref: '#/components/responses/RebootRefused'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/events:
+    get:
+      operationId: getSecurityEvents
+      tags: [events]
+      summary: Read security events by cursor
+      description: |
+        A page of the security events that the device still holds in RAM, oldest first. The records are
+        lost at a reset, and the oldest is overwritten when the ring is full, so a gap in `seq` shows a
+        record that is gone or never kept. A page ends at the last record or when the next does not fit
+        one response. To read on, send `next` as `cursor`: a page that ends early has `more` set, and its
+        `next` names the record that did not fit.
+
+        A cursor ahead of the numbering, such as one kept across a reset, starts again at the oldest
+        record, so `seq` falls. Records are a record for an operator: not tamper-proof and not guaranteed
+        complete. Reading changes nothing and does not refresh the session's idle timer.
+      x-crux-access: events.read
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/EventCursor'
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityEventPage'
+              examples:
+                page:
+                  summary: Two records, and the end of what the device holds
+                  value:
+                    events:
+                      - seq: 184
+                        event: access.login_failed
+                        result: denied
+                        uptime_ms: '93211'
+                        clock: rtc
+                        wall_s: '1793750400'
+                        channel: ssh
+                        source: 192.0.2.7
+                      - seq: 185
+                        event: access.permission_denied
+                        result: denied
+                        uptime_ms: '94002'
+                        clock: rtc
+                        wall_s: '1793750401'
+                        channel: web
+                        source: 2001:db8:0:ab01::/64
+                        user: alice
+                        subject: config.save
+                    next: 186
+                    more: false
+                partial:
+                  summary: A page that ends before the last record, with the clock not set
+                  value:
+                    events:
+                      - seq: 12
+                        event: config.updated
+                        result: ok
+                        uptime_ms: '5120'
+                        clock: none
+                        channel: serial
+                        user: admin
+                        subject: report_interval
+                    next: 13
+                    more: true
+                empty:
+                  summary: No record at or after the cursor
+                  value:
+                    events: []
+                    next: 186
+                    more: false
+        '400':
+          $ref: '#/components/responses/InvalidEventQuery'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '409':
+          $ref: '#/components/responses/Busy'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   securitySchemes:
     sessionCookie:
@@ -1005,6 +1090,18 @@ components:
         type: string
         pattern: '^[A-Za-z0-9_.-]{1,30}$'
       example: report_interval
+    EventCursor:
+      name: cursor
+      in: query
+      required: false
+      description: |
+        The sequence number to read from, as `next` gave it. Absent or `0` starts at the oldest record. One to
+        ten decimal digits; any other query, including another parameter, gets `400`.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 4294967295
+      example: 186
     RequestHeader:
       name: X-Crux-Request
       in: header
@@ -1060,6 +1157,23 @@ components:
           examples:
             malformed:
               summary: Not valid JSON, or a missing or mistyped member
+              value:
+                code: bad_request
+    InvalidEventQuery:
+      description: The query is not empty and not one `cursor` of one to ten digits up to 4294967295.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  code:
+                    type: string
+                    enum: [bad_request]
+          examples:
+            malformed:
+              summary: A cursor that is not a number, or another parameter
               value:
                 code: bad_request
     InvalidNetworkSettings:
@@ -1916,3 +2030,83 @@ components:
         state:
           type: string
           enum: [pending]
+    SecurityEventPage:
+      type: object
+      additionalProperties: false
+      required: [events, next, more]
+      properties:
+        events:
+          type: array
+          description: Oldest first. Empty when no record is at or after the cursor.
+          items:
+            $ref: '#/components/schemas/SecurityEvent'
+        next:
+          type: integer
+          description: The cursor for the next page. Sequence numbers wrap past 4294967295 to 1.
+          minimum: 0
+          maximum: 4294967295
+        more:
+          type: boolean
+          description: The page ended because the next record did not fit, so more records follow now.
+    SecurityEvent:
+      type: object
+      description: |
+        One record. A member with nothing to say is left out. The fields and their rules are those of the
+        security event contract, and its log line prints the same values.
+      additionalProperties: false
+      required: [seq, event, result, clock]
+      properties:
+        seq:
+          type: integer
+          description: From 1 at each boot, skipping 0 when it wraps.
+          minimum: 1
+          maximum: 4294967295
+        event:
+          type: string
+          description: The identifier's stable name, or `event.unknown`.
+          pattern: '^[a-z0-9_.-]{1,24}$'
+          maxLength: 24
+        result:
+          type: string
+          enum: [ok, denied, delayed, busy, limit, invalid, failed]
+        uptime_ms:
+          type: string
+          description: |
+            Milliseconds since boot when the event was recorded, as decimal text. Absent when the clock could
+            not be read.
+          pattern: '^(0|[1-9][0-9]*)$'
+          maxLength: 20
+        clock:
+          type: string
+          description: Where `wall_s` came from when it was read. `none` means that there is no wall time.
+          enum: [none, unknown, rtc, manual, external]
+        wall_s:
+          type: string
+          description: |
+            Unix seconds of the event, computed when it was read, as decimal text. Present only when `clock` is
+            not `none`. It states the clock's claim, not its accuracy.
+          pattern: '^(0|[1-9][0-9]*)$'
+          maxLength: 20
+        channel:
+          type: string
+          enum: [serial, web, ssh]
+        source:
+          type: string
+          description: The client's IPv4 address, or the /64 prefix of its IPv6 address.
+          pattern: '^([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9a-f]{1,4}(:[0-9a-f]{1,4}){3}::/64)$'
+          maxLength: 24
+        user:
+          type: string
+          description: A known account's name.
+          pattern: '^[a-z0-9_.-]{1,31}$'
+          maxLength: 31
+        subject:
+          type: string
+          description: |
+            A permission, parameter, area or command. Text over 48 characters keeps 47 and ends in `~`, which is
+            outside the character rule, so it cannot pass for a whole one.
+          pattern: '^([A-Za-z0-9_./:-]{1,48}|[A-Za-z0-9_./:-]{47}~)$'
+          maxLength: 48
+        subject_truncated:
+          type: boolean
+          description: Present, and true, only when `subject` was cut.

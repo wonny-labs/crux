@@ -8,10 +8,11 @@
  * This is ordinary service API, not a composition interface: it binds nothing to Zephyr, so it has
  * no `_zephyr` name. A product links crux::web_management, which the Zephyr module defines under
  * CONFIG_CRUX_WEB_MANAGEMENT, and compiles the route sources that the build lists in
- * CRUX_WEB_MANAGEMENT_ROUTES, CRUX_WEB_MANAGEMENT_NETWORK_ROUTES and
- * CRUX_WEB_MANAGEMENT_REBOOT_ROUTES (components/web/management/sources.cmake) into its route table,
- * so that a route that is not named is not served. The routes call the status and configuration
- * services with the session that the web core found, and add nothing to what those services decide:
+ * CRUX_WEB_MANAGEMENT_ROUTES, CRUX_WEB_MANAGEMENT_NETWORK_ROUTES, CRUX_WEB_MANAGEMENT_REBOOT_ROUTES
+ * and CRUX_WEB_MANAGEMENT_EVENTS_ROUTES (components/web/management/sources.cmake) into its route
+ * table, so that a route that is not named is not served. The routes call the status and
+ * configuration services with the session that the web core found, and add nothing to what those
+ * services decide:
  *
  * - GET /api/v1/status lists the status items this session may see.
  * - GET /api/v1/config lists the configuration parameters this session may see.
