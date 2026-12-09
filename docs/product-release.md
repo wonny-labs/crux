@@ -46,8 +46,10 @@ flowchart TD
     B --> C["Fresh workspace: west init --mf"]
     C --> D["west update, with mirror rewrites active"]
     D --> E["west crux-pins"]
-    E --> F["Rewrites off: capture inputs, west build with the Zephyr gate required"]
-    F --> G["scripts/record-build-provenance.py --repo"]
+    E --> T["Clean-tree check"]
+    T --> F["Rewrites off: capture inputs, west build with the Zephyr gate required"]
+    F --> U["Clean-tree check with the build folder"]
+    U --> G["scripts/record-build-provenance.py --repo"]
     G --> H["west spdx: SPDX 2.3 and SPDX 3.0, then check-spdx-output.py"]
     H --> I["Assemble the release bundle"]
 ```
@@ -71,16 +73,21 @@ Build in a fresh workspace. Replace `<board>` with your board target.
 west init -m https://git.example/scm/acme/product-x --mr product-x-1.2.3 \
     --mf locks/west.frozen.yml release-1.2.3
 cd release-1.2.3
+# Python writes no bytecode into the source trees, so the clean-tree check needs no exception for it.
+export PYTHONDONTWRITEBYTECODE=1
 
 # Mirror rewrites, if you use them, are active for this one command.
 GIT_CONFIG_GLOBAL="$HOME/mirror.gitconfig" west update
 west crux-pins
+python3 crux/scripts/check-release-clean-tree.py --workspace .
 
 python3 crux/scripts/record-build-provenance.py --repo product-x --workspace . \
     --capture-inputs product-x/build/inputs.json
 west build -b <board> -d product-x/build/app product-x/app -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
 west build -d product-x/build/app -t rom_report
 west build -d product-x/build/app -t ram_report
+python3 crux/scripts/check-release-clean-tree.py --workspace . \
+    --allow-ignored build/inputs.json --build-dir product-x/build/app
 python3 crux/scripts/record-build-provenance.py --repo product-x --workspace . \
     --build-dir product-x/build/app --target <board> --inputs product-x/build/inputs.json
 west spdx -d product-x/build/app
@@ -96,6 +103,47 @@ python3 crux/scripts/check-spdx-output.py --spdx2 product-x/build/app/spdx --spd
 - **Container recipe.** `--devcontainer DIR` names the recipe. By default the record uses `<repo>/.devcontainer` if present, otherwise Crux's own. It records a recipe only for a build inside a container. A build of Crux itself, with neither `--repo` nor `--devcontainer`, stops without its recipe and writes no record.
 - **Lock file.** The record's `west_manifest_sha256` is the hash of `west.yml`, not of the lock. The lock is covered by the source snapshot, and `west_projects` lists each commit.
 - **Toolchain.** West has no field for it. Pin it through the SDK version and container image recorded in the bundle.
+
+## Clean-tree check
+
+`scripts/check-release-clean-tree.py` stops a release build when a source tree in the workspace differs from its commit. It is needed because Zephyr marks a module `-dirty` in `zephyr.meta` only from `git diff-index --quiet HEAD`, which does not see untracked files (`scripts/zephyr_module.py`, read at Zephyr v4.4.0 and at v4.5.0, the release that Crux pins). A new source file, Kconfig fragment or overlay would reach the image unmarked.
+
+Put both runs in the product's release build script, at the places that the [Release flow](#release-flow) commands show, so that nobody can skip them. Crux ships no product release script. Crux's own framework release does not run this check yet.
+
+1. **Before the build:** after `west crux-pins` and before `--capture-inputs`, with `--workspace .`. It checks every project that `west list` prints, the product repository included.
+2. **After the build:** before the build record and `west spdx`, with `--build-dir` for the build folder. This run also checks every Zephyr module in `zephyr_modules.txt`, and `ZEPHYR_BASE`, `APPLICATION_SOURCE_DIR` and `APP_DIR` in `CMakeCache.txt`: each must lie in a checked project. It also sees files that the build wrote into a source tree. For a sysbuild build, give the top folder and each image folder, for example `--build-dir product-x/build/signed --build-dir product-x/build/signed/app --build-dir product-x/build/signed/mcuboot`.
+
+Exit status `0` means every tree is clean. `1` means refused, with one `error:` line for each cause. `2` is a usage error, such as no `git`, no `west` or an `--allow-ignored` pattern that allows everything. Stop the release on any status other than `0`.
+
+| Refusal | Meaning | What to do |
+| --- | --- | --- |
+| `tracked files modified, staged or deleted` | The checkout differs from its commit | Restore the file, or commit the change and tag again. Never release from the changed tree |
+| `untracked files` | A file that Git does not track is in a project | Delete it, or commit it if the build needs it |
+| `ignored files` | A file that `.gitignore` hides is in a project | Start again from a fresh workspace |
+| `checked-out submodules` | A submodule folder holds files, and the check does not look inside it | Make the submodule a west project. A submodule that is not checked out, an empty folder as west leaves it, passes |
+| `assume-unchanged or skip-worktree` | `git status` does not show changes to these files | Clear the marks with `git update-index --no-assume-unchanged` or `--no-skip-worktree` and run again |
+| `missing`, `not a Git work tree`, `not the top of a Git work tree` or `no commit checked out` | A west project is not cloned, or a path is wrong. Git's own reason follows in brackets, such as dubious ownership in a container | Run `west update` in a fresh workspace, or fix what Git reports |
+| `git status failed` or `git ls-files ... failed` | Git cannot read the repository | Start again from a fresh workspace |
+| `the environment sets ZEPHYR_EXTRA_MODULES` (or `ZEPHYR_MODULES`, `EXTRA_ZEPHYR_MODULES`) | Zephyr adds modules that the west manifest does not pin | Unset the variable, and add the module to the manifest |
+| `not in a checked project` or `inside a build folder` | A module or source folder of the build lies outside every west project, for example from `-DZEPHYR_EXTRA_MODULES`, or inside the build output | Add the module to the manifest as a west project and freeze again |
+| `no CMakeCache.txt`, `no zephyr_modules.txt`, `holds a checked project` | The folder is not a Zephyr build folder | Give the build folder after CMake has run |
+
+**Ignored files.** The check refuses every ignored file, except files inside a `--build-dir` folder and files whose path from the project root matches an `--allow-ignored` pattern. An ignored file can still enter a build, as a generated header or a local configuration file does, so a general exception would hide what the check looks for. The flow allows only `build/inputs.json`, which the build record writes; add a pattern only for a file that cannot reach the image, and record why in the release record.
+
+**Python bytecode.** Bytecode in `__pycache__` refuses as an ignored or untracked file. The flow sets `PYTHONDONTWRITEBYTECODE=1`, which stops Python from writing `.pyc` files on import (`python3 -h`, option `-B`). Where a project ignores `__pycache__`, `--allow-ignored '__pycache__/*' --allow-ignored '*/__pycache__/*'` is the alternative.
+
+**Binary blobs.** `west blobs fetch` stores blobs in a module's `zephyr/blobs/` folder (Zephyr "West extension commands", `west blobs`), outside Git, so they refuse as untracked or ignored files. If the module ignores that folder, allow it with `--allow-ignored 'zephyr/blobs/*'` and record the blobs and their SHA-256 in the release record. If they show as untracked, the check cannot pass, and the product decides how to deliver them before the release. The Crux template fetches no blobs.
+
+**Submodules.** MCUboot at the revision that Crux pins declares eight submodules in `.gitmodules`, among them `ext/mbedtls-3.6.0` and `ext/mbedtls-4.1.0`. West does not check them out, so they are empty folders and pass. The pinned Mbed TLS, TF-PSA-Crypto and Zephyr revisions have no `.gitmodules`.
+
+**Limits.**
+
+- A pass shows that each checked tree equals its commit when the check runs. It does not prove that the build is reproducible ([Build path](#build-path)).
+- It does not compare a project's commit with the manifest; `west crux-pins` and the build record do. The build record refuses a changed or untracked file in a dependency project, but only records the state of the product repository, and it does not look at ignored files or modules.
+- It does not read the `dirty`, `extra` and `off` states in `zephyr.meta`. A module that `-DZEPHYR_EXTRA_MODULES` adds from inside a checked project passes, because that project's commit pins its files.
+- Git settings in the global or system configuration can hide a difference: `core.fileMode=false`, common on WSL, hides mode changes, and `core.autocrlf` or a clean filter changes what Git compares. The check keeps these settings, because dropping the global configuration would also drop `safe.directory`, which a container build needs. Build with Git's default settings.
+- Other build inputs, such as `-DEXTRA_CONF_FILE` or `-DDTC_OVERLAY_FILE` given from outside the workspace, are not checked.
+- **Not verified:** a run on a real release workspace and build. A file that a real build writes into a source tree would refuse the second run.
 
 ## Signed release with sysbuild and MCUboot
 
