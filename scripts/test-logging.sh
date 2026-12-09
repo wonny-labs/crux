@@ -10,6 +10,7 @@ cmake -S "$repo/tests/logging_consumer" -B "$repo/build/logging-consumer" -G Nin
 cmake --build "$repo/build/logging-consumer" --target logging_consumer logging_consumer_policy --parallel 2
 ctest --test-dir "$repo/build/logging-consumer" --output-on-failure \
     --output-junit "$repo/build/logging-consumer/ctest-junit.xml"
+python3 "$repo/scripts/check-assert-live.py" "$repo/build/logging-consumer/compile_commands.json"
 if [[ "$mode" == --host-only ]]; then exit 0; fi
 workspace="${CRUX_WORKSPACE:-$(dirname "$repo")}"
 export ZEPHYR_BASE="$workspace/zephyr"

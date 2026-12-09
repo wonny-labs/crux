@@ -3,11 +3,13 @@
 # The update agent on native_sim/native/64 over its Zephyr providers and the real MCUboot bootutil
 # library (tests/update_agent/zephyr): a confirmed test boot, a revert, refused images, the version
 # rule against the bootloader model (case V2), the NVS record with a cut at every byte, a corrupt
-# record, and power cuts across a whole attempt. Then the ZMS record provider
-# (tests/update_agent/zephyr_zms_record) on the eMMC model and on a medium without explicit erase, and
-# the power-cut replay of its store, clear and recovery through the eMMC model's trace. Software
-# evidence only: no board, no bootloader binary, no power fixture, no eMMC device. The test images
-# are signed with keys that the suite generates at run time; no key is read or stored.
+# record, and power cuts across a whole attempt. A second configuration runs the same cases with the
+# slots on the eMMC model at a write block of 512 (no power cuts there, which reach only the flash
+# simulator) and a geometry case. Then the ZMS record provider (tests/update_agent/zephyr_zms_record)
+# on the eMMC model and on a medium without explicit erase, and the power-cut replay of its store,
+# clear and recovery through the eMMC model's trace. Software evidence only: no board, no
+# bootloader binary, no power fixture, no eMMC device. The test images are signed with keys that the
+# suite generates at run time; no key is read or stored.
 #
 # Needs TF-PSA-Crypto (crux-secure-management west group) and MCUboot (crux-boot west group). Run
 # outside CI it changes the local workspace like scripts/test-boot-composition.sh: it adds +crux-boot
@@ -59,8 +61,10 @@ status=0
 mkdir -p "$(dirname "$summary")"
 python3 - "$out/twister.json" "$summary" <<'PY' || status=1
 import json, sys
+# The emmc configuration leaves out the power-cut case and adds the 512-byte geometry case.
 expected = {  # configuration: (passed, skipped)
     "crux.update_agent.native.tf_psa_crypto": (7, 0),
+    "crux.update_agent.native.tf_psa_crypto.emmc": (7, 0),
     "crux.update_agent.zms_record.emmc": (6, 2),
     "crux.update_agent.zms_record.ramlike": (1, 7),
 }
