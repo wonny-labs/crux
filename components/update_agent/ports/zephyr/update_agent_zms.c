@@ -15,8 +15,17 @@
  *
  * load() returns false when the partition cannot be opened, the clear marker is set, ZMS cannot be
  * mounted or read, the stored length is not the record's, or the record does not decode (row U2
- * rule 4); the agent then starts with record_lost and uses no data. Only an id that ZMS does not
- * hold is reported as no record.
+ * rule 4); the agent then starts with record_lost and uses no data. An id that ZMS does not hold is
+ * reported as no record. ZMS skips an entry that fails its CRC-8 or cycle count check and reads the
+ * entry before it (zms_find_ate_with_id() at Zephyr 41d10b59), so damage at rest to the newest
+ * entry can load an older record or none; that case is not tested.
+ *
+ * The provider keeps its state in static variables and is not reentrant: it relies on the agent's
+ * core, which calls the record port only while it holds its one lock (update_agent.c). The marker
+ * check is in the mount, so a
+ * load in the same boot after a store that failed with the marker set reads ZMS as it is; the
+ * agent loads only at start. layout_open() checks the size of the partition's first erase page
+ * only, and assumes that every page of the partition has that size.
  *
  * Fail closed, as the owner decided on 2026-12-08 (explicit erase with record_lost):
  * - The provider refuses a device that does not report explicit erase. Without explicit erase ZMS
@@ -276,15 +285,20 @@ bool crux_update_port_record_store(const crux_image_attempt_t *attempt)
     return true;
 }
 
-/* Returns true only when the next start reads no record. A cleared partition holds none. */
+static bool no_record(void)
+{
+    return zms_get_data_length(&fs, RECORD_ID) == -ENOENT;
+}
+
+/* Returns true only when the next start reads no record: the delete or the cleared partition
+ * reads back without it. Otherwise the marker stays set and the next load fails. */
 bool crux_update_port_record_clear(void)
 {
     if (!mount(true)) {
         return false;
     }
-    bool cleared = zms_delete(&fs, RECORD_ID) == 0 && remount() &&
-                   zms_get_data_length(&fs, RECORD_ID) == -ENOENT;
-    if (!cleared && !recover()) {
+    bool cleared = zms_delete(&fs, RECORD_ID) == 0 && remount() && no_record();
+    if (!cleared && !(recover() && no_record())) {
         return false;
     }
     return finish();
