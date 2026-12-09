@@ -717,67 +717,8 @@ def run_cases(cases):
     return failures
 
 
-# TEMPORARY, NOT TO MERGE (PR #732): repeat the silent reader case after the suite, to see why the server
-# sometimes closes the reader over TLS. Each repeat writes a marker into the image log, and prints the image's
-# error and warning lines between its markers. Failures are printed and counted here, not in the exit status.
-TEMPORARY_REPEAT = 80
-image_log = None
-IMAGE_LOG_LEVELS = ("<err>", "<wrn>")
-
-
-def image_log_mark(text):
-    """A line in the image log, through the image's own open file, so it lands between the image's lines."""
-    image_log.flush()
-    os.write(image_log.fileno(), f"DIAG {text} t={time.monotonic():.3f}\n".encode("ascii"))
-
-
-def image_log_window(begin, end):
-    """The image's lines between two markers. The UART writes a character at a time, so a marker can end a line."""
-    lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-    first = next((i for i, line in enumerate(lines) if begin + " " in line), len(lines))
-    last = next((i for i, line in enumerate(lines) if end + " " in line), len(lines))
-    return lines[first + 1:last]
-
-
-def temporary_repeat_silent_reader(count):
-    case = suite.case_silent_reader_of_plain_answers_does_not_stall_others
-    kept = suite.results.get("silent_reader_of_plain_answers")
-    outcomes = []
-    for index in range(count):
-        begin, end = f"DIAG repeat {index + 1} begin", f"DIAG repeat {index + 1} end"
-        image_log_mark(f"repeat {index + 1} begin")
-        try:
-            case()
-            error = None
-        except Exception as failure:  # Record every failure, and go on.
-            error = f"{type(failure).__name__}: {str(failure)[:200]}"
-        time.sleep(0.5)  # The deferred log thread prints late.
-        image_log_mark(f"repeat {index + 1} end")
-        window = image_log_window(begin, end)
-        flagged = [line for line in window if any(level in line for level in IMAGE_LOG_LEVELS)]
-        measured = suite.results.get("silent_reader_of_plain_answers")
-        outcomes.append({"pass": error is None, "error": error, "image_lines": len(window),
-                         "flagged": len(flagged)})
-        print(f"REPEAT {index + 1}/{count} {'PASS' if error is None else 'FAIL'} {error or ''} "
-              f"image_lines={len(window)} flagged={len(flagged)} {json.dumps(measured, sort_keys=True)}",
-              flush=True)
-        for line in flagged[:40]:
-            print(f"REPEAT {index + 1} image| {line}", flush=True)
-        if error is not None:
-            print(f"--- REPEAT {index + 1}: all {len(window)} image lines of this repeat", flush=True)
-            for line in window[-200:]:
-                print(f"REPEAT {index + 1} image| {line}", flush=True)
-        time.sleep(suite.INACTIVITY_S + 0.5)
-    suite.results["silent_reader_of_plain_answers"] = kept
-    failed = sum(1 for outcome in outcomes if not outcome["pass"])
-    print(f"REPEAT silent_reader_of_plain_answers_does_not_stall_others over TLS ({profile}): "
-          f"{failed} of {count} failed; repeats with flagged image lines: "
-          f"{[i + 1 for i, outcome in enumerate(outcomes) if outcome['flagged']]}", flush=True)
-    results["temporary_repeat"] = {"count": count, "failed": failed, "outcomes": outcomes}
-
-
 def main():
-    global profile, CA, log_path, image_log
+    global profile, CA, log_path
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("executable", type=pathlib.Path)
     parser.add_argument("--profile", choices=("mbed", "wolf"), required=True)
@@ -796,12 +737,9 @@ def main():
     failures = 0
     selected = len(cases)
     with open(log_path, "w", encoding="utf-8") as log:
-        image_log = log
         start(args.executable, log)
         try:
             failures += run_cases(cases)
-            if TEMPORARY_REPEAT and not wanted:
-                temporary_repeat_silent_reader(TEMPORARY_REPEAT)
             if args.firefox:
                 def case_firefox():
                     firefox(args.firefox)
