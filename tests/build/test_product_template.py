@@ -1139,6 +1139,16 @@ class ReleaseTemplateTest(unittest.TestCase):
             positions.append(steps.find(marker))
         self.assertEqual(sorted(positions), positions)
 
+    def test_release_steps_write_and_check_the_mcuboot_sbom_as_a_release_sbom(self):
+        # Without --release the scripts write and pass a developer SBOM that says so.
+        steps = release_section("Release steps")
+        for command in ("crux/scripts/write-mcuboot-spdx.py --release",
+                        "crux/scripts/check-mcuboot-spdx.py --release"):
+            with self.subTest(command=command):
+                self.assertIn(command, steps)
+                self.assertLess(steps.index(command), steps.index("check-release-bundle"))
+        self.assertIn("release build script", steps)
+
     def test_release_steps_keep_the_guides_order_around_the_build(self):
         steps = release_section("Release steps")
         # Zephyr v4.5.0 prepares the SBOM inputs in a build with CONFIG_BUILD_OUTPUT_META and

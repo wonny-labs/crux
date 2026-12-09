@@ -48,7 +48,9 @@ def insert_after(text, prefix, *new):
     return "\n".join(lines)
 
 
-class CheckMcubootSpdxTest(unittest.TestCase):
+class CheckCase(unittest.TestCase):
+    """The fixture, a document the script wrote without --release, and the check's helpers."""
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name).resolve()
@@ -100,6 +102,8 @@ class CheckMcubootSpdxTest(unittest.TestCase):
         self.assertNotIn("0" * 64, line)  # no content of the document in the message
         return line
 
+
+class CheckMcubootSpdxTest(CheckCase):
     # The generator's own output
 
     def test_generator_output_passes(self):
@@ -299,6 +303,42 @@ class CheckMcubootSpdxTest(unittest.TestCase):
         self.assert_attack_refused(text, "line 18", "PackageSupplier")
 
 
+class ReleaseModeTest(CheckCase):
+    """The check takes --release like the script: a developer document never passes a release
+    check, a release document never passes a developer check, and --release refuses states."""
+
+    def test_developer_document_fails_the_release_check(self):
+        self.assert_passes()
+        self.assert_refused("line 8", "DocumentComment", extra=("--release",))
+
+    def test_release_document_passes_only_the_release_check(self):
+        written = self.fixture.run("--release")
+        self.assertEqual(0, written.returncode, written.stderr)
+        result = self.assert_passes("--release")
+        self.assertNotIn("developer", result.stdout + result.stderr)
+        self.assert_refused("line 8", "DocumentComment")
+
+    def test_developer_check_passes_and_says_so(self):
+        result = self.assert_passes()
+        self.assertIn("developer SBOM, not a release SBOM", result.stdout)
+
+    def test_release_check_refuses_each_state_that_the_developer_check_warns_about(self):
+        for record, words in writer_tests.STATE_CASES:
+            with self.subTest(words=words):
+                writer_tests.write_record(self.fixture, **record)
+                written = self.fixture.run()
+                self.assertEqual(0, written.returncode, written.stderr)
+                result = self.assert_passes()
+                self.assertIn(f"warning: zephyr.meta marks {words}", result.stderr)
+                self.assert_refused(f"zephyr.meta marks {words}", extra=("--release",))
+
+    def test_state_that_appears_after_writing_fails_the_developer_check(self):
+        # The developer document lists the states, so a state that the record gains later changes
+        # the regenerated document.
+        writer_tests.write_record(self.fixture, others=[("hal_nxp", "c" * 40 + "-dirty")])
+        self.assert_refused("line 8", "DocumentComment")
+
+
 class ScpStyleUrlTest(unittest.TestCase):
     """A deliberate relaxation: for a URL that SPDX cannot write as a VCS location, the document
     names no commit, and the check passes it because it equals the regenerated document."""
@@ -327,42 +367,59 @@ class ScpStyleUrlTest(unittest.TestCase):
 class InProcessTest(unittest.TestCase):
     """The comparison itself, called in-process on documents the generator code renders."""
 
+    MODES = {"developer": (), "release": ("--release",)}
+
     @classmethod
     def setUpClass(cls):
         cls.check = load("check_mcuboot_spdx", SCRIPT)
+        cls.documents, cls.regenerators = {}, {}
         with tempfile.TemporaryDirectory() as temp:
             fixture = writer_tests.Fixture(Path(temp).resolve())
-            written = fixture.run()
-            assert written.returncode == 0, written.stderr
-            cls.document = fixture.output.read_bytes()
-            regenerate, _facts = cls.check.regenerator(
-                fixture.build, fixture.manifest, fixture.workspace, SUPPLIER, "mcuboot",
-                cls.check.writer.NAMESPACE_PREFIX)
-            cls.regenerate = staticmethod(regenerate)  # not a method of the test case
+            for mode, extra in cls.MODES.items():
+                written = fixture.run(*extra)
+                assert written.returncode == 0, written.stderr
+                cls.documents[mode] = fixture.output.read_bytes()
+                regenerate, _facts = cls.check.regenerator(
+                    fixture.build, fixture.manifest, fixture.workspace, SUPPLIER, "mcuboot",
+                    cls.check.writer.NAMESPACE_PREFIX, release=mode == "release")
+                cls.regenerators[mode] = regenerate  # in a dict, so not a method of the test case
 
     def test_any_valid_created_time_with_its_own_namespace_passes(self):
-        self.check.compare(self.regenerate("2030-01-31T23:59:59Z"), self.regenerate)
+        for mode, regenerate in self.regenerators.items():
+            with self.subTest(mode=mode):
+                self.check.compare(regenerate("2030-01-31T23:59:59Z"), regenerate)
 
     def test_created_time_without_leading_zeros_fails_even_with_its_own_namespace(self):
         # datetime.strptime accepts "2025-1-6T0:0:0Z"; the SPDX form has two digits per field.
         for value in ("2025-1-6T0:0:0Z", "2025-12-6T00:00:00Z", "2025-12-06T0:00:00Z"):
             with self.subTest(value=value):
                 with self.assertRaises(self.check.Mismatch):
-                    self.check.compare(self.regenerate(value), self.regenerate)
+                    self.check.compare(self.regenerators["release"](value),
+                                       self.regenerators["release"])
+
+    def test_a_document_of_one_mode_fails_the_check_of_the_other(self):
+        for mode, other in (("developer", "release"), ("release", "developer")):
+            with self.subTest(mode=mode):
+                with self.assertRaises(self.check.Mismatch):
+                    self.check.compare(self.documents[mode], self.regenerators[other])
 
     def test_every_one_byte_change_is_refused(self):
-        check, document, regenerate = self.check, self.document, self.regenerate
-        check.compare(document, regenerate)  # the output itself passes
-        tested = 0
-        for position in range(len(document)):
-            for changed in (document[:position] + bytes([document[position] ^ 0x01])
-                            + document[position + 1:],
-                            document[:position] + document[position + 1:]):
-                with self.assertRaises(check.Mismatch, msg=f"byte {position}"):
-                    check.compare(changed, regenerate)
-                tested += 1
-        self.assertEqual(2 * len(document), tested)
-        print(f"\nbyte mutations refused: {tested} ({len(document)} positions)", file=sys.stderr)
+        check = self.check
+        counts = []
+        for mode in self.MODES:
+            document, regenerate = self.documents[mode], self.regenerators[mode]
+            check.compare(document, regenerate)  # the output itself passes
+            tested = 0
+            for position in range(len(document)):
+                for changed in (document[:position] + bytes([document[position] ^ 0x01])
+                                + document[position + 1:],
+                                document[:position] + document[position + 1:]):
+                    with self.assertRaises(check.Mismatch, msg=f"{mode} byte {position}"):
+                        check.compare(changed, regenerate)
+                    tested += 1
+            self.assertEqual(2 * len(document), tested)
+            counts.append(f"{mode} {tested} ({len(document)} positions)")
+        print(f"\nbyte mutations refused: {', '.join(counts)}", file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -107,6 +107,40 @@ class Fixture:
         return subprocess.run(command, capture_output=True, text=True, env=env)
 
 
+DEVELOPER = "Developer SBOM, not a release SBOM: written without --release."
+# Build records with a state of Zephyr, another module or the workspace that --release refuses, and
+# the words that name it in the refusal, the warning and the developer document.
+STATE_CASES = (
+    ({"zephyr": "a" * 40 + "-dirty"}, "zephyr -dirty"),
+    ({"zephyr": "a" * 40 + "-off"}, "zephyr -off"),
+    ({"zephyr": "a" * 40 + "-extra"}, "zephyr -extra"),
+    ({"zephyr": "unknown"}, "zephyr revision unknown"),
+    ({"others": [("hal_nxp", "c" * 40 + "-dirty")]}, "hal_nxp -dirty"),
+    ({"others": [("hal_nxp", "c" * 40 + "-off")]}, "hal_nxp -off"),
+    ({"others": [("hal_nxp", "c" * 40 + "-dirty-off")]}, "hal_nxp -dirty-off"),
+    ({"others": [("hal_nxp", "unknown")]}, "hal_nxp revision unknown"),
+    ({"others": [("hal_nxp", "C" * 40)]}, "hal_nxp revision not a commit"),
+    ({"others": [("bad name\n", "c" * 40 + "-dirty")]}, "a module without a valid name -dirty"),
+    ({"extra": True}, "extra modules"),
+)
+
+
+def write_record(fixture, zephyr=None, others=(), extra=False):
+    """The fixture's build record with another Zephyr revision, more modules or extra modules."""
+    record = fixture.meta_record(fixture.revision, tags=["v2.5.0"])
+    if zephyr is not None:
+        record["zephyr"]["revision"] = zephyr
+    for name, revision in others:
+        record["modules"].append({"name": name, "path": f"{fixture.workspace}/modules/{name}",
+                                  "revision": revision})
+    record["workspace"]["extra"] = extra
+    fixture.meta.write_text(json.dumps(record) + "\n")
+
+
+def document_comment(text):
+    return next(line for line in text.splitlines() if line.startswith("DocumentComment: "))
+
+
 def packages(text):
     """Package fields by PackageName; ExternalRef, PackageChecksum and Relationship as lists."""
     result = {}
@@ -527,6 +561,88 @@ class IdentityFallbackTest(unittest.TestCase):
                          source["ExternalRef"])
 
 
+class ReleaseModeTest(unittest.TestCase):
+    """--release refuses states of Zephyr, other modules and the workspace; without it they are
+    warnings, and the document says that it is a developer SBOM."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.fixture = Fixture(Path(self.temp.name).resolve())
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_default_document_says_it_is_a_developer_sbom(self):
+        result = self.fixture.run()
+        self.assertEqual(0, result.returncode, result.stderr)
+        comment = document_comment(self.fixture.output.read_text(encoding="utf-8"))
+        self.assertTrue(comment.startswith(f"DocumentComment: <text>{DEVELOPER} States that --release "
+                                           "refuses: none. The MCUboot image of one sysbuild build"),
+                        comment)
+        self.assertIn("developer SBOM", result.stderr)
+
+    def test_release_document_has_no_developer_marker(self):
+        result = self.fixture.run("--release")
+        self.assertEqual(0, result.returncode, result.stderr)
+        comment = document_comment(self.fixture.output.read_text(encoding="utf-8"))
+        self.assertTrue(comment.startswith("DocumentComment: <text>The MCUboot image of one sysbuild "
+                                           "build"), comment)
+        self.assertNotIn("eveloper", self.fixture.output.read_text(encoding="utf-8"))
+        self.assertNotIn("developer", result.stderr)
+
+    def test_release_refuses_a_state_of_zephyr_another_module_or_the_workspace(self):
+        for record, words in STATE_CASES:
+            with self.subTest(words=words):
+                self.fixture.output.unlink(missing_ok=True)
+                write_record(self.fixture, **record)
+                result = self.fixture.run("--release")
+                self.assertEqual(1, result.returncode, result.stderr)
+                self.assertEqual(1, len(result.stderr.strip().splitlines()), result.stderr)
+                self.assertIn(f"zephyr.meta marks {words}", result.stderr)
+                self.assertIn("leave out --release", result.stderr)
+                self.assertNotIn(str(self.fixture.root), result.stderr)
+                self.assertFalse(self.fixture.output.exists())
+
+    def test_developer_build_warns_and_lists_the_states_in_the_document(self):
+        for record, words in STATE_CASES:
+            with self.subTest(words=words):
+                write_record(self.fixture, **record)
+                result = self.fixture.run()
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn(f"warning: zephyr.meta marks {words}; --release refuses it", result.stderr)
+                comment = document_comment(self.fixture.output.read_text(encoding="utf-8"))
+                self.assertIn(f"{DEVELOPER} States that --release refuses: {words}. ", comment)
+                self.assertNotIn(str(self.fixture.root), self.fixture.output.read_text(encoding="utf-8"))
+
+    def test_every_state_is_listed_in_record_order(self):
+        write_record(self.fixture, zephyr="a" * 40 + "-dirty",
+                     others=[("hal_nxp", "c" * 40 + "-off"), ("cmsis", "unknown")], extra=True)
+        result = self.fixture.run("--release")
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("zephyr.meta marks zephyr -dirty, hal_nxp -off, cmsis revision unknown, extra "
+                      "modules:", result.stderr)
+
+    def test_mcuboot_states_are_refused_in_both_modes(self):
+        for extra in ((), ("--release",)):
+            for suffix in ("-dirty", "-off", "-extra"):
+                with self.subTest(extra=extra, suffix=suffix):
+                    self.fixture.write_meta(self.fixture.revision + suffix, tags=["v2.5.0"])
+                    result = self.fixture.run(*extra)
+                    self.assertEqual(1, result.returncode, result.stderr)
+                    self.assertIn("marks mcuboot", result.stderr)
+
+    def test_clean_record_gives_the_same_release_document_as_before_the_release_flag(self):
+        # The release document is the document of the script before --release existed: only the
+        # developer document carries the marker.
+        result = self.fixture.run("--release")
+        self.assertEqual(0, result.returncode, result.stderr)
+        released = self.fixture.output.read_text(encoding="utf-8")
+        self.assertIn("DocumentComment: <text>The MCUboot image of one sysbuild build and the MCUboot "
+                      "source that its build record zephyr.meta names. The files compiled into the "
+                      "image are in the documents that west spdx writes for the mcuboot build "
+                      "folder.</text>\n", released)
+
+
 class BlockYamlBuildRecordTest(unittest.TestCase):
     """A real zephyr.meta is block YAML from yaml.dump, which only PyYAML reads."""
 
@@ -583,6 +699,18 @@ class BlockYamlBuildRecordTest(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         self.assertIn("is not JSON", result.stderr)
         self.assertFalse(self.fixture.output.exists())
+
+
+class GuideTest(unittest.TestCase):
+    GUIDE = REPO / "docs/product-composition.md"
+
+    def test_release_commands_of_the_guide_pass_release(self):
+        text = self.GUIDE.read_text(encoding="utf-8")
+        section = text[text.index("### MCUboot image"):text.index("## Migration notes")]
+        for command in ("python3 crux/scripts/write-mcuboot-spdx.py --release ",
+                        "python3 crux/scripts/check-mcuboot-spdx.py --release "):
+            with self.subTest(command=command):
+                self.assertIn(command, section)
 
 
 @unittest.skipUnless(HAVE_YAML, "PyYAML is not installed (west installs it)")

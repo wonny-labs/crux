@@ -4,7 +4,7 @@
 
     check-mcuboot-spdx.py --build-dir <sysbuild build> --spdx <folder>/mcuboot-image.spdx \\
         --manifest <west manifest> --workspace <west workspace> \\
-        --supplier "Organization: <product maker>"
+        --supplier "Organization: <product maker>" [--release]
 
 The check regenerates the document from the same inputs as ``scripts/write-mcuboot-spdx.py``,
 with the generator's own ``collect`` and ``document`` functions, and passes (exit 0) only when the
@@ -18,6 +18,10 @@ does not set ``CONFIG_MCUBOOT=y``, the build record ``mcuboot/zephyr/zephyr.meta
 malformed, marks MCUboot ``-dirty``, ``-off`` or another state, or lists more than one ``vX.Y.Z``
 tag, the recorded commit is not the manifest's pin, or the checkout lacks it. The image SHA-256 is
 computed from ``zephyr.bin`` by the generator code that the check runs.
+
+``--release`` checks a release SBOM and refuses the states of Zephyr, other modules and the
+workspace that the generator refuses with it. Without it, the document must be a developer SBOM,
+and those states are warnings on stderr. A document of one kind fails the check of the other.
 
 When the document differs, the check fails (exit 1) with one line that names the first
 difference: a byte order mark, bytes that are not UTF-8, a carriage return, a line break character
@@ -69,11 +73,11 @@ class UsageError(Exception):
 
 
 def regenerator(build_dir: Path, manifest: Path, workspace: Path, supplier: str, project: str,
-                namespace_prefix: str):
+                namespace_prefix: str, *, release: bool):
     """A function from a Created value to the expected bytes, and the facts of the build."""
     try:
         writer.check_arguments(supplier, namespace_prefix, project)
-        facts = writer.collect(build_dir, manifest, workspace, project)
+        facts = writer.collect(build_dir, manifest, workspace, project, release=release)
     except writer.UsageError as error:
         raise UsageError(str(error)) from None
     except writer.Refused as error:
@@ -163,7 +167,7 @@ def compare(document: bytes, regenerate) -> None:
 
 
 def check(build_dir: Path, spdx: Path, manifest: Path, workspace: Path, supplier: str,
-          project: str, namespace_prefix: str) -> dict:
+          project: str, namespace_prefix: str, *, release: bool) -> dict:
     """Return the facts of the build when the document is its regenerated document."""
     try:
         with spdx.open("rb") as stream:
@@ -173,7 +177,7 @@ def check(build_dir: Path, spdx: Path, manifest: Path, workspace: Path, supplier
     if len(document) > MAX_DOCUMENT:
         raise Mismatch(f"{spdx.name} is larger than 1 MiB, far more than the document holds")
     regenerate, facts = regenerator(build_dir, manifest, workspace, supplier, project,
-                                    namespace_prefix)
+                                    namespace_prefix, release=release)
     try:
         compare(document, regenerate)
     except Mismatch as error:
@@ -195,17 +199,24 @@ def main(argv=None) -> int:
     parser.add_argument("--project", default="mcuboot", help="the west project name of MCUboot")
     parser.add_argument("--namespace-prefix", default=writer.NAMESPACE_PREFIX,
                         help="the --namespace-prefix given to write-mcuboot-spdx.py")
+    parser.add_argument("--release", action="store_true",
+                        help="check a release SBOM, as write-mcuboot-spdx.py --release writes it, "
+                             "and refuse the states that it refuses. Without it, the document must "
+                             "be a developer SBOM")
     args = parser.parse_args(argv)
     try:
         facts = check(args.build_dir, args.spdx, args.manifest, args.workspace, args.supplier,
-                      args.project, args.namespace_prefix)
+                      args.project, args.namespace_prefix, release=args.release)
     except UsageError as error:
         print(f"check-mcuboot-spdx: {error}. See {GUIDE}.", file=sys.stderr)
         return 2
     except Mismatch as error:
         print(f"check-mcuboot-spdx: failed: {error}. See {GUIDE}.", file=sys.stderr)
         return 1
-    print(f"MCUboot SBOM matches the build: {IMAGE} SHA-256 {facts['image']['sha256']}, "
+    for message in writer.developer_messages(facts):
+        print(f"check-mcuboot-spdx: {message}", file=sys.stderr)
+    kind = "" if facts["release"] else " (developer SBOM, not a release SBOM)"
+    print(f"MCUboot SBOM matches the build{kind}: {IMAGE} SHA-256 {facts['image']['sha256']}, "
           f"MCUboot {facts['source']['commit']}")
     return 0
 

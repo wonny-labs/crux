@@ -4,7 +4,7 @@
 
     write-mcuboot-spdx.py --build-dir <sysbuild build> --manifest <west manifest> \\
         --workspace <west workspace> --supplier "Organization: <product maker>" \\
-        --output <folder>/mcuboot-image.spdx
+        --output <folder>/mcuboot-image.spdx [--release]
 
 The document is SPDX 2.3 tag-value, the form of the SPDX 2.3 output of ``west spdx``. It holds
 two packages and their relationships:
@@ -31,6 +31,13 @@ commit. A malformed argument, a malformed ``SOURCE_DATE_EPOCH``, a build record 
 is not JSON when PyYAML is missing, or an output folder that holds the SPDX 2.3 or SPDX 3.0
 documents of ``west spdx`` is a usage error (exit 2): ``check-spdx-output.py`` refuses an extra
 file there.
+
+With ``--release`` it also refuses a state of Zephyr, of every other module in the record's
+``modules`` list or of the workspace: a ``-dirty``, ``-off``, ``-extra`` or other suffix, the
+revision ``unknown`` or another revision that is not a commit, and the workspace's ``extra`` flag.
+Without it, those states are warnings on stderr, and the document comment starts with "Developer
+SBOM, not a release SBOM" and lists them, so a developer document never equals a release document.
+The MCUboot module is refused in any state either way. A release build script passes ``--release``.
 
 ``Created`` is ``SOURCE_DATE_EPOCH`` when it is set, so the same inputs give the same bytes; the
 document namespace is a version 5 UUID of the rest of the document. The document is UTF-8 with LF
@@ -68,6 +75,10 @@ SUPPLIER = re.compile(r"(?:Organization|Person): \S.*")
 PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 CREATOR = "Tool: crux-write-mcuboot-spdx-1"  # SPDX 2.3 clause 6.8: toolidentifier-version
 NAMESPACE_PREFIX = "https://spdx.org/spdxdocs"
+COMMENT = ("The MCUboot image of one sysbuild build and the MCUboot source that its build record "
+           "zephyr.meta names. The files compiled into the image are in the documents that west spdx "
+           "writes for the mcuboot build folder.")
+DEVELOPER = "Developer SBOM, not a release SBOM: written without --release."
 
 
 class Refused(Exception):
@@ -201,7 +212,36 @@ def build_record(build_dir: Path, project: str) -> dict:
     tags = found[0].get("tags") or []
     if not isinstance(tags, list):
         raise Refused(f"{name} gives the {project} tags in a form that is not a list")
-    return {"commit": match.group(1), "tags": [str(tag) for tag in tags]}
+    return {"commit": match.group(1), "tags": [str(tag) for tag in tags],
+            "states": build_states(record, project)}
+
+
+def revision_state(subject: str, revision) -> str | None:
+    """How a revision in zephyr.meta falls short of a clean commit on the manifest, or None."""
+    match = META_REVISION.fullmatch(revision) if isinstance(revision, str) else None
+    if not match:
+        return f"{subject} revision {'unknown' if revision == 'unknown' else 'not a commit'}"
+    return f"{subject} {match.group(2)}" if match.group(2) else None
+
+
+def build_states(record: dict, project: str) -> list:
+    """The states of Zephyr, of every module other than the pinned one and of the workspace that a
+    release build refuses, in record order. Each is fixed text and a west project name, so it can
+    go into the document. The pinned module is refused in every build by build_record."""
+    zephyr = record.get("zephyr")
+    states = [revision_state("zephyr", zephyr.get("revision") if isinstance(zephyr, dict) else None)]
+    for item in record["modules"]:
+        item = item if isinstance(item, dict) else {}
+        if item.get("name") == project:
+            continue
+        name = item.get("name")
+        subject = name if isinstance(name, str) and PROJECT.fullmatch(name) else \
+            "a module without a valid name"
+        states.append(revision_state(subject, item.get("revision")))
+    workspace = record.get("workspace")
+    if isinstance(workspace, dict) and workspace.get("extra"):
+        states.append("extra modules")  # ZEPHYR_EXTRA_MODULES: modules outside the west manifest
+    return [state for state in states if state]
 
 
 def declared_licence(checkout: Path, commit: str) -> str:
@@ -276,8 +316,16 @@ def source_location(url: str, commit: str) -> str:
     return "NOASSERTION"
 
 
+def document_comment(release: bool, states: list) -> str:
+    """The document comment. A developer document says so first, with the states that --release
+    refuses, so that it never equals a release document."""
+    if release:
+        return COMMENT
+    return f"{DEVELOPER} States that --release refuses: {'; '.join(states) or 'none'}. {COMMENT}"
+
+
 def document_body(image: dict, source: dict, project: dict, supplier: str,
-                  created: str) -> tuple[list, list]:
+                  created: str, comment: str) -> tuple[list, list]:
     """The lines of the document after the namespace line, and the notes on unknown fields."""
     notes = []
     github = GITHUB.fullmatch(project["url"])
@@ -299,9 +347,7 @@ def document_body(image: dict, source: dict, project: dict, supplier: str,
     lines = [
         f"Creator: {CREATOR}",
         f"Created: {created}",
-        "DocumentComment: <text>The MCUboot image of one sysbuild build and the MCUboot source "
-        "that its build record zephyr.meta names. The files compiled into the image are in the documents "
-        "that west spdx writes for the mcuboot build folder.</text>",
+        f"DocumentComment: <text>{comment}</text>",
         "",
         "Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-mcuboot-image",
         "",
@@ -368,19 +414,41 @@ def check_arguments(supplier: str, namespace_prefix: str, project: str) -> None:
         raise UsageError("--project must be a west project name: letters, digits, '_', '.' and '-'")
 
 
-def collect(build_dir: Path, manifest: Path, workspace: Path, project_name: str) -> dict:
-    """Every fact of the document except the supplier, the namespace prefix and the time."""
+def collect(build_dir: Path, manifest: Path, workspace: Path, project_name: str, *,
+            release: bool) -> dict:
+    """Every fact of the document except the supplier, the namespace prefix and the time.
+
+    With release, a state of Zephyr, another module or the workspace is refused; without it, the
+    states go into the facts and the document says that it is a developer SBOM.
+    """
     image = image_facts(build_dir)
     record = build_record(build_dir, project_name)
+    if release and record["states"]:
+        raise Refused(f"zephyr.meta marks {', '.join(record['states'])}: a release SBOM needs Zephyr "
+                      "and every module at a clean commit on the manifest, and no extra modules. "
+                      "Build from a clean workspace after west update, or leave out --release for "
+                      "a developer SBOM")
     project = manifest_project(manifest, project_name)
     source = source_identity(workspace / project["path"], project["revision"], record)
-    return {"image": image, "project": project, "source": source}
+    return {"image": image, "project": project, "source": source, "release": release,
+            "states": record["states"]}
 
 
 def document(facts: dict, supplier: str, namespace_prefix: str, created: str) -> tuple[str, list]:
     """The document text and the notes on unknown fields. The same inputs give the same text."""
-    body, notes = document_body(facts["image"], facts["source"], facts["project"], supplier, created)
+    comment = document_comment(facts["release"], facts["states"])
+    body, notes = document_body(facts["image"], facts["source"], facts["project"], supplier, created,
+                                comment)
     return render(body, namespace_prefix), notes
+
+
+def developer_messages(facts: dict) -> list:
+    """The warnings of a developer build, one per state, and the note that marks it."""
+    if facts["release"]:
+        return []
+    return [*(f"warning: zephyr.meta marks {state}; --release refuses it" for state in facts["states"]),
+            "note: developer SBOM: the document says that it is not a release SBOM. The release "
+            "build passes --release"]
 
 
 def check_output(path: Path) -> None:
@@ -407,12 +475,18 @@ def main(argv=None) -> int:
     parser.add_argument("--project", default="mcuboot", help="the west project name of MCUboot")
     parser.add_argument("--namespace-prefix", default=NAMESPACE_PREFIX,
                         help="the start of the document namespace URI, as west spdx -n")
+    parser.add_argument("--release", action="store_true",
+                        help="a release SBOM: refuse a dirty, off, extra or unknown state of Zephyr, "
+                             "of any module or of the workspace in zephyr.meta. Without it, those "
+                             "states are warnings and the document says that it is a developer "
+                             "SBOM. The MCUboot module itself is refused in any state either way")
     args = parser.parse_args(argv)
     try:
         check_arguments(args.supplier, args.namespace_prefix, args.project)
         created = created_timestamp(os.environ)
         check_output(args.output)
-        facts = collect(args.build_dir, args.manifest, args.workspace, args.project)
+        facts = collect(args.build_dir, args.manifest, args.workspace, args.project,
+                        release=args.release)
         text, notes = document(facts, args.supplier, args.namespace_prefix, created)
         image, source = facts["image"], facts["source"]
     except UsageError as error:
@@ -423,6 +497,8 @@ def main(argv=None) -> int:
         return 1
     for note in notes:
         print(f"write-mcuboot-spdx: note: {note}", file=sys.stderr)
+    for message in developer_messages(facts):
+        print(f"write-mcuboot-spdx: {message}", file=sys.stderr)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_name(args.output.name + ".tmp")
     temporary.write_bytes(text.encode("utf-8"))  # LF on every host, so the check can compare bytes
