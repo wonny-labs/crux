@@ -154,7 +154,7 @@ class CheckMcubootSpdxTest(unittest.TestCase):
 
     def test_missing_build_record_fails(self):
         self.fixture.meta.unlink()
-        self.assert_refused("zephyr.meta", "mcuboot_CONFIG_BUILD_OUTPUT_META=y")
+        self.assert_refused("zephyr.meta", "CONFIG_BUILD_OUTPUT_META=y in sysbuild/mcuboot.conf")
 
     def test_build_record_states_fail(self):
         for suffix, word in (("-dirty", "dirty"), ("-off", "off"), ("-extra", "extra"),

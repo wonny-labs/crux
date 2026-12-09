@@ -248,7 +248,7 @@ class WriteMcubootSpdxTest(unittest.TestCase):
         result = self.fixture.run()
         self.assertEqual(1, result.returncode)
         self.assertIn("zephyr.meta", result.stderr)
-        self.assertIn("mcuboot_CONFIG_BUILD_OUTPUT_META=y", result.stderr)
+        self.assertIn("CONFIG_BUILD_OUTPUT_META=y in sysbuild/mcuboot.conf", result.stderr)
         self.assertFalse(self.fixture.output.exists())
 
     def test_malformed_build_record_fails_closed(self):

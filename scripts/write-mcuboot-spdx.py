@@ -61,7 +61,8 @@ RELEASE_TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)")  # ASCII digits only, unl
 # appends ("-dirty", "-off" and, with state propagation, "-extra").
 META_REVISION = re.compile(r"([0-9a-f]{40})((?:-[a-z]+)*)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
-META_FIX = "build with -Dmcuboot_CONFIG_BUILD_OUTPUT_META=y"
+META_FIX = ("set CONFIG_BUILD_OUTPUT_META=y in sysbuild/mcuboot.conf beside the application, as "
+            "the template does, and build again")
 GITHUB = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?")
 SUPPLIER = re.compile(r"(?:Organization|Person): \S.*")
 PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")

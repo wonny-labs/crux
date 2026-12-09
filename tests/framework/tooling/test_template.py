@@ -270,6 +270,11 @@ class SecureBoot(unittest.TestCase):
         # code partition.
         self.assertIn("zephyr,code-partition = &boot_partition;", overlay)
 
+    def test_mcuboot_writes_the_build_record_that_its_sbom_reads(self):
+        # zephyr.meta in the MCUboot image folder gives scripts/write-mcuboot-spdx.py the MCUboot
+        # revision; Zephyr writes it only when the image sets the option.
+        self.assertEqual("y", assignments(self.SYSBUILD / "mcuboot.conf").get("CONFIG_BUILD_OUTPUT_META"))
+
     def test_mcuboot_leaves_the_retained_region_of_the_framework_alone(self):
         # Crux's boot composition puts MCUboot's shared boot information at 0x2027ff00, where the
         # template keeps the framework's retained region, so the template shares no boot data and
