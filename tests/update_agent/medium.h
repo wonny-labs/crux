@@ -1,7 +1,8 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
- * The Host test composition of the update agent: fakes of the slot, record, verify and progress
- * ports, one simulated medium shared with the image state contract's Host double, a power-cut
- * injector, and an image builder.
+ * The Host test composition of the update agent: fakes of the slot, record, verify, progress and
+ * security counter ports, one simulated medium shared with the image state contract's Host double,
+ * a power-cut injector, and an image builder.
  *
  * The medium holds the bytes of both slots. The slot trailers are the image state double's slot
  * views, so the agent's writes and the contract's request and confirm writes act on one medium:
@@ -10,9 +11,13 @@
  * bootloader. Results over it say nothing about the real bootloader or a board.
  *
  * A power cut is armed at the n-th medium operation (counted from medium_init() or the last
- * reboot): a slot erase or write, a record store or clear, or a write of the image state contract.
- * The operation lands, is torn or is lost, and every later operation fails and changes nothing
- * until medium_reboot().
+ * reboot): a slot erase or write, a record store or clear, a write of the image state contract, or
+ * a store of the security counter. The operation lands, is torn or is lost, and every later
+ * operation fails and changes nothing until medium_reboot().
+ *
+ * The security counter store fake keeps its two copies across reboots, as a non-volatile store
+ * does. A lost store leaves the copy's previous value; a torn store leaves the copy failing its
+ * integrity check (the port's contract for one copy).
  */
 #ifndef CRUX_UPDATE_AGENT_TEST_MEDIUM_H
 #define CRUX_UPDATE_AGENT_TEST_MEDIUM_H
@@ -54,7 +59,8 @@ typedef enum {
     MEDIUM_OP_SLOT_WRITE = 2,
     MEDIUM_OP_RECORD_STORE = 3,
     MEDIUM_OP_RECORD_CLEAR = 4,
-    MEDIUM_OP_CONTRACT_WRITE = 5
+    MEDIUM_OP_CONTRACT_WRITE = 5,
+    MEDIUM_OP_COUNTER_STORE = 6
 } medium_op_kind_t;
 
 typedef struct {
@@ -119,10 +125,54 @@ void medium_set_reported_geometry(uint32_t size, uint32_t sector_size, uint32_t 
 /** The slot port's geometry call fails while @p fails is true. */
 void medium_fail_slot_geometry(bool fails);
 
+/**
+ * The security counter store fake: two independent copies. medium_init() leaves both OK with 1,
+ * the counter of the running image that medium_init() loads, so that suites that do not test the
+ * counter see no store. A torn store leaves its copy CORRUPT; a lost store leaves it unchanged.
+ */
+#define MEDIUM_COUNTER_COPIES 2u
+
+typedef enum {
+    MEDIUM_COUNTER_OK = 0,
+    MEDIUM_COUNTER_EMPTY = 1,
+    MEDIUM_COUNTER_CORRUPT = 2,
+    MEDIUM_COUNTER_IO = 3,
+    MEDIUM_COUNTER_MIXED = 4 /**< medium_counter_get() only: the copies differ. */
+} medium_counter_state_t;
+
+/** Sets both copies. */
+void medium_counter_set(medium_counter_state_t state, uint32_t value);
+/** The state of both copies, and the value when it is OK; MIXED when the copies differ. */
+medium_counter_state_t medium_counter_get(uint32_t *value);
+void medium_counter_copy_set(uint32_t copy, medium_counter_state_t state, uint32_t value);
+medium_counter_state_t medium_counter_copy_get(uint32_t copy, uint32_t *value);
+/** The next store fails with an I/O error and changes nothing (not a power cut). */
+void medium_counter_fail_next_store(bool fails);
+/** Store calls and load calls (one per copy) since medium_init(), across reboots. */
+size_t medium_counter_store_calls(void);
+size_t medium_counter_load_calls(void);
+/** Corrupt-store reports (crux_update_port_counter_corrupt) since medium_init(), and the last. */
+size_t medium_counter_corrupt_calls(void);
+bool medium_counter_corrupt_recovered(void);
+uint32_t medium_counter_corrupt_value(void);
+/** The running-image read fails while @p fails is true. */
+void medium_running_read_fails(bool fails);
+/** Running-image reads since medium_init(). */
+size_t medium_running_read_calls(void);
+
 /** Progress: calls seen, and a hook called from every progress call. */
 size_t medium_progress_count(void);
 void medium_set_progress_hook(void (*hook)(crux_update_state_t phase, uint32_t done,
                                            uint32_t total));
+
+/** Where the image builder puts the security counter entry (type 0x50). */
+typedef enum {
+    MEDIUM_COUNTER_ENTRY_PROTECTED = 0, /**< One 4-byte entry in the protected area. */
+    MEDIUM_COUNTER_ENTRY_NONE = 1,
+    MEDIUM_COUNTER_ENTRY_UNPROTECTED = 2, /**< In the unprotected area only, which nothing signs. */
+    MEDIUM_COUNTER_ENTRY_DUPLICATE = 3,   /**< Two entries in the protected area. */
+    MEDIUM_COUNTER_ENTRY_SHORT = 4        /**< A 2-byte entry in the protected area. */
+} medium_counter_entry_t;
 
 /** Image builder. Returns the size. The digest and the signature are those of the fake verify. */
 typedef struct {
@@ -131,9 +181,12 @@ typedef struct {
     uint32_t flags;
     uint32_t load_address;
     uint16_t header_size;
-    bool protected_area;
+    bool protected_area; /**< false: no protected area at all. */
     bool sha256;
     bool signature;
+    uint32_t security_counter;            /**< 1 by default. */
+    medium_counter_entry_t counter_entry; /**< PROTECTED by default. */
+    uint16_t protected_extra;             /**< Value bytes of one more protected entry, or 0. */
 } medium_image_spec_t;
 
 medium_image_spec_t medium_image_default(uint8_t major, uint8_t minor, uint16_t revision);

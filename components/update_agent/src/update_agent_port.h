@@ -5,7 +5,8 @@
  * provider of each port. The Host fakes of the tests implement them over memory; the Zephyr
  * providers (flash areas, NVS or ZMS, PSA Crypto) are in ports/zephyr.
  *
- * Every port function returns true on success. A provider carries no Zephyr or bootloader type
+ * Every port function returns true on success, except crux_update_port_counter_load(), which
+ * returns one of four results. A provider carries no Zephyr or bootloader type
  * across this seam.
  */
 #ifndef CRUX_UPDATE_AGENT_PORT_H
@@ -75,6 +76,72 @@ bool crux_update_port_hash_finish(crux_update_hash_context_t context,
                                   uint8_t digest[CRUX_UPDATE_DIGEST_SIZE]);
 bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE],
                                        const uint8_t *signature, size_t signature_length);
+
+/*
+ * Security counter ports, used only when the core is built with CRUX_UPDATE_AGENT_COUNTER
+ * (CONFIG_CRUX_UPDATE_AGENT_COUNTER on Zephyr). A composition without that option links none of
+ * them. The core parses, verifies and compares; a provider only reads and writes.
+ *
+ * The store holds the stored minimum, the value that a candidate's security counter must not fall
+ * below, in CRUX_UPDATE_PORT_COUNTER_COPIES independent copies. The core combines them: it uses the
+ * higher valid copy, repairs a copy that is damaged, empty or lower at its next write, and applies
+ * its rules for a damaged store only when no copy is valid. For each copy, load() reports one of
+ * four exclusive results with its own integrity check. store() returns true only when the value is
+ * durable in that copy, never changes the other copy, and refuses a value lower than a valid one
+ * in that copy. After a power cut during a store, that copy holds the previous value, the new
+ * value, or fails its integrity check; it never holds another value that passes the check.
+ *
+ * The store must survive a product reset and any erase of product data: no factory reset, settings
+ * erase or file system format may clear it, and it must not share storage with the attempt record.
+ * The core has no port that clears it.
+ */
+#define CRUX_UPDATE_PORT_COUNTER_COPIES 2u
+
+typedef enum {
+    CRUX_UPDATE_PORT_COUNTER_OK = 0,      /**< *value holds the copy's stored minimum. */
+    CRUX_UPDATE_PORT_COUNTER_EMPTY = 1,   /**< Never written. */
+    CRUX_UPDATE_PORT_COUNTER_CORRUPT = 2, /**< The copy fails its integrity check. */
+    CRUX_UPDATE_PORT_COUNTER_IO = 3       /**< The copy could not be read. */
+} crux_update_port_counter_result_t;
+
+/* @p copy is below CRUX_UPDATE_PORT_COUNTER_COPIES. */
+crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t copy, uint32_t *value);
+bool crux_update_port_counter_store(uint32_t copy, uint32_t value);
+
+/*
+ * Read-only bytes of the running image, from the start of its slot, so that the core can verify it
+ * (SHA-256 and signature, through the verify port) and read its security counter. The slot port
+ * keeps refusing the running slot; this read is the only access to it.
+ */
+bool crux_update_port_running_read(uint32_t offset, void *data, uint32_t length);
+
+/*
+ * Called at most once per boot, when no copy is valid and at least one failed its integrity check
+ * during an update or after a confirm. @p recovered is true
+ * when the stored minimum fell back to the running image's verified security counter @p value,
+ * and false when no verified running counter exists and the update was refused (@p value is then
+ * 0). The composition records a security event: crux_update_agent_security_events implements
+ * this port over crux_security_event_emit(). It must not call any function of the agent.
+ */
+void crux_update_port_counter_corrupt(bool recovered, uint32_t value);
+
+/*
+ * Provisioning, for a composition built with CRUX_UPDATE_AGENT_COUNTER: writes the running image's
+ * verified security counter as the first stored minimum. Manufacturing calls it once, after the
+ * factory image is programmed and confirmed and after crux_update_start(), so that an image that
+ * was never confirmed through the agent is covered before its first update. It is a private
+ * function, not part of crux/update_agent.h.
+ *
+ * Results: CRUX_UPDATE_OK after the write, or without a write when both copies already hold a
+ * value at or above the running image's counter (it never lowers; a damaged or lower copy is
+ * repaired); CRUX_UPDATE_ERR_NOT_READY (not started, or UNAVAILABLE);
+ * CRUX_UPDATE_ERR_NOT_CONFIRMED (the running image is on trial); CRUX_UPDATE_ERR_COUNTER (the
+ * running image cannot be read, does not verify or carries no security counter entry);
+ * CRUX_UPDATE_ERR_COUNTER_IO (a copy could not be read or written, or no copy is valid and one
+ * fails its integrity check: provisioning writes nothing then, and the next crux_update_begin()
+ * applies the damaged-store rule); CRUX_UPDATE_ERR_BUSY.
+ */
+crux_update_result_t crux_update_counter_provision(void);
 
 /*
  * Progress port: called between two sector operations, so that a composition can feed a watchdog.

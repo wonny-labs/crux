@@ -143,7 +143,7 @@ The tool refuses an image without the RAM-load flag, because the swap modes use 
 | Writing the image to a boot partition or user area | Provisioning, not the build. Zephyr's stack has no boot-partition access (investigation P16). |
 | SDRAM set-up in software | The DCD does it; a board test decides whether that works on eMMC boot (plan, section 6). |
 | Any board, flash, fuse or reset operation | Needs its own approval and a target with an eMMC (plan, decision D3). |
-| Rollback protection | Rollback protection is not enabled and the update agent reads no security counter; the [update agent contract](update-agent-contract.md#design-choices-and-their-sources) gives the decision. In our reading this is the largest gap against Annex I Part I (2)(f). That is an inference: the CRA has no rollback rule. |
+| Rollback protection | Rollback protection is not enabled; the [update agent contract](update-agent-contract.md#design-choices-and-their-sources) gives the decision. The update agent's experimental security counter check (gate G8) is off by default, covers the update path only and has no counter store provider for a board ([contract](update-agent-contract.md#security-counter-check-g8)). In our reading the missing rollback protection is the largest gap against Annex I Part I (2)(f). That is an inference: the CRA has no rollback rule. |
 | A production boot profile check | No check confirms that a product composition keeps signature validation on and leaves out development entry points such as serial recovery. |
 | An SBOM of the MCUboot image | Whether `west spdx` on a sysbuild build covers the MCUboot image is Not verified ([product composition](product-composition.md#sbom)). |
 

@@ -400,6 +400,25 @@ config CRUX_UPDATE_AGENT_RECORD_ZMS
 
 endchoice
 
+config CRUX_UPDATE_AGENT_COUNTER_STORE
+    bool
+    help
+      Selected by a provider of the update agent's security counter store, its corrupt-store
+      report and its provisioning caller (components/update_agent/src/update_agent_port.h). The
+      provider keeps two independent copies, and its storage must survive a product reset and any
+      erase of product data: it must not share storage with the attempt record, the settings or a
+      file system that a factory reset erases. Crux has no such provider yet; the native_sim test
+      application selects it with a fake store.
+
+config CRUX_UPDATE_AGENT_COUNTER
+    bool "Experimental: refuse an image whose security counter is below the stored minimum"
+    depends on CRUX_UPDATE_AGENT && CRUX_UPDATE_AGENT_COUNTER_STORE
+    help
+      Experimental (docs/update-agent-contract.md, gate G8). Before staging, the update agent
+      compares the candidate's signed security counter with the higher of the stored minimum and
+      the running image's verified counter, and refuses a lower one. It raises the stored minimum
+      after a confirmed test boot. Needs a counter store provider (CRUX_UPDATE_AGENT_COUNTER_STORE).
+
 config CRUX_FILE_SIMULATOR
     bool "Crux File VFS simulator candidate"
     depends on CRUX_MODULE && BOARD_NATIVE_SIM && FLASH_SIMULATOR && FILE_SYSTEM
