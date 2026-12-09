@@ -8,6 +8,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <zephyr/devicetree.h>
+
+/*
+ * 1 when the slots lie on the eMMC model through the crux,flash-disk driver (emmc.overlay, write
+ * block 512), 0 when they are native_sim's own partitions on the flash simulator (write block 1).
+ * The attempt record stays on the flash simulator in both.
+ */
+#define SUITE_SLOTS_ON_EMMC                                                                        \
+    DT_NODE_HAS_COMPAT(DT_GPARENT(DT_NODELABEL(slot0_partition)), crux_flash_disk)
 
 #define SUITE_HEADER_SIZE 0x200u
 #define SUITE_LOAD_ADDRESS 0x80000000u

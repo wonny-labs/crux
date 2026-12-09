@@ -6,7 +6,9 @@
  * cuts across a whole attempt with the recovery that follows (row U5). With
  * CONFIG_CRUX_UPDATE_AGENT_COUNTER, the security counter check (G8) over the flash provider's read
  * of the running image and a fake counter store (counter_store.c). Between two boots the hand
- * model of the bootloader runs (model.c). Software evidence only (ADR-0005).
+ * model of the bootloader runs (model.c). The emmc configuration runs the same cases with the slots
+ * on the eMMC model (write block 512) instead of the flash simulator, except the power cuts, and
+ * adds a geometry case. Software evidence only (ADR-0005).
  */
 #include "image_state_port.h"
 #include "suite.h"
@@ -309,6 +311,11 @@ ZTEST(update_agent_native, test_corrupt_record_sets_record_lost)
 }
 
 /*
+ * The cut freezes only the flash simulator (flash_cut.c). With the slots on the eMMC model it would
+ * reach the record alone, so the emmc configuration leaves this case out.
+ */
+#if !SUITE_SLOTS_ON_EMMC
+/*
  * Row U5 on native_sim: a power cut at a sampled operation of a whole attempt, then a reset. The
  * running image is never lost, the agent derives a consistent state, and it recovers: an image on
  * trial confirms, otherwise a new attempt succeeds and boots on trial.
@@ -358,6 +365,7 @@ ZTEST(update_agent_native, test_power_cut_across_an_attempt)
     }
     printk("power cut cases: %u of %u operations\n", cases, total);
 }
+#endif /* !SUITE_SLOTS_ON_EMMC */
 
 #if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
 static uint32_t stored_counter(void)
@@ -438,4 +446,28 @@ ZTEST(update_agent_native, test_provision_writes_running_counter)
     zassert_equal(crux_update_counter_provision(), CRUX_UPDATE_OK, "provisioning failed");
     zassert_equal(stored_counter(), 1u, "the running counter was not written");
 }
-#endif
+#endif /* CONFIG_CRUX_UPDATE_AGENT_COUNTER */
+
+#if SUITE_SLOTS_ON_EMMC
+/*
+ * The emmc configuration really stages on 512-byte blocks: the slot provider reports the eMMC
+ * sector as the write block, bootutil's trailer alignment is at least that block (else
+ * boot_write_trailer() refuses each flag write), and the staged slot's header block reads back
+ * as the image.
+ */
+ZTEST(update_agent_native, test_slots_on_emmc_use_a_512_byte_write_block)
+{
+    crux_update_port_slot_geometry_t geo;
+    zassert_true(crux_update_port_slot_geometry(1, &geo), "no geometry for the staging slot");
+    zassert_equal(geo.write_block, 512u, "write block %u", geo.write_block);
+    zassert_equal(geo.sector_size % geo.write_block, 0u, "sector %u", geo.sector_size);
+    zassert_true((uint32_t)BOOT_MAX_ALIGN >= geo.write_block,
+                 "BOOT_MAX_ALIGN %u below the write block %u", (unsigned)BOOT_MAX_ALIGN,
+                 geo.write_block);
+
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "begin failed");
+    uint8_t block[512];
+    zassert_true(crux_update_port_slot_read(1, 0, block, sizeof(block)), "slot read failed");
+    zassert_mem_equal(block, candidate, sizeof(block), "the header block differs");
+}
+#endif /* SUITE_SLOTS_ON_EMMC */

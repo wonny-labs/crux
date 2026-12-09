@@ -167,6 +167,8 @@ The fakes are not real facilities. The digest is not SHA-256 and the signature i
 
 A second configuration of the suite, `crux.update_agent.native.tf_psa_crypto.counter`, turns on `CONFIG_CRUX_UPDATE_AGENT_COUNTER` with a RAM fake of the counter store (`src/counter_store.c`). It runs the seven cases above with a counter entry in every image, and five more: a lower counter refused, the entry read from the signed protected area, the raise at confirm, the running image verified through the flash provider's running-image read, and provisioning. Its result is recorded in the pull request that adds it.
 
+**The suite's emmc configuration** (`emmc.overlay` and `emmc.conf` in the same directory) puts both slots on the eMMC model through the `crux,flash-disk` driver, at a write block of 512 and 4 KiB pages, and keeps the NVS record on the flash simulator, because NVS refuses a write block above 32 bytes. It sets `CONFIG_MCUBOOT_BOOT_MAX_ALIGN=512`: without that, bootutil refuses every trailer flag write. It runs the default configuration's cases except the power cuts, which freeze only the flash simulator, and adds a case for the 512-byte write block, the trailer alignment and the staged header block. **Result:** see the CI evidence in [#741](https://github.com/wonny-labs/crux/pull/741). Software evidence only: the eMMC model is not a device, and a torn eMMC sector is not modelled here.
+
 **Not verified:**
 
 - The Zephyr providers on a board target: no check builds them for any board, and none ran on one.
