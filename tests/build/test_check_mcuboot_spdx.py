@@ -199,6 +199,16 @@ class CheckMcubootSpdxTest(unittest.TestCase):
 
     # The document itself: classes of byte difference
 
+    def test_document_larger_than_one_mebibyte_fails(self):
+        self.write(self.original + b"#" * (1024 * 1024))
+        self.assert_refused("1 MiB")
+
+    def test_non_ascii_supplier_passes(self):
+        supplier = "Organization: Müller 한글 Products"
+        written = self.fixture.run("--supplier", supplier)
+        self.assertEqual(0, written.returncode, written.stderr)
+        self.assert_passes(supplier=supplier)
+
     def test_missing_document_fails(self):
         self.spdx.unlink()
         self.assert_refused("mcuboot-image.spdx")
@@ -287,6 +297,31 @@ class CheckMcubootSpdxTest(unittest.TestCase):
     def test_lowercase_tag_fails(self):
         text = insert_after(self.text, "PackageFileName:", f"packagechecksum: SHA256: {'0' * 64}")
         self.assert_attack_refused(text, "line 18", "PackageSupplier")
+
+
+class ScpStyleUrlTest(unittest.TestCase):
+    """A deliberate relaxation: for a URL that SPDX cannot write as a VCS location, the document
+    names no commit, and the check passes it because it equals the regenerated document."""
+
+    def test_tagged_build_from_an_scp_style_url_passes_and_names_no_commit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            fixture = writer_tests.Fixture(Path(temp).resolve(), url_base="git@git.example:acme")
+            written = fixture.run()
+            self.assertEqual(0, written.returncode, written.stderr)
+            text = fixture.output.read_text(encoding="utf-8")
+            self.assertNotIn(fixture.revision, text)
+            self.assertIn("PackageDownloadLocation: NOASSERTION\nFilesAnalyzed: false\n"
+                          "PackageLicenseConcluded: NOASSERTION\nPackageLicenseDeclared: Apache",
+                          text)
+            command = [sys.executable, str(SCRIPT), "--build-dir", str(fixture.build),
+                       "--spdx", str(fixture.output), "--manifest", str(fixture.manifest),
+                       "--workspace", str(fixture.workspace), "--supplier", SUPPLIER]
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(0, result.returncode, result.stderr)
+            fixture.write_meta("b" * 40, tags=["v2.5.0"])  # a record off the pin still fails
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(1, result.returncode, result.stderr)
+            self.assertIn("pin", result.stderr)
 
 
 class InProcessTest(unittest.TestCase):

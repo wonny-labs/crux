@@ -23,7 +23,8 @@ When the document differs, the check fails (exit 1) with one line that names the
 difference: a byte order mark, bytes that are not UTF-8, a carriage return, a line break character
 inside a line, the first differing line and the line expected there, or a difference at the end.
 The message never holds content of the document. That diagnosis never passes a document: the only
-pass is byte equality. A malformed argument is a usage error (exit 2). Nothing is written. See
+pass is byte equality. A document larger than 1 MiB is refused without reading the rest. A
+malformed argument is a usage error (exit 2). Nothing is written. See
 docs/product-composition.md#mcuboot-image.
 """
 
@@ -42,6 +43,8 @@ IMAGE = "mcuboot/zephyr/zephyr.bin"
 # SPDX 2.3 clause 6.9 (Created): YYYY-MM-DDThh:mm:ssZ. [0-9] because \d also matches other digits.
 CREATED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 PLACEHOLDER = "1970-01-01T00:00:00Z"
+# The document is about 2 KB; reading at most 1 MiB keeps a wrong file from filling memory.
+MAX_DOCUMENT = 1024 * 1024
 # Line boundaries of Python's str.splitlines besides LF and CR, for the diagnostic message only.
 LINE_BREAKS = frozenset("\x0b\x0c\x1c\x1d\x1e\x85  ")
 
@@ -163,9 +166,12 @@ def check(build_dir: Path, spdx: Path, manifest: Path, workspace: Path, supplier
           project: str, namespace_prefix: str) -> dict:
     """Return the facts of the build when the document is its regenerated document."""
     try:
-        document = spdx.read_bytes()
+        with spdx.open("rb") as stream:
+            document = stream.read(MAX_DOCUMENT + 1)
     except OSError as error:
         raise Mismatch(f"cannot read {spdx.name}: {' '.join(str(error.strerror).split())}") from None
+    if len(document) > MAX_DOCUMENT:
+        raise Mismatch(f"{spdx.name} is larger than 1 MiB, far more than the document holds")
     regenerate, facts = regenerator(build_dir, manifest, workspace, supplier, project,
                                     namespace_prefix)
     try:

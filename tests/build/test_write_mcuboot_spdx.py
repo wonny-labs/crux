@@ -422,6 +422,16 @@ class WriteMcubootSpdxTest(unittest.TestCase):
                 self.assertIn("--supplier", result.stderr)
                 self.assertFalse(self.fixture.output.exists())
 
+    def test_supplier_with_letters_outside_ascii_is_written(self):
+        # The control-character rule (str.isprintable) must not refuse ordinary names.
+        for supplier in ("Organization: Müller GmbH", "Organization: 한글 제조",
+                         "Person: Zoë Ñúñez"):
+            with self.subTest(supplier=supplier):
+                result = self.fixture.run("--supplier", supplier)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn(f"PackageSupplier: {supplier}\n",
+                              self.fixture.output.read_text(encoding="utf-8"))
+
     def test_project_name_with_other_characters_is_a_usage_error(self):
         for project in ("mcu boot", "mcuboot ", "-mcuboot"):
             with self.subTest(project=repr(project)):
