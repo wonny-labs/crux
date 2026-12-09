@@ -231,7 +231,7 @@ class CiEvidenceRationale(unittest.TestCase):
 
     def section(self):
         page = (ROOT / "docs" / "framework" / "architecture.md").read_text()
-        start = page.index("## Why the evidence comes from CI")
+        start = page.index("## CI as the reference")
         end = page.find("\n## ", start + 1)
         return " ".join(page[start:end if end != -1 else len(page)].split())
 

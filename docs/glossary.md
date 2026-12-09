@@ -192,7 +192,7 @@ CI passes it to `west build` as `mimxrt1060_evk@B//qspi`. In Zephyr's board nami
 `mimxrt1060_evk`, its revision `B` (`@B`) and the variant `qspi`, with the default SoC left out between the two
 slashes. An "EVKB build" means a cross-compile in CI. It never means a run.
 
-**Evidence levels.** E1 Host test, E2 `native_sim`, E3 EVKB build, E4 physical board, as defined in [Component readiness](component-readiness.md#how-to-read-this).
+**Evidence levels.** E1 Host test, E2 `native_sim`, E3 EVKB build, E4 physical board, as defined in [Component readiness](component-readiness.md#definitions).
 None implies another.
 
 **Bench image.** The management image built for the RT1060 EVKB board (`tests/zephyr/management_rt1060_compile`), described in [the bench image plan](rt1060-bench-image-plan.md).

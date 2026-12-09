@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Make the eMMC first-stage boot image of an i.MX RT10xx MCUboot build, and check its RAM layout.
+"""Make the eMMC first-stage boot image of an i.MX RT10xx MCUboot build, and check its layout.
 
   make <zephyr.bin> --config <.config> -o <output> [--max-size <bytes>] [--allow-test-key]
   layout --mcuboot-config <.config> --app-config <.config> [--image <file>]
@@ -55,6 +55,8 @@ TRAILER_MAGIC_SIZE = 16
 TRAILER_MAGIC_8 = bytes.fromhex("77c295f360d2ef7f3552500f2cb67980")
 TRAILER_MAGIC_TAIL = bytes.fromhex("2de15d29410b8d77679c110f1f8a")
 FLAG_SET = 0x01  # BOOT_FLAG_SET
+MAX_ALIGN_OPTION = "CONFIG_MCUBOOT_BOOT_MAX_ALIGN"
+MIN_TRAILER_ALIGN = 8  # BOOT_MAX_ALIGN without MCUBOOT_BOOT_MAX_ALIGN (bootutil/bootutil_public.h)
 
 # SHA-256 of the DER of every PEM key file in the root of the pinned MCUboot, and of the public key
 # of each of its EC and RSA signing keys (openssl pkey -pubout), the form a public-only PEM holds.
@@ -190,13 +192,30 @@ def find_overlaps(regions):
     return found
 
 
+def trailer_align(config):
+    """BOOT_MAX_ALIGN that bootutil is compiled with for this .config.
+
+    boot/zephyr/include/mcuboot_config/mcuboot_config.h at the pin defines MCUBOOT_BOOT_MAX_ALIGN
+    only when CONFIG_MCUBOOT_BOOT_MAX_ALIGN is above 8, and bootutil_public.h uses 8 otherwise.
+    """
+    if MAX_ALIGN_OPTION not in config:
+        return MIN_TRAILER_ALIGN
+    return max(_int(config, MAX_ALIGN_OPTION), MIN_TRAILER_ALIGN)
+
+
 def check_layout(mcuboot, app, image_size=None):
-    """Problems of the RAM layout of an eMMC composition, read from the two .config files."""
+    """Problems of the RAM layout and the slot trailer alignment of an eMMC composition, read from
+    the two .config files."""
     try:
         ram = (_int(mcuboot, "CONFIG_SRAM_BASE_ADDRESS"), _int(mcuboot, "CONFIG_SRAM_SIZE") * 1024)
         window = (_int(mcuboot, "CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_START"),
                   _int(mcuboot, "CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_SIZE"))
         app_ram = (_int(app, "CONFIG_SRAM_BASE_ADDRESS"), _int(app, "CONFIG_SRAM_SIZE") * 1024)
+        # An application that links bootutil writes the trailer that MCUboot reads: the offsets of
+        # its fields and the magic depend on BOOT_MAX_ALIGN (boot/bootutil/src/bootutil_misc.h).
+        aligns = None
+        if app.get("CONFIG_MCUBOOT_BOOTUTIL_LIB") == "y":
+            aligns = (trailer_align(mcuboot), trailer_align(app))
     except ImageError as error:
         return [str(error)]
     problems = find_overlaps({"the bootloader RAM": ram, "the executable window": window})
@@ -206,6 +225,9 @@ def check_layout(mcuboot, app, image_size=None):
                         f"[{_hex(window[0])}, {_hex(window[0] + window[1])})")
     if image_size is not None and image_size > ram[1]:
         problems.append(f"the image is {image_size} bytes, more than the bootloader RAM ({ram[1]} bytes)")
+    if aligns is not None and aligns[0] != aligns[1]:
+        problems.append(f"the application's slot trailer alignment is {aligns[1]}, the bootloader's {aligns[0]}: set "
+                        f"{MAX_ALIGN_OPTION}={aligns[0]} in the application")
     return problems
 
 
@@ -330,7 +352,7 @@ def main(argv=None):
     make.add_argument("--max-size", type=lambda text: int(text, 0), help="the boot partition size in bytes")
     make.add_argument("--allow-test-key", action="store_true",
                       help="CI only: accept a bootloader that trusts a published MCUboot test key")
-    layout = sub.add_parser("layout", help="check the RAM layout of the two images")
+    layout = sub.add_parser("layout", help="check the RAM layout and the slot trailer alignment of the two images")
     layout.add_argument("--mcuboot-config", required=True)
     layout.add_argument("--app-config", required=True)
     layout.add_argument("--image", help="the eMMC image, to check that it fits the bootloader RAM")
@@ -397,7 +419,7 @@ def main(argv=None):
     for problem in problems:
         print(f"layout problem: {problem}", file=sys.stderr)
     if not problems:
-        print("layout: the bootloader RAM, the executable window and the application RAM agree")
+        print("layout: the bootloader RAM, the executable window, the application RAM and the trailer alignment agree")
     return 1 if problems else 0
 
 
