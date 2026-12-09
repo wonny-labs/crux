@@ -141,5 +141,5 @@ The fakes are not real facilities. The digest is not SHA-256 and the signature i
 - A medium whose erased value is 0x00: the marker is written as the complement of `flash_area_erased_val()`, but no case runs on such a medium.
 - A partition whose erase pages differ in size: the ZMS provider checks only the size of the first page.
 - The ZMS provider is not reentrant and relies on the core's one lock (`src/update_agent.c`). It checks the marker when it mounts, so a load in the same boot after a store that failed with the marker set reads ZMS as it is. The agent loads only at start; no case covers such a load.
-- Whether the three items about a second cut, damage at rest and a 0x00 erased value must be closed before the ZMS provider leaves experimental is open for the owner. The only recorded condition is the torn-native one, for becoming the default.
+- The ZMS provider stays experimental until recovery under a second cut and partly damaged storage are covered (owner direction of 2026-12-08). The torn-native model stays the condition for becoming the default. Whether a 0x00 erased value must also be covered is open for the owner.
 - Board items (section U7 of the proposal): the real bootloader's select, erase and validation; how a real device tears a header, magic or flag write; erase durations and watchdog behaviour; any board or power-fixture case.

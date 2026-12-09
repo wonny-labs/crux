@@ -452,6 +452,17 @@ ZTEST(record_two_pages, test_a_partition_of_two_erase_pages_is_refused)
     expect_lost("a partition of two erase pages");
     zassert_false(crux_update_port_record_store(&a), "a store was accepted");
     zassert_false(crux_update_port_record_clear(), "a clear was accepted");
+
+    /* The provider refused before any write: without its own page-count check, the store would
+     * set the marker in the last page before ZMS refused its single sector. */
+    fa = partition();
+    static uint8_t block[BLOCK];
+    for (off_t offset = 0; offset < (off_t)fa->fa_size; offset += BLOCK) {
+        zassert_ok(flash_area_read(fa, offset, block, BLOCK), "read failed");
+        zassert_true(all_erased(block, BLOCK), "the partition was written at offset %ld",
+                     (long)offset);
+    }
+    flash_area_close(fa);
 }
 
 ZTEST_SUITE(record_two_pages, NULL, NULL, NULL, NULL, NULL);

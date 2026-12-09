@@ -22,10 +22,9 @@
  *
  * The provider keeps its state in static variables and is not reentrant: it relies on the agent's
  * core, which calls the record port only while it holds its one lock (update_agent.c). The marker
- * check is in the mount, so a
- * load in the same boot after a store that failed with the marker set reads ZMS as it is; the
- * agent loads only at start. layout_open() checks the size of the partition's first erase page
- * only, and assumes that every page of the partition has that size.
+ * check is in the mount, so a load in the same boot after a store that failed with the marker set
+ * reads ZMS as it is; the agent loads only at start. layout_open() checks the size of the
+ * partition's first erase page only, and assumes that every page of the partition has that size.
  *
  * Fail closed, as the owner decided on 2026-12-08 (explicit erase with record_lost):
  * - The provider refuses a device that does not report explicit erase. Without explicit erase ZMS
