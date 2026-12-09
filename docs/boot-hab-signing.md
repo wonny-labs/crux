@@ -2,7 +2,7 @@
 
 > **Reader and purpose:** an engineer who prepares HAB-signed MCUboot images for an open-configuration bench step. Follow the steps to sign the NOR or the eMMC MCUboot image on your own machine and check the result offline.
 > **Status:** A developer tool, not a Crux interface: [`zephyr/boot/hab_sign_image.py`](../zephyr/boot/hab_sign_image.py). It has no stable contract.
-> **Verified:** By host tests on synthetic images ([`tests/build/test_hab_sign_image.py`](../tests/build/test_hab_sign_image.py)) laid out as the repository's MCUboot builds: NOR from `0x60000000` with the IVT at `0x1000`, and eMMC from `0x20210000` with the IVT at `0x400` and the vector table at `0x2000`. With SPSDK installed, the same tests sign both with throwaway RSA-3072 and RSA-2048 key sets. No real build was signed.
+> **Verified:** By host tests on synthetic images laid out as the repository's MCUboot builds: NOR from `0x60000000` with the IVT at `0x1000`, and eMMC from `0x20210000` with the IVT at `0x400` and the vector table at `0x2000`. [`tests/build/test_hab_sign_image.py`](../tests/build/test_hab_sign_image.py) needs no SPSDK and uses stand-ins for the SPSDK commands. [`tests/build/hab_sign_image_spsdk/test_hab_signing.py`](../tests/build/hab_sign_image_spsdk/test_hab_signing.py) signs both images with the pinned SPSDK and throwaway RSA-3072 and RSA-2048 key sets. No real build was signed.
 > **Not verified:** That the boot ROM accepts any signed image, and that any signature is valid. The tool verifies no signature. What the signing step showed, and the label of each mechanism, are on the [HAB status page](boot-hab-status.md#offline-signing-step).
 
 This page approves no board, fuse or key operation. The rules on keys and the approvals in force are on the [HAB status page](boot-hab-status.md#owner-decisions-on-record).
@@ -65,7 +65,7 @@ The tool keeps the bytes before the IVT (the FCB for NOR, the zeroed area for eM
 4. the prefix, the payload, the DCD, the start and the entry equal the input byte for byte, and the image signature covers the IVT, the boot data, the DCD and the payload. This comparison finds a changed byte; it is not a signature check;
 5. the boot data length equals the file size, and an eMMC image is a whole number of 512-byte sectors.
 
-It refuses an input that already has a CSF pointer, and an input whose header area holds bytes other than the IVT, the boot data, the DCD and `0x00` or `0xFF` fill, because signing would drop them. It also refuses a key folder whose CSF or IMG key file holds no PEM private key, and, before signing, a CSF or IMG key that does not match its certificate (`nxpcrypto key verify`). SPSDK itself signs with a mismatched pair without an error.
+It refuses an input that already has a CSF pointer, and an input whose header area holds bytes other than the IVT, the boot data, the DCD and `0x00` or `0xFF` fill, because signing would drop them. The tool copies the key set into its private temporary folder, checks and signs with the copies, and deletes them on every exit. It refuses a CSF or IMG key file that holds no PEM private key. Before signing, it refuses a CSF or IMG key that does not match its certificate (`nxpcrypto key verify`), because SPSDK itself signs with a mismatched pair without an error. It also refuses a key that SPSDK cannot load, such as an encrypted key: the message says "could not be checked" and quotes SPSDK's error. If an SPSDK command runs for more than 600 seconds, the tool stops with exit status 2 and writes nothing.
 
 ## 4. Check the signed image and the controls
 
