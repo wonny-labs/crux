@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Jenkins pre-check: reports whether this agent reaches what a Crux build needs, before a build
 # fails on it. The Checkout stage of the root Jenkinsfile runs it; run it by hand on a new agent.
 #
@@ -8,6 +9,8 @@
 # fails the script (exit 1); any other target only warns. Exit 2 is a usage error.
 # Settings, all optional (docs/ci.md#pre-check):
 #   CRUX_PRECHECK_GITHUB_URL     default https://github.com
+#   CRUX_PRECHECK_RELEASES_URL   default a GitHub release download (the Zephyr SDK checksums); its
+#                                first byte is fetched through the redirect to the download host
 #   CRUX_PRECHECK_BITBUCKET_URL  default https://bitbucket.org
 #   CRUX_PRECHECK_PYPI_URL       default https://pypi.org/simple/
 #   CRUX_PRECHECK_REGISTRY_URL   default https://mcr.microsoft.com/v2/ (the base image registry)
@@ -17,7 +20,7 @@
 #   CRUX_PRECHECK_DISK_PATH      default the current folder
 #   CRUX_PRECHECK_MIN_DISK_GIB   default 50
 #   CRUX_PRECHECK_TIMEOUT        seconds per host, default 15
-#   CRUX_PRECHECK_REQUIRED       default "github pypi registry scanner docker disk ca"
+#   CRUX_PRECHECK_REQUIRED       default "github releases pypi registry scanner docker disk ca"
 # A URL set to the empty string skips that target. It prints host names only, never a URL's user
 # name, password, path or the proxy settings.
 set -uo pipefail
@@ -25,14 +28,14 @@ set -uo pipefail
 doc=docs/ci.md#pre-check
 if [[ $# -gt 0 ]]; then
     if [[ "$1" == -h || "$1" == --help ]]; then
-        sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '3,25p' "$0" | sed 's/^# \{0,1\}//'
         exit 0
     fi
     printf 'Usage: %s [--help]. See %s.\n' "$0" "$doc" >&2
     exit 2
 fi
 
-required=" ${CRUX_PRECHECK_REQUIRED-github pypi registry scanner docker disk ca} "
+required=" ${CRUX_PRECHECK_REQUIRED-github releases pypi registry scanner docker disk ca} "
 timeout=${CRUX_PRECHECK_TIMEOUT:-15}
 min_gib=${CRUX_PRECHECK_MIN_DISK_GIB:-50}
 disk_path=${CRUX_PRECHECK_DISK_PATH:-$PWD}
@@ -73,23 +76,39 @@ host_of() {
     printf '%s' "$rest"
 }
 
-# check_url NAME URL VARIABLE
+# check_url NAME URL VARIABLE [download]
+# Without download, any HTTP 2xx, 3xx or 401 answer counts. With download, curl follows redirects and
+# fetches the first byte, as a build's download does, and only 2xx counts; the line names the host
+# that answered last, because a GitHub release download is redirected to another host.
 check_url() {
-    local name=$1 url=$2 variable=$3 host code status
+    local name=$1 url=$2 variable=$3 mode=${4:-} host code status out reachable
     if [[ -z "$url" ]]; then
         report "$name" skip "not configured ($variable is empty)" "Set $variable."
         return
     fi
     host=$(host_of "$url")
-    code=$(curl -sS -o /dev/null --max-time "$timeout" -w '%{http_code}' "$url" 2>/dev/null)
-    status=$?
+    if [[ "$mode" == download ]]; then
+        out=$(curl -sS -L -r 0-0 -o /dev/null --max-time "$timeout" -w '%{http_code} %{url_effective}' "$url" 2>/dev/null)
+        status=$?
+        code=${out%% *}
+        if [[ "$out" == *" "?* ]]; then
+            host=$(host_of "${out#* }")
+        fi
+        [[ "$code" == 2?? ]] && reachable=yes || reachable=no
+    else
+        code=$(curl -sS -o /dev/null --max-time "$timeout" -w '%{http_code}' "$url" 2>/dev/null)
+        status=$?
+        [[ "$code" == 2?? || "$code" == 3?? || "$code" == 401 ]] && reachable=yes || reachable=no
+    fi
     case "$status" in
         0)
-            case "$code" in
-                2?? | 3?? | 401) report "$name" ok "$host answered HTTP $code" ;;
-                407) report "$name" bad "$host: the proxy asks for authentication (HTTP 407)" "Give the agent proxy credentials." ;;
-                *) report "$name" bad "$host answered HTTP $code; a proxy or firewall may block it" "Allow $host for this agent, or set $variable to your mirror." ;;
-            esac
+            if [[ "$reachable" == yes ]]; then
+                report "$name" ok "$host answered HTTP $code"
+            elif [[ "$code" == 407 ]]; then
+                report "$name" bad "$host: the proxy asks for authentication (HTTP 407)" "Give the agent proxy credentials."
+            else
+                report "$name" bad "$host answered HTTP $code; a proxy or firewall may block it" "Allow $host for this agent, or set $variable to your mirror."
+            fi
             ;;
         5) report "$name" bad "cannot resolve the proxy for $host" "Check the agent's HTTPS_PROXY setting." ;;
         6) report "$name" bad "cannot resolve $host" "Check DNS on the agent, or set $variable to your mirror." ;;
@@ -112,11 +131,14 @@ else
 fi
 
 if ! command -v curl >/dev/null 2>&1; then
-    for name in github bitbucket pypi registry scanner sonarcloud; do
+    for name in github releases bitbucket pypi registry scanner sonarcloud; do
         report "$name" bad "curl is missing on the agent" "Install curl on the agent."
     done
 else
     check_url github "${CRUX_PRECHECK_GITHUB_URL-https://github.com}" CRUX_PRECHECK_GITHUB_URL
+    # Any release asset reaches the same download host; this is the first one a Zephyr job fetches.
+    check_url releases "${CRUX_PRECHECK_RELEASES_URL-https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1.0.1/sha256.sum}" \
+        CRUX_PRECHECK_RELEASES_URL download
     check_url bitbucket "${CRUX_PRECHECK_BITBUCKET_URL-https://bitbucket.org}" CRUX_PRECHECK_BITBUCKET_URL
     check_url pypi "${CRUX_PRECHECK_PYPI_URL-https://pypi.org/simple/}" CRUX_PRECHECK_PYPI_URL
     check_url registry "${CRUX_PRECHECK_REGISTRY_URL-https://mcr.microsoft.com/v2/}" CRUX_PRECHECK_REGISTRY_URL

@@ -7,6 +7,7 @@ The rules held here (docs/ci.md#pre-check):
 - a required target that is not ok fails the script with what failed, one action and the doc link,
 - an optional target only warns, and an empty URL skips it, which fails a required target,
 - curl's exit codes map to the cause (DNS, connection, timeout, untrusted certificate),
+- a GitHub release download is checked through its redirect, so a blocked download host fails,
 - the output never shows a URL's user name or password, or the proxy setting,
 - the default hosts are public: an organisation's own hosts come only from settings.
 
@@ -31,16 +32,22 @@ def with_credentials(url, user, password):
     scheme, rest = url.split("://", 1)
     return scheme + "://" + user + ":" + password + "@" + rest
 
-# Each stub reads its behaviour from the environment and logs its arguments.
+# Each stub reads its behaviour from the environment and logs its arguments. A curl call that
+# follows redirects (-L) answers from STUB_CURL_FOLLOW: exit code, HTTP code and the last URL.
 CURL = """\
 #!/usr/bin/env python3
 import os, sys
 url = sys.argv[-1]
 host = url.split("://", 1)[-1].split("/", 1)[0].split("@")[-1]
 key = "STUB_CURL_" + "".join(c if c.isalnum() else "_" for c in host).upper()
-exit_code, _, code = os.environ.get(key, os.environ.get("STUB_CURL_DEFAULT", "0 200")).partition(" ")
 with open(os.environ["STUB_LOG"], "a") as log:
     log.write("curl " + " ".join(sys.argv[1:]) + "\\n")
+if "-L" in sys.argv[1:]:
+    exit_code, code, final = os.environ.get(
+        "STUB_CURL_FOLLOW", "0 206 https://release-assets.githubusercontent.com/asset?sig=SECRET").split(" ")
+    sys.stdout.write(code + " " + final)
+    sys.exit(int(exit_code))
+exit_code, _, code = os.environ.get(key, os.environ.get("STUB_CURL_DEFAULT", "0 200")).partition(" ")
 sys.stdout.write(code or "000")
 sys.exit(int(exit_code))
 """
@@ -99,7 +106,8 @@ class PreCheckTest(unittest.TestCase):
         result = self.stubs.run(PRE_CHECK)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual({name: "ok" for name in
-                          ["github", "bitbucket", "pypi", "registry", "scanner", "sonarcloud", "docker", "disk", "ca"]},
+                          ["github", "releases", "bitbucket", "pypi", "registry", "scanner", "sonarcloud", "docker",
+                           "disk", "ca"]},
                          rows(result.stdout))
         self.assertIn("Pre-check passed.", result.stdout)
 
@@ -138,7 +146,7 @@ class PreCheckTest(unittest.TestCase):
     def test_curl_checks_certificates(self):
         self.stubs.run(PRE_CHECK)
         calls = [line for line in self.stubs.log.read_text().splitlines() if line.startswith("curl ")]
-        self.assertEqual(6, len(calls))
+        self.assertEqual(7, len(calls))
         for call in calls:
             self.assertNotRegex(call, r" (-k|--insecure)\b")
             self.assertIn("--max-time 15", call)
@@ -182,9 +190,60 @@ class PreCheckTest(unittest.TestCase):
 
     def test_the_default_hosts_are_public(self):
         defaults = re.findall(r"\$\{CRUX_PRECHECK_\w+_URL-(https://[^}]+)\}", PRE_CHECK.read_text())
-        self.assertEqual(["https://github.com", "https://bitbucket.org", "https://pypi.org/simple/",
+        self.assertEqual(["https://github.com",
+                          "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1.0.1/sha256.sum",
+                          "https://bitbucket.org", "https://pypi.org/simple/",
                           "https://mcr.microsoft.com/v2/", "https://binaries.sonarsource.com/",
                           "https://sonarcloud.io"], defaults)
+
+    def test_the_basis_of_the_release_check_cites_its_sources(self):
+        text = (REPO / "docs/ci.md").read_text()
+        basis = text[text.index("### Basis of the Jenkins choices"):]
+        row = next(line for line in basis.splitlines() if line.startswith("| Pre-check of release downloads"))
+        self.assertIn("(https://curl.se/docs/manpage.html)", row)
+        for option in ["`-L`", "`-r`", "`url_effective`"]:
+            self.assertIn(option, row)
+        self.assertIn("(https://docs.github.com/en/rest/releases/assets)", row)
+        # The date of that run belongs in the pull request: docs/ci.md is a reference page, and
+        # tests/build/test_docs_page_types.py refuses dates there.
+        self.assertIn("seen in a live run", row)
+        self.assertNotRegex(row, r"\b20\d\d\b")
+
+    def test_the_release_check_fetches_the_sdk_of_the_jenkinsfile(self):
+        version = re.search(r"SDK_VERSION = '([\d.]+)'", (REPO / "Jenkinsfile").read_text()).group(1)
+        self.assertIn(f"/sdk-ng/releases/download/v{version}/sha256.sum}}", PRE_CHECK.read_text())
+
+    def test_a_blocked_release_download_host_fails_and_is_named(self):
+        # github.com answers a release download with a redirect to another host, which a proxy can
+        # block while github.com itself passes; the jobs download the Zephyr SDK, gitleaks and grype so.
+        result = self.stubs.run(PRE_CHECK,
+                                STUB_CURL_FOLLOW="6 302 https://release-assets.githubusercontent.com/a?sig=SECRET")
+        self.assertEqual(1, result.returncode)
+        self.assertEqual("ok", rows(result.stdout)["github"])
+        self.assertEqual("FAIL", rows(result.stdout)["releases"])
+        self.assertIn("error: releases: cannot resolve release-assets.githubusercontent.com. Check DNS on the agent, "
+                      "or set CRUX_PRECHECK_RELEASES_URL to your mirror. See docs/ci.md#pre-check.", result.stderr)
+        self.assertNotIn("SECRET", result.stdout + result.stderr)
+        self.assertNotIn("sig=", result.stdout + result.stderr)
+
+    def test_the_release_download_must_deliver_bytes(self):
+        result = self.stubs.run(PRE_CHECK, STUB_CURL_FOLLOW="0 403 https://release-assets.githubusercontent.com/a")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("release-assets.githubusercontent.com answered HTTP 403", result.stdout)
+        result = self.stubs.run(PRE_CHECK, STUB_CURL_FOLLOW="0 200 https://mirror.example.com/sha256.sum")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("mirror.example.com answered HTTP 200", result.stdout)
+
+    def test_the_release_check_follows_redirects_for_one_byte(self):
+        self.stubs.run(PRE_CHECK)
+        calls = [line for line in self.stubs.log.read_text().splitlines() if " -L " in line]
+        self.assertEqual(1, len(calls))
+        self.assertIn(" -r 0-0 ", calls[0])
+        self.assertTrue(calls[0].endswith(" https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1.0.1/"
+                                          "sha256.sum"), calls[0])
+        result = self.stubs.run(PRE_CHECK, CRUX_PRECHECK_RELEASES_URL="")
+        self.assertEqual(1, result.returncode)
+        self.assertEqual("FAIL", rows(result.stdout)["releases"])
 
     def test_the_scanner_download_host_is_required_by_default(self):
         # The ci stage of the Dockerfile downloads the SonarScanner CLI from this host.
