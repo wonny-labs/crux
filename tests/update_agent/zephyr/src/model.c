@@ -51,12 +51,13 @@ void model_erase_all(void)
 /*
  * The slot's write block, which every write of the model fills with the erased value, as
  * bootutil's boot_write_trailer() pads to flash_area_align(): 1 on the flash simulator, 512 on the
- * eMMC model.
+ * eMMC model. boot_write_trailer() refuses a block above BOOT_MAX_ALIGN, so the model does too.
  */
 static size_t write_block(const struct flash_area *fa)
 {
     const size_t align = flash_area_align(fa);
-    zassert_true(align > 0 && align <= MODEL_WRITE_BLOCK_MAX, "write block %zu", align);
+    zassert_true(align > 0 && align <= MODEL_WRITE_BLOCK_MAX && align <= BOOT_MAX_ALIGN,
+                 "write block %zu, BOOT_MAX_ALIGN %u", align, (unsigned)BOOT_MAX_ALIGN);
     return align;
 }
 
