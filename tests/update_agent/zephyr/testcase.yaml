@@ -6,3 +6,15 @@ tests:
   crux.update_agent.native.tf_psa_crypto:
     tags: [crux, update_agent, psa-tf-psa-crypto]
     extra_args: EXTRA_CONF_FILE=tf-psa-crypto.conf
+  crux.update_agent.native.tf_psa_crypto.counter:
+    tags: [crux, update_agent, psa-tf-psa-crypto]
+    extra_args: EXTRA_CONF_FILE=tf-psa-crypto.conf
+    extra_configs:
+      - CONFIG_CRUX_UPDATE_AGENT_COUNTER=y
+  # The slots on the eMMC model with a write block of 512 (emmc.overlay); the record stays on the
+  # flash simulator.
+  crux.update_agent.native.tf_psa_crypto.emmc:
+    tags: [crux, update_agent, psa-tf-psa-crypto, storage]
+    extra_args:
+      - EXTRA_CONF_FILE="tf-psa-crypto.conf;emmc.conf"
+      - EXTRA_DTC_OVERLAY_FILE=emmc.overlay

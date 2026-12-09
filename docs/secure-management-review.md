@@ -114,7 +114,7 @@ sequenceDiagram
 
 ### Security events and the flood bound
 
-Records go into a RAM ring and a low-priority thread writes each as one Logging line with the tag `crux.security`, for example `evt=access.login_failed seq=184 ... res=denied` ([log line](security-event-contract.md#log-line)). Nothing persists across a reset, and nothing is tamper-evident. `GET /api/v1/events` is **not built**; the read function it would use, `crux_security_event_read`, exists and needs `events.read`.
+Records go into a RAM ring and a low-priority thread writes each as one Logging line with the tag `crux.security`, for example `evt=access.login_failed seq=184 ... res=denied` ([log line](security-event-contract.md#log-line)). Nothing persists across a reset, and nothing is tamper-evident. `GET /api/v1/events` reads the ring by cursor under `events.read`, tested on the Host only ([read over HTTPS](security-event-contract.md#read-over-https)).
 
 | Bound | Value | Source |
 | --- | --- | --- |
@@ -303,7 +303,7 @@ No issue tracks running firmware in Safari ([Web contract](web-contract.md#heade
 | Terminal flag for SSH `exec` ([#269](https://github.com/wonny-labs/crux/issues/269)) | `ssh -t host command` gets LF only | none recorded ([#269](https://github.com/wonny-labs/crux/issues/269)) | Open |
 | Integrated validation ([#197](https://github.com/wonny-labs/crux/issues/197)) | Needs sizing of the web defaults, control jitter, a port scan and board evidence | None recorded; the issue states scope and criteria only ([#197](https://github.com/wonny-labs/crux/issues/197)) | Open |
 | Client audit ([#195](https://github.com/wonny-labs/crux/issues/195)) | Needs WinSCP defaults, an algorithm audit and board figures | None recorded; the issue states scope and criteria only ([#195](https://github.com/wonny-labs/crux/issues/195)) | Open |
-| Not built | `GET /api/v1/events`, web file transfer ([#188](https://github.com/wonny-labs/crux/issues/188)), a browser console ([#204](https://github.com/wonny-labs/crux/issues/204)), firmware upload over HTTPS or SFTP ([#191](https://github.com/wonny-labs/crux/issues/191), [#196](https://github.com/wonny-labs/crux/issues/196)), persisting a configuration or network change | none recorded ([product guide](management-in-a-product.md#what-you-get-and-what-is-not-built)) | Open |
+| Not built | Web file transfer ([#188](https://github.com/wonny-labs/crux/issues/188)), a browser console ([#204](https://github.com/wonny-labs/crux/issues/204)), firmware upload over HTTPS or SFTP ([#191](https://github.com/wonny-labs/crux/issues/191), [#196](https://github.com/wonny-labs/crux/issues/196)), persisting a configuration or network change | none recorded ([product guide](management-in-a-product.md#what-you-get-and-what-is-not-built)) | Open |
 
 The contract issues of the management services work (#177 to #182) and the web issues of HTTPS web management (#184 to #190) are still open although their code is merged. This guide did not check each one's remaining acceptance criteria: read the issue before treating its component as complete.
 

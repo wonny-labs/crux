@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The image layout the agent reads: the bootloader's image header and its two metadata areas
  * (protected and unprotected), each a 4-byte information header followed by entries of a 16-bit
@@ -25,6 +26,7 @@
 #define UPDATE_IMAGE_TLV_ENTRY_HEADER_SIZE 4u
 #define UPDATE_IMAGE_TLV_SHA256 0x10u
 #define UPDATE_IMAGE_TLV_ECDSA_SIG 0x22u
+#define UPDATE_IMAGE_TLV_SEC_CNT 0x50u /* the security counter, a 4-byte value */
 
 typedef struct {
     uint32_t magic;

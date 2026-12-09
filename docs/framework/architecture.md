@@ -5,7 +5,7 @@ repository before. Terms in italics on first use, and the words "product", "plat
 are used as the [glossary](../glossary.md#product-platform-and-composition) explains. What exists is in the
 [roadmap](roadmap.md), and the rules for a change are in [CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework).
 
-## What the controller is and does
+## Overview
 
 The framework is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux), a reusable embedded software platform, for building devices.
 The framework is part of the Zephyr module `crux` that products import, with a base image that runs its services and no application.
@@ -210,7 +210,7 @@ framework applies them.
   the [Tutorial](tutorial.md) and [Set up without the Dev Container](native-setup.md) give the CI commands for a
   local `native_sim` run, and a local result does not replace CI.
 
-## What runs in the image: threads and scheduling
+## Threads and scheduling
 
 In the base image, `main()` calls `crux_framework_start()` once and returns; the startup steps of
 [The framework](#the-framework) start the threads below. In `minimal`, `main()` calls
@@ -232,13 +232,13 @@ answer; no other thread of this repository runs.
 
 Priority numbers are Zephyr's, where a lower number is a higher priority. The watchdog is hardware (WDOG1 on this
 board), not a thread. The numbers come from `tests/framework/fixture/image/conf/base.conf`, the sources of `framework/ports/zephyr` and `framework/Kconfig`.
-The stack sizes are declared values; the status service shows the thread with the least unused stack, and stack use
-on a board has not been measured.
+The stack sizes are declared values; the status service shows the thread with the least unused stack.
+No board measurement of stack use exists.
 
 On `native_sim` the scenarios in `tests/framework` are Zephyr applications that build the framework from the module
 through the fixture application or the base configuration. They do not boot the board image.
 
-## Why the evidence comes from CI
+## CI as the reference
 
 [CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework) says that CI is the reference for the Zephyr builds and the Twister runs, that a local
 result does not replace CI, and that a change to `tests/framework/fixture/image/`, `conf`, overlays or the scenarios
@@ -249,10 +249,10 @@ repository's own files show:
   west 1.5.0, the Zephyr SDK 1.0.1 and a fixed package list (`.github/workflows/framework.yml`). A reviewer can open the
   same job logs for every change, and a number in them (a size, a Twister count, an image hash) was produced under
   the same conditions as the one before it.
-- A local environment differs, for example in the compiler ([adding-a-capability.md](adding-a-capability.md)). CI
-  covers only x86_64 Ubuntu, and so does the job that runs the [Dev Container](getting-started.md#dev-container).
-  Apart from the virtual environment set-up, which ran once in an arm64 `ubuntu:24.04` container, arm64 and WSL2 are
-  untested, and nobody has run the Dev Container on WSL2.
+- A local environment differs, for example in the compiler ([adding-a-capability.md](adding-a-capability.md)).
+  CI covers only x86_64 Ubuntu, and so does the job that runs the [Dev Container](getting-started.md#dev-container).
+  Arm64 hosts have no test beyond one set-up of the virtual environment in an arm64 `ubuntu:24.04` container
+  ([arm64 hosts](../build.md#development-environment)), WSL2 hosts have none, and nobody has run the Dev Container on WSL2.
 - A Zephyr workspace is large. `west update` and the SDK install take a long time and a lot of disk (see
   [What you need first](native-setup.md#what-you-need-first)), so a local build is optional.
 
@@ -271,9 +271,9 @@ Top-level directories and files:
 |---|---|
 | `tests/framework/fixture/image/` | The Zephyr application, described below. |
 | `framework/`, `zephyr/` | The framework (`framework/`) in the Zephyr module that `zephyr/module.yml` describes; see [The framework](#the-framework). |
-| `tests/framework/` | The `native_sim` scenarios of the framework and the base image, with the fixture application (they need the Mbed TLS modules); `host/` (C tests of the portable core that run on the build host, and the fuzz targets); `product_integration/` (the nightly product check) and `template/` (the application template check, on every change); `tooling/` (Python tests of the scripts, workflows, documents and build files). |
+| `tests/framework/` | The `native_sim` scenarios of the framework and the base image, with the fixture application (they need the Mbed TLS modules); `host/` (C tests of the portable core that run on the build host, and the fuzz targets); `product_integration/` (the nightly product check) and `template/` (the application template check, in the full tier, which a documentation-only change skips while it is developed: [selection rules](../ci.md#selection-rules)); `tooling/` (Python tests of the scripts, workflows, documents and build files). |
 | `scripts/framework/` | `check_board_names.py` (checks that no C source or header of the framework module, the application interface or the base image names a board or an SoC, criterion 30), `check_boundary.py` (the include check), `check_retired_prefix.py` (check B-4: fails on any retired framework name of the former separate framework repository outside the retained records), `check_mbed_only.py` (checks that the Crux import cannot activate the GPL stacks), `check_settings_sources.py` (checks that a build with Crux's Settings File provider compiles none of its sources from Crux's `tests/`, criterion 32), `check_template.py` (checks that the build files of the application template's `app/` add nothing from outside the folder and that no file of it holds an absolute path or a path that leaves it), `check_tls_policy.py` (checks the protocols, cipher suites and stated device key type in the resolved configuration of the base image, criterion 39), `analyze_host.py` (clang-tidy over the host-built sources, then the list of sources it did not analyse), `analyze_zephyr.py` (clang-tidy over this repository's sources in a `native_sim` compile database), `check_spdx.py` (checks that the first-party C, CMake, Kconfig, Python and shell files start with the licence identifier line), `check_include_domains.py` (runs the product include check and its wrapper of this tree over the framework's files; see [dependencies.md](dependencies.md#include-check)), `framework_trees.py` (the paths of the framework that its repository-wide checks read), `migrate_names.py` with its table `rename-map.tsv` (renames framework names to Crux names; `--check` lists those still pending), `build-board.sh` (the board build of `base` or `minimal` for the VS Code tasks and debug profiles, see [the board route](board-bring-up.md#vs-code-tasks-and-debug-profiles)), and `run-native-sim.sh` (builds and runs the base image on `native_sim` for use by hand, see [Run the base image on your PC](native-sim-interactive.md)). |
-| `scripts/framework/budgets/` | `collect.py` (reads a build log into a measurement) and `check.py` (compares a measurement with the limits in `tests/framework/fixture/image/budgets/limits.json`, the declared minimum free percent per memory region and configuration). |
+| `scripts/framework/budgets/` | `collect.py` (reads a build log into a measurement), `check.py` (compares a measurement with the limits in `tests/framework/fixture/image/budgets/limits.json`, the declared minimum free percent per memory region and configuration) and `delta.py` (compares a measurement with the size baseline in `tests/framework/fixture/image/budgets/baseline.json` and warns on growth of 2 percent or more, without failing the job). |
 | `scripts/framework/release/` | The release bundle tools: `assemble_bundle.py`, `check_sbom.py`, `check_triage.py` (checks the OpenVEX triage records in `triage.openvex.json` against the known vulnerabilities of a release), `rebuild_compare.py` and `parse_spdx.py`. Crux's `scripts/check-release-bundle.py` checks the bundle against `docs/schemas/release-manifest.schema.json`. Hashes and identities only; no image is ever published. |
 | `templates/product/` | The application template that a product team copies once to start a product repository: `west.yml` (imports Crux, pinned at a full commit by the joining steps) and `app/` (`main()` in `src/main.c`, the descriptor in `src/app.c`, the board files and a first test), with Crux's driver and style kits; see [templates/product/README.md](../../templates/product/README.md). |
 | `docs/framework/` | This documentation: [architecture.md](architecture.md), [glossary.md](glossary.md), [adding-a-capability.md](adding-a-capability.md), [roadmap.md](roadmap.md), the [Tutorial](tutorial.md), [Getting started](getting-started.md), [board-bring-up.md](board-bring-up.md), [composition-zone.md](composition-zone.md), [dependencies.md](dependencies.md). |

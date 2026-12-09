@@ -1,6 +1,6 @@
 # Porting Crux to a new board
 
-**Status: guide, written against `origin/main` at `35431b1e`, with the links and the boot section re-checked at `ea5eefdb` and section 3.2 at `f585d573`. Nothing in it is a qualification.** It tells a product team how to bring a Crux-based product up on a board that this repository has not seen. It adds no decision and no interface. Every statement cites a file or a document of this repository, and says what level of evidence stands behind it. Where the repository has no evidence, the text says **not verified**. Evidence levels E1 to E4 are those of [Component readiness](component-readiness.md#how-to-read-this): Host test, `native_sim`, target build, physical board.
+**Status: guide, written against `origin/main` at `35431b1e`, with the links and the boot section re-checked at `ea5eefdb` and section 3.2 at `f585d573`. Nothing in it is a qualification.** It tells a product team how to bring a Crux-based product up on a board that this repository has not seen. It adds no decision and no interface. Every statement cites a file or a document of this repository, and says what level of evidence stands behind it. Where the repository has no evidence, the text says **not verified**. Evidence levels E1 to E4 are those of [Component readiness](component-readiness.md#definitions): Host test, `native_sim`, target build, physical board.
 
 ## Quick path
 

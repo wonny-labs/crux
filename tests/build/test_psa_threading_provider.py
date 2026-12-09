@@ -75,7 +75,13 @@ class Provider(unittest.TestCase):
         source = (PROVIDER / "crux_tf_psa_threading.c").read_text()
         self.assertIn("#ifdef CRUX_PSA_THREADING_TEST_COUNTER", source)
         self.assertNotRegex(source.split("#ifdef CRUX_PSA_THREADING_TEST_COUNTER")[0], r"lock_count")
-        self.assertEqual(KCONFIG.count("COUNTER"), 0, "no Kconfig name for the counter")
+        # No Kconfig name for the lock counter: no COUNTER at all, except the update agent's two security counter
+        # symbols, CRUX_UPDATE_AGENT_COUNTER and CRUX_UPDATE_AGENT_COUNTER_STORE.
+        self.assertEqual(re.sub(r"\bCRUX_UPDATE_AGENT_COUNTER(?:_STORE)?\b", "", KCONFIG).count("COUNTER"), 0,
+                         "no Kconfig name for the lock counter")
+        self.assertNotIn("PSA_THREADING_TEST_COUNTER", KCONFIG, "no Kconfig name for the lock counter")
+        self.assertNotRegex(KCONFIG, r"(?m)^\s*(?:menu)?config \w*(?:PSA|THREADING|LOCK)\w*COUNT",
+                            "no Kconfig name for the lock counter")
         for name in ("tests/native/management_composition/CMakeLists.txt",
                      "tests/native/management_module/CMakeLists.txt"):
             text = (REPO / name).read_text()

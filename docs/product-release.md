@@ -3,7 +3,7 @@
 This how-to is for a product team that releases firmware built on Crux.
 It shows how to freeze the manifest, build in a fresh workspace, record the build and assemble the release bundle.
 The firmware identity and the SBOM are defined in the [Product Composition Guide](product-composition.md#identity), and what was run is in its [Limits](product-composition.md#limits).
-This practice is adopted but provisional until the first products have tried it. No product release has been made with it, and it does not cover signing. See [Limits](product-composition.md#limits).
+This practice is adopted but provisional until the first products have tried it. No product release has been made with it. A product that boots through MCUboot builds and signs as [Signed release with sysbuild and MCUboot](#signed-release-with-sysbuild-and-mcuboot) says; signing has been tried only with MCUboot's development key, never with a product key. See [Limits](product-composition.md#limits).
 
 ## Release preflight
 
@@ -33,6 +33,7 @@ Checks that exist today:
 
 - A script checks that a release image has no RTT ([check](rtt-development-console.md#check-that-a-release-image-has-no-rtt)).
 - The eMMC image tool refuses a bootloader that trusts a published MCUboot test key ([Signing key](boot-emmc-boot-path.md#signing-key)).
+- A script verifies the HAB signature of a HAB-signed first-stage image against the expected SRK hash, independently of the signing tool. Run it as the last step before such an image is handed on ([Verify the signature independently](boot-hab-signing.md#5-verify-the-signature-independently)). The expected hash comes from the product's fuse record, which does not exist yet.
 
 ## Release flow
 
@@ -96,6 +97,38 @@ python3 crux/scripts/check-spdx-output.py --spdx2 product-x/build/app/spdx --spd
 - **Lock file.** The record's `west_manifest_sha256` is the hash of `west.yml`, not of the lock. The lock is covered by the source snapshot, and `west_projects` lists each commit.
 - **Toolchain.** West has no field for it. Pin it through the SDK version and container image recorded in the bundle.
 
+## Signed release with sysbuild and MCUboot
+
+A product that boots through MCUboot builds with sysbuild: one command builds MCUboot and the application as two images and signs the application. The template holds this build for the RT1060-EVKB in `templates/product/app/sysbuild.conf` and `templates/product/app/sysbuild/` ([Build a signed image](../templates/product/README.md#build-a-signed-image)). Sysbuild gives each image its own folder in the build directory, named after its source folder: `app` for the application, `mcuboot` for MCUboot.
+
+Freeze, tag and prepare the fresh workspace as [Release flow](#release-flow) says. Then use these commands in place of its build, report and SBOM commands. Replace `<board>` with your board target and `<key>` with the absolute path of the product's signing key.
+
+```sh
+west build --sysbuild -b <board> -d product-x/build/signed product-x/app -- \
+    -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+    -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\"<key>\"
+west build -d product-x/build/signed/app -t rom_report
+west build -d product-x/build/signed/app -t ram_report
+west spdx -d product-x/build/signed/app
+west spdx -d product-x/build/signed/app --spdx-version 3.0 -s product-x/build/signed/app/spdx3
+python3 crux/scripts/check-spdx-output.py --spdx2 product-x/build/signed/app/spdx --spdx3 product-x/build/signed/app/spdx3
+python3 bootloader/mcuboot/scripts/imgtool.py verify -k <key> product-x/build/signed/app/zephyr/zephyr.signed.bin
+```
+
+- **Signing key.** Without the key option, Zephyr signs with MCUboot's published development key, `root-ec-p256.pem` of the MCUboot checkout, and logs a warning. That key is public: never program or ship an image signed with it. A product signs each release with its own key, an ECDSA P-256 key that it generates and keeps outside every repository, and passes it as above. MCUboot embeds the public half of the same key file, so the key also decides which images the bootloader accepts (Zephyr v4.5.0 `share/sysbuild/images/bootloader/Kconfig`, `BOOT_SIGNATURE_KEY_FILE`). Crux holds no key and no key-generation step.
+- **Zephyr gate.** Under sysbuild a `-D` option without an image prefix reaches the application image, where the Crux module runs its gate (Zephyr "Sysbuild", configuration namespacing). Crux reads the option there through `zephyr_get(... SYSBUILD LOCAL)`, which gives the unprefixed option to the application image only, so the MCUboot image only warns at the gate when its Zephyr is not the verified release.
+- **Image folders.** Reports and `west spdx` take the image folder, as Zephyr's sysbuild guide says for the reports ("Dedicated image build targets"). The template sets `CONFIG_BUILD_OUTPUT_META` for the application only, so the SBOM covers the application image and not MCUboot. An SBOM of the MCUboot image is open in Draft PR #723.
+- **Build record.** `scripts/record-build-provenance.py` does not take a sysbuild build yet. It reads the west workspace from `build_info.yml` in the folder that it is given, and `west build` writes that entry only into the top folder, `product-x/build/signed`, not into an image folder (Zephyr v4.5.0 `scripts/west_commands/build.py`). This is **Inference** from reading the source; no run tried it. Until the script reads a sysbuild build, a signed release has no build record.
+- **Images.** The images follow the binaries rule of [Release bundle](#release-bundle): never a release asset or a CI artefact, and only hashes in a public repository. Which image the release manifest's image hash names is not decided ([Identity](product-composition.md#identity)).
+
+| Image | What it is |
+| --- | --- |
+| `product-x/build/signed/mcuboot/zephyr/zephyr.bin` | MCUboot, for the boot partition |
+| `product-x/build/signed/app/zephyr/zephyr.signed.confirmed.bin` | The signed application, padded to the slot and marked confirmed, the form of first programming ([boot composition](boot-composition.md#what-the-build-produces)) |
+| `product-x/build/signed/app/zephyr/zephyr.signed.bin` | The signed application, not confirmed. In RAM load with revert, MCUboot boots such an image once as a test and reverts it unless the application confirms it. The template application does not confirm itself |
+
+**Not verified:** anything on a board, so whether MCUboot boots, loads and reverts these images; a build with a product key, because CI builds the template only with the development key; `imgtool verify` with a key file that holds only the public key. The template's signed build, its signature check and its application SBOM run in CI in the nightly board build of the template (`tests/framework/template/run.sh board`), not on every pull request.
+
 ## Build path
 
 Build at the same absolute path when you compare two builds of one source. The evidence for this is limited, so the rule is only as strong as that.
@@ -113,7 +146,7 @@ A provisional schema and checker for it exist in this repository: the manifest s
 
 | Item | Source | Audience |
 | --- | --- | --- |
-| Firmware image | `build/app/zephyr/zephyr.bin` | Outward to customers through a private delivery channel only. In a public product repository, publish only its SHA-256, in the release manifest. Never attach the image, `.elf` or `.map` as a release asset or CI artefact |
+| Firmware image | `build/app/zephyr/zephyr.bin`, or the images of a [signed release](#signed-release-with-sysbuild-and-mcuboot) | Outward to customers through a private delivery channel only. In a public product repository, publish only its SHA-256, in the release manifest. Never attach the image, `.elf` or `.map` as a release asset or CI artefact |
 | `licences/` | The licence texts of what the image contains | Outward |
 | Outward SBOM | Reduced by the product from the SPDX 3.0 set of the full SBOM | Customers |
 | `release-manifest.json` | Schema version, product version, release tag, toolchain (SDK) version, build image (container, runner or host), build target, hashes of the bundle's items, the SHA-256 of the image, the firmware identity and the name of its algorithm. Per vendor project, its delivery tag and the hash of its hash list. Each module replaced under a new name. The schema refuses any other top-level field, so a product's own fields, such as a security counter, and any other delivery the build record does not cover go in `extensions` | Internal |
