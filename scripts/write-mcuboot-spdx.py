@@ -27,10 +27,10 @@ It refuses (exit 1) and writes nothing when the image is missing or empty, when 
 is missing or malformed or marks the MCUboot module dirty, off the manifest or in another state,
 when it lists more than one ``vX.Y.Z`` tag, when the recorded commit is not the manifest's pin,
 when the manifest has no such project, or when the checkout is missing or lacks the recorded
-commit. A malformed argument, a malformed ``SOURCE_DATE_EPOCH``, a build record that is not JSON
-when PyYAML is missing, or an
-output folder that holds the SPDX 2.3 or SPDX 3.0 documents of ``west spdx`` is a usage error
-(exit 2): ``check-spdx-output.py`` refuses an extra file there.
+commit. A malformed argument, a malformed ``SOURCE_DATE_EPOCH``, a build record or manifest that
+is not JSON when PyYAML is missing, or an output folder that holds the SPDX 2.3 or SPDX 3.0
+documents of ``west spdx`` is a usage error (exit 2): ``check-spdx-output.py`` refuses an extra
+file there.
 
 ``Created`` is ``SOURCE_DATE_EPOCH`` when it is set, so the same inputs give the same bytes; the
 document namespace is a version 5 UUID of the rest of the document. The document is UTF-8 with LF

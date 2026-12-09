@@ -512,6 +512,19 @@ class IdentityFallbackTest(unittest.TestCase):
         self.assertIn("supplier", result.stderr)
         _count, findings = check_sbom.check_dir(fixture.output.parent)
         self.assertIn("mcuboot-image.spdx: mcuboot: no supplier", findings)
+        self.assertIn("mcuboot-image.spdx: mcuboot: no purl or CPE", findings)
+
+    def test_github_owner_and_repository_are_lowercase_and_git_suffix_and_slash_are_accepted(self):
+        fixture = Fixture(self.root)
+        fixture.manifest.write_text(json.dumps({"manifest": {"projects": [
+            {"name": "mcuboot", "url": "https://github.com/ZephyrProject-RTOS/MCUboot.git/",
+             "revision": fixture.revision, "path": "bootloader/mcuboot"}]}}) + "\n")
+        result = fixture.run()
+        self.assertEqual(0, result.returncode, result.stderr)
+        source = packages(fixture.output.read_text(encoding="utf-8"))["mcuboot"]
+        self.assertEqual("Organization: zephyrproject-rtos", source["PackageSupplier"])
+        self.assertEqual([f"PACKAGE-MANAGER purl pkg:github/zephyrproject-rtos/mcuboot@{fixture.revision}"],
+                         source["ExternalRef"])
 
 
 class BlockYamlBuildRecordTest(unittest.TestCase):

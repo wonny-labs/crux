@@ -23,8 +23,8 @@ When the document differs, the check fails (exit 1) with one line that names the
 difference: a byte order mark, bytes that are not UTF-8, a carriage return, a line break character
 inside a line, the first differing line and the line expected there, or a difference at the end.
 The message never holds content of the document. That diagnosis never passes a document: the only
-pass is byte equality. A document larger than 1 MiB is refused without reading the rest. A
-malformed argument is a usage error (exit 2). Nothing is written. See
+pass is byte equality. A document larger than 1 MiB is refused without reading the rest, before
+the arguments are checked. A malformed argument is a usage error (exit 2). Nothing is written. See
 docs/product-composition.md#mcuboot-image.
 """
 
