@@ -25,7 +25,7 @@ covers (`--vector-to-sign digest`), the signer command reads those 32 bytes on i
 writes the raw ECDSA P-256 signature r||s (64 bytes) on its standard output, this script converts it
 to the DER form that MCUboot images carry, and imgtool inserts it into both outputs (`--fix-sig`, with
 `--fix-sig-pubkey` for the key hash entry). The key id recorded is `--key-id`. A signer that does not
-answer within `--signer-timeout` seconds (default 60) fails the run. `--key-id` and `--public-key` are
+answer within `--signer-timeout` seconds (default 60, above 0 and at most 3600) fails the run. `--key-id` and `--public-key` are
 refused with `--key`. This script never reads,
 generates or stores a private key itself.
 
@@ -160,6 +160,21 @@ def _security_counter(text):
     return value
 
 
+MAX_SIGNER_TIMEOUT = 3600.0
+
+
+def _signer_timeout(text):
+    # 0 or less would time out before the signer runs; nan, inf and very large values make subprocess
+    # fail with a traceback. The upper limit of one hour is a choice, long enough for a remote service.
+    try:
+        value = float(text)
+    except ValueError:
+        value = None
+    if value is None or not 0 < value <= MAX_SIGNER_TIMEOUT:
+        raise argparse.ArgumentTypeError("a number of seconds above 0 and at most 3600")
+    return value
+
+
 def _sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -262,8 +277,9 @@ def parse_arguments(argv):
     source.add_argument("--signer", help="an external signer command: digest on stdin, raw r||s on stdout")
     signing.add_argument("--public-key", type=Path, help="with --signer: the signer's public key (PEM)")
     signing.add_argument("--key-id", help="with --signer: the key id or key version to record (required)")
-    signing.add_argument("--signer-timeout", type=float, default=60.0,
-                         help="with --signer: seconds to wait for the signer's answer (default 60)")
+    signing.add_argument("--signer-timeout", type=_signer_timeout, default=60.0,
+                         help="with --signer: seconds to wait for the signer's answer, above 0 and at most 3600 "
+                              "(default 60)")
 
     comparing = commands.add_parser("compare", help="compare two signed images, signature entry excluded")
     comparing.add_argument("first", type=Path)

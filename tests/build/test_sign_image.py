@@ -380,6 +380,20 @@ class SignWithFakes(unittest.TestCase):
             with self.subTest(epoch=bad), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 self.tool.main(argv)
 
+    def test_the_signer_timeout_must_be_more_than_0_and_at_most_3600_seconds(self):
+        # 0 or less times out before the signer runs; nan, inf and very large values make subprocess fail
+        # with a traceback instead of a usage error.
+        for bad in ("0", "-1", "nan", "inf", "3600.5", "1e10", "soon"):
+            argv = ["sign", "--imgtool", str(self.imgtool), "--input", str(self.app), "--output-dir", str(self.out),
+                    "--version", "1.0.0", "--security-counter", "1", "--header-size", "0x400",
+                    "--slot-size", "4096", *self.signer_source(), "--signer-timeout", bad]
+            stderr = io.StringIO()
+            with self.subTest(timeout=bad):
+                with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit):
+                    self.tool.main(argv)
+                self.assertIn("--signer-timeout", stderr.getvalue())
+        self.assertEqual(self.calls(), [], "imgtool is not called after a refused timeout")
+
 
 def compiler():
     return os.environ.get("CC") if os.environ.get("CC") and shutil.which(os.environ["CC"]) else shutil.which("cc")
