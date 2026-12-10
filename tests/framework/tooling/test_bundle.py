@@ -44,8 +44,7 @@ SPDX = {
 }
 
 
-# The two workspaces of the rebuild comparison in CI and the lines that differed between them
-# (run 46205735360).
+# The two workspaces of the rebuild comparison in CI and the lines that differed between them.
 CI_TOPDIRS = ("/home/runner/work/_temp/first", "/home/runner/work/_temp/second/another/depth")
 CI_PATH_LINES = (
     'CONFIG_TF_PSA_CRYPTO_DISPATCH_DIR="{topdir}/modules/crypto/tf-psa-crypto/dispatch"\n'
