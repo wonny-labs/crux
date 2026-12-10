@@ -276,8 +276,11 @@ certificate a user has accepted is **not known**: no browser behaviour is shown.
 | Signature port | The scalar, for one signature | PSA imports it into a volatile key slot, signs and destroys the slot |
 
 "Exported" here means leaving the device, or reaching a management route, a command, a file area, an
-event or a log, or being returned by an operation that takes a session. The one accepted exception is the material
-call of `<crux/tls_certificate_start.h>` (ADR-0004 C4, A1). The TLS stack in the same image is the key's user, and Zephyr's credential interface takes key bytes on
+event or a log, or being returned by an operation that takes a session.
+The private key is never exported in that sense.
+The one accepted exception is `crux_tls_certificate_material_take()` in `<crux/tls_certificate_start.h>` (ADR-0004 C4, A1).
+It hands the PKCS #8 bytes to the image's TLS registration, so product adapter code holds the key while it registers it.
+The TLS stack in the same image is the key's user, and Zephyr's credential interface takes key bytes on
 both profiles, so the material holds them. An opaque PSA key would keep the scalar out of the TLS stack on the Mbed
 profile, but Zephyr's TLS credentials at the pinned revision take no key handle, and wolfSSL does not use PSA.
 
