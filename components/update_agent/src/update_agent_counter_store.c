@@ -19,8 +19,8 @@ typedef struct {
 typedef struct {
     crux_update_port_counter_result_t result;
     uint32_t value;      /* the highest counter of the valid slots, with OK */
-    int newest;          /* the slot of the newest valid record, or -1 */
-    uint32_t newest_seq; /* its sequence */
+    int keep;            /* the valid slot that holds value (ties: the newer sequence), or -1 */
+    uint32_t newest_seq; /* the newest sequence of the valid slots */
 } copy_info_t;
 
 static void put_u32(uint8_t *out, uint32_t value)
@@ -78,6 +78,7 @@ static bool geometry_ok(const update_counter_medium_t *medium)
     if (medium == NULL || medium->read == NULL || medium->write == NULL || medium->erase == NULL ||
         medium->write_block == 0 || medium->write_block > UPDATE_COUNTER_AREA_MAX ||
         medium->page_size == 0 || medium->page_size % medium->write_block != 0 ||
+        medium->native_unit == 0 || medium->page_size % medium->native_unit != 0 ||
         medium->size % medium->page_size != 0 || medium->size / medium->page_size < PAGES_MIN) {
         return false;
     }
@@ -149,7 +150,7 @@ static bool read_copy(const update_counter_medium_t *medium, uint32_t copy, copy
             return false;
         }
     }
-    out->newest = -1;
+    out->keep = -1;
     out->newest_seq = 0;
     out->value = 0;
     bool damaged = false;
@@ -160,17 +161,18 @@ static bool read_copy(const update_counter_medium_t *medium, uint32_t copy, copy
         if (slots[s].state != SLOT_VALID) {
             continue;
         }
-        if (out->newest < 0 || slots[s].counter > out->value) {
-            out->value = slots[s].counter; /* the higher valid slot; a store never lowers it */
-        }
-        if (out->newest < 0 || newer(slots[s].sequence, out->newest_seq) ||
-            (slots[s].sequence == out->newest_seq &&
-             slots[s].counter > slots[out->newest].counter)) {
-            out->newest = (int)s;
+        if (out->keep < 0 || newer(slots[s].sequence, out->newest_seq)) {
             out->newest_seq = slots[s].sequence;
         }
+        /* The slot that holds the copy's value is the one a store must not overwrite. */
+        if (out->keep < 0 || slots[s].counter > out->value ||
+            (slots[s].counter == out->value &&
+             newer(slots[s].sequence, slots[out->keep].sequence))) {
+            out->keep = (int)s;
+            out->value = slots[s].counter;
+        }
     }
-    if (out->newest >= 0) {
+    if (out->keep >= 0) {
         out->result = CRUX_UPDATE_PORT_COUNTER_OK;
     } else {
         out->result = damaged ? CRUX_UPDATE_PORT_COUNTER_CORRUPT : CRUX_UPDATE_PORT_COUNTER_EMPTY;
@@ -204,8 +206,9 @@ bool update_counter_store_store(const update_counter_medium_t *medium, uint32_t 
     if (info.result == CRUX_UPDATE_PORT_COUNTER_OK && value < info.value) {
         return false; /* never lower a valid copy */
     }
-    uint32_t slot = info.newest < 0 ? 0u : 1u - (uint32_t)info.newest;
-    uint32_t sequence = info.newest < 0 ? 1u : info.newest_seq + 1u;
+    /* Overwrite the slot that does not hold the copy's value, so a cut leaves that value. */
+    uint32_t slot = info.keep < 0 ? 0u : 1u - (uint32_t)info.keep;
+    uint32_t sequence = info.keep < 0 ? 1u : info.newest_seq + 1u;
     uint32_t offset = 0;
     if (!update_counter_slot_offset(medium, copy, slot, &offset)) {
         return false;

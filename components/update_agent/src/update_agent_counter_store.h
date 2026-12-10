@@ -20,8 +20,8 @@
  * another slot is damage, not data.
  *
  * Each slot reads as one of: valid (the record decodes for that copy and slot, and the rest of the
- * record area is zero bytes), erased (every byte
- * of the record area is 0x00, or every byte is 0xFF), damaged (anything else) or unreadable. Both
+ * record area is zero bytes), erased (every byte of the record area is 0x00, or every byte is
+ * 0xFF), damaged (anything else) or unreadable. Both
  * erased patterns count, because an eMMC reports its erased content per device (0x00 or 0xFF) and
  * a discarded block may read either; the module never assumes one.
  *
@@ -32,12 +32,18 @@
  *   - no slot valid, at least one damaged     -> CORRUPT
  *
  * Store writes one slot of the copy and leaves the copy's other slot and the other copy alone: the
- * slot that does not hold the copy's newest valid record (by sequence, serial number arithmetic),
- * or slot 0 when the copy has no valid record. It erases that slot's page, writes the record with
- * the newest sequence plus 1, and reads it back. A cut at any point leaves the newest valid record
- * of the copy in place, so the copy then reads as its previous value or the new one; a copy that
- * had no valid record reads as EMPTY, CORRUPT or the new value. The store refuses a value below the
- * copy's value and refuses when a slot of the copy cannot be read.
+ * slot that does not hold the copy's value (the valid slot with the highest counter; between equal
+ * counters, the newer sequence in serial number arithmetic), or slot 0 when the copy has no valid
+ * record. It erases that slot's page, writes the record with the newest valid sequence plus 1, and
+ * reads it back. A cut at any point leaves the record that holds the copy's value in place, and
+ * each slot lies in native units of its own (page_size is a multiple of native_unit), so the copy
+ * then reads as its previous value or the new one; a copy that had no valid record reads as EMPTY,
+ * CORRUPT or the new value. The store refuses a value below the copy's value and refuses when a
+ * slot of the copy cannot be read.
+ *
+ * Security limit: the CRC detects damage, not tampering. Whoever can write the medium can forge a
+ * record, erase both copies or restore an older image of the area. Only a medium that admits
+ * trusted writers alone, such as eMMC RPMB, closes that.
  *
  * Not reentrant: the update agent's lock serialises every port call.
  */

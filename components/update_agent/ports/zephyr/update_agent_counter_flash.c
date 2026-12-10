@@ -9,7 +9,13 @@
  * uniform over the partition; the write block from flash_area_align(). Erasing uses
  * flash_area_flatten(), which erases where the device needs an erase and writes the erased value
  * where it does not. The store reads every record back after its write. On crux,flash-disk every
- * write and erase call is flushed before it returns (zephyr/drivers/flash/flash_disk.c).
+ * write and erase call is flushed before it returns (zephyr/drivers/flash/flash_disk.c). The
+ * partition starts on a native unit (CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT) and
+ * holds at least four of them, and the store refuses an erase page that is not whole native units.
+ *
+ * Security limit: CRC-32 detects damage, not tampering. Without RPMB, anyone who can write the eMMC
+ * user area can forge a record, erase both copies or restore an older image of the partition, and
+ * so lower the floor; see docs/update-agent-contract.md.
  *
  * The partition holds nothing else. No Crux call erases or formats it: keep it out of every file
  * system, settings area and factory-reset erase of the product (docs/update-agent-contract.md).
@@ -20,10 +26,20 @@
 
 #include <zephyr/drivers/flash.h>
 #include <zephyr/storage/flash_map.h>
+#include <zephyr/toolchain.h>
 
 #if !PARTITION_EXISTS(crux_update_counter_partition)
 #error "The counter store provider needs the partition crux_update_counter_partition"
 #endif
+
+#define NATIVE_UNIT CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT
+
+/* Each slot in native units of its own, so a torn write cannot reach a second slot or copy. The
+ * runtime check adds that the erase page is a whole number of native units. */
+BUILD_ASSERT(PARTITION_OFFSET(crux_update_counter_partition) % NATIVE_UNIT == 0,
+             "crux_update_counter_partition must start on a native unit");
+BUILD_ASSERT(PARTITION_SIZE(crux_update_counter_partition) >= 4 * NATIVE_UNIT,
+             "crux_update_counter_partition needs at least four native units");
 
 static bool area_read(void *context, uint32_t offset, void *data, uint32_t length)
 {
@@ -80,6 +96,7 @@ static bool open_medium(const struct flash_area **fa, update_counter_medium_t *m
         .size = (uint32_t)size,
         .page_size = page,
         .write_block = flash_area_align(*fa),
+        .native_unit = NATIVE_UNIT,
     };
     return true;
 }

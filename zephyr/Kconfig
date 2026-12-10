@@ -389,9 +389,31 @@ config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
       copies on the partition crux_update_counter_partition, for example in the eMMC user area
       through the crux,flash-disk driver: at least four erase pages of one size, each copy in two
       record slots at the two ends of the partition, a record with its own sequence number and
-      CRC-32, read back after every write. Keep the partition out of every file system, settings
-      area and factory-reset erase. The composition still supplies the corrupt-store report
-      (crux_update_port_counter_corrupt()) and calls the provisioning step.
+      CRC-32, read back after every write. The partition must start on a native unit and hold at
+      least four native units (CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT), and each
+      erase page must be a whole number of native units. Keep the partition out of every file
+      system, settings area and factory-reset erase. The composition still supplies the
+      corrupt-store report (crux_update_port_counter_corrupt()) and calls the provisioning step.
+
+      Security limit: the CRC detects damage, not tampering. Anyone who can write the eMMC user
+      area can forge a record, erase both copies or restore an older image of the partition, and
+      so lower the floor; erasing both copies lowers it to the running image's counter without
+      a security event. This store does not meet the contract's requirement that only trusted
+      code may write the store. RPMB, with the closed security configuration, is the planned
+      remedy.
+
+config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT
+    int "Largest unit a torn write may damage on the counter partition, in bytes"
+    depends on CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
+    default 4096
+    range 512 1048576
+    help
+      The device's native unit: the largest range that one torn write may leave indeterminate
+      (for an eMMC, its native sector; 4096 is the unit the eMMC trailer replay models). The
+      build refuses a partition that does not start on it or holds fewer than four of it, and
+      the store refuses an erase page that is not a whole number of it, so a torn write cannot
+      reach a second slot or the other copy. The value for a product's eMMC part is not
+      verified.
 
 config CRUX_UPDATE_AGENT_COUNTER
     bool "Experimental: refuse an image whose security counter is below the stored minimum"
