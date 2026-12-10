@@ -336,7 +336,7 @@ def runPublish(String name) {
             try {
                 def scmVars = checkout scm
                 unarchive mapping: ['**': 'build/publish/archive/']
-                withEnv(["GIT_COMMIT=${scmVars.GIT_COMMIT}"]) {
+                withEnv(["GIT_COMMIT=${scmVars.GIT_COMMIT ?: ''}"]) {
                     withCredentials([string(credentialsId: env.CRUX_AZURE_ARTIFACTS_CREDENTIALS.trim(), variable: 'AZURE_DEVOPS_EXT_PAT')]) {
                         sh 'scripts/ci/jenkins/publish-azure-artifacts.sh build/publish/archive'
                     }

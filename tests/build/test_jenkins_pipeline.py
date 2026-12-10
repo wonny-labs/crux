@@ -398,7 +398,8 @@ class PublishTest(unittest.TestCase):
         # In a node block, checkout returns the SCM variables and does not set them in env
         # (SCMStep.java of workflow-scm-step), so the commit is passed on explicitly.
         self.assertIn("def scmVars = checkout scm", self.publish)
-        self.assertRegex(self.publish, r"withEnv\(\[\"GIT_COMMIT=\$\{scmVars\.GIT_COMMIT\}\"\]\) \{\n"
+        # An absent value must reach the script as empty, not as the text "null".
+        self.assertRegex(self.publish, r"withEnv\(\[\"GIT_COMMIT=\$\{scmVars\.GIT_COMMIT \?: ''\}\"\]\) \{\n"
                                        r"\s+withCredentials\(")
 
     def test_the_token_is_bound_only_around_the_publish_script_on_the_agent(self):
