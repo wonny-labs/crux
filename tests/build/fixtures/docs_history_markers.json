@@ -1,0 +1,217 @@
+{
+  "docs/access-contract.md": {
+    "date": 3,
+    "issue": 10
+  },
+  "docs/architecture.md": {
+    "issue": 14
+  },
+  "docs/board-image-profiles.md": {
+    "date": 18,
+    "issue": 3
+  },
+  "docs/boot-composition.md": {
+    "issue": 3
+  },
+  "docs/boot-emmc-backend-prototype.md": {
+    "date": 2,
+    "issue": 6,
+    "run": 1
+  },
+  "docs/boot-emmc-boot-path.md": {
+    "date": 1
+  },
+  "docs/boot-image-inspection.md": {
+    "issue": 2
+  },
+  "docs/boot-overview.md": {
+    "issue": 9
+  },
+  "docs/boot-porting-rt1062.md": {
+    "issue": 11
+  },
+  "docs/boot-reproducibility.md": {
+    "issue": 1
+  },
+  "docs/ci-zephyr-shards.md": {
+    "issue": 1
+  },
+  "docs/ci.md": {
+    "date": 1
+  },
+  "docs/cli-contract.md": {
+    "date": 1,
+    "issue": 1
+  },
+  "docs/cli-over-ssh.md": {
+    "issue": 2
+  },
+  "docs/compatibility-table.md": {
+    "issue": 2
+  },
+  "docs/configuration-contract.md": {
+    "issue": 2
+  },
+  "docs/credential-store.md": {
+    "issue": 11
+  },
+  "docs/design/logging-design.md": {
+    "issue": 7
+  },
+  "docs/design/serial-design.md": {
+    "issue": 5
+  },
+  "docs/design/system-health-design.md": {
+    "issue": 5
+  },
+  "docs/design/time-design.md": {
+    "date": 1,
+    "issue": 2
+  },
+  "docs/driver-review-checklist.md": {
+    "date": 1
+  },
+  "docs/emmc-reliance-composition.md": {
+    "issue": 3
+  },
+  "docs/emmc-reliance-physical-gate.md": {
+    "issue": 6,
+    "run": 1
+  },
+  "docs/file-composition-interface.md": {
+    "issue": 1
+  },
+  "docs/file-contract.md": {
+    "issue": 6
+  },
+  "docs/file-service-contract.md": {
+    "issue": 4
+  },
+  "docs/framework/capabilities.md": {
+    "date": 1
+  },
+  "docs/framework/first-change.md": {
+    "date": 1
+  },
+  "docs/framework/roadmap.md": {
+    "date": 1
+  },
+  "docs/glossary.md": {
+    "issue": 2
+  },
+  "docs/https-composition.md": {
+    "issue": 4
+  },
+  "docs/management-glossary.md": {
+    "issue": 2
+  },
+  "docs/management-in-a-product.md": {
+    "issue": 11
+  },
+  "docs/microsd-physical-gate.md": {
+    "issue": 5
+  },
+  "docs/native-interface-policy.md": {
+    "issue": 21
+  },
+  "docs/native-management-composition.md": {
+    "issue": 2
+  },
+  "docs/network-settings-service.md": {
+    "issue": 7,
+    "run": 4
+  },
+  "docs/networking-contract.md": {
+    "issue": 2
+  },
+  "docs/porting-to-a-new-board.md": {
+    "date": 1,
+    "issue": 1
+  },
+  "docs/product-dependencies.md": {
+    "issue": 1
+  },
+  "docs/psa-crypto-design.md": {
+    "issue": 15
+  },
+  "docs/reboot-service.md": {
+    "issue": 3,
+    "run": 5
+  },
+  "docs/secure-boot-and-update-review.md": {
+    "issue": 39,
+    "run": 2
+  },
+  "docs/secure-boot-bench-session.md": {
+    "issue": 23
+  },
+  "docs/secure-boot-board-test-procedure.md": {
+    "issue": 12
+  },
+  "docs/secure-boot-verification-ladder.md": {
+    "issue": 3
+  },
+  "docs/secure-management-review.md": {
+    "date": 5,
+    "issue": 33
+  },
+  "docs/security-event-contract.md": {
+    "date": 1,
+    "issue": 3
+  },
+  "docs/sftp-design.md": {
+    "issue": 4
+  },
+  "docs/shared-hardware-modules.md": {
+    "date": 1
+  },
+  "docs/ssh-integrated-image.md": {
+    "issue": 1,
+    "run": 1
+  },
+  "docs/ssh-provider-contract.md": {
+    "issue": 1
+  },
+  "docs/ssh-wolf-provider.md": {
+    "issue": 1,
+    "run": 1
+  },
+  "docs/status-configuration-services.md": {
+    "issue": 10
+  },
+  "docs/thread-sync.md": {
+    "issue": 4
+  },
+  "docs/time-contract.md": {
+    "issue": 2
+  },
+  "docs/tls-certificate.md": {
+    "date": 2
+  },
+  "docs/update-agent-contract.md": {
+    "date": 12,
+    "issue": 4
+  },
+  "docs/vendor-kits.md": {
+    "date": 3
+  },
+  "docs/web-contract.md": {
+    "issue": 6
+  },
+  "docs/web-e2e-native.md": {
+    "issue": 1,
+    "run": 1
+  },
+  "docs/web-management-apis.md": {
+    "issue": 27,
+    "run": 2
+  },
+  "docs/web-session.md": {
+    "date": 2,
+    "issue": 16,
+    "run": 1
+  },
+  "patches/zephyr/README.md": {
+    "issue": 5
+  }
+}
