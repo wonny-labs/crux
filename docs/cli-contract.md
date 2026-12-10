@@ -374,7 +374,7 @@ These apply. Their reasons are in the [record](cli-validation.md).
 | An empty or overlong name at the setup prompt | `invalid name` at once |
 | A password over 128 bytes at the login prompt | `crux_access_login_password` with length 129 and a zeroed buffer |
 | An abandoned password prompt | Gives up after 60 read timeouts, and clears |
-| One byte per read | Always |
+| One byte per read | Always. A paste can outrun the receive ring sooner. |
 | Session check while reading a stream | Every 256 bytes |
 | Writes with no session | Three timed-out attempts, then a transport failure |
 | Retry pause | 5 s, after every cycle, with an event per attempt |

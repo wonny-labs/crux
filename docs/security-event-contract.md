@@ -23,7 +23,7 @@ Provider of the Access event port: object target `crux_security_event_access_por
 | Public contract, identifier table, portable core (ring, admission, sequence numbers, read, counters) | Built |
 | Drain to Logging on a low-priority thread | Built |
 | Recording fake of the public contract | `tests/security_event/fake`, for consumers' Host tests |
-| Providers of other components' event ports | Access (`crux_security_event_access_port`), credential store (`crux_credential_security_events`, in the store's component, because this component names no storage type), [command line and file service](#from-the-command-line-and-file-service-ports), [SSH adapter](#from-the-ssh-adapter-port), [web session](#from-the-web-session-port), [network settings](network-settings-service.md#security-events), [reboot](reboot-service.md#security-events), [update agent](#from-the-update-agent-port) and TLS certificate |
+| Providers of other components' event ports | Access (`crux_security_event_access_port`), credential store (`crux_credential_security_events`, in the store's component, because this component names no storage type), [command line and file service](#from-the-command-line-and-file-service-ports) (`crux_cli_security_events`, `crux_file_service_security_events`), [SSH adapter](#from-the-ssh-adapter-port), [web session](#from-the-web-session-port), [network settings](network-settings-service.md#security-events) (`crux_network_settings_security_events`), [reboot](reboot-service.md#security-events) (`crux_reboot_security_events`), [update agent](#from-the-update-agent-port) (`crux_update_agent_security_events`) and TLS certificate. The credential store's port is `crux_credential_port_event`. |
 | Services that emit | Credential store, configuration service, network settings service, reboot service, file service, command line, TLS certificate, web session and the SSH access adapter |
 | No emitter | `web.tls_failed`. An SSH refusal before a first callback is **reserved**: no identifier and no event. |
 | Update agent and web session emitters | Tested on the Host only. No composition outside `tests/` links the update agent provider. |
@@ -399,7 +399,7 @@ They were taken without the owner, and apply until the owner changes them. Their
 | # | Point | Choice |
 | --- | --- | --- |
 | 1 | A name for a record | `crux_security_event_name(id)` gives a record's name, which a read result does not hold |
-| 2 | Cursor ahead of the numbering | Restarts at the oldest record |
+| 2 | Cursor ahead of the numbering | Restarts at the oldest record. This does not detect every reset. |
 | 3 | Sequence wrap | Skips zero |
 | 4 | Forging a Crux event | `event.lost` passed to an emit records `event.unknown`, counted. `crux_security_event_init` refuses a project name equal to any Crux name, and a name used twice. Only exact names are refused, so `access.other` and `event.lost.x` are allowed. |
 | 5 | Fields the proposal gives no rule for | A channel above 3 or a source length other than 0, 4 or 8 is omitted and counted. A result out of range becomes `FAILED` and is counted. |
@@ -408,7 +408,7 @@ They were taken without the owner, and apply until the owner changes them. Their
 | 8 | Which lines the counts cover | `delivered` and `log_errors` count every line, including `event.lost` |
 | 9 | What counts as `dropped` | Also a NULL event, an ISR call and a call before init, each without a number. The next `event.lost` includes them in `count`. |
 | 10 | Pacing `event.lost` | At most one in a burst, which spans wakes. A later loss waits for the next burst, and is then reported. A burst must be 2 or more lines, or the build fails. |
-| 11 | Order of `seq` in the log | An `event.lost` line can carry a number above records still pending, because it takes the next number |
+| 11 | Order of `seq` in the log | An `event.lost` line can carry a number above records still pending, because it takes the next number. A reader sorts by `seq`. |
 | 12 | The drain's wake | A binary signal, and a timed wake after 1000 ms with nothing signalled |
 | 13 | Read when the ring lock times out, or access control gives an unexpected result | `NOT_READY` |
 | 14 | Wall time that would be negative, or a valid clock with source `NONE` | `clock=none` |

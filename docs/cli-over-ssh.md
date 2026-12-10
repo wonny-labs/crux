@@ -24,6 +24,7 @@ Run results are in the [SSH validation record](ssh-validation.md).
 | A composition that selects SSH | `CONFIG_CRUX_SSH` and `CONFIG_CRUX_SSH_CLI`, on `native_sim` only. A product composition and its host key handling are not built. | `zephyr/Kconfig`, `tests/native/management_ssh/` |
 
 An image selects the real entry points with `CRUX_SSH_CLI_COMMAND_LINE`. Without it the refusing ones link, so the image fails closed.
+On the Host, the `crux_ssh_cli` target holds the refusing sources, and `crux_ssh_cli_sessions` holds the real ones.
 
 ## How a session runs
 
@@ -123,14 +124,14 @@ Their reasons and alternatives are in the [record](ssh-validation.md).
 | 1 | How the entry points reach the provider's `read`, `write` and `close`. The shared table has `.context = NULL`, and the contract does not say. | `crux_ssh_cli_set_provider()`, a private call that a composition makes before `start()`. Until it succeeds, every session gets 255. |
 | 2 | An image with no command line, such as the settings probe, links the table and so the entry points | A composition selects the real ones with `CRUX_SSH_CLI_COMMAND_LINE`. Without it `crux_ssh_cli_refuse.c` links, so `Ssh.cli_stub` and the provider's own images work with no command line. |
 | 4 | Where a session's `crux_cli_context_t` lives | On the worker's stack |
-| 5 | Keeping the context the size that the core was built with, on Zephyr, where the composition compiles this source with no `crux_cli_adapter` target | `sources.cmake` copies `CONFIG_CRUX_CLI_LINE_MAX` and `CONFIG_CRUX_CLI_TOKENS_MAX` onto the source. `test-compile.sh` checks the flags, and the image raises the limit to 400 and runs a line of that length. |
+| 5 | Keeping the context the size that the core was built with, on Zephyr, where the composition compiles this source with no `crux_cli_adapter` target | `sources.cmake` copies `CONFIG_CRUX_CLI_LINE_MAX` and `CONFIG_CRUX_CLI_TOKENS_MAX` onto the source. `test-compile.sh` checks the flags, and the image raises the limit to 400 and runs a line of that length. A mismatch overruns memory with no error. |
 | 6 | A session that cannot start | 255, and the channel is not touched, not even `close` |
-| 7 | Shell exit status at client EOF | 1, as the contract's snippet has it |
+| 7 | Shell exit status at client EOF | 1, as the contract's snippet has it. Scripts should use exec. |
 | 8 | `close` | Called once before returning on every session that started |
 | 9 | History, which the issue names | None, as accepted rule L6 says |
 | 11 | Echo of a byte above 0x7F, including 0x9B | Declared and pinned as the same as serial. |
 | 14 | OpenSSH case in CI | None. `test-openssh.sh` is local, as the provider's script is. |
-| 15 | `CONFIG_CRUX_CLI_LINE_MAX`, which can reach 4096, and grows a context on a fixed worker stack | `crux_ssh_cli.c` refuses to compile above `CRUX_SSH_CLI_LINE_MAX_ON_STACK`, 1024 by default. A composition raises the worker's stack first, then this. `Ssh.cli_line_at_the_stack_bound` and `Ssh.cli_line_over_the_stack_bound` hold it. |
+| 15 | `CONFIG_CRUX_CLI_LINE_MAX`, which can reach 4096, and grows a context on a fixed worker stack | `crux_ssh_cli.c` refuses to compile above `CRUX_SSH_CLI_LINE_MAX_ON_STACK`, 1024 by default. A composition raises the worker's stack first, then this. `Ssh.cli_line_at_the_stack_bound` and `Ssh.cli_line_over_the_stack_bound` hold it. The value of 1024 is a judgement, not a measurement. |
 | 16 | A build with the command line that lacks a target these suites need | `tests/ssh/cli/CMakeLists.txt` stops at configuration. A build that deselects the CLI, Serial or Thread says so and carries on. Only the second path has run, with `CRUX_BUILD_CLI=OFF`. |
 
 ## Declared limits

@@ -3,7 +3,7 @@
 Status: dated record. The work and runs below date from November and December 2026. This page was assembled on 2026-12-10.
 
 Reader: someone who checks how the security event component was delivered or what a run found.
-It keeps, word for word, the text that the reference pages held before they were cut to the current state.
+It keeps the sections and passages that were cut or condensed from those pages, as written, with links adjusted. Small wording edits are in Git history.
 It is not the home of current rules: those are on the linked pages.
 
 ## From [`security-event-contract.md`](security-event-contract.md)

@@ -336,7 +336,7 @@ Their reasons are in the [record](ssh-validation.md).
 
 | # | Decision |
 | --- | --- |
-| 1 | The symbols of [the table above](#selecting-ssh-the-kconfig-symbols), and `CONFIG_CRUX_SSH` as the selector, with no `crux::ssh` target |
+| 1 | The symbols of [the table above](#selecting-ssh-the-kconfig-symbols), and `CONFIG_CRUX_SSH` as the selector, with no `crux::ssh` target. These are public configuration names, which `CONTRIBUTING.md` says to review. |
 | 2 | `CONFIG_CRUX_SSH` depends on `NET_SOCKETS`, not `NET_TCP`, and the composition stops when the symbol dropped out |
 | 3 | The wolfSSH sources keep their own warnings, with `-Wno-error` on those files only, set by `crux_ssh_wolf_settings()` when `CONFIG_CRUX_SSH` is on |
 | 4 | The image is a declared test image, and the host key is in test form with three guards |

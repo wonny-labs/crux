@@ -34,7 +34,7 @@ The PSA provider is in `components/tls_certificate/ports/psa`, and the event pro
 | Credential store | Real in `store.c`, over the File fake with the store's test-only protection. Faked in the other suites, for fault injection. |
 | Hash, signature and random source | Faked in the Host suites: real SHA-256, but the "signature" is not ECDSA. Real PSA ports on TF-PSA-Crypto in `tests/tls_certificate/psa`, which CI does not run. |
 | wolfPSA signing and wolfSSL loading the key and certificate | Run on `native_sim` in [the services image](native-management-services.md). A run, not a qualification. |
-| Registration with Zephyr's TLS credentials | Not built in the `native_sim` images, which serve the declared test certificate. The [Mbed management image](rt1060-mbed-management-image.md) and the RT1060 bench image build it. Physical verification: no board evidence exists for either. |
+| Registration with Zephyr's TLS credentials | Not built in the `native_sim` images, which serve the declared test certificate. The [Mbed management image](rt1060-mbed-management-image.md) and the RT1060 bench image build it. The bench image refuses to start. Physical verification: no board evidence exists for either. |
 
 What is not shown is listed under [Limits](#limits). The evidence level is in [Component readiness](component-readiness.md).
 
@@ -401,4 +401,30 @@ These are security-sensitive and open. **An independent review PASS and green CI
 | C | `psa_sign_hash` used by a consumer, outside the qualified PSA subset | Accept for review, and qualify it on wolfPSA before a Wolf-profile composition. A `native_sim` run on wolfPSA is not a qualification. |
 | D | The event identifiers `web.certificate_rejected` and `web.certificate_unusable` and their classes | Accept |
 
-The other design choices, with their reasons and alternatives, are in the [validation record](tls-certificate-validation.md). They apply until changed.
+## Decisions for review
+
+These were taken without the owner, and apply until the owner changes them.
+Their reasons and alternatives are in the [validation record](tls-certificate-validation.md).
+
+| # | Decision |
+| --- | --- |
+| 1 | A component of its own, `components/tls_certificate`, with a public header for sessions and an adapter for the composition |
+| 2 | The module reads no clock. The reference notBefore is 2026-01-01, and notAfter `99991231235959Z`. |
+| 3 | The TLS stack gets the key as PKCS #8 bytes through the composition-only adapter |
+| 4 | The adapter target links the credential adapter, so the existing boundary rule covers it |
+| 5 | The identifiers: `web.certificate_rejected`, 0x0603, routine like `config.rejected`, for an upload; `web.certificate_unusable`, 0x0604, change class like `credential.slot_invalid`, for the stored certificate refused at start |
+| 6 | A stored certificate refused at start fails closed and is never regenerated there |
+| 7 | DER only, one certificate, dates not checked, and the meaning of extension values not checked |
+| 8 | Refusal classes: malformed, invalid, key mismatch, too large |
+| 9 | The lock is polled, so a busy module answers `BUSY` |
+| 10 | Two certificate buffers; a change returns `BUSY` while both are held |
+| 11 | The self-signed profile in [the table above](#what-the-device-generates), with no key identifiers |
+| 12 | The fingerprint is also available without a session, through the adapter |
+| 13 | At most 4 alternative names, and a common name of 1 to 64 safe characters |
+| 14 | The request asks only for alternative names |
+| 16 | "Format" includes what a client's decoder needs: string types and their content in names, the time form for each year, the structure of five extension values, and no unknown critical extension |
+| 17 | TeletexString content is accepted unchecked |
+| 18 | The differential test links the Host's OpenSSL `libcrypto`, and only when CMake finds its headers; otherwise it is skipped with a message |
+| 19 | The key record read at start is copied into a static buffer, cleared before start returns |
+| 20 | The module's lock is taken after `crux_access_check` and held across `crux_credential_write`, the Access session getters and the event emit. It is recorded in the [gate's lock order](plans/secure-management-gate-decisions.md#rules-across-the-contracts). |
+| 21 | One more Sync mutex, beyond the eight the gate record already counts as claimed. |

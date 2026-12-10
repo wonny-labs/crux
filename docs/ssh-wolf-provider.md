@@ -286,25 +286,25 @@ Their reasons and the effect of changing them are in the [record](ssh-validation
 | --- | --- |
 | 1 | Native Zephyr threads and static stacks in the provider, and no `crux::thread` |
 | 2 | Non-blocking socket calls and a poll of at most 50 ms |
-| 3 | `wolfSSH_CTX_SetChannelReqAnyCb` decides every channel request |
+| 3 | `wolfSSH_CTX_SetChannelReqAnyCb` decides every channel request. `pty-req` and `window-change` are accepted, with `WOLFSSH_TERM` off |
 | 4 | `sftp_open` runs as soon as the request is granted, before the client's `SSH_FXP_INIT` |
-| 5 | Refusal past the limit is the version line and a plain `SSH_MSG_DISCONNECT` with reason 12, in one non-blocking send from the listener, and the socket stays half closed for 500 ms, for at most two refusals at a time |
+| 5 | Refusal past the limit is the version line and a plain `SSH_MSG_DISCONNECT` with reason 12, in one non-blocking send from the listener, and the socket stays half closed for 500 ms, for at most two refusals at a time. A composition counts two more sockets. |
 | 6 | A logged-in connection with no session polls `session_alive` every 30 s |
 | 7 | Only a finished SFTP request resets the SFTP idle timer, and `SSH_MSG_IGNORE` does not, by the loop's construction and with no test of its own |
 | 8 | An IPv4-mapped IPv6 address is that IPv4 source for the delay key |
 | 9 | The attachment is taken before the login, and a full pool is a denial with no verification |
-| 10 | IPv4 listener only |
+| 10 | IPv4 listener only. The address and delay code handle IPv6, tested on the Host only. |
 | 11 | The window defaults to 16 KiB: see [Resource use](#resource-use) |
 | 12 | `mlkem768x25519-sha256` is off by default |
 | 13 | The server's version string is `SSH-2.0-Crux`, with no library version |
 | 15 | wolfSSH stays out of default CI, and no workflow runs `scripts/test-ssh-provider.sh` |
-| 17 | `io_receive` hands back after 16 KiB with a 1 ms sleep, as if the socket were empty |
+| 17 | `io_receive` hands back after 16 KiB with a 1 ms sleep, as if the socket were empty. It bounds a connection to about 16 MB/s. |
 | 18 | While `wolfSSH_stream_exit` runs, a send that would block waits for room, for up to 2 s. It is not retried from the worker loop. |
 | 19 | wolfSSH's `MAX_PACKET_SZ` stays, because RFC 4253 section 6.1 requires packets up to 35,000 bytes. The [heap rule](#resource-use) allows for it |
-| 20 | **Pre-auth connection exhaustion stays, as a limit** (CWE-400, which OpenSSH's `MaxStartups` addresses; the slot lockout). `max_connections` silent clients hold every slot for `auth_timeout_ms`, and a real user is refused meanwhile. |
+| 20 | **Pre-auth connection exhaustion stays, as a limit** (CWE-400, which OpenSSH's `MaxStartups` addresses; the slot lockout). `max_connections` silent clients hold every slot for `auth_timeout_ms`, and a real user is refused meanwhile. A composition chooses the two numbers. |
 | 22 | **A user key whose blob is not its type's exact form is refused before `key_check`**, and counts as an attempt on the connection, as an RSA key does |
 | 24 | **Replacing the host key is not built.** No command or route calls `crux_credential_key_replace()`. |
-| 26 | The stored host key image formats a blank disk only when the test passes `format` |
+| 26 | The stored host key image formats a blank disk only when the test passes `format`. A product composition sets its own medium policy. |
 | 27 | `Ssh.wire_mutations` uses the build's compiler, and GCC where that compiler lacks the sanitizer runtimes, and fails if neither has them |
 | 29 | **The provider reports the attempt limit** through the optional callback `auth_limit(context, peer)`, once on the worker, when `wolfSSH_accept()` fails with `WS_USER_AUTH_E` before a login and the provider is not stopping. See [the unverified parts](#the-attempt-limit-report-is-unverified-on-wolfssh) |
 
@@ -355,7 +355,7 @@ The provider wipes a password from wolfSSH's input buffer once the callback retu
 | Stored host key | Shown on `native_sim` for the store's ports on wolfPSA. The Access ports in that image are fakes. Nothing ran on TF-PSA-Crypto, which has no Ed25519. |
 | Product handling of the host key | **Test only.** `tests/zephyr/ssh_provider/src/main.c` keeps the private key in a static buffer for the life of the process and never wipes it, because `start()` borrows the bytes until `stop()`. A product composition needs rules like those for the TLS key hand-off, an open owner question: decision B of [the TLS certificate model](tls-certificate.md#owner-decisions-needed-before-adoption). |
 | Replacing the host key, reading its fingerprint under `access.manage` | Not built: decision 24, and the `device fingerprint` command of the [CLI contract](cli-contract.md#what-exists) |
-| RT1060-EVKB size and the provider beside the TLS socket backend on a board | Compile results only, in the [record](ssh-validation.md) |
+| RT1060-EVKB size and the provider beside the TLS socket backend on a board | Compile results only, in the [record](ssh-validation.md). The recorded figures predate the wire check module. |
 | SFTP file transfer in this test image | The file port refuses every operation. See [the SFTP design](sftp-design.md). |
 | WinSCP, `ssh-audit`, OpenSSH 10.1, IPv6 through the provider | WinSCP: see [the SFTP design](sftp-design.md#winscp). The others are not run. IPv6: decision 10. |
 
