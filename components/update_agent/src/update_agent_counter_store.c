@@ -52,9 +52,10 @@ void update_counter_record_encode(uint32_t copy, uint32_t slot, uint32_t sequenc
     put_u32(&out[CRC_OFFSET], update_record_crc32(out, CRC_OFFSET));
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): fields in record order
+// NOLINTBEGIN(bugprone-easily-swappable-parameters): fields in record order
 bool update_counter_record_decode(const uint8_t bytes[UPDATE_COUNTER_RECORD_SIZE], uint32_t copy,
                                   uint32_t slot, uint32_t *sequence, uint32_t *counter)
+// NOLINTEND(bugprone-easily-swappable-parameters)
 {
     if (get_u32(&bytes[CRC_OFFSET]) != update_record_crc32(bytes, CRC_OFFSET) ||
         get_u32(&bytes[0]) != UPDATE_COUNTER_RECORD_MAGIC ||
@@ -100,6 +101,7 @@ bool update_counter_slot_offset(const update_counter_medium_t *medium, uint32_t 
     return true;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a range, then the byte it must hold
 static bool uniform(const uint8_t *bytes, uint32_t length, uint8_t value)
 {
     for (uint32_t i = 0; i < length; i++) {

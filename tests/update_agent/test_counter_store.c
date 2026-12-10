@@ -738,6 +738,7 @@ typedef enum {
 static const char *const start_names[STARTS] = {"empty", "one slot", "two slots", "newer lower",
                                                 "corrupt"};
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the start state, then the copy
 static void prepare(start_t start, uint32_t copy)
 {
     switch (start) {
