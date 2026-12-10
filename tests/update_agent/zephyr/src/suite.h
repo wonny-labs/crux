@@ -74,7 +74,8 @@ void composition_set_running_slot(bool present, crux_image_slot_t slot);
 typedef enum {
     COMPOSITION_STANDBY_PRESENT = 0, /**< the standby public key */
     COMPOSITION_STANDBY_ABSENT = 1,  /**< false: the composition has no standby key */
-    COMPOSITION_STANDBY_BROKEN = 2   /**< true, with a length one byte short */
+    COMPOSITION_STANDBY_BROKEN = 2,  /**< true, with a length one byte short */
+    COMPOSITION_STANDBY_INVALID = 3  /**< true, 65 bytes that are not a point on the curve */
 } composition_standby_t;
 void composition_set_standby(composition_standby_t mode);
 size_t composition_progress_calls(void);

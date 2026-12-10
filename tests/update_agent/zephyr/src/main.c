@@ -201,8 +201,9 @@ static void expect_refusal(const uint8_t *data, size_t size, crux_update_result_
 /*
  * Refusals before the first erase or write (G5, G6, G7): the staging slot stays untouched. A key
  * other than the active and standby keys is refused; so is the standby key when the composition
- * has none, and every image when its standby key is malformed (fail closed). Last, the positive
- * control: an image signed by the standby key is accepted and boots on trial.
+ * has none, and every image when its standby key is of the wrong size or not a valid point (fail
+ * closed). Last, the positive control: an image signed by the standby key is accepted and boots
+ * on trial.
  */
 ZTEST(update_agent_native, test_refusals_leave_the_slot_untouched)
 {
@@ -218,13 +219,15 @@ ZTEST(update_agent_native, test_refusals_leave_the_slot_untouched)
     expect_refusal(candidate, candidate_size - 1u, CRUX_UPDATE_ERR_LENGTH);
 
     const bool counter_entry = IS_ENABLED(CONFIG_CRUX_UPDATE_AGENT_COUNTER);
-    size = image_build_signed(other, sizeof(other), 1, 1, 0, IMAGE_SIGNER_STANDBY, counter_entry,
-                              1u);
+    size =
+        image_build_signed(other, sizeof(other), 1, 1, 0, IMAGE_SIGNER_STANDBY, counter_entry, 1u);
     composition_set_standby(COMPOSITION_STANDBY_ABSENT);
     expect_refusal(other, size, CRUX_UPDATE_ERR_SIGNATURE);
     composition_set_standby(COMPOSITION_STANDBY_BROKEN);
     expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_SIGNATURE);
     expect_refusal(other, size, CRUX_UPDATE_ERR_SIGNATURE);
+    composition_set_standby(COMPOSITION_STANDBY_INVALID);
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_SIGNATURE);
 
     composition_set_standby(COMPOSITION_STANDBY_PRESENT);
     zassert_equal(begin(other, size), CRUX_UPDATE_OK, "an image signed by the standby key failed");

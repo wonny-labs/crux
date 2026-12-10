@@ -48,8 +48,15 @@ void composition_set_standby(composition_standby_t mode)
 
 bool crux_update_zephyr_standby_public_key(const uint8_t **key, size_t *length)
 {
+    /* 0x04, then X = 0 and Y = 0: the point (0, 0) is not on P-256, whose b is not zero. */
+    static const uint8_t not_a_point[65] = {0x04};
     if (standby_mode == COMPOSITION_STANDBY_ABSENT) {
         return false;
+    }
+    if (standby_mode == COMPOSITION_STANDBY_INVALID) {
+        *key = not_a_point;
+        *length = sizeof(not_a_point);
+        return true;
     }
     image_standby_public_key(key, length);
     if (standby_mode == COMPOSITION_STANDBY_BROKEN) {

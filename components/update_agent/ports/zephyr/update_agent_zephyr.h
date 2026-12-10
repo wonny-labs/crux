@@ -37,8 +37,9 @@ extern "C" {
  * Supplied by the composition: the active ECDSA P-256 public key that verifies an image's
  * signature, as an uncompressed point (the PSA Crypto import format of a SECP R1 public key).
  * Returns false when no key is available, and every image is then refused with
- * CRUX_UPDATE_ERR_SIGNATURE. A key that is returned without bytes, or that is not
- * CRUX_UPDATE_ZEPHYR_PUBLIC_KEY_SIZE bytes long, also refuses every image.
+ * CRUX_UPDATE_ERR_SIGNATURE. A key that is returned without bytes, that is not
+ * CRUX_UPDATE_ZEPHYR_PUBLIC_KEY_SIZE bytes long, or that PSA Crypto does not import (not a valid
+ * point) also refuses every image.
  */
 bool crux_update_zephyr_public_key(const uint8_t **key, size_t *length);
 
@@ -46,11 +47,12 @@ bool crux_update_zephyr_public_key(const uint8_t **key, size_t *length);
  * Supplied by the composition: the standby ECDSA P-256 public key, in the same format. An image
  * verifies when the active key or this key accepts its signature. Returns false when the
  * composition has no standby key; the active key alone is then used. A key that is returned
- * without bytes, or that is not CRUX_UPDATE_ZEPHYR_PUBLIC_KEY_SIZE bytes long, refuses every image
- * with CRUX_UPDATE_ERR_SIGNATURE, the active key's included (fail closed). Both hooks are called on
- * the agent caller's thread at every signature check, and the bytes they return are read only
- * during that check. Embed the same keys in the bootloader (docs/update-agent-contract.md,
- * "Trusted keys").
+ * without bytes, that is not CRUX_UPDATE_ZEPHYR_PUBLIC_KEY_SIZE bytes long, or that PSA Crypto does
+ * not import refuses every image with CRUX_UPDATE_ERR_SIGNATURE, the active key's included (fail
+ * closed); both keys are checked at every signature check, so such a key is found before a
+ * rotation needs it. Both hooks are called on the agent caller's thread at every signature check,
+ * and the bytes they return are read only during that check. Embed the same keys in the bootloader
+ * (docs/update-agent-contract.md, "Trusted keys").
  */
 bool crux_update_zephyr_standby_public_key(const uint8_t **key, size_t *length);
 

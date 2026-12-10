@@ -177,8 +177,8 @@ size_t image_build_signed(uint8_t *out, size_t capacity, uint8_t major, uint8_t 
         PSA_SUCCESS, "hash failed");
     uint8_t raw[64];
     size_t raw_length = 0;
-    zassert_equal(psa_sign_hash(signing_key(signer), PSA_ALG_ECDSA(PSA_ALG_SHA_256),
-                                digest, sizeof(digest), raw, sizeof(raw), &raw_length),
+    zassert_equal(psa_sign_hash(signing_key(signer), PSA_ALG_ECDSA(PSA_ALG_SHA_256), digest,
+                                sizeof(digest), raw, sizeof(raw), &raw_length),
                   PSA_SUCCESS, "signing failed");
     uint8_t der[72];
     size_t der_length = der_encode(raw, der);

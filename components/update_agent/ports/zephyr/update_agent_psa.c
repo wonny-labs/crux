@@ -4,8 +4,8 @@
  * signature check with the active and standby public keys that the composition supplies
  * (update_agent_zephyr.h), under the trusted key rule of update_agent_keys.h. The signature entry
  * holds DER, as MCUboot's image tool writes it and as bootutil parses it; PSA takes raw r and s, so
- * it is converted first (update_agent_der.h). Each key is imported for one check and destroyed
- * after it.
+ * it is converted first (update_agent_der.h). Each present key is imported for every check and
+ * destroyed after it.
  */
 #include "update_agent_der.h"
 #include "update_agent_keys.h"
@@ -56,8 +56,11 @@ typedef struct {
     const uint8_t *raw;
 } signature_check_t;
 
-/* The check with one key: update_key_verify_t of update_agent_keys.h. */
-static bool verify_with_key(const uint8_t *key, size_t key_length, void *context)
+/*
+ * The check with one key: update_key_verify_t of update_agent_keys.h. A key that PSA does not
+ * import, such as bytes that are not a point on the curve, is unusable and refuses every image.
+ */
+static update_key_result_t verify_with_key(const uint8_t *key, size_t key_length, void *context)
 {
     const signature_check_t *check = context;
     psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
@@ -67,13 +70,13 @@ static bool verify_with_key(const uint8_t *key, size_t key_length, void *context
     psa_set_key_algorithm(&attributes, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
     psa_key_id_t id = PSA_KEY_ID_NULL;
     if (psa_import_key(&attributes, key, key_length, &id) != PSA_SUCCESS) {
-        return false;
+        return UPDATE_KEY_UNUSABLE;
     }
-    psa_status_t status = psa_verify_hash(id, PSA_ALG_ECDSA(PSA_ALG_SHA_256), check->digest,
-                                          CRUX_UPDATE_DIGEST_SIZE, check->raw,
-                                          UPDATE_ECDSA_P256_RAW_SIZE);
+    psa_status_t status =
+        psa_verify_hash(id, PSA_ALG_ECDSA(PSA_ALG_SHA_256), check->digest, CRUX_UPDATE_DIGEST_SIZE,
+                        check->raw, UPDATE_ECDSA_P256_RAW_SIZE);
     (void)psa_destroy_key(id);
-    return status == PSA_SUCCESS;
+    return status == PSA_SUCCESS ? UPDATE_KEY_MATCH : UPDATE_KEY_NO_MATCH;
 }
 
 bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE],
