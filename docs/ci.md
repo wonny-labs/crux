@@ -189,6 +189,7 @@ A stage workspace or cache path with a single quote stops the job with an error.
 ### Archived files
 
 Each job stage archives these files with `archiveArtifacts` before it removes its workspace, also when the job fails. A path is relative to the checkout; a job that does not write a file archives nothing for it.
+The step keeps `allowEmptyArchive: true`, because most jobs, and every job whose tier selects none of its checks, write none of these SBOMs, and without it `archiveArtifacts` fails the build when no file matches.
 
 | Path | What | Written by |
 | --- | --- | --- |
@@ -196,7 +197,7 @@ Each job stage archives these files with `archiveArtifacts` before it removes it
 | `build/base/spdx/` | The SPDX 2.3 SBOM of the framework base image | Check `base-sbom`, job `framework-base`, full and nightly tiers |
 | `build/zephyr/core-product/spdx/` | The SPDX 2.3 SBOM of the Core product sample board build | Check `product-template`, job `zephyr-controller`, full and nightly tiers |
 | `build/zephyr/core-product/spdx3/` | The SPDX 3.0 SBOM of the same build | Check `product-template` |
-| `web/crux-web.cdx.json` | The CycloneDX SBOM of the web client's dependencies | Check `web-client-sbom`, job `web-client`, every tier when the web client changes |
+| `web/crux-web.cdx.json` | The CycloneDX SBOM of the web client's dependencies | Check `web-client-sbom`, job `web-client`: in the full tier when a changed file matches the `web-ui` scope, in the fast tier when the change touches the `web-ui` component, and in every nightly build |
 
 Code Analysis archives `build/ci/` and Prepare CI Image archives `build/ci/ci-image.txt`.
 
@@ -426,7 +427,8 @@ The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 Other open items:
 
 - **The time of a first build on a cold cache is not measured.** It needs the Zephyr SDK download (`bootstrap-zephyr.sh --install-sdk`) and, without a registry that holds the tag, a build of the CI image.
-- **The 3-hour build timeout is not checked against a full build.** `Build and Test` has 39 parallel job stages, and agents with few executors queue them.
+- **The 3-hour build timeout is not checked against a full build.** `Build and Test` has 38 parallel job stages, and agents with few executors queue them.
+- **A ThreadSanitizer test can fail in a job container.** ThreadSanitizer needs a memory layout that high address randomisation can break; it then tries to run the test again with randomisation off, through `personality(ADDR_NO_RANDOMIZE)`, and [`scripts/test-mgmt-services.sh`](../scripts/test-mgmt-services.sh) tries `setarch -R`, which uses the same call. Docker's default seccomp profile refuses that call, so in a container both fail. On an agent whose kernel uses many randomisation bits, a lower `vm.mmap_rnd_bits`, for example 28, avoids the failure. That is a change to the agent host, and the Jenkins administrator decides it. Not verified on a Jenkins agent. Sources: [ThreadSanitizer re-exec without ASLR](https://github.com/llvm/llvm-project/commit/0784b1eefa36d4acbb0dacd2d18796e26313b6c5) (standard: upstream LLVM behaviour), [Docker seccomp profiles](https://docs.docker.com/engine/security/seccomp/) and the [default profile](https://github.com/moby/profiles/blob/main/seccomp/default.json) (standard: `personality` is allowed only with a few fixed values, not `ADDR_NO_RANDOMIZE`), [sanitizers report on ThreadSanitizer and high-entropy ASLR](https://github.com/google/sanitizers/issues/1716) (documented but optional: the lower `vm.mmap_rnd_bits` is a workaround in the upstream issue tracker, not in the LLVM manual).
 
 Open decisions that change these defaults:
 
