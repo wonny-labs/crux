@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The attempt record partition on the flash-disk driver over the eMMC model: four 4 KiB sectors
+ * (the driver's erase page) at 64 KiB into the user area, outside any file system. The slots are
+ * native_sim's own slot0_partition and slot1_partition on the flash simulator.
+ */
+/ {
+    emmc_sim0: emmc_sim {
+        compatible = "crux,emmc-sim";
+        status = "okay";
+
+        mmc {
+            compatible = "zephyr,mmc-disk";
+            disk-name = "MMC";
+            bus-width = <4>;
+            status = "okay";
+        };
+    };
+
+    mmcflash: flash_disk {
+        compatible = "crux,flash-disk";
+        disk-name = "MMC";
+        write-block-size = <512>;
+        erase-block-size = <4096>;
+        status = "okay";
+
+        partitions {
+            compatible = "fixed-partitions";
+            #address-cells = <1>;
+            #size-cells = <1>;
+
+            crux_update_record_partition: partition@10000 {
+                label = "crux-update-record";
+                reg = <0x00010000 0x00004000>;
+            };
+        };
+    };
+};

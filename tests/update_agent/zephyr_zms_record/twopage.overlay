@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Configuration twopage, on top of app.overlay: the record partition on the eMMC model shrinks to
+ * two 4 KiB erase pages, one page short of the provider's minimum (two ZMS sectors and the marker
+ * page).
+ */
+&crux_update_record_partition {
+    reg = <0x00010000 0x00002000>;
+};
