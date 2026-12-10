@@ -38,6 +38,16 @@ size_t image_build(uint8_t *out, size_t capacity, uint8_t major, uint8_t minor, 
 size_t image_build_counter(uint8_t *out, size_t capacity, uint8_t major, uint8_t minor,
                            uint16_t revision, bool foreign_key, bool counter_entry,
                            uint32_t counter);
+/** The key that signs a test image. */
+typedef enum {
+    IMAGE_SIGNER_ACTIVE = 0,  /**< the composition's active key */
+    IMAGE_SIGNER_STANDBY = 1, /**< the composition's standby key */
+    IMAGE_SIGNER_FOREIGN = 2  /**< a key the agent does not trust */
+} image_signer_t;
+/** As image_build_counter(), signed by @p signer. */
+size_t image_build_signed(uint8_t *out, size_t capacity, uint8_t major, uint8_t minor,
+                          uint16_t revision, image_signer_t signer, bool counter_entry,
+                          uint32_t counter);
 
 /* counter_store.c: the fake counter store, two copies, of the configuration with the check on. */
 typedef enum {
@@ -53,11 +63,20 @@ counter_store_state_t counter_store_get(uint32_t *value);
 /** Store calls, one per copy written. */
 size_t counter_store_calls(void);
 size_t counter_store_corrupt_calls(void);
-/** The public key of the trusted signing key, as an uncompressed point. */
+/** The public key of the active signing key, as an uncompressed point. */
 void image_public_key(const uint8_t **key, size_t *length);
+/** The public key of the standby signing key, as an uncompressed point. */
+void image_standby_public_key(const uint8_t **key, size_t *length);
 
 /* composition.c: the boot data and the hooks that a composition supplies. */
 void composition_set_running_slot(bool present, crux_image_slot_t slot);
+/** What the composition's standby key hook returns. */
+typedef enum {
+    COMPOSITION_STANDBY_PRESENT = 0, /**< the standby public key */
+    COMPOSITION_STANDBY_ABSENT = 1,  /**< false: the composition has no standby key */
+    COMPOSITION_STANDBY_BROKEN = 2   /**< true, with a length one byte short */
+} composition_standby_t;
+void composition_set_standby(composition_standby_t mode);
 size_t composition_progress_calls(void);
 
 /* model.c: the bootloader's select and erase rules on the flash simulator, between two boots. */
