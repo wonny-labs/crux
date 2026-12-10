@@ -51,6 +51,9 @@ the #280 late first read is explained, is the owner's decision, listed under [ap
 Before the change, the same cases failed on the Mbed profile: TLS 1.2 was accepted with `ECDHE-ECDSA-AES128-GCM-SHA256`,
 and a silent client held the next one for 9.96 s. That red run is retained, as `mbed-before-the-profile.json`.
 
+`https_driver.py` makes each handshake with `openssl s_client` 3.0.13, which offers exactly one version, suite or group
+at a time, and checks that the accepted set equals the declared one.
+
 ## The conformance suite over TLS
 
 The 39 cases of `tests/native/web_http/test_driver.py`, the `native_sim` suite of #266, run against the HTTPS image
@@ -163,6 +166,9 @@ The test certificate is `CA:TRUE`, so it cannot be trusted as a server's certifi
 Over HTTPS `Origin` is `https://localhost:18443`, 23 bytes, one more than over plain HTTP, and inside the 128 the capture
 reserves. Chromium and Safari did not run here.
 
+On the HelloRetryRequest path of the Mbed profile, **no browser test exercises it**: the Firefox check ran on Mbed and
+passed, and its key shares were not recorded, so it may not have needed the retry.
+
 ### The #280 late first read: Wolf reads a new connection's first request late
 
 Found here, measured, **not explained**. On the Wolf profile the server answers a new connection's first request late, by
@@ -205,7 +211,7 @@ to 1.07 s, are declared, and both go away when #280 is fixed. Whether the #280 l
 
 | # | Decision | Why | If changed |
 | --- | --- | --- | --- |
-| 1 | TLS 1.3 only, on both profiles, pending approval A2 | `NET_IPPROTO_TLS_1_2` would give 1.2 alone on Wolf and both on Mbed. 1.3 is the one value that means the same on both, and every current browser has it. Some older clients cannot connect, [listed above](https-composition.md#tls-13-only-who-cannot-connect). A source check, `tls_profile_errors` in `scripts/check-web-boundary.py`, holds the version and suite, since a Mbed run cannot see their loss. | 1.2 and 1.3 on both, with a change to the wolfSSL patch |
+| 1 | TLS 1.3 only, on both profiles, pending approval A2 | `NET_IPPROTO_TLS_1_2` would give 1.2 alone on Wolf and both on Mbed. 1.3 is the one value that means the same on both, and every current browser has it. Some older clients cannot connect, [listed in HTTPS composition](https-composition.md#tls-13-only-who-cannot-connect). A source check, `tls_profile_errors` in `scripts/check-web-boundary.py`, holds the version and suite, since a Mbed run cannot see their loss. | 1.2 and 1.3 on both, with a change to the wolfSSL patch |
 | 2 | One suite, `TLS_AES_128_GCM_SHA256` | Mandatory in TLS 1.3, the only one the Mbed profile compiles, and the same on both | Add suites to the list, per profile |
 | 3 | Groups are left to each library | No socket option exists at this pin. Both offer only elliptic-curve groups. | A patch, or library configuration |
 | 4 | `NET_SOCKETS_TLS_CONNECT_TIMEOUT` 2,000 ms for every `CRUX_WEB` image, outbound connects included | Bounds the one-thread stall, with room for a slow handshake | Set from RT1060 evidence |

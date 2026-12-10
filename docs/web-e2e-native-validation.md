@@ -57,8 +57,6 @@ Changes to the existing cases, none of which weakens a mock assertion:
 | The no-provider case waits for the read-back after its update before it clicks **Save changes** | Since #288 the Preact example drops a save clicked during the read-back, which only a device's slower read-back showed. **This wait hides the window rather than fixing it.** See [findings](#findings). |
 | An intercepted answer is fetched through `fetchThrough()` | Playwright's `route.fetch()` runs outside Chrome and would meet the test certificate untrusted. On the mock it is `route.fetch()` as before. |
 
-## Asset sizes
-
 ## Packaging both examples
 
 | Example | Setting | Files | Served, compressed | Largest asset | Fits 1,500 ms (49,152 B) | Fits 3,000 ms (98,304 B) |

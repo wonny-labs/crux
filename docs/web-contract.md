@@ -212,7 +212,7 @@ The response deadline does not help here, because it is checked only between pie
 A stall past the inactivity timer also closes another client's connection if it was idle or its request is unread, which loses that request; that client cannot tell this from a refusal.
 So the default send timeout is 250 ms: it keeps one callback's worst stall under the inactivity timer.
 **It is close to a TCP retransmit of about 200 ms, so an honest client on a lossy link can lose a response.**
-Size it against the integrated image on a target.
+Size it against the integrated image on a target; this is open, and will be measured in [Issue #197](https://github.com/wonny-labs/crux/issues/197).
 Over TLS the bound is about [one send timeout](https-composition.md#the-conformance-suite-over-tls).
 
 Responses go in 1 KiB pieces under the response deadline, so a large body is bounded.

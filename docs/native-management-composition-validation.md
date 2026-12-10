@@ -42,6 +42,22 @@ Run by `scripts/test-tls-offload-probe.sh all` in the Dev Container image at `53
 | 20 connections in a row | Pass, no leak | Pass, no leak |
 | A client that closes TCP with no `close_notify`, seen through `poll` | **No, see below** | Yes |
 
+The probe's pins:
+
+| Pin | Mbed profile | Wolf profile |
+| --- | --- | --- |
+| TLS library | Mbed TLS module `a3e190f` | wolfSSL v5.9.4-stable |
+| PSA provider | TF-PSA-Crypto `dc575a2` | wolfPSA v5.9.4 |
+
+The issue asked because `NET_SOCKETS_SOCKOPT_TLS` selects Mbed TLS and PSA only `if NET_NATIVE`. That did not get in the way: `CONFIG_NET_NATIVE` stays `y` in these images, and the profile files name what they need anyway.
+
+The patched copy of Zephyr for the Wolf profile:
+
+| Step | Detail |
+| --- | --- |
+| Method | `git archive` of the tree without its documents, samples and tests, about 323 MB, then `patch`, with three hunks needing fuzz. `git apply --3way` against v4.4.1 gives the same four files we compared, including `sockets_tls.c`. |
+| Not used | The optional `-mbedtls-decoupling` patch. The image compiles with `CONFIG_MBEDTLS=n` without it. |
+
 ## Limits found by the TLS probe
 
 Connection limits, timing and memory here come from the host's stack and the simulator, so none is device evidence.
@@ -154,6 +170,7 @@ Each row is the same on both profiles, and each runs on the real services, ports
 | After a restart | Provisioning stays closed, the password logs in, the wrong one does not, and no key is generated |
 | Another device ID | The store is `UNUSABLE`, login is `NOT_READY`, provisioning is `DENIED`, key generation refused, and the next boot with the right ID opens the same files |
 | Status report on the first boot | [Retained](evidence/native-composition/mbed/status.json), with `system.clock` `unset` and `net.ipv4` `no_data`, since the offload interface has no address |
+| Locks on the Mbed profile, with `CONFIG_CRUX_PSA_THREADING` | It builds and runs, and the core took about 203,000 locks on one first boot, from a login, TLS and the store |
 
 The same run does not show: a client over HTTP, power loss, a real card, or entropy.
 

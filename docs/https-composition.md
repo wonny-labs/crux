@@ -289,7 +289,7 @@ TLS 1.2 would then need its own declared suite, `ECDHE-ECDSA-AES128-GCM-SHA256`.
 | Login and sessions | `https_authenticate` in `tests/native/web_https/src/main.c` is a test stand-in. Use Crux's [web sessions](web-session.md) with their CSRF and `Origin` checks. To run the plain cases over TLS, set `test_driver.TLS`. |
 | Assets | Over TLS a response stops at the first send that cannot finish within the send timeout, so a slow client gets a cut asset sooner than on plain text. Size assets and the response deadline together ([budget](web-assets.md#budget-and-the-response-deadline)). The packager's budget has no TLS run of its own. |
 | Certificate | Put the stored key and certificate under `CRUX_WEB_TLS_SEC_TAG` before `crux_web_start` |
-| Integrated image | The heap formula, the backlog behaviour at the client limit and the Nagle effect are not measured on RT1060 |
+| Integrated image | The heap formula, the backlog behaviour at the client limit and the Nagle effect are not measured on RT1060. Open: the integrated-image figures will be measured in [Issue #197](https://github.com/wonny-labs/crux/issues/197). |
 | Trickled headers | Each reconnect also costs a handshake on the server thread, bounded at 2 s |
 
 ## Tests
