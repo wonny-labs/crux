@@ -19,7 +19,8 @@
  * The copy and slot bytes bind a record to the place it was written for, so a record found at
  * another slot is damage, not data.
  *
- * Each slot reads as one of: valid (the record decodes for that copy and slot), erased (every byte
+ * Each slot reads as one of: valid (the record decodes for that copy and slot, and the rest of the
+ * record area is zero bytes), erased (every byte
  * of the record area is 0x00, or every byte is 0xFF), damaged (anything else) or unreadable. Both
  * erased patterns count, because an eMMC reports its erased content per device (0x00 or 0xFF) and
  * a discarded block may read either; the module never assumes one.

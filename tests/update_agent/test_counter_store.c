@@ -543,6 +543,15 @@ static void slot_combinations(void)
     uint32_t value = 0;
     CHECK_INT(CRUX_UPDATE_PORT_COUNTER_CORRUPT, load(0, &value));
 
+    CASE("slots: a valid record with a non-zero padding byte is damaged");
+    fake_setup(4, 512, 512, 0xFF, 0xFF);
+    put_slot(0, 0, SLOT_VALID, 1, 5);
+    slot_bytes(0, 0)[511] = 0x01;
+    CHECK_INT(CRUX_UPDATE_PORT_COUNTER_CORRUPT, load(0, &value));
+    put_slot(0, 1, SLOT_VALID, 2, 4);
+    CHECK_INT(CRUX_UPDATE_PORT_COUNTER_OK, load(0, &value));
+    CHECK_INT(4, value);
+
     CASE("slots: a store over a CORRUPT copy writes slot 0 and the copy then loads the value");
     fake_setup(4, 512, 512, 0xFF, 0xFF);
     put_slot(0, 0, SLOT_DAMAGED, 1, 5);
@@ -631,6 +640,7 @@ static void failures(void)
     CHECK(store(0, 5));
     /* The store erases slot 1's page (operation 0), writes it (operation 1) and reads it back. The
      * cut lands the write and then fails every access, the read-back included. */
+    fake_boot();
     fake.cut_at = 1;
     fake.mode = CUT_LAND;
     CHECK(!store(0, 6));
