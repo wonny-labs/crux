@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Build only: what the Zephyr targets of the image state contract and the update agent export to a
 # composition. One probe per target (src/header_probe.c) is compiled with nothing but that target's
 # usage requirements, and fails to compile when a bootutil header or a private header of the two

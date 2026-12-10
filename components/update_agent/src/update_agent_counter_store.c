@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The two-copy security counter store. See update_agent_counter_store.h. */
 #include "update_agent_counter_store.h"
 

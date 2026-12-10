@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The locks of TF-PSA-Crypto's core have a public provider in the module (Experimental).
 
 CONFIG_CRUX_ACCESS refuses an Mbed profile image without the locks of the core. They used to come from

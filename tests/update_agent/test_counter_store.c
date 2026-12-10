@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The two-copy security counter store (src/update_agent_counter_store.h) over a fake medium that
  * can fail a read, a write or an erase, and can cut the power at any write or erase: the operation

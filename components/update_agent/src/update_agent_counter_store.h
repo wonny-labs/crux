@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The security counter store over a small medium: the two copies of the stored minimum that the
  * counter store port asks for (update_agent_port.h), kept on a dedicated storage area such as a
