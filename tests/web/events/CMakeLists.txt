@@ -1,4 +1,4 @@
-# GET /api/v1/events of Issue #110, decision S7, on the real Web core, session module and Access core,
+# GET /api/v1/events of decision S7, on the real Web core, session module and Access core,
 # and the instrumented security event core of tests/security_event with its controlled clocks. All of
 # these exist only when Crux builds its own tests.
 #

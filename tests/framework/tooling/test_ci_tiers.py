@@ -72,7 +72,7 @@ EXPECTED_FULL = {
              "base-prerequisite-refused", "base-settings-file-sources", "base-build", "base-outputs",
              "base-config", "base-tls-policy", "base-symbols", "base-sbom", "native-sim-coverage"],
     # The format check of every C file is the check format of the Crux job host (approved removal of
-    # the duplicate framework-format, 2026-12-07).
+    # the duplicate framework-format).
     "framework-static": ["framework-static-analysis"],
     **BUDGET,
     "framework-budget-base": ["budget-base-mbed", "budget-base-sdk", "budget-base"],
