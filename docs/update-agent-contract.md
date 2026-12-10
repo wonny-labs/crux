@@ -133,7 +133,8 @@ The source is the caller's: a size and a random-access read. `crux_update_source
 | Progress | none | `crux_update_port_progress()` |
 | Image state | Slots through `boot_image_load_header()`, `boot_read_swap_state()` and `boot_set_next()`; boot data through `blinfo_lookup()` (`CONFIG_CRUX_IMAGE_STATE_BLINFO`) | `CONFIG_RETENTION_BOOTLOADER_INFO_OUTPUT_FUNCTION`, or the composition's own `crux_image_port_shared_data_get()` |
 | Security counter, running-image read | Flash areas: the slot that the boot record names as running, bounds-checked, read only | none |
-| Security counter store and report | none: Crux has no provider yet. `CONFIG_CRUX_UPDATE_AGENT_COUNTER` needs one that selects `CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE`, keeps two copies and survives a product reset; the `native_sim` suite uses a RAM fake. | The provider and its storage |
+| Security counter store | Experimental, opt-in: `CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH` keeps the two copies on a flash area ([below](#counter-store-on-a-flash-area)); it is not tamper-resistant. It selects `CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE`. A composition may supply its own provider instead; the `native_sim` suite uses a RAM fake. | The partition `crux_update_counter_partition` |
+| Security counter report | none: the composition supplies `crux_update_port_counter_corrupt()` and calls the provisioning step | The report provider and the manufacturing step |
 
 `components/update_agent/ports/zephyr/update_agent_zephyr.h` declares the composition inputs. How a product obtains the public keys is open question Q3 of the proposal.
 
@@ -174,6 +175,48 @@ west build --sysbuild ... -- \
 - Key selection differs. MCUboot picks the key by the key-hash entry that `imgtool sign` adds by default, and ignores a signature without a matching entry. The agent ignores that entry and tries both keys. An image that the agent accepts but whose key-hash entry is missing or wrong is staged, and MCUboot then refuses it at the next reset, so the running image stays (Inference from `image_validate.c`; no test covers it). Images from `imgtool sign` with its default key format carry the entry.
 - Production keys, their custody and the reporting of a leaked key are outside this page.
 
+### Counter store on a flash area
+
+`update_agent_counter_flash.c` maps the partition `crux_update_counter_partition` onto the portable store in `src/update_agent_counter_store.h`. On the target the partition lies in the eMMC user area, through the `crux,flash-disk` driver, like the slots of the [eMMC boot path](boot-emmc-boot-path.md). Keep it out of every file system, settings area and factory-reset erase, as the requirement on a counter store provider above says.
+
+**Security limit.** This store does not meet the requirement above that only trusted code may write the store. The CRC-32 detects damage, not tampering: it is not a message authentication code. Anyone who can write the eMMC user area can forge a record with any counter, erase all four slots, or restore an older image of the partition, and so lower the floor. Erasing both copies lowers the floor to the running image's verified counter, and no security event reports it, because the core reads two empty copies as a store that was never written. RPMB (the eMMC replay-protected memory block), with the closed security configuration, is the planned remedy. Until then the store protects against power cuts and accidental damage only.
+
+**Layout.** The partition is at least four erase pages of one size. Each copy has two record slots, each at the start of its own page: copy 0 in the first two pages, copy 1 in the last two. A slot holds one record, padded with zero bytes to whole write blocks (the record area), at most 512 bytes.
+
+**Native unit.** A torn eMMC write can leave its whole native unit indeterminate, not only the sectors it wrote. So the partition must start on a native unit and hold at least four, and each erase page must be a whole number of native units. Then no two slots share a unit. `CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT` sets the unit, 4096 bytes by default, as the [trailer replay](evidence/boot-emmc/trailer-replay/README.md) models it. The build checks the partition's start and size, and the store refuses a page that is not whole native units. The value for a product's eMMC part is not verified.
+
+**Record**, 20 bytes, little-endian:
+
+| Bytes | Field |
+| --- | --- |
+| 0 to 3 | Magic `0x52544E43` (`CNTR` in byte order) |
+| 4 | Format, 1 |
+| 5, 6 | Copy (0 or 1) and slot (0 or 1) the record was written for |
+| 7 | Reserved, 0 |
+| 8 to 11 | Sequence number |
+| 12 to 15 | Counter: the stored minimum |
+| 16 to 19 | CRC-32/ISO-HDLC over bytes 0 to 15, as the attempt record uses |
+
+**Reading a slot.** A slot is *valid* when its record decodes for that copy and slot and the rest of the record area is zero. It is *erased* when every byte of the record area is `0x00`, or every byte is `0xFF`. Anything else is *damaged*. Both erased patterns count because an eMMC reports its erased content per device, and Zephyr's MMC stack does not read that report. A slot that cannot be read makes the copy unreadable.
+
+**One copy's result**, which the core then combines as the [table above](#security-counter-check-g8) says:
+
+| Slot A | Slot B | Copy result |
+| --- | --- | --- |
+| Unreadable | any | `IO` |
+| any | Unreadable | `IO` |
+| Valid | Valid, erased or damaged | `OK`, the higher counter of the valid slots |
+| Erased or damaged | Valid | `OK`, that slot's counter |
+| Erased | Erased | `EMPTY` |
+| Damaged | Erased or damaged | `CORRUPT` |
+| Erased | Damaged | `CORRUPT` |
+
+**Store order.** A store reads both slots of the copy and refuses when one cannot be read or the value is below the copy's value. It then picks the slot that does not hold the copy's value: the valid slot with the higher counter is kept, and between equal counters the one with the newer sequence number (serial number arithmetic). With no valid slot it picks slot 0. It erases that slot's page with `flash_area_flatten()`, writes the record with the newest valid sequence number plus 1, and reads it back; it returns true only when the read-back matches. It never touches the other slot or the other copy.
+
+**After a power cut** at any point of a store, the record that holds the copy's value is still in its own page. So the copy reads as its previous value or the new one. A copy that had no valid record reads as `EMPTY`, `CORRUPT` or the new value. The core writes copy 0 and then copy 1, so a cut changes at most one copy.
+
+**Stack.** A store's deepest call chain in the portable code is 1888 bytes on Host (macOS arm64, AppleClang 17, `-O2 -fstack-usage`): the store 1152, reading a copy 672, decoding a record 64 and the CRC 0. The medium's read, write and erase add their own. The figure on the target (Cortex-M7, GCC) is not measured.
+
 ## Design choices and their sources
 
 A CRA point in this table is an engineering mapping to Annex I of the EU Cyber Resilience Act, under the rule in [eMMC boot path, labels and CRA mapping](boot-emmc-boot-path.md#labels-and-cra-mapping).
@@ -193,6 +236,11 @@ A CRA point in this table is an engineering mapping to Annex I of the EU Cyber R
 | Two copies of the stored minimum, combined and repaired by the core over a per-copy port | Project-specific (owner decision of 2026-12-08) | Not verified against an external source. The core combines the copies, so every provider gets the same rules and the Host suite tests them. |
 | The store survives a product reset and data erase; the agent has no call that clears it | Project-specific (owner decision of 2026-12-08) | Not verified against an external source. An erase would otherwise lower the floor to the running image's counter. |
 | The provider keeps each copy integrity-checked, writable only by trusted code where the hardware allows, and holding nothing but the value | Documented but optional | PSA Certified, "Anti-rollback explained", read 2026-12-09: the record must be stored where an attacker cannot alter it. TF-M, "Rollback protection in TF-M secure boot", read 2026-12-09: a version counter survives for the device's lifetime and only trusted access may increment it. CRA: Annex I Part I (2)(f), integrity of programs and report on corruptions. (2)(m) asks that users can remove all data and settings permanently, and (2)(b) asks for a reset to the original state. Keeping the store through a factory reset is in tension with both. The engineering reading is that the stored minimum is neither user data nor a setting, and that keeping it keeps (2)(f) and (2)(c); this reading is not verified with a legal source. |
+| Flash-area store: the counter copies on a dedicated partition through the flash map, in the eMMC user area through `crux,flash-disk`; RPMB comes with the closed security configuration | Documented but optional for the flash map; project-specific for the partition in the user area | Zephyr `include/zephyr/storage/flash_map.h` at `41d10b59`, read: `flash_area_flatten()` erases, or fills where a device needs no erase; `flash_area_align()` gives the write block. The eMMC slots use the same path. *Rejected alternative:* `disk_access_*` on a block range from Kconfig, which has no devicetree partition and no erase. CRA: Annex I Part I (2)(f). |
+| Each copy is a pair of record slots, each in its own erase page; a store erases and writes the slot that does not hold the copy's value, with the next sequence number, so a cut leaves that value | Documented but optional | littlefs `DESIGN.md`, "Metadata pairs", in the west workspace (revision not checked), read: two blocks, a revision count compared with sequence arithmetic, a CRC-32, and the other block erased for an update. littlefs keeps the newer block; here the copy's value is the higher counter, so the slot holding it is kept, and the sequence number only breaks ties. *Rejected alternative:* one record per copy, erased in place, which reads as empty after a cut in the erase. |
+| A record area that is all `0x00` or all `0xFF` reads as erased; the medium's reported erase value is not used | Project-specific workaround | Linux v6.12 `drivers/mmc/core/mmc.c`, `mmc_decode_ext_csd()`, read: the eMMC register field `ERASED_MEM_CONT` sets the erased byte to `0x00` or `0xFF` per device. Zephyr `41d10b59` `subsys/sd`, `include/zephyr/sd` and `drivers/disk` do not read that field (searched). `crux,flash-disk` reports `0xFF` while the medium may read `0x00` ([eMMC backend prototype](boot-emmc-backend-prototype.md)), so a never-written partition would otherwise read as damaged and provisioning would fail. The eMMC standard was not read. |
+| Copy 0 at the start of the partition and copy 1 at its end; each page whole native units, checked by the build and the store | Project-specific | The [trailer replay](evidence/boot-emmc/trailer-replay/README.md) models a torn write that changes other data in the same 4 KiB native unit (`torn-native`). The native unit and erase group of a product's eMMC part are not verified; the JEDEC eMMC standard was not read. |
+| Read back every record after its write; the store returns true only on a match | Project-specific workaround | Read-after-write is common practice; no external source read for it. A write that lands wrong is caught before the agent counts it. |
 | A private provisioning function writes the first value, only from a confirmed image | Project-specific (owner decision of 2026-12-08) | No source read covers provisioning. |
 | Security counter entry: type `0x50`, a 4-byte value, in the protected area | Standard (MCUboot image format) for the type; project-specific for the little-endian reading | Verified on pinned source for the type: `IMAGE_TLV_SEC_CNT` in `boot/bootutil/include/bootutil/image.h` at MCUboot `725d63c9`, restated in `src/update_agent_image.h`. The 4-byte length and the little-endian byte order are the core's reading in `counter_entry()` and are not verified against `imgtool` or bootutil. |
 | Protected area at most 1024 bytes | Project-specific | The core copies it into a static buffer of that size (`TLV_AREA_MAX` in `src/update_agent.c`) during the hash pass, so G8 reads the bytes that G6 hashed. |
@@ -229,6 +277,7 @@ A CRA point in this table is an engineering mapping to Annex I of the EU Cyber R
 | `UpdateAgent.encoding` | The record encoding rejects every single-bit flip, every torn prefix and every field outside its range; the DER signature conversion is strict |
 | `UpdateAgent.keys` | The trusted key rule over a fake check for one key: either key verifies and both are always checked, a third key is refused, a missing standby key leaves the active key alone, a missing active key or a malformed key refuses every image with no check, and a key that the check cannot use refuses every image |
 | `UpdateAgent.counter` | With the counter option: G8 against the stored minimum and the running counter; missing, unprotected, duplicate and malformed entries; each store result, the fall-back and the fail-closed cases; the two copies, their combination and repair; the raise at confirm and its retry at staging, never on trial and never lower; power cuts at the store of either copy; the store unchanged by acknowledge, a lost record and a failed attempt; provisioning, including its refusal while the image is on trial and its success after a confirm in the same boot; the status fields `stored_minimum_behind` and `stored_minimum_reset` |
+| `UpdateAgent.counter_store` | The flash-area store's portable part over a fake medium: the record encoding (every single-bit flip refused), the layout and the native-unit rule, every pair of slot states of a copy, both erased patterns, read, write and erase failures, a write caught by the read-back, and a power cut at every write and erase of one store and of both copies in the core's order, as landed, torn, garbled, page-garbled and lost, at write blocks of 1 and 512 and erase values `0xFF` and `0x00`. Every write and erase is also torn after every byte. The start states include a copy whose newer record holds the lower counter. After each cut the copy reads as its previous or new value, the other copy is unchanged, and a retry succeeds. The fake is not an eMMC device |
 | `UpdateAgent.security_events` | The corrupt-store provider against the recording fake of the security event contract: one `update.counter_corrupt` record, `FAILED`, subject `recovered` or `refused`, no user or channel |
 | `UpdateAgent.counter_off` | Without the option: no counter port is called, an image without an entry, with a lower counter or with a larger protected area is accepted as before, and both status fields stay false |
 | `UpdateAgent.power_cut.counter_on`, `UpdateAgent.power_cut_replay.<geometry>.counter_on` | The power-cut suites above, repeated with the counter option |
@@ -250,7 +299,7 @@ A second configuration of the suite, `crux.update_agent.native.tf_psa_crypto.cou
 - The boot data through `blinfo_lookup()` (`image_state_blinfo.c`): compiled by `update-agent-header-privacy`, never run. The suite sets `CONFIG_CRUX_IMAGE_STATE_BLINFO=n`, and no bootloader runs on `native_sim`.
 - An image signed by `imgtool`: the suite builds and signs its own images, the security counter entry included.
 - MCUboot with two embedded keys: no check builds or boots such a bootloader, and the suite's images carry no key-hash entry.
-- A counter store provider: Crux has none, so neither a durable store nor its behaviour under a power cut is tested on Zephyr.
+- The flash-area counter store on Zephyr: the build-only check `update-agent-header-privacy` compiles it, but no `native_sim` suite runs it, and no board composition has the partition `crux_update_counter_partition`. How a real eMMC tears a write, and whether its native unit and erase group match the layout, is not tested. The store does not resist an attacker who can write the eMMC user area ([security limit](#counter-store-on-a-flash-area)).
 - The running-image verification of G8 reports no progress, so a watchdog is not fed during it.
 - NVS garbage collection under a cut.
 - Board items (section U7 of the proposal): the real bootloader's select, erase and validation; how a real device tears a header, magic or flag write; erase durations and watchdog behaviour; any board or power-fixture case.
