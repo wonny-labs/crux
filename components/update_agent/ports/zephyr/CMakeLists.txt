@@ -3,7 +3,8 @@
 # provider and the PSA Crypto verify provider. The composition supplies the public key and the
 # progress hook (update_agent_zephyr.h). The image state contract comes from its own Zephyr port.
 # With CONFIG_CRUX_UPDATE_AGENT_COUNTER the core has the security counter check, the flash-area
-# provider adds the running-image read, and a counter store provider supplies the rest.
+# provider adds the running-image read, and a counter store provider supplies the rest: the
+# flash-area store below (CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH) or the composition's own.
 if(NOT TARGET crux_image_state_zephyr)
     message(FATAL_ERROR "CONFIG_CRUX_UPDATE_AGENT needs CONFIG_CRUX_IMAGE_STATE")
 endif()
@@ -18,9 +19,14 @@ add_library(crux_update_agent_zephyr STATIC
     ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_image.c
     ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_record_codec.c
     ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_der.c
+    ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_counter_store.c
     update_agent_flash.c
     update_agent_nvs.c
     update_agent_psa.c)
+# The two-copy security counter store on crux_update_counter_partition.
+if(CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
+    target_sources(crux_update_agent_zephyr PRIVATE update_agent_counter_flash.c)
+endif()
 # The private ports and update_agent_zephyr.h stay private: a composition names these directories.
 target_include_directories(crux_update_agent_zephyr PRIVATE
     "${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src" "${CMAKE_CURRENT_LIST_DIR}")
