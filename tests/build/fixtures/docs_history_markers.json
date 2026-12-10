@@ -41,11 +41,10 @@
   },
   "docs/cli-contract.md": {
     "date": 1,
-    "issue": 21
+    "issue": 1
   },
   "docs/cli-over-ssh.md": {
-    "issue": 28,
-    "run": 1
+    "issue": 2
   },
   "docs/compatibility-table.md": {
     "issue": 2
@@ -101,8 +100,7 @@
     "issue": 2
   },
   "docs/https-composition.md": {
-    "issue": 59,
-    "run": 1
+    "issue": 4
   },
   "docs/management-glossary.md": {
     "issue": 2
@@ -117,12 +115,7 @@
     "issue": 21
   },
   "docs/native-management-composition.md": {
-    "issue": 32,
-    "run": 1
-  },
-  "docs/native-management-services.md": {
-    "issue": 57,
-    "run": 2
+    "issue": 2
   },
   "docs/network-settings-service.md": {
     "issue": 7,
@@ -163,27 +156,24 @@
     "issue": 33
   },
   "docs/security-event-contract.md": {
-    "date": 5,
-    "issue": 25
+    "date": 1,
+    "issue": 3
   },
   "docs/sftp-design.md": {
-    "date": 2,
-    "issue": 46
+    "issue": 4
   },
   "docs/shared-hardware-modules.md": {
     "date": 1
   },
   "docs/ssh-integrated-image.md": {
-    "issue": 15,
+    "issue": 1,
     "run": 1
   },
   "docs/ssh-provider-contract.md": {
-    "date": 1,
-    "issue": 37
+    "issue": 1
   },
   "docs/ssh-wolf-provider.md": {
-    "date": 1,
-    "issue": 31,
+    "issue": 1,
     "run": 1
   },
   "docs/status-configuration-services.md": {
@@ -196,9 +186,7 @@
     "issue": 2
   },
   "docs/tls-certificate.md": {
-    "date": 2,
-    "issue": 20,
-    "run": 5
+    "date": 2
   },
   "docs/update-agent-contract.md": {
     "date": 12,
@@ -207,17 +195,12 @@
   "docs/vendor-kits.md": {
     "date": 3
   },
-  "docs/web-assets.md": {
-    "issue": 24,
-    "run": 1
-  },
   "docs/web-contract.md": {
-    "date": 3,
-    "issue": 36
+    "issue": 6
   },
   "docs/web-e2e-native.md": {
-    "issue": 61,
-    "run": 2
+    "issue": 1,
+    "run": 1
   },
   "docs/web-management-apis.md": {
     "issue": 27,
