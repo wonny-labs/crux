@@ -43,6 +43,10 @@ Owner: `components/cli`.
 | `native_sim` console over a UART emulator | Built: the test fixture `tests/native/cli_console` starts the console on an emulated UART and creates the first account with `!setup` | `native_sim`, run by `tests/native/cli_console/run.sh` from `scripts/test-management-module.sh` |
 | Physical serial login, acceptance criterion 3 of #181 | Not done. Hardware was not approved. | |
 
+### Limits
+
+Memory: a `crux_cli_context_t` is about 800 bytes on 64-bit Linux, with the line, the argument pointers and three password buffers, and it belongs to the caller, one per session. Keeping the secrets there rather than on the stack makes "cleared on every path" testable. No session allocates. **Stack use is unmeasured.** `account list` holds up to 8 account records on the stack, about 640 bytes. The component's objects for the RT1060-EVKB hold about 6.5 KB of text and 20 bytes of BSS, compiled against Zephyr v4.4.0 with default options. That is a compile result, not an image's cost.
+
 ### Connecting the real security events
 
 This section was written when #234 had landed on `main` and the CLI was to stay connected to security events only through the port. #242 then added the provider, `crux_cli_security_events`, and this is its shape. A composition links that one file, the thin provider of the port, which translates and holds no state.

@@ -84,3 +84,8 @@ callback, and that decision did not cover them. They are the narrow choice as we
 | Controlled in every suite but `integration`, `public_fake` and `fake_cases` | Through linker wraps: the monotonic clock, unless a case asks for the real one, the Time snapshot, `crux_log_write`, `crux_is_in_isr`, and failures of Sync and Thread creation. The signal and the pause pass through and are counted, and a case can change what a wait reports. |
 | Stubbed in `conformance`, `ring`, `ring_small`, `drain`, `time_cases`, `init`, `concurrency` and `public_core` | `crux_access_check`, from `tests/security_event/access_check_stub.c`, which answers what a case sets. These suites do not link Access. |
 | Untested | The wolfSSH provider's report of the limit, and the SSH records in an image that runs: both need `native_sim`, which no workflow runs for SSH. Whether wolfSSH ends the login with the limit's error on a changed user name or a fatal result of `key_verified`, which would report a limit that was not reached, and whether it counts a refusal before a callback as an attempt (the `ssh-rsa` subcase): [decision 29](ssh-wolf-provider.md#decisions-for-review). Anything on a target, and anything on Zephyr or `native_sim` beyond the [test compositions](native-management-composition.md), which show the drain's counts and nothing on a wire. The native log queue dropping after `OK`. Emit time on a real thread, and loss under real management load. Stack use of the drain on Zephyr. Whether a pause of 100 ms after every 4 lines suits a real log buffer. |
+
+### Limits
+
+- The `host-sanitize` preset is ASan and UBSan, which do not detect data races. See the pull request for what ran under
+  ThreadSanitizer and its limits.

@@ -162,6 +162,7 @@ Evidence: `case_each_direct_use_of_a_hidden_area_records_a_denial`, `case_what_t
 The owner accepted this table row by row ([Issue #270](https://github.com/wonny-labs/crux/issues/270)).
 Row 6 is not implemented: its new event identifier is deferred until SSH leaves Experimental.
 Its name, class and rate behaviour are set then, with the security event contract.
+The remaining criteria of #270 stay open.
 
 | # | Refusal (the issue's row) | Decision | Reason recorded |
 | --- | --- | --- | --- |

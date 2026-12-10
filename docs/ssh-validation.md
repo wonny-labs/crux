@@ -102,6 +102,17 @@ decision 15.
 | The same case, and all others, on the changed provider | 52 of 52 pass, and the 27 OpenSSH cases | |
 | `generated_once_then_kept`, control first written with one seed | "two blank disks gave one key" | Another seed for the control: see [Findings](#findings) |
 
+### Wire checks
+
+| Check | Accepts | Refuses, before any Crux callback | Was |
+| --- | --- | --- | --- |
+| `crux_ssh_wire_user_name` | 1 to 31 bytes with no NUL | Empty, 32 or more, an embedded NUL | The same, inline |
+| `crux_ssh_wire_user_key` | `ssh-ed25519` with exactly `string name, string(32)`, or `ecdsa-sha2-nistp256` with exactly `string name, string "nistp256", string(65)` starting `0x04` | Any other name: RSA in all three names, DSA, P-384, P-521, Ed448, security keys, certificates. A blob for another type, another curve, another point length, a compressed point, a byte after the key, a length past the end. | **Narrower.** Only the name and the blob's first string were compared, so a trailing byte or a compressed point reached `key_check`, and `crux_access` then refused it as an unknown key |
+| `crux_ssh_wire_exec_command` | One string that fills the request, of at most `CRUX_SSH_WOLF_COMMAND_MAX` bytes, with no NUL | A string that does not fill it, runs past it, is too long or holds a NUL | The same, inline |
+| `crux_ssh_wire_subsystem_is_sftp` | Exactly the string `sftp` filling the request | Anything else | The same, inline |
+| `crux_ssh_wire_host_key_form` | 64 bytes for Ed25519, 97 bytes for P-256 with the public part starting `0x04` | Another length or type, or a P-256 public part that is not an uncompressed point | Length only. The point's prefix was caught later, when the parts did not agree. |
+| `crux_ssh_wire_host_key_blob`, `crux_ssh_wire_fingerprint_text` | The public part alone, as OpenSSH shows it | A buffer too small | The same, inline, with SHA-256 still in the provider |
+
 ### Resource use
 
 These are **simulation results only**: a 64-bit image, where each thread runs on a host stack and CPU work takes no simulated time. They rank
@@ -317,6 +328,13 @@ server does not look up names. It is Zephyr's source, so it stays as it is, and 
 
 Superseded by [the wolfSSH provider](ssh-wolf-provider.md): the heap and window are in [resource use](ssh-wolf-provider.md#resource-use), the wait while `wolfSSH_stream_exit` runs is its decision 18.
 
+### Host tests
+
+| Test | What it holds |
+| --- | --- |
+| `Ssh.ProviderConformance` | The cases in [`tests/ssh/conformance.c`](../tests/ssh/conformance.c), on the fake provider: 55 now, and 51 when #239 recorded its results below |
+| `Ssh.ConformanceCatchesDefects` | Each of the fake's deliberate defects must fail its named case: 65 now, 60 at #239 |
+
 ### Findings for the SFTP session
 
 Superseded by [the SFTP design](sftp-design.md), which settles how a refused `OPEN` reaches the client, what the port must supply (`myFilesystem.h`, `SFTP_GetAttributes`, `SFTP_Name_readdir`) and what `SETSTAT` does.
@@ -355,7 +373,7 @@ Status: implemented. The owner approved it in advance under gate #183. It runs w
 | Part | State | Where |
 | --- | --- | --- |
 | `crux_ssh_cli_shell` and `crux_ssh_cli_exec`, on `crux_cli_run` and `crux_cli_exec` | **Built** | `components/ssh/cli/crux_ssh_cli.c` |
-| `crux_ssh_cli_set_provider` | **Built**, and new. See [decision 1](#decisions-for-review). | `components/ssh/cli/crux_ssh_cli.h` |
+| `crux_ssh_cli_set_provider` | **Built**, and new. See [decision 1](#decisions-for-review-1). | `components/ssh/cli/crux_ssh_cli.h` |
 | Refusing entry points, for an image with no command line | **Built** | `components/ssh/cli/crux_ssh_cli_refuse.c` |
 | SSH provider on the Host | **Fake**: `tests/ssh/fake_provider.c`, on the calling thread, behind a counting shim | `tests/ssh/cli/ssh_cli_harness.c` |
 | Provider for the threaded Host suite | **Double**, with a bounded wait | `tests/ssh/cli/concurrency_test.c` |
@@ -467,7 +485,7 @@ board**. Every result is from `native_sim`, which uses the host's TCP stack thro
 secret is safe.
 
 #197 stays open. Control jitter, the sizing of the web defaults of #184 and physical evidence are still to do: see
-[What was not verified](#what-was-not-verified).
+[What was not verified](ssh-integrated-image.md#what-was-not-verified).
 
 The guards were each broken on purpose: turning the C `#error` into a warning, and removing the CMake test-image check, failed
 `check_ssh_guard.py` with "not refused", and the restored files pass. The script needs only `cmake` and `cc`, so it runs on any host.
