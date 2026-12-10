@@ -26,6 +26,11 @@
     "docs/ci-zephyr-shards.md": "how-to",
     "docs/ci.md": "reference",
     "docs/cli-contract.md": "reference",
+    "docs/tls-certificate-validation.md": "record",
+    "docs/ssh-validation.md": "record",
+    "docs/sftp-validation.md": "record",
+    "docs/security-event-validation.md": "record",
+    "docs/cli-validation.md": "record",
     "docs/cli-over-ssh.md": "reference",
     "docs/coding-guidelines.md": "reference",
     "docs/compatibility-table.md": "reference",
@@ -86,6 +91,7 @@
     "docs/glossary.md": "reference",
     "docs/gpio-contract.md": "reference",
     "docs/https-composition.md": "reference",
+    "docs/https-composition-validation.md": "record",
     "docs/i2c-contract.md": "reference",
     "docs/image-state-contract.md": "reference",
     "docs/implementation-status.md": "record",
@@ -100,7 +106,9 @@
     "docs/naming-registry.md": "reference",
     "docs/native-interface-policy.md": "reference",
     "docs/native-management-composition.md": "reference",
+    "docs/native-management-composition-validation.md": "record",
     "docs/native-management-services.md": "reference",
+    "docs/native-management-services-validation.md": "record",
     "docs/network-settings-service.md": "reference",
     "docs/networking-contract.md": "reference",
     "docs/networking-physical-preparation.md": "record",
@@ -155,9 +163,12 @@
     "docs/vendor-kits.md": "how-to",
     "docs/web-advanced-flows.md": "record",
     "docs/web-assets.md": "reference",
+    "docs/web-assets-validation.md": "record",
     "docs/web-config-flow.md": "record",
     "docs/web-contract.md": "reference",
+    "docs/web-contract-validation.md": "record",
     "docs/web-e2e-native.md": "how-to",
+    "docs/web-e2e-native-validation.md": "record",
     "docs/web-management-apis.md": "reference",
     "docs/web-session.md": "reference",
     "docs/writing-a-product-driver.md": "how-to",
@@ -218,10 +229,6 @@
     "docs/credential-store.md": {
       "provenance": 1
     },
-    "docs/web-e2e-native.md": {
-      "history": 2,
-      "status": 1
-    },
     "docs/emmc-reliance-physical-gate.md": {
       "provenance": 2,
       "status": 1
@@ -237,9 +244,6 @@
       "provenance": 1
     },
     "docs/gpio-contract.md": {
-      "status": 1
-    },
-    "docs/https-composition.md": {
       "status": 1
     },
     "docs/i2c-contract.md": {
@@ -258,9 +262,6 @@
     },
     "docs/microsd-physical-gate.md": {
       "provenance": 1
-    },
-    "docs/native-management-services.md": {
-      "status": 1
     },
     "docs/native-interface-policy.md": {
       "provenance": 1
@@ -301,19 +302,8 @@
     "docs/secure-management-review.md": {
       "status": 3
     },
-    "docs/sftp-design.md": {
-      "provenance": 2,
-      "status": 1
-    },
     "docs/spi-contract.md": {
       "status": 1
-    },
-    "docs/ssh-provider-contract.md": {
-      "history": 1,
-      "provenance": 1
-    },
-    "docs/ssh-wolf-provider.md": {
-      "history": 3
     },
     "docs/status-configuration-services.md": {
       "provenance": 1
@@ -335,18 +325,7 @@
     "docs/time-contract.md": {
       "status": 1
     },
-    "docs/tls-certificate.md": {
-      "history": 1,
-      "status": 4
-    },
     "docs/vendor-kits.md": {
-      "history": 1,
-      "status": 1
-    },
-    "docs/web-assets.md": {
-      "status": 1
-    },
-    "docs/web-contract.md": {
       "history": 1,
       "status": 1
     },
