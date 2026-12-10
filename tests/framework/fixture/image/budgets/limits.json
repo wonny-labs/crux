@@ -1,5 +1,5 @@
 {
-  "_comment": "Minimum free margin of 25 percent per region, declared before the first measurement and confirmed by the owner. A change here is a reviewed change.",
+  "_comment": "Minimum free margin of 25 percent per region, declared before the first measurement and confirmed by the owner, as docs/framework/roadmap.md (Static size per configuration) records. A change here is a reviewed change.",
   "min_free_percent": {
     "minimal": {
       "FLASH": 25,

@@ -1,5 +1,5 @@
 {
-  "_comment": "Size baseline of the advisory delta in the Budget jobs (scripts/framework/budgets/delta.py). Used bytes per memory region and the rom_report and ram_report totals, from the Budget jobs of a CI run on main. A job warns when a value grows by warn_increase_percent or more, and never fails on it. When a pull request grows the image on purpose, it replaces the entry with the one that its Budget job prints. The threshold of 2 percent is the owner's decision, to be reviewed after a month of nightly data.",
+  "_comment": "Size baseline of the advisory delta in the Budget jobs (scripts/framework/budgets/delta.py). Used bytes per memory region and the rom_report and ram_report totals, from the Budget jobs of a CI run on main. A job warns when a value grows by warn_increase_percent or more, and never fails on it. When a pull request grows the image on purpose, it replaces the entry with the one that its Budget job prints. The threshold of 2 percent is the owner's decision; docs/framework/roadmap.md (Static size per configuration) records it and when to review it.",
   "warn_increase_percent": 2,
   "used": {
     "minimal": {
