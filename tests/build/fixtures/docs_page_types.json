@@ -26,6 +26,11 @@
     "docs/ci-zephyr-shards.md": "how-to",
     "docs/ci.md": "reference",
     "docs/cli-contract.md": "reference",
+    "docs/tls-certificate-validation.md": "record",
+    "docs/ssh-validation.md": "record",
+    "docs/sftp-validation.md": "record",
+    "docs/security-event-validation.md": "record",
+    "docs/cli-validation.md": "record",
     "docs/cli-over-ssh.md": "reference",
     "docs/coding-guidelines.md": "reference",
     "docs/compatibility-table.md": "reference",
@@ -301,19 +306,8 @@
     "docs/secure-management-review.md": {
       "status": 3
     },
-    "docs/sftp-design.md": {
-      "provenance": 2,
-      "status": 1
-    },
     "docs/spi-contract.md": {
       "status": 1
-    },
-    "docs/ssh-provider-contract.md": {
-      "history": 1,
-      "provenance": 1
-    },
-    "docs/ssh-wolf-provider.md": {
-      "history": 3
     },
     "docs/status-configuration-services.md": {
       "provenance": 1
@@ -334,10 +328,6 @@
     },
     "docs/time-contract.md": {
       "status": 1
-    },
-    "docs/tls-certificate.md": {
-      "history": 1,
-      "status": 4
     },
     "docs/vendor-kits.md": {
       "history": 1,

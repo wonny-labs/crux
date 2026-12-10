@@ -1,9 +1,16 @@
 # Security event contract
 
-Status: implemented on Host with fakes. The owner's gate #183 has passed. It runs on `native_sim` in the [management composition](native-management-composition.md) and the [services image](native-management-services.md). The decisions and reasoning are in [the accepted proposal](plans/security-events-contract-proposal.md),
-with decisions E1 to E6 accepted in the [gate record](https://github.com/wonny-labs/crux/pull/209). This document does not
-repeat the reasoning. It states what
-was built, what was chosen, and what is not known.
+Reader: a developer who emits, reads or composes security events.
+Purpose: the reference for `components/security_event`: its interface, identifiers, loss behaviour and limits.
+
+In short:
+
+- Events go into a RAM ring and drain to Logging on a low-priority thread. Emitting never waits on storage or the log.
+- There is no persistence and no tamper evidence: a reset loses the ring.
+- The API is Experimental. It runs on the Host and on `native_sim`. Physical verification: no board evidence exists.
+
+Why it is shaped so is in [the accepted proposal](plans/security-events-contract-proposal.md), with decisions E1 to E6 accepted in the [gate record](https://github.com/wonny-labs/crux/pull/209).
+Delivery evidence is in the [validation record](security-event-validation.md).
 
 Owner: `components/security_event`. Public header `<crux/security_event.h>`, usage target `crux::security_event`.
 Provider of the Access event port: object target `crux_security_event_access_port`. Depends on the
@@ -13,22 +20,19 @@ Provider of the Access event port: object target `crux_security_event_access_por
 
 | Item | State |
 | --- | --- |
-| Public contract and identifier table | Implemented as proposed, with the choices below |
-| Portable core: ring, admission, sequence numbers, read, counters | Builds and runs on Host |
-| Drain to Logging on a low-priority thread | Runs on Host, with the Linux Logging provider |
-| Provider of `crux_access_port_event` | Implemented, every port event and result mapped |
+| Public contract, identifier table, portable core (ring, admission, sequence numbers, read, counters) | Built |
+| Drain to Logging on a low-priority thread | Built |
 | Recording fake of the public contract | `tests/security_event/fake`, for consumers' Host tests |
-| Provider of `crux_credential_port_event` | `crux_credential_security_events`, in the store's component, because this component names no storage type |
-| Emitters outside Access: web, SSH | Identifiers exist. **No emitter exists** for `web.tls_failed`. The web session module emits `web.csrf_rejected` and `web.origin_rejected` for a refused CSRF token or `Origin`, rate-limited ([Issue #319](https://github.com/wonny-labs/crux/issues/319), [below](#from-the-web-session-port)), tested on the Host only. The SSH access adapter emits `ssh.auth_limit` and `ssh.host_key_missing` through its provider ([Issue #317](https://github.com/wonny-labs/crux/issues/317), [below](#from-the-ssh-adapter-port)), tested on the Host only: the same code is compiled into images that select `CONFIG_CRUX_SSH`, and no run of one has shown a record. A refusal by the SSH provider before a first callback stays **reserved**: it has no identifier and no event. The certificate model emits `web.certificate_*` through its provider. The file service and the command line emit through the providers of the next rows. The credential store, the configuration service, the network settings service and the reboot service emit, through their providers. |
-| Providers of the command line's and the file service's ports | `crux_cli_security_events` and `crux_file_service_security_events`, in those components, added by #242: [below](#from-the-command-line-and-file-service-ports). Host against the recording fake, and `native_sim` in the [services image](native-management-services.md). |
-| Provider of the network settings service's port | `crux_network_settings_security_events`, in that component. It records `network.changed`, `network.save_failed` and `network.saved_ignored`, with no subject: [network settings service](network-settings-service.md#security-events). |
-| Provider of the update agent's corrupt-store port | `crux_update_agent_security_events`, in that component. It records `update.counter_corrupt` with no user, no channel and the subject `recovered` or `refused`: [below](#from-the-update-agent-port). Tested on the Host against the recording fake only; no composition outside `tests/` links it. |
-| Provider of the reboot service's port | `crux_reboot_security_events`, in that component. It records `system.reboot_requested`, `system.reboot_refused` and `system.reboot_failed`, with a user and a channel and no subject: [reboot service](reboot-service.md#security-events). It also answers whether recorded events are still waiting for Logging, from the counts of `crux_security_event_get_stats`. |
-| `GET /api/v1/events` | `components/web/management/web_management_events.c`, listed in `CRUX_WEB_MANAGEMENT_EVENTS_ROUTES` and composed into the Mbed management image ([Issue #110](https://github.com/wonny-labs/crux/issues/110)). Host tests only (`tests/web/events`); the services image on `native_sim` does not serve it yet. [Rules below](#read-over-https). |
+| Providers of other components' event ports | Access (`crux_security_event_access_port`), credential store (`crux_credential_security_events`, in the store's component, because this component names no storage type), [command line and file service](#from-the-command-line-and-file-service-ports), [SSH adapter](#from-the-ssh-adapter-port), [web session](#from-the-web-session-port), [network settings](network-settings-service.md#security-events), [reboot](reboot-service.md#security-events), [update agent](#from-the-update-agent-port) and TLS certificate |
+| Services that emit | Credential store, configuration service, network settings service, reboot service, file service, command line, TLS certificate, web session and the SSH access adapter |
+| No emitter | `web.tls_failed`. An SSH refusal before a first callback is **reserved**: no identifier and no event. |
+| Update agent and web session emitters | Tested on the Host only. No composition outside `tests/` links the update agent provider. |
+| SSH records | Compiled into images that set `CONFIG_CRUX_SSH`. No running image has shown a record. |
+| `GET /api/v1/events` | `components/web/management/web_management_events.c`, listed in `CRUX_WEB_MANAGEMENT_EVENTS_ROUTES` and composed into the Mbed management image. Host tests only (`tests/web/events`). The `native_sim` services image does not serve it. [Rules below](#read-over-https). |
 | Status items from the counts | `crux_mgmt_status_security_events`, in [the status service](status-configuration-services.md) |
-| Zephyr composition on `native_sim` | [For tests](native-management-composition.md), on the Crux Logging provider with an emulated UART, which shows the drain's counts and nothing on a wire |
-| Target | Compiled and linked, drained to Crux Logging on LPUART1, in the Mbed management image (`samples/boards/nxp/mimxrt1060_evk/web_management`), which `psa-crypto.yml` cross-builds on each pull request and push to `main` that changes more than documentation, and in the RT1060-EVKB bench image (`tests/zephyr/management_rt1060_compile`, `target.conf`, one local cross-build), which refuses to start. Nothing has run on a target. See [What is not known](#what-is-not-known). |
-| Persistence | None, by decision E5. A reset loses the ring. |
+| Zephyr composition | `native_sim` [for tests](native-management-composition.md) and the [services image](native-management-services.md), which show the drain's counts and nothing on a wire. The Mbed management image and the RT1060 bench image compile and link it; the bench image refuses to start. Nothing has run on a target. |
+
+The reboot service also reads `crux_security_event_get_stats` to see whether recorded events still wait for Logging.
 
 ## Structure
 
@@ -254,13 +258,13 @@ Values are stable. A later change adds values and never reuses one. Projects use
 | 0x0118 | `access.key_removed` | C | Access |
 | 0x0119 | `access.change_failed` | C | Access |
 | 0x011A | `access.change_rejected` | R | Access |
-| 0x0200 | `credential.state` | C | Credential store, #178 |
+| 0x0200 | `credential.state` | C | Credential store |
 | 0x0201 | `credential.slot_invalid` | C | Credential store |
 | 0x0202 | `credential.save_failed` | C | Credential store |
 | 0x0203 | `credential.key_generated` | C | Credential store |
 | 0x0204 | `credential.key_replaced` | C | Credential store |
 | 0x0205 | `credential.erased` | C | Credential store |
-| 0x0300 | `file.created` | C | File service, #179 |
+| 0x0300 | `file.created` | C | File service |
 | 0x0301 | `file.removed` | C | File service |
 | 0x0302 | `file.renamed` | C | File service |
 | 0x0303 | `file.partial_removed` | C | File service |
@@ -268,26 +272,26 @@ Values are stable. A later change adds values and never reuses one. Projects use
 | 0x0305 | `file.name_rejected` | R | File service |
 | 0x0306 | `file.commit_failed` | C | File service |
 | 0x0307 | `file.storage_failed` | R | File service |
-| 0x0400 | `config.updated` | C | Configuration service, #180 |
+| 0x0400 | `config.updated` | C | Configuration service |
 | 0x0401 | `config.rejected` | R | Configuration service |
 | 0x0402 | `config.saved` | C | Configuration service |
 | 0x0403 | `config.save_failed` | C | Configuration service |
-| 0x0500 | `cli.line_rejected` | R | CLI, #181 |
+| 0x0500 | `cli.line_rejected` | R | CLI |
 | 0x0501 | `cli.console_error` | R | CLI |
 | 0x0600 | `web.tls_failed` | R | HTTPS web management |
-| 0x0601 | `web.csrf_rejected` | R | Web session module, #319: a request with a session refused for its CSRF token |
-| 0x0602 | `web.certificate_replaced` | C | HTTPS web management, the [TLS certificate](tls-certificate.md), #190 |
-| 0x0603 | `web.certificate_rejected` | R | The [TLS certificate](tls-certificate.md), #190 |
-| 0x0604 | `web.certificate_unusable` | C | The [TLS certificate](tls-certificate.md), #190: the stored certificate refused at start, so nothing is served |
-| 0x0605 | `web.origin_rejected` | R | Web session module, #319: a request with a session, or a login, refused for its `Origin`. Added on the owner's decision of 2026-11-14. |
-| 0x0700 | `ssh.auth_limit` | R | SSH access adapter, #317: a connection ended at `max_auth_attempts` |
-| 0x0701 | `ssh.host_key_missing` | C | SSH access adapter, #317: the credential store could not supply the host key |
+| 0x0601 | `web.csrf_rejected` | R | Web session module: a request with a session refused for its CSRF token |
+| 0x0602 | `web.certificate_replaced` | C | HTTPS web management, the [TLS certificate](tls-certificate.md) |
+| 0x0603 | `web.certificate_rejected` | R | The [TLS certificate](tls-certificate.md) |
+| 0x0604 | `web.certificate_unusable` | C | The [TLS certificate](tls-certificate.md): the stored certificate refused at start, so nothing is served |
+| 0x0605 | `web.origin_rejected` | R | Web session module: a request with a session, or a login, refused for its `Origin`. |
+| 0x0700 | `ssh.auth_limit` | R | SSH access adapter: a connection ended at `max_auth_attempts` |
+| 0x0701 | `ssh.host_key_missing` | C | SSH access adapter: the credential store could not supply the host key |
 | 0x0800 | `network.changed` | C | Network settings service |
 | 0x0801 | `network.save_failed` | C | Network settings service |
 | 0x0802 | `network.saved_ignored` | C | Network settings service |
-| 0x0900 | `system.reboot_requested` | C | Reboot service, #214: an accepted request, including one made while another was pending |
-| 0x0901 | `system.reboot_refused` | R | Reboot service, #214: the policy refused, at the request or at the check before the reset |
-| 0x0902 | `system.reboot_failed` | C | Reboot service, #214: the restart did not happen, because the reset returned, because a save stayed in flight for the whole wait, or because the sleep port could not sleep |
+| 0x0900 | `system.reboot_requested` | C | Reboot service: an accepted request, including one made while another was pending |
+| 0x0901 | `system.reboot_refused` | R | Reboot service: the policy refused, at the request or at the check before the reset |
+| 0x0902 | `system.reboot_failed` | C | Reboot service: the restart did not happen, because the reset returned, because a save stayed in flight for the whole wait, or because the sleep port could not sleep |
 | 0x0A00 | `update.counter_corrupt` | C | Update agent, with its security counter check built in: the stored minimum failed its integrity check. Result `FAILED`, subject `recovered` (fell back to the verified running image's counter) or `refused` (no verified running counter, so the update was refused). [Below](#from-the-update-agent-port) |
 | 0x0F00 | `event.unknown` | R | This component |
 | 0x0F01 | `event.lost` | R | This component, a line only |
@@ -317,7 +321,7 @@ The provider adds no meaning. A user is what Access named, and an empty field st
 
 ### From the command line and file service ports
 
-Added by #242. Each provider adds no meaning, as for Access. Neither records client input: the command line's port carries no
+Each provider adds no meaning, as for Access. Neither records client input: the command line's port carries no
 line, and the file service's provider leaves out the file names that its port passes.
 
 | Port event | Identifier | Result | `user` | `channel`, `source` | `subject` |
@@ -331,7 +335,7 @@ line, and the file service's provider leaves out the file names that its port pa
 
 ### From the SSH adapter port
 
-Added by #317, on the owner's decision of 2026-11-14 (option A for the two identifiers, option B for refusals before a callback).
+The owner decided the two identifiers and the reserved case ([Issue #317](https://github.com/wonny-labs/crux/issues/317)).
 The provider is `components/ssh/access/crux_ssh_security_events.c`, a thin translation as for the ports above. It records no
 user, because the adapter knows only what a client claimed, and no subject.
 
@@ -365,7 +369,7 @@ has shown. A provider's refusal of a connection past `max_connections` reaches n
 
 ### From the web session port
 
-Added by #319, on the owner's decision of 2026-11-14 (option A, with rate limiting). The provider is `components/web/session/web_session_security_events.c`, a thin translation as for the ports above. `web.origin_rejected` is new, class R and, with the rest of this component, Experimental (ADR-0001 decision 4). `web.csrf_rejected` was defined before and is now emitted.
+The owner decided on rate-limited reports ([Issue #319](https://github.com/wonny-labs/crux/issues/319)). The provider is `components/web/session/web_session_security_events.c`, a thin translation as for the ports above. `web.origin_rejected` is class R and, with the rest of this component, Experimental (ADR-0001 decision 4).
 
 | Report | Identifier | Result | `user` | `channel`, `source` | `subject` | When |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -378,7 +382,7 @@ Neither record has a subject, and none carries a header, a token or any text fro
 
 ### From the update agent port
 
-Added on the owner's decision of 2026-12-09 ("추천대로"), with the update agent's experimental security counter check (gate G8). The provider is `components/update_agent/src/update_agent_security_events.c`, a thin translation as for the ports above, over the private port `crux_update_port_counter_corrupt()`. The agent calls the port at most once per boot, when no copy of the stored minimum is valid and one failed its integrity check ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
+The update agent's security counter check (gate G8) is experimental. The provider is `components/update_agent/src/update_agent_security_events.c`, a thin translation as for the ports above, over the private port `crux_update_port_counter_corrupt()`. The agent calls the port at most once per boot, when no copy of the stored minimum is valid and one failed its integrity check ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
 
 | Report | Identifier | Result | `user` | `channel`, `source` | `subject` | When |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -389,40 +393,37 @@ The agent acts for no session, so the record names nobody. The counter value is 
 
 ## Decisions for review
 
-The owner could not be asked about decisions 1 to 20. Each is the narrow choice, and a changed choice is small while nothing depends on it.
+These choices are details that the proposal or the owner's decisions did not cover.
+They were taken without the owner, and apply until the owner changes them. Their reasons are in the [record](security-event-validation.md).
 
-Decisions 21 to 24 are details inside an owner decision: [Issue #317](https://github.com/wonny-labs/crux/issues/317) was
-decided on 2026-11-14, with option A for `ssh.auth_limit` and `ssh.host_key_missing` and option B for refusals before the first
-callback, and that decision did not cover them. They are the narrow choice as well, and a changed choice is small.
+| # | Point | Choice |
+| --- | --- | --- |
+| 1 | A name for a record | `crux_security_event_name(id)` gives a record's name, which a read result does not hold |
+| 2 | Cursor ahead of the numbering | Restarts at the oldest record |
+| 3 | Sequence wrap | Skips zero |
+| 4 | Forging a Crux event | `event.lost` passed to an emit records `event.unknown`, counted. `crux_security_event_init` refuses a project name equal to any Crux name, and a name used twice. Only exact names are refused, so `access.other` and `event.lost.x` are allowed. |
+| 5 | Fields the proposal gives no rule for | A channel above 3 or a source length other than 0, 4 or 8 is omitted and counted. A result out of range becomes `FAILED` and is counted. |
+| 6 | How much of a subject is checked | The first 256 bytes, so an emit stays bounded. A bad character there omits the field. |
+| 7 | An empty `user` | Omitted and counted, because the rule is 1 to 31 characters. An empty `subject` is simply no subject. |
+| 8 | Which lines the counts cover | `delivered` and `log_errors` count every line, including `event.lost` |
+| 9 | What counts as `dropped` | Also a NULL event, an ISR call and a call before init, each without a number. The next `event.lost` includes them in `count`. |
+| 10 | Pacing `event.lost` | At most one in a burst, which spans wakes. A later loss waits for the next burst, and is then reported. A burst must be 2 or more lines, or the build fails. |
+| 11 | Order of `seq` in the log | An `event.lost` line can carry a number above records still pending, because it takes the next number |
+| 12 | The drain's wake | A binary signal, and a timed wake after 1000 ms with nothing signalled |
+| 13 | Read when the ring lock times out, or access control gives an unexpected result | `NOT_READY` |
+| 14 | Wall time that would be negative, or a valid clock with source `NONE` | `clock=none` |
+| 15 | `access.change_failed` subject | The target, if Access named one |
+| 16 | `role_missing` on the port event | Not carried |
+| 17 | `get_stats` before init | Answers `OK`, with the counts so far |
+| 18 | Build settings | `RING`, `RESERVE`, `DRAIN_BURST` and `DRAIN_PAUSE_MS` are CMake cache values. `LOCK_MS`, `DRAIN_WAIT_MS` and the stack size are macros with defaults. |
+| 19 | The fake's rules | Field, identifier and project table rules are the real source. Ring, reserve and drain are not modelled, and a test asks for a drop. |
+| 20 | `native_sim` | Covered for tests by the [`native_sim` management composition](native-management-composition.md) and the [services image](native-management-services.md). A target run is not covered. |
+| 21 | `ssh.auth_limit` result and fields | `LIMIT`, with channel 3 and the peer's source, and no user or subject |
+| 22 | `ssh.host_key_missing` is reported by `crux_ssh_host_key_load()` | It reports a failure of the store to supply a key, and not a key that the provider's `start()` then refuses as unusable |
+| 23 | An image with no event core | Links `crux_ssh_access_events_none.c`, which drops the SSH reports |
+| 24 | The fields of `ssh.host_key_missing` | Channel 3, and no source, user or subject |
 
-| # | Point | Choice | Reason |
-| --- | --- | --- | --- |
-| 1 | A name for a record | Added `crux_security_event_name(id)`, which is not in the proposal | A read result holds only the value, and HTTPS web management must show a name. The project table is private to the core, so no one else can answer. |
-| 2 | Cursor ahead of the numbering | Restarts at the oldest record | A cursor kept across a reset would otherwise read `END` until the numbers caught up. The caller sees the sequence fall. A cursor from before a reset is ahead only until the numbering passes it, and then it reads as an ordinary cursor, so this does not detect every reset. |
-| 3 | Sequence wrap | Skips zero | Zero is a cursor's start, so a record numbered zero could not be read after a wrap. |
-| 4 | Forging a Crux event | `event.lost` passed to an emit records `event.unknown`, counted. `crux_security_event_init` refuses a project name equal to any Crux name, and a name used twice. Only exact names are refused, so `access.other` and `event.lost.x` are allowed. | `event.lost` is a line only, and only the drain writes it. The proposal reserves no name prefix. |
-| 5 | Fields the proposal gives no rule for | A channel above 3 or a source length other than 0, 4 or 8 is omitted and counted. A result out of range becomes `FAILED` and is counted. | They fail closed, in the way the listed fields do. |
-| 6 | How much of a subject is checked | The first 256 bytes, so an emit stays bounded. A bad character there omits the field. | Text past that is never recorded. |
-| 7 | An empty `user` | Omitted and counted, because the rule is 1 to 31 characters. An empty `subject` is simply no subject. | The table's rules, read literally. The provider passes NULL for an empty name. |
-| 8 | Which lines the counts cover | `delivered` and `log_errors` count every line, including `event.lost` | The proposal defines them by what `crux_log_write` returned. So `delivered` can exceed `emitted`. |
-| 9 | What counts as `dropped` | Also a NULL event, an ISR call and a call before init, each without a number. The next `event.lost` includes them in `count`. | The failure table says that they count as dropped. |
-| 10 | Pacing `event.lost` | At most one in a burst, which spans wakes. A later loss waits for the next burst, and is then reported. A burst must be 2 or more lines, or the build fails. | Otherwise new loss between records could fill every burst and starve the records. |
-| 11 | Order of `seq` in the log | An `event.lost` line can carry a number above records still pending, because it takes the next number | The proposal asks for this. A reader sorts by `seq`. |
-| 12 | The drain's wake | A binary signal, and a timed wake after 1000 ms with nothing signalled | The proposal's "timeout to keep a clock check" is taken as this. A loss with no ring record sends no signal, so the timed wake bounds how late its report can be. |
-| 13 | Read when the ring lock times out, or access control gives an unexpected result | `NOT_READY` | No other result fits, and the output stays unchanged. |
-| 14 | Wall time that would be negative, or a valid clock with source `NONE` | `clock=none` | Makes no claim, and keeps a line's bound. |
-| 15 | `access.change_failed` subject | The target, if Access named one | The proposal lists only `user`, but the access contract names the target, and `access.change_rejected` carries it. |
-| 16 | `role_missing` on the port event | Not carried | No field in the record, and the proposal says that role names stay out. |
-| 17 | `get_stats` before init | Answers `OK`, with the counts so far | A failed init is the case a status page most needs to show. |
-| 18 | Build settings | `RING`, `RESERVE`, `DRAIN_BURST` and `DRAIN_PAUSE_MS` are CMake cache values. `LOCK_MS`, `DRAIN_WAIT_MS` and the stack size are macros with defaults. | A composition sizes the ring and reserve, and matches the burst and its pause to its log buffer. The rest keep the proposal's defaults. |
-| 19 | The fake's rules | Field, identifier and project table rules are the real source. Ring, reserve and drain are not modelled, and a test asks for a drop. | A consumer's tests then hold on the core, and it stays small. |
-| 20 | `native_sim` | Covered for tests by the [`native_sim` management composition](native-management-composition.md) and the [services image](native-management-services.md). A target is not attempted. | Gate decision G-B approved contract work with fakes and Host tests here. The compositions came later and show the drain's counts, and nothing on a wire. |
-| 21 | `ssh.auth_limit` result and fields | `LIMIT`, with channel 3 and the peer's source, and no user or subject | The limit is a declared bound. The adapter has only a claimed name, which is not a known account, so no user is recorded. |
-| 22 | `ssh.host_key_missing` is reported by `crux_ssh_host_key_load()` | It reports a failure of the store to supply a key, and not a key that the provider's `start()` then refuses as unusable | The load is the adapter's own step and the one place that knows the key is missing. A key that `start()` refuses is the provider's result, and the composition already sees it. A follow-up could report it. |
-| 23 | An image with no event core | Links `crux_ssh_access_events_none.c`, which drops the SSH reports | The test images of the provider and the settings probe have nothing to record on. An image that selects `CONFIG_CRUX_SSH` links the real provider, so a missing core fails at link time. |
-| 24 | The fields of `ssh.host_key_missing` | Channel 3, and no source, user or subject | The proposal's table lists no field for it. The report comes from the adapter's start step, so no connection, peer or account is behind it. Channel 3 is SSH's, as for `ssh.auth_limit`, so a reader that filters by channel finds both. Dropping the channel is a one-line change in `crux_ssh_host_key.c`. |
-
-## What is built, faked and untested
+## What is real and faked in the tests
 
 | Kind | Items |
 | --- | --- |
@@ -430,10 +431,10 @@ callback, and that decision did not cover them. They are the narrow choice as we
 | Never real | Time's realtime provider, which is the controlled `memory` one even in `integration`. Access's crypto and storage ports in the Host suites, which are `tests/access/fake_ports.c`. The `native_sim` compositions use the PSA ports and the credential store instead. |
 | Controlled in every suite but `integration`, `public_fake` and `fake_cases` | Through linker wraps: the monotonic clock, unless a case asks for the real one, the Time snapshot, `crux_log_write`, `crux_is_in_isr`, and failures of Sync and Thread creation. The signal and the pause pass through and are counted, and a case can change what a wait reports. |
 | Stubbed in `conformance`, `ring`, `ring_small`, `drain`, `time_cases`, `init`, `concurrency` and `public_core` | `crux_access_check`, from `tests/security_event/access_check_stub.c`, which answers what a case sets. These suites do not link Access. |
-| Untested | The wolfSSH provider's report of the limit, and the SSH records in an image that runs: both need `native_sim`, which no workflow runs for SSH. Whether wolfSSH ends the login with the limit's error on a changed user name or a fatal result of `key_verified`, which would report a limit that was not reached, and whether it counts a refusal before a callback as an attempt (the `ssh-rsa` subcase): [decision 29](ssh-wolf-provider.md#decisions-for-review). Anything on a target, and anything on Zephyr or `native_sim` beyond the [test compositions](native-management-composition.md), which show the drain's counts and nothing on a wire. The native log queue dropping after `OK`. Emit time on a real thread, and loss under real management load. Stack use of the drain on Zephyr. Whether a pause of 100 ms after every 4 lines suits a real log buffer. |
 
 ## What is not known
 
+- **Not shown:** the wolfSSH provider's report of the attempt limit and the SSH records in a running image ([details](ssh-wolf-provider.md#the-attempt-limit-report-is-unverified-on-wolfssh)); anything on a target; the native log queue dropping after `OK`; emit time on a real thread and loss under real management load; the drain's stack on Zephyr; and whether a pause of 100 ms after every 4 lines suits a real log buffer.
 - **Emit time.** The ring lock wait is bounded and the rest is a memory copy, but Sync's unlock and give have no time bound.
   Nothing here measures it, so the HTTP thread's wait is unproven until target tests.
 - **Log buffer.** A full ring can come to about 8 KB of text, and configurations here use a log buffer of 1 or 4 KB. The default
@@ -446,8 +447,7 @@ callback, and that decision did not cover them. They are the narrow choice as we
 ## Limits
 
 - No persistence. Nothing is tamper-evident.
-- The `host-sanitize` preset is ASan and UBSan, which do not detect data races. See the pull request for what ran under
-  ThreadSanitizer and its limits.
+- The `host-sanitize` preset is ASan and UBSan, which do not detect data races.
 - Loss after `crux_log_write` returns `OK` is only visible as a gap, or through the native report.
 - A long subject is truncated, with a mark, so two long file names can look alike in a line.
 - A caller that passes a secret of allowed characters as a user or subject would record it. Field rules cannot tell, so emitters must follow
@@ -480,7 +480,7 @@ tests, and the boundary check. The root build also runs them as `SecurityEvent.*
 | `time_cases` | The same | Clock unset, each source, age, snapshot errors, `no_uptime`, set and invalidated between emit and drain, for lines and read results. The `event.lost` line's time and counts. An emit reads no authority. |
 | `init` | The same | Before init, failed init and retry, no leak on a failed init, repeated init, project identifiers and their classes, project names that repeat or forge a Crux name, near names that stay allowed, ISR and NULL, thread failure and retry |
 | `concurrency` | Core with real threads | Six paced emitters, two readers and the drain, with every event accounted for, for the sanitizers |
-| `rejections` | Real Access, real provider, core | Each rejection path of Issue #182 and each row of the result table, including `BUSY` on a login and on an own password change, in the record and in the line. Every port event and every result, one by one. |
+| `rejections` | Real Access, real provider, core | Each rejection path and each row of the result table, including `BUSY` on a login and on an own password change, in the record and in the line. Every port event and every result, one by one. |
 | `read` | The same | No session, ended, expired, without `events.read`, forced change, permitted. The denial's own record. The check runs before the ring lock. No effect on the idle timer. |
 | `secrets` | The same | Runs Access's own `tests/access/secrets.c` through the real path, and inspects each record and line for known passwords, typed names, keys, salts and verifiers |
 | `waits` | The same, with real threads | With the storage fake and the log fake both blocked, a denial and a flood past the ring's size all return. A check still answers. Emit under the state lock returns. |

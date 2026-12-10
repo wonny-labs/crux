@@ -1,14 +1,18 @@
 # One `native_sim` image with HTTPS, the command line over SSH and SFTP
 
-Status: The integration that [the wolfSSH provider](ssh-wolf-provider.md#decisions-for-review) (decision 25) and
-[the command line over SSH](cli-over-ssh.md) left open: the provider beside the TLS socket backend and wolfPSA in one image, selected by a
-Kconfig symbol, on the real Access core and the real PSA providers. It authorises no hardware operation, and **nothing here ran on a
-board**. Every result is from `native_sim`, which uses the host's TCP stack through the socket offload and the simulator's clock.
-[Real here means](psa-crypto-design.md#what-real-means-on-native_sim) that the protocols and algorithms run for real, and not that any
-secret is safe.
+Reader: a developer who composes SSH beside HTTPS, or who wants to try the management channels.
+Purpose: the reference for `tests/native/management_ssh`, the one image that runs the wolfSSH provider beside the TLS socket backend and wolfPSA.
 
-#197 stays open. Control jitter, the sizing of the web defaults of #184 and physical evidence are still to do: see
-[What was not verified](#what-was-not-verified).
+In short:
+
+- `CONFIG_CRUX_SSH` and a call to `crux_ssh_wolf_settings()` select SSH. Wolf profile only.
+- Web and SSH share one session table: with SSH at four connections, three network slots are left for the web.
+- It is a test composition: test entropy, a test certificate and a host key in test form. A product composition is not built.
+- Every result is from `native_sim`. **Physical verification: no board evidence exists**, and this page authorises no hardware operation.
+- Control jitter, the sizing of the web defaults and physical evidence are open ([Issue #197](https://github.com/wonny-labs/crux/issues/197)): see [What was not verified](#what-was-not-verified).
+
+[Real here means](psa-crypto-design.md#what-real-means-on-native_sim) that the protocols and algorithms run for real, not that any secret is safe.
+Run results are in the [SSH validation record](ssh-validation.md). To run it, see [Try it yourself](#try-it-yourself).
 
 ## What is built, faked and untested
 
@@ -21,7 +25,7 @@ secret is safe.
 | Command line and SFTP entry points | **Real**: `crux_ssh_cli.c` and `crux_ssh_sftp.c` on the real CLI core and the real file service on FatFs | `native_sim` |
 | Host key | **Real store, test form.** The credential store generates it from test entropy at the first boot and keeps it on the disk. The provider borrows it from a static buffer that is never wiped. | `native_sim`, [guards](#the-test-image-declaration) |
 | Entropy | **Test-only**, `fake_entropy_native_sim`, refused outside a declared test image | `native_sim` |
-| Listener certificate | **The declared test certificate** of #185, whose key is unprotected | `native_sim` |
+| Listener certificate | **The declared test certificate**, whose key is unprotected | `native_sim` |
 | First account, and a public key for two accounts | **Declared test steps**: provisioned by the image, the key from `-testargs key=` | `native_sim` |
 | Network path | The host's TCP through the socket offload. **No TAP interface**, so no host privilege is needed. | `native_sim` |
 | Commands over SSH | The built-in commands (`help`, `logout`, `passwd`, `account list`) and what the services register. No test command. | `native_sim` |
@@ -43,7 +47,7 @@ flowchart TB
             entries["Entry points: access adapter, CLI over SSH, SFTP"]
             hostkey["Host key: store to a static buffer, test form"]
         end
-        subgraph webpart["composition/services.cmake, #242"]
+        subgraph webpart["composition/services.cmake"]
             web["HTTPS adapter, one server thread"]
             routes["Session, status, config, network routes"]
         end
@@ -161,8 +165,7 @@ the form in any other build, at three levels:
 | C | The same two conditions at compilation: not `native_sim` and test image, and a test random generator | `composition/ssh_test_host_key_guard.h`, which `crux_native_management_ssh.c` includes before anything of Zephyr's or the stack's | `check_ssh_guard.py` compiles the header, and the source, with each setting |
 | Configuration | The Mbed profile, and an image that does not select SSH | `zephyr/CMakeLists.txt`, `ssh.cmake` | `scripts/test-ssh-integrated.sh build` configures with each |
 
-The guards were each broken on purpose: turning the C `#error` into a warning, and removing the CMake test-image check, failed
-`check_ssh_guard.py` with "not refused", and the restored files pass. The script needs only `cmake` and `cc`, so it runs on any host.
+`check_ssh_guard.py` needs only `cmake` and `cc`, so it runs on any host.
 
 **This declaration is for `native_sim` only and was not changed for a board.** A second, distinct declaration, `CRUX_MANAGEMENT_BENCH_IMAGE`, covers the integrated image on the
 RT1060-EVKB rev B bench, with its own guards at the same three levels and its own host script, and no native image can set it. It lives in
@@ -190,42 +193,21 @@ clients are OpenSSH 9.6 `ssh` and `sftp`, and `curl` against the declared test c
 
 ## Results
 
-Host: Apple silicon, Docker with an `amd64` Dev Container image under emulation, Zephyr v4.4.2 with the TLS socket patch,
-OpenSSH 9.6p1, curl 8.5 and OpenSSL 3.0.13. **The wall times below are not a target's.** `native_sim` gives CPU work no simulated time, and the
-container is emulated and shared, so they only compare one run with another, and they moved by up to a factor of two between runs of the same revision (the idle HTTPS call read 0.18 s in one run of #313 and 0.26 s in the run below). The figures and the revision: one run of `scripts/test-ssh-integrated.sh all` at `22dafed`, 86 checks. Sizes belong to the revision. The heap peak read 97,496 B in two runs of #313 and 100,448 B in a third, so read it as a size class.
-
-| Kind | What | Result |
-| --- | --- | --- |
-| Baseline | `management_services`, Wolf profile, built and run unchanged before this work | 0 failures, 72 checks |
-| `native_sim`, run | `tests/native/management_ssh/driver.py` | 0 failures, 86 checks, over 11 cases: [below](#what-the-tests-run) |
-| `native_sim`, image check | `scripts/check-composition-image.py --services --profile wolf` on the integrated image | 50 symbols from their real sources, no test double, 12 routes and no other, one HTTP service |
-| Host | `check_ssh_guard.py` | Passes. Two mutants of the guards fail it. |
-| Host | `scripts/check-ssh-boundaries.py`, `scripts/check-format.sh` with clang-format 18 | Pass |
-| Control | `scripts/test-ssh-integrated.sh build`: `CONFIG_MBEDTLS=y`, and `CONFIG_CRUX_SSH=n` | Each stops at configuration, for its reason |
-| Kconfig | `tests/native/web_http`, no wolfSSH in the workspace | Configures with no warning and no `CRUX_SSH` in `.config` |
-| Try it yourself | Every command block of the section, run as written by a script that reads them from this file, except the build block, which `scripts/test-ssh-integrated.sh build` had run, and the browser step | Pass: the shell, a command, the viewer's 127, SFTP put and get with `diff`, and the `curl` login and calls |
-| Not run | A board, RT1060-EVKB, a browser, WinSCP, PuTTY | |
+`scripts/test-ssh-integrated.sh all` builds and runs the image and checks it with `scripts/check-composition-image.py --services --profile wolf`.
+No workflow runs it. The observed results, wall times and sizes are in the [record](ssh-validation.md).
+Wall times on `native_sim` are not a target's.
 
 ### Flash, RAM, stacks, sockets and heap
 
-These are `native_sim` 64-bit figures, which rank choices and are not a Cortex-M7's.
+These are `native_sim` 64-bit figures. They rank choices and are not a Cortex-M7's.
 
-| Measure | `management_services`, Wolf | Integrated image | Note |
-| --- | --- | --- | --- |
-| Text | 719,118 B | 814,046 B | +94,928 B: wolfSSH, the provider, the entries, the file port |
-| Data | 21,698 B | 22,402 B | |
-| Bss | 561,384 B | 1,432,416 B | +871,032 B, of which 786,432 B is the arena going from 256 KiB to 1 MiB, so that the run shows use and not a limit |
-| Heap peak, all of it | Not recorded | 97,496 B | The whole run, TLS and SSH together, with every load below. After the load, 616 B stay allocated. |
-| SSH worker stack, used | | 9,216 B of 16,384 B | Deepest on a worker, with `ecdh-sha2-nistp256`, Ed25519, SFTP and the CLI. [#192's probe image](ssh-wolf-provider.md#resource-use) measured 13,808 B with `exec` and every key type, so **the stack stays an open question for a target** |
-| SSH listener stack | | Not read | The probe reads a finished listener only |
-| Configured stacks | | HTTP server 4,096 B, SSH workers 4 × 16,384 B, SSH listener 4,096 B, Crux threads 8 × 8,192 B | `native_sim` cannot report a Zephyr stack's use |
-| Sockets at rest | 1 listener | 2 listeners | The process holds exactly ports 2222 and 18242 |
-| Sockets, four SSH shells | | 6 | Two listeners and four connections. `CONFIG_ZVFS_OPEN_MAX` is 48. |
-| Sockets, peak under load | | 5 | |
-| Host threads | | 13 at rest, 17 with four SSH shells, 15 at peak under load | |
+- The image configures a 1 MiB arena, so that a run shows use and not a limit.
+- Configured stacks: HTTP server 4,096 B, SSH workers 4 × 16,384 B, SSH listener 4,096 B, Crux threads 8 × 8,192 B.
+- The process holds exactly two listening sockets, ports 2222 and 18242. `CONFIG_ZVFS_OPEN_MAX` is 48.
+- The SSH worker stack stays an open question for a target: see [resource use](ssh-wolf-provider.md#resource-use).
+- RT1060-EVKB Flash and RAM for this image are not measured.
 
-RT1060-EVKB Flash and RAM for this image are **not measured**: it is a `native_sim` test image by construction. #192 compiled its own test
-image, without the socket backend, at 298,848 B Flash and 703,884 B RAM, and #194 and #193 add to it.
+The measured values are in the [record](ssh-validation.md).
 
 ### Session limits when both listeners are busy
 
@@ -251,21 +233,20 @@ flowchart LR
 
 **What this means.** With SSH at four connections, **three slots are left for the web**, and an abandoned web session, a browser tab
 closed with no logout, holds its slot until the idle limit, 15 minutes in the reference policy, while an SSH slot is free when the
-client leaves. The services image's own `main.c` holds three test sessions for the life of its cases, which took three more slots. The
-first run of this driver saw `503 busy` for that reason. In this image they end before it reports ready, so a client finds the slots that
-a deployment would have. Sizing `CRUX_ACCESS_SESSION_MAX`, `CONFIG_CRUX_SSH_MAX_CONNECTIONS` and the idle limit together is
+client leaves. The services image's own `main.c` holds three test sessions for the life of its cases. In this image they end before it reports
+ready, so a client finds the slots that a deployment would have. Sizing `CRUX_ACCESS_SESSION_MAX`, `CONFIG_CRUX_SSH_MAX_CONNECTIONS` and the idle limit together is
 [decision 5](#decisions-for-review).
 
 ### Interference between the listeners
 
-| Situation | Observed | Verdict |
-| --- | --- | --- |
-| Load on every listener at once: 12 HTTPS calls, 8 CLI commands, 4 SFTP put, get and remove of 48 kB | Every operation succeeded. HTTPS median 0.32 s loaded and 0.26 s idle, CLI 0.39 s and 0.37 s, SFTP 0.80 s and 0.72 s. The sockets returned to 2, and 616 B of the heap stayed allocated at rest after the load. No baseline was taken before it. | **No interference seen.** Simulated CPU work takes no time, so this shows no failure and no starvation of a thread, and says nothing about a CPU's contention. |
-| Four silent clients hold every SSH slot | HTTPS login and call 0.62 s. A real SSH user is refused until the clients leave (`auth_timeout_ms`). | **SSH lockout, as [decision 20](ssh-wolf-provider.md#decisions-for-review) records. HTTPS is not affected.** |
-| Three silent clients on the HTTPS port | An SSH command 0.21 s. An HTTPS request answered after 5.5 s. | **The web's own limit**: each silent TLS client costs the server thread its handshake limit, 2 s. **SSH is not affected.** |
-| Failed SSH logins, then a web login from the same address | The web login succeeded each time | No interference seen, though both use one delay table |
-| A web login when the table is full | 503 busy | **Shared slots**: see above |
-| A web login with three SSH shells of the account open | The oldest SSH shell ended | **Shared account cap**: a user can lose an SSH session by logging in on the web |
+| Situation | Effect |
+| --- | --- |
+| Load on every listener at once | No failure or starvation seen. Simulated CPU work takes no time, so this says nothing about contention for a CPU. |
+| Silent clients hold every SSH slot | HTTPS is not affected. A real SSH user is refused until `auth_timeout_ms`, as [decision 20](ssh-wolf-provider.md#decisions-for-review) records. |
+| Silent clients on the HTTPS port | SSH is not affected. Each silent TLS client costs the web server thread its 2 s handshake limit. |
+| Failed SSH logins, then a web login from the same address | The web login succeeds, though both use one delay table |
+| A web login when the session table is full | `503 busy`: the slots are shared |
+| A web login when the account has three SSH shells | The oldest SSH shell ends: the account cap is shared |
 
 ## Try it yourself
 
@@ -331,8 +312,7 @@ and has no login: the management API is for `curl`, as in step 5, and a product 
 the browser warns: continue, or import `build/ssh-integrated/build/tls_test_credentials/test-server.crt`, which the build generated. In a Dev Container the port must be
 forwarded to the machine that runs the browser, which VS Code does for a port that a process listens on, and the Ports panel can do by hand for 18242 and 2222.
 
-**This step was not run in a browser.** The built-in browser of the session refuses a self-signed certificate, and changing what the machine trusts is
-the user's to do. The same page was fetched with `curl` in the driver.
+The driver fetches this page with `curl`. No browser result is shown for this step. Changing what your machine trusts is your own decision.
 
 The driver's `case_sessions_across_channels` shows the account cap across channels: with three `ssh` shells of `admin` open, one web login of `admin` ends the oldest shell. This sentence is a description of that case and is not a step to run here.
 
@@ -342,37 +322,36 @@ The driver's `case_sessions_across_channels` shows the account cap across channe
 
 | Finding | Effect |
 | --- | --- |
-| `composition.cmake` builds `app` with `-Werror`, and the wolfSSH module adds its sources to `app` | The first build stopped on wolfSSH's own unused parameters. `crux_ssh_wolf_settings()` gives those files `-Wno-error` under `CONFIG_CRUX_SSH`: [decision 3](#decisions-for-review) |
-| An unsatisfied Kconfig dependency only warns | `CONFIG_CRUX_SSH=y` fell to `n` on `NET_TCP` and the build went on with no SSH, until the composition's check stopped it: [decision 2](#decisions-for-review) |
-| The SSH listener binds every IPv4 address, and the HTTPS listener the IPv6 any address, which is dual-stack, so that IPv4 reaches it too (read from `/proc/net/tcp` and `tcp6`) | On a device both would answer on every interface. Which interface a management listener may use is a product choice that no setting here makes. The "only the declared listeners" check of #197 needs a device and its addresses. Since the RT1060 bench image (row C1) the composition can ask for one address: `CONFIG_CRUX_SSH_BIND_ADDRESS` and `CONFIG_CRUX_WEB_BIND_ADDRESS`, both empty here, so this image is unchanged. |
+| `composition.cmake` builds `app` with `-Werror`, and the wolfSSH module adds its sources to `app` | Without help the build stops on wolfSSH's own unused parameters. `crux_ssh_wolf_settings()` gives those files `-Wno-error` under `CONFIG_CRUX_SSH`: [decision 3](#decisions-for-review) |
+| An unsatisfied Kconfig dependency only warns | `CONFIG_CRUX_SSH=y` with a missing dependency falls to `n`, so the composition checks the symbol: [decision 2](#decisions-for-review) |
+| The SSH listener binds every IPv4 address, and the HTTPS listener the IPv6 any address, which is dual-stack, so that IPv4 reaches it too (read from `/proc/net/tcp` and `tcp6`) | On a device both would answer on every interface. Which interface a management listener may use is a product choice that no setting here makes. A check of the declared listeners on a device needs the device and its addresses. A composition can ask for one address: `CONFIG_CRUX_SSH_BIND_ADDRESS` and `CONFIG_CRUX_WEB_BIND_ADDRESS`, both empty here, so this image is unchanged. |
 | With `CONFIG_MBEDTLS=y`, the `mbedtls` module's own CMake fails first when `tf-psa-crypto` is not on the module path | The Mbed control then stops for the module's reason and not ours, so the script puts both in the module list, as a west workspace with the group does |
-| With one `-seed`, every blank disk generates the same host key | Known from [#192](ssh-wolf-provider.md#findings). The demonstration uses one seed. |
+| With one `-seed`, every blank disk generates the same host key | See [the provider's findings](ssh-wolf-provider.md#findings). The demonstration uses one seed. |
 | An abandoned web session holds a shared slot until its idle limit | [Session limits](#session-limits-when-both-listeners-are-busy) |
 
 ## Decisions for review
 
-Each was taken without the owner, and the narrower choice was taken where there was one.
+These were taken without the owner, and apply until the owner changes them.
+Their reasons are in the [record](ssh-validation.md).
 
-| # | Decision | Why | Impact if changed |
-| --- | --- | --- | --- |
-| 1 | The symbols of [the table above](#selecting-ssh-the-kconfig-symbols), and `CONFIG_CRUX_SSH` as the selector, with no `crux::ssh` target | The web adapter's pattern, and `check-ssh-boundaries.py` holds SSH private. They are new public configuration names, which `CONTRIBUTING.md` says to review. | Renames before any consumer uses them are free |
-| 2 | `CONFIG_CRUX_SSH` depends on `NET_SOCKETS`, not `NET_TCP`, and the composition stops when the symbol dropped out | An image on offloaded sockets has no `NET_TCP`, and Zephyr only warns about an unsatisfied dependency | A target image keeps `NET_TCP` through its sockets anyway |
-| 3 | The wolfSSH sources keep their own warnings, with `-Wno-error` on those files only, set by `crux_ssh_wolf_settings()` when `CONFIG_CRUX_SSH` is on | An application that builds `app` with `-Werror` would otherwise stop on wolfSSH's own unused parameters, as this image's first build did. wolfSSH 1.6.0 is unedited, and Crux's own sources, built apart, keep `-Werror`. | A separate library for wolfSSH, which the module would have to provide |
-| 4 | The image is a declared test image, and the host key is in test form with three guards | See [the declaration](#the-test-image-declaration) | |
-| 5 | The session capacity of the shared Access table, 7 network slots, is not changed | It is the Access contract's default, and the right numbers depend on how many web users and SSH sessions a product expects. **Owner decision**: `CRUX_ACCESS_SESSION_MAX`, `CONFIG_CRUX_SSH_MAX_CONNECTIONS` and the idle limit, and whether an abandoned web session should end sooner than 15 minutes. | One setting each |
-| 6 | The file service's area in this image allows managed and direct writes, 64 KiB a file, 256 KiB an area, 16 entries and `.filepart` | A managed-only area refuses every SFTP write. The partition is 512 KiB. | The services image keeps its own area: the change is behind `CRUX_NATIVE_MANAGEMENT_SSH` |
-| 7 | The image ends the cases' three test sessions before it reports ready | They would take three of the seven slots for ever. The services image is unchanged. | The first run's 503 would return |
-| 8 | **The Wolf profile only.** The Mbed profile cannot carry SSH. | wolfSSH needs wolfSSL, and two TLS stacks in one image are not a supported composition. `provider_sources.cmake`, `zephyr/CMakeLists.txt` and `ssh.cmake` refuse it, and the control shows the message. | A wolfSSH on Mbed TLS would be a new provider |
-| 9 | `scripts/test-ssh-integrated.sh` is a new file in the protected `scripts/`, and no workflow runs it | A new check script is allowed within the task. Naming it in a workflow would break `check-ssh-boundaries.py`, which keeps wolfSSH out of default CI (decision 15 of the provider). **Owner decision**: whether and how to wire it into a workflow that already has the secure management group. | |
+| # | Decision |
+| --- | --- |
+| 1 | The symbols of [the table above](#selecting-ssh-the-kconfig-symbols), and `CONFIG_CRUX_SSH` as the selector, with no `crux::ssh` target |
+| 2 | `CONFIG_CRUX_SSH` depends on `NET_SOCKETS`, not `NET_TCP`, and the composition stops when the symbol dropped out |
+| 3 | The wolfSSH sources keep their own warnings, with `-Wno-error` on those files only, set by `crux_ssh_wolf_settings()` when `CONFIG_CRUX_SSH` is on |
+| 4 | The image is a declared test image, and the host key is in test form with three guards |
+| 5 | The shared Access table keeps its default of 7 network slots. **Open owner decision**: `CRUX_ACCESS_SESSION_MAX`, `CONFIG_CRUX_SSH_MAX_CONNECTIONS`, the idle limit, and whether an abandoned web session should end sooner than 15 minutes |
+| 6 | The file service's area in this image (`CRUX_NATIVE_MANAGEMENT_SSH`) allows managed and direct writes, 64 KiB a file, 256 KiB an area, 16 entries and `.filepart` |
+| 7 | The image ends the cases' three test sessions before it reports ready |
+| 8 | **The Wolf profile only.** The Mbed profile cannot carry SSH. |
+| 9 | No workflow runs `scripts/test-ssh-integrated.sh`, because `check-ssh-boundaries.py` keeps wolfSSH out of default CI. **Open owner decision**: whether and how to wire it into a workflow with the secure management group |
 
-**Owner decisions that this work lists and does not take:**
+**Other open owner decisions:**
 
 | Decision | Why it is open |
 | --- | --- |
-| How a product holds the host key for the provider, and wipes it | `start()` borrows the bytes until `stop()`. This image keeps them in a static buffer. A product needs a rule like the TLS key's hand-off of #284. |
-| Showing the host key fingerprint to a user with `access.manage`, and replacing the key | The `device fingerprint` command of the CLI contract is not built, and nothing calls `crux_credential_key_replace()` ([decision 24](ssh-wolf-provider.md#decisions-for-review)) |
-| The slot numbers and the abandoned session rule | Decision 5 |
-| Whether this script runs in a workflow | Decision 9, and `.github` is protected |
+| How a product holds the host key for the provider, and wipes it | `start()` borrows the bytes until `stop()`. This image keeps them in a static buffer. A product needs a rule like the TLS key's hand-off. |
+| Showing the host key fingerprint to a user with `access.manage`, and replacing the key | The `device fingerprint` command of the CLI contract is not built, and nothing calls `crux_credential_key_replace()` |
 
 ## What was not verified
 
@@ -380,13 +359,13 @@ Each was taken without the owner, and the narrower choice was taken where there 
 | --- | --- |
 | Anything on a board: Flash, RAM and stack use on a Cortex-M7, handshake time, throughput | No hardware, and the image is `native_sim` only. Physical evidence needs its own approval. |
 | **Control jitter with and without management load** | There is no control workload in this image. `native_sim` also gives CPU work no simulated time, so a jitter figure here would measure nothing. |
-| The sizing of the web defaults of #184 against this image | Not done. The figures above show where SSH and the web meet, and do not size the web's client limit, inactivity timer, header capture, deadlines, stack or send timeout. |
+| The sizing of the web defaults against this image | Not done. The figures above show where SSH and the web meet, and do not size the web's client limit, inactivity timer, header capture, deadlines, stack or send timeout. |
 | A port scan from outside | The listeners are read from `/proc`, for the process. A scan of a device's address needs a device. |
 | Time slicing between SSH workers, the web thread and Crux threads | No CPU time is simulated. `CONFIG_TIMESLICING` and `CONFIG_TIMESLICE_SIZE` are as the provider requires. |
 | A browser against this image, and the Preact and Angular examples against it | The one-page folder was fetched with `curl`. No browser was used, and `web/e2e` was not run against this image: it needs Node.js 24.22.2 and Chrome. |
 | WinSCP, PuTTY, any client but OpenSSH 9.6 | OpenSSH is what the harnesses use |
 | Real TAP networking, IPv6 | The offload reaches the host through loopback |
-| Concurrent large transfers with CPU contention, a full file area, a full arena | Not walked in this image. #192 walked the arena on its own image. |
-| `ssh-audit` and the algorithm audit of #195 | Not part of this image |
+| Concurrent large transfers with CPU contention, a full file area, a full arena | Not walked in this image. The arena is walked only on [the provider's image](ssh-wolf-provider.md#resource-use). |
+| `ssh-audit` and the algorithm audit | Not part of this image |
 | The Mbed profile with SSH | Refused by design |
 | Product composition, product host key, board support | Not built |
