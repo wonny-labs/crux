@@ -48,6 +48,7 @@ Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories
 | `scripts/gen-compat-table.py` | [Compatibility table](../docs/compatibility-table.md) |
 | `scripts/check-release-bundle.py` | [Release bundle checker](../docs/release-bundle-checker.md) |
 | `scripts/check-spdx-output.py` | [SBOM](../docs/product-composition.md#sbom) |
+| `scripts/check-release-clean-tree.py` | [Clean-tree check](../docs/product-release.md#clean-tree-check) |
 | `tests/target/inspect_boot_image.py` | [Boot image inspection](../docs/boot-image-inspection.md) |
 | `tests/target/check_hab_structure.py` | [HAB status](../docs/boot-hab-status.md) |
 | `zephyr/boot/hab_sign_image.py` | [HAB signing of MCUboot offline](../docs/boot-hab-signing.md) |
