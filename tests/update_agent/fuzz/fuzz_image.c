@@ -97,6 +97,7 @@ typedef struct {
  * Walks the entries of an area after its information header and counts those of @p type. False
  * when the entries do not fill the area exactly.
  */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a size and an entry type, distinct roles
 static bool entries_find(const uint8_t *area, size_t size, uint16_t type, entries_t *found)
 {
     memset(found, 0, sizeof(*found));

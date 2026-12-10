@@ -22,7 +22,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 extern const char *fuzz_context;
 
 /* Prints the failed property and the context, then aborts, so that libFuzzer saves the input. */
-void fuzz_fail(const char *expression, const char *file, int line);
+_Noreturn void fuzz_fail(const char *expression, const char *file, int line);
 
 #define FUZZ_REQUIRE(condition)                                                                    \
     do {                                                                                           \

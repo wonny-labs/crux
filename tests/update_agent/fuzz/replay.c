@@ -41,6 +41,7 @@ static void run(const char *name, const char *mutation, size_t at, size_t size)
     (void)LLVMFuzzerTestOneInput(input, size);
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a value, then its width in bytes
 static void put_le(uint8_t *bytes, uint32_t value, size_t width)
 {
     for (size_t i = 0; i < width; i++) {

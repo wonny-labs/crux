@@ -12,7 +12,7 @@
 const char *fuzz_context;
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the order of the assert() message
-void fuzz_fail(const char *expression, const char *file, int line)
+_Noreturn void fuzz_fail(const char *expression, const char *file, int line)
 {
     printf("property failed: %s (%s:%d)\n", expression, file, line);
     if (fuzz_context != NULL) {
