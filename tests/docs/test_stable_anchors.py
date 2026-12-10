@@ -49,6 +49,8 @@ TARGETS = (
     ("docs/build.md", "anchor", "hardware-integration-tests", "tests/build/test_product_style.py"),
     ("docs/build.md", "anchor", "linux-host-in-vs-code", "tests/build/test_vscode_workspace.py"),
     ("docs/build.md", "anchor", "vs-code", "tests/build/test_host_run_targets.py"),
+    ("docs/ci.md", "anchor", "azure-artifacts",
+     "Jenkinsfile, scripts/ci/jenkins/publish-azure-artifacts.sh, tests/build/test_publish_azure_artifacts.py"),
     ("docs/ci.md", "anchor", "boundary-checks", "scripts/check-core-framework-boundary.py"),
     ("docs/ci.md", "anchor", "ci-image", "scripts/ci/jenkins/ci-image.sh, tests/build/test_ci_image.py"),
     ("docs/ci.md", "anchor", "common-errors", "scripts/ci/jenkins/ci-image.sh, tests/build/test_ci_image.py"),
