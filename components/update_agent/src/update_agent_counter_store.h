@@ -35,8 +35,8 @@
  * slot that does not hold the copy's newest valid record (by sequence, serial number arithmetic),
  * or slot 0 when the copy has no valid record. It erases that slot's page, writes the record with
  * the newest sequence plus 1, and reads it back. A cut at any point leaves the newest valid record
- * of the copy in place, so the copy then reads as its previous value or the new one; a copy that had
- * no valid record reads as EMPTY, CORRUPT or the new value. The store refuses a value below the
+ * of the copy in place, so the copy then reads as its previous value or the new one; a copy that
+ * had no valid record reads as EMPTY, CORRUPT or the new value. The store refuses a value below the
  * copy's value and refuses when a slot of the copy cannot be read.
  *
  * Not reentrant: the update agent's lock serialises every port call.
@@ -72,8 +72,8 @@ typedef struct {
 } update_counter_medium_t;
 
 /** Encodes a record. @p copy and @p slot are below 2. */
-void update_counter_record_encode(uint32_t copy, uint32_t slot, uint32_t sequence,
-                                  uint32_t counter, uint8_t out[UPDATE_COUNTER_RECORD_SIZE]);
+void update_counter_record_encode(uint32_t copy, uint32_t slot, uint32_t sequence, uint32_t counter,
+                                  uint8_t out[UPDATE_COUNTER_RECORD_SIZE]);
 
 /**
  * Decodes a record written for @p copy and @p slot. Returns false, and changes nothing, when the
@@ -83,8 +83,8 @@ bool update_counter_record_decode(const uint8_t bytes[UPDATE_COUNTER_RECORD_SIZE
                                   uint32_t slot, uint32_t *sequence, uint32_t *counter);
 
 /** The offset of a slot in the area, or false for a geometry outside the layout above. */
-bool update_counter_slot_offset(const update_counter_medium_t *medium, uint32_t copy,
-                                uint32_t slot, uint32_t *offset);
+bool update_counter_slot_offset(const update_counter_medium_t *medium, uint32_t copy, uint32_t slot,
+                                uint32_t *offset);
 
 /** One copy's result, as crux_update_port_counter_load() reports it. */
 crux_update_port_counter_result_t update_counter_store_load(const update_counter_medium_t *medium,

@@ -37,8 +37,9 @@ static uint32_t get_u32(const uint8_t *bytes)
            ((uint32_t)bytes[3] << 24);
 }
 
-void update_counter_record_encode(uint32_t copy, uint32_t slot, uint32_t sequence,
-                                  uint32_t counter, uint8_t out[UPDATE_COUNTER_RECORD_SIZE])
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): fields in record order
+void update_counter_record_encode(uint32_t copy, uint32_t slot, uint32_t sequence, uint32_t counter,
+                                  uint8_t out[UPDATE_COUNTER_RECORD_SIZE])
 {
     put_u32(&out[0], UPDATE_COUNTER_RECORD_MAGIC);
     out[4] = UPDATE_COUNTER_RECORD_FORMAT;
@@ -50,6 +51,7 @@ void update_counter_record_encode(uint32_t copy, uint32_t slot, uint32_t sequenc
     put_u32(&out[CRC_OFFSET], update_record_crc32(out, CRC_OFFSET));
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): fields in record order
 bool update_counter_record_decode(const uint8_t bytes[UPDATE_COUNTER_RECORD_SIZE], uint32_t copy,
                                   uint32_t slot, uint32_t *sequence, uint32_t *counter)
 {
@@ -73,18 +75,18 @@ static uint32_t area_size(const update_counter_medium_t *medium)
 
 static bool geometry_ok(const update_counter_medium_t *medium)
 {
-    if (medium == NULL || medium->read == NULL || medium->write == NULL ||
-        medium->erase == NULL || medium->write_block == 0 ||
-        medium->write_block > UPDATE_COUNTER_AREA_MAX || medium->page_size == 0 ||
-        medium->page_size % medium->write_block != 0 || medium->size % medium->page_size != 0 ||
-        medium->size / medium->page_size < PAGES_MIN) {
+    if (medium == NULL || medium->read == NULL || medium->write == NULL || medium->erase == NULL ||
+        medium->write_block == 0 || medium->write_block > UPDATE_COUNTER_AREA_MAX ||
+        medium->page_size == 0 || medium->page_size % medium->write_block != 0 ||
+        medium->size % medium->page_size != 0 || medium->size / medium->page_size < PAGES_MIN) {
         return false;
     }
     return area_size(medium) <= medium->page_size;
 }
 
-bool update_counter_slot_offset(const update_counter_medium_t *medium, uint32_t copy,
-                                uint32_t slot, uint32_t *offset)
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): copy, then slot, as in the record
+bool update_counter_slot_offset(const update_counter_medium_t *medium, uint32_t copy, uint32_t slot,
+                                uint32_t *offset)
 {
     if (!geometry_ok(medium) || copy >= CRUX_UPDATE_PORT_COUNTER_COPIES ||
         slot >= UPDATE_COUNTER_SLOTS) {
@@ -106,6 +108,7 @@ static bool uniform(const uint8_t *bytes, uint32_t length, uint8_t value)
     return true;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): copy, then slot, as in the record
 static bool read_slot(const update_counter_medium_t *medium, uint32_t copy, uint32_t slot,
                       slot_info_t *info)
 {
@@ -129,6 +132,7 @@ static bool read_slot(const update_counter_medium_t *medium, uint32_t copy, uint
 }
 
 /* Serial number arithmetic: whether @p a is newer than @p b. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the order is the comparison
 static bool newer(uint32_t a, uint32_t b)
 {
     uint32_t distance = a - b;
@@ -188,6 +192,7 @@ crux_update_port_counter_result_t update_counter_store_load(const update_counter
     return info.result;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the port fixes copy, then value
 bool update_counter_store_store(const update_counter_medium_t *medium, uint32_t copy,
                                 uint32_t value)
 {

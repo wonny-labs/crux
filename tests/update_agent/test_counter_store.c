@@ -16,11 +16,11 @@
 #define MEDIUM_MAX (8u * 4096u)
 
 typedef enum {
-    CUT_LAND = 0,    /* the operation completes, but its caller sees a failure */
-    CUT_TEAR = 1,    /* the first part of the range is written, the rest keeps its bytes */
-    CUT_GARBLE = 2,  /* the range reads as neither old nor new bytes */
-    CUT_PAGE = 3,    /* the whole page of the operation reads as garbage (a native-unit tear) */
-    CUT_LOST = 4,    /* nothing is written */
+    CUT_LAND = 0,   /* the operation completes, but its caller sees a failure */
+    CUT_TEAR = 1,   /* the first part of the range is written, the rest keeps its bytes */
+    CUT_GARBLE = 2, /* the range reads as neither old nor new bytes */
+    CUT_PAGE = 3,   /* the whole page of the operation reads as garbage (a native-unit tear) */
+    CUT_LOST = 4,   /* nothing is written */
     CUT_MODES = 5
 } cut_mode_t;
 
@@ -52,6 +52,7 @@ static uint8_t garble_byte(void)
     return b == 0x00 || b == 0xFF ? 0x5A : b;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): geometry, then contents, in that order
 static void fake_setup(uint32_t pages, uint32_t page, uint32_t write_block, uint8_t fill,
                        uint8_t erase_value)
 {
@@ -78,6 +79,7 @@ static void fake_boot(void)
     fake.write_wrong = false;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): offset then length, as the medium
 static bool in_range(uint32_t offset, uint32_t length)
 {
     return offset <= fake.size && length <= fake.size - offset;
@@ -157,6 +159,9 @@ static bool fake_write(void *context, uint32_t offset, const void *data, uint32_
     }
     if (fake.write_wrong) {
         uint8_t other[UPDATE_COUNTER_AREA_MAX];
+        if (length > sizeof(other)) {
+            return false;
+        }
         memcpy(other, data, length);
         other[length - 1u] ^= 0x01u;
         return apply(offset, other, length);
@@ -164,6 +169,7 @@ static bool fake_write(void *context, uint32_t offset, const void *data, uint32_
     return apply(offset, data, length);
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): update_counter_medium_t fixes it
 static bool fake_erase(void *context, uint32_t offset, uint32_t length)
 {
     (void)context;
@@ -207,6 +213,7 @@ typedef enum {
     SLOT_FOREIGN /* a valid record written for the other slot */
 } slot_fixture_t;
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): copy, then slot, as in the record
 static uint32_t slot_offset(uint32_t copy, uint32_t slot)
 {
     update_counter_medium_t m = medium();
@@ -219,6 +226,7 @@ static uint32_t slot_offset(uint32_t copy, uint32_t slot)
 
 /* The bytes of a slot, or a scratch area of erased bytes when the geometry has no such slot, so a
  * failing layout fails the checks and never reads outside the fake. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): copy, then slot, as in the record
 static uint8_t *slot_bytes(uint32_t copy, uint32_t slot)
 {
     static uint8_t outside[4096];
@@ -231,6 +239,7 @@ static uint8_t *slot_bytes(uint32_t copy, uint32_t slot)
     return &fake.bytes[offset];
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): fields in record order
 static void put_slot(uint32_t copy, uint32_t slot, slot_fixture_t kind, uint32_t sequence,
                      uint32_t counter)
 {
@@ -253,6 +262,7 @@ static crux_update_port_counter_result_t load(uint32_t copy, uint32_t *value)
     return update_counter_store_load(&m, copy, value);
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the port fixes copy, then value
 static bool store(uint32_t copy, uint32_t value)
 {
     update_counter_medium_t m = medium();
@@ -393,8 +403,10 @@ static void fresh_media(void)
     static const uint8_t fills[] = {0xFF, 0x00};
     for (size_t i = 0; i < sizeof(fills); i++) {
         char name[96];
-        snprintf(name, sizeof(name), "fresh: an area that reads 0x%02X throughout is EMPTY in both "
-                                     "copies", fills[i]);
+        snprintf(name, sizeof(name),
+                 "fresh: an area that reads 0x%02X throughout is EMPTY in both "
+                 "copies",
+                 fills[i]);
         CASE(name);
         fake_setup(4, 4096, 512, fills[i], 0xFF);
         uint32_t value = 0;
@@ -422,7 +434,8 @@ static void store_and_load(void)
     uint32_t value = 0;
     CHECK_INT(CRUX_UPDATE_PORT_COUNTER_OK, load(1, &value));
     CHECK_INT(42, value);
-    CHECK(memcmp(before, fake.bytes, 4u * 4096u) == 0); /* copy 0's pages and the gap */
+    const size_t untouched = (size_t)4u * 4096u; /* copy 0's pages and the gap */
+    CHECK(memcmp(before, fake.bytes, untouched) == 0);
     CHECK_INT(CRUX_UPDATE_PORT_COUNTER_EMPTY, load(0, &value));
 
     CASE("store: a higher value and an equal value are accepted");
@@ -537,7 +550,7 @@ static void slot_combinations(void)
         }
     }
 
-    CASE("slots: a damaged byte in the padding of a record area makes the slot damaged, not erased");
+    CASE("slots: one stray byte in an erased record area makes the slot damaged, not erased");
     fake_setup(4, 512, 512, 0xFF, 0xFF);
     slot_bytes(0, 0)[300] = 0x00;
     uint32_t value = 0;
@@ -651,6 +664,7 @@ static void failures(void)
 
 /* The result a copy may show after a cut in a store of @p next over a copy that showed @p before
  * with @p before_value. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): before, the new value, then after
 static bool allowed_after_cut(crux_update_port_counter_result_t before, uint32_t before_value,
                               uint32_t next, crux_update_port_counter_result_t after,
                               uint32_t after_value)
