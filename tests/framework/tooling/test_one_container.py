@@ -154,7 +154,7 @@ class DevcontainerExecRuns(unittest.TestCase):
 
     def test_the_owner_of_the_workspace_stays_root_between_checks(self):
         # Each check is a new root container. Giving the files back to the runner's user after one
-        # check made git refuse /workspace/zephyr in the next ("dubious ownership", CI run 47219277619),
+        # check made git refuse /workspace/zephyr in the next ("dubious ownership", seen in CI),
         # so only the Jenkins job runner gives them back, once, after the last check.
         result = self.run_script("true")
         self.assertEqual(0, result.returncode, result.stderr)

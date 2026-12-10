@@ -10,6 +10,7 @@ cmake -S "$repo/tests/system_consumer" -B "$repo/build/system-consumer" -G Ninja
 cmake --build "$repo/build/system-consumer" --target system_consumer system_consumer_policy --parallel 2
 ctest --test-dir "$repo/build/system-consumer" --output-on-failure \
     --output-junit "$repo/build/system-consumer/ctest-junit.xml"
+python3 "$repo/scripts/check-assert-live.py" "$repo/build/system-consumer/compile_commands.json"
 if [[ "$mode" == --host-only ]]; then exit 0; fi
 workspace="${CRUX_WORKSPACE:-$(dirname "$repo")}"
 export ZEPHYR_BASE="$workspace/zephyr"

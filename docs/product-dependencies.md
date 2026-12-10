@@ -2,8 +2,8 @@
 
 This how-to is for a product team on Crux. It shows how to compose the product's west workspace, keep the Crux pin current, and take upgrades and security fixes.
 Start from a product repository copied from the [application template](../templates/product/README.md).
-The checks, version forms and pin bot options are in the [Product Composition Guide](product-composition.md), and what was run is in its [Limits](product-composition.md#limits).
-This practice is adopted but provisional until the first products have tried it, and no product release has been made with it. See [Limits](product-composition.md#limits).
+The checks, version forms and pin bot options are in the [Product Composition Guide](product-composition.md).
+This practice is adopted but provisional until the first products have tried it, and no product release has been made with it. What was run is in the guide's [Limits](product-composition.md#limits).
 
 ## Composition
 
@@ -14,7 +14,7 @@ The active part of the [template manifest](../templates/product/west.yml), with 
 ```yaml
 manifest:
   version: "1.2"
-  group-filter: [+crux-secure-management, +crux-framework-test]
+  group-filter: [+crux-secure-management, +crux-framework-test, +crux-boot]
   remotes:
     - name: crux
       url-base: https://github.com/wonny-labs
@@ -37,10 +37,10 @@ manifest:
       template-revision: none
 ```
 
-This resolves Zephyr and every allowlisted module at the revisions Crux pins. The product repeats no revision. Importing is recommended, not required. See [Pinning by hand](#pinning-by-hand). The application template is framework based, so its manifest switches on the Mbed TLS modules and the test-only picolibc, and blocks the wolf projects of the same group by name. The first `update-crux-pin.py` run writes the Crux SHA as `template-revision`, the record of the commit the copy was made from.
+This resolves Zephyr and every allowlisted module at the revisions Crux pins. The product repeats no revision. Importing is recommended, not required. See [Pinning by hand](#pinning-by-hand). The application template is framework based, so its manifest switches on the Mbed TLS modules and the test-only picolibc, switches on MCUboot for its [signed build](../templates/product/README.md#build-a-signed-image), and blocks the wolf projects of the same group by name. The first `update-crux-pin.py` run writes the Crux SHA as `template-revision`, the record of the commit the copy was made from.
 
 - **First definition wins.** West uses the first definition of a project name. Entries in the product manifest beat anything imported.
-- **Optional groups are off by default.** Crux keeps its secure management stacks in the `crux-secure-management` group. An ordinary workspace does not fetch them. A second group, `crux-reliance`, holds the Reliance Edge file system source, which is GPLv2 only, and is off for the same reason. The wolfSSL TLS backend of those stacks needs a [Zephyr patch](../patches/zephyr/README.md#wolfssl-tls-socket-backend) that is not stored in this repository. How a product applies it is the owner's open decision under Issue #185: [HTTPS composition](https-composition.md#how-a-product-applies-the-wolfssl-patch) recommends that the product's own manifest pin a Zephyr fork with the patch applied (option B), and adopts nothing. Crux keeps MCUboot in the `crux-boot` group, at the revision in Zephyr's own manifest at Crux's Zephyr pin. It is Apache-2.0, so the group is off only to keep the fetch small. A product that builds a bootloader enables it with `group-filter: [+crux-boot]`, and does not add a plain `mcuboot` entry of its own. A `name-allowlist` entry would not do: Zephyr puts `mcuboot` in its own `bootloader` group, which Zephyr's `group-filter` keeps active, so MCUboot would be fetched unless Crux also filtered that group, and a product could not turn it on under a Crux group name. The `crux-rtt` group holds the SEGGER RTT sources at Zephyr's pin, for [development images](rtt-development-console.md) only. Their file headers grant redistribution on one condition, that source copies keep the copyright notice, the condition and the disclaimer: a BSD-style licence close to BSD-1-Clause, with no LICENSE file in the repository. It is off so that an ordinary workspace cannot build RTT, and a release image must not use RTT.
+- **Optional groups are off by default.** Crux keeps its secure management stacks in the `crux-secure-management` group. An ordinary workspace does not fetch them. A second group, `crux-reliance`, holds the Reliance Edge file system source, which is GPLv2 only, and is off for the same reason. The wolfSSL TLS backend of those stacks needs a [Zephyr patch](../patches/zephyr/README.md#wolfssl-tls-socket-backend) that is not stored in this repository. How a product applies it is the owner's open decision under Issue #185: [HTTPS composition](https-composition.md#how-a-product-applies-the-wolfssl-patch) recommends that the product's own manifest pin a Zephyr fork with the patch applied, and adopts nothing. Crux keeps MCUboot in the `crux-boot` group, at the revision in Zephyr's own manifest at Crux's Zephyr pin. It is Apache-2.0, so the group is off only to keep the fetch small. A product that builds a bootloader enables it with `group-filter: [+crux-boot]`, and does not add a plain `mcuboot` entry of its own. A `name-allowlist` entry would not do: Zephyr puts `mcuboot` in its own `bootloader` group, which Zephyr's `group-filter` keeps active, so MCUboot would be fetched unless Crux also filtered that group, and a product could not turn it on under a Crux group name. The `crux-rtt` group holds the SEGGER RTT sources at Zephyr's pin, for [development images](rtt-development-console.md) only. Their file headers grant redistribution on one condition, that source copies keep the copyright notice, the condition and the disclaimer: a BSD-style licence close to BSD-1-Clause, with no LICENSE file in the repository. It is off so that an ordinary workspace cannot build RTT, and a release image must not use RTT.
 - **A filter only narrows.** A product `name-allowlist` on the Crux import can remove what Crux allows. It cannot add what Crux left out.
 
 | Goal | What to write | `west crux-pins` reports |
@@ -121,7 +121,7 @@ To move the pin, change the Crux `revision` in the product manifest to a newer S
 ## Keeping the Crux pin current
 
 A product pins Crux by full commit SHA. A bot keeps one pull request open that moves the pin to the head of Crux `main`, and a person merges it.
-The bot's scripts, options and CI conditions are in the [Pin bot reference](product-composition.md#pin-bot-reference).
+The bot's scripts, options and CI conditions are in [Pin bot](product-composition.md#pin-bot).
 
 - **Pin.** A full SHA, or a tag once Crux has them. A branch pin rebuilds differently from day to day, as Yocto's `AUTOREV` does, and the [build record](product-release.md#release-flow) refuses it.
 - **One bot pull request.** The bot rebuilds the branch `bot/crux-pin` as one commit on the product's `main` and updates the one open pull request, as the Chromium autoroller and Renovate or Dependabot do, instead of opening one per Crux commit. Its text lists the Crux commits since the old pin. Zephyr moves its own module pins with reviewed manifest pull requests in the same way.
@@ -140,7 +140,7 @@ A team may later let the bot pull request merge itself. Allow it only on the def
 
 ### CI wrappers
 
-Run [the command](product-composition.md#the-command) on a schedule, hourly to daily, one run at a time, on fresh checkouts. Turn the schedule on only once the token exists and the pin has reached a Crux commit that holds the scripts. A shallow checkout works, but the script then fetches the whole history, so the examples fetch it at once. These examples use `product-x` and a Crux project named `crux`, as the template does. Replace both names with your own. Both split the run as [Keeping the token from the build](product-composition.md#keeping-the-token-from-the-build) says. The GitHub Actions example takes the manifest and the text from the update job, which a person reviews before merging; only the Jenkins example uses `crux-pin-stage.py`, which closes that gap.
+Run [the command](product-composition.md#command) on a schedule, hourly to daily, one run at a time, on fresh checkouts. Turn the schedule on only once the token exists and the pin has reached a Crux commit that holds the scripts. A shallow checkout works, but the script then fetches the whole history, so the examples fetch it at once. These examples use `product-x` and a Crux project named `crux`, as the template does. Replace both names with your own. Both split the run as [Keeping the token from the build](product-composition.md#keeping-the-token-from-the-build) says. The GitHub Actions example takes the manifest and the text from the update job, which a person reviews before merging; only the Jenkins example uses `crux-pin-stage.py`, which closes that gap.
 
 GitHub Actions. The update job has no token. The propose job's checkout keeps the token in `.git/config` for the push, so add no other steps to that job.
 
@@ -194,7 +194,7 @@ jobs:
             --message-file "$RUNNER_TEMP/pin/message.txt" --allow-path west.yml
 ```
 
-Jenkins with Bitbucket Cloud, as a thin declarative pipeline on Docker agents with the product's Dev Container image. A pipeline that builds that image itself passes `--build-arg CRUX_JLINK=0`, so it never downloads the J-Link software from SEGGER ([CI and automated image builds](board-jlink-usbipd.md#ci-and-automated-image-builds)). The logic is in `update-crux-pin.py` and `crux-pin-stage.py`. Each stage starts its own container, and the Propose stage takes nothing from the Update stage's workspace. `crux-pin-token` holds the access token, `crux-pin-read` a read-only key that may clone both repositories, and `crux-pin-ssh` a key that may also push the bot branch. The Update stage, which runs the new Crux's code, gets only the read-only key: a build that could push could put a commit on the bot branch and so stop every later pin move. Set `PRODUCT_REMOTE` and `CRUX_REMOTE` to the repositories' ssh URLs.
+Jenkins with Bitbucket Cloud, as a thin declarative pipeline on Docker agents with the product's Dev Container image. A pipeline that builds that image itself passes `--build-arg CRUX_JLINK=0`, so it never downloads the J-Link software from SEGGER ([CI and automated image builds](board-jlink-usbipd.md#ci-and-automated-image-builds)). The logic is in `update-crux-pin.py` and `crux-pin-stage.py`. Each stage starts its own container. This example is a product's pin bot, separate from Crux's own pipeline ([Jenkins](ci.md#jenkins)). `crux-pin-token` holds the access token, `crux-pin-read` a read-only key that may clone both repositories, and `crux-pin-ssh` a key that may also push the bot branch. The Update stage, which runs the new Crux's code, gets only the read-only key: a build that could push could put a commit on the bot branch and so stop every later pin move. Set `PRODUCT_REMOTE` and `CRUX_REMOTE` to the repositories' ssh URLs.
 
 ```groovy
 pipeline {
@@ -275,7 +275,7 @@ flowchart TD
 ```
 
 - **Owner.** Each product names one owner.
-- **Rollback protection.** Rollback protection is not enabled and the update agent reads no security counter ([update agent contract](update-agent-contract.md#design-choices-and-their-sources)).
+- **Rollback protection.** Rollback protection is not enabled. The update agent's experimental security counter check (gate G8, off by default) refuses an image whose counter is below the stored minimum; no counter store provider exists for a board yet ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
 - **Maintenance branch.** A released product is maintained on a maintenance branch from its release tag.
 - **Support period.** Each product must set its own. This guide gives no number, and Crux gives no support period of its own ([security policy](framework/security.md#support)).
 

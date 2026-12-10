@@ -29,6 +29,7 @@ Crux has two starting points for a product: this application template, and the [
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
+| `app/sysbuild.conf`, `app/sysbuild/mcuboot.conf`, `.overlay` | The [signed build](#build-a-signed-image) with MCUboot on the reference board, read only by `west build --sysbuild` |
 | `app/testcase.yaml` | The first test, a starting point for the product's own: Twister runs the application on `native_sim` and checks that `init` and `start` ran |
 | `check_domain_includes.py` | The include check of the whole product repository (`--product`), described in [Check the whole product repository](#check-the-whole-product-repository) |
 | `RELEASE.md` | A [release record](RELEASE.md) to copy for each release: dependency inventory, routes for modified upstreams, vendor kits, build environment, support period, release steps, bundle contents, revision and checks |
@@ -107,6 +108,23 @@ A product build, on the product's board, follows criteria 19 and 38 of the frame
 
 The reference board files already meet the first two rules; the `native_sim` files never do.
 
+## Build a signed image
+
+A product image boots through MCUboot, which checks the signature of the application before it runs it. Sysbuild builds MCUboot and the application as two images and signs the application, from `product-workspace`:
+
+```sh
+west build --sysbuild -b 'mimxrt1060_evk@B//qspi' -d product-x/build/signed product-x/app -- \
+    -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+```
+
+- **What it reads.** `app/sysbuild.conf` turns MCUboot on in RAM load with revert, with ECDSA P-256 signatures, the mode of Crux's [boot composition](https://github.com/wonny-labs/crux/blob/main/docs/boot-composition.md) for this board. `app/sysbuild/mcuboot.conf` and `app/sysbuild/mcuboot.overlay` hold MCUboot's values on the RT1060-EVKB. `app/sysbuild/mcuboot.conf` also sets `CONFIG_BUILD_OUTPUT_META=y`, so the MCUboot image writes the build record `zephyr.meta` that its SBOM needs ([MCUboot image](https://github.com/wonny-labs/crux/blob/main/docs/product-composition.md#mcuboot-image)). MCUboot runs from the QSPI Flash and keeps its RAM in OCRAM2, so copying the application into the SDRAM cannot overwrite it. MCUboot shares no boot data with the application, because Crux's boot composition keeps that data where the template keeps the framework's retained region. `west.yml` switches on the group `crux-boot`, which fetches MCUboot.
+- **What it writes.** `build/signed/mcuboot/zephyr/zephyr.bin` is MCUboot. `build/signed/app/zephyr/zephyr.signed.bin` is the signed application, and `zephyr.signed.confirmed.bin` beside it is the same image padded to its slot and marked confirmed.
+- **The key.** This command names no key, so Zephyr signs with MCUboot's published development key and logs a warning. That key is public: never program or ship an image signed with it. A product signs with its own key, kept outside every repository, and adds `-DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\"<key>\"` with the key's absolute path. [Signed release](https://github.com/wonny-labs/crux/blob/main/docs/product-release.md#signed-release-with-sysbuild-and-mcuboot) has the release commands.
+- **Only with `--sysbuild`, only on the board.** Sysbuild reads these files only for `west build --sysbuild`, so the `native_sim` build and its Twister test stay as they are. There is no MCUboot for `native_sim`, so do not set `west config build.sysbuild True` in a workspace that builds for `native_sim`.
+- **Another board.** The values in `app/sysbuild/` are the RT1060-EVKB's. A product on another board replaces them with its own, as [porting to a new board](https://github.com/wonny-labs/crux/blob/main/docs/porting-to-a-new-board.md) says for the boot files.
+
+Build only: no board has booted, loaded or reverted these images, and CI signs them only with the development key; see "Not verified" in [Signed release](https://github.com/wonny-labs/crux/blob/main/docs/product-release.md#signed-release-with-sysbuild-and-mcuboot).
+
 ## Check the whole product repository
 
 A product repository checks all its C and C++ sources with `--product`. Run it from the repository root, in CI and before a review. It needs Python 3.9 or later and nothing else.
@@ -149,6 +167,10 @@ An adapter that calls Zephyr kernel objects (for example `k_msgq_*`) is the exce
 | The template follows `main` and the first step pins it | *Project-specific workaround*: a manifest cannot name the commit that holds it |
 | The Mbed TLS group is switched on in the manifest | *Standard*: west `group-filter`; the import of Crux blocks the wolf projects of that group by name |
 | Board values live in `app/boards/<board>.conf` and `.overlay` | *Standard*: Zephyr "Setting Kconfig configuration values", `boards/<BOARD>.conf` of the application |
+| The signed build is a sysbuild build with MCUboot, configured by `app/sysbuild.conf` | *Standard*: Zephyr "Sysbuild" (v4.5.0): sysbuild reads `sysbuild.conf` in the application folder, `SB_CONFIG_BOOTLOADER_MCUBOOT=y` adds MCUboot, and `sysbuild/mcuboot.conf` and `sysbuild/mcuboot.overlay` beside the application configure it |
+| RAM load with revert and ECDSA P-256 | *Documented but optional*: two of the modes and signature types of Zephyr's `share/sysbuild/images/bootloader/Kconfig`. Chosen to match Crux's [boot composition](https://github.com/wonny-labs/crux/blob/main/docs/boot-composition.md), which builds them for the reference board; its update mode is not an adopted decision |
+| No key in the repository; the product passes its own with `SB_CONFIG_BOOT_SIGNATURE_KEY_FILE` | *Standard*: the sysbuild key option of Zephyr v4.5.0 (`share/sysbuild/images/bootloader/Kconfig`), whose default is MCUboot's published development key |
+| MCUboot shares no boot data with the application | *Project-specific workaround*: Crux's boot composition keeps the shared data where the template keeps the framework's retained region, and the template has no update agent that would read it |
 | The first test is a Twister console harness | *Standard*: Zephyr "Test Runner (Twister)", `harness: console` |
 | The copy records `template-revision` under `self: userdata` | Decision; *documented but optional*: west manifest `userdata` |
 | Template application sources include only the framework's interface headers, ISO C and public Crux headers | Decision (framework specification sections 7.3 and 7.5, criterion 48) |

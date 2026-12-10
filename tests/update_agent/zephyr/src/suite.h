@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Shared pieces of the update agent's native_sim suite. */
 #ifndef CRUX_UPDATE_AGENT_NATIVE_SUITE_H
 #define CRUX_UPDATE_AGENT_NATIVE_SUITE_H
@@ -7,6 +8,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <zephyr/devicetree.h>
+
+/*
+ * 1 when the slots lie on the eMMC model through the crux,flash-disk driver (emmc.overlay, write
+ * block 512), 0 when they are native_sim's own partitions on the flash simulator (write block 1).
+ * The attempt record stays on the flash simulator in both.
+ */
+#define SUITE_SLOTS_ON_EMMC                                                                        \
+    DT_NODE_HAS_COMPAT(DT_GPARENT(DT_NODELABEL(slot0_partition)), crux_flash_disk)
 
 #define SUITE_HEADER_SIZE 0x200u
 #define SUITE_LOAD_ADDRESS 0x80000000u
@@ -17,9 +27,32 @@ extern const crux_update_config_t suite_config;
 
 /* image.c: signed test images in the MCUboot layout, with keys generated at run time. */
 void image_keys_init(void);
-/** Builds an image of the version; @p foreign_key signs it with a key the agent does not trust. */
+/**
+ * Builds an image of the version; @p foreign_key signs it with a key the agent does not trust.
+ * With CONFIG_CRUX_UPDATE_AGENT_COUNTER the image carries a protected security counter entry of
+ * 1, so the cases written for the default configuration keep their meaning.
+ */
 size_t image_build(uint8_t *out, size_t capacity, uint8_t major, uint8_t minor, uint16_t revision,
                    bool foreign_key);
+/** As image_build(), with a protected security counter entry of @p counter, or none. */
+size_t image_build_counter(uint8_t *out, size_t capacity, uint8_t major, uint8_t minor,
+                           uint16_t revision, bool foreign_key, bool counter_entry,
+                           uint32_t counter);
+
+/* counter_store.c: the fake counter store, two copies, of the configuration with the check on. */
+typedef enum {
+    COUNTER_STORE_OK = 0,
+    COUNTER_STORE_EMPTY = 1,
+    COUNTER_STORE_CORRUPT = 2,
+    COUNTER_STORE_MIXED = 3 /**< counter_store_get() only: the copies differ. */
+} counter_store_state_t;
+/** Sets both copies and clears the call counts. */
+void counter_store_set(counter_store_state_t state, uint32_t value);
+/** The state of both copies, and the value when it is OK; MIXED when the copies differ. */
+counter_store_state_t counter_store_get(uint32_t *value);
+/** Store calls, one per copy written. */
+size_t counter_store_calls(void);
+size_t counter_store_corrupt_calls(void);
 /** The public key of the trusted signing key, as an uncompressed point. */
 void image_public_key(const uint8_t **key, size_t *length);
 

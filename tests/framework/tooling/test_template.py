@@ -115,8 +115,10 @@ class Manifest(unittest.TestCase):
         self.assertEqual("main", self.manifest["projects"][0]["revision"])
         self.assertEqual("none", self.manifest["self"]["userdata"]["template-revision"])
 
-    def test_the_mbed_and_framework_test_groups_are_on_and_no_other_optional_group(self):
-        self.assertEqual(["+crux-secure-management", "+crux-framework-test"], self.manifest["group-filter"])
+    def test_the_mbed_framework_test_and_boot_groups_are_on_and_no_other_optional_group(self):
+        # crux-boot brings MCUboot for the signed build of app/sysbuild.conf.
+        self.assertEqual(["+crux-secure-management", "+crux-framework-test", "+crux-boot"],
+                         self.manifest["group-filter"])
 
 
 class Application(unittest.TestCase):
@@ -147,7 +149,7 @@ class Application(unittest.TestCase):
     def test_the_cmake_file_links_the_interface_and_calls_the_image_function(self):
         text = (APP / "CMakeLists.txt").read_text()
         # app.c includes <crux/logging.h>, so the copy links its public usage target too: the
-        # framework's target does not pass Crux's include directories on (nightly run 46086523911).
+        # framework's target does not pass Crux's include directories on (seen in a nightly run).
         self.assertIn("target_link_libraries(app PRIVATE crux::framework crux::logging)", text)
         self.assertIn("<crux/logging.h>", (APP / "src" / "app.c").read_text())
         self.assertIn("crux_framework_image()", text)
@@ -222,6 +224,85 @@ class Configuration(unittest.TestCase):
                 self.assertIn(role, text)
 
 
+def prose(path):
+    """The text of a file with comment markers removed and white space collapsed, so that a sentence
+    wrapped across comment lines reads as one line."""
+    lines = [re.sub(r"^\s*(?:#|/\*|\*/|\*)?\s?", "", line) for line in path.read_text().splitlines()]
+    return " ".join(" ".join(lines).replace("*/", " ").split())
+
+
+def sysbuild_assignments(path):
+    """{symbol: value} of the SB_CONFIG_ lines of a sysbuild Kconfig fragment."""
+    return dict(line.strip().split("=", 1) for line in path.read_text().splitlines()
+                if line.strip().startswith("SB_CONFIG_"))
+
+
+class SecureBoot(unittest.TestCase):
+    """The signed build of the reference board: sysbuild with MCUboot, read only with --sysbuild."""
+
+    SYSBUILD = APP / "sysbuild"
+
+    def test_sysbuild_turns_on_mcuboot_in_the_mode_that_crux_builds(self):
+        # scripts/test-boot-composition.sh builds RAM load with revert and ECDSA P-256 for this board.
+        self.assertEqual({"SB_CONFIG_BOOTLOADER_MCUBOOT": "y", "SB_CONFIG_MCUBOOT_MODE_RAM_LOAD_WITH_REVERT": "y",
+                          "SB_CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256": "y"},
+                         sysbuild_assignments(APP / "sysbuild.conf"))
+
+    def test_no_file_of_the_template_sets_a_signing_key(self):
+        # A product passes its own key on the command line; the repository holds none.
+        for path in sorted(TEMPLATE.rglob("*")):
+            with self.subTest(file=str(path.relative_to(TEMPLATE))):
+                self.assertNotIn(path.suffix, (".pem", ".key", ".der", ".crt"))
+        for path in sorted(APP.rglob("*")):
+            if path.is_file() and path.suffix in (".conf", ".txt", ".cmake"):
+                settings = [line for line in path.read_text().splitlines()
+                            if line.strip() and not line.lstrip().startswith("#")]
+                with self.subTest(file=path.name):
+                    self.assertFalse([line for line in settings if "KEY_FILE" in line or ".pem" in line])
+
+    def test_mcuboot_keeps_its_ram_in_ocram2_and_loads_the_image_into_the_sdram(self):
+        conf = assignments(self.SYSBUILD / "mcuboot.conf")
+        self.assertEqual("0x80000000", conf["CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_START"])
+        self.assertEqual("33554432", conf["CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_SIZE"])
+        overlay = (self.SYSBUILD / "mcuboot.overlay").read_text()
+        self.assertIn("zephyr,sram = &ocram2;", overlay)
+        # The file replaces MCUboot's own app.overlay (sysbuild_extensions.cmake), so it repeats its
+        # code partition.
+        self.assertIn("zephyr,code-partition = &boot_partition;", overlay)
+
+    def test_mcuboot_writes_the_build_record_that_its_sbom_reads(self):
+        # zephyr.meta in the MCUboot image folder gives scripts/write-mcuboot-spdx.py the MCUboot
+        # revision; Zephyr writes it only when the image sets the option.
+        self.assertEqual("y", assignments(self.SYSBUILD / "mcuboot.conf").get("CONFIG_BUILD_OUTPUT_META"))
+
+    def test_mcuboot_leaves_the_retained_region_of_the_framework_alone(self):
+        # Crux's boot composition puts MCUboot's shared boot information at 0x2027ff00, where the
+        # template keeps the framework's retained region, so the template shares no boot data and
+        # MCUboot's RAM ends where the application's OCRAM2 ends.
+        conf = assignments(self.SYSBUILD / "mcuboot.conf")
+        for symbol in ("CONFIG_BOOT_SHARE_DATA", "CONFIG_BOOT_SHARE_DATA_BOOTINFO", "CONFIG_RETENTION"):
+            with self.subTest(symbol=symbol):
+                self.assertNotEqual("y", conf.get(symbol))
+        trim = "reg = <0x20200000 0x7ff00>;"
+        self.assertIn(trim, (self.SYSBUILD / "mcuboot.overlay").read_text())
+        self.assertIn(trim, (BOARDS / f"{REFERENCE}.overlay").read_text())
+        self.assertNotIn("bootloader-info", (self.SYSBUILD / "mcuboot.overlay").read_text())
+
+    def test_the_files_say_that_mcuboot_runs_from_the_flash_and_keeps_its_ram_in_ocram2(self):
+        # The code partition is the boot partition, so MCUboot runs in place from the QSPI Flash;
+        # only zephyr,sram is in OCRAM2.
+        sentence = ("MCUboot runs from the QSPI Flash and keeps its RAM in OCRAM2, so copying the application "
+                    "into the SDRAM cannot overwrite it")
+        for path in (TEMPLATE / "README.md", self.SYSBUILD / "mcuboot.conf", self.SYSBUILD / "mcuboot.overlay"):
+            text = prose(path)
+            with self.subTest(file=path.name):
+                self.assertIn(sentence, text)
+                self.assertNotIn("runs from OCRAM2", text)
+
+    def test_the_native_sim_test_does_not_use_sysbuild(self):
+        self.assertNotIn("sysbuild", (APP / "testcase.yaml").read_text())
+
+
 class Readme(unittest.TestCase):
     def test_the_joining_steps_copy_pin_commit_and_update(self):
         steps = readme_block("Start a product")
@@ -252,6 +333,36 @@ class Readme(unittest.TestCase):
                        "*Standard*", "*Project-specific workaround*", "*documented but optional*"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+    def test_the_signed_build_is_a_sysbuild_build_of_the_board_with_the_products_key(self):
+        steps = readme_block("Build a signed image")
+        self.assertEqual("west build --sysbuild -b 'mimxrt1060_evk@B//qspi' -d product-x/build/signed product-x/app -- \\",
+                         steps[0])
+        self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", "\n".join(steps))
+        section = (TEMPLATE / "README.md").read_text().split("\n## Build a signed image\n", 1)[1].split("\n## ", 1)[0]
+        for words in ("-DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE", "published development key", "never program",
+                      "native_sim", "app/sysbuild.conf", "app/sysbuild/mcuboot.conf", "app/sysbuild/mcuboot.overlay",
+                      "zephyr.signed.bin"):
+            with self.subTest(words=words):
+                self.assertIn(words, section)
+
+    def test_the_signed_build_states_its_board_limit(self):
+        section = (TEMPLATE / "README.md").read_text().split("\n## Build a signed image\n", 1)[1].split("\n## ", 1)[0]
+        for words in ("Build only", "no board has booted, loaded or reverted these images",
+                      "only with the development key", "Not verified"):
+            with self.subTest(words=words):
+                self.assertIn(words, section)
+
+    def test_the_update_mode_is_labelled_documented_but_optional_not_a_decision(self):
+        # docs/boot-composition.md: the update mode is not an adopted decision.
+        row = next(line for line in (TEMPLATE / "README.md").read_text().splitlines()
+                   if line.startswith("| RAM load with revert and ECDSA P-256 |"))
+        cell = row.split("|")[2]
+        self.assertTrue(cell.strip().startswith("*Documented but optional*"), cell)
+        self.assertNotIn("Decision", cell)
+        for words in ("share/sysbuild/images/bootloader/Kconfig", "boot composition", "not an adopted"):
+            with self.subTest(words=words):
+                self.assertIn(words, cell)
 
     def test_the_build_commands_name_both_boards(self):
         steps = readme_block("Start a product")

@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* MCUboot of the signed build on the reference board, the RT1060-EVKB. A product on another board
+ * replaces this file with its own.
+ *
+ * Sysbuild uses this file in place of MCUboot's own app.overlay, so it repeats what that file sets:
+ * MCUboot is built into the boot partition. */
+/ {
+    chosen {
+        zephyr,code-partition = &boot_partition;
+        /* MCUboot runs from the QSPI Flash and keeps its RAM in OCRAM2, so copying the application
+         * into the SDRAM cannot overwrite it. */
+        zephyr,sram = &ocram2;
+    };
+};
+
+/* OCRAM2 ends where it ends for the application (boards/mimxrt1060_evk_mimxrt1062_qspi.overlay), so
+ * MCUboot never places anything in the framework's retained region at its last 256 bytes. */
+&ocram2 {
+    reg = <0x20200000 0x7ff00>;
+};

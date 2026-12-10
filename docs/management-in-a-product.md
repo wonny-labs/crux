@@ -153,7 +153,7 @@ The web and SSH symbols are in [`zephyr/Kconfig`](../zephyr/Kconfig), and so are
 | `CRUX_WEB_BIND_ADDRESS` | empty | The one IPv4 address to listen on, empty for every address | Adapter |
 | `CRUX_WEB_TLS_SEC_TAG` | 1 | TLS security tag of the credentials | Adapter, composition |
 | `CRUX_WEB_BODY_BUFFER` | 1024 | Bytes of request body held per client | Adapter |
-| `CRUX_WEB_SEND_TIMEOUT_MS` | 250 | Longest wait of one socket send, on the server thread | Adapter |
+| `CRUX_WEB_SEND_TIMEOUT_MS` | 250 | Longest wait of one socket send, on the server thread | Patched server core |
 | `CRUX_WEB_RESPONSE_PIECE` | 1024 | Bytes of a response body passed to the server at a time | Adapter |
 | `CRUX_WEB_RESPONSE_DEADLINE_MS` | 3000 | Longest time one response may keep the server thread. It also sizes the largest asset: a different value in `crux_web_assets` fails the build. | Adapter, packager |
 | `CRUX_WEB_REQUEST_DEADLINE_MS` | 5000 | Whole-request deadline, from the headers to the last body byte | Composition, in `crux_web_config_t` |
@@ -369,6 +369,7 @@ Crux gives the erase, and the product gives the trigger and the code that uses i
 
    The two removals are for a [Settings File](emmc-reliance-composition.md#selection) provider of Configuration; leave them out without one.
    Add the product's own data, such as files of the file service, according to the product's policy.
+   Never erase the update agent's security counter store: it must survive a factory reset ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
 3. Call it at the right point:
    - **Button:** after `crux_security_event_init()`, the mount, the File bindings and `crux_credential_start()`, and before the settings are initialised (`crux_config_zephyr_init()` in `<crux/configuration_zephyr.h>`) and `crux_access_init()` ([boot order](#boot-order)).
    - **Command:** from the handler. Stop whatever saves settings first, because a save that runs after the removal writes the file again.
