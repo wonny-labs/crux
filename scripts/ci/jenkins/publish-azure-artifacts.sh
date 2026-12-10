@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Jenkins only, provisional: sends the files that one build archived to an Azure Artifacts feed as
-# one Universal Package, in the Publish stage of the root Jenkinsfile (docs/ci.md#azure-artifacts).
-# Which files go where, and who promotes them, is not decided yet; this script is only the mechanism.
+# Jenkins only, provisional: sends the JUnit reports and SBOMs that one build archived to an Azure
+# Artifacts feed as one Universal Package, in the Publish stage of the root Jenkinsfile
+# (docs/ci.md#azure-artifacts). Which files go where, and who promotes them, is not decided yet;
+# this script is only the mechanism.
 #
-#   scripts/ci/jenkins/publish-azure-artifacts.sh FOLDER
+#   scripts/ci/jenkins/publish-azure-artifacts.sh ARCHIVE
 #
-# FOLDER holds the files to publish; the Jenkinsfile copies the build's archived files into it.
+# ARCHIVE holds the build's archived files at their archive paths; the Jenkinsfile copies them there.
+# Only the allowed files below are copied into a fresh package folder, build/publish/package, and
+# published: the check logs, the SonarCloud files and build/ci/ci-image.txt can carry agent paths,
+# site URLs and the registry address, so they stay in Jenkins.
 # It publishes only from a build of the main branch (BRANCH_NAME main, no CHANGE_ID).
 # The package version is <version.h>-ci.<BUILD_NUMBER>.g<first 12 hex digits of GIT_COMMIT>, which
 # is lowercase SemVer 2.0 without build metadata, as Universal Packages require; the description
@@ -24,10 +28,13 @@
 set -euo pipefail
 doc=docs/ci.md#azure-artifacts
 if [[ $# -ne 1 ]]; then
-    printf 'Usage: %s FOLDER (settings come from the environment). See %s.\n' "$0" "$doc" >&2
+    printf 'Usage: %s ARCHIVE (settings come from the environment). See %s.\n' "$0" "$doc" >&2
     exit 2
 fi
-folder=$1
+archive=$1
+package=build/publish/package
+# The archive paths that the package holds: the JUnit reports and the SBOMs of docs/ci.md#archived-files.
+allowed=(build/base/spdx build/zephyr/core-product/spdx build/zephyr/core-product/spdx3 web/crux-web.cdx.json)
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo"
 
@@ -51,7 +58,7 @@ if [[ -n "$missing" ]]; then
 fi
 organization=$CRUX_AZURE_ARTIFACTS_ORGANIZATION
 feed=$CRUX_AZURE_ARTIFACTS_FEED
-package=$CRUX_AZURE_ARTIFACTS_PACKAGE
+name=$CRUX_AZURE_ARTIFACTS_PACKAGE
 project=${CRUX_AZURE_ARTIFACTS_PROJECT:-}
 
 https='^https://[^[:space:]]+$'
@@ -60,8 +67,8 @@ https='^https://[^[:space:]]+$'
 # Universal Package names: lowercase, start and end with a letter or digit, only letters, digits and
 # non-consecutive dashes, underscores or periods.
 name_rule='^[a-z0-9]+([-_.][a-z0-9]+)*$'
-[[ "$package" =~ $name_rule ]] ||
-    fail "CRUX_AZURE_ARTIFACTS_PACKAGE is $package; use lowercase letters and digits, separated by single dashes, underscores or periods." 2
+[[ "$name" =~ $name_rule ]] ||
+    fail "CRUX_AZURE_ARTIFACTS_PACKAGE is $name; use lowercase letters and digits, separated by single dashes, underscores or periods." 2
 number_rule='^[1-9][0-9]*$'
 [[ "${BUILD_NUMBER:-}" =~ $number_rule ]] ||
     fail "BUILD_NUMBER is '${BUILD_NUMBER:-}'; Jenkins sets it to the build number. Run this script from the Publish stage." 2
@@ -79,8 +86,27 @@ done
 # The g keeps the commit part alphanumeric: a SemVer numeric identifier must not start with 0.
 version="$version-ci.$BUILD_NUMBER.g${GIT_COMMIT:0:12}"
 
-[[ -d "$folder" && -n "$(find "$folder" -type f -print -quit)" ]] ||
-    fail "no files to publish in $folder. Check that the build archived files."
+case "$archive" in "$package" | "$package"/*) fail "ARCHIVE is inside $package, which this script replaces. Pass the folder of the build's archive." 2 ;; esac
+rm -rf "$package"
+mkdir -p "$package"
+copy() {
+    mkdir -p "$package/$(dirname "$1")"
+    cp -R "$archive/$1" "$package/$1"
+}
+if [[ -d "$archive" ]]; then
+    for report in "$archive"/build/ci/*.junit.xml; do
+        if [[ -f "$report" ]]; then
+            copy "build/ci/${report##*/}"
+        fi
+    done
+    for path in "${allowed[@]}"; do
+        if [[ -e "$archive/$path" ]]; then
+            copy "$path"
+        fi
+    done
+fi
+[[ -n "$(find "$package" -type f -print -quit)" ]] ||
+    fail "nothing to publish: $archive holds no JUnit report or SBOM. Check that Build and Test ran and archived its files."
 
 command -v az >/dev/null 2>&1 ||
     fail "this agent has no Azure CLI (az). Install it on the agents labelled azure-cli."
@@ -89,14 +115,14 @@ az extension show --name azure-devops --output none >/dev/null 2>&1 ||
 
 scope=(--scope organization)
 [[ -z "$project" ]] || scope=(--project "$project" --scope project)
-count=$(find "$folder" -type f | wc -l | tr -d ' ')
-printf 'Publishing %s files as %s %s to feed %s.\n' "$count" "$package" "$version" "$feed"
+count=$(find "$package" -type f | wc -l | tr -d ' ')
+printf 'Publishing %s files as %s %s to feed %s.\n' "$count" "$name" "$version" "$feed"
 set +e
 az artifacts universal publish --organization "$organization" "${scope[@]}" --feed "$feed" \
-    --name "$package" --version "$version" --path "$folder" \
+    --name "$name" --version "$version" --path "$package" \
     --description "Crux CI files of commit $GIT_COMMIT, Jenkins build $BUILD_NUMBER" --only-show-errors
 status=$?
 set -e
 ((status == 0)) ||
     fail "the publish to Azure Artifacts failed with exit status $status. Read the Azure CLI output above; a version that exists already cannot be published again."
-printf 'Published %s %s to feed %s.\n' "$package" "$version" "$feed"
+printf 'Published %s %s to feed %s.\n' "$name" "$version" "$feed"

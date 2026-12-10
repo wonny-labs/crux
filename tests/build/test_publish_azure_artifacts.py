@@ -4,9 +4,12 @@ Jenkinsfile (docs/ci.md#azure-artifacts).
 
 The rules held here:
 
-- it sends the files of one folder as one Universal Package with `az artifacts universal publish`,
-  to the organisation, feed and package that the settings name, with the project scope only when a
-  project is set,
+- it copies only the allowed files of the build's archive (the JUnit reports build/ci/*.junit.xml and
+  the SBOMs) into a fresh package folder, never the check logs, the SonarCloud files or
+  build/ci/ci-image.txt, and fails when none is there,
+- it sends that folder as one Universal Package with `az artifacts universal publish`, to the
+  organisation, feed and package that the settings name, with the project scope only when a project
+  is set,
 - it publishes only from a build of the default branch: a change request or another branch stops it
   before the Azure CLI runs,
 - a missing setting stops it before the Azure CLI runs, and the message names the setting, never a
@@ -34,7 +37,8 @@ TOKEN = "azdo_test_token_value_0123456789"
 COMMIT = "0123456789ab0123456789ab0123456789abcdef"
 DOC = "docs/ci.md#azure-artifacts"
 
-# Logs each call with its arguments and whether it saw the token.
+# Logs each call with its arguments and whether it saw the token; for a publish, also each file of
+# the --path folder as it is at that moment.
 AZ = """\
 #!/usr/bin/env python3
 import os, sys
@@ -42,12 +46,34 @@ args = sys.argv[1:]
 with open(os.environ["STUB_LOG"], "a") as log:
     log.write("az\\t" + "\\t".join(args) + "\\n")
     log.write("az-token " + ("set" if os.environ.get("AZURE_DEVOPS_EXT_PAT") else "unset") + "\\n")
+    if args[:3] == ["artifacts", "universal", "publish"]:
+        folder = args[args.index("--path") + 1]
+        for top, _, names in os.walk(folder):
+            for name in names:
+                log.write("file " + os.path.relpath(os.path.join(top, name), folder) + "\\n")
 if args[:2] == ["extension", "show"]:
     sys.exit(1 if os.environ.get("STUB_NO_EXTENSION") else 0)
 if args[:3] == ["artifacts", "universal", "publish"]:
     sys.exit(int(os.environ.get("STUB_PUBLISH_RC", "0")))
 sys.exit(3)
 """
+
+# What the build archived (docs/ci.md#archived-files), and what of it the package holds.
+ARCHIVE = {
+    "build/ci/host.junit.xml": "<testsuites/>\n",
+    "build/ci/zephyr-io.junit.xml": "<testsuites/>\n",
+    "build/ci/logs/host/format.log": "/home/agent/workspace/crux-ci/...\n",
+    "build/ci/sonar/report-task.txt": "dashboardUrl=https://sonarcloud.example/dashboard\n",
+    "build/ci/sonar/coverage.xml": "<coverage/>\n",
+    "build/ci/ci-image.txt": "registry.example.com/team/crux-ci@sha256:0\n",
+    "build/base/spdx/app.spdx": "SPDXVersion: SPDX-2.3\n",
+    "build/zephyr/core-product/spdx/zephyr.spdx": "SPDXVersion: SPDX-2.3\n",
+    "build/zephyr/core-product/spdx3/sbom.spdx.json": "{}\n",
+    "web/crux-web.cdx.json": "{}\n",
+}
+PACKAGE = sorted(["build/ci/host.junit.xml", "build/ci/zephyr-io.junit.xml", "build/base/spdx/app.spdx",
+                  "build/zephyr/core-product/spdx/zephyr.spdx", "build/zephyr/core-product/spdx3/sbom.spdx.json",
+                  "web/crux-web.cdx.json"])
 
 SETTINGS = {
     "CRUX_AZURE_ARTIFACTS_ORGANIZATION": "https://dev.azure.com/example-org",
@@ -83,11 +109,10 @@ class Sandbox:
         header = self.repo / "components/base/include/crux/version.h"
         header.parent.mkdir(parents=True)
         header.write_text("#define CRUX_VERSION_MAJOR 1\n#define CRUX_VERSION_MINOR 4\n#define CRUX_VERSION_PATCH 2\n")
-        self.files = self.repo / "build/publish/files"
-        (self.files / "build/ci").mkdir(parents=True)
-        (self.files / "build/ci/host.junit.xml").write_text("<testsuites/>\n")
-        (self.files / "build/base/spdx").mkdir(parents=True)
-        (self.files / "build/base/spdx/app.spdx").write_text("SPDXVersion: SPDX-2.3\n")
+        self.archive = self.repo / "build/publish/archive"
+        for path, text in ARCHIVE.items():
+            (self.archive / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.archive / path).write_text(text)
         self.bin = root / "bin"
         self.bin.mkdir()
         if az:
@@ -102,7 +127,7 @@ class Sandbox:
         full.update(PATH=f"{self.bin}:/usr/bin:/bin", STUB_LOG=str(self.log))
         full.update(env)
         if not args:
-            args = ("build/publish/files",)
+            args = ("build/publish/archive",)
         return subprocess.run(["bash", "scripts/ci/jenkins/publish-azure-artifacts.sh", *args], cwd=self.repo,
                               env=full, capture_output=True, text=True)
 
@@ -120,6 +145,9 @@ class Sandbox:
         args = self.publish_args()[0]
         return args[args.index(name) + 1]
 
+    def published_files(self):
+        return sorted(line[len("file "):] for line in self.log.read_text().splitlines() if line.startswith("file "))
+
 
 class PublishTest(unittest.TestCase):
     def setUp(self):
@@ -135,9 +163,24 @@ class PublishTest(unittest.TestCase):
         self.assertEqual("project", self.box.option("--scope"))
         self.assertEqual("example-feed", self.box.option("--feed"))
         self.assertEqual("example-package", self.box.option("--name"))
-        self.assertEqual("build/publish/files", self.box.option("--path"))
+        self.assertEqual("build/publish/package", self.box.option("--path"))
         self.assertIn("--version", args)
         self.assertIn("Published example-package 1.4.2-ci.57.g0123456789ab to feed example-feed", result.stdout)
+
+    def test_the_package_holds_only_the_junit_reports_and_the_sboms(self):
+        # The check logs and the SonarCloud files can carry agent paths and site URLs, and
+        # ci-image.txt the registry address: they stay in Jenkins.
+        result = self.box.configured()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(PACKAGE, self.box.published_files())
+        self.assertIn("Publishing 6 files", result.stdout)
+
+    def test_a_file_left_in_the_package_folder_is_not_published(self):
+        stale = self.box.repo / "build/publish/package/build/ci/logs/old.log"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("old\n")
+        self.box.configured()
+        self.assertEqual(PACKAGE, self.box.published_files())
 
     def test_an_organisation_feed_has_no_project(self):
         result = self.box.configured()
@@ -268,15 +311,22 @@ class FailureTest(unittest.TestCase):
         self.assertIn("azure-devops extension", result.stderr)
         self.assertEqual([], box.publish_args())
 
-    def test_an_empty_or_missing_folder_fails_before_the_publish(self):
+    def test_an_archive_without_allowed_files_fails_before_the_publish(self):
         box = Sandbox(self)
-        shutil.rmtree(box.files)
+        for path in PACKAGE:
+            (box.archive / path).unlink()
         result = box.configured()
         self.assertEqual(1, result.returncode)
-        self.assertIn("no files to publish in build/publish/files", result.stderr)
-        box.files.mkdir(parents=True)
+        self.assertIn("error: nothing to publish: build/publish/archive holds no JUnit report or SBOM.", result.stderr)
+        self.assertIn(DOC, result.stderr)
+        self.assertEqual([], box.publish_args())
+
+    def test_a_missing_archive_folder_fails_before_the_publish(self):
+        box = Sandbox(self)
+        shutil.rmtree(box.archive)
         result = box.configured()
         self.assertEqual(1, result.returncode)
+        self.assertIn("nothing to publish", result.stderr)
         self.assertEqual([], box.publish_args())
 
     def test_a_failed_publish_fails(self):

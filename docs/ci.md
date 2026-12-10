@@ -222,7 +222,7 @@ Sources: [`archiveArtifacts`](https://www.jenkins.io/doc/pipeline/steps/core/) (
 | 6 | Security Scan | No content yet |
 | 7 | Package | No content yet |
 | 8 | Sign | No content yet |
-| 9 | Publish | Provisional: in a build of `main` with the settings of [Azure Artifacts](#azure-artifacts) set, sends this build's archived files to an Azure Artifacts feed as one Universal Package; otherwise not built |
+| 9 | Publish | Provisional: in a build of `main` with the settings of [Azure Artifacts](#azure-artifacts) set, sends this build's archived JUnit reports and SBOMs to an Azure Artifacts feed as one Universal Package; otherwise not built |
 
 The job stages keep the job ids as their names, for example `Build and Test / zephyr-io`.
 
@@ -391,9 +391,16 @@ Which subscription plan, gate mode and scope apply are open decisions; see [Limi
 
 Status: provisional. The Publish stage is a mechanism only. What Crux and its products publish, the feeds, package names, versions and who promotes or deletes packages are not decided yet, and Azure Artifacts is not yet set up for this platform. Until the variables below are set, the stage does nothing.
 
-**What it does.** In a build of `main` with every required variable set, the Publish stage takes an agent labelled `azure-cli`, checks the repository out, copies every file that this build archived ([Archived files](#archived-files)) into `build/publish/files/` with the `unarchive` step, and runs [`scripts/ci/jenkins/publish-azure-artifacts.sh`](../scripts/ci/jenkins/publish-azure-artifacts.sh). The script sends that folder as one Universal Package with `az artifacts universal publish`. The files keep their archive paths, for example `build/base/spdx/` and `build/ci/host.junit.xml`.
+**What it does.** In a build of `main` with every required variable set, the Publish stage takes an agent labelled `azure-cli`, checks the repository out, copies this build's archive ([Archived files](#archived-files)) into `build/publish/archive/` with the `unarchive` step, and runs [`scripts/ci/jenkins/publish-azure-artifacts.sh`](../scripts/ci/jenkins/publish-azure-artifacts.sh) with the commit of the checkout. The script copies the allowed files below into a fresh `build/publish/package/` and sends that folder as one Universal Package with `az artifacts universal publish`.
 
-**When it does nothing.** A change request build (forks included), a build of another branch, or a build where a required variable is empty marks the stage not built (grey), prints why, and takes no agent; the build result stays as it is. A failure in the stage marks the build `UNSTABLE` ([Stage switches](#stage-switches)).
+**What the package holds.** Only these archive paths, unchanged; each is there when the build wrote it:
+
+- `build/ci/*.junit.xml`: the JUnit report of each job;
+- `build/base/spdx/`, `build/zephyr/core-product/spdx/`, `build/zephyr/core-product/spdx3/` and `web/crux-web.cdx.json`: the SBOMs.
+
+The check logs (`build/ci/logs/`), the SonarCloud files (`build/ci/sonar/`) and `build/ci/ci-image.txt` stay in Jenkins, because they can carry agent paths, site URLs and the registry address. An archive with none of the allowed files fails the stage.
+
+**When it does nothing.** A change request build (forks included), a build of another branch, or a build where a required variable is empty marks the stage not built (grey), prints why, and takes no agent; the build result stays as it is. A failure in the stage marks the build `UNSTABLE` ([Stage switches](#stage-switches)). When the variables are set but no agent has the label `azure-cli`, the stage waits in the queue until the 3-hour build timeout aborts the build, so set up the agent before the variables.
 
 **Version.** `<MAJOR.MINOR.PATCH from components/base/include/crux/version.h>-ci.<build number>.g<first 12 hex digits of the commit>`, for example `1.4.2-ci.57.g0123456789ab`. It is unique per build of `main` and names the commit; the package description holds the full commit. A version that exists already cannot be published again, so a re-created `main` job whose build numbers start again fails until the version changes. This scheme is provisional too.
 
@@ -441,6 +448,8 @@ Not covered yet: installing pip or npm packages through a feed, signing, promoti
 | Every full check runs on a change request | The checkout lacks the target branch, so the change is unknown | Make the branch source fetch the target branch |
 | Publish not built: `Azure Artifacts is not set up (unset: ...)` | Expected until Azure Artifacts is set up for Crux | Set the named variables ([Azure Artifacts](#azure-artifacts)) |
 | `this agent has no Azure CLI (az)` or `lacks the azure-devops extension` | The `azure-cli` agent lacks the tools | Install the Azure CLI and its `azure-devops` extension on the agent |
+| `nothing to publish: build/publish/archive holds no JUnit report or SBOM` | Build and Test was off or archived nothing | Read the Build and Test stages |
+| `GIT_COMMIT is ''` | The checkout returned no commit | Check that the branch source is Git; read the Publish stage log |
 | `the publish to Azure Artifacts failed with exit status <n>` | Wrong feed or project, a token without the permission, or a version that exists already | Read the Azure CLI output above the message |
 
 ### Limits
@@ -454,7 +463,7 @@ The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 - whether `agent { node { label '' } }` takes any agent, and whether the later stages see the `CRUX_CI_IMAGE` that Prepare CI Image sets;
 - an agent that runs in a container is not supported, because the mount of the stage workspace can hide the checkout (inferred, not tested); the stage workspace and cache mounts have not been tried on a real agent, and their `z` option not on an SELinux host;
 - whether `waitForQualityGate` finds the analysis when the scanner's working directory is `build/sonar-work`;
-- the Publish stage: whether `unarchive` with the pattern `**` copies every archived file of the build, whether `az artifacts universal publish` and its ArtifactTool accept the token from `AZURE_DEVOPS_EXT_PAT` on a Jenkins agent, and what the Azure CLI prints; the script was tested only with a stub `az`, and no Azure Artifacts feed was used.
+- the Publish stage: whether `unarchive` with the pattern `**` copies every archived file of the build, whether the map that `checkout scm` returns holds `GIT_COMMIT` for the Bitbucket source, whether `az artifacts universal publish` and its ArtifactTool accept the token from `AZURE_DEVOPS_EXT_PAT` on a Jenkins agent, and what the Azure CLI prints; the script was tested only with a stub `az`, and no Azure Artifacts feed was used.
 
 Each branch and change request build runs its own branch's `Jenkinsfile`, so a branch that changes the `Jenkinsfile` could bind any credential its job can see, the Azure Artifacts token included (inferred, not verified on a server). The check for `main` prevents mistakes, not misuse; a token with the smallest scope and a short lifetime limits the damage.
 
@@ -527,8 +536,9 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | Feed Publisher (Contributor) to publish; only Feed Owners delete | Standard: [Manage permissions](https://learn.microsoft.com/en-us/azure/devops/artifacts/feeds/feed-permissions) |
 | ArtifactTool downloaded on first use; `AZURE_DEVOPS_EXT_ARTIFACTTOOL_OVERRIDE_PATH` names a local copy | Documented but optional: the CLI extension's source ([`artifacttool_updater.py`](https://github.com/Azure/azure-devops-cli-extension/blob/master/azure-devops/azext_devops/dev/common/artifacttool_updater.py), [`const.py`](https://github.com/Azure/azure-devops-cli-extension/blob/master/azure-devops/azext_devops/dev/common/const.py)); not in the Microsoft Learn pages read |
 | Token bound with `withCredentials` around one single-quoted `sh` step | Standard: [Credentials Binding](https://www.jenkins.io/doc/pipeline/steps/credentials-binding/) (the variable exists only inside the block; single quotes let the shell, not Groovy, expand the secret) |
-| The build's archived files copied with `unarchive` | Documented but optional: [Pipeline basic steps](https://www.jenkins.io/doc/pipeline/steps/workflow-basic-steps/) names the step without a description; its source copies from the current build and fails when nothing matches ([`ArtifactUnarchiverStepExecution.java`](https://github.com/jenkinsci/workflow-basic-steps-plugin/blob/master/src/main/java/org/jenkinsci/plugins/workflow/steps/ArtifactUnarchiverStepExecution.java)). Rejected: `stash` in each job stage, which the same page advises against for more than a few megabytes, and the Copy Artifact plugin, a new plugin to install |
-| Publish only from `main`, never from a change request | Project choice, matching the CI image push. A `node` step inside the stage, after the check, so that an untrusted or unset build never waits for an `azure-cli` agent; the `when` of every stage holds only its switch ([Stage switches](#stage-switches)) |
+| The build's archived files copied with `unarchive`, then an allow-list of JUnit reports and SBOMs copied into the package | Documented but optional: [Pipeline basic steps](https://www.jenkins.io/doc/pipeline/steps/workflow-basic-steps/) names the step without a description; its source copies from the current build and fails when nothing matches ([`ArtifactUnarchiverStepExecution.java`](https://github.com/jenkinsci/workflow-basic-steps-plugin/blob/master/src/main/java/org/jenkinsci/plugins/workflow/steps/ArtifactUnarchiverStepExecution.java)). Rejected: `stash` in each job stage, which the same page advises against for more than a few megabytes, and the Copy Artifact plugin, a new plugin to install. The allow-list is this project's choice |
+| The commit passed with `def scmVars = checkout scm` and `withEnv` | Documented but optional: in a `node` block, `checkout` returns the SCM variables and does not set them in the build's environment ([`SCMStep.java`](https://github.com/jenkinsci/workflow-scm-step-plugin/blob/master/src/main/java/org/jenkinsci/plugins/workflow/steps/scm/SCMStep.java)); the Git plugin lists `GIT_COMMIT` among its variables ([Git plugin](https://plugins.jenkins.io/git/)). Not verified on a server |
+| Publish only from `main`, never from a change request | Project-specific workaround, matching the CI image push. A `node` step inside the stage, after the check, so that an untrusted or unset build never waits for an `azure-cli` agent; the `when` of every stage holds only its switch ([Stage switches](#stage-switches)) |
 
 ### Copies without .github/
 

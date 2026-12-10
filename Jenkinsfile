@@ -10,7 +10,7 @@
 // Node.js and Google Chrome. The framework-devcontainer stage builds the Dev Container image itself,
 // so it runs on an agent labelled docker with Docker and Python 3.11 or later (docs/ci.md#jenkins).
 // Code Analysis and Quality Gate send the first-party C code to SonarCloud (docs/ci.md#sonarcloud).
-// Publish, provisional, sends the build's archived files to Azure Artifacts from main builds only,
+// Publish, provisional, sends the build's JUnit reports and SBOMs to Azure Artifacts from main builds only,
 // once its settings are set, on an agent labelled azure-cli (docs/ci.md#azure-artifacts).
 // Organisation values come from the Jenkins environment; this file holds none.
 
@@ -317,10 +317,12 @@ def publishSkipReason() {
     return missing ? "Azure Artifacts is not set up (unset:${missing})" : ''
 }
 
-// Publish (provisional): sends the files that this build archived to Azure Artifacts as one
-// Universal Package through scripts/ci/jenkins/publish-azure-artifacts.sh. A build with nothing to
-// publish marks the stage NOT_BUILT before it takes an agent. The token is bound only around the
-// script, on the agent: never in a job container.
+// Publish (provisional): copies this build's archive to the agent and lets
+// scripts/ci/jenkins/publish-azure-artifacts.sh send its JUnit reports and SBOMs to Azure Artifacts
+// as one Universal Package. A build with nothing to publish marks the stage NOT_BUILT before it
+// takes an agent. In a node block checkout returns the SCM variables without setting them, so the
+// commit is passed on. The token is bound only around the script, on the agent: never in a job
+// container.
 def runPublish(String name) {
     gated(name) {
         String skip = publishSkipReason()
@@ -332,10 +334,12 @@ def runPublish(String name) {
         }
         node('azure-cli') {
             try {
-                checkout scm
-                unarchive mapping: ['**': 'build/publish/files/']
-                withCredentials([string(credentialsId: env.CRUX_AZURE_ARTIFACTS_CREDENTIALS.trim(), variable: 'AZURE_DEVOPS_EXT_PAT')]) {
-                    sh 'scripts/ci/jenkins/publish-azure-artifacts.sh build/publish/files'
+                def scmVars = checkout scm
+                unarchive mapping: ['**': 'build/publish/archive/']
+                withEnv(["GIT_COMMIT=${scmVars.GIT_COMMIT}"]) {
+                    withCredentials([string(credentialsId: env.CRUX_AZURE_ARTIFACTS_CREDENTIALS.trim(), variable: 'AZURE_DEVOPS_EXT_PAT')]) {
+                        sh 'scripts/ci/jenkins/publish-azure-artifacts.sh build/publish/archive'
+                    }
                 }
             } finally {
                 deleteDir()

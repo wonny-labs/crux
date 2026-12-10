@@ -17,7 +17,7 @@ The rules held here:
   of the agent's user, not a named volume, and HOME is the stage folder,
 - each job stage archives build/ci/ and the SBOMs that its checks write, at the paths where they
   write them,
-- Publish (provisional) sends this build's archived files to Azure Artifacts only from a build of
+- Publish (provisional) sends this build's JUnit reports and SBOMs to Azure Artifacts only from a build of
   the main branch and only when its settings are set; otherwise it is not built and takes no agent.
   The token is bound only around the publish script, on the agent, never in a job container,
 - docs/ci.md lists the same stages and defaults, what is archived for how long, and the Publish
@@ -387,18 +387,26 @@ class PublishTest(unittest.TestCase):
         # The stage itself takes no agent: an agent label nobody has set up would wait for ever.
         self.assertNotIn("agent", self.stages["Publish"])
 
-    def test_the_package_holds_the_files_that_this_build_archived(self):
+    def test_the_script_gets_this_build_archive_to_choose_from(self):
+        # The script copies only the allowed files of the archive into the package folder.
         node = self.publish[self.publish.index("node('azure-cli') {"):]
-        self.assertLess(node.index("checkout scm"), node.index("unarchive mapping: ['**': 'build/publish/files/']"))
+        self.assertLess(node.index("checkout scm"), node.index("unarchive mapping: ['**': 'build/publish/archive/']"))
         self.assertLess(node.index("unarchive"), node.index("withCredentials("))
         self.assertLess(node.index("} finally {"), node.index("deleteDir()"))
+
+    def test_the_script_gets_the_commit_of_the_checkout(self):
+        # In a node block, checkout returns the SCM variables and does not set them in env
+        # (SCMStep.java of workflow-scm-step), so the commit is passed on explicitly.
+        self.assertIn("def scmVars = checkout scm", self.publish)
+        self.assertRegex(self.publish, r"withEnv\(\[\"GIT_COMMIT=\$\{scmVars\.GIT_COMMIT\}\"\]\) \{\n"
+                                       r"\s+withCredentials\(")
 
     def test_the_token_is_bound_only_around_the_publish_script_on_the_agent(self):
         self.assertEqual(1, self.text.count("variable: 'AZURE_DEVOPS_EXT_PAT'"))
         self.assertRegex(self.publish,
                          r"withCredentials\(\[string\(credentialsId: env\.CRUX_AZURE_ARTIFACTS_CREDENTIALS\.trim\(\), "
                          r"variable: 'AZURE_DEVOPS_EXT_PAT'\)\]\) \{\n"
-                         r"\s+sh 'scripts/ci/jenkins/publish-azure-artifacts\.sh build/publish/files'\n\s+\}")
+                         r"\s+sh 'scripts/ci/jenkins/publish-azure-artifacts\.sh build/publish/archive'\n\s+\}")
         # Never in a job container, the CI image or the pipeline environment.
         self.assertNotIn("inImage", self.publish)
         self.assertNotIn("docker", self.publish)
@@ -415,6 +423,14 @@ class DocumentationTest(unittest.TestCase):
         for setting in PUBLISH_SETTINGS + ["CRUX_AZURE_ARTIFACTS_PROJECT"]:
             with self.subTest(setting=setting):
                 self.assertIn(f"`{setting}`", section)
+        # The package contents: the JUnit reports and the SBOMs of Archived files, nothing else.
+        for pattern in ["build/ci/*.junit.xml"] + [sbom.rstrip("*") for sbom in ArchiveTest.SBOMS]:
+            with self.subTest(pattern=pattern):
+                self.assertIn(f"`{pattern}`", section)
+        for excluded in ["build/ci/logs/", "build/ci/sonar/", "build/ci/ci-image.txt"]:
+            with self.subTest(excluded=excluded):
+                self.assertIn(f"`{excluded}`", section)
+        self.assertIn("timeout", section)  # a missing azure-cli agent waits for the build timeout
 
     def test_the_switch_table_matches_the_jenkinsfile(self):
         text = CI_DOC.read_text()
