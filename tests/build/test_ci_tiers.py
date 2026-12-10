@@ -1086,7 +1086,8 @@ class JenkinsTest(unittest.TestCase):
     def test_the_stages_call_only_the_repository_scripts(self):
         commands = re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile)
         self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}"], commands)
-        self.assertEqual({"scripts/ci/jenkins/sonar.sh"}, set(re.findall(r"\bsh '([^']+)'", self.jenkinsfile)))
+        self.assertEqual({"scripts/ci/jenkins/sonar.sh", "scripts/ci/jenkins/publish-azure-artifacts.sh build/publish/files"},
+                         set(re.findall(r"\bsh '([^']+)'", self.jenkinsfile)))
         # The Checkout stage passes its script to runScript, which runs `sh script`; imageScript
         # passes the ci-image.sh calls to sh with returnStdout.
         self.assertEqual(["sh script"], re.findall(r"^\s+(sh (?![\"'])\S+)", self.jenkinsfile, re.MULTILINE))

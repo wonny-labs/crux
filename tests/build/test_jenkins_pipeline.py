@@ -17,7 +17,11 @@ The rules held here:
   of the agent's user, not a named volume, and HOME is the stage folder,
 - each job stage archives build/ci/ and the SBOMs that its checks write, at the paths where they
   write them,
-- docs/ci.md lists the same stages and defaults, and what is archived for how long.
+- Publish (provisional) sends this build's archived files to Azure Artifacts only from a build of
+  the main branch and only when its settings are set; otherwise it is not built and takes no agent.
+  The token is bound only around the publish script, on the agent, never in a job container,
+- docs/ci.md lists the same stages and defaults, what is archived for how long, and the Publish
+  settings.
 
 The Jenkinsfile is read as text: no Jenkins runs here, so these tests prove the file's shape,
 not its behaviour on a server.
@@ -32,7 +36,10 @@ DOCKERFILE = REPO / ".devcontainer/Dockerfile"
 CI_DOC = REPO / "docs/ci.md"
 STAGES = ["Checkout", "Prepare CI Image", "Build and Test", "Code Analysis", "Quality Gate",
           "Security Scan", "Package", "Sign", "Publish"]
-WITHOUT_CONTENT = ["Security Scan", "Package", "Sign", "Publish"]
+WITHOUT_CONTENT = ["Security Scan", "Package", "Sign"]
+# The site values without which Publish does nothing (docs/ci.md#azure-artifacts).
+PUBLISH_SETTINGS = ["CRUX_AZURE_ARTIFACTS_ORGANIZATION", "CRUX_AZURE_ARTIFACTS_FEED",
+                    "CRUX_AZURE_ARTIFACTS_PACKAGE", "CRUX_AZURE_ARTIFACTS_CREDENTIALS"]
 
 
 def function(text, name):
@@ -72,9 +79,11 @@ class StageSwitchTest(unittest.TestCase):
 
     def test_the_safe_defaults(self):
         # A change of default is a decision: change this test with it.
+        # Publish is warning while the artefact process is provisional (docs/ci.md#azure-artifacts);
+        # without its settings it is not built, so the default changes nothing until they are set.
         self.assertEqual({"Checkout": "blocking", "Prepare CI Image": "blocking", "Build and Test": "blocking",
                           "Code Analysis": "warning", "Quality Gate": "warning",
-                          **{name: "off" for name in WITHOUT_CONTENT}}, self.modes)
+                          **{name: "off" for name in WITHOUT_CONTENT}, "Publish": "warning"}, self.modes)
 
     def test_every_stage_obeys_its_switch_before_taking_an_agent(self):
         for name, body in self.stages:
@@ -115,11 +124,13 @@ class StageSwitchTest(unittest.TestCase):
         self.assertIn("catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false,", gated)
         self.assertNotRegex(self.text, r"\|\| true|returnStatus|warnError")
 
-    def test_only_a_job_with_no_check_selected_is_not_built(self):
-        # The one catchError that leaves the build result alone marks the stage NOT_BUILT (grey),
-        # and only when the tier selects no check of the job; nothing ever sets a stage to SUCCESS.
-        self.assertEqual(["buildResult: 'SUCCESS', stageResult: 'NOT_BUILT'"],
+    def test_only_a_job_with_no_check_selected_or_a_skipped_publish_is_not_built(self):
+        # The two catchErrors that leave the build result alone mark the stage NOT_BUILT (grey):
+        # when the tier selects no check of the job, and when Publish has nothing to do (not the
+        # main branch, or not set up); nothing ever sets a stage to SUCCESS.
+        self.assertEqual(["buildResult: 'SUCCESS', stageResult: 'NOT_BUILT'"] * 2,
                          re.findall(r"buildResult: 'SUCCESS', stageResult: '\w+'", self.text))
+        self.assertIn("catchError(buildResult: 'SUCCESS', stageResult: 'NOT_BUILT')", function(self.text, "runPublish"))
         self.assertNotRegex(self.text, r"stageResult: 'SUCCESS'")
         job = function(self.text, "selectAndRun")
         self.assertIn('String count = sh(returnStdout: true, script: "scripts/ci/run-tier.sh \\"\\$TIER\\" '
@@ -146,7 +157,7 @@ class StageSwitchTest(unittest.TestCase):
         self.assertIn("runJob(job, 'Build and Test', env.TIER, true)", self.text)
         self.assertIn("runJob(job, 'Build and Test', env.TIER, false)", self.text)
         for helper in ["runScript", "prepareImage", "runJob(String job, String name, String tier, boolean image)",
-                       "runAnalysis", "runQualityGate"]:
+                       "runAnalysis", "runQualityGate", "runPublish"]:
             self.assertIn("gated(name) {", function(self.text, helper.split("(")[0]) if "(" not in helper
                           else self.text[self.text.index(f"def {helper}"):])
 
@@ -160,7 +171,7 @@ class StageSwitchTest(unittest.TestCase):
     def test_messages_name_the_action_and_the_page(self):
         for message in re.findall(r'(?:error|unstable)\("([^"]+)"\)', self.text):
             with self.subTest(message=message[:40]):
-                self.assertRegex(message, r"\. See docs/ci\.md#(stage-switches|sonarcloud|jenkins)\.$")
+                self.assertRegex(message, r"\. See docs/ci\.md#(stage-switches|sonarcloud|jenkins|azure-artifacts)\.$")
 
     def test_groovy_avoids_closures_over_collections(self):
         # Pipeline Groovy does not fully support collection.each
@@ -281,7 +292,7 @@ class ImageTest(unittest.TestCase):
         # Registry, credential IDs and analysis keys come from the Jenkins environment.
         for setting in ["CRUX_CI_REGISTRY", "CRUX_CI_REGISTRY_CREDENTIALS", "CRUX_CI_ORG_CA_CREDENTIALS",
                         "CRUX_SONAR_CREDENTIALS", "CRUX_SONAR_SERVER", "CRUX_SONAR_ORGANIZATION",
-                        "CRUX_SONAR_PROJECT_KEY"]:
+                        "CRUX_SONAR_PROJECT_KEY"] + PUBLISH_SETTINGS + ["CRUX_AZURE_ARTIFACTS_PROJECT"]:
             with self.subTest(setting=setting):
                 self.assertNotRegex(self.text, rf"\b{setting}\s*=")
 
@@ -345,7 +356,66 @@ class ArchiveTest(unittest.TestCase):
         self.assertIn(f"last {keep} builds", section)
 
 
+class PublishTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = JENKINSFILE.read_text()
+        cls.stages = dict(top_level_stages(cls.text))
+        cls.publish = function(cls.text, "runPublish")
+        cls.skip = function(cls.text, "publishSkipReason")
+
+    def test_the_stage_runs_the_publish_helper(self):
+        self.assertIn("steps { script { runPublish('Publish') } }", self.stages["Publish"])
+        self.assertIn("gated(name) {", self.publish)
+
+    def test_only_a_build_of_the_main_branch_publishes(self):
+        # A change request build, forks included, has CHANGE_ID; only main pushes the CI image too.
+        self.assertIn("if (env.BRANCH_NAME != 'main' || env.CHANGE_ID) {\n        return ", self.skip)
+
+    def test_nothing_is_published_without_every_setting(self):
+        for setting in PUBLISH_SETTINGS:
+            with self.subTest(setting=setting):
+                self.assertIn(f"'{setting}': env.{setting}", self.skip)
+        self.assertNotIn("CRUX_AZURE_ARTIFACTS_PROJECT", self.skip)  # empty: a feed of the organisation
+
+    def test_a_skipped_publish_is_not_built_and_takes_no_agent(self):
+        self.assertRegex(self.publish, r"String skip = publishSkipReason\(\)\n\s+if \(skip\) \{\n"
+                                       r"\s+catchError\(buildResult: 'SUCCESS', stageResult: 'NOT_BUILT'\) \{\n"
+                                       r"\s+error\(\"\$\{skip\}, so nothing was published\. "
+                                       r"See docs/ci\.md#azure-artifacts\.\"\)\n\s+\}\n\s+return\n")
+        self.assertLess(self.publish.index("publishSkipReason()"), self.publish.index("node('azure-cli') {"))
+        # The stage itself takes no agent: an agent label nobody has set up would wait for ever.
+        self.assertNotIn("agent", self.stages["Publish"])
+
+    def test_the_package_holds_the_files_that_this_build_archived(self):
+        node = self.publish[self.publish.index("node('azure-cli') {"):]
+        self.assertLess(node.index("checkout scm"), node.index("unarchive mapping: ['**': 'build/publish/files/']"))
+        self.assertLess(node.index("unarchive"), node.index("withCredentials("))
+        self.assertLess(node.index("} finally {"), node.index("deleteDir()"))
+
+    def test_the_token_is_bound_only_around_the_publish_script_on_the_agent(self):
+        self.assertEqual(1, self.text.count("variable: 'AZURE_DEVOPS_EXT_PAT'"))
+        self.assertRegex(self.publish,
+                         r"withCredentials\(\[string\(credentialsId: env\.CRUX_AZURE_ARTIFACTS_CREDENTIALS\.trim\(\), "
+                         r"variable: 'AZURE_DEVOPS_EXT_PAT'\)\]\) \{\n"
+                         r"\s+sh 'scripts/ci/jenkins/publish-azure-artifacts\.sh build/publish/files'\n\s+\}")
+        # Never in a job container, the CI image or the pipeline environment.
+        self.assertNotIn("inImage", self.publish)
+        self.assertNotIn("docker", self.publish)
+        environment = self.text[self.text.index("    environment {"):self.text.index("    stages {")]
+        self.assertNotIn("AZURE", environment)
+
+
 class DocumentationTest(unittest.TestCase):
+    def test_the_publish_settings_are_documented_as_provisional(self):
+        text = CI_DOC.read_text()
+        section = text[text.index("### Azure Artifacts"):]
+        section = section[:section.index("\n### ", 1)]
+        self.assertIn("provisional", section)
+        for setting in PUBLISH_SETTINGS + ["CRUX_AZURE_ARTIFACTS_PROJECT"]:
+            with self.subTest(setting=setting):
+                self.assertIn(f"`{setting}`", section)
+
     def test_the_switch_table_matches_the_jenkinsfile(self):
         text = CI_DOC.read_text()
         section = text[text.index("### Stage switches"):]
