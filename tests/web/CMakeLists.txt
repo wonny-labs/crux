@@ -51,7 +51,7 @@ if(TARGET crux::thread AND TARGET reboot_test_fixture)
     add_subdirectory(reboot)
 endif()
 
-# GET /api/v1/events over the security event ring (Issue #110, decision S7).
+# GET /api/v1/events over the security event ring (decision S7).
 if(TARGET crux::thread AND TARGET security_event_test_core AND TARGET crux_access_test_composition)
     add_subdirectory(events)
 endif()

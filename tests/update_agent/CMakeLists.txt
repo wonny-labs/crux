@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The update agent on the Host: the checks and staging path, the transition table, and the
 # power-interruption table, the negative cases, the security counter check (on and off) and the
-# power-cut replay over several slot geometries, over the Host fakes of the ports and the image state contract's Host
+# power-cut replay over several slot geometries, the trusted key rule, over the Host fakes of the ports and the image state contract's Host
 # double; the usage-target checks and the boundary check. The fakes, the double and the private
 # ports are named only by the test targets that need them. Every executable fails closed.
 set(UPDATE_AGENT_DIR ${CMAKE_CURRENT_LIST_DIR}/../../components/update_agent)
@@ -116,6 +116,16 @@ target_link_libraries(update_agent_counter_store PRIVATE crux::update_agent)
 target_compile_options(update_agent_counter_store PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME UpdateAgent.counter_store COMMAND update_agent_counter_store)
 set_tests_properties(UpdateAgent.counter_store PROPERTIES TIMEOUT 60)
+
+# The trusted key rule of the PSA verify provider (active and standby key, fail closed), over a fake
+# verify function. A pure function of the core library.
+add_executable(update_agent_keys test_keys.c harness.c)
+target_include_directories(update_agent_keys PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+    ${UPDATE_AGENT_DIR}/src)
+target_link_libraries(update_agent_keys PRIVATE crux::update_agent)
+target_compile_options(update_agent_keys PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME UpdateAgent.keys COMMAND update_agent_keys)
+set_tests_properties(UpdateAgent.keys PROPERTIES TIMEOUT 20)
 
 # Usage target: a C and a C++17 consumer name crux::update_agent alone, and the build asserts that
 # the target carries no native include directory, definition or link requirement.

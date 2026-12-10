@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The update agent on Zephyr: the portable core with the flash-area slot provider, the NVS record
-# provider and the PSA Crypto verify provider. The composition supplies the public key and the
-# progress hook (update_agent_zephyr.h). The image state contract comes from its own Zephyr port.
+# provider and the PSA Crypto verify provider. The composition supplies the active and standby
+# public keys and the progress hook (update_agent_zephyr.h). The image state contract comes from its own Zephyr port.
 # With CONFIG_CRUX_UPDATE_AGENT_COUNTER the core has the security counter check, the flash-area
 # provider adds the running-image read, and a counter store provider supplies the rest: the
 # flash-area store below (CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH) or the composition's own.
@@ -19,6 +19,7 @@ add_library(crux_update_agent_zephyr STATIC
     ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_image.c
     ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_record_codec.c
     ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_der.c
+    ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_keys.c
     ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_counter_store.c
     update_agent_flash.c
     update_agent_nvs.c
