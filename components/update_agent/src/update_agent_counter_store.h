@@ -67,8 +67,11 @@ typedef struct {
     bool (*write)(void *context, uint32_t offset, const void *data, uint32_t length);
     bool (*erase)(void *context, uint32_t offset, uint32_t length);
     uint32_t size;        /**< The whole area, a multiple of page_size. */
-    uint32_t page_size;   /**< The erase unit; a multiple of write_block. */
+    uint32_t page_size;   /**< The erase unit; a multiple of write_block and of native_unit. */
     uint32_t write_block; /**< 1 to UPDATE_COUNTER_AREA_MAX bytes. */
+    /** The largest unit that a torn write may damage as a whole (for an eMMC, its native sector
+     * or larger); not 0. A page that is a multiple of it keeps each slot in units of its own. */
+    uint32_t native_unit;
 } update_counter_medium_t;
 
 /** Encodes a record. @p copy and @p slot are below 2. */

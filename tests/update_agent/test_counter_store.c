@@ -31,10 +31,13 @@ static struct {
     uint32_t size;
     uint32_t page;
     uint32_t write_block;
+    uint32_t native_unit;
     uint8_t erase_value; /* what an erase writes */
     unsigned ops;        /* writes and erases since the last boot */
     int cut_at;          /* the operation index that the cut hits, or -1 */
     cut_mode_t mode;
+    uint32_t tear_bytes;   /* the bytes a CUT_TEAR writes, or UINT32_MAX for half the range */
+    uint32_t op_length[8]; /* the length of each of the first operations since the last boot */
     bool off;
     int read_fail_page; /* reads that touch this page fail, or -1 */
     bool write_fail;
@@ -60,8 +63,10 @@ static void fake_setup(uint32_t pages, uint32_t page, uint32_t write_block, uint
     fake.size = pages * page;
     fake.page = page;
     fake.write_block = write_block;
+    fake.native_unit = page;
     fake.erase_value = erase_value;
     fake.cut_at = -1;
+    fake.tear_bytes = UINT32_MAX;
     fake.read_fail_page = -1;
     fake.garble_seed = 7u;
     memset(fake.bytes, fill, fake.size);
@@ -110,6 +115,9 @@ static bool apply(uint32_t offset, const uint8_t *data, uint32_t length)
         return false;
     }
     unsigned index = fake.ops++;
+    if (index < sizeof(fake.op_length) / sizeof(fake.op_length[0])) {
+        fake.op_length[index] = length;
+    }
     if (fake.cut_at < 0 || index != (unsigned)fake.cut_at) {
         for (uint32_t i = 0; i < length; i++) {
             fake.bytes[offset + i] = data != NULL ? data[i] : fake.erase_value;
@@ -123,11 +131,15 @@ static bool apply(uint32_t offset, const uint8_t *data, uint32_t length)
             fake.bytes[offset + i] = data != NULL ? data[i] : fake.erase_value;
         }
         break;
-    case CUT_TEAR:
-        for (uint32_t i = 0; i < length / 2u; i++) {
+    case CUT_TEAR: {
+        uint32_t written = fake.tear_bytes == UINT32_MAX ? length / 2u
+                           : fake.tear_bytes < length    ? fake.tear_bytes
+                                                         : length;
+        for (uint32_t i = 0; i < written; i++) {
             fake.bytes[offset + i] = data != NULL ? data[i] : fake.erase_value;
         }
         break;
+    }
     case CUT_GARBLE:
         for (uint32_t i = 0; i < length; i++) {
             fake.bytes[offset + i] = garble_byte();
@@ -194,6 +206,7 @@ static update_counter_medium_t medium(void)
         .size = fake.size,
         .page_size = fake.page,
         .write_block = fake.write_block,
+        .native_unit = fake.native_unit,
     };
     return m;
 }
@@ -386,6 +399,25 @@ static void geometry(void)
     CHECK(!update_counter_slot_offset(&m, 2, 0, &offset));
     CHECK(!update_counter_slot_offset(&m, 0, 2, &offset));
 
+    CASE("geometry: a page that is not a whole number of native units is refused");
+    m = medium();
+    m.native_unit = 0;
+    CHECK(!update_counter_slot_offset(&m, 0, 0, &offset));
+    m = medium();
+    m.native_unit = 4096; /* a 512-byte page inside a 4 KiB native unit: slots would share it */
+    CHECK(!update_counter_slot_offset(&m, 0, 0, &offset));
+    m = medium();
+    m.page_size = 6144;
+    m.size = 4u * 6144u;
+    m.native_unit = 4096;
+    CHECK(!update_counter_slot_offset(&m, 0, 0, &offset));
+    m = medium();
+    m.page_size = 8192;
+    m.size = 4u * 8192u;
+    m.native_unit = 4096;
+    CHECK(update_counter_slot_offset(&m, 1, 1, &offset));
+    CHECK_INT(3u * 8192u, offset);
+
     CASE("geometry: a refused geometry loads as IO and stores nothing");
     fake_setup(4, 512, 512, 0xFF, 0xFF);
     m = medium();
@@ -573,7 +605,23 @@ static void slot_combinations(void)
     CHECK_INT(CRUX_UPDATE_PORT_COUNTER_OK, load(0, &value));
     CHECK_INT(3, value);
 
-    CASE("slots: a store writes the slot that does not hold the newest valid record");
+    CASE("slots: a store keeps the slot with the higher counter even when the other is newer");
+    fake_setup(4, 512, 512, 0xFF, 0xFF);
+    put_slot(0, 0, SLOT_VALID, 1, 7);
+    put_slot(0, 1, SLOT_VALID, 2, 5);
+    CHECK(store(0, 7));
+    {
+        uint32_t kept_seq = 0;
+        uint32_t kept = 0;
+        CHECK(update_counter_record_decode(slot_bytes(0, 0), 0, 0, &kept_seq, &kept));
+        CHECK_INT(1, kept_seq);
+        CHECK_INT(7, kept);
+        CHECK(update_counter_record_decode(slot_bytes(0, 1), 0, 1, &kept_seq, &kept));
+        CHECK_INT(3, kept_seq); /* the newest sequence plus 1 */
+        CHECK_INT(7, kept);
+    }
+
+    CASE("slots: a store writes the slot that does not hold the higher counter");
     fake_setup(4, 512, 512, 0xFF, 0xFF);
     put_slot(1, 0, SLOT_VALID, 8, 5);
     put_slot(1, 1, SLOT_VALID, 7, 4);
@@ -586,7 +634,7 @@ static void slot_combinations(void)
     CHECK(update_counter_record_decode(slot_bytes(1, 0), 1, 0, &s, &c));
     CHECK_INT(5, c);
 
-    CASE("slots: the newest sequence follows serial number arithmetic across the wrap");
+    CASE("slots: with equal counters, the newer sequence across the wrap is kept");
     fake_setup(4, 512, 512, 0xFF, 0xFF);
     put_slot(0, 0, SLOT_VALID, 0xFFFFFFFFu, 5);
     put_slot(0, 1, SLOT_VALID, 0, 5);
@@ -678,8 +726,16 @@ static bool allowed_after_cut(crux_update_port_counter_result_t before, uint32_t
     return after == CRUX_UPDATE_PORT_COUNTER_EMPTY || after == CRUX_UPDATE_PORT_COUNTER_CORRUPT;
 }
 
-typedef enum { START_EMPTY, START_ONE_SLOT, START_TWO_SLOTS, START_CORRUPT, STARTS } start_t;
-static const char *const start_names[STARTS] = {"empty", "one slot", "two slots", "corrupt"};
+typedef enum {
+    START_EMPTY,
+    START_ONE_SLOT,
+    START_TWO_SLOTS,
+    START_NEWER_LOWER, /* the newer record holds the lower counter */
+    START_CORRUPT,
+    STARTS
+} start_t;
+static const char *const start_names[STARTS] = {"empty", "one slot", "two slots", "newer lower",
+                                                "corrupt"};
 
 static void prepare(start_t start, uint32_t copy)
 {
@@ -689,6 +745,10 @@ static void prepare(start_t start, uint32_t copy)
         break;
     case START_TWO_SLOTS:
         put_slot(copy, 0, SLOT_VALID, 1, 4);
+        put_slot(copy, 1, SLOT_VALID, 2, 5);
+        break;
+    case START_NEWER_LOWER:
+        put_slot(copy, 0, SLOT_VALID, 1, 7);
         put_slot(copy, 1, SLOT_VALID, 2, 5);
         break;
     case START_CORRUPT:
@@ -787,6 +847,90 @@ static void cut_sweep_one_copy(void)
     printf("  one-copy cut sweep: %u cases\n", cases);
 }
 
+/* A write or erase torn after every byte: the first n bytes of its range are new and the rest keep
+ * their old bytes, for every n from 0 to the whole range, over each starting state, both copies,
+ * two geometries and both erase values; then the next boot's load and a retried store. */
+static void cut_sweep_torn_prefix(void)
+{
+    struct {
+        uint32_t page;
+        uint32_t write_block;
+    } geometries[] = {{512, 512}, {64, 1}};
+    static const uint8_t erase_values[] = {0xFF, 0x00};
+    static uint8_t other_before[MEDIUM_MAX];
+    unsigned cases = 0;
+    bool every_allowed = true;
+    bool other_unchanged = true;
+    bool retry_ok = true;
+    char failure[200] = "";
+
+    CASE("cut sweep: every write and erase torn after every byte");
+    for (size_t g = 0; g < sizeof(geometries) / sizeof(geometries[0]); g++) {
+        for (size_t e = 0; e < sizeof(erase_values); e++) {
+            for (int start = 0; start < STARTS; start++) {
+                for (uint32_t copy = 0; copy < 2; copy++) {
+                    fake_setup(4, geometries[g].page, geometries[g].write_block, 0xFF,
+                               erase_values[e]);
+                    prepare((start_t)start, copy);
+                    CHECK(store(copy, 9));
+                    unsigned total = fake.ops;
+                    uint32_t lengths[8];
+                    memcpy(lengths, fake.op_length, sizeof(lengths));
+                    for (unsigned at = 0; at < total && at < 8u; at++) {
+                        for (uint32_t n = 0; n <= lengths[at]; n++) {
+                            fake_setup(4, geometries[g].page, geometries[g].write_block, 0xFF,
+                                       erase_values[e]);
+                            prepare((start_t)start, copy);
+                            uint32_t before_value = 0;
+                            crux_update_port_counter_result_t before = load(copy, &before_value);
+                            uint8_t *other_slot0 = slot_bytes(1u - copy, 0);
+                            uint8_t *other_slot1 = slot_bytes(1u - copy, 1);
+                            memcpy(other_before, other_slot0, fake.page);
+                            memcpy(&other_before[fake.page], other_slot1, fake.page);
+                            fake.cut_at = (int)at;
+                            fake.mode = CUT_TEAR;
+                            fake.tear_bytes = n;
+                            (void)store(copy, 9);
+                            fake_boot();
+                            uint32_t after_value = 0;
+                            crux_update_port_counter_result_t after = load(copy, &after_value);
+                            if (!allowed_after_cut(before, before_value, 9, after, after_value)) {
+                                every_allowed = false;
+                                snprintf(failure, sizeof(failure),
+                                         "page %u erase 0x%02X start %s copy %u op %u torn after "
+                                         "%u: before %d/%u after %d/%u",
+                                         (unsigned)geometries[g].page, erase_values[e],
+                                         start_names[start], (unsigned)copy, at, (unsigned)n,
+                                         before, (unsigned)before_value, after,
+                                         (unsigned)after_value);
+                            }
+                            if (memcmp(other_before, other_slot0, fake.page) != 0 ||
+                                memcmp(&other_before[fake.page], other_slot1, fake.page) != 0) {
+                                other_unchanged = false;
+                            }
+                            uint32_t retried = 0;
+                            if (!store(copy, 9) ||
+                                load(copy, &retried) != CRUX_UPDATE_PORT_COUNTER_OK ||
+                                retried != 9) {
+                                retry_ok = false;
+                            }
+                            cases++;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (!every_allowed) {
+        printf("  first disallowed result: %s\n", failure);
+    }
+    CHECK(cases > 0);
+    CHECK(every_allowed);
+    CHECK(other_unchanged);
+    CHECK(retry_ok);
+    printf("  torn-prefix sweep: %u cases\n", cases);
+}
+
 /* The core's order: copy 0, then copy 1, stopping at the first failure. A cut at every operation
  * of both stores, in every mode; afterwards neither copy shows a value other than the old or the
  * new one, and a store that had a value never reads as two copies without one. */
@@ -864,6 +1008,7 @@ int main(void)
     slot_combinations();
     failures();
     cut_sweep_one_copy();
+    cut_sweep_torn_prefix();
     cut_sweep_both_copies();
     return harness_finish("UpdateAgent.counter_store");
 }
