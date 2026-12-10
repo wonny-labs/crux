@@ -15,7 +15,9 @@ The rules held here:
   the organisation CA reach only that script, never a job container,
 - a job container can write its cache and HOME whatever the agent's user ID: the cache is a folder
   of the agent's user, not a named volume, and HOME is the stage folder,
-- docs/ci.md lists the same stages and defaults.
+- each job stage archives build/ci/ and the SBOMs that its checks write, at the paths where they
+  write them,
+- docs/ci.md lists the same stages and defaults, and what is archived for how long.
 
 The Jenkinsfile is read as text: no Jenkins runs here, so these tests prove the file's shape,
 not its behaviour on a server.
@@ -282,6 +284,65 @@ class ImageTest(unittest.TestCase):
                         "CRUX_SONAR_PROJECT_KEY"]:
             with self.subTest(setting=setting):
                 self.assertNotRegex(self.text, rf"\b{setting}\s*=")
+
+
+def check_run(checks, check_id):
+    """Return the text of one [[check]] block of scripts/ci/checks.toml."""
+    start = checks.index(f'\nid = "{check_id}"\n')
+    end = checks.find("\n[[check]]", start)
+    return checks[start:end if end != -1 else len(checks)]
+
+
+class ArchiveTest(unittest.TestCase):
+    # The SBOMs that the Jenkins jobs write, each relative to the stage workspace (the checkout).
+    SBOMS = {
+        "build/base/spdx/**": "base-sbom",
+        "build/zephyr/core-product/spdx/**": "product-template",
+        "build/zephyr/core-product/spdx3/**": "product-template",
+        "web/crux-web.cdx.json": "web-client-sbom",
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = JENKINSFILE.read_text()
+        start = cls.text.index("def runJob(String job, String name, String tier, boolean image) {")
+        cls.run_job = cls.text[start:cls.text.index("\n}\n", start)]
+
+    def archived(self):
+        found = re.findall(r"archiveArtifacts allowEmptyArchive: true, artifacts: '([^']+)'", self.run_job)
+        self.assertEqual(1, len(found))
+        return found[0].split(",")
+
+    def test_each_job_stage_archives_its_reports_and_the_sboms(self):
+        # Ant patterns of archiveArtifacts, comma-separated, relative to the workspace.
+        self.assertEqual(["build/ci/**"] + list(self.SBOMS), self.archived())
+        # In the finally block, so a failed job keeps what it wrote.
+        self.assertLess(self.run_job.index("} finally {"), self.run_job.index("archiveArtifacts"))
+        self.assertLess(self.run_job.index("archiveArtifacts"), self.run_job.index("deleteDir()"))
+
+    def test_the_patterns_are_where_the_checks_write_the_sboms(self):
+        checks = (REPO / "scripts/ci/checks.toml").read_text()
+        # base-sbom runs from the west workspace, one level above the checkout crux/.
+        base = check_run(checks, "base-sbom")
+        self.assertIn("cd ..\n", base)
+        self.assertIn("west spdx -d crux/build/base\n", base)
+        self.assertIn('run = "cd web && npm run --silent sbom > crux-web.cdx.json"',
+                      check_run(checks, "web-client-sbom"))
+        self.assertIn('run = "scripts/test-product-template.sh', check_run(checks, "product-template"))
+        template = (REPO / "scripts/test-product-template.sh").read_text()
+        self.assertIn('build="$repo/build/zephyr/core-product"', template)
+        self.assertIn('west spdx -d "$build" \\\n', template)
+        self.assertIn('-s "$build/spdx3")', template)
+
+    def test_docs_ci_lists_what_is_archived_and_for_how_long(self):
+        text = CI_DOC.read_text()
+        section = text[text.index("### Archived files"):]
+        section = section[:section.index("\n### ", 1)]
+        for pattern in ["build/ci/**"] + list(self.SBOMS):
+            with self.subTest(pattern=pattern):
+                self.assertIn(f"`{pattern.rstrip('*')}`", section)
+        keep = re.search(r"numToKeepStr: '(\d+)'", self.text).group(1)
+        self.assertIn(f"last {keep} builds", section)
 
 
 class DocumentationTest(unittest.TestCase):
