@@ -221,7 +221,7 @@ Everything in this repository is public. Do not add:
 
 Hashes only, for the framework: no firmware image, `.elf` or `.map` file of a framework build goes into the
 repository, a release bundle or a CI artefact. The framework workflows (`framework-*.yml`) upload no artefact and
-the framework Jenkins file archives only the check reports; tests fail if either changes. Other workflows upload
+the framework Jenkins file archives only the check reports and the software bill of materials (SBOM) files; tests fail if either changes. Other workflows upload
 check reports and logs.
 
 ## Versions and releases
