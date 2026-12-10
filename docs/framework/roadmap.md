@@ -66,9 +66,10 @@ jobs of a commit give its current sizes.
 | `base` | `416aad65` | 342460 | 4.08 % | 1275832 | 3.80 % |
 
 **The declared limits are not derived figures, and the run-time values are not measured.** `tests/framework/fixture/image/budgets/limits.json` asks
-for at least 25 percent free in every region, which the owner confirmed on 2026-12-07 but which is not derived from a product; every
-configuration uses far less than the 75 percent that the limit allows, so a pass says that the image fits the
-limit and says nothing about margins in a product. The advisory size delta (2 percent against
+for at least 25 percent free in every region. On 2026-12-07 the owner confirmed this margin, which is not derived
+from a product, and set the threshold of the advisory size delta to 2 percent, to be reviewed after a month of
+nightly data. Every configuration uses far less than the 75 percent that the limit allows, so a pass says that the
+image fits the limit and says nothing about margins in a product. The advisory size delta (against
 `tests/framework/fixture/image/budgets/baseline.json`) is what shows a growth well inside that limit. These are static sizes of the linked image. Stack use,
 heap peaks and timing are not measured by any job. The sizes change with the Crux code, with Kconfig
 and with the code.
