@@ -161,27 +161,39 @@ def prepareImage(String name) {
 }
 
 // Runs body in the CI image: the reference that Prepare CI Image handed on, pulled or built on
-// this agent when missing. It mounts the cache volume and the folder above the checkout; no
-// credential enters the container.
+// this agent when missing. Docker Pipeline runs the container as the agent's user and does not pass
+// the agent's HOME, so the image may not know that user. The cache is therefore a folder that the
+// agent's user owns on the agent, and HOME is the stage folder (docs/ci.md#jenkins). No credential
+// enters the container.
 def inImage(Closure body) {
     String image = imageScript('scripts/ci/jenkins/ci-image.sh ensure')
-    docker.image(image).inside("-v crux-ci-cache:/opt/crux-cache ${parentMount(pwd())}") {
-        body()
+    String cache = sh(returnStdout: true, script: 'scripts/ci/jenkins/cache-dir.sh').trim()
+    String stage = stageFolder(pwd())
+    docker.image(image).inside("${bindMount(cache, '/opt/crux-cache')} ${bindMount(stage, stage)}") {
+        withEnv(["HOME=${stage}"]) {
+            body()
+        }
     }
 }
 
 // Docker Pipeline mounts only the workspace, <stage workspace>/crux. The job writes its tools and
-// the west workspace one level up, so that folder is mounted at the same path (docs/ci.md#jenkins).
-def parentMount(String workspace) {
-    String parent = workspace.substring(0, workspace.lastIndexOf('/'))
-    if (parent.contains("'")) {
-        error("The stage workspace ${workspace} contains a single quote, which Docker Pipeline cannot pass. Rename the job or folder. See docs/ci.md#jenkins.")
-    }
-    return "-v '${parent}:${parent}'"
+// the west workspace one level up, in the stage folder, so inImage mounts it at the same path.
+def stageFolder(String workspace) {
+    return workspace.substring(0, workspace.lastIndexOf('/'))
 }
 
-// Runs one job under the stage's switch, publishes its JUnit report and logs, then removes the
-// stage's workspace, which also holds the west workspace of the build. A job whose tier selects no
+// A bind mount for inside(), single-quoted for its tokenizer, with the rw,z options that Docker
+// Pipeline gives its own mounts: z relabels the folder for the container on an SELinux agent.
+def bindMount(String host, String container) {
+    if (host.contains("'")) {
+        error("The agent folder ${host} contains a single quote, which Docker Pipeline cannot pass. Rename the job or folder, or set CRUX_CI_AGENT_CACHE. See docs/ci.md#jenkins.")
+    }
+    return "-v '${host}:${container}:rw,z'"
+}
+
+// Runs one job under the stage's switch, publishes its JUnit report and logs, and archives the SBOMs
+// that its checks write (docs/ci.md#archived-files), then removes the stage's workspace, which also
+// holds the west workspace of the build. A job whose tier selects no
 // check marks its stage NOT_BUILT and skips the job's set-up. A web job, and the framework job that
 // builds the Dev Container image, run on their agent, not in the CI image.
 def runJob(String job) {
@@ -207,7 +219,7 @@ def runJob(String job, String name, String tier, boolean image) {
         }
     } finally {
         junit allowEmptyResults: true, testResults: 'build/ci/*.junit.xml'
-        archiveArtifacts allowEmptyArchive: true, artifacts: 'build/ci/**'
+        archiveArtifacts allowEmptyArchive: true, artifacts: 'build/ci/**,build/base/spdx/**,build/zephyr/core-product/spdx/**,build/zephyr/core-product/spdx3/**,web/crux-web.cdx.json'
         dir('..') {
             deleteDir()
         }

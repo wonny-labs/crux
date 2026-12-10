@@ -97,11 +97,11 @@ The steps in order, with the one command that each is known by. Tick each step w
 1. [ ] Pin a Crux tag or commit SHA in `west.yml`, and record it below as the Crux revision.
 2. [ ] Run `west crux-pins`, so that a failure does not burn a tag.
 3. [ ] Freeze the manifest with `west manifest --freeze --active-only`, commit the lock on a release branch and tag it.
-4. [ ] In a fresh workspace, initialise from the tagged frozen manifest, run `west update` and run `west crux-pins` again. That first extension command adds `zephyr.base` to `.west/config`, which the build record hashes, so it must come before the capture in step 5. `west config zephyr.base zephyr` writes the same line.
+4. [ ] In a fresh workspace, initialise from the tagged frozen manifest, run `west update` and run `west crux-pins` again. That first extension command adds `zephyr.base` to `.west/config`, which the build record hashes, so it must come before the capture in step 5. `west config zephyr.base zephyr` writes the same line. Then run the clean-tree check, `crux/scripts/check-release-clean-tree.py --workspace .`, from the release build script.
 5. [ ] With mirror rewrites off, capture the build inputs with `crux/scripts/record-build-provenance.py --capture-inputs` before the build. Leave `.west/config` as it is until step 7.
-6. [ ] Build with `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`, or record here why another Zephyr release is used on purpose.
+6. [ ] Build with `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON`, or record here why another Zephyr release is used on purpose. Then run the clean-tree check again with `--build-dir` for each build folder, before step 7. Record each `--allow-ignored` pattern and why it is needed.
 7. [ ] Write the build record with `crux/scripts/record-build-provenance.py`, using the captured inputs.
-8. [ ] Write the SBOM with `west spdx` (SPDX 2.3, the input of the release gates) and again with `west spdx --spdx-version 3.0 -s <build>/spdx3` (SPDX 3.0, in its own folder). Check the pair with `crux/scripts/check-spdx-output.py --spdx2 <build>/spdx --spdx3 <build>/spdx3`. Reduce the SPDX 3.0 set before it goes outward.
+8. [ ] Write the SBOM with `west spdx` (SPDX 2.3, the input of the release gates) and again with `west spdx --spdx-version 3.0 -s <build>/spdx3` (SPDX 3.0, in its own folder). Check the pair with `crux/scripts/check-spdx-output.py --spdx2 <build>/spdx --spdx3 <build>/spdx3`. A product that ships MCUboot also writes the SBOM of the MCUboot image with `crux/scripts/write-mcuboot-spdx.py --release` and checks it with `crux/scripts/check-mcuboot-spdx.py --release` (guide, "MCUboot image"). The default, with no flag, is a developer SBOM: a forgotten `--release` gives a marked developer document that passes the check without `--release`, and no release gate refuses the marker yet. So pass `--release` to both scripts, here and in a release build script if the product has one. Reduce the SPDX 3.0 set before it goes outward.
 9. [ ] Assemble the release bundle and check it with `crux/scripts/check-release-bundle.py`, as described under Bundle contents.
 10. [ ] Fill in the revision and the checks below.
 
@@ -150,6 +150,8 @@ Record every check of this release, including those that failed. A check that wa
 | Check | Command | Result | Run by |
 | --- | --- | --- | --- |
 | `west crux-pins` | `west crux-pins` | `<result>` | `<person or automation>` |
+| Clean-tree check before the build | `crux/scripts/check-release-clean-tree.py --workspace .` | `<result>` | `<release build script>` |
+| Clean-tree check after the build | `<command, with each --build-dir and --allow-ignored>` | `<result>` | `<release build script>` |
 | Release bundle checker | `<command>` | `<result>` | `<person or automation>` |
 | `<check>` | `<command>` | `<result>` | `<person or automation>` |
 

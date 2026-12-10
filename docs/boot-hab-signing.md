@@ -108,6 +108,19 @@ python3 zephyr/boot/hab_verify_image.py "$OUT/mcuboot.nor.rsa3072.bin" --medium 
 
 Expected: exit 0 and one line that starts with `PASS:`. Use `--medium emmc` for the eMMC image. On a failure the check prints one line that starts with `FAIL:`, names the failed check and says what to do, and exits 1. Exit 2 means a usage error, an unreadable file or a missing `cryptography` package. `-h` prints the usage and exits 0 without verifying, so a script that wraps the check must require exit 0 and a line that starts with `PASS:`. Do not hand on an image that does not pass.
 
+To see the check refuse a wrong root of trust, pass the SRK hash of another key set. Create a second set as in step 2 and compute its hash as above:
+
+```sh
+python3 zephyr/boot/hab_sign_image.py keys -o "$KEYS/other" --key-size 3072
+set -- "$KEYS"/other/crts/SRK*_rsa3072_ca_cert.pem
+nxpcrypto rot calculate-hash -f mimxrt1060 -k "$1" -k "$2" -k "$3" -k "$4"
+python3 zephyr/boot/hab_verify_image.py "$OUT/mcuboot.nor.rsa3072.bin" --medium nor --srk-hash <hash of the other set>
+```
+
+Expected: exit 1 and one line that starts with `FAIL:` and says that the SRK table hash in the image differs from the expected one: the image is signed for another root of trust. An image signed with the other set and checked against the first set's hash fails in the same way.
+
+[`scripts/demo-secure-boot.py`](../scripts/demo-secure-boot.py) runs steps 2 to 5 on a synthetic NOR image, then this refusal and the refusal of an image with one changed byte or without a CSF. It keeps the throwaway keys in a temporary folder and deletes them. Run it with the Python of step 1; `--list` shows its steps and `--step <name>` runs one.
+
 Keep the check's output beside the record, with the image's SHA-256, as tool output, not as a record statement. Whether a record may say more after a pass is an open owner decision (the record step of the [offline signing section of the HAB open-configuration plan](plans/hab-open-configuration-plan.md#block-d-offline-signing-and-structure-verification)); until it is decided, the record wording of [Before you start](#before-you-start) applies.
 
 A pass shows:

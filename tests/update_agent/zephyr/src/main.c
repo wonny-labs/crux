@@ -99,6 +99,7 @@ static void fresh(void *fixture)
     model_erase_all();
     model_install_confirmed(0, running_image, running_size);
     composition_set_running_slot(true, 0);
+    composition_set_standby(COMPOSITION_STANDBY_PRESENT);
 #if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
     counter_store_set(COUNTER_STORE_OK, 1u); /* the running image's counter, provisioned */
 #endif
@@ -197,7 +198,13 @@ static void expect_refusal(const uint8_t *data, size_t size, crux_update_result_
     zassert_false(record_get(&attempt), "a refusal wrote the record");
 }
 
-/* Refusals before the first erase or write (G5, G6, G7): the staging slot stays untouched. */
+/*
+ * Refusals before the first erase or write (G5, G6, G7): the staging slot stays untouched. A key
+ * other than the active and standby keys is refused; so is the standby key when the composition
+ * has none, and every image when its standby key is of the wrong size or not a valid point (fail
+ * closed). Last, the positive control: an image signed by the standby key is accepted and boots
+ * on trial.
+ */
 ZTEST(update_agent_native, test_refusals_leave_the_slot_untouched)
 {
     size_t size = image_build(other, sizeof(other), 1, 0, 0, false);
@@ -210,6 +217,23 @@ ZTEST(update_agent_native, test_refusals_leave_the_slot_untouched)
     other[SUITE_HEADER_SIZE + 10u] ^= 0x01u;
     expect_refusal(other, candidate_size, CRUX_UPDATE_ERR_HASH);
     expect_refusal(candidate, candidate_size - 1u, CRUX_UPDATE_ERR_LENGTH);
+
+    const bool counter_entry = IS_ENABLED(CONFIG_CRUX_UPDATE_AGENT_COUNTER);
+    size =
+        image_build_signed(other, sizeof(other), 1, 1, 0, IMAGE_SIGNER_STANDBY, counter_entry, 1u);
+    composition_set_standby(COMPOSITION_STANDBY_ABSENT);
+    expect_refusal(other, size, CRUX_UPDATE_ERR_SIGNATURE);
+    composition_set_standby(COMPOSITION_STANDBY_BROKEN);
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_SIGNATURE);
+    expect_refusal(other, size, CRUX_UPDATE_ERR_SIGNATURE);
+    composition_set_standby(COMPOSITION_STANDBY_INVALID);
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_SIGNATURE);
+
+    composition_set_standby(COMPOSITION_STANDBY_PRESENT);
+    zassert_equal(begin(other, size), CRUX_UPDATE_OK, "an image signed by the standby key failed");
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "standby-signed image not TESTING");
+    zassert_equal(boot_record().running_slot, 1, "the standby-signed image does not run");
 }
 
 /* Row U2 on NVS: after a cut at any byte of a store or a clear, the previous or the new record. */
@@ -415,8 +439,8 @@ ZTEST(update_agent_native, test_counter_raised_at_confirm)
 /*
  * The running image is verified through the flash provider's read of the running slot before its
  * counter is used. Signed by another key, it is not: a corrupt store then refuses the update
- * (fail closed) and reports once; signed by the trusted key, the agent falls back to its counter
- * and rewrites the store at staging.
+ * (fail closed) and reports once; signed by the active or the standby key, the agent falls back to
+ * its counter and rewrites the store at staging.
  */
 ZTEST(update_agent_native, test_running_image_verified_before_raise)
 {
@@ -436,6 +460,18 @@ ZTEST(update_agent_native, test_running_image_verified_before_raise)
     zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "no fallback");
     zassert_equal(stored_counter(), 1u, "the running counter was not restored at staging");
     zassert_equal(counter_store_corrupt_calls(), 1u, "the corrupt store was not reported");
+
+    /* A running image signed by the standby key verifies as well, so its counter is used. */
+    fresh(NULL);
+    size = image_build_signed(other, sizeof(other), 1, 0, 0, IMAGE_SIGNER_STANDBY, true, 1u);
+    model_erase_all();
+    model_install_confirmed(0, other, size);
+    composition_set_running_slot(true, 0);
+    counter_store_set(COUNTER_STORE_CORRUPT, 0u);
+    restart();
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK,
+                  "a running image signed by the standby key was not verified");
+    zassert_equal(stored_counter(), 1u, "the standby-signed running counter was not restored");
 }
 
 /* Provisioning writes the confirmed running image's verified counter to an empty store. */

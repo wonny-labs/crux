@@ -72,7 +72,7 @@ EXPECTED_FULL = {
              "base-prerequisite-refused", "base-settings-file-sources", "base-build", "base-outputs",
              "base-config", "base-tls-policy", "base-symbols", "base-sbom", "native-sim-coverage"],
     # The format check of every C file is the check format of the Crux job host (approved removal of
-    # the duplicate framework-format, 2026-12-07).
+    # the duplicate framework-format).
     "framework-static": ["framework-static-analysis"],
     **BUDGET,
     "framework-budget-base": ["budget-base-mbed", "budget-base-sdk", "budget-base"],
@@ -926,10 +926,25 @@ class JenkinsTest(unittest.TestCase):
             if "SDK_VERSION" in job.get("env", {}):
                 self.assertEqual(version, job["env"]["SDK_VERSION"])
 
-    def test_the_jenkins_file_archives_only_the_check_reports(self):
+    def test_the_jenkins_file_archives_only_the_check_reports_and_the_sboms(self):
         # Hashes only: no image, ELF or map file leaves a build (CONTRIBUTING, Content rules).
-        archived = set(re.findall(r"archiveArtifacts [^\n]*artifacts: '([^']+)'", self.jenkinsfile))
-        self.assertEqual({"build/ci/**", "build/ci/ci-image.txt"}, archived)
+        # archiveArtifacts takes comma-separated Ant patterns, so each pattern is compared.
+        archived = {
+            pattern
+            for patterns in re.findall(r"archiveArtifacts [^\n]*artifacts: '([^']+)'", self.jenkinsfile)
+            for pattern in patterns.split(",")
+        }
+        self.assertEqual(
+            {
+                "build/ci/**",
+                "build/ci/ci-image.txt",
+                "build/base/spdx/**",
+                "build/zephyr/core-product/spdx/**",
+                "build/zephyr/core-product/spdx3/**",
+                "web/crux-web.cdx.json",
+            },
+            archived,
+        )
 
     def test_no_github_workflow_runs_the_jenkins_files(self):
         for path in WORKFLOWS.glob("*.yml"):

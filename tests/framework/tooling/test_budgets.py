@@ -26,8 +26,8 @@ CONFIG = b"CONFIG_MAIN_STACK_SIZE=4096\n# a comment with a path /home/runner\n# 
 IMAGE = b"\x01\x02\x03\x04" * 8
 
 
-# The exact lines that differed between the two workspaces of the rebuild comparison (CI run
-# 46205735360); RUNNER_TEMP is /home/runner/work/_temp on the GitHub runner.
+# The exact lines that differed between the two workspaces of the rebuild comparison in CI;
+# RUNNER_TEMP is /home/runner/work/_temp on the GitHub runner.
 CI_TOPDIRS = ("/home/runner/work/_temp/first", "/home/runner/work/_temp/second/another/depth")
 CI_PATH_LINES = (
     b'CONFIG_TF_PSA_CRYPTO_DISPATCH_DIR="{topdir}/modules/crypto/tf-psa-crypto/dispatch"\n'
@@ -265,7 +265,7 @@ class Check(unittest.TestCase):
 
 class DeclaredLimits(unittest.TestCase):
     def test_limits_file_declares_minimal_and_base_with_the_confirmed_margins(self):
-        # The owner confirmed the 25 percent margins on 2026-12-07 (decision D4, issue #247).
+        # The owner confirmed the 25 percent margins.
         data = json.loads((ROOT / "tests" / "framework" / "fixture" / "image" / "budgets" / "limits.json").read_text())
         self.assertNotIn("placeholder", data["_comment"])
         self.assertIn("confirmed", data["_comment"])

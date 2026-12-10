@@ -24,9 +24,9 @@ import ci_map  # noqa: E402
 
 SCRIPT = ROOT / "scripts" / "coverage-host.sh"
 # The measured floor of Core: the lowest Host line total of the main branch's coverage-host runs
-# 46989596115 to 47257285641 (2026-12-02 to 2026-12-04) is 96.47 % (14935 of 15482 lines, run
-# 47212625826), rounded down. The framework gate it replaced was 96 (97.1 %, 1039 of 1070 lines, in
-# run 47257285641). Raise it with an approved change; never lower it to make a check pass.
+# from 2026-12-02 to 2026-12-04 is 96.47 % (14935 of 15482 lines), rounded down. The framework gate
+# it replaced was 96 (97.1 %, 1039 of 1070 lines). Raise it with an approved change; never lower it
+# to make a check pass.
 THRESHOLD = 96
 
 

@@ -62,6 +62,13 @@ bool crux_update_zephyr_public_key(const uint8_t **key, size_t *length)
     return false;
 }
 
+bool crux_update_zephyr_standby_public_key(const uint8_t **key, size_t *length)
+{
+    *key = NULL;
+    *length = 0;
+    return false;
+}
+
 void crux_update_port_progress(crux_update_state_t phase, uint32_t done, uint32_t total)
 {
     (void)phase;

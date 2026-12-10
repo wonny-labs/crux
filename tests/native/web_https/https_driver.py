@@ -59,6 +59,8 @@ DECLARED = {
 results = {}
 profile = None
 process = None
+# The image's output while the suite's cases run, printed in part after a failed case.
+log_path = None
 
 
 def check(condition, message):
@@ -709,12 +711,14 @@ def run_cases(cases):
             else:
                 failures += 1
                 print(f"FAIL {name}: {type(error).__name__}: {error}", flush=True)
+                if log_path is not None:
+                    suite.print_image_log_tail(log_path)
         time.sleep(suite.INACTIVITY_S + 0.5 if failures else 0.1)
     return failures
 
 
 def main():
-    global profile, CA
+    global profile, CA, log_path
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("executable", type=pathlib.Path)
     parser.add_argument("--profile", choices=("mbed", "wolf"), required=True)

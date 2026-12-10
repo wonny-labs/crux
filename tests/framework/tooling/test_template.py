@@ -149,7 +149,7 @@ class Application(unittest.TestCase):
     def test_the_cmake_file_links_the_interface_and_calls_the_image_function(self):
         text = (APP / "CMakeLists.txt").read_text()
         # app.c includes <crux/logging.h>, so the copy links its public usage target too: the
-        # framework's target does not pass Crux's include directories on (nightly run 46086523911).
+        # framework's target does not pass Crux's include directories on (seen in a nightly run).
         self.assertIn("target_link_libraries(app PRIVATE crux::framework crux::logging)", text)
         self.assertIn("<crux/logging.h>", (APP / "src" / "app.c").read_text())
         self.assertIn("crux_framework_image()", text)
@@ -269,6 +269,11 @@ class SecureBoot(unittest.TestCase):
         # The file replaces MCUboot's own app.overlay (sysbuild_extensions.cmake), so it repeats its
         # code partition.
         self.assertIn("zephyr,code-partition = &boot_partition;", overlay)
+
+    def test_mcuboot_writes_the_build_record_that_its_sbom_reads(self):
+        # zephyr.meta in the MCUboot image folder gives scripts/write-mcuboot-spdx.py the MCUboot
+        # revision; Zephyr writes it only when the image sets the option.
+        self.assertEqual("y", assignments(self.SYSBUILD / "mcuboot.conf").get("CONFIG_BUILD_OUTPUT_META"))
 
     def test_mcuboot_leaves_the_retained_region_of_the_framework_alone(self):
         # Crux's boot composition puts MCUboot's shared boot information at 0x2027ff00, where the
