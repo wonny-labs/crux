@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Jenkins only: prepare the Dev Container image for one job of scripts/ci/checks.toml, then run
 # that job's checks of the tier with scripts/ci/run-tier.sh. The root Jenkinsfile calls it once
 # per stage; the GitHub workflows prepare their runners in their own steps with the same pins.
@@ -48,6 +49,27 @@ need() {
     fi
 }
 
+# The Node.js version that the GitHub workflow web.yml installs for the job: engines.node of the
+# package.json that it gives setup-node as node-version-file. This checks the agent; it installs nothing.
+need_node() {
+    need node
+    local wanted found
+    wanted=$("${CRUX_CI_PYTHON:-python3}" -c 'import json, sys; print(json.load(open(sys.argv[1]))["engines"]["node"])' \
+        "$1" 2>/dev/null) || wanted=""
+    if [[ -z "$wanted" ]]; then
+        printf 'error: job %s cannot read engines.node from %s. Pin the Node.js version there, as GitHub CI reads it. See docs/ci.md#jenkins.\n' \
+            "$job" "$1" >&2
+        exit 2
+    fi
+    found=$(node --version)
+    found=${found#v}
+    if [[ "$found" != "$wanted" ]]; then
+        printf 'error: job %s needs Node.js %s (engines.node in %s, as on GitHub), and the agent has %s. Install Node.js %s on the agent. See docs/ci.md#jenkins.\n' \
+            "$job" "$wanted" "$1" "$found" "$wanted" >&2
+        exit 2
+    fi
+}
+
 if [[ -n "$tools" ]]; then
     python3 -m venv "$CRUX_WORKSPACE/.crux-tools"
     # shellcheck disable=SC2086 # the pins and options are separate words
@@ -77,11 +99,21 @@ case "$job" in
     coverage-host)
         need llvm-cov-18
         ;;
+    web-specification)
+        need_node web/api/lint/package.json
+        need npm
+        ;;
+    web-angular)
+        need_node samples/web/angular/package.json
+        need npm
+        ;;
     web-browser)
+        need_node web/package.json
         need npm
         need google-chrome
         ;;
     web-*)
+        need_node web/package.json
         need npm
         ;;
 esac
