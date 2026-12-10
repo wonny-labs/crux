@@ -91,6 +91,12 @@ SEMVER_NO_BUILD = re.compile(
     r"(-((0|[1-9]\d*|\d*[a-z-][0-9a-z-]*)(\.(0|[1-9]\d*|\d*[a-z-][0-9a-z-]*))*))?$")
 
 
+# The system tools that the script and the stub az run. The sandbox PATH holds only links to these
+# and the stub az, never a whole system folder: CI runners such as GitHub's ubuntu-24.04 image have a
+# real az in /usr/bin.
+TOOLS = ("bash", "cp", "dirname", "find", "mkdir", "python3", "rm", "sed", "tr", "wc")
+
+
 def executable(path, text):
     path.write_text(text)
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
@@ -115,6 +121,11 @@ class Sandbox:
             (self.archive / path).write_text(text)
         self.bin = root / "bin"
         self.bin.mkdir()
+        for tool in TOOLS:
+            found = shutil.which(tool, path="/usr/bin:/bin")
+            if found is None:
+                test.fail(f"{tool} is not in /usr/bin or /bin; the sandbox needs it.")
+            (self.bin / tool).symlink_to(found)
         if az:
             executable(self.bin / "az", AZ)
         self.log = root / "log"
@@ -123,8 +134,8 @@ class Sandbox:
         self.log.write_text("")
         full = {key: value for key, value in os.environ.items()
                 if not key.startswith(("CRUX_", "AZURE_", "CHANGE_", "BRANCH_", "BUILD_", "GIT_"))}
-        # Only the stub folder and the system tools: no real az can be found.
-        full.update(PATH=f"{self.bin}:/usr/bin:/bin", STUB_LOG=str(self.log))
+        # Only the stub folder with its tool links: no real az can be found.
+        full.update(PATH=str(self.bin), STUB_LOG=str(self.log))
         full.update(env)
         if not args:
             args = ("build/publish/archive",)
