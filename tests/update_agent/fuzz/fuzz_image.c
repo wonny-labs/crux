@@ -246,8 +246,8 @@ static void check_accepted(const uint8_t *image, size_t size)
     }
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
     FUZZ_REQUIRE(layout.protected_size != 0);
-    FUZZ_REQUIRE(entries_find(protected_area, layout.protected_size, UPDATE_IMAGE_TLV_SEC_CNT,
-                              &entry));
+    FUZZ_REQUIRE(
+        entries_find(protected_area, layout.protected_size, UPDATE_IMAGE_TLV_SEC_CNT, &entry));
     FUZZ_REQUIRE(entry.count == 1u && entry.length == COUNTER_VALUE_SIZE);
     FUZZ_REQUIRE(le32(&protected_area[entry.value_at]) >= STORED_MINIMUM);
 #endif

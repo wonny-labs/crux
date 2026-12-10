@@ -35,10 +35,17 @@ typedef enum {
     SEED_IMAGE_COUNT
 } image_seed_t;
 
-static const char *const image_names[SEED_IMAGE_COUNT] = {
-    "valid",           "empty_body",        "no_protected_area",   "protected_extra",
-    "counter_duplicate", "counter_short",   "counter_unprotected", "no_sha256",
-    "no_signature",    "untrusted_key",     "not_newer"};
+static const char *const image_names[SEED_IMAGE_COUNT] = {"valid",
+                                                          "empty_body",
+                                                          "no_protected_area",
+                                                          "protected_extra",
+                                                          "counter_duplicate",
+                                                          "counter_short",
+                                                          "counter_unprotected",
+                                                          "no_sha256",
+                                                          "no_signature",
+                                                          "untrusted_key",
+                                                          "not_newer"};
 
 static uint8_t built[MEDIUM_IMAGE_MAX];
 static uint8_t committed[MEDIUM_IMAGE_MAX];
