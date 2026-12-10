@@ -25,9 +25,14 @@ covers (`--vector-to-sign digest`), the signer command reads those 32 bytes on i
 writes the raw ECDSA P-256 signature r||s (64 bytes) on its standard output, this script converts it
 to the DER form that MCUboot images carry, and imgtool inserts it into both outputs (`--fix-sig`, with
 `--fix-sig-pubkey` for the key hash entry). The key id recorded is `--key-id`. A signer that does not
-answer within `--signer-timeout` seconds (default 60, above 0 and at most 3600) fails the run. `--key-id` and `--public-key` are
-refused with `--key`. This script never reads,
-generates or stores a private key itself.
+answer within `--signer-timeout` seconds (default 60, above 0 and at most 3600) fails the run, and it
+and the processes it started are stopped. `--key-id` and `--public-key` are refused with `--key`. This
+script never reads, generates or stores a private key itself.
+
+Before any file reaches the output directory, `imgtool verify` checks both outputs against the public
+key (`--public-key`, or the key file with `--key`); an output that does not verify fails the run. The
+outputs are moved into place one by one, the record last, so a directory without the record holds no
+complete set.
 
 `compare` reads two MCUboot images and reports the parts that differ among the header, the body, the
 protected area and the SHA-256 and key hash entries. The signature entry is not compared, because ECDSA
@@ -45,6 +50,7 @@ import os
 from pathlib import Path
 import shlex
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -187,6 +193,17 @@ def _run_imgtool(args, imgtool_args):
         raise SigningError(f"imgtool {imgtool_args[0]} failed (exit {done.returncode}): {detail[0]}")
 
 
+def _stop_signer(process):
+    try:
+        if hasattr(os, "killpg"):
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    except ProcessLookupError:
+        pass
+    process.communicate()
+
+
 def _external_signature(args, layout, work):
     # The signed range is the header, the body and the protected area, so one signature serves the
     # update and the factory image: --pad --confirm only add the trailer after it. The digest is taken
@@ -196,15 +213,21 @@ def _external_signature(args, layout, work):
     digest = digest_file.read_bytes()
     if len(digest) != DIGEST_SIZE:
         raise SigningError(f"imgtool wrote a digest of {len(digest)} bytes, not {DIGEST_SIZE}")
+    # The signer runs in a new session, so a timeout stops it and every process it started.
+    process = subprocess.Popen(shlex.split(args.signer), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, start_new_session=True)
     try:
-        done = subprocess.run(shlex.split(args.signer), input=digest, capture_output=True,
-                              timeout=args.signer_timeout)
+        answer, _errors = process.communicate(digest, timeout=args.signer_timeout)
     except subprocess.TimeoutExpired:
+        _stop_signer(process)
         raise SigningError(f"the external signer did not answer within {args.signer_timeout:g} s") from None
-    if done.returncode != 0:
-        raise SigningError(f"the external signer failed (exit {done.returncode})")
+    except BaseException:
+        _stop_signer(process)
+        raise
+    if process.returncode != 0:
+        raise SigningError(f"the external signer failed (exit {process.returncode})")
     try:
-        der = raw_to_der(done.stdout)
+        der = raw_to_der(answer)
     except ValueError as error:
         raise SigningError(f"the external signer's answer is not usable: {error}") from None
     signature_file = work / "image.sig"
@@ -234,6 +257,11 @@ def sign(args):
         for output, confirmed in OUTPUTS.items():
             extra = ["--pad", "--confirm"] if confirmed else []
             _run_imgtool(args, ["sign", *layout, *extra, *source, str(args.input), str(work / files[output])])
+        # imgtool inserts an external signature without checking it, so each output is verified against
+        # the public key (with --key, the key file) before anything reaches the output directory.
+        verify_key = args.public_key if args.signer else args.key
+        for output in OUTPUTS:
+            _run_imgtool(args, ["verify", "-k", str(verify_key), str(work / files[output])])
         record = {
             "input": {"file": args.input.name, "sha256": _sha256(args.input)},
             "version": args.version,
@@ -286,6 +314,13 @@ def parse_arguments(argv):
     comparing.add_argument("second", type=Path)
 
     args = parser.parse_args(argv)
+    if args.command == "sign" and args.signer is not None:
+        try:
+            words = shlex.split(args.signer)
+        except ValueError as error:
+            signing.error(f"--signer is not a valid command line: {error}")
+        if not words:
+            signing.error("--signer needs a command")
     if args.command == "sign" and args.signer and not (args.public_key and args.key_id):
         signing.error("--signer needs --public-key and --key-id")
     if args.command == "sign" and args.key:

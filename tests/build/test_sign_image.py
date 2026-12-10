@@ -29,10 +29,12 @@ from pathlib import Path
 import secrets
 import shlex
 import shutil
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 
@@ -192,6 +194,12 @@ with open(os.environ["FAKE_IMGTOOL_LOG"], "a") as log:
     log.write(json.dumps(args) + "\n")
 if os.environ.get("FAKE_IMGTOOL_FAIL"):
     sys.exit(3)
+if args[0] == "verify":
+    if os.environ.get("FAKE_IMGTOOL_VERIFY_FAIL"):
+        print("No signature found for the given key")
+        sys.exit(1)
+    print("Image was correctly validated")
+    sys.exit(0)
 out = args[-1]
 if "--vector-to-sign" in args:
     data = bytes([0x40 + ("--pad" in args)]) * 32
@@ -204,8 +212,13 @@ open(out, "wb").write(data)
 
 FAKE_SIGNER = r'''#!/usr/bin/env python3
 """FAKE external signer for tests/build/test_sign_image.py. It signs nothing: it returns a fixed value."""
-import os, sys, time
+import os, subprocess, sys, time
 digest = sys.stdin.buffer.read()
+if os.environ.get("FAKE_SIGNER_CHILD_PIDFILE"):
+    # A helper process of the signer, as a wrapper around a remote service may start one.
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    with open(os.environ["FAKE_SIGNER_CHILD_PIDFILE"], "w") as pidfile:
+        pidfile.write(str(child.pid))
 time.sleep(float(os.environ.get("FAKE_SIGNER_SLEEP", "0")))
 with open(os.environ["FAKE_SIGNER_LOG"], "ab") as log:
     log.write(digest)
@@ -254,6 +267,12 @@ class SignWithFakes(unittest.TestCase):
         log = Path(self.env["FAKE_IMGTOOL_LOG"])
         return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
+    def sign_calls(self):
+        return [call for call in self.calls() if call[0] == "sign"]
+
+    def verify_calls(self):
+        return [call for call in self.calls() if call[0] == "verify"]
+
     def signer_source(self, *extra):
         return ["--signer", f"{sys.executable} {self.signer}", "--public-key", str(self.public),
                 "--key-id", "remote-test/key/0001", *extra]
@@ -263,7 +282,7 @@ class SignWithFakes(unittest.TestCase):
         self.assertEqual(status, 0, err)
         layout = ["--version", "1.2.3+4", "--header-size", "0x400", "--slot-size", str(SLOT_SIZE),
                   "--align", "1", "--load-addr", "0x80000000", "-s", "7"]
-        update, factory = self.calls()
+        update, factory = self.sign_calls()
         self.assertEqual(update[:1 + len(layout)], ["sign", *layout])
         self.assertEqual(update[-4:-2], ["--key", str(self.key)])
         self.assertNotIn("--pad", update)
@@ -296,7 +315,7 @@ class SignWithFakes(unittest.TestCase):
         self.assertEqual(status, 0, err)
         # One digest and one signature serve both images: the trailer that --pad --confirm adds lies
         # outside the signed range, and imgtool writes the padded file instead of the digest with --pad.
-        vector, update, factory = self.calls()
+        vector, update, factory = self.sign_calls()
         self.assertEqual(vector[vector.index("--vector-to-sign") + 1], "digest")
         self.assertNotIn("--pad", vector)
         for call in (vector, update, factory):
@@ -393,6 +412,70 @@ class SignWithFakes(unittest.TestCase):
                     self.tool.main(argv)
                 self.assertIn("--signer-timeout", stderr.getvalue())
         self.assertEqual(self.calls(), [], "imgtool is not called after a refused timeout")
+
+    def test_both_outputs_are_verified_against_the_key_of_their_source(self):
+        # imgtool inserts an external signature without checking it, so the script verifies each output
+        # before it moves anything into the output directory.
+        for name, source, key in (("key file", None, self.key), ("signer", self.signer_source(), self.public)):
+            with self.subTest(source=name):
+                shutil.rmtree(self.out, ignore_errors=True)
+                Path(self.env["FAKE_IMGTOOL_LOG"]).unlink(missing_ok=True)
+                status, err = self.run_tool(source=source)
+                self.assertEqual(status, 0, err)
+                checked = self.verify_calls()
+                self.assertEqual([call[:3] for call in checked], [["verify", "-k", str(key)]] * 2)
+                names = sorted(Path(call[3]).name for call in checked)
+                self.assertEqual(names, ["zephyr.factory.bin", "zephyr.update.bin"])
+                for call in checked:
+                    self.assertNotEqual(Path(call[3]).parent, self.out, "verified before it is moved in")
+
+    def test_an_output_that_does_not_verify_writes_nothing(self):
+        for name, source in (("key file", None), ("signer", self.signer_source())):
+            with self.subTest(source=name), unittest.mock.patch.dict(os.environ, {"FAKE_IMGTOOL_VERIFY_FAIL": "1"}):
+                shutil.rmtree(self.out, ignore_errors=True)
+                status, err = self.run_tool(source=source)
+                self.assertNotEqual(status, 0)
+                self.assertIn("verify", err)
+                self.assertFalse(self.out.exists() and any(self.out.iterdir()), "no output after a failed verify")
+
+    def test_an_empty_or_unparsable_signer_command_is_a_usage_error(self):
+        for bad in ("", "   ", "'unclosed"):
+            source = ["--signer", bad, "--public-key", str(self.public), "--key-id", "remote-test/key/0001"]
+            argv = ["sign", "--imgtool", str(self.imgtool), "--input", str(self.app), "--output-dir", str(self.out),
+                    "--version", "1.0.0", "--security-counter", "1", "--header-size", "0x400",
+                    "--slot-size", "4096", *source]
+            stderr = io.StringIO()
+            with self.subTest(signer=bad):
+                with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit):
+                    self.tool.main(argv)
+                self.assertIn("--signer", stderr.getvalue())
+        self.assertEqual(self.calls(), [])
+
+    @unittest.skipUnless(hasattr(os, "killpg"), "process groups are POSIX")
+    def test_a_signer_that_times_out_is_stopped_with_the_processes_it_started(self):
+        pidfile = self.tmp / "child.pid"
+        with unittest.mock.patch.dict(os.environ, {"FAKE_SIGNER_SLEEP": "30",
+                                                   "FAKE_SIGNER_CHILD_PIDFILE": str(pidfile)}):
+            status, err = self.run_tool("--signer-timeout", "1", source=self.signer_source())
+        self.assertNotEqual(status, 0)
+        self.assertIn("did not answer within 1", err)
+        child = int(pidfile.read_text())
+        for _ in range(50):
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            os.kill(child, signal.SIGKILL)
+            self.fail("the signer's child process still runs after the timeout")
+
+    def test_the_record_is_moved_into_place_last(self):
+        # The docs say an output directory without the record holds no complete set.
+        with unittest.mock.patch.object(self.tool.os, "replace", wraps=os.replace) as replace:
+            self.assertEqual(self.run_tool()[0], 0)
+        self.assertEqual([Path(call.args[1]).name for call in replace.call_args_list],
+                         ["zephyr.update.bin", "zephyr.factory.bin", "zephyr.signing.json"])
 
 
 def compiler():
@@ -649,6 +732,53 @@ class SignWithImgtool(unittest.TestCase):
         other_public.write_text(self.imgtool(["getpub", "-k", str(other), "-e", "pem"]).stdout)
         self.assertEqual(self.sign(out / "s")[0], 0)
         self.assertNotEqual(self.verify(out / "s/zephyr.update.bin", other_public), 0)
+
+    def image_with_signature(self, out, raw):
+        """The application signed by imgtool with a given raw r||s, converted to DER, and our public key."""
+        sig = out / "fixed.b64"
+        sig.write_bytes(base64.b64encode(self.tool.raw_to_der(raw)))
+        image = out / "fixed.bin"
+        self.imgtool(["sign", *self.layout(7), "--fix-sig", str(sig), "--fix-sig-pubkey", str(self.public),
+                      str(self.app), str(image)])
+        return image
+
+    def image_digest(self, out):
+        digest = out / "digest.bin"
+        self.imgtool(["sign", *self.layout(7), "--vector-to-sign", "digest", str(self.app), str(digest)])
+        return digest.read_bytes()
+
+    def assert_refused_and_nothing_written(self, out, command):
+        source = ["--signer", command, "--public-key", str(self.public), "--key-id", "test/wrong"]
+        status, err = self.sign(out / "s", source=source)
+        self.assertNotEqual(status, 0)
+        self.assertIn("verify", err)
+        self.assertFalse((out / "s").exists() and any((out / "s").iterdir()), "no output after a failed verify")
+
+    def test_a_signer_with_another_key_fails_and_writes_nothing(self):
+        out = Path(tempfile.mkdtemp(dir=self.tmp))
+        other = out / "other.pem"
+        self.imgtool(["keygen", "-k", str(other), "-t", "ecdsa-p256"])
+        command = shlex.join([IMGTOOL_PYTHON, str(STUB_SIGNER), "--key", str(other)])
+        self.assert_refused_and_nothing_written(out, command)
+        # imgtool itself, at the pinned revision, exits non-zero on such an image.
+        raw = subprocess.run(shlex.split(command), input=self.image_digest(out), capture_output=True,
+                             check=True).stdout
+        self.assertNotEqual(self.verify(self.image_with_signature(out, raw)), 0)
+
+    def test_a_signature_over_another_digest_fails_and_writes_nothing(self):
+        out = Path(tempfile.mkdtemp(dir=self.tmp))
+        wrong = out / "wrong_digest_signer.py"
+        wrong.write_text(
+            "import importlib.util, sys\n"
+            f"spec = importlib.util.spec_from_file_location('stub', {str(STUB_SIGNER)!r})\n"
+            "stub = importlib.util.module_from_spec(spec); spec.loader.exec_module(stub)\n"
+            "digest = bytearray(sys.stdin.buffer.read()); digest[-1] ^= 1\n"
+            f"sys.stdout.buffer.write(stub.sign_digest({str(self.key)!r}, bytes(digest)))\n")
+        command = shlex.join([IMGTOOL_PYTHON, str(wrong)])
+        self.assert_refused_and_nothing_written(out, command)
+        raw = subprocess.run(shlex.split(command), input=self.image_digest(out), capture_output=True,
+                             check=True).stdout
+        self.assertNotEqual(self.verify(self.image_with_signature(out, raw)), 0)
 
     def test_a_public_key_alone_gives_the_public_key_but_cannot_sign(self):
         # Half of the public-key-only question of ticket A2: what MCUboot's build needs from the key file
