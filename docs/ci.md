@@ -176,7 +176,7 @@ The root [`Jenkinsfile`](../Jenkinsfile) is a declarative Multibranch Pipeline w
 Each job of the map file runs as one parallel stage inside `Build and Test` or `Code Analysis`.
 A job stage checks the repository out as `<stage workspace>/crux` and runs [`scripts/ci/jenkins/run-job.sh`](../scripts/ci/jenkins/run-job.sh), which installs the job's pinned tools, prepares the west workspace and calls the entry point.
 Most job stages run in the [CI image](#ci-image). The four web jobs and `framework-devcontainer` run on their agent instead, which needs the tools that [Set up a Jenkins job](#set-up-a-jenkins-job) step 1 lists.
-A build stops after 3 hours, and Jenkins keeps the last 30 builds of each branch and change request.
+A build stops after 3 hours. What a build keeps, and for how long, is in [Archived files](#archived-files).
 Docker Pipeline runs the job container as the agent's user (`-u` with its user and group IDs) and does not pass the agent's `HOME`, so the image need not know that user. Two settings make that work for any user ID:
 
 - A folder on the agent, mounted at `/opt/crux-cache`, keeps the Zephyr SDK between builds. [`scripts/ci/jenkins/cache-dir.sh`](../scripts/ci/jenkins/cache-dir.sh) creates it as the agent's user before the container starts, so that user owns it. The folder is `$HOME/.cache/crux-ci` of the agent's user, or the absolute path in `CRUX_CI_AGENT_CACHE`. To override it, set `CRUX_CI_AGENT_CACHE` as an environment variable in the node's configuration, or as a global or folder environment variable when every agent uses the same path.
@@ -185,6 +185,29 @@ Docker Pipeline runs the job container as the agent's user (`-u` with its user a
 The container also gets `<stage workspace>` at the same path, because the job writes its tools and the west workspace there; Docker Pipeline mounts only the checkout and its `@tmp` folder.
 Both mounts carry the options `rw,z`, as Docker Pipeline's own mounts do, so an agent with SELinux relabels them for the container.
 A stage workspace or cache path with a single quote stops the job with an error.
+
+### Archived files
+
+Each job stage archives these files with `archiveArtifacts` before it removes its workspace, also when the job fails. A path is relative to the checkout; a job that does not write a file archives nothing for it.
+
+| Path | What | Written by |
+| --- | --- | --- |
+| `build/ci/` | The JUnit report and the log of each check ([Entry point](#entry-point)) | Every job |
+| `build/base/spdx/` | The SPDX 2.3 SBOM of the framework base image | Check `base-sbom`, job `framework-base`, full and nightly tiers |
+| `build/zephyr/core-product/spdx/` | The SPDX 2.3 SBOM of the Core product sample board build | Check `product-template`, job `zephyr-controller`, full and nightly tiers |
+| `build/zephyr/core-product/spdx3/` | The SPDX 3.0 SBOM of the same build | Check `product-template` |
+| `web/crux-web.cdx.json` | The CycloneDX SBOM of the web client's dependencies | Check `web-client-sbom`, job `web-client`, every tier when the web client changes |
+
+Code Analysis archives `build/ci/` and Prepare CI Image archives `build/ci/ci-image.txt`.
+
+Jenkins keeps archived files as long as it keeps their build. `buildDiscarder(logRotator(numToKeepStr: '30'))` in the `Jenkinsfile` keeps the last 30 builds of each branch and change request, with their logs and archived files; how long that is depends on how often each branch builds. A Multibranch Pipeline makes one job for each branch and change request, so a branch job that Jenkins removes takes its builds with it; when that happens is a setting of the Jenkins job, not of the `Jenkinsfile`. The retention period is the owner's decision. This archive is a CI record, not the store of release SBOMs: a product keeps its release SBOMs itself ([Product composition](product-composition.md#sbom)).
+
+These SBOMs are not archived:
+
+- The SBOMs of the release dry run (`framework-release`), the product integration image (`framework-product-integration`, nightly) and the starter image's board build (`template-board-build`, nightly). Those checks write outside the checkout, under `${RUNNER_TEMP:-/tmp}`, which is `/tmp` on Jenkins, and `archiveArtifacts` archives only files in the workspace.
+- The MCUboot SBOM of [`scripts/write-mcuboot-spdx.py`](../scripts/write-mcuboot-spdx.py). No CI check runs that script.
+
+Sources: [`archiveArtifacts`](https://www.jenkins.io/doc/pipeline/steps/core/) (standard: comma-separated Ant patterns relative to the workspace; files outside the workspace cannot be archived; artifacts are kept as long as the build log), [`buildDiscarder`](https://www.jenkins.io/doc/book/pipeline/syntax/) (standard: keeps artifacts and console output of the given number of recent runs) and [Multibranch Pipeline](https://www.jenkins.io/doc/book/pipeline/multibranch/) (standard: one item for each branch with a `Jenkinsfile`).
 
 ### Stages
 
