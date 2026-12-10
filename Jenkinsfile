@@ -191,8 +191,9 @@ def bindMount(String host, String container) {
     return "-v '${host}:${container}:rw,z'"
 }
 
-// Runs one job under the stage's switch, publishes its JUnit report and logs, then removes the
-// stage's workspace, which also holds the west workspace of the build. A job whose tier selects no
+// Runs one job under the stage's switch, publishes its JUnit report and logs, and archives the SBOMs
+// that its checks write (docs/ci.md#archived-files), then removes the stage's workspace, which also
+// holds the west workspace of the build. A job whose tier selects no
 // check marks its stage NOT_BUILT and skips the job's set-up. A web job, and the framework job that
 // builds the Dev Container image, run on their agent, not in the CI image.
 def runJob(String job) {
@@ -218,7 +219,7 @@ def runJob(String job, String name, String tier, boolean image) {
         }
     } finally {
         junit allowEmptyResults: true, testResults: 'build/ci/*.junit.xml'
-        archiveArtifacts allowEmptyArchive: true, artifacts: 'build/ci/**'
+        archiveArtifacts allowEmptyArchive: true, artifacts: 'build/ci/**,build/base/spdx/**,build/zephyr/core-product/spdx/**,build/zephyr/core-product/spdx3/**,web/crux-web.cdx.json'
         dir('..') {
             deleteDir()
         }
