@@ -146,3 +146,6 @@ if(TARGET crux_update_agent_security_events AND TARGET crux_security_event_fake)
     add_test(NAME UpdateAgent.security_events COMMAND update_agent_security_events)
     set_tests_properties(UpdateAgent.security_events PROPERTIES TIMEOUT 20)
 endif()
+
+# The fuzz targets of the image parser, their corpus replay and the corpus check.
+add_subdirectory(fuzz)
