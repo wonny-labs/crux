@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+rsource "../../support/emmc_sim/Kconfig"
+
+config ZMS_SPIKE_NO_ERASE_DEVICE
+	bool "Spike only: a flash device over the flash-disk driver without explicit erase"
+	default y
+	select FLASH_HAS_NO_EXPLICIT_ERASE
+	help
+	  Lets ZMS read the no_explicit_erase capability, so that the spike's forwarding device can
+	  report it. The flash-disk driver still reports explicit erase.
+
+source "Kconfig.zephyr"
