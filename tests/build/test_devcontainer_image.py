@@ -21,6 +21,7 @@ The script runs in a temporary Git repository with a stubbed docker command; no 
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -152,6 +153,14 @@ class ScriptTest(unittest.TestCase):
         result = self.box.run("build", CRUX_DEVCONTAINER_IMAGE=IMAGE)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([self.expected_build()], self.box.docker_calls())
+
+    def test_the_allowed_list_of_the_script_equals_the_tracked_files(self):
+        # Both ways: a tracked file missing from the list would stop every build, and a name in
+        # the list that the repository does not track would let a file of that name into the image.
+        lists = re.findall(r"^allowed=\(([^)]*)\)$", SCRIPT.read_text(), re.MULTILINE)
+        self.assertEqual(1, len(lists), "scripts/devcontainer-image.sh needs one allowed=(...) line")
+        allowed = sorted(f".devcontainer/jlink/{name}" for name in lists[0].split())
+        self.assertEqual(sorted(JLINK_FILES), allowed)
 
     def test_any_other_file_in_the_j_link_folder_stops_it_whatever_its_git_state(self):
         # The Dockerfile copies all of .devcontainer/jlink/ into an image layer, so any other file
