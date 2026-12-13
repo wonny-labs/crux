@@ -104,6 +104,14 @@ class Module(unittest.TestCase):
         self.assertIn("sys_heap_array_get(", source)
         self.assertIn("sys_heap_runtime_stats_get(", source)
 
+    def test_the_source_includes_the_kernel_before_any_other_zephyr_header(self):
+        # zephyr/debug/thread_analyzer.h reaches the Arm architecture headers, which use struct
+        # k_thread, before zephyr/kernel.h defines it: the board build failed with "invalid use of
+        # undefined type 'struct k_thread'". Zephyr's own thread_analyzer.c includes kernel.h first.
+        source = read(MEASUREMENT / "src" / "base_measurement.c")
+        zephyr = re.findall(r"(?m)^#include <(zephyr/[^>]+)>", source)
+        self.assertEqual("zephyr/kernel.h", zephyr[0], zephyr)
+
 
 class Fragment(unittest.TestCase):
     def test_the_fragment_turns_on_the_measurement_and_a_heap_array(self):
