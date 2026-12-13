@@ -6,7 +6,7 @@ This guide describes the supported ways to build Crux and consume its capabiliti
 
 | Use case | Entry point | Scope |
 | --- | --- | --- |
-| Develop and test Crux on Linux | The Dev Container, whose `scripts/bootstrap.sh` runs `scripts/bootstrap-host.sh`, and CMake presets | Current Linux amd64 development environment |
+| Develop and test Crux on Linux | The Dev Container, whose `scripts/bootstrap.sh` configures the CMake preset `host-debug`, and `scripts/check-host.sh` | Current Linux amd64 development environment |
 | Build a Zephyr application | `west` with Crux's `zephyr/module.yml` | Pinned Zephyr workspace, selected `native_sim` and EVKB configurations |
 | Consume Crux from a separate Linux CMake project | Root `add_subdirectory()` | Source-tree integration in the supported Linux environment |
 | Start a product repository on Crux | [Product Composition Guide](product-composition.md) | Zephyr only, no Crux release tag yet |
@@ -21,9 +21,9 @@ Linux Host is a development and test composition, **not** a qualified production
 Use the repository's [Dev Container](../.devcontainer/devcontainer.json) with Docker and VS Code's Dev Containers extension.
 A product may build on this definition at the Crux revision it pins; see the Environment row of [Who owns what](product-composition.md#who-owns-what).
 Its pinned Ubuntu 24.04 amd64 environment includes Clang 18 and installs CMake 3.28.4, Ninja 1.11.1, west 1.5.0 and the documented Python tools.
-The container is configured for 2 CPUs and 4 GiB of memory.
+The container sets no CPU or memory limit; it uses what Docker or WSL2 offers ([Disk and memory](getting-started.md#5-disk-and-memory)).
 
-After it is created it runs `scripts/bootstrap.sh`, which installs those tools into a Python environment in the cache volume, builds and tests the Host preset and sets up the west workspace and the Zephyr SDK, skipping what is already done ([The Dev Container sets itself up](getting-started.md#6-the-dev-container-sets-itself-up)).
+After it is created it runs `scripts/bootstrap.sh`, which installs those tools into a Python environment in the cache volume, configures the Linux preset `host-debug` without building or testing it, and sets up the west workspace and the Zephyr SDK, skipping what is already done ([The Dev Container sets itself up](getting-started.md#6-the-dev-container-sets-itself-up)).
 
 The same container serves a board: it can reach a USB debug probe and installs the J-Link software when its package is given ([J-Link board route](board-jlink-usbipd.md)).
 
@@ -72,13 +72,15 @@ In this repository these sanitizer builds run on Linux Host, while Zephyr `nativ
 The Host providers also serve source-tree consumers, as in [External Linux application using Crux source](#external-linux-application-using-crux-source), [`tests/consumer_poc`](../tests/consumer_poc/README.md) and `tests/external_application`.
 This is not Embedded Linux support.
 
-The source root uses [CMake presets](../CMakePresets.json) named `host-debug` and `host-sanitize`. The initial build, dependency acquisition and Host CTest run are the host step of `scripts/bootstrap.sh`, which the Dev Container runs after it is created; by hand:
+The source root uses [CMake presets](../CMakePresets.json) named `host-debug` and `host-sanitize`. The host step of `scripts/bootstrap.sh`, which the Dev Container runs after it is created, configures `host-debug` and so fetches GoogleTest; it builds and tests nothing.
+
+Where that step has not run, for example outside the Dev Container, run this once with network access. It configures the preset, fetches GoogleTest, builds and runs CTest; `CRUX_HOST_PRESET` selects another preset:
 
 ~~~sh
 scripts/bootstrap-host.sh
 ~~~
 
-For repeatable subsequent builds and tests with network dependency resolution disabled:
+After that, build and test without network access:
 
 ~~~sh
 scripts/check-host.sh
