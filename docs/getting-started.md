@@ -82,7 +82,7 @@ Open `~/crux-workspace/crux` in VS Code and choose **Dev Containers: Reopen in C
 - Set `git config --global core.autocrlf false` in WSL2 before cloning. `.gitattributes` keeps LF line endings for shell scripts and the other files that run in Linux.
 - In VS Code on Windows, turn off **Dev › Containers: Mount Wayland Socket** in your user settings (it cannot be set in the repository). The container needs no display, and with the setting on it can fail to start with `bind source path does not exist: /run/user/1000/wayland-0`; after turning it off, run **Dev Containers: Rebuild Container** once.
 - Start VS Code from WSL2 (`code ~/crux-workspace/crux`) with the Dev Containers extension, then reopen in the container.
-- Give the WSL2 virtual machine more than the container limit (see section 5). Memory and processors for WSL2 are set in `%UserProfile%\.wslconfig`.
+- The container uses the processors and memory of the WSL2 virtual machine (see section 5). Set them in `%UserProfile%\.wslconfig`.
 
 ## 4. Network and proxy prerequisites
 
@@ -115,7 +115,7 @@ What the code does about the network:
 
 These figures are estimates. No minimum has been measured.
 
-- **Container limits.** `devcontainer.json` starts the container with `--memory=4g` and `--cpus=2`. Docker Desktop or WSL2 must offer at least that. Full Zephyr suites are slow at 2 CPUs. CI can run them instead, in the full tier: on GitHub, mark the pull request ready for review; on Jenkins, a change request build runs it, and a draft may not get one ([Drafts on Jenkins](ci.md#drafts-on-jenkins)).
+- **Processors and memory.** `devcontainer.json` sets no CPU or memory limit, so the container can use all that Docker Desktop or the WSL2 virtual machine offers; a Docker container has no resource limit unless one is set ([Docker resource constraints](https://docs.docker.com/engine/containers/resource_constraints/)). Full Zephyr suites are slow on few processors. CI can run them instead, in the full tier: on GitHub, mark the pull request ready for review; on Jenkins, a change request build runs it, and a draft may not get one ([Drafts on Jenkins](ci.md#drafts-on-jenkins)).
 - **Disk.** Plan for 30 to 40 GiB free before the SDK installation, and more if you keep several build directories.
 - **WSL2.** The Docker disk lives in a virtual disk file that grows and does not shrink by itself. Check the free space of the Windows drive that holds it.
 - **Where it goes.** The SDK, the Python virtual environment and the caches are in the Docker volume `crux-host-cache`, mounted at `/opt/crux-cache`. The west checkouts are in the parent folder of the repository. Builds go to `build/` in the repository, which Git ignores.
@@ -148,14 +148,55 @@ To set up less, set `CRUX_BOOTSTRAP` to `host` or `zephyr` in the shell that sta
 | A board | Both steps, the J-Link package and the Linux side ([section 7](#7-if-you-use-a-board)) | Part C of the [Tutorial](tutorial.md#part-c-run-on-your-board) |
 | Before a pull request | The `host` step, because `scripts/check-host.sh` runs offline and reuses the GoogleTest that it fetched | `scripts/check-host.sh`, then the [test guide](../tests/README.md#before-you-open-a-pull-request) |
 
-Disk and time of the steps have not been measured. None of these commands programs or resets a board.
+The time of the steps has not been measured; [Follow the progress](#follow-the-progress) gives the download sizes. None of these commands programs or resets a board.
+
+### Follow the progress
+
+The first **Reopen in Container** builds the image, then runs the set-up in a terminal that VS Code shows. If you closed it, run **Dev Containers: Show Container Log** from the Command Palette to see the output again.
+
+- Each step, and each phase of the zephyr step, starts with a numbered line that says what it fetches and from where, for example `== bootstrap [3/3] zephyr: ...` or `== zephyr [3/3] Zephyr SDK 1.0.1 ...`. It ends with `ok` or `FAILED` and the time it took.
+- A phase that prints nothing, such as the SDK toolchain download, still prints a `still running` line about every 30 seconds, with the time so far and the size of the folder it fills.
+- At the end, `bootstrap: summary` gives the total time, the result of each step, the command that runs the set-up again and where the step logs are.
+
+Download sizes for the pins in `west.yml` (Zephyr v4.5.0). The Python packages and the image have not been measured.
+
+| Download | Size | Source |
+| --- | --- | --- |
+| West projects, first fetch (pinned commit only) | About 215 MB of Git data; about 1.5 GB on disk with the checked-out files | Measured: the `.git` folders of `zephyr` (154 MB), `modules/hal/nxp` (51 MB) and the other four projects (10 MB) |
+| West projects with full history | About 1.4 GB for `zephyr` and `hal_nxp` alone | Read: the repository sizes that GitHub reports for both |
+| Zephyr SDK 1.0.1, Linux x86_64 | About 172 MB: the minimal bundle (71 MB) and the `arm-zephyr-eabi` toolchain (102 MB) | Read: the release assets of the SDK on GitHub |
+
+### Shallow first fetch and full history
+
+The first `west update` fetches only the pinned commit of each project (`git fetch --depth=1`). If a project in the workspace already has its full history, the update keeps full history, so a complete clone is never made shallow. The script then fetches Zephyr's release tag of the pin, so that `git describe` gives the version; Zephyr's build version and its SBOM read it. Builds, `west crux-pins` and later `west update` runs work in a shallow workspace.
+
+For `git log` or `git bisect` across the history of the projects, fetch the full history once, from `/workspace/crux`:
+
+~~~sh
+CRUX_WEST_FULL_HISTORY=1 scripts/bootstrap-zephyr.sh
+~~~
+
+It completes every shallow project of the workspace; later updates then keep full history.
+
+### Seed a new workspace from a finished one
+
+West can clone the projects from a finished workspace on the same computer instead of from GitHub (`west update --path-cache`; `west update --help` describes the caches). The container sees only its own parent folder, so seed the new workspace on the host, before you open it in the container. It needs west on the host (`python3 -m pip install west==1.5.0`, in a Python virtual environment):
+
+~~~sh
+cd ~/crux-workspace-2                                   # the new parent folder, with the clone in crux/
+west init -l crux
+west update --narrow --path-cache ~/crux-workspace      # the finished workspace
+~~~
+
+Each clone keeps the history depth and the tags of the finished workspace, and its remote points to GitHub again. West uses the cache only for this first set-up. Pins that the finished workspace does not have are fetched from GitHub. Then open the new clone in the container; its set-up finds the projects already there.
 
 ### Open and rebuild the container
 
 Run these commands from the VS Code Command Palette:
 
 - If VS Code asks to rebuild the container, choose **Rebuild**.
-- After you take a new version, or after you delete and recreate the folder, run **Dev Containers: Rebuild Container**. Deleting the folder keeps the container and the cache volume.
+- After you take a new version, or after you delete and recreate the folder, run **Dev Containers: Rebuild Container**. It reuses Docker's cached image steps whose inputs did not change, and the set-up skips the steps that finished, because their results are in the cache volume. Deleting the folder keeps the container and the cache volume.
+- **Dev Containers: Rebuild Container Without Cache** builds every image step again, downloads included. Use it only when a cached image step holds a download that has to be repeated, such as a failed J-Link download ([section 7](#7-if-you-use-a-board)).
 
 ### The framework
 

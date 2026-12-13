@@ -20,7 +20,7 @@ Linux Host is a development and test composition, **not** a qualified production
 
 Use the repository's [Dev Container](../.devcontainer/devcontainer.json) with Docker and VS Code's Dev Containers extension.
 Its pinned Ubuntu 24.04 amd64 environment includes Clang 18 and installs CMake 3.28.4, Ninja 1.11.1, west 1.5.0 and the documented Python tools.
-The container is configured for 2 CPUs and 4 GiB of memory.
+The container sets no CPU or memory limit; it uses what Docker or WSL2 offers ([Disk and memory](getting-started.md#5-disk-and-memory)).
 
 After it is created it runs `scripts/bootstrap.sh`, which installs those tools into a Python environment in the cache volume, builds and tests the Host preset and sets up the west workspace and the Zephyr SDK, skipping what is already done ([The Dev Container sets itself up](getting-started.md#6-the-dev-container-sets-itself-up)).
 
