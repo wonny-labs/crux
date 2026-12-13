@@ -5,6 +5,11 @@ The bench and S2 freeze (`tests/target/bench_image.py`, `tests/target/prepare_m5
 `build_info.yml` through `scripts/record-build-provenance.py`, which needs PyYAML. A venv made from
 `tests/target/requirements.txt` alone has no west, so the file must pin PyYAML itself, at the version
 that the project pins elsewhere. Only the standard library is used.
+
+`tests/target/hab-constraints.txt` is left out on purpose. It is a full `pip freeze` of the separate
+SPSDK venv (`hab-tools`), resolved for SPSDK, and is never installed with the target requirements, so
+its PyYAML may differ. The pins compared here are those that `scripts/requirements-constraints.txt`
+calls "the version the other Python pins of this repository use".
 """
 from pathlib import Path
 import re
@@ -13,7 +18,8 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 TARGET = REPO / "tests/target"
 HOST = REPO / ".github/workflows/host.yml"
-NO_GITHUB = "this copy has no .github/workflows; see docs/ci.md#copies-without-github"
+SAME_PIN = (REPO / "scripts/ci/requirements-tools.txt", REPO / "scripts/requirements-constraints.txt")
+NO_GITHUB ="this copy has no .github/workflows; see docs/ci.md#copies-without-github"
 
 
 def normalised(name):
@@ -32,10 +38,12 @@ def pins(path):
 
 
 class TargetRequirementsTest(unittest.TestCase):
-    def test_pyyaml_is_pinned_like_the_hab_constraints(self):
+    def test_pyyaml_is_pinned_like_the_other_repository_pins(self):
         target = pins(TARGET / "requirements.txt")
         self.assertIn("pyyaml", target, "record-build-provenance.py needs PyYAML to read build_info.yml")
-        self.assertEqual(pins(TARGET / "hab-constraints.txt")["pyyaml"], target["pyyaml"])
+        for other in SAME_PIN:
+            with self.subTest(file=str(other.relative_to(REPO))):
+                self.assertEqual(pins(other)["pyyaml"], target["pyyaml"])
 
     @unittest.skipUnless(HOST.parent.is_dir(), NO_GITHUB)  # a missing host.yml fails
     def test_pyyaml_matches_the_host_ci_pin(self):
