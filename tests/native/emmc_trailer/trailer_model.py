@@ -2,9 +2,11 @@
 """A model of MCUboot's image trailer rules in RAM load with revert, for power-cut replay.
 
 Written from reading MCUboot 6d3b3d2c38ab20c242e5b9abb04d050086383eb2 (the revision in Zephyr
-v4.4.2's west.yml) and Zephyr v4.4.2. At the current pin, MCUboot 725d63c9 of Zephyr v4.5.0,
-bootutil_misc.h is unchanged and bootutil_public.c changes one comment; the boot decision rules of
-loader.c and bootutil_area.c were not read again. No MCUboot code is copied or linked; each rule
+v4.4.2's west.yml) and Zephyr v4.4.2. At the current pin, MCUboot 2.5.2 at d7a6b3d9 (Zephyr's
+v4.5-branch), bootutil_misc.h is unchanged; bootutil_public.c changes assertions and leaves
+boot_set_next out of a new MCUBOOT_BOOTUTIL_LIB_FOR_REVERT library build, and bootutil_public.h
+raises the swap-mode alignment cap from 32 to 128. The boot decision rules of
+loader.c and bootutil_area.c changed since and were not read again. No MCUboot code is copied or linked; each rule
 names the upstream function it follows, so that a reviewer can compare it with the pinned source:
 
 - Trailer offsets: boot_magic_off, boot_image_ok_off, boot_copy_done_off (bootutil_misc.h) and
@@ -113,8 +115,8 @@ class Layout:
 
     @property
     def allowed_for_swap_modes(self):
-        """Swap using move, scratch or offset static-assert 8 <= MCUBOOT_BOOT_MAX_ALIGN <= 32."""
-        return 8 <= self.max_align <= 32
+        """Swap using move, scratch or offset static-assert 8 <= MCUBOOT_BOOT_MAX_ALIGN <= 128."""
+        return 8 <= self.max_align <= 128
 
 
 class ModelImage:

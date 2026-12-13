@@ -59,6 +59,9 @@ class LayoutTest(unittest.TestCase):
 
     def test_swap_modes_cap_the_alignment(self):
         self.assertTrue(Layout(SLOT, 32, 32).allowed_for_swap_modes)
+        # MCUboot 2.5.2 raised the cap from 32 to 128 (bootutil_public.h).
+        self.assertTrue(Layout(SLOT, 128, 128).allowed_for_swap_modes)
+        self.assertFalse(Layout(SLOT, 256, 256).allowed_for_swap_modes)
         self.assertFalse(Layout(SLOT, 512, 512).allowed_for_swap_modes)
         self.assertFalse(Layout(SLOT, 4, 4).allowed_for_swap_modes)
 

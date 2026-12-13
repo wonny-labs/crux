@@ -268,8 +268,8 @@ class LayoutTest(ToolCase):
         self.assertTrue(any("CONFIG_MCUBOOT_BOOT_MAX_ALIGN" in problem for problem in problems), problems)
 
 
-# The slot trailer of the pinned MCUboot (725d63c9): the magic is the last 16 bytes of the slot
-# (boot/bootutil/src/bootutil_misc.h, boot_magic_off). Above an alignment of 8 it is the alignment
+# The slot trailer of the pinned MCUboot (d7a6b3d9, the same as at 725d63c9): the magic is the
+# last 16 bytes of the slot (boot/bootutil/src/bootutil_misc.h, boot_magic_off). Above an alignment of 8 it is the alignment
 # as a little-endian uint16 and these 14 bytes (boot/bootutil/src/bootutil_public.c 70-78).
 MAGIC_TAIL = bytes.fromhex("2de15d29410b8d77679c110f1f8a")
 LEGACY_MAGIC = bytes.fromhex("77c295f360d2ef7f3552500f2cb67980")

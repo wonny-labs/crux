@@ -5,8 +5,8 @@
  * type, a 16-bit length and the value. Little-endian. Pure functions, private to the core.
  *
  * The field order and the constants follow MCUboot's boot/bootutil/include/bootutil/image.h at the
- * revision that west.yml pins (725d63c9). They are restated here, not copied, so that the core
- * includes no bootloader header.
+ * revision that west.yml pins (d7a6b3d9; the file is unchanged since 725d63c9). They are restated
+ * here, not copied, so that the core includes no bootloader header.
  */
 #ifndef CRUX_UPDATE_AGENT_IMAGE_H
 #define CRUX_UPDATE_AGENT_IMAGE_H
