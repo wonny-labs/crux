@@ -1,0 +1,95 @@
+{
+    "symbols": {
+        "name": "Root",
+        "size": 500,
+        "identifier": "root",
+        "loc": [],
+        "children": [
+            {
+                "name": "(no paths)",
+                "size": 0,
+                "identifier": ":",
+                "loc": []
+            },
+            {
+                "name": "ZEPHYR_BASE",
+                "size": 200,
+                "identifier": "/ws/zephyr",
+                "loc": [],
+                "children": [
+                    {
+                        "name": "kernel", "size": 200, "identifier": "kernel", "loc": [],
+                        "children": [
+                            {"name": "init.c", "size": 200, "identifier": "kernel/init.c", "loc": [],
+                             "children": [
+                                 {"name": "z_main_thread", "size": 200, "identifier": "kernel/init.c/z_main_thread", "loc": [], "address": 536870912, "section": "noinit"}
+                             ]}
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "WORKSPACE",
+                "size": 260,
+                "identifier": "/ws",
+                "loc": [],
+                "children": [
+                    {
+                        "name": "crux", "size": 60, "identifier": "crux", "loc": [],
+                        "children": [
+                            {
+                                "name": "components", "size": 40, "identifier": "crux/components", "loc": [],
+                                "children": [
+                                    {
+                                        "name": "time", "size": 40, "identifier": "crux/components/time", "loc": [],
+                                        "children": [
+                                            {"name": "time.c", "size": 40, "identifier": "crux/components/time/time.c", "loc": [],
+                                             "children": [
+                                                 {"name": "time_state", "size": 40, "identifier": "crux/components/time/time.c/time_state", "loc": [], "address": 536871200, "section": "bss"}
+                                             ]}
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "framework", "size": 20, "identifier": "crux/framework", "loc": [],
+                                "children": [
+                                    {"name": "framework.c", "size": 20, "identifier": "crux/framework/framework.c", "loc": [],
+                                     "children": [
+                                         {"name": "framework_state", "size": 20, "identifier": "crux/framework/framework.c/framework_state", "loc": [], "address": 536871300, "section": "bss"}
+                                     ]}
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "name": "modules", "size": 200, "identifier": "modules", "loc": [],
+                        "children": [
+                            {
+                                "name": "crypto", "size": 200, "identifier": "modules/crypto", "loc": [],
+                                "children": [
+                                    {
+                                        "name": "mbedtls", "size": 200, "identifier": "modules/crypto/mbedtls", "loc": [],
+                                        "children": [
+                                            {"name": "memory_buffer_alloc.c", "size": 200, "identifier": "modules/crypto/mbedtls/memory_buffer_alloc.c", "loc": [],
+                                             "children": [
+                                                 {"name": "heap", "size": 200, "identifier": "modules/crypto/mbedtls/memory_buffer_alloc.c/heap", "loc": [], "address": 536872000, "section": "bss"}
+                                             ]}
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "(hidden)",
+                "size": 40,
+                "identifier": "(hidden)",
+                "loc": []
+            }
+        ]
+    },
+    "total_size": 500
+}
