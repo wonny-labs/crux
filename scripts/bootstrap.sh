@@ -6,8 +6,10 @@
 #   scripts/bootstrap.sh board-host      # on the Linux host of a board user, outside the container
 #
 #   all     every step below (the default; CRUX_BOOTSTRAP=host|zephyr|all sets another default)
-#   host    tools, then scripts/bootstrap-host.sh: configure, build and test the Linux Host preset
-#           (CRUX_HOST_PRESET, default host-debug); the first run fetches GoogleTest
+#   host    tools, then scripts/bootstrap-host.sh --configure-only: configure the Linux Host preset
+#           (CRUX_HOST_PRESET, default host-debug) and select its clangd compilation database; the
+#           first run fetches GoogleTest. It builds and tests nothing: scripts/check-host.sh does
+#           that, offline
 #   zephyr  tools, then scripts/bootstrap-zephyr.sh --install-sdk: the west workspace in the parent
 #           folder, Zephyr's Python requirements and the Zephyr SDK with arm-zephyr-eabi; then
 #           west's bash Tab completion (see west_completion)
@@ -241,14 +243,14 @@ step_tools() {
     # shellcheck disable=SC2086  # one argument per pin
     "$venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir $tool_pins
 }
-step_host() { CRUX_HOST_PRESET=$host_preset "$repo/scripts/bootstrap-host.sh"; }
+step_host() { CRUX_HOST_PRESET=$host_preset "$repo/scripts/bootstrap-host.sh" --configure-only; }
 step_zephyr() { "$repo/scripts/bootstrap-zephyr.sh" --install-sdk; }
 
 # What each step fetches and from where, for its header.
 step_what() {
     case "$1" in
         tools) printf 'the pinned CMake, Ninja, clang-format, west and pytest from PyPI into %s' "$venv" ;;
-        host) printf 'configure, build and test the Linux preset %s in %s; the first run fetches GoogleTest from github.com' \
+        host) printf 'configure the Linux preset %s in %s; the first run fetches GoogleTest from github.com' \
             "$host_preset" "$host_build" ;;
         zephyr) printf 'the west projects from github.com into %s, Zephyr'"'"'s Python requirements from PyPI, the Zephyr SDK from GitHub Releases into %s' \
             "$workspace" "${sdk%/*}" ;;
@@ -315,6 +317,9 @@ summary() {
     printf '\nbootstrap: summary after %s: %s\n' "$(duration $((SECONDS - run_started)))" "$results"
     printf 'bootstrap: Rerun: %s (finished steps are skipped). Step logs: %s/<step>.log. ' "$rerun" "$state"
     printf 'All set-up output: Dev Containers: Show Container Log (VS Code Command Palette).\n'
+    case " $steps " in
+        *" host "*) printf 'bootstrap: Next: scripts/check-host.sh builds and tests the Linux preset %s.\n' "$host_preset" ;;
+    esac
 }
 
 # run_active: a bootstrap run holds the lock and its process is still alive. The lock outlives a

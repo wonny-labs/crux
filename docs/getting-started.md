@@ -11,17 +11,19 @@ Git, Docker, VS Code with the Dev Containers extension, and 30 to 40 GiB of free
 On Windows, set up WSL2 first ([section 3](#3-windows-with-wsl2)).
 
 1. Clone the repository into an empty parent folder ([section 1](#1-use-a-git-clone), [section 2](#2-folder-layout)).
-2. Before you open the container, note its USB access: it can open any USB device of the host, and its user can use `sudo`.
+2. If your network's proxy re-signs TLS ([section 4](#4-network-and-proxy-prerequisites) gives the symptom), add your organisation's root CA to `.devcontainer/certs/` in the clone, as [its README](../.devcontainer/certs/README.md) says.
+   Do it before the first container build, because the image build downloads through the proxy.
+3. Before you open the container, note its USB access: it can open any USB device of the host, and its user can use `sudo`.
    Use the container only with code you trust ([details](board-jlink-usbipd.md#the-dev-container-and-the-board)).
    Then open the clone in VS Code and choose **Dev Containers: Reopen in Container**.
-3. Let the container set itself up ([section 6](#6-the-dev-container-sets-itself-up)).
+4. Let the container set itself up ([section 6](#6-the-dev-container-sets-itself-up)).
    `scripts/bootstrap.sh status` shows each step.
-4. Choose your first run. Take either one, or both in any order; neither needs the other:
+5. Choose your first run. Take either one, or both in any order; neither needs the other:
    - Linux development and tests: [check the Linux build](tutorial.md#1-check-that-the-linux-build-is-ready), then [Run Hello Crux on Linux](tutorial.md#2-run-hello-crux-on-linux).
      Today the Linux providers serve development and tests; a Linux product environment is not yet implemented ([section 8](#8-supported-environments)).
    - Zephyr on `native_sim`: [check that the Zephyr workspace is ready](tutorial.md#6-check-that-the-zephyr-workspace-is-ready), then [Run Hello Crux on native_sim](tutorial.md#7-run-hello-crux-on-native_sim).
      It needs no Linux tutorial step, and `native_sim` needs no board.
-5. Continue with the rest of that part of the [Tutorial](tutorial.md).
+6. Continue with the rest of that part of the [Tutorial](tutorial.md).
    After your first `native_sim` run, you can [run the base image interactively on your computer](framework/native-sim-interactive.md), for development only.
    It first needs the framework's west manifest and the west group `crux-secure-management`, from [steps 3 and 4 of the framework tutorial](framework/tutorial.md#3-switch-the-workspace-to-the-frameworks-manifest).
 
@@ -72,7 +74,7 @@ One layout, on the host and in the container:
   crux/  zephyr/  modules/    # never /workspace/crux/crux
 ~~~
 
-Open `~/crux-workspace/crux` in VS Code and choose **Dev Containers: Reopen in Container** (read the [USB warning](#the-normal-path) first). Crux has one Dev Container, for work with and without a board and for the optional [framework](#the-framework) ([section 6](#6-the-dev-container-sets-itself-up)). The container's pinned Ubuntu 24.04 amd64 environment, its tools and the arm64 caveat are described in the [Build and Integration Guide](build.md#development-environment).
+Then open `~/crux-workspace/crux` in the container as [the normal path](#the-normal-path) says (steps 2 and 3). Crux has one Dev Container, for work with and without a board and for the optional [framework](#the-framework) ([section 6](#6-the-dev-container-sets-itself-up)). The container's pinned Ubuntu 24.04 amd64 environment, its tools and the arm64 caveat are described in the [Build and Integration Guide](build.md#development-environment).
 
 ## 3. Windows with WSL2
 
@@ -122,11 +124,11 @@ These figures are estimates. No minimum has been measured.
 
 ## 6. The Dev Container sets itself up
 
-After the container is created, it runs `scripts/bootstrap.sh` by itself (`postCreateCommand` in `devcontainer.json`). You do not run a set-up command. In order, it:
+After the container is created, it runs `scripts/bootstrap.sh` by itself (`postCreateCommand` in `devcontainer.json`). You do not run a set-up command. The set-up prepares the environment and builds nothing; your first build is a step of the [Tutorial](tutorial.md). In order, it:
 
-1. adds the west workspace folders to Git's `safe.directory` list and installs the pinned CMake, Ninja, clang-format, west and pytest into a Python environment in the cache volume;
-2. configures, builds and tests the Linux preset `host-debug` (`scripts/bootstrap-host.sh`), which fetches GoogleTest once;
-3. creates the west workspace in the parent folder, installs Zephyr's Python requirements and the Zephyr SDK with the `arm-zephyr-eabi` toolchain (`scripts/bootstrap-zephyr.sh --install-sdk`), then writes west's bash Tab completion; a failure there only prints a warning.
+1. `tools`: adds the west workspace folders to Git's `safe.directory` list and installs the pinned CMake, Ninja, clang-format, west and pytest into a Python environment in the cache volume;
+2. `host`: configures the Linux preset `host-debug` (`scripts/bootstrap-host.sh --configure-only`), which fetches GoogleTest once and gives the editor's clangd its compilation database. `scripts/check-host.sh` then builds and tests it;
+3. `zephyr`: creates the west workspace in the parent folder, installs Zephyr's Python requirements and the Zephyr SDK with the `arm-zephyr-eabi` toolchain (`scripts/bootstrap-zephyr.sh --install-sdk`), then writes west's bash Tab completion; a failure there only prints a warning.
 
 A step that finished is skipped the next time, so reopening or rebuilding the container is quick; a step whose inputs change (the tool pins, `west.yml`, a deleted build folder, a deleted cache volume) runs again. Each step writes its output to `/opt/crux-cache/bootstrap/<step>.log`.
 
@@ -143,10 +145,10 @@ To set up less, set `CRUX_BOOTSTRAP` to `host` or `zephyr` in the shell that sta
 
 | What you want | Needs | Then |
 | --- | --- | --- |
-| Linux tests and samples | The `host` step | Part A of the [Tutorial](tutorial.md) |
+| Linux tests and samples | The `host` step | `scripts/check-host.sh`, as Part A of the [Tutorial](tutorial.md) starts |
 | Zephyr samples on `native_sim`, Twister, board cross-builds | The zephyr step. The west checkouts and the SDK are large downloads | Part B of the [Tutorial](tutorial.md#part-b-zephyr) |
 | A board | Both steps, the J-Link package and the Linux side ([section 7](#7-if-you-use-a-board)) | Part C of the [Tutorial](tutorial.md#part-c-run-on-your-board) |
-| Before a pull request | The `host` step, because `scripts/check-host.sh` runs offline and reuses the GoogleTest that it fetched | `scripts/check-host.sh`, then the [test guide](../tests/README.md#before-you-open-a-pull-request) |
+| Before a pull request | The `host` step, for the GoogleTest that `scripts/check-host.sh` needs offline ([section 4](#4-network-and-proxy-prerequisites)) | `scripts/check-host.sh`, then the [test guide](../tests/README.md#before-you-open-a-pull-request) |
 
 The time of the steps has not been measured; [Follow the progress](#follow-the-progress) gives the download sizes. None of these commands programs or resets a board.
 
@@ -166,7 +168,7 @@ Download sizes for the pins in `west.yml` (Zephyr v4.5.0). The Python packages a
 | West projects with full history | About 1.4 GB for `zephyr` and `hal_nxp` alone | Read: the repository sizes that GitHub reports for both |
 | Zephyr SDK 1.0.1, Linux x86_64 | About 172 MB: the minimal bundle (71 MB) and the `arm-zephyr-eabi` toolchain (102 MB) | Read: the release assets of the SDK on GitHub |
 
-### Shallow first fetch and full history
+### Git history of the west projects
 
 The first `west update` fetches only the pinned commit of each project (`git fetch --depth=1`). If a project in the workspace already has its full history, the update keeps full history, so a complete clone is never made shallow. The script then fetches Zephyr's release tag of the pin, so that `git describe` gives the version; Zephyr's build version and its SBOM read it. Builds, `west crux-pins` and later `west update` runs work in a shallow workspace.
 
@@ -178,7 +180,7 @@ CRUX_WEST_FULL_HISTORY=1 scripts/bootstrap-zephyr.sh
 
 It completes every shallow project of the workspace; later updates then keep full history.
 
-### Seed a new workspace from a finished one
+### Seed a new workspace
 
 West can clone the projects from a finished workspace on the same computer instead of from GitHub (`west update --path-cache`; `west update --help` describes the caches). The container sees only its own parent folder, so seed the new workspace on the host, before you open it in the container. It needs west on the host (`python3 -m pip install west==1.5.0`, in a Python virtual environment):
 
@@ -238,7 +240,7 @@ For a SEGGER J-Link on Windows with WSL2, the Dev Container is already set up fo
 
 The attach and the host set-up are manual; the container cannot do them. After them, building, flashing and debugging run from VS Code tasks and debug profiles ([J-Link board route](board-jlink-usbipd.md)).
 
-On native Linux skip step 1. The [J-Link board route](board-jlink-usbipd.md) has the checks, the flash and what to do when a step fails. If the J-Link download fails, the build finishes without the J-Link software and the container works for everything except flashing and debugging; `scripts/bootstrap.sh status` says how to add a package, and **Dev Containers: Rebuild Container Without Cache** tries the download again (a plain rebuild can reuse the cached step).
+On native Linux skip step 1. The [J-Link board route](board-jlink-usbipd.md) has the checks, the flash and what to do when a step fails. If the J-Link download fails, the build finishes without the J-Link software and the container works for everything except flashing and debugging; `scripts/bootstrap.sh status` says how to add a package, and [Open and rebuild the container](#open-and-rebuild-the-container) says which rebuild tries the download again.
 
 ## 8. Supported environments
 

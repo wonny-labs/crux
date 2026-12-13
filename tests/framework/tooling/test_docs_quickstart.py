@@ -369,7 +369,7 @@ class QuotedFailureLines(unittest.TestCase):
 
     QUOTES = (
         ("docs/framework/troubleshooting.md", "scripts/bootstrap.sh",
-         "bootstrap: zephyr FAILED (exit N). Log: /opt/crux-cache/bootstrap/zephyr.log. "
+         "bootstrap: zephyr FAILED (exit N) after T. Log: /opt/crux-cache/bootstrap/zephyr.log. "
          "Rerun: scripts/bootstrap.sh zephyr. See docs/getting-started.md, section 6."),
     )
 

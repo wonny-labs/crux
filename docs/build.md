@@ -6,7 +6,7 @@ This guide describes the supported ways to build Crux and consume its capabiliti
 
 | Use case | Entry point | Scope |
 | --- | --- | --- |
-| Develop and test Crux on Linux | The Dev Container, whose `scripts/bootstrap.sh` runs `scripts/bootstrap-host.sh`, and CMake presets | Current Linux amd64 development environment |
+| Develop and test Crux on Linux | The Dev Container, whose `scripts/bootstrap.sh` configures the CMake preset `host-debug`, and `scripts/check-host.sh` | Current Linux amd64 development environment |
 | Build a Zephyr application | `west` with Crux's `zephyr/module.yml` | Pinned Zephyr workspace, selected `native_sim` and EVKB configurations |
 | Consume Crux from a separate Linux CMake project | Root `add_subdirectory()` | Source-tree integration in the supported Linux environment |
 | Start a product repository on Crux | [Product Composition Guide](product-composition.md) | Zephyr only, no Crux release tag yet |
@@ -71,13 +71,13 @@ In this repository these sanitizer builds run on Linux Host, while Zephyr `nativ
 The Host providers also serve source-tree consumers, as in [External Linux application using Crux source](#external-linux-application-using-crux-source), [`tests/consumer_poc`](../tests/consumer_poc/README.md) and `tests/external_application`.
 This is not Embedded Linux support.
 
-The source root uses [CMake presets](../CMakePresets.json) named `host-debug` and `host-sanitize`. The initial build, dependency acquisition and Host CTest run are the host step of `scripts/bootstrap.sh`, which the Dev Container runs after it is created; by hand:
+The source root uses [CMake presets](../CMakePresets.json) named `host-debug` and `host-sanitize`. The host step of `scripts/bootstrap.sh`, which the Dev Container runs after it is created, configures `host-debug` and so fetches GoogleTest; it builds and tests nothing. Outside the Dev Container, or for another preset, the same first run online also builds and runs CTest:
 
 ~~~sh
 scripts/bootstrap-host.sh
 ~~~
 
-For repeatable subsequent builds and tests with network dependency resolution disabled:
+Build and test, with network dependency resolution disabled:
 
 ~~~sh
 scripts/check-host.sh

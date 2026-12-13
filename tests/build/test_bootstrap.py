@@ -62,8 +62,10 @@ fi
 echo "unexpected python3 $*" >&2
 exit 3
 """)
+        self.host_arguments = root / "host-arguments"
         self.stub(self.repo / "scripts" / "bootstrap-host.sh", f"""
 echo "host CRUX_HOST_PRESET=${{CRUX_HOST_PRESET:-}}" >> "{log}"
+echo "$*" > "{self.host_arguments}"
 echo "configuring the host build"
 # FAKE_HOST_GATE: hold the step until that file exists, so a test can look at a running bootstrap.
 if [ -n "${{FAKE_HOST_GATE:-}}" ]; then
@@ -268,6 +270,14 @@ exit "${{FAKE_WEST_COMPLETION_STATUS:-1}}"
         self.assertIn("Rerun: scripts/bootstrap.sh", summary)
         self.assertIn("Dev Containers: Show Container Log", summary)
         self.assertIn(str(self.cache / "bootstrap"), summary)
+
+    def test_the_host_step_only_configures_and_the_summary_names_the_host_check(self):
+        # Creation prepares the environment; building and testing is the developer's first command.
+        result = self.run_bootstrap("host")
+        self.assertOk(result)
+        self.assertEqual(self.host_arguments.read_text().split(), ["--configure-only"])
+        summary = result.stdout[result.stdout.index("bootstrap: summary"):]
+        self.assertIn("scripts/check-host.sh", summary)
 
     def test_the_summary_follows_a_stop_on_failure(self):
         result = self.run_bootstrap(FAKE_HOST_STATUS="7")
