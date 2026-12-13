@@ -41,7 +41,7 @@ Dependencies run one way: product to Crux to Zephyr. Crux knows nothing about an
 | Support period | None. Crux promises no support period, and no Crux release exists yet ([security policy](framework/security.md#support)) | Its own support period, and the security support of everything it ships for that whole period. The product team maintains the Crux revision pinned in its own west manifest |
 | SBOM | The steps and limits in [SBOM](#sbom): `west spdx` in both SPDX forms, the structural check `scripts/check-spdx-output.py`, and CI that writes and checks the SBOM of the Core product sample. For the framework base image, `scripts/framework/release/check_sbom.py` lists each package that lacks a name, version, supplier, identifier or relationship; it runs in the `framework-base` job and does not fail it yet (check `base-sbom` in `scripts/ci/checks.toml`) | The SBOM of each product image at each release, its reduction and private-string scan before it goes outward, and keeping it |
 
-**Environment, documentation and scripts (owner decision of 1 December 2026).** The three rows record that decision, including what each excludes for now. They make no further commitment. The owner revised the environment row on 13 December 2026: an optional prebuilt image that the organisation publishes.
+**Environment, documentation and scripts (owner decision of 1 December 2026).** The three rows record that decision, including what each excludes for now. They make no further commitment. A later owner decision added to the environment row an optional prebuilt image that the organisation publishes.
 
 | Point | Label | Source |
 | --- | --- | --- |
