@@ -11,6 +11,11 @@ import re
 import unittest
 from pathlib import Path
 
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python before 3.11
+    tomllib = None
+
 ROOT = Path(__file__).resolve().parents[2]
 MEASUREMENT = ROOT / "tests" / "board_images" / "base_measurement"
 IMAGE = ROOT / "tests" / "framework" / "fixture" / "image"
@@ -132,6 +137,44 @@ class BuildCommand(unittest.TestCase):
 
     def test_the_test_guide_lists_the_folder(self):
         self.assertIn("`tests/board_images/base_measurement/`", read(ROOT / "tests" / "suites.md"))
+
+
+@unittest.skipIf(tomllib is None, "reading scripts/ci/checks.toml needs Python 3.11 or later (tomllib)")
+class CiBuild(unittest.TestCase):
+    """CI compiles the measurement source for the board: build only, nothing is programmed."""
+
+    def check(self, check_id):
+        checks = tomllib.loads(read(CHECKS))["check"]
+        found = [c for c in checks if c["id"] == check_id]
+        self.assertEqual(1, len(found), check_id)
+        return found[0]
+
+    def test_the_base_job_builds_the_measurement_image_after_the_base_image(self):
+        check = self.check("base-measurement-build")
+        self.assertEqual("framework-base", check["job"])
+        run = check["run"]
+        self.assertIn("west build -p always -b \"$BOARD\" -d crux/build/base-measurement", run)
+        self.assertIn("crux/tests/framework/fixture/image", run)
+        self.assertIn("-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON", run)
+        self.assertIn('-DZEPHYR_EXTRA_MODULES=$PWD/crux/tests/board_images/base_measurement', run)
+        self.assertIn('"-DEXTRA_CONF_FILE=conf/base.conf;$PWD/crux/tests/board_images/base_measurement/'
+                      'measurement.conf"', run)
+        self.assertIn(f'"-DEXTRA_DTC_OVERLAY_FILE={base_overlays()}"', run)
+
+    def test_the_build_fails_when_the_measurement_source_is_left_out(self):
+        # The option depends on other options; an unmet dependency only warns and would leave the
+        # source out of a build that still passes.
+        run = self.check("base-measurement-build")["run"]
+        for option in ("CONFIG_CRUX_BASE_MEASUREMENT=y", "CONFIG_THREAD_ANALYZER=y",
+                       "CONFIG_SYS_HEAP_RUNTIME_STATS=y"):
+            with self.subTest(option=option):
+                self.assertIn(option, run)
+        self.assertIn("_k_thread_obj_crux_base_measurement", run)
+
+    def test_it_runs_no_board_command(self):
+        run = self.check("base-measurement-build")["run"]
+        self.assertNotRegex(run, r"west\s+(flash|debug|debugserver|attach|rtt)\b")
+        self.assertNotRegex(run.lower(), r"jlink|pyocd|uhubctl")
 
 
 if __name__ == "__main__":
