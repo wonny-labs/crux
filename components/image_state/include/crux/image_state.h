@@ -195,8 +195,8 @@ CRUX_IMAGE_NODISCARD crux_image_result_t crux_image_slot_get(crux_image_slot_t s
  * It then writes the request as the bootloader's library does (the magic, then the swap information
  * where that library writes it, never the confirm flag) and returns success only after the writes
  * returned success. For RAM load with revert, MCUboot's library writes the magic alone. It does
- * not reset: a reset goes through the Reboot service. A failure after the first write leaves the slot
- * CRUX_IMAGE_SLOT_PENDING_TEST or CRUX_IMAGE_SLOT_STAGED, and a repeat of the request is safe.
+ * not reset: a reset goes through the Reboot service. A failure after the first write leaves the
+ * slot CRUX_IMAGE_SLOT_PENDING_TEST or CRUX_IMAGE_SLOT_STAGED, and a repeat of the request is safe.
  *
  * @param slot The slot that holds the staged image.
  * @return CRUX_IMAGE_OK, a refusal above, CRUX_IMAGE_ERR_IO, CRUX_IMAGE_ERR_BOOT_STATE when the

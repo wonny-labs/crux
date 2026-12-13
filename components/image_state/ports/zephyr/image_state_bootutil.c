@@ -13,9 +13,9 @@
  * - The swap variant, built otherwise. It writes the magic and then the swap information with the
  *   test type.
  * The one call makes every request write, so crux_image_port_write_magic() makes them and
- * crux_image_port_write_swap_info_test() reads back what the variant wrote: a good magic, and in the
- * swap variant the test type. In the swap variant a failure of the second write leaves the magic
- * written, which the contract reads as PENDING_TEST. The request names the slot's flash area
+ * crux_image_port_write_swap_info_test() reads back what the variant wrote: a good magic, and in
+ * the swap variant the test type. In the swap variant a failure of the second write leaves the
+ * magic written, which the contract reads as PENDING_TEST. The request names the slot's flash area
  * directly: boot_set_pending() would always name the secondary slot, and under RAM load the
  * inactive slot can be either.
  *
