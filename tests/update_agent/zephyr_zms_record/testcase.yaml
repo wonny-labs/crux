@@ -1,0 +1,14 @@
+common:
+  platform_allow: [native_sim/native/64]
+  integration_platforms: [native_sim/native/64]
+  tags: [crux, update_agent]
+  timeout: 300
+tests:
+  crux.update_agent.zms_record.emmc: {}
+  crux.update_agent.zms_record.ramlike:
+    extra_args:
+      - EXTRA_CONF_FILE=ramlike.conf
+      - EXTRA_DTC_OVERLAY_FILE=ramlike.overlay
+  crux.update_agent.zms_record.twopage:
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=twopage.overlay

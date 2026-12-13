@@ -17,7 +17,8 @@
  *
  * Partitions, by node label: slot0_partition and slot1_partition (MCUboot's image 0 slots), and
  * crux_update_record_partition, the dedicated attempt record partition of row W3, at least two
- * erase sectors for NVS.
+ * erase sectors for NVS (CONFIG_CRUX_UPDATE_AGENT_RECORD). The ZMS provider needs a device that
+ * reports explicit erase and at least three erase pages: two ZMS sectors and its clear marker.
  */
 #ifndef CRUX_UPDATE_AGENT_ZEPHYR_H
 #define CRUX_UPDATE_AGENT_ZEPHYR_H

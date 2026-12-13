@@ -3,7 +3,7 @@
  * Private ports of the update agent's core. Not a public header: it is not under include/, no
  * usage target exports it, and only a provider and the core include it. A composition links one
  * provider of each port. The Host fakes of the tests implement them over memory; the Zephyr
- * providers (flash areas, NVS, PSA Crypto) are in ports/zephyr.
+ * providers (flash areas, NVS or ZMS, PSA Crypto) are in ports/zephyr.
  *
  * Every port function returns true on success, except crux_update_port_counter_load(), which
  * returns one of four results. A provider carries no Zephyr or bootloader type
@@ -50,7 +50,8 @@ bool crux_update_port_slot_read(crux_image_slot_t slot, uint32_t offset, void *d
  * power cut at any point of a store, load() returns the new record or the previous one, never a
  * mixture, and a torn store is detected, not accepted (row U2). load() returns false when the
  * store cannot be read, or when it holds a record that fails its own check; *present is then
- * meaningless.
+ * meaningless. A provider may also fail load() after a cut that leaves its store unreadable, as
+ * the ZMS provider does when ZMS cannot mount; it then accepts the next store or clear.
  */
 bool crux_update_port_record_load(bool *present, crux_image_attempt_t *attempt);
 bool crux_update_port_record_store(const crux_image_attempt_t *attempt);

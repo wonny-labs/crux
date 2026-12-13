@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The transition table of row U1 (TR1 to TR19): every resting state against every event (START,
  * BEGIN, CANCEL, CONFIRM, ACK), the refused pairs included, and the states inside an attempt
@@ -408,6 +409,24 @@ static void start_cases(void)
     CHECK_INT(CRUX_UPDATE_STATE_IDLE, state_now());
     CHECK(status_now().record_lost);
     CHECK(!status_now().attempt_present);
+
+    /*
+     * A provider that loses its record on a power cut, as the ZMS provider does when ZMS cannot
+     * mount, relies on this: the agent still stores the next attempt's record, and record_lost
+     * belongs to the start that found the loss.
+     */
+    CASE("TR5, TR8: after record_lost the next attempt stores its record; the next start reads it");
+    use_image(1, 1, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+    {
+        crux_image_attempt_t stored = {0};
+        CHECK(medium_record_get(&stored));
+        CHECK(stored.requested);
+    }
+    reboot_and_start();
+    CHECK(!status_now().record_lost);
+    CHECK(status_now().attempt_present);
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
 
     CASE("START: a NULL config or a zero header size is an invalid argument and starts nothing");
     medium_init();
