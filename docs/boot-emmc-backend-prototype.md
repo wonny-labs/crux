@@ -81,8 +81,8 @@ CRA requirements, and reflect that). Place: the secure boot session chat, relaye
 was recorded. The "Owner decision" column says what each adoption means now.
 
 The label says whether the recommendation is *standard*, *documented but optional* or a *project-specific
-workaround*, or that it is *not verified*. Zephyr sources are at v4.4.2 and MCUboot sources at the pinned revision
-`725d63c9d5bc1bb572d802e7a768daf504186daf`. The CRA column names the Annex I Part I point that a decision supports,
+workaround*, or that it is *not verified*. Zephyr sources are at v4.4.2 and MCUboot sources at
+`725d63c9d5bc1bb572d802e7a768daf504186daf` (2.5.0, the revision pinned when this review was written). The CRA column names the Annex I Part I point that a decision supports,
 from the unofficial text: an engineering mapping, not a legal conclusion.
 
 | # | Decision | Options | Recommendation | Label and source | CRA | Owner decision |

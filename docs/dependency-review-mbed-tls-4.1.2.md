@@ -8,8 +8,12 @@ of Crux's crypto pins, under the [dependency review procedure](dependency-review
 of Crux's Zephyr v4.5.0 tag (owner decision, 13 December 2026). The two advisories that a dependency scan reported do
 not reach what Crux ships (section 2). The move waits for the condition in section 4.
 
+**Open risk.** 20 other advisories of the release are not reviewed. Two may reach the RT1060 and stay open until the
+move: a p256-m advisory (p256-m implements P-256; the update agent verifies ECDSA P-256 image signatures, whether through
+p256-m is **not verified**) and an AES ROM-table advisory (section 3).
+
 **Labels.** **Verified** means read on 13 December 2026 from the cited upstream file or from this repository.
-**Inference** is my reading. **Not verified** means no read or run exists.
+**Inference** is the author's reading. **Not verified** means no read or run exists.
 
 ## 1. Subject
 

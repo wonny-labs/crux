@@ -38,5 +38,6 @@ target_compile_options(app PRIVATE -Wall -Wextra -Werror)
 # application gets the define from mcuboot_config.h when Zephyr selects
 # CONFIG_MCUBOOT_BOOTUTIL_LIB_FOR_REVERT for CONFIG_MCUBOOT_BOOTLOADER_MODE_RAM_LOAD_WITH_REVERT.
 # That mode cannot be selected here: Zephyr's dfu/boot/mcuboot.c then reads the running slot through
-# blinfo_lookup(), whose retained memory native_sim does not have.
+# blinfo_lookup(), which reads the boot information a bootloader leaves in retained memory, and no
+# bootloader runs on native_sim.
 zephyr_compile_definitions(MCUBOOT_BOOTUTIL_LIB_FOR_REVERT)
