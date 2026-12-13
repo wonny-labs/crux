@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Set up the west workspace in the parent folder of this repository, then Zephyr's Python
 # requirements, and with --install-sdk the Zephyr SDK with arm-zephyr-eabi. scripts/bootstrap.sh
 # runs it as its zephyr step; CI runs it directly.
@@ -16,11 +17,18 @@
 # git describe, which Zephyr's build version and SBOM read, gives the version and not a commit.
 # CRUX_WEST_FULL_HISTORY=1 asks for full history instead: no depth limit, and every shallow
 # project of the workspace is completed (git fetch --unshallow).
+#
+# CRUX_WEST_CACHE, which the Dev Container sets to a folder in its cache volume, names a shared
+# cache of the west projects. west update clones a project that the workspace lacks from it
+# (--path-cache), and after the update the cache keeps the pin of each project, its tags and depth
+# 1, laid out like a workspace. So a second workspace on the same computer copies the projects
+# locally, and only a pin that the cache lacks is fetched. A failure to fill the cache only warns.
 set -euo pipefail
 
 repo="$(git rev-parse --show-toplevel)"
 workspace="${CRUX_WORKSPACE:-$(dirname "$repo")}"
 cache_dir="${CRUX_CACHE_DIR:-${repo}/../.crux-cache}"
+west_cache="${CRUX_WEST_CACHE:-}"
 python_bin="${CRUX_PYTHON:-python3}"
 heartbeat_seconds="${CRUX_BOOTSTRAP_HEARTBEAT:-30}"
 if [[ ! "$heartbeat_seconds" =~ ^[1-9][0-9]*$ ]]; then
@@ -203,11 +211,56 @@ west_update() {
     else
         update_args+=(-o=--depth=1)
     fi
+    # West uses the cache only for a project that is not cloned yet.
+    if [[ -n "$west_cache" ]]; then
+        update_args+=(--path-cache "$west_cache")
+    fi
     (cd "$workspace" && west update "${update_args[@]}") || return
     if [[ "${CRUX_WEST_FULL_HISTORY:-}" == 1 ]]; then
         complete_history || return
     fi
     release_tag
+    if [[ -n "$west_cache" ]]; then
+        fill_cache
+    fi
+}
+
+# cache_project <checkout> <cache entry>: make the cache entry a bare repository that holds the
+# checkout's HEAD as manifest-rev, depth 1, with the tags on it. An entry that already holds that
+# commit stays; another one is built beside it and then replaces it, so the cache keeps one pin per
+# project and never a half-written entry.
+cache_project() {
+    local path=$1 entry=$2 pin new tag
+    pin=$(git -C "$path" rev-parse HEAD) || return
+    if [[ "$(git -C "$entry" rev-parse -q --verify refs/heads/manifest-rev 2>/dev/null)" == "$pin" ]]; then
+        return 0
+    fi
+    # Containers that share the cache volume have their own process IDs, so mktemp names the folder.
+    # mktemp makes the folder private; the entry gets the usual folder permissions.
+    mkdir -p "$(dirname "$entry")" && new=$(mktemp -d "$entry.new.XXXXXX") || return
+    chmod 755 "$new" && git init -q --bare "$new" &&
+        git -C "$new" fetch -q --depth=1 --no-tags -- "$path" "HEAD:refs/heads/manifest-rev" &&
+        git -C "$new" symbolic-ref HEAD refs/heads/manifest-rev || { rm -rf "$new"; return 1; }
+    for tag in $(git -C "$path" tag --points-at HEAD); do
+        git -C "$new" fetch -q --depth=1 --no-tags -- "$path" "refs/tags/$tag:refs/tags/$tag" ||
+            { rm -rf "$new"; return 1; }
+    done
+    rm -rf "$entry" && mv "$new" "$entry"
+}
+
+# fill_cache: store the pin of every project of the workspace in $west_cache.
+fill_cache() {
+    local name path rest stored=0
+    while read -r name path rest; do
+        [[ -n "$name" && -e "$path/.git" && "$path" == "$workspace"/* ]] || continue
+        if ! cache_project "$path" "$west_cache/${path#"$workspace"/}" 2>/dev/null; then
+            printf 'warning: could not store %s in the west cache %s; a new workspace fetches it from its remote.\n' \
+                "$name" "$west_cache" >&2
+            continue
+        fi
+        stored=$((stored + 1))
+    done <<<"$(projects)"
+    printf 'west cache: %s holds the pins of %s projects for new workspaces.\n' "$west_cache" "$stored"
 }
 
 run_phase 1 "west update: the projects of west.yml from github.com into $workspace" \
