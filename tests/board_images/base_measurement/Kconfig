@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config CRUX_BASE_MEASUREMENT
+	bool "Measurement report of the base image"
+	depends on !ARCH_POSIX
+	depends on MULTITHREADING
+	select THREAD_ANALYZER
+	select THREAD_NAME
+	select SYS_HEAP_RUNTIME_STATS
+	help
+	  Prints the time from kernel start until main() returns, then the stack
+	  use of every thread and the use of every system heap, once at that point
+	  and again every CRUX_BASE_MEASUREMENT_PERIOD_S seconds. For a
+	  measurement build only: the thread analyzer adds run-time statistics to
+	  the scheduler. Needs SYS_HEAP_ARRAY_SIZE above 0 (measurement.conf).
+
+if CRUX_BASE_MEASUREMENT
+
+config CRUX_BASE_MEASUREMENT_PERIOD_S
+	int "Seconds between two reports"
+	default 60
+	range 5 3600
+
+config CRUX_BASE_MEASUREMENT_STACK_SIZE
+	int "Stack size of the report thread"
+	default 2048
+
+endif
