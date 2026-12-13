@@ -248,6 +248,15 @@ exit "${{FAKE_WEST_COMPLETION_STATUS:-1}}"
         for step in ("tools", "host", "zephyr"):
             self.assertRegex(result.stdout, rf"bootstrap: {step} ok \(\d+s\)")
 
+    def test_a_heartbeat_below_one_second_is_refused(self):
+        # sleep 0 would print a line in a tight loop; a value that is not a number would end the heartbeat.
+        for value in ("0", "-1", "abc", "0.5"):
+            with self.subTest(value=value):
+                result = self.run_bootstrap("host", CRUX_BOOTSTRAP_HEARTBEAT=value)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("CRUX_BOOTSTRAP_HEARTBEAT", result.stderr)
+                self.assertEqual(self.calls(), [])
+
     def test_a_silent_step_prints_a_heartbeat_with_its_folder_size(self):
         result = self.run_bootstrap("host", FAKE_HOST_SILENT_SECONDS="3", CRUX_BOOTSTRAP_HEARTBEAT="1")
         self.assertOk(result)

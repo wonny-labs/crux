@@ -197,7 +197,7 @@ Each clone keeps the history depth and the tags of the finished workspace, and i
 Run these commands from the VS Code Command Palette:
 
 - If VS Code asks to rebuild the container, choose **Rebuild**.
-- After you take a new version, or after you delete and recreate the folder, run **Dev Containers: Rebuild Container**. It reuses Docker's cached image steps whose inputs did not change, and the set-up skips the steps that finished, because their results are in the cache volume. Deleting the folder keeps the container and the cache volume.
+- After you take a new version, or after you delete and recreate the folder, run **Dev Containers: Rebuild Container**. It reuses Docker's cached image steps whose inputs did not change, and the set-up skips each finished step whose results are still there: the tools and the SDK in the cache volume, the west workspace in the parent folder, and the Linux build folder in the clone. Deleting the folder keeps the container and the cache volume, so after you recreate it only the steps whose results were in the folder run again.
 - **Dev Containers: Rebuild Container Without Cache** builds every image step again, downloads included. Use it only when a cached image step holds a download that has to be repeated, such as a failed J-Link download ([section 7](#7-if-you-use-a-board)).
 
 ### The framework

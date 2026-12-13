@@ -53,6 +53,12 @@ tool_pins="cmake==3.28.4 ninja==1.11.1 clang-format==18.1.8 west==1.5.0 pytest==
 safe_directories="$repo $workspace/zephyr $workspace/modules/hal/cmsis $workspace/modules/hal/cmsis_6 $workspace/modules/hal/nxp"
 force=${CRUX_BOOTSTRAP_FORCE:-}
 heartbeat_seconds=${CRUX_BOOTSTRAP_HEARTBEAT:-30}
+case "$heartbeat_seconds" in
+    '' | 0* | *[!0-9]*)
+        printf 'CRUX_BOOTSTRAP_HEARTBEAT must be a whole number of seconds, 1 or more, not %s\n' "$heartbeat_seconds" >&2
+        exit 2
+        ;;
+esac
 
 usage() {
     printf 'Usage: %s [--keep-going] [all|host|zephyr|status|board-host]\n' "$0" >&2

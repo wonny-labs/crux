@@ -23,6 +23,10 @@ workspace="${CRUX_WORKSPACE:-$(dirname "$repo")}"
 cache_dir="${CRUX_CACHE_DIR:-${repo}/../.crux-cache}"
 python_bin="${CRUX_PYTHON:-python3}"
 heartbeat_seconds="${CRUX_BOOTSTRAP_HEARTBEAT:-30}"
+if [[ ! "$heartbeat_seconds" =~ ^[1-9][0-9]*$ ]]; then
+    printf 'CRUX_BOOTSTRAP_HEARTBEAT must be a whole number of seconds, 1 or more, not %s\n' "$heartbeat_seconds" >&2
+    exit 2
+fi
 if [[ $# -gt 1 || ( $# -eq 1 && "${1:-}" != "--install-sdk" ) ]]; then
     printf 'Usage: %s [--install-sdk]\n' "$0" >&2
     exit 2
@@ -146,7 +150,8 @@ complete_history() {
 }
 
 # release_tag: fetch the tags of Zephyr's remote that point at the checked-out pin, so that
-# git describe gives the release. A pin without a tag keeps the commit, with a note.
+# git describe gives the release. A pin without a tag keeps the commit, with a note. The workspace
+# works without the tag, so a remote that cannot be read only gives a warning.
 release_tag() {
     local name path url revision pin remote_tags tags tag
     while read -r name path url revision; do
@@ -159,7 +164,10 @@ release_tag() {
             return 0
         fi
         pin=$(git -C "$path" rev-parse HEAD) || return
-        remote_tags=$(git ls-remote --tags -- "$url") || return
+        if ! remote_tags=$(git ls-remote --tags -- "$url"); then
+            printf 'warning: could not read the tags of %s, so git describe gives the commit. Rerun: scripts/bootstrap-zephyr.sh\n' "$url" >&2
+            return 0
+        fi
         tags=$(printf '%s\n' "$remote_tags" | awk -v pin="$pin" \
             '$1 == pin { sub(/^refs\/tags\//, "", $2); sub(/\^\{\}$/, "", $2); print $2 }' | sort -u)
         if [[ -z "$tags" ]]; then
@@ -167,7 +175,10 @@ release_tag() {
             return 0
         fi
         for tag in $tags; do
-            git -C "$path" fetch -q --no-tags -- "$url" "refs/tags/$tag:refs/tags/$tag" || return
+            if ! git -C "$path" fetch -q --no-tags -- "$url" "refs/tags/$tag:refs/tags/$tag"; then
+                printf 'warning: could not fetch the tag %s of %s, so git describe gives the commit. Rerun: scripts/bootstrap-zephyr.sh\n' "$tag" "$url" >&2
+                return 0
+            fi
         done
         printf 'zephyr: fetched the release tag of the pin; git describe gives %s\n' \
             "$(git -C "$path" describe --abbrev=12 --always)"

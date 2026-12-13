@@ -46,8 +46,8 @@ You need the tools of Crux's [Getting started](https://github.com/wonny-labs/cru
   Unset `ZEPHYR_BASE` if it points into a west workspace: west also searches from it, and stops with "already initialized" when it does.
 - **Not in the Dev Container.** In Crux's Dev Container, `/workspace` is Crux's own west workspace, so the product workspace cannot be under it.
   The container keeps only `/workspace` and its named volumes across a rebuild (`workspaceMount` and `mounts` in `.devcontainer/devcontainer.json` in `crux`): a product workspace anywhere else in the container, such as the home folder of the container's user, is lost when the container is rebuilt.
-- **Where Crux comes from.** The copy's `west.yml` fetches Crux from the `crux` remote, `https://github.com/wonny-labs`.
-  If your clone of `crux` comes from another Git host, set that remote's `url-base` in `product-workspace/product-x/west.yml` to that host after the `cp` command and before `west update`.
+- **Where Crux comes from.** The copy's `west.yml` has the `crux` remote, whose `url-base` is `https://github.com/wonny-labs`, and west fetches Crux from `<url-base>/crux` (west v1.5.0, `west/manifest.py`).
+  If your clone of `crux` comes from another server, set that `url-base` in `product-workspace/product-x/west.yml` to the address that holds the `crux` repository there, without `/crux`. Do it after the `cp` command and before `west update`.
   The commented `acme` remote in the same file shows the form.
 
 ```sh

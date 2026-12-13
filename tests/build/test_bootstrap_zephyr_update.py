@@ -166,6 +166,26 @@ exit 0
         self.assertEqual(git("tag", cwd=zephyr), "")
         self.assertIn("git describe", result.stdout + result.stderr)
 
+    def test_an_unreachable_tag_source_warns_and_the_phase_still_succeeds(self):
+        # The tag only makes git describe give the version; the workspace works without it.
+        zephyr = self.fetched("zephyr", shallow=True)
+        listing = self.west_list.read_text().split()
+        listing[2] = str(self.root / "upstream" / "missing")
+        self.west_list.write_text(" ".join(listing) + "\n")
+        result = self.run_script()
+        self.assertOk(result)
+        self.assertEqual(git("tag", cwd=zephyr), "")
+        self.assertIn("warning: could not read the tags of", result.stderr)
+        self.assertRegex(result.stdout, r"zephyr \[1/2\] ok \(\d+s\)")
+
+    def test_a_heartbeat_below_one_second_is_refused(self):
+        for value in ("0", "-1", "abc", "0.5"):
+            with self.subTest(value=value):
+                result = self.run_script(CRUX_BOOTSTRAP_HEARTBEAT=value)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("CRUX_BOOTSTRAP_HEARTBEAT", result.stderr)
+                self.assertFalse(self.log.exists() and "west update" in self.log.read_text())
+
     def test_full_history_on_request(self):
         zephyr = self.fetched("zephyr", shallow=True)
         nxp = self.fetched("modules/hal/nxp", shallow=True, name="hal_nxp")
