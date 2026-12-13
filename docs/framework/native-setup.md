@@ -117,15 +117,14 @@ west twister -p native_sim/native/64 -T crux/tests/framework \
 To run one scenario, point `-T` at its directory, for example `crux/tests/framework/base`. This is
 ordinary Twister usage and was not run for this page.
 
-A pass ends with lines like these, quoted from the log of the `base` job of the `ci` run for `main` at revision
-`6b7a86c`:
+A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 11 of 11 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 38 of 38 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 12 of 12 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 40 of 40 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 11 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 12 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
@@ -135,6 +134,7 @@ which needs the run-test requirements installed above.
 | `application` | `crux.framework.native_sim.application` |
 | `application_held` | `crux.framework.native_sim.application_held` |
 | `interactive` | `crux.framework.native_sim.interactive` |
+| `link_down` | `crux.framework.native_sim.link_down` |
 | `management_listener` | `crux.framework.native_sim.management_listener` |
 | `no_watchdog` | `crux.framework.native_sim.no_watchdog` |
 | `recovery` | `crux.framework.native_sim.recovery` |
