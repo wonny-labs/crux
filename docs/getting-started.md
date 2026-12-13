@@ -182,15 +182,18 @@ It completes every shallow project of the workspace; later updates then keep ful
 
 ### Seed a new workspace
 
-West can clone the projects from a finished workspace on the same computer instead of from GitHub (`west update --path-cache`; `west update --help` describes the caches). The container sees only its own parent folder, so seed the new workspace on the host, before you open it in the container. It needs west on the host (`python3 -m pip install west==1.5.0`, in a Python virtual environment):
+A second workspace on the same computer copies the west projects from a local cache instead of downloading them again. You do nothing for it:
+
+- The `zephyr` set-up step keeps the pinned commit of each west project, with its tags, in `/opt/crux-cache/west-cache`, the default of `CRUX_WEST_CACHE` in `devcontainer.json`; set `CRUX_WEST_CACHE` in the shell that starts VS Code to name another folder in the container. The default folder is in the cache volume `crux-host-cache`, which every Crux Dev Container on the computer mounts and which a rebuild keeps.
+- In a new workspace, `west update` clones each project from that cache (`west update --path-cache`; `west update --help` describes the caches), then points its remote to GitHub again. Only a pin that the cache does not hold is fetched from GitHub.
+- The cache holds one pin per project, the one of the workspace that ran the step last, at depth 1: about 215 MB of Git data for the pins in `west.yml` ([Follow the progress](#follow-the-progress)). Delete the folder to free the space; the next set-up fills it again.
+- The set-up replaces only cache entries that it made. It never replaces another folder at an entry's path, such as a workspace checkout; it prints a warning instead. `CRUX_WEST_CACHE` must be an absolute path.
+
+To fill the cache from a workspace that was set up before the cache existed, run this once from `/workspace/crux`. It fetches no west project that the workspace already has:
 
 ~~~sh
-cd ~/crux-workspace-2                                   # the new parent folder, with the clone in crux/
-west init -l crux
-west update --narrow --path-cache ~/crux-workspace      # the finished workspace
+scripts/bootstrap-zephyr.sh
 ~~~
-
-Each clone keeps the history depth and the tags of the finished workspace, and its remote points to GitHub again. West uses the cache only for this first set-up. Pins that the finished workspace does not have are fetched from GitHub. Then open the new clone in the container; its set-up finds the projects already there.
 
 ### Open and rebuild the container
 
@@ -199,6 +202,27 @@ Run these commands from the VS Code Command Palette:
 - If VS Code asks to rebuild the container, choose **Rebuild**.
 - After you take a new version, or after you delete and recreate the folder, run **Dev Containers: Rebuild Container**. It reuses Docker's cached image steps whose inputs did not change, and the set-up skips each finished step whose results are still there: the tools and the SDK in the cache volume, the west workspace in the parent folder, and the Linux build folder in the clone. Deleting the folder keeps the container and the cache volume, so after you recreate it only the steps whose results were in the folder run again.
 - **Dev Containers: Rebuild Container Without Cache** builds every image step again, downloads included. Use it only when a cached image step holds a download that has to be repeated, such as a failed J-Link download ([section 7](#7-if-you-use-a-board)).
+
+### Prebuilt Dev Container image
+
+Optional. When your organisation publishes the Dev Container image to its registry, your build takes the image steps from there instead of building them. Without it, the container builds on your computer as before.
+
+To use it, in the shell that starts VS Code, before you build or rebuild the container:
+
+~~~sh
+docker login registry.example.com                       # your organisation's registry
+export CRUX_DEVCONTAINER_IMAGE=registry.example.com/team/crux-dev:main
+~~~
+
+`devcontainer.json` passes the image as `build.cacheFrom`, so the build still runs from the Dockerfile of your clone. Docker reuses the steps of the published image up to the first step whose inputs differ; that step and every later one build on your computer. So a published image that is older than your clone only saves less time. The reused steps come from the registry, so use only a registry your organisation controls. The J-Link step always runs on your computer, because the published image holds no SEGGER software. If your `.devcontainer/certs/` differs from the publisher's, the steps from the organisation CA step on can run on your computer as well. If the build stops at the registry, unset `CRUX_DEVCONTAINER_IMAGE` and build again.
+
+To publish the image, from the clone at the revision to publish, after `docker login` with an account that may push (Docker with BuildKit):
+
+~~~sh
+CRUX_DEVCONTAINER_IMAGE=registry.example.com/team/crux-dev:main scripts/devcontainer-image.sh publish
+~~~
+
+It builds the `dev` stage for `linux/amd64` without the layer cache, so the image gets the current Ubuntu packages, stores the build cache data in the image (`BUILDKIT_INLINE_CACHE=1`) and pushes it. It builds with `CRUX_JLINK=0` and stops if `.devcontainer/jlink/` holds any file other than those the repository keeps there, such as a J-Link package, even one staged or committed with `git add -f`, because the image must not carry SEGGER software. An organisation CA in `.devcontainer/certs/` is installed in the image. `scripts/devcontainer-image.sh build` builds the same image without the push and with the layer cache. Publish again after a change under `.devcontainer/` reaches the branch your team uses, and at least once a month for security updates. The registry, its address and its accounts are your organisation's; the repository holds none of them.
 
 ### The framework
 

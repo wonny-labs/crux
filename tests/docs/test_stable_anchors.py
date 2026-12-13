@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Keep the documentation targets that code, tests, headers and templates cite.
 
 Scripts, tests, public headers, templates and workflows name documentation pages, anchors,
@@ -73,6 +74,10 @@ TARGETS = (
      "scripts/bootstrap.sh, tests/build/test_bootstrap.py, tests/framework/tooling/test_docs_quickstart.py"),
     ("docs/getting-started.md", "anchor", "2-folder-layout",
      "scripts/bootstrap-zephyr.sh, README.md, tests/framework/tooling/test_docs_quickstart.py"),
+    ("docs/getting-started.md", "anchor", "4-network-and-proxy-prerequisites", "scripts/devcontainer-image.sh"),
+    ("docs/getting-started.md", "anchor", "prebuilt-dev-container-image",
+     "scripts/devcontainer-image.sh, tests/build/test_devcontainer_image.py"),
+    ("docs/getting-started.md", "anchor", "seed-a-new-workspace", "tests/build/test_bootstrap_zephyr_update.py"),
     ("docs/framework/getting-started.md", "anchor", "prerequisites",
      "tests/framework/tooling/test_tutorial_and_board.py"),
     ("docs/framework/getting-started.md", "anchor", "set-up-the-dev-container",
