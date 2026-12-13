@@ -184,7 +184,7 @@ It completes every shallow project of the workspace; later updates then keep ful
 
 A second workspace on the same computer copies the west projects from a local cache instead of downloading them again. You do nothing for it:
 
-- The `zephyr` set-up step keeps the pinned commit of each west project, with its tags, in `/opt/crux-cache/west-cache` (`CRUX_WEST_CACHE` in `devcontainer.json`). That folder is in the cache volume `crux-host-cache`, which every Crux Dev Container on the computer mounts and which a rebuild keeps.
+- The `zephyr` set-up step keeps the pinned commit of each west project, with its tags, in `/opt/crux-cache/west-cache`, the default of `CRUX_WEST_CACHE` in `devcontainer.json`; set `CRUX_WEST_CACHE` in the shell that starts VS Code to name another folder in the container. The default folder is in the cache volume `crux-host-cache`, which every Crux Dev Container on the computer mounts and which a rebuild keeps.
 - In a new workspace, `west update` clones each project from that cache (`west update --path-cache`; `west update --help` describes the caches), then points its remote to GitHub again. Only a pin that the cache does not hold is fetched from GitHub.
 - The cache holds one pin per project, the one of the workspace that ran the step last, at depth 1: about 215 MB of Git data for the pins in `west.yml` ([Follow the progress](#follow-the-progress)). Delete the folder to free the space; the next set-up fills it again.
 

@@ -307,7 +307,11 @@ exit 0
     def test_the_dev_container_keeps_the_cache_in_the_shared_volume(self):
         config = json.loads((REPO / ".devcontainer" / "devcontainer.json").read_text())
         self.assertIn("source=crux-host-cache,target=/opt/crux-cache,type=volume", config["mounts"])
-        self.assertEqual("/opt/crux-cache/west-cache", config["containerEnv"]["CRUX_WEST_CACHE"])
+        # A developer setting with the volume folder as its default: the cache serves the workspaces
+        # of one computer, so scripts/ci/devcontainer-exec.sh, which copies only the fixed values,
+        # leaves it off in CI.
+        self.assertEqual("${localEnv:CRUX_WEST_CACHE:/opt/crux-cache/west-cache}",
+                         config["containerEnv"]["CRUX_WEST_CACHE"])
 
     def move_repo(self, name):
         self.repo = self.repo.rename(self.workspace / name)
