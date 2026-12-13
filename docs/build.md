@@ -19,6 +19,7 @@ Linux Host is a development and test composition, **not** a qualified production
 **First set-up:** read [Getting started](getting-started.md) first. It covers the Git clone, the folder layout and the folder name the scripts require, Windows with WSL2, line endings, network access, and disk and memory. [Network behind a proxy](#network-behind-a-proxy) below covers a proxy.
 
 Use the repository's [Dev Container](../.devcontainer/devcontainer.json) with Docker and VS Code's Dev Containers extension.
+A product may build on this definition at the Crux revision it pins; see the Environment row of [Who owns what](product-composition.md#who-owns-what).
 Its pinned Ubuntu 24.04 amd64 environment includes Clang 18 and installs CMake 3.28.4, Ninja 1.11.1, west 1.5.0 and the documented Python tools.
 The container is configured for 2 CPUs and 4 GiB of memory.
 
