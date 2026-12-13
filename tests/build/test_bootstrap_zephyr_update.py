@@ -257,6 +257,7 @@ exit 0
                 self.assertEqual(git("rev-parse", "refs/heads/manifest-rev", cwd=cached), pins[name])
                 self.assertEqual(git("symbolic-ref", "HEAD", cwd=cached), "refs/heads/manifest-rev")
                 self.assertTrue(self.shallow(cached))
+                self.assertEqual(git("config", "--get", "crux.westCache", cwd=cached), "true")
         self.assertEqual(git("tag", cwd=self.root / "west-cache" / "zephyr"), "v9.9.9")
 
     def test_a_clone_from_the_cache_has_the_pin_and_tag_without_the_upstream(self):
@@ -303,6 +304,36 @@ exit 0
         self.assertOk(result)
         self.assertIn("warning: could not store", result.stderr)
         self.assertRegex(result.stdout, r"zephyr \[1/2\] ok \(\d+s\)")
+
+    def test_a_checkout_at_an_entry_path_is_never_replaced(self):
+        # CRUX_WEST_CACHE naming a real workspace must not delete its checkout and its changes.
+        self.fetched("zephyr", shallow=True)
+        other = self.root / "west-cache" / "zephyr"
+        git("init", "-q", str(other))
+        git(*GIT_ID, "commit", "-q", "--allow-empty", "-m", "someone's work", cwd=other)
+        (other / "uncommitted.c").write_text("work\n")
+        result = self.cache_run()
+        self.assertTrue((other / "uncommitted.c").exists())
+        self.assertEqual(git("log", "--format=%s", cwd=other), "someone's work")
+        self.assertIn("warning: could not store zephyr", result.stderr)
+
+    def test_a_bare_repository_that_the_script_did_not_make_is_kept(self):
+        self.fetched("zephyr", shallow=True)
+        other = self.root / "west-cache" / "zephyr"
+        git("init", "-q", "--bare", str(other))
+        result = self.cache_run()
+        self.assertEqual(git("config", "--get", "core.bare", cwd=other), "true")
+        self.assertNotEqual(subprocess.run(["git", "--git-dir", str(other), "config", "--get", "crux.westCache"],
+                                           capture_output=True).returncode, 0)
+        self.assertIn("warning: could not store zephyr", result.stderr)
+
+    def test_a_relative_cache_path_is_refused_with_a_warning(self):
+        self.fetched("zephyr", shallow=True)
+        result = self.run_script(CRUX_WEST_CACHE="west-cache")
+        self.assertOk(result)
+        self.assertNotIn("--path-cache", self.update_call())
+        self.assertIn("CRUX_WEST_CACHE must be an absolute path", result.stderr)
+        self.assertFalse((self.repo / "west-cache").exists())
 
     def test_the_dev_container_keeps_the_cache_in_the_shared_volume(self):
         config = json.loads((REPO / ".devcontainer" / "devcontainer.json").read_text())

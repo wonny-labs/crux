@@ -187,8 +187,13 @@ A second workspace on the same computer copies the west projects from a local ca
 - The `zephyr` set-up step keeps the pinned commit of each west project, with its tags, in `/opt/crux-cache/west-cache`, the default of `CRUX_WEST_CACHE` in `devcontainer.json`; set `CRUX_WEST_CACHE` in the shell that starts VS Code to name another folder in the container. The default folder is in the cache volume `crux-host-cache`, which every Crux Dev Container on the computer mounts and which a rebuild keeps.
 - In a new workspace, `west update` clones each project from that cache (`west update --path-cache`; `west update --help` describes the caches), then points its remote to GitHub again. Only a pin that the cache does not hold is fetched from GitHub.
 - The cache holds one pin per project, the one of the workspace that ran the step last, at depth 1: about 215 MB of Git data for the pins in `west.yml` ([Follow the progress](#follow-the-progress)). Delete the folder to free the space; the next set-up fills it again.
+- The set-up replaces only cache entries that it made. It never replaces another folder at an entry's path, such as a workspace checkout; it prints a warning instead. `CRUX_WEST_CACHE` must be an absolute path.
 
-A workspace that was set up before the cache existed fills it the next time its `zephyr` step runs. To fill it now, run `scripts/bootstrap-zephyr.sh` from `/workspace/crux`; it fetches no west project that the workspace already has.
+To fill the cache from a workspace that was set up before the cache existed, run this once from `/workspace/crux`. It fetches no west project that the workspace already has:
+
+~~~sh
+scripts/bootstrap-zephyr.sh
+~~~
 
 ### Open and rebuild the container
 
@@ -209,7 +214,7 @@ docker login registry.example.com                       # your organisation's re
 export CRUX_DEVCONTAINER_IMAGE=registry.example.com/team/crux-dev:main
 ~~~
 
-`devcontainer.json` passes the image as `build.cacheFrom`, so the build still runs from the Dockerfile of your clone. Docker reuses each step of the published image whose inputs are the same and builds the others, so a published image that is older than your clone only saves less time. The J-Link step always runs on your computer, because the published image holds no SEGGER software. If your `.devcontainer/certs/` differs from the publisher's, the steps from the organisation CA step on can run on your computer as well. If the build stops at the registry, unset `CRUX_DEVCONTAINER_IMAGE` and build again.
+`devcontainer.json` passes the image as `build.cacheFrom`, so the build still runs from the Dockerfile of your clone. Docker reuses the steps of the published image up to the first step whose inputs differ; that step and every later one build on your computer. So a published image that is older than your clone only saves less time. The reused steps come from the registry, so use only a registry your organisation controls. The J-Link step always runs on your computer, because the published image holds no SEGGER software. If your `.devcontainer/certs/` differs from the publisher's, the steps from the organisation CA step on can run on your computer as well. If the build stops at the registry, unset `CRUX_DEVCONTAINER_IMAGE` and build again.
 
 To publish the image, from the clone at the revision to publish, after `docker login` with an account that may push (Docker with BuildKit):
 
@@ -217,7 +222,7 @@ To publish the image, from the clone at the revision to publish, after `docker l
 CRUX_DEVCONTAINER_IMAGE=registry.example.com/team/crux-dev:main scripts/devcontainer-image.sh publish
 ~~~
 
-It builds the `dev` stage for `linux/amd64` without the layer cache, so the image gets the current Ubuntu packages, stores the build cache data in the image (`BUILDKIT_INLINE_CACHE=1`) and pushes it. It builds with `CRUX_JLINK=0` and stops if `.devcontainer/jlink/packages/` holds a package, because the image must not carry SEGGER software. An organisation CA in `.devcontainer/certs/` is installed in the image. `scripts/devcontainer-image.sh build` builds the same image without the push and with the layer cache. Publish again after a change under `.devcontainer/` reaches the branch your team uses, and at least once a month for security updates. The registry, its address and its accounts are your organisation's; the repository holds none of them.
+It builds the `dev` stage for `linux/amd64` without the layer cache, so the image gets the current Ubuntu packages, stores the build cache data in the image (`BUILDKIT_INLINE_CACHE=1`) and pushes it. It builds with `CRUX_JLINK=0` and stops if `.devcontainer/jlink/` holds a file that Git does not track, such as a J-Link package, because the image must not carry SEGGER software. An organisation CA in `.devcontainer/certs/` is installed in the image. `scripts/devcontainer-image.sh build` builds the same image without the push and with the layer cache. Publish again after a change under `.devcontainer/` reaches the branch your team uses, and at least once a month for security updates. The registry, its address and its accounts are your organisation's; the repository holds none of them.
 
 ### The framework
 

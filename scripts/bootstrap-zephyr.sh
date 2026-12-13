@@ -29,6 +29,11 @@ repo="$(git rev-parse --show-toplevel)"
 workspace="${CRUX_WORKSPACE:-$(dirname "$repo")}"
 cache_dir="${CRUX_CACHE_DIR:-${repo}/../.crux-cache}"
 west_cache="${CRUX_WEST_CACHE:-}"
+if [[ -n "$west_cache" && "$west_cache" != /* ]]; then
+    printf 'warning: CRUX_WEST_CACHE must be an absolute path, not %s, so the west cache is not used. See docs/getting-started.md#seed-a-new-workspace\n' \
+        "$west_cache" >&2
+    west_cache=
+fi
 python_bin="${CRUX_PYTHON:-python3}"
 heartbeat_seconds="${CRUX_BOOTSTRAP_HEARTBEAT:-30}"
 if [[ ! "$heartbeat_seconds" =~ ^[1-9][0-9]*$ ]]; then
@@ -219,43 +224,67 @@ west_update() {
     if [[ "${CRUX_WEST_FULL_HISTORY:-}" == 1 ]]; then
         complete_history || return
     fi
-    release_tag
+    release_tag || return
     if [[ -n "$west_cache" ]]; then
         fill_cache
     fi
 }
 
-# cache_project <checkout> <cache entry>: make the cache entry a bare repository that holds the
-# checkout's HEAD as manifest-rev, depth 1, with the tags on it. An entry that already holds that
-# commit stays; another one is built beside it and then replaces it, so the cache keeps one pin per
-# project and never a half-written entry.
+# cache_project <checkout> <cache entry>: make the cache entry a bare repository, marked with
+# crux.westCache=true, that holds the checkout's HEAD as manifest-rev, depth 1, with the tags on it.
+# An entry that already holds that commit and those tags stays; another one is built beside it and
+# then replaces it, so the cache keeps one pin per project and never a half-written entry. Anything
+# else at the entry path, such as a checkout or a repository this script did not make, is never
+# replaced: the function prints why and fails.
 cache_project() {
-    local path=$1 entry=$2 pin new tag
+    local path=$1 entry=$2 pin tags new old tag
     pin=$(git -C "$path" rev-parse HEAD) || return
-    if [[ "$(git -C "$entry" rev-parse -q --verify refs/heads/manifest-rev 2>/dev/null)" == "$pin" ]]; then
-        return 0
+    tags=$(git -C "$path" tag --points-at HEAD) || return
+    if [[ -e "$entry" ]]; then
+        # --git-dir, not -C: -C would also find a repository in a parent folder.
+        if [[ "$(git --git-dir="$entry" config --get crux.westCache 2>/dev/null)" != true ]]; then
+            printf '%s is not a west cache entry that this script made' "$entry"
+            return 1
+        fi
+        if [[ "$(git --git-dir="$entry" rev-parse -q --verify refs/heads/manifest-rev 2>/dev/null)" == "$pin" &&
+            "$(git --git-dir="$entry" tag --points-at "$pin" 2>/dev/null)" == "$tags" ]]; then
+            return 0
+        fi
     fi
     # Containers that share the cache volume have their own process IDs, so mktemp names the folder.
     # mktemp makes the folder private; the entry gets the usual folder permissions.
     mkdir -p "$(dirname "$entry")" && new=$(mktemp -d "$entry.new.XXXXXX") || return
-    chmod 755 "$new" && git init -q --bare "$new" &&
-        git -C "$new" fetch -q --depth=1 --no-tags -- "$path" "HEAD:refs/heads/manifest-rev" &&
-        git -C "$new" symbolic-ref HEAD refs/heads/manifest-rev || { rm -rf "$new"; return 1; }
-    for tag in $(git -C "$path" tag --points-at HEAD); do
-        git -C "$new" fetch -q --depth=1 --no-tags -- "$path" "refs/tags/$tag:refs/tags/$tag" ||
-            { rm -rf "$new"; return 1; }
+    if ! { chmod 755 "$new" && git init -q --bare "$new" &&
+        git --git-dir="$new" fetch -q --depth=1 --no-tags -- "$path" "HEAD:refs/heads/manifest-rev" &&
+        git --git-dir="$new" symbolic-ref HEAD refs/heads/manifest-rev; } >/dev/null 2>&1; then
+        rm -rf "$new"
+        printf 'git could not copy %s' "$path"
+        return 1
+    fi
+    for tag in $tags; do
+        if ! git --git-dir="$new" fetch -q --depth=1 --no-tags -- "$path" "refs/tags/$tag:refs/tags/$tag" >/dev/null 2>&1; then
+            rm -rf "$new"
+            printf 'git could not copy the tag %s of %s' "$tag" "$path"
+            return 1
+        fi
     done
-    rm -rf "$entry" && mv "$new" "$entry"
+    git --git-dir="$new" config crux.westCache true || { rm -rf "$new"; return 1; }
+    # Move the old entry aside first, so mv never moves the new one into an entry that exists.
+    if [[ -e "$entry" ]]; then
+        old=$(mktemp -d "$entry.old.XXXXXX") && mv "$entry" "$old/entry" || { rm -rf "$new"; return 1; }
+    fi
+    mv "$new" "$entry" || { rm -rf "$new"; return 1; }
+    [[ -z "${old:-}" ]] || rm -rf "$old"
 }
 
 # fill_cache: store the pin of every project of the workspace in $west_cache.
 fill_cache() {
-    local name path rest stored=0
+    local name path rest stored=0 why
     while read -r name path rest; do
         [[ -n "$name" && -e "$path/.git" && "$path" == "$workspace"/* ]] || continue
-        if ! cache_project "$path" "$west_cache/${path#"$workspace"/}" 2>/dev/null; then
-            printf 'warning: could not store %s in the west cache %s; a new workspace fetches it from its remote.\n' \
-                "$name" "$west_cache" >&2
+        if ! why=$(cache_project "$path" "$west_cache/${path#"$workspace"/}"); then
+            printf 'warning: could not store %s in the west cache: %s. A new workspace fetches it from its remote. See docs/getting-started.md#seed-a-new-workspace\n' \
+                "$name" "${why:-$west_cache cannot be written}" >&2
             continue
         fi
         stored=$((stored + 1))

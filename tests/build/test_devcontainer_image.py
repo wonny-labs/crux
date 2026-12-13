@@ -74,6 +74,11 @@ class Sandbox:
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / name).write_text("x\n")
         shutil.copy(DEVCONTAINER, self.repo / ".devcontainer/devcontainer.json")
+        (self.repo / ".devcontainer/jlink/install-jlink.sh").write_text("#!/bin/sh\n")
+        git = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "inputs"], check=True)
         self.bin = root / "bin"
         self.bin.mkdir()
         docker = self.bin / "docker"
@@ -135,16 +140,20 @@ class ScriptTest(unittest.TestCase):
                 self.assertEqual([], self.box.docker_calls())
 
     def test_a_j_link_package_stops_it_before_the_build(self):
-        package = self.box.repo / ".devcontainer/jlink/packages/JLink_Linux_V996a_x86_64.deb"
-        package.write_text("package\n")
-        for mode in ["build", "publish"]:
-            with self.subTest(mode=mode):
-                result = self.box.run(mode, CRUX_DEVCONTAINER_IMAGE=IMAGE)
-                self.assertEqual(1, result.returncode)
-                self.assertIn("JLink_Linux_V996a_x86_64.deb", result.stderr)
-                self.assertIn(DOC, result.stderr)
-                self.assertEqual([], self.box.docker_calls())
-        self.assertTrue(package.exists())
+        # The Dockerfile copies all of .devcontainer/jlink/, so any file that Git does not track
+        # there would reach an image layer.
+        for folder in [".devcontainer/jlink/packages", ".devcontainer/jlink"]:
+            package = self.box.repo / folder / "JLink_Linux_V996a_x86_64.deb"
+            package.write_text("package\n")
+            for mode in ["build", "publish"]:
+                with self.subTest(folder=folder, mode=mode):
+                    result = self.box.run(mode, CRUX_DEVCONTAINER_IMAGE=IMAGE)
+                    self.assertEqual(1, result.returncode)
+                    self.assertIn(f"{folder}/JLink_Linux_V996a_x86_64.deb", result.stderr)
+                    self.assertIn(DOC, result.stderr)
+                    self.assertEqual([], self.box.docker_calls())
+            self.assertTrue(package.exists())
+            package.unlink()
 
     def test_a_failed_build_pushes_nothing(self):
         result = self.box.run("publish", CRUX_DEVCONTAINER_IMAGE=IMAGE, STUB_BUILD="1")

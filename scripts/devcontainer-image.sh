@@ -36,12 +36,16 @@ if [[ "$image" == *://* ]]; then
     exit 2
 fi
 
-# The Dockerfile copies .devcontainer/jlink/ into an image layer, so a package placed there would
-# be published even though CRUX_JLINK=0 does not install it.
-packages=$(find .devcontainer/jlink/packages -type f ! -name README.md ! -name .gitignore 2>/dev/null | sort)
-if [[ -n "$packages" ]]; then
-    printf 'error: %s would be copied into the image. Move it out of .devcontainer/jlink/packages/ before you build the image to publish. See %s.\n' \
-        "$(printf '%s' "$packages" | tr '\n' ' ')" "$doc" >&2
+# The Dockerfile copies all of .devcontainer/jlink/ into an image layer, so any file there that Git
+# does not track, such as a J-Link package, would be published even though CRUX_JLINK=0 does not
+# install it. --others lists ignored files too.
+if ! extra=$(git ls-files --others -- .devcontainer/jlink); then
+    printf 'error: Git cannot list .devcontainer/jlink/. Run this from a clone of the repository. See %s.\n' "$doc" >&2
+    exit 2
+fi
+if [[ -n "$extra" ]]; then
+    printf 'error: %s would be copied into the image. Move it out of .devcontainer/jlink/ before you build the image to publish. See %s.\n' \
+        "$(printf '%s' "$extra" | tr '\n' ' ')" "$doc" >&2
     exit 1
 fi
 
