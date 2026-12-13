@@ -37,9 +37,9 @@
  *                   when start returns, or when the step decides not to call it.
  * Each step from storage access on has a software deadline (Kconfig), which the supervisor
  * enforces. Without an application the two management steps run one after the other. The network
- * interface is up before main() (the Zephyr network configuration library), and Crux Logging needs
- * no start. A step after the clock that fails is reported and the controller runs without that
- * service.
+ * interface has its static address before main() (the Zephyr network configuration library, which
+ * does not wait for the link), and Crux Logging needs no start. A step after the clock that fails
+ * is reported and the controller runs without that service.
  *
  * The application thread (app_port.h) runs init, start and stop, and the operator stop and start
  * and the stop of a reported fault after startup; the supervisor calls safe_state after it has
