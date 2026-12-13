@@ -127,7 +127,9 @@ ZTEST(update_agent_native, test_request_then_confirm)
 
     struct boot_swap_state requested = trailer(1);
     zassert_equal(requested.magic, BOOT_MAGIC_GOOD, "no request magic");
-    zassert_equal(requested.swap_type, BOOT_SWAP_TYPE_TEST, "not a test request");
+    /* The revert variant of boot_set_next writes no swap information (CMakeLists.txt). */
+    zassert_equal(requested.swap_type, BOOT_SWAP_TYPE_NONE, "the request wrote swap information");
+    zassert_equal(requested.copy_done, BOOT_FLAG_UNSET, "the request wrote copy_done");
     zassert_equal(requested.image_ok, BOOT_FLAG_UNSET, "the request confirmed the image");
     crux_image_attempt_t attempt;
     zassert_true(record_get(&attempt) && attempt.requested && attempt.slot == 1, "no record");

@@ -33,3 +33,10 @@ target_include_directories(app PRIVATE src
     ${repo}/tests/image_state)
 target_link_libraries(app PRIVATE crux::update_agent MCUBOOT_BOOTUTIL)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
+# Build bootutil, the image state provider and the suite as an application of RAM load with revert
+# builds them: with MCUBOOT_BOOTUTIL_LIB_FOR_REVERT, so boot_set_next is the revert variant. A real
+# application gets the define from mcuboot_config.h when Zephyr selects
+# CONFIG_MCUBOOT_BOOTUTIL_LIB_FOR_REVERT for CONFIG_MCUBOOT_BOOTLOADER_MODE_RAM_LOAD_WITH_REVERT.
+# That mode cannot be selected here: Zephyr's dfu/boot/mcuboot.c then reads the running slot through
+# blinfo_lookup(), whose retained memory native_sim does not have.
+zephyr_compile_definitions(MCUBOOT_BOOTUTIL_LIB_FOR_REVERT)
