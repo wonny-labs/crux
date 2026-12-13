@@ -42,6 +42,7 @@
     "docs/credential-store.md": "reference",
     "docs/dependency-review-fatfs-r0.16.md": "record",
     "docs/dependency-review-mbed-tls-4.1.1.md": "record",
+    "docs/dependency-review-mbed-tls-4.1.2.md": "record",
     "docs/dependency-review-wolf-pins.md": "record",
     "docs/dependency-review.md": "how-to",
     "docs/design/logging-design.md": "reference",
