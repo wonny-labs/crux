@@ -117,6 +117,16 @@ if(CONFIG_CRUX_SYSTEM)
         "${CMAKE_CURRENT_BINARY_DIR}/system")
 endif()
 
+if(CONFIG_CRUX_IMAGE_STATE)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/image_state/ports/zephyr"
+        "${CMAKE_CURRENT_BINARY_DIR}/image_state")
+endif()
+
+if(CONFIG_CRUX_UPDATE_AGENT)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/update_agent/ports/zephyr"
+        "${CMAKE_CURRENT_BINARY_DIR}/update_agent")
+endif()
+
 if(CONFIG_CRUX_FILE_SIMULATOR OR CONFIG_CRUX_FILE_FATFS_SIMULATOR OR
    CONFIG_CRUX_FILE_FATFS_SDMMC OR CONFIG_CRUX_FILE_FATFS_RAM_DISK OR
    CONFIG_CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK OR CONFIG_CRUX_FILE_RELIANCE_EDGE OR
@@ -161,6 +171,11 @@ endif()
 if(CONFIG_CRUX_FS_RELIANCE_EDGE)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/fs/reliance_edge"
         "${CMAKE_CURRENT_BINARY_DIR}/fs_reliance_edge")
+endif()
+
+if(CONFIG_CRUX_FLASH_DISK)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/drivers/flash"
+        "${CMAKE_CURRENT_BINARY_DIR}/drivers_flash")
 endif()
 
 # Either Settings File selection of Configuration: on Reliance Edge (CRUX_CONFIGURATION_SETTINGS_FILE)
@@ -309,3 +324,7 @@ if(CONFIG_CRUX_SSH)
                             "add components/ssh/ports/zephyr/wolf-ssh.conf to EXTRA_CONF_FILE")
     endif()
 endif()
+
+# The optional framework (ADR-0032). Added in every build so that crux_framework_image() exists and
+# refuses a build without CONFIG_CRUX_FRAMEWORK; the framework's own file builds nothing without it.
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../framework" "${CMAKE_CURRENT_BINARY_DIR}/framework")

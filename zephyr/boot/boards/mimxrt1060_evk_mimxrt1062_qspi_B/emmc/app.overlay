@@ -1,0 +1,77 @@
+/* eMMC boot composition, application image (docs/boot-emmc-boot-path.md). Build only.
+ * The RT1060-EVKB is the reference board and has no eMMC; the image must not be programmed to an
+ * EVKB. The application keeps the board's zephyr,flash, from which imgtool takes its alignment. */
+
+/delete-node/ &slot0_partition;
+/delete-node/ &slot1_partition;
+
+/ {
+	/* Slots in the eMMC user area, on 4 KiB pages of the flash-disk driver. Same in both images,
+	 * so that imgtool and MCUboot use the same slot size. The first 8 MiB stay free for a
+	 * first-stage image and a partition table, and each slot starts on an 8 MiB boundary.
+	 * PROVISIONAL: the offsets and the 3 MiB size change when the product's eMMC inputs are known.
+	 * MCUboot adds each partition's reg to the address of the driver node (DT_FIXED_PARTITION_ADDR),
+	 * so the node has address 0 under a parent with no size, as an SPI NOR has on its chip select:
+	 * the device is not memory mapped. */
+	emmc_flash_disks {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		emmc_flash: flash-disk@0 {
+			reg = <0>;
+			compatible = "crux,flash-disk";
+			disk-name = "MMC";
+			write-block-size = <512>;
+			erase-block-size = <4096>;
+			status = "okay";
+
+			partitions {
+				compatible = "fixed-partitions";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				slot0_partition: partition@800000 {
+					label = "image-0";
+					reg = <0x00800000 0x00300000>;
+				};
+				slot1_partition: partition@1000000 {
+					label = "image-1";
+					reg = <0x01000000 0x00300000>;
+				};
+			};
+		};
+	};
+
+	retained_sram: sram@2027ff00 {
+		compatible = "zephyr,memory-region", "mmio-sram";
+		reg = <0x2027ff00 0x100>;
+		ranges = <0x0 0x2027ff00 0x100>;
+		zephyr,memory-region = "RetainedMem";
+		status = "okay";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		retainedmem {
+			compatible = "zephyr,retained-ram";
+			status = "okay";
+			ranges;
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			boot_info0: boot_info@0 {
+				compatible = "zephyr,retention";
+				status = "okay";
+				reg = <0x0 0x100>;
+			};
+		};
+	};
+
+	chosen {
+		zephyr,bootloader-info = &boot_info0;
+	};
+};
+
+/* The retained region must not be part of any image's RAM. */
+&ocram2 {
+	reg = <0x20200000 0x7ff00>;
+};

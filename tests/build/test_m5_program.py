@@ -8,10 +8,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'target'))
-import capture_m3
+import capture_probe
 import capture_m5_network as runner
 import program_m5_image as program
-from capture_m3 import HardwareStop
+from capture_probe import HardwareStop
 
 GOOD = 'CPUID register: 0x411FC271\nDPIDR: 0x0BD11477\nS/N: 602003106\nCortex-M7\nVTref = 3.300 V\n'
 OK = GOOD + 'Verify successful\n'
@@ -299,7 +299,7 @@ class Restore(Case):
             holder['order'] = list(self.commands)
             receiver = holder.setdefault('receiver', FakeReceiver(port, None))
             receiver.rows = rows
-            with patch.object(capture_m3, 'drain') as drain:
+            with patch.object(capture_probe, 'drain') as drain:
                 observation = program.Observation(self.root / 'cap', 'ec94fbe0123a', port, lambda p, d: receiver, sleep=lambda s: None, seconds=1)
             holder['drain'] = drain.called
             return observation
@@ -427,7 +427,7 @@ class RealParts(Case):
     def wired(self, session=None):
         import os
         from types import ModuleType
-        import capture_m3_network as m3net
+        import capture_probe_network as m3net
         serial = ModuleType('serial'); serial.__path__ = []
         port = Port(); port.fileno = lambda: 7
         serial.Serial = lambda *a, **k: port
@@ -447,9 +447,9 @@ class RealParts(Case):
         patches = [patch.dict(sys.modules, self.modules),
                    patch.object(m3net, 'guard_check', lambda *a, **k: self.owner_calls.append('guard')),
                    patch.object(m3net, 'run_checked', lambda command, path: iface if command[0] == 'ifconfig' else service),
-                   patch.object(capture_m3, 'check_owners', lambda *a: self.owner_calls.append('owners')),
-                   patch.object(capture_m3, 'select_uart', lambda *a: None),
-                   patch.object(capture_m3, 'inventory', inventory),
+                   patch.object(capture_probe, 'check_owners', lambda *a: self.owner_calls.append('owners')),
+                   patch.object(capture_probe, 'select_uart', lambda *a: None),
+                   patch.object(capture_probe, 'inventory', inventory),
                    patch.object(program.fcntl, 'flock', lambda *a: None), patch.object(program.fcntl, 'ioctl', lambda *a: None)]
         for item in patches:
             item.start()
@@ -459,7 +459,7 @@ class RealParts(Case):
         self.inventories['ps'] = host_fixtures.completed('ps_axo_system_processes')
         self.directory.mkdir()
         if session is None:                             # a guard that runs for two more hours, the guard's default lifetime
-            session = dict(deadline=program.m3_clock.monotonic() + 7200)
+            session = dict(deadline=program.probe_clock.monotonic() + 7200)
         return program.real_parts(SimpleNamespace(evidence=self.directory), session), port
 
     def test_unowned_before_and_self_owned_after_acquisition(self):
@@ -511,7 +511,7 @@ class RealParts(Case):
             output.write_text(text)
             raise HardwareStop('Probe diagnostic; stop hardware changes')       # as the M3 wrapper does after a zero exit
         output = self.directory / 'load.log'
-        with patch.object(capture_m3, 'commander', commander):
+        with patch.object(capture_probe, 'commander', commander):
             self.assertEqual(probe(commands, output, 30), text)
         record = json.loads(output.with_suffix('.diagnostic-accepted.json').read_text())
         self.assertEqual(record['diagnostic'], '****** Error: Could not start CPU core. (ErrorCode: -1)')
@@ -525,7 +525,7 @@ class RealParts(Case):
         def commander(probe_id, given, output, seconds):
             output.write_text(text)
             raise HardwareStop('Probe diagnostic; stop hardware changes')
-        with patch.object(capture_m3, 'commander', commander):
+        with patch.object(capture_probe, 'commander', commander):
             self.assertEqual(probe(commands, self.directory / 'halted.log', 30), text)
 
     def test_any_other_diagnostic_or_context_still_stops(self):
@@ -559,7 +559,7 @@ class RealParts(Case):
                     output.write_text(text)
                     raise HardwareStop('Probe diagnostic; stop hardware changes')
                 output = self.directory / ('case%d.log' % number)         # one output per case: a wrong acceptance cannot leak into the next
-                with patch.object(capture_m3, 'commander', commander):
+                with patch.object(capture_probe, 'commander', commander):
                     with self.assertRaisesRegex(HardwareStop, 'Probe diagnostic'):
                         probe(commands, output, 30)
                 self.assertFalse(output.with_suffix('.diagnostic-accepted.json').exists())
@@ -575,7 +575,7 @@ class RealParts(Case):
                 def commander(probe_id, given, output, seconds, message=message):
                     output.write_text(real)
                     raise HardwareStop(message)
-                with patch.object(capture_m3, 'commander', commander):
+                with patch.object(capture_probe, 'commander', commander):
                     with self.assertRaisesRegex(HardwareStop, message.split(';')[0]):
                         probe('verifybin "<image>.bin", 0x60000000\nq\n', self.directory / 'y.log', 30)
 
@@ -585,10 +585,10 @@ class RealParts(Case):
         def commander(probe_id, given, output, seconds):
             seen.append((probe_id, seconds))
             return GOOD
-        with patch.object(capture_m3, 'commander', commander):
+        with patch.object(capture_probe, 'commander', commander):
             probe('q\n', self.directory / 'z.log', 60)
         self.assertEqual(seen, [(runner.PROBE, 60)])
-        import capture_m3_network as m3net
+        import capture_probe_network as m3net
         with patch.object(m3net, 'guard_check', lambda session, directory, label, remaining, **k: guards.append(remaining)):
             preconditions(self.directory, 'g')
         self.assertEqual(guards, [program.GUARD_SECONDS])

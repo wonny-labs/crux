@@ -170,8 +170,9 @@ example `include_adapter.c`); clang-tidy must never run on them.
 
 ### Headers
 
-`HeaderFilterRegex` is `.*(components|samples|tests)/.*`, so every one of the 248 repository headers
-matches and is reported when an analysed source includes it.
+`HeaderFilterRegex` is `.*/(components|framework|samples|tests)/.*`, so every one of the 248 repository headers
+matches and is reported when an analysed source includes it. The `framework` directory serves the framework's analysis
+(`scripts/framework/analyze_host.py`), which reads the same file; the counts in this section cover the Crux headers only.
 
 | Measure | Count |
 |---|---|

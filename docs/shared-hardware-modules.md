@@ -55,8 +55,8 @@ The product driver kit (`docs/writing-a-product-driver.md`, added separately) de
 ## Versions and pins
 
 - **Module tags.** The module uses SemVer tags, `vMAJOR.MINOR.PATCH`. A change to a compatible string, a binding property or a Kconfig symbol that a product uses is a major change. A new driver or board is a minor change.
-- **Pins.** The organisation manifest pins the module by full SHA, with the tag in a comment, as the [Product Composition Guide](product-composition.md#soft-forks) asks for forks. A product pins the organisation manifest by tag or SHA for a release.
-- **One Zephyr baseline per organisation.** The module is built against one Crux revision and therefore one Zephyr revision: the ones the organisation manifest pins. Every product that imports the organisation manifest gets the same Crux and Zephyr. A product that needs another Zephyr overrides it and owns the result, as for a [Zephyr patch release](product-composition.md#taking-a-zephyr-patch-release); the module's CI does not cover that build.
+- **Pins.** The organisation manifest pins the module by full SHA, with the tag in a comment, as [Soft forks](third-party-code.md#soft-forks) asks for forks. A product pins the organisation manifest by tag or SHA for a release.
+- **One Zephyr baseline per organisation.** The module is built against one Crux revision and therefore one Zephyr revision: the ones the organisation manifest pins. Every product that imports the organisation manifest gets the same Crux and Zephyr. A product that needs another Zephyr overrides it and owns the result, as for a [Zephyr patch release](product-dependencies.md#taking-a-zephyr-patch-release); the module's CI does not cover that build.
 - **Moving the baseline.** Run the module's CI against the new Crux pin first, fix the module, tag it, and then move the Crux and module pins in the organisation manifest together. [`ci/west.yml`](../templates/hardware-module/ci/west.yml) follows `acme-manifest` at `main`, so on its own it tests the baseline the organisation already has. To test a new Crux pin before the organisation moves, either push a branch of `acme-manifest` with the new Crux pin and set `revision:` in `ci/west.yml` to that branch on a module branch, or add a temporary `crux` entry with the new revision and `import: true` to `ci/west.yml` on a module branch (an entry in the importing manifest beats the imported one of the same name, as the [organisation manifest README](../templates/organisation-manifest/README.md) explains). Neither change is merged into the module's main branch.
 - **Compatibility record.** The module's release notes name the Crux revision and the Zephyr release each tag was built and tested with.
 
@@ -76,14 +76,14 @@ The module's CI never flashes or runs a board. A board run is a hardware operati
 - **Confidential code.** Code under an NDA or a confidential vendor licence stays on a private remote of the organisation and never goes into a public repository, Crux included. It may go into the module only if every product that imports the module may receive it.
 - **Private remotes.** The organisation manifest names the internal host as a remote (`acme`, `https://git.example/scm/acme`). CI reads it with a read-only token limited to the repositories the workspace needs. Use `https://` URLs: `ssh://` URLs lose the purl in the SBOM ([SBOM](product-composition.md#sbom)).
 - **Vendor kits.** A module that compiles a vendor kit checks the kit tree against committed per-delivery hash lists and names the delivery it matched. [Vendor kits across repositories](vendor-kits.md) recommends how, together with the kit path rule and what a release records.
-- **Optional groups.** A module that needs a Crux optional group, such as `crux-secure-management`, says so. Each product checks the group's licence before it enables it ([Commercial editions](product-composition.md#commercial-editions)).
+- **Optional groups.** A module that needs a Crux optional group, such as `crux-secure-management`, says so. Each product checks the group's licence before it enables it ([Commercial editions](third-party-code.md#commercial-editions)).
 
 ## What a module changes in the checks
 
 - **`west crux-pins`.** The module, and the organisation manifest repository itself, are not part of the Crux contract, so the command reports them as `PRODUCT` and passes. An override of a Crux pin declared in the organisation manifest keeps its `crux-override` reason in each product and reports `OVERRIDE`. The command does not compare a product with its organisation manifest: a product that pins the module at another revision still sees `PRODUCT`. See the [organisation manifest README](../templates/organisation-manifest/README.md#what-west-crux-pins-reports) and [`west crux-pins`](product-composition.md#west-crux-pins).
 - **Build record and firmware identity.** The module is a west project, so the build record lists its commit with every other project. Adding the module adds its Kconfig symbols (at least `CONFIG_ACMECO_HW`) to `.config`, so `firmware_identity` changes even where the image does not. See [Identity](product-composition.md#identity).
 - **SBOM.** `west spdx` lists the module as a Zephyr module, with a purl from its URL. On an internal `https://` host the purl carries the host and path, so the outward SBOM must be reduced. See [SBOM](product-composition.md#sbom).
-- **Release bundle.** The lock file at the release tag lists the module's commit, so a release does not depend on the organisation manifest's later state ([Release](product-composition.md#release)).
+- **Release bundle.** The lock file at the release tag lists the module's commit, so a release does not depend on the organisation manifest's later state ([Release](product-release.md#release-flow)).
 
 ## Board names and `board: extend:`
 
@@ -99,11 +99,12 @@ Zephyr's hardware model v2 names a board target `<board>[@<revision>][/<qualifie
 
 ## Sysbuild and MCUboot
 
-With sysbuild, every image (the application and MCUboot) is an ordinary Zephyr build that runs module discovery on the same workspace. Read in Zephyr v4.4.0 source, not built:
+With [sysbuild](https://docs.zephyrproject.org/latest/build/sysbuild/index.html), every image (the application and MCUboot) is an ordinary Zephyr build that runs [module](https://docs.zephyrproject.org/latest/develop/modules.html) discovery on the same workspace.
+So a module's board root, devicetree root and `Kconfig` apply to each image.
+Sysbuild resolves the board from a module's board root before it starts the images, and passes the roots to the images through the CMake cache.
+This was read in Zephyr v4.4.0 source (`scripts/zephyr_module.py`, `cmake/modules/zephyr_module.cmake`, `share/sysbuild/cmake/modules/sysbuild_default.cmake` and `sysbuild_root.cmake`), not built.
 
-- `scripts/zephyr_module.py` writes the `board_root` and `dts_root` of each module into the build settings, and `cmake/modules/zephyr_module.cmake` reads them, in each image build.
-- Sysbuild itself includes `zephyr_module` and `boards` (`share/sysbuild/cmake/modules/sysbuild_default.cmake`), so it resolves a board from a module's `board_root` before it starts the images, and `sysbuild_root.cmake` passes the roots to the images through the CMake cache.
-- The module's `Kconfig` is sourced in each image. A driver symbol with `default y` and `depends on DT_HAS_<COMPAT>_ENABLED` is therefore enabled in MCUboot too when MCUboot's devicetree enables that node. Disable the node in MCUboot's overlay, or the driver in its configuration, when the boot loader must not carry it.
+A driver symbol with `default y` and `depends on DT_HAS_<COMPAT>_ENABLED` is therefore enabled in MCUboot too when MCUboot's devicetree enables that node. Disable the node in MCUboot's overlay, or the driver in its configuration, when the boot loader must not carry it.
 
 Not verified: a sysbuild build with the template module, and whether `-DZEPHYR_EXTRA_MODULES` given to sysbuild reaches each image.
 
@@ -119,7 +120,7 @@ Zephyr's own documentation: [modules](https://github.com/zephyrproject-rtos/zeph
 
 **What was run**
 
-- `tests/build/test_shared_hardware_templates.py` checks the structure of both templates and of this page, parses the manifests, and runs real west 1.4.0 on local throwaway repositories: `west manifest --validate`, the three-layer workspace, the module's CI workspace with each of its two manifests, a product that pins the module directly, and `west crux-pins` for each row of the organisation README's table. Fake repositories stand in for Crux, Zephyr and the modules. The Host CI job installs west 1.4.0 and PyYAML, so it runs the west tests too, without a Zephyr tree.
+- `tests/build/test_shared_hardware_templates.py` checks the structure of both templates and of this page, parses the manifests, and runs real west 1.5.0 on local throwaway repositories: `west manifest --validate`, the three-layer workspace, the module's CI workspace with each of its two manifests, a product that pins the module directly, and `west crux-pins` for each row of the organisation README's table. Fake repositories stand in for Crux, Zephyr and the modules. The Host CI job installs west 1.5.0 and PyYAML, so it runs the west tests too, without a Zephyr tree.
 
 **What was not run**
 

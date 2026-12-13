@@ -92,17 +92,17 @@ int main(int argc, char **argv)
     late = argc > 1 && strcmp(argv[1], "late") == 0;
     duplicate = argc > 1 && strcmp(argv[1], "duplicate") == 0;
     now = 100;
-    crux_m3_deferred_poll();
+    crux_probe_deferred_poll();
     assert(count == 0);
-    crux_m3_deferred_start();
-    crux_m3_deferred_start();
+    crux_probe_deferred_start();
+    crux_probe_deferred_start();
     assert(count == 1 &&
            strcmp(lines[0], "M3_OUTPUT_START monotonic_ms=100 window_ms=15000\n") == 0);
     now = 15099;
-    crux_m3_deferred_poll();
+    crux_probe_deferred_poll();
     assert(count == 1);
     now = 15100;
-    crux_m3_deferred_poll();
+    crux_probe_deferred_poll();
     unsigned int final = retained && !late ? 2 : 1;
     assert(strncmp(lines[final], "M3_OUTPUT_FINAL ", 16) == 0);
     assert(
@@ -119,10 +119,10 @@ int main(int argc, char **argv)
     }
     unsigned int previous = count;
     now = 20000;
-    crux_m3_deferred_poll();
+    crux_probe_deferred_poll();
     assert(count == previous);
     if (late) {
-        crux_m3_mdio_trace_observe();
+        crux_probe_mdio_trace_observe();
         assert(count == previous + 1);
         assert(strncmp(lines[count - 1], "M3_MDIO_FIRST_FAILURE ", 22) == 0);
     }

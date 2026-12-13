@@ -1,5 +1,7 @@
 # The management image for RT1060-EVK Rev B on the Mbed TLS profile
 
+Status: dated record, first written on 2026-11-15.
+
 Status: **Experimental.** A management image that is meant to **run** on the board, built here and never flashed or reset by anything in this repository. **Nothing in this document has run on a board.** What runs is the static Host checks of the image's text and the cross-build check (`scripts/test-management-mbed-rt1060.sh build`), which `psa-crypto.yml` runs, without flashing, on each pull request and push to `main` that changes more than documentation; everything on the board is for the team that runs it. It uses no Wolf stack, no SSH and no GPL source: HTTPS only, on Mbed TLS with TF-PSA-Crypto (Apache-2.0 option).
 
 It is a different image from the [bench image](rt1060-management-image-feasibility.md) of the Wolf profile. That image carries safety gates and **refuses to start by design**, and this one has none of them: see [what is different](#how-it-differs-from-the-bench-image).
@@ -19,7 +21,7 @@ It is a different image from the [bench image](rt1060-management-image-feasibili
 | Entropy | The i.MX RT TRNG through its driver, with the fail-closed correction of Zephyr's Mbed TLS glue | See [entropy](#entropy). |
 | Storage | A FatFs volume on a **RAM disk** of 512 KiB in SDRAM | **Nothing persists across a reset**: accounts, keys, certificate and configuration are made again at each boot. No card driver is in the image, so no card can be mounted or formatted. |
 
-Not in the image: SSH, SFTP, the serial console and command line (composed in no image), a first-account setup step, certificate replacement, events over HTTP, persistence of anything.
+Not in the image: SSH, SFTP, the serial console and command line (not composed in this image), a first-account setup step, certificate replacement, events over HTTP, persistence of anything.
 
 ## Where it lives, and why
 
@@ -54,7 +56,7 @@ Kconfig settings of the image: `CRUX_MBED_MGMT_IPV4_ADDRESS` (default `192.168.7
 
 ## The first account
 
-**The gap.** The first account may be created on the serial channel only, and no image composes the serial console, so there is no supported way to create one in this image. Without a first account nobody can log in. The serial setup step is not built ([management in a product](management-in-a-product.md)).
+**The gap.** The first account may be created on the serial channel only, and this image does not compose the serial console, so there is no supported way to create one in this image. Without a first account nobody can log in. The serial setup step is built: it runs on Host and on `native_sim` (`tests/native/cli_console` and the framework's interactive image), and the framework's images and the application template compose it ([management in a product](management-in-a-product.md)).
 
 **The test form.** `CONFIG_CRUX_MBED_MGMT_TEST_FIRST_ACCOUNT` is **off by default and named as test only**. Nothing selects it. When it is on, the build reads a password from the file named by the environment variable `CRUX_MBED_MGMT_PASSWORD_FILE` and refuses a missing file, a file inside any git work tree, a length outside 16 to 128 bytes and any byte that is not printable ASCII (so no trailing newline). It embeds the bytes by an assembler `.incbin`, so the plaintext is in the binary's read-only data and in no generated source, log or configuration file. At each boot, on an empty store, the image creates the account `admin` with the role `administrator`. The password is never printed. **The plaintext is in Flash**: a bench form, not a product's.
 
@@ -177,4 +179,4 @@ Every `native_sim` result about these services holds for the protocol and the co
 - The reboot route resets the board on request. Its event and wait are tested on the Host only.
 - A certificate and key are new at every boot, so a client sees a new fingerprint each time.
 - The certificate's validity starts at the module's fixed default date because no clock is trusted, and has no expiry.
-- Safari and Edge were never run against firmware, and a frontend is the product's: [management in a product](management-in-a-product.md#browsers).
+- Safari and Edge were never run against firmware, and a frontend is the product's: [browsers](secure-management-review.md#browsers).

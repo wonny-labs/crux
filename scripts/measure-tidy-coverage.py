@@ -32,7 +32,10 @@ from pathlib import Path
 OWNED_ROOTS = ("components", "samples", "tests", "web")
 SOURCE_SUFFIXES = (".c", ".cc", ".cpp", ".cxx")
 HEADER_SUFFIXES = (".h", ".hh", ".hpp")
-HEADER_FILTER = re.compile(r".*(components|samples|tests)/.*")
+# The header filter of the repository's one .clang-tidy, read from it so the two cannot differ.
+HEADER_FILTER = re.compile(re.search(
+    r"(?m)^HeaderFilterRegex: '(.*)'$",
+    (Path(__file__).resolve().parents[1] / ".clang-tidy").read_text()).group(1))
 # The primary database is the one the CI analysis step passes with `$build_dir`.
 PRIMARY = "host-debug"
 UNRESOLVED_DIRECTORY_VARIABLES = {"$build_dir": PRIMARY}
@@ -43,7 +46,7 @@ NOT_COMPILED_RULES = (
     ("zephyr-or-native_sim-only", re.compile(
         r"(^|/)(ports/zephyr|zephyr|zephyr_[a-z_]+|[a-z0-9_]+_zephyr|evkb|native_sim)(/|$)"
         r"|^tests/(native|zephyr)/|^tests/support/emmc_sim/"
-        r"|^samples/(storage_[a-z_]+|flash_safety_poc|product_template)/"
+        r"|^samples/(storage_[a-z_]+|flash_safety_poc)/"
         r"|^tests/(controller_integrated|controller_m3|controller_probe|controller_network|controller_network_stack|m5_integrated"
         r"|networking_physical|networking_physical_native|gpio_physical|psa_entropy)/"
         r"|^tests/external_application/main\.c$|^tests/execution/src/native\.c$"
@@ -425,6 +428,12 @@ class SelfTest(unittest.TestCase):
         entries.append({"directory": root, "file": "build/generated.c", "command": "cc"})
         Path(root, "build/linux/debug").mkdir(parents=True)
         Path(root, "build/linux/debug/compile_commands.json").write_text(json.dumps(entries))
+
+    def test_the_header_filter_is_the_one_of_clang_tidy(self) -> None:
+        config = (Path(__file__).resolve().parents[1] / ".clang-tidy").read_text()
+        pattern = re.search(r"(?m)^HeaderFilterRegex: '(.*)'$", config).group(1)
+        self.assertEqual(pattern, HEADER_FILTER.pattern)
+        self.assertTrue(HEADER_FILTER.match("/framework/include/crux/framework/x.h"))
 
     def test_measure(self) -> None:
         with tempfile.TemporaryDirectory() as root:

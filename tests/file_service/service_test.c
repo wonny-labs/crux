@@ -1,4 +1,5 @@
 #include "service_test.h"
+#include "../support/child_exit/child_exit.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -202,7 +203,7 @@ int run_child(void (*body)(void))
     assert(child >= 0);
     if (child == 0) {
         body();
-        _exit(0);
+        crux_test_child_exit(0);
     }
     int status = 0;
     assert(waitpid(child, &status, 0) == child);
@@ -223,7 +224,7 @@ void run_case(const char *name, void (*body)(void))
 
 void cut_now(void)
 {
-    _exit(CUT_EXIT);
+    crux_test_child_exit(CUT_EXIT);
 }
 
 int main(void)

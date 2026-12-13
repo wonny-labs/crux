@@ -39,6 +39,18 @@ RUN apt-get update \
     && install -d -o vscode -g vscode /opt/crux-cache \
     && install -d -o vscode -g vscode /home/vscode/.vscode-server /home/vscode/.vscode-server/extensions
 
+# 32-bit native_sim (the default native_sim/native target) needs a host compiler with
+# multilib support; scripts/test-storage-simulators.sh builds it. Zephyr's Ubuntu host
+# packages include gcc-multilib and g++-multilib, which do not exist on arm64, so they are
+# installed only in an amd64 image (tests/build/test_devcontainer_multilib.py checks it).
+# The step comes before the organisation CA step: the packages come from the same Ubuntu
+# archive as the step above, and a changed certificate then does not reinstall them.
+RUN if [ "$(dpkg --print-architecture)" = amd64 ]; then \
+        apt-get update \
+        && apt-get install -y --no-install-recommends gcc-multilib g++-multilib \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 # clangd user config: Zephyr headers sit outside the repository, where .clangd does not apply.
 # It removes the GCC options that Zephyr adds to native_sim builds; keep the list equal to the
 # unconditional fragment of .clangd (tests/build/test_vscode_workspace.py checks it).
@@ -73,18 +85,8 @@ RUN --mount=type=bind,source=.devcontainer/certs,target=/tmp/crux-certs \
     --mount=type=bind,source=.devcontainer/install-org-ca.sh,target=/tmp/crux-install-org-ca.sh \
     sh /tmp/crux-install-org-ca.sh /tmp/crux-certs
 
-# 32-bit native_sim (the default native_sim/native target) needs a host compiler with
-# multilib support; scripts/test-storage-simulators.sh builds it. Zephyr's Ubuntu host
-# packages include gcc-multilib and g++-multilib, which do not exist on arm64, so they are
-# installed only in an amd64 image (tests/build/test_devcontainer_multilib.py checks it).
-RUN if [ "$(dpkg --print-architecture)" = amd64 ]; then \
-        apt-get update \
-        && apt-get install -y --no-install-recommends gcc-multilib g++-multilib \
-        && rm -rf /var/lib/apt/lists/*; \
-    fi
-
 RUN python3 -m pip install --break-system-packages --no-cache-dir \
-        west==1.4.0 \
+        west==1.5.0 \
         pytest==9.0.3
 
 ENV CC=clang-18 \

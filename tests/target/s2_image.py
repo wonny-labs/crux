@@ -6,7 +6,7 @@ docs/board-image-profiles.md). Nothing here ran on a board. The checks need only
 Kconfig values and is checked there. The UART output of the image is unverified and nothing checks it here.
 """
 from pathlib import Path
-from m3_image import check_image_bytes, check_optimization, require
+from probe_image import check_image_bytes, check_optimization, require
 
 TARGET = 'mimxrt1060_evk@B//qspi'               # the target string of the S2 firmware identity
 MAIN_STACK_BYTES = 4160                         # CONFIG_MAIN_STACK_SIZE 4096 plus the 64-byte guard

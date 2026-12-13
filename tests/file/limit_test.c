@@ -3,6 +3,7 @@
  * root above its limit, provider failures, and the count after a restart. The cases that every
  * provider shares are in conformance.c.
  */
+#include "../support/child_exit/child_exit.h"
 #include "fake_file.h"
 #include "file_port.h"
 #include <assert.h>
@@ -281,7 +282,7 @@ static void test_failed_opens_and_removes_count_what_is_left(void)
 
 static void cut_now(void)
 {
-    _exit(3);
+    crux_test_child_exit(3);
 }
 
 static int run_child(void (*body)(void))
@@ -291,7 +292,7 @@ static int run_child(void (*body)(void))
     assert(child >= 0);
     if (child == 0) {
         body();
-        _exit(0);
+        crux_test_child_exit(0);
     }
     int status = 0;
     assert(waitpid(child, &status, 0) == child);

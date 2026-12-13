@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Crux release manifest",
-  "description": "PROVISIONAL: a first shape, not frozen before a product's first real release. What a product's release bundle records about one build, as hashes and identities only. Fields that only one product needs go in the optional extensions object. scripts/check-release-bundle.py applies the subset of keywords used here: type, required, properties, additionalProperties, pattern, minimum, const, enum and items.",
+  "description": "PROVISIONAL: a first shape, not frozen before a product's first real release. What a product's release bundle records about one build, as hashes and identities only. Fields that only one product needs go in the optional extensions object. It is the one release manifest schema of this repository; the framework's release flow writes it too. scripts/check-release-bundle.py applies the subset of keywords used here: type, required, properties, additionalProperties, minProperties, propertyNames, pattern, minimum, const, enum and items.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -23,7 +23,7 @@
       "const": 1
     },
     "identity_algorithm": {
-      "description": "The name of the algorithm that gave firmware_identity, ending in -v and a number. crux-firmware-identity-v2 is the Zephyr and Kconfig algorithm of scripts/record-build-provenance.py; a value of crux-firmware-identity-v1 is of the earlier definition and differs for the same build. A product that does not build with Zephyr names its own. The checker does not recompute the identity.",
+      "description": "The name of the algorithm that gave firmware_identity, ending in -v and a number. crux-firmware-identity-v2 is the Zephyr and Kconfig algorithm of scripts/firmware_identity.py; a value of crux-firmware-identity-v1 is of the earlier definition and differs for the same build. A product that does not build with Zephyr names its own. The checker does not recompute the identity.",
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9.-]*-v[0-9]+$"
     },
@@ -67,6 +67,13 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
+    "spdx_hashes": {
+      "description": "The SHA-256 of each SPDX document of the build, by file name. The documents stay outside the bundle, because they hold build paths. The checker compares them when it is given their folder.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"type": "string", "pattern": "^[A-Za-z0-9._-]+\\.spdx$"},
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    },
     "vendor_deliveries": {
       "description": "Per vendor project, its delivery tag and the hash of its hash list.",
       "type": "array",
@@ -95,8 +102,15 @@
       }
     },
     "extensions": {
-      "description": "Fields that one product needs and the platform does not, such as a security counter. The platform checker does not look inside, except for paths and private strings, like any other part of the manifest.",
-      "type": "object"
+      "description": "Fields that one product needs and the platform does not. The checker applies only the form of security_counter, when present; it scans the rest for paths and private strings, like any other part of the manifest.",
+      "type": "object",
+      "properties": {
+        "security_counter": {
+          "description": "The security counter of the image, when the product uses one.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     }
   }
 }

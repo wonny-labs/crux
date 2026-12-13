@@ -1,6 +1,6 @@
 # Web login, sessions and request forgery protection
 
-Status: merged in [PR #278](https://github.com/wonny-labs/crux/pull/278) for Issue #186. Nothing here has run on a board. #186's own test image uses plain HTTP, and the sessions have since run over HTTPS on both TLS profiles in [the services image](native-composition-242.md) and in the [browser runs of #220](e2e-native-220.md). Host and `native_sim` results are interim results, and physical evidence stays tracked apart.
+Status: Nothing here has run on a board. #186's own test image uses plain HTTP. The sessions run over HTTPS on both TLS profiles in [the services image](native-management-services.md) and in the [browser runs of #220](web-e2e-native.md). Host and `native_sim` results are interim results, and physical evidence stays tracked apart.
 
 Owner: `components/web`. The settings type, the start calls and the authentication function are public in `<crux/web_session.h>` (target `crux::web_session`, ADR-0004 phase 1a, Experimental). The rest, the counters and token sizes, is in the internal header `components/web/session/crux_web_session.h`, for a composition only, like
 `crux_web_adapter.h`. Sources in `components/web/session/`, listed by `sources.cmake`. Ports on PSA Crypto in
@@ -19,7 +19,7 @@ Owner: `components/web`. The settings type, the start calls and the authenticati
 | Fake random and hash ports | **Faked on Host only**, in `tests/web/session/session_test.c`: distinct bytes and an FNV hash, neither cryptographic | |
 | Fake transport | Host only, from `tests/web` | |
 | Idle and absolute expiry | Host only. The limits are 15 minutes and 8 hours in the composition, too long for a `native_sim` run. | |
-| HTTPS | **Not in #186's own image**: plain HTTP on loopback. Over HTTPS: [HTTPS composition](https-composition.md) and [the services image](native-composition-242.md). | |
+| HTTPS | **Not in #186's own image**: plain HTTP on loopback. Over HTTPS: [HTTPS composition](https-composition.md) and [the services image](native-management-services.md). | |
 | Header capture on Safari | **Not run.** Safari cannot run unattended on this machine. The criterion stays open. A by-hand observation of the `Secure` cookie on the mock is under decision 14. | |
 | RT1060 | Compiled as objects in CI. Linked in the Mbed management image (`samples/boards/nxp/mimxrt1060_evk/web_management`), which `psa-crypto.yml` cross-builds on each pull request and push to `main` that changes more than documentation, and in the bench image (`tests/zephyr/management_rt1060_compile`, one local cross-build), which refuses to start. Neither has run on a board | |
 | Anything on a board | Not run. No hardware was operated. | |
@@ -281,7 +281,7 @@ TF-PSA-Crypto `dc575a2` and Mbed TLS `a3e190f`. CI results are in the pull reque
 - Idle and absolute expiry on `native_sim`, and anything on Zephyr's own TCP stack.
 - The worker's stack, the verifier's and the save's time on a target, and the stall they cause. The stall of a password change or a cost upgrade is declared above and not measured.
 - The PSA ports' guard is a deny-list of `CONFIG_FAKE_ENTROPY_NATIVE_SIM` and `CONFIG_TEST_RANDOM_GENERATOR`. Where those Kconfig macros are not visible to the file, as in a build without Zephyr's `autoconf.h`, or with another test generator, it passes silently.
-- The Wolf profile in #186's own `native_sim` image: only the Mbed profile runs there. Both profiles ran the sessions over HTTPS later, in [the services image](native-composition-242.md).
+- The Wolf profile in #186's own `native_sim` image: only the Mbed profile runs there. Both profiles ran the sessions over HTTPS later, in [the services image](native-management-services.md).
 - The refusal events on `native_sim` and on a target: only Host ran them, on a fake port and on the recording fake of the event contract. The real ring, the drain and the real provider with the real session core are not run together anywhere. The window's bound is shown at the port, and its effect on the ring follows from the contract's numbers.
 - The ring's behaviour under a refusal flood with other class R records waiting, which a run with the real core would show.
 - Whether 3 records in 60 s per kind is the right share for a product. It is a default.

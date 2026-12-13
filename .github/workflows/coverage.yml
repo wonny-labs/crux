@@ -1,13 +1,15 @@
-name: coverage-advisory
+name: coverage
 
-# Advisory test-coverage measurement. It reports how much of the component sources the Host and
-# native_sim tests execute. It has no threshold and uploads nothing outside GitHub.
-# ci.yml calls it, and its ci-gate job needs it (docs/ci.md#merge-gate). Its two jobs run the checks
-# of the jobs coverage-host and coverage-native-sim in scripts/ci/checks.toml, whose tiers decide
-# when each measures: Host coverage in the full tier, so on every ready pull request, native_sim
-# coverage in the nightly tier only (ADR-0009 T11). They call the coverage scripts directly, with
-# their own report steps. A failed coverage build or test fails the job; a report never does.
-# tests/build/test_coverage_workflow.py keeps it advisory. It can also run alone by hand.
+# Test-coverage measurement and the one coverage gate (tests/suites.md#test-coverage). It reports how much of
+# the Core and framework sources the Host and native_sim tests execute, and uploads nothing outside
+# GitHub. ci.yml calls it, and its ci-gate job needs it (docs/ci.md#merge-gate). Its two jobs run the
+# checks of the jobs coverage-host and coverage-native-sim in scripts/ci/checks.toml, whose tiers
+# decide when each measures: Host coverage in the full tier, so on every ready pull request, and in
+# the fast tier for a change to the framework's host-tested sources; native_sim coverage in the
+# nightly tier only (ADR-0009 T11). They call the coverage scripts directly, with their own report
+# steps. A failed coverage build, test or Host gate fails the job (ADR-0009 T12); a report never
+# does, and native_sim has no threshold. tests/build/test_coverage_workflow.py holds these rules.
+# It can also run alone by hand.
 on:
   workflow_call:
     inputs:
@@ -68,7 +70,7 @@ jobs:
           echo "${RUNNER_TEMP}/crux-tools/bin" >> "$GITHUB_PATH"
 
       # A build or test failure fails the job: an empty report must not pass for a measurement.
-      - name: Build and run the Host tests with coverage
+      - name: Build and run the Host and framework host tests with coverage
         if: steps.plan.outputs.checks != '0'
         run: scripts/coverage-host.sh run
 
@@ -87,6 +89,17 @@ jobs:
           echo "::warning::The Host coverage report could not be created; see the report step log."
           echo "Host coverage report unavailable: the coverage tool failed." >> "$GITHUB_STEP_SUMMARY"
 
+      # The one coverage gate: Core and the framework, each at the floor of scripts/coverage-host.sh.
+      # It runs after a failed report too, and then fails, because nothing was measured.
+      - name: Check the Host coverage gate
+        if: ${{ !cancelled() && steps.plan.outputs.checks != '0' }}
+        run: |
+          status=0
+          scripts/coverage-host.sh gate > "${RUNNER_TEMP}/coverage-gate.md" || status=$?
+          cat "${RUNNER_TEMP}/coverage-gate.md"
+          cat "${RUNNER_TEMP}/coverage-gate.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
       - name: Upload the Host coverage report
         if: always() && steps.plan.outputs.checks != '0'
         uses: actions/upload-artifact@v4
@@ -95,6 +108,7 @@ jobs:
           path: |
             build/coverage/host/report/
             build/coverage/host/ctest-junit.xml
+            build/coverage/framework-host/ctest-junit.xml
           retention-days: 14
           if-no-files-found: warn
 
@@ -175,7 +189,7 @@ jobs:
         run: |
           python -m venv "$GITHUB_WORKSPACE/../crux-tools"
           "$GITHUB_WORKSPACE/../crux-tools/bin/pip" install --disable-pip-version-check \
-            cmake==3.28.4 ninja==1.11.1 west==1.4.0 gcovr==8.3
+            cmake==3.28.4 ninja==1.11.1 west==1.5.0 gcovr==8.3
           echo "$GITHUB_WORKSPACE/../crux-tools/bin" >> "$GITHUB_PATH"
 
       - name: Fetch pinned Zephyr workspace and install SDK

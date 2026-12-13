@@ -1,5 +1,6 @@
 /* See reboot_test.h. */
 #include "reboot_test.h"
+#include "../support/child_exit/child_exit.h"
 
 #include <sys/wait.h>
 #include <unistd.h>
@@ -27,7 +28,7 @@ void reboot_run_case(const char *name, void (*body)(void))
     if (child == 0) {
         body();
         fflush(NULL);
-        _exit(access_test_failures == 0 ? 0 : 1);
+        crux_test_child_exit(access_test_failures == 0 ? 0 : 1);
     }
     waitpid(child, &status, 0);
     ++cases_run;

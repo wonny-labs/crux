@@ -156,12 +156,17 @@ Required POSIX options enable additional native facilities (e.g. hostname,
 socketpair, full libc, descriptor/poll/select tables); their existence does not
 qualify those APIs for consumers. `CONFIG_CRUX_SOCKETS` requires the options rather
 than recursively selecting a general POSIX profile. Broad `POSIX_API` and NET_TEST
-are not required. Pinned Zephyr's unistd.h hides the existing close declaration
-behind broad POSIX_API. The Zephyr usage target automatically injects a private,
-declaration-only header for standard `close(int)`, with C++ linkage protection.
-It publishes no native include directory and implements no wrapper. Remove this
-workaround once the supported upstream header exposes close for POSIX_DEVICE_IO;
-the native link map must still resolve it to Zephyr device_io.c, not a libc stub.
+are not required. Pinned Zephyr's unistd.h hides the existing `close` and
+`gethostname` declarations behind broad POSIX_API. The Zephyr usage target
+automatically injects a private, declaration-only header for standard `close(int)`
+and `gethostname(char *, size_t)`, with C++ linkage protection, into C and C++
+sources only; assembly sources of the consumer do not receive it. It publishes no
+native include directory and implements no wrapper. The `gethostname` declaration
+only removes a consumer's own declaration: hostname stays outside the qualified
+profile, as stated above. `INADDR_NONE` is not declared; a consumer that needs this
+non-POSIX macro defines it. Remove each declaration once the supported upstream
+header exposes it for POSIX_DEVICE_IO or POSIX_NETWORKING; the native link map must
+still resolve `close` to Zephyr device_io.c, not a libc stub.
 Profile tests check actual Zephyr context allocation and return. Treat the
 forced declaration as a pinned compatibility exception when reviewing native
 dependency enforcement in Issue #24; it does not permit other private consumer
@@ -190,7 +195,7 @@ unless identified physical evidence is separately accepted.
 ## Tuning and limits for products
 
 This section is guidance. It restates the profile above and adds no option, function or
-promise. Zephyr citations are to v4.4.2, the `west.yml` revision when this was written, and were not
+promise. Unless a row names v4.5.0, Zephyr citations are to v4.4.2, the `west.yml` revision when they were written, and were not
 read again at the current pin v4.5.0. The same facts hold
 in v4.4.0, where the `sockets_inet.c` lines are three lower, the `tcp.c` lines are one higher and
 `Kconfig.tcp` is identical.
@@ -200,9 +205,28 @@ in v4.4.0, where the `sockets_inet.c` lines are three lower, the `tcp.c` lines a
 | Which socket options does the profile cover? | One: `getsockopt(SOL_SOCKET, SO_ERROR)`, read once after a connect. `setsockopt` is not in the profile, and "arbitrary flags/options" are excluded | [Socket profile](#socket-profile) table (Connect outcome row), and the Excluded list at the end of the previous section |
 | How long does a closed TCP socket hold its context? | After a normal close, the side that sends the first FIN waits in TIME_WAIT for `CONFIG_NET_TCP_TIME_WAIT_DELAY` milliseconds, default 1500. The context stays allocated meanwhile | `subsys/net/ip/Kconfig.tcp:44-47`; `subsys/net/ip/tcp.c:2647-2654` (the timer), `:3726-3751` (close sends FIN and enters FIN_WAIT_1), `:3611` (TIME_WAIT state). The contract's 1500 ms and its settling time are in the [previous section](#configurations-assumptions-and-unsupported-scope) |
 | Can a product set that delay? | Yes, as a Kconfig value in the product's configuration, for example `CONFIG_NET_TCP_TIME_WAIT_DELAY=<milliseconds>`. Crux's Kconfig and CMake do not set it. Crux's qualification used 1500, so another value has no qualification evidence (a test configuration, `tests/native/isn_fail_closed/prj.conf:18`, sets 100 for its own purpose). Zephyr's help text names the trade-off: a long delay holds resources, a short one allows delayed packets to reach a reused port pair | `subsys/net/ip/Kconfig.tcp:44-60`; [Configurations](#configurations-assumptions-and-unsupported-scope) |
+| What must `CONFIG_ZVFS_POLL_MAX` cover? | The poll events of the largest single `poll` call, because each call has its own array of that size. On a native socket, `POLLIN` takes one event and `POLLOUT` takes another on a TCP socket (none on a UDP socket). A negative descriptor takes none. When the events run out, `poll` returns -1 with `ENOMEM`. Other users share the setting: one thread polls the entries of all socket services and one eventfd in a single call, and stops with an error if that count is above the limit. The default is 3, higher with some features | v4.5.0: `lib/os/zvfs/Kconfig:77-84`; `lib/os/zvfs/zvfs_poll.c:26`, `:87-89`; `subsys/net/lib/sockets/sockets_inet.c:1809-1843`; `sockets_service.c:214-231`; `subsys/net/lib/sockets/Kconfig:79-90` |
+| What must `CONFIG_NET_MAX_CONTEXTS` cover? | Every native context in use at once: one for each socket, a listener included, one for each incoming TCP connection from its SYN, accepted or not, and one for each closed TCP connection that the stack has not released. On the side that sends the first FIN, release comes after TIME_WAIT. With no free context, allocation fails with `-ENOENT`. The default is 6. A held TCP connection also keeps its `CONFIG_NET_MAX_CONN` entry, which this section does not size | v4.5.0: `subsys/net/ip/Kconfig:559-565`; `subsys/net/ip/net_context.c:546`; `subsys/net/ip/tcp.c:924`, `:969` (release), `:2196-2204`, `:2708`, `:2880-2887` |
 | Does `SO_LINGER` change how a socket closes? | No. Zephyr accepts `setsockopt(SOL_SOCKET, SO_LINGER)`, returns 0 and ignores it ("for compatibility purposes only"). A zero-linger abortive close, which sends a reset instead of FIN, is therefore not available through it | `subsys/net/lib/sockets/sockets_inet.c:2593-2595` |
 | How is a TCP initial sequence number made? | With `CONFIG_NET_TCP_ISN_RFC6528`, Zephyr's default when `PSA_WANT_ALG_SHA_256` is set, from a keyed SHA-256 hash. Crux's module builds every such image with a `tcp.c` that refuses the connection when the key read or the hash fails: a RST to a SYN, and `-EIO` from a connect with no SYN. Without that option Zephyr uses `sys_rand32_get()`, which is not cryptographically secure, for every number | `subsys/net/ip/Kconfig.tcp` and `tcp.c` of v4.5.0; [patches/zephyr](../patches/zephyr/README.md#default-images-at-the-pin) |
 | Is `SO_KEEPALIVE` available? | Only with `CONFIG_NET_TCP_KEEPALIVE=y`, which has no default and so is off, and only on a TCP socket. Otherwise `setsockopt` fails with ENOPROTOOPT. `TCP_KEEPIDLE`, `TCP_KEEPINTVL` and `TCP_KEEPCNT` need the same symbol; their defaults are 7200 s, 75 s and 9 probes | `Kconfig.tcp:171-200`; `sockets_inet.c:2597-2611`, `:2639-2654`, `:2945-2946` |
+
+**Sizing the two limits.** Add the following for `CONFIG_NET_MAX_CONTEXTS`:
+
+1. each listener;
+2. the largest number of TCP connections and UDP sockets open at once, with those of every other user in the image;
+3. the largest number of connections that the device closes first within any period as long as the TIME_WAIT delay plus the close handshake.
+
+For `CONFIG_ZVFS_POLL_MAX`, add the events of the largest `poll` call.
+If the image has socket services, also make it at least the number of their entries plus one.
+
+Example: one listener, two TCP connections accepted from it, and one UDP socket.
+The device closes at most two connections each second, evenly spaced, with the delay at 1500 ms and a close handshake shorter than 500 ms.
+The context count is 1 + 3 + 4 = 8.
+One thread polls the listener and the UDP socket for `POLLIN`, and both connections for `POLLIN` and `POLLOUT`, so the poll limit is at least 1 + 1 + 2 × 2 = 6.
+
+This method is guidance drawn from the sources in the table, not an upstream formula.
+A peer that does not answer a close holds the context longer.
 
 **A product that needs keepalive** can get it from Zephyr's socket API, called directly in its own
 adapter, with the Kconfig symbol in the table. **Abortive close** has no known route through the
@@ -210,10 +234,11 @@ socket API at the pin: `SO_LINGER` is ignored, and nothing further was investiga
 Zephyr calls belong in adapters ([Choosing an API](choosing-an-api.md): Question 1; [route 1 of the
 composition rules](composition-interfaces.md)), and the profile deliberately publishes standard
 interfaces without wrapper functions (see [Boundary and composition](#boundary-and-composition)).
-No Crux wrapper for options is planned. Crux does not qualify those calls: the product owns their
+Crux has no wrapper for options and does not qualify those calls: the product owns their
 tests, and the adapter's use of options outside this profile does not extend the profile.
 
 **Not verified.** None of this was run. The citations are source reads of Zephyr, and the TIME_WAIT
 behaviour on the wire, the effect of a changed delay on the RT1060 build and the `setsockopt`
 declarations available to an adapter under the product's POSIX options were not tested. Whether a
 reset can be sent some other way through Zephyr was not investigated.
+The context count and poll limit of a real workload were not measured, and the poll events of TLS and offloaded sockets were not read.

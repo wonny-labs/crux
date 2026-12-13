@@ -6,13 +6,19 @@
 # reports full entropy, and on RT1060-EVKB sys_rand_get() is not cryptographically secure. This
 # replaces that one source with a build-local copy from scripts/prepare-mbedtls-entropy.py, which
 # checks the original's hash, so that a failed read fails PSA. It never modifies the Zephyr checkout,
-# and a Zephyr change to the file fails configuration. See patches/zephyr/README.md.
+# and a Zephyr change to the file fails configuration. A later call in the same configuration, from
+# any directory, finds the correction recorded in a global property and changes nothing, so a module
+# and the application that includes it may both call it. See patches/zephyr/README.md.
 get_filename_component(CRUX_MBEDTLS_ENTROPY_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 function(crux_mbedtls_fail_closed_entropy)
     if(NOT CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY)
         message(FATAL_ERROR "The correction is for the entropy driver route, "
                             "CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY, which this image does not use")
+    endif()
+    get_property(applied GLOBAL PROPERTY CRUX_MBEDTLS_FAIL_CLOSED_ENTROPY_SOURCE)
+    if(applied)
+        return()
     endif()
     set(root "${CRUX_MBEDTLS_ENTROPY_ROOT}")
     set(original "${ZEPHYR_BASE}/modules/mbedtls/zephyr_entropy.c")
@@ -58,4 +64,5 @@ function(crux_mbedtls_fail_closed_entropy)
     endif()
     set_property(TARGET ${owner} PROPERTY SOURCES "${owner_sources}")
     target_sources(${owner} PRIVATE "${generated}")
+    set_property(GLOBAL PROPERTY CRUX_MBEDTLS_FAIL_CLOSED_ENTROPY_SOURCE "${generated}")
 endfunction()

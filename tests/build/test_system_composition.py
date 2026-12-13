@@ -21,7 +21,7 @@ class SystemCompositionTest(unittest.TestCase):
             'no_reboot': ('', 'CONFIG_REBOOT=n\n', 'requires CONFIG_REBOOT=y'),
             'no_hwinfo': ('', 'CONFIG_HWINFO=n\n', 'requires CONFIG_HWINFO=y'),
             'no_watchdog': ('', 'CONFIG_WATCHDOG=n\n', 'requires CONFIG_WATCHDOG=y'),
-            'm3_owner': ('', 'CONFIG_CRUX_CONTROLLER_M3=y\n', 'conflicts with native owner CONFIG_CRUX_CONTROLLER_M3'),
+            'probe_owner': ('', 'CONFIG_CRUX_INTEGRATION_PROBE=y\n', 'conflicts with native owner CONFIG_CRUX_INTEGRATION_PROBE'),
             'wdt_shell': ('', 'CONFIG_SHELL=y\nCONFIG_WDT_SHELL=y\n', 'conflicts with native owner CONFIG_WDT_SHELL'),
             'cause_shell': ('', 'CONFIG_SHELL=y\nCONFIG_HWINFO_SHELL=y\n', 'conflicts with native owner CONFIG_HWINFO_SHELL'),
             'task_fallback': ('', 'CONFIG_TASK_WDT=y\nCONFIG_TASK_WDT_HW_FALLBACK=y\n', 'conflicts with native owner CONFIG_TASK_WDT_HW_FALLBACK'),

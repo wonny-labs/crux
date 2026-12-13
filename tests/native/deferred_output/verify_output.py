@@ -5,7 +5,7 @@ import shutil
 import tempfile
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'target'))
-from m3_image import check_record_loss
+from probe_image import check_record_loss
 
 
 def verify(directory, announce=True):

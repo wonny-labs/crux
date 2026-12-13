@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Check the generated Mbed TLS entropy source against the pinned Zephyr source."""
+"""Check the generated Mbed TLS entropy source against the pinned Zephyr source, and the CMake
+function that puts it in place of the original."""
 import importlib.util
 import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -44,6 +48,130 @@ class GeneratedEntropySourceTests(unittest.TestCase):
     def test_output_inside_the_zephyr_checkout_is_refused(self):
         with self.assertRaisesRegex(ValueError, "outside the Zephyr checkout"):
             PREPARE.prepare(ZEPHYR, ZEPHYR / "build" / "zephyr_entropy.c")
+
+
+# A stand-in for a Zephyr image: a copy of the pinned source in <zephyr>/modules/mbedtls, compiled
+# by stand-in libraries there, and an application that calls crux_mbedtls_fail_closed_entropy()
+# from its own directory and from a module directory. Only configuration runs, so no Zephyr headers
+# are needed.
+MBEDTLS_CMAKE = """\
+foreach(library IN LISTS STANDIN_OWNERS)
+    add_library(${library} STATIC other.c)
+    if(NOT STANDIN_NO_OWNER)
+        target_sources(${library} PRIVATE zephyr_entropy.c)
+    endif()
+endforeach()
+"""
+MODULE_CMAKE = """\
+include("${CRUX_ROOT}/cmake/CruxMbedtlsEntropy.cmake")
+crux_mbedtls_fail_closed_entropy()
+"""
+APP_CMAKE = """\
+cmake_minimum_required(VERSION 3.20)
+project(standin C)
+add_subdirectory("${ZEPHYR_BASE}/modules/mbedtls" mbedtls)
+include("${CRUX_ROOT}/cmake/CruxMbedtlsEntropy.cmake")
+set(module 0)
+foreach(caller IN LISTS STANDIN_CALLS)
+    if(caller STREQUAL "app")
+        crux_mbedtls_fail_closed_entropy()
+    else()
+        math(EXPR module "${module} + 1")
+        add_subdirectory(module module-${module})
+    endif()
+endforeach()
+foreach(library IN LISTS STANDIN_OWNERS)
+    get_target_property(sources ${library} SOURCES)
+    get_target_property(source_dir ${library} SOURCE_DIR)
+    foreach(source IN LISTS sources)
+        get_filename_component(absolute "${source}" ABSOLUTE BASE_DIR "${source_dir}")
+        file(APPEND "${CMAKE_BINARY_DIR}/sources.txt" "${library} ${absolute}\\n")
+    endforeach()
+endforeach()
+"""
+
+
+class FailClosedEntropyFunctionTests(unittest.TestCase):
+    def configure(self, calls=("app",), owners=("mbedtls_standin",), route=True, no_owner=False,
+                  drift=False):
+        """Configure the stand-in image.
+
+        Return the CMake result, {library: [source paths]} and the original source's path."""
+        work = Path(tempfile.mkdtemp(prefix="crux-entropy-cmake-")).resolve()
+        self.addCleanup(shutil.rmtree, work, ignore_errors=True)
+        mbedtls = work / "zephyr" / "modules" / "mbedtls"
+        mbedtls.mkdir(parents=True)
+        original = (ZEPHYR / PREPARE.RELATIVE_SOURCE).read_text()
+        (mbedtls / "zephyr_entropy.c").write_text(original + ("/* drift */\n" if drift else ""))
+        (mbedtls / "other.c").write_text("int standin_other;\n")
+        (mbedtls / "CMakeLists.txt").write_text(MBEDTLS_CMAKE)
+        app = work / "app"
+        (app / "module").mkdir(parents=True)
+        (app / "CMakeLists.txt").write_text(APP_CMAKE)
+        (app / "module" / "CMakeLists.txt").write_text(MODULE_CMAKE)
+        build = work / "build"
+        command = [
+            "cmake", "-S", str(app), "-B", str(build),
+            f"-DZEPHYR_BASE={work / 'zephyr'}",
+            f"-DCRUX_ROOT={ROOT}",
+            f"-DPYTHON_EXECUTABLE={sys.executable}",
+            f"-DSTANDIN_CALLS={';'.join(calls)}",
+            f"-DSTANDIN_OWNERS={';'.join(owners)}",
+            f"-DSTANDIN_NO_OWNER={'ON' if no_owner else 'OFF'}",
+        ]
+        if route:
+            command.append("-DCONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY=y")
+        result = subprocess.run(command, capture_output=True, text=True)
+        sources = {}
+        listing = build / "sources.txt"
+        if listing.exists():
+            for line in listing.read_text().splitlines():
+                library, path = line.split(" ", 1)
+                sources.setdefault(library, []).append(Path(path))
+        return result, sources, (mbedtls / "zephyr_entropy.c").resolve()
+
+    def assert_one_corrected_copy(self, result, sources, original):
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        compiled = sources["mbedtls_standin"]
+        entropy = [path for path in compiled if path.name == "zephyr_entropy.c"]
+        self.assertEqual(len(entropy), 1, compiled)
+        self.assertNotEqual(entropy[0].resolve(), original)
+        corrected = entropy[0].read_text()
+        self.assertEqual(corrected.count(CALL + "false)"), 1)
+        self.assertNotIn(CALL + "true)", corrected)
+        self.assertIn("other.c", [path.name for path in compiled])
+
+    def test_a_single_call_compiles_one_corrected_copy(self):
+        self.assert_one_corrected_copy(*self.configure(calls=("app",)))
+
+    def test_a_second_call_in_the_same_directory_configures(self):
+        self.assert_one_corrected_copy(*self.configure(calls=("app", "app")))
+
+    def test_a_second_call_from_a_module_directory_configures(self):
+        self.assert_one_corrected_copy(*self.configure(calls=("app", "module")))
+
+    def test_a_first_call_from_a_module_directory_and_a_second_from_the_application_configure(self):
+        self.assert_one_corrected_copy(*self.configure(calls=("module", "app")))
+
+    def test_another_route_fails_configuration(self):
+        result, _, _ = self.configure(route=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY", result.stderr)
+
+    def test_a_drifted_upstream_source_fails_configuration(self):
+        result, _, _ = self.configure(drift=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unsupported upstream", result.stderr)
+
+    def test_no_owning_library_fails_configuration(self):
+        result, _, _ = self.configure(no_owner=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No library compiles", result.stderr)
+
+    def test_two_owning_libraries_fail_configuration(self):
+        result, _, _ = self.configure(owners=("mbedtls_standin", "mbedtls_second"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Expected exactly one library", result.stderr)
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ The user's current request and applicable prior approvals define authorised work
 
 **Publishing, assigning or scheduling an Issue, or creating a Goal, does not itself authorise investigation, implementation, hardware operation or integration.** A Goal tracks an approved objective and its completion criteria; it does not expand that approval or satisfy a technical decision gate. An issue description, proposed plan or AI recommendation alone is not evidence of user approval. Record or reference required user decisions explicitly.
 
-**Human gates are for decisions, not routine progress. Gate 1 — plan/design (conditional):** obtain human approval when the active workflow requires plan review or before adopting a material technical or scope decision. Do not invent approval gates for routine details or repeat an approved decision while its scope and assumptions remain valid. **Gate 2 — integration:** obtain explicit human authorisation before merging any PR. An AI review PASS or green CI does not constitute merge approval.
+**Human gates are for decisions, not routine progress. Gate 1 — plan/design (conditional):** obtain human approval when the active workflow requires plan review or before adopting a material technical or scope decision. Do not invent approval gates for routine details or repeat an approved decision while its scope and assumptions remain valid. **Gate 2 — integration:** merge a PR only with explicit human authorisation. A standing authorisation covers a PR in this repository only after independent review: the `reviewer` agent, which did not author the change, has recorded `PASS` for the exact head commit being merged, and the full CI tier has passed on that same commit, reported as `ci-gate` ([merge gate](docs/ci.md#merge-gate)), not `ci-gate (fast)`. Then merge exactly that commit without asking, for example with `gh pr merge --match-head-commit <sha>`, and report the merge afterwards. Finished implementation, an author's self-check or a review inside a skill does not count. Any later commit needs a new independent `PASS` and a new full CI pass before the merge. Ask for each merge of a PR that adds, changes, renames or deletes any file on a protected path, changes a public API or the architecture, makes a security-sensitive design decision, goes beyond the approved scope, or involves board work, an upload or a tag. The reviewer's verdict states whether any of these applies; when that is unclear, ask. A review `PASS` or green CI on its own is not merge authorisation.
 
 Respect technical decision gates and issue dependencies. When approval is needed, provide the evidence, options and recommendation before dependent implementation. Do not infer approval from silence or adopt a new public interface or architectural commitment solely because a prototype demonstrates feasibility.
 
@@ -42,7 +42,7 @@ For an approved milestone goal or issue, inspect the current code, tests, reposi
 
 Within user-authorised work, AI may propose, create and maintain GitHub Issues, dependencies and progress when access is available. Once a bounded work package is approved, carry out routine investigation, detailed planning, TDD implementation, debugging, tests, fixes, applicable independent AI review and Draft PR creation without asking permission for each step. Make low-risk, reversible implementation choices and non-material plan refinements autonomously, recording consequential choices and respecting task-specific gates. Avoid duplicate tickets and do not close work whose acceptance evidence is missing.
 
-**Escalate before adopting** significant public API or architecture changes, breaking compatibility, major dependency/toolchain upgrades, scope expansion, unsafe hardware operations or security-sensitive design decisions. Present the proposal and trade-offs for review. Prepare substantive changes on a dedicated development branch and submit a PR with actual validation evidence for human review. Do not push directly to `main`, merge a PR or change protected settings without explicit authorisation. Follow `CONTRIBUTING.md` for commits and PR content.
+**Escalate before adopting** significant public API or architecture changes, breaking compatibility, major dependency/toolchain upgrades, scope expansion, unsafe hardware operations or security-sensitive design decisions. Present the proposal and trade-offs for review. Prepare substantive changes on a dedicated development branch and submit a PR with actual validation evidence for review. Push directly to `main` or change protected settings only with explicit authorisation, and merge a PR only as Gate 2 allows. Follow `CONTRIBUTING.md` for commits and PR content.
 
 If a material decision blocks one path, consolidate the questions with a recommended option and its impact. Pause only dependent work, record the blocker and continue independent tasks within the approved scope. Do not ask again about recorded decisions unless new evidence materially changes them.
 
@@ -64,7 +64,8 @@ re-check.
 remains, or a blocking finding remains after the re-check. Record other findings
 in the issue, the PR or a follow-up issue and decide them there, instead of
 starting another review round. A review `PASS` satisfies only its defined review
-gate and does not grant new scope, hardware, merge or issue-closure authority.
+gate and counts towards a merge only as Gate 2 describes. It does not grant new
+scope, hardware or issue-closure authority.
 
 Completed work-specific delegations, decisions and acceptance evidence remain in
 the associated issues, pull requests and validation records. Their permissions
@@ -78,7 +79,7 @@ These paths hold the rules, the check definitions and the recorded evidence that
 reviews depend on:
 
 - `AGENTS.md`, `CLAUDE.md`, `.claude/` and `CONTRIBUTING.md`
-- `.github/`, `scripts/`, `CMakePresets.json`, `.clang-format` and `.clang-tidy`, which define the checks
+- `.github/`, `Jenkinsfile`, `scripts/`, `CMakePresets.json`, `.clang-format` and `.clang-tidy`, which define the checks
 - `doc-links.toml`, `lychee.toml` and `cmake/CruxConsumerBoundary.cmake`, which configure the documentation and consumer-boundary checks
 - `docs/evidence/` and `docs/baseline.md`, which record verification evidence
 - `tools/`, which holds the hardware safety gates of the device-control tool
@@ -88,19 +89,23 @@ that covers that change. A new check script or evidence record may be added
 within the task. An approved work package also covers edits to the test runner
 of a component that it changes, such as `scripts/test-spi.sh`, as long as no
 suite, board, build option or warning flag is removed. Keep accepted evidence
-unchanged. In the PR description, list each changed protected file from
-`git diff --name-only --no-renames origin/main...HEAD`, with a link to the human
-approval or, when it was given in a session, a quote with its time and place.
-Get a material independent review.
+unchanged. In the PR description, name each path of the list above that the
+change touches, with its number of changed files (for example `scripts/`,
+2 files), and the human approval that covers it: a link or, when it was given
+in a session, a quote with its time and place. The per-file list is the diff:
+`git diff --name-only --no-renames origin/main...HEAD`. Get a material
+independent review.
 
 Tests change with behaviour under test-driven development and are not protected.
 Change an existing assertion only when the approved behaviour changes, and never
 weaken or delete a test to make a check pass.
 
-Nothing enforces this list yet. The repository is public, so branch protection
-and required review are available, but `main` has none. Issue #162 tests which
-GitHub controls hold. Branch protection alone cannot check the scope of an
-approval or that the independent review ran.
+Nothing enforces this list yet. A ruleset on `main` blocks deletion and
+force-push and requires a pull request and the `ci-gate` check, but it requires
+no approving review and has no rule for these paths. The standard control, a
+`CODEOWNERS` file for these paths with required review from code owners, is not
+set up. Issue #162 tests which GitHub controls hold. A ruleset alone cannot
+check the scope of an approval or that the independent review ran.
 
 ## Validation and evidence
 

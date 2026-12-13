@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage A of the reboot pilot (ADR-0002 P9): the existing reboot suites of tests/reboot, run on
+# Stage A of the reboot trial (ADR-0002 P9): the existing reboot suites of tests/reboot, run on
 # native_sim/native/64 over the Crux Thread and Sync Zephyr providers, with AddressSanitizer and
 # UndefinedBehaviorSanitizer on. The sources of the service and of the suites are the Host ones.
 #

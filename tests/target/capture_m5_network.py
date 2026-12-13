@@ -11,7 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import m3_uart
+import probe_uart
 import m5_network_oracle as oracle
 import m5_series
 from m5_bench import BENCH
@@ -143,7 +143,7 @@ def qualified_uart_lines(directory,rows):
 
 def uart_records(directory):
     result=[]
-    for monotonic,line in qualified_uart_lines(directory,m3_uart.exact_event_rows(directory)):
+    for monotonic,line in qualified_uart_lines(directory,probe_uart.exact_event_rows(directory)):
         if line.startswith('M5_BOOT '):
             match=re.fullmatch(r'M5_BOOT source=([0-9a-f]{12})',line)
             oracle.require(match is not None,'Malformed M5 source banner')
@@ -433,19 +433,19 @@ def capture_approved_boot(args):
     oracle.require(prepared['runner_sha256']==sha(__file__) and prepared['adapter_sha256']==sha(Path(__file__).with_name('m5_capture_adapter.py')),'Runner/adapter changed since approval')
     oracle.require(sha(args.entry_manifest)==prepared['entry_manifest_sha256'] and sha(args.recovery_manifest)==prepared['recovery_manifest_sha256'],'Entry/recovery manifests differ from approval')
     from prepare_m5_network import verify
-    from capture_m3 import verify_manifest,verify_jlink_tools
+    from capture_probe import verify_manifest,verify_jlink_tools
     image=verify(args.manifest,prepared['manifest_sha256'])
     entry=verify_manifest(Path(args.entry_manifest));normal=verify_manifest(Path(args.recovery_manifest))
     oracle.require(normal['profile'] in ('normal','integrated-normal'),'Restoration image is not accepted normal role')
     verify_jlink_tools()  # Reads pinned files only; no probe access.
     from m5_capture_adapter import CaptureAdapter,M3UARTLease
-    import m3_clock
+    import probe_clock
     evidence=Path(args.evidence)
     oracle.require(not evidence.exists(),'Never overwrite capture evidence')
     evidence.parent.mkdir(parents=True,exist_ok=True)
     guard_session=json.loads(Path(args.guard_session).read_text())
     host_boot=guard_session.get('boot_session_uuid',guard_session.get('boot_identity'))
-    session_path,session=series_session(evidence.parent,prepared,args.boot,m3_clock.monotonic(),host_boot)
+    session_path,session=series_session(evidence.parent,prepared,args.boot,probe_clock.monotonic(),host_boot)
     safety=evidence.parent/('boot-'+str(args.boot)+'-safety');safety.mkdir(exist_ok=False)
     lease=M3UARTLease(guard_session,safety,image_binary=image['files']['binary'],image_sha256=sha(image['files']['binary']))
     def reverify():
@@ -457,8 +457,8 @@ def capture_approved_boot(args):
     try:
         if reduced:adapter.emit('reduced.jsonl',dict(reduced,note='NON-QUALIFYING reduced run; cannot satisfy the M5 series'))
         adapter.perform_approved_reset(deadline=session['started']+1800)
-        supervisor=Supervisor(prepared['nonces'][args.boot-1],image['source']['git_commit'][:12],m3_clock.monotonic(),image['errno_values'],series_deadline=session['started']+1800,through_phase=reduced['through_phase'] if reduced else None)
-        run_boot(supervisor,adapter,m3_clock.monotonic)
+        supervisor=Supervisor(prepared['nonces'][args.boot-1],image['source']['git_commit'][:12],probe_clock.monotonic(),image['errno_values'],series_deadline=session['started']+1800,through_phase=reduced['through_phase'] if reduced else None)
+        run_boot(supervisor,adapter,probe_clock.monotonic)
         result=boot_result(supervisor,reduced)
         adapter.emit('result.jsonl',result)
         adapter.close()

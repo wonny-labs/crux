@@ -12,7 +12,7 @@ import subprocess
 import termios
 import time
 
-from m3_image import check_optimization
+from probe_image import check_optimization
 
 REPO = Path(__file__).resolve().parents[2]
 MIN_UNUSED = 1024  # Predeclared headroom objective for these short unloaded runs only.

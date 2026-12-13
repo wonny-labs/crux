@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/ {
+	chosen {
+		zephyr,console = &lpuart1;
+	};
+	crux_fwk_storage: crux-fwk-storage {
+		compatible = "zephyr,fstab";
+	};
+};
+crux_fwk_retained_ram: &ocram2 {
+	crux_fwk_retained: retained@0 { };
+};

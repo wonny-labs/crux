@@ -323,6 +323,61 @@ static void staging_order(void)
     CHECK_INT(0xFF, medium_slot_bytes(1)[size]);
     CHECK(medium_op_find(MEDIUM_OP_SLOT_WRITE, 8) != 0); /* the header rest starts at block 1 */
 
+    CASE("U4: a write block up to 256 keeps slot writes of at most 256 bytes");
+    fresh();
+    medium_set_write_block(8);
+    size = build_image(image, 1, 1, 0);
+    source = medium_source(&state, image, size);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+    {
+        size_t largest = 0;
+        for (size_t i = 0; i < medium_op_count(); i++) {
+            medium_op_t op = medium_op(i);
+            if (op.kind == MEDIUM_OP_SLOT_WRITE && op.length > largest) {
+                largest = op.length;
+            }
+        }
+        CHECK_INT(256, largest);
+    }
+
+    CASE("U4: a write block of 512 (one eMMC sector) stages an image in whole blocks");
+    medium_init();
+    medium_set_write_block(512);
+    {
+        const crux_update_config_t config = {512, MEDIUM_LOAD_ADDRESS};
+        CHECK_INT(CRUX_UPDATE_OK, crux_update_start(&config));
+        medium_image_spec_t spec = medium_image_default(1, 1, 0);
+        spec.header_size = 512;
+        spec.body_size = 3001;
+        size = build(&spec);
+    }
+    CHECK(size % 512u != 0);
+    source = medium_source(&state, image, size);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+    CHECK_INT(CRUX_UPDATE_STATE_WAITING_RESET, state_now());
+    CHECK_INT(CRUX_IMAGE_SLOT_PENDING_TEST, medium_slot_state(1));
+    CHECK(memcmp(medium_slot_bytes(1), image, size) == 0);
+    CHECK_INT(0xFF, medium_slot_bytes(1)[size]);
+    {
+        size_t magic = medium_op_find(MEDIUM_OP_SLOT_WRITE, 0);
+        CHECK(magic != 0);
+        /* medium_op_find() is 1-based, medium_op() 0-based. */
+        CHECK_INT(512, medium_op(magic - 1u).length); /* the header is one block, magic last */
+        for (size_t i = 0; i < medium_op_count(); i++) {
+            medium_op_t op = medium_op(i);
+            if (op.kind == MEDIUM_OP_SLOT_WRITE) {
+                CHECK(op.offset % 512u == 0 && op.length % 512u == 0 && op.length != 0);
+                CHECK(i < magic); /* the magic is the last slot write */
+            }
+        }
+    }
+
+    CASE("U4: a write block larger than the sector and the chunk is refused before any write");
+    fresh();
+    medium_set_write_block(1024);
+    size = build_image(image, 1, 1, 0);
+    expect_refusal(size, CRUX_UPDATE_ERR_WRITE);
+
     CASE("U4: a source that changes between the check and the write is caught at TR12");
     fresh();
     size = build_image(image, 1, 1, 0);

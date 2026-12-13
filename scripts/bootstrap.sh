@@ -6,8 +6,10 @@
 #   scripts/bootstrap.sh board-host      # on the Linux host of a board user, outside the container
 #
 #   all     every step below (the default; CRUX_BOOTSTRAP=host|zephyr|all sets another default)
-#   host    tools, then scripts/bootstrap-host.sh: configure, build and test the Linux Host preset
-#           (CRUX_HOST_PRESET, default host-debug); the first run fetches GoogleTest
+#   host    tools, then scripts/bootstrap-host.sh --configure-only: configure the Linux Host preset
+#           (CRUX_HOST_PRESET, default host-debug) and select its clangd compilation database; the
+#           first run fetches GoogleTest. It builds and tests nothing: scripts/check-host.sh does
+#           that, offline
 #   zephyr  tools, then scripts/bootstrap-zephyr.sh --install-sdk: the west workspace in the parent
 #           folder, Zephyr's Python requirements and the Zephyr SDK with arm-zephyr-eabi; then
 #           west's bash Tab completion (see west_completion)
@@ -28,6 +30,12 @@
 # $CRUX_CACHE_DIR/bootstrap/<step>.log. A run holds $CRUX_CACHE_DIR/bootstrap/run.pid until it
 # exits; a lock whose process is gone is ignored.
 #
+# Progress: each step prints a numbered header that says what it fetches and from where, then ok or
+# FAILED with its time. When a step prints nothing for CRUX_BOOTSTRAP_HEARTBEAT seconds (default
+# 30), a line gives the time so far and the size of the folder the step fills; the zephyr step
+# prints its own (scripts/bootstrap-zephyr.sh). A summary at the end gives the total time, each
+# step's result, the rerun command and where the logs are.
+#
 # Without --keep-going the first failed step stops the script with exit status 1. With
 # --keep-going every step runs, each failure is reported with its log and the command that
 # reruns it, and the exit status is 0, so a failed download never keeps the Dev Container from
@@ -41,9 +49,16 @@ venv=$cache/venv
 host_preset=${CRUX_HOST_PRESET:-host-debug}
 host_build=$repo/build/linux/${host_preset#host-}
 sdk=${ZEPHYR_SDK_INSTALL_DIR:-$cache/sdk/zephyr-sdk-1.0.1}
-tool_pins="cmake==3.28.4 ninja==1.11.1 clang-format==18.1.8 west==1.4.0 pytest==9.0.3"
+tool_pins="cmake==3.28.4 ninja==1.11.1 clang-format==18.1.8 west==1.5.0 pytest==9.0.3"
 safe_directories="$repo $workspace/zephyr $workspace/modules/hal/cmsis $workspace/modules/hal/cmsis_6 $workspace/modules/hal/nxp"
 force=${CRUX_BOOTSTRAP_FORCE:-}
+heartbeat_seconds=${CRUX_BOOTSTRAP_HEARTBEAT:-30}
+case "$heartbeat_seconds" in
+    '' | 0* | *[!0-9]*)
+        printf 'CRUX_BOOTSTRAP_HEARTBEAT must be a whole number of seconds, 1 or more, not %s\n' "$heartbeat_seconds" >&2
+        exit 2
+        ;;
+esac
 
 usage() {
     printf 'Usage: %s [--keep-going] [all|host|zephyr|status|board-host]\n' "$0" >&2
@@ -234,11 +249,84 @@ step_tools() {
     # shellcheck disable=SC2086  # one argument per pin
     "$venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir $tool_pins
 }
-step_host() { CRUX_HOST_PRESET=$host_preset "$repo/scripts/bootstrap-host.sh"; }
+step_host() { CRUX_HOST_PRESET=$host_preset "$repo/scripts/bootstrap-host.sh" --configure-only; }
 step_zephyr() { "$repo/scripts/bootstrap-zephyr.sh" --install-sdk; }
 
+# What each step fetches and from where, for its header.
+step_what() {
+    case "$1" in
+        tools) printf 'the pinned CMake, Ninja, clang-format, west and pytest from PyPI into %s' "$venv" ;;
+        host) printf 'configure the Linux preset %s in %s; the first run fetches GoogleTest from github.com' \
+            "$host_preset" "$host_build" ;;
+        zephyr) printf 'the west projects from github.com into %s, Zephyr'"'"'s Python requirements from PyPI, the Zephyr SDK from GitHub Releases into %s' \
+            "$workspace" "${sdk%/*}" ;;
+    esac
+}
+# The folder a step fills, for the heartbeat; the zephyr step prints its own heartbeat.
+step_folder() {
+    case "$1" in
+        tools) printf '%s' "$venv" ;;
+        host) printf '%s' "$host_build" ;;
+    esac
+}
+
+duration() {
+    local seconds=$1
+    if [ "$seconds" -ge 3600 ]; then
+        printf '%dh%02dm' $((seconds / 3600)) $((seconds % 3600 / 60))
+    elif [ "$seconds" -ge 60 ]; then
+        printf '%dm%02ds' $((seconds / 60)) $((seconds % 60))
+    else
+        printf '%ds' "$seconds"
+    fi
+}
+
+folder_size() {
+    local kilobytes=0
+    [ ! -e "$1" ] || kilobytes=$(du -sk "$1" 2>/dev/null | cut -f1) || true
+    kilobytes=${kilobytes:-0}
+    if [ "$kilobytes" -ge 1048576 ]; then
+        printf '%d.%d GB' $((kilobytes / 1048576)) $((kilobytes % 1048576 * 10 / 1048576))
+    elif [ "$kilobytes" -ge 1024 ]; then
+        printf '%d MB' $((kilobytes / 1024))
+    else
+        printf '%d KB' "$kilobytes"
+    fi
+}
+
+# heartbeat <label> <log> <folder>: until killed, every $heartbeat_seconds in which the step's log
+# did not grow, print the time so far and the folder's size. It writes to the terminal, not to
+# the log. sleep gets no inherited output, so a killed heartbeat holds no pipe open.
+heartbeat() {
+    local label=$1 log=$2 folder=$3 started=$SECONDS last=0 size
+    while sleep "$heartbeat_seconds" </dev/null >/dev/null 2>&1; do
+        size=$(wc -c <"$log" 2>/dev/null | tr -d ' ') || size=0
+        size=${size:-0}
+        if [ "$size" -eq "$last" ]; then
+            printf 'bootstrap: %s still running: %s, %s %s\n' "$label" \
+                "$(duration $((SECONDS - started)))" "$folder" "$(folder_size "$folder")"
+        fi
+        last=$size
+    done
+}
+
 failed=
+results=
+run_started=$SECONDS
 rerun_hint() { printf 'scripts/bootstrap.sh %s' "$1"; }
+add_result() { results="${results:+$results, }$1"; }
+
+# summary: the total time, each step's result, the rerun command and where the logs are.
+summary() {
+    local rerun=scripts/bootstrap.sh
+    [ "$mode" = all ] || rerun="$rerun $mode"
+    printf '\nbootstrap: summary after %s: %s\n' "$(duration $((SECONDS - run_started)))" "$results"
+    printf 'bootstrap: Rerun: %s (finished steps are skipped). Step logs: %s/<step>.log. ' "$rerun" "$state"
+    printf 'All set-up output: Dev Containers: Show Container Log (VS Code Command Palette).\n'
+    case " $steps " in
+        *" host "*) printf 'bootstrap: Next: scripts/check-host.sh builds and tests the Linux preset %s.\n' "$host_preset" ;;
+    esac
+}
 
 # run_active: a bootstrap run holds the lock and its process is still alive. The lock outlives a
 # rebuilt container, so where /proc exists the process must also be this script.
@@ -249,33 +337,47 @@ run_active() {
     [ ! -r "/proc/$pid/cmdline" ] || grep -q -a 'bootstrap\.sh' "/proc/$pid/cmdline"
 }
 
-# run_step <name>: run step_<name> unless it is done, log its output and record the result.
+# run_step <name> <label>: run step_<name> unless it is done, log its output and record the result.
 run_step() {
-    local name=$1 log=$state/$1.log status
+    local name=$1 label=$2 log=$state/$1.log status started=$SECONDS beat= folder
     if is_done "$name"; then
         printf 'ok\n' >"$state/$name.status"
         printf 'bootstrap: %s already done\n' "$name"
+        add_result "$name already done"
         return 0
     fi
-    printf '\n== bootstrap: %s\n' "$name"
+    printf '\n== bootstrap %s: %s\n' "$label" "$(step_what "$name")"
     printf 'running\n' >"$state/$name.status"
+    : >"$log"
+    folder=$(step_folder "$name")
+    if [ -n "$folder" ]; then
+        heartbeat "$label" "$log" "$folder" &
+        beat=$!
+    fi
     set +e
     "step_$name" 2>&1 | tee "$log"
     status=${PIPESTATUS[0]}
     set -e
+    if [ -n "$beat" ]; then
+        kill "$beat" 2>/dev/null || true
+        wait "$beat" 2>/dev/null || true
+    fi
     if [ "$status" -eq 0 ]; then
         mkdir -p "$(dirname "$(record_file "$name")")"
         "${name}_inputs" >"$(record_file "$name")"
         printf 'ok\n' >"$state/$name.status"
-        printf 'bootstrap: %s ok\n' "$name"
+        printf 'bootstrap: %s ok (%s)\n' "$name" "$(duration $((SECONDS - started)))"
+        add_result "$name ok"
         return 0
     fi
     printf 'FAILED (exit %s)\n' "$status" >"$state/$name.status"
     rm -f "$(record_file "$name")"
     failed="$failed $name"
-    printf 'bootstrap: %s FAILED (exit %s). Log: %s. Rerun: %s. See docs/getting-started.md, section 6.\n' \
-        "$name" "$status" "$log" "$(rerun_hint "$name")" >&2
+    add_result "$name FAILED (exit $status)"
+    printf 'bootstrap: %s FAILED (exit %s) after %s. Log: %s. Rerun: %s. See docs/getting-started.md, section 6.\n' \
+        "$name" "$status" "$(duration $((SECONDS - started)))" "$log" "$(rerun_hint "$name")" >&2
     if [ "$keep_going" -eq 0 ]; then
+        summary
         exit 1
     fi
     return 1
@@ -347,13 +449,17 @@ case "$mode" in
     zephyr) steps="tools zephyr" ;;
 esac
 tools_ok=1
+total=$(printf '%s\n' $steps | wc -l | tr -d ' ')
+number=0
 for name in $steps; do
+    number=$((number + 1))
     if [ "$name" != tools ] && [ "$tools_ok" -eq 0 ]; then
         printf 'bootstrap: %s skipped, it needs the tools step. Rerun: %s\n' "$name" "$(rerun_hint "$name")" >&2
         failed="$failed $name"
+        add_result "$name skipped"
         continue
     fi
-    if run_step "$name"; then
+    if run_step "$name" "[$number/$total] $name"; then
         [ "$name" != tools ] || export PATH="$venv/bin:$PATH"
         [ "$name" != zephyr ] || west_completion
     else
@@ -361,7 +467,7 @@ for name in $steps; do
     fi
 done
 
-printf '\n'
+summary
 jlink_notice
 if [ -n "$failed" ]; then
     printf 'bootstrap: not finished:%s. The Dev Container is usable; rerun the commands above.\n' "$failed" >&2

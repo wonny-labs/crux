@@ -1,7 +1,7 @@
 # Web frontend implementation, M13
 
 Status: merged in #228 for issues #215, #216, #217, #218 and #219, and shown on the mock only. Issue #220 ran both examples on `native_sim` over HTTPS in [PR #293](https://github.com/wonny-labs/crux-pilot/pull/293): see
-[the web examples end to end](../e2e-native-220.md). It
+[the web examples end to end](../web-e2e-native.md). It
 follows the [web frontend foundation design](web-frontend-foundation-design.md), whose decisions W1 to W18 are accepted,
 and the [management API specification](../../web/api/openapi.yaml). Since
 [the owner's decision of 4 November 2026](https://github.com/wonny-labs/crux-pilot/issues/183#issuecomment-6637976084), W13, Preact and Angular are examples and the product owns its application UI.
@@ -23,7 +23,7 @@ behind the gate. It covers no hardware, and nothing here was run on a board.
 | Built | The core configuration flow in both examples, on the mock only, in #243: see [the configuration flow](../web-config-flow.md) |
 | Built | `.github/workflows/web.yml`: the specification lint, `tests/management_api`, web checks, browser tests and the Angular job |
 | Faked | The whole device. The mock runs on the loopback address over plain HTTP, and it holds one session at a time |
-| Untested | Flash, RAM and timing on a target. TLS, real sessions, connection limits, the server's real `409` and load time on `native_sim` are in [#220](../e2e-native-220.md) |
+| Untested | Flash, RAM and timing on a target. TLS, real sessions, connection limits, the server's real `409` and load time on `native_sim` are in [#220](../web-e2e-native.md) |
 | Untested | Firefox and Edge. The browser tests ran on Chrome only, because playwright-core cannot drive a stock Firefox |
 | Untested | A screen reader. Accessibility is checked through roles, labels, focus and the keyboard |
 
@@ -35,13 +35,13 @@ the C services and their routes on the Host fake transport, plus the routes serv
 
 | Flow | Kind | Mock | Host | `native_sim` | Physical |
 | --- | --- | --- | --- | --- | --- |
-| Sign-in and sign-out | Core | Both examples | Access contract. Web sessions in #186. | Both examples over HTTPS, [#220](../e2e-native-220.md#results) | Not run |
-| Session expiry | Core | Both examples | Access contract. Web sessions in #186. | Both examples over HTTPS, [#220](../e2e-native-220.md#results) | Not run |
-| Forced password change | Core | Both examples | Access contract. Web route in #186. | Both examples over HTTPS, [#220](../e2e-native-220.md#results) | Not run |
-| Status | Core | Both examples | Service in #180. Web route in #187. | Both examples over HTTPS, [#220](../e2e-native-220.md#results) | Not run |
-| Simple configuration update | Core | Both examples | Service in #180. Web route in #187. | Both examples over HTTPS, [#220](../e2e-native-220.md#results) | Not run |
-| Network settings | Advanced | Both examples | Service in #213 | Preact over HTTPS: read, and a change refused as not saved with no Configuration provider, [#220](../e2e-native-220.md#results). The Angular case is written and **NOT RUN**. | Not run |
-| Reboot | Advanced | Both examples | Service in #214 | Mock only: #214's service is merged but not composed in the services image, [#220](../e2e-native-220.md) | Not run |
+| Sign-in and sign-out | Core | Both examples | Access contract. Web sessions in #186. | Both examples over HTTPS, [#220](../web-e2e-native.md#results) | Not run |
+| Session expiry | Core | Both examples | Access contract. Web sessions in #186. | Both examples over HTTPS, [#220](../web-e2e-native.md#results) | Not run |
+| Forced password change | Core | Both examples | Access contract. Web route in #186. | Both examples over HTTPS, [#220](../web-e2e-native.md#results) | Not run |
+| Status | Core | Both examples | Service in #180. Web route in #187. | Both examples over HTTPS, [#220](../web-e2e-native.md#results) | Not run |
+| Simple configuration update | Core | Both examples | Service in #180. Web route in #187. | Both examples over HTTPS, [#220](../web-e2e-native.md#results) | Not run |
+| Network settings | Advanced | Both examples | Service in #213 | Preact over HTTPS: read, and a change refused as not saved with no Configuration provider, [#220](../web-e2e-native.md#results). The Angular case is written and **NOT RUN**. | Not run |
+| Reboot | Advanced | Both examples | Service in #214 | Mock only: #214's service is merged but not composed in the services image, [#220](../web-e2e-native.md) | Not run |
 
 ```mermaid
 flowchart LR

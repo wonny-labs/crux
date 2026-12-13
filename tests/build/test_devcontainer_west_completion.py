@@ -12,7 +12,7 @@ from pathlib import Path
 
 DOCKERFILE = Path(__file__).resolve().parents[2] / ".devcontainer" / "Dockerfile"
 
-# Commands that west 1.4.0 itself provides (`west help` outside a workspace). Every other west
+# Commands that west 1.5.0 itself provides (`west help` outside a workspace). Every other west
 # command is an extension that a manifest project supplies, so it needs a workspace.
 WEST_BUILT_INS = {
     "compare", "config", "diff", "forall", "grep", "help", "init", "list", "manifest",

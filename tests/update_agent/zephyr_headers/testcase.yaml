@@ -1,0 +1,8 @@
+common:
+  platform_allow: [native_sim/native/64]
+  integration_platforms: [native_sim/native/64]
+  build_only: true
+tests:
+  crux.update_agent.header_privacy:
+    tags: [crux, update_agent, image_state, psa-tf-psa-crypto]
+    extra_args: EXTRA_CONF_FILE=../zephyr/tf-psa-crypto.conf

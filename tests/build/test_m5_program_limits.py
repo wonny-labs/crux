@@ -18,9 +18,9 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'target'))
 import test_m5_program as base
 import test_m5_program_capture as cap
-import capture_m3
+import capture_probe
 import program_m5_image as program
-from capture_m3 import HardwareStop
+from capture_probe import HardwareStop
 
 FIXTURES = HERE / 'fixtures' / 'programmer-split'
 GOOD, OK = base.GOOD, base.OK
@@ -47,14 +47,14 @@ class CommanderLimit(unittest.TestCase):
 
     def timed_out(self, **options):
         with tempfile.TemporaryDirectory() as d, \
-             patch.object(capture_m3, 'verify_jlink_tools', return_value='/pinned/JLinkExe'), \
-             patch.object(capture_m3.subprocess, 'Popen') as create, patch.object(capture_m3.os, 'killpg') as kill:
+             patch.object(capture_probe, 'verify_jlink_tools', return_value='/pinned/JLinkExe'), \
+             patch.object(capture_probe.subprocess, 'Popen') as create, patch.object(capture_probe.os, 'killpg') as kill:
             process = create.return_value
             process.pid = 4242
-            process.wait.side_effect = capture_m3.subprocess.TimeoutExpired('probe', 1)
+            process.wait.side_effect = capture_probe.subprocess.TimeoutExpired('probe', 1)
             output = Path(d) / 'probe.log'
             with self.assertRaisesRegex(HardwareStop, 'Probe timeout'):
-                capture_m3.commander('602003106', 'q\n', output, **options)
+                capture_probe.commander('602003106', 'q\n', output, **options)
             record = json.loads(output.with_suffix('.timeout.json').read_text())
             return [c.kwargs['timeout'] for c in process.wait.call_args_list], kill.call_args_list, create.call_count, record
 
@@ -66,18 +66,18 @@ class CommanderLimit(unittest.TestCase):
     def test_a_given_limit_is_the_wait_and_the_kill_and_reap_are_unchanged(self):
         waits, kills, created, record = self.timed_out(seconds=60)
         self.assertEqual(waits, [60, 1])                           # SIGKILL of the group, one bounded reap, no retry
-        self.assertEqual([c.args for c in kills], [(4242, capture_m3.signal.SIGKILL)])
+        self.assertEqual([c.args for c in kills], [(4242, capture_probe.signal.SIGKILL)])
         self.assertEqual(created, 1)
         self.assertEqual((record['status'], record['limit_seconds']), ('PROBE_STATE_UNCERTAIN', 60))
 
     def test_a_limit_outside_1_to_the_ceiling_is_refused_before_any_process(self):
-        self.assertEqual(capture_m3.MAX_COMMAND_SECONDS, 80)
-        for bad in (0, -1, capture_m3.MAX_COMMAND_SECONDS + 1, 1000, 30.0, True, None, '30'):
+        self.assertEqual(capture_probe.MAX_COMMAND_SECONDS, 80)
+        for bad in (0, -1, capture_probe.MAX_COMMAND_SECONDS + 1, 1000, 30.0, True, None, '30'):
             with self.subTest(bad=bad), tempfile.TemporaryDirectory() as d, \
-                 patch.object(capture_m3, 'verify_jlink_tools', return_value='/pinned/JLinkExe'), \
-                 patch.object(capture_m3.subprocess, 'Popen') as create:
+                 patch.object(capture_probe, 'verify_jlink_tools', return_value='/pinned/JLinkExe'), \
+                 patch.object(capture_probe.subprocess, 'Popen') as create:
                 with self.assertRaisesRegex(HardwareStop, 'Commander limit'):
-                    capture_m3.commander('602003106', 'q\n', Path(d) / 'probe.log', seconds=bad)
+                    capture_probe.commander('602003106', 'q\n', Path(d) / 'probe.log', seconds=bad)
                 self.assertEqual(create.call_count, 0)
 
 
@@ -92,7 +92,7 @@ class GuardTime(unittest.TestCase):
     def test_a_longer_run_requires_90_s_plus_what_it_exceeds_30_s(self):
         self.assertEqual(program.guard_seconds(60), 120)
         self.assertGreater(program.guard_seconds(60), 90)
-        self.assertEqual(program.guard_seconds(capture_m3.MAX_COMMAND_SECONDS), 140)
+        self.assertEqual(program.guard_seconds(capture_probe.MAX_COMMAND_SECONDS), 140)
 
     def test_m5_s2_and_the_normal_image_require_the_same_90_s_as_before(self):
         for size in (97544, 103180, 107872):
@@ -100,7 +100,7 @@ class GuardTime(unittest.TestCase):
 
     def test_the_largest_requirement_is_within_the_shortest_guard_lifetime(self):
         import m5_mount_guard
-        self.assertLess(program.guard_seconds(capture_m3.MAX_COMMAND_SECONDS), m5_mount_guard.MIN_LIFETIME)
+        self.assertLess(program.guard_seconds(capture_probe.MAX_COMMAND_SECONDS), m5_mount_guard.MIN_LIFETIME)
 
 
 class GuardWiring(base.Case):
@@ -112,7 +112,7 @@ class GuardWiring(base.Case):
         self.assertEqual(self.guard_limits, [30, 30, 60, 60, 30])
 
     def test_the_real_checks_ask_the_guard_for_90_s_plus_the_extra_of_the_run(self):
-        import capture_m3_network as m3net
+        import capture_probe_network as m3net
         rp = base.RealParts('test_the_real_lsof_answers_are_recorded_as_evidence_files')
         rp.setUp()
         self.addCleanup(rp.doCleanups)
@@ -121,7 +121,7 @@ class GuardWiring(base.Case):
         with patch.object(m3net, 'guard_check', lambda session, directory, label, remaining, **k: asked.append(remaining)):
             preconditions(rp.directory, 'a', 30)
             preconditions(rp.directory, 'b', 60)
-            preconditions(rp.directory, 'c', capture_m3.MAX_COMMAND_SECONDS)
+            preconditions(rp.directory, 'c', capture_probe.MAX_COMMAND_SECONDS)
         self.assertEqual(asked, [90, 120, 140])
 
     def test_the_deadline_is_checked_again_just_before_the_probe_command(self):
@@ -134,10 +134,10 @@ class GuardWiring(base.Case):
                 rp = base.RealParts('test_the_real_lsof_answers_are_recorded_as_evidence_files')
                 rp.setUp()
                 self.addCleanup(rp.doCleanups)
-                with patch.object(program.m3_clock, 'monotonic', lambda: 1000.0):
+                with patch.object(program.probe_clock, 'monotonic', lambda: 1000.0):
                     (preconditions, probe, acquire), _ = rp.wired(dict(deadline=1000.0 + deadline_in))
                     seen.clear()
-                    with patch.object(capture_m3, 'commander', commander):
+                    with patch.object(capture_probe, 'commander', commander):
                         if allowed:
                             probe('q\n', rp.directory / 'p.log', 60)
                         else:
@@ -156,7 +156,7 @@ class Formula(unittest.TestCase):
 
     def test_m5_s2_and_the_normal_image_keep_exactly_today_s_limit(self):
         for size in (97544, 103180, 107872):                     # real M5, S2 (facts.json) and normal BIN sizes
-            self.assertEqual(program.command_seconds(size), capture_m3.COMMAND_SECONDS)
+            self.assertEqual(program.command_seconds(size), capture_probe.COMMAND_SECONDS)
 
     def test_an_image_beyond_the_ceiling_or_without_a_size_is_refused(self):
         for size in (7 * 131072 + 1, 8 * 1024 * 1024, 0, -1, 1.5, True, None):
@@ -457,9 +457,9 @@ class RealTranscripts(base.Case):
         def popen(command, stdout, stderr, start_new_session, env):
             stdout.write(text.encode())
             return SimpleNamespace(wait=lambda timeout=None: 0, pid=1)
-        with tempfile.TemporaryDirectory() as directory, patch.object(capture_m3, 'verify_jlink_tools', lambda: '/x/JLinkExe'), \
-                patch.object(capture_m3.subprocess, 'Popen', popen):
-            return capture_m3.commander('602003106', 'q\n', Path(directory) / 'out.log', seconds=60)
+        with tempfile.TemporaryDirectory() as directory, patch.object(capture_probe, 'verify_jlink_tools', lambda: '/x/JLinkExe'), \
+                patch.object(capture_probe.subprocess, 'Popen', popen):
+            return capture_probe.commander('602003106', 'q\n', Path(directory) / 'out.log', seconds=60)
 
     def test_the_real_read_back_and_start_runs_pass_the_wrapper_and_the_identity_check(self):
         verify = self.commander(fixture('run3-restore-03-verify-normal.log'))

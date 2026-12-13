@@ -5,6 +5,7 @@
     "context": "..",
     "target": "dev",
     "options": ["--platform=linux/amd64"],
+    "cacheFrom": "${localEnv:CRUX_DEVCONTAINER_IMAGE}",
     "args": {
       "CRUX_JLINK": "auto",
       "CRUX_JLINK_DEB": "",
@@ -14,11 +15,14 @@
   },
   "runArgs": [
     "--platform=linux/amd64",
-    "--memory=4g",
-    "--cpus=2",
     "--device-cgroup-rule=c 189:* rmw",
     "-v",
     "/dev/bus/usb:/dev/bus/usb"
+  ],
+  "initializeCommand": [
+    "bash",
+    "${localWorkspaceFolder}/scripts/check-devcontainer-parent.sh",
+    "${localWorkspaceFolder}"
   ],
   "workspaceMount": "source=${localWorkspaceFolder}/..,target=/workspace,type=bind",
   "workspaceFolder": "/workspace/${localWorkspaceFolderBasename}",
@@ -30,6 +34,7 @@
     "CRUX_WORKSPACE": "/workspace",
     "CRUX_REPO": "/workspace/${localWorkspaceFolderBasename}",
     "CRUX_CACHE_DIR": "/opt/crux-cache",
+    "CRUX_WEST_CACHE": "${localEnv:CRUX_WEST_CACHE:/opt/crux-cache/west-cache}",
     "CRUX_BOOTSTRAP": "${localEnv:CRUX_BOOTSTRAP:all}",
     "ZEPHYR_SDK_INSTALL_DIR": "/opt/crux-cache/sdk/zephyr-sdk-1.0.1",
     "CLANG_FORMAT": "clang-format"

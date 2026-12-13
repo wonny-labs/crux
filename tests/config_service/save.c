@@ -220,6 +220,31 @@ static void report_names_what_the_session_can_see(void)
     }
 }
 
+/* A read-only parameter has no write permission to probe, and read permission alone shows it. */
+static void report_names_a_read_only_parameter(void)
+{
+    fixture_start();
+    /* Room for the login, in a session table the fixture has nearly filled. */
+    crux_access_logout(&s_stranger);
+    CHECK(crux_access_account_create(s_admin, "read_saver", "read_saver", ACCESS_TEST_PASSWORD,
+                                     strlen(ACCESS_TEST_PASSWORD)) == CRUX_ACCESS_OK);
+    const crux_access_session_t read_saver = fixture_login("read_saver");
+    crux_config_value_t value = {.type = CRUX_CONFIG_U32, .data.u32 = 8};
+    CHECK(crux_config_service_try_update(NAME_FIXED, &value) == CRUX_CONFIG_SERVICE_OK);
+    crux_config_service_save_report_t report = {0};
+    CHECK(crux_config_service_save(read_saver, &report) == CRUX_CONFIG_SERVICE_OK);
+    CHECK(report.saved == 1);
+
+    /* A failure names it too. */
+    value.data.u32 = 9;
+    CHECK(crux_config_service_try_update(NAME_FIXED, &value) == CRUX_CONFIG_SERVICE_OK);
+    config_fault_write_fail_key(NAME_FIXED, CRUX_CONFIG_ERR_IO);
+    CHECK(crux_config_service_save(read_saver, &report) == CRUX_CONFIG_SERVICE_ERR_STORE);
+    CHECK(report.saved == 0);
+    CHECK(report.failed_name != NULL && strcmp(report.failed_name, NAME_FIXED) == 0);
+    CHECK(report.failed_result == CRUX_CONFIG_ERR_IO);
+}
+
 /* A session that sees some of what a save covers is told about those only. */
 static void report_counts_only_what_the_session_can_see(void)
 {
@@ -416,6 +441,7 @@ int main(void)
     run_case("application save", application_save);
     run_case("report hides what the session cannot see", report_hides_what_the_session_cannot_see);
     run_case("report names what the session can see", report_names_what_the_session_can_see);
+    run_case("report names a read-only parameter", report_names_a_read_only_parameter);
     run_case("report counts only what the session can see",
              report_counts_only_what_the_session_can_see);
     run_case("report hides on a failed probe", report_hides_on_a_failed_probe);

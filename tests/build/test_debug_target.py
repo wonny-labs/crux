@@ -157,12 +157,15 @@ class DebugTargetTests(unittest.TestCase):
                        if line.startswith("Current build link:"))
         relative = Path(printed).relative_to(self.repo).as_posix()
         expected = f"${{workspaceFolder}}/{relative}/zephyr/zephyr.elf"
+        # The Framework image profiles debug the build of scripts/framework/build-board.sh, not of this
+        # script; tests/framework/tooling/test_vscode_board.py checks them.
         configurations = [c for c in json.loads((REPO / ".vscode/launch.json").read_text())["configurations"]
-                          if c["type"] == "cortex-debug"]
+                          if c["type"] == "cortex-debug" and not c["name"].startswith("Framework image: ")]
         labels = {task["label"] for task in json.loads((REPO / ".vscode/tasks.json").read_text())["tasks"]}
         # The profiles name the board through .vscode/settings.json, whose default is this board.
         settings = json.loads((REPO / ".vscode/settings.json").read_text())
-        self.assertEqual(len(configurations), 3)
+        self.assertEqual([c["name"] for c in configurations],
+                         ["Board: Debug", "Board: Attach", "Board: Attach (external)"])
         for configuration in configurations:
             with self.subTest(profile=configuration["name"]):
                 executable = re.sub(r"\$\{config:([^}]+)\}", lambda match: settings[match.group(1)],

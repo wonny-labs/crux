@@ -11,7 +11,7 @@ Where boards and drivers go, and when one moves into the shared module, is in [S
 
 ## When to introduce the layer
 
-Start without it. A single product imports Crux directly, as the [product template](../product/README.md) does, and keeps its own boards and drivers.
+Start without it. A single product imports Crux directly, as the [application template](../product/README.md) does, and keeps its own boards and drivers.
 
 Introduce the organisation manifest when two or more products share a composition: the same Crux revision, the same fork or vendor repository, or the same boards and drivers. It then holds those shared pins once, so that the products move together. It costs one more repository, one more pin to move in each product, and an owner for that repository.
 
@@ -41,8 +41,8 @@ flowchart LR
   ```
 
   The hardware module's [CI manifest](../hardware-module/ci/west.yml) uses exactly this, so that the module under test is the checkout of its own repository and not the copy that `acme-manifest` pins.
-- **Overrides keep their reason.** An entry in `acme-manifest` that replaces a project Crux pins carries `userdata: crux-override: "<reason>"`. The userdata travels with the project through the import, so `west crux-pins` in each product prints `OVERRIDE` with that reason. Without a reason it prints `MISMATCH` and fails. The fork must contain the commit that Crux pins. See [Soft forks](../../docs/product-composition.md#soft-forks).
-- **Groups.** Crux's optional groups (`crux-secure-management`, `crux-reliance`, `crux-boot`) are off by default. West combines the `group-filter` of every manifest in the chain, and the importing manifest wins: the product's filter beats the organisation's, which beats Crux's. Enable a group in the organisation manifest only when every product needs it, and otherwise in the product. Check the licence of each group first: see [Commercial editions](../../docs/product-composition.md#commercial-editions).
+- **Overrides keep their reason.** An entry in `acme-manifest` that replaces a project Crux pins carries `userdata: crux-override: "<reason>"`. The userdata travels with the project through the import, so `west crux-pins` in each product prints `OVERRIDE` with that reason. Without a reason it prints `MISMATCH` and fails. The fork must contain the commit that Crux pins. See [Soft forks](../../docs/third-party-code.md#soft-forks).
+- **Groups.** Crux's optional groups (`crux-secure-management`, `crux-reliance`, `crux-boot`) are off by default. West combines the `group-filter` of every manifest in the chain, and the importing manifest wins: the product's filter beats the organisation's, which beats Crux's. Enable a group in the organisation manifest only when every product needs it, and otherwise in the product. Check the licence of each group first: see [Commercial editions](../../docs/third-party-code.md#commercial-editions).
 
 ## What `west crux-pins` reports
 
@@ -63,4 +63,4 @@ It does not compare a product with its organisation manifest. A product that pin
 1. Create the `acme-manifest` repository from `west.yml`, replace `acme` and `git.example`, and pin `crux` and `acme-hw`.
 2. In each product, replace the `crux` entry with the `acme-manifest` entry of `product-y/west.yml`, and remove what `acme-manifest` now pins.
 3. Run `west update` and `west crux-pins` in each product, and compare the result with the table above.
-4. For a release, pin `acme-manifest` by tag or SHA in the product and freeze as the [release flow](../../docs/product-composition.md#release) says. The lock lists every project, `acme-manifest` and `acme-hw` included, so the release does not depend on the organisation manifest's later state.
+4. For a release, pin `acme-manifest` by tag or SHA in the product and freeze as the [release flow](../../docs/product-release.md#release-flow) says. The lock lists every project, `acme-manifest` and `acme-hw` included, so the release does not depend on the organisation manifest's later state.

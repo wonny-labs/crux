@@ -26,7 +26,7 @@ static void unused_report(void)
 #define controller_network_init unused_init
 #define controller_network_round unused_round
 #define controller_network_report unused_report
-#define CRUX_M3_SOURCE "controlled-request-fixture"
+#define CRUX_INTEGRATION_PROBE_SOURCE "controlled-request-fixture"
 #include "../../../tests/board_images/integration_probe/network_probe.c"
 #undef main
 

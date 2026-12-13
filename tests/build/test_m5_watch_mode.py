@@ -30,7 +30,7 @@ import m5_mount_guard
 import prepare_m5_network as prepare
 import program_m5_image as program
 import uart_raw_capture as raw
-from capture_m3 import HardwareStop
+from capture_probe import HardwareStop
 
 WINDOW = 2400                                   # the owner's decision D2 (2026-11-12), the design's recommendation
 SEAM = HERE / 'fixtures' / 'watch-seam'
@@ -385,7 +385,7 @@ class RealWiring(unittest.TestCase):
         return rp, parts
 
     def test_the_real_check_asks_the_guard_for_the_given_time_and_otherwise_what_it_did(self):
-        import capture_m3_network as m3net
+        import capture_probe_network as m3net
         rp, (preconditions, probe, acquire) = self.wired()
         asked = []
         with patch.object(m3net, 'guard_check', lambda session, directory, label, remaining, **k: asked.append(remaining)):
@@ -512,7 +512,7 @@ class Main(unittest.TestCase):
             files[name] = self.root / name
             files[name].write_bytes(name.encode())
         guard = self.root / 'guard.json'
-        guard.write_text(json.dumps(dict(deadline=program.m3_clock.monotonic() + deadline_in)))
+        guard.write_text(json.dumps(dict(deadline=program.probe_clock.monotonic() + deadline_in)))
         plan = dict(manifest_sha256='a' * 64, entry_manifest_sha256='b' * 64, recovery_manifest_sha256='c' * 64)
         inputs = (plan, {}, dict(files=dict(binary=str(files['m5.bin']))), dict(binary=str(files['entry.bin'])),
                   dict(binary=str(files['normal.bin']), source=dict(git_commit='0' * 40)))

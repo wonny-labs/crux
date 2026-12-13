@@ -41,7 +41,7 @@ class PinCheckTest(unittest.TestCase):
     def run_check(self, west, zephyr, record=True, zephyr_manifest=True, cmake_pin=None):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp) / "ws"
-            repo = workspace / "crux-pilot"
+            repo = workspace / "crux"
             (repo / "cmake").mkdir(parents=True)
             (repo / "docs").mkdir()
             (workspace / "zephyr").mkdir()

@@ -21,7 +21,7 @@ a product builds its own interface or starts from an example.
 
 ## Flows
 
-Both examples cover the core flows (sign-in and sign-out, session expiry, forced password change, status, simple configuration update, on the mock only) and the advanced network settings and reboot flows; see [the advanced flows](../docs/web-advanced-flows.md). The [end-to-end design](../docs/e2e-native-220.md) records what each target (mock, Host, `native_sim`, physical) shows.
+Both examples cover the core flows (sign-in and sign-out, session expiry, forced password change, status, simple configuration update, on the mock only) and the advanced network settings and reboot flows; see [the advanced flows](../docs/web-advanced-flows.md). The [end-to-end design](../docs/web-e2e-native.md) records what each target (mock, Host, `native_sim`, physical) shows.
 
 ## How a product builds its own interface or starts from an example
 
@@ -123,5 +123,5 @@ curl -X POST http://127.0.0.1:8080/__mock/control -d '{"action":"reset"}'
 ```
 
 The mock shows nothing about TLS, sessions, connection limits or timing on a real device. Those need the firmware, and
-results from the mock do not stand in for them. The [end-to-end design](../docs/e2e-native-220.md) runs the same cases on
+results from the mock do not stand in for them. The [end-to-end design](../docs/web-e2e-native.md) runs the same cases on
 `native_sim`, and records each target's results apart.

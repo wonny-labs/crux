@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import { DeviceFactory, testCertificateSpki } from './device.ts';
 import type { Fixture, NativeTarget } from './harness.ts';
+import { trustImageCertificate } from './native-raw.ts';
 
 /** What the image of tests/native/management_services/e2e shows, by its src/main.c: net.ipv4 reports no data and
  * system.watchdog_state not supported on native_sim, so home has items that are not available. */
@@ -17,12 +18,13 @@ export const NATIVE_FIXTURE: Fixture = {
 
 export function nativeTarget(image: string): NativeTarget {
   const results = process.env['CRUX_E2E_RESULTS'];
+  trustImageCertificate(image);
   return {
     kind: 'native_sim',
     devices: new DeviceFactory(image),
     idleSeconds: Number(process.env['CRUX_E2E_IDLE_S'] ?? '30'),
     fixture: NATIVE_FIXTURE,
-    spki: testCertificateSpki(),
+    spki: testCertificateSpki(image),
     ...(results ? { results } : {}),
   };
 }

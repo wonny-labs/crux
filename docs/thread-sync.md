@@ -1,10 +1,10 @@
 # Thread and Sync contract
 
-**Freeze notice (13 November 2026).** Thread and Sync are frozen for new product code: no new features and no real-time extension. New product code uses Zephyr directly for threads, locks, queues and UARTs; see [Choosing an API](choosing-an-api.md). This adds no promise and removes none. The contract below and its tests and evidence stay as they are, and existing users keep working. Whether the interface is deprecated waits for a later decision under P9 of [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md). The product template's [domain include check](../templates/product/README.md#zones-and-the-domain-include-check) rejects the header in a product's domain.
+**Freeze notice.** Thread and Sync are frozen for new product code. New product code uses the environment's own threads, locks, queues and UARTs; see [Choosing an API](choosing-an-api.md). [Freeze for new product code](#freeze-for-new-product-code) says what the freeze means and why.
 
 **Status: implemented contract.** This is the current consumer contract for the
 independent Thread and Sync components. It consolidates the adopted behavioral
-rules from PR #36 and the ownership split merged in PR #52, with typed monotonic
+rules and the ownership split, with typed monotonic
 sleep owned by Thread. Public declarations remain authoritative for their exact C
 types and signatures: [thread.h](../components/thread/include/crux/thread.h) and
 [sync.h](../components/sync/include/crux/sync.h).
@@ -14,6 +14,15 @@ bounded counting semaphores, including use from native OS-created threads. The
 contract covers functional lifecycle, ownership, visibility and relative waits;
 it does not promise production runtime compatibility or realtime scheduling.
 For application/composition responsibilities, see the [architecture](architecture.md).
+
+## Freeze for new product code
+
+- **What it means** ([ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md), P2). Thread and Sync get no new features and no real-time extension. The freeze adds no promise and removes none. This contract, its tests and its evidence stay as they are, and existing users keep working.
+- **Why.** Threads and locks decide scheduling, through priorities, inheritance and pools. Two kinds of them in one image is a design problem. Time, Logging, File, Configuration and System carry policy or serve both of today's product consumers. None of them decides scheduling, so they stay public contracts.
+- **Why Thread and Sync stay** ([ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md), O4). Crux's own services keep a narrow Crux Thread and Sync inside. By R3 of ADR-0003, they are to become internal to Crux in a separate change that needs the owner's approval. Until then the freeze stays. Serial is decided separately ([Serial contract](serial-contract.md)).
+- **Who is exempt.** The domain include check is a product check and does not run on Crux's own trees, and `CRUX_INTERNAL_BUILD` keeps the opt-in header warning silent in the targets that Crux's own CMake creates. Build B of [ADR-0001](decisions/0001-application-boundary-and-api-stability.md#owner-decisions) decision D10, the experiment build that uses Crux with an adapter in a separate repository, is exempt from the domain include check, because it uses Crux Thread in its domain by design ([ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md), P2). The opt-in header warning still applies to Build B if it defines `CRUX_WARN_FROZEN_HEADERS`.
+- **How it is checked.** The application template's [domain include check](../templates/product/README.md#check-the-whole-product-repository) rejects the headers in a product's domain. [Choosing an API](choosing-an-api.md) describes the opt-in compiler warning.
+- **Fixed resource ceilings.** Thread and Sync are a narrow layer for Crux's own services, and that use fixes their ceilings, listed under [Ownership, resources and errors](#ownership-resources-and-errors). Do not size product threads or locks against them. A product uses the environment's own threads and locks.
 
 ## Ownership, resources and errors
 
@@ -33,19 +42,23 @@ For application/composition responsibilities, see the [architecture](architectur
   No global service locator or consumer-accessible native object lookup is added.
 - Pools are bounded at build time. Default resource profile: four thread
   slots, eight mutexes, eight semaphores, 4096 usable stack bytes per Zephyr worker.
-  These are defaults, not a platform-wide product resource budget. The ceilings that
-  stay fixed (they are internals of Crux's services; product code uses Zephyr threads
-  and locks, see [choosing an API](choosing-an-api.md)): Zephyr thread slots are 1 to 64
-  by `CONFIG_CRUX_THREAD_COUNT`, but all slots share one compile-time stack of
-  `CONFIG_CRUX_THREAD_STACK_BYTES` (`components/thread/ports/zephyr/thread_native.c:7`),
-  and the per-thread stack option only rejects a larger request. Host thread slots are
-  fixed at 4, each with a 64 KiB stack (raised to the libc minimum where that is larger) and the priority ignored
-  (`components/thread/src/thread_internal.h:10-11`,
-  `components/thread/ports/linux/thread_native.c:77-90`). Only the LOW, NORMAL and HIGH
-  priorities exist. On the Host, Sync is fixed at 8 mutexes and 8 semaphores
-  (`components/sync/src/sync_internal.h:10-13`); on Zephyr `CONFIG_CRUX_SYNC_MUTEX_COUNT` and
-  `CONFIG_CRUX_SYNC_SEMAPHORE_COUNT` set 1 to 64 each (`zephyr/Kconfig:150-161`). Creation failure
-  leaves the output invalid and rolls back reservations. No public allocator.
+  These are defaults, not a platform-wide product resource budget. Creation failure
+  leaves the output invalid and rolls back reservations. No public allocator. The ceilings stay
+  fixed, because they are internals of Crux's services
+  ([Freeze for new product code](#freeze-for-new-product-code)).
+  - Zephyr: `CONFIG_CRUX_THREAD_COUNT` sets 1 to 64 thread slots (`zephyr/Kconfig:51-58`).
+    Every slot has the same compile-time stack of `CONFIG_CRUX_THREAD_STACK_BYTES`
+    (`components/thread/ports/zephyr/thread_native.c:7`). The per-thread `stack_size_bytes`
+    option only rejects a request above that size (`thread_native.c:94`); it never gives
+    one thread a larger or smaller stack.
+  - Linux: 4 thread slots (`components/thread/src/thread_internal.h:10-11`) and one 64 KiB
+    stack for every thread, raised to the libc minimum where that is larger, and the
+    priority is ignored (`components/thread/ports/linux/thread_native.c:77-90`).
+  - Priorities: only `LOW`, `NORMAL` and `HIGH` exist (`components/thread/include/crux/thread.h:34-36`).
+  - Sync: the Linux build is fixed at 8 mutexes and 8 semaphores, with no option to change
+    them (`components/sync/src/sync_internal.h:10-13`). On Zephyr,
+    `CONFIG_CRUX_SYNC_MUTEX_COUNT` and `CONFIG_CRUX_SYNC_SEMAPHORE_COUNT` set 1 to 64 each
+    (`zephyr/Kconfig:150-161`).
 - Operations return `crux_status_t`. Relevant values include
   `CRUX_ERR_BUSY=-6`, `CRUX_ERR_TIMEOUT=-7`, `CRUX_ERR_NO_RESOURCES=-8`,
   `CRUX_ERR_NOT_SUPPORTED=-9`, `CRUX_ERR_INVALID_STATE=-10`.
@@ -251,13 +264,11 @@ lifetime rules remain separate.
 
 ## Sync slot metadata
 
-Sync keeps its slot metadata with atomics and has no metadata lock. It used to take one
-private kernel mutex in every call, and `crux_mutex_unlock` released the native mutex
-inside it. On Zephyr, releasing that metadata mutex restored the priority saved when it
-was taken, so a holder kept an inherited priority after unlock.
-[Draft PR #174](https://github.com/wonny-labs/crux/pull/174) locked the scheduler
-instead; the owner chose on 13 November 2026 to remove the lock (decision P6
-of the platform direction review), with the pools unchanged.
+Sync keeps its slot metadata with atomics and has no metadata lock. A metadata mutex
+released inside `crux_mutex_unlock` restores the priority saved when it was taken on
+Zephyr, so a holder would keep an inherited priority after unlock. The owner chose on
+13 November 2026 to remove the lock (decision P6 of the platform direction review),
+with the pools unchanged.
 
 - Each slot has one 32-bit atomic state word: the number of admitted operations
   (14 bits), a mutex's held flag, a live flag and the low 16 bits of the generation.
@@ -356,21 +367,27 @@ variant. Zephyr cross-builds do not establish physical board behavior.
   required pin-specific qualification. The retained probe also found a condition
   timeout ownership failure on its Zephyr revision. Those observations are about
   that recorded pin, not a claim about all POSIX or current upstream Zephyr.
+  Product code may use a POSIX subset to run on both Zephyr and Linux. On Zephyr
+  that needs a C library for Zephyr's POSIX layer that the Crux workspace does not
+  have today (O5 in [ADR-0003](decisions/0003-p9-result-services-keep-narrow-thread-sync.md)).
 - **Separate component ownership.** Thread and Sync have independent native state,
   metadata (Thread under a lock, Sync with atomics) and deadline helpers. Small private duplication avoids a
   shared provider dependency; Sync relies on native identity, not a Crux worker.
 
-The [archived decision and approval record](history/execution-contract-proposal.md)
-retains the detailed alternatives, original pin/source references, planning-input
-identities and human approval, including the PR #36 poll-contention clarification.
-The [archived validation](history/execution-validation.md) and its linked raw probes
-retain the evidence for the POSIX assessment. These are historical rationale and
-evidence, not additional current usage contracts.
+The original proposal, with its detailed alternatives, original pin/source references
+and planning-input identities, is in Git history: `docs/execution-contract-proposal.md`
+of the pre-cleanup snapshot in the table under
+[Validation and traceability](#validation-and-traceability). The project owner approved
+that contract as recommended, and later confirmed for the PR #36 review that a poll
+returns `CRUX_ERR_BUSY` immediately when private metadata admission is contended. The
+POSIX probe sources and output are in the [retained evidence](evidence/m5-execution/README.md)
+(`posix-extra`). These are historical rationale and evidence, not additional current
+usage contracts.
 
 ## Validation and traceability
 
 Current test entry points and supported configurations are in the
-[test guide](../tests/README.md#portable-execution-capability). Tests retain some
+[test guide](../tests/suites.md#portable-execution-capability). Tests retain some
 Execution names for continuity; that does not reintroduce an Execution component.
 Conformance covers finite/poll waits, retained resources after timeout, join
 visibility, pool exhaustion/rollback, stale handles, ownership, busy destruction,
@@ -381,9 +398,9 @@ worst-case stack headroom, fairness, bounded inversion or stuck-worker recovery.
 
 | Record | Meaning |
 | --- | --- |
-| [PR #36](https://github.com/wonny-labs/crux/pull/36), [archived validation](history/execution-validation.md) and [retained evidence](evidence/m5-execution/README.md) | Original combined Execution implementation, qualification revisions, failures, follow-up corrections and measurements; results apply only to those inputs |
+| [PR #36](https://github.com/wonny-labs/crux/pull/36) and [retained evidence](evidence/m5-execution/README.md) | Original combined Execution implementation, qualification revisions, failures, follow-up corrections and measurements; results apply only to those inputs |
 | [PR #52](https://github.com/wonny-labs/crux/pull/52), reviewed HEAD `210a7cdd`, merged as `2b33fbcd50e3fc3ff77b955791e36aaa32b5f554` | Thread/Sync separation, current ownership and independent consumer evidence |
-| [Pre-cleanup snapshot](https://github.com/wonny-labs/crux/tree/ab3a7f545d62b619a09801fccde8d6d22792c396/docs) | Original document paths/content before this consolidation; archived files link to their exact original versions |
+| [Pre-cleanup snapshot](https://github.com/wonny-labs/crux/tree/ab3a7f545d62b619a09801fccde8d6d22792c396/docs) | Original document paths/content before this consolidation, including `docs/execution-contract-proposal.md` |
 
 Historical Issue #24/#25 dependency statements and earlier test totals are retained
 with their original revisions, not asserted as current issue status. This document

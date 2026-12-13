@@ -5,10 +5,13 @@
 #   scripts/ci/jenkins/sonar.sh
 #
 # 1. Runs the coverage-host job of scripts/ci/checks.toml with tier nightly through run-job.sh,
-#    without the SonarCloud token in its environment.
+#    without the SonarCloud token in its environment. The job's last check is the coverage gate,
+#    which blocks in the coverage-host stage of Build and Test. Here a job failure after the report
+#    exists keeps the analysis: the script sends it and fails at the end with the job's status.
 # 2. Converts its gcovr JSON report to SonarQube's generic coverage format. The compilation
-#    database of the same build is passed as it is: SonarCloud analyses only the files that are
-#    both in it and in the scope of sonar-project.properties.
+#    database of the same build, with that of the configured (not built) framework host tests
+#    added, is passed to the scanner: SonarCloud analyses only the files that are both in it and in
+#    the scope of sonar-project.properties.
 # 3. Stops with an error when SonarCloud is not configured: Host coverage ran, no analysis was sent.
 # 4. Runs the SonarScanner CLI of the CI image (.devcontainer/Dockerfile pins and checks it).
 # 5. Gate mode scanner: the scanner waits for the quality gate (sonar.qualitygate.wait). Exit
@@ -55,14 +58,39 @@ mkdir -p "$out"
 
 # 1-2. Host coverage, without the token, and its report in SonarQube's format.
 coverage=${CRUX_SONAR_COVERAGE:-scripts/ci/jenkins/run-job.sh coverage-host}
+coverage_status=0
 # shellcheck disable=SC2086 # the command and its argument are separate words
-env -u SONAR_TOKEN -u SONARQUBE_SCANNER_PARAMS TIER=nightly $coverage
+env -u SONAR_TOKEN -u SONARQUBE_SCANNER_PARAMS TIER=nightly $coverage || coverage_status=$?
 report=build/coverage/host/report/coverage.json
 [[ -f "$report" ]] || fail "the Host coverage report $report is missing. Read build/ci/logs/coverage-host/coverage-host-report.log."
 export PATH="$CRUX_WORKSPACE/.crux-tools/bin:$PATH"
-gcovr -r "$repo" --json-add-tracefile "$report" --sonarqube "$out/coverage.xml" ||
+# The framework report of the same job (coverage-host.sh), when it exists; the coverage gate fails
+# when the framework was not measured.
+tracefiles=(--json-add-tracefile "$report")
+framework_report=build/coverage/host/report/framework/coverage.json
+[[ ! -f "$framework_report" ]] || tracefiles+=(--json-add-tracefile "$framework_report")
+gcovr -r "$repo" "${tracefiles[@]}" --sonarqube "$out/coverage.xml" ||
     fail "gcovr could not convert the Host coverage report. Read its output above."
 [[ -f "$database" ]] || fail "the compilation database $database is missing. Read build/ci/logs/coverage-host/coverage-host-run.log."
+
+# 2b. The framework sources. The scanner reads one compilation database, so the framework host
+#     tests are configured (not built) for theirs, which is added to the one of the coverage build.
+framework_build=build/sonar-framework
+rm -rf "$framework_build"
+cmake -S tests/framework/host -B "$framework_build" -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+    -DWORKLOAD_SANITIZE=OFF >"$out/framework-configure.log" 2>&1 ||
+    fail "the configure of tests/framework/host failed. Read $out/framework-configure.log."
+python3 - "$database" "$framework_build/compile_commands.json" "$out/compile_commands.json" <<'PY' ||
+import json, sys
+entries = []
+for path in sys.argv[1:-1]:
+    with open(path) as source:
+        entries += json.load(source)
+with open(sys.argv[-1], "w") as target:
+    json.dump(entries, target, indent=1)
+PY
+    fail "the compilation databases could not be merged. Read the Python error above."
+database="$out/compile_commands.json"
 
 # 3. Configuration. Not configured is a failure, so the stage is never green without an analysis.
 missing=()
@@ -131,4 +159,10 @@ elif [[ "$gate_mode" == scanner && -f "$out/report-task.txt" ]]; then
         "$status" "${dashboard:-the analysis in SonarCloud}" "$doc" >&2
 else
     fail "the SonarCloud analysis failed. Read the scanner output above."
+fi
+
+# 6. A coverage-host failure after its report: a Host test or the coverage gate. The analysis above
+# used the report; the stage still fails with the job's status.
+if ((coverage_status != 0)); then
+    fail "the coverage-host job failed with exit status $coverage_status after its report (a Host test or the coverage gate). The analysis was sent. Read build/ci/logs/coverage-host/." "$coverage_status"
 fi

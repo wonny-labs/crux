@@ -1,5 +1,7 @@
 # Isolated Flash safety remediation PoC
 
+Status: dated record, first written on 2026-10-22.
+
 > **Status: historical experiment.** A software-only proof of concept, not an adopted design. For the current state see [Component readiness](component-readiness.md).
 
 Experimental, software-only follow-up to [Issue #22](https://github.com/wonny-labs/crux/issues/22)

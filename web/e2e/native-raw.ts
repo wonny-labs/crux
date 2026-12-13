@@ -6,7 +6,7 @@ import { connect as connectTcp } from 'node:net';
 import type { Socket } from 'node:net';
 import { connect as connectTls } from 'node:tls';
 import type { TLSSocket } from 'node:tls';
-import { DEVICE_HOST, DEVICE_PORT, DEVICE_URL, TEST_CERTIFICATE } from './device.ts';
+import { DEVICE_HOST, DEVICE_PORT, DEVICE_URL, testCertificate } from './device.ts';
 
 export interface RawResponse {
   status: number;
@@ -15,13 +15,24 @@ export interface RawResponse {
   body: string;
 }
 
+let trusted: Buffer | undefined;
+
+/** Makes the test certificate of this image the raw clients' trust anchor. nativeTarget() calls it. */
+export function trustImageCertificate(image: string): void {
+  trusted = readFileSync(testCertificate(image));
+}
+
 export function openTls(): Promise<TLSSocket> {
+  const ca = trusted;
+  if (!ca) {
+    return Promise.reject(new Error('no test certificate is trusted: nativeTarget() sets it from the image'));
+  }
   return new Promise((resolve, reject) => {
     const socket = connectTls({
       host: '127.0.0.1',
       port: DEVICE_PORT,
       servername: DEVICE_HOST,
-      ca: readFileSync(TEST_CERTIFICATE),
+      ca,
       minVersion: 'TLSv1.3',
     });
     socket.once('secureConnect', () => resolve(socket));

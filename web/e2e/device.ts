@@ -2,23 +2,21 @@
 // device for the browser cases. Each case gets a fresh device, as each mock case gets a fresh mock: the image
 // boots once on a blank disk, which creates the accounts, and every case then boots a copy of that disk. The
 // configuration values are not saved (no Configuration provider, decision C6), so each boot starts from the
-// defaults. The listener serves the declared test certificate, whose key is public. Nothing here operates
+// defaults. The listener serves the declared test certificate, whose key is unprotected. Nothing here operates
 // hardware, and nothing here is device timing.
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 export const DEVICE_PORT = 18220;
 export const DEVICE_HOST = 'localhost';
 export const DEVICE_URL = `https://${DEVICE_HOST}:${DEVICE_PORT}`;
-// The repository root, from this file, so that this module and the harness do not import each other.
-const repository = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const TEST_CERTIFICATE = join(repository, 'tests', 'native', 'tls_offload_probe', 'credentials', 'test-server.crt');
+// Where the image's build writes its test certificate: tests/native/tls_offload_probe/credentials/tls_test_credentials.py.
+const CREDENTIALS_FOLDER = 'tls_test_credentials';
 
 export interface Device {
   url: string;
@@ -27,13 +25,22 @@ export interface Device {
   close(): Promise<void>;
 }
 
+/** The test certificate that the build of this image generated, beside the zephyr folder that holds the image. */
+export function testCertificate(image: string): string {
+  const path = join(dirname(dirname(image)), CREDENTIALS_FOLDER, 'test-server.crt');
+  if (!existsSync(path)) {
+    throw new Error(`${path} is missing: build the image again, which generates its test certificate`);
+  }
+  return path;
+}
+
 /**
  * The base64 SHA-256 of the test certificate's public key, for Chrome's --ignore-certificate-errors-spki-list.
  * That accepts this one key and no other, for the test only: a browser that meets any other certificate still
  * refuses it. Nothing else turns certificate checking off.
  */
-export function testCertificateSpki(): string {
-  const certificate = new X509Certificate(readFileSync(TEST_CERTIFICATE));
+export function testCertificateSpki(image: string): string {
+  const certificate = new X509Certificate(readFileSync(testCertificate(image)));
   const spki = certificate.publicKey.export({ type: 'spki', format: 'der' });
   return createHash('sha256').update(spki).digest('base64');
 }

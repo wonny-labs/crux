@@ -10,5 +10,8 @@ Checks: >-
   portability-*,
   readability-identifier-naming
 WarningsAsErrors: '*'
-HeaderFilterRegex: '.*(components|samples|tests)/.*'
+# Report findings in the headers of the Crux components, the framework, the samples and the tests;
+# the headers of Zephyr, the SDK and the C library are not this repository's code. The framework
+# scripts (scripts/framework/analyze_host.py) anchor these directories to the repository root.
+HeaderFilterRegex: '.*/(components|framework|samples|tests)/.*'
 FormatStyle: file

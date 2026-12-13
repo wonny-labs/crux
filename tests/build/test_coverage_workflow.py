@@ -1,11 +1,13 @@
-"""Check that the advisory coverage workflow stays advisory.
+"""Check the coverage workflow: one Host gate, an advisory native_sim report, nothing uploaded.
 
-The workflow measures how much of the component sources the Host and `native_sim` tests
+The workflow measures how much of the Core and framework sources the Host and `native_sim` tests
 execute. `ci.yml` calls it: the Host job runs in the full tier, so every ready pull request
 measures Host coverage, and the `native_sim` job runs in the nightly tier only (ADR-0009 T11).
-No figure or report may gate a change, and nothing may leave the repository; only a failed
-coverage build or test fails its job. These rules read the workflow text and the scripts it
-runs. Only the standard library is used because `host.yml` runs this directory without PyYAML.
+The Host job's gate step, `scripts/coverage-host.sh gate`, is the one coverage threshold
+(ADR-0009 T12); no other figure or report may gate a change, and nothing may leave the
+repository. A failed coverage build, test or gate fails its job; a failed report step does not.
+These rules read the workflow text and the scripts it runs. Only the standard library is used
+because `host.yml` runs this directory without PyYAML.
 """
 from pathlib import Path
 import re
@@ -21,10 +23,12 @@ SCRIPTS = [REPO / "scripts/coverage-host.sh", REPO / "scripts/coverage-native-si
 JOBS = ("host", "native-sim")
 # Only GitHub's own actions may run; nothing here can upload to another service.
 ALLOWED_ACTION_OWNERS = {"actions"}
-FORBIDDEN_WORDS = re.compile(
-    r"fail[-_]under|fail[-_]below|--fail|codecov|coveralls|sonar|\b(?:curl|wget)\s+(?:-|https?:)|secrets\.",
+UPLOAD_WORDS = re.compile(
+    r"codecov|coveralls|sonar|\b(?:curl|wget)\s+(?:-|https?:)|secrets\.",
     re.IGNORECASE,
 )
+GATE_WORDS = re.compile(r"fail[-_]under|fail[-_]below|--fail", re.IGNORECASE)
+GATE_STEP = "scripts/coverage-host.sh gate"
 
 
 def job_text(workflow, job):
@@ -80,7 +84,8 @@ class CoverageWorkflowTest(unittest.TestCase):
 
     def test_the_tier_plan_gates_every_later_step(self):
         # The map file decides when each job measures: coverage-host in the full and nightly
-        # tiers outside documentation-only changes, coverage-native-sim in the nightly tier only
+        # tiers outside documentation-only changes, and in the fast tier for a change to the
+        # framework's host-tested sources (ADR-0009 T12); coverage-native-sim in the nightly tier only
         # (tests/build/test_ci_tiers.py). A job with no check selected skips its steps after the
         # plan and succeeds, as the other called workflows do.
         for job, map_job in zip(JOBS, ("coverage-host", "coverage-native-sim")):
@@ -102,11 +107,29 @@ class CoverageWorkflowTest(unittest.TestCase):
         self.assertNotRegex(self.workflow, r"(?m)^\s*[a-z-]+:\s*write\b")
         self.assertNotIn("persist-credentials: true", self.workflow)
 
-    def test_nothing_gates_or_leaves_the_repository(self):
-        self.assertIsNone(FORBIDDEN_WORDS.search(self.workflow))
+    def test_nothing_leaves_the_repository(self):
+        self.assertIsNone(UPLOAD_WORDS.search(self.workflow))
         for script in SCRIPTS:
             with self.subTest(script=script.name):
-                self.assertIsNone(FORBIDDEN_WORDS.search(script.read_text()))
+                self.assertIsNone(UPLOAD_WORDS.search(script.read_text()))
+
+    def test_only_the_host_gate_step_has_a_threshold(self):
+        self.assertIsNone(GATE_WORDS.search(self.workflow))
+        self.assertIsNone(GATE_WORDS.search((REPO / "scripts/coverage-native-sim.sh").read_text()))
+        self.assertNotIn(GATE_STEP, "\n".join(job_text(self.workflow, "native-sim")))
+        gates = [s for s in steps(job_text(self.workflow, "host")) if GATE_STEP in s["text"]]
+        self.assertEqual(1, len(gates))
+
+    def test_the_host_gate_runs_after_the_report_and_fails_the_job(self):
+        # It runs after a failed report step too: a missing report then fails the gate, so a
+        # broken measurement never passes for a measured one.
+        host = steps(job_text(self.workflow, "host"))
+        report = next(i for i, s in enumerate(host) if "id: report" in s["text"])
+        gate = next(i for i, s in enumerate(host) if GATE_STEP in s["text"])
+        self.assertGreater(gate, report)
+        self.assertNotIn("continue-on-error", host[gate]["text"])
+        self.assertIn("if: ${{ !cancelled() && steps.plan.outputs.checks != '0' }}", host[gate]["text"])
+        self.assertIn('>> "$GITHUB_STEP_SUMMARY"', host[gate]["text"])
 
     def test_only_github_actions_run_and_pins_match_the_other_workflows(self):
         uses = re.findall(r"uses: ([^@\s]+)@(\S+)", self.workflow)
@@ -201,16 +224,18 @@ class CoverageWorkflowTest(unittest.TestCase):
         # by its exact name, with a reason, and still runs in the normal Host job.
         script = (REPO / "scripts/coverage-host.sh").read_text()
         joined = script.replace("\\\n", " ")
-        ctest = [line for line in joined.splitlines() if line.lstrip().startswith("ctest ")]
+        ctest = [line for line in joined.splitlines()
+                 if line.lstrip().startswith('ctest --test-dir "$build"')]
         self.assertEqual(1, len(ctest))
         match = re.search(r"\s-E '([^']+)'", ctest[0])
         self.assertIsNotNone(match, "the ctest line itself excludes a test with -E")
         self.assertEqual(r"^Ssh\.cli_entry_symbols$", match.group(1), "exactly one test, by full name")
         self.assertIn("Ssh.cli_entry_symbols", (REPO / "tests/ssh/cli/CMakeLists.txt").read_text())
         self.assertIn("llvm_gcda", script, "the script says why the test is excluded")
-        readme = (REPO / "tests/README.md").read_text()
-        section = readme[readme.index("## Advisory test coverage"):]
-        self.assertIn("Ssh.cli_entry_symbols", section, "tests/README.md documents the exclusion")
+        # Approved change (one documentation set): the per-suite text moved to tests/suites.md.
+        readme = (REPO / "tests/suites.md").read_text()
+        section = readme[readme.index("## Test coverage"):]
+        self.assertIn("Ssh.cli_entry_symbols", section, "tests/suites.md documents the exclusion")
         self.assertIn("llvm_gcda", section)
 
     def test_the_host_report_skips_the_cmake_compiler_probe_directories(self):
@@ -225,7 +250,7 @@ class CoverageWorkflowTest(unittest.TestCase):
         self.assertIsNotNone(match, "the report skips the probe directories")
         pattern = re.compile(match.group(1))
         # gcovr matches a filter from the start of the path, like --filter 'components/'.
-        base = "/w/crux-pilot/build/linux/coverage"
+        base = "/w/crux/build/linux/coverage"
         for excluded in ("CMakeFiles/3.28.4/CompilerIdC", "CMakeFiles/3.28.4/CompilerIdCXX",
                          "CMakeFiles/3.28.4/CompilerIdC/tmp"):
             with self.subTest(excluded=excluded):

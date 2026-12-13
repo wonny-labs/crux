@@ -1,5 +1,7 @@
 # M6 physical verification plan (GPIO, I2C, SPI)
 
+Status: dated record, first written on 2026-11-01.
+
 > **Status: historical plan, not maintained.** It is neither the current state of GPIO, I2C and SPI nor an approval of any hardware operation. See [Component readiness](component-readiness.md) and the [GPIO](gpio-contract.md), [I2C](i2c-contract.md) and [SPI](spi-contract.md) contracts for the current state.
 
 Status: plan only. No programming, flashing, reset, debug session, wiring change, board rework or
@@ -45,7 +47,7 @@ records them again as a precondition to confirm, not as an assumption.
 
 Consequences: confirm whether R278 to R281 are populated on the board in hand; rework only if they
 are not, or choose a different pin set. An enabled `lpspi1` also takes the microSD pins away from the
-M4 file-storage path. Both must be decided before P3.
+microSD file-storage path. Both must be decided before P3.
 Arduino header pin numbers are not stated here; take them from the board's user manual and record
 the document and revision used.
 

@@ -4,7 +4,7 @@
 # all on the real PSA providers of the Wolf profile: wolfSSH needs wolfSSL, and the Mbed profile has no SSH
 # provider. It needs a ZEPHYR_BASE with the socket patch: scripts/prepare-wolf-tls-zephyr.sh, and the
 # crux-secure-management west group. scripts/test-ssh-integrated.sh builds it and drives it with OpenSSH
-# and curl. TEST ONLY: the entropy is test-only, the listener's certificate key is public, and the host key
+# and curl. TEST ONLY: the entropy is test-only, the listener's certificate key is unprotected, and the host key
 # is held in test form. The image declares itself a native_sim test image, which no other build may do. It
 # operates no hardware. See docs/ssh-integrated-image.md.
 cmake_minimum_required(VERSION 3.20.0)

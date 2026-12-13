@@ -229,7 +229,7 @@ class Profile(unittest.TestCase):
 
     def test_the_bench_profile_has_the_two_roles_and_the_new_tool_script_and_stays_unregistered(self):
         self.assertEqual(self.profile.extra_roles, ('bench_manifest', 'patched_zephyr'))
-        self.assertEqual(self.profile.tool_scripts, ('record-build-provenance.py', 'freeze-patched-zephyr.sh'))
+        self.assertEqual(self.profile.tool_scripts, ('record-build-provenance.py', 'firmware_identity.py', 'freeze-patched-zephyr.sh'))
         self.assertNotIn(self.profile.name, subject.PROFILES)
         self.assertEqual(sorted(subject.PROFILES), ['m5-network-physical', 's2-controller-physical'])
 
@@ -270,7 +270,18 @@ class Profile(unittest.TestCase):
 
     def test_the_new_modules_and_the_wrapper_are_frozen_as_tools(self):
         names = {p.name for p in subject.default_tools(ROOT, self.profile)}
-        self.assertTrue({'zephyr_tree.py', 'patched_zephyr.py', 'freeze-patched-zephyr.sh', 'record-build-provenance.py'} <= names)
+        self.assertTrue({'zephyr_tree.py', 'patched_zephyr.py', 'freeze-patched-zephyr.sh', 'record-build-provenance.py',
+                         'firmware_identity.py'} <= names)
+
+    def test_every_profile_that_freezes_the_recorder_freezes_the_identity_module_it_imports(self):
+        # scripts/record-build-provenance.py computes the firmware identity with scripts/firmware_identity.py, so a
+        # frozen tool set without that module would not hold all the code that made the recorded identity.
+        profiles = [subject.profile_named(name) for name in sorted(subject.PROFILES)] + [self.profile]
+        for profile in profiles:
+            with self.subTest(profile=profile.name):
+                self.assertIn('record-build-provenance.py', profile.tool_scripts)
+                self.assertIn('firmware_identity.py', profile.tool_scripts)
+                self.assertIn(ROOT / 'scripts' / 'firmware_identity.py', subject.default_tools(ROOT, profile))
 
     def test_the_wrapper_script_is_executable_and_valid_shell_and_has_no_hardware_path(self):
         script = ROOT / 'scripts' / 'freeze-patched-zephyr.sh'

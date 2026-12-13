@@ -1,0 +1,18 @@
+# clangd (the VS Code clangd extension of the Dev Container) reads the compile database of the last board build
+# of the VS Code task "Framework image: Build" (scripts/framework/build-board.sh); Zephyr writes compile_commands.json into every build
+# folder.
+CompileFlags:
+  CompilationDatabase: build/current
+---
+# Zephyr adds these GCC options to the board build (framework/CMakeLists.txt, cmake/compiler/gcc/compiler_flags.cmake
+# and target_arm.cmake); clang rejects or ignores them. The list is Crux's (-fno-freestanding comes from native_sim
+# builds) plus -mfp16-format=ieee of the Arm target. The clangd user config of Crux's Dev Container
+# (.devcontainer/Dockerfile) removes Crux's list for the Zephyr and Crux headers outside this repository.
+CompileFlags:
+  Remove:
+    - -fno-reorder-functions
+    - -fno-defer-pop
+    - --param=min-pagesize=0
+    - -fno-freestanding
+    - -fno-printf-return-value
+    - -mfp16-format=ieee

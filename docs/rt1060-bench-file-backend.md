@@ -91,7 +91,7 @@ The declaration carries the file backend as two forms, and the guards accept exa
 | `ram_disk` | `CRUX_BENCH_FILE_RAM_DISK` | **selected** | This image. Needs `CONFIG_DISK_DRIVER_RAM`, the RAM disk provider, and **no** SD card driver. |
 | `microsd_card` | `CRUX_BENCH_FILE_MICROSD` | **reserved**, row "a later run" | The existing microSD provider (`CRUX_FILE_FATFS_RT1060`) with the SD card driver and no RAM disk. Refused here: a build that sets it fails at the CMake level with `is reserved and nothing implements it`. |
 
-A later run changes the declaration to `ram_disk: reserved` and `microsd_card: selected`, and sets the card's symbols in `target.conf`. `check_bench_guard.py` runs that state as a second control: **the guard accepts the microSD state with the card's provider and driver, and refuses the RAM disk's settings under it.** Even then a mount that fails is reported and the card is never formatted: barriers 2 to 4 hold in that form too. What the card run needs besides this (the M4 microSD tools, the mount guard, a prepared card) is not part of this row.
+A later run changes the declaration to `ram_disk: reserved` and `microsd_card: selected`, and sets the card's symbols in `target.conf`. `check_bench_guard.py` runs that state as a second control: **the guard accepts the microSD state with the card's provider and driver, and refuses the RAM disk's settings under it.** Even then a mount that fails is reported and the card is never formatted: barriers 2 to 4 hold in that form too. What the card run needs besides this (the [microSD gate](microsd-physical-gate.md) tools, the mount guard, a prepared card) is not part of this row.
 
 ## What persists and what does not
 

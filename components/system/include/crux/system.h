@@ -98,6 +98,12 @@ crux_status_t crux_system_reset(void);
 
 /**
  * Start the boot's single watchdog activation.
+ * The application composition is the only caller and owns the one supervision policy. A reusable
+ * component does not start the watchdog: it receives the token or reports progress to the owner.
+ * A start after a successful activation, a failed native activation attempt or a faulted watchdog
+ * returns CRUX_ERR_INVALID_STATE, so this error alone does not show that another owner started it.
+ * A second caller is found only at run time. crux_system_status_get() shows the watchdog state but
+ * not its owner, and reserves nothing.
  * @param timeout_ms Requested interval; the supported range and step are provider-specific.
  * @param[out] out Caller-owned writable storage; assigned only on success and unchanged
  * on every returned error. Its previous value is not read; NULL is INVALID_ARGUMENT.

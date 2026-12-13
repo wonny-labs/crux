@@ -1,8 +1,6 @@
 # Native-free consumer boundary
 
-This policy was adopted under [Issue #24](https://github.com/wonny-labs/crux/issues/24)
-and merged in [PR #39](https://github.com/wonny-labs/crux/pull/39).
-It defines portable consumer and native provider boundaries without introducing
+This policy defines portable consumer and native provider boundaries without introducing
 a general HAL or runtime service registry.
 
 ## Dependency policy
@@ -33,9 +31,9 @@ not become a template for new firmware application or common runtime modules.
 Decisions 1 and 2, which the owner accepted on 12 November 2026 (D1 to D3). It refines the dependency policy above
 and changes none of its rules or checks. It prescribes no directory layout and adds no check. The two checks of this
 policy run on Crux's own trees as before. A product's own checks, an include check and a Host build of the domain, are
-the product's. The product template carries an example of the include check, for its domain, and does not carry a Host build script.
+the product's. The application template carries an example of the include check, for its domain, and does not carry a Host build script.
 
-**Frozen interfaces.** Thread, Sync and Serial are frozen for new product code (approved 13 November 2026; see [Choosing an API](choosing-an-api.md)). Crux has no queue API ([messaging contract](messaging-contract.md)). The freeze adds no check to this policy, and existing consumers and their probes stay valid. The product template's check (`templates/product/check_domain_includes.py`) rejects `crux/thread.h`, `crux/sync.h`, `crux/queue.h`, `crux/serial.h`, every `<zephyr/...>` header and the composition interfaces `crux/NAME_zephyr.h` and `crux/NAME_linux.h` in a product's domain. Other native headers are caught only by the Host build of the domain. New product code must not use these headers in its domain, although the rules above allow public `<crux/NAME.h>` headers. D10's Build B is exempt ([ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) P2).
+**Frozen interfaces.** Thread, Sync and Serial are frozen for new product code (approved 13 November 2026; see [Choosing an API](choosing-an-api.md)). Crux has no queue API ([messaging contract](messaging-contract.md)). The freeze adds no check to this policy, and existing consumers and their probes stay valid. The application template's check (`templates/product/check_domain_includes.py`) rejects `crux/thread.h`, `crux/sync.h`, `crux/queue.h`, `crux/serial.h`, every `<zephyr/...>` header and the composition interfaces `crux/NAME_zephyr.h` and `crux/NAME_linux.h` in a product's domain. Other native headers are caught only by the Host build of the domain. New product code must not use these headers in its domain, although the rules above allow public `<crux/NAME.h>` headers. D10's Build B is exempt ([ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) P2).
 
 The ADR names three layers for product code. Each maps onto a role of the dependency policy:
 
@@ -141,9 +139,9 @@ Public `crux::sockets`/`crux::netif` usage graphs, Host portable client/runtime
 objects and independently configured C/C++ consumers use the CMake guard.
 Zephyr registers the Netif implementation independently from its public facade,
 so its native STATIC provider requirements do not propagate through `LINK_ONLY`.
-The existing declaration-only `close` workaround is permitted solely for the
-`crux_sockets` interface compile option, canonical header path and reviewed header
-SHA-256. Different targets, extra flags, other private paths or modified content
+The existing declaration-only `close` and `gethostname` workaround is permitted
+solely for the `crux_sockets` interface compile option, canonical header path and
+reviewed header SHA-256. Different targets, extra flags, other private paths or modified content
 remain rejected; this is not a provider-header exception. Revisit/remove this
 pinned exception when the supported upstream declaration changes.
 
@@ -167,11 +165,11 @@ Historical controller source/output/evidence records remain intact.
 | Current location and native dependency | Target consumer boundary / owner | Outstanding decision |
 | --- | --- | --- |
 | `core/controller.c`, `core/health.c` and portable headers using current Crux Time APIs | Keep the portable consumer boundary and Time/UTC contracts | Time providers remain native internally where required. Do not duplicate UTC conversion. |
-| `zephyr/main.c`, `m3_main.c`: `k_thread_*`, stack declarations, priorities, `k_sleep`, spinlocks/atomics | Execution/synchronisation contracts under #25; native thread/stack ownership stays in provider/composition | Lifecycle, waits, resource/priority guarantees need contract review; do not mechanically expose `k_*` types. |
-| `m3_main.c`: `k_uptime_get`, absolute releases; host `clock_gettime`/sleep | Monotonic/timing/event services under #26, while schedule/health policy stays portable | Preserve monotonic versus UTC distinction, overrun policy and accepted freshness limits. |
+| `zephyr/main.c`, `probe_main.c`: `k_thread_*`, stack declarations, priorities, `k_sleep`, spinlocks/atomics | Execution/synchronisation contracts under #25; native thread/stack ownership stays in provider/composition | Lifecycle, waits, resource/priority guarantees need contract review; do not mechanically expose `k_*` types. |
+| `probe_main.c`: `k_uptime_get`, absolute releases; host `clock_gettime`/sleep | Monotonic/timing/event services under #26, while schedule/health policy stays portable | Preserve monotonic versus UTC distinction, overrun policy and accepted freshness limits. |
 | `device_input.c`: DT GPIO binding, `gpio_*`, native device readiness | GPIO contract #31; logical resource binding #32 | Board pin/active-level and startup ownership stay native; no GPIO public API created here. |
 | `network_client.c`, `network_probe.c`: `zsock_*`, `net_if_*`/link state | Approved #28 Socket profile and separate Network Interface contract; resource/address binding #32 | Use the scoped common-checker profile above when migrating with short-I/O/deadline/recovery evidence; preserve current IPv4 limits. |
-| `m3_main.c`: `wdt_*`, `hwinfo_*`, reset-cause and readiness | System health/reset/watchdog #30 | Preserve application-owned feed policy and timing/reset risks; no implied permission to change watchdog policy. |
+| `probe_main.c`: `wdt_*`, `hwinfo_*`, reset-cause and readiness | System health/reset/watchdog #30 | Preserve application-owned feed policy and timing/reset risks; no implied permission to change watchdog policy. |
 | `native_logger.c`, `printk`, logging controls and diagnostic shell hooks | Logging #29; UART logical serial path #27 when needed | Keep bounded-output/loss semantics and test-only fault hooks separate from reusable consumer API. |
 | `network_mdio_trace.c`, PHY diagnostics, MDIO completion source selection | Native driver diagnostics and controlled project composition | Remain native; do not migrate device registers into consumer code or count diagnostics as portable contracts. |
 | Future File/Configuration uses | #23/#15 File and #16 Configuration, backed by approved providers | #14 storage decisions and retained Flash physical/production safety gates still apply. |

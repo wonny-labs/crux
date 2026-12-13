@@ -1,5 +1,7 @@
 # Flash XIP phase evidence — Issue #22 AC3
 
+Status: dated record, first written on 2026-10-22.
+
 **Complete code/data/exception/bus-master closure is unknown and remains a
 physical-write blocker.** This matrix records software evidence and open proof
 obligations; it does not qualify a write-enabled image, adopt the experimental

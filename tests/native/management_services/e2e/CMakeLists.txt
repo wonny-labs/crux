@@ -9,7 +9,7 @@
 #   -DCRUX_E2E_STYLE=strict|inline the content policy: strict for Preact, inline for Angular
 #
 # scripts/test-native-composition.sh e2e-mbed and e2e-wolf build and run it. Test only: the entropy
-# is test-only and the listener's certificate key is public. It operates no hardware.
+# is test-only and the listener's certificate key is unprotected. It operates no hardware.
 cmake_minimum_required(VERSION 3.20.0)
 get_filename_component(CRUX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
 set(composition_dir "${CRUX_ROOT}/tests/native/management_composition")

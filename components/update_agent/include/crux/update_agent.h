@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief The update agent: check a candidate image, stage it in the inactive slot, ask for a test
@@ -13,7 +14,9 @@
  *
  * Before the first erase or write it checks the whole image: the header, the load address, the
  * length, the version (strictly newer than the running image on major, minor and revision, row U3),
- * the SHA-256 and the signature. It records the attempt before it changes the slot, writes the body
+ * the SHA-256 and the signature, and, when the experimental security counter check is built in
+ * (CRUX_UPDATE_AGENT_COUNTER, gate G8), the signed security counter against the stored minimum.
+ * It records the attempt before it changes the slot, writes the body
  * first and the header last, reads the slot back, records that the request is made, and only then
  * asks the bootloader for a test boot (rows U4 and U5).
  *
@@ -93,7 +96,19 @@ typedef enum {
     CRUX_UPDATE_ERR_VERIFY = -17,       /**< The read-back did not match the checked image. */
     CRUX_UPDATE_ERR_REQUEST = -18,      /**< The test-boot request failed. */
     CRUX_UPDATE_ERR_CANCELLED = -19,    /**< crux_update_cancel() ended the attempt. */
-    CRUX_UPDATE_ERR_IO = -20            /**< The confirm write failed. */
+    CRUX_UPDATE_ERR_IO = -20,           /**< The confirm write failed. */
+    /** The security counter check (G8) is built in, and the image's protected metadata has no
+        security counter entry, or its value is below the comparison value: the higher of the
+        stored minimum and the verified running image's counter. From the provisioning step: the
+        running image has no verified security counter. */
+    CRUX_UPDATE_ERR_COUNTER = -21,
+    /** The security counter check is built in, and the stored minimum could not be read (or, in the
+        provisioning step, written), or was empty or failed its integrity check while the running
+        image could not be verified. As the
+        result of a refusal it leaves the state as it was. At staging, a failed write of the stored
+        minimum fails the attempt instead: the state is FAILED, with this result as the last
+        result, and the slot and the attempt record are unchanged. */
+    CRUX_UPDATE_ERR_COUNTER_IO = -22
 } crux_update_result_t;
 
 /** Composition inputs. The signature key is the verify provider's input, not the agent's. */
@@ -133,6 +148,21 @@ typedef struct {
     bool slot_staged; /**< FAILED left a staged image that the bootloader erases at the reset. */
     uint32_t progress_done;  /**< Bytes erased, written or read back in the current phase. */
     uint32_t progress_total; /**< Bytes of the current phase. */
+    /**
+     * The security counter check is built in, and at the last load of the stored minimum no copy
+     * was valid or the higher valid copy was below the verified running image's counter: a write
+     * is still due. False when no verified running counter exists (an unreadable copy included,
+     * because the running image is not read then), before the first load of this boot, and with
+     * the check not built in. A successful write clears it.
+     */
+    bool stored_minimum_behind;
+    /**
+     * The security counter check is built in, and since this boot no copy of the stored minimum was
+     * valid, one failed its integrity check, and the comparison fell back to the verified running
+     * image's counter. It is not set for an empty store, nor when the running image could not be
+     * verified (the update was refused). A new boot clears it.
+     */
+    bool stored_minimum_reset;
 } crux_update_status_t;
 
 /**
@@ -159,7 +189,12 @@ CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_start(const crux_update_c
  * could not), and never touches the running image.
  *
  * It refuses while the running image is on trial (CRUX_UPDATE_ERR_NOT_CONFIRMED) and after a
- * request (CRUX_UPDATE_ERR_BUSY).
+ * request (CRUX_UPDATE_ERR_BUSY). With the security counter check built in, it may also refuse
+ * with CRUX_UPDATE_ERR_COUNTER or CRUX_UPDATE_ERR_COUNTER_IO, before it reads the candidate or
+ * when the candidate's counter is too low. It may also write the stored minimum (a raise or a
+ * repair of a copy) before it records the attempt; if that write fails, the attempt fails with
+ * CRUX_UPDATE_ERR_COUNTER_IO: the state is FAILED, no record is written and the slot is not
+ * changed, and a copy written before the failure keeps its new value.
  *
  * @param source The candidate image. Must not be NULL and must stay valid during the call.
  * @return CRUX_UPDATE_OK, a refusal, or the failure of the step that failed.
@@ -177,7 +212,9 @@ crux_update_result_t crux_update_cancel(void);
 /**
  * Confirms the running image in TESTING (row TR14). On success the state is OUTCOME with
  * CONFIRMED when the attempt record names the running image, and IDLE when no record does. A
- * failed write keeps TESTING, and a retry is allowed.
+ * failed write keeps TESTING, and a retry is allowed. With the security counter check built in, a
+ * successful confirm then raises the stored minimum, best effort; its failure does not change the
+ * result and the raise is retried at the next staging.
  *
  * @return CRUX_UPDATE_OK, CRUX_UPDATE_ERR_NOT_READY, CRUX_UPDATE_ERR_STATE, CRUX_UPDATE_ERR_IO or
  *         CRUX_UPDATE_ERR_BUSY.

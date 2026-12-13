@@ -48,13 +48,13 @@ int printk(const char *format, ...)
 }
 int main(void)
 {
-    crux_m3_mdio_trace_observe();
-    crux_m3_mdio_trace_observe();
+    crux_probe_mdio_trace_observe();
+    crux_probe_mdio_trace_observe();
     assert(prints == 0 && reads == 2);
     retained = true;
-    crux_m3_mdio_trace_observe();
+    crux_probe_mdio_trace_observe();
     assert(prints == 1 && reads == 3);
-    crux_m3_mdio_trace_observe();
+    crux_probe_mdio_trace_observe();
     assert(prints == 1 && reads == 3);
     puts("ACTUAL_OBSERVER_CONTROLS_PASS; quiet until retained failure, one whole line after copy");
 }

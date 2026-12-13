@@ -1,0 +1,14 @@
+{
+  "config": "base",
+  "ram_report": 4256,
+  "regions": {
+    "DTCM": {"size": 131072, "used": 0},
+    "FLASH": {"size": 8388608, "used": 32432},
+    "IDT_LIST": {"size": 32768, "used": 0},
+    "ITCM": {"size": 131072, "used": 0},
+    "OCRAM": {"size": 262144, "used": 0},
+    "OCRAM2": {"size": 524288, "used": 0},
+    "RAM": {"size": 33554432, "used": 4288}
+  },
+  "rom_report": 32080
+}

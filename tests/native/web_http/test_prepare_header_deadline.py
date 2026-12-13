@@ -67,6 +67,9 @@ class Preparation(unittest.TestCase):
             self.assertNotEqual(generated, self.pinned)
             self.assertIn(b"header_deadline_check", generated)
             self.assertIn(b"CONFIG_CRUX_WEB_HEADER_DEADLINE_MS", generated)
+            # Every accepted socket gets the send timeout.
+            self.assertIn(b"ZSOCK_SO_SNDTIMEO", generated)
+            self.assertIn(b"CONFIG_CRUX_WEB_SEND_TIMEOUT_MS", generated)
             self.assertEqual(json.loads(output.with_suffix(".json").read_text()), metadata)
             self.assertEqual(metadata["generated_sha256"], PREPARE.PATCHED_SHA256)
             self.assertEqual(metadata["upstream_sha256"], PREPARE.BASE_SHA256)

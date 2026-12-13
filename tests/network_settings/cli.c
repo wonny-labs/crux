@@ -1,5 +1,6 @@
 /* The recovery command on the real registry, with the scripted access control of the command line
  * suites, the real Configuration service over the fake provider, and the real service. */
+#include "../support/child_exit/child_exit.h"
 #include "cli_session_test.h"
 #include "fault_provider.h"
 #include "network_settings_internal.h"
@@ -152,7 +153,7 @@ static void run_case(const char *name, void (*body)(void))
     if (child == 0) {
         body();
         fflush(NULL);
-        _exit(cli_test_failures == 0 ? 0 : 1);
+        crux_test_child_exit(cli_test_failures == 0 ? 0 : 1);
     }
     waitpid(child, &status, 0);
     ++cases_run;

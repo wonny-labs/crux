@@ -71,7 +71,8 @@ target_sources(app PRIVATE src/main.c src/composition.c src/medium.c "${entropy_
 target_include_directories(app PRIVATE src "${entropy_boot}")
 
 set(route_sources ${CRUX_WEB_SESSION_ROUTES} ${CRUX_WEB_MANAGEMENT_ROUTES}
-    ${CRUX_WEB_MANAGEMENT_NETWORK_ROUTES} ${CRUX_WEB_MANAGEMENT_REBOOT_ROUTES})
+    ${CRUX_WEB_MANAGEMENT_NETWORK_ROUTES} ${CRUX_WEB_MANAGEMENT_REBOOT_ROUTES}
+    ${CRUX_WEB_MANAGEMENT_EVENTS_ROUTES})
 target_sources(app PRIVATE ${route_sources})
 # The web lifecycle has no public header on main yet (ADR-0004 phase 1a PRs 4 and 5), so its two private
 # directories are the only private roots this image names (the web adapter's comes with crux_web_adapter).

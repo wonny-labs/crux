@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include <zephyr/kernel.h>
+#include "adapter.h"
+
+static crux_fwk_app_channel_t channel;
+
+static int product_init(crux_fwk_app_context_t *context)
+{
+    if (crux_fwk_app_channel_register(context, "cycle", 100U, &channel) != CRUX_FWK_APP_OK) {
+        return -1;
+    }
+    if (crux_fwk_app_controller_state(context) == CRUX_FWK_STATE_STARTING) {
+        crux_fwk_app_channel_feed(context, channel);
+    }
+    printk("framework %s\n", CRUX_FWK_VERSION_STRING);
+    return DT_HAS_NODELABEL(crux_fwk_storage) ? 0 : -1;
+}
+
+int main(void)
+{
+    if (IS_ENABLED(CONFIG_CRUX_FWK_SUPERVISION) && crux_fwk_start(&product_app) != CRUX_FWK_OK) {
+        crux_fwk_app_report_fault(NULL);
+    }
+    return product_init(NULL);
+}

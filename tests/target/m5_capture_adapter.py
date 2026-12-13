@@ -11,7 +11,7 @@ import re
 import signal
 import subprocess
 import sys
-import m3_clock as shared_clock
+import probe_clock as shared_clock
 from m5_bench import BENCH, only_process_owns
 import capture_m5_network as runner
 
@@ -155,12 +155,12 @@ class M3UARTLease:
     def __init__(self,guard_session,directory,uart=BENCH['uart'],*,image_binary=None,image_sha256=None):
         self.session=guard_session;self.directory=Path(directory);self.uart=uart;self.image_binary=Path(image_binary).resolve() if image_binary else None;self.image_sha256=image_sha256;self.port=None;self.lock=None;self.count=0
     def verify(self,operation,remaining=90):
-        import capture_m3_network as m3
-        import capture_m3
+        import capture_probe_network as m3
+        import capture_probe
         self.count+=1;label='lease-'+str(self.count)
         m3.guard_check(self.session,self.directory,label,remaining,uart=self.uart)
         if self.port is None:
-            capture_m3.check_owners(self.uart,self.directory/(label+'-owners.txt'))
+            capture_probe.check_owners(self.uart,self.directory/(label+'-owners.txt'))
             runner.oracle.require(m3.check_route(self.directory,label,interface=BENCH['nic_interface'],mac=BENCH['nic_mac']),'Initial isolated NIC not active')
             interface=m3.run_checked(['ifconfig',BENCH['nic_interface']],self.directory/(label+'-carrier.txt'))
             observed=parse_interface(interface)
@@ -173,21 +173,21 @@ class M3UARTLease:
             # The accepted owner is this process only; deny every other UART
             # owner and all debugger processes while this capture owns UART.
             # The port is opened through the cu node only and lsof exits 1 when any named file is not open: ask the nodes one by one.
-            held=capture_m3.inventory(['lsof','-Fp',self.uart],self.directory/(label+'-owners-timeout.json'))
+            held=capture_probe.inventory(['lsof','-Fp',self.uart],self.directory/(label+'-owners-timeout.json'))
             (self.directory/(label+'-owners-cu.txt')).write_text('%d\n%s%s'%(held.returncode,held.stdout,held.stderr))
-            other=capture_m3.inventory(['lsof','-Fp',self.uart.replace('/dev/cu.','/dev/tty.')],self.directory/(label+'-owners-timeout.json'))
+            other=capture_probe.inventory(['lsof','-Fp',self.uart.replace('/dev/cu.','/dev/tty.')],self.directory/(label+'-owners-timeout.json'))
             (self.directory/(label+'-owners-tty.txt')).write_text('%d\n%s%s'%(other.returncode,other.stdout,other.stderr))
             runner.oracle.require(held.returncode==0 and not held.stderr and only_process_owns(held.stdout,os.getpid()) and other.returncode==1 and not other.stdout and not other.stderr,'Exclusive UART ownership changed')
-            result=capture_m3.inventory(['ps','-axo','pid=,comm=,args='],self.directory/(label+'-probe-timeout.json'))
+            result=capture_probe.inventory(['ps','-axo','pid=,comm=,args='],self.directory/(label+'-probe-timeout.json'))
             runner.oracle.require(result.returncode==0 and not result.stderr and result.stdout.strip() and all(re.match(r'^\s*\d+\s+\S+',line) for line in result.stdout.splitlines()) and not re.search(r'(?im)(?:/|\s)(?:JLink\S*|openocd|pyocd(?:\.\S+)?)(?:\s|$)',result.stdout),'Probe ownership changed')
     def __call__(self):
         import fcntl
         import serial
         from serial.tools import list_ports
-        import capture_m3
+        import capture_probe
         runner.oracle.require(self.uart==BENCH['uart'],'UART differs from the reviewed bench identity')
         self.verify('acquire_exclusive_probe_uart_and_nic')
-        capture_m3.select_uart([dict(device=p.device,serial_number=p.serial_number,vid=p.vid,pid=p.pid) for p in list_ports.comports()],self.uart,runner.UART_USB)
+        capture_probe.select_uart([dict(device=p.device,serial_number=p.serial_number,vid=p.vid,pid=p.pid) for p in list_ports.comports()],self.uart,runner.UART_USB)
         self.lock=(self.directory.parent/'evkb-602003106.lock').open('a')
         fcntl.flock(self.lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         self.port=serial.Serial(self.uart,115200,timeout=.02,write_timeout=.25,exclusive=True)
@@ -196,7 +196,7 @@ class M3UARTLease:
         return self.port
     def reset(self,boot,output,*,deadline,clock=shared_clock.monotonic,record=lambda _:None):
         """Read-only identity/image preflight, then separately approved reset."""
-        from capture_m3 import commander
+        from capture_probe import commander
         binary=self.image_binary
         runner.oracle.require(binary is not None and binary.is_file() and runner.sha(binary)==self.image_sha256,'Exact approved current M5 BIN is unavailable/changed')
         runner.oracle.require('"' not in str(binary) and '\n' not in str(binary),'Unsafe verification path')
@@ -254,10 +254,10 @@ class CaptureAdapter:
             self.port=uart_factory()
             runner.oracle.require(0<=self.port.timeout<=.02 and 0<self.port.write_timeout<=.25,'UART read/write bounds differ from approved adapter')
             if receiver_factory is None:
-                from capture_m3 import Receiver
+                from capture_probe import Receiver
                 receiver_factory=Receiver
             if not software_only:
-                from capture_m3 import drain
+                from capture_probe import drain
                 drain(self.port,self.directory)
             self.receiver=receiver_factory(self.port,self.directory);self.receiver.begin()
             self.emit('adapter.jsonl',dict(event='capture_started',boot=boot,nonce=self.nonce,software_only=software_only))
@@ -280,10 +280,10 @@ class CaptureAdapter:
 
     def mark_reset_boundary(self):
         """Validate/retain passive old output before the actual reset command."""
-        import m3_uart
+        import probe_uart
         deadline=self.clock()+.25
         while True:
-            try:rows=m3_uart.exact_event_rows(self.directory);break
+            try:rows=probe_uart.exact_event_rows(self.directory);break
             except ValueError:
                 runner.oracle.require(self.clock()<deadline,'Incomplete old UART at reset boundary')
                 shared_clock.sleep(.005)

@@ -18,7 +18,7 @@ of SPSDK 3.13.0 accepted a copy with a changed byte in a manual trial, so neithe
 that the boot ROM accepts the image, or anything about a board. Whether SPSDK accepts a Zephyr-built image
 that already has an FCB and an IVT is not tested here: the input is a plain binary.
 
-The test needs `nxpcrypto` and `nxpimage` from SPSDK 3.13.0 on PATH (see tests/target/hab-requirements.txt).
+The test needs `nxpcrypto` and `nxpimage` of the SPSDK version pinned in tests/target/hab-requirements.txt on PATH.
 Without them it is skipped, unless CRUX_REQUIRE_SPSDK=1 is set, as the CI workflow does, in which case a
 missing tool fails the test.
 """
@@ -35,7 +35,9 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 CHECKER = REPO / "tests/target/check_hab_structure.py"
 FAMILY = "mimxrt1060"
-PINNED_VERSION = "3.13.0"
+PINNED_VERSION = next(line.split("==", 1)[1].strip()
+                      for line in (REPO / "tests/target/hab-requirements.txt").read_text().splitlines()
+                      if line.startswith("spsdk=="))
 KEY_TYPE = "rsa3072"
 REQUIRED = os.environ.get("CRUX_REQUIRE_SPSDK") == "1"
 

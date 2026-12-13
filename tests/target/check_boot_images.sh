@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Read the images that scripts/test-boot-composition.sh built and compare tests/target/inspect_boot_image.py
-# with them and with MCUboot's own tool. The real images are the ground truth for the inspector: its
-# reading of the TLV layout and of the trailer has so far been checked only against synthetic images
-# that the same reading produced (docs/boot-image-inspection.md).
+# with them and with MCUboot's own tool. The real images are the ground truth for the inspector: they
+# check its reading of the TLV layout and of the trailer, which the synthetic images of the host tests
+# cannot, because the same reading produced them (docs/boot-image-inspection.md).
 #
 # This script builds nothing, programs nothing, boots nothing and generates no key. It reads the build
 # directory of the RT1060 composition check ($repo/build/zephyr/boot-composition unless an argument names
@@ -11,8 +11,9 @@
 # files), which it removes again, also after a failure.
 # scripts/test-boot-composition.sh calls it on its own build, so the runtime shard of CI runs it; that edit
 # of a protected file was approved by the project owner on 2026-11-16, #489 (docs/boot-image-inspection.md, "Check of the
-# CI-built images"). It has never run on a real build; the first CI run of that change is its first. The host tests in
-# tests/build/test_check_boot_images.py run it against a synthetic build tree and a fake imgtool only.
+# CI-built images"). It passed on the real images of the composition check in CI at Zephyr v4.5.0 (main at
+# b3ea60e98dfe). The host tests in tests/build/test_check_boot_images.py run it against a synthetic build tree
+# and a fake imgtool.
 #
 # Usage: tests/target/check_boot_images.sh [build-dir]
 # Environment: CRUX_PYTHON (python3 by default), CRUX_WORKSPACE (the parent of the repository by default,

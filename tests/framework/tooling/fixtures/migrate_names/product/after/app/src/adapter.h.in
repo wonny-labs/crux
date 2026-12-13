@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#ifndef PRODUCT_ADAPTER_H
+#define PRODUCT_ADAPTER_H
+#include <crux/app.h>
+#include <crux/app_management.h>
+#include <crux/version.h>
+extern const crux_app_t product_app;
+int adapter_stop(crux_app_context_t *context, crux_app_stop_reason_t reason);
+#endif

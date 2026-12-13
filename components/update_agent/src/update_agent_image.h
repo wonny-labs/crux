@@ -1,11 +1,12 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The image layout the agent reads: the bootloader's image header and its two metadata areas
  * (protected and unprotected), each a 4-byte information header followed by entries of a 16-bit
  * type, a 16-bit length and the value. Little-endian. Pure functions, private to the core.
  *
  * The field order and the constants follow MCUboot's boot/bootutil/include/bootutil/image.h at the
- * revision that Zephyr v4.4.2 pins (6d3b3d2c). They are restated here, not copied, so that the core
- * includes no bootloader header.
+ * revision that west.yml pins (d7a6b3d9; the file is unchanged since 725d63c9). They are restated
+ * here, not copied, so that the core includes no bootloader header.
  */
 #ifndef CRUX_UPDATE_AGENT_IMAGE_H
 #define CRUX_UPDATE_AGENT_IMAGE_H
@@ -25,6 +26,7 @@
 #define UPDATE_IMAGE_TLV_ENTRY_HEADER_SIZE 4u
 #define UPDATE_IMAGE_TLV_SHA256 0x10u
 #define UPDATE_IMAGE_TLV_ECDSA_SIG 0x22u
+#define UPDATE_IMAGE_TLV_SEC_CNT 0x50u /* the security counter, a 4-byte value */
 
 typedef struct {
     uint32_t magic;

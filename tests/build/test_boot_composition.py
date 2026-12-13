@@ -199,7 +199,8 @@ class BuildCheckWiringTest(unittest.TestCase):
         self.assertNotIn("pending", header)
 
     def test_the_tests_readme_does_not_call_the_wiring_pending(self):
-        readme = read(REPO / "tests/README.md")
+        # Approved change (one documentation set): the per-suite text moved to tests/suites.md.
+        readme = read(REPO / "tests/suites.md")
         self.assertNotIn("pending the owner's approval", readme)
         self.assertIn("check_boot_images.sh", readme)
         self.assertIn("check-boot-config.py", readme)
@@ -225,12 +226,23 @@ class BuildCheckWiringTest(unittest.TestCase):
         self.assertIn("zephyr.signed.confirmed.bin", procedure)
 
     def test_the_documents_say_that_the_composition_script_calls_the_image_check(self):
-        for name in ("docs/boot-image-inspection.md", "docs/boot-overview.md", "docs/boot-composition.md",
-                     "docs/secure-boot-and-update-review.md"):
+        # The pages state the current fact, and the fact must hold: a non-comment line of the composition
+        # script runs the image check. The approval date is history and stays in #489, not in the pages.
+        calls = [l for l in self.code.splitlines()
+                 if "tests/target/check_boot_images.sh" in l and not l.lstrip().startswith("#")]
+        self.assertTrue(calls, "scripts/test-boot-composition.sh no longer calls check_boot_images.sh")
+        statements = {
+            "docs/boot-image-inspection.md": "Called by `scripts/test-boot-composition.sh`",
+            "docs/boot-overview.md": "a check of the CI-built images against it that the composition script calls",
+            "docs/boot-composition.md":
+                "The check against the real build output (`tests/target/check_boot_images.sh`) is called by the "
+                "composition script",
+            "docs/secure-boot-and-update-review.md": "the check against the real images, called by the composition script",
+        }
+        for name, statement in statements.items():
             text = read(REPO / name)
-            # The owner approved the protected-path edits on 2026-11-16 (#489); the pages say so and no
-            # longer say that the approval is pending.
-            self.assertIn("approved by the owner on 2026-11-16", text, name)
+            self.assertIn(statement, text, name)
+            self.assertNotIn("approved by the owner on 2026-11-16", text, name)
             self.assertNotIn("pending the owner's approval", text, name)
             # The reproducibility check is still unwired, so only the image check's statements are refused.
             self.assertNotIn("check against the real build output is prepared there and not wired into CI", text, name)

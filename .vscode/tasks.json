@@ -124,6 +124,67 @@
       }
     },
     {
+      "label": "Framework image: Build",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/framework/build-board.sh",
+        "--board",
+        "${config:crux.board}",
+        "${input:configuration}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "problemMatcher": "$gcc",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "Framework image: Flash",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "-c",
+        "grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> (Getting started, section 7).' >&2; exit 1; }; exec west flash -d build/current -r jlink"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "echo": false,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "Framework image: Clean",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/framework/build-board.sh",
+        "--board",
+        "${config:crux.board}",
+        "--clean"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "clean",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
       "label": "Board: Check probe",
       "hide": true,
       "type": "process",
@@ -151,6 +212,16 @@
       ],
       "dependsOrder": "sequence",
       "problemMatcher": []
+    },
+    {
+      "label": "Framework image: Check probe and build",
+      "hide": true,
+      "dependsOn": [
+        "Board: Check probe",
+        "Framework image: Build"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
     }
   ],
   "inputs": [
@@ -159,6 +230,16 @@
       "type": "promptString",
       "description": "Sample folder, relative to the repository",
       "default": "samples/hello_crux/zephyr"
+    },
+    {
+      "id": "configuration",
+      "type": "pickString",
+      "description": "Build configuration of tests/framework/fixture/image/ to build",
+      "options": [
+        "minimal",
+        "base"
+      ],
+      "default": "base"
     }
   ]
 }

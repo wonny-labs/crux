@@ -221,8 +221,10 @@ class Documents(unittest.TestCase):
         self.assertIn('<zephyr/fs/fs.h>', [line for line in lines if line.startswith('| 5 |')][0])
 
     def test_the_product_guide_says_the_header_is_composition_code_only(self):
-        text = ' '.join((ROOT / 'templates/product/README.md').read_text().split())
+        # The domain zone rules moved with the Core example from the template to its sample (ADR-0032 M2).
+        text = ' '.join((ROOT / 'samples/core_product/README.md').read_text().split())
         self.assertIn('`<crux/file_reliance_edge_zephyr.h>`', text)
+        self.assertIn('never in the domain', text)
 
     def test_the_readiness_table_records_the_tier_of_the_header(self):
         text = (ROOT / 'docs/component-readiness.md').read_text()

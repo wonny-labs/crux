@@ -1,0 +1,9 @@
+# Python tools of the framework's Jenkins jobs, installed by scripts/ci/jenkins/run-job.sh.
+# The versions of cmake, ninja, west and clang-format are those of the GitHub jobs (the "Install pinned
+# build tools" step of the base job and the "Static analysis" job); tests/framework/tooling/test_devcontainer.py
+# compares them. The GitHub jobs do not pin pyyaml: it is pinned here so that a Jenkins run is repeatable.
+cmake==3.28.4
+ninja==1.11.1
+west==1.5.0
+clang-format==18.1.8
+pyyaml==6.0.3

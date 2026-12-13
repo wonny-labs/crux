@@ -1,7 +1,7 @@
 """The S2 image check, run on the real resolved configuration and a synthetic ELF/BIN.
 
 The configuration fixture is the real, normalised ``.config`` of the S2 build. The ELF and BIN are synthetic
-layout fixtures from ``test_m3_image`` and are never flashable. The real ELF is internal and was not available:
+layout fixtures from ``test_probe_image`` and are never flashable. The real ELF is internal and was not available:
 the symbol facts below come from ``fixtures/s2-controller/facts.json`` and are checked against nothing real here.
 """
 import hashlib
@@ -15,7 +15,7 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[0] / 'target'))
-from test_m3_image import OTHER_OPTIMIZATIONS, fixture
+from test_probe_image import OTHER_OPTIMIZATIONS, fixture
 import s2_image
 
 FIXTURES = HERE / 'fixtures' / 's2-controller'

@@ -101,7 +101,7 @@ int main(void)
         feed(n);
         if (n % 10 == 0) {
             unsigned int queued = log_buffered_cnt();
-            struct m3_logger_resources logger = m3_logger_resources_get();
+            struct probe_logger_resources logger = probe_logger_resources_get();
             long long stamp = 10000 + n * 100;
             EMIT(M3_FMT_OBSERVER_ALIVE, stamp, 1, 100U + n, 3, n / 10 + 1, stamp, 1, 0,
                  (long long)70000);

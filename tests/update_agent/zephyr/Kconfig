@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# The suite's own Kconfig: its fake security counter store (src/counter_store.c) is the counter
+# store provider, so the configuration with CONFIG_CRUX_UPDATE_AGENT_COUNTER can enable the check.
+
+config UPDATE_AGENT_NATIVE_COUNTER_STORE
+	bool "The suite's fake security counter store"
+	default y
+	select CRUX_UPDATE_AGENT_COUNTER_STORE
+
+# The eMMC model, enabled only where emmc.overlay adds its node.
+rsource "../../support/emmc_sim/Kconfig"
+source "Kconfig.zephyr"

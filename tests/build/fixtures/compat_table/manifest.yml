@@ -59,4 +59,4 @@ manifest:
       groups:
         - crux-secure-management
   self:
-    path: crux-pilot
+    path: crux

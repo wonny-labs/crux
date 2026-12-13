@@ -14,7 +14,7 @@ This record is documentation only. It adds no code, check, target, header, Kconf
 
 ## Labels paragraph (rewritten in place)
 
-**Labels.** **Verified** means I read it at the baseline revision and cite `path:line`, or I ran it and say how. **Reported** means a named document or note says it and I did not re-check it. **Inference** is my reading. **Not verified** means no run or read exists. No Zephyr build, `native_sim` run or hardware command ran for this record: see [What was run](../decisions/0005-native-sim-test-watchdog-for-system-consumers.md#what-was-run).
+**Labels.** **Verified** means I read it at the baseline revision and cite `path:line`, or I ran it and say how. **Reported** means a named document or note says it and I did not re-check it. **Inference** is my reading. **Not verified** means no run or read exists. No Zephyr build, `native_sim` run or hardware command ran for this record: see [What was run](#what-was-run).
 
 ## The recommendation in brief (replaced by "In brief")
 

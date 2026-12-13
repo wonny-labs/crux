@@ -4,8 +4,8 @@
  *
  * The medium is the bootloader's shared data and the two slots' headers and trailers. A provider
  * reads them and writes the three flags that the contract writes. The Host double of this
- * component implements the port over memory. A Zephyr provider over bootutil is a separate piece
- * of work. This header carries no bootloader type, and a provider owns the translation.
+ * component implements the port over memory, and ports/zephyr over MCUboot's bootutil library.
+ * This header carries no bootloader type, and a provider owns the translation.
  */
 #ifndef CRUX_IMAGE_STATE_PORT_H
 #define CRUX_IMAGE_STATE_PORT_H
@@ -62,7 +62,8 @@ crux_image_result_t crux_image_port_slot_read(crux_image_slot_t slot,
                                               crux_image_port_slot_view_t *view);
 
 /* The request writes, in the order that a stock test request uses: the magic, then the swap
- * information (the test type). Neither writes the confirm flag. */
+ * information (the test type). Neither writes the confirm flag. A provider whose bootloader library
+ * writes no swap information (MCUboot's revert variant) makes the second a check of the first. */
 crux_image_result_t crux_image_port_write_magic(crux_image_slot_t slot);
 crux_image_result_t crux_image_port_write_swap_info_test(crux_image_slot_t slot);
 

@@ -1,6 +1,6 @@
 # Storage configuration assessment
 
-**Historical assessment — superseded for M4 storage selection.** The QSPI NOR/LittleFS and separate Settings/NVS preference below was replaced by the [30 October 2026 M4 decision in Issue #14](https://github.com/wonny-labs/crux/issues/14). The selected Pilot File path is microSD with Zephyr VFS/FatFs, while Settings file-backed persistence remains conditional on qualification. Preserve this assessment as earlier technical and Flash/XIP safety evidence, not as the current storage recommendation.
+**Historical assessment — superseded for the storage selection.** The QSPI NOR/LittleFS and separate Settings/NVS preference below was replaced by the [30 October 2026 storage decision in Issue #14](https://github.com/wonny-labs/crux/issues/14). The selected Pilot File path is microSD with Zephyr VFS/FatFs, while Settings file-backed persistence remains conditional on qualification. Preserve this assessment as earlier technical and Flash/XIP safety evidence, not as the current storage recommendation.
 
 **Status: recommendation for independent review and human decision; not adopted.**
 Scope: [Issue #14](https://github.com/wonny-labs/crux/issues/14) under the
@@ -32,12 +32,13 @@ Zephyr `684c9e8f32e4373a21098559f748f06915f950c9`, NXP HAL
 `2c2f28ac333e995d7279777409817c4b4f92c1ec`; SDK 1.0.1/GNU Arm 14.3.0.
 The manifest and native source, not current upstream defaults, govern this assessment.
 
-Reuse the [foundation storage assessment](platform-m1-readiness.md#rom-image-placement-and-writable-storage),
-[execution profile](execution-profile.md), [physical periodic-controller record](m2-physical-verification.md),
-and [accepted integrated-controller handoff](m3-validation.md#final-integrated-physical-handoff).
-The milestone's original references to unmerged/unfinished controller work are
-historical: that integration is now accepted. Its Flash writes, persistence and
-concurrent-storage behaviour were never qualified. Historical Time Pilot
+Earlier records, kept in Git history, established three facts that this assessment reuses: the standalone XIP image
+starts at `0x60000000` and the linker exposes the whole 8 MiB Flash region, so the declared partitions do not fence
+image growth away from a future data area; the controller uses composition-local native Zephyr execution; and the
+periodic and the integrated controller ran on the RT1060-EVKB.
+Those records described the controller integration as unfinished; it is now accepted.
+Those board runs did not qualify Flash writes, persistence or
+concurrent-storage behaviour. Historical Time Pilot
 milestone identifiers are distinct from the current roadmap.
 
 The [verification record](evidence/storage-configuration/verification.json) and
@@ -131,7 +132,7 @@ latency. Existing controller work uses a 100 ms loop, 500 ms work freshness,
 16 s network freshness and a 2 s hardware watchdog when explicitly armed.
 IRQ-masked storage can delay timer/UART/Ethernet servicing and health observations;
 an independent watchdog can still reset the processor while Flash remains busy.
-Existing M3 measurements and stack margins do not cover any of this workload.
+Existing reference-controller measurements and stack margins do not cover any of this workload.
 Do not feed blindly, extend freshness, disable an armed watchdog or claim suspend/
 resume support merely because the NOR data sheet describes it: this driver does
 not implement an application read-while-write scheduling policy.
@@ -246,8 +247,8 @@ no alternative is adopted and no broad peripheral investigation is required now.
 | Relocation/cache/bus safety | Inspect final ELF/disassembly/call/data closure, RAM buffers/vectors, interrupts/NMI/DMA and startup/initialisation paths, including error paths and cache reset behaviour. Prove no Flash fetch while unavailable. | Compile-only evidence can support review; physical qualification needs a separately reviewed procedure. |
 | Allocation and boot/download protection | Approve exact areas, zero-offset standalone boot and firmware-growth budget; test oversized image/link and boundary rejection; map all other Flash clients. Establish backup/restore and precise authorised erase ranges. | No partition adoption or first format before recorded human decision. |
 | Bounded later physical feasibility | Identify fitted part/SFDP/status and existing bytes, agree applicable maximum timings, one authorised sacrificial data sector, contents/sentinels, repetitions, operation/abort bounds and recovery image. Test RAM- and Flash-sourced programming, erase/readback, near-boundary rejection and truthful errors. Flash-busy reset handling must be established before deliberate interruption. | Separate explicit board/Flash authority; current task performs none. Unknown data is not permission to erase it. |
-| Controller integration | Initially propose isolated maintenance with network traffic/watchdog arming off. Establish elapsed IRQ-off times, resource use and storage errors before concurrent integration; reassess 100 ms execution/500 ms freshness/2 s watchdog without relaxing them to obtain PASS. Serialise storage ownership without prematurely selecting a new framework/thread model. | Review application health/scheduling changes before adoption. No inherited M3 approval covers storage. |
-| Persistence qualification | #15: mount/CRUD/sync, full/reclamation, reboot, write/mount failures and bounded interrupted-write recovery. #16: defaults/type/range/invalid/missing data, save/load failures, reboot and interrupted-save outcomes with live-vs-persisted semantics. Predeclare dataset, raw/usable capacity, spare room, repetitions and integrity expectations. | Begin dependent implementation only after the affected #14 decisions; general power-loss/long-run/M5 claims remain excluded. |
+| Controller integration | Initially propose isolated maintenance with network traffic/watchdog arming off. Establish elapsed IRQ-off times, resource use and storage errors before concurrent integration; reassess 100 ms execution/500 ms freshness/2 s watchdog without relaxing them to obtain PASS. Serialise storage ownership without prematurely selecting a new framework/thread model. | Review application health/scheduling changes before adoption. No inherited approval of the reference controller covers storage. |
+| Persistence qualification | #15: mount/CRUD/sync, full/reclamation, reboot, write/mount failures and bounded interrupted-write recovery. #16: defaults/type/range/invalid/missing data, save/load failures, reboot and interrupted-save outcomes with live-vs-persisted semantics. Predeclare dataset, raw/usable capacity, spare room, repetitions and integrity expectations. | Begin dependent implementation only after the affected #14 decisions; general power-loss/long-run/physical-exit claims remain excluded. |
 
 ## Non-destructive verification
 

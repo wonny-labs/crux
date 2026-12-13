@@ -6,7 +6,7 @@ This guide describes the supported ways to build Crux and consume its capabiliti
 
 | Use case | Entry point | Scope |
 | --- | --- | --- |
-| Develop and test Crux on Linux | The Dev Container, whose `scripts/bootstrap.sh` runs `scripts/bootstrap-host.sh`, and CMake presets | Current Linux amd64 development environment |
+| Develop and test Crux on Linux | The Dev Container, whose `scripts/bootstrap.sh` configures the CMake preset `host-debug`, and `scripts/check-host.sh` | Current Linux amd64 development environment |
 | Build a Zephyr application | `west` with Crux's `zephyr/module.yml` | Pinned Zephyr workspace, selected `native_sim` and EVKB configurations |
 | Consume Crux from a separate Linux CMake project | Root `add_subdirectory()` | Source-tree integration in the supported Linux environment |
 | Start a product repository on Crux | [Product Composition Guide](product-composition.md) | Zephyr only, no Crux release tag yet |
@@ -16,13 +16,14 @@ Linux Host is a development and test composition, **not** a qualified production
 
 ## Development environment
 
-**First set-up:** read [Getting started](getting-started.md) first. It covers the Git clone, the folder layout and the folder name the scripts require, Windows with WSL2, line endings, network and proxy access, and disk and memory.
+**First set-up:** read [Getting started](getting-started.md) first. It covers the Git clone, the folder layout and the folder name the scripts require, Windows with WSL2, line endings, network access, and disk and memory. [Network behind a proxy](#network-behind-a-proxy) below covers a proxy.
 
 Use the repository's [Dev Container](../.devcontainer/devcontainer.json) with Docker and VS Code's Dev Containers extension.
-Its pinned Ubuntu 24.04 amd64 environment includes Clang 18 and installs CMake 3.28.4, Ninja 1.11.1, west 1.4.0 and the documented Python tools.
-The container is configured for 2 CPUs and 4 GiB of memory.
+A product may build on this definition at the Crux revision it pins; see the Environment row of [Who owns what](product-composition.md#who-owns-what).
+Its pinned Ubuntu 24.04 amd64 environment includes Clang 18 and installs CMake 3.28.4, Ninja 1.11.1, west 1.5.0 and the documented Python tools.
+The container sets no CPU or memory limit; it uses what Docker or WSL2 offers ([Disk and memory](getting-started.md#5-disk-and-memory)).
 
-After it is created it runs `scripts/bootstrap.sh`, which installs those tools into a Python environment in the cache volume, builds and tests the Host preset and sets up the west workspace and the Zephyr SDK, skipping what is already done ([The Dev Container sets itself up](getting-started.md#6-the-dev-container-sets-itself-up)).
+After it is created it runs `scripts/bootstrap.sh`, which installs those tools into a Python environment in the cache volume, configures the Linux preset `host-debug` without building or testing it, and sets up the west workspace and the Zephyr SDK, skipping what is already done ([The Dev Container sets itself up](getting-started.md#6-the-dev-container-sets-itself-up)).
 
 The same container serves a board: it can reach a USB debug probe and installs the J-Link software when its package is given ([J-Link board route](board-jlink-usbipd.md)).
 
@@ -48,6 +49,19 @@ Open `crux/` in VS Code and choose **Dev Containers: Reopen in Container**. The 
 
 Run the commands below from `/workspace/crux` inside the container unless a different working directory is specified. The container supplies `CRUX_WORKSPACE=/workspace` and uses an external cache. Keep generated builds under `build/` and the west workspace, SDK and dependencies outside the Crux Git source tree.
 
+### Network behind a proxy
+
+The first set-up downloads from the hosts that [Getting started, section 4](getting-started.md#4-network-and-proxy-prerequisites) lists.
+The scripts set no proxy.
+Behind a proxy:
+
+- Configure Docker's proxy settings for the image build.
+- Pass `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` into the container yourself.
+- The proxy allowlist may also need `api.github.com`, `codeload.github.com` and the hosts of the Zephyr SDK release files.
+- If the proxy re-signs TLS, add your organisation's root CA as [`.devcontainer/certs/README.md`](../.devcontainer/certs/README.md) says.
+
+No proxy set-up has been run for this guide.
+
 ## Linux Host build
 
 **What the Linux Host providers are used for.** They run the Host tests (CTest with GoogleTest suites and standalone C/C++ tests, see the [test guide](../tests/README.md)).
@@ -58,13 +72,15 @@ In this repository these sanitizer builds run on Linux Host, while Zephyr `nativ
 The Host providers also serve source-tree consumers, as in [External Linux application using Crux source](#external-linux-application-using-crux-source), [`tests/consumer_poc`](../tests/consumer_poc/README.md) and `tests/external_application`.
 This is not Embedded Linux support.
 
-The source root uses [CMake presets](../CMakePresets.json) named `host-debug` and `host-sanitize`. The initial build, dependency acquisition and Host CTest run are the host step of `scripts/bootstrap.sh`, which the Dev Container runs after it is created; by hand:
+The source root uses [CMake presets](../CMakePresets.json) named `host-debug` and `host-sanitize`. The host step of `scripts/bootstrap.sh`, which the Dev Container runs after it is created, configures `host-debug` and so fetches GoogleTest; it builds and tests nothing.
+
+Where that step has not run, for example outside the Dev Container, run this once with network access. It configures the preset, fetches GoogleTest, builds and runs CTest; `CRUX_HOST_PRESET` selects another preset:
 
 ~~~sh
 scripts/bootstrap-host.sh
 ~~~
 
-For repeatable subsequent builds and tests with network dependency resolution disabled:
+After that, build and test without network access:
 
 ~~~sh
 scripts/check-host.sh
@@ -118,7 +134,10 @@ scripts/test-zephyr-time.sh 'mimxrt1060_evk@B//qspi'
 
 Both commands use the module from this checkout. The current EVKB target is `mimxrt1060_evk@B//qspi`, limited to its documented configuration.
 
-Crux pins Zephyr v4.5.0. Its Host, `native_sim` and cross-build checks run on that release in CI. The physical board results under `docs/evidence/` and in the board records were recorded on Zephyr 4.4.x and have not been repeated on v4.5.0.
+Crux pins Zephyr v4.5.0.
+CI runs the Linux, `native_sim` and cross-build checks on that release.
+The physical board results under `docs/evidence/` and in the board records were recorded on Zephyr v4.4.x and do not cover v4.5.0.
+The exception is the two framework records under `docs/evidence/framework/`, which do not record their Zephyr version.
 
 The Crux module compares the Zephyr release in use with the one Crux was verified on. On another release, every build that enables the module warns and continues without Crux evidence. `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON` stops such a build instead. `west crux-pins` compares the workspace's project commits with the ones Crux pins and fails on an undeclared difference; see [its description](product-composition.md#west-crux-pins).
 
@@ -137,7 +156,7 @@ export ZEPHYR_BASE="$workspace/zephyr"
 MCUboot itself is not added as a module: it is the plain west project `mcuboot` in the optional group `crux-boot`, which the script enables with `west config manifest.group-filter` and fetches with `west update mcuboot`.
 Do not pass MCUboot through the module flags.
 
-The signing step needs packages that the Zephyr requirements do not list; the script installs them with `python3 -m pip install -r <workspace>/bootloader/mcuboot/scripts/requirements.txt` after the fetch.
+The signing step needs packages that the Zephyr requirements do not list; the script installs them with `python3 -m pip install -r <workspace>/bootloader/mcuboot/scripts/requirements.txt -c <workspace>/crux/scripts/requirements-constraints.txt` after the fetch.
 Run it by hand the same way if you build outside the script.
 The [boot composition](boot-composition.md) page gives the argument set and its status.
 
@@ -165,13 +184,13 @@ Run these commands from the Command Palette:
 
 To run the time shell, pick `crux-time-host` with **CMake: Set Launch/Debug Target** and run **CMake: Run Without Debugging**.
 It runs in a terminal, which takes its commands; Ctrl+D ends it.
-In the terminal, `cmake --build --preset host-debug --target run_time_shell` does the same, and `--target run_echo_client` runs the echo client with its local peer ([tutorial step 3](tutorial.md#3-run-the-networking-sample-on-the-host)).
+In the terminal, `cmake --build --preset host-debug --target run_time_shell` does the same, and `--target run_echo_client` runs the echo client with its local peer ([tutorial step 3](tutorial.md#3-run-the-networking-sample-on-linux)).
 
 To debug, pick the program with **CMake: Set Launch/Debug Target** and run **CMake: Debug**, which uses the C/C++ extension's debugger ([CMake Tools debugging](https://github.com/microsoft/vscode-cmake-tools/blob/main/docs/debug-launch.md)).
 **F5** starts the `launch.json` profiles for `native_sim` and the board, not a Host program.
 Debug stops at `main`, because [`.vscode/settings.json`](../.vscode/settings.json) sets `"cmake.debugConfig": { "stopAtEntry": true }`.
 
-`samples/hello_crux/linux` is a separate CMake project that consumes Crux as an external application does, so the root presets do not build it; [tutorial step 2](tutorial.md#2-run-hello-crux-on-the-linux-host) has its commands.
+`samples/hello_crux/linux` is a separate CMake project that consumes Crux as an external application does, so the root presets do not build it; [tutorial step 2](tutorial.md#2-run-hello-crux-on-linux) has its commands.
 
 ### native_sim and the board in VS Code
 
@@ -211,7 +230,7 @@ The board procedures for the RT1060-EVKB, including the J-Link GDB Server, the V
 
 The verified external-consumer contract uses the **root** `add_subdirectory()` entry point. When included as a dependency, Crux selects **Base only** by default. The parent project's `BUILD_TESTING`, enabled languages and language-standard settings remain its own. Crux's tests and samples default OFF in this mode.
 
-Enable only the needed capabilities before inclusion with `CRUX_BUILD_<COMPONENT>`. The available choices are `TIME`, `THREAD`, `SYNC`, `NETIF`, `SOCKETS`, `CONFIGURATION`, `FILE`, `GPIO`, `SERIAL`, `LOGGING`, `SYSTEM`, `I2C`, `SPI`, `ACCESS`, `FILE_SERVICE`, `CREDENTIAL`, `SECURITY_EVENT`, `CONFIG_SERVICE`, `MGMT_STATUS`, `CLI`, `NETWORK_SETTINGS`, `REBOOT`, `IMAGE_STATE`, `WEB` and `TLS_CERTIFICATE`. Base is always available. Some choices require others, and the [capability and provider table](#capability-and-provider-selection) lists the requirements.
+Enable only the needed capabilities before inclusion with `CRUX_BUILD_<COMPONENT>`. The available choices are `TIME`, `THREAD`, `SYNC`, `NETIF`, `SOCKETS`, `CONFIGURATION`, `FILE`, `GPIO`, `SERIAL`, `LOGGING`, `SYSTEM`, `I2C`, `SPI`, `ACCESS`, `FILE_SERVICE`, `CREDENTIAL`, `SECURITY_EVENT`, `CONFIG_SERVICE`, `MGMT_STATUS`, `CLI`, `NETWORK_SETTINGS`, `REBOOT`, `IMAGE_STATE`, `UPDATE_AGENT`, `WEB` and `TLS_CERTIFICATE`. Base is always available. Some choices require others, and the [capability and provider table](#capability-and-provider-selection) lists the requirements.
 
 ### Complete Time and Thread example
 
@@ -299,8 +318,8 @@ Each selection is a CMake cache variable; `cmake -LH <build-dir>` lists the sele
 | Time CPU Busy-wait | Select `CRUX_TIME_BUSY_WAIT=ON` and Time with an explicit provider; link `crux::time`. Zephyr requires `CONFIG_CRUX_TIME=y` plus `CONFIG_CRUX_TIME_BUSY_WAIT=y`, without RTC. Disabled Busy-wait remains linkable and returns NOT_SUPPORTED for positive durations. See [limits and verified scope](time-busy-wait.md) |
 | Thread, Sync | Select independently through `CRUX_BUILD_THREAD` and `CRUX_BUILD_SYNC`. Thread also requires `CRUX_BUILD_TIME=ON` and an explicit Time provider (`memory` for the current controlled Host composition). Their public targets connect the current Linux implementation |
 | Access | Select `CRUX_BUILD_ACCESS=ON`, which requires `CRUX_BUILD_SYNC=ON`. `crux::access` links no port provider. The root build has no provider for derivation, random and keyed hash, because it has no PSA. It defines targets for the clock and the events (object targets) and the store (a static library) when those components are built. A composition links them and lists the PSA sources, and an image that calls Access without them does not link. The [Access contract](access-contract.md) records the current state. |
-| Command line | Select `CRUX_BUILD_CLI=ON`, which requires `CRUX_BUILD_ACCESS=ON`. `crux::cli` holds command tables and handlers. Its event port needs a provider: a composition links the object target `crux_cli_security_events`, or an image that calls it does not link. Only Crux's own test compositions link it so far, among them the [`native_sim` services image](native-composition-242.md), and no product composition does. The [command line contract](cli-contract.md) records the current state. On Zephyr, `CONFIG_CRUX_CLI=y` and the shell rule there apply: without `CONFIG_CRUX_DEVELOPMENT_IMAGE`, such an image has no Zephyr shell. |
-| File service | Select `CRUX_BUILD_FILE_SERVICE=ON`, which requires `CRUX_BUILD_ACCESS=ON`, `CRUX_BUILD_FILE=ON` and `CRUX_BUILD_SYNC=ON`. Its event port needs a provider: a composition links the object target `crux_file_service_security_events`, or an image that calls it does not link. Only Crux's own test compositions link it so far, among them the [`native_sim` services image](native-composition-242.md), and no product composition does. The [File service contract](file-service-contract.md) holds its rules and limits |
+| Command line | Select `CRUX_BUILD_CLI=ON`, which requires `CRUX_BUILD_ACCESS=ON`. `crux::cli` holds command tables and handlers. Its event port needs a provider: a composition links the object target `crux_cli_security_events`, or an image that calls it does not link. Only Crux's own test compositions link it so far, among them the [`native_sim` services image](native-management-services.md), and no product composition does. The [command line contract](cli-contract.md) records the current state. On Zephyr, `CONFIG_CRUX_CLI=y` and the shell rule there apply: without `CONFIG_CRUX_DEVELOPMENT_IMAGE`, such an image has no Zephyr shell. |
+| File service | Select `CRUX_BUILD_FILE_SERVICE=ON`, which requires `CRUX_BUILD_ACCESS=ON`, `CRUX_BUILD_FILE=ON` and `CRUX_BUILD_SYNC=ON`. Its event port needs a provider: a composition links the object target `crux_file_service_security_events`, or an image that calls it does not link. Only Crux's own test compositions link it so far, among them the [`native_sim` services image](native-management-services.md), and no product composition does. The [File service contract](file-service-contract.md) holds its rules and limits |
 | Credential store | Select `CRUX_BUILD_CREDENTIAL=ON`, which requires `CRUX_BUILD_SYNC=ON` and `CRUX_BUILD_FILE=ON`. The root build has no protection provider, because it has no PSA. A composition lists the PSA provider's sources in `components/credential/ports/psa`, and an image that calls the public target without a provider does not link. A product build refuses the test-only ports at start. The [credential store](credential-store.md) records the current state. |
 | Security events | Select `CRUX_BUILD_SECURITY_EVENT=ON`, which requires Access, Logging, Sync, Thread and Time. A final link adds the object target `crux_security_event_access_port`, or it does not link. A composition sets `CRUX_SECURITY_EVENT_RING`, `_RESERVE`, `_DRAIN_BURST` and `_DRAIN_PAUSE_MS` to suit its log buffer, and keeps the Logging threshold at INFO or more verbose. See the [Security event contract](security-event-contract.md). |
 | Configuration | Select `CRUX_BUILD_CONFIGURATION=ON`. A composition with no provider links `crux_configuration_no_provider`, and a load or save then returns `NOT_SUPPORTED`. `CRUX_CONFIG_STRING_MAX` changes the longest string for every user of the header. See the [contract](configuration-contract.md) |
@@ -308,8 +327,8 @@ Each selection is a CMake cache variable; `cmake -LH <build-dir>` lists the sele
 | Status service | Select `CRUX_BUILD_MGMT_STATUS=ON`, which requires Access, System, and Configuration for its library `crux_configuration_text`. A composition links `crux_mgmt_status_sources` and `crux_mgmt_status_no_security`, or its own providers. The [services contract](status-configuration-services.md) holds its rules and limits |
 | Network settings | Select `CRUX_BUILD_NETWORK_SETTINGS=ON`, which requires Access, Configuration, the Configuration service, Sync and Thread. The root build refuses a configuration that lacks one. See the [network settings service](network-settings-service.md) |
 | Reboot | Select `CRUX_BUILD_REBOOT=ON`, which requires Access, Configuration (for its character rule), Sync and Thread. The root build refuses a configuration that lacks one. See the [reboot service](reboot-service.md) |
-| Image state | Select `CRUX_BUILD_IMAGE_STATE=ON`. `crux::image_state` holds the public header, the pure functions and the portable core. It links no provider: the Host double exists only when Crux builds its own tests. Experimental, with no bootloader provider and no board result. See the [image state contract](image-state-contract.md) |
-| Update agent | Select `CRUX_BUILD_UPDATE_AGENT=ON` (needs `CRUX_BUILD_IMAGE_STATE=ON`; it defaults to off without it). `crux::update_agent` holds the public header and the portable core. It links no provider: a composition supplies the slot, record, verify and progress ports. Host fakes only, no Zephyr provider and no board result. See the [update agent contract](update-agent-contract.md) and its [readiness row](component-readiness.md) |
+| Image state | Select `CRUX_BUILD_IMAGE_STATE=ON`. `crux::image_state` holds the public header, the pure functions and the portable core. The portable core links no provider: the Host double exists only when Crux builds its own tests, and on Zephyr `CONFIG_CRUX_IMAGE_STATE` adds the provider over MCUboot's bootutil library. Experimental, with Host and `native_sim` evidence only and no board result. See the [image state contract](image-state-contract.md) |
+| Update agent | Select `CRUX_BUILD_UPDATE_AGENT=ON` (needs `CRUX_BUILD_IMAGE_STATE=ON`; it defaults to off without it). `crux::update_agent` holds the public header and the portable core. It links no provider: a composition supplies the slot, record, verify and progress ports, and on Zephyr `CONFIG_CRUX_UPDATE_AGENT` links the Zephyr providers. Host tests and a `native_sim` suite, no board result. See the [update agent contract](update-agent-contract.md) and its [readiness row](component-readiness.md) |
 | TLS certificate | Select `CRUX_BUILD_TLS_CERTIFICATE=ON`, which requires Access and the Credential store. The root build refuses a configuration that lacks one. See the [TLS certificate service](tls-certificate.md) |
 | Web | Select `CRUX_BUILD_WEB=ON`, which requires Access. Name the sources that hold routes with `crux_web_routes` from `cmake/CruxWebRoutes.cmake`. On Zephyr select `CONFIG_CRUX_WEB`, and a composition supplies Access and starts the server. To serve a built frontend folder from firmware, call `crux_web_assets` from `cmake/CruxWebAssets.cmake` before `crux_web_routes`: see [web assets](web-assets.md). See the [web contract](web-contract.md). |
 | Serial | Select `CRUX_BUILD_SERIAL=ON`. The existing Linux provider value is `CRUX_SERIAL_PROVIDER=host` and TTY binding belongs to platform composition |

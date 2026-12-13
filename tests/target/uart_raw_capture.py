@@ -8,7 +8,7 @@ every chunk (``receive.jsonl``) and of every poll (``poll.jsonl``). What it adds
 (timestamped lines, bytes decoded as latin-1, which is lossless, each row pointing into the raw bytes) and
 ``analysis.json``. The analysis CLASSIFIES a cut final line, non-ASCII bytes and poll gaps as observations. It never
 stops the capture and never accepts or rejects the image: acceptance is an offline replay of the raw bytes. The
-accepted ``capture_m3.Receiver`` stops on all three, which suits a known image and loses the evidence of an unknown one.
+accepted ``capture_probe.Receiver`` stops on all three, which suits a known image and loses the evidence of an unknown one.
 
 The only things that stop a capture are real failures: the port raising on a read, or a file that cannot be written.
 Those end the capture, keep every byte read so far and are reported as ``HardwareStop``.
@@ -19,8 +19,8 @@ import json
 import threading
 from pathlib import Path
 
-import m3_clock
-from capture_m3 import HardwareStop
+import probe_clock
+from capture_probe import HardwareStop
 from image_profile import MAX_CAPTURE_SECONDS, MAX_WATCH_SECONDS
 
 GAP_THRESHOLD = .25            # seconds between two polls that the accepted Receiver tolerates; more is classified, not fatal
@@ -112,7 +112,7 @@ def analyse(raw, chunks, gaps, marks, failure, opened, file_bytes=None):
 class RawCapture:
     """One bounded capture. ``window`` is the normal end, ``abort`` the end after a failure of the step it watches."""
 
-    def __init__(self, directory, port, *, seconds, clock=m3_clock.monotonic, sleep=m3_clock.sleep, thread=True,
+    def __init__(self, directory, port, *, seconds, clock=probe_clock.monotonic, sleep=probe_clock.sleep, thread=True,
                  limit=MAX_CAPTURE_SECONDS):
         self.directory, self.port, self.clock, self.sleep = Path(directory), port, clock, sleep
         self.seconds = bounded_seconds(seconds, limit)   # the program cap unless the watch mode's spec passes its own
@@ -126,7 +126,7 @@ class RawCapture:
             for name in ('uart-rx.bin', 'receive.jsonl', 'poll.jsonl'):
                 self.files.append((self.directory / name).open('wb' if name.endswith('.bin') else 'w'))
             self.raw_file, self.events, self.polls = self.files
-            (self.directory / 'clock.json').write_text(json.dumps(m3_clock.identity(), indent=2) + '\n')
+            (self.directory / 'clock.json').write_text(json.dumps(probe_clock.identity(), indent=2) + '\n')
             (self.directory / 'config.json').write_text(json.dumps(dict(
                 seconds=self.seconds, gap_threshold_seconds=GAP_THRESHOLD, quiet_threshold_seconds=QUIET_THRESHOLD,
                 read_size=READ_SIZE, passive=True), indent=2) + '\n')

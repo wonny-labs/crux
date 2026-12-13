@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """Stop new drift from the documentation guidelines.
 
-docs/documentation-guidelines.md gives every page one type. Current-state pages
-(entry, tutorial, how-to, reference and explanation) describe what is true now:
-change history, pull request provenance and component status have their own
+docs/documentation-guidelines.md gives every page one type, the framework pages
+under docs/framework/ included. Current-state pages (entry, tutorial, how-to,
+reference and explanation) describe what is true now: change history, pull
+request provenance, component status and verification trails have their own
 homes. This test looks for the usual lexical markers of those topics, per page
 type, and fails only when a page has more of them than the recorded allowlist.
+It also finds the wording that guidelines section 7 rules out.
 
 The allowlist and the page types live in fixtures/docs_page_types.json. The
-audit in docs/plans/documentation-audit-2026-11.md recorded the current
-offenders; fixing a page lowers its count. The top-level README.md has its own
-guard (test_readme_scope.py) and is not scanned here.
+audit in docs/plans/documentation-audit-2026-11.md recorded the first offenders
+outside docs/framework/; fixing a page lowers its count, and a count never rises.
+Some markers apply to one part of the tree only (the scope in MARKERS), so that
+no count rises; a marker is extended to more pages when those pages are fixed.
+The top-level README.md has its own guard (test_readme_scope.py) and is not
+scanned here.
 """
 
 import json
@@ -40,36 +45,62 @@ TYPED_FOLDERS = {
 UNSCANNED = {"README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "docs/baseline.md"}
 UNSCANNED_PREFIXES = (".claude/", "tests/build/fixtures/")
 
+# The framework pages keep the stricter markers of their former check. Every page there has a type.
+FRAMEWORK = "docs/framework/"
+EVERYWHERE, FRAMEWORK_ONLY, OUTSIDE_FRAMEWORK = "everywhere", "framework only", "outside framework"
+
 MONTHS = ("January|February|March|April|May|June|July|August|September|"
           "October|November|December")
 
-# rule name -> (pattern, flags, where the topic belongs)
+# rule name -> where the topic belongs. The allowlist counts markers per rule.
 RULES = {
-    "history": (
-        r"\b(?:was|were|has been|have been|is now|are now) "
-        r"(?:removed|renamed|replaced|dropped|deleted)\b"
-        r"|\b(?:moved|renamed) from\b|\bpreviously\b|\bno longer\b|\bformerly\b"
-        r"|\bwill be (?:frozen|removed|deprecated)\b",
-        re.IGNORECASE,
-        "change history: CHANGELOG, the contract's migration notes or docs/history/",
-    ),
-    "provenance": (
-        r"\bmerged in \[?(?:PR|pull request)\b|\bfor review in a Draft PR\b"
-        rf"|\b(?:on|since|until) \d{{1,2}} (?:{MONTHS}) 20\d\d\b",
-        re.IGNORECASE,
-        "provenance and dates: the pull request, the issue or docs/history/",
-    ),
-    "status": (
-        r"\bExperimental\b|\bUnstable\b|\bto be removed\b|\bdeprecated\b"
-        # "frozen manifest", "frozen lock" and the like are release terms, not status.
-        r"|\bfrozen\b(?![ -](?:manifest|lock|inputs?|evidence|copy|tree|workspace|revision|patched|Zephyr|style))"
-        r"|\b(?:ran|run|been run|executed) on (?:a|the|any) (?:real |physical )?board\b",
-        0,
-        "lifecycle and verification status: docs/component-readiness.md",
-    ),
+    "history": "change history: the release notes, the contract's migration notes or docs/history/",
+    "provenance": "provenance and dates: the pull request, the issue or docs/history/",
+    "status": "planned removal, board runs and status lines: docs/component-readiness.md, "
+              "or one short limit at its point of use (guidelines section 5)",
+    "verification": "verification trails and routes not run: the pull request or the issue",
+    "wording": "Crux for any operating system, with no previous platform: guidelines section 7",
 }
+
+# (rule, pattern, flags, scope). A line can hold markers of several patterns.
+MARKERS = (
+    ("history",
+     r"\b(?:was|were|has been|have been|is now|are now) "
+     r"(?:removed|renamed|replaced|dropped|deleted)\b"
+     r"|\b(?:moved|renamed) from\b|\bpreviously\b|\bno longer\b|\bformerly\b"
+     r"|\bwill be (?:frozen|removed|deprecated)\b",
+     re.IGNORECASE, EVERYWHERE),
+    ("provenance",
+     r"\bmerged in \[?(?:PR|pull request)\b|\bfor review in a Draft PR\b"
+     rf"|\b(?:on|since|until) \d{{1,2}} (?:{MONTHS}) 20\d\d\b",
+     re.IGNORECASE, EVERYWHERE),
+    ("provenance",
+     rf"\bof \d{{1,2}} (?:{MONTHS}) 20\d\d\b|\b(?:{MONTHS}) \d{{1,2}},? 20\d\d\b",
+     re.IGNORECASE, FRAMEWORK_ONLY),
+    # Lifecycle words such as Experimental, deprecated or frozen are not markers: section 5 of the
+    # guidelines keeps such a limit at its point of use.
+    ("status", r"\bto be removed\b", 0, EVERYWHERE),
+    ("status", r"\b(?:ran|run|been run|executed) on (?:a|the|any) (?:real |physical )?board\b",
+     0, OUTSIDE_FRAMEWORK),
+    ("status", r"^Status:", re.MULTILINE, FRAMEWORK_ONLY),
+    ("verification",
+     r"\b(?:was|were|has|have|had) (?:not|never) (?:been )?(?:run|tried|tested|verified|reproduced|"
+     r"measured|started|checked|exercised)\b"
+     r"|\b(?:untested|unverified|unrun)\b|\bnot (?:yet )?(?:tested|verified|reproduced)\b"
+     r"|\bgeneral knowledge\b|\b(?:ran|run) once on\b|\bnot yet (?:run|possible|decided)\b",
+     re.IGNORECASE, FRAMEWORK_ONLY),
+    ("wording", r"\bZephyr[- ]based\b|\bFreeRTOS\b|\blwIP\b", re.IGNORECASE, EVERYWHERE),
+)
 # Rules waived on one page because that page is the topic's home.
 HOMES = {"status": {"docs/component-readiness.md"}}
+
+
+def applies(scope, path):
+    if scope == FRAMEWORK_ONLY:
+        return path.startswith(FRAMEWORK)
+    if scope == OUTSIDE_FRAMEWORK:
+        return not path.startswith(FRAMEWORK)
+    return True
 
 FENCE = re.compile(r"^\s*(```|~~~)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*)")
@@ -121,8 +152,8 @@ def findings(path, text, kind):
                 migration_section = level
         # Text in a code span is quoted, such as a symbol or a marker being described.
         prose = CODE_SPAN.sub("", line)
-        for rule, (pattern, flags, _) in RULES.items():
-            if path in HOMES.get(rule, ()):
+        for rule, pattern, flags, scope in MARKERS:
+            if not applies(scope, path) or path in HOMES.get(rule, ()):
                 continue
             if rule == "history" and migration_section:
                 continue
@@ -153,10 +184,11 @@ class DocsPageTypesTest(unittest.TestCase):
                     lines = [f"{n}: '{m}'" for r, n, m in findings(path, text, kind) if r == rule]
                     problems.append(
                         f"{path} ({kind}): {number} '{rule}' markers, allowlist "
-                        f"{limit.get(rule, 0)} ({RULES[rule][2]}); lines {', '.join(lines)}")
+                        f"{limit.get(rule, 0)} ({RULES[rule]}); lines {', '.join(lines)}")
         self.assertEqual([], problems, "\n" + "\n".join(problems))
 
     def test_fixture_uses_known_types_and_rules(self):
+        self.assertEqual(set(RULES), {rule for rule, _, _, _ in MARKERS})
         fixture = load_fixture()
         for path, kind in fixture["types"].items():
             with self.subTest(path=path):
@@ -174,13 +206,20 @@ class DocsPageTypesTest(unittest.TestCase):
                         "This template moved from samples/product_template"],
             "provenance": ["Status: merged in [PR #210](x)", "for review in a Draft PR",
                            "approved on 23 October 2026"],
-            "status": ["`image_state` is Experimental", "GPIO is frozen",
-                       "Device I/O, to be removed", "Nothing here ran on a board"],
+            "status": ["Device I/O, to be removed", "Nothing here ran on a board"],
         }
         for rule, lines in samples.items():
             for line in lines:
                 with self.subTest(line=line):
                     self.assertEqual([rule], [r for r, _, _ in findings("x.md", line, "how-to")])
+
+    def test_lifecycle_words_are_not_markers(self):
+        # Section 5 keeps such a limit at its point of use, so the words are not counted.
+        for line in ("`image_state` is Experimental", "The API is Unstable", "GPIO is frozen",
+                     "The symbol is deprecated"):
+            for path in ("docs/x.md", "docs/framework/x.md"):
+                with self.subTest(line=line, path=path):
+                    self.assertEqual([], findings(path, line, "how-to"))
 
     def test_current_text_and_other_types_pass(self):
         text = ("Build the sample with west.\n"
@@ -198,12 +237,78 @@ class DocsPageTypesTest(unittest.TestCase):
         self.assertEqual(2, len(findings("x.md", text, "how-to")))
 
     def test_the_status_home_may_state_status(self):
-        self.assertEqual([], findings("docs/component-readiness.md", "GPIO is frozen", "reference"))
+        self.assertEqual([], findings("docs/component-readiness.md", "Nothing here ran on a board", "reference"))
 
     def test_unclassified_pages_and_typed_folders(self):
         self.assertEqual("reference", page_type("docs/new-page.md", {}))
         self.assertEqual("history", page_type("docs/history/x.md", {}))
         self.assertEqual("evidence", page_type("docs/evidence/a/b.md", {"docs/evidence/a/b.md": "how-to"}))
+        self.assertEqual("reference", page_type("docs/framework/new-page.md", {}))
+        # docs/framework/ has no dated folder: a page there is classified like any other.
+        self.assertEqual("reference", page_type("docs/framework/history/x.md", {}))
+        self.assertEqual("how-to", page_type("docs/framework/findings/x.md", {"docs/framework/findings/x.md": "how-to"}))
+
+
+class OneCheckForEveryPage(unittest.TestCase):
+    """One check and one fixture cover the framework pages too, and each page keeps its own markers."""
+
+    FRAMEWORK_PAGE = "docs/framework/x.md"
+
+    def kinds(self, path, line):
+        return [r for r, _, _ in findings(path, line, "how-to")]
+
+    def test_the_framework_check_and_fixture_are_gone(self):
+        self.assertFalse((ROOT / "tests/framework/tooling/test_docs_page_types.py").exists())
+        self.assertFalse((ROOT / "tests/framework/tooling/fixtures/docs_page_types.json").exists())
+
+    def test_the_framework_pages_are_scanned(self):
+        self.assertIn("docs/framework/tutorial.md", set(scanned_pages()))
+        self.assertIn("docs/framework/README.md", set(scanned_pages()))
+
+    def test_every_framework_page_is_typed(self):
+        types = load_fixture()["types"]
+        self.assertEqual([], [p for p in scanned_pages() if p.startswith("docs/framework/") and p not in types])
+
+    def test_every_listed_page_exists(self):
+        fixture = load_fixture()
+        for path in list(fixture["types"]) + list(fixture["allowlist"]):
+            with self.subTest(path=path):
+                self.assertTrue((ROOT / path).is_file(), f"{path} is listed but missing")
+
+    def test_the_framework_markers_apply_to_framework_pages(self):
+        samples = {
+            "verification": ["The route was not run", "It has never been tested here", "This step is untested",
+                             "The exact message was not reproduced", "The cause is general knowledge"],
+            "provenance": ["Measured on November 18, 2026", "The release of 3 March 2026"],
+            "status": ["Status: proposal"],
+        }
+        for rule, lines in samples.items():
+            for line in lines:
+                with self.subTest(line=line):
+                    self.assertEqual([rule], self.kinds(self.FRAMEWORK_PAGE, line))
+                    self.assertEqual([], self.kinds("docs/x.md", line))
+
+    def test_the_other_markers_skip_framework_pages(self):
+        for line in ("Nothing here ran on a board",):
+            with self.subTest(line=line):
+                self.assertEqual(["status"], self.kinds("docs/x.md", line))
+                self.assertEqual([], self.kinds(self.FRAMEWORK_PAGE, line))
+
+    def test_the_shared_markers_apply_everywhere(self):
+        for path in ("docs/x.md", self.FRAMEWORK_PAGE):
+            for rule, line in (("history", "The queue header was removed"), ("provenance", "Approved on 23 November 2026"),
+                               ("status", "The symbol is to be removed")):
+                with self.subTest(path=path, line=line):
+                    self.assertEqual([rule], self.kinds(path, line))
+
+    def test_the_wording_rule_finds_zephyr_only_and_previous_platform_wording(self):
+        for line in ("Crux is a Zephyr-based platform", "Crux is Zephyr based", "Coming from FreeRTOS",
+                     "the lwIP stack"):
+            for path in ("docs/x.md", self.FRAMEWORK_PAGE):
+                with self.subTest(line=line, path=path):
+                    self.assertEqual(["wording"], self.kinds(path, line))
+        self.assertEqual([], findings("docs/plans/x.md", "the `freertos_examples` folder and FreeRTOS", "plan"))
+        self.assertEqual([], self.kinds("docs/x.md", "Zephyr and Linux are the supported environments"))
 
 
 if __name__ == "__main__":

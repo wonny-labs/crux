@@ -35,7 +35,7 @@ def other_releases():
 
 @unittest.skipUnless(CMAKE, "CMake is required")
 class ZephyrBaselineTest(unittest.TestCase):
-    def run_gate(self, major, minor, patch, string=None, require=False):
+    def run_gate(self, major, minor, patch, string=None, require=False, prelude=""):
         """Run the check as Zephyr's version.cmake would leave the variables. None leaves one unset."""
         settings = "".join(f"set({name} {value})\n" for name, value in (
             ("KERNEL_VERSION_MAJOR", major), ("KERNEL_VERSION_MINOR", minor), ("KERNEL_PATCHLEVEL", patch))
@@ -44,7 +44,7 @@ class ZephyrBaselineTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             driver = Path(temporary) / "driver.cmake"
             driver.write_text(
-                f'include("{GATE}")\n' + settings +
+                prelude + f'include("{GATE}")\n' + settings +
                 f'set(KERNEL_VERSION_STRING "{string}")\n'
                 + (f'set({OPTION} ON)\n' if require else '') +
                 'crux_check_zephyr_baseline()\n'
@@ -95,6 +95,39 @@ class ZephyrBaselineTest(unittest.TestCase):
                 self.assertIn(f"{VERIFIED_ON} {declared_baseline()}", output)
                 self.assertIn(".".join(other), output)
                 self.assertIn(OPTION, output)
+
+    # A sysbuild image does not receive a plain -D option of the sysbuild command line as a CMake
+    # variable: sysbuild writes it into the image's sysbuild cache, which the image reads with
+    # zephyr_get() (Zephyr v4.5.0 share/sysbuild/cmake/modules/sysbuild_extensions.cmake,
+    # sysbuild_cache(), and cmake/modules/extensions.cmake, zephyr_get()). This stand-in returns
+    # the value only that way, and prints how it was asked.
+    SYSBUILD_CACHE = (
+        "function(zephyr_get variable)\n"
+        '  message(STATUS "zephyr_get ${ARGV}")\n'
+        "  if(SYSBUILD AND DEFINED SYSBUILD_CACHE_${variable})\n"
+        '    set(${variable} "${SYSBUILD_CACHE_${variable}}" PARENT_SCOPE)\n'
+        "  endif()\n"
+        "endfunction()\n"
+        f"set(SYSBUILD_CACHE_{OPTION} ON)\n")
+
+    def test_the_option_given_to_sysbuild_makes_another_release_stop_the_image(self):
+        for other in other_releases():
+            with self.subTest(version=other):
+                result = self.run_gate(*other, prelude="set(SYSBUILD True)\n" + self.SYSBUILD_CACHE)
+                output = single_line(result)
+                self.assertNotEqual(0, result.returncode, output)
+                self.assertNotIn("gate passed", output)
+                self.assertIn(f"zephyr_get {OPTION};SYSBUILD;LOCAL", output)
+                self.assertIn(OPTION, output)
+
+    def test_without_sysbuild_the_option_is_read_only_as_a_cmake_variable(self):
+        # Outside sysbuild, zephyr_get() would also read the environment; the gate keeps reading
+        # the CMake variable alone, as before.
+        result = self.run_gate(*other_releases()[0], prelude=self.SYSBUILD_CACHE)
+        output = single_line(result)
+        self.assertEqual(0, result.returncode, output)
+        self.assertIn("gate passed", output)
+        self.assertNotIn("zephyr_get", output)
 
     def test_an_unreadable_version_warns_and_continues_by_default(self):
         major, minor, _ = declared_baseline().split(".")

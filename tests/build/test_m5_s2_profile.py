@@ -94,7 +94,7 @@ class Registration(unittest.TestCase):
         self.assertEqual((profile.commit_tag, profile.errno_suffix), (False, None))
 
     def test_the_s2_freeze_names_the_recorder_and_no_build_script_of_the_product(self):
-        self.assertEqual(subject.profile_named(S2_NAME).tool_scripts, ('record-build-provenance.py',))
+        self.assertEqual(subject.profile_named(S2_NAME).tool_scripts, ('record-build-provenance.py', 'firmware_identity.py'))
 
     def test_the_m5_profile_is_registered_unchanged_and_has_no_modules(self):
         profile = subject.profile_named('m5-network-physical')
@@ -281,8 +281,10 @@ class S2Freeze(S2Fixture):
         (tool_repo / 'scripts').mkdir()
         (tool_repo / 'tests/target/driver.py').write_text('driver')
         (tool_repo / 'scripts/record-build-provenance.py').write_text('recorder')
+        (tool_repo / 'scripts/firmware_identity.py').write_text('identity')
         record = subject.prepare(self.build, self.inputs, self.output, self.root, profile=self.profile, tool_repo=tool_repo)
-        self.assertEqual(sorted(Path(t).name for t in record['tools']), ['driver.py', 'record-build-provenance.py'])
+        self.assertEqual(sorted(Path(t).name for t in record['tools']),
+                         ['driver.py', 'firmware_identity.py', 'record-build-provenance.py'])
 
 
 class FreezeCommands(unittest.TestCase):

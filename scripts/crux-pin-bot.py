@@ -54,7 +54,7 @@ def main(argv=None):
     parser.add_argument("--host", required=True, choices=("github", "bitbucket-cloud"))
     parser.add_argument("--repo", help="OWNER/REPO or WORKSPACE/REPOSITORY, as for open-pin-pr.py")
     parser.add_argument("--manifest", default="west.yml", help="the product manifest (default: west.yml)")
-    parser.add_argument("--project", help="the Crux project (default: the project named crux or crux-pilot)")
+    parser.add_argument("--project", help="the Crux project (default: crux, or the deprecated crux-pilot)")
     parser.add_argument("--to", metavar="REV", help="a full SHA, branch or tag of Crux (default: head of main)")
     parser.add_argument("--crux-branch", default="main", help="the Crux branch to follow (default: main)")
     parser.add_argument("--remote-url", help="fetch Crux from this URL, such as a mirror")

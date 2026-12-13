@@ -3,6 +3,7 @@
  * no medium.
  */
 #include "harness.h"
+#include "version_vectors.h"
 
 #include <crux/image_state.h>
 
@@ -11,35 +12,14 @@ static crux_image_version_t ver(uint8_t major, uint8_t minor, uint16_t revision,
     return (crux_image_version_t){major, minor, revision, build};
 }
 
-static void version_vectors(void)
+static void version_rule(void)
 {
-    struct {
-        const char *name;
-        crux_image_version_t a;
-        crux_image_version_t b;
-        int expected;
-    } const vectors[] = {
-        {"equal", {1, 2, 3, 0}, {1, 2, 3, 0}, 0},
-        {"major older", {1, 9, 9, 0}, {2, 0, 0, 0}, -1},
-        {"major newer", {2, 0, 0, 0}, {1, 9, 9, 0}, 1},
-        {"major beats minor", {2, 0, 0, 0}, {1, 255, 65535, 0}, 1},
-        {"minor older", {1, 1, 9, 0}, {1, 2, 0, 0}, -1},
-        {"minor newer", {1, 2, 0, 0}, {1, 1, 9, 0}, 1},
-        {"minor beats revision", {1, 2, 0, 0}, {1, 1, 65535, 0}, 1},
-        {"revision older", {1, 2, 3, 0}, {1, 2, 4, 0}, -1},
-        {"revision newer", {1, 2, 4, 0}, {1, 2, 3, 0}, 1},
-        {"revision above 8 bits", {1, 2, 256, 0}, {1, 2, 255, 0}, 1},
-        {"build ignored, higher build is not newer", {1, 2, 3, 99}, {1, 2, 3, 0}, 0},
-        {"build ignored, lower build is not older", {1, 2, 3, 0}, {1, 2, 3, 99}, 0},
-        {"build never overrides a lower revision", {1, 2, 3, 1000}, {1, 2, 4, 0}, -1},
-        {"zero", {0, 0, 0, 0}, {0, 0, 0, 0}, 0},
-        {"maximum", {255, 255, 65535, 0xFFFFFFFFu}, {255, 255, 65535, 0}, 0},
-    };
-    for (unsigned i = 0; i < sizeof(vectors) / sizeof(vectors[0]); i++) {
-        CASE(vectors[i].name);
-        CHECK_INT(vectors[i].expected, crux_image_version_compare(&vectors[i].a, &vectors[i].b));
+    for (size_t i = 0; i < VERSION_VECTOR_COUNT; i++) {
+        const version_vector_t *v = &version_vectors[i];
+        CASE(v->name);
+        CHECK_INT(v->expected, crux_image_version_compare(&v->a, &v->b));
         /* The rule is antisymmetric. */
-        CHECK_INT(-vectors[i].expected, crux_image_version_compare(&vectors[i].b, &vectors[i].a));
+        CHECK_INT(-v->expected, crux_image_version_compare(&v->b, &v->a));
     }
 }
 
@@ -152,7 +132,7 @@ static void outcome_table(void)
 
 int main(void)
 {
-    version_vectors();
+    version_rule();
     outcome_table();
     return harness_finish("image_state_pure");
 }

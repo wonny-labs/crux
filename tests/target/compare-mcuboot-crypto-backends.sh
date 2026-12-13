@@ -69,7 +69,8 @@ if [[ ",$filter," != *",+crux-boot,"* ]]; then
 fi
 (cd "$workspace" && west update mcuboot)
 [[ -f "$public_key" ]] || need "the public test key is not in the MCUboot checkout: $public_key"
-"$python" -m pip install --disable-pip-version-check --no-cache-dir -r "$mcuboot/scripts/requirements.txt"
+"$python" -m pip install --disable-pip-version-check --no-cache-dir -r "$mcuboot/scripts/requirements.txt" \
+    -c "$repo/scripts/requirements-constraints.txt"
 export ZEPHYR_BASE="$workspace/zephyr"
 
 size_tool="$(find "${ZEPHYR_SDK_INSTALL_DIR:-/nonexistent}" -name arm-zephyr-eabi-size -print -quit 2>/dev/null || true)"

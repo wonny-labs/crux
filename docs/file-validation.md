@@ -1,5 +1,7 @@
 # File software qualification
 
+Status: dated record, first written on 2026-10-23.
+
 See [the subsequent simulator candidate](file-native-validation.md) for the separately authorised sleepable-lock change and actual VFS/LittleFS software tests. The retained results below describe the original Host qualification. The FatFs provider on `native_sim` and on the EVKB microSD slot is described in [microsd-composition.md](microsd-composition.md).
 
 Issue [#23](https://github.com/wonny-labs/crux/issues/23) implements the
