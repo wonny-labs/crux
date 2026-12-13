@@ -10,8 +10,9 @@ The rules held here:
   same platform), with the cache metadata in the image (BUILDKIT_INLINE_CACHE=1) and without
   J-Link (CRUX_JLINK=0), so a published image never carries SEGGER software,
 - publish builds without the layer cache and pushes; build only builds,
-- a J-Link package in .devcontainer/jlink/packages/ stops it before any build, because the
-  Dockerfile copies that folder into an image layer,
+- any file in .devcontainer/jlink/ other than the files the repository tracks there, such as a
+  J-Link package, stops it before any build, whether Git ignores, stages or commits that file,
+  because the Dockerfile copies the whole folder into an image layer,
 - no registry address is in the repository: the reference comes from CRUX_DEVCONTAINER_IMAGE,
 - failures name what failed, one action and the doc link.
 
@@ -31,6 +32,9 @@ SCRIPT = REPO / "scripts/devcontainer-image.sh"
 DEVCONTAINER = REPO / ".devcontainer/devcontainer.json"
 DOC = "docs/getting-started.md#prebuilt-dev-container-image"
 IMAGE = "registry.example.com/team/crux-dev:main"
+JLINK_FILES = subprocess.run(["git", "-C", str(REPO), "ls-files", "--", ".devcontainer/jlink"],
+                             check=True, capture_output=True, text=True).stdout.split()
+PACKAGE = "JLink_Linux_V996a_x86_64.deb"
 
 DOCKER = """\
 #!/bin/sh
@@ -69,16 +73,18 @@ class Sandbox:
         script = self.repo / "scripts/devcontainer-image.sh"
         script.parent.mkdir(parents=True)
         shutil.copy(SCRIPT, script)
-        for name in [".devcontainer/Dockerfile", ".devcontainer/jlink/packages/README.md",
-                     ".devcontainer/jlink/packages/.gitignore"]:
-            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
-            (self.repo / name).write_text("x\n")
+        (self.repo / ".devcontainer").mkdir()
+        (self.repo / ".devcontainer/Dockerfile").write_text("x\n")
         shutil.copy(DEVCONTAINER, self.repo / ".devcontainer/devcontainer.json")
-        (self.repo / ".devcontainer/jlink/install-jlink.sh").write_text("#!/bin/sh\n")
-        git = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
-        subprocess.run([*git, "init", "-q"], check=True)
-        subprocess.run([*git, "add", "-A"], check=True)
-        subprocess.run([*git, "commit", "-q", "-m", "inputs"], check=True)
+        # Every file the repository tracks in .devcontainer/jlink/, with its real content, so the
+        # .gitignore there ignores a placed package as it does in a clone.
+        for name in JLINK_FILES:
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO / name, self.repo / name)
+        self.git = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run([*self.git, "init", "-q"], check=True)
+        subprocess.run([*self.git, "add", "-A"], check=True)
+        subprocess.run([*self.git, "commit", "-q", "-m", "inputs"], check=True)
         self.bin = root / "bin"
         self.bin.mkdir()
         docker = self.bin / "docker"
@@ -139,21 +145,36 @@ class ScriptTest(unittest.TestCase):
                 self.assertIn(DOC, result.stderr)
                 self.assertEqual([], self.box.docker_calls())
 
-    def test_a_j_link_package_stops_it_before_the_build(self):
-        # The Dockerfile copies all of .devcontainer/jlink/, so any file that Git does not track
-        # there would reach an image layer.
-        for folder in [".devcontainer/jlink/packages", ".devcontainer/jlink"]:
-            package = self.box.repo / folder / "JLink_Linux_V996a_x86_64.deb"
-            package.write_text("package\n")
-            for mode in ["build", "publish"]:
-                with self.subTest(folder=folder, mode=mode):
-                    result = self.box.run(mode, CRUX_DEVCONTAINER_IMAGE=IMAGE)
-                    self.assertEqual(1, result.returncode)
-                    self.assertIn(f"{folder}/JLink_Linux_V996a_x86_64.deb", result.stderr)
-                    self.assertIn(DOC, result.stderr)
-                    self.assertEqual([], self.box.docker_calls())
-            self.assertTrue(package.exists())
-            package.unlink()
+    def test_the_files_the_repository_tracks_in_the_j_link_folder_build(self):
+        # The sandbox holds every tracked file of .devcontainer/jlink/; a file added there in the
+        # repository must be added to the script's list too, or this test fails.
+        self.assertIn(".devcontainer/jlink/install-jlink.sh", JLINK_FILES)
+        result = self.box.run("build", CRUX_DEVCONTAINER_IMAGE=IMAGE)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([self.expected_build()], self.box.docker_calls())
+
+    def test_any_other_file_in_the_j_link_folder_stops_it_whatever_its_git_state(self):
+        # The Dockerfile copies all of .devcontainer/jlink/ into an image layer, so any other file
+        # there would be published, also one staged or committed with git add -f.
+        for path in [f".devcontainer/jlink/packages/{PACKAGE}", f".devcontainer/jlink/{PACKAGE}",
+                     f".devcontainer/jlink/packages/old/{PACKAGE}", ".devcontainer/jlink/.hidden"]:
+            for state in ["untracked or ignored", "staged", "committed"]:
+                for mode in ["build", "publish"]:
+                    with self.subTest(path=path, state=state, mode=mode):
+                        box = Sandbox(self)
+                        package = box.repo / path
+                        package.parent.mkdir(parents=True, exist_ok=True)
+                        package.write_text("package\n")
+                        if state != "untracked or ignored":
+                            subprocess.run([*box.git, "add", "-f", "--", path], check=True)
+                        if state == "committed":
+                            subprocess.run([*box.git, "commit", "-q", "-m", "package"], check=True)
+                        result = box.run(mode, CRUX_DEVCONTAINER_IMAGE=IMAGE)
+                        self.assertEqual(1, result.returncode, result.stderr)
+                        self.assertIn(path, result.stderr)
+                        self.assertIn(DOC, result.stderr)
+                        self.assertEqual([], box.docker_calls())
+                        self.assertTrue(package.exists())
 
     def test_a_failed_build_pushes_nothing(self):
         result = self.box.run("publish", CRUX_DEVCONTAINER_IMAGE=IMAGE, STUB_BUILD="1")

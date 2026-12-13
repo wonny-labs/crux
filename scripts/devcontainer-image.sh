@@ -36,16 +36,24 @@ if [[ "$image" == *://* ]]; then
     exit 2
 fi
 
-# The Dockerfile copies all of .devcontainer/jlink/ into an image layer, so any file there that Git
-# does not track, such as a J-Link package, would be published even though CRUX_JLINK=0 does not
-# install it. --others lists ignored files too.
-if ! extra=$(git ls-files --others -- .devcontainer/jlink); then
-    printf 'error: Git cannot list .devcontainer/jlink/. Run this from a clone of the repository. See %s.\n' "$doc" >&2
+# The Dockerfile copies all of .devcontainer/jlink/ into an image layer, so any file there would be
+# published even though CRUX_JLINK=0 does not install it. Only the files the repository keeps there
+# may be present; anything else, such as a J-Link package, stops the build whatever its Git state,
+# because git add -f can stage or commit an ignored package. Keep this list equal to
+# git ls-files .devcontainer/jlink; tests/build/test_devcontainer_image.py checks that.
+jlink=.devcontainer/jlink
+allowed=(99-crux-jlink.rules install-jlink.sh packages/.gitignore packages/README.md)
+find_args=("$jlink" '!' -type d)
+for name in "${allowed[@]}"; do
+    find_args+=('!' -path "$jlink/$name")
+done
+if ! extra=$(find "${find_args[@]}"); then
+    printf 'error: cannot list %s/. Run this from a clone of the repository. See %s.\n' "$jlink" "$doc" >&2
     exit 2
 fi
 if [[ -n "$extra" ]]; then
-    printf 'error: %s would be copied into the image. Move it out of .devcontainer/jlink/ before you build the image to publish. See %s.\n' \
-        "$(printf '%s' "$extra" | tr '\n' ' ')" "$doc" >&2
+    printf 'error: %s would be copied into the image. Move it out of %s/ before you build the image to publish. See %s.\n' \
+        "$(printf '%s' "$extra" | tr '\n' ' ')" "$jlink" "$doc" >&2
     exit 1
 fi
 
