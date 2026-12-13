@@ -13,8 +13,11 @@
 #include <errno.h>
 #include <string.h>
 
-#include <zephyr/debug/thread_analyzer.h>
+/* First: the architecture headers that thread_analyzer.h reaches use struct k_thread, which
+ * kernel.h defines. */
 #include <zephyr/kernel.h>
+
+#include <zephyr/debug/thread_analyzer.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/sys_heap.h>
 
