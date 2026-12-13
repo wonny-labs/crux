@@ -21,6 +21,7 @@ BASE = ROOT / "tests" / "framework" / "fixture" / "image" / "conf" / "base.conf"
 TEMPLATE_BOARD = ROOT / "templates" / "product" / "app" / "boards" / "mimxrt1060_evk_mimxrt1062_qspi.conf"
 PROBE = ROOT / "tests" / "framework" / "link_down" / "prj.conf"
 FRAMEWORK_C = ROOT / "framework" / "src" / "framework.c"
+PLATFORM_GAPS = ROOT / "docs" / "framework" / "design" / "controller-framework-platform-gaps.md"
 
 
 def assignments(path):
@@ -54,11 +55,11 @@ class NoLinkWait(unittest.TestCase):
 
     def test_no_comment_says_the_network_is_configured_before_main(self):
         # With the link down the interface comes up after main(); only the address is set before it.
-        for path in (BASE, TEMPLATE_BOARD, FRAMEWORK_C):
+        for path in (BASE, TEMPLATE_BOARD, FRAMEWORK_C, PLATFORM_GAPS):
             with self.subTest(path=path.relative_to(ROOT).as_posix()):
-                text = " ".join(path.read_text().replace("#", " ").replace("*", " ").split())
+                text = " ".join(path.read_text().replace("#", " ").replace("*", " ").replace("`", "").split())
                 self.assertNotIn("configured before main()", text)
-                self.assertNotIn("interface is up before main()", text)
+                self.assertNotIn("up before main()", text.lower())
 
 
 if __name__ == "__main__":
