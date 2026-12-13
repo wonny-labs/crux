@@ -59,7 +59,7 @@ python3 tests/target/inspect_boot_image.py trailer slot1.bin --align 512 --slot-
 python3 tests/target/inspect_boot_image.py trailer slot0.bin --align 8 --running
 ```
 
-It decodes the trailer at the **end** of the file: the 16-byte magic (`good`, `unset` when all `0xFF`, or `bad`), then `image_ok`, `copy_done` and `swap_info`. Each field sits one alignment unit below the previous one, going down from the magic, as the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md) and its model `tests/native/emmc_trailer/trailer_model.py` record. A flag is `unset` when it reads `0xFF`, `set` when it reads `0x01` and `bad` otherwise. `swap_info` shows its type (the low nibble: 1 none, 2 test, 3 perm, which are the values the repository's model uses) and image number.
+It decodes the trailer at the **end** of the file: the 16-byte magic (`good`, `unset` when all `0xFF`, or `bad`), then `image_ok`, `copy_done` and `swap_info`. Each field sits one alignment unit below the previous one, going down from the magic, as the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md) and its model `tests/native/emmc_trailer/trailer_model.py` record. A flag is `unset` when it reads `0xFF`, `set` when it reads `0x01` and `bad` otherwise. `swap_info` shows its type (the low nibble: 1 none, 2 test, 3 perm, MCUboot's `BOOT_SWAP_TYPE_*` values) and image number. The revert variant of `boot_set_next`, which a RAM load with revert application builds, leaves `swap_info` unset, so it reads `none`.
 
 `--align N` is the alignment unit of the trailer, `BOOT_MAX_ALIGN` in the repository's model. For example, `--align 8` puts `image_ok`, `copy_done` and `swap_info` 24, 32 and 40 bytes below the end, and `--align 512` puts them 1024, 1536 and 2048 bytes below it. The magic is the one the repository records for alignment 8, and for any other alignment the alignment as a 16-bit little-endian number followed by a fixed tail. If the magic is the one of another alignment, the tool says so. **The relation between this `N` and the `--align 1` of the build's `imgtool` arguments is not established here:** the trial builds signed with `--align 1`, which is imgtool's write alignment, and which `N` a padded image from that build carries is something to read from its trailer magic (`image` reports it) and not to assume.
 
@@ -86,7 +86,7 @@ A `swap_info` that disagrees with `image_ok` (a test request with `image_ok` set
 - It does not verify a signature, check a key against anything, or generate or store a key.
 - It does not reach a board, a probe or a flash device, and it does not program, erase or reset anything.
 - It does not tell you what MCUboot would decide at boot. It decodes bytes by the repository's trailer model and the author's reading of the image format.
-- It does not read a swap trailer. The records cover RAM load with revert, where the trailer holds the magic, `image_ok`, `copy_done` and `swap_info`.
+- It does not read a swap trailer. The records cover RAM load with revert, where the trailer holds the magic, `image_ok`, `copy_done` and an unset `swap_info`.
 
 ## Check of the CI-built images
 

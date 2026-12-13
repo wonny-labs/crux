@@ -62,7 +62,8 @@ crux_image_result_t crux_image_port_slot_read(crux_image_slot_t slot,
                                               crux_image_port_slot_view_t *view);
 
 /* The request writes, in the order that a stock test request uses: the magic, then the swap
- * information (the test type). Neither writes the confirm flag. */
+ * information (the test type). Neither writes the confirm flag. A provider whose bootloader library
+ * writes no swap information (MCUboot's revert variant) makes the second a check of the first. */
 crux_image_result_t crux_image_port_write_magic(crux_image_slot_t slot);
 crux_image_result_t crux_image_port_write_swap_info_test(crux_image_slot_t slot);
 

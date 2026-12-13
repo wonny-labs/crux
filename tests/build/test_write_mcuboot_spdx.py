@@ -722,7 +722,7 @@ class RealManifestTest(unittest.TestCase):
         spec.loader.exec_module(module)
         project = module.manifest_project(REPO / "west.yml", "mcuboot")
         self.assertEqual("https://github.com/zephyrproject-rtos/mcuboot", project["url"])
-        self.assertEqual("725d63c9d5bc1bb572d802e7a768daf504186daf", project["revision"])
+        self.assertEqual("d7a6b3d9f4e3c3781c27bf7b6c401fff9c6d4b46", project["revision"])
         self.assertEqual("bootloader/mcuboot", project["path"])
 
 
