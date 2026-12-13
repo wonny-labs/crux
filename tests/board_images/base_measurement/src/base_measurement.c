@@ -3,9 +3,11 @@
 /*
  * The measurement report of the base image (README.md). One thread waits until main() returns,
  * which the base image's main() does right after the framework's start function returns, and prints
- * that time. Then it prints Zephyr's thread analyzer output and the statistics of every system heap,
- * at once and every CONFIG_CRUX_BASE_MEASUREMENT_PERIOD_S seconds. It only reads: it changes no
- * thread, heap or setting of the image.
+ * the uptime at which it then runs. Then it prints Zephyr's thread analyzer output and the
+ * statistics of each system heap that sys_heap_array_get() lists, at most
+ * CONFIG_SYS_HEAP_ARRAY_SIZE heaps (8 in measurement.conf; later heaps are left out without a
+ * message), at once and every CONFIG_CRUX_BASE_MEASUREMENT_PERIOD_S seconds. It only reads: it
+ * changes no thread, heap or setting of the image.
  */
 
 #include <errno.h>
@@ -20,9 +22,9 @@
 #error "The measurement report lists the system heaps: set CONFIG_SYS_HEAP_ARRAY_SIZE above 0"
 #endif
 
-/* Above every thread of the image, so that the report thread runs as soon as main() has ended and
- * the time it prints is the time main() ended. It blocks until then, and drops to the lowest
- * priority before it reports. */
+/* Above every preemptible thread of the image (the main thread runs at 8), so it runs as soon as
+ * main() has ended, after any ready cooperative thread such as the system work queue. It blocks
+ * until then, and drops to the lowest priority before it reports. */
 #define JOIN_PRIORITY K_PRIO_PREEMPT(0)
 
 struct named_thread {
@@ -40,9 +42,9 @@ static void find_named(const struct k_thread *thread, void *user_data)
     }
 }
 
-/* The uptime in milliseconds at which the thread named "main" ended, or a negative errno value:
- * -ENOENT when no such thread runs any more. Zephyr's main thread is static, so its object stays
- * valid for the join. */
+/* The uptime in milliseconds once the join on the thread named "main" returns, or a negative errno
+ * value: -ENOENT when no such thread runs any more. Zephyr's main thread is static, so its object
+ * stays valid for the join. */
 static int64_t main_ended_ms(void)
 {
     struct named_thread wanted = {.name = "main", .thread = NULL};
@@ -56,8 +58,9 @@ static int64_t main_ended_ms(void)
     return result == 0 ? k_uptime_get() : result;
 }
 
-/* As MCUmgr's task statistics do (subsys/mgmt/mcumgr/grp/os_mgmt), the heaps are read without
- * their locks: a report is a snapshot, and a value may lag an allocation in progress. */
+/* As MCUmgr's memory pool statistics (os mpstat, subsys/mgmt/mcumgr/grp/os_mgmt) do, the heaps are
+ * read without their locks: a report is a snapshot, and a value may lag an allocation in
+ * progress. */
 static void report_heaps(void)
 {
     struct sys_heap **heaps = NULL;
