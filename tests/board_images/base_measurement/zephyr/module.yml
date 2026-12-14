@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# The measurement report of the base image, named with -DZEPHYR_EXTRA_MODULES (README.md).
+name: crux_base_measurement
+build:
+  cmake: .
+  kconfig: Kconfig
