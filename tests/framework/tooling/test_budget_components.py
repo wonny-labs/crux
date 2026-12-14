@@ -160,5 +160,51 @@ class CommandLine(unittest.TestCase):
         self.assertIn("ram.json", lines[0])
 
 
+class BudgetScript(unittest.TestCase):
+    """scripts/ci/budget.sh prints the table in the Budget jobs, and the table never stops a job."""
+
+    def setUp(self):
+        self.lines = (ROOT / "scripts" / "ci" / "budget.sh").read_text().splitlines()
+
+    def index_of(self, fragment):
+        return next((i for i, line in enumerate(self.lines) if fragment in line), None)
+
+    def call(self):
+        start = self.index_of("scripts/framework/budgets/components.py")
+        self.assertIsNotNone(start, "scripts/ci/budget.sh does not call components.py")
+        end = start
+        while self.lines[end].rstrip().endswith("\\"):
+            end += 1
+        return start, "\n".join(self.lines[start:end + 1])
+
+    def run_call(self, python_body):
+        """Run the call as budget.sh does (bash -eo pipefail), with python replaced by a function."""
+        _, call = self.call()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        summary = pathlib.Path(directory.name) / "summary.md"
+        script = f"python() {{ {python_body}; }}\nbuild=crux/build/minimal\n{call}\necho after-the-table\n"
+        result = subprocess.run(["bash", "-eo", "pipefail", "-c", script], capture_output=True, text=True,
+                                cwd=directory.name, env={"PATH": "/usr/bin:/bin", "GITHUB_STEP_SUMMARY": str(summary)})
+        return result, summary
+
+    def test_the_table_reads_the_build_after_its_reports_and_before_the_limit_check(self):
+        start, call = self.call()
+        self.assertLess(self.index_of("-t ram_report"), start)
+        self.assertLess(start, self.index_of("scripts/framework/budgets/check.py"))
+        self.assertIn('--build-dir "$build"', call)
+
+    def test_the_table_goes_to_the_log_and_the_job_summary(self):
+        result, summary = self.run_call('echo "| Total | 1000 | 500 |"')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("| Total | 1000 | 500 |", result.stdout)
+        self.assertIn("| Total | 1000 | 500 |", summary.read_text())
+
+    def test_a_failing_table_does_not_stop_the_job(self):
+        result, _ = self.run_call("echo partial; return 3")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("after-the-table", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
