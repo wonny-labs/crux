@@ -1725,6 +1725,32 @@ python crux/scripts/framework/release/check_sbom.py --report --dir crux/build/ba
   | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 '''
 
+# The measurement build of the base image (tests/board_images/base_measurement/README.md): the base
+# build above with the measurement module and fragment, in a folder of its own. Build only: nothing
+# is programmed or run, and no output is uploaded. An unmet Kconfig dependency only warns and would
+# leave the source out, so the resolved options and the linked report thread are checked.
+[[check]]
+id = "base-measurement-build"
+job = "framework-base"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+west build -p always -b "$BOARD" -d crux/build/base-measurement \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  "-DZEPHYR_EXTRA_MODULES=$PWD/crux/tests/board_images/base_measurement" \
+  "-DEXTRA_CONF_FILE=conf/base.conf;$PWD/crux/tests/board_images/base_measurement/measurement.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+build=crux/build/base-measurement/zephyr
+for option in CONFIG_CRUX_BASE_MEASUREMENT=y CONFIG_THREAD_ANALYZER=y CONFIG_SYS_HEAP_RUNTIME_STATS=y; do
+  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
+done
+nm=$(find "$ZEPHYR_SDK_INSTALL_DIR" -name 'arm-zephyr-eabi-nm' -type f | head -n 1)
+test -n "$nm" || { echo "no nm in the SDK" >&2; exit 1; }
+"$nm" "$build/zephyr.elf" > measurement-symbols.txt
+grep -qE ' [BbDd] _k_thread_obj_crux_base_measurement$' measurement-symbols.txt \
+  || { echo "not linked: the report thread of src/base_measurement.c" >&2; exit 1; }
+'''
+
 # Known vulnerabilities of the base image (criterion 36, delivery stage 2): every night, the SBOM of
 # base-sbom against a public vulnerability database, report only.
 [[check]]
