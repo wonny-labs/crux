@@ -1,6 +1,8 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * What the test composition supplies: the bootloader's boot data (no bootloader runs on native_sim,
- * so CONFIG_CRUX_IMAGE_STATE_BLINFO is off), the public key and the progress hook.
+ * so CONFIG_CRUX_IMAGE_STATE_BLINFO is off), the active and standby public keys and the progress
+ * hook. A test sets what the standby key hook returns (composition_set_standby()).
  */
 #include "image_state_port.h"
 #include "suite.h"
@@ -34,6 +36,32 @@ bool crux_image_port_shared_data_get(crux_image_port_shared_data_t *out)
 bool crux_update_zephyr_public_key(const uint8_t **key, size_t *length)
 {
     image_public_key(key, length);
+    return *key != NULL;
+}
+
+static composition_standby_t standby_mode;
+
+void composition_set_standby(composition_standby_t mode)
+{
+    standby_mode = mode;
+}
+
+bool crux_update_zephyr_standby_public_key(const uint8_t **key, size_t *length)
+{
+    /* 0x04, then X = 0 and Y = 0: the point (0, 0) is not on P-256, whose b is not zero. */
+    static const uint8_t not_a_point[65] = {0x04};
+    if (standby_mode == COMPOSITION_STANDBY_ABSENT) {
+        return false;
+    }
+    if (standby_mode == COMPOSITION_STANDBY_INVALID) {
+        *key = not_a_point;
+        *length = sizeof(not_a_point);
+        return true;
+    }
+    image_standby_public_key(key, length);
+    if (standby_mode == COMPOSITION_STANDBY_BROKEN) {
+        *length -= 1u;
+    }
     return *key != NULL;
 }
 

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Compiled once for each Zephyr target of the image state contract and the update agent, with only
  * the include directories that the target exports (CMakeLists.txt). The public headers must be
@@ -40,6 +41,9 @@
 #endif
 #if __has_include(<update_agent_der.h>)
 #error "update_agent_der.h is reachable"
+#endif
+#if __has_include(<update_agent_keys.h>)
+#error "update_agent_keys.h is reachable"
 #endif
 #if __has_include(<update_agent_zephyr.h>)
 #error "update_agent_zephyr.h is reachable"

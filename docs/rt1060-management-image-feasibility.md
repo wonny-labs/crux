@@ -562,7 +562,7 @@ stage 0 groups above stay as the stage 0 reading: [the record](rt1060-bench-trim
 | Heap | Value | Provenance |
 | --- | ---: | --- |
 | Configured arena | 524,288 B. **Since C6: 1,048,576 B** | **Target build** |
-| Peak in the integrated `native_sim` run | 97,496 B in two runs and 100,448 B in a third, which is 19 % of the arena | **Carried from `native_sim`** ([#197](ssh-integrated-image.md#flash-ram-stacks-sockets-and-heap)): a 64-bit host with test entropy, valid as a size class only |
+| Peak in the integrated `native_sim` run | 97,496 B in two runs and 100,448 B in a third, which is 19 % of the arena | **Carried from `native_sim`** ([#197](ssh-validation.md#flash-ram-stacks-sockets-and-heap)): a 64-bit host with test entropy, valid as a size class only |
 | Paper rule | 4 SSH connections × max(45 KiB, two windows + 5 KiB) = 180 KiB, plus the Wolf TLS arena of 131,072 B declared in `https-composition.md`: **about 315 KB, 60 % of the arena** | The rule of [`ssh-wolf-provider.md`](ssh-wolf-provider.md#resource-use) and the declaration, **not measured here** |
 | Peak on this target | **Unknown.** `CONFIG_SYS_HEAP_RUNTIME_STATS=y` is set, so a board run can read it. | |
 | Rule since C6 | 4 SSH × 46,080 B + 3 HTTPS × 39,584 B + a handshake 11,264 B + others 32,768 B = **347,104 B**, kept under half the arena by the guard | **Paper rule**, written term by term in [the C6 document](rt1060-bench-network-buffers.md#the-heap-arena). The 16 KiB record term and the others are not measured. |

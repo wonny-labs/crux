@@ -1,14 +1,16 @@
 # The wolfSSH provider
 
-Status: It implements [the SSH provider contract](ssh-provider-contract.md) and the
-[CLI and file transfer design](plans/secure-management-cli-sftp-design.md), and does not repeat them. It authorises no
-hardware operation. Every run recorded here is on `native_sim` or is a compile for RT1060-EVKB. No board was operated.
-The real command line and SFTP entry points run on this provider in [the integrated image](ssh-integrated-image.md), which is the image to read for a product's composition.
+Reader: a developer who composes SSH into an image or writes an entry point on it.
+Purpose: the reference for the wolfSSH implementation of [the SSH provider contract](ssh-provider-contract.md) and the [CLI and file transfer design](plans/secure-management-cli-sftp-design.md).
 
-A second change under #192 closes what the first left open: the checks on what a client sends moved into a module that the
-Host tests, with fuzzing and mutants, and the host key now comes from the credential store on its PSA ports in a `native_sim`
-image, across restarts. See [Wire checks](#wire-checks), [Host key from the store](#host-key-from-the-store) and
-[Login limits beside the web](#login-limits-beside-the-web).
+In short:
+
+- `components/ssh/ports/zephyr/crux_ssh_wolf_provider.c` runs one listener thread and one worker thread per connection.
+- For a product's composition, read [the integrated image](ssh-integrated-image.md), where the real command line and SFTP entry points run on this provider.
+- It runs on `native_sim` and compiles for RT1060-EVKB. Physical verification: no board evidence exists, and this page authorises no hardware operation.
+- A product's handling of the host key, and a command that replaces it, are not built.
+
+Run results and the reasons for the choices are in the [SSH validation record](ssh-validation.md).
 
 ## What is real, what is a stand-in
 
@@ -47,7 +49,7 @@ flowchart TB
         end
         adapter["crux_ssh_access<br/>attachment pool"]
         access["crux_access core<br/>on test ports"]
-        stand["Test stand-ins<br/>for #193 and #194"]
+        stand["Test stand-ins<br/>for CLI and SFTP"]
     end
     ssh <-->|"NSOS socket"| listener
     listener -->|"socket"| wolf
@@ -100,69 +102,29 @@ The slot is free before the socket closes, so a client that sees the close can c
 
 A composition sets these on the target `crux_ssh_wolf_provider`, which `crux_ssh_wolf_settings()` creates. The test image does. With `CONFIG_CRUX_SSH`, `crux_ssh_wolf_settings()` sets the stack sizes, the window and the two priorities from Kconfig.
 
-**The host key form** is what the issue left to this document: the private part, then the public part. That is seed and public key for
+**The host key form** is the private part, then the public part. That is seed and public key for
 Ed25519, 64 bytes, and scalar and uncompressed point for ECDSA P-256, 97 bytes. These are the parts of a credential store key record, and
 `crux_ssh_host_key_load()` assembles them. `start()` returns `CRUX_ERR_IO` for another length, and for parts that disagree, since a
 fingerprint comes from the public part while wolfSSH derives what it sends from the private part.
 
+`mlkem768x25519-sha256` is off by default, because its handshake time on a target is not measured.
+OpenSSH 10.1's warning stays a known limitation until then.
+The memory cost seen in simulation is in the [record](ssh-validation.md).
+
 ## Results
 
-Revision, tools and commands are in the pull request. `scripts/test-ssh-provider.sh` repeats all of this except the OpenSSH 9.9 run, which was by hand: its client is outside the container, and the script needs none. No workflow runs the script: see decision 15.
+`scripts/test-ssh-provider.sh` runs the Host `Ssh.*` tests, the conformance cases of `tests/ssh` on this provider over real sockets, the OpenSSH cases of `openssh_test.py`, an RT1060-EVKB compile and the refusal of the Mbed profile.
+It needs the optional stacks. No workflow runs it, so CI covers only the Host suites.
+It requires at least one conformance case but does not check the count, so a run that lost some cases would still pass.
 
-| Kind | What | Result |
-| --- | --- | --- |
-| Host | `Ssh.*` CTest, including the access adapter on the real `crux_access` core | All pass |
-| `native_sim`, run | The 51 conformance cases of `tests/ssh` on this provider, over real sockets, with the scripted client | 51 pass, and the provider's own host key rules. The earlier failures are [below](#how-the-cases-went-from-red-to-green). |
-| `native_sim`, run | `openssh_test.py`, with OpenSSH 9.6 | All cases pass. See the table below. |
-| `native_sim`, run | OpenSSH 9.9 on the development machine, through a relay into the container | `mlkem768x25519-sha256`, `curve25519-sha256` and `ecdh-sha2-nistp256` each log in by key |
-| RT1060-EVKB, compile only | The test image, without the TLS socket backend | Links: 298,848 B Flash, 703,884 B RAM, of which the test configures a 512 KiB arena |
-| Control | `CONFIG_MBEDTLS=y` | Stops at configuration, with the message in `provider_sources.cmake` |
-
-What each OpenSSH case shows, on a real socket:
-
-| Case | Shown |
-| --- | --- |
-| `host_key_fingerprint_matches_openssh` | The printed fingerprint is what `ssh-keyscan` and `ssh-keygen -l` report, for Ed25519 and ECDSA P-256 host keys |
-| `password_login`, `key_login` | Each logs in, the session reports user and role through the attachment, on channel 3, and logs out. Ed25519 and ECDSA keys run no password verifier. |
-| `wrong_password`, `wrong_user`, `wrong_key` | Refused, with the same words for a wrong password and an unknown name and the same verifier cost. An RSA key is refused. |
-| `attempts_on_a_connection_are_bounded` | Three failures end the connection, of six that the client would have tried |
-| `refused_attempts_meet_the_delay` | Six failures, then the **right** password is refused inside the window, with no verification and a delay event. It works once the window passes. |
-| `algorithm_list` | The server's `KEXINIT`, read directly, holds exactly the design's lists. No SHA-1, CBC, DES, RC4 or RSA. |
-| `each_algorithm_negotiates`, `refused_algorithms_do_not_negotiate` | OpenSSH chooses each listed algorithm when told to, and fails on `aes128-cbc`, `aes256-cbc`, `3des-cbc`, `hmac-sha1`, two `diffie-hellman` groups, `ssh-rsa` and `rsa-sha2-256` |
-| `strict_key_exchange` | OpenSSH reports strict ordering. A stray message from a strict client ends the exchange, and the same message from a client without the marker does not, as a control. |
-| `connection_limit` | A third client reads "too many connections", no access event runs, held connections stay, and a freed slot works |
-| `unauthenticated_time_limit` | A silent client closes about 20 ms after a limit of 1.50 s, and a session may outlast the limit |
-| `concurrent_logins_do_not_stall_others` | During a 3 s verification, a key login and its session finish in about 0.2 s and a second password login is refused as busy in under 0.5 s. The first login then succeeds at about 3.1 s. |
-| `flood_before_keys_meets_the_login_limit` | A client sending `SSH_MSG_IGNORE` as fast as it can from before the keys ends about 10 ms after a limit of 1.50 s, and another client logs in and finishes in about 0.2 s meanwhile |
-| `stop_ends_a_flood` | `stop` returns in about 0.2 s with the flood running |
-| `rekey_during_a_transfer` | `RekeyLimit=32K` gives over 20 rekeys while 200 kB goes each way, and the data and exit status arrive |
-| `rekey_while_a_shell_waits`, `rekey_while_sftp_waits` | A rekey on a timer does not end a session waiting in `read`, or SFTP waiting for a request |
-| `exit_status_survives_back_pressure` | With every third send reporting that it would block, each exit status arrives, and logins, 100 kB out and a 30 kB round trip work |
-| `clean_close` | Exit statuses 0, 1, 7 and 255 arrive. 200 kB out, five times, arrives intact and with its status. 50 kB round trip. A terminal is reported with `-tt` and not without. |
-| `nothing_is_left_behind` | The heap is the same before and after repeated logins, refusals and dropped connections. After `stop`, 128 B stays allocated. |
-| `forwarding_is_refused` | `-R` fails, and `-L` is refused when used |
-| `sftp_reaches_the_stand_in` | `sftp_open` and `sftp_close` run once each, and the client stops at the refusing port's first operation |
-| `repository_stand_ins_refuse` | With the table as it is in the repository, `exec` and `shell` exit 255, and SFTP ends the connection |
-
-### How the cases went from red to green
-
-| Step | Observed | Change |
-| --- | --- | --- |
-| Adapter test on the stand-in | 55 failures | The real mapping |
-| Review of `383f0bf`, the cases below added first | Flood: another client timed out, `stop` never returned, a read ran past its timeout through 2,000 packets. Rekey: `cat` and an idle shell ended with status 255. Back-pressure: `exit 7` gave 255. | A receive budget, a worker's success kept as success, and a bounded wait around the end of a session. See decisions 17 and 18. |
-| First connection | `socket error` at once | Set the I/O contexts after `wolfSSH_set_fd()` |
-| 51 cases, first run | 46 pass | Below |
-| Data sent before a session | Connection ended | wolfSSH's rule, so the client holds it. See [Findings](#findings). |
-| `sftp_handles_are_per_session` | First connection gone | `session_alive` answered false by default during a slow case |
-| `session_alive_belongs_to_its_connection` | First connection gone | The client's keep-busy request had no body |
-
+The OpenSSH cases cover: the host key fingerprint; password and key logins and their refusals; the attempt bound and the login delay; the algorithm lists and strict key exchange; the connection and unauthenticated time limits; concurrent logins, floods and `stop`; rekeying; back-pressure; clean close and exit status; heap use after connections; refused forwarding; and the test stand-ins.
+Their observed results are in the [record](ssh-validation.md).
 
 ## Wire checks
 
-The provider used to check what a client sends with a few lines inside the wolfSSH callbacks, which only a `native_sim`
-image could reach. Those checks now live in [`crux_ssh_wire.c`](../components/ssh/src/crux_ssh_wire.c), which names no SSH
+The checks on what a client sends live in [`crux_ssh_wire.c`](../components/ssh/src/crux_ssh_wire.c), which names no SSH
 library type, so the Host builds it alone and tests it under sanitizers. The provider passes it the bytes that wolfSSH parsed
-from the packet, with their lengths, and nothing else changed in how the provider reaches Crux.
+from the packet, with their lengths.
 
 ```mermaid
 flowchart LR
@@ -192,37 +154,35 @@ flowchart LR
     form --> text
 ```
 
-| Check | Accepts | Refuses, before any Crux callback | Was |
-| --- | --- | --- | --- |
-| `crux_ssh_wire_user_name` | 1 to 31 bytes with no NUL | Empty, 32 or more, an embedded NUL | The same, inline |
-| `crux_ssh_wire_user_key` | `ssh-ed25519` with exactly `string name, string(32)`, or `ecdsa-sha2-nistp256` with exactly `string name, string "nistp256", string(65)` starting `0x04` | Any other name: RSA in all three names, DSA, P-384, P-521, Ed448, security keys, certificates. A blob for another type, another curve, another point length, a compressed point, a byte after the key, a length past the end. | **Narrower.** Only the name and the blob's first string were compared, so a trailing byte or a compressed point reached `key_check`, and `crux_access` then refused it as an unknown key |
-| `crux_ssh_wire_exec_command` | One string that fills the request, of at most `CRUX_SSH_WOLF_COMMAND_MAX` bytes, with no NUL | A string that does not fill it, runs past it, is too long or holds a NUL | The same, inline |
-| `crux_ssh_wire_subsystem_is_sftp` | Exactly the string `sftp` filling the request | Anything else | The same, inline |
-| `crux_ssh_wire_host_key_form` | 64 bytes for Ed25519, 97 bytes for P-256 with the public part starting `0x04` | Another length or type, or a P-256 public part that is not an uncompressed point | Length only. The point's prefix was caught later, when the parts did not agree. |
-| `crux_ssh_wire_host_key_blob`, `crux_ssh_wire_fingerprint_text` | The public part alone, as OpenSSH shows it | A buffer too small | The same, inline, with SHA-256 still in the provider |
+| Check | Accepts | Refuses, before any Crux callback |
+| --- | --- | --- |
+| `crux_ssh_wire_user_name` | 1 to 31 bytes with no NUL | Empty, 32 or more, an embedded NUL |
+| `crux_ssh_wire_user_key` | `ssh-ed25519` with exactly `string name, string(32)`, or `ecdsa-sha2-nistp256` with exactly `string name, string "nistp256", string(65)` starting `0x04` | Any other name: RSA in all three names, DSA, P-384, P-521, Ed448, security keys, certificates. A blob for another type, another curve, another point length, a compressed point, a byte after the key, a length past the end. |
+| `crux_ssh_wire_exec_command` | One string that fills the request, of at most `CRUX_SSH_WOLF_COMMAND_MAX` bytes, with no NUL | A string that does not fill it, runs past it, is too long or holds a NUL |
+| `crux_ssh_wire_subsystem_is_sftp` | Exactly the string `sftp` filling the request | Anything else |
+| `crux_ssh_wire_host_key_form` | 64 bytes for Ed25519, 97 bytes for P-256 with the public part starting `0x04` | Another length or type, or a P-256 public part that is not an uncompressed point |
+| `crux_ssh_wire_host_key_blob`, `crux_ssh_wire_fingerprint_text` | The public part alone, as OpenSSH shows it | A buffer too small |
 
-**Access takes the same two types.** Since Issue #316 `crux_access_account_add_key` refuses a P-384 or P-521 blob as `INVALID_ARGUMENT`, so an account cannot hold a user key that this list never offers. The [Access contract](access-contract.md#user-key-types-issue-316) has the profile table and what an old store holding one does.
+**Access takes the same two types.** `crux_access_account_add_key` refuses a P-384 or P-521 blob as `INVALID_ARGUMENT`, so an account cannot hold a user key that this list never offers. The [Access contract](access-contract.md#user-key-types-issue-316) has the profile table and what an old store holding one does.
 
-**What the change narrows.** A malformed blob of an accepted type now counts as a refused attempt with no callback, as an RSA
-key does, where before it reached `key_check` and `crux_access` refused it as an unlisted key. A *signed* request with such a
-blob therefore no longer writes a delay entry or an access event: [decision 22](#decisions-for-review) lists which event it
-was and what that costs. The interface header says so, and the fake provider makes the same check so that the conformance
-case holds both.
+A malformed blob of an accepted type counts as a refused attempt with no callback, as an RSA key does.
+A signed request with such a blob therefore writes no delay entry and no access event: see [decision 22](#decision-22-the-trade-off).
+The interface header says so, and the fake provider makes the same check, so the conformance case holds both.
 
 **The name rule is the wire's, not the account rule.** `crux_ssh_wire_user_name` takes 1 to 31 bytes with no NUL and checks
 no character set. `crux_access_name_valid` allows only `[a-z0-9_.-]`, up to 31 bytes. So a name such as `Admin` or `a b`
 passes the wire and reaches `crux_access`, which refuses it: as an invalid argument with `LOGIN_FAILURE` for a password or a
 signed key, and with no event for a key probe. Only an empty name, one of 32 bytes or more, or one with a NUL stops at the
-wire with no event, as #265 already did.
+wire with no event.
 
 ### Tests
 
 | Suite | What | Where it runs |
 | --- | --- | --- |
 | `Ssh.wire` | Known answers from OpenSSH 9.6: the blob and the `ssh-keygen -l` fingerprint of an Ed25519 and a P-256 key. Each refused type with a well-formed blob of its own, under its own name and under each accepted name. Malformed blobs of the accepted types. Every truncation, and every byte flipped three ways, of each accepted blob and name. 200,000 seeded mutations of keys, 100,000 of `exec` data and 50,000 of names and of subsystem data, each held to an oracle written apart from the code. Every host key length from 0 to 199 for five type values, and every first byte of a P-256 point. 2,000 random digests against a separate Base64. | Host CTest, so also under ASan and UBSan in the `host-sanitize` CI job. Inputs sit in heap buffers of their exact length, so a read past one is caught there. |
-| `Ssh.wire_mutations` | 22 mutants of `crux_ssh_wire.c`, each compiled apart with the suite under ASan and UBSan, must fail it. A mutant whose text no longer occurs once in the source is an error, so an edit cannot retire one quietly. | Host CTest. It uses the build's compiler, or GCC where that compiler lacks the sanitizer runtimes. |
-| `malformed_key_blobs_are_refused` | A new conformance case: a trailing byte, each accepted blob under the other name, a compressed point and a short signed key reach no callback, and the well-formed key still does | Host on the fake, with a new fault the fault test must see caught, and `native_sim` on this provider |
-| `Ssh.ProviderTypes` | Already checks that no wolfSSH name appears outside the provider and the file port. The new module is under `components/`, so it is covered with no change. | Host CTest |
+| `Ssh.wire_mutations` | 22 mutants of `crux_ssh_wire.c`, each compiled apart with the suite under ASan and UBSan, must fail it. A mutant whose text does not occur exactly once in the source is an error, so an edit cannot retire one quietly. | Host CTest. It uses the build's compiler, or GCC where that compiler lacks the sanitizer runtimes. |
+| `malformed_key_blobs_are_refused` | A conformance case: a trailing byte, each accepted blob under the other name, a compressed point and a short signed key reach no callback, and the well-formed key still does | Host on the fake, with a fault the fault test must see caught, and `native_sim` on this provider |
+| `Ssh.ProviderTypes` | Already checks that no wolfSSH name appears outside the provider and the file port. The wire module is under `components/`, so it is covered. | Host CTest |
 
 | Mutant | Breaks | Killed by |
 | --- | --- | --- |
@@ -238,9 +198,8 @@ wire with no event, as #265 already did.
 
 ## Host key from the store
 
-The design asks for a host key generated at first boot and stored through the credential store, with no export. The first
-change mapped the store's key record to the provider's form on the Host only. An image built with
-`-DCRUX_SSH_TEST_STORED_HOST_KEY=ON` now does it on `native_sim`: the store on its PSA ports over wolfPSA, FatFs on the
+The design asks for a host key generated at first boot and stored through the credential store, with no export. An image built with
+`-DCRUX_SSH_TEST_STORED_HOST_KEY=ON` does it on `native_sim`: the store on its PSA ports over wolfPSA, FatFs on the
 flash simulator, and a host file that outlives each boot. The private key goes from the store to wolfSSH in the same image,
 through `crux_ssh_host_key_load()` and the provider's `start()`, and nothing prints or returns it, as for the
 [TLS key](tls-certificate.md#the-private-key).
@@ -279,14 +238,14 @@ sequenceDiagram
 | `ecdsa_key_is_stored_too` | The same for a P-256 host key, across a restart |
 | `no_store_means_no_server` | A disk that does not mount and is not formatted leaves the store unusable. The image prints `HOST-KEY unavailable`, exits 2, generates nothing, and nothing listens on the port. |
 
-**Finding: with one seed, every blank device gets the same key.** The control first failed this way. `native_sim`'s test
-generator repeats its numbers for a given `-seed`, so two blank disks generated the same host key. This is the
+**With one seed, every blank device gets the same key.** `native_sim`'s test
+generator repeats its numbers for a given `-seed`, so two blank disks generate the same host key. This is the
 [declared limit](psa-crypto-design.md#what-real-means-on-native_sim) of test entropy, seen in a host key, and it is why the
 image refuses any board.
 
-**Not built here, and why.** The key is not yet replaced by an operator. The store's `crux_credential_key_replace()` exists
+**Not built.** An operator cannot replace the key. The store's `crux_credential_key_replace()` exists
 and records `key_replaced`, and the design calls a host key change a deliberate, recorded operation, but no command or
-route calls it. Its permission and its user guidance belong with the command line and the management APIs: decision 24. The
+route calls it. Its permission and its user guidance belong with the command line and the management APIs. The
 fingerprint reaches a console only as the image's `HOST-KEY` line. A principal with `access.manage` reading it needs the
 `device fingerprint` command, which [the CLI contract](cli-contract.md) lists as not built.
 
@@ -295,138 +254,77 @@ fingerprint reaches a console only as the image's `HOST-KEY` line. A principal w
 Both channels reach the same `crux_access` core, so the limits that matter are shared. The SSH ones below are per
 connection, and the web ones are per HTTP request.
 
-| Limit | SSH, this provider | Web, [#186](web-session.md) | Shared through `crux_access` |
+| Limit | SSH, this provider | [Web](web-session.md) | Shared through `crux_access` |
 | --- | --- | --- | --- |
 | Delay after refused attempts | The core's delay, by source, IPv4 address or IPv6 /64 | The same core's delay, by source | Yes: one table, one policy |
 | A second verification on the channel while one runs | Refused as `BUSY` by the core, a denial on the wire that counts | `503 busy` with `Retry-After`, from the web's own queue in front of the core | Partly: SSH relies on the core's rule per channel, and the web also queues |
-| Attempts per connection | `max_auth_attempts`, then the connection ends, with an `ssh.auth_limit` event ([#317](ssh-provider-contract.md#security-events-from-the-access-adapter)) | Not applicable: one attempt per request | No |
+| Attempts per connection | `max_auth_attempts`, then the connection ends, with an `ssh.auth_limit` event ([how](ssh-provider-contract.md#security-events-from-the-access-adapter)) | Not applicable: one attempt per request | No |
 | Time to log in | `auth_timeout_ms` from accept | The attempt expires after 20 s | No |
 | Sessions | One per connection, `CRUX_SSH_ACCESS_ATTACHMENT_MAX` attachments | `CRUX_WEB_SESSION_MAX` | The core's session table holds both |
 | Password copies | Wiped in wolfSSH's input buffer after the callback | Cleared in the server's buffers | Each channel's own |
 
-Nothing here changed. The comparison found no limit that one channel applies and the other would let through the shared core.
-
-
-### Results of the second change
-
-Revision, tools and commands are in the pull request. Host results ran in the Dev Container image, and `native_sim` results in
-the same container on Zephyr v4.4.2 with OpenSSH 9.6p1. CI runs the Host suites. No workflow runs the `native_sim` ones:
-decision 15.
-
-| Kind | What | Result |
-| --- | --- | --- |
-| Host | `Ssh.*` CTest, 22 tests, with `Ssh.wire` and `Ssh.wire_mutations` new | All pass. 22 of 22 mutants killed. |
-| Host | `clang-tidy-18` on the wire module, its suite, the fake, the cases and the fault test. `scripts/check-format.sh` with clang-format 18.1.8. | Clean |
-| `native_sim`, run | The conformance cases of `tests/ssh` on this provider, now 52 | 52 pass |
-| `native_sim`, run | `openssh_test.py`, 27 cases | All pass |
-| `native_sim`, run | `openssh_test.py --stored-host-key`, 3 cases on the stored host key image | All pass, three runs |
-| `native_sim`, run | `tests/ssh/cli/test-openssh.sh`: the command line of #193 on this provider, and the shell rule | 15 cases pass, and the rule |
-| `native_sim`, run | `scripts/test-ssh-sftp-native.sh`: SFTP of #194 on this provider | 28 cases and the idle case pass |
-| Control | `scripts/test-ssh-provider.sh --controls`: the Mbed profile | Stops at configuration, as before |
-
-| Step | Observed | Change |
-| --- | --- | --- |
-| `Ssh.wire` on a module whose every check refused | 102,326 failed checks | The checks |
-| `Ssh.wire_mutations`, first run | The original did not link: the Dev Container's Clang 18 has no sanitizer runtimes | GCC when the build's compiler cannot: decision 27 |
-| `malformed_key_blobs_are_refused` on the unchanged provider in a `native_sim` image | A trailing byte and a compressed point reached `key_check`. The cross-name cases already stopped. | `crux_ssh_wire_user_key` in the provider |
-| The same case, and all others, on the changed provider | 52 of 52 pass, and the 27 OpenSSH cases | |
-| `generated_once_then_kept`, control first written with one seed | "two blank disks gave one key" | Another seed for the control: see [Findings](#findings) |
-
+No limit that one channel applies is let through the shared core by the other.
 
 ## Resource use
 
-These are **simulation results only**: a 64-bit image, where each thread runs on a host stack and CPU work takes no simulated time. They rank
-choices. They are not figures for a Cortex-M7, whose frames, alignment and crypto paths differ. The provider paints each thread's host stack and
-finds the deepest change, because `k_thread_stack_space_get` says nothing on `native_sim`.
+These are **simulation figures** from a 64-bit `native_sim` image. They rank choices and are not figures for a Cortex-M7.
+`k_thread_stack_space_get` says nothing on `native_sim`, so the provider paints each thread's host stack.
 
-Each figure comes from the image's heap statistics and the stack probe, with OpenSSH as the client. Host stack: **13,808 B** at most on a worker, with `exec`, password and both key types, and about the same at every window size. 2,344 B on the listener.
+- **Heap rule: `max_connections` × max(45 KiB, two windows + 5 KiB)**, which is 180 KiB for four connections at the default 16 KiB window.
+- The window decides the heap of a logged-in session: about one window and 4.4 KiB, and one direction of a transfer about one more window. wolfSSH's default 128 KiB window did not fit four sessions in a 512 KiB arena.
+- A client that has not logged in can cost more: it announces a packet of up to 34,988 B before any key exchange, and wolfSSH's input buffer grows to fit (44,688 B seen). In a 151,552 B arena, three such clients made a valid login fail, closed, until they left.
+- Worker stack: 13,808 B at most seen, listener 2,344 B. The 16 KiB worker default leaves little margin, a CLI or file service adds to it, and the target's stack is an open question.
 
-| Window | One idle session | Peak after 300 kB down and 100 kB up | Four sessions at once | One client before keys |
-| --- | --- | --- | --- | --- |
-| 8 KiB | 12,616 B | 20,872 B | 48,304 B | 44,688 B |
-| **16 KiB, the default** | **20,808 B** | **37,256 B** | **81,072 B** | **44,688 B** |
-| 32 KiB | 37,192 B | 53,640 B | 146,608 B | 44,688 B |
-| 128 KiB, wolfSSH's default | 135,496 B | 151,944 B | 539,824 B | 44,688 B |
-
-So, as the contract's note expected, the window decides the heap of a logged-in session: about one window and 4.4 KiB, and one direction of a transfer about one more window. A 512 KiB arena served four sessions at 16 KiB, and **failed the fourth at 128 KiB**.
-
-**A client that has not logged in can cost more.** It announces a packet of up to 34,988 B before any key exchange, and wolfSSH's input buffer grows to fit, whatever the window. That is more than a logged-in session at the default, and it costs the client nothing. Decision 19 says why the limit stays.
-
-**The rule on these figures is `max_connections` × max(45 KiB, two windows + 5 KiB)**, which is 180 KiB for four connections at the default window. In a 151,552 B arena, three clients before keys made a valid login fail, closed, until they left.
-
-The kernel's report on these stacks would have read 16,344 B free of 16,384 B, because a thread's Zephyr stack sees almost nothing on `native_sim`. The target's stack is the open question, and a CLI or file service adds its own use on top: issue #197 measures it. A worker's 16 KiB default leaves little margin even if a Cortex-M7 build needs only what this 64-bit build does.
-
-
-## Cost of `mlkem768x25519-sha256`
-
-Measured with `CONFIG_WOLFSSL_MLKEM=y` and `CRUX_SSH_WOLF_OFFER_MLKEM`, on the module's small-memory settings. OpenSSH 9.6 in the container cannot choose it, so OpenSSH 9.9 on the development machine did.
-
-| Measure | `curve25519-sha256` in the same image | `mlkem768x25519-sha256` | Difference |
-| --- | --- | --- | --- |
-| RT1060 Flash, compile only | 298,848 B (image without ML-KEM) | 306,584 B | +7,736 B |
-| RT1060 static RAM, compile only | 703,884 B | 703,884 B | None |
-| `native_sim` heap peak, one login | 22,320 B | 25,456 B | +3,136 B during the exchange |
-| `native_sim` heap in a session | 22,160 B | 22,160 B | None, though the build adds 1,352 B per session over one without ML-KEM |
-| `native_sim` worker stack | 13,152 B | 13,152 B | None seen. `ecdh-sha2-nistp256` was the deepest at 13,600 B. |
-| Handshake time | Not measured | Not measured | CPU work takes no simulated time, so it needs a target |
-
-The memory cost looks small. **Time is the unknown**, so it stays off until a target run: decision 12. OpenSSH 10.1's warning stays a known limitation until then.
-
+The figures for each window size are in the [record](ssh-validation.md).
 
 ## Decisions for review
 
-Each was taken without the owner, and the narrower choice was taken where there was one.
+These were taken without the owner, and apply until the owner changes them.
+Their reasons and the effect of changing them are in the [record](ssh-validation.md).
 
-| # | Decision | Why | Impact if changed |
-| --- | --- | --- | --- |
-| 1 | Native Zephyr threads and static stacks in the provider, and no `crux::thread` | The gate record notes that its default of four is too low, and the provider is a port already | A wrapper around `k_thread_create` |
-| 2 | Non-blocking socket calls and a poll of at most 50 ms | A worker sees `auth_timeout_ms`, `session_alive` and a stop however quiet the client is. It costs up to 20 wake-ups a second per idle connection. | Socket wake-ups would need a primitive that both the offload and the target stack support |
-| 3 | `wolfSSH_CTX_SetChannelReqAnyCb` decides every channel request | It sees the raw request, so an embedded NUL and a subsystem name are refused before wolfSSH keeps them. `pty-req` and `window-change` are accepted with `WOLFSSH_TERM` off, which keeps its terminal code out. | The typed callbacks cannot see a NUL |
-| 4 | `sftp_open` runs as soon as the request is granted, before the client's `SSH_FXP_INIT` | A client that never sends it still gets the idle poll and the close. No file operation can come before `INIT`. | It could wait, and a silent client would then hold no file handle |
-| 5 | Refusal past the limit is the version line and a plain `SSH_MSG_DISCONNECT` with reason 12, in one non-blocking send from the listener, and the socket stays half closed for 500 ms, for at most two refusals at a time | The design asks for a disconnect message, and the listener must not wait on a client. A prompt close raced the client's own write, which reset the connection and lost the message in one run. OpenSSH prints "too many connections". A composition counts two more sockets. | A bare close |
-| 6 | A logged-in connection with no session polls `session_alive` every 30 s | The interface names SFTP only, and otherwise an expired session could hold a slot until the client left. The case for `auth_timeout_ms` forbids applying that limit here. | The slot stays held until the client leaves |
-| 7 | Only a finished SFTP request resets the SFTP idle timer, and `SSH_MSG_IGNORE` does not, by the loop's construction and with no test of its own | A client cannot defer the poll with traffic that does nothing | None for a normal client |
-| 8 | An IPv4-mapped IPv6 address is that IPv4 source for the delay key | Passing its /64 would put every IPv4 client in one bucket | One test |
-| 9 | The attachment is taken before the login, and a full pool is a denial with no verification | Nothing is verified that cannot be kept | One line |
-| 10 | IPv4 listener only | The test image and the current networking profile have no IPv6. The address and delay code handle it, on the Host only. | A second listener, and tests |
-| 11 | The window defaults to 16 KiB | See [Resource use](#resource-use). Transfer speed is for #194 to measure against it. | One setting |
-| 12 | `mlkem768x25519-sha256` is off by default | See [its cost](#cost-of-mlkem768x25519-sha256). The design says to declare the OpenSSH 10.1 warning if it is too expensive, and that judgement needs a target measurement. | One setting and one Kconfig option |
-| 13 | The server's version string is `SSH-2.0-Crux`, with no library version | It tells a scanner less | One string |
-| 14 | `tests/zephyr/ssh_wolf_probe` gains `src/access_refused.c` and three lines of CMake, outside the contract's list for #192 | The entry points now call `crux_access`, so the probe would not link. #193 will meet the same with `crux_cli`. | The probe could link the core and ports instead |
-| 15 | wolfSSH stays out of default CI, and no workflow runs `scripts/test-ssh-provider.sh` | `scripts/check-ssh-boundaries.py` forbids a default workflow to select the stack, and #247 owns that rule. Naming the script differently to pass the check would defeat it. | #247 can add this script to its workflow |
-| 16 | `tests/ssh/conformance.c` gains two lines beyond the follow-up, so that `session_alive` answers true unless a case says otherwise | A real provider polls during a case that takes its time, and a fake never does. No check changed. | Each SFTP case would set it |
-| 17 | `io_receive` hands back after 16 KiB with a 1 ms sleep, as if the socket were empty | wolfSSH loops while the socket has data, so with no budget a sender held off every limit, and every other connection in simulated time. It bounds a connection to about 16 MB/s, more than the target's link. | A bigger budget |
-| 18 | While `wolfSSH_stream_exit` runs, a send that would block waits for room, for up to 2 s. It is not retried from the worker loop. | That call stops at the first message that would block, and repeating it would send the status twice. A stop cuts the wait short. A very slow client can hold its own worker for that long, and no other. | None |
-| 19 | wolfSSH's `MAX_PACKET_SZ` stays, and the memory rule below allows for it | RFC 4253 section 6.1 requires packets up to 35,000 bytes, and a client announces the size before keys | A lower limit would be a shared setting that refuses a conforming client |
-| 20 | **Pre-auth connection exhaustion stays, as a recorded limit** (CWE-400, as OpenSSH's `MaxStartups` addresses; called the slot lockout elsewhere in this record). `max_connections` silent clients hold every slot for `auth_timeout_ms`, and a real user is refused meanwhile. | Nothing unauthenticated can be told from a slow login, and a reserved slot needs a policy for who may use it. A composition chooses the two numbers. The limit is short and repeats only while an attacker keeps connecting. | A slot reserved for clients that have logged in before, or by source |
-| 21 | The checks on client input move into `crux_ssh_wire.c`, a module with no library type that the provider compiles, and the provider keeps only the calls | The Host can then fuzz the very source the provider runs, under sanitizers and in CI, which a `native_sim` image cannot | The checks stay inline, tested only through a socket |
-| 22 | **A user key whose blob is not its type's exact form is refused before `key_check`**, and counts as an attempt on the connection, as an RSA key does | Such a blob can never match a stored key, because `crux_access_key_acceptable` refuses one at `add_key`, so no login is lost, and less unparsed data reaches Crux. **What it costs:** a signed request with such a blob no longer records an event or a delay entry, as one for an RSA key does not: see [the trade-off](#decision-22-the-trade-off). | Pass such blobs to `crux_access` again, for the event and the delay entry, and keep only the type-name check before the callback |
-| 23 | The fake provider makes the same check, and its two keys became well-formed blobs with key bytes of zero | The new conformance case must hold for both, and a new fault in the fake shows the case can fail | The case would run on the real provider only |
-| 24 | **Replacing the host key is not built.** No command or route calls `crux_credential_key_replace()`. | The design makes it a deliberate, recorded operation, and its permission, confirmation and user guidance belong with the command line and management APIs, not the provider | A command under `access.manage` that calls it and restarts the server |
-| 25 | The stored host key runs in the existing test image behind `CRUX_SSH_TEST_STORED_HOST_KEY`, not in the management composition | No TLS socket backend, so no patched Zephyr, and #197 owns the integrated image. The Access ports there stay fakes. | **Since #197:** the provider beside the socket backend and wolfPSA is built on `native_sim`, in [the integrated image](ssh-integrated-image.md), with the host key from the store and the Access ports real. This test image is unchanged. |
-| 26 | That image formats a blank disk only when the test passes `format` | So a test can show the store refusing, and no key generated, on a disk that does not mount. A product composition sets its own medium policy. | Always format, as the management composition does |
-| 27 | `Ssh.wire_mutations` uses the build's compiler, and GCC where that compiler lacks the sanitizer runtimes, and fails if neither has them | One mutant reads past a buffer without changing a result, so only a sanitizer kills it. The Dev Container's Clang 18 lacks the runtimes, and its GCC 13 has them. | Drop that mutant, or skip the test |
-| 28 | `scripts/analyze-host.sh` gains the two new Host sources, add-only | So `clang-tidy` covers them in CI, as it covers the rest of `components/ssh` | They go unanalysed in CI |
-| 29 | **The provider reports the limit** through a new optional callback, `auth_limit(context, peer)`, which runs once on the worker when `wolfSSH_accept()` fails with `WS_USER_AUTH_E` before a login and the provider is not stopping (#317) | wolfSSH ends a connection at the limit inside `accept`, in `CountUserAuthFailure` of v1.6.0, and offers no hook. This provider's callbacks never return the hard rejection, and offers no other method, so that error at that point is taken as the limit, except on the two paths named under **Not run**. The callback is optional so that a table without it, and every test table, is unchanged. | The provider counts refusals itself, which would have to match wolfSSH's own count. **Not run:** this path is read from the wolfSSH source and not shown on `native_sim`, which no workflow runs for SSH. It would report a false limit if keyboard-interactive or `WOLFSSH_ALLOW_USERAUTH_NONE` were ever enabled and a callback returned the hard rejection, so a change to those settings must revisit it. **Two more paths could report a false limit, and have not run:** a changed user name, and `user_auth_result` returning `WS_FATAL_ERROR` (as it does when `key_verified` refuses), also end a connection inside `wolfSSH_accept()` before a login. Which error wolfSSH returns on them is not known, and if it is `WS_USER_AUTH_E` the provider reports a limit that was not reached. The case `auth_limit_is_not_reported_for_other_ends` holds both on the fake, and two deliberate defects of the fake (`AUTH_LIMIT_ON_NAME_CHANGE`, `AUTH_LIMIT_ON_VERIFIED_REFUSAL`) show that it can fail. The behaviour of wolfSSH on those two paths stays **unverified** until a `native_sim` image or `scripts/test-ssh-provider.sh` runs it. **The `ssh-rsa` subcase is unverified too:** the case `auth_limit_is_reported_at_the_limit` has a `key_probe` for `ssh-rsa` that reaches the limit through refusals before any callback. It holds only if wolfSSH counts such a refusal as an attempt, which nothing has shown, so a failure there on wolfSSH may be wolfSSH's count and not the report. The conformance cases `auth_limit_*` hold the contract on the fake, and run on this provider with `scripts/test-ssh-provider.sh` when someone runs it. |
+| # | Decision |
+| --- | --- |
+| 1 | Native Zephyr threads and static stacks in the provider, and no `crux::thread` |
+| 2 | Non-blocking socket calls and a poll of at most 50 ms |
+| 3 | `wolfSSH_CTX_SetChannelReqAnyCb` decides every channel request. `pty-req` and `window-change` are accepted, with `WOLFSSH_TERM` off |
+| 4 | `sftp_open` runs as soon as the request is granted, before the client's `SSH_FXP_INIT` |
+| 5 | Refusal past the limit is the version line and a plain `SSH_MSG_DISCONNECT` with reason 12, in one non-blocking send from the listener, and the socket stays half closed for 500 ms, for at most two refusals at a time. A composition counts two more sockets. |
+| 6 | A logged-in connection with no session polls `session_alive` every 30 s |
+| 7 | Only a finished SFTP request resets the SFTP idle timer, and `SSH_MSG_IGNORE` does not, by the loop's construction and with no test of its own |
+| 8 | An IPv4-mapped IPv6 address is that IPv4 source for the delay key |
+| 9 | The attachment is taken before the login, and a full pool is a denial with no verification |
+| 10 | IPv4 listener only. The address and delay code handle IPv6, tested on the Host only. |
+| 11 | The window defaults to 16 KiB: see [Resource use](#resource-use) |
+| 12 | `mlkem768x25519-sha256` is off by default |
+| 13 | The server's version string is `SSH-2.0-Crux`, with no library version |
+| 15 | wolfSSH stays out of default CI, and no workflow runs `scripts/test-ssh-provider.sh` |
+| 17 | `io_receive` hands back after 16 KiB with a 1 ms sleep, as if the socket were empty. It bounds a connection to about 16 MB/s. |
+| 18 | While `wolfSSH_stream_exit` runs, a send that would block waits for room, for up to 2 s. It is not retried from the worker loop. |
+| 19 | wolfSSH's `MAX_PACKET_SZ` stays, because RFC 4253 section 6.1 requires packets up to 35,000 bytes. The [heap rule](#resource-use) allows for it |
+| 20 | **Pre-auth connection exhaustion stays, as a limit** (CWE-400, which OpenSSH's `MaxStartups` addresses; the slot lockout). `max_connections` silent clients hold every slot for `auth_timeout_ms`, and a real user is refused meanwhile. A composition chooses the two numbers. |
+| 22 | **A user key whose blob is not its type's exact form is refused before `key_check`**, and counts as an attempt on the connection, as an RSA key does |
+| 24 | **Replacing the host key is not built.** No command or route calls `crux_credential_key_replace()`. |
+| 26 | The stored host key image formats a blank disk only when the test passes `format`. A product composition sets its own medium policy. |
+| 27 | `Ssh.wire_mutations` uses the build's compiler, and GCC where that compiler lacks the sanitizer runtimes, and fails if neither has them |
+| 29 | **The provider reports the attempt limit** through the optional callback `auth_limit(context, peer)`, once on the worker, when `wolfSSH_accept()` fails with `WS_USER_AUTH_E` before a login and the provider is not stopping. See [the unverified parts](#the-attempt-limit-report-is-unverified-on-wolfssh) |
+
+### The attempt limit report is unverified on wolfSSH
+
+wolfSSH ends a connection at the limit inside `accept` and offers no hook, so decision 29 reads the error. It is read from the wolfSSH source and has not run.
+
+- It would report a false limit if keyboard-interactive or `WOLFSSH_ALLOW_USERAUTH_NONE` were enabled and a callback returned the hard rejection. A change to those settings must revisit it.
+- A changed user name, and `user_auth_result` returning `WS_FATAL_ERROR` (as when `key_verified` refuses), also end a connection inside `wolfSSH_accept()`. Which error wolfSSH returns is not known. If it is `WS_USER_AUTH_E`, the provider reports a limit that was not reached.
+- Whether wolfSSH counts a refusal before any callback, such as an `ssh-rsa` key, as an attempt is not shown. The `ssh-rsa` subcase of `auth_limit_is_reported_at_the_limit` depends on it.
+- The `auth_limit_*` conformance cases hold the contract on the fake provider. They run on this provider only with `scripts/test-ssh-provider.sh`.
 
 ### Decision 22: the trade-off
 
-For the owner to judge. Each line was checked against the source at this revision.
+A signed request with a malformed blob of an accepted type, and a name that meets the account rule, gives no delay entry and no `access.key_failed`, `LOGIN_REFUSED` or `DELAY_APPLIED` event.
 
-**What it costs, in detail.** A *signed* request with such a blob, and a name that meets the account rule, used to reach `crux_access_key_is_authorised` as an unlisted key. That wrote a delay entry and emitted `KEY_FAILURE` (`access.key_failed`), or `LOGIN_REFUSED` for an account whose role is missing or that must change its password, or `DELAY_APPLIED` inside a delay window (`components/access/src/access_login.c`, and `adapter_test.c` expects one `KEY_FAILURE` for a signed unlisted key). A name outside the account rule gave `LOGIN_FAILURE` and no delay entry. Now, as for an RSA key, it gives none of these.
-
-| Question | Answer |
-| --- | --- |
-| Who loses an event? | Only a crafted client. OpenSSH sends the blob of a key it holds, which is always well formed, so it never reaches this refusal. |
-| Is the audit gap new? | The class is new, the gap is not. Since #265 the provider refuses RSA, DSA, other curves, security keys, certificates, and an empty, overlong or NUL-holding name before any callback and with no event. At `max_auth_attempts`, a refused attempt that has a callback gets it and its event as usual, and one of these refusals gets neither. #317 changed only how the connection ends: the end now gets `ssh.auth_limit`, also when the attempt that reached the limit was one of these refusals, and any attempt after the limit gets none. That is shown on the fake provider only, and has not run on wolfSSH ([decision 29](#decisions-for-review)). Decision 22, from #192 (PR #292) and before #317, added malformed blobs of the accepted types to that list. |
-| Does it open a guessing channel? | No. A malformed blob can never match a stored key, and `max_auth_attempts`, `auth_timeout_ms` and `max_connections` still bound the attempts of one client. What it loses is the shared delay entry, which counts across connections. |
-| Does it open an enumeration or timing channel? | No. The refusal comes before any account lookup, whatever the name. |
-| How does the web compare? | Its login answers a malformed body with `400 bad_request` and no event. It turns a name that does not fit or holds a NUL into the empty name, which `crux_access` refuses with `LOGIN_FAILURE`, where SSH refuses such a name at the wire with no event. That asymmetry predates this change. |
-
-**Deliberately not built (decided):** a counter or event for refusals before a callback stays unemitted, and the
-[event contract](security-event-contract.md#from-the-ssh-adapter-port) marks the case as reserved until the provider can report it. This is the owner's
-decision of 2026-11-14 on [Issue #317](https://github.com/wonny-labs/crux/issues/317), option B, and it is not a gap left open. Until then the only trace of a crafted client is
-`ssh.auth_limit`, when its refusals reach the limit.
+- Only a crafted client is affected. OpenSSH sends the blob of a key it holds, which is always well formed.
+- It opens no guessing, enumeration or timing channel: such a blob matches no stored key, the refusal comes before any account lookup, and `max_auth_attempts`, `auth_timeout_ms` and `max_connections` still bound one client. Only the delay entry across connections is lost.
+- The web answers a malformed body with `400 bad_request` and no event, but turns a name that does not fit into the empty name, which `crux_access` refuses with `LOGIN_FAILURE`.
+- **Deliberately not built:** a refusal before a callback has no counter and no event. The owner decided this ([Issue #317](https://github.com/wonny-labs/crux/issues/317), option B), and the [event contract](security-event-contract.md#from-the-ssh-adapter-port) reserves the case. The only trace of a crafted client is `ssh.auth_limit`, when its refusals reach the limit.
 
 ## Findings
 
@@ -436,45 +334,34 @@ From running wolfSSH v1.6.0, for whoever works on this next.
 | --- | --- |
 | Channel data before a session request makes `wolfSSH_accept()` fail, because `WS_CHAN_RXD` is not a retry there | The connection ends. OpenSSH does not do this. The conformance client holds such data until the grant, and says so. |
 | `wolfSSH_set_fd()` points the I/O contexts at wolfSSH's copy of the socket | Set the contexts after it, or the callbacks read an `int` as a connection |
-| An SFTP request with no body ends the session (`SFTP_CheckRecvSz`) | Not a client's normal behaviour. #194's traces should show it if it matters. |
+| An SFTP request with no body ends the session (`SFTP_CheckRecvSz`) | Not a client's normal behaviour. |
 | The key exchange list also holds `ext-info-s`, `kex-strict-s` and `kex-strict-s-v00@openssh.com` | Markers added by wolfSSH. They name nothing that can be negotiated. |
-| One run of `openssh_test.py` under the script stopped silently before its first case, and did not recur in nine later runs. The cause is unknown, and fork under emulation on a loaded machine is only a guess | The harness now dumps its stacks and exits after 7 minutes, and runs unbuffered, so that another will say where it was |
 | A concurrent password login gets `CRUX_ACCESS_ERR_BUSY`, which is a denial on the wire and counts as an attempt | The contract asks for this. A user can see a refused password while another login is verifying. |
 | With one `-seed`, every blank disk of the stored host key image generates the same host key | `native_sim`'s test generator repeats its numbers, as declared. The control in `generated_once_then_kept` uses another seed for that reason. |
 | Zephyr's `PSA_CRYPTO` options live in its Mbed TLS module glue, so a workspace without the `mbedtls` module cannot enable wolfPSA, even with `CONFIG_MBEDTLS=n` | The stored host key image needs `west update mbedtls`, which fetches source and builds none of it. `scripts/test-ssh-provider.sh` says so. |
-| Before this change, a key blob with a trailing byte or a compressed P-256 point reached `key_check` | Seen as the red run of `malformed_key_blobs_are_refused` on the unchanged provider. `crux_access` refused both, so no login followed. |
 
 The provider wipes a password from wolfSSH's input buffer once the callback returns. That covers the plain text in that one buffer, and no copy that the TCP path or the client keeps.
 
 ## What was not verified
 
-| Item | Why |
+| Item | State |
 | --- | --- |
-| Anything on a board, stack use on Cortex-M7, handshake time, timing of the verifier | Hardware is excluded |
-| Time slicing between workers of equal priority on a target | CPU work takes no simulated time on `native_sim`, so a verifier was modelled with a sleep. The provider refuses to compile without `CONFIG_TIMESLICING` and a `CONFIG_TIMESLICE_SIZE` above zero. Zephyr's default is on, at 20 ms, and a composition should check that it suits. |
-| Rekey | **Shown on `native_sim`** with OpenSSH on bytes and on time, for `exec`, a shell and SFTP waiting. Not during an SFTP transfer, not started by the server, and not with PuTTY or WinSCP. |
-| Back-pressure on send | **Shown by injection** at every third send, for logins, `exec`, shell input and output, and the end of a session. Not with a real full socket and a client that stops reading, and not in SFTP. |
-| Floods | **Shown on `native_sim`** for a sender before keys, against the login limit, another client and `stop`, and for a read's timeout after login. On a target, the budget's effect on throughput and on control work is not known. |
-| Arena exhaustion | **Shown on `native_sim`** in a 151,552 B arena: clients before keys can use it up, a login then fails closed, and it works once they leave. wolfSSL's behaviour at each allocation failure was not walked. |
-| Pre-auth connection exhaustion (the slot lockout) | Recorded as decision 20, and not fixed |
-| Real PSA ports, a host key generated and stored through the credential store in an image | **Shown on `native_sim`** for the store's ports on wolfPSA, in the stored host key image. The Access ports there are still fakes, and nothing ran on TF-PSA-Crypto, which has no Ed25519. |
-| The provider beside the TLS socket backend and wolfPSA in one image | **Built on `native_sim` under #197**, on a patched Zephyr: [the integrated image](ssh-integrated-image.md). Not built for a board. |
-| Replacing the host key, and reading its fingerprint under `access.manage` | Decision 24, and the `device fingerprint` command of the CLI contract |
-| How a product composition holds the host key | **Test only here.** `tests/zephyr/ssh_provider/src/main.c` keeps the private key in a static `test_key_t` for the life of the process and never wipes it, because `start()` borrows the bytes until `stop()`. The stored host key path clears its own copy from the store. A product composition, #197, must hold the borrowed key under rules like those for the TLS key's PKCS #8 hand-off of #284, which is still a question for the owner: decision B of [the TLS certificate model](tls-certificate.md). |
-| A conformance run that runs no case | Closed: `scripts/test-ssh-provider.sh` accepted `0 cases, 0 failed`, and now requires at least one case. It does not check the count, so a run that lost some cases would still pass. |
-| The second change on RT1060-EVKB | **Not compiled.** This workspace has no `hal_nxp`, and fetching it was not worth the disk. The wire module is plain C17 with no platform header. The compile figures above are the first change's. |
-| `--measure` after the second change | Not rerun. The wire module allocates nothing. Its object is 1,512 B of text and 64 B of data on `native_sim/native/64`, of which the provider lost the inline checks it replaces. No target size was measured. |
-| SFTP file transfer, and the window-full path in the SFTP loop | #194. The port refuses every operation. |
-| WinSCP | Needs a Windows host, and belongs to #194's acceptance. Two runs are recorded in [the WinSCP evidence record](evidence/sftp-winscp-runs.md), summarised in [the SFTP design](sftp-design.md#the-first-run). |
-| `ssh-audit` | Not installed, and not fetched. The OpenSSH cases read the server's `KEXINIT` directly and test strict key exchange with a control. |
-| IPv6 through the provider | Decision 10 |
-| `scripts/test-ssh-wolf-settings.sh`, and with it the provider beside the TLS socket backend | This author's workspace is a shallow clone, and the recipe's patch needs blobs it lacks. The probe was built without the backend instead. The independent review measured the probe with a reference to the provider at 426,196 B Flash and 291,028 B RAM. |
-| wolfSSH in CI | Decision 15. Host suites run in CI, and the `native_sim` results here are from local runs. |
-| OpenSSH 10.1's warning | No such client here. 9.9 was the newest available. |
+| A board: stack use on Cortex-M7, handshake time, timing of the verifier | Physical verification: no board evidence exists |
+| Time slicing between workers of equal priority | CPU work takes no simulated time. The provider refuses to compile without `CONFIG_TIMESLICING` and a `CONFIG_TIMESLICE_SIZE` above zero (Zephyr's default is 20 ms). A composition checks that it suits. |
+| Rekey | Shown on `native_sim` for `exec`, a shell and SFTP waiting. Not during an SFTP transfer, not started by the server, not with PuTTY or WinSCP. |
+| Back-pressure on send | Shown by injection. Not with a real full socket and a client that stops reading, and not in SFTP. |
+| Floods | Shown on `native_sim`. On a target, the receive budget's effect on throughput and control work is not known. |
+| Arena exhaustion | Shown on `native_sim` for clients before keys. wolfSSL's behaviour at each allocation failure is not walked. |
+| Stored host key | Shown on `native_sim` for the store's ports on wolfPSA. The Access ports in that image are fakes. Nothing ran on TF-PSA-Crypto, which has no Ed25519. |
+| Product handling of the host key | **Test only.** `tests/zephyr/ssh_provider/src/main.c` keeps the private key in a static buffer for the life of the process and never wipes it, because `start()` borrows the bytes until `stop()`. A product composition needs rules like those for the TLS key hand-off, an open owner question: decision B of [the TLS certificate model](tls-certificate.md#owner-decisions-needed-before-adoption). |
+| Replacing the host key, reading its fingerprint under `access.manage` | Not built: decision 24, and the `device fingerprint` command of the [CLI contract](cli-contract.md#what-exists) |
+| RT1060-EVKB size and the provider beside the TLS socket backend on a board | Compile results only, in the [record](ssh-validation.md). The recorded figures predate the wire check module. |
+| SFTP file transfer in this test image | The file port refuses every operation. See [the SFTP design](sftp-design.md). |
+| WinSCP, `ssh-audit`, OpenSSH 10.1, IPv6 through the provider | WinSCP: see [the SFTP design](sftp-design.md#winscp). The others are not run. IPv6: decision 10. |
 
 ## Rules for an entry point on this provider
 
-The rules hold for any entry point on this provider, including the command line (#193) and SFTP (#194).
+The rules hold for any entry point on this provider, including the command line and SFTP.
 
 | Entry point | What to know |
 | --- | --- |
@@ -486,6 +373,6 @@ The rules hold for any entry point on this provider, including the command line 
 | Shell and `exec` | Host key display: `crux_ssh_wolf_host_key_fingerprint()` needs no SSH type. It belongs to the composition to pass the string to the CLI, so that the CLI does not link a provider header. |
 | Shell and `exec` | The exit status goes out when your callback returns, and the provider waits for the client's close. Do not send it yourself. |
 | SFTP | `sftp_open` runs before `SSH_FXP_INIT`. The handle is set with `wolfSSH_SetFilesystemHandle`, and `wolfSSH_SFTP_free` runs before `sftp_close`, so that closing what a client left open happens with the handle still valid. |
-| SFTP | Measure transfers against the 16 KiB window and packet, and change `CRUX_SSH_WOLF_WINDOW_BYTES` if needed. No case of this image reached the `WS_WINDOW_FULL` branch of `serve_sftp`; whether the transfers of #194 reached it is argued in [the SFTP design](sftp-design.md#how-this-fits-the-provider-of-192), and no counter shows it. |
+| SFTP | Measure transfers against the 16 KiB window and packet, and change `CRUX_SSH_WOLF_WINDOW_BYTES` if needed. No case of this image reached the `WS_WINDOW_FULL` branch of `serve_sftp`; whether SFTP transfers reach it is argued in [the SFTP design](sftp-design.md#how-this-fits-the-provider-of-192), and no counter shows it. |
 | SFTP | A receive hands back after 16 KiB with `WS_WANT_READ` while data waits, so a loop must go round again and not treat it as idle. The send wait of decision 18 applies at the end of a session only. |
 | SFTP | `session_alive` is polled each `io_timeout_ms` with no request, and only an SFTP request resets that. |

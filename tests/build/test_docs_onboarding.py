@@ -269,6 +269,11 @@ class GettingStarted(unittest.TestCase):
         for needle in ("`sudo`", "any USB device", "code you trust"):
             self.assertLess(body.index(needle), reopen, needle)
 
+    def test_the_organisation_ca_step_comes_before_the_reopen_step(self):
+        # The image build downloads through the proxy, so the CA must be in place before the first build.
+        body = section(read(DOCS / "getting-started.md"), "The normal path")
+        self.assertLess(body.index("(../.devcontainer/certs/README.md)"), body.index("Reopen in Container"))
+
     def test_other_reopen_steps_link_back_to_the_usb_warning(self):
         body = section(read(DOCS / "getting-started.md"), "2. Folder layout")
         self.assertIn("(#the-normal-path)", body)

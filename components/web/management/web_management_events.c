@@ -1,4 +1,4 @@
-/* GET /api/v1/events (Issue #110, decision S7): pages of the security event ring by cursor. A
+/* GET /api/v1/events (decision S7): pages of the security event ring by cursor. A
  * composition that links crux::security_event names this source to crux_web_routes(), and a
  * composition that does not leaves it out, so that it has no events route at all.
  *

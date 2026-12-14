@@ -29,7 +29,7 @@ set(CRUX_WEB_MANAGEMENT_NETWORK_ROUTES "${CMAKE_CURRENT_LIST_DIR}/web_management
 set(CRUX_WEB_MANAGEMENT_REBOOT_ROUTES "${CMAKE_CURRENT_LIST_DIR}/web_management_reboot.c"
     CACHE INTERNAL "Web management reboot routes")
 
-# Security event route (Issue #110, decision S7): GET /api/v1/events, pages of the security event ring
+# Security event route (decision S7): GET /api/v1/events, pages of the security event ring
 # by cursor, for a composition that links crux::security_event. Name this one source to
 # crux_web_routes(... SOURCES ...). A composition that leaves it out has no events route. It needs none
 # of the sources above, and the route has the permission events.read as its access class, so

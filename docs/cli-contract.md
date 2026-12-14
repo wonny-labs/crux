@@ -1,37 +1,43 @@
 # Command line contract
 
-Status: implemented on Host with fake providers and a scripted transport. The owner's gate #183 has passed. It runs on `native_sim` in [the services image](native-management-services.md), over a test transport and over SSH in [the integrated image](ssh-integrated-image.md). The serial console runs on `native_sim` in `tests/native/cli_console` and in the framework's interactive image; [Component readiness](component-readiness.md) records its board state. A product starts it with `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (target `crux::cli_zephyr`, ADR-0004 phase 1b, Experimental), which owns the console thread and the UART of the devicetree alias `crux-serial0`. The decisions and reasoning are in
-[the accepted proposal](plans/cli-contract-proposal.md), which this document does not repeat. L1 to L6 are accepted and AC2 is declined, as [the gate record, PR #209](https://github.com/wonny-labs/crux/pull/209) says. Where this document and the proposal differ, the choices below say why.
+Reader: a developer who adds commands, or composes the command line on a serial console or SSH.
+Purpose: the reference for `components/cli`: registry, input rules, serial console, channel adapter and the Zephyr shell rule.
+
+In short:
+
+- A project registers command tables with `<crux/cli.h>`. Each command has an access class, and an unknown, hidden or wrong-channel command looks the same.
+- A product starts the serial console with `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (target `crux::cli_zephyr`, ADR-0004 phase 1b, Experimental). It owns the console thread and the UART of the devicetree alias `crux-serial0`.
+- The console also runs over SSH: see [the CLI over SSH](cli-over-ssh.md).
+- Physical verification of the serial login is not done: [Component readiness](component-readiness.md) records the board state.
+
+The decisions and reasoning are in [the accepted proposal](plans/cli-contract-proposal.md). L1 to L6 are accepted and AC2 is declined, as [the gate record](https://github.com/wonny-labs/crux/pull/209) says.
+Where this page and the proposal differ, [the choices](#choices-the-proposal-left-open) apply.
+Delivery evidence is in the [validation record](cli-validation.md).
 
 Owner: `components/cli`.
 
 | Header | Target | Used by |
 | --- | --- | --- |
 | `<crux/cli.h>` | `crux::cli` | Projects: command tables and handlers |
-| `crux_cli_adapter.h` | `crux_cli_adapter`, linked PRIVATE | The serial console, and the SSH adapter of #193 |
+| `crux_cli_adapter.h` | `crux_cli_adapter`, linked PRIVATE | The serial console and the SSH adapter |
 | `crux_cli_console.h` | `crux_cli_console` | The composition that owns the console thread |
 | `src/cli_port.h` | Private | The provider of the event port |
 
 ## What exists
 
-| Item | State | Evidence |
-| --- | --- | --- |
-| Registry: tables, validation, longest match, permission-aware help | Built | Host |
-| Bounded parser and line editor, with no history (L6) | Built | Host, with random input under sanitizers |
-| Session entry points `crux_cli_run` and `crux_cli_exec` | Built | Host |
-| Transport `crux_cli_io_t`, with `crux_cli_write_terminal` for line ends | Built | Host, for serial and for a transport shaped like #205's |
-| Built-in commands `help`, `logout`, `passwd`, `account list` | Built | Host, on a scripted and on the real `crux_access` |
-| Serial login loop and first-account setup `!setup` (L4) | Built | Host, on both. `native_sim` in `tests/native/cli_console` and in the scenario `crux.framework.native_sim.interactive` |
-| Serial console over `crux_serial` (L1) | Built | Host: a scripted Serial and the real Linux provider on a pseudo-terminal |
-| Security events | Port and recording fake. #234 is on `main`, and the provider that connects them was not added here. **#242 added it**, `crux_cli_security_events`, mapped as [the event contract](security-event-contract.md#from-the-command-line-and-file-service-ports) states. | Host here. The provider: Host, and `native_sim` in the [services image](native-management-services.md). |
-| Shell rule (L5) at configuration, at compilation, by script and by image check | Built | Host for the rule's logic. Real builds in `scripts/test-cli.sh --zephyr`, which runs in the Zephyr CI job. |
-| LPUART3 wiring | Compile only: `tests/zephyr/cli_serial_compile` | RT1060-EVKB compile and link, in CI. **Never flashed, and not evidence of a console.** |
-| `crux_access` on Zephyr | Available to a composition, which lists the PSA ports: it runs on `native_sim` in [the management composition](native-management-composition.md). The serial console is composed under `CONFIG_CRUX_CLI_CONSOLE` in the test fixture `tests/native/cli_console` and in the framework's `native_sim` images (for example `tests/framework/interactive/prj.conf` and `tests/framework/fixture/image/conf/base.conf`). The application template, which is not one of the framework's test images and is one application for every board, also composes it in `templates/product/app/prj.conf`; [Component readiness](component-readiness.md) records its board state. | `native_sim` for Access. For the console, `native_sim` in `tests/native/cli_console` and in the Twister scenario `crux.framework.native_sim.interactive`, which makes the first account with `!setup` through the console's pseudo-terminal. No board. |
-| `status`, `config *`, `device fingerprint` | Not built. They need #180 and #178. They register in a table when those land. | |
-| Recovery command of #213 | Not built. Its shape is tested, below. | Host |
-| SSH shell and exec | Built in [the CLI over SSH](cli-over-ssh.md), as below | Host through the fake provider. `native_sim` with OpenSSH: see that document. |
-| `native_sim` console over a UART emulator | Built: the test fixture `tests/native/cli_console` starts the console on an emulated UART and creates the first account with `!setup` | `native_sim`, run by `tests/native/cli_console/run.sh` from `scripts/test-management-module.sh` |
-| Physical serial login, acceptance criterion 3 of #181 | Not done. Hardware was not approved. | |
+| Item | State |
+| --- | --- |
+| Registry, bounded parser and line editor (no history, L6), session entry points, transport | Built |
+| Built-in commands `help`, `logout`, `passwd`, `account list` | Built |
+| Serial login loop, first-account setup `!setup` (L4) and serial console over `crux_serial` (L1) | Built. Host tests, and `native_sim` in `tests/native/cli_console` and the scenario `crux.framework.native_sim.interactive` |
+| Security events | `crux_cli_security_events`: [below](#connecting-the-real-security-events) |
+| Zephyr shell rule (L5) | [Below](#zephyr-shell-rule) |
+| SSH shell and exec | Built in [the CLI over SSH](cli-over-ssh.md) |
+| Console compositions | `CONFIG_CRUX_CLI_CONSOLE` in `tests/native/cli_console`, the framework's `native_sim` images and `templates/product/app/prj.conf`. `crux_access` needs a composition that lists the PSA ports. |
+| LPUART3 wiring | Compile only (`tests/zephyr/cli_serial_compile`). **Never flashed, and not evidence of a console.** |
+| `status`, `config *`, `device fingerprint` | Not built. They register in a command table when added. |
+| Network recovery command | `crux_network_settings_cli_commands()`: [below](#registering-the-network-recovery-command) |
+| Physical serial login | Not done. Hardware was not approved. |
 
 ## Structure
 
@@ -40,7 +46,7 @@ flowchart TB
     project["Project: command tables and handlers"] -->|"crux::cli"| public["&lt;crux/cli.h&gt;"]
     subgraph channels["Channel adapters, linking crux_cli_adapter PRIVATE"]
         console["Serial console<br/>components/cli/console"]
-        ssh["SSH adapter, #193<br/>components/ssh/cli"]
+        ssh["SSH adapter<br/>components/ssh/cli"]
     end
     console -->|"crux_cli_io_t"| core
     ssh -->|"crux_cli_io_t"| core
@@ -48,11 +54,11 @@ flowchart TB
     core --> access["crux_access<br/>check, permitted, touch, change password"]
     console --> access2["crux_access adapter<br/>login, first account, logout"]
     console --> serial["crux_serial<br/>LPUART3 on the EVKB"]
-    ssh --> provider["SSH provider, #205"]
+    ssh --> provider["SSH provider"]
     core --> port["crux_cli_port_event"]
     console --> port
     port -.->|"Host tests"| fake["Recording fake"]
-    port -.->|"thin provider, #242"| events["crux_security_event_emit"]
+    port -.->|"thin provider"| events["crux_security_event_emit"]
 ```
 
 Serial and SSH are two users of one transport. `crux_cli_adapter.h` names no serial or SSH type, and `scripts/check-cli-boundary.py` fails if it does.
@@ -71,7 +77,7 @@ Defaults, each a build setting: `CRUX_CLI_LINE_MAX` and `CRUX_CLI_TOKENS_MAX` as
 
 A build check refuses a line limit below the 301 bytes that `config set <31-byte name> "<128-byte value>"` needs with every value byte escaped. That size comes from the proposal: no `config set` command is registered yet.
 
-Memory: a `crux_cli_context_t` is about 800 bytes on 64-bit Linux, with the line, the argument pointers and three password buffers, and it belongs to the caller, one per session. Keeping the secrets there rather than on the stack makes "cleared on every path" testable. No session allocates. **Stack use is unmeasured.** `account list` holds up to 8 account records on the stack, about 640 bytes. The component's objects for the RT1060-EVKB hold about 6.5 KB of text and 20 bytes of BSS, compiled against Zephyr v4.4.0 with default options. That is a compile result, not an image's cost.
+Memory: a `crux_cli_context_t` is about 800 bytes on 64-bit Linux, with the line, the argument pointers and three password buffers, and it belongs to the caller, one per session. Keeping the secrets there rather than on the stack makes "cleared on every path" testable. No session allocates. **Stack use is unmeasured.** `account list` holds up to 8 account records on the stack, about 640 bytes. No image's cost on a target is measured.
 
 ## Input
 
@@ -226,7 +232,9 @@ In the shared mode, which follows the multiplexing of Zephyr's shell log backend
 
 Limits: a line longer than a prompt and `CRUX_CLI_LINE_MAX` is not redrawn, and the log text starts on a new line instead. After a panic, if the product's fatal error handler lets the system go on, console output and panic output can interleave. A close that fails and keeps the handle (`CRUX_ERR_BUSY`) keeps log text in the queue until a later close succeeds. When a Serial binding is quarantined because it could not restore the UART's settings, the UART's state is unknown, and direct log text may be garbled. Locks, ISR context and the panic path are described at the top of `components/logging/ports/zephyr/logging_console_backend.c`. Tests: `tests/cli/console_log.c` and `tests/cli/console_shared.c` on the Host, and the fixture `tests/native/cli_console/shared` on `native_sim`, with the refusals, from `tests/native/cli_console/run.sh`. The shared mode is also cross-built for `mimxrt1060_evk@B//qspi`, with the console on LPUART1, by `scripts/test-management-mbed-rt1060.sh build` ([the fixture and its checks](../tests/zephyr/cli_console_shared_compile/run.sh)); a build check only, which flashes and runs nothing ([what has run](component-readiness.md)). That build sets `CONFIG_UART_CONSOLE=n`: the board turns Zephyr's UART console on, which would own the console's UART, and the build refuses it.
 
-## What #193 uses
+<a id="what-193-uses"></a>
+
+## What the SSH adapter uses
 
 The SSH adapter links `crux_cli_adapter` PRIVATE, and one `crux_cli_context_t` per session. From `crux_cli_adapter.h`:
 
@@ -249,7 +257,7 @@ int crux_cli_write_terminal(crux_cli_line_ends_t *state,
                             void *transport, const void *buffer, size_t length, uint32_t timeout_ms);
 ```
 
-| Provider of #205 | Transport |
+| SSH provider | Transport |
 | --- | --- |
 | `read`: `CRUX_OK` | `*transferred` |
 | `read`: `CRUX_ERR_TIMEOUT` | 0 |
@@ -260,21 +268,29 @@ int crux_cli_write_terminal(crux_cli_line_ends_t *state,
 
 The two entry points, `crux_ssh_cli_shell` and `crux_ssh_cli_exec`, are in `components/ssh/cli/crux_ssh_cli.c`: each wraps the provider's `read` and `write` as the table says, and `crux_ssh_cli_shell` passes the `terminal` flag to set `echo` and the line-end mapping. A shell returns 0 when `crux_cli_run` ends in `CRUX_CLI_OK` and 1 otherwise. An exec returns the exit status that `crux_cli_exec` set.
 
-`tests/cli/ssh_shape.c` runs exactly this mapping against a stand-in with #205's statuses, and shows that permitted and rejected commands print the same as on serial. The real entry points are in `components/ssh/cli/crux_ssh_cli.c`, and `tests/ssh/cli` runs them through #205's fake provider: see [the CLI over SSH](cli-over-ssh.md). The provider applies its own `io_timeout_ms`, so `timeout_ms` goes unused. `crux_access_logout` stays with #192's `connection_closed`, and the CLI calls `crux_access_touch` itself for each complete line. `crux_cli_run` reads one byte per call.
+`tests/cli/ssh_shape.c` runs exactly this mapping against a stand-in with the provider's statuses, and shows that permitted and rejected commands print the same as on serial. The real entry points are in `components/ssh/cli/crux_ssh_cli.c`, and `tests/ssh/cli` runs them through the fake provider: see [the CLI over SSH](cli-over-ssh.md). The provider applies its own `io_timeout_ms`, so `timeout_ms` goes unused. `crux_access_logout` stays with the access adapter's `connection_closed`, and the CLI calls `crux_access_touch` itself for each complete line. `crux_cli_run` reads one byte per call.
 
 The `shell` callback says whether the client asked for a terminal, and that sets `echo` and the line-end mapping. The `exec` callback does not, so exec always has neither.
 
 ## Connecting the real security events
 
-This section was written when #234 had landed on `main` and the CLI was to stay connected to security events only through the port. #242 then added the provider, `crux_cli_security_events`, and this is its shape. A composition links that one file, the thin provider of the port, which translates and holds no state.
+The CLI reaches security events only through its event port. An image links one provider of the port, and an image with none does not link.
 
-The provider is a few lines: it translates the port's four outcomes (`INVALID`, `LIMIT`, `DENIED`, `FAILED`) to the matching security event results, picks `cli.line_rejected` or `cli.console_error` by the event type, and passes the channel and the user name, or none for an empty name. It is `components/cli/src/cli_security_events.c`.
+The provider is `components/cli/src/cli_security_events.c`, the object target `crux_cli_security_events`. It holds no state:
 
-The identifiers `cli.line_rejected` and `cli.console_error` exist at 0x0500 and 0x0501, and the emit needs no session and does not wait on storage, as the port requires. The provider in the tree is `components/cli/src/cli_security_events.c`, the object target `crux_cli_security_events`. `tests/management_providers` tests it, and it runs in the [services image](native-management-services.md). Only that file changes if the header does, because nothing else in `components/cli` names a security event. An image with no provider does not link.
+- It translates the port's outcomes (`INVALID`, `LIMIT`, `DENIED`, `FAILED`) to the matching security event results.
+- It picks `cli.line_rejected` (0x0500) or `cli.console_error` (0x0501) by the event type.
+- It passes the channel and the user name, or none for an empty name.
 
-## Registering the recovery command of #213
+The emit needs no session and does not wait on storage. Nothing else in `components/cli` names a security event.
+`tests/management_providers` tests the provider, and it runs in the [services image](native-management-services.md).
 
-The registry takes what #213 needs with no change, and `tests/cli/registry.c` tests this shape, which is a two-word serial-only permission command with its own context. The command itself is `crux_network_settings_cli_commands()` of `<crux/network_settings_cli.h>`, tested through the real registry by `NetworkSettings.cli`. It is this entry:
+<a id="registering-the-recovery-command-of-213"></a>
+
+## Registering the network recovery command
+
+The command is `crux_network_settings_cli_commands()` of `<crux/network_settings_cli.h>`: a two-word, serial-only permission command with its own context.
+`NetworkSettings.cli` tests it through the real registry, and `tests/cli/registry.c` tests the shape. It is this entry:
 
 ```c
 static const crux_cli_command_t commands[] = {
@@ -284,7 +300,9 @@ static const crux_cli_command_t commands[] = {
 };
 ```
 
-It needs a session and its permission, so it cannot run before login. It does not exist on SSH, in any form. A forced password change holds it back, and its failed save reaches the user as one fixed line. A command that needs its own wording for a failed save prints it and returns `CRUX_CLI_OK`.
+It needs a session and its permission, so it cannot run before login. It does not exist on SSH, in any form.
+A forced password change holds it back, and its failed save reaches the user as one fixed line.
+A command that needs its own wording for a failed save prints it and returns `CRUX_CLI_OK`.
 
 ## Zephyr shell rule
 
@@ -301,9 +319,9 @@ It needs a session and its permission, so it cannot run before login. It does no
 | Has one of those, and is marked | May be `y` | `SHELL_BACKEND_SERIAL` and its options only |
 | Has none of those | May be `y` | Anything except the network backends (Telnet, WebSocket, MQTT and, from Zephyr v4.5.0, SSH) and `MCUMGR_GRP_SHELL`. `SHELL_BACKEND_RTT` also needs the mark, by the [SEGGER RTT rule](#segger-rtt-rule) |
 
-The rule reads `CONFIG_CRUX_WEB` and `CONFIG_CRUX_SSH` by name. Both symbols now exist in `zephyr/Kconfig`, so the rule applies to every image that sets them. Host tests cover the rule's logic for them. No document records the image check running on an image that sets `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH`.
+The rule reads `CONFIG_CRUX_WEB` and `CONFIG_CRUX_SSH` by name. Both symbols exist in `zephyr/Kconfig`, so the rule applies to every image that sets them. Host tests cover the rule's logic for them. No document records the image check running on an image that sets `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH`.
 
-Real builds here cannot set `SHELL_BACKEND_WEBSOCKET` or `MCUMGR_GRP_SHELL`, because they need the mbedtls and zcbor modules. The default workspace, which CI uses, fetches neither, so Kconfig drops those symbols. That holds only for the default workspace: `mbedtls` is pinned in the optional `crux-secure-management` group, and a workspace with that group could set the first. `zcbor` is not pinned at all. Host tests cover those two at each level. A real build covers `SHELL`, the dummy backend, Telnet and MQTT. A marked image on `native_sim` also proves that the image check can fail, because it holds a real shell.
+Real builds cannot set `SHELL_BACKEND_WEBSOCKET` or `MCUMGR_GRP_SHELL`, because they need the mbedtls and zcbor modules. The default workspace, which CI uses, fetches neither, so Kconfig drops those symbols. That holds only for the default workspace: `mbedtls` is pinned in the optional `crux-secure-management` group, and a workspace with that group could set the first. `zcbor` is not pinned at all. Host tests cover those two at each level. A real build covers `SHELL`, the dummy backend, Telnet and MQTT. A marked image on `native_sim` also proves that the image check can fail, because it holds a real shell.
 
 ### SEGGER RTT rule
 
@@ -329,7 +347,7 @@ Every image, with or without management, may set `CONFIG_USE_SEGGER_RTT` or any 
 | `tests/cli/login_real.c` | Every row again on the real `crux_access` with a fake store, login delay, forced change, permission denial with Access's event, expiry, a lost lock at each point, and known secrets absent from output, events and memory |
 | `tests/cli/console.c` | A scripted Serial: open and close, CR LF across short writes, waits, the `IO` latch, a quarantined binding, a refused close, the run loop |
 | `tests/cli/console_pty.c` | The real Linux Serial provider on a pseudo-terminal, from login to hang-up |
-| `tests/cli/ssh_shape.c` | The transport as #193 will build it, and the same output as serial |
+| `tests/cli/ssh_shape.c` | The SSH adapter's transport mapping, and the same output as serial |
 | `tests/cli/fuzz.c` | Random input and every single-byte change of a line, from a fixed seed, through sessions, `exec` and login, asserting that no hidden command runs |
 | `tests/cli_consumer`, `scripts/check-cli-boundary.py` | A project can reach neither the adapter nor the port, a command with no access class does not compile, a short line limit does not build, an image with no provider does not link, and a private adapter stays accepted |
 | `scripts/check-cli-session-commands.py` | Every session-only command matches the reviewed list in `components/cli/session-only-commands.txt` |
@@ -338,31 +356,33 @@ Host tests show contract behaviour. They do not establish behaviour on the wire,
 
 ## Choices the proposal left open
 
-| Point | Choice | Reason |
-| --- | --- | --- |
-| Where the console's types live | `crux_cli_console.h` and target `crux_cli_console`, not the adapter header | The proposal put `crux_serial_config_t` in the adapter header, which would make the SSH adapter depend on Serial and defeat the narrow transport |
-| Field order of `crux_cli_command_t` | Pointers first, so a table entry has no padding worth the name. `CRUX_CLI_COMMAND`'s argument order is the proposal's. | The analyser refuses the proposal's order for 9 bytes of padding per entry, and every project goes through the macro |
-| Line ends on a terminal | Added `crux_cli_write_terminal` and `crux_cli_line_ends_t` to the adapter header | The proposal says that adapters map line ends, and serial and SSH with a terminal would each repeat the same mapping, including keeping its place across a short write |
-| Built-in commands | `help`, `logout`, `passwd` and `account list` are always registered by `crux_cli_init` | A forced change needs `passwd` and `logout` to exist, whatever a project's tables say. `account list` needs only `crux_access`, and gives an image one real permission command. |
-| Added result | `CRUX_CLI_ERR_CANCELLED`, for Ctrl-C at a prompt | Nothing in the proposal's list means this, and `FAILED` would print a line |
-| Session over, from `crux_cli_run` and `crux_cli_exec` | `CRUX_CLI_ERR_DENIED`, with `session ended` | The proposal's list has no such result. `OUTPUT` would make the console close and reopen a healthy port. |
-| Output of a stuck write ended by expiry | `CRUX_CLI_ERR_OUTPUT` | The contract's write has one failure result. The console reopens the port, which is harmless. |
-| Words the proposal did not give | `line too long`, `invalid line`, `not available for exec`, `command failed`, `permission denied`, `service unavailable`, `session ended`, `input too long`, `password change required, use passwd`, `password changed`, `password not changed`, and the prompts `login: `, `password: `, `new user: `, `repeat: `, `current password: `, `new password: `, `> ` | Fixed words, open to change |
-| "Prompt" for `passwords differ` in the setup table | The setup prompt | A typing mistake is the likely cause, and Ctrl-C leaves |
-| The rule's text after `password not accepted` | `crux_cli_set_password_rule`, one setting for setup and `passwd` | The access policy holds a function and no text, and SSH's `passwd` needs it too |
-| An empty name at the login prompt | Asks again, with no attempt | It is usually a key press to wake the console, and reveals nothing |
-| An empty or overlong name at the setup prompt | `invalid name` at once | The password prompts would be wasted |
-| A password over 128 bytes at the login prompt | `crux_access_login_password` with length 129 and a zeroed buffer | Access denies it by length with its own event, so the outcome stays in one place |
-| An abandoned password prompt | Gives up after 60 read timeouts, and clears | An unattended console should not hold a partly typed secret. The proposal did not ask for this. |
-| One byte per read | Always | No secret sits in a pending-input buffer of the CLI's own, and no read-ahead has to be kept between prompts. The transport's buffers are another matter, under declared limits. A paste can outrun the ring sooner. |
-| Session check while reading a stream | Every 256 bytes | Otherwise a client that never pauses outlives the idle limit |
-| Writes with no session | Three timed-out attempts, then a transport failure | There is no session limit to end them |
-| Retry pause | 5 s, after every cycle, with an event per attempt | "Slow rate" was not given. The ring keeps other events under a persistent failure, and a user waits 5 s after a serial error. |
-| A serial close that returns `BUSY` | Keeps the handle and closes it first in the next cycle | Nothing overlaps here, so this should not happen, and opening a second handle would be wrong |
-| Compile rule's form | `#if` and `#error`, not `BUILD_ASSERT` | The proposal said `BUILD_ASSERT`. This file has the same effect and can be tested on the Host with no Zephyr headers. |
-| Session-only check | Compares with a reviewed list, and fails on a difference | The proposal says "lists for review". A list that nothing compares is easy to miss. |
-| SEGGER RTT in an image without the mark | Refused in every image, as in the [SEGGER RTT rule](#segger-rtt-rule). Owner decision E1, 2026-11-28 | L5 allows any non-network shell backend in an image without management. An RTT shell has no login, so anyone with a debug probe on the board gets a shell, and RTT gives the probe a data channel into RAM |
-| `CRUX_CLI_FLAG_FORCED_CHANGE_OK` on a `PERMISSION` command | It still needs its check, and Access denies everything during a forced change | The proposal's order: forced-change rule, then access class |
+These apply. Their reasons are in the [record](cli-validation.md).
+
+| Point | Choice |
+| --- | --- |
+| Where the console's types live | `crux_cli_console.h` and target `crux_cli_console`, not the adapter header |
+| Field order of `crux_cli_command_t` | Pointers first, so a table entry has no padding worth the name. `CRUX_CLI_COMMAND`'s argument order is the proposal's. |
+| Line ends on a terminal | Added `crux_cli_write_terminal` and `crux_cli_line_ends_t` to the adapter header |
+| Built-in commands | `help`, `logout`, `passwd` and `account list` are always registered by `crux_cli_init` |
+| Added result | `CRUX_CLI_ERR_CANCELLED`, for Ctrl-C at a prompt |
+| Session over, from `crux_cli_run` and `crux_cli_exec` | `CRUX_CLI_ERR_DENIED`, with `session ended` |
+| Output of a stuck write ended by expiry | `CRUX_CLI_ERR_OUTPUT` |
+| Words the proposal did not give | `line too long`, `invalid line`, `not available for exec`, `command failed`, `permission denied`, `service unavailable`, `session ended`, `input too long`, `password change required, use passwd`, `password changed`, `password not changed`, and the prompts `login: `, `password: `, `new user: `, `repeat: `, `current password: `, `new password: `, `> ` |
+| "Prompt" for `passwords differ` in the setup table | The setup prompt |
+| The rule's text after `password not accepted` | `crux_cli_set_password_rule`, one setting for setup and `passwd` |
+| An empty name at the login prompt | Asks again, with no attempt |
+| An empty or overlong name at the setup prompt | `invalid name` at once |
+| A password over 128 bytes at the login prompt | `crux_access_login_password` with length 129 and a zeroed buffer |
+| An abandoned password prompt | Gives up after 60 read timeouts, and clears |
+| One byte per read | Always. A paste can outrun the receive ring sooner. |
+| Session check while reading a stream | Every 256 bytes |
+| Writes with no session | Three timed-out attempts, then a transport failure |
+| Retry pause | 5 s, after every cycle, with an event per attempt |
+| A serial close that returns `BUSY` | Keeps the handle and closes it first in the next cycle |
+| Compile rule's form | `#if` and `#error`, not `BUILD_ASSERT` |
+| Session-only check | Compares with a reviewed list, and fails on a difference |
+| SEGGER RTT in an image without the mark | Refused in every image, as in the [SEGGER RTT rule](#segger-rtt-rule). Owner decision E1, 2026-11-28 |
+| `CRUX_CLI_FLAG_FORCED_CHANGE_OK` on a `PERMISSION` command | It still needs its check, and Access denies everything during a forced change |
 
 ## Declared limits
 
@@ -379,4 +399,4 @@ Host tests show contract behaviour. They do not establish behaviour on the wire,
 
 ## Follow-up
 
-- **Zero Serial's RX ring.** Issue #181 does not change Serial, because every Serial consumer shares that code and it has its own [validation record](serial-validation.md). A likely narrow change is to zero `native.rx_storage` at close, and each byte as it leaves the ring. It needs its own contract line and a look at the cost, because the interrupt side shares the ring. It would not cover the driver's FIFO, or a byte still waiting in the ring.
+- **Zero Serial's RX ring (open).** The CLI does not change Serial, because every Serial consumer shares that code, which has its own [validation record](serial-validation.md). A likely narrow change is to zero `native.rx_storage` at close, and each byte as it leaves the ring. It needs its own contract line and a look at the cost, because the interrupt side shares the ring. It would not cover the driver's FIFO, or a byte still waiting in the ring.

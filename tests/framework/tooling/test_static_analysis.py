@@ -488,7 +488,7 @@ class CiJob(unittest.TestCase):
 
     def test_the_analysis_runs_in_the_job_and_the_format_check_in_the_host_job(self):
         # One format check of every C file: the check format of the Crux job host. The framework
-        # copy framework-format ran the same script over the same files and was removed (2026-12-07).
+        # copy framework-format ran the same script over the same files and was removed.
         commands = self.commands()
         self.assertNotIn("./scripts/check-format.sh", commands)
         self.assertIn("scripts/framework/analyze_host.py", commands)

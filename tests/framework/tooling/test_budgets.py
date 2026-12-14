@@ -265,7 +265,7 @@ class Check(unittest.TestCase):
 
 class DeclaredLimits(unittest.TestCase):
     def test_limits_file_declares_minimal_and_base_with_the_confirmed_margins(self):
-        # The owner confirmed the 25 percent margins on 2026-12-07 (decision D4, issue #247).
+        # The owner confirmed the 25 percent margins.
         data = json.loads((ROOT / "tests" / "framework" / "fixture" / "image" / "budgets" / "limits.json").read_text())
         self.assertNotIn("placeholder", data["_comment"])
         self.assertIn("confirmed", data["_comment"])

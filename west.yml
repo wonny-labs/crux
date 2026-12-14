@@ -31,13 +31,17 @@ manifest:
           - hal_nxp
           - littlefs
           - fatfs
-    # MCUboot follows the revision in Zephyr's own west.yml at the tag above.
+    # MCUboot follows the revision in Zephyr's own west.yml at the tag above, with one
+    # exception: it is at the 2.5.2 release commit (no tag exists for it), the revision in
+    # Zephyr's west.yml on v4.5-branch, ahead of v4.5.0's 2.5.0, for the fixes of
+    # GHSA-cr9j-p626-pwcc and GHSA-jchr-4hhc-j9gj. Return to the revision at the Zephyr tag
+    # when the baseline moves to a tag that holds 2.5.2 or later.
     # Zephyr puts mcuboot in its own bootloader group, which its group-filter keeps
     # active, so a name-allowlist entry would fetch it unless Crux also filtered that
     # group. It is a plain project in Crux's own optional group instead.
     - name: mcuboot
       remote: zephyrproject-rtos
-      revision: 725d63c9d5bc1bb572d802e7a768daf504186daf
+      revision: d7a6b3d9f4e3c3781c27bf7b6c401fff9c6d4b46
       path: bootloader/mcuboot
       groups:
         - crux-boot

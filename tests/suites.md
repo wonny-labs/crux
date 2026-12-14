@@ -365,6 +365,7 @@ They teach no single thing, so they live under `tests/board_images/`, not under 
 | [`tests/board_images/sd_card_power_cut_sequence/`](board_images/sd_card_power_cut_sequence/README.md) | `crux.file.sd_card_power_cut_sequence` and `.start`, `.append`, `.replace`, `.format`, `.native`, `.native.start`, `.native.append`, `.native.replace`, `.native.format` |
 | [`tests/board_images/flash_safety_check/`](board_images/flash_safety_check/README.md) | none: `scripts/test-flash-safety-check.sh` builds and inspects it and never programs it |
 | [`tests/board_images/integration_probe/`](board_images/integration_probe/README.md) | The EVKB device, network and integrated images; see its README |
+| [`tests/board_images/base_measurement/`](board_images/base_measurement/README.md) | none: a measurement build of the base image (stack, heap and start time), built by hand; `tests/build/test_base_measurement.py` checks its files |
 
 ## Test coverage
 

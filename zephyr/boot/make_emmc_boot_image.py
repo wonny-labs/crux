@@ -43,7 +43,7 @@ DCD_MAX_LENGTH = 1768
 SECTOR = 512
 ROM_MAX_IMAGE = 32 * 1024 * 1024
 
-# The MCUboot image and slot trailer at the pinned revision 725d63c9.
+# The MCUboot image and slot trailer at the pinned revision d7a6b3d9 (the same as at 725d63c9).
 IMAGE_MAGIC = 0x96F3B83D  # boot/bootutil/include/bootutil/image.h
 IMAGE_HEADER = struct.Struct("<IIHHII")  # magic, load address, header size, protected TLV size, image size, flags
 IMAGE_F_RAM_LOAD = 0x20

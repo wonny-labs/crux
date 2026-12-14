@@ -113,6 +113,8 @@ A current-state page states what is true at the revision it is read from. Outsid
 - **Status lines**: only dated pages carry one at the top, such as `Proposal, not adopted`.
 - **Routes that have not been run**: a procedure appears as steps only after it has been run. Until then the issue or a record holds it, and a known-limits note states the supported routes as a current fact.
 
+An open item may link the open issue that tracks it, in one form only: `tracked in [#N](https://github.com/wonny-labs/crux/issues/N)`. Put a date that is a literal value, such as a default certificate start, in a code span.
+
 Write the current rule instead of the change:
 
 | Not this | This |
@@ -177,6 +179,7 @@ These rules apply to every current-state page, and most of all to entry pages.
 | Check | What it enforces |
 | --- | --- |
 | [`test_docs_page_types.py`](../tests/build/test_docs_page_types.py) | Current-state pages, the framework pages included, hold no more change, provenance, status or verification markers than their allowlist entry in the fixture, and none of the wording that section 7 rules out. Verification markers, `Status:` lines and month-first dates count on `docs/framework/` pages only; board-run wording counts on the other pages only; `to be removed` counts everywhere. Lifecycle words such as `Experimental`, `Unstable`, `deprecated` and `frozen` do not count. Every framework page has a type in the fixture. Lower or remove an entry when you fix a page; never raise one. Raise a false positive in review. |
+| [`test_docs_history_markers.py`](../tests/build/test_docs_history_markers.py) | Current-state pages hold no issue or pull request references other than the open-item form of section 5, no ISO 8601 dates outside code spans and no narration of runs (Results, Mutations, Local results, After review and Acceptance criteria headings, pass counts, commit hashes), except the counts in its baseline. Dated pages, templates, change log files and Migration notes, Change log, Release notes and Revision history sections are not counted. The baseline must equal the counts found, so it only shrinks: lower or remove the entry in the change that fixes the page. Raise a false positive in review. |
 | [`test_stable_anchors.py`](../tests/docs/test_stable_anchors.py) | Each registered path, anchor, heading, numbered section and step that other files cite resolves; not every reference is checked ([section 3](#paths-and-anchors-that-other-files-cite)) |
 | [`test_docs_onboarding.py`](../tests/build/test_docs_onboarding.py) | The structure of section 6 |
 | [`test_readme_scope.py`](../tests/build/test_readme_scope.py) | No history or lifecycle markers in the repository README |

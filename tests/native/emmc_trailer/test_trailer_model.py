@@ -59,6 +59,9 @@ class LayoutTest(unittest.TestCase):
 
     def test_swap_modes_cap_the_alignment(self):
         self.assertTrue(Layout(SLOT, 32, 32).allowed_for_swap_modes)
+        # MCUboot 2.5.2 raised the cap from 32 to 128 (bootutil_public.h).
+        self.assertTrue(Layout(SLOT, 128, 128).allowed_for_swap_modes)
+        self.assertFalse(Layout(SLOT, 256, 256).allowed_for_swap_modes)
         self.assertFalse(Layout(SLOT, 512, 512).allowed_for_swap_modes)
         self.assertFalse(Layout(SLOT, 4, 4).allowed_for_swap_modes)
 
@@ -94,13 +97,26 @@ class SwapStateTest(unittest.TestCase):
         self.assertEqual(swap_state(self.layout, medium, 0xFF).image_ok, FLAG_BAD)
 
     def test_request_sequence_is_magic_then_flags(self):
+        # The revert variant of boot_set_next: a test request writes the magic only, and a
+        # permanent one adds copy_done and then image_ok. Neither writes the swap information.
         test = request_writes(self.layout, 0xFF, permanent=False)
-        self.assertEqual([offset for offset, _ in test],
-                         [SLOT - 512, self.layout.swap_info_off])
+        self.assertEqual([offset for offset, _ in test], [SLOT - 512])
         permanent = request_writes(self.layout, 0xFF, permanent=True)
         self.assertEqual([offset for offset, _ in permanent],
-                         [SLOT - 512, self.layout.image_ok_off, self.layout.swap_info_off])
+                         [SLOT - 512, self.layout.copy_done_off, self.layout.image_ok_off])
         self.assertTrue(all(len(data) == 512 for _, data in permanent))
+
+    def test_confirm_writes_copy_done_only_when_it_is_unset(self):
+        medium = erased()
+        for offset, data in request_writes(self.layout, 0xFF, permanent=False):
+            medium[offset:offset + len(data)] = data
+        state = swap_state(self.layout, medium, 0xFF)
+        self.assertEqual([offset for offset, _ in confirm_writes(self.layout, state, 0xFF)],
+                         [self.layout.copy_done_off, self.layout.image_ok_off])
+        medium[self.layout.copy_done_off] = 1  # the bootloader's copy_done before the trial
+        state = swap_state(self.layout, medium, 0xFF)
+        self.assertEqual([offset for offset, _ in confirm_writes(self.layout, state, 0xFF)],
+                         [self.layout.image_ok_off])
 
     def test_confirm_writes_nothing_when_image_ok_is_not_unset(self):
         medium = erased(0x00)
@@ -155,9 +171,14 @@ class BootOnceTest(unittest.TestCase):
         return boot_once(self.layout, store, 0xFF), store
 
     def test_confirmed_image_boots_and_gets_copy_done(self):
-        result, store = self.boot(programmed(self.layout, 1, True), erased())
+        # A test request leaves copy_done for the boot to write.
+        result, store = self.boot(programmed(self.layout, 1, False), erased())
         self.assertEqual(result, Slot(0, 1))
         self.assertEqual(store.writes, [(0, self.layout.copy_done_off, 512)])
+        # A permanent request already wrote copy_done (revert variant), so the boot writes nothing.
+        result, store = self.boot(programmed(self.layout, 1, True), erased())
+        self.assertEqual(result, Slot(0, 1))
+        self.assertEqual(store.writes, [])
         result, store = self.boot(store.read(0), store.read(1))
         self.assertEqual(result, Slot(0, 1))
         self.assertEqual(store.writes, [])

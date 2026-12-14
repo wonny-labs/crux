@@ -1,25 +1,23 @@
 # SFTP over the file service
 
-Status: implemented. It runs on Host, on `native_sim` against the provider of #192, and in [the integrated image](ssh-integrated-image.md). The owner approved this work in advance under [gate #183](https://github.com/wonny-labs/crux/issues/183#issuecomment-6617722497). It authorises no hardware operation.
+Reader: a developer who composes or changes SFTP, or an operator who reads its refusals.
+Purpose: explain how SFTP requests reach the file service, what a client sees, and what is limited.
 
-This document says what is built, what is faked, what is untested, and which decisions were taken for lack of an answer. The evidence is of six kinds, and none implies another.
+In short:
 
-| Kind | What ran | What it shows |
-| --- | --- | --- |
-| Host, fake provider | `Ssh.sftp`, on the real file service and Access core, with fake File and crypto | What the port owes the file service |
-| Host, real wolfSSH | `scripts/test-ssh-sftp-openssh.sh`: OpenSSH 9.6 against the unedited wolfSSH handlers on Linux, through the real port and file service, on the Linux File provider | That the port works with the real handlers and a real client. **The server stands in for the provider** |
-| `native_sim`, real provider | `scripts/test-ssh-sftp-native.sh`: OpenSSH 9.6 against the provider of #192, merged in #265, the real access adapter, the port, the file service, and real FatFs over a RAM disk | The acceptance path of #194. **Run on this branch with `main` merged**: 28 cases and the idle case pass. Access ports and the host key are test ones |
-| Target compile | `scripts/test-ssh-wolf-settings.sh` and `scripts/test-ssh-sftp-compile.sh` | That it compiles for RT1060 and `native_sim`. Nothing ran |
-| Read from source | wolfSSH v1.6.0 `8221e4e`, WinSCP `246bbd4` | What each of them should do. Each statement says so |
-| A recorded WinSCP run | WinSCP 6.7 on Windows 11, over a network, against the `native_sim` image of `main` (`f15f69a`), test accounts, a RAM disk and test Access ports. Evidence: three WinSCP 6.7 Debug 1 logs of the run of 7 November 2026, the tester's report with screenshots, server-side records, and the author's investigation, kept as unpublished notes. **None of it is published**; the comments on #194 summarise the tester's report | What WinSCP sent and showed in that run, **as the author read it**. A second short run with keepalive on is recorded without a WinSCP log. One client version, no board. See [the first run](#the-first-run) |
+- Unedited wolfSSH handlers call a Crux file port. The file service decides every session, permission, limit and name rule.
+- A refused `OPEN` reaches the client as a general failure.
+- It runs on the Host and on `native_sim`, also in [the integrated image](ssh-integrated-image.md), and compiles for RT1060. Physical verification: no board evidence exists, and this page authorises no hardware operation.
+- Know the [limits](#limits) before use: above all, a WinSCP upload past the per-file limit ends the session.
 
-**OpenSSH on `native_sim` passes on `main`**, through the provider of #192 as merged in #265 (`af4c9e6`): 28 cases and the idle case. See [Acceptance](#acceptance).
+Statements about wolfSSH and WinSCP internals are read from their source (wolfSSH v1.6.0 `8221e4e`, WinSCP `246bbd4`).
+Run results are in the [SFTP validation record](sftp-validation.md) and the [WinSCP evidence record](evidence/sftp-winscp-runs.md).
 
 ## What is built
 
 ```mermaid
 flowchart TB
-    client["OpenSSH sftp or WinSCP"] -->|SSH| provider["Provider, #192<br/>(in one set of runs, the Linux proof server)"]
+    client["OpenSSH sftp or WinSCP"] -->|SSH| provider["SSH provider<br/>(or the Linux proof server)"]
     provider -->|"wolfSSH_SFTP_read on the worker"| wolf["wolfSSH handlers, wolfsftp.c, unedited"]
     wolf -->|"macros, with fs = the session handle"| macros["port/myFilesystem.h"]
     wolf -->|"SFTP_GetAttributes, SFTP_Name_readdir"| typed["port/crux_ssh_sftp_port.c<br/>wolfSSH types, no decisions"]
@@ -40,10 +38,10 @@ flowchart TB
 | `components/ssh/sftp/crux_ssh_sftp_refuse.c` | The same names, all refusing, for an image with no file service | `Ssh.sftp_stub` |
 | `components/ssh/sftp/port/myFilesystem.h` | The macros, each one call | `Ssh.sftp_port_shape`, and the OpenSSH cases |
 | `components/ssh/sftp/port/crux_ssh_sftp_port.c` | Translation to `WS_SFTP_FILEATRB` and `WS_SFTPNAME` | The OpenSSH cases. The Host build has no wolfSSH |
-| `tests/ssh/sftp/openssh/` | The Linux proof server, and the cases that both kinds of server run | Itself |
-| `tests/ssh/sftp/native_sim/` | The image for the provider of #192 | Itself |
+| `tests/ssh/sftp/openssh/` | The Linux proof server, which stands in for the provider, and the cases that both kinds of server run | Itself |
+| `tests/ssh/sftp/native_sim/` | The `native_sim` image on the wolfSSH provider | Itself |
 
-**The port is enough, so the mount fallback is not selected.** That is the decision the issue asks for. Each macro receives the session through `fs`, with no thread-local state, and no wolfSSH file is edited.
+**The port is enough, so the mount fallback is not selected.** Each macro receives the session through `fs`, with no thread-local state, and no wolfSSH file is edited.
 
 ### Requests and what answers them
 
@@ -121,7 +119,7 @@ It has one benefit: **a client cannot tell a denial from a missing file**, which
 
 ### Each refusal and its event
 
-The design asks for a refusal status and a security event for a rejected file operation, and gate #183's "Hiding" asks for a denial event on direct use of something hidden. **So every use of a hidden area that reaches the port records a denial, and many other refusals record nothing.** The last column says why.
+The design asks for a refusal status and a security event for a rejected file operation, and the management gate's "Hiding" rule asks for a denial event on direct use of something hidden. **So every use of a hidden area that reaches the port records a denial, and many other refusals record nothing.** The last column says why.
 
 | Refusal | The client gets | Event | Why |
 | --- | --- | --- | --- |
@@ -157,11 +155,14 @@ The design asks for a refusal status and a security event for a rejected file op
 | A session that has ended, by logout or otherwise | `FAILURE`, then the connection ends at the next poll | `access.session_invalid`, **one or more** by request: usually two; one for `STAT` of a missing area, `REMOVE /` and `MKDIR /`; three for `STAT` of an area or a refused name, `SETSTAT` of a file and `MKDIR` in an area; four for `OPEN`, counting wolfSSH's own `stat`; five for a rename across areas | Each comes from the port's `crux_access_touch` or a service check. A close asks nothing |
 | A session that the idle limit ended | The same | `access.session_expired` once, from the touch, and `access.session_invalid` from the service. Each later request is as above | Access |
 
-Evidence: `case_each_direct_use_of_a_hidden_area_records_a_denial`, `case_what_the_service_records_for_an_area_used_as_a_file` and `case_a_refused_name_is_recorded_once_with_no_text`, `case_a_session_that_has_ended_is_recorded` and `case_a_session_that_expired_is_recorded_first_as_expired` on Host, and `wire_a_refused_name_is_recorded_with_no_text` on both servers, for `file.name_rejected`. The rows with no event are read from the code. The port reaches events only through the file service: its event port is private, and an identifier for the rows that have none would be a change to the file service and #182, which is outside the files of #194, so I did not add one. [#270](https://github.com/wonny-labs/crux/issues/270) lists them, as a shared change under G-A and #182.
+Evidence: `case_each_direct_use_of_a_hidden_area_records_a_denial`, `case_what_the_service_records_for_an_area_used_as_a_file` and `case_a_refused_name_is_recorded_once_with_no_text`, `case_a_session_that_has_ended_is_recorded` and `case_a_session_that_expired_is_recorded_first_as_expired` on Host, and `wire_a_refused_name_is_recorded_with_no_text` on both servers, for `file.name_rejected`. The rows with no event are read from the code. The port reaches events only through the file service, whose event port is private. A new identifier would change the file service and the event contract. [Issue #270](https://github.com/wonny-labs/crux/issues/270) tracks these refusals.
 
 #### The decision for the refusals with no event (#270)
 
-On 2026-11-14 the project owner accepted a direction as recommended (the recommendation: no event with a recorded reason for a refusal that is an ordinary client's behaviour or that stops before the port, and one new rate-limited event for a session's bound of open files or listings). The table below applies that direction to each row of the issue. **It is a proposal that was reviewed independently, row by row (#411); the owner accepted the direction, not each row.** It changes no code and adds no identifier; the identifier of row 6, its class and its rate behaviour are decided in the pull request that implements it, together with the security event contract.
+The owner accepted this table row by row ([Issue #270](https://github.com/wonny-labs/crux/issues/270)).
+Row 6 is not implemented: its new event identifier is deferred until SSH leaves Experimental.
+Its name, class and rate behaviour are set then, with the security event contract.
+The remaining criteria of #270 stay open.
 
 | # | Refusal (the issue's row) | Decision | Reason recorded |
 | --- | --- | --- | --- |
@@ -179,7 +180,8 @@ On 2026-11-14 the project owner accepted a direction as recommended (the recomme
 | 12 | `SYMLINK`, `READLINK` and other requests with no handler | No event | No port call exists. The same separate decision |
 | 13 | A path of 256 bytes or more | No event | wolfSSH stops it before the port. The same separate decision |
 
-What the table leaves open: a wolfSSH patch for rows 11 to 13 (not decided), and whether the web adapter, which has no file routes yet ([#188](https://github.com/wonny-labs/crux/issues/188)), must follow the same decisions when it gets them (it must: the issue asks the two adapters to behave the same for what they share). The criterion of #270 "each row has a recorded decision" is **not yet met**: the owner accepted the direction, not each row, so it needs the owner's decision on this table row by row, or a follow-up that records it. The criteria about a new identifier, its test and the adapters belong to the implementation of row 6.
+Open: a wolfSSH patch for rows 11 to 13 is not decided.
+The web adapter has no file routes. When it gets them, it follows the same decisions for what the two adapters share.
 
 ### Long paths
 
@@ -209,9 +211,9 @@ WinSCP can send one, for a long local name.
 | --- | --- | --- |
 | A request reaches the port | `crux_access_touch`, ignoring the result, so that the service stays the one that decides | `case_activity_keeps_the_session_and_idleness_ends_it` |
 | Nothing for the idle limit | The provider's poll of `session_alive` finds it expired, and it ends the connection | The same, and `idle_session_ends_and_activity_does_not` |
-| `REALPATH`, the WinSCP keepalive | It reaches no port, so it does not refresh the session, and a client that only keeps alive still ends at the limit. **Seen once with a real WinSCP, as an outcome only**: with keepalive on and the limit at 120 s, two timed connections of one run (and at least one more) each ended at the limit while packets at about the keepalive's rhythm reached the server ([row 13](evidence/sftp-winscp-runs.md#predicted-and-observed)). No WinSCP log was captured, and the packets were not decoded, so that they are the keepalive is an inference. The mechanism rests on the replay and on the source | `idle_session_ends_and_activity_does_not` |
-| A quiet WinSCP connection, keepalive off | The connection ended 900 s after its last traffic: see [row 12](evidence/sftp-winscp-runs.md#predicted-and-observed) for what each time rests on. The tester reported that the window kept working on the next click with no prompt. No WinSCP log shows either | The recorded run: see [the first run](#the-first-run) |
-| A quiet WinSCP connection, keepalive on, limit lowered to 120 s | Two timed connections of one run (and at least one more) each ended about 120 s after login, with packets reaching the server about every 30 s. No WinSCP log, packets not decoded, one run | [A second run](evidence/sftp-winscp-runs.md#a-second-run-with-keepalive-on) |
+| `REALPATH`, the WinSCP keepalive | It reaches no port, so it does not refresh the session, and a client that only keeps alive still ends at the limit. A real WinSCP run shows the same outcome and not the mechanism ([row 13](evidence/sftp-winscp-runs.md#predicted-and-observed)), which rests on the replay and the source | `idle_session_ends_and_activity_does_not` |
+| A quiet WinSCP connection, keepalive off | The connection ends at the idle limit. The next click works with no prompt, as the tester reported; no WinSCP log shows it | [Row 12](evidence/sftp-winscp-runs.md#predicted-and-observed) |
+| A quiet WinSCP connection, keepalive on, limit lowered to 120 s | The connection still ends at the idle limit. One run, no WinSCP log, packets not decoded | [A second run](evidence/sftp-winscp-runs.md#a-second-run-with-keepalive-on) |
 | A session ends mid-transfer | The next chunk fails, as the file service says. A close needs no session | `case_a_session_that_ends_fails_the_next_chunk` |
 | A client disconnects | Every transfer and listing comes back. A partial direct write stays where it is, and counts against the area | `case_disconnect_keeps_...`, `wire_disconnect_gives_every_handle_back`, `sftp_disconnect_...` |
 | The stale rule needs room | Files with the area's `partial_suffix` go, as the file service states (F5) | `case_partial_counts_until_the_stale_rule_needs_its_room`, Host only |
@@ -228,35 +230,28 @@ WinSCP can send one, for a long local name.
 
 A descriptor holds a generation of the session slot. wolfSSH can close what a client left open as it frees the session, so a descriptor from an earlier connection must not match the slot's next owner, whose files the service would close with no session check. It is a defence: the contract already has the provider free wolfSSH first.
 
-## How this fits the provider of #192
+<a id="how-this-fits-the-provider-of-192"></a>
 
-Read from `crux_ssh_wolf_provider.c` as merged in #265 (`af4c9e6`), and run through it on `native_sim`. Nothing here asks for a change to it.
+## How this fits the wolfSSH provider
 
 | Item | What the provider does | Why it matters here |
 | --- | --- | --- |
-| When `sftp_open` runs | As soon as `wolfSSH_accept` has recorded the request, and before `INIT` is answered | The handle is set before the loop, so that no request reaches the port without it. The Linux proof server opens after `accept` returns, which also works, as `wolfSSH_accept` answers `INIT` itself and a second `wolfSSH_SFTP_accept` would return `WS_FATAL_ERROR` with no error set |
+| When `sftp_open` runs | As soon as `wolfSSH_accept` has recorded the request, and before `INIT` is answered | The handle is set before the loop, so no request reaches the port without it. The Linux proof server opens after `accept` returns, which also works: `wolfSSH_accept` answers `INIT` itself, and a second `wolfSSH_SFTP_accept` would return `WS_FATAL_ERROR` with no error set |
 | Order at the end | `wolfSSH_SFTP_free`, then `wolfSSH_SetFilesystemHandle(NULL)`, then `sftp_close`, then later `wolfSSH_free` | wolfSSH closes what the client left through the port, with a good handle, and the header's rule holds |
 | Channel window and packet | 16 KiB each, by default | Below `WOLFSSH_MAX_SFTP_RW`. WinSCP sizes a read by throughput up to the channel's packet (`SftpFileSystem.cpp:2243`), and a `READ` above 32768 makes wolfSSH return with no status (`wolfsftp.c:4650`), which ends the session. **A composition must not raise the packet above 32768** |
-| A window smaller than a reply | OpenSSH asks for 32 KiB blocks, and a 1 MiB transfer passes both ways | So the `WS_WINDOW_FULL` path in `serve_sftp`, which #192's document says had never run, must have run in these cases. No counter shows it |
+| A window smaller than a reply | OpenSSH asks for 32 KiB blocks, and a 1 MiB transfer passes both ways | So the `WS_WINDOW_FULL` path in `serve_sftp` must run in these cases. No counter shows it |
 | `wolfSSH_SFTP_read` failing with nothing to send | Ends the connection | Some requests with a long path come back this way: see [long paths](#long-paths) |
-| Receive budget | A receive returns would-block after 16 KiB while data waits, and sleeps 1 ms. At `native_sim`'s 100 Hz that is a 10 ms tick, about 1.6 MB/s of what the server receives | A 1 MiB upload ran at 0.62 to 0.77 MB/s, under the budget, and a download at 4.0 to 6.6 MB/s, above it, because the server then receives only requests. Simulation figures only. Why uploads reach about half the budget was not isolated |
-| `session_alive` | Polled each `io_timeout_ms` with no request | `idle_session_ends_and_activity_does_not`, with a 4 s limit |
-| `max_connections` | The image uses 4 | `CRUX_SSH_SFTP_SESSIONS_MAX` is 4, and a composition keeps it at least as large |
-| `CRUX_SSH_SFTP_FILE_SERVICE` | The composition sets it before including `wolf_ssh_settings.cmake` | Without it SFTP is refused, and #192's own image, with its stand-ins, is unaffected: its `sftp_reaches_the_stand_in` and `repository_stand_ins_refuse` still pass with this branch merged |
-
-### Simulation figures
-
-From the image's heap statistics and #192's stack probe, over the 28 cases on `main`, the same as before #265 merged. **`native_sim` only: a 64-bit image, with a host stack under each thread.** They say nothing about a Cortex-M7, and FatFs with `CONFIG_FS_FATFS_LFN_MODE_STACK` adds its own use there.
-
-| Measure | Result |
-| --- | --- |
-| Host stack, deepest on a worker | 8,768 B, with key login and every SFTP path above |
-| Heap peak, with up to four connections | 92,560 B, in a 512 KiB arena, at a 16 KiB window |
-| Heap with no client, before and after | 728 B both times, which the script checks |
+| Receive budget | A receive returns would-block after 16 KiB while data waits, and sleeps 1 ms | It limits what the server receives, so uploads are slower than downloads on `native_sim`: figures in the [record](sftp-validation.md) |
+| `session_alive` | Polled each `io_timeout_ms` with no request | The idle limit ends a quiet session |
+| `max_connections` | The test image uses 4 | `CRUX_SSH_SFTP_SESSIONS_MAX` is 4, and a composition keeps it at least as large |
+| `CRUX_SSH_SFTP_FILE_SERVICE` | The composition sets it before including `wolf_ssh_settings.cmake` | Without it SFTP is refused |
 
 ## WinSCP
 
-**A first run of WinSCP 6.7 is recorded**: see [the first run](#the-first-run), and [predicted and observed](evidence/sftp-winscp-runs.md#predicted-and-observed) for what matched and what did not. It is one run of one client version on `native_sim`, and several things were not run. The table below was read from WinSCP's source at `246bbd4` before the run (`source/core/SftpFileSystem.cpp` unless named), and each request sequence in it is replayed over real OpenSSH in `tests/ssh/sftp/openssh/cases.py`, on Linux and on `native_sim`. A replay shows that the server answers those requests as expected, and it cannot show what WinSCP then does. The run could, for the cases it covered.
+The table is read from WinSCP's source at `246bbd4` (`source/core/SftpFileSystem.cpp` unless named).
+Each request sequence is replayed over real OpenSSH in `tests/ssh/sftp/openssh/cases.py`, on Linux and on `native_sim`.
+A replay shows that the server answers as expected. It cannot show what WinSCP then does.
+One real run of one client version, WinSCP 6.7, covers part of it: see [the first run](#the-first-run).
 
 | Behaviour | Source | Checked by | Result |
 | --- | --- | --- | --- |
@@ -275,27 +270,27 @@ From the image's heap statistics and #192's stack probe, over the 28 cases on `m
 | It takes a small file with all rights set for a link, and stops resuming | `:4616` | Replay | The port never sends all rights |
 | Writes are pipelined in order, and `CLOSE` goes out before the answers are read | `:4888` | Replay in part | wolfSSH handles requests in order, so no sparse write results |
 | Block size follows throughput, limited by the channel's maximum packet | `:2243` to `:2296` | Source | See [the provider](#how-this-fits-the-provider-of-192) |
-| `REALPATH /` as a keepalive, only if the session is set to send a dummy command | `:2063` to `:2070` | Replay. **Run once with WinSCP, as an outcome only**: keepalive on, limit 120 s, two timed connections of one run (and at least one more) ended at the limit ([row 13](evidence/sftp-winscp-runs.md#predicted-and-observed)) | Does not refresh the idle timer. The replay shows the mechanism. The run shows the same outcome and does not prove the mechanism |
+| `REALPATH /` as a keepalive, only if the session is set to send a dummy command | `:2063` to `:2070` | Replay, and one WinSCP run as an outcome only ([row 13](evidence/sftp-winscp-runs.md#predicted-and-observed)) | Does not refresh the idle timer. The replay shows the mechanism. The run shows the same outcome and does not prove the mechanism |
 | Uses `RENAME`, not `posix-rename`, by default, and no `limits@openssh.com` | `:3352`, `:3884` | Source | This server advertises neither |
 
-**Not settled by the first run:** whether sorting and "synchronize by time" behave sensibly for entries with no time (the run showed only the dates in [the table](evidence/sftp-winscp-runs.md#predicted-and-observed), and the long name, which always says "Jan  1 00:00", was not looked at); how the listing's long name parses; the order of its pipelined requests beyond the two uploads in the logs; and the dialogs that the run did not meet.
+**Not settled:** whether sorting and "synchronize by time" behave sensibly for entries with no time (only the dates in [the evidence table](evidence/sftp-winscp-runs.md#predicted-and-observed) are known, not the long name, which always says "Jan  1 00:00"); how the listing's long name parses; the order of its pipelined requests beyond the two uploads in the logs; and the dialogs that the run did not meet.
 
 ### The first run
 
-Two runs of WinSCP 6.7 (build 17845) on Windows 11 are recorded, on 7 November 2026, against the `native_sim` SFTP image of `main` (`f15f69a`) over a network, with test accounts, a RAM disk and test Access ports. Nothing ran on a board. **The record, with every table and the predicted-and-observed comparison, is [the WinSCP evidence record](evidence/sftp-winscp-runs.md).** No log or screenshot is published, because they hold the tester's account, host and path names, so a reader cannot check these statements against them.
+The [WinSCP evidence record](evidence/sftp-winscp-runs.md) holds two runs of WinSCP 6.7 (build 17845) on Windows 11 against the `native_sim` image, with test accounts, a RAM disk and test Access ports.
+Physical verification: no board evidence exists. No log or screenshot is published, because they hold the tester's account, host and path names, so a reader cannot check these statements against them.
 
-| Run | What it showed | Where |
-| --- | --- | --- |
-| First, keepalive off, idle limit 900 s | As the administrator: connect, list, upload, download (content identical), rename, delete all work. A name outside the rule and every read-only refusal show WinSCP's generic error dialog with code 4. A write-only role cannot list, and WinSCP shows `Error listing directory` after a successful upload. Dates show as `30/12/1899`. An upload past the per-file limit drops the session. | [First run](evidence/sftp-winscp-runs.md#the-first-run), [predicted and observed](evidence/sftp-winscp-runs.md#predicted-and-observed) |
-| Second, keepalive on, idle limit 120 s | An idle connection still ended at the idle limit. For the first connection the tester reported a lost-connection message and a reconnection a few seconds later. No WinSCP log was captured. | [Second run](evidence/sftp-winscp-runs.md#a-second-run-with-keepalive-on) |
-| Write-only role | After a successful upload the error comes after `Transfer done`, so the upload succeeded. | [Write permission alone](evidence/sftp-winscp-runs.md#a-session-with-write-permission-alone) |
-| A name outside the rule (F4) | A name with a space and a Korean name were refused with code 4 and the generic dialog. | [F4](evidence/sftp-winscp-runs.md#a-file-name-outside-the-rule-f4) |
+- Connect, list, upload, download, rename and delete work as the administrator.
+- Every refusal, including a name outside the rule, shows WinSCP's generic error with code 4.
+- A write-only role cannot list: WinSCP shows an error after a successful upload.
+- WinSCP's keepalive does not hold an idle session open.
+- An upload past the per-file limit drops the session: see [below](#an-upload-past-the-per-file-limit-with-winscp).
 
-**Not run:** download and delete as the write-only role, an upload of 100 KiB or more by that role, a rekey, two clients at once, any other WinSCP version or Windows client. The limit that ends a session is in [the next sections](#an-upload-past-the-per-file-limit-with-winscp).
+Download and delete as the write-only role, an upload of 100 KiB or more by that role, a rekey, two clients at once, and any other WinSCP version or Windows client are not shown.
 
 ### What WinSCP shows an operator
 
-From the first run. The server's own events are in [the table of refusals](#each-refusal-and-its-event).
+From the WinSCP runs. The server's own events are in [the table of refusals](#each-refusal-and-its-event).
 
 | WinSCP shows | What it means here | Evidence |
 | --- | --- | --- |
@@ -304,38 +299,25 @@ From the first run. The server's own events are in [the table of refusals](#each
 | `Error listing directory '/inbox'`, `Error code: 2`, right after an upload by the write-only role | The role cannot list. **The upload had finished** (`Transfer done` in the log, and the file complete when read by someone who may read). Check the result as an account that can read | Log C |
 | `Cannot create remote file ... Error code: 4 ... Open File Error`, by the write-only role, for a name that was already in the area (by the server log, not by log A) | A name that exists is refused: see [above](evidence/sftp-winscp-runs.md#a-session-with-write-permission-alone). It is not a full disk | Log A |
 | After a quiet period, the next click works with no prompt | The connection ended at the idle limit (900 s in the run, from the server side: see [row 12](evidence/sftp-winscp-runs.md#predicted-and-observed)). The tester reported that the window kept working with no prompt. **WinSCP logged in again, as seen from the server side. Whether it used stored credentials or a prompt is not recorded, and no WinSCP log shows it.** With keepalive on, see the next row | Row 12 |
-| Keepalive on, and a connection idle past the idle limit | **An idle connection still ended at the idle limit** in the second run. For the first connection the tester reported a message that the connection was lost (its text was not captured), and a few seconds later it was connected again. A later disconnect was also reported, after which the tester waited 10 s and reconnected (chat report, no time, no log). So an operator should not expect WinSCP's keepalive to hold a session open on this server (by the replay: this run shows the outcome). The connections ended at the limit, with one limit value of 120 s and no WinSCP log. The message was reported for the first connection only | [A second run](evidence/sftp-winscp-runs.md#a-second-run-with-keepalive-on), the tester's chat report |
+| Keepalive on, and a connection idle past the idle limit | **An idle connection still ends at the idle limit.** For the first connection the tester reported a message that the connection was lost (its text was not captured), and a few seconds later it was connected again. A later disconnect was also reported, after which the tester waited 10 s and reconnected (chat report, no time, no log). So an operator should not expect WinSCP's keepalive to hold a session open on this server (by the replay: this run shows the outcome). The connections ended at the limit, with one limit value of 120 s and no WinSCP log. The message was reported for the first connection only | [A second run](evidence/sftp-winscp-runs.md#a-second-run-with-keepalive-on), the tester's chat report |
 | An error window with `Received SSH2_MSG_CHANNEL_DATA for nonexistent channel 0` and Abort, Reconnect and Help, in the middle of a large upload | An upload past the per-file limit: the session is dropped. See [the limit](#an-upload-past-the-per-file-limit-with-winscp) | Log B for the message, the tester's screenshot for the buttons |
-
-## What is faked and what is untested
-
-| Item | State |
-| --- | --- |
-| The provider | Faked on Host. On Linux, the proof server has its own loop. On `native_sim`, the real one, as merged in #265 |
-| Authentication | Real key login on `native_sim`, through the real adapter and `crux_access`, on #192's test ports: a RAM store, a test random generator, and no PSA. On Linux, the proof server accepts every key and takes a session from the user name, with fake crypto |
-| Host key | A test key generated at each boot, on `native_sim`. A file on Linux |
-| Medium | Fake File in `Ssh.sftp`, the Linux File provider in the Linux run, and real FatFs over a RAM disk on `native_sim`. No card |
-| What the cases see of the medium | On Linux, the directory itself. On `native_sim`, the same server's answers, to an account that may read each area |
-| WinSCP | One run of 6.7 on Windows 11, and a second short run with keepalive on: see [the first run](#the-first-run) and [the second](evidence/sftp-winscp-runs.md#a-second-run-with-keepalive-on). Not run: download and delete as the write-only role, an upload of 100 KiB or more by that role, a rekey, two clients at once, any other WinSCP version or any other Windows client. Keepalive on was run once, without a WinSCP log and without decoding its packets. The cause of the drop past the per-file limit is open |
-| Composition | The acceptance image of #194 is a test one that does not use #242's composition. [The integrated image](ssh-integrated-image.md) of #313 composes SFTP with HTTPS on real PSA providers on `native_sim`. No product composition holds this yet |
-| The target | Compiled, never linked with the service, never run. No board was touched |
-| Concurrency | Two sessions at once were held open in the cases, but nothing stresses a race |
-| Stack and heap on a target | Not measured. See [the simulation figures](#simulation-figures) |
-| Throughput | On `native_sim` only: see [the receive budget](#how-this-fits-the-provider-of-192). Not on a target |
-| Power loss | Not measured. Direct writes promise nothing across power loss, as the file service says |
-| Leaks | ASan and UBSan ran during the Linux cases, but that server is killed, so no leak check runs at its end. On `native_sim` the heap comes back to its baseline |
-| The `crux_ssh_callbacks` table on the real operations | Not linked on Host, as it needs a composition. `Ssh.CallbackTable` links the refusing ones |
 
 ## Limits
 
 - **A listing error looks like the end of a listing.** wolfSSH ends the batch on any result but success and sends `EOF` for what it has (`wolfsftp.c:4043`, `:4080`), so a storage error or an expired session gives a shorter or empty list, with no error to the client. The port can do nothing about it. A sync tool could take that as files missing, and an event records a storage failure.
 - **A listing is one NAME packet.** wolfSSH sets its end flag after the first reply, so the port cannot page. Heap and packet size grow with the entries, which `max_entries` bounds. By reading the code, and not measured, an entry with the longest name takes about 450 bytes of heap at the peak. A failed allocation for an entry also ends the list early.
-- **A listing holds the service's only listing handle from `OPENDIR` until read to the end, and a client can keep it.** One is the default. Every other client's `OPENDIR` of an area then gets `NO_SUCH_FILE`, which reads as a missing directory, though the root still lists. A normal client holds it for as long as a read takes. A client that opens one and never reads holds it until it closes or disconnects, or its session ends. **The idle limit does not bound this**, because any request refreshes the session: a held listing outlived the idle limit by sending `STAT` (`idle_session_ends_and_activity_does_not`). The real bound is the session's absolute limit, and a reconnect can then take the handle again. So **any session with read permission on an area, a viewer for one, can stop an administrator listing any area**. See [decision 5](#decisions-for-review).
+- **A listing holds the service's only listing handle from `OPENDIR` until read to the end, and a client can keep it.** One is the default. Every other client's `OPENDIR` of an area then gets `NO_SUCH_FILE`, which reads as a missing directory, though the root still lists. A normal client holds it for as long as a read takes. A client that opens one and never reads holds it until it closes or disconnects, or its session ends. **The idle limit does not bound this**, because any request refreshes the session: a held listing outlived the idle limit by sending `STAT` (`idle_session_ends_and_activity_does_not`). The real bound is the session's absolute limit, and a reconnect can then take the handle again. So **any session with read permission on an area, a viewer for one, can stop an administrator listing any area**. A composition that raises `CRUX_FILE_SERVICE_DIR_MAX` must raise `CRUX_FILE_DIR_POOL_SIZE` too (File's pool is 2), or a second listing takes the handle that the stale rule needs; neither removes the risk, as each session can hold two. See [decision 5](#decisions-for-review).
 - **A long path can end the connection**, depending on the request: see [long paths](#long-paths).
 - **A write-only session records a denial for each upload**, because wolfSSH's `stat` before `OPEN` needs the read permission. See [the table](#each-refusal-and-its-event) for each refusal. The port cannot tell this `stat` from a client's. Security event counts run higher than the operations.
 - **No times.** F6 leaves them out. `SETSTAT` with a time reports success and stores nothing, so a client that preserves timestamps will not find them. The listing's long name always says "Jan  1 00:00". WinSCP shows `30/12/1899` or `03/01/0001`: see [what WinSCP shows an operator](#what-winscp-shows-an-operator).
 - **`declared_size` stays zero.** wolfSSH parses the size that WinSCP sends with `OPEN`, and hands it to no port. So an upload that cannot fit fails when it crosses the limit, not before the data. **With WinSCP that ends the session**: see [the next section](#an-upload-past-the-per-file-limit-with-winscp).
 - **Direct writes only.** A managed-only area refuses every SFTP write, as the mode table says.
+- **A client removal during the file service's stale rule gives one false `ERR_LIMIT`.** One write can then fail with "Write File Error". A retry resumes it.
+- **Not shown:** a target (compiled, never linked with the file service, never run), its stack (FatFs with `CONFIG_FS_FATFS_LFN_MODE_STACK` adds its own), heap and throughput, power loss (direct writes promise nothing across it), races between sessions, a leak check at the end of the Linux proof server, and the `crux_ssh_callbacks` table linked on the real operations on the Host.
+- **The Linux proof server is a test server only.** It accepts every key, takes the session from the user name and uses fake crypto.
+- **The stale rule's removal of a partial file is shown on the Host only.**
+- **Open:** why a write-only upload to an existing name is refused is consistent with an exclusive create, and is not recorded as a decision.
+- **No product composition.** The test images use test Access ports and a test host key. Only [the integrated image](ssh-integrated-image.md) composes SFTP with HTTPS on real PSA providers, on `native_sim`.
 
 ### An upload past the per-file limit with WinSCP
 
@@ -348,7 +330,7 @@ From the first run. The server's own events are in [the table of refusals](#each
 | Stored data | Nothing was seen to be damaged, but **the only thing checked was the size of the partial file**, which is exactly the writes that were accepted. The refused write stored nothing, as the file service says. The partial's content was not compared with the source and the files around it were not compared. Because the cause is open, and one candidate is damage in the server's memory, "no damage" is not shown |
 | What to tell a user | Keep a file under the per-file limit (1 MiB in this image), reconnect, and remove the partial |
 | How often | Twice out of two with WinSCP 6.7 |
-| The cause | **Not understood.** No fix is made: see decision 18 |
+| The cause | **Not understood.** No fix is made, because a change would be a guess |
 
 ```mermaid
 sequenceDiagram
@@ -372,26 +354,9 @@ sequenceDiagram
     Note over S: The .filepart stays with 1,045,504 bytes
 ```
 
-What the log shows (WinSCP 6.7 Debug 1 log, run of 7 November 2026, log B):
-
-| Observation | Value |
-| --- | --- |
-| File | 2,077,166 bytes, uploaded to a `.filepart` name, which is the path for 100 KiB or more |
-| Limits | 1 MiB per file, 3 MiB per area, 16 entries per area. The `data` area declares `.filepart` as its partial suffix |
-| WinSCP's writes | `SSH_FXP_WRITE` of 16,336 bytes each, up to 5 outstanding |
-| Accepted | 64 writes, each answered with status 0: 64 x 16,336 = 1,045,504 bytes, which is the size of the partial file |
-| Refused | The 65th write, at offset 1,045,504, got status 4, "Write File Error". It is refused whole because it would cross 1,048,576, as the file service contract says. OpenSSH with 32 KiB writes stopped at exactly 1,048,576 |
-| After the refusal | Four more writes were already sent (the last at offset 1,110,848). About 18 ms after the status, WinSCP logged `Received SSH2_MSG_CHANNEL_DATA for nonexistent channel 0`, an SSH-level error that it treats as fatal, and closed the connection |
-
-**What the investigation found.** This is the author's investigation of 7 November 2026, kept as unpublished notes and summarised here, so it cannot be checked from this repository. It could not reproduce the drop, and no code that it read explains it:
-
-| Question | Answer |
-| --- | --- |
-| Reproduced without WinSCP? | **No.** About 40 runs, on the image and on the Linux proof server, with a client that uses channel id 256 as WinSCP does and keeps reading after the first error, with delays and chunking, and with PuTTY 0.81 `psftp`, whose SSH layer WinSCP derives from. **In every paramiko run** the refusal got status 4, later writes got status 4, every server message named the client's channel, and the session went on. `psftp` stops at the first error, so channel messages are not applicable to it. The runs with a read-only account and a closed handle tested other error paths, not the limit |
-| What does the message mean? | WinSCP prints the first 32-bit field of the packet. Its first channel id is 256. PuTTY's reader returns 0 for a packet shorter than 4 bytes. So the packet had recipient 0 **or** a body shorter than 4 bytes |
-| Is the packet the server's? | Probably, as an inference with no capture: with the cipher and MAC of the run (aes128-ctr, HMAC-SHA-256) a packet changed on the way would have failed the MAC first |
-| Does the code send one? | None that it read. The refused write takes the same path as an accepted one, except for the status text, and every data packet is addressed to the channel's peer id, which is set once when the channel opens |
-| Where is it then? | **Not located.** The candidates are memory damage in the server that zeroes a field, a path that only WinSCP's traffic reaches, and the network path of the test. Each is a hypothesis, not a finding |
+The client sends four more writes after the first refused one, and then reports a channel message that it cannot accept.
+The drop was not reproduced without WinSCP, and the packet's origin is not located.
+The log values and the investigation are in the [record](sftp-validation.md).
 
 **What would settle it**, and what it needs:
 
@@ -399,63 +364,40 @@ What the log shows (WinSCP 6.7 Debug 1 log, run of 7 November 2026, log B):
 | --- | --- |
 | The same WinSCP upload against a debug image with wolfSSH logging on (a build setting, `DEBUG_WOLFSSH`, which needs no edit to wolfSSH, as the investigation used on a scratch copy), and the server log | The tester at the Windows machine, and a rebuilt image |
 | The same upload with PuTTY's `psftp.exe -sshrawlog`, which logs the decrypted packet that breaks the session | The tester at the Windows machine |
-| A diagnostic log of the peer channel and payload size inside wolfSSH's data send | **A patch to wolfSSH, which needs the owner's approval**, as issue #194 says, even for a scratch build |
+| A diagnostic log of the peer channel and payload size inside wolfSSH's data send | **A patch to wolfSSH, which needs the owner's approval**, even for a scratch build |
 
-**Not run:** a retry of the same upload (it would find the partial file), an upload past the limit as the write-only role, an area with no partial suffix, and any WinSCP other than 6.7.
+**Not shown:** a retry of the same upload (it would find the partial file), an upload past the limit as the write-only role, an area with no partial suffix, and any WinSCP other than 6.7.
 
 ## Decisions for review
 
-Each was taken without asking, as the narrow and safer choice.
+These were taken without the owner, and apply until the owner changes them.
+Their reasons and alternatives are in the [record](sftp-validation.md).
 
-| # | Decision | Why | Alternative |
-| --- | --- | --- | --- |
-| 1 | A refused `OPEN` is a general failure | No other path without a patch, and it hides denial from absence | Ask the owner to approve a wolfSSH patch |
-| 2 | The port is selected, not the mount fallback | It works | None needed |
-| 3 | A composition opts in with `CRUX_SSH_SFTP_FILE_SERVICE`, and without it SFTP is refused | So the settings probe and #192 keep linking with no file system, and an image that forgets is closed. No shared file changes | Default on, and the probe opts out, one line in a shared file |
-| 4 | 2 files and 2 listings per session, 4 sessions | Each tested client holds one at a time | Larger, at the cost of one session starving others |
-| 5 | A listing holds its service handle from `OPENDIR`, not from the first read | wolfSSH turns a read failure into an empty list, so a busy service would look like an empty area, and a sync tool could act on that. A wrong listing is worse than a stalled one. **The cost is that a viewer can stop an administrator listing, up to the session's absolute limit** | Take it at the first read, with a chance of false empty lists. Or a composition raises `CRUX_FILE_SERVICE_DIR_MAX`, which only helps with `CRUX_FILE_DIR_POOL_SIZE` raised too: File's pool is 2, and without that a second listing takes the handle that the stale rule needs. Neither removes the risk, as each session can hold two |
-| 6 | `wolfSSH_SFTP_SetConfinePath` is not used | At `/` it has no effect, and the second defence is `resolve` | Put the areas under a prefix, which changes what clients see |
-| 7 | Flag sets the service states no meaning for are refused | Narrow | Follow POSIX for each |
-| 8 | `SETSTAT` is accepted with no effect for an area the session can see, with no file check | A write-only client must finish an upload, and it costs no storage | Check the file, which breaks write-only uploads |
-| 9 | Size and owner in `SETSTAT` are `OP_UNSUPPORTED` | Silently ignoring a truncate would be a false success | Accept them |
-| 10 | `WOLFSSH_MAX_FILENAME` is 256, up from the refusing port's 64 | 64 could not hold the 80 bytes the service accepts, and more room means more long names get a refusal and not a disconnect | Lower, for the stack |
-| 11 | A refused name reaches the service by cutting the first component, only to record the event, with a `stat` if the session may read and a rename of the text onto itself if it may only write | `resolve` is the only parser and emits nothing, and the contract wants the event. The text goes only to the rule that refuses it, and the path is refused whatever the answer | Skip the event |
-| 12 | Every request that reaches the port counts as activity, refused ones included | It is a client that is there, and the absolute limit still applies | Count only those that succeed |
-| 13 | Rights: file `0644`, `0444` or `0200`, area `0755`, `0555` or `0300`, root `0555` | The design derives them from the session, and these are never all set, which WinSCP would read as a link | Other values |
-| 14 | A Linux proof server and its cases live in `tests/ssh/sftp/openssh` | The issue asks for proof first, and #192 did not exist when this began. It builds only from its script. It stays because a run takes seconds, and because only it can look at the medium itself | Remove it now that the image runs |
-| 15 | The `native_sim` image is in `tests/ssh/sftp/native_sim`, and reuses #192's test Access ports and keys by path | So that it stays within the files of #194, and adds no copy of them. It needs the provider, which `main` holds since #265, and on a tree without it the script says so | Add cases to `tests/zephyr/ssh_provider`, as #192's document suggests, which changes #192's files |
-| 16 | The port records direct use of a hidden area with a service `stat` that stops at the permission, and sends `REMOVE` and `RENAME` of an area to the service with an empty name | So that Hiding holds with no new interface, and the one rule that decides stays in the service | A new service call for each |
-| 17 | No new event identifier for the refusals with none, and a rule outside the file service does not emit one | The event port is the service's, and a new identifier changes the service and #182, outside the files of #194 | Add identifiers in [#270](https://github.com/wonny-labs/crux/issues/270), as a shared change under G-A and #182 |
-| 18 | The upload past the per-file limit is documented as a limit, and no code changes for it | No cause was found, so a change would be a guess. A debug build with wolfSSH logging needs no wolfSSH edit. Only a diagnostic patch inside wolfSSH would, and that needs the owner's approval | A diagnostic wolfSSH build, or a composition change (a larger window, which costs heap per connection), neither with evidence that it helps |
-
-## Follow-ups on #179
-
-They are in the file service, outside the files of #194, and none blocks this.
-
-| Item | Effect here |
+| # | Decision |
 | --- | --- |
-| A STAT hook test for `rename` during the stale rule | None. It is a test of the service |
-| `scripts/test-file-service.sh` was not in CI | Done: the host job runs it since 2026-11-18 |
-| A client removal during the stale rule gives one false `ERR_LIMIT`, and a retry succeeds | One write can fail with "Write File Error". An SFTP client stops that transfer, and a retry resumes it. The service's rule stands |
-
-## Acceptance
-
-| Criterion of #194 | State |
-| --- | --- |
-| Prove the port first | **Met**, with the unedited wolfSSH handlers |
-| Attributes, directory reads and permission errors | **Met**. `WOLFSSH_SFTP_ERRNO` does not exist, and permission errors are as above |
-| Virtual root and direct write mode | **Met** |
-| Confinement as a second defence | **Not as written**: [decision 6](#decisions-for-review) |
-| Traversal, permission, capacity and disconnect with OpenSSH on `native_sim` | **Met** on `main`, with the provider as merged in #265: 28 cases and the idle case |
-| Rename and partial files follow the file service | **Met** on Host, on Linux and on `native_sim`. The stale rule's removal is Host only |
-| A recorded decision if the port cannot do this | **Recorded**: it can, and the fallback is not selected |
-| WinSCP | **A first run and a second, short run are recorded, and two things stay open.** WinSCP 6.7 on Windows 11 ran against the `native_sim` image of `main` on 7 November 2026 (see [the first run](#the-first-run), [predicted and observed](evidence/sftp-winscp-runs.md#predicted-and-observed) and [a second run](evidence/sftp-winscp-runs.md#a-second-run-with-keepalive-on)). Rows 1 to 7 and 10 to 12 matched, and row 13 is consistent as an outcome only (server side, mechanism not shown by the run). **Open:** an upload past the per-file limit drops the session, cause not understood ([the limit](#an-upload-past-the-per-file-limit-with-winscp)); and download and delete as the write-only role were not run. **Run once:** keepalive on, with no WinSCP log and no decoded packets. Why a write-only upload to an existing name is refused is consistent with an exclusive create and is not recorded as a decision |
+| 1 | A refused `OPEN` is a general failure |
+| 2 | The port is selected, not the mount fallback |
+| 3 | A composition opts in with `CRUX_SSH_SFTP_FILE_SERVICE`, and without it SFTP is refused |
+| 4 | 2 files and 2 listings per session, 4 sessions |
+| 5 | A listing holds its service handle from `OPENDIR`, not from the first read |
+| 6 | `wolfSSH_SFTP_SetConfinePath` is not used |
+| 7 | Flag sets the service states no meaning for are refused |
+| 8 | `SETSTAT` is accepted with no effect for an area the session can see, with no file check |
+| 9 | Size and owner in `SETSTAT` are `OP_UNSUPPORTED` |
+| 10 | `WOLFSSH_MAX_FILENAME` is 256, up from the refusing port's 64 |
+| 11 | A refused name reaches the service by cutting the first component, only to record the event, with a `stat` if the session may read and a rename of the text onto itself if it may only write |
+| 12 | Every request that reaches the port counts as activity, refused ones included |
+| 13 | Rights: file `0644`, `0444` or `0200`, area `0755`, `0555` or `0300`, root `0555` |
+| 14 | A Linux proof server and its cases live in `tests/ssh/sftp/openssh` |
+| 15 | The `native_sim` image is in `tests/ssh/sftp/native_sim`, and reuses the provider test image's Access ports and keys by path |
+| 16 | The port records direct use of a hidden area with a service `stat` that stops at the permission, and sends `REMOVE` and `RENAME` of an area to the service with an empty name |
+| 18 | The upload past the per-file limit is a [documented limit](#an-upload-past-the-per-file-limit-with-winscp), with no code change |
 
 ## How to run
 
-| Command | Needs | Result here |
-| --- | --- | --- |
-| `ctest -R '^Ssh\.sftp'` in the Host build | Nothing more | In the PR |
-| `scripts/test-ssh-sftp-openssh.sh` | `wolfssl` and `wolfssh` at their pins, `ssh`, `sftp`, `openssl` | In the PR |
-| `scripts/test-ssh-sftp-native.sh` | That, and `fatfs`. The provider is in `main` since #265 | In the PR |
-| `scripts/test-ssh-wolf-settings.sh --target --native`, then `scripts/test-ssh-sftp-compile.sh` | The `crux-secure-management` west group | In the PR |
+| Command | Needs |
+| --- | --- |
+| `ctest -R '^Ssh\.sftp'` in the Host build | Nothing more |
+| `scripts/test-ssh-sftp-openssh.sh` | `wolfssl` and `wolfssh` at their pins, `ssh`, `sftp`, `openssl` |
+| `scripts/test-ssh-sftp-native.sh` | The same, and `fatfs` |
+| `scripts/test-ssh-wolf-settings.sh --target --native`, then `scripts/test-ssh-sftp-compile.sh` | The `crux-secure-management` west group |

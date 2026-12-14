@@ -38,8 +38,17 @@ Crux has two starting points for a product: this application template, and the [
 
 ## Start a product
 
-You need a clone of `crux` at the commit to start from, in a folder named `crux`, and the tools of Crux's [Getting started](https://github.com/wonny-labs/crux/blob/main/docs/getting-started.md) page.
-Run these commands in the folder that holds the clone. That folder must not be inside another west workspace: otherwise `west init` stops with "already initialized". Unset `ZEPHYR_BASE` if it points into a west workspace: west also searches from it, and stops with "already initialized" when it does. The Dev Container of Crux mounts Crux's own west workspace at `/workspace`, so make the product workspace outside it. The container keeps only `/workspace` and its named volumes across a rebuild (`workspaceMount` and `mounts` in `.devcontainer/devcontainer.json` in `crux`): a product workspace anywhere else in the container, such as the home folder of the container's user, is lost when the container is rebuilt.
+You need the tools of Crux's [Getting started](https://github.com/wonny-labs/crux/blob/main/docs/getting-started.md) page and a clone of `crux` at the commit to start from, in a folder named `crux`.
+
+- **Where.** Make a new, empty folder, for example `~/products`, clone `crux` into it, and run the commands below in it.
+  That folder must not be inside another west workspace: otherwise `west init` stops with "already initialized".
+  So do not use the parent folder of a Crux development clone: the set-up of Crux makes that folder a west workspace.
+  Unset `ZEPHYR_BASE` if it points into a west workspace: west also searches from it, and stops with "already initialized" when it does.
+- **Not in the Dev Container.** In Crux's Dev Container, `/workspace` is Crux's own west workspace, so the product workspace cannot be under it.
+  The container keeps only `/workspace` and its named volumes across a rebuild (`workspaceMount` and `mounts` in `.devcontainer/devcontainer.json` in `crux`): a product workspace anywhere else in the container, such as the home folder of the container's user, is lost when the container is rebuilt.
+- **Where Crux comes from.** The copy's `west.yml` has the `crux` remote, whose `url-base` is `https://github.com/wonny-labs`, and west fetches Crux from `<url-base>/crux` (west v1.5.0, `west/manifest.py`).
+  If your clone of `crux` comes from another server, set that `url-base` in `product-workspace/product-x/west.yml` to the address that holds the `crux` repository there, without `/crux`. Do it after the `cp` command and before `west update`.
+  The commented `acme` remote in the same file shows the form.
 
 ```sh
 mkdir product-workspace
