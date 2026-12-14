@@ -55,5 +55,8 @@ PY
 python crux/scripts/framework/budgets/delta.py --measurement measurement.json \
   --baseline crux/tests/framework/fixture/image/budgets/baseline.json \
   | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" || echo "warning: the size delta was not compared"
+# The ROM and RAM table per area is advisory too: it never fails the job.
+python crux/scripts/framework/budgets/components.py --build-dir "$build" \
+  | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" || echo "warning: the footprint per area was not printed"
 python crux/scripts/framework/budgets/check.py --measurement measurement.json \
   --limits crux/tests/framework/fixture/image/budgets/limits.json
