@@ -371,12 +371,49 @@ config CRUX_UPDATE_AGENT
 config CRUX_UPDATE_AGENT_COUNTER_STORE
     bool
     help
-      Selected by a provider of the update agent's security counter store, its corrupt-store
-      report and its provisioning caller (components/update_agent/src/update_agent_port.h). The
-      provider keeps two independent copies, and its storage must survive a product reset and any
-      erase of product data: it must not share storage with the attempt record, the settings or a
-      file system that a factory reset erases. Crux has no such provider yet; the native_sim test
+      Selected by a provider of the update agent's security counter store
+      (components/update_agent/src/update_agent_port.h). The provider keeps two independent
+      copies, and its storage must survive a product reset and any erase of product data: it must
+      not share storage with the attempt record, the settings or a file system that a factory
+      reset erases. The composition also supplies the corrupt-store report and calls the
+      provisioning step. CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH selects it; the native_sim test
       application selects it with a fake store.
+
+config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
+    bool "Experimental: two-copy security counter store on a dedicated partition"
+    depends on CRUX_UPDATE_AGENT && FLASH_MAP && FLASH_PAGE_LAYOUT
+    depends on $(dt_nodelabel_enabled,crux_update_counter_partition)
+    select CRUX_UPDATE_AGENT_COUNTER_STORE
+    help
+      Experimental (docs/update-agent-contract.md). Keeps the update agent's stored minimum in two
+      copies on the partition crux_update_counter_partition, for example in the eMMC user area
+      through the crux,flash-disk driver: at least four erase pages of one size, each copy in two
+      record slots at the two ends of the partition, a record with its own sequence number and
+      CRC-32, read back after every write. The partition must start on a native unit and hold at
+      least four native units (CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT), and each
+      erase page must be a whole number of native units. Keep the partition out of every file
+      system, settings area and factory-reset erase. The composition still supplies the
+      corrupt-store report (crux_update_port_counter_corrupt()) and calls the provisioning step.
+
+      Security limit: the CRC detects damage, not tampering. Anyone who can write the eMMC user
+      area can forge a record, erase both copies or restore an older image of the partition, and
+      so lower the floor; erasing both copies lowers it to the running image's counter without
+      a security event. This store does not meet the contract's requirement that only trusted
+      code may write the store. RPMB, with the closed security configuration, is the planned
+      remedy.
+
+config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT
+    int "Largest unit a torn write may damage on the counter partition, in bytes"
+    depends on CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
+    default 4096
+    range 512 1048576
+    help
+      The device's native unit: the largest range that one torn write may leave indeterminate
+      (for an eMMC, its native sector; 4096 is the unit the eMMC trailer replay models). The
+      build refuses a partition that does not start on it or holds fewer than four of it, and
+      the store refuses an erase page that is not a whole number of it, so a torn write cannot
+      reach a second slot or the other copy. The value for a product's eMMC part is not
+      verified.
 
 config CRUX_UPDATE_AGENT_COUNTER
     bool "Experimental: refuse an image whose security counter is below the stored minimum"

@@ -18,7 +18,8 @@ target_include_directories(crux_update_agent_api INTERFACE include)
 target_link_libraries(crux_update_agent_api INTERFACE crux_image_state_api)
 
 set(CRUX_UPDATE_AGENT_CORE_SOURCES src/update_agent.c src/update_agent_image.c
-    src/update_agent_record_codec.c src/update_agent_der.c src/update_agent_keys.c)
+    src/update_agent_record_codec.c src/update_agent_der.c src/update_agent_keys.c
+    src/update_agent_counter_store.c)
 list(TRANSFORM CRUX_UPDATE_AGENT_CORE_SOURCES PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
 set(CRUX_UPDATE_AGENT_CORE_SOURCES "${CRUX_UPDATE_AGENT_CORE_SOURCES}" CACHE INTERNAL
     "Portable update agent core sources")

@@ -107,6 +107,16 @@ target_compile_options(update_agent_encoding PRIVATE -Wall -Wextra -Wpedantic -W
 add_test(NAME UpdateAgent.encoding COMMAND update_agent_encoding)
 set_tests_properties(UpdateAgent.encoding PROPERTIES TIMEOUT 20)
 
+# The two-copy security counter store that the Zephyr flash-area provider uses, over a fake medium
+# that cuts the power at every write and erase. Pure functions of the core library.
+add_executable(update_agent_counter_store test_counter_store.c harness.c)
+target_include_directories(update_agent_counter_store PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+    ${UPDATE_AGENT_DIR}/src)
+target_link_libraries(update_agent_counter_store PRIVATE crux::update_agent)
+target_compile_options(update_agent_counter_store PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME UpdateAgent.counter_store COMMAND update_agent_counter_store)
+set_tests_properties(UpdateAgent.counter_store PROPERTIES TIMEOUT 60)
+
 # The trusted key rule of the PSA verify provider (active and standby key, fail closed), over a fake
 # verify function. A pure function of the core library.
 add_executable(update_agent_keys test_keys.c harness.c)
