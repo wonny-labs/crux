@@ -325,6 +325,21 @@ class Readme(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_the_steps_run_in_a_new_folder_not_in_the_development_workspace(self):
+        # The parent folder of a Crux development clone is Crux's own west workspace, so the steps
+        # cannot run "in the folder that holds the clone" of the normal layout.
+        text = (TEMPLATE / "README.md").read_text().split("\n## Start a product\n", 1)[1].split("```sh", 1)[0]
+        self.assertNotIn("in the folder that holds the clone", text)
+        self.assertIn("new, empty folder", text)
+        self.assertIn("parent folder of a Crux development clone", text)
+
+    def test_the_steps_say_where_the_copy_fetches_crux_from(self):
+        # A team whose Crux comes from another Git host must change the remote before west update.
+        text = (TEMPLATE / "README.md").read_text().split("\n## Start a product\n", 1)[1].split("```sh", 1)[0]
+        remote = re.search(r"url-base: (\S+)", (TEMPLATE / "west.yml").read_text()).group(1)
+        self.assertIn(f"`{remote}`", text)
+        self.assertIn("`url-base`", text)
+
     def test_the_readme_states_the_decisions_of_the_template(self):
         text = (TEMPLATE / "README.md").read_text()
         for phrase in ("full commit SHA", "template-revision", "never reach a copy", "criteria 19 and 38",

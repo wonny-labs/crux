@@ -81,8 +81,10 @@ class BoardContainerConfigTest(unittest.TestCase):
             "source=crux-host-cache,target=/opt/crux-cache,type=volume",
             "source=crux-vscode-extensions,target=/home/vscode/.vscode-server/extensions,type=volume",
         ])
-        for argument in ("--platform=linux/amd64", "--memory=4g", "--cpus=2"):
-            self.assertIn(argument, self.config["runArgs"])
+        self.assertIn("--platform=linux/amd64", self.config["runArgs"])
+        # No CPU or memory limit: the container uses what Docker or the WSL2 virtual machine offers.
+        for argument in self.config["runArgs"]:
+            self.assertFalse(argument.startswith(("--memory", "--cpus", "-m=")), argument)
         self.assertEqual(self.config["remoteUser"], "vscode")
 
     def test_dockerfile_keeps_the_base_image_and_leaves_downloads_to_the_script(self):

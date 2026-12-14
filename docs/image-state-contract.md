@@ -78,7 +78,7 @@ The record fixes the decisions and leaves some details open. The implementation 
 ## Known limits
 
 - A power cut after `requested` was set and before the request writes landed reports `REVERTED` for an image that never ran: the newer image is erased at the next reset and the record cannot tell the cases apart. The error is on the safe side (the agent retries). Case O8 pins it.
-- A request that fails after the magic write leaves the slot `PENDING_TEST`, and a repeat returns `OK` without writing. Whether a slot without the swap information boots as a test is a property of the real bootloader and is **Not verified**. The Host model does not read the swap information.
+- A request that fails after the magic write leaves the slot `PENDING_TEST`, and a repeat returns `OK` without writing. Under RAM load with revert, MCUboot 2.5.2's request is the magic alone (the revert variant of `boot_set_next`), and its `boot_select_or_erase` decides on the magic, `copy_done` and `image_ok` only, so such a slot is tried (**Verified on pinned source**, `boot/bootutil/src/bootutil_public.c` and `loader.c` at `d7a6b3d9`; not shown on a board). The Host model writes the swap information as a second step and does not read it.
 - The Host model does not erase an image whose load fails, as the real loader does. It models a validation failure only.
 - The contract checks no permission. A management adapter checks access before the update agent calls it.
 - Where the attempt record lives and how it survives a power cut is the update agent's design: NVS on a dedicated partition ([update agent contract](update-agent-contract.md)).

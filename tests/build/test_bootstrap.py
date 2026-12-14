@@ -8,6 +8,7 @@ modes, not that the real downloads or builds work.
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -61,14 +62,18 @@ fi
 echo "unexpected python3 $*" >&2
 exit 3
 """)
+        self.host_arguments = root / "host-arguments"
         self.stub(self.repo / "scripts" / "bootstrap-host.sh", f"""
 echo "host CRUX_HOST_PRESET=${{CRUX_HOST_PRESET:-}}" >> "{log}"
+echo "$*" > "{self.host_arguments}"
 echo "configuring the host build"
 # FAKE_HOST_GATE: hold the step until that file exists, so a test can look at a running bootstrap.
 if [ -n "${{FAKE_HOST_GATE:-}}" ]; then
     : > "$FAKE_HOST_GATE.waiting"
     while [ ! -e "$FAKE_HOST_GATE" ]; do sleep 0.05; done
 fi
+# FAKE_HOST_SILENT_SECONDS: print nothing for that long, as a download without progress does.
+[ -z "${{FAKE_HOST_SILENT_SECONDS:-}}" ] || sleep "$FAKE_HOST_SILENT_SECONDS"
 exit "${{FAKE_HOST_STATUS:-0}}"
 """)
         sdk = self.cache / "sdk" / "zephyr-sdk-1.0.1"
@@ -203,10 +208,12 @@ exit "${{FAKE_WEST_COMPLETION_STATUS:-1}}"
         self.assertIn("bootstrap: host FAILED (exit 7)", result.stderr)
         self.assertIn("scripts/bootstrap.sh host", result.stderr)
         self.assertIn(str(self.cache / "bootstrap" / "host.log"), result.stderr)
-        # One line names the failure, its log, the rerun command and the doc section; no list of causes.
+        # One line names the failure, its time, its log, the rerun command and the doc section; no list of causes.
         report = [line for line in result.stderr.splitlines() if line.startswith("bootstrap:")]
-        self.assertEqual(report, [f"bootstrap: host FAILED (exit 7). Log: {self.cache / 'bootstrap' / 'host.log'}. "
-                                  "Rerun: scripts/bootstrap.sh host. See docs/getting-started.md, section 6."])
+        self.assertEqual(len(report), 1, report)
+        self.assertRegex(report[0], r"^bootstrap: host FAILED \(exit 7\) after \d+s\. " + re.escape(
+            f"Log: {self.cache / 'bootstrap' / 'host.log'}. "
+            "Rerun: scripts/bootstrap.sh host. See docs/getting-started.md, section 6.") + "$")
         self.assertIn("configuring the host build", (self.cache / "bootstrap" / "host.log").read_text())
 
     def test_keep_going_runs_the_rest_and_exits_zero(self):
@@ -222,6 +229,69 @@ exit "${{FAKE_WEST_COMPLETION_STATUS:-1}}"
         self.log.unlink()
         self.assertOk(self.run_bootstrap())
         self.assertEqual(self.calls(), ["host CRUX_HOST_PRESET=host-debug", "zephyr --install-sdk"])
+
+    def test_steps_are_numbered_and_say_what_they_fetch_and_from_where(self):
+        result = self.run_bootstrap()
+        self.assertOk(result)
+        headers = re.findall(r"^== bootstrap \[(\d)/(\d)\] (\w+): (.*)$", result.stdout, re.M)
+        self.assertEqual([h[:3] for h in headers], [("1", "3", "tools"), ("2", "3", "host"), ("3", "3", "zephyr")])
+        self.assertIn("PyPI", headers[0][3])
+        self.assertIn("GoogleTest", headers[1][3])
+        self.assertIn("github.com", headers[2][3])
+        self.assertIn("Zephyr SDK", headers[2][3])
+        result = self.run_bootstrap("host", CRUX_BOOTSTRAP_FORCE="1")
+        self.assertRegex(result.stdout, r"(?m)^== bootstrap \[2/2\] host: ")
+
+    def test_each_step_reports_its_time(self):
+        result = self.run_bootstrap()
+        self.assertOk(result)
+        for step in ("tools", "host", "zephyr"):
+            self.assertRegex(result.stdout, rf"bootstrap: {step} ok \(\d+s\)")
+
+    def test_a_heartbeat_below_one_second_is_refused(self):
+        # sleep 0 would print a line in a tight loop; a value that is not a number would end the heartbeat.
+        for value in ("0", "-1", "abc", "0.5"):
+            with self.subTest(value=value):
+                result = self.run_bootstrap("host", CRUX_BOOTSTRAP_HEARTBEAT=value)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("CRUX_BOOTSTRAP_HEARTBEAT", result.stderr)
+                self.assertEqual(self.calls(), [])
+
+    def test_a_silent_step_prints_a_heartbeat_with_its_folder_size(self):
+        result = self.run_bootstrap("host", FAKE_HOST_SILENT_SECONDS="3", CRUX_BOOTSTRAP_HEARTBEAT="1")
+        self.assertOk(result)
+        beats = [line for line in result.stdout.splitlines() if "still running" in line]
+        self.assertTrue(beats, result.stdout)
+        self.assertRegex(beats[0], r"^bootstrap: \[2/2\] host still running: \d+s, .*\d+ [KMG]B")
+        # The heartbeat goes to the terminal only; the step's log keeps the step's own output.
+        self.assertNotIn("still running", (self.cache / "bootstrap" / "host.log").read_text())
+
+    def test_a_step_with_output_prints_no_heartbeat(self):
+        result = self.run_bootstrap("host", CRUX_BOOTSTRAP_HEARTBEAT="5")
+        self.assertOk(result)
+        self.assertNotIn("still running", result.stdout)
+
+    def test_the_summary_gives_the_total_time_the_rerun_command_and_the_container_log(self):
+        result = self.run_bootstrap("--keep-going", FAKE_ZEPHYR_STATUS="4")
+        self.assertOk(result)
+        summary = result.stdout[result.stdout.index("bootstrap: summary"):]
+        self.assertRegex(summary, r"bootstrap: summary after \d+s: tools ok, host ok, zephyr FAILED \(exit 4\)")
+        self.assertIn("Rerun: scripts/bootstrap.sh", summary)
+        self.assertIn("Dev Containers: Show Container Log", summary)
+        self.assertIn(str(self.cache / "bootstrap"), summary)
+
+    def test_the_host_step_only_configures_and_the_summary_names_the_host_check(self):
+        # Creation prepares the environment; building and testing is the developer's first command.
+        result = self.run_bootstrap("host")
+        self.assertOk(result)
+        self.assertEqual(self.host_arguments.read_text().split(), ["--configure-only"])
+        summary = result.stdout[result.stdout.index("bootstrap: summary"):]
+        self.assertIn("scripts/check-host.sh", summary)
+
+    def test_the_summary_follows_a_stop_on_failure(self):
+        result = self.run_bootstrap(FAKE_HOST_STATUS="7")
+        self.assertEqual(result.returncode, 1)
+        self.assertRegex(result.stdout, r"bootstrap: summary after \d+s: tools ok, host FAILED \(exit 7\)")
 
     def test_failed_tools_skip_the_steps_that_need_them(self):
         result = self.run_bootstrap("--keep-going", FAKE_PIP_STATUS="1")

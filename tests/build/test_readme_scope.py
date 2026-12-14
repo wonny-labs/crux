@@ -150,6 +150,13 @@ class ReadmeScopeTest(unittest.TestCase):
                     self.assertIn(warning, paragraph.split("Reopen in Container", 1)[0])
         self.assertEqual("", unresolved(ROOT, warning[1:-1]))
 
+    def test_quick_start_names_the_organisation_ca_step_before_the_container(self):
+        text = README.read_text(encoding="utf-8")
+        quick = text.split("\n## Quick start\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("(.devcontainer/certs/README.md)", quick)
+        self.assertLess(quick.index("(.devcontainer/certs/README.md)"), quick.index("open the Dev Container"))
+        self.assertEqual("", unresolved(ROOT, ".devcontainer/certs/README.md"))
+
     def test_reader_facing_text_says_linux_not_host(self):
         text = re.sub(r"`[^`]*`", "", README.read_text(encoding="utf-8"))
         self.assertNotRegex(text, r"Linux Host|Host \(Linux\)|\bHost\b")
