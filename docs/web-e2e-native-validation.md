@@ -40,7 +40,7 @@ and Crux promises no product-ready interface.
 | 6 | Results distinguish mock, Host, `native_sim` and physical evidence | **Met** | [Results](#results), and each result file names its target |
 
 **No CI workflow runs `e2e-mbed` or `e2e-wolf`.** The `native_sim` evidence here is the worker's local run only. A
-workflow would need Node.js 24.22.2 through `setup-node`, `npm ci` and the Angular build, Chrome, and the west workspace
+workflow would need Node.js 24.24.0 through `setup-node`, `npm ci` and the Angular build, Chrome, and the west workspace
 with the Mbed projects, in one job: `psa-crypto.yml` has the workspace and no Node.js, and `web.yml` has Node.js and
 Chrome and no workspace. That is a `.github` change, which needs its own approval.
 
