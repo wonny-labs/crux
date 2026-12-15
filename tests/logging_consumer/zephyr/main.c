@@ -6,8 +6,9 @@ int main(void)
         return 1;
     if (logging_cpp_record(2, -7) != CRUX_OK)
         return 2;
-    if (logging_consumer_state(true) != CRUX_OK)
+    if (logging_consumer_state(true) != CRUX_OK) {
         return 3;
+    }
     /* These statuses acknowledge attempts, not completed UART transmission.
      * Native logging continues on its own worker; there is no public drain. */
     return 0;

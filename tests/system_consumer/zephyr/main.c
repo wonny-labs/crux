@@ -9,8 +9,9 @@ int main(void)
 {
     if (system_consumer_boot(&boot_diagnostics) != CRUX_OK ||
         system_runtime_observe(&c_observation) != CRUX_OK ||
-        system_cpp_observe(&cpp_observation) != CRUX_OK)
+        system_cpp_observe(&cpp_observation) != CRUX_OK) {
         return 1;
+    }
     if (IS_ENABLED(CONFIG_BOARD_NATIVE_SIM)) {
         if (boot_diagnostics.initial_cause_status != CRUX_OK ||
             c_observation.cause_status != CRUX_OK || cpp_observation.cause_status != CRUX_OK ||
