@@ -63,7 +63,7 @@ int fixture_last_stop_reason(void);
 uint32_t fixture_counter(void);
 
 /* The device state and a service's health, as the fixture reads them through its context. */
-crux_framework_state_t fixture_controller_state(void);
+crux_framework_state_t fixture_device_state(void);
 crux_framework_health_t fixture_health(crux_framework_service_t service);
 
 #endif

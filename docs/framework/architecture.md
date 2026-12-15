@@ -142,7 +142,7 @@ through Crux System, and in the fault exception of a Cortex-M by halting, so tha
 resets the device; with no armed watchdog the halt is final. Consecutive fault
 resets lead to safe mode, which leaves out time synchronisation and the application, and the serial command
 `recovery exit` leaves it through Crux Reboot with the operator reset marker. The rules are portable C with host
-tests (`framework/src/boot_record.c`, `supervision.c`, `controller_state.c`, `reboot_policy.c`), the threads, the
+tests (`framework/src/boot_record.c`, `supervision.c`, `device_state.c`, `reboot_policy.c`), the threads, the
 task watchdog, the retained region and the fatal error handler are in `framework/ports/zephyr`, and the status items and
 commands are in `framework/compose/supervision_start.c`. The status service shows the device state, the boot
 counter, the watchdog state, the last-fault record and the thread with the least unused stack. Which reset cause

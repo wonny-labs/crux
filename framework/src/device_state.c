@@ -1,33 +1,33 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-#include "controller_state.h"
+#include "device_state.h"
 
 static bool service_ok(service_health_t health)
 {
     return health == SERVICE_HEALTHY;
 }
 
-crux_framework_controller_state_t
-crux_framework_controller_decide_state(const crux_framework_controller_inputs_t *inputs)
+crux_framework_device_state_t
+crux_framework_device_decide_state(const crux_framework_device_inputs_t *inputs)
 {
     if (inputs == NULL) {
-        return CRUX_FRAMEWORK_CONTROLLER_STARTING;
+        return CRUX_FRAMEWORK_DEVICE_STARTING;
     }
     if (inputs->safe_mode) {
-        return CRUX_FRAMEWORK_CONTROLLER_RECOVERY;
+        return CRUX_FRAMEWORK_DEVICE_RECOVERY;
     }
     if (!inputs->startup_done) {
-        return CRUX_FRAMEWORK_CONTROLLER_STARTING;
+        return CRUX_FRAMEWORK_DEVICE_STARTING;
     }
     if (!inputs->watchdog_armed && !inputs->watchdog_optional) {
-        return CRUX_FRAMEWORK_CONTROLLER_DEGRADED;
+        return CRUX_FRAMEWORK_DEVICE_DEGRADED;
     }
     for (int service = 0; service < SERVICE_COUNT; service++) {
         if ((inputs->required & (1u << service)) != 0u && !service_ok(inputs->health[service])) {
-            return CRUX_FRAMEWORK_CONTROLLER_DEGRADED;
+            return CRUX_FRAMEWORK_DEVICE_DEGRADED;
         }
     }
-    return CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL;
+    return CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
 }
 
 static bool next_state(app_state_t from, app_event_t event, app_hold_t hold, app_state_t *to)
@@ -127,23 +127,23 @@ app_start_t crux_framework_app_start_decide(const app_start_inputs_t *inputs, ap
     return decision;
 }
 
-bool crux_framework_boot_success_conditions(crux_framework_controller_state_t state,
+bool crux_framework_boot_success_conditions(crux_framework_device_state_t state,
                                             app_state_t application)
 {
-    return state == CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL && application != APP_FAULT &&
+    return state == CRUX_FRAMEWORK_DEVICE_OPERATIONAL && application != APP_FAULT &&
            application != APP_HELD;
 }
 
-const char *crux_framework_controller_state_name(crux_framework_controller_state_t state)
+const char *crux_framework_device_state_name(crux_framework_device_state_t state)
 {
     switch (state) {
-    case CRUX_FRAMEWORK_CONTROLLER_STARTING:
+    case CRUX_FRAMEWORK_DEVICE_STARTING:
         return "starting";
-    case CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL:
+    case CRUX_FRAMEWORK_DEVICE_OPERATIONAL:
         return "operational";
-    case CRUX_FRAMEWORK_CONTROLLER_DEGRADED:
+    case CRUX_FRAMEWORK_DEVICE_DEGRADED:
         return "degraded";
-    case CRUX_FRAMEWORK_CONTROLLER_RECOVERY:
+    case CRUX_FRAMEWORK_DEVICE_RECOVERY:
         return "recovery";
     default:
         return "unknown";

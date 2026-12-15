@@ -533,12 +533,12 @@ ZTEST(base, test_10_a_watchdog_that_is_not_armed_degrades_the_device)
     for (int attempt = 0; attempt < 50; attempt++) {
         k_msleep(100);
         log = drain_log();
-        if (strstr(log, "controller state=degraded") != NULL) {
+        if (strstr(log, "device state=degraded") != NULL) {
             break;
         }
     }
-    zassert_not_null(strstr(log, "controller state=degraded"), "%s", log);
-    zassert_is_null(strstr(log, "controller state=operational"), "%s", log);
+    zassert_not_null(strstr(log, "device state=degraded"), "%s", log);
+    zassert_is_null(strstr(log, "device state=operational"), "%s", log);
 }
 
 /* The status service shows the copy of the reset cause that step 1 captured (POR, although the

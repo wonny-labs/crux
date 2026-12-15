@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The controller state, the application lifecycle and the start decision of the controller
+/* The device state, the application lifecycle and the start decision of the device
  * framework (specification sections 4.5 to 4.7; criterion 10). Plain C, no Crux or Zephyr include.
  */
 
@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "controller_state.h"
+#include "device_state.h"
 
 static int failures;
 static int checks;
@@ -26,9 +26,9 @@ static int checks;
 
 #define BIT(service) (1u << (service))
 
-static crux_framework_controller_inputs_t healthy(void)
+static crux_framework_device_inputs_t healthy(void)
 {
-    crux_framework_controller_inputs_t inputs;
+    crux_framework_device_inputs_t inputs;
 
     memset(&inputs, 0, sizeof inputs);
     inputs.startup_done = true;
@@ -39,57 +39,57 @@ static crux_framework_controller_inputs_t healthy(void)
     return inputs;
 }
 
-static void test_the_controller_states(void)
+static void test_the_device_states(void)
 {
-    crux_framework_controller_inputs_t inputs = healthy();
+    crux_framework_device_inputs_t inputs = healthy();
 
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_OPERATIONAL);
 
     inputs.startup_done = false;
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_STARTING);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_STARTING);
 
     inputs = healthy();
     inputs.safe_mode = true;
     inputs.watchdog_armed = false;
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_RECOVERY);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_RECOVERY);
     inputs.startup_done = false;
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_RECOVERY);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_RECOVERY);
 }
 
-static void test_only_a_required_service_degrades_the_controller(void)
+static void test_only_a_required_service_degrades_the_device(void)
 {
-    crux_framework_controller_inputs_t inputs = healthy();
+    crux_framework_device_inputs_t inputs = healthy();
 
     inputs.health[SERVICE_TIME] = SERVICE_DEGRADED;
     inputs.health[SERVICE_WEB] = SERVICE_FAILED;
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_OPERATIONAL);
 
     inputs.required = BIT(SERVICE_STORAGE) | BIT(SERVICE_TIME);
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_DEGRADED);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_DEGRADED);
 
     inputs.health[SERVICE_TIME] = SERVICE_HEALTHY;
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_OPERATIONAL);
 
     inputs.health[SERVICE_STORAGE] = SERVICE_FAILED;
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_DEGRADED);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_DEGRADED);
 
     inputs.health[SERVICE_STORAGE] = SERVICE_ABSENT;
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_DEGRADED);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_DEGRADED);
 }
 
 static void test_a_watchdog_that_is_not_armed_degrades_unless_the_build_allows_it(void)
 {
-    crux_framework_controller_inputs_t inputs = healthy();
+    crux_framework_device_inputs_t inputs = healthy();
 
     inputs.watchdog_armed = false;
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_DEGRADED);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_DEGRADED);
     inputs.watchdog_optional = true;
-    CHECK(crux_framework_controller_decide_state(&inputs) == CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL);
+    CHECK(crux_framework_device_decide_state(&inputs) == CRUX_FRAMEWORK_DEVICE_OPERATIONAL);
 }
 
 static void test_null_inputs_read_as_starting(void)
 {
-    CHECK(crux_framework_controller_decide_state(NULL) == CRUX_FRAMEWORK_CONTROLLER_STARTING);
+    CHECK(crux_framework_device_decide_state(NULL) == CRUX_FRAMEWORK_DEVICE_STARTING);
 }
 
 /* Every pair of section 4.5 that the table has, and a sample of those it has not. */
@@ -209,24 +209,20 @@ static void test_a_watchdog_that_does_not_arm_holds_the_application_in_a_product
 }
 
 /* Criterion 10: the counter does not clear while the application is in fault or held, nor while the
- * controller is not operational. */
+ * device is not operational. */
 static void test_the_successful_boot_conditions(void)
 {
-    CHECK(
-        crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_ABSENT));
-    CHECK(
-        crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_RUNNING));
-    CHECK(
-        crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_STOPPED));
-    CHECK(
-        !crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_FAULT));
-    CHECK(!crux_framework_boot_success_conditions(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL, APP_HELD));
-    for (int state = CRUX_FRAMEWORK_CONTROLLER_STARTING;
-         state <= CRUX_FRAMEWORK_CONTROLLER_RECOVERY; state++) {
-        if (state != CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL) {
-            CHECK(!crux_framework_boot_success_conditions((crux_framework_controller_state_t)state,
+    CHECK(crux_framework_boot_success_conditions(CRUX_FRAMEWORK_DEVICE_OPERATIONAL, APP_ABSENT));
+    CHECK(crux_framework_boot_success_conditions(CRUX_FRAMEWORK_DEVICE_OPERATIONAL, APP_RUNNING));
+    CHECK(crux_framework_boot_success_conditions(CRUX_FRAMEWORK_DEVICE_OPERATIONAL, APP_STOPPED));
+    CHECK(!crux_framework_boot_success_conditions(CRUX_FRAMEWORK_DEVICE_OPERATIONAL, APP_FAULT));
+    CHECK(!crux_framework_boot_success_conditions(CRUX_FRAMEWORK_DEVICE_OPERATIONAL, APP_HELD));
+    for (int state = CRUX_FRAMEWORK_DEVICE_STARTING; state <= CRUX_FRAMEWORK_DEVICE_RECOVERY;
+         state++) {
+        if (state != CRUX_FRAMEWORK_DEVICE_OPERATIONAL) {
+            CHECK(!crux_framework_boot_success_conditions((crux_framework_device_state_t)state,
                                                           APP_RUNNING));
-            CHECK(!crux_framework_boot_success_conditions((crux_framework_controller_state_t)state,
+            CHECK(!crux_framework_boot_success_conditions((crux_framework_device_state_t)state,
                                                           APP_ABSENT));
         }
     }
@@ -234,17 +230,17 @@ static void test_the_successful_boot_conditions(void)
 
 static void test_the_names(void)
 {
-    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_STARTING),
-                 "starting") == 0);
-    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL),
+    CHECK(strcmp(crux_framework_device_state_name(CRUX_FRAMEWORK_DEVICE_STARTING), "starting") ==
+          0);
+    CHECK(strcmp(crux_framework_device_state_name(CRUX_FRAMEWORK_DEVICE_OPERATIONAL),
                  "operational") == 0);
-    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_DEGRADED),
-                 "degraded") == 0);
-    CHECK(strcmp(crux_framework_controller_state_name(CRUX_FRAMEWORK_CONTROLLER_RECOVERY),
-                 "recovery") == 0);
+    CHECK(strcmp(crux_framework_device_state_name(CRUX_FRAMEWORK_DEVICE_DEGRADED), "degraded") ==
+          0);
+    CHECK(strcmp(crux_framework_device_state_name(CRUX_FRAMEWORK_DEVICE_RECOVERY), "recovery") ==
+          0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
-    CHECK(strcmp(crux_framework_controller_state_name((crux_framework_controller_state_t)9),
-                 "unknown") == 0);
+    CHECK(strcmp(crux_framework_device_state_name((crux_framework_device_state_t)9), "unknown") ==
+          0);
     CHECK(strcmp(crux_framework_app_state_name(APP_ABSENT), "absent") == 0);
     CHECK(strcmp(crux_framework_app_state_name(APP_NOT_INITIALISED), "not-initialised") == 0);
     CHECK(strcmp(crux_framework_app_state_name(APP_HELD), "held") == 0);
@@ -263,8 +259,8 @@ static void test_the_names(void)
 
 int main(void)
 {
-    test_the_controller_states();
-    test_only_a_required_service_degrades_the_controller();
+    test_the_device_states();
+    test_only_a_required_service_degrades_the_device();
     test_a_watchdog_that_is_not_armed_degrades_unless_the_build_allows_it();
     test_null_inputs_read_as_starting();
     test_the_application_transitions();

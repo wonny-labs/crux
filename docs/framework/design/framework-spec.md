@@ -199,7 +199,7 @@ The product's `main()`, or the base image's, calls the start function once; the 
 | 8 | Start time synchronisation, outside safe mode. | Time stays unsynchronised. |
 | 9 | Register the framework's command tables with `crux_cli_init()` and start the configured command line transports; `crux_cli_serial_start()` refuses a registry that is not ready (`components/cli/ports/zephyr/include/crux/cli_zephyr.h:36-40`). | Command line failed. |
 | 10 | Register the TLS key and certificate written by device preparation, from the TLS certificate module, then start sessions, web management and the listener. | Web management failed; without a device identity, web management stays off (step 4). |
-| 11 | Check the start prerequisites (section 4.7). | A start prerequisite is not healthy: the application is held, and the device isdegraded. |
+| 11 | Check the start prerequisites (section 4.7). | A start prerequisite is not healthy: the application is held, and the device is degraded. |
 | 12 | Unless in safe mode, with an application fault, with a start prerequisite that is not healthy, without an armed watchdog in a build that refuses it, or with no application: activate the application's registered channels and call the application's `start` (section 4.4). | Application fault, with the clean-up of a partial start (section 3.3). |
 
 Known deviation (project-specific workaround; no external source): the code runs steps 6, 7 and 10 as one step, "web management", with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS`, so a retained record names that step (`framework/src/framework.c`, table `steps`).
@@ -403,7 +403,7 @@ Outputs keep a safe state during and across a reset only through the board's har
 - **Boot counter**: counts consecutive fault resets and saturates at its maximum instead of wrapping.
 - **Safe mode entry**: after N consecutive fault resets (Kconfig, default 3) the next boot enters safe mode; a prepared device without its device identity also boots in safe mode (section 5.5).
 - **Safe-mode service set**: a recovery-oriented service set of network, storage, credential store, Access, configuration service (which web management needs), status, web management when the device identity exists, the serial command line and logging, plus the reset cause and last-fault record; no application, no time synchronisation and no optional service.
-- **Successful boot**: the device isoperational and the application state is neither fault nor held, both without interruption for the stable period (Kconfig); the period starts when both conditions hold and starts again when either ends, so the counter does not clear while the application is in fault or held.
+- **Successful boot**: the device is operational and the application state is neither fault nor held, both without interruption for the stable period (Kconfig); the period starts when both conditions hold and starts again when either ends, so the counter does not clear while the application is in fault or held.
 - **Counter reset**: a successful boot clears the counter, an authorised operator command clears it, or a different image boots; a fault reset after the counter cleared counts from one.
 - **Safe-mode exit**: an authorised operator command clears the counter and resets into a normal boot; a different image also boots normally.
 - **Fault resets in safe mode**: safe mode cannot escape a hang or fatal error in its own services; the device resets, the counter stays saturated, and safe mode repeats.
@@ -413,7 +413,7 @@ Comparable mechanisms: U-Boot's boot count limit (`CONFIG_BOOTCOUNT_LIMIT`, `boo
 
 ### 5.3 Storage or Access failure and factory reset (D15)
 
-- **Storage or Access failure**: device management that needs accounts stays off; the device isdegraded when storage or Access is a required service (section 4.7), or in recovery, and the serial log and the status service (where it runs) show the cause.
+- **Storage or Access failure**: device management that needs accounts stays off; the device is degraded when storage or Access is a required service (section 4.7), or in recovery, and the serial log and the status service (where it runs) show the cause.
   Access cannot reopen in the same boot (C9), so a replaced medium takes effect after a reset; recovery is device preparation again, or a factory reset by a physical-presence input if the product defines one.
 - **Factory reset** (SEC8): a command that needs a session with `access.manage` removes the files of the application data root, the persisted security events and the settings file, then erases the credentials (accounts) through Crux's credential store erase (at the pin), resets, and returns to first-account provisioning ([C9](framework-platform-gaps.md#c9-access-and-an-unusable-store)).
   The erase comes last, because it reopens first-account setup and leaves the store unusable until the reset; a power cut before the erase leaves the accounts in place, and one during the erase can leave a valid slot whose accounts come back, so the operator repeats the reset until the erase returns `CRUX_CREDENTIAL_OK` (Crux `credential_store_zephyr.h` at the pin; which copy of the accounts survives: not read).
@@ -482,7 +482,7 @@ The partition layout, image format, signing and the confirmation call come from 
 MCUboot reverts a test image that is not confirmed only when the device next resets (MCUboot test and revert); a test image that keeps running unconfirmed is not reverted.
 
 - **Health verdict** (framework): a test image is healthy when, during its trial, all of these hold, not uptime alone:
-  - the device isoperational;
+  - the device is operational;
   - every start prerequisite is healthy and every device management service that the build includes has started;
   - the application, when present, has been running for the stable period; an application that an operator stopped does not meet this condition until it has run again for the stable period;
   - the configuration loaded with a compatible version (section 5.4).
@@ -854,7 +854,7 @@ Framework MVP:
 | 20 | F3, R1 | Start timeout: a `native_sim` scenario in which `start` passes its deadline: the supervisor stops feeding, the record names the step, `safe_state` ran, and the image restarts. |
 | 21 | F3, R1 | Operator stop and restart: a `native_sim` scenario in which an operator stop calls `stop`, then `safe_state`, and releases the application's channels while the device stays operational; an operator start checks the start prerequisites, activates the channels again without calling `init`, and calls `start`; a `stop` that passes its deadline restarts the image. |
 | 22 | F3 | Partial start failure: a `native_sim` scenario in which a channel activation fails and one in which `start` returns an error: the activated channels are deleted, `safe_state` ran, the application is in fault, the device state is unchanged, and device management answers; host tests show that a requirement beyond the channel capacity and a duplicate name are refused in `init`. |
-| 23 | R4 | Required-service failure: a `native_sim` scenario in which a start prerequisite fails at boot: the application is held, the device isdegraded, and after the service recovers an operator start runs the application; and one in which a runtime dependency fails while the application runs: the change is reported through the status service and `ctx`, the application keeps running, and the device isdegraded. |
+| 23 | R4 | Required-service failure: a `native_sim` scenario in which a start prerequisite fails at boot: the application is held, the device is degraded, and after the service recovers an operator start runs the application; and one in which a runtime dependency fails while the application runs: the change is reported through the status service and `ctx`, the application keeps running, and the device is degraded. |
 | 26 | F4 | Device management: a `native_sim` scenario of the base image answers an HTTPS login through web management and a command through the serial command line; an image with SSH is checked once Crux offers the conditions of D6. |
 | 27 | F6 | Build options: a build test sets each option of section 7.1 to a value other than its default that the framework offers and the pinned Crux supports and builds; a value that needs a Crux change that is not at the pin (the SSH command line transport and the Wolf TLS profile, [C7](framework-platform-gaps.md#c7-ssh-and-tls-profiles)), or that the framework has no option for yet although the pin has the change (the shared console and logging UART, [C6](framework-platform-gaps.md#c6-console-and-logging-uart)), fails the build with a clear message, as does a value that the rule column refuses (the TLS identity option in a product build, a start prerequisite on a service that the build leaves out); each option is checked in the delivery stage that adds it. |
 | 28 | SEC1 | First account: a `native_sim` scenario shows that a new image has no account and accepts no login, that first-account setup over the serial command line creates the first account, and that setup is refused after that first save. |
@@ -979,7 +979,7 @@ D1 to D21 are decided, except D9, whose direction is decided and whose work star
 | Planned reset | A reset that software requests through Crux Reboot after the framework has called `stop` and `safe_state`; an operator reset is one, and the update component's reset at the trial deadline is one without the marker | These pages |
 | Fault reset | A reset that the boot counter counts (section 5.1) | These pages |
 | Boot counter, safe mode | A count of consecutive fault resets; a boot mode with a recovery-oriented service set and no application | U-Boot boot count limit; common embedded usage |
-| Successful boot | A stable period in which the device isoperational and the application is neither in fault nor held; it clears the boot counter (section 5.2) | These pages |
+| Successful boot | A stable period in which the device is operational and the application is neither in fault nor held; it clears the boot counter (section 5.2) | These pages |
 | Health verdict, healthy image | The framework's judgement that a test image may be confirmed; a test image for which it holds (section 6.1) | These pages; MCUboot |
 | Device preparation, device identity | Steps before first use that write the volume and make the device's TLS key and certificate; that key and certificate | Common manufacturing usage (provisioning) |
 | Safe state | The defined output state on stop, fault or reset | IEC 61508-4 |

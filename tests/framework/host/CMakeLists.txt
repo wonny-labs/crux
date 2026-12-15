@@ -73,10 +73,10 @@ target_include_directories(crux_framework_supervision_test PRIVATE ../../../fram
 target_compile_options(crux_framework_supervision_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME supervision COMMAND crux_framework_supervision_test)
 
-add_executable(crux_framework_controller_state_test test_controller_state.c ../../../framework/src/controller_state.c)
-target_include_directories(crux_framework_controller_state_test PRIVATE ../../../framework/src)
-target_compile_options(crux_framework_controller_state_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME controller_state COMMAND crux_framework_controller_state_test)
+add_executable(crux_framework_device_state_test test_device_state.c ../../../framework/src/device_state.c)
+target_include_directories(crux_framework_device_state_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_device_state_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME device_state COMMAND crux_framework_device_state_test)
 
 add_executable(crux_framework_reboot_policy_test test_reboot_policy.c ../../../framework/src/reboot_policy.c)
 target_include_directories(crux_framework_reboot_policy_test PRIVATE ../../../framework/src)
@@ -87,7 +87,7 @@ add_test(NAME reboot_policy COMMAND crux_framework_reboot_policy_test)
 # of the application's calls with the clean-up of each failure. ISO C only; the framework thread,
 # the task watchdog and the composition that carry it out are not built on the host.
 add_executable(crux_framework_app_contract_test test_app_contract.c ../../../framework/src/app_contract.c
-    ../../../framework/src/controller_state.c)
+    ../../../framework/src/device_state.c)
 target_include_directories(crux_framework_app_contract_test PRIVATE ../../../framework/src)
 target_compile_options(crux_framework_app_contract_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME app_contract COMMAND crux_framework_app_contract_test)

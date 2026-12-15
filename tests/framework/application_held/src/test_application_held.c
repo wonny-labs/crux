@@ -28,7 +28,7 @@ int main(void)
     bool degraded = false;
 
     for (int step = 0; step < WAIT_STEPS && !degraded; step++) {
-        degraded = fixture_controller_state() == CRUX_FRAMEWORK_STATE_DEGRADED;
+        degraded = fixture_device_state() == CRUX_FRAMEWORK_STATE_DEGRADED;
         k_msleep(WAIT_STEP_MS);
     }
     k_msleep(1000);

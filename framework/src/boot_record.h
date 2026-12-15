@@ -3,7 +3,7 @@
 #define BOOT_RECORD_H
 
 /*
- * The retained region of the controller framework and the rules that read it at boot: the boot
+ * The retained region of the framework and the rules that read it at boot: the boot
  * counter, the operator reset marker, the image identifier and the last-fault record, the reset
  * classification of specification section 5.1 and the boot counter and safe mode of section 5.2.
  * Plain C with ISO C includes only, so the host tests run every rule
@@ -155,7 +155,7 @@ const char *crux_framework_boot_fault_reason_name(boot_fault_reason_t reason);
 const char *crux_framework_boot_class_name(boot_class_t boot_class);
 
 /*
- * The successful boot of section 5.2: the conditions (controller operational, application neither
+ * The successful boot of section 5.2: the conditions (device operational, application neither
  * in fault nor held) must hold without interruption for the stable period. The period starts when
  * they begin to hold and starts again when they stop.
  */

@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef CRUX_FRAMEWORK_CONTROLLER_STATE_H
-#define CRUX_FRAMEWORK_CONTROLLER_STATE_H
+#ifndef CRUX_FRAMEWORK_DEVICE_STATE_H
+#define CRUX_FRAMEWORK_DEVICE_STATE_H
 
 /*
- * The states of the controller framework (specification sections 4.5 to 4.7): the health of each
- * framework service, the controller state built from it, the application lifecycle and the decision
+ * The states of the framework (specification sections 4.5 to 4.7): the health of each
+ * framework service, the device state built from it, the application lifecycle and the decision
  * whether the framework starts the application. Plain C with ISO C includes only
- * (tests/framework/host/test_controller_state.c).
+ * (tests/framework/host/test_device_state.c).
  *
  * The application contract (app_contract.h) moves the application along these transitions; the
  * base image has no application (APP_ABSENT).
@@ -36,11 +36,11 @@ typedef enum {
 } service_id_t;
 
 typedef enum {
-    CRUX_FRAMEWORK_CONTROLLER_STARTING = 0,
-    CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL,
-    CRUX_FRAMEWORK_CONTROLLER_DEGRADED,
-    CRUX_FRAMEWORK_CONTROLLER_RECOVERY,
-} crux_framework_controller_state_t;
+    CRUX_FRAMEWORK_DEVICE_STARTING = 0,
+    CRUX_FRAMEWORK_DEVICE_OPERATIONAL,
+    CRUX_FRAMEWORK_DEVICE_DEGRADED,
+    CRUX_FRAMEWORK_DEVICE_RECOVERY,
+} crux_framework_device_state_t;
 
 typedef struct {
     bool startup_done;      /* startup supervision has ended */
@@ -49,7 +49,7 @@ typedef struct {
     bool watchdog_optional; /* the build allows operation without it (D14) */
     uint32_t required;      /* bit per service_id_t that the product requires */
     service_health_t health[SERVICE_COUNT];
-} crux_framework_controller_inputs_t;
+} crux_framework_device_inputs_t;
 
 /*
  * Recovery in safe mode, whatever else holds; starting until startup supervision ends; degraded
@@ -58,8 +58,8 @@ typedef struct {
  * and neither does the application state. A required service that the build left out is a build
  * error elsewhere (section 7.1) and reads as failed here.
  */
-crux_framework_controller_state_t
-crux_framework_controller_decide_state(const crux_framework_controller_inputs_t *inputs);
+crux_framework_device_state_t
+crux_framework_device_decide_state(const crux_framework_device_inputs_t *inputs);
 
 typedef enum {
     APP_ABSENT = 0,
@@ -123,14 +123,14 @@ app_start_t crux_framework_app_start_decide(const app_start_inputs_t *inputs, ap
 
 /*
  * The conditions of a successful boot (section 5.2), which must hold for the stable period before
- * the boot counter is cleared: the controller is operational and the application is neither in
+ * the boot counter is cleared: the device is operational and the application is neither in
  * fault nor held. An absent application (the base image) does not stop it.
  */
-bool crux_framework_boot_success_conditions(crux_framework_controller_state_t state,
+bool crux_framework_boot_success_conditions(crux_framework_device_state_t state,
                                             app_state_t application);
 
 /* Lower-case words for the log and the status service; "unknown" for a value out of range. */
-const char *crux_framework_controller_state_name(crux_framework_controller_state_t state);
+const char *crux_framework_device_state_name(crux_framework_device_state_t state);
 const char *crux_framework_app_state_name(app_state_t state);
 const char *crux_framework_service_health_name(service_health_t health);
 
