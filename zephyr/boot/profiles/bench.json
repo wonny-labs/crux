@@ -1,7 +1,7 @@
 {
   "name": "bench",
   "status": "defined",
-  "description": "A bench build: no way into the bootloader or the application without a login, signatures checked, the update agent's counter check on, no published or development key, and no hardware downgrade prevention. Read by scripts/check-boot-profile.py.",
+  "description": "The bench boot profile: no MCUboot serial recovery, USB DFU or firmware loader; no Zephyr shell in MCUboot or the application; signatures checked; the update agent's counter check on; no published or development key; no hardware downgrade prevention. Read by scripts/check-boot-profile.py.",
   "checks": ["signature-validation", "serial-recovery", "update-counter"],
   "mcuboot": {
     "forbidden": {

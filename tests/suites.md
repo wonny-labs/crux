@@ -77,7 +77,7 @@ It checks the bootloader and application configuration, that the signed image ve
 
 ### Boot profile check
 
-`scripts/check-boot-profile.py` judges a product build against a named profile. `tests/build/test_check_boot_profile.py` tests it on synthetic `.config` files, fake ELF bytes and stand-in keys in a temporary directory.
+`scripts/check-boot-profile.py` judges a product build against a named boot profile, such as the bench boot profile. `tests/build/test_check_boot_profile.py` tests it on synthetic `.config` files, fake ELF bytes and stand-in keys in a temporary directory.
 
 ```sh
 scripts/check-boot-profile.py --profile bench \
@@ -88,9 +88,9 @@ scripts/check-boot-profile.py --profile bench \
 
 - **Profiles.** JSON files in `zephyr/boot/profiles/`. `--profile` is required. Only `bench` is defined. `qualification` and `shipping` are marked not yet defined, and the check refuses them. `--profile-dir` reads profiles from another directory.
 - **Bench fails a build with:** MCUboot serial recovery (`CONFIG_MCUBOOT_SERIAL` and its options), USB DFU (`CONFIG_BOOT_USB_DFU`) or the firmware loader (`CONFIG_BOOT_FIRMWARE_LOADER`); a Zephyr shell (`CONFIG_SHELL`) in MCUboot or the application, because it has no login (the Crux console with its login, `CONFIG_CRUX_CLI_CONSOLE`, passes); signature validation off; `CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION`; `CONFIG_CRUX_UPDATE_AGENT_COUNTER` not `y` (gate G8); a published MCUboot test key or a development key in the MCUboot key files or in the MCUboot ELF or image bytes.
-- **Development keys.** Their SHA-256 digests are never committed. `--development-key-digests` names a file with one digest per line: of the key's DER, or of its 65-byte public point.
+- **Development keys.** Their SHA-256 digests are never committed. `--development-key-digests` names a file with one digest per line. List each key by the SHA-256 of its public key, the SubjectPublicKeyInfo DER (`openssl pkey -in KEY -pubout -outform DER`), or of its 65-byte public point. A digest of a private key's DER matches only a `.config` key file that holds that same private key, never a key in the ELF or image bytes.
 - **Exit status.** 0 passed, 1 a rule failed, 2 the check cannot run: no, an unknown or an undefined profile, an input missing or unreadable, an ELF without the ELF magic, or a tool missing.
-- **Limits.** It reads files only and boots nothing, so a pass is not a board result. The key scan finds ECDSA P-256 public keys embedded as a DER SubjectPublicKeyInfo or a raw point, not Ed25519 or RSA keys. No CI job or checks list runs it yet; adding it to one changes protected files and needs the owner's approval.
+- **Limits.** It reads files only and boots nothing, so a pass is not a board result. The key scan finds ECDSA P-256 public keys embedded as a DER SubjectPublicKeyInfo or a raw point, not Ed25519 or RSA keys. An MCUmgr (SMP) transport in the application is not covered. No CI job or checks list runs it yet; adding it to one changes protected files and needs the owner's approval.
 
 ## Update agent: `update_agent/`
 

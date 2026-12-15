@@ -30,6 +30,10 @@ Key rules. A key is found in two places:
 
 Development-key digests are never stored in this repository: --development-key-digests names a file outside it,
 one SHA-256 in hex per line, optionally followed by a label; blank lines and lines starting with # are skipped.
+List each key by the SHA-256 of its public key, the SubjectPublicKeyInfo DER (`openssl pkey -in KEY -pubout
+-outform DER`), or of its 65-byte public point: both are found in the key files and in the image bytes. A
+digest of a private key's DER matches only a .config key file that holds that same private key; the image scan
+sees public keys only, so it never finds a key listed that way.
 
 Limits: the scan finds P-256 public keys in the two layouts above only, not Ed25519 or RSA keys, and not a key
 stored in another form. The check reads files only: it builds, signs, programs and boots nothing, and is not a
@@ -312,7 +316,9 @@ def main(argv=None):
     parser.add_argument("--mcuboot-image", action="append", default=[], type=Path,
                         help="the eMMC boot image or signed binary made from the MCUboot ELF; repeatable")
     parser.add_argument("--development-key-digests", type=Path,
-                        help="a file outside the repository: one SHA-256 in hex per line")
+                        help="a file outside the repository: one SHA-256 in hex per line, of each development "
+                             "key's public key (SubjectPublicKeyInfo DER) or 65-byte public point. A private "
+                             "key's DER digest matches only a .config key file holding that same private key")
     arguments = parser.parse_args(argv)
     try:
         profile, inputs = prepare(arguments)

@@ -289,6 +289,22 @@ class KeyTest(ProfileCase):
         self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_SIGNATURE_KEY_FILE": f'"{self.active},{dev}"'}),
                            "development")
 
+    def test_which_digest_finds_a_development_key_in_the_elf_only(self):
+        # The documented limit: a digest of the private key's DER matches only a .config key file that holds that
+        # same private key. The scan sees public keys only, so list a key by its public key or point.
+        elf = elf_bytes(spki(POINT_A), spki(POINT_DEV))
+        self.dev_digests = self.write("private-der.txt", f"{sha256(pkcs8(POINT_DEV))} private DER only\n")
+        self.assertVerdict(0, self.arguments(elf=elf))
+        for name, digest in (("SPKI DER", sha256(spki(POINT_DEV))), ("point", sha256(POINT_DEV))):
+            with self.subTest(digest=name):
+                self.dev_digests = self.write("public.txt", f"{digest} {name}\n")
+                self.assertVerdict(1, self.arguments(elf=elf), "development", "zephyr.elf")
+
+    def test_the_digest_option_says_to_list_the_public_key(self):
+        code, out, _ = self.run_main(["--help"])
+        self.assertEqual(0, code)
+        self.assertIn("public key", " ".join(out.split()))
+
     def test_a_published_test_key_in_the_elf_fails(self):
         tool = CHECK.EMMC_TOOL
         saved = tool.TEST_KEY_DIGESTS
