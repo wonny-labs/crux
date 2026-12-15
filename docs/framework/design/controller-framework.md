@@ -36,8 +36,8 @@ The [startup sequence](controller-framework-spec.md#41-startup-steps) shows how 
 ## Responsibilities
 
 - **Crux** is responsible for hardware and OS abstraction and for the reusable platform services: Access, command line, web, configuration, status, logging, time, file, sockets, and system (reset cause and watchdog).
-  It is not responsible for the startup order of a controller, its health policy or the application contract.
-- **The framework** is responsible for the startup and composition of the Crux services, controller health supervision (watchdog, boot counter, safe mode, diagnostics) and the application integration contract.
+  It is not responsible for the startup order of a device, its health policy or the application contract.
+- **The framework** is responsible for the startup and composition of the Crux services, health supervision (watchdog, boot counter, safe mode, diagnostics) and the application integration contract.
   It is not responsible for how an application schedules and executes its work.
 - **The application or third-party application runtime** is responsible for its own scheduling and execution model: its threads, their priorities, periods and timing.
   It is not responsible for the startup of the platform services or the hardware watchdog.
@@ -51,7 +51,7 @@ The [startup sequence](controller-framework-spec.md#41-startup-steps) shows how 
 |---|---|---|---|
 | Device management | An HTTPS web UI for status, parameters and reboot, and a serial command line with first-account setup; no route or command creates a further account ([C21](controller-framework-platform-gaps.md#c21-creating-a-further-account)) | Web management on Crux's Mbed TLS profile, and the serial command line on a second UART ([C6](controller-framework-platform-gaps.md#c6-console-and-logging-uart), [C7](controller-framework-platform-gaps.md#c7-ssh-and-tls-profiles)) | SSH, the Wolf TLS profile and one shared UART as build options |
 | Configuration | Parameters of the framework and the application, shown and changed through device management | Not persistent ([C4](controller-framework-platform-gaps.md#c4-configuration-saving-needs-a-power-cut-safe-file-system), [C22](controller-framework-platform-gaps.md#c22-settings-file-initialisation-not-public)) | Saved on a power-cut-safe file system, LittleFS on the reference board |
-| Health monitoring | Controller state, application state, service health, reset cause, last-fault record and watchdog state in the status service | Each started Crux service thread supervised by its progress; Zephyr's threads read indirectly ([C8](controller-framework-platform-gaps.md#c8-crux-service-threads-and-supervision)) | Unchanged |
+| Health monitoring | Device state, application state, service health, reset cause, last-fault record and watchdog state in the status service | Each started Crux service thread supervised by its progress; Zephyr's threads read indirectly ([C8](controller-framework-platform-gaps.md#c8-crux-service-threads-and-supervision)) | Unchanged |
 | Fault recovery | A watchdog reset on a hang, a retained fault record, a boot counter, safe mode and health-gated image confirmation | Watchdog reset, retained fault record, boot counter and safe mode in the framework; images prepared for MCUboot with no confirmation ([C10](controller-framework-platform-gaps.md#c10-image-state)) | Health-gated confirmation through Crux's image state contract |
 | Application integration | A descriptor with four entries, watchdog channels, status items, parameters and a data root | In the framework at the lowest stability tier, tested with a fixture application on `native_sim`; no product uses it | Validated by a first real runtime consumer |
 | Project start | An application template to copy, whose copy imports Crux, which holds the framework, at a pinned revision | The application template `templates/product/`; a copy builds, runs and tests on `native_sim` in the full tier, which a documentation-only change skips while it is developed ([selection rules](../../ci.md#selection-rules)), and builds for the reference board in the nightly checks | Built and tested in CI from the same commit as the framework |
@@ -136,8 +136,8 @@ stateDiagram-v2
 
 ## Health and recovery
 
-A failure that is not a hang degrades the failing service, and the controller when the service is required, and is reported; a hang ends in a reset.
-Repeated fault resets lead to safe mode, a recovery-oriented service set from which an operator recovers the controller.
+A failure that is not a hang degrades the failing service, and the device when the service is required, and is reported; a hang ends in a reset.
+Repeated fault resets lead to safe mode, a recovery-oriented service set from which an operator recovers the device.
 
 ```mermaid
 flowchart TD
@@ -156,4 +156,4 @@ flowchart TD
     normal --> stable["Successful boot: the counter clears"]
 ```
 
-A successful boot is a stable period in which the controller is operational and the application is neither in fault nor held ([specification section 5.2](controller-framework-spec.md#52-boot-counter-and-safe-mode-d4)).
+A successful boot is a stable period in which the device is operational and the application is neither in fault nor held ([specification section 5.2](controller-framework-spec.md#52-boot-counter-and-safe-mode-d4)).

@@ -65,7 +65,7 @@ target_include_directories(crux_framework_recovery_test PRIVATE ../../../framewo
 target_compile_options(crux_framework_recovery_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME recovery COMMAND crux_framework_recovery_test)
 
-# The supervisor's decisions, the controller and application states and the operator reset marker
+# The supervisor's decisions, the device and application states and the operator reset marker
 # rule of the framework's health supervision: ISO C only. The supervisor thread, the task watchdog
 # and the reboot thread that carry them out are not built on the host.
 add_executable(crux_framework_supervision_test test_supervision.c ../../../framework/src/supervision.c)

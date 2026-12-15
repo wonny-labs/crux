@@ -120,7 +120,7 @@ scripts/bootstrap-zephyr.sh --install-sdk
 
 The bootstrap uses `west init -l` when needed, updates the pinned dependencies and installs SDK v1.0.1 with `arm-zephyr-eabi` support. Confirm available disk space before SDK installation.
 
-Run a documented reference-controller scenario on Zephyr `native_sim` and cross-build its EVKB firmware:
+Run the documented periodic scenario on Zephyr `native_sim` and cross-build its EVKB firmware:
 
 ~~~sh
 scripts/test-time-periodic.sh

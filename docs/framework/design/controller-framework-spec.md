@@ -67,9 +67,9 @@ The criteria are in [section 8.4](#84-criteria).
 
 | # | Reliability requirement | Criteria |
 |---|---|---|
-| R1 | The hardware watchdog supervises the controller from startup step 2 of the start function on, through startup and runtime (section 4). | 6, 7, 9, 19, 20, 21, RDY1 |
-| R2 | A hang ends in a reset, after which the next boot reports the reset cause as far as the hardware reports it and a detailed fault record only when one could be written before the reset, while a failure that is not a hang degrades the failing service, and the controller when the service is required, and is reported. | 7, 8, 9, 16, 18, RDY1 |
-| R3 | Repeated fault resets lead to safe mode, a recovery-oriented service set from which an operator can recover the controller, and a fault in safe mode's own services is recovered by the boot loader or the product's recovery path (section 5.2). | 10, 11, 17 |
+| R1 | The hardware watchdog supervises the device from startup step 2 of the start function on, through startup and runtime (section 4). | 6, 7, 9, 19, 20, 21, RDY1 |
+| R2 | A hang ends in a reset, after which the next boot reports the reset cause as far as the hardware reports it and a detailed fault record only when one could be written before the reset, while a failure that is not a hang degrades the failing service, and the device when the service is required, and is reported. | 7, 8, 9, 16, 18, RDY1 |
+| R3 | Repeated fault resets lead to safe mode, a recovery-oriented service set from which an operator can recover the device, and a fault in safe mode's own services is recovered by the boot loader or the product's recovery path (section 5.2). | 10, 11, 17 |
 | R4 | The product declares start prerequisites, which the framework checks before every application start, and runtime dependencies, which the framework reports while the application runs (section 4.7). | 6, 10, 23 |
 | R5 | In product builds, the application does not start when the hardware watchdog cannot be armed. | 10, 19 |
 | R6 | Every startup step of a normal boot has a measured duration; steps 3 to 12 have a software deadline, and steps 1 and 2 have none, because the supervisor that enforces the deadlines starts in step 2, so they are bounded by their content (section 4.1), and first-boot key generation belongs to device preparation. | 31, RDY4 |
@@ -140,7 +140,7 @@ The framework gives through `ctx` what it owns:
 - registration of status items, which the framework adds to the status service;
 - registration of a parameter table, which the framework adds to the configuration service;
 - the assigned application data root of Crux File;
-- read-only controller state and service health;
+- read-only device state and service health;
 - `crux_app_user_data()`, which returns the descriptor's `user_data`;
 - a call that reports an application fault, which the framework handles on its own thread (section 4.8).
 
@@ -180,7 +180,7 @@ IEC 61508-4 defines "safe state" for functional safety; these pages use the word
 
 ## 4. Operating model
 
-This section defines the startup steps, the supervision periods, runtime supervision, the channel lifecycle, the application and controller states, service health and the reactions to faults.
+This section defines the startup steps, the supervision periods, runtime supervision, the channel lifecycle, the application and device states, service health and the reactions to faults.
 [Section 5](#5-recovery-storage-and-device-preparation) holds the mechanisms of recovery.
 
 ### 4.1 Startup steps
@@ -199,13 +199,13 @@ The product's `main()`, or the base image's, calls the start function once; the 
 | 8 | Start time synchronisation, outside safe mode. | Time stays unsynchronised. |
 | 9 | Register the framework's command tables with `crux_cli_init()` and start the configured command line transports; `crux_cli_serial_start()` refuses a registry that is not ready (`components/cli/ports/zephyr/include/crux/cli_zephyr.h:36-40`). | Command line failed. |
 | 10 | Register the TLS key and certificate written by device preparation, from the TLS certificate module, then start sessions, web management and the listener. | Web management failed; without a device identity, web management stays off (step 4). |
-| 11 | Check the start prerequisites (section 4.7). | A start prerequisite is not healthy: the application is held, and the controller is degraded. |
+| 11 | Check the start prerequisites (section 4.7). | A start prerequisite is not healthy: the application is held, and the device isdegraded. |
 | 12 | Unless in safe mode, with an application fault, with a start prerequisite that is not healthy, without an armed watchdog in a build that refuses it, or with no application: activate the application's registered channels and call the application's `start` (section 4.4). | Application fault, with the clean-up of a partial start (section 3.3). |
 
 Known deviation (project-specific workaround; no external source): the code runs steps 6, 7 and 10 as one step, "web management", with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS`, so a retained record names that step (`framework/src/framework.c`, table `steps`).
 A start of the TLS certificate module in step 4 that fails, for example with `CRUX_TLS_CERTIFICATE_ERR_KEY_MISMATCH`, has only the effect that step 4 states: web management stays off and reports failed (section 4.7), and the boot does not enter safe mode (section 5.5).
 The configuration and status services, which the step "web management" starts, stay started and healthy, and the reboot thread, the command line and the start prerequisites behave as after a successful start.
-The controller state changes only when the product selects web management as a required service (section 4.6).
+The device state changes only when the product selects web management as a required service (section 4.6).
 The command line stays available because it is the operator's path to install or regenerate the certificate; documented but optional (Crux `components/tls_certificate/include/crux/tls_certificate_start.h`: after a refused start, only an install or a regeneration, for example from the serial console, makes a certificate active).
 
 Known deviation (project-specific workaround; no external source), which no delivery stage removes: the code starts the command line (step 9) before time synchronisation (step 8), each with its own deadline and failure result (`framework/src/framework.c`, table `steps`).
@@ -276,7 +276,7 @@ The pattern is Crux's documented one for supervising several activities (Crux at
 | Retained record | Once it has latched the fault and stopped feeding, the supervisor writes the failing channel or step, the uptime and the reason into a retained RAM record with a checksum (Zephyr retention subsystem over `retained_mem`), best effort before the reset; the latch comes first, so a slow write or `safe_state` cannot delay the reset beyond T | Established mechanism (Zephyr retention); D4 for the order |
 | Fatal path record | The fatal error handler writes a minimal record; the fatal path and code in interrupt context must not block, so the fatal path writes the record without a mutex (with `CONFIG_RETENTION_MUTEXES`, `retention_write` takes one), by a mechanism that is open, decided at implementation | Established mechanism (Zephyr retention) |
 | Record use | The next boot reads the record once; placement and validity rules are in section 5.1 | D4 |
-| Reporting | The status service shows the controller state, the application state, each service's health, the reset cause, the boot counter, the last-fault record and the watchdog state; liveness from outside is ping, link state and a light status endpoint | D4 |
+| Reporting | The status service shows the device state, the application state, each service's health, the reset cause, the boot counter, the last-fault record and the watchdog state; liveness from outside is ping, link state and a light status endpoint | D4 |
 
 Rationale: a per-thread restart is a process-manager pattern that Zephyr threads do not support.
 `k_thread_abort` leaves locks and sockets behind, Crux Access cannot reopen after an unusable store ([C9](controller-framework-platform-gaps.md#c9-access-and-an-unusable-store)), and the watchdog has one activation per boot (C3), so a hang resets the device (D4).
@@ -316,21 +316,21 @@ The states compare with the nRF Connect SDK CAF module states and the systemd un
 
 A hang (a channel expiry, or a `stop` that returns an error or passes its deadline) does not end in a reported fault state: the device resets (D4).
 
-### 4.6 Controller state (D4)
+### 4.6 Device state (D4)
 
 The states follow the common embedded usage of "degraded mode" and "recovery mode".
 
 | State | Meaning |
 |---|---|
 | Starting | From the start function until startup supervision ends |
-| Operational | A normal boot after startup supervision in which every required service is healthy, and the hardware watchdog is armed or its absence is allowed by the build; the controller then provides its defined functions whatever the application state is, so an operator stop or an application fault leaves it operational and is reported as the application state |
+| Operational | A normal boot after startup supervision in which every required service is healthy, and the hardware watchdog is armed or its absence is allowed by the build; the device then provides its defined functions whatever the application state is, so an operator stop or an application fault leaves it operational and is reported as the application state |
 | Degraded | A normal boot after startup supervision in which at least one required service is degraded or failed, or the watchdog is not armed in a build that refuses it; device management runs where its services allow |
 | Recovery | A boot in safe mode (section 5.2), entered when the boot counter reaches N or when a prepared device has no device identity (section 5.5); it lasts until the next reset |
 
-A service that is not required reports its own health, and its failure does not change the controller state.
-Three conditions build on the controller state and stay separate:
+A service that is not required reports its own health, and its failure does not change the device state.
+Three conditions build on the device state and stay separate:
 
-- **Controller operational**: the state above.
+- **Device operational**: the state above.
 - **Successful boot**: the condition that clears the boot counter (section 5.2).
 - **Healthy image**: the health verdict that leads to the confirmation of a test image (section 6.1).
 
@@ -360,14 +360,14 @@ The product's required services are of two kinds:
 
 | Event | Framework reaction | `safe_state` | Afterwards |
 |---|---|---|---|
-| Operator stop | Calls `stop`, then `safe_state`, then deletes the application's channels | After `stop` succeeds | Application stopped; controller state unchanged |
-| `init`, activation or `start` fails | Calls `safe_state`, then deletes the activated channels and releases the registrations | Yes, with no application thread running (section 3.3) | Application fault; controller state unchanged |
-| Recoverable runtime application fault: the running application reports a fault through `ctx` | Calls `stop` with the reason application fault and its deadline; once every application thread has ended, calls `safe_state`, then deletes the channels and releases the registrations | After `stop` succeeds | Application fault; controller state unchanged |
-| A service fails without a hang | Degrade and report; a start prerequisite holds the application before a start; a runtime dependency is reported to the application | No | Controller degraded when the service is required |
+| Operator stop | Calls `stop`, then `safe_state`, then deletes the application's channels | After `stop` succeeds | Application stopped; device state unchanged |
+| `init`, activation or `start` fails | Calls `safe_state`, then deletes the activated channels and releases the registrations | Yes, with no application thread running (section 3.3) | Application fault; device state unchanged |
+| Recoverable runtime application fault: the running application reports a fault through `ctx` | Calls `stop` with the reason application fault and its deadline; once every application thread has ended, calls `safe_state`, then deletes the channels and releases the registrations | After `stop` succeeds | Application fault; device state unchanged |
+| A service fails without a hang | Degrade and report; a start prerequisite holds the application before a start; a runtime dependency is reported to the application | No | Device degraded when the service is required |
 | A startup step, `init`, `start` or `stop` passes its deadline, `stop` returns an error, or a channel expires | Latches the fault and stops feeding, then writes the retained record, best effort; in a build without an armed watchdog, requests a software reset (section 4.3) | When the application has been initialised, from the supervisor, best effort, while application threads may still run (section 3.3) | Reset by the hardware watchdog, or the software reset; a fault reset for the boot counter |
 | Fatal error (`k_sys_fatal_error_handler`) | Calls no application entry; writes a minimal retained record when the retained region is usable, and resets | No | A fault reset for the boot counter |
 | CPU lockup, or a handler that cannot run | Nothing runs; the unfed hardware watchdog resets the device | No | Reset cause as the SoC reports it; no record |
-| N consecutive fault resets | Safe mode (section 5.2) | — | Controller in recovery |
+| N consecutive fault resets | Safe mode (section 5.2) | — | Device in recovery |
 | A hang or fatal error in safe mode's own services | The same reset; safe mode cannot escape a fault in its own services | — | Safe mode repeats; the final recovery is the boot loader or the product's recovery path (section 5.2) |
 
 Outputs keep a safe state during and across a reset only through the board's hardware design (section 3.3).
@@ -403,7 +403,7 @@ Outputs keep a safe state during and across a reset only through the board's har
 - **Boot counter**: counts consecutive fault resets and saturates at its maximum instead of wrapping.
 - **Safe mode entry**: after N consecutive fault resets (Kconfig, default 3) the next boot enters safe mode; a prepared device without its device identity also boots in safe mode (section 5.5).
 - **Safe-mode service set**: a recovery-oriented service set of network, storage, credential store, Access, configuration service (which web management needs), status, web management when the device identity exists, the serial command line and logging, plus the reset cause and last-fault record; no application, no time synchronisation and no optional service.
-- **Successful boot**: the controller is operational and the application state is neither fault nor held, both without interruption for the stable period (Kconfig); the period starts when both conditions hold and starts again when either ends, so the counter does not clear while the application is in fault or held.
+- **Successful boot**: the device isoperational and the application state is neither fault nor held, both without interruption for the stable period (Kconfig); the period starts when both conditions hold and starts again when either ends, so the counter does not clear while the application is in fault or held.
 - **Counter reset**: a successful boot clears the counter, an authorised operator command clears it, or a different image boots; a fault reset after the counter cleared counts from one.
 - **Safe-mode exit**: an authorised operator command clears the counter and resets into a normal boot; a different image also boots normally.
 - **Fault resets in safe mode**: safe mode cannot escape a hang or fatal error in its own services; the device resets, the counter stays saturated, and safe mode repeats.
@@ -413,7 +413,7 @@ Comparable mechanisms: U-Boot's boot count limit (`CONFIG_BOOTCOUNT_LIMIT`, `boo
 
 ### 5.3 Storage or Access failure and factory reset (D15)
 
-- **Storage or Access failure**: device management that needs accounts stays off; the controller is degraded when storage or Access is a required service (section 4.7), or in recovery, and the serial log and the status service (where it runs) show the cause.
+- **Storage or Access failure**: device management that needs accounts stays off; the device isdegraded when storage or Access is a required service (section 4.7), or in recovery, and the serial log and the status service (where it runs) show the cause.
   Access cannot reopen in the same boot (C9), so a replaced medium takes effect after a reset; recovery is device preparation again, or a factory reset by a physical-presence input if the product defines one.
 - **Factory reset** (SEC8): a command that needs a session with `access.manage` removes the files of the application data root, the persisted security events and the settings file, then erases the credentials (accounts) through Crux's credential store erase (at the pin), resets, and returns to first-account provisioning ([C9](controller-framework-platform-gaps.md#c9-access-and-an-unusable-store)).
   The erase comes last, because it reopens first-account setup and leaves the store unusable until the reset; a power cut before the erase leaves the accounts in place, and one during the erase can leave a valid slot whose accounts come back, so the operator repeats the reset until the erase returns `CRUX_CREDENTIAL_OK` (Crux `credential_store_zephyr.h` at the pin; which copy of the accounts survives: not read).
@@ -482,7 +482,7 @@ The partition layout, image format, signing and the confirmation call come from 
 MCUboot reverts a test image that is not confirmed only when the device next resets (MCUboot test and revert); a test image that keeps running unconfirmed is not reverted.
 
 - **Health verdict** (framework): a test image is healthy when, during its trial, all of these hold, not uptime alone:
-  - the controller is operational;
+  - the device isoperational;
   - every start prerequisite is healthy and every device management service that the build includes has started;
   - the application, when present, has been running for the stable period; an application that an operator stopped does not meet this condition until it has run again for the stable period;
   - the configuration loaded with a compatible version (section 5.4).
@@ -840,7 +840,7 @@ Framework MVP:
 | 5 | F3 | A second call of the start function, and a descriptor without a mandatory entry, are refused; a host or `native_sim` test checks both. |
 | 6 | F1, R1, R4 | A `native_sim` scenario of the start order. Base image part (Reliability stage): the reset cause is read once, the status service receives the captured copy, the flags are cleared after the capture, the watchdog is armed before the storage mount, and startup supervision ends in step 12 with no application. Application part (Application integration stage): with the fixture application and a selected start prerequisite, the start prerequisites are checked, the application starts last, and startup supervision ends when `start` returns. |
 | 7 | R1, R2 | A `native_sim` scenario with an injected startup step that passes its deadline: the supervisor stops feeding, the retained record names the step, and the simulated watchdog restarts the image (reset cause SOFTWARE, [C11](controller-framework-platform-gaps.md#c11-simulated-watchdog-on-native_sim)); with the simulated watchdog left out and the start-without-watchdog option on, the supervisor writes the record and requests a software reset (section 4.3). |
-| 8 | F3, R2 | A `native_sim` scenario with an injected `init` failure after a registration: the application reports fault, `safe_state` ran, the registration is released, the controller state is unchanged, and device management answers; and one in which the running application reports a fault: `stop` runs with the reason application fault, then `safe_state`, the channels and registrations are released, the application is in fault, and the controller state is unchanged; a `stop` that returns an error restarts the image. |
+| 8 | F3, R2 | A `native_sim` scenario with an injected `init` failure after a registration: the application reports fault, `safe_state` ran, the registration is released, the device state is unchanged, and device management answers; and one in which the running application reports a fault: `stop` runs with the reason application fault, then `safe_state`, the channels and registrations are released, the application is in fault, and the device state is unchanged; a `stop` that returns an error restarts the image. |
 | 9 | R1, R2 | A `native_sim` scenario with an injected stall of a registered application thread: the channel expiry is recorded, `safe_state` ran, the supervisor stops feeding, and the simulated watchdog restarts the image. |
 | 10 | R3, R4, R5, PORT2 | Host tests of the portable core: N consecutive fault resets enter safe mode; a successful boot, the operator command and a different image clear the counter, the counter does not clear while the application is in fault or held, and a fault reset after a clear counts from one; the retained region's checksum rejects a damaged region; the state transitions of section 4; a start prerequisite that is not healthy holds the application; a watchdog that does not arm holds the application in a product build and not with the explicit option. |
 | 11 | R3 | A `native_sim` scenario of safe mode: the recovery-oriented service set runs, the application is not initialised, device management answers, and the exit command leads to a normal boot. |
@@ -850,11 +850,11 @@ Framework MVP:
 | 16 | R2 | Fatal-error reset: a `native_sim` scenario with an injected fatal error in a framework thread shows that the handler calls no application entry, writes the minimal record and restarts the image; host tests show that the next boot counts it as a fault reset. |
 | 17 | R3 | Framework fault in safe mode: a `native_sim` scenario that boots in safe mode and stalls a safe-mode service thread shows that the supervisor stops feeding and the image restarts; host tests show that the counter stays saturated and the next boot is again in safe mode. |
 | 18 | R2 | Host tests of the reset rules of section 5.1: several latched cause bits, POR together with other bits, a SOFTWARE reset with and without the operator reset marker, CPU_LOCKUP together with SOFTWARE, with and without the marker, a consumed record, an interrupted write, counter saturation, and a different image identifier after an update and after a rollback; and the marker rule for Crux Reboot: the policy callback writes the marker only when it allows a check on the framework's reboot thread, an allowed check on another thread and a refusal write none, the reboot thread clears a marker when `crux_reboot_work_once()` returns, and the composition states a callback policy and starts no Crux reboot worker ([C14](controller-framework-platform-gaps.md#c14-operator-reset-marker-and-crux-reboot)). |
-| 19 | R1, R5 | Production watchdog configuration: a build test shows that a product build has `CONFIG_TASK_WDT_HW_FALLBACK=n`, a callback on every channel, neither the start-without-watchdog option nor the TLS identity option, and a timeout T inside the provider's range; a `native_sim` scenario of that configuration with an unavailable watchdog shows "not armed" and a degraded controller with the base image (Reliability stage) and holds the fixture application (Application integration stage). |
+| 19 | R1, R5 | Production watchdog configuration: a build test shows that a product build has `CONFIG_TASK_WDT_HW_FALLBACK=n`, a callback on every channel, neither the start-without-watchdog option nor the TLS identity option, and a timeout T inside the provider's range; a `native_sim` scenario of that configuration with an unavailable watchdog shows "not armed" and a degraded device with the base image (Reliability stage) and holds the fixture application (Application integration stage). |
 | 20 | F3, R1 | Start timeout: a `native_sim` scenario in which `start` passes its deadline: the supervisor stops feeding, the record names the step, `safe_state` ran, and the image restarts. |
-| 21 | F3, R1 | Operator stop and restart: a `native_sim` scenario in which an operator stop calls `stop`, then `safe_state`, and releases the application's channels while the controller stays operational; an operator start checks the start prerequisites, activates the channels again without calling `init`, and calls `start`; a `stop` that passes its deadline restarts the image. |
-| 22 | F3 | Partial start failure: a `native_sim` scenario in which a channel activation fails and one in which `start` returns an error: the activated channels are deleted, `safe_state` ran, the application is in fault, the controller state is unchanged, and device management answers; host tests show that a requirement beyond the channel capacity and a duplicate name are refused in `init`. |
-| 23 | R4 | Required-service failure: a `native_sim` scenario in which a start prerequisite fails at boot: the application is held, the controller is degraded, and after the service recovers an operator start runs the application; and one in which a runtime dependency fails while the application runs: the change is reported through the status service and `ctx`, the application keeps running, and the controller is degraded. |
+| 21 | F3, R1 | Operator stop and restart: a `native_sim` scenario in which an operator stop calls `stop`, then `safe_state`, and releases the application's channels while the device stays operational; an operator start checks the start prerequisites, activates the channels again without calling `init`, and calls `start`; a `stop` that passes its deadline restarts the image. |
+| 22 | F3 | Partial start failure: a `native_sim` scenario in which a channel activation fails and one in which `start` returns an error: the activated channels are deleted, `safe_state` ran, the application is in fault, the device state is unchanged, and device management answers; host tests show that a requirement beyond the channel capacity and a duplicate name are refused in `init`. |
+| 23 | R4 | Required-service failure: a `native_sim` scenario in which a start prerequisite fails at boot: the application is held, the device isdegraded, and after the service recovers an operator start runs the application; and one in which a runtime dependency fails while the application runs: the change is reported through the status service and `ctx`, the application keeps running, and the device isdegraded. |
 | 26 | F4 | Device management: a `native_sim` scenario of the base image answers an HTTPS login through web management and a command through the serial command line; an image with SSH is checked once Crux offers the conditions of D6. |
 | 27 | F6 | Build options: a build test sets each option of section 7.1 to a value other than its default that the framework offers and the pinned Crux supports and builds; a value that needs a Crux change that is not at the pin (the SSH command line transport and the Wolf TLS profile, [C7](controller-framework-platform-gaps.md#c7-ssh-and-tls-profiles)), or that the framework has no option for yet although the pin has the change (the shared console and logging UART, [C6](controller-framework-platform-gaps.md#c6-console-and-logging-uart)), fails the build with a clear message, as does a value that the rule column refuses (the TLS identity option in a product build, a start prerequisite on a service that the build leaves out); each option is checked in the delivery stage that adds it. |
 | 28 | SEC1 | First account: a `native_sim` scenario shows that a new image has no account and accepts no login, that first-account setup over the serial command line creates the first account, and that setup is refused after that first save. |
@@ -938,7 +938,7 @@ D1 to D21 are decided, except D9, whose direction is decided and whose work star
 | D10 | Crux gaps | Decided | Crux changes in the priority order of the [platform gaps](controller-framework-platform-gaps.md): they are platform gaps | Workarounds in this repository | — |
 | D11 | Device preparation | Decided | A preparation image or host tool writes the volume, and the TLS key and certificate are made during preparation; a normal boot never formats a medium and makes a key only in a development or reference build with an explicit option; a prepared device without its identity boots in safe mode (section 5.5) | The image formats an empty medium and makes the key at first boot: formatting destroys data, a removable medium may hold someone else's data, and a long first-boot step weakens startup supervision | Crux File providers refuse auto-format |
 | D12 | Repository role | Decided, done on `main` | The role sentence of CONTRIBUTING and the glossary entry "Product" (Crux's sense) state a framework in the Zephyr module `crux`, with a base image that products import; the repository is not a product and also checks Crux as a real downstream consumer; with D2 | Keep "reference consumer firmware" | CONTRIBUTING role section; [glossary](../../glossary.md); ADR-0032 M1 |
-| D13 | Names | Decided | "Framework" for the optional layer and "base image" for the one image, with no example image; Crux is the platform, and the documents reserve "the reference controller" for Crux's sample; the build configuration of `tests/framework/fixture/image/prj.conf` alone is `minimal` on `main`, and `base` is the base image (`tests/framework/fixture/image/conf/base.conf`) | Names with "platform" or "reference controller", "Controller framework" (the former name) | `tests/framework/tooling/test_docs.py`; owner decision on the framework wording (core session) |
+| D13 | Names | Decided | "Framework" for the optional layer and "base image" for the one image, with no example image; Crux is the platform; the build configuration of `tests/framework/fixture/image/prj.conf` alone is `minimal` on `main`, and `base` is the base image (`tests/framework/fixture/image/conf/base.conf`) | Names with "platform", "reference" or "controller", including the former name of the framework | `tests/framework/tooling/test_docs.py`; owner decision on the framework wording (core session) |
 | D14 | Application start without a hardware watchdog | Decided | In product builds the application does not start; development, bench and `native_sim` builds may allow it by an explicit build option, and in them a hang ends in a software reset (section 4.3) | Start the application and report "watchdog not armed" | Crux System reports an unavailable watchdog as not supported |
 | D15 | Recovery and factory reset authority | Decided | Factory reset by an authorised operator through Crux's credential store erase (at the pin, C9), with an optional product-defined physical-presence input, and device preparation as the recovery when Access is unusable; it erases credentials, configuration, application data and persisted security events and keeps the device identity (section 5.3) | An unauthenticated serial wipe | IEC 62443-4-2 CR 4.2 (not read), as direction |
 | D16 | Serial command line in production and audit persistence | Product decision | Direction in section 6.2; each product settles the details at product readiness | — | IEC 62443-4-2 CR 2.8 to 2.11 and CR 7.7 (not read), as direction |
@@ -968,7 +968,7 @@ D1 to D21 are decided, except D9, whose direction is decided and whose work star
 | Readiness level | Framework MVP, Framework Complete or Product Ready, each with its criteria and the interim states that it accepts (section 8.3) | These pages |
 | Supervisor | The one thread that holds the watchdog token and feeds only while every activity progresses | Crux System health design |
 | Channel requirement, active channel | A channel that `init` registers without creating it; a Zephyr task watchdog channel that the framework added at `start` | These pages |
-| Controller state | Starting, operational, degraded or recovery (section 4.6) | These pages; common embedded usage |
+| Device state | Starting, operational, degraded or recovery (section 4.6) | These pages; common embedded usage |
 | Application state | Absent, not initialised, initialised, held, running, stopped or fault (section 4.5) | nRF Connect SDK CAF module states; systemd unit states |
 | Service health | Healthy, degraded, failed or absent, per service (section 4.7) | Common usage |
 | Start prerequisite, runtime dependency | A required service that holds the application while it is not healthy; a required service whose health the framework reports to the running application | These pages |
@@ -979,7 +979,7 @@ D1 to D21 are decided, except D9, whose direction is decided and whose work star
 | Planned reset | A reset that software requests through Crux Reboot after the framework has called `stop` and `safe_state`; an operator reset is one, and the update component's reset at the trial deadline is one without the marker | These pages |
 | Fault reset | A reset that the boot counter counts (section 5.1) | These pages |
 | Boot counter, safe mode | A count of consecutive fault resets; a boot mode with a recovery-oriented service set and no application | U-Boot boot count limit; common embedded usage |
-| Successful boot | A stable period in which the controller is operational and the application is neither in fault nor held; it clears the boot counter (section 5.2) | These pages |
+| Successful boot | A stable period in which the device isoperational and the application is neither in fault nor held; it clears the boot counter (section 5.2) | These pages |
 | Health verdict, healthy image | The framework's judgement that a test image may be confirmed; a test image for which it holds (section 6.1) | These pages; MCUboot |
 | Device preparation, device identity | Steps before first use that write the volume and make the device's TLS key and certificate; that key and certificate | Common manufacturing usage (provisioning) |
 | Safe state | The defined output state on stop, fault or reset | IEC 61508-4 |

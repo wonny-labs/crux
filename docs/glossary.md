@@ -95,7 +95,7 @@ management over HTTPS, the serial command line, time synchronisation over SNTP a
 The framework has two, each with a CI build job named after it, its own row in the `Budget` matrix and in
 `tests/framework/fixture/image/budgets/limits.json`, and a row in the [capabilities](framework/capabilities.md#build-configurations) table:
 
-- `base`: the controller image with every framework service and no application; the image that products build on and testers run.
+- `base`: the image with every framework service and no application; the image that products build on and testers run.
 - `minimal`: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).
 
 `base` is built from `tests/framework/fixture/image/prj.conf` with the fragment `tests/framework/fixture/image/conf/base.conf`, which turns on the framework's symbol,

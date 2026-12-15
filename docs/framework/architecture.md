@@ -21,7 +21,7 @@ It adds no interface to a Crux component; its own public headers are a framework
 
 The framework builds two images of `tests/framework/fixture/image/`, each for the board and in CI:
 
-- `base`: the controller image with every framework service and no application ([definition](../glossary.md#framework-and-build-configurations)).
+- `base`: the image with every framework service and no application ([definition](../glossary.md#framework-and-build-configurations)).
 - `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](../glossary.md#framework-and-build-configurations)).
 
 The base image is `tests/framework/fixture/image/` with the fragment `tests/framework/fixture/image/conf/base.conf` and the board overlays `net.overlay`,
@@ -121,7 +121,7 @@ name and result of each:
 9. application: unless the application is held, the activation of its task watchdog channels and its `start`; then
    startup supervision ends.
 
-A failure of steps 3 to 8 is logged and the controller runs without that service.
+A failure of steps 3 to 8 is logged and the device runs without that service.
 
 The application interface (specification section 3) is a descriptor of four entries (`init`, `start`, `stop`,
 `safe_state`) that the product's `main()` passes to the start function; the base image passes none. One framework
@@ -144,7 +144,7 @@ resets lead to safe mode, which leaves out time synchronisation and the applicat
 `recovery exit` leaves it through Crux Reboot with the operator reset marker. The rules are portable C with host
 tests (`framework/src/boot_record.c`, `supervision.c`, `controller_state.c`, `reboot_policy.c`), the threads, the
 task watchdog, the retained region and the fatal error handler are in `framework/ports/zephyr`, and the status items and
-commands are in `framework/compose/supervision_start.c`. The status service shows the controller state, the boot
+commands are in `framework/compose/supervision_start.c`. The status service shows the device state, the boot
 counter, the watchdog state, the last-fault record and the thread with the least unused stack. Which reset cause
 the board reports and whether the retained region survives its resets are board facts that no board check has shown
 ([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says what one board has shown). The `main()` of the base image calls the start function, and `tests/framework/fixture/image/CMakeLists.txt` links `crux::framework` and calls
@@ -154,7 +154,7 @@ the board reports and whether the retained region survives its resets are board 
 | Tree | Role |
 |---|---|
 | `framework/include/` | The interface headers `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`; the test-only `<crux/framework_test.h>` is in `framework/test/include/` |
-| `framework/src` | The portable core: startup sequence, start function, time synchronisation glue and policy, management policy, boot counter and reset rules, supervision decisions, controller and application states, application contract and requests, image trial, port headers |
+| `framework/src` | The portable core: startup sequence, start function, time synchronisation glue and policy, management policy, boot counter and reset rules, supervision decisions, device and application states, application contract and requests, image trial, port headers |
 | `framework/compose` | The composition zone of the module: storage mount, web management start, serial command line start, the status items and commands of health supervision |
 | `framework/ports/zephyr` | The adapter zone of the module: the SNTP query and its thread, the supervisor thread, the task watchdog, the retained region, the fatal error handler, the reboot thread, the storage worker and the application thread |
 | `framework/management/` | The build files and data of the web route table: the packaged page, the reviewed route list, `management.cmake` and `entropy.cmake` |

@@ -19,7 +19,7 @@
  *                       framework creates the directory "secure-b" before it binds, so that
  *                       directory is on the volume afterwards; nothing else is added.
  *
- * Both images start the framework in their first case, so a failed step leaves the controller
+ * Both images start the framework in their first case, so a failed step leaves the device
  * running, and the start function still returns CRUX_FRAMEWORK_OK (<crux/framework.h>).
  *
  * What this scenario cannot show: a volume on a real medium, a damaged file system on one, or a

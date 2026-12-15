@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The base composition of the controller framework on native_sim, built as a product builds it:
+/* The base composition of the framework on native_sim, built as a product builds it:
  * the framework comes from the Zephyr module of this repository and the Kconfig symbol
  * CONFIG_CRUX_FRAMEWORK, the test calls the start function of
  * <crux/app.h>, and the CMake file of this scenario names no source or include
@@ -12,7 +12,7 @@
  * One image runs the cases in order, because the start function runs once per program.
  *
  * Health supervision runs in its production watchdog configuration with no watchdog behind the
- * alias crux-watchdog0, so the watchdog is not armed and the controller is degraded (criterion 19,
+ * alias crux-watchdog0, so the watchdog is not armed and the device is degraded (criterion 19,
  * base image part), and the scenario shows the start order of criterion 6: the reset cause read
  * once and cleared, the supervisor step before the step that mounts the volume, the captured copy
  * in the status service, and the end of startup supervision in step 12 with no application.
@@ -525,8 +525,8 @@ ZTEST(base, test_09_the_start_order_of_supervision)
 }
 
 /* Criterion 19, base image part: with the production watchdog configuration and no watchdog, the
- * controller is degraded once startup supervision has ended. */
-ZTEST(base, test_10_a_watchdog_that_is_not_armed_degrades_the_controller)
+ * device is degraded once startup supervision has ended. */
+ZTEST(base, test_10_a_watchdog_that_is_not_armed_degrades_the_device)
 {
     const char *log = NULL;
 

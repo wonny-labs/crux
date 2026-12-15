@@ -118,10 +118,10 @@ The script prints the build directory before it builds, and the ELF path and the
 
 A debug build records no provenance.
 A build with `--debug-optimizations` is never verification evidence: its stack use and timing may differ from the `-Os` images that the verification scripts build, and they have not been re-measured.
-The controller, probe and network image checks in `tests/target/` reject it: they require `CONFIG_SIZE_OPTIMIZATIONS=y` and an empty `CONFIG_COMPILER_OPT` in the image's `.config`.
+The periodic, probe and network image checks in `tests/target/` reject it: they require `CONFIG_SIZE_OPTIMIZATIONS=y` and an empty `CONFIG_COMPILER_OPT` in the image's `.config`.
 The physical Time suite reads no configuration, so it does not make this check.
 
-`--app` builds an application's base configuration only: samples and tests that need extra configuration files, overlays or modules, such as the controller and networking compositions, are built by their own scripts.
+`--app` builds an application's base configuration only: samples and tests that need extra configuration files, overlays or modules, such as the periodic scenario and the networking compositions, are built by their own scripts.
 Downloading another application remains a separately authorised physical operation.
 
 ### What the platform provides for build and debug

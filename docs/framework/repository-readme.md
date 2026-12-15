@@ -2,7 +2,7 @@
 
 The framework is the optional layer of [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform, for building devices.
 
-- **Framework:** common controller services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
+- **Framework:** common device services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
 - **Starter template:** the [application template](../../templates/product/README.md), the starting point of a product repository, copied once.
 
 It is part of the Zephyr module `crux`.

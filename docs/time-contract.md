@@ -88,7 +88,7 @@ On i.MX RT, the system timer changes both values:
 
 | System timer on `mimxrt1060_evk` | Ticks/s | Cycle counter rate | Where it comes from |
 | --- | --- | --- | --- |
-| SysTick, tickless | 10,000 | 600 MHz | Recorded in the [controller build configuration](../tests/build/fixtures/s2-controller/s2.config), which has `CONFIG_PM` off (a local build, not a board result) |
+| SysTick, tickless | 10,000 | 600 MHz | Recorded in the [S2 build configuration](../tests/build/fixtures/s2-controller/s2.config), which has `CONFIG_PM` off (a local build, not a board result) |
 | GPT, selected by default with `CONFIG_PM` | 4,096 | 32,768 Hz | `drivers/timer/Kconfig.mcux_gpt`, `soc/nxp/imxrt/Kconfig.defconfig`; the board enables both timers (`boards/nxp/mimxrt1060_evk/mimxrt1060_evk.dtsi`) |
 
 **What the tick rate changes.**

@@ -7,7 +7,7 @@ TDD outline; hardware, merge and issue closure remain excluded.
 ## Intent, baseline and scope
 
 Issue #29 needs one small, independently consumable diagnostic capability for a
-reference controller and a separate runtime-shaped consumer. Follow the merged
+periodic scenario and a separate runtime-shaped consumer. Follow the merged
 platform validation plan, current native-free boundary and component ownership rules.
 
 Starting `main`: `6a5814501197b995b96e2e2661ad3730270247b9`, the squash merge
@@ -15,9 +15,9 @@ of PR #58. Serial's approved public contract and static resource checks are part
 of this baseline; Issue #27 remains open. Zephyr is pinned at
 `684c9e8f32e4373a21098559f748f06915f950c9` (4.4.0).
 
-Keep existing controller probe compositions and their evidence intact. Existing native output
+Keep existing integration probe compositions and their evidence intact. Existing native output
 uses Zephyr deferred logging, UART output, a 2048-byte native logger stack and
-nonblocking drop-new buffering. The integrated controller probe profile reserves 16 KiB; its
+nonblocking drop-new buffering. The integrated probe profile reserves 16 KiB; its
 older diagnostic fixture uses 4 KiB. Neither establishes this new capability's
 physical qualification or production sizing.
 
@@ -185,7 +185,7 @@ routed through native logging (`LOG_PRINTK=y`). Build checks enforce this
 exception only for the qualified revision-B EVKB LPUART1 profile. Native_sim keeps separate
 UARTs and does not gain a shared Console exception. No upstream patch or extra
 UART owner is introduced.
-This does not rewrite or requalify existing controller probe Console/Shell images. Native_sim
+This does not rewrite or requalify existing integration probe Console/Shell images. Native_sim
 keeps its test harness Console on a different UART with `LOG_PRINTK=n`, so native
 logging capture cannot swallow Twister/ztest control output. The actual native configuration must be inspected,
 not merely the requested flags. Missing dependencies must fail the enabled
@@ -215,7 +215,7 @@ outline is part of the present human review; no product code exists yet.
    unsupported provider/backend/resource/mode, Serial collision and other enabled
    native owner collisions; retain one successful dedicated-resource control.
    Reuse the existing Python/CMake/Zephyr runner style and intended-diagnostic checks.
-4. Small public-only controller example and independently authored C17/C++17
+4. Small public-only consumer example and independently authored C17/C++17
    runtime-shaped consumer. Application source stays unchanged when native
    composition selects providers. Add actual consumer, source/usage boundary
    checks, native_sim integration and one supported EVKB cross-build.

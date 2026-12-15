@@ -3,7 +3,7 @@
 /* The held-application scenario (criterion 19, application part): in the production watchdog
  * configuration, with no watchdog behind the alias crux-watchdog0, the framework initialises the
  * fixture application and holds it in step 12 (decision D14): start is not called, and the
- * controller is degraded. */
+ * device is degraded. */
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -33,7 +33,7 @@ int main(void)
     }
     k_msleep(1000);
     if (degraded && fixture_inits() == 1u && fixture_starts() == 0u) {
-        scenario_say("held scenario: initialised, not started, controller degraded");
+        scenario_say("held scenario: initialised, not started, device degraded");
     } else {
         scenario_say("held scenario FAILED: the hold");
     }

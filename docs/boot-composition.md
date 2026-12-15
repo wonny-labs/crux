@@ -44,7 +44,7 @@ west build --sysbuild -b 'mimxrt1060_evk@B//qspi' <app> -d <build> -- \
 
 ## What the build produces
 
-For the controller sample at `1447750` and Zephyr v4.4.2, built with the explicit key argument and a plain MCUboot clone (Verified by build, exit 0, 373 s in the emulated Dev Container):
+For the removed reference sample at `1447750` and Zephyr v4.4.2, built with the explicit key argument and a plain MCUboot clone (Verified by build, exit 0, 373 s in the emulated Dev Container):
 
 | Output | Value |
 | --- | --- |

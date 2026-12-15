@@ -115,7 +115,7 @@ static void test_each_condition_keeps_the_verdict_not_healthy(void)
     image_health_inputs_t inputs;
     image_trial_t trial;
 
-    /* The controller is not operational. */
+    /* The device is not operational. */
     static const crux_framework_controller_state_t states[] = {CRUX_FRAMEWORK_CONTROLLER_STARTING,
                                                                CRUX_FRAMEWORK_CONTROLLER_DEGRADED,
                                                                CRUX_FRAMEWORK_CONTROLLER_RECOVERY};
@@ -184,7 +184,7 @@ static void test_a_service_that_is_not_a_prerequisite_does_not_count(void)
     image_trial_t trial = trial_new();
     image_health_inputs_t inputs = healthy();
 
-    /* Time is degraded and not a prerequisite; the controller is still operational. */
+    /* Time is degraded and not a prerequisite; the device is still operational. */
     inputs.health[SERVICE_TIME] = SERVICE_DEGRADED;
     CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, 0u));
     CHECK(crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS));
