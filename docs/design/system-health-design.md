@@ -12,7 +12,7 @@ its Git tree equals the software-qualified `bf6706f` tree. Reuse the component
 architecture and the platform validation plan's allocation, which the current Goal
 explicitly adopts despite the historical plan's retained Proposed heading.
 
-Existing `controller_health_observe`, joint freshness and `controller_readiness`
+Existing `periodic_health_observe`, joint freshness and `periodic_readiness`
 are sample-owned policy. Preserve their 100 ms observation, 500 ms Time freshness,
 16 s network freshness and 2 s watchdog scenario when reusing that scenario. Do
 not move those rules, recovery thresholds or READY/DEGRADED decisions into Crux.
@@ -125,8 +125,8 @@ Return semantics are distinct from the contents of the report:
 | `reset_status` | OK if the selected reset-request mechanism is available; NOT_SUPPORTED if absent (including normal Linux Host). It does not promise successful completion or a reset duration |
 | `reset_cause_status` | Result of supported-mask/read probing, without clearing: OK on available, valid observation; NOT_SUPPORTED when unimplemented, NOT_READY if known unready, IO on provider/validation failure. It does not establish that a diagnostic consumer received the initial cause |
 
-`controller_health_observe`, `controller_health_joint_observe` and
-`controller_readiness` remain sample-owned. The application decides which
+`periodic_health_observe`, `periodic_health_joint_observe` and
+`periodic_readiness` remain sample-owned. The application decides which
 services/progress are required, when to report READY/DEGRADED, whether to arm/feed
 or withhold feed, and what recovery action is justified. There is no platform
 READY/HEALTHY setter, monitoring registry, automatic recovery or policy daemon.

@@ -1,6 +1,6 @@
-# Logging controller scenario
+# Logging consumer scenario
 
-`controller.c` emits one controller state record through the public `crux::logging` contract, with no native
+`consumer.c` emits one health record through the public `crux::logging` contract, with no native
 header. A successful return is not a delivery acknowledgement. It is a building block that only the Logging consumer
 tests compile, so it lives beside them.
 

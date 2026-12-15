@@ -189,7 +189,7 @@
     "tests/README.md": "how-to",
     "tests/consumer_poc/README.md": "reference",
     "tests/consumer_system/README.md": "reference",
-    "tests/controller_network_stack/README.md": "reference",
+    "tests/integration_probe/network_stack/README.md": "reference",
     "tests/execution_runtime/README.md": "reference",
     "tests/messaging_consumer/README.md": "reference",
     "tests/native/integrated_output/README.md": "reference",

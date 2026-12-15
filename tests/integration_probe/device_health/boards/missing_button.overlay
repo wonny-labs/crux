@@ -1,0 +1,6 @@
+/ {
+    /delete-node/ probe_inputs;
+    aliases {
+        /delete-property/ sw0;
+    };
+};

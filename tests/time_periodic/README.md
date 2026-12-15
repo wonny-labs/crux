@@ -3,7 +3,7 @@
 A finite, product-neutral scenario that reads Time on a fixed 100 ms grid for 20 cycles and then prints a completion
 line. It is a test, not a sample: it holds the Host program with ASan/UBSan coverage, the `native_sim` run (normal
 and without an RTC) and the EVKB cross-build of the portable schedule and health logic. The 13 GoogleTest cases of
-the portable core are in [`tests/controller`](../controller). For a first periodic task read Zephyr's `samples/basic/threads`; Crux's first
+the portable core are in [`tests/time_periodic_core`](../time_periodic_core). For a first periodic task read Zephyr's `samples/basic/threads`; Crux's first
 examples are in the [samples overview](../../samples/README.md).
 
 | Folder | Content |

@@ -91,7 +91,7 @@ entry point. This is a test boundary, not production protocol/security approval.
 readiness, a complete explicit round does. `M3_NET_RESOURCE` reports application ownership and native context, packet and
 buffer availability.
 
-## Integrated controller configuration
+## Integrated probe configuration
 
 The integrated scenario combines SW5 GPIO observations, serialised Time access, bounded IPv4 TCP/UDP exchanges, UART
 diagnostics, service-readiness observations and health supervision of the Time/GPIO and network owners. The network
