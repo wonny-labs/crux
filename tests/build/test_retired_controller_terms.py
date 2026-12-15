@@ -29,10 +29,13 @@ S2_PROFILE = ("tests/build/fixtures/s2-controller/", "tests/target/s2_image.py",
 ALIASES = ("scripts/test-controller.sh", "scripts/test-controller-probe.sh", "scripts/test-controller-probe-rt1170.sh",
            "scripts/test-controller-integration.sh")
 # Files that spell the old names on purpose: this test, the test of the aliases and removed paths,
-# the rename tool with its map (old column) and fixtures.
+# the rename tool with its map (old column) and fixtures, the tests that assert an old name is absent
+# or left alone, and the coverage tool, which still classifies the paths of older trees.
 ON_PURPOSE = ("tests/build/test_retired_controller_terms.py", "tests/build/test_removed_samples.py",
               "scripts/framework/migrate_names.py", "scripts/framework/rename-map.tsv",
-              "tests/framework/tooling/test_migrate_names.py", "tests/framework/tooling/fixtures/migrate_names/")
+              "tests/framework/tooling/test_migrate_names.py", "tests/framework/tooling/fixtures/migrate_names/",
+              "tests/framework/tooling/test_docs.py", "tests/framework/tooling/test_framework_names.py",
+              "scripts/measure-tidy-coverage.py")
 LEFT_OUT = RECORDS + S2_PROFILE + ALIASES + ON_PURPOSE
 
 # The old forms: the former project, its state names, the removed sample, its tests, scripts, build

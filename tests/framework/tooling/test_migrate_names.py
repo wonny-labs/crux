@@ -140,7 +140,7 @@ class Rewrite(unittest.TestCase):
                 "crux_fwk_storage_port_mount(); CRUX_FWK_TEST_BOOT;\n"
             ),
             "crux_framework_app_port_call(); crux_framework_requests_take();\n"
-            "CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL; crux_framework_retained_port_read(); "
+            "CRUX_FRAMEWORK_DEVICE_OPERATIONAL; crux_framework_retained_port_read(); "
             "crux_framework_supv_port_feed_channel();\n"
             "crux_framework_storage_port_mount(); CRUX_FRAMEWORK_TEST_BOOT;\n",
         )

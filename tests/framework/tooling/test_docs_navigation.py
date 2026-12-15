@@ -29,6 +29,9 @@ PLANNED_ANCHORS = set()
 # The board records of the framework, moved unchanged from the removed findings folder. Only the folder README is
 # written for the new place; the records keep their text, so their relative links name the old folder.
 BOARD_RECORDS = "docs/evidence/framework/README.md"
+# The design documents dropped this file-name prefix. The board record index is accepted evidence and keeps
+# its links to the old names, so such a link is checked against the document's current name.
+RETIRED_DESIGN_PREFIX = "docs/framework/design/" + "controller-"
 FIVE = ("docs/framework/repository-readme.md", "docs/framework/roadmap.md", "docs/framework/architecture.md", "docs/framework/getting-started.md",
         "docs/framework/contributing.md")
 
@@ -160,6 +163,9 @@ class Links(unittest.TestCase):
     def test_every_link_of_the_board_record_index_resolves(self):
         name = BOARD_RECORDS
         for path, anchor, target in links(name):
+            if path.startswith(RETIRED_DESIGN_PREFIX):
+                self.assertFalse((ROOT / path).exists(), f"{name}: {target}")
+                path = "docs/framework/design/" + path[len(RETIRED_DESIGN_PREFIX):]
             self.assertTrue((ROOT / path).exists(), f"{name}: {target}")
             if anchor and (ROOT / path).suffix == ".md":
                 self.assertIn(anchor, anchors(path), f"{name}: {target}")

@@ -204,9 +204,7 @@ if(CRUX_BUILD_TIME_PERIODIC_SCENARIO OR CRUX_BUILD_TESTS)
     target_compile_options(crux_time_periodic_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 if(CRUX_BUILD_TIME_PERIODIC_SCENARIO)
-    # The binary directory keeps the historical path build/<preset>/samples/controller/host, where the held CI
-    # workflow uploads controller.log, until that workflow is switched.
-    add_subdirectory(tests/time_periodic/host samples/controller/host)
+    add_subdirectory(tests/time_periodic/host)
 endif()
 
 if(CRUX_BUILD_TESTS)

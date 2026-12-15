@@ -70,12 +70,9 @@ cli = [
   "tests/zephyr/cli_serial_compile/**",
   "tests/native/cli_console/**",
 ]
-controller = [
-  "tests/controller/**",
-  "tests/controller_integrated/**",
-  "tests/controller_probe/**",
-  "tests/controller_network/**",
-  "tests/controller_network_stack/**",
+periodic-and-probe = [
+  "tests/time_periodic_core/**",
+  "tests/integration_probe/**",
   "tests/integrated_smoke/**",
 ]
 credential = ["components/credential/**", "tests/credential/**", "tests/credential_consumer/**"]
@@ -216,11 +213,11 @@ env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
 [jobs.zephyr-file]
 description = "Zephyr File compile and link checks for the RT1060, eMMC included"
 env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
-[jobs.zephyr-controller]
-description = "Zephyr smoke builds, execution candidates, controller, product template and networking"
+[jobs.zephyr-smoke]
+description = "Zephyr smoke builds, execution candidates, periodic scenario, integration probe, product template and networking"
 env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
 [jobs.zephyr-integration]
-description = "Zephyr controller integration, reboot sanitizers and Time busy-wait"
+description = "Zephyr integration probe, reboot sanitizers and Time busy-wait"
 env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
 [jobs.zephyr-runtime]
 description = "Zephyr portable execution, messaging, Logging and boot composition"
@@ -285,7 +282,7 @@ description = "Static analysis: clang-tidy"
 [jobs.framework-budget-minimal]
 description = "Budget minimal"
 env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "minimal", CONF = "", OVERLAY = "", REQUIRE = "" }
-# The base image is the controller framework with no application, on the network, the Mbed TLS
+# The base image is the framework with no application, on the network, the Mbed TLS
 # profile and the RAM disk. Its fragment would build silently without the framework
 # or one of its services if a Kconfig dependency were unmet, so the build is checked. It needs the
 # Mbed TLS group, which its first check switches on in its own workspace.
@@ -579,46 +576,46 @@ run = """
 scripts/test-file-emmc-compile.sh
 """
 
-# --- zephyr-controller --------------------------------------------------------------------------
+# --- zephyr-smoke -------------------------------------------------------------------------------
 
 [[check]]
 id = "zephyr-smoke"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = "scripts/check-zephyr-smoke.sh"
 fast = "always"
 
 [[check]]
 id = "execution-candidates"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = "scripts/test-execution.sh"
-fast = ["execution", "controller"]
+fast = ["execution", "periodic-and-probe"]
 
 [[check]]
-id = "early-controller"
-job = "zephyr-controller"
+id = "early-time-periodic"
+job = "zephyr-smoke"
 scope = "not-docs"
-run = "scripts/test-controller.sh"
-fast = ["controller"]
+run = "scripts/test-time-periodic.sh"
+fast = ["periodic-and-probe"]
 
 [[check]]
 id = "rt1170-cross-build"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
-run = "CRUX_BOARD_TARGET=mimxrt1170_evk@A/mimxrt1176/cm7 scripts/test-controller-probe-rt1170.sh"
-fast = ["controller"]
+run = "CRUX_BOARD_TARGET=mimxrt1170_evk@A/mimxrt1176/cm7 scripts/test-integration-probe-rt1170.sh"
+fast = ["periodic-and-probe"]
 
 [[check]]
 id = "integrated-smoke"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = "./scripts/test-integrated-smoke.sh"
-fast = ["controller"]
+fast = ["periodic-and-probe"]
 
 [[check]]
 id = "product-template"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = "scripts/test-product-template.sh \"$CRUX_BOARD_TARGET\""
 
@@ -626,7 +623,7 @@ run = "scripts/test-product-template.sh \"$CRUX_BOARD_TARGET\""
 # scripts/bootstrap-networking-tests.sh fetches, so both stay in this job, in this order.
 [[check]]
 id = "networking"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = """
 scripts/bootstrap-networking-tests.sh
@@ -636,7 +633,7 @@ fast = ["networking"]
 
 [[check]]
 id = "networking-physical-fixture"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = "scripts/test-networking-physical.sh"
 fast = ["networking"]
@@ -644,11 +641,11 @@ fast = ["networking"]
 # --- zephyr-integration -------------------------------------------------------------------------
 
 [[check]]
-id = "controller-integration"
+id = "integration-probe"
 job = "zephyr-integration"
 scope = "not-docs"
-run = "scripts/test-controller-integration.sh"
-fast = ["controller", "networking"]
+run = "scripts/test-integration-probe.sh"
+fast = ["periodic-and-probe", "networking"]
 
 [[check]]
 id = "reboot-native-sanitizers"
@@ -1390,7 +1387,7 @@ echo "Built for $BOARD. No flash, reset or hardware command was run."
 '''
 
 # --- framework-base ------------------------------------------------------------------------------
-# The base image: the controller framework with no application. The scenario of tests/framework
+# The base image: the framework with no application. The scenario of tests/framework
 # builds the framework from the Zephyr module and runs its start function on native_sim; then the
 # image is built for the board. The job switches the Mbed TLS group on in its own workspace after
 # the project list is checked. scripts/ci/prepare-job.sh runs the default update.

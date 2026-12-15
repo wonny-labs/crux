@@ -166,7 +166,7 @@ cmake-only	compose	crux_framework_compose	framework/	library target
 cmake-host	test_app_contract	crux_framework_app_contract_test	tests/framework/host/	host test executable
 cmake-host	test_app_requests	crux_framework_app_requests_test	tests/framework/host/	host test executable
 cmake-host	test_boot_record	crux_framework_boot_record_test	tests/framework/host/	host test executable
-cmake-host	test_controller_state	crux_framework_controller_state_test	tests/framework/host/	host test executable
+cmake-host	test_controller_state	crux_framework_device_state_test	tests/framework/host/	host test executable
 cmake-host	test_image_trial	crux_framework_image_trial_test	tests/framework/host/	host test executable
 cmake-host	test_management_policy	crux_framework_management_policy_test	tests/framework/host/	host test executable
 cmake-host	test_reboot_policy	crux_framework_reboot_policy_test	tests/framework/host/	host test executable
@@ -199,11 +199,11 @@ twister	crux_fwk.native_sim.storage_port.store_root_refused	crux.framework.nativ
 kconfig-glob	CONFIG_CRUX_FWK_	CONFIG_CRUX_FRAMEWORK_		only before * or ${ or ##: every Kconfig symbol maps CRUX_FWK_X to CRUX_FRAMEWORK_X
 twister-tag-removed	crux_fwk	-		tag line removed; tag framework stays
 internal	CRUX_FWK_ADDED	CRUX_FRAMEWORK_ADDED		internal
-internal	CRUX_FWK_CONTROLLER_DEGRADED	CRUX_FRAMEWORK_CONTROLLER_DEGRADED		internal
-internal	CRUX_FWK_CONTROLLER_OPERATIONAL	CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL		internal
-internal	CRUX_FWK_CONTROLLER_RECOVERY	CRUX_FRAMEWORK_CONTROLLER_RECOVERY		internal
-internal	CRUX_FWK_CONTROLLER_STARTING	CRUX_FRAMEWORK_CONTROLLER_STARTING		internal
-internal	CRUX_FWK_CONTROLLER_STATE_H	CRUX_FRAMEWORK_CONTROLLER_STATE_H		internal
+internal	CRUX_FWK_CONTROLLER_DEGRADED	CRUX_FRAMEWORK_DEVICE_DEGRADED		internal
+internal	CRUX_FWK_CONTROLLER_OPERATIONAL	CRUX_FRAMEWORK_DEVICE_OPERATIONAL		internal
+internal	CRUX_FWK_CONTROLLER_RECOVERY	CRUX_FRAMEWORK_DEVICE_RECOVERY		internal
+internal	CRUX_FWK_CONTROLLER_STARTING	CRUX_FRAMEWORK_DEVICE_STARTING		internal
+internal	CRUX_FWK_CONTROLLER_STATE_H	CRUX_FRAMEWORK_DEVICE_STATE_H		internal
 internal	CRUX_FWK_IMAGE_ID_TEXT	CRUX_FRAMEWORK_IMAGE_ID_TEXT		internal
 internal	CRUX_FWK_PLATFORM_VERSION	CRUX_FRAMEWORK_PLATFORM_VERSION		internal
 internal	CRUX_FWK_PROJECT_VERSION	CRUX_FRAMEWORK_PROJECT_VERSION		internal
@@ -274,10 +274,10 @@ internal	crux_fwk_control_planned_reset	crux_framework_control_planned_reset		in
 internal	crux_fwk_control_reset_abandoned	crux_framework_control_reset_abandoned		internal
 internal	crux_fwk_control_restart_allowed	crux_framework_control_may_restart		internal; inventory H C3
 internal	crux_fwk_control_restart_ended	crux_framework_control_restart_ended		internal
-internal	crux_fwk_controller_inputs_t	crux_framework_controller_inputs_t		internal
-internal	crux_fwk_controller_state_decide	crux_framework_controller_decide_state		internal; inventory H C3
-internal	crux_fwk_controller_state_name	crux_framework_controller_state_name		internal
-internal	crux_fwk_controller_state_t	crux_framework_controller_state_t		internal
+internal	crux_fwk_controller_inputs_t	crux_framework_device_inputs_t		internal
+internal	crux_fwk_controller_state_decide	crux_framework_device_decide_state		internal; inventory H C3
+internal	crux_fwk_controller_state_name	crux_framework_device_state_name		internal
+internal	crux_fwk_controller_state_t	crux_framework_device_state_t		internal
 internal	crux_fwk_fault_injection_channel_refused	crux_framework_inject_channel_refused		internal; inventory H C2
 internal	crux_fwk_fault_injection_fatal_due	crux_framework_inject_fatal_due		internal; inventory H C2
 internal	crux_fwk_fault_injection_service_down	crux_framework_inject_service_down		internal; inventory H C2
@@ -340,7 +340,7 @@ internal	crux_fwk_status_application	crux_framework_status_app		internal; invent
 internal	crux_fwk_status_application_items	crux_framework_status_app_items		internal; inventory H 8c
 internal	crux_fwk_status_boot	crux_framework_status_boot		internal
 internal	crux_fwk_status_boot_counter	crux_framework_status_boot_counter		internal
-internal	crux_fwk_status_controller	crux_framework_status_controller		internal
+internal	crux_fwk_status_controller	crux_framework_status_device	internal
 internal	crux_fwk_status_health	crux_framework_status_health		internal
 internal	crux_fwk_status_last_fault	crux_framework_status_last_fault		internal
 internal	crux_fwk_status_safe_mode	crux_framework_status_safe_mode		internal

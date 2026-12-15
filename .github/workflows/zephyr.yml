@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [emmc, runtime, controller, integration, storage, io, system, file]
+        shard: [emmc, runtime, smoke, integration, storage, io, system, file]
     env:
       CRUX_WORKSPACE: ${{ github.workspace }}
       CRUX_CACHE_DIR: ${{ github.workspace }}/../crux-cache
@@ -203,74 +203,74 @@ jobs:
             crux/build/zephyr/${{ env.CRUX_BOARD_KEY }}/compile_commands.json
             crux/build/zephyr/${{ env.CRUX_BOARD_KEY }}/provenance.json
             crux/build/evidence/target-inputs.json
-            crux/build/evidence/controller-inputs.json
-            crux/build/zephyr/controller-probe-evkb/zephyr/.config
-            crux/build/zephyr/controller-probe-evkb/zephyr/zephyr.dts
-            crux/build/zephyr/controller-probe-evkb/zephyr/zephyr.map
-            crux/build/zephyr/controller-probe-evkb/zephyr/zephyr.elf
-            crux/build/zephyr/controller-probe-evkb/zephyr/zephyr.bin
-            crux/build/zephyr/controller-probe-evkb/compile_commands.json
+            crux/build/evidence/integration-probe-inputs.json
+            crux/build/zephyr/integration-probe-probe-evkb/zephyr/.config
+            crux/build/zephyr/integration-probe-probe-evkb/zephyr/zephyr.dts
+            crux/build/zephyr/integration-probe-probe-evkb/zephyr/zephyr.map
+            crux/build/zephyr/integration-probe-probe-evkb/zephyr/zephyr.elf
+            crux/build/zephyr/integration-probe-probe-evkb/zephyr/zephyr.bin
+            crux/build/zephyr/integration-probe-probe-evkb/compile_commands.json
             crux/build/zephyr/rt1170-evk-a1-m3/zephyr/.config
             crux/build/zephyr/rt1170-evk-a1-m3/zephyr/zephyr.dts
             crux/build/zephyr/rt1170-evk-a1-m3/zephyr/zephyr.map
             crux/build/zephyr/rt1170-evk-a1-m3/zephyr/zephyr.elf
             crux/build/zephyr/rt1170-evk-a1-m3/zephyr/zephyr.bin
             crux/build/zephyr/rt1170-evk-a1-m3/compile_commands.json
-            crux/build/zephyr/controller-network-evkb/zephyr/.config
-            crux/build/zephyr/controller-network-evkb/zephyr/zephyr.dts
-            crux/build/zephyr/controller-network-evkb/zephyr/zephyr.map
-            crux/build/zephyr/controller-network-evkb/zephyr/zephyr.elf
-            crux/build/zephyr/controller-network-evkb/zephyr/zephyr.bin
-            crux/build/zephyr/controller-network-evkb/compile_commands.json
-            crux/build/zephyr/controller-mdio-candidate-evkb/zephyr/.config
-            crux/build/zephyr/controller-mdio-candidate-evkb/zephyr/zephyr.dts
-            crux/build/zephyr/controller-mdio-candidate-evkb/zephyr/zephyr.map
-            crux/build/zephyr/controller-mdio-candidate-evkb/zephyr/zephyr.elf
-            crux/build/zephyr/controller-mdio-candidate-evkb/zephyr/zephyr.bin
-            crux/build/zephyr/controller-mdio-candidate-evkb/crux-mdio/mdio_nxp_enet.c
-            crux/build/zephyr/controller-mdio-candidate-evkb/crux-mdio/mdio_nxp_enet.json
-            crux/build/zephyr/controller-mdio-candidate-evkb/compile_commands.json
-            crux/build/zephyr/controller-mdio-trace-evkb/zephyr/.config
-            crux/build/zephyr/controller-mdio-trace-evkb/zephyr/zephyr.dts
-            crux/build/zephyr/controller-mdio-trace-evkb/zephyr/zephyr.map
-            crux/build/zephyr/controller-mdio-trace-evkb/zephyr/zephyr.elf
-            crux/build/zephyr/controller-mdio-trace-evkb/zephyr/zephyr.bin
-            crux/build/zephyr/controller-mdio-trace-evkb/crux-mdio/mdio_nxp_enet.c
-            crux/build/zephyr/controller-mdio-trace-evkb/crux-mdio/mdio_nxp_enet.json
-            crux/build/zephyr/controller-mdio-trace-evkb/compile_commands.json
-            crux/build/zephyr/controller-deferred-output-evkb/zephyr/.config
-            crux/build/zephyr/controller-deferred-output-evkb/zephyr/zephyr.dts
-            crux/build/zephyr/controller-deferred-output-evkb/zephyr/zephyr.map
-            crux/build/zephyr/controller-deferred-output-evkb/zephyr/zephyr.elf
-            crux/build/zephyr/controller-deferred-output-evkb/zephyr/zephyr.bin
-            crux/build/zephyr/controller-deferred-output-evkb/crux-mdio/mdio_nxp_enet.c
-            crux/build/zephyr/controller-deferred-output-evkb/crux-mdio/mdio_nxp_enet.json
-            crux/build/zephyr/controller-deferred-output-evkb/compile_commands.json
-            crux/build/zephyr/controller-native-output-evkb/zephyr/.config
-            crux/build/zephyr/controller-native-output-evkb/zephyr/zephyr.dts
-            crux/build/zephyr/controller-native-output-evkb/zephyr/zephyr.map
-            crux/build/zephyr/controller-native-output-evkb/zephyr/zephyr.elf
-            crux/build/zephyr/controller-native-output-evkb/zephyr/zephyr.bin
-            crux/build/zephyr/controller-native-output-evkb/crux-mdio/mdio_nxp_enet.c
-            crux/build/zephyr/controller-native-output-evkb/crux-mdio/mdio_nxp_enet.json
-            crux/build/zephyr/controller-native-output-evkb/compile_commands.json
-            crux/build/zephyr/controller-normal-evkb/zephyr/.config
-            crux/build/zephyr/controller-normal-evkb/zephyr/zephyr.dts
-            crux/build/zephyr/controller-normal-evkb/zephyr/zephyr.map
-            crux/build/zephyr/controller-normal-evkb/zephyr/zephyr.elf
-            crux/build/zephyr/controller-normal-evkb/zephyr/zephyr.bin
-            crux/build/zephyr/controller-integrated-probe-evkb/zephyr/.config
-            crux/build/zephyr/controller-integrated-probe-evkb/zephyr/zephyr.dts
-            crux/build/zephyr/controller-integrated-probe-evkb/zephyr/zephyr.map
-            crux/build/zephyr/controller-integrated-probe-evkb/zephyr/zephyr.elf
-            crux/build/zephyr/controller-integrated-probe-evkb/zephyr/zephyr.bin
-            crux/build/zephyr/controller-integrated-probe-evkb/compile_commands.json
-            crux/build/zephyr/controller-integrated-normal-evkb/zephyr/.config
-            crux/build/zephyr/controller-integrated-normal-evkb/zephyr/zephyr.dts
-            crux/build/zephyr/controller-integrated-normal-evkb/zephyr/zephyr.map
-            crux/build/zephyr/controller-integrated-normal-evkb/zephyr/zephyr.elf
-            crux/build/zephyr/controller-integrated-normal-evkb/zephyr/zephyr.bin
-            crux/build/zephyr/controller-integrated-normal-evkb/compile_commands.json
+            crux/build/zephyr/integration-probe-network-evkb/zephyr/.config
+            crux/build/zephyr/integration-probe-network-evkb/zephyr/zephyr.dts
+            crux/build/zephyr/integration-probe-network-evkb/zephyr/zephyr.map
+            crux/build/zephyr/integration-probe-network-evkb/zephyr/zephyr.elf
+            crux/build/zephyr/integration-probe-network-evkb/zephyr/zephyr.bin
+            crux/build/zephyr/integration-probe-network-evkb/compile_commands.json
+            crux/build/zephyr/integration-probe-mdio-candidate-evkb/zephyr/.config
+            crux/build/zephyr/integration-probe-mdio-candidate-evkb/zephyr/zephyr.dts
+            crux/build/zephyr/integration-probe-mdio-candidate-evkb/zephyr/zephyr.map
+            crux/build/zephyr/integration-probe-mdio-candidate-evkb/zephyr/zephyr.elf
+            crux/build/zephyr/integration-probe-mdio-candidate-evkb/zephyr/zephyr.bin
+            crux/build/zephyr/integration-probe-mdio-candidate-evkb/crux-mdio/mdio_nxp_enet.c
+            crux/build/zephyr/integration-probe-mdio-candidate-evkb/crux-mdio/mdio_nxp_enet.json
+            crux/build/zephyr/integration-probe-mdio-candidate-evkb/compile_commands.json
+            crux/build/zephyr/integration-probe-mdio-trace-evkb/zephyr/.config
+            crux/build/zephyr/integration-probe-mdio-trace-evkb/zephyr/zephyr.dts
+            crux/build/zephyr/integration-probe-mdio-trace-evkb/zephyr/zephyr.map
+            crux/build/zephyr/integration-probe-mdio-trace-evkb/zephyr/zephyr.elf
+            crux/build/zephyr/integration-probe-mdio-trace-evkb/zephyr/zephyr.bin
+            crux/build/zephyr/integration-probe-mdio-trace-evkb/crux-mdio/mdio_nxp_enet.c
+            crux/build/zephyr/integration-probe-mdio-trace-evkb/crux-mdio/mdio_nxp_enet.json
+            crux/build/zephyr/integration-probe-mdio-trace-evkb/compile_commands.json
+            crux/build/zephyr/integration-probe-deferred-output-evkb/zephyr/.config
+            crux/build/zephyr/integration-probe-deferred-output-evkb/zephyr/zephyr.dts
+            crux/build/zephyr/integration-probe-deferred-output-evkb/zephyr/zephyr.map
+            crux/build/zephyr/integration-probe-deferred-output-evkb/zephyr/zephyr.elf
+            crux/build/zephyr/integration-probe-deferred-output-evkb/zephyr/zephyr.bin
+            crux/build/zephyr/integration-probe-deferred-output-evkb/crux-mdio/mdio_nxp_enet.c
+            crux/build/zephyr/integration-probe-deferred-output-evkb/crux-mdio/mdio_nxp_enet.json
+            crux/build/zephyr/integration-probe-deferred-output-evkb/compile_commands.json
+            crux/build/zephyr/integration-probe-native-output-evkb/zephyr/.config
+            crux/build/zephyr/integration-probe-native-output-evkb/zephyr/zephyr.dts
+            crux/build/zephyr/integration-probe-native-output-evkb/zephyr/zephyr.map
+            crux/build/zephyr/integration-probe-native-output-evkb/zephyr/zephyr.elf
+            crux/build/zephyr/integration-probe-native-output-evkb/zephyr/zephyr.bin
+            crux/build/zephyr/integration-probe-native-output-evkb/crux-mdio/mdio_nxp_enet.c
+            crux/build/zephyr/integration-probe-native-output-evkb/crux-mdio/mdio_nxp_enet.json
+            crux/build/zephyr/integration-probe-native-output-evkb/compile_commands.json
+            crux/build/zephyr/integration-probe-normal-evkb/zephyr/.config
+            crux/build/zephyr/integration-probe-normal-evkb/zephyr/zephyr.dts
+            crux/build/zephyr/integration-probe-normal-evkb/zephyr/zephyr.map
+            crux/build/zephyr/integration-probe-normal-evkb/zephyr/zephyr.elf
+            crux/build/zephyr/integration-probe-normal-evkb/zephyr/zephyr.bin
+            crux/build/zephyr/integration-probe-integrated-probe-evkb/zephyr/.config
+            crux/build/zephyr/integration-probe-integrated-probe-evkb/zephyr/zephyr.dts
+            crux/build/zephyr/integration-probe-integrated-probe-evkb/zephyr/zephyr.map
+            crux/build/zephyr/integration-probe-integrated-probe-evkb/zephyr/zephyr.elf
+            crux/build/zephyr/integration-probe-integrated-probe-evkb/zephyr/zephyr.bin
+            crux/build/zephyr/integration-probe-integrated-probe-evkb/compile_commands.json
+            crux/build/zephyr/integration-probe-integrated-normal-evkb/zephyr/.config
+            crux/build/zephyr/integration-probe-integrated-normal-evkb/zephyr/zephyr.dts
+            crux/build/zephyr/integration-probe-integrated-normal-evkb/zephyr/zephyr.map
+            crux/build/zephyr/integration-probe-integrated-normal-evkb/zephyr/zephyr.elf
+            crux/build/zephyr/integration-probe-integrated-normal-evkb/zephyr/zephyr.bin
+            crux/build/zephyr/integration-probe-integrated-normal-evkb/compile_commands.json
             crux/build/evidence/zephyr-test-inputs.json
             crux/build/zephyr/m5-physical-native/zephyr/.config
             crux/build/zephyr/m5-physical-native/zephyr/zephyr.map
@@ -309,12 +309,12 @@ jobs:
             crux/build/zephyr/networking-evkb/zephyr/zephyr.elf
             crux/build/zephyr/networking-evkb/zephyr/zephyr.bin
             crux/build/networking-consumer/public-requirements.txt
-            crux/build/zephyr/controller-normal/scenario.log
-            crux/build/zephyr/controller-missing-rtc/scenario.log
-            crux/build/zephyr/controller-${{ env.CRUX_BOARD_TAG }}/zephyr/.config
-            crux/build/zephyr/controller-${{ env.CRUX_BOARD_TAG }}/zephyr/zephyr.map
-            crux/build/zephyr/controller-${{ env.CRUX_BOARD_TAG }}/zephyr/zephyr.elf
-            crux/build/zephyr/controller-${{ env.CRUX_BOARD_TAG }}/zephyr/zephyr.bin
+            crux/build/zephyr/time-periodic-normal/scenario.log
+            crux/build/zephyr/time-periodic-missing-rtc/scenario.log
+            crux/build/zephyr/time-periodic-${{ env.CRUX_BOARD_TAG }}/zephyr/.config
+            crux/build/zephyr/time-periodic-${{ env.CRUX_BOARD_TAG }}/zephyr/zephyr.map
+            crux/build/zephyr/time-periodic-${{ env.CRUX_BOARD_TAG }}/zephyr/zephyr.elf
+            crux/build/zephyr/time-periodic-${{ env.CRUX_BOARD_TAG }}/zephyr/zephyr.bin
             crux/build/zephyr/time-busy-wait-${{ env.CRUX_BOARD_TAG }}/zephyr/zephyr.elf
             crux/build/zephyr/time-busy-wait-${{ env.CRUX_BOARD_TAG }}/zephyr/zephyr.bin
             crux/build/zephyr/execution-native-${{ env.CRUX_BOARD_TAG }}/zephyr/zephyr.map

@@ -31,13 +31,13 @@ must exit successfully. An earlier investigation chose this composition-local na
 ### Build and run without hardware
 
 `scripts/check-host.sh` builds and tests the scenario with the other tests, and `CRUX_HOST_PRESET=host-sanitize scripts/check-host.sh`
-adds ASan/UBSan. The Host program is `build/linux/debug/samples/controller/host/crux-time-periodic-host`. The scenario needs no RTC and writes none. `CRUX_BUILD_TIME_PERIODIC_SCENARIO` controls the host executable; its default follows
+adds ASan/UBSan. The Host program is `build/linux/debug/tests/time_periodic/host/crux-time-periodic-host`. The scenario needs no RTC and writes none. `CRUX_BUILD_TIME_PERIODIC_SCENARIO` controls the host executable; its default follows
 `CRUX_BUILD_HOST_SAMPLE`. CTest runs it as `TimePeriodic.HostScenario` through
 [`scripts/check-time-periodic.py`](../../scripts/check-time-periodic.py).
 
 `scripts/test-time-periodic.sh` builds and runs the normal and missing-RTC `native_sim` compositions and cross-builds
 `mimxrt1060_evk@B//qspi`, with no hardware operation. Scenario logs are under
-`build/zephyr/controller-{normal,missing-rtc}/scenario.log` and the EVKB build under `build/zephyr/controller-evkb/`.
+`build/zephyr/time-periodic-{normal,missing-rtc}/scenario.log` and the EVKB build under `build/zephyr/time-periodic-evkb/`.
 
 ### Run on `native_sim`
 
