@@ -12,7 +12,7 @@ The figures and results of the runs are in the [validation record](web-e2e-nativ
 ## Before you start
 
 - The Dev Container with the west workspace, including the Mbed projects. The Wolf mode also needs the `crux-secure-management` project group and builds on a patched copy of Zephyr.
-- Node.js 24.22.2 and Chrome. `CRUX_CHROME` names another Chrome binary.
+- Node.js 24.24.0 and Chrome. `CRUX_CHROME` names another Chrome binary.
 
 ## Run
 
