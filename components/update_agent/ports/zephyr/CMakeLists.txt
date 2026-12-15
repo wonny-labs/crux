@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-# The update agent on Zephyr: the portable core with the flash-area slot provider, the NVS record
-# provider and the PSA Crypto verify provider. The composition supplies the active and standby
+# The update agent on Zephyr: the portable core with the flash-area slot provider, a record
+# provider (NVS, or record slots on a flash area) and the PSA Crypto verify provider. The composition supplies the active and standby
 # public keys and the progress hook (update_agent_zephyr.h). The image state contract comes from its own Zephyr port.
 # With CONFIG_CRUX_UPDATE_AGENT_COUNTER the core has the security counter check, the flash-area
 # provider adds the running-image read, and a counter store provider supplies the rest: the
@@ -22,8 +22,15 @@ add_library(crux_update_agent_zephyr STATIC
     ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_keys.c
     ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_counter_store.c
     update_agent_flash.c
-    update_agent_nvs.c
     update_agent_psa.c)
+# The attempt record: NVS, or record slots for a write block that NVS refuses (an eMMC sector).
+if(CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH)
+    target_sources(crux_update_agent_zephyr PRIVATE
+        ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_attempt_store.c
+        update_agent_record_flash.c)
+elseif(CONFIG_CRUX_UPDATE_AGENT_RECORD_NVS)
+    target_sources(crux_update_agent_zephyr PRIVATE update_agent_nvs.c)
+endif()
 # The two-copy security counter store on crux_update_counter_partition.
 if(CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
     target_sources(crux_update_agent_zephyr PRIVATE update_agent_counter_flash.c)
@@ -36,6 +43,10 @@ target_link_libraries(crux_update_agent_zephyr PUBLIC crux_update_agent_api PRIV
 target_compile_options(crux_update_agent_zephyr PRIVATE -Wall -Wextra -Werror)
 if(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
     target_compile_definitions(crux_update_agent_zephyr PRIVATE CRUX_UPDATE_AGENT_COUNTER=1)
+endif()
+if(CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
+    target_compile_definitions(crux_update_agent_zephyr PRIVATE
+        CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
 endif()
 zephyr_append_cmake_library(crux_update_agent_zephyr)
 

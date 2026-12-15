@@ -12,6 +12,12 @@ endif()
 # links the counter store, running-image read and fallback ports. The Host suites build their own
 # core with the check on (tests/update_agent).
 option(CRUX_UPDATE_AGENT_COUNTER "Experimental: refuse an image whose security counter is below the stored minimum" OFF)
+# For provisioned products: a counter store with no valid copy refuses every update. Needs
+# CRUX_UPDATE_AGENT_COUNTER. Off by default.
+option(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED "Experimental: refuse every update while the counter store has no valid copy" OFF)
+if(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED AND NOT CRUX_UPDATE_AGENT_COUNTER)
+    message(FATAL_ERROR "CRUX_UPDATE_AGENT_COUNTER_PROVISIONED needs CRUX_UPDATE_AGENT_COUNTER")
+endif()
 
 add_library(crux_update_agent_api INTERFACE)
 target_include_directories(crux_update_agent_api INTERFACE include)
@@ -19,7 +25,7 @@ target_link_libraries(crux_update_agent_api INTERFACE crux_image_state_api)
 
 set(CRUX_UPDATE_AGENT_CORE_SOURCES src/update_agent.c src/update_agent_image.c
     src/update_agent_record_codec.c src/update_agent_der.c src/update_agent_keys.c
-    src/update_agent_counter_store.c)
+    src/update_agent_counter_store.c src/update_agent_attempt_store.c)
 list(TRANSFORM CRUX_UPDATE_AGENT_CORE_SOURCES PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
 set(CRUX_UPDATE_AGENT_CORE_SOURCES "${CRUX_UPDATE_AGENT_CORE_SOURCES}" CACHE INTERNAL
     "Portable update agent core sources")
@@ -30,6 +36,10 @@ target_link_libraries(crux_update_agent_core PUBLIC crux_update_agent_api crux_i
 target_compile_options(crux_update_agent_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
 if(CRUX_UPDATE_AGENT_COUNTER)
     target_compile_definitions(crux_update_agent_core PRIVATE CRUX_UPDATE_AGENT_COUNTER=1)
+endif()
+if(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
+    target_compile_definitions(crux_update_agent_core PRIVATE
+        CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
 endif()
 
 add_library(crux_update_agent INTERFACE)

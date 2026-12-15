@@ -55,6 +55,48 @@ add_test(NAME UpdateAgent.counter COMMAND update_agent_counter_counter_on)
 add_test(NAME UpdateAgent.power_cut.counter_on COMMAND update_agent_power_cut_counter_on)
 set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on PROPERTIES TIMEOUT 60)
 
+# The core with the counter check and the provisioned-product option
+# (CRUX_UPDATE_AGENT_COUNTER_PROVISIONED): an empty or damaged store refuses every update. The
+# provisioned suite runs over it; the counter recovery suite runs over both counter cores.
+add_library(update_agent_core_counter_provisioned STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
+target_include_directories(update_agent_core_counter_provisioned PRIVATE ${UPDATE_AGENT_DIR}/src)
+target_compile_definitions(update_agent_core_counter_provisioned PRIVATE
+    CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
+target_link_libraries(update_agent_core_counter_provisioned PUBLIC crux_update_agent_api
+    crux_image_state_core)
+target_compile_options(update_agent_core_counter_provisioned PRIVATE -Wall -Wextra -Wpedantic
+    -Werror)
+
+foreach(variant IN ITEMS counter_on provisioned)
+    if(variant STREQUAL "counter_on")
+        set(core update_agent_core_counter)
+        set(suites counter_recovery)
+        set(definitions CRUX_UPDATE_AGENT_COUNTER=1)
+    else()
+        set(core update_agent_core_counter_provisioned)
+        set(suites counter_provisioned counter_recovery)
+        set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
+    endif()
+    foreach(suite IN LISTS suites)
+        set(target update_agent_${suite}_${variant})
+        add_executable(${target} test_${suite}.c harness.c medium.c
+            $<TARGET_OBJECTS:crux_image_state_host>)
+        target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+            ${UPDATE_AGENT_DIR}/src ${UPDATE_AGENT_IMAGE_STATE_DIR}/src
+            ${UPDATE_AGENT_IMAGE_STATE_DIR}/ports/host)
+        target_compile_definitions(${target} PRIVATE ${definitions})
+        target_link_libraries(${target} PRIVATE ${core} Threads::Threads)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endforeach()
+endforeach()
+add_test(NAME UpdateAgent.counter_provisioned
+    COMMAND update_agent_counter_provisioned_provisioned)
+add_test(NAME UpdateAgent.counter_recovery COMMAND update_agent_counter_recovery_counter_on)
+add_test(NAME UpdateAgent.counter_recovery.provisioned
+    COMMAND update_agent_counter_recovery_provisioned)
+set_tests_properties(UpdateAgent.counter_provisioned UpdateAgent.counter_recovery
+    UpdateAgent.counter_recovery.provisioned PROPERTIES TIMEOUT 60)
+
 # The power-cut replay, once per slot geometry, over the default core and over the core with the
 # security counter check. Each geometry builds its own copy of the medium, because the medium's
 # sizes are compile-time values. The values are provisional until the secure boot development plan
@@ -109,13 +151,17 @@ set_tests_properties(UpdateAgent.encoding PROPERTIES TIMEOUT 20)
 
 # The two-copy security counter store that the Zephyr flash-area provider uses, over a fake medium
 # that cuts the power at every write and erase. Pure functions of the core library.
-add_executable(update_agent_counter_store test_counter_store.c harness.c)
-target_include_directories(update_agent_counter_store PRIVATE ${CMAKE_CURRENT_LIST_DIR}
-    ${UPDATE_AGENT_DIR}/src)
-target_link_libraries(update_agent_counter_store PRIVATE crux::update_agent)
-target_compile_options(update_agent_counter_store PRIVATE -Wall -Wextra -Wpedantic -Werror)
-add_test(NAME UpdateAgent.counter_store COMMAND update_agent_counter_store)
-set_tests_properties(UpdateAgent.counter_store PROPERTIES TIMEOUT 60)
+# The attempt record store over the same record slots, the record provider for a medium with a
+# 512-byte write block, where NVS cannot run. Both suites share the fake medium.
+foreach(suite IN ITEMS counter_store attempt_store)
+    add_executable(update_agent_${suite} test_${suite}.c fake_slot_medium.c harness.c)
+    target_include_directories(update_agent_${suite} PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+        ${UPDATE_AGENT_DIR}/src)
+    target_link_libraries(update_agent_${suite} PRIVATE crux::update_agent)
+    target_compile_options(update_agent_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME UpdateAgent.${suite} COMMAND update_agent_${suite})
+    set_tests_properties(UpdateAgent.${suite} PROPERTIES TIMEOUT 60)
+endforeach()
 
 # The trusted key rule of the PSA verify provider (active and standby key, fail closed), over a fake
 # verify function. A pure function of the core library.
