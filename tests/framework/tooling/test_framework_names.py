@@ -316,7 +316,7 @@ class Scanner(unittest.TestCase):
     def test_names_that_are_not_the_framework_s_are_left_alone(self):
         text = ("crux-controller ZEPHYR_CRUX_CONTROLLER_MODULE_DIR\n"
                 "CRUX_CONTROLLER_WORKLOAD wonny-labs/crux-controller/blob/main/x.md samples/controller/a.c\n"
-                "an I2C controller, the device state crux_framework_start CRUX_FRAMEWORK_OK <crux/app.h>\n")
+                "the controller framework, the controller state crux_framework_start CRUX_FRAMEWORK_OK <crux/app.h>\n")
         self.assertEqual([], old_names(text))
 
 
