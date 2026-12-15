@@ -34,7 +34,7 @@ ALIASES = ("scripts/test-controller.sh", "scripts/test-controller-probe.sh", "sc
 ON_PURPOSE = ("tests/build/test_retired_controller_terms.py", "tests/build/test_removed_samples.py",
               "scripts/framework/migrate_names.py", "scripts/framework/rename-map.tsv",
               "tests/framework/tooling/test_migrate_names.py", "tests/framework/tooling/fixtures/migrate_names/",
-              "tests/framework/tooling/test_docs.py", "tests/framework/tooling/test_framework_names.py",
+              "tests/framework/tooling/test_framework_names.py",
               "scripts/measure-tidy-coverage.py")
 LEFT_OUT = RECORDS + S2_PROFILE + ALIASES + ON_PURPOSE
 
