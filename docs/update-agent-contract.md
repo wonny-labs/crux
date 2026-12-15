@@ -58,7 +58,7 @@ An unreadable copy refuses even when the other copy is valid, because it may hol
 | Both copies empty | Refuse with `COUNTER_IO`. No report. |
 | No copy valid, and one fails its integrity check | Refuse with `COUNTER_IO`, and report through `counter_corrupt(false, 0)` once per boot (`update.counter_corrupt`). `stored_minimum_reset` stays false. |
 
-The raise after `crux_update_confirm()` then writes nothing to such a store, so the agent never rebuilds it from the running image. Provisioning still writes an empty store, and the [counter recovery](#recovery-from-an-unusable-store) writes a store that service has erased. A copy that is empty or damaged beside a valid copy is still repaired as below. `crux_update_start()` still reads nothing for G8.
+The raise after `crux_update_confirm()` then writes nothing to such a store, so the agent never rebuilds it from the running image. Provisioning still writes an empty store from the running image's counter, with no minimum and no authentication. A provisioned product therefore calls `crux_update_counter_provision()` only in manufacturing; in the field it writes an emptied store only through the [counter recovery](#recovery-from-an-unusable-store), which writes a store that service has erased. A copy that is empty or damaged beside a valid copy is still repaired as below. `crux_update_start()` still reads nothing for G8.
 
 Both copies rise to the target: the higher of the valid copies and the running image's verified counter, or the running image's counter alone when no copy is valid. The agent never writes a copy below a valid copy. A copy that is damaged, empty or lower than the other is repaired at the same points, so a refusal still writes nothing:
 
@@ -117,7 +117,7 @@ The order matters. The image is programmed before the store is erased, so a powe
 Three cases leave the floor lower than the highest confirmed counter. The suite `UpdateAgent.counter` tests each one:
 
 - **A set back inside the window between confirm and the raise** (`cut_between_confirm_and_raise: a set-back inside the window admits v6`). If the raise after `crux_update_confirm()` fails or is cut, the stored minimum stays at its earlier value until the next staging. A device that is set back to the earlier image in that window admits releases above that image again, including releases below the confirmed image's counter.
-- **A wiped store after a set back** (`wiped_store_after_set_back_admits_releases`). With the store erased, the comparison value is the running image's counter, so the device admits every signed release above that image. The requirement on a counter store provider above exists to prevent the erase. With the provisioned-product option, a wiped store refuses every update instead (`UpdateAgent.counter_provisioned`).
+- **A wiped store after a set back** (`wiped_store_after_set_back_admits_releases`). With the store erased, the comparison value is the running image's counter, so the device admits every signed release above that image. The requirement on a counter store provider above exists to prevent the erase. With the provisioned-product option, a wiped store refuses every update instead, provided the composition does not call provisioning again in the field (`UpdateAgent.counter_provisioned`).
 - **A factory image that was never provisioned** (`factory_confirmed_image_leaves_store_empty`). An empty store stays empty until a confirm, a staging or the provisioning step writes it. Until then, a device set back to an older image admits releases above that older image.
 
 ### Staging order
@@ -138,7 +138,7 @@ The core includes `src/update_agent_port.h`, a private header that no usage targ
 | Port | Functions | Contract |
 | --- | --- | --- |
 | Slot | `crux_update_port_slot_*` | Uniform sectors, sector 0 holds the header, trailer at the end. Refuses a slot that is not the staging slot. |
-| Record | `crux_update_port_record_*` | `store()` returns true only when the record is durable. After a cut, `load()` returns the new or the previous record, never a mixture (U2). A stored record that fails its format or CRC check makes `load()` fail, so the agent starts with `record_lost`. Over record slots, a cut in the very first store can leave such a record, which is detected the same way. |
+| Record | `crux_update_port_record_*` | `store()` returns true only when the record is durable. After a cut, `load()` returns the new or the previous record, never a mixture (U2). With the NVS provider, a stored record that fails its format or CRC check makes `load()` fail, so the agent starts with `record_lost`. Over record slots, a damaged slot beside a valid record reads as a torn write and `load()` returns the newest valid record, which can be older than the last stored one; with no valid record, a damaged slot makes `load()` fail. A cut in the very first store can leave such a slot, which is detected the same way. |
 | Verify | `crux_update_port_hash_*`, `crux_update_port_signature_verify()` | SHA-256 in two independent contexts. The trusted public keys are the provider's input. |
 | Progress | `crux_update_port_progress()` | Called between sector operations, for example to feed a watchdog. May call `crux_update_cancel()` only. |
 | Image state | `crux/image_state.h` | The public contract and one of its providers. |
