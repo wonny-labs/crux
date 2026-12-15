@@ -3,9 +3,11 @@
  * The security counter check with the provisioned-product option
  * (CRUX_UPDATE_AGENT_COUNTER_PROVISIONED): after provisioning, a store whose two copies read empty
  * refuses every update even when the running image verifies, and a store with no valid copy and a
- * copy that fails its integrity check refuses every update and still reports it. The rest of the
- * check is unchanged: provisioning still writes an empty store, a valid copy still works, and
- * crux_update_start() still reads nothing. A refusal leaves everything untouched.
+ * copy that fails its integrity check refuses every update and still reports it. Provisioning
+ * refuses an empty store, except in a manufacturing build
+ * (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING), where it writes it; the suite runs in both builds. The
+ * rest of the check is unchanged: a valid copy still works and is repaired, and crux_update_start()
+ * still reads nothing. A refusal leaves everything untouched.
  */
 #include "common.h"
 #include "update_agent_port.h"
@@ -78,15 +80,6 @@ static void empty_store(void)
     uint32_t value = 0;
     CHECK_INT(MEDIUM_COUNTER_EMPTY, medium_counter_get(&value));
 
-    CASE("provisioned_provisioning_still_writes_an_empty_store, and begin then stages");
-    fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
-    CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
-    CHECK_INT(MEDIUM_COUNTER_OK, medium_counter_get(&value));
-    CHECK_INT(5, value);
-    size = build_counter(image, 6, 5);
-    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
-    CHECK_INT(CRUX_UPDATE_STATE_WAITING_RESET, state_now());
-
     CASE("provisioned_empty_store: an empty copy beside a valid one is still repaired");
     fresh(5, 5, MEDIUM_COUNTER_OK, 5);
     medium_counter_copy_set(1, MEDIUM_COUNTER_EMPTY, 0);
@@ -138,6 +131,63 @@ static void damaged_store(void)
     CHECK_INT(CRUX_UPDATE_ERR_COUNTER_IO, crux_update_counter_provision());
     CHECK_INT(0, medium_counter_store_calls());
 }
+
+#if defined(CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING)
+/* The manufacturing build: provisioning writes the first value into an empty store. */
+static void provisioning(void)
+{
+    uint32_t value = 0;
+
+    CASE("provisioned_manufacturing_provisioning_writes_an_empty_store, and begin then stages");
+    fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
+    CHECK_INT(MEDIUM_COUNTER_OK, medium_counter_get(&value));
+    CHECK_INT(5, value);
+    size_t size = build_counter(image, 6, 5);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    CHECK_INT(CRUX_UPDATE_STATE_WAITING_RESET, state_now());
+}
+#else
+/*
+ * A field build: provisioning refuses an empty store, because it would rebuild the floor from the
+ * running image with no minimum. Only a manufacturing build or the counter recovery writes it.
+ */
+static void provisioning(void)
+{
+    uint32_t value = 0;
+    size_t size;
+
+    CASE("provisioned_field_provisioning_refuses_an_empty_store: COUNTER_IO, nothing written");
+    fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
+    CHECK_INT(CRUX_UPDATE_ERR_COUNTER_IO, crux_update_counter_provision());
+    CHECK_INT(0, medium_counter_store_calls());
+    CHECK_INT(MEDIUM_COUNTER_EMPTY, medium_counter_get(&value));
+    CHECK_INT(0, medium_counter_corrupt_calls());
+    size = build_counter(image, 6, 5);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO); /* the store is still unusable */
+
+    CASE("provisioned_field_provisioning_refuses_an_empty_store: a running image without a counter "
+         "too");
+    medium_init();
+    medium_image_spec_t spec = medium_image_default(1, 5, 0);
+    spec.counter_entry = MEDIUM_COUNTER_ENTRY_NONE;
+    size = medium_image_build(&spec, running, sizeof(running));
+    medium_slot_load(0, running, size, true);
+    medium_counter_set(MEDIUM_COUNTER_EMPTY, 0);
+    start_ok();
+    CHECK_INT(CRUX_UPDATE_ERR_COUNTER_IO, crux_update_counter_provision());
+    CHECK_INT(0, medium_counter_store_calls());
+
+    CASE("provisioned_field_provisioning: an empty copy beside a valid one is still repaired");
+    fresh(5, 7, MEDIUM_COUNTER_OK, 6);
+    medium_counter_copy_set(1, MEDIUM_COUNTER_EMPTY, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
+    for (uint32_t c = 0; c < MEDIUM_COUNTER_COPIES; c++) {
+        CHECK_INT(MEDIUM_COUNTER_OK, medium_counter_copy_get(c, &value));
+        CHECK_INT(7, value);
+    }
+}
+#endif
 
 static void confirm_writes_nothing(void)
 {
@@ -202,7 +252,12 @@ int main(void)
 {
     empty_store();
     damaged_store();
+    provisioning();
     confirm_writes_nothing();
     unchanged();
+#if defined(CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING)
+    return harness_finish("UpdateAgent.counter_provisioned.manufacturing");
+#else
     return harness_finish("UpdateAgent.counter_provisioned");
+#endif
 }

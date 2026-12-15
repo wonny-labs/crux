@@ -9,9 +9,13 @@
  * protected metadata area that the hash pass made, so the compared value is the signed one. The
  * stored minimum is raised only to the counter of the confirmed, verified running image: best
  * effort after crux_image_confirm(), retried at the next staging before the first record store,
- * and by crux_update_counter_provision(). It is never lowered; only the service recovery
- * (crux_update_counter_recovery_finish()) writes it after service erased it, and only at or above a
- * minimum from outside the unit. See docs/update-agent-contract.md.
+ * by crux_update_counter_provision(), and by the counter recovery
+ * (crux_update_counter_recovery_finish()), which writes only at or above a minimum from outside the
+ * unit. No path writes a copy below a valid copy. A store with no valid copy: the default build
+ * rebuilds it from the running image's counter after a confirm and at staging, and provisioning
+ * writes an empty one; with CRUX_UPDATE_AGENT_COUNTER_PROVISIONED only the recovery, and
+ * provisioning in a manufacturing build, write an empty store, and nothing writes a damaged one.
+ * See docs/update-agent-contract.md.
  *
  * Locking. One try-lock serialises start, begin, confirm and acknowledge: a caller that finds it
  * taken gets CRUX_UPDATE_ERR_BUSY at once, a bounded wait of zero, so that a higher-priority thread
@@ -87,12 +91,22 @@ static uint8_t tlv_area[TLV_AREA_MAX];
 /*
  * The provisioned-product option (CRUX_UPDATE_AGENT_COUNTER_PROVISIONED): a store with no valid
  * copy, empty or damaged, refuses every update even when the running image verifies, and the raise
- * after a confirm does not rebuild it. Provisioning and the counter recovery still write it.
+ * after a confirm does not rebuild it. Provisioning writes an empty store only in a manufacturing
+ * build (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING); in any other build only the counter recovery
+ * writes it, against a minimum from outside the unit.
  */
 #if defined(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
 #define PROVISIONED true
 #else
 #define PROVISIONED false
+#endif
+#if defined(CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING)
+#if !defined(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
+#error "CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING needs CRUX_UPDATE_AGENT_COUNTER_PROVISIONED"
+#endif
+#define MANUFACTURING true
+#else
+#define MANUFACTURING false
 #endif
 
 /* A copy of the protected metadata area, information header included. Larger is refused. */
@@ -1273,6 +1287,10 @@ static crux_update_result_t provision_locked(void)
     counter_note(&v);
     if (v.load == CRUX_UPDATE_PORT_COUNTER_IO || v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT) {
         return CRUX_UPDATE_ERR_COUNTER_IO; /* not a reset: begin applies the corrupt-store rule */
+    }
+    if (PROVISIONED && !MANUFACTURING && v.load == CRUX_UPDATE_PORT_COUNTER_EMPTY) {
+        /* No rebuild from the running image with no minimum: only the counter recovery. */
+        return CRUX_UPDATE_ERR_COUNTER_IO;
     }
     if (!v.verified) {
         return CRUX_UPDATE_ERR_COUNTER;

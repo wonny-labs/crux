@@ -26,7 +26,8 @@ static size_t release_size;
 static size_t old_size;
 
 #define OLD_COUNTER 5u
-#define MINIMUM 7u /* M, from evidence outside the unit */
+#define MINIMUM 7u    /* M, from evidence outside the unit */
+#define FINISH_OPS 2u /* the medium operations of an uncut finish: one store per copy */
 
 static size_t build_counter(uint8_t *out, uint8_t minor, uint32_t counter)
 {
@@ -259,7 +260,7 @@ static void without_minimum(void)
     size_t stores;
     uint32_t value = 0;
 
-    CASE("recovery_c: without an independent minimum the route writes nothing and resets nothing");
+    CASE("recovery_c: without a minimum from outside the unit the route writes and resets nothing");
     unit_with_unusable_store(MEDIUM_COUNTER_CORRUPT);
     release_size = build_counter(release, 3, 8);
     stores = medium_counter_store_calls();
@@ -377,17 +378,17 @@ static void cut_sweep(void)
         release_size = build_counter(release, 3, 8);
         route_t uncut = service_route(&r, no_cut);
         CHECK_INT(CRUX_UPDATE_RECOVERY_OK, uncut.finish);
-        size_t finish_ops = medium_op_count();
-        CHECK(finish_ops >= 2u);
+        /* The finish writes copy 0 and copy 1 of the store: every one of its operations is cut. */
+        CHECK_INT(FINISH_OPS, medium_op_count());
 
-        cut_t cuts[16];
+        cut_t cuts[3u * 3u + FINISH_OPS * 3u];
         size_t n = 0;
         for (int step = STEP_PROGRAM; step <= STEP_ERASE_1; step++) {
             for (size_t m = 0; m < 3; m++) {
                 cuts[n++] = (cut_t){(step_t)step, modes[m], 0};
             }
         }
-        for (size_t op = 1; op <= finish_ops && n + 3 <= 16; op++) {
+        for (size_t op = 1; op <= FINISH_OPS; op++) {
             for (size_t m = 0; m < 3; m++) {
                 cuts[n++] = (cut_t){STEP_FINISH, modes[m], op};
             }

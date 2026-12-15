@@ -469,11 +469,22 @@ config CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
       fails its integrity check, the update agent refuses every update with COUNTER_IO even when
       the running image verifies, still reports a failed integrity check as the security event
       update.counter_corrupt, and does not rebuild the store from the running image. Provisioning
-      and the service counter recovery still write the store. Provisioning rebuilds an empty
-      store from the running image with no minimum, so the composition calls it only in
-      manufacturing; in the field it writes an emptied store only through the counter recovery
-      with an independent minimum. Off by default: the default falls
-      back to the running image's verified counter.
+      also refuses an empty store with COUNTER_IO, because it would rebuild the floor from the
+      running image with no minimum, unless the image is a manufacturing build
+      (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING). Outside such a build only the service counter
+      recovery writes an emptied store, against a minimum from outside the unit. Off by default:
+      the default falls back to the running image's verified counter.
+
+config CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING
+    bool "Experimental: manufacturing build, provisioning may write an empty counter store"
+    depends on CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
+    help
+      Experimental (docs/update-agent-contract.md, gate G8). For the manufacturing image of a
+      provisioned product only: crux_update_counter_provision() may then write the running
+      image's verified counter into an empty store, as the first stored minimum. Never enable it
+      in an image that ships to the field: there an erased store would be rebuilt from the
+      running image with no minimum. Every other rule of the provisioned-product option applies
+      unchanged.
 
 config CRUX_FILE_SIMULATOR
     bool "Crux File VFS simulator candidate"

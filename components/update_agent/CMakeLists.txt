@@ -18,6 +18,13 @@ option(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED "Experimental: refuse every update 
 if(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED AND NOT CRUX_UPDATE_AGENT_COUNTER)
     message(FATAL_ERROR "CRUX_UPDATE_AGENT_COUNTER_PROVISIONED needs CRUX_UPDATE_AGENT_COUNTER")
 endif()
+# The manufacturing build of a provisioned product: only it lets provisioning write an empty
+# counter store. Never in an image for the field. Off by default.
+option(CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING "Experimental: manufacturing build, provisioning may write an empty counter store" OFF)
+if(CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING AND NOT CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
+    message(FATAL_ERROR
+        "CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING needs CRUX_UPDATE_AGENT_COUNTER_PROVISIONED")
+endif()
 
 add_library(crux_update_agent_api INTERFACE)
 target_include_directories(crux_update_agent_api INTERFACE include)
@@ -40,6 +47,10 @@ endif()
 if(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
     target_compile_definitions(crux_update_agent_core PRIVATE
         CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
+endif()
+if(CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING)
+    target_compile_definitions(crux_update_agent_core PRIVATE
+        CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1)
 endif()
 
 add_library(crux_update_agent INTERFACE)

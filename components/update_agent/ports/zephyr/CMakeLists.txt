@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # The update agent on Zephyr: the portable core with the flash-area slot provider, a record
-# provider (NVS, or record slots on a flash area) and the PSA Crypto verify provider. The composition supplies the active and standby
-# public keys and the progress hook (update_agent_zephyr.h). The image state contract comes from its own Zephyr port.
+# provider (NVS, or record slots on a flash area) and the PSA Crypto verify provider. The
+# composition supplies the active and standby public keys and the progress hook
+# (update_agent_zephyr.h). The image state contract comes from its own Zephyr port.
 # With CONFIG_CRUX_UPDATE_AGENT_COUNTER the core has the security counter check, the flash-area
 # provider adds the running-image read, and a counter store provider supplies the rest: the
 # flash-area store below (CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH) or the composition's own.
@@ -30,6 +31,9 @@ if(CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH)
         update_agent_record_flash.c)
 elseif(CONFIG_CRUX_UPDATE_AGENT_RECORD_NVS)
     target_sources(crux_update_agent_zephyr PRIVATE update_agent_nvs.c)
+else()
+    message(FATAL_ERROR "CONFIG_CRUX_UPDATE_AGENT needs an attempt record provider: "
+        "CONFIG_CRUX_UPDATE_AGENT_RECORD_NVS or CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH")
 endif()
 # The two-copy security counter store on crux_update_counter_partition.
 if(CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
@@ -47,6 +51,10 @@ endif()
 if(CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
     target_compile_definitions(crux_update_agent_zephyr PRIVATE
         CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
+endif()
+if(CONFIG_CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING)
+    target_compile_definitions(crux_update_agent_zephyr PRIVATE
+        CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1)
 endif()
 zephyr_append_cmake_library(crux_update_agent_zephyr)
 

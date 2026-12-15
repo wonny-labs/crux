@@ -56,26 +56,35 @@ add_test(NAME UpdateAgent.power_cut.counter_on COMMAND update_agent_power_cut_co
 set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on PROPERTIES TIMEOUT 60)
 
 # The core with the counter check and the provisioned-product option
-# (CRUX_UPDATE_AGENT_COUNTER_PROVISIONED): an empty or damaged store refuses every update. The
-# provisioned suite runs over it; the counter recovery suite runs over both counter cores.
-add_library(update_agent_core_counter_provisioned STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
-target_include_directories(update_agent_core_counter_provisioned PRIVATE ${UPDATE_AGENT_DIR}/src)
-target_compile_definitions(update_agent_core_counter_provisioned PRIVATE
-    CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
-target_link_libraries(update_agent_core_counter_provisioned PUBLIC crux_update_agent_api
-    crux_image_state_core)
-target_compile_options(update_agent_core_counter_provisioned PRIVATE -Wall -Wextra -Wpedantic
-    -Werror)
+# (CRUX_UPDATE_AGENT_COUNTER_PROVISIONED): an empty or damaged store refuses every update, and
+# provisioning refuses an empty store. A second core adds the manufacturing build
+# (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING), whose provisioning writes an empty store. The
+# provisioned suite runs over both; the counter recovery suite runs over every counter core.
+foreach(variant IN ITEMS provisioned manufacturing)
+    set(core update_agent_core_counter_${variant})
+    set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
+    if(variant STREQUAL "manufacturing")
+        list(APPEND definitions CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1)
+    endif()
+    add_library(${core} STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
+    target_include_directories(${core} PRIVATE ${UPDATE_AGENT_DIR}/src)
+    target_compile_definitions(${core} PRIVATE ${definitions})
+    target_link_libraries(${core} PUBLIC crux_update_agent_api crux_image_state_core)
+    target_compile_options(${core} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endforeach()
 
-foreach(variant IN ITEMS counter_on provisioned)
+foreach(variant IN ITEMS counter_on provisioned manufacturing)
     if(variant STREQUAL "counter_on")
         set(core update_agent_core_counter)
         set(suites counter_recovery)
         set(definitions CRUX_UPDATE_AGENT_COUNTER=1)
     else()
-        set(core update_agent_core_counter_provisioned)
+        set(core update_agent_core_counter_${variant})
         set(suites counter_provisioned counter_recovery)
         set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
+        if(variant STREQUAL "manufacturing")
+            list(APPEND definitions CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1)
+        endif()
     endif()
     foreach(suite IN LISTS suites)
         set(target update_agent_${suite}_${variant})
@@ -94,8 +103,13 @@ add_test(NAME UpdateAgent.counter_provisioned
 add_test(NAME UpdateAgent.counter_recovery COMMAND update_agent_counter_recovery_counter_on)
 add_test(NAME UpdateAgent.counter_recovery.provisioned
     COMMAND update_agent_counter_recovery_provisioned)
+add_test(NAME UpdateAgent.counter_provisioned.manufacturing
+    COMMAND update_agent_counter_provisioned_manufacturing)
+add_test(NAME UpdateAgent.counter_recovery.manufacturing
+    COMMAND update_agent_counter_recovery_manufacturing)
 set_tests_properties(UpdateAgent.counter_provisioned UpdateAgent.counter_recovery
-    UpdateAgent.counter_recovery.provisioned PROPERTIES TIMEOUT 60)
+    UpdateAgent.counter_recovery.provisioned UpdateAgent.counter_provisioned.manufacturing
+    UpdateAgent.counter_recovery.manufacturing PROPERTIES TIMEOUT 60)
 
 # The power-cut replay, once per slot geometry, over the default core and over the core with the
 # security counter check. Each geometry builds its own copy of the medium, because the medium's

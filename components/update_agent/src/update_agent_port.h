@@ -139,6 +139,11 @@ void crux_update_port_counter_corrupt(bool recovered, uint32_t value);
  * CRUX_UPDATE_ERR_COUNTER_IO (a copy could not be read or written, or no copy is valid and one
  * fails its integrity check: provisioning writes nothing then, and the next crux_update_begin()
  * applies the damaged-store rule); CRUX_UPDATE_ERR_BUSY.
+ *
+ * With CRUX_UPDATE_AGENT_COUNTER_PROVISIONED, it also refuses an empty store with
+ * CRUX_UPDATE_ERR_COUNTER_IO and writes nothing, unless the core is built with
+ * CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING, the option of a manufacturing image. Outside that build
+ * only crux_update_counter_recovery_finish() writes an empty store.
  */
 crux_update_result_t crux_update_counter_provision(void);
 
