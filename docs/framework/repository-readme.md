@@ -73,7 +73,7 @@ Read these Crux guides:
 |---|---|
 | Understand the source trees, the zones, the threads and how Crux is consumed | [Architecture](architecture.md), with the [glossary](glossary.md) |
 | Know what is built and what has run on a board | [Roadmap](roadmap.md) |
-| Start a product repository on the framework | [Application template](../../templates/product/README.md), with the [framework overview](design/controller-framework.md) |
+| Start a product repository on the framework | [Application template](../../templates/product/README.md), with the [framework overview](design/framework.md) |
 | Make a first change, from a branch to a pull request | [First change](first-change.md), then [CONTRIBUTING.md](../../CONTRIBUTING.md) and the [framework checks](contributing.md) |
 | Add a capability | [Adding a capability](adding-a-capability.md) and [the composition zone](composition-zone.md) |
 | Review a change | [Reviewing](reviewing.md) |

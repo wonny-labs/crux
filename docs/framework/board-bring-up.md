@@ -155,7 +155,7 @@ is normal.
 
 ### Reset buttons
 
-For a reset that should keep the boot record of the [retained region](design/controller-framework-spec.md#51-retained-region-and-reset-classification-d4), press SW1, not SW7.
+For a reset that should keep the boot record of the [retained region](design/framework-spec.md#51-retained-region-and-reset-classification-d4), press SW1, not SW7.
 On one board both buttons logged `reset cause=0x002` (pin reset), so tell them apart by the `boot class` line.
 
 | Button | In the NXP MIMXRT1060-EVKB Board User Manual (MIMXRT1060-EVKBUM Rev. 0, section 1.7) | Retained record at the next boot |

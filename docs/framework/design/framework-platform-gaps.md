@@ -1,10 +1,10 @@
 # Framework: platform gaps
 
-This page lists the constraints that Crux and Zephyr put on the [framework](controller-framework.md) at the Crux pin of [specification section 1](controller-framework-spec.md#1-scope-and-conventions), the Crux change that lifts each one, and the Crux interface behind each framework service.
-It is the appendix of the [specification](controller-framework-spec.md), which refers to the constraints as C1 to C22.
-A statement holds at the pin unless it carries a Crux status word of [specification section 1](controller-framework-spec.md#1-scope-and-conventions).
+This page lists the constraints that Crux and Zephyr put on the [framework](framework.md) at the Crux pin of [specification section 1](framework-spec.md#1-scope-and-conventions), the Crux change that lifts each one, and the Crux interface behind each framework service.
+It is the appendix of the [specification](framework-spec.md), which refers to the constraints as C1 to C22.
+A statement holds at the pin unless it carries a Crux status word of [specification section 1](framework-spec.md#1-scope-and-conventions).
 Priority 1 is the most urgent Crux change, and the delivery dependency names the first delivery stage or readiness level that needs the change; the two are independent.
-The [interim states](controller-framework-spec.md#85-interim-states) say which states each readiness level accepts.
+The [interim states](framework-spec.md#85-interim-states) say which states each readiness level accepts.
 When the pin moves, each gap is checked again. A gap whose Crux change is at the pin takes the state Resolved and keeps its number, evidence and references. Its interim state and replacement criterion stay in force until the framework adopts the change, and end then; the delivery dependency names the stage that needs the change.
 
 ## Summary
@@ -35,7 +35,7 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 | [C22](#c22-settings-file-initialisation-not-public) | The Settings File initialisation as a composition interface | Resolved | 1 | Framework completion stage (criteria 12 and 24); Framework Complete |
 | [Web adapter](#other-crux-changes) | A web adapter for the File service | Crux change needed | 3 | Product Ready of a product that offers HTTPS file transfer |
 
-The pin is the Crux revision of [specification section 1](controller-framework-spec.md#1-scope-and-conventions), and these gaps were checked again at it.
+The pin is the Crux revision of [specification section 1](framework-spec.md#1-scope-and-conventions), and these gaps were checked again at it.
 The framework uses the LittleFS File provider of C4 for files and the credential store in the `native_sim` storage scenario, but not for configuration saving (C22), and the board images keep the FatFs provider, so the C4 interim state holds.
 The framework does not use the shared UART of C6 or the `require_existing_identity` setting of C9, so their interim states hold.
 The Crux changes of C10, C20 and C22 are at the pin and the framework has not adopted them, so their interim states hold.
@@ -48,19 +48,19 @@ The pin has Zephyr v4.5.0 and therefore no Wolf profile until a patch for Zephyr
 | Web management | Crux Access, web server on the selected TLS profile (`<crux/web_zephyr.h>`), configuration and status services, a packaged page, the reboot routes (`CONFIG_CRUX_REBOOT`) | HTTPS web UI: status, parameters, reboot | Mbed TLS profile only; no further account ([C21](#c21-creating-a-further-account)) | Also the Wolf profile ([C7](#c7-ssh-and-tls-profiles)) |
 | Serial command line | Crux console, `crux_cli_serial_start()` in `<crux/cli_zephyr.h>` | Command line with first-account setup (`!setup`); Access closes provisioning after the first save | On a second UART ([C6](#c6-console-and-logging-uart)) | Separate or shared UART as a build option |
 | SSH command line and SFTP | Crux SSH and Crux File service | Command line and file transfer over SSH | None (C7) | A build option with the Wolf profile and a Crux SSH composition interface |
-| Health supervision | Crux System (reset cause, one hardware watchdog activation, `crux_system_reset()`), Zephyr task watchdog | [Specification section 4](controller-framework-spec.md#4-operating-model) | Each started Crux service thread supervised by progress; Zephyr's threads indirectly ([C8](#c8-crux-service-threads-and-supervision)) | Unchanged |
+| Health supervision | Crux System (reset cause, one hardware watchdog activation, `crux_system_reset()`), Zephyr task watchdog | [Specification section 4](framework-spec.md#4-operating-model) | Each started Crux service thread supervised by progress; Zephyr's threads indirectly ([C8](#c8-crux-service-threads-and-supervision)) | Unchanged |
 | Time | Crux Time (monotonic clock, time authority), Zephyr SNTP | Wall time for logs, records and status; every timing decision uses the monotonic clock | Available | Unchanged |
 | Logging | Crux Logging (UART logger) | Framework log modules; the application uses Crux Logging directly | Available | Unchanged |
 | Configuration | Crux configuration service over the Crux Configuration Settings File provider | Framework and application parameters, shown in device management | Not persistent ([C4](#c4-configuration-saving-needs-a-power-cut-safe-file-system), [C22](#c22-settings-file-initialisation-not-public)); the framework removes no parameter ([C20](#c20-removing-a-configuration-parameter)) | Saved on LittleFS |
 | Network | Zephyr network configuration library, Crux Netif, Crux Sockets profile | Static address set before `main()` without waiting for the link; link state for health and status | Available | Unchanged |
 | Storage | Crux File, one provider, one mount ([C1](#c1-one-storage-provider-per-image)) | Application data root, credential store roots, settings file | microSD FatFs provider on the board; LittleFS in the `native_sim` storage scenario (C4) | LittleFS on the reference board's microSD card |
-| Factory reset | Crux credential store erase (`<crux/credential_store_zephyr.h>`) | Removal of the application data, the persisted events and the settings file, then the erase of accounts, then a reset ([specification section 5.3](controller-framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)) | The `access.manage` command with the account-only erase, which keeps the device identity ([C9](#c9-access-and-an-unusable-store)) | Unchanged; the erase method on the product medium is a product decision (RDY4) |
+| Factory reset | Crux credential store erase (`<crux/credential_store_zephyr.h>`) | Removal of the application data, the persisted events and the settings file, then the erase of accounts, then a reset ([specification section 5.3](framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)) | The `access.manage` command with the account-only erase, which keeps the device identity ([C9](#c9-access-and-an-unusable-store)) | Unchanged; the erase method on the product medium is a product decision (RDY4) |
 | Update | Crux image state contract | Health verdict for the confirmation of a test image | Images prepared for MCUboot, no confirmation ([C10](#c10-image-state)) | Health-gated confirmation with a security counter ([C16](#c16-security-counter)) |
-| Security events | Crux security events (`<crux/security_event.h>`) | The event list of [specification section 6.2](controller-framework-spec.md#62-security-items), with framework identifiers from 0x8000 | A RAM ring drained to the log ([C17](#c17-security-event-persistence)) | Persisted, with an opt-out |
+| Security events | Crux security events (`<crux/security_event.h>`) | The event list of [specification section 6.2](framework-spec.md#62-security-items), with framework identifiers from 0x8000 | A RAM ring drained to the log ([C17](#c17-security-event-persistence)) | Persisted, with an opt-out |
 
 ## Access controls at the pin
 
-These Crux facts back [specification section 6.2](controller-framework-spec.md#62-security-items).
+These Crux facts back [specification section 6.2](framework-spec.md#62-security-items).
 
 | Control | Crux at the pin | Source |
 |---|---|---|
@@ -103,22 +103,22 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 
 - Evidence: a credential store that reports itself unusable cannot reopen Crux Access in the same boot (`components/access/include/crux/access.h:91-93`).
 - At the pin: `crux_credential_erase()` (`components/credential/ports/zephyr/include/crux/credential_store_zephyr.h`, target `crux::credential_store_zephyr`) is a composition interface that erases the credential store for a factory reset; it checks no permission, so the caller's trigger is the protection, the store is unusable until the next reset, and the settings file and files are the product's to remove.
-- Evidence (at the pin): the full erase removes the accounts, the TLS key and certificate and the SSH host key, and Crux makes the device keys again at the next start, while [specification section 5.3](controller-framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15) keeps the device identity and section 5.5 puts a prepared device without its identity into safe mode.
+- Evidence (at the pin): the full erase removes the accounts, the TLS key and certificate and the SSH host key, and Crux makes the device keys again at the next start, while [specification section 5.3](framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15) keeps the device identity and section 5.5 puts a prepared device without its identity into safe mode.
 - Crux change: an erase for a factory reset. State: Resolved. Priority 2.
 - At the pin: `crux_credential_erase_accounts()` in the same header removes the accounts from both slots and keeps the TLS key, the TLS certificate and the SSH host key; it has the same caller rule and the same unusable state until the next reset as the full erase.
 - Crux change: an erase that keeps the TLS key and certificate. State: Resolved. Priority 2.
 - Evidence: `crux_tls_certificate_start()` ensures the device's TLS key, which makes a key when none is stored, makes and stores a self-signed certificate when none is stored, and then returns `CRUX_TLS_CERTIFICATE_GENERATED`, when the option `require_existing_identity` is false, its default (`components/tls_certificate/include/crux/tls_certificate_start.h`).
 - At the pin: with `require_existing_identity` true, the start refuses a missing key or certificate with `CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY`, writes nothing and makes nothing active (`tls_certificate_start.h`).
 - Evidence: Crux reads the credential store records only through its private adapter (`components/credential/adapter/crux_credential_adapter.h`), so the framework cannot check the TLS key and certificate records before that call.
-- Effect: the framework does not set `require_existing_identity`, so a boot of a prepared volume without the device identity makes a new identity instead of entering the safe mode of [specification section 5.5](controller-framework-spec.md#55-device-preparation-d11).
+- Effect: the framework does not set `require_existing_identity`, so a boot of a prepared volume without the device identity makes a new identity instead of entering the safe mode of [specification section 5.5](framework-spec.md#55-device-preparation-d11).
 - Crux change: a setting of the TLS certificate start that refuses a missing key or certificate and writes nothing to the credential store. State: Resolved. Priority 2.
-- Interim state: until the framework adopts the setting (RDY4, Product readiness stage), Crux makes a missing device identity at the start of the TLS certificate module in every build ([specification section 4.1](controller-framework-spec.md#41-startup-steps)), and the framework reports a certificate made at boot instead of entering safe mode (specification section 5.5).
+- Interim state: until the framework adopts the setting (RDY4, Product readiness stage), Crux makes a missing device identity at the start of the TLS certificate module in every build ([specification section 4.1](framework-spec.md#41-startup-steps)), and the framework reports a certificate made at boot instead of entering safe mode (specification section 5.5).
 - Replacement criterion: none; RDY4 needs the setting, and the status item `device.certificate` reports a certificate made at boot while this interim state applies.
 
 ### C15. Size limit of the application data root
 
 - Evidence: Crux File reports a full volume as `CRUX_FILE_ERR_NO_SPACE` (Crux `docs/file-contract.md`); with one provider and one mount (C1), the application data, the credential store and the settings file share one volume.
-- Effect: the application calls Crux File directly (specification section 3.2), so the framework cannot enforce the size limit of [specification section 5.4](controller-framework-spec.md#54-storage-and-configuration) without a Crux mechanism; the framework owns the rule, and the product sets the limit.
+- Effect: the application calls Crux File directly (specification section 3.2), so the framework cannot enforce the size limit of [specification section 5.4](framework-spec.md#54-storage-and-configuration) without a Crux mechanism; the framework owns the rule, and the product sets the limit.
 - At the pin: a root can carry a byte limit, bound with `crux_file_zephyr_bind_root_limited(root, path, max_bytes)` in `<crux/file_zephyr.h>` (Crux `docs/file-contract.md`, "Root byte limits"); the framework binds the application data root with it (`framework/compose/storage_mount.c`).
 - Crux change: a size limit per File root. State: Resolved. Priority 1.
 
@@ -126,7 +126,7 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 
 - Evidence: the configuration service takes one table at its start, borrowed for the program's life, and a second start changes nothing; its calls that start, list, read, update and save remove or disable no parameter (`components/config_service/include/crux/config_service.h`).
 - At the pin: `crux_config_service_disable()` withdraws a parameter until the program starts again, one-way; afterwards every operation treats the name as missing, and an update accepted before the call keeps its unsaved mark, so the next save still writes it (`components/config_service/include/crux/config_service.h:275-309`). That later save calls the parameter's validator under the service lock; a failed save keeps the unsaved mark, and each later save that reaches the parameter calls the validator again until one succeeds; so the parameter, its storage, its spec and its validation context stay borrowed for the program's life (`components/config_service/include/crux/config_service.h:285-293`). The framework does not call it.
-- Effect: after a failed activation or `start`, or a reported application fault, the application's parameters stay readable and writable under their permissions, although the framework has released the registrations ([specification section 3.3](controller-framework-spec.md#33-call-order-and-concurrency)).
+- Effect: after a failed activation or `start`, or a reported application fault, the application's parameters stay readable and writable under their permissions, although the framework has released the registrations ([specification section 3.3](framework-spec.md#33-call-order-and-concurrency)).
 - Crux change: a configuration service call that removes or disables a parameter. State: Resolved. Priority: open.
 - Interim state (project-specific workaround; no external source), in force until the framework adopts the change: a parameter that has reached the configuration service stays there until the next reset.
 - Replacement criterion: in criterion 8, the release of the registrations leaves such a parameter in the configuration service.
@@ -135,7 +135,7 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 
 - Evidence: the Settings File provider answers every record read with `NOT_READY` until `crux_config_zephyr_init()` has run (`components/configuration/ports/zephyr/configuration_settings.c:54-59`); the include directory of the provider's private header is `PRIVATE` to `crux_configuration_zephyr` (`components/configuration/ports/zephyr/CMakeLists.txt:41`).
 - At the pin: `crux_config_zephyr_init()` is declared in the composition interface `<crux/configuration_zephyr.h>`, target `crux::configuration_zephyr`, which exists only with a Settings File selection; the private header now only includes it (`components/configuration/ports/zephyr/include/crux/configuration_zephyr.h`, `components/configuration/ports/zephyr/CMakeLists.txt:52-65`, Crux `docs/composition-interfaces.md:59-64`). The framework does not link the target or call the function, and the composition zone does not list the header.
-- Effect: the framework does not call the function, so it does not initialise configuration saving on the LittleFS volume of C4, and the boundary rules of [specification section 7.3](controller-framework-spec.md#73-source-zones-and-os-neutrality) forbid including a private Crux header; files and the credential store do run on LittleFS.
+- Effect: the framework does not call the function, so it does not initialise configuration saving on the LittleFS volume of C4, and the boundary rules of [specification section 7.3](framework-spec.md#73-source-zones-and-os-neutrality) forbid including a private Crux header; files and the credential store do run on LittleFS.
 - Crux change: publish the initialisation as a composition interface, as for the credential store erase. State: Resolved. Priority 1.
 - Interim state, in force until the framework adopts the change: the interim state of C4 and its replacement criterion stay in force for configuration saving. Adopting it adds `<crux/configuration_zephyr.h>` to the composition zone, a boundary change. Replacement criterion: none for Framework Complete; criteria 12 and 24 need the change.
 
@@ -150,7 +150,7 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 ### C3. One watchdog activation per boot
 
 - Evidence: Crux System starts "the boot's single watchdog activation" with one timeout (`components/system/include/crux/system.h:100-108`) and offers no auto-arm, stop or reconfiguration (`framework/Kconfig:328-329`); the supported timeout range is provider-specific.
-- Effect: startup and runtime supervision share one timeout T, which is chosen once ([specification section 4.1](controller-framework-spec.md#41-startup-steps)).
+- Effect: startup and runtime supervision share one timeout T, which is chosen once ([specification section 4.1](framework-spec.md#41-startup-steps)).
 - Crux change: none; the framework solves startup supervision with the single Crux watchdog token, unless a board measurement shows that one timeout cannot cover both startup and runtime.
 
 ### C8. Crux service threads and supervision
@@ -175,8 +175,8 @@ These Crux facts back [specification section 6.2](controller-framework-spec.md#6
 - Evidence: `crux_reboot_work_once()` carries out the accepted request on the calling thread: the delay, the bounded wait for events and saves, the second policy check, then the reset; a composition with no worker thread calls it itself (`reboot.h:178-187`, `:225-233`).
 - Evidence: after a second check that allows the restart, the next step is the reset, and the call returns only when no reset happened (`reboot.c:422-428`).
 - Evidence (at the pin): the settle wait inside `crux_reboot_work_once()` reports progress as `CRUX_SERVICE_THREAD_REBOOT_WORKER` on the calling thread (`reboot.c:357-360`), which `service_priority_zephyr.h:19-22` documents as the one exception to its rule that a thread that is not started never reports; the framework's progress function ignores that identifier, a project-specific workaround ([C8](#c8-crux-service-threads-and-supervision)).
-- Effect: the framework starts no Crux reboot worker, and its own reboot thread calls `crux_reboot_work_once()`, so a policy call on that thread is the last step before the reset ([specification section 5.1](controller-framework-spec.md#51-retained-region-and-reset-classification-d4)); documented but optional (`reboot.h:178-182`; Crux `docs/reboot-service.md`, "A final check before the reset").
-- Effect: one call can wait for its lock, the delay and the settle wait (1 s, 1 s and 15 s at their defaults, `reboot.c:34-46`), plus the time of its polls, the policy call and its event, so the reboot thread's channel follows the reload rule of [specification section 5.1](controller-framework-spec.md#51-retained-region-and-reset-classification-d4).
+- Effect: the framework starts no Crux reboot worker, and its own reboot thread calls `crux_reboot_work_once()`, so a policy call on that thread is the last step before the reset ([specification section 5.1](framework-spec.md#51-retained-region-and-reset-classification-d4)); documented but optional (`reboot.h:178-182`; Crux `docs/reboot-service.md`, "A final check before the reset").
+- Effect: one call can wait for its lock, the delay and the settle wait (1 s, 1 s and 15 s at their defaults, `reboot.c:34-46`), plus the time of its polls, the policy call and its event, so the reboot thread's channel follows the reload rule of [specification section 5.1](framework-spec.md#51-retained-region-and-reset-classification-d4).
 - Crux change: none.
 - Interim state: none.
 
@@ -242,7 +242,7 @@ Crux refuses every form of it:
 
 - Evidence: Crux security events go to a RAM ring that a reset loses, and a low-priority thread hands the ring to Logging; the records are not tamper-proof (`components/security_event/include/crux/security_event.h:8-15`).
 - Evidence: the only reader, `crux_security_event_read()`, needs an Access session with `events.read` (`security_event.h:252-276`), and the framework has no session of its own.
-- Effect: persisted events share the volume with the credential store and the settings file, so they have a size limit and rotation that the product sets ([specification section 6.2](controller-framework-spec.md#62-security-items)).
+- Effect: persisted events share the volume with the credential store and the settings file, so they have a size limit and rotation that the product sets ([specification section 6.2](framework-spec.md#62-security-items)).
 - Crux change: a composition-level reader or sink that the framework uses to persist events. State: Planned in Crux (direction adopted, not built; the start of the work is not approved). Priority 2. Source: a statement of the Crux maintainers; no Crux issue yet.
 - Interim state: security events reach the log only. Replacement criterion: none; criterion 44 needs the change.
 
@@ -265,7 +265,7 @@ Crux refuses every form of it:
 
 - Evidence: no Crux command or web route creates an account, at the pin and on Crux `main`: the console's built-in account command is `account list` (`components/cli/src/cli_commands.c`), the session and management routes create none (`components/web`), and first-account setup is open only while no account exists (`components/cli/ports/zephyr/include/crux/cli_zephyr.h`).
 - Evidence: `crux_access_account_create()` is a public call that needs a session (`components/access/include/crux/access.h`), and no Crux code outside Access calls it.
-- Effect: the framework passes only its own commands to `crux_cli_init()`, and the application interface registers no command ([specification section 3.2](controller-framework-spec.md#32-context)), so a product cannot create a second account in the field, such as one of the read-only role.
+- Effect: the framework passes only its own commands to `crux_cli_init()`, and the application interface registers no command ([specification section 3.2](framework-spec.md#32-context)), so a product cannot create a second account in the field, such as one of the read-only role.
 - Crux change: a console command or a web route that creates an account. State: Crux change needed. Priority: open.
 - Product Ready: open whether this gap blocks it.
 
@@ -294,4 +294,4 @@ These refuse a board whose logging UART, serial console UART, watchdog or entrop
 
 ## Other Crux changes
 
-- A web adapter for the File service, which HTTPS file transfer needs ([specification section 6.2](controller-framework-spec.md#62-security-items)). State: Crux change needed. Priority 3.
+- A web adapter for the File service, which HTTPS file transfer needs ([specification section 6.2](framework-spec.md#62-security-items)). State: Crux change needed. Priority 3.

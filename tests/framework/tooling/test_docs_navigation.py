@@ -589,7 +589,7 @@ class BaseResetButtonRecord(unittest.TestCase):
             self.assertIn(needle, part, needle)
 
     def test_the_rule_pages_link_the_record(self):
-        for page in ("docs/framework/board-bring-up.md", "docs/framework/design/controller-framework-spec.md", "docs/framework/roadmap.md"):
+        for page in ("docs/framework/board-bring-up.md", "docs/framework/design/framework-spec.md", "docs/framework/roadmap.md"):
             self.assertIn("evidence/framework/base-reset-buttons.md)", read(page), page)
 
 

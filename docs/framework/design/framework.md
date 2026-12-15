@@ -5,15 +5,15 @@ The product keeps its application, the application's threads and their timing, i
 The framework is part of the Zephyr module `crux` of this repository, which the product imports with west.
 This repository is not a product: it holds the framework, and as a real downstream consumer of Crux it also shows where Crux's interfaces fall short (D12).
 This page explains what the framework gives, who does what and how a product joins it.
-The [specification](controller-framework-spec.md) holds the requirements, the application interface, the operating model and the decisions, and the [platform gaps](controller-framework-platform-gaps.md) hold the Crux constraints at the pin and the Crux interface of each service.
-The [threat model](controller-framework-threat-model.md) holds the assets, interfaces and threats that the security requirements answer.
+The [specification](framework-spec.md) holds the requirements, the application interface, the operating model and the decisions, and the [platform gaps](framework-platform-gaps.md) hold the Crux constraints at the pin and the Crux interface of each service.
+The [threat model](framework-threat-model.md) holds the assets, interfaces and threats that the security requirements answer.
 
 ## Concepts
 
 - A **product** is a firmware repository outside this repository that imports `crux`, which holds the framework, and adds an application.
 - An **application** is the product code that joins the framework: the product's own control software or a third-party application runtime.
 - The **base image** is the one image that this repository builds: every framework service and no application.
-- The **application template** is a folder of this repository that a product team copies once to start a product repository: `main()`, configuration, board files, a west manifest and tests, with no framework logic ([specification section 7.5](controller-framework-spec.md#75-application-template-d20)).
+- The **application template** is a folder of this repository that a product team copies once to start a product repository: `main()`, configuration, board files, a west manifest and tests, with no framework logic ([specification section 7.5](framework-spec.md#75-application-template-d20)).
 - The application creates its own threads with Zephyr and calls Crux's public APIs directly.
 
 ```mermaid
@@ -31,7 +31,7 @@ flowchart TB
     zephyr --> board
 ```
 
-The [startup sequence](controller-framework-spec.md#41-startup-steps) shows how the start function, the supervisor, the Crux services and the application interact.
+The [startup sequence](framework-spec.md#41-startup-steps) shows how the start function, the supervisor, the Crux services and the application interact.
 
 ## Responsibilities
 
@@ -43,21 +43,21 @@ The [startup sequence](controller-framework-spec.md#41-startup-steps) shows how 
   It is not responsible for the startup of the platform services or the hardware watchdog.
 - **The product** is responsible for the recovery policy choices that the framework offers (start prerequisites, runtime dependencies and the application's response to them, safe-mode threshold, watchdog policy), the output safe state and output protection during a reset with their hardware, the storage medium, device preparation and its board files.
   It is not responsible for the framework's internal policy.
-- **The manufacturer**, the organisation that places the end product on the market, holds the organisational duties of the EU Cyber Resilience Act, such as vulnerability reporting, the risk sign-off and the support period ([specification section 6.6](controller-framework-spec.md#66-organisational-duties)).
+- **The manufacturer**, the organisation that places the end product on the market, holds the organisational duties of the EU Cyber Resilience Act, such as vulnerability reporting, the risk sign-off and the support period ([specification section 6.6](framework-spec.md#66-organisational-duties)).
 
 ## Capabilities
 
 | Capability | What the product gets | Current state | Target |
 |---|---|---|---|
-| Device management | An HTTPS web UI for status, parameters and reboot, and a serial command line with first-account setup; no route or command creates a further account ([C21](controller-framework-platform-gaps.md#c21-creating-a-further-account)) | Web management on Crux's Mbed TLS profile, and the serial command line on a second UART ([C6](controller-framework-platform-gaps.md#c6-console-and-logging-uart), [C7](controller-framework-platform-gaps.md#c7-ssh-and-tls-profiles)) | SSH, the Wolf TLS profile and one shared UART as build options |
-| Configuration | Parameters of the framework and the application, shown and changed through device management | Not persistent ([C4](controller-framework-platform-gaps.md#c4-configuration-saving-needs-a-power-cut-safe-file-system), [C22](controller-framework-platform-gaps.md#c22-settings-file-initialisation-not-public)) | Saved on a power-cut-safe file system, LittleFS on the reference board |
-| Health monitoring | Device state, application state, service health, reset cause, last-fault record and watchdog state in the status service | Each started Crux service thread supervised by its progress; Zephyr's threads read indirectly ([C8](controller-framework-platform-gaps.md#c8-crux-service-threads-and-supervision)) | Unchanged |
-| Fault recovery | A watchdog reset on a hang, a retained fault record, a boot counter, safe mode and health-gated image confirmation | Watchdog reset, retained fault record, boot counter and safe mode in the framework; images prepared for MCUboot with no confirmation ([C10](controller-framework-platform-gaps.md#c10-image-state)) | Health-gated confirmation through Crux's image state contract |
+| Device management | An HTTPS web UI for status, parameters and reboot, and a serial command line with first-account setup; no route or command creates a further account ([C21](framework-platform-gaps.md#c21-creating-a-further-account)) | Web management on Crux's Mbed TLS profile, and the serial command line on a second UART ([C6](framework-platform-gaps.md#c6-console-and-logging-uart), [C7](framework-platform-gaps.md#c7-ssh-and-tls-profiles)) | SSH, the Wolf TLS profile and one shared UART as build options |
+| Configuration | Parameters of the framework and the application, shown and changed through device management | Not persistent ([C4](framework-platform-gaps.md#c4-configuration-saving-needs-a-power-cut-safe-file-system), [C22](framework-platform-gaps.md#c22-settings-file-initialisation-not-public)) | Saved on a power-cut-safe file system, LittleFS on the reference board |
+| Health monitoring | Device state, application state, service health, reset cause, last-fault record and watchdog state in the status service | Each started Crux service thread supervised by its progress; Zephyr's threads read indirectly ([C8](framework-platform-gaps.md#c8-crux-service-threads-and-supervision)) | Unchanged |
+| Fault recovery | A watchdog reset on a hang, a retained fault record, a boot counter, safe mode and health-gated image confirmation | Watchdog reset, retained fault record, boot counter and safe mode in the framework; images prepared for MCUboot with no confirmation ([C10](framework-platform-gaps.md#c10-image-state)) | Health-gated confirmation through Crux's image state contract |
 | Application integration | A descriptor with four entries, watchdog channels, status items, parameters and a data root | In the framework at the lowest stability tier, tested with a fixture application on `native_sim`; no product uses it | Validated by a first real runtime consumer |
 | Project start | An application template to copy, whose copy imports Crux, which holds the framework, at a pinned revision | The application template `templates/product/`; a copy builds, runs and tests on `native_sim` in the full tier, which a documentation-only change skips while it is developed ([selection rules](../../ci.md#selection-rules)), and builds for the reference board in the nightly checks | Built and tested in CI from the same commit as the framework |
-| Platform integration | The Crux services for time, logging, network, storage, sockets and system, composed in one start order, with per-board values in board files | Composed in the base image; the reference board is the RT1060-EVKB | Further boards when one enters the scope ([C12](controller-framework-platform-gaps.md#c12-soc-gates)) |
+| Platform integration | The Crux services for time, logging, network, storage, sockets and system, composed in one start order, with per-board values in board files | Composed in the base image; the reference board is the RT1060-EVKB | Further boards when one enters the scope ([C12](framework-platform-gaps.md#c12-soc-gates)) |
 
-The [service mapping](controller-framework-platform-gaps.md#service-mapping) names the Crux interface behind each capability.
+The [service mapping](framework-platform-gaps.md#service-mapping) names the Crux interface behind each capability.
 
 ## How a product joins
 
@@ -75,13 +75,13 @@ product/                 the west manifest repository
 ```
 
 The manifest of the application template, [`templates/product/west.yml`](../../../templates/product/west.yml), is the one home of the reference configuration on Crux's Mbed TLS profile: it imports the Crux manifest, which brings in Zephyr, and blocks the three wolf projects.
-A product on the Wolf profile needs another manifest ([C7](controller-framework-platform-gaps.md#c7-ssh-and-tls-profiles)).
+A product on the Wolf profile needs another manifest ([C7](framework-platform-gaps.md#c7-ssh-and-tls-profiles)).
 
 Enabling configuration:
 
 - One Kconfig symbol in `prj.conf`, `CONFIG_CRUX_FRAMEWORK`, turns the framework module on.
-- The build options of [specification section 7.1](controller-framework-spec.md#71-build-options) select the transports, the start prerequisites, the safe-mode threshold and the deadlines.
-- The board files set the devicetree roles: the aliases `crux-serial0` and `crux-watchdog0`, the `chosen` node `zephyr,log-uart` and the node label `crux_framework_storage` ([specification section 7.2](controller-framework-spec.md#72-boards-and-variants)).
+- The build options of [specification section 7.1](framework-spec.md#71-build-options) select the transports, the start prerequisites, the safe-mode threshold and the deadlines.
+- The board files set the devicetree roles: the aliases `crux-serial0` and `crux-watchdog0`, the `chosen` node `zephyr,log-uart` and the node label `crux_framework_storage` ([specification section 7.2](framework-spec.md#72-boards-and-variants)).
 
 Build and run commands:
 
@@ -102,7 +102,7 @@ Integration order:
 3. Build the product with no descriptor: every framework service runs, as in the base image, and device management answers.
 4. Add the application's descriptor and its entries.
 5. Select the start prerequisites, the runtime dependencies, the safe-mode threshold and the deadlines.
-6. Prepare the device: the volume and the device identity ([specification section 5.5](controller-framework-spec.md#55-device-preparation-d11)).
+6. Prepare the device: the volume and the device identity ([specification section 5.5](framework-spec.md#55-device-preparation-d11)).
 
 The application template's `main()` is the code example of the application interface; CI builds it, so it matches a tested build.
 
@@ -156,4 +156,4 @@ flowchart TD
     normal --> stable["Successful boot: the counter clears"]
 ```
 
-A successful boot is a stable period in which the device is operational and the application is neither in fault nor held ([specification section 5.2](controller-framework-spec.md#52-boot-counter-and-safe-mode-d4)).
+A successful boot is a stable period in which the device is operational and the application is neither in fault nor held ([specification section 5.2](framework-spec.md#52-boot-counter-and-safe-mode-d4)).

@@ -147,7 +147,7 @@ task watchdog, the retained region and the fatal error handler are in `framework
 commands are in `framework/compose/supervision_start.c`. The status service shows the device state, the boot
 counter, the watchdog state, the last-fault record and the thread with the least unused stack. Which reset cause
 the board reports and whether the retained region survives its resets are board facts that no board check has shown
-([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says what one board has shown). The `main()` of the base image calls the start function, and `tests/framework/fixture/image/CMakeLists.txt` links `crux::framework` and calls
+([specification section 5.6](design/framework-spec.md#56-board-facts) says what one board has shown). The `main()` of the base image calls the start function, and `tests/framework/fixture/image/CMakeLists.txt` links `crux::framework` and calls
 `crux_framework_image()`, which adds the route table and the packaged page to the target `app`. Without
 `CONFIG_CRUX_FRAMEWORK` the same `main()` builds `minimal`.
 

@@ -173,7 +173,7 @@ if a framework workflow (`framework-*.yml`) uploads an artefact.
 - **`README.md`**: a new service in its "What it provides" list.
 - **`docs/framework/roadmap.md`**: the status of the service, with `not run` on a board until a board record
   shows a board run.
-- **The specification** (`docs/framework/design/controller-framework-spec.md`): the requirement or criterion the service meets.
+- **The specification** (`docs/framework/design/framework-spec.md`): the requirement or criterion the service meets.
 - **What using Crux taught**, when it taught something: in the pull request, label each statement Measured (you ran it
   and name the command), Inferred (read from Crux source, not run) or Open. Results that only CI can produce are written
   as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded.

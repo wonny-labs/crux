@@ -85,7 +85,7 @@ and cleared.
   `HWINFO_SHELL`, `TASK_WDT_HW_FALLBACK`); the `base-config` check of CI checks the resolved configuration. The timeout
   is 500 ms to 64000 ms in steps of 500 ms (Crux behaviour, from `system_zephyr.c`).
 - Limits: which reset cause the board reports and whether the retained region survives its resets are board facts
-  that no board check has shown ([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says
+  that no board check has shown ([specification section 5.6](design/framework-spec.md#56-board-facts) says
   what one board has shown). Once armed, the watchdog resets the board whenever the supervisor stops feeding it, so
   a board run of the image needs the owner's approval for that task ([board route](board-bring-up.md)).
 
