@@ -15,6 +15,8 @@
       "CONFIG_BOOT_SERIAL_PIN_RESET": "a pin reset enters serial recovery (MCUboot Kconfig.serial_recovery)",
       "CONFIG_BOOT_MGMT_ECHO": "a serial recovery management command (MCUboot Kconfig.serial_recovery)",
       "CONFIG_ENABLE_MGMT_PERUSER": "system-specific serial recovery management commands (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_USB_DFU": "MCUboot writes an image to a slot over USB, outside the normal slot boot path, like serial recovery (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_BOOT_FIRMWARE_LOADER": "MCUboot runs a loader image from the secondary slot on an error or when the boot mode forces it, outside the normal slot boot path, like serial recovery (MCUboot boot/zephyr/Kconfig)",
       "CONFIG_SHELL": "a Zephyr shell in the bootloader, which has no login (Zephyr subsys/shell/Kconfig)",
       "CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION": "MCUboot's hardware-based downgrade prevention, which a bench build leaves off (MCUboot boot/zephyr/Kconfig)"
     }

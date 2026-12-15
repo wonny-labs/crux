@@ -221,6 +221,13 @@ class BenchForbiddenTest(ProfileCase):
             with self.subTest(option=option):
                 self.assertVerdict(1, self.arguments(mcuboot={option: "y"}), option)
 
+    def test_usb_dfu_in_mcuboot_fails(self):
+        self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_USB_DFU": "y"}), "CONFIG_BOOT_USB_DFU")
+
+    def test_the_firmware_loader_in_mcuboot_fails(self):
+        self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_FIRMWARE_LOADER": "y"}),
+                           "CONFIG_BOOT_FIRMWARE_LOADER")
+
     def test_a_shell_in_mcuboot_fails(self):
         err = self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_SHELL": "y"}), "CONFIG_SHELL")
         self.assertIn("mcuboot.config", err)
