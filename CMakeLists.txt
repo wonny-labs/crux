@@ -196,7 +196,7 @@ if(CRUX_BUILD_HOST_SAMPLE)
 endif()
 
 if(CRUX_BUILD_TIME_PERIODIC_SCENARIO OR CRUX_BUILD_TESTS)
-    add_library(crux_time_periodic_core STATIC tests/time_periodic/core/controller.c
+    add_library(crux_time_periodic_core STATIC tests/time_periodic/core/periodic.c
         tests/time_periodic/core/health.c)
     target_include_directories(crux_time_periodic_core PUBLIC tests/time_periodic/include
         PRIVATE components/time/include)
@@ -204,9 +204,7 @@ if(CRUX_BUILD_TIME_PERIODIC_SCENARIO OR CRUX_BUILD_TESTS)
     target_compile_options(crux_time_periodic_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 if(CRUX_BUILD_TIME_PERIODIC_SCENARIO)
-    # The binary directory keeps the historical path build/<preset>/samples/controller/host, where the held CI
-    # workflow uploads controller.log, until that workflow is switched.
-    add_subdirectory(tests/time_periodic/host samples/controller/host)
+    add_subdirectory(tests/time_periodic/host)
 endif()
 
 if(CRUX_BUILD_TESTS)
@@ -234,7 +232,7 @@ if(CRUX_BUILD_TESTS)
         add_subdirectory(tests/thread)
         add_subdirectory(tests/service_priority)
     endif()
-    add_subdirectory(tests/controller)
+    add_subdirectory(tests/time_periodic_core)
     if(CRUX_BUILD_THREAD AND CRUX_BUILD_SYNC)
         add_subdirectory(tests/portable_execution)
     endif()

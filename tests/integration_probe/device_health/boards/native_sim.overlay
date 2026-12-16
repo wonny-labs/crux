@@ -1,0 +1,23 @@
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/ {
+    probe_fault_gpio: fault-gpio {
+        compatible = "vnd,probe-fault-gpio";
+        gpio-controller;
+        #gpio-cells = <2>;
+        status = "disabled";
+    };
+    aliases {
+        sw0 = &probe_button;
+    };
+    probe_inputs {
+        compatible = "gpio-keys";
+        probe_button: button {
+            gpios = <&gpio0 0 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+        };
+    };
+};
+
+&gpio0 {
+    ngpios = <2>;
+};

@@ -80,7 +80,7 @@ places:
 The probe-only profile in this assessment enables `CONFIG_CRUX_INTEGRATION_PROBE`
 and uses the sample's Zephyr watchdog and hardware-info APIs. It does not
 enable the opt-in Crux System, Serial, Logging, or NetIf components. Its
-`device_input.c` wrapper uses Zephyr GPIO directly; the controller core and
+`device_input.c` wrapper uses Zephyr GPIO directly; the periodic core and
 Crux Time consumer are common project sources. The System binding therefore
 does not block this probe-only build candidate. A separate System-enabled app
 still needs a reviewed RT1170 binding, and System's CMake composition rejects

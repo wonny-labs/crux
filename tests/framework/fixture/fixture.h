@@ -3,7 +3,7 @@
 #define FIXTURE_H
 
 /*
- * The fixture application of the controller framework (specification sections 3 and 8.1): a
+ * The fixture application of the framework (specification sections 3 and 8.1): a
  * test-only application that exercises the application interface in the native_sim scenarios. It is
  * no example and no image: it has no board build and no Budget row.
  *
@@ -62,8 +62,8 @@ int fixture_last_stop_reason(void);
 /* The worker's loop count; it grows while the worker runs. */
 uint32_t fixture_counter(void);
 
-/* The controller state and a service's health, as the fixture reads them through its context. */
-crux_framework_state_t fixture_controller_state(void);
+/* The device state and a service's health, as the fixture reads them through its context. */
+crux_framework_state_t fixture_device_state(void);
 crux_framework_health_t fixture_health(crux_framework_service_t service);
 
 #endif

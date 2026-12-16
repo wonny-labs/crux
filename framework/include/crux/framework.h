@@ -3,7 +3,7 @@
 #define CRUX_FRAMEWORK_H
 
 /*
- * The controller framework: the start function that composes the Crux services of a device. The
+ * The framework: the start function that composes the Crux services of a device. The
  * application interface of specification section 3 is in <crux/app.h>. A product's main() calls the
  * start function once, from the main thread, after the Zephyr network configuration has brought the
  * interface up; the base image of this repository does the same with no application.
@@ -11,7 +11,7 @@
  * The start function starts the services that the build turns on
  * (CONFIG_CRUX_FRAMEWORK_*) in the order of framework/src/framework.c, logs the name and
  * result of each step through Crux Logging under the tag "framework", and returns. A service that
- * fails is reported and the controller runs without it; only a clock that does not answer stops
+ * fails is reported and the device runs without it; only a clock that does not answer stops
  * startup. With health supervision (CONFIG_CRUX_FRAMEWORK_SUPERVISION) the function also
  * decides normal boot or safe mode, arms the watchdog and supervises its steps, and the framework
  * owns k_sys_fatal_error_handler(). Call it from a thread below the supervisor's priority (7), for

@@ -4,9 +4,9 @@ This page is the reference for the test suites of Crux: for each area, the scrip
 
 | Test purpose | Runner or harness | Environment |
 | --- | --- | --- |
-| Portable components and controller logic | CTest with GoogleTest suites and standalone C/C++ tests | Linux Host |
+| Portable components and periodic scenario logic | CTest with GoogleTest suites and standalone C/C++ tests | Linux Host |
 | Zephyr components and integration | Twister with Ztest, console or the default harness | Zephyr `native_sim` |
-| Basic periodic controller scenarios | Python runner through `scripts/test-time-periodic.sh` | Zephyr `native_sim` |
+| Basic periodic scenarios | Python runner through `scripts/test-time-periodic.sh` | Zephyr `native_sim` |
 | Build tools and validation oracles | Python `unittest` | Linux host |
 | Physical Time/RTC functional tests | Standalone pytest through `scripts/test-target.sh` | macOS, EVKB and J-Link |
 | Physical device, network and integrated watchdog tests | Dedicated Python CLI capture runners | EVKB and a controlled peer setup on macOS |
@@ -14,9 +14,9 @@ This page is the reference for the test suites of Crux: for each area, the scrip
 | Device-control tool | Python `unittest` with fake transports | Linux and macOS hosts |
 | Power-cut wrapper `scripts/power_cut.py` | Python `unittest` with fake commands (`python3 -m unittest discover -s tests/power_cut -v`); no hub, probe or board | Linux host |
 
-## Host: `time/` and `controller/`
+## Host: `time/` and `time_periodic_core/`
 
-GoogleTest/CTest exercises the C17 Time implementation, calendar conversion and the portable command handler against the controlled host backend. The C++ tests include the public C headers and call the C17 implementation; the build does not recompile production `.c` sources as C++. The controller Host tests cover portable scheduling, readiness, freshness, recovery and joint owner-health logic. CTest applies a 30-second limit to each Time host test.
+GoogleTest/CTest exercises the C17 Time implementation, calendar conversion and the portable command handler against the controlled host backend. The C++ tests include the public C headers and call the C17 implementation; the build does not recompile production `.c` sources as C++. The periodic core Host tests cover portable scheduling, readiness, freshness, recovery and joint owner-health logic. CTest applies a 30-second limit to each Time host test.
 
 `BUILD_TESTING` sets the initial default of `CRUX_BUILD_TESTS`, which controls Crux's internal tests and the GoogleTest/C++ setup. In an existing build directory, set `CRUX_BUILD_TESTS=OFF` explicitly to disable them. A library-only build also sets `CRUX_BUILD_HOST_SAMPLE=OFF` and `CRUX_BUILD_TIME_PERIODIC_SCENARIO=OFF`. See the [build guide](../docs/build.md#linux-host-build).
 
@@ -81,11 +81,11 @@ CTest runs the update agent's Host suites (`ctest --preset host-debug -R '^Updat
 
 `scripts/test-update-agent-native.sh` runs the agent on `native_sim` over its Zephyr providers and the real MCUboot bootutil library, including an image signed with a foreign ECDSA key and sampled power cuts on the flash simulator. A second configuration (`emmc.overlay`) puts the slots on the eMMC model through the `crux,flash-disk` driver at a write block of 512, keeps the attempt record on the flash simulator, and runs the same cases without the power cuts. It adds a case that checks the 512-byte write block, that `BOOT_MAX_ALIGN` covers it, and that the staged header block reads back.
 
-## Execution and reference controller
+## Execution and the periodic scenario
 
-`tests/execution` compares the pinned native Zephyr/POSIX subset; its POSIX cases also run on Linux. `tests/controller` verifies sample-owned Time observations, recovery and monotonic phase logic. The boundary-negative and host-runner failure checks are under `tests/build`. Host CTest includes the finite controller scenario. `scripts/test-time-periodic.sh` validates normal and RTC-absent `native_sim` compositions and cross-builds EVKB; its conditions are in [`tests/time_periodic/README.md`](time_periodic/README.md).
+`tests/execution` compares the pinned native Zephyr/POSIX subset; its POSIX cases also run on Linux. `tests/time_periodic_core` verifies scenario-owned Time observations, recovery and monotonic phase logic. The boundary-negative and host-runner failure checks are under `tests/build`. Host CTest includes the finite periodic scenario. `scripts/test-time-periodic.sh` validates normal and RTC-absent `native_sim` compositions and cross-builds EVKB; its conditions are in [`tests/time_periodic/README.md`](time_periodic/README.md).
 
-`scripts/test-controller-integration.sh` runs the device, networking and integrated-controller Zephyr scenarios and EVKB cross-builds, with Python validators on the captured simulation output. Physical device, network and integrated-controller evidence comes from the `tests/target/capture_probe*.py` command-line runners on a controlled setup; they are not pytest tests and GitHub Actions does not run them. Their fixtures, commands, firmware identities and results are in the integrated board-run record that the [integration probe README](board_images/integration_probe/README.md) links.
+`scripts/test-integration-probe.sh` runs the device, networking and integrated probe Zephyr scenarios and EVKB cross-builds, with Python validators on the captured simulation output. Physical device, network and integrated probe evidence comes from the `tests/target/capture_probe*.py` command-line runners on a controlled setup; they are not pytest tests and GitHub Actions does not run them. Their fixtures, commands, firmware identities and results are in the integrated board-run record that the [integration probe README](board_images/integration_probe/README.md) links.
 
 `tests/native/deferred_output` runs the pinned Zephyr raw printk queue and UART backend on `native_sim`, including 64-bit output and a deliberately overflowing buffer. `verify_output.py` checks the handler logs and requires the shared loss validator to reject the real overflow marker.
 
@@ -147,7 +147,7 @@ The [networking contract](../docs/networking-contract.md) defines the IPv4 clien
 
 ## Portable Configuration software checks
 
-The Host debug and sanitizer CTests include `Configuration.Conformance` (with the string cases of `string_conformance.c`), `Configuration.NoProvider` and `Configuration.ControllerScenario`. Build-tool discovery runs the independent C17/C++17 consumer build. The storage gate runs the same cases on `native_sim` from `tests/configuration/zephyr`, and a string case on each of the two Settings backends. See [Configuration qualification](../docs/configuration-validation.md) for the manual `native_sim` and Settings source-wrapper probes.
+The Host debug and sanitizer CTests include `Configuration.Conformance` (with the string cases of `string_conformance.c`), `Configuration.NoProvider` and `Configuration.ConsumerScenario`. Build-tool discovery runs the independent C17/C++17 consumer build. The storage gate runs the same cases on `native_sim` from `tests/configuration/zephyr`, and a string case on each of the two Settings backends. See [Configuration qualification](../docs/configuration-validation.md) for the manual `native_sim` and Settings source-wrapper probes.
 
 ## Status and configuration services
 
@@ -245,7 +245,7 @@ The sample that these suites cover is in the [samples overview](../samples/READM
 
 ## Monotonic timing
 
-Time owns typed monotonic observation and deadlines, and Thread owns sleep. Their common and Linux error, rounding, overflow and early-wake tests run with the Host checks, including `Thread.TypedLinuxIntegration`. Native 128-Hz deadline and ISR checks are in `tests/thread/zephyr_fractional`, which `scripts/test-messaging.sh` runs with the controller timing consumer in `tests/messaging_consumer`. `tests/build/test_consumer_boundary.py` checks that the Queue targets are absent. See the [messaging contract](../docs/messaging-contract.md).
+Time owns typed monotonic observation and deadlines, and Thread owns sleep. Their common and Linux error, rounding, overflow and early-wake tests run with the Host checks, including `Thread.TypedLinuxIntegration`. Native 128-Hz deadline and ISR checks are in `tests/thread/zephyr_fractional`, which `scripts/test-messaging.sh` runs with the periodic timing consumer in `tests/messaging_consumer`. `tests/build/test_consumer_boundary.py` checks that the Queue targets are absent. See the [messaging contract](../docs/messaging-contract.md).
 
 ## GPIO
 
@@ -261,17 +261,17 @@ Time owns typed monotonic observation and deadlines, and Thread owns sleep. Thei
 
 ## Portable Serial
 
-`scripts/test-serial.sh --host-only` runs independently authored public C17/C++17 consumers and the controller against disposable PTYs. The default command also runs UART-emulator and native ownership suites and cross-builds the EVKB fixture. The Host consumer selects `CRUX_BUILD_SERIAL` and `CRUX_BUILD_TIME` with an explicit Time provider through the root entry point. The composition test also compiles Serial on the fictional RT1062 board of `tests/zephyr/board_fixture` (LPUART3), where the mode, owner and resource checks still refuse. See [Serial qualification](../docs/serial-validation.md).
+`scripts/test-serial.sh --host-only` runs independently authored public C17/C++17 consumers and the serial scenario against disposable PTYs. The default command also runs UART-emulator and native ownership suites and cross-builds the EVKB fixture. The Host consumer selects `CRUX_BUILD_SERIAL` and `CRUX_BUILD_TIME` with an explicit Time provider through the root entry point. The composition test also compiles Serial on the fictional RT1062 board of `tests/zephyr/board_fixture` (LPUART3), where the mode, owner and resource checks still refuse. See [Serial qualification](../docs/serial-validation.md).
 
 The Serial, Settings (`tests/native/configuration_settings`) and NVS startup (`tests/native/nvs_startup`) fixtures wrap a device in a proxy whose API table is outside the linker section that Zephyr checks with `CONFIG_DEVICE_API_ASSERT`. They build with it off, so they do not exercise that check.
 
 ## Portable Logging
 
-`scripts/test-logging.sh --host-only` runs the independent C17/C++17 consumer and controller checks. The full script also checks rejected native compositions, UART-emulator output and the revision-B EVKB cross-build. Its composition test compiles Logging on `tests/zephyr/board_fixture` (LPUART2, next to Serial on LPUART3). Logging-only external profiles verify public usage and the exclusion of unrelated components. Root Host tests include `Logging.*`. See [Logging validation](../docs/logging-validation.md).
+`scripts/test-logging.sh --host-only` runs the independent C17/C++17 consumer and scenario checks. The full script also checks rejected native compositions, UART-emulator output and the revision-B EVKB cross-build. Its composition test compiles Logging on `tests/zephyr/board_fixture` (LPUART2, next to Serial on LPUART3). Logging-only external profiles verify public usage and the exclusion of unrelated components. Root Host tests include `Logging.*`. See [Logging validation](../docs/logging-validation.md).
 
 ## Portable System Health and Reset
 
-The root Host suite includes the common lifecycle and real Linux monotonic-provider tests. `scripts/test-system.sh --host-only` runs independent C17/C++17 consumers and controller policy checks; the full script adds native ownership and configuration, `native_sim` mappings and the revision-B EVKB cross-build. Its composition test compiles System on `tests/zephyr/board_fixture` with WDOG1 and on an RT1064 board, and checks that a watchdog node of another driver is refused. Normal Host reset and reset-cause services are unsupported. See [System validation](../docs/system-validation.md).
+The root Host suite includes the common lifecycle and real Linux monotonic-provider tests. `scripts/test-system.sh --host-only` runs independent C17/C++17 consumers and scenario policy checks; the full script adds native ownership and configuration, `native_sim` mappings and the revision-B EVKB cross-build. Its composition test compiles System on `tests/zephyr/board_fixture` with WDOG1 and on an RT1064 board, and checks that a watchdog node of another driver is refused. Normal Host reset and reset-cause services are unsupported. See [System validation](../docs/system-validation.md).
 
 `tests/system/zephyr/native_sim_watchdog` is a console-harness scenario that restarts its own process on a missed feed and shows the boot cause, a feed cycle, a missed feed and the second boot with the cause SOFTWARE. `tests/consumer_system` runs the same scenario as an out-of-tree product; `scripts/test-consumer-system.sh` builds, checks and runs it, and `scripts/test-system.sh` calls it. See its [README](consumer_system/README.md).
 
@@ -348,9 +348,9 @@ A scenario that only a test compiles lives with that test, not under `samples/`:
 
 | Folder | What compiles and runs it |
 | --- | --- |
-| `tests/system_consumer/scenario/` | A controller system-health scenario, compiled by `tests/system_consumer`, which `scripts/test-system.sh` runs |
-| `tests/configuration/controller_scenario.c` | A controller configuration scenario, compiled by the Host test `tests/configuration`, which `scripts/check-host.sh` runs |
-| `tests/messaging_consumer/scenario/` | A bounded controller timing scenario, built and run by `scripts/test-messaging.sh` through `tests/messaging_consumer` |
+| `tests/system_consumer/scenario/` | A system-health scenario, compiled by `tests/system_consumer`, which `scripts/test-system.sh` runs |
+| `tests/configuration/consumer_scenario.c` | A consumer configuration scenario, compiled by the Host test `tests/configuration`, which `scripts/check-host.sh` runs |
+| `tests/messaging_consumer/scenario/` | A bounded periodic timing scenario, built and run by `scripts/test-messaging.sh` through `tests/messaging_consumer` |
 | `tests/logging_consumer/scenario/`, `tests/serial_consumer/scenario/` | Compiled by `tests/logging_consumer` and `tests/serial_consumer`, which `scripts/test-logging.sh` and `scripts/test-serial.sh` run; `scripts/check-native-interfaces.py` checks their includes |
 | `tests/web/project_sample/project/` | A project's own page and API route beside the management routes. The Host test `tests/web/project_sample` (CTest `Web.project_sample`, run by `scripts/check-host.sh`) compiles it, and `tests/build/test_project_sample.py` checks it |
 

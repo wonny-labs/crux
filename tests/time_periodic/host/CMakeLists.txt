@@ -7,6 +7,6 @@ if(BUILD_TESTING)
     add_test(NAME TimePeriodic.HostScenario
         COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/check-time-periodic.py
                 $<TARGET_FILE:crux-time-periodic-host>
-                --log ${CMAKE_CURRENT_BINARY_DIR}/controller.log)
+                --log ${CMAKE_CURRENT_BINARY_DIR}/time-periodic.log)
     set_tests_properties(TimePeriodic.HostScenario PROPERTIES LABELS scenario TIMEOUT 15)
 endif()

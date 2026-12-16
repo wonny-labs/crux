@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /*
- * The start function of the controller framework: the step table of the services that the build
+ * The start function of the framework: the step table of the services that the build
  * turns on, run by the portable startup sequence (startup.h), of <crux/framework.h>, and the
  * application interface of <crux/app.h>. Each service is reached through its port, whose
  * implementation is in the composition zone (framework/compose) or the adapter zone
@@ -39,7 +39,7 @@
  * enforces. Without an application the two management steps run one after the other. The network
  * interface has its static address before main() (the Zephyr network configuration library, which
  * does not wait for the link), and Crux Logging needs no start. A step after the clock that fails
- * is reported and the controller runs without that service.
+ * is reported and the device runs without that service.
  *
  * The application thread (app_port.h) runs init, start and stop, and the operator stop and start
  * and the stop of a reported fault after startup; the supervisor calls safe_state after it has
@@ -96,7 +96,7 @@
 #include "app_port.h"
 #include "app_requests.h"
 #include "boot_record.h"
-#include "controller_state.h"
+#include "device_state.h"
 #include "fault_injection.h"
 #include "framework_control.h"
 #include "framework_status.h"
@@ -139,9 +139,9 @@ _Static_assert((int)CRUX_FRAMEWORK_SERVICE_COUNT == (int)SERVICE_COUNT &&
 _Static_assert((int)CRUX_FRAMEWORK_HEALTH_FAILED == (int)SERVICE_FAILED &&
                    (int)CRUX_FRAMEWORK_HEALTH_ABSENT == (int)SERVICE_ABSENT,
                "the public health values follow service_health_t");
-_Static_assert((int)CRUX_FRAMEWORK_STATE_RECOVERY == (int)CRUX_FRAMEWORK_CONTROLLER_RECOVERY &&
-                   (int)CRUX_FRAMEWORK_STATE_STARTING == (int)CRUX_FRAMEWORK_CONTROLLER_STARTING,
-               "the public controller states follow crux_framework_controller_state_t");
+_Static_assert((int)CRUX_FRAMEWORK_STATE_RECOVERY == (int)CRUX_FRAMEWORK_DEVICE_RECOVERY &&
+                   (int)CRUX_FRAMEWORK_STATE_STARTING == (int)CRUX_FRAMEWORK_DEVICE_STARTING,
+               "the public framework states follow crux_framework_device_state_t");
 _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
                    (int)CRUX_APP_STOP_OPERATOR == (int)APP_STOP_OPERATOR &&
                    (int)CRUX_APP_STOP_PLANNED_RESET == (int)APP_STOP_PLANNED_RESET,
@@ -298,7 +298,7 @@ static struct {
     atomic_int state;
     atomic_int health[SERVICE_COUNT];
     boot_stability_t stability;
-    crux_framework_controller_state_t logged;
+    crux_framework_device_state_t logged;
     /* The application. */
     struct crux_app_context context;
     app_contract_t app;
@@ -378,7 +378,7 @@ static void set_health(service_id_t service, service_health_t health)
     atomic_store(&fw.health[service], (int)health);
 }
 
-/* The health that the controller state, the start decision, the status service and the
+/* The health that the device state, the start decision, the status service and the
  * application see: the service's own, unless a scenario injected it down. */
 static service_health_t health_of(int service)
 {
@@ -440,11 +440,11 @@ static void report_dependencies(void)
     }
 }
 
-/* Once per supervisor period, on the supervisor thread: the network's health, the controller state,
+/* Once per supervisor period, on the supervisor thread: the network's health, the device state,
  * the runtime dependencies and the successful boot (section 5.2). */
 static void supervisor_tick(uint64_t now_ms)
 {
-    crux_framework_controller_inputs_t inputs = {
+    crux_framework_device_inputs_t inputs = {
         .startup_done = atomic_load(&fw.startup_done),
         .safe_mode = atomic_load(&fw.safe_mode),
         .watchdog_armed = atomic_load(&fw.armed),
@@ -460,16 +460,16 @@ static void supervisor_tick(uint64_t now_ms)
     for (int service = 0; service < SERVICE_COUNT; service++) {
         inputs.health[service] = health_of(service);
     }
-    const crux_framework_controller_state_t state = crux_framework_controller_decide_state(&inputs);
+    const crux_framework_device_state_t state = crux_framework_device_decide_state(&inputs);
 
     atomic_store(&fw.state, (int)state);
     if (state != fw.logged) {
         char text[CRUX_LOG_TEXT_MAX];
 
         fw.logged = state;
-        (void)snprintf(text, sizeof text, "controller state=%s",
-                       crux_framework_controller_state_name(state));
-        say(state == CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL ? CRUX_LOG_INFO : CRUX_LOG_WARN, text);
+        (void)snprintf(text, sizeof text, "device state=%s",
+                       crux_framework_device_state_name(state));
+        say(state == CRUX_FRAMEWORK_DEVICE_OPERATIONAL ? CRUX_LOG_INFO : CRUX_LOG_WARN, text);
     }
     if (inputs.startup_done && application_present()) {
         report_dependencies();
@@ -1185,11 +1185,11 @@ crux_framework_status_t crux_framework_start(const crux_app_t *app)
 }
 
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
-void crux_framework_status_controller(char *text, size_t size)
+void crux_framework_status_device(char *text, size_t size)
 {
-    (void)snprintf(text, size, "%s",
-                   crux_framework_controller_state_name(
-                       (crux_framework_controller_state_t)atomic_load(&fw.state)));
+    (void)snprintf(
+        text, size, "%s",
+        crux_framework_device_state_name((crux_framework_device_state_t)atomic_load(&fw.state)));
 }
 
 void crux_framework_status_app(char *text, size_t size)
