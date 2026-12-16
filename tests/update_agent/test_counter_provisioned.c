@@ -15,10 +15,16 @@
 static uint8_t image[MEDIUM_IMAGE_MAX];
 static uint8_t running[MEDIUM_IMAGE_MAX];
 
-static size_t build_counter(uint8_t *out, uint8_t minor, uint32_t counter)
+/* An image of version 1.minor.0 whose protected security counter entry holds counter. */
+typedef struct {
+    uint8_t minor;
+    uint32_t counter;
+} counter_image_t;
+
+static size_t build_counter(uint8_t *out, counter_image_t id)
 {
-    medium_image_spec_t spec = medium_image_default(1, minor, 0);
-    spec.security_counter = counter;
+    medium_image_spec_t spec = medium_image_default(1, id.minor, 0);
+    spec.security_counter = id.counter;
     return medium_image_build(&spec, out, (size_t)MEDIUM_IMAGE_MAX);
 }
 
@@ -28,7 +34,8 @@ static void fresh(uint8_t running_minor, uint32_t running_counter, medium_counte
                   uint32_t stored)
 {
     medium_init();
-    size_t size = build_counter(running, running_minor, running_counter);
+    counter_image_t id = {.minor = running_minor, .counter = running_counter};
+    size_t size = build_counter(running, id);
     medium_slot_load(0, running, size, true);
     medium_counter_set(store, stored);
     start_ok();
@@ -64,14 +71,14 @@ static void empty_store(void)
 
     CASE("provisioned_empty_store_refuses: verified running image, higher candidate, COUNTER_IO");
     fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
-    size = build_counter(image, 6, 9);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 9});
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
     CHECK_INT(0, medium_counter_corrupt_calls());
     CHECK(!status_now().stored_minimum_reset);
 
     CASE("provisioned_empty_store_refuses: a candidate equal to the running counter too");
     fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
-    size = build_counter(image, 6, 5);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 5});
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
 
     CASE("provisioned_empty_store_refuses: again in the next boot, nothing written meanwhile");
@@ -83,7 +90,7 @@ static void empty_store(void)
     CASE("provisioned_empty_store: an empty copy beside a valid one is still repaired");
     fresh(5, 5, MEDIUM_COUNTER_OK, 5);
     medium_counter_copy_set(1, MEDIUM_COUNTER_EMPTY, 0);
-    size = build_counter(image, 6, 5);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 5});
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
     CHECK_INT(MEDIUM_COUNTER_OK, medium_counter_get(&value));
     CHECK_INT(5, value);
@@ -95,7 +102,7 @@ static void damaged_store(void)
 
     CASE("provisioned_corrupt_store_refuses: verified running image, COUNTER_IO, one report");
     fresh(5, 5, MEDIUM_COUNTER_CORRUPT, 0);
-    size = build_counter(image, 6, 9);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 9});
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
     CHECK_INT(1, medium_counter_corrupt_calls());
     CHECK(!medium_counter_corrupt_recovered());
@@ -112,7 +119,7 @@ static void damaged_store(void)
     CASE("provisioned_corrupt_store: a damaged copy beside an empty one refuses and reports");
     fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
     medium_counter_copy_set(0, MEDIUM_COUNTER_CORRUPT, 0);
-    size = build_counter(image, 6, 9);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 9});
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
     CHECK_INT(1, medium_counter_corrupt_calls());
     CHECK(!medium_counter_corrupt_recovered());
@@ -120,9 +127,9 @@ static void damaged_store(void)
     CASE("provisioned_corrupt_store: a damaged copy beside a valid one uses the valid copy");
     fresh(5, 5, MEDIUM_COUNTER_OK, 7);
     medium_counter_copy_set(1, MEDIUM_COUNTER_CORRUPT, 0);
-    size = build_counter(image, 6, 6);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 6});
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER);
-    size = build_counter(image, 6, 7);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 7});
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
     CHECK_INT(0, medium_counter_corrupt_calls());
 
@@ -143,7 +150,7 @@ static void provisioning(void)
     CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
     CHECK_INT(MEDIUM_COUNTER_OK, medium_counter_get(&value));
     CHECK_INT(5, value);
-    size_t size = build_counter(image, 6, 5);
+    size_t size = build_counter(image, (counter_image_t){.minor = 6, .counter = 5});
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
     CHECK_INT(CRUX_UPDATE_STATE_WAITING_RESET, state_now());
 }
@@ -163,7 +170,7 @@ static void provisioning(void)
     CHECK_INT(0, medium_counter_store_calls());
     CHECK_INT(MEDIUM_COUNTER_EMPTY, medium_counter_get(&value));
     CHECK_INT(0, medium_counter_corrupt_calls());
-    size = build_counter(image, 6, 5);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 5});
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO); /* the store is still unusable */
 
     CASE("provisioned_field_provisioning_refuses_an_empty_store: a running image without a counter "
@@ -196,7 +203,7 @@ static void confirm_writes_nothing(void)
 
     CASE("provisioned: the raise after confirm writes nothing to an empty store");
     fresh(5, 5, MEDIUM_COUNTER_OK, 5);
-    size = build_counter(image, 6, 7);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 7});
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
     reboot_and_start();
     CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
@@ -208,7 +215,7 @@ static void confirm_writes_nothing(void)
 
     CASE("provisioned: the raise after confirm writes nothing to a damaged store, and reports it");
     fresh(5, 5, MEDIUM_COUNTER_OK, 5);
-    size = build_counter(image, 6, 7);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 7});
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
     reboot_and_start();
     medium_counter_set(MEDIUM_COUNTER_CORRUPT, 0);
@@ -221,7 +228,7 @@ static void confirm_writes_nothing(void)
 
     CASE("provisioned: the raise after confirm still raises a valid store");
     fresh(5, 5, MEDIUM_COUNTER_OK, 5);
-    size = build_counter(image, 6, 7);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 7});
     CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
     reboot_and_start();
     CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
@@ -233,7 +240,7 @@ static void unchanged(void)
 {
     CASE("provisioned: crux_update_start() reads and writes no counter, whatever the store");
     medium_init();
-    size_t size = build_counter(running, 5, 5);
+    size_t size = build_counter(running, (counter_image_t){.minor = 5, .counter = 5});
     medium_slot_load(0, running, size, true);
     medium_counter_set(MEDIUM_COUNTER_CORRUPT, 0);
     start_ok();
@@ -244,7 +251,7 @@ static void unchanged(void)
 
     CASE("provisioned: an unreadable copy still refuses with COUNTER_IO");
     fresh(5, 5, MEDIUM_COUNTER_IO, 0);
-    size = build_counter(image, 6, 9);
+    size = build_counter(image, (counter_image_t){.minor = 6, .counter = 9});
     expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
 }
 

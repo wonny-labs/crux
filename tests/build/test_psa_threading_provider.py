@@ -78,9 +78,13 @@ class Provider(unittest.TestCase):
         self.assertNotRegex(source.split("#ifdef CRUX_PSA_THREADING_TEST_COUNTER")[0], r"lock_count")
         # No Kconfig name for the lock counter: no COUNTER at all, except the update agent's security counter
         # symbols, CRUX_UPDATE_AGENT_COUNTER, CRUX_UPDATE_AGENT_COUNTER_STORE,
-        # CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH and CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT.
-        self.assertEqual(re.sub(r"\bCRUX_UPDATE_AGENT_COUNTER(?:_STORE(?:_FLASH(?:_NATIVE_UNIT)?)?)?\b", "",
-                                KCONFIG).count("COUNTER"), 0,
+        # CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH, CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT,
+        # CRUX_UPDATE_AGENT_COUNTER_PROVISIONED and CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING, and the update
+        # agent's result COUNTER_IO that their help text names.
+        update_agent_counter = (r"\bCRUX_UPDATE_AGENT_COUNTER"
+                                r"(?:_STORE(?:_FLASH(?:_NATIVE_UNIT)?)?|_PROVISIONED|_MANUFACTURING)?\b"
+                                r"|\bCOUNTER_IO\b")
+        self.assertEqual(re.sub(update_agent_counter, "", KCONFIG).count("COUNTER"), 0,
                          "no Kconfig name for the lock counter")
         self.assertNotIn("PSA_THREADING_TEST_COUNTER", KCONFIG, "no Kconfig name for the lock counter")
         self.assertNotRegex(KCONFIG, r"(?m)^\s*(?:menu)?config \w*(?:PSA|THREADING|LOCK)\w*COUNT",

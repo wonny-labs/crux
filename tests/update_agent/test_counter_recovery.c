@@ -29,10 +29,16 @@ static size_t old_size;
 #define MINIMUM 7u    /* M, from evidence outside the unit */
 #define FINISH_OPS 2u /* the medium operations of an uncut finish: one store per copy */
 
-static size_t build_counter(uint8_t *out, uint8_t minor, uint32_t counter)
+/* An image of version 1.minor.0 whose protected security counter entry holds counter. */
+typedef struct {
+    uint8_t minor;
+    uint32_t counter;
+} counter_image_t;
+
+static size_t build_counter(uint8_t *out, counter_image_t id)
 {
-    medium_image_spec_t spec = medium_image_default(1, minor, 0);
-    spec.security_counter = counter;
+    medium_image_spec_t spec = medium_image_default(1, id.minor, 0);
+    spec.security_counter = id.counter;
     return medium_image_build(&spec, out, (size_t)MEDIUM_IMAGE_MAX);
 }
 
@@ -40,7 +46,7 @@ static size_t build_counter(uint8_t *out, uint8_t minor, uint32_t counter)
 static void unit_with_unusable_store(medium_counter_state_t store)
 {
     medium_init();
-    old_size = build_counter(old_image, 2, OLD_COUNTER);
+    old_size = build_counter(old_image, (counter_image_t){.minor = 2, .counter = OLD_COUNTER});
     medium_slot_load(0, old_image, old_size, true);
     medium_counter_set(store, 0);
     start_ok();
@@ -180,7 +186,7 @@ static bool best_copy(uint32_t *value)
 /* Whether the unit accepts a signed candidate whose counter is @p counter. A probe only. */
 static bool accepts(uint32_t counter)
 {
-    size_t size = build_counter(probe, 9, counter);
+    size_t size = build_counter(probe, (counter_image_t){.minor = 9, .counter = counter});
     medium_source_t state;
     crux_update_source_t source = medium_source(&state, probe, size);
     return crux_update_begin(&source) == CRUX_UPDATE_OK;
@@ -193,7 +199,7 @@ static void with_minimum(void)
     CASE("recovery_a: with M, the stored minimum becomes the release image's counter, at or above "
          "M");
     unit_with_unusable_store(MEDIUM_COUNTER_CORRUPT);
-    release_size = build_counter(release, 3, 8);
+    release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = 8});
     route_t route = service_route(&r, no_cut);
     CHECK_INT(CRUX_UPDATE_RECOVERY_OK, route.check);
     CHECK_INT(CRUX_UPDATE_RECOVERY_OK, route.finish);
@@ -206,7 +212,7 @@ static void with_minimum(void)
 
     CASE("recovery_a: a release image whose counter equals M is accepted, and M is stored");
     unit_with_unusable_store(MEDIUM_COUNTER_CORRUPT);
-    release_size = build_counter(release, 3, MINIMUM);
+    release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = MINIMUM});
     route = service_route(&r, no_cut);
     CHECK_INT(CRUX_UPDATE_RECOVERY_OK, route.finish);
     CHECK_INT(MINIMUM, stored_value());
@@ -214,14 +220,14 @@ static void with_minimum(void)
 
     CASE("recovery_a: an empty store recovers the same way");
     unit_with_unusable_store(MEDIUM_COUNTER_EMPTY);
-    release_size = build_counter(release, 3, 8);
+    release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = 8});
     route = service_route(&r, no_cut);
     CHECK_INT(CRUX_UPDATE_RECOVERY_OK, route.finish);
     CHECK_INT(8, stored_value());
 
     CASE("recovery_b: a release image whose counter is below M is refused before any write");
     unit_with_unusable_store(MEDIUM_COUNTER_CORRUPT);
-    release_size = build_counter(release, 3, MINIMUM - 1u);
+    release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = MINIMUM - 1u});
     size_t stores = medium_counter_store_calls();
     route = service_route(&r, no_cut);
     CHECK_INT(CRUX_UPDATE_RECOVERY_BELOW_MINIMUM, route.check);
@@ -262,7 +268,7 @@ static void without_minimum(void)
 
     CASE("recovery_c: without a minimum from outside the unit the route writes and resets nothing");
     unit_with_unusable_store(MEDIUM_COUNTER_CORRUPT);
-    release_size = build_counter(release, 3, 8);
+    release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = 8});
     stores = medium_counter_store_calls();
     crux_update_recovery_request_t r = request(false, false, 0);
     route = service_route(&r, no_cut);
@@ -304,14 +310,14 @@ static void refusals(void)
     CASE("recovery: a usable store is not reset (NOT_NEEDED), nothing written");
     unit_with_unusable_store(MEDIUM_COUNTER_OK);
     medium_counter_set(MEDIUM_COUNTER_OK, 9);
-    release_size = build_counter(release, 3, 8);
+    release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = 8});
     CHECK_INT(CRUX_UPDATE_RECOVERY_NOT_NEEDED, check(&r, release, release_size));
     CHECK_INT(0, medium_op_count());
     CHECK_INT(9, stored_value());
 
     CASE("recovery: a release image that does not verify is refused before any write");
     unit_with_unusable_store(MEDIUM_COUNTER_CORRUPT);
-    release_size = build_counter(release, 3, 8);
+    release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = 8});
     medium_image_sign_with_untrusted_key(release, release_size);
     CHECK_INT(CRUX_UPDATE_RECOVERY_IMAGE, check(&r, release, release_size));
     CHECK_INT(0, medium_op_count());
@@ -326,13 +332,13 @@ static void refusals(void)
     CASE(
         "recovery: a source longer than the image is refused: the service writes what was checked");
     unit_with_unusable_store(MEDIUM_COUNTER_CORRUPT);
-    release_size = build_counter(release, 3, 8);
+    release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = 8});
     CHECK_INT(CRUX_UPDATE_RECOVERY_IMAGE, check(&r, release, release_size + 16u));
 
     CASE("recovery: the finish refuses a store whose copies were not both erased");
     unit_with_unusable_store(MEDIUM_COUNTER_CORRUPT);
     medium_counter_copy_set(0, MEDIUM_COUNTER_EMPTY, 0);
-    release_size = build_counter(release, 3, 8);
+    release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = 8});
     medium_slot_load(running_slot_now(), release, release_size, true);
     reboot_and_start();
     size_t stores = medium_counter_store_calls();
@@ -375,7 +381,7 @@ static void cut_sweep(void)
     for (size_t st = 0; st < sizeof(starts) / sizeof(starts[0]); st++) {
         /* The device's finish operations, counted on an uncut route. */
         unit_with_unusable_store(starts[st]);
-        release_size = build_counter(release, 3, 8);
+        release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = 8});
         route_t uncut = service_route(&r, no_cut);
         CHECK_INT(CRUX_UPDATE_RECOVERY_OK, uncut.finish);
         /* The finish writes copy 0 and copy 1 of the store: every one of its operations is cut. */
@@ -395,7 +401,7 @@ static void cut_sweep(void)
         }
         for (size_t c = 0; c < n; c++) {
             unit_with_unusable_store(starts[st]);
-            release_size = build_counter(release, 3, 8);
+            release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = 8});
             uint32_t before_value = 0;
             medium_counter_state_t before = medium_counter_get(&before_value);
             route_t route = service_route(&r, cuts[c]);
