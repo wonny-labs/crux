@@ -1,4 +1,4 @@
-#include "controller.h"
+#include "consumer.h"
 #include "runtime.h"
 #include <crux/logging.h>
 #include <stdio.h>
@@ -157,10 +157,10 @@ ZTEST(logging, test_portable_consumers)
     zassert_equal(crux_log_set_level(CRUX_LOG_INFO), CRUX_OK);
     zassert_equal(logging_runtime_record(42, 0), CRUX_OK);
     zassert_equal(logging_cpp_record(43, -7), CRUX_OK);
-    zassert_equal(logging_controller_state(false), CRUX_OK);
+    zassert_equal(logging_consumer_state(false), CRUX_OK);
     wait_for("runtime.c: sequence=42 code=0");
     wait_for("runtime.cpp: sequence=43 code=-7");
-    wait_for("controller: fault");
+    wait_for("consumer: fault");
 }
 static void in_interrupt(const void *unused)
 {

@@ -269,7 +269,7 @@ def main(argv=None):
         print(problem, file=sys.stderr)
     if found:
         print("check_board_names: criterion 30 (PORT1): keep board and SoC names in board files; "
-              "see docs/framework/design/controller-framework-spec.md section 7.2", file=sys.stderr)
+              "see docs/framework/design/framework-spec.md section 7.2", file=sys.stderr)
         return 1
     print(f"check_board_names: {len(scope(args.repo))} files name no board or SoC")
     return 0

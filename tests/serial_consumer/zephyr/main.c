@@ -1,4 +1,4 @@
-#include "controller.h"
+#include "consumer.h"
 #include "runtime.h"
 #include <stdio.h>
 #include <zephyr/kernel.h>
@@ -39,10 +39,10 @@ ZTEST(serial_consumer, test_c17_and_cpp17)
     zassert_ok(serial_cpp_transaction(0, &config, UINT64_C(0x5aff0019), 200, &result));
     zassert_ok(result.cleanup_status);
 }
-ZTEST(serial_consumer, test_controller)
+ZTEST(serial_consumer, test_scenario)
 {
     frame_size = 8;
-    zassert_ok(serial_controller_run(0, UINT32_C(0x12345678)));
+    zassert_ok(serial_consumer_run(0, UINT32_C(0x12345678)));
 }
 ZTEST_SUITE(serial_consumer, NULL, NULL, before, NULL, NULL);
 #else
@@ -53,9 +53,9 @@ int main(void)
     serial_runtime_result_t result;
     crux_status_t c = serial_runtime_transaction(0, &config, UINT64_C(0x19ff0039), 200, &result);
     crux_status_t cpp = serial_cpp_transaction(0, &config, UINT64_C(0x5aff0019), 200, &result);
-    crux_status_t controller = serial_controller_run(0, UINT32_C(0x12345678));
-    printf("Serial fixture C=%d C++=%d controller=%d (peer acknowledgement required)\n", c, cpp,
-           controller);
+    crux_status_t scenario = serial_consumer_run(0, UINT32_C(0x12345678));
+    printf("Serial fixture C=%d C++=%d scenario=%d (peer acknowledgement required)\n", c, cpp,
+           scenario);
     return 0;
 }
 #endif

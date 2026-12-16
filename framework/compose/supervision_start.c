@@ -28,7 +28,7 @@
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
 
-#include "../src/controller_state.h"
+#include "../src/device_state.h"
 #include "../src/framework_status.h"
 #include "../src/supervision_compose.h"
 #ifdef CONFIG_CRUX_WEB_MANAGEMENT
@@ -76,7 +76,7 @@ typedef void (*text_source_t)(char *text, size_t size);
 /* The text sources, so that an item's context is the address of one: an object pointer, which a
  * function pointer is not. */
 static const text_source_t sources[] = {
-    crux_framework_status_controller,     crux_framework_status_app,
+    crux_framework_status_device,         crux_framework_status_app,
     crux_framework_status_boot,           crux_framework_status_watchdog,
     crux_framework_status_last_fault,     crux_framework_status_stack,
 #ifdef CONFIG_CRUX_WEB_MANAGEMENT
@@ -407,9 +407,8 @@ static const crux_cli_command_t commands[] = {
                      CRUX_CLI_PERMISSION(MANAGEMENT_PERMISSION_SYSTEM_REBOOT), 0u, 0u,
                      CRUX_CLI_CHANNEL_SERIAL, application_start_command, NULL),
 #ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
-    CRUX_CLI_COMMAND("reboot", "Restart the controller",
-                     CRUX_CLI_PERMISSION(CRUX_REBOOT_PERMISSION), 0u, 0u, CRUX_CLI_CHANNEL_SERIAL,
-                     reboot_command, NULL),
+    CRUX_CLI_COMMAND("reboot", "Restart the device", CRUX_CLI_PERMISSION(CRUX_REBOOT_PERMISSION),
+                     0u, 0u, CRUX_CLI_CHANNEL_SERIAL, reboot_command, NULL),
     CRUX_CLI_COMMAND("recovery clear", "Set the boot counter to zero",
                      CRUX_CLI_PERMISSION(CRUX_REBOOT_PERMISSION), 0u, 0u, CRUX_CLI_CHANNEL_SERIAL,
                      recovery_clear_command, NULL),

@@ -7,7 +7,7 @@ APPLICATION level waits for the interface to come up for up to NET_CONFIG_INIT_T
 default, before main() runs (Zephyr v4.5.0 subsys/net/lib/config/init.c, net_config_init_by_iface(),
 and subsys/net/lib/config/Kconfig). With 0 it assigns the static address and returns at once. The
 specification treats a link that is down as a degraded network, not as a reason to delay the start
-(docs/framework/design/controller-framework-spec.md, section 4.7).
+(docs/framework/design/framework-spec.md, section 4.7).
 
 The native_sim scenario tests/framework/link_down runs the same configuration lines with the carrier
 off; this file keeps its lines equal to those of the base image.
@@ -21,7 +21,7 @@ BASE = ROOT / "tests" / "framework" / "fixture" / "image" / "conf" / "base.conf"
 TEMPLATE_BOARD = ROOT / "templates" / "product" / "app" / "boards" / "mimxrt1060_evk_mimxrt1062_qspi.conf"
 PROBE = ROOT / "tests" / "framework" / "link_down" / "prj.conf"
 FRAMEWORK_C = ROOT / "framework" / "src" / "framework.c"
-PLATFORM_GAPS = ROOT / "docs" / "framework" / "design" / "controller-framework-platform-gaps.md"
+PLATFORM_GAPS = ROOT / "docs" / "framework" / "design" / "framework-platform-gaps.md"
 
 
 def assignments(path):

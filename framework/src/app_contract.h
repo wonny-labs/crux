@@ -3,7 +3,7 @@
 #define APP_CONTRACT_H
 
 /*
- * The application contract of the controller framework (specification sections 3 and 4.4 to 4.8):
+ * The application contract of the framework (specification sections 3 and 4.4 to 4.8):
  * the registrations that an application makes in init, the task watchdog channel lifecycle, and
  * the calls of init, start, stop and safe_state with the clean-up that each failure needs. Plain C
  * with ISO C includes only (tests/framework/host/test_app_contract.c).
@@ -31,7 +31,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "controller_state.h"
+#include "device_state.h"
 
 /* Most channel requirements of one application; the capacity given to
  * crux_framework_contract_init() is at most this. */

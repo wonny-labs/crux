@@ -8,7 +8,7 @@ The Zephyr checks run in eight parallel jobs, called shards: the `zephyr-*` jobs
 flowchart LR
     event["ci.yml: push to main, pull request or nightly"] --> shards
     manual["Manual run"] --> shards
-    shards["eight shards in parallel:<br/>emmc, runtime, controller, integration,<br/>storage, io, system, file"] --> plan{"Checks selected?"}
+    shards["eight shards in parallel:<br/>emmc, runtime, smoke, integration,<br/>storage, io, system, file"] --> plan{"Checks selected?"}
     plan -- "Yes" --> run["set up and run them"]
     plan -- "No, e.g. only docs/** or **.md changed" --> pass["skip the set-up and pass"]
     run --> summary["zephyr<br/>passes only if every shard passed"]
@@ -27,8 +27,8 @@ The shards were balanced by the measured time of each check. Times are whole job
 | `emmc` | eMMC stack, power-cut replay and Reliance Edge on `native_sim` | 10.2, 9.7 |
 | `storage` | Patch style, storage simulators, Flash PoC fault paths, Time and EVKB build | 10.0, 8.8 |
 | `file` | File RT1060 compile, File eMMC link check | 9.5, 8.1 |
-| `controller` | Smoke builds, execution candidates, early controller, RT1170 cross-build, integrated smoke, product template, networking, networking physical fixture | 13.8, 12.0 |
-| `integration` | Controller integration, reboot sanitizers, Time busy-wait | 12.8, 10.3 |
+| `smoke` | Smoke builds, execution candidates, early periodic scenario, RT1170 cross-build, integrated smoke, product template, networking, networking physical fixture | 13.8, 12.0 |
+| `integration` | Integration probe, reboot sanitizers, Time busy-wait | 12.8, 10.3 |
 | `runtime` | Portable execution, messaging, Logging, boot composition | 13.6, 9.8 |
 | `system` | Out-of-tree consumer, System, Serial | 13.3, 9.6 |
 | `io` | Command line shell rule and SSH entry points, GPIO, I2C, SPI, web adapter | 10.2, 10.3 |

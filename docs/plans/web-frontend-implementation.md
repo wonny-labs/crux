@@ -312,7 +312,7 @@ is older than that.
 
 | Item | Record |
 | --- | --- |
-| Node.js | 24.22.2, pinned exactly in `web`, `web/api/lint` and the Angular example, and checked by `tools/check-pins.ts` |
+| Node.js | 24.24.0, pinned exactly in `web`, `web/api/lint` and the Angular example, and checked by `tools/check-pins.ts` |
 | Production packages | One: `preact` 11.1.1, with no dependencies |
 | Development packages | `typescript` 6.0.3, `esbuild` 0.28.2 with its 26 platform packages, `playwright-core` 1.64.1, `ajv` 8.20.0, `yaml` 2.9.1 and `@types/node` 24.19.2, and what they need: `fast-deep-equal`, `fast-uri`, `json-schema-traverse`, `require-from-string` and `undici-types`. 38 locked in all, and 13 installed on one platform. |
 | Lockfile | `web/package-lock.json`, installed with `npm ci`. `tools/check-pins.ts` compares each lockfile's root with its manifest. |
@@ -326,7 +326,7 @@ is older than that.
 **Move off Node.js 20.** It is past its end of life, and current Angular needs `^22.22.3 || ^24.15.0 || >=26.0.0`. The move was
 the pin in `web/api/lint/package.json` and the matching root entry of `web/api/lint/package-lock.json`. No package changed,
 the lint and `tests/management_api` pass on 24.22.2, and `scripts/check-management-api.sh` needed no edit. **Effect:** that script fails with a clear message under any
-other version, so a machine with Node.js 20 needs 24.22.2 on its path before it runs the lint. The Dev Container has no
+other version, so a machine with Node.js 20 needs the pinned version on its path before it runs the lint. The Dev Container has no
 Node.js. `AGENTS.md` treats a major toolchain upgrade as an escalation, so this is flagged for the owner at merge. It goes
 ahead under the owner's advance approval, because Node.js 20 is past its end of support.
 

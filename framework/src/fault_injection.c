@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "controller_state.h"
+#include "device_state.h"
 #include "fault_injection.h"
 
 #ifndef CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION

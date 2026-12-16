@@ -18,7 +18,7 @@ recorded at `ed6f3bd`. See the [contract](logging-contract.md),
 | --- | --- |
 | Independently consumable contract | Two public C17 functions, Base-only usage target, actual C17/C++17 consumers; no native declarations in exported headers |
 | Severity/filter/format/lifetime/drop/errors | Focused Host 9/9; ASan/UBSan 9/9; actual native_sim 5/5, including mutable caller strings, maximum 256-byte body, all native severity labels, drop-new/aggregate notice and failed Host output |
-| Observable controller/backend records | Actual Host capture plus real native UART emulator observes the portable Controller and independent runtime records; EVKB image cross-built, physical output unverified |
+| Observable consumer/backend records | Actual Host capture plus real native UART emulator observes the portable scenario consumer and independent runtime records; EVKB image cross-built, physical output unverified |
 | Composition without firmware-source changes | Private Linux/Zephyr providers selected by CMake/Kconfig; explicit single chosen log UART; native TEXT backend/worker reused |
 | Reject missing/unsupported/conflicting selections | Actual resolved-configuration/build cases cover bindings, UART modes, exclusive owners, provider selection, hidden backends/filtering, missing worker, suppressed severity/boundaries and board revision; intended diagnostics required |
 | Serial coordination | Same-UART Serial/Logging is rejected; EVKB cross-build selects Logging LPUART1 and independently enabled Serial LPUART3. No public Serial dependency or sharing profile added |
