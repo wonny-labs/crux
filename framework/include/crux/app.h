@@ -14,6 +14,10 @@
 
 #include <crux/framework.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* What the framework gives an entry: the handle of every call below. Owned by the framework. */
 typedef struct crux_app_context crux_app_context_t;
 
@@ -98,5 +102,9 @@ crux_framework_health_t crux_app_service_health(const crux_app_context_t *contex
  * reset. A report while the application is not running is dropped.
  */
 void crux_app_report_fault(crux_app_context_t *context);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
