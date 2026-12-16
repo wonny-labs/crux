@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # The update agent on native_sim over the real providers: MCUboot's bootutil library for the image
-# state, flash areas on Zephyr's flash simulator for the staging slot, NVS for the attempt record and
+# state, flash areas on Zephyr's flash simulator for the staging slot, NVS or record slots for the attempt record and
 # TF-PSA-Crypto for the digest and the signature. No bootloader runs on native_sim, so the suite
 # supplies the boot data and a hand model of the bootloader's select and erase rules between two
 # simulated boots (src/model.c). Software evidence only (ADR-0005): it says nothing about a board.

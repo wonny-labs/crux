@@ -9,7 +9,13 @@
  * protected metadata area that the hash pass made, so the compared value is the signed one. The
  * stored minimum is raised only to the counter of the confirmed, verified running image: best
  * effort after crux_image_confirm(), retried at the next staging before the first record store,
- * and by crux_update_counter_provision(). It is never lowered. See docs/update-agent-contract.md.
+ * by crux_update_counter_provision(), and by the counter recovery
+ * (crux_update_counter_recovery_finish()), which writes only at or above a minimum from outside the
+ * unit. No path writes a copy below a valid copy. A store with no valid copy: the default build
+ * rebuilds it from the running image's counter after a confirm and at staging, and provisioning
+ * writes an empty one; with CRUX_UPDATE_AGENT_COUNTER_PROVISIONED only the recovery, and
+ * provisioning in a manufacturing build, write an empty store, and nothing writes a damaged one.
+ * See docs/update-agent-contract.md.
  *
  * Locking. One try-lock serialises start, begin, confirm and acknowledge: a caller that finds it
  * taken gets CRUX_UPDATE_ERR_BUSY at once, a bounded wait of zero, so that a higher-priority thread
@@ -82,6 +88,27 @@ static uint8_t chunk[CHUNK_SIZE];
 static uint8_t tlv_area[TLV_AREA_MAX];
 
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
+/*
+ * The provisioned-product option (CRUX_UPDATE_AGENT_COUNTER_PROVISIONED): a store with no valid
+ * copy, empty or damaged, refuses every update even when the running image verifies, and the raise
+ * after a confirm does not rebuild it. Provisioning writes an empty store only in a manufacturing
+ * build (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING); in any other build only the counter recovery
+ * writes it, against a minimum from outside the unit.
+ */
+#if defined(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
+#define PROVISIONED true
+#else
+#define PROVISIONED false
+#endif
+#if defined(CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING)
+#if !defined(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
+#error "CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING needs CRUX_UPDATE_AGENT_COUNTER_PROVISIONED"
+#endif
+#define MANUFACTURING true
+#else
+#define MANUFACTURING false
+#endif
+
 /* A copy of the protected metadata area, information header included. Larger is refused. */
 static uint8_t protected_area[TLV_AREA_MAX];
 
@@ -518,16 +545,25 @@ static crux_update_result_t check_counter(const attempt_t *a)
     return CRUX_UPDATE_OK;
 }
 
+/* Reads of a whole image, from its first byte: the running slot, or a release image's source. */
+typedef bool (*image_read_t)(const void *context, uint32_t offset, void *data, uint32_t length);
+
+/* What verified_counter() reads from an image that verifies. */
+typedef struct {
+    uint32_t counter; /* the security counter entry */
+    uint32_t total;   /* the image's size, metadata included */
+} verified_image_t;
+
 /*
- * Verifies the running image as G6 and G7 verify a candidate, over the running-image read, and
- * reads its security counter. True only when it verifies and carries a well-formed entry. The pass
- * uses the image hash context, the chunk and both metadata copies, so it runs under the lock and
- * finishes before a candidate pass begins.
+ * Verifies an image as G6 and G7 verify a candidate, over @p read, and reads its security counter.
+ * True only when it verifies and carries a well-formed entry; then @p image holds the counter and
+ * the image's size. The pass uses the image hash context, the chunk and both metadata copies, so
+ * it runs under the lock and finishes before a candidate pass begins.
  */
-static bool running_counter(uint32_t *counter)
+static bool verified_counter(image_read_t read, const void *context, verified_image_t *image)
 {
     uint8_t fields[UPDATE_IMAGE_HEADER_FIELDS_SIZE];
-    if (!crux_update_port_running_read(0, fields, sizeof(fields))) {
+    if (!read(context, 0, fields, sizeof(fields))) {
         return false;
     }
     update_image_header_t h;
@@ -542,7 +578,7 @@ static bool running_counter(uint32_t *counter)
     uint16_t magic = 0;
     uint16_t tlv_total = 0;
     if (tlv_start + UPDATE_IMAGE_TLV_INFO_SIZE > UINT32_MAX ||
-        !crux_update_port_running_read((uint32_t)tlv_start, info, sizeof(info))) {
+        !read(context, (uint32_t)tlv_start, info, sizeof(info))) {
         return false;
     }
     update_image_tlv_info_read(info, &magic, &tlv_total);
@@ -556,7 +592,7 @@ static bool running_counter(uint32_t *counter)
     }
     for (uint32_t offset = 0; offset < total;) {
         const uint32_t n = min_u32(STEP_MIN, total - offset);
-        if (!crux_update_port_running_read(offset, chunk, n)) {
+        if (!read(context, offset, chunk, n)) {
             return false;
         }
         if (offset == 0 && memcmp(chunk, fields, sizeof(fields)) != 0) {
@@ -581,8 +617,26 @@ static bool running_counter(uint32_t *counter)
         !protected_copy_ok(h.protect_tlv_size)) {
         return false; /* the metadata changed while it was read */
     }
+    image->total = total;
     return check_metadata(tlv_total, digest) == CRUX_UPDATE_OK &&
-           counter_entry(h.protect_tlv_size, counter) == CRUX_UPDATE_OK;
+           counter_entry(h.protect_tlv_size, &image->counter) == CRUX_UPDATE_OK;
+}
+
+static bool running_read(const void *context, uint32_t offset, void *data, uint32_t length)
+{
+    (void)context;
+    return crux_update_port_running_read(offset, data, length);
+}
+
+/* The running image's verified security counter (verified_counter() over the running slot). */
+static bool running_counter(uint32_t *counter)
+{
+    verified_image_t image = {0};
+    if (!verified_counter(running_read, NULL, &image)) {
+        return false;
+    }
+    *counter = image.counter;
+    return true;
 }
 
 /*
@@ -722,14 +776,14 @@ static crux_update_result_t counter_prepare(counter_view_t *v)
         v->minimum = v->verified && v->running > v->stored ? v->running : v->stored;
         return CRUX_UPDATE_OK;
     case CRUX_UPDATE_PORT_COUNTER_EMPTY:
-        if (!v->verified) {
+        if (!v->verified || PROVISIONED) {
             return CRUX_UPDATE_ERR_COUNTER_IO; /* an empty store fails closed, like CORRUPT */
         }
         v->has_minimum = true;
         v->minimum = v->running;
         return CRUX_UPDATE_OK;
     case CRUX_UPDATE_PORT_COUNTER_CORRUPT:
-        if (!v->verified) {
+        if (!v->verified || PROVISIONED) {
             report_corrupt(false, 0);
             return CRUX_UPDATE_ERR_COUNTER_IO; /* damaged, no running counter: fail closed */
         }
@@ -748,6 +802,14 @@ static void counter_raise_at_confirm(void)
     counter_view_t v;
     counter_read(&v);
     counter_note(&v);
+    if (PROVISIONED &&
+        (v.load == CRUX_UPDATE_PORT_COUNTER_EMPTY || v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT)) {
+        /* No rebuild from the running image: only the service recovery writes this store. */
+        if (v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT) {
+            report_corrupt(false, 0);
+        }
+        return;
+    }
     if (v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT && v.verified) {
         report_corrupt(true, v.running);
     }
@@ -1235,6 +1297,10 @@ static crux_update_result_t provision_locked(void)
     if (v.load == CRUX_UPDATE_PORT_COUNTER_IO || v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT) {
         return CRUX_UPDATE_ERR_COUNTER_IO; /* not a reset: begin applies the corrupt-store rule */
     }
+    if (PROVISIONED && !MANUFACTURING && v.load == CRUX_UPDATE_PORT_COUNTER_EMPTY) {
+        /* No rebuild from the running image with no minimum: only the counter recovery. */
+        return CRUX_UPDATE_ERR_COUNTER_IO;
+    }
     if (!v.verified) {
         return CRUX_UPDATE_ERR_COUNTER;
     }
@@ -1250,6 +1316,125 @@ crux_update_result_t crux_update_counter_provision(void)
         return CRUX_UPDATE_ERR_BUSY;
     }
     crux_update_result_t result = provision_locked();
+    publish(); /* the status field stored_minimum_behind */
+    lock_give();
+    return result;
+}
+
+/* ---- counter recovery: the device's steps of the service procedure for an unusable store ---- */
+
+/*
+ * The request's two facts, in this order: without a minimum from outside the unit nothing happens,
+ * whether or not the session is authenticated; with one, the session must be authenticated.
+ */
+static crux_update_recovery_result_t recovery_request_ok(const crux_update_recovery_request_t *r)
+{
+    if (r == NULL || !r->minimum_known) {
+        return CRUX_UPDATE_RECOVERY_SERVICE_OR_QUARANTINE;
+    }
+    if (!r->authenticated) {
+        return CRUX_UPDATE_RECOVERY_NOT_AUTHENTICATED;
+    }
+    return CRUX_UPDATE_RECOVERY_OK;
+}
+
+static bool source_read(const void *context, uint32_t offset, void *data, uint32_t length)
+{
+    const crux_update_source_t *source = context;
+    if (offset > source->size || length > source->size - offset) {
+        return false;
+    }
+    return source->read(source->context, offset, data, length);
+}
+
+static crux_update_recovery_result_t
+recovery_check_locked(const crux_update_recovery_request_t *request,
+                      const crux_update_source_t *release)
+{
+    if (agent.state == CRUX_UPDATE_STATE_NOT_STARTED ||
+        agent.state == CRUX_UPDATE_STATE_UNAVAILABLE) {
+        return CRUX_UPDATE_RECOVERY_NOT_READY;
+    }
+    counter_view_t v;
+    counter_read(&v);
+    if (v.load == CRUX_UPDATE_PORT_COUNTER_OK) {
+        return CRUX_UPDATE_RECOVERY_NOT_NEEDED; /* erasing a valid copy could only lower it */
+    }
+    verified_image_t image = {0};
+    if (release == NULL || release->read == NULL || (uint64_t)release->size > UINT32_MAX ||
+        !verified_counter(source_read, release, &image) || image.total != release->size) {
+        return CRUX_UPDATE_RECOVERY_IMAGE; /* service programs exactly what was verified */
+    }
+    if (image.counter < request->minimum) {
+        return CRUX_UPDATE_RECOVERY_BELOW_MINIMUM;
+    }
+    return CRUX_UPDATE_RECOVERY_OK;
+}
+
+crux_update_recovery_result_t
+crux_update_counter_recovery_check(const crux_update_recovery_request_t *request,
+                                   const crux_update_source_t *release)
+{
+    crux_update_recovery_result_t result = recovery_request_ok(request);
+    if (result != CRUX_UPDATE_RECOVERY_OK) {
+        return result;
+    }
+    if (!lock_take()) {
+        return CRUX_UPDATE_RECOVERY_NOT_READY;
+    }
+    result = recovery_check_locked(request, release);
+    lock_give();
+    return result;
+}
+
+static crux_update_recovery_result_t
+recovery_finish_locked(const crux_update_recovery_request_t *request, uint32_t *stored)
+{
+    if (agent.state == CRUX_UPDATE_STATE_NOT_STARTED ||
+        agent.state == CRUX_UPDATE_STATE_UNAVAILABLE || agent.state == CRUX_UPDATE_STATE_TESTING ||
+        !agent.boot.running_confirmed) {
+        return CRUX_UPDATE_RECOVERY_NOT_READY;
+    }
+    counter_view_t v;
+    counter_read(&v);
+    counter_note(&v);
+    if (v.load == CRUX_UPDATE_PORT_COUNTER_IO || v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT) {
+        return CRUX_UPDATE_RECOVERY_FAILED; /* a copy unreadable, or not erased: write nothing */
+    }
+    if (!v.verified) {
+        return CRUX_UPDATE_RECOVERY_IMAGE;
+    }
+    if (v.running < request->minimum) {
+        return CRUX_UPDATE_RECOVERY_BELOW_MINIMUM;
+    }
+    if (counter_write_due(&v) && !counter_write(&v)) {
+        return CRUX_UPDATE_RECOVERY_FAILED;
+    }
+    /* Read both copies back: each must hold a valid value at or above M. */
+    uint32_t lowest = 0;
+    for (uint32_t c = 0; c < CRUX_UPDATE_PORT_COUNTER_COPIES; c++) {
+        uint32_t value = 0;
+        if (crux_update_port_counter_load(c, &value) != CRUX_UPDATE_PORT_COUNTER_OK ||
+            value < request->minimum) {
+            return CRUX_UPDATE_RECOVERY_FAILED;
+        }
+        lowest = c == 0 || value < lowest ? value : lowest;
+    }
+    *stored = lowest;
+    return CRUX_UPDATE_RECOVERY_OK;
+}
+
+crux_update_recovery_result_t
+crux_update_counter_recovery_finish(const crux_update_recovery_request_t *request, uint32_t *stored)
+{
+    crux_update_recovery_result_t result = recovery_request_ok(request);
+    if (result != CRUX_UPDATE_RECOVERY_OK) {
+        return result;
+    }
+    if (stored == NULL || !lock_take()) {
+        return CRUX_UPDATE_RECOVERY_NOT_READY;
+    }
+    result = recovery_finish_locked(request, stored);
     publish(); /* the status field stored_minimum_behind */
     lock_give();
     return result;
