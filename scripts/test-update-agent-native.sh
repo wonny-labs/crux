@@ -65,6 +65,7 @@ expected = {
     "crux.update_agent.native.tf_psa_crypto": 7,
     "crux.update_agent.native.tf_psa_crypto.counter": 12,
     "crux.update_agent.native.tf_psa_crypto.emmc": 7,
+    "crux.update_agent.native.tf_psa_crypto.record_flash": 7,
 }
 found = {s["name"].rsplit("/", 1)[-1]: s for s in suites}
 if len(suites) != len(expected) or set(found) != set(expected):

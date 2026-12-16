@@ -8,7 +8,9 @@
  * of the running image and a fake counter store (counter_store.c). Between two boots the hand
  * model of the bootloader runs (model.c). The emmc configuration runs the same cases with the slots
  * on the eMMC model (write block 512) instead of the flash simulator, except the power cuts, and
- * adds a geometry case. Software evidence only (ADR-0005).
+ * adds a geometry case. The record_flash configuration runs the default cases with the record-slot
+ * provider (CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH) in place of NVS. Software evidence only
+ * (ADR-0005).
  */
 #include "image_state_port.h"
 #include "suite.h"
@@ -242,7 +244,10 @@ ZTEST(update_agent_native, test_refusals_leave_the_slot_untouched)
     zassert_equal(boot_record().running_slot, 1, "the standby-signed image does not run");
 }
 
-/* Row U2 on NVS: after a cut at any byte of a store or a clear, the previous or the new record. */
+/*
+ * Row U2 on the record provider (NVS, or record slots in the record_flash configuration): after a
+ * cut at any byte of a store or a clear, the previous or the new record.
+ */
 ZTEST(update_agent_native, test_record_cut_at_every_byte)
 {
     const crux_image_attempt_t first = {1, {1, 1, 0, 7}, false};
@@ -294,6 +299,20 @@ ZTEST(update_agent_native, test_record_cut_at_every_byte)
     }
 }
 
+#if defined(CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH)
+/*
+ * The record_flash configuration: writes raw bytes at the start of the erased record partition,
+ * the first record slot of copy 0. They do not decode as a record slot, so that slot reads as
+ * damaged beside erased slots, which the record-slot provider reports as unreadable.
+ */
+static void record_write_raw(const uint8_t *bytes, size_t length)
+{
+    const struct flash_area *fa = NULL;
+    zassert_ok(flash_area_open(PARTITION_ID(crux_update_record_partition), &fa), "no partition");
+    zassert_ok(flash_area_write(fa, 0, bytes, length), "raw write failed");
+    flash_area_close(fa);
+}
+#else
 /*
  * Writes raw bytes under the record provider's one NVS id (1 in update_agent_nvs.c), through a
  * mount of its own.
@@ -315,11 +334,12 @@ static void record_write_raw(const uint8_t *bytes, size_t length)
     zassert_ok(nvs_mount(&fs), "mount failed");
     zassert_equal(nvs_write(&fs, 1u, bytes, length), (ssize_t)length, "raw write failed");
 }
+#endif
 
 /*
- * Row U2 rule 4 and TR5 on NVS: a record that NVS returns but that does not decode, here a stored
- * record with one CRC byte changed, is unreadable rather than absent, so the agent starts with
- * record_lost and still accepts a new attempt.
+ * Row U2 rule 4 and TR5: a record that the provider finds but that does not decode, here a record
+ * with one CRC byte changed (under the NVS id, or raw in a record slot), is unreadable rather than
+ * absent, so the agent starts with record_lost and still accepts a new attempt.
  */
 ZTEST(update_agent_native, test_corrupt_record_sets_record_lost)
 {

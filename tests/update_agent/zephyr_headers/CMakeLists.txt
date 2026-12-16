@@ -4,8 +4,9 @@
 # usage requirements, and fails to compile when a bootutil header or a private header of the two
 # components is reachable, or when a public header is not. The image also builds the providers with
 # the boot data reader over blinfo_lookup() (CONFIG_CRUX_IMAGE_STATE_BLINFO), which the native_sim
-# suite replaces, and the flash-area counter store provider
-# (CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH), which no native_sim suite runs yet.
+# suite replaces, the flash-area counter store provider
+# (CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH) and the record-slot attempt record provider
+# (CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH), which no native_sim suite runs yet.
 # scripts/check-update-agent-headers.sh runs it.
 #
 # Zephyr itself adds bootutil's include directories to every Zephyr library when the bootloader

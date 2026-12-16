@@ -360,13 +360,49 @@ config CRUX_IMAGE_STATE_BLINFO
       it, the composition supplies crux_image_port_shared_data_get(), as a native_sim test does.
 
 config CRUX_UPDATE_AGENT
-    bool "Experimental: Crux update agent with flash-area, NVS and PSA providers"
-    depends on CRUX_IMAGE_STATE && FLASH_PAGE_LAYOUT && NVS && PSA_CRYPTO
+    bool "Experimental: Crux update agent with flash-area, attempt record and PSA providers"
+    depends on CRUX_IMAGE_STATE && FLASH_PAGE_LAYOUT && PSA_CRYPTO
+    depends on NVS || FLASH_MAP
     help
       Experimental (crux/update_agent.h). The staging slot through flash areas, the attempt record
-      through NVS on the dedicated partition crux_update_record_partition, and the digest and
-      signature check through PSA Crypto. The composition supplies the public key and the progress
-      hook (components/update_agent/ports/zephyr/update_agent_zephyr.h).
+      on the dedicated partition crux_update_record_partition (CRUX_UPDATE_AGENT_RECORD), and the
+      digest and signature check through PSA Crypto. The composition supplies the public key and
+      the progress hook (components/update_agent/ports/zephyr/update_agent_zephyr.h).
+
+choice CRUX_UPDATE_AGENT_RECORD
+    prompt "Attempt record provider"
+    depends on CRUX_UPDATE_AGENT
+    default CRUX_UPDATE_AGENT_RECORD_NVS
+
+config CRUX_UPDATE_AGENT_RECORD_NVS
+    bool "NVS"
+    depends on NVS
+    help
+      The attempt record through Zephyr NVS on crux_update_record_partition: at least two erase
+      sectors. NVS refuses a device whose write block is above 32 bytes.
+
+config CRUX_UPDATE_AGENT_RECORD_FLASH
+    bool "Experimental: record slots on a flash area"
+    depends on FLASH_MAP
+    depends on $(dt_nodelabel_enabled,crux_update_record_partition)
+    help
+      Experimental (docs/update-agent-contract.md). The attempt record in two copies of two record
+      slots on crux_update_record_partition, with the counter store's layout: at least four erase
+      pages of one size, a record with its own sequence number and CRC-32, read back after every
+      write. For a device with a write block of up to 512 bytes, such as the eMMC user area through
+      the crux,flash-disk driver, where NVS cannot run. The partition must start on a native unit
+      and hold at least four (CRUX_UPDATE_AGENT_RECORD_FLASH_NATIVE_UNIT).
+
+endchoice
+
+config CRUX_UPDATE_AGENT_RECORD_FLASH_NATIVE_UNIT
+    int "Largest unit a torn write may damage on the record partition, in bytes"
+    depends on CRUX_UPDATE_AGENT_RECORD_FLASH
+    default 4096
+    range 512 1048576
+    help
+      As CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT, for the attempt record partition. The
+      value for a product's eMMC part is not verified.
 
 config CRUX_UPDATE_AGENT_COUNTER_STORE
     bool
@@ -423,6 +459,32 @@ config CRUX_UPDATE_AGENT_COUNTER
       compares the candidate's signed security counter with the higher of the stored minimum and
       the running image's verified counter, and refuses a lower one. It raises the stored minimum
       after a confirmed test boot. Needs a counter store provider (CRUX_UPDATE_AGENT_COUNTER_STORE).
+
+config CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
+    bool "Experimental: refuse every update while the counter store has no valid copy"
+    depends on CRUX_UPDATE_AGENT_COUNTER
+    help
+      Experimental (docs/update-agent-contract.md, gate G8). For a product whose manufacturing
+      provisions the counter store. When both copies read empty, or no copy is valid and one
+      fails its integrity check, the update agent refuses every update with COUNTER_IO even when
+      the running image verifies, still reports a failed integrity check as the security event
+      update.counter_corrupt, and does not rebuild the store from the running image. Provisioning
+      also refuses an empty store with COUNTER_IO, because it would rebuild the floor from the
+      running image with no minimum, unless the image is a manufacturing build
+      (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING). Outside such a build only the service counter
+      recovery writes an emptied store, against a minimum from outside the unit. Off by default:
+      the default falls back to the running image's verified counter.
+
+config CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING
+    bool "Experimental: manufacturing build, provisioning may write an empty counter store"
+    depends on CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
+    help
+      Experimental (docs/update-agent-contract.md, gate G8). For the manufacturing image of a
+      provisioned product only: crux_update_counter_provision() may then write the running
+      image's verified counter into an empty store, as the first stored minimum. Never enable it
+      in an image that ships to the field: there an erased store would be rebuilt from the
+      running image with no minimum. Every other rule of the provisioned-product option applies
+      unchanged.
 
 config CRUX_FILE_SIMULATOR
     bool "Crux File VFS simulator candidate"

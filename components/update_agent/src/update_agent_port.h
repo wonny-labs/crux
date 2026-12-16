@@ -139,8 +139,68 @@ void crux_update_port_counter_corrupt(bool recovered, uint32_t value);
  * CRUX_UPDATE_ERR_COUNTER_IO (a copy could not be read or written, or no copy is valid and one
  * fails its integrity check: provisioning writes nothing then, and the next crux_update_begin()
  * applies the damaged-store rule); CRUX_UPDATE_ERR_BUSY.
+ *
+ * With CRUX_UPDATE_AGENT_COUNTER_PROVISIONED, it also refuses an empty store with
+ * CRUX_UPDATE_ERR_COUNTER_IO and writes nothing, unless the core is built with
+ * CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING, the option of a manufacturing image. Outside that build
+ * only crux_update_counter_recovery_finish() writes an empty store.
  */
 crux_update_result_t crux_update_counter_provision(void);
+
+/*
+ * Counter recovery, for a composition built with CRUX_UPDATE_AGENT_COUNTER: the device's two steps
+ * of the service procedure for an unusable store (docs/update-agent-contract.md, "Recovery from an
+ * unusable store"). Private functions, not part of crux/update_agent.h; the composition's service
+ * session calls them. The service tool does the rest: it programs the release image into the
+ * running slot with a confirmed trailer, erases both copies of the store and resets the unit.
+ *
+ * The request carries two separate facts. authenticated: the composition's service session has
+ * authenticated the requester; the agent does not authenticate anyone. minimum_known and minimum:
+ * a minimum M of the security counter, established from evidence outside the unit (for example
+ * the manufacturer's record of the highest release confirmed on it). An authenticated session
+ * without M does not supply M.
+ *
+ * crux_update_counter_recovery_check() runs before the service writes anything: it verifies the
+ * release image from @p release in full, as G6 and G7 verify a candidate, and compares its
+ * security counter with M. It writes nothing. crux_update_counter_recovery_finish() runs after the
+ * reset: it verifies the running image, writes its counter into both copies (as provisioning
+ * does), reads both copies back and compares the stored minimum with M; *stored is the stored
+ * minimum read back. Results:
+ *   OK                       check: the release image may be programmed; finish: stored >= M
+ *   SERVICE_OR_QUARANTINE    no M: nothing read, written or reset; the unit needs service
+ *                            recovery with a minimum from outside the unit, or quarantine
+ *   NOT_AUTHENTICATED        M without an authenticated session; nothing written
+ *   NOT_NEEDED               check: a copy of the store is valid; the route would only lower it
+ *   IMAGE                    the image does not verify, carries no security counter entry, or
+ *                            (check) the source holds more than the image
+ *   BELOW_MINIMUM            the image's counter is below M; nothing written
+ *   NOT_READY                not started, UNAVAILABLE, the running image on trial, or BUSY
+ *   FAILED                   finish: a copy could not be read or written, a copy that was not
+ *                            erased fails its integrity check, or the read-back is below M
+ */
+typedef enum {
+    CRUX_UPDATE_RECOVERY_OK = 0,
+    CRUX_UPDATE_RECOVERY_SERVICE_OR_QUARANTINE = 1,
+    CRUX_UPDATE_RECOVERY_NOT_AUTHENTICATED = 2,
+    CRUX_UPDATE_RECOVERY_NOT_NEEDED = 3,
+    CRUX_UPDATE_RECOVERY_IMAGE = 4,
+    CRUX_UPDATE_RECOVERY_BELOW_MINIMUM = 5,
+    CRUX_UPDATE_RECOVERY_NOT_READY = 6,
+    CRUX_UPDATE_RECOVERY_FAILED = 7
+} crux_update_recovery_result_t;
+
+typedef struct {
+    bool authenticated;
+    bool minimum_known;
+    uint32_t minimum;
+} crux_update_recovery_request_t;
+
+crux_update_recovery_result_t
+crux_update_counter_recovery_check(const crux_update_recovery_request_t *request,
+                                   const crux_update_source_t *release);
+crux_update_recovery_result_t
+crux_update_counter_recovery_finish(const crux_update_recovery_request_t *request,
+                                    uint32_t *stored);
 
 /*
  * Progress port: called between two sector operations, so that a composition can feed a watchdog.

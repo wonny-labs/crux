@@ -16,8 +16,9 @@
  *   for example to feed a watchdog.
  *
  * Partitions, by node label: slot0_partition and slot1_partition (MCUboot's image 0 slots), and
- * crux_update_record_partition, the dedicated attempt record partition of row W3, at least two
- * erase sectors for NVS.
+ * crux_update_record_partition, the dedicated attempt record partition of row W3: at least two
+ * erase sectors for NVS (CONFIG_CRUX_UPDATE_AGENT_RECORD_NVS), or at least four erase pages of
+ * one size for the record slots (CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH).
  */
 #ifndef CRUX_UPDATE_AGENT_ZEPHYR_H
 #define CRUX_UPDATE_AGENT_ZEPHYR_H
