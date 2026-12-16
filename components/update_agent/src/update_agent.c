@@ -548,14 +548,19 @@ static crux_update_result_t check_counter(const attempt_t *a)
 /* Reads of a whole image, from its first byte: the running slot, or a release image's source. */
 typedef bool (*image_read_t)(const void *context, uint32_t offset, void *data, uint32_t length);
 
+/* What verified_counter() reads from an image that verifies. */
+typedef struct {
+    uint32_t counter; /* the security counter entry */
+    uint32_t total;   /* the image's size, metadata included */
+} verified_image_t;
+
 /*
  * Verifies an image as G6 and G7 verify a candidate, over @p read, and reads its security counter.
- * True only when it verifies and carries a well-formed entry; *image_total is the image's size,
- * metadata included. The pass uses the image hash context, the chunk and both metadata copies, so
+ * True only when it verifies and carries a well-formed entry; then @p image holds the counter and
+ * the image's size. The pass uses the image hash context, the chunk and both metadata copies, so
  * it runs under the lock and finishes before a candidate pass begins.
  */
-static bool verified_counter(image_read_t read, const void *context, uint32_t *counter,
-                             uint32_t *image_total)
+static bool verified_counter(image_read_t read, const void *context, verified_image_t *image)
 {
     uint8_t fields[UPDATE_IMAGE_HEADER_FIELDS_SIZE];
     if (!read(context, 0, fields, sizeof(fields))) {
@@ -612,9 +617,9 @@ static bool verified_counter(image_read_t read, const void *context, uint32_t *c
         !protected_copy_ok(h.protect_tlv_size)) {
         return false; /* the metadata changed while it was read */
     }
-    *image_total = total;
+    image->total = total;
     return check_metadata(tlv_total, digest) == CRUX_UPDATE_OK &&
-           counter_entry(h.protect_tlv_size, counter) == CRUX_UPDATE_OK;
+           counter_entry(h.protect_tlv_size, &image->counter) == CRUX_UPDATE_OK;
 }
 
 static bool running_read(const void *context, uint32_t offset, void *data, uint32_t length)
@@ -626,8 +631,12 @@ static bool running_read(const void *context, uint32_t offset, void *data, uint3
 /* The running image's verified security counter (verified_counter() over the running slot). */
 static bool running_counter(uint32_t *counter)
 {
-    uint32_t total = 0;
-    return verified_counter(running_read, NULL, counter, &total);
+    verified_image_t image = {0};
+    if (!verified_counter(running_read, NULL, &image)) {
+        return false;
+    }
+    *counter = image.counter;
+    return true;
 }
 
 /*
@@ -1351,13 +1360,12 @@ recovery_check_locked(const crux_update_recovery_request_t *request,
     if (v.load == CRUX_UPDATE_PORT_COUNTER_OK) {
         return CRUX_UPDATE_RECOVERY_NOT_NEEDED; /* erasing a valid copy could only lower it */
     }
-    uint32_t counter = 0;
-    uint32_t total = 0;
+    verified_image_t image = {0};
     if (release == NULL || release->read == NULL || (uint64_t)release->size > UINT32_MAX ||
-        !verified_counter(source_read, release, &counter, &total) || total != release->size) {
+        !verified_counter(source_read, release, &image) || image.total != release->size) {
         return CRUX_UPDATE_RECOVERY_IMAGE; /* service programs exactly what was verified */
     }
-    if (counter < request->minimum) {
+    if (image.counter < request->minimum) {
         return CRUX_UPDATE_RECOVERY_BELOW_MINIMUM;
     }
     return CRUX_UPDATE_RECOVERY_OK;
