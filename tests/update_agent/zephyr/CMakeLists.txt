@@ -11,7 +11,9 @@
 #
 # The emmc configuration (testcase.yaml) puts the slots on Crux's eMMC model through the
 # crux,flash-disk driver (emmc.overlay, emmc.conf); the binding and the model come from
-# tests/support/emmc_sim, as in tests/native/emmc_flash_disk.
+# tests/support/emmc_sim, as in tests/native/emmc_flash_disk. The emmc_counter_store configuration
+# adds the counter store, the attempt record and a data partition on the same model
+# (emmc_counter_store.overlay, emmc_counter_store.conf).
 cmake_minimum_required(VERSION 3.20.0)
 set(repo "${CMAKE_CURRENT_LIST_DIR}/../../..")
 include(${repo}/tests/support/emmc_sim/emmc_sim.cmake)
@@ -20,7 +22,13 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(crux_update_agent_native LANGUAGES C)
 
 target_sources(app PRIVATE src/main.c src/image.c src/model.c src/composition.c src/flash_cut.c)
-target_sources_ifdef(CONFIG_CRUX_UPDATE_AGENT_COUNTER app PRIVATE src/counter_store.c)
+# The counter store: the suite's RAM fake, or the flash-area provider on the eMMC model with the
+# suite's helpers over it and the data partition beside it (emmc_counter_store configuration).
+if(CONFIG_CRUX_UPDATE_AGENT_COUNTER AND CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
+  target_sources(app PRIVATE src/counter_store_flash.c src/data_partition.c)
+elseif(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
+  target_sources(app PRIVATE src/counter_store.c)
+endif()
 if(CONFIG_CRUX_EMMC_SIM)
   crux_emmc_sim_add(app)
 endif()
