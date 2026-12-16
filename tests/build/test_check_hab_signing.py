@@ -12,10 +12,12 @@ import importlib.util
 import io
 from pathlib import Path
 import re
+import shutil
 import struct
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts/check-hab-signing.py"
@@ -283,6 +285,47 @@ class Output(unittest.TestCase):
             self.assertFalse(line.endswith("."), line)
             self.assertNotIn("PRIVATE KEY", line)
 
+    def temporary_roots(self, *folders):
+        """The work folder and the temporary directory, as given and resolved."""
+        roots = {tempfile.gettempdir(), str(Path(tempfile.gettempdir()).resolve())}
+        for folder in folders:
+            roots |= {str(folder), str(Path(folder).resolve())}
+        return roots
+
+    def test_an_error_naming_a_temporary_path_prints_neither_path(self):
+        image = InputImage(self)
+        made = []
+
+        def make():
+            made.append(check.make_work_folder())
+            return made[-1]
+
+        def broken(argv, cwd):
+            raise OSError(13, "Permission denied", str(made[0] / "release" / "crts" / "SRK1.pem"))
+        code, out, err = run([str(image.path), "--medium", "emmc"], fake=broken, work=make)
+        self.assertEqual(1, code)
+        self.assertIn("Permission denied", err)
+        self.assertIn("<tmp>", err)
+        for root in self.temporary_roots(made[0]):
+            self.assertNotIn(root, out + err)
+
+    def test_a_failed_step_does_not_print_the_signing_tools_folder(self):
+        image = InputImage(self)
+        signer_folder = Path(tempfile.gettempdir()) / "crux-hab-sign-abc123"
+        fake = FakeTools()
+        real = fake.__call__
+
+        def refuse_sign(argv, cwd):
+            if argv[2:3] == ["sign"]:
+                return 1, f"error: nxpimage failed; see {signer_folder}/csf.bd"
+            return real(argv, cwd)
+        code, out, err = run([str(image.path), "--medium", "emmc"], fake=refuse_sign)
+        self.assertEqual(1, code)
+        self.assertIn("FAILED step=sign", out)
+        self.assertIn("<tmp>/crux-hab-sign-abc123/csf.bd", out)
+        for root in self.temporary_roots():
+            self.assertNotIn(root, out + err)
+
 
 class Cleanup(unittest.TestCase):
     def folders(self):
@@ -337,13 +380,27 @@ class Cleanup(unittest.TestCase):
             inside.mkdir(parents=True)
             return inside
         try:
-            code, _, err = run([str(image.path), "--medium", "emmc"], fake=fake, work=make)
+            code, out, err = run([str(image.path), "--medium", "emmc"], fake=fake, work=make)
         finally:
             if inside.exists():
                 inside.rmdir()
-        self.assertEqual(1, code)
+        self.assertEqual(2, code)
         self.assertEqual([], fake.calls)
         self.assertIn("TMPDIR", err)
+        self.assertNotIn(str(REPO), out + err)
+        self.assertIn("result=fail", out.splitlines()[-1])
+
+    def test_a_work_folder_left_after_removal_fails_the_check(self):
+        image = InputImage(self)
+        made, make = self.folders()
+        self.addCleanup(lambda: made and made[0].exists() and shutil.rmtree(made[0]))
+        with unittest.mock.patch.object(check.shutil, "rmtree"):
+            code, out, err = run([str(image.path), "--medium", "emmc"], work=make)
+        self.assertTrue(made[0].exists())
+        self.assertEqual(1, code)
+        self.assertIn("not removed", err)
+        self.assertNotIn(str(made[0]), out + err)
+        self.assertIn("result=fail", out.splitlines()[-1])
 
 
 class ChangedImage(unittest.TestCase):

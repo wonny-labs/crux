@@ -27,8 +27,11 @@ It shows that this image signs and that the offline signature check refuses both
 show that a boot ROM accepts the image. Run it with the Python of the pinned SPSDK environment
 (docs/boot-hab-signing.md step 1), with its bin folder first on PATH.
 
-Exit status: 0 every step as expected, 1 a step not as expected or an error, 2 a usage error, an
-unreadable input or a missing tool.
+Printed lines show the temporary folder and the temporary directory as <tmp>.
+
+Exit status: 0 every step as expected, 1 a step not as expected, an error or a temporary folder left
+after the check, 2 a usage error, an unreadable input, a missing tool or a temporary folder inside the
+repository.
 """
 import argparse
 import hashlib
@@ -152,6 +155,21 @@ def change_payload_byte(image, medium):
 
 # --- judging and printing -------------------------------------------------------------------------
 
+def mask(text, work=None):
+    """The text with the work folder and the temporary directory, as given and resolved, shown as <tmp>.
+    The signing tool's own crux-hab-sign-* folder lies in the temporary directory."""
+    roots = {tempfile.gettempdir(), str(Path(tempfile.gettempdir()).resolve())}
+    if work is not None:
+        roots |= {str(work), str(Path(work).resolve())}
+    for root in sorted(roots, key=len, reverse=True):
+        text = text.replace(root, "<tmp>")
+    return text
+
+
+def say(stream, text, work=None):
+    print(mask(text, work), file=stream, flush=True)
+
+
 def judge(expect_code, phrase, code, output):
     """True when the exit status and the phrase match. A refusal must not also print a PASS: line."""
     if code != expect_code or phrase not in output:
@@ -166,8 +184,11 @@ class Context:
 
     def summary(self, output):
         lines = [line.strip() for line in output.splitlines() if line.strip()]
-        text = (lines[-1] if lines else "(no output)").replace(str(self.work), "<tmp>")
+        text = mask(lines[-1] if lines else "(no output)", self.work)
         return text if len(text) <= 200 else text[:197] + "..."
+
+    def say(self, text):
+        say(self.out, text, self.work)
 
     def expect(self, step, argv, expect_code, phrase):
         code, output = self.call([str(a) for a in argv], self.work)
@@ -175,7 +196,7 @@ class Context:
         line = f"{'ok' if ok else 'FAILED'} step={step} expect_exit={expect_code} exit={code}"
         if not ok:
             line += f" expect_text='{phrase}' detail='{self.summary(output)}'"
-        print(line, file=self.out, flush=True)
+        self.say(line)
         if not ok:
             raise Unexpected(step)
         return output
@@ -193,8 +214,7 @@ def srk_hash(ctx, key_set):
     output = ctx.expect(f"srk-hash-{key_set}", argv, 0, "RoT hash:")
     match = re.search(r"RoT hash: '([0-9a-f]{64})'", output)
     if len(certificates) != 4 or not match:
-        print(f"FAILED step=srk-hash-{key_set} certificates={len(certificates)} detail='no 64-digit hash'",
-              file=ctx.out)
+        ctx.say(f"FAILED step=srk-hash-{key_set} certificates={len(certificates)} detail='no 64-digit hash'")
         raise Unexpected(key_set)
     return match.group(1)
 
@@ -244,38 +264,45 @@ def main(argv=None, tools=check_tools, call=run_command, out=None, err=None, mak
         if args.mcuboot_config is not None:
             max_size = max_size_from_config(args.mcuboot_config)
     except OSError as error:
-        print(f"error: image={args.image} unreadable: {error.strerror}", file=err)
+        say(err, f"error: image={args.image} unreadable: {error.strerror}")
         return 2
     except InputError as error:
-        print(f"error: {error}", file=err)
+        say(err, f"error: {error}")
         return 2
     missing = tools()
     if missing:
-        print(f"error: missing tools: {', '.join(missing)}; install them as {DOC} step 1 says and run this "
-              "script with that environment's Python, its bin folder first on PATH", file=err)
+        say(err, f"error: missing tools: {', '.join(missing)}; install them as {DOC} step 1 says and run this "
+                 "script with that environment's Python, its bin folder first on PATH")
         return 2
     image = args.image.resolve()
     digest = hashlib.sha256(data).hexdigest()
     work = make_work()
-    result = "fail"
+    code = 1
     try:
-        if work.resolve().is_relative_to(REPO):
-            print(f"error: work folder {work} is inside the repository; set TMPDIR outside it", file=err)
-            return 1
-        print(f"hab signing check: medium={args.medium} keys=throwaway-rsa3072 board=none "
-              "rom_acceptance=not-shown", file=out)
-        try:
-            run_steps(Context(work, call, out), image, args.medium, max_size)
-        except Unexpected:
-            return 1
-        except Exception as error:  # noqa: BLE001 - one line, then the folder is deleted
-            print(f"error: {type(error).__name__}: {error}", file=err)
-            return 1
-        result = "pass"
-        return 0
+        code = check_in(work, call, out, err, image, args.medium, max_size)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-        print(f"result={result} image={image.name} input_sha256={digest}", file=out)
+        if work.exists():
+            say(err, "error: the temporary crux-hab-check-* folder was not removed; delete it by hand", work)
+            code = 1
+        say(out, f"result={'pass' if code == 0 else 'fail'} image={image.name} input_sha256={digest}", work)
+    return code
+
+
+def check_in(work, call, out, err, image, medium, max_size):
+    """Run the steps in the work folder; the exit status."""
+    if work.resolve().is_relative_to(REPO):
+        say(err, "error: the temporary folder is inside the repository; set TMPDIR outside it")
+        return 2
+    say(out, f"hab signing check: medium={medium} keys=throwaway-rsa3072 board=none rom_acceptance=not-shown")
+    try:
+        run_steps(Context(work, call, out), image, medium, max_size)
+    except Unexpected:
+        return 1
+    except Exception as error:  # noqa: BLE001 - one line, then the folder is deleted
+        say(err, f"error: {type(error).__name__}: {error}", work)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
