@@ -16,7 +16,7 @@ As a downstream integration project, it checks Crux against a real consumer: CI 
 - It is not a product. It adds no interface to a Crux component; its own public headers are a framework interface. A product is a firmware
   repository outside this one that imports `crux`.
 - It is not evidence for any Crux security claim. That evidence lives in Crux.
-- The build configurations `minimal` and `base` are built in CI. `base`: the controller image with every
+- The build configurations `minimal` and `base` are built in CI. `base`: the image with every
   framework service and no application. `minimal`: a build check of Crux and Zephyr alone, the first build
   a new board must pass. Both are defined in the [glossary](../glossary.md#framework-and-build-configurations).
 - Of the images that `main` builds, only boot log lines of `base` across resets are recorded from a board

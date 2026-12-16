@@ -331,8 +331,8 @@ ZTEST(management_listener, test_05_the_page_files_are_served_with_type_and_polic
         const char *type;
         const char *mark;
     } files[] = {
-        {"/", "text/html", "Crux controller management"},
-        {"/index.html", "text/html", "Crux controller management"},
+        {"/", "text/html", "Crux device management"},
+        {"/index.html", "text/html", "Crux device management"},
         {"/page.css", "text/css", "background"},
         {"/page.js", "text/javascript", "X-Crux-Request"},
     };

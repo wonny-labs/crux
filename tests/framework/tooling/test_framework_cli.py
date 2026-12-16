@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of the serial command line of the controller framework and the base image.
+"""Checks of the serial command line of the framework and the base image.
 
 The framework starts the Crux serial console, with its login and first-account setup, through the
 composition interface <crux/cli_zephyr.h> in the composition zone (framework/compose/cli_start.c),

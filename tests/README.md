@@ -66,7 +66,7 @@ The Zephyr scripts take the board from `CRUX_BOARD_TARGET`, a `west build -b` bo
 | `check-zephyr-smoke.sh` | `CRUX_BOARD_TARGET`; without it the board build is skipped |
 | `build-target.sh`, `build-debug-target.sh`, `test-product-template.sh` | Their argument (CI passes `CRUX_BOARD_TARGET`) |
 | `test-integration-probe-rt1170.sh` | RT1170-EVK Rev A CM7 only |
-| `test-networking.sh`, `test-networking-physical.sh`, `test-controller-integration.sh`, `test-flash-safety-check.sh`, `test-boot-composition.sh`, `test-file-rt1060-compile.sh`, `test-file-emmc-compile.sh`, `test-storage-emmc.sh`, `test-management-mbed-rt1060.sh`, and the target modes of `test-web.sh`, `test-psa-crypto.sh`, `test-native-composition.sh`, `test-ssh-provider.sh`, `test-ssh-wolf-settings.sh` and `test-ssh-sftp-compile.sh` | RT1060-EVKB Rev B only |
+| `test-networking.sh`, `test-networking-physical.sh`, `test-integration-probe.sh`, `test-flash-safety-check.sh`, `test-boot-composition.sh`, `test-file-rt1060-compile.sh`, `test-file-emmc-compile.sh`, `test-storage-emmc.sh`, `test-management-mbed-rt1060.sh`, and the target modes of `test-web.sh`, `test-psa-crypto.sh`, `test-native-composition.sh`, `test-ssh-provider.sh`, `test-ssh-wolf-settings.sh` and `test-ssh-sftp-compile.sh` | RT1060-EVKB Rev B only |
 | VS Code **Board:** tasks and profiles | `crux.board`, `crux.boardKey` and `crux.jlinkDevice` in `.vscode/settings.json`, default the RT1060-EVKB Rev B ([build guide](../docs/build.md#native_sim-and-the-board-in-vs-code)) |
 | `test-gpio.sh`, `test-i2c.sh`, `test-spi.sh` | Every board with an overlay in the test; `CRUX_BOARD_TARGET` is not read |
 

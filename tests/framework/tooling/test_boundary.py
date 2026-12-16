@@ -1282,7 +1282,7 @@ class RemovedCruxQueue(unittest.TestCase):
 
 
 class FrameworkTrees(unittest.TestCase):
-    """The trees of the controller framework module and of its interface header.
+    """The trees of the framework module and of its interface header.
 
     include/ holds the interface header that a product includes. framework/src is the portable
     core: ISO C, public Crux headers and the interface headers, with no Sockets profile.

@@ -14,7 +14,7 @@ repo="$(git rev-parse --show-toplevel)"
 export CRUX_CACHE_DIR="${CRUX_CACHE_DIR:-${repo}/../.crux-cache}"
 tidy="${CLANG_TIDY:-clang-tidy-18}"
 targets=(crux_configuration_text crux_configuration_tests crux_configuration_no_provider_test
-    crux_configuration_controller
+    crux_configuration_consumer
     crux_config_service_core crux_mgmt_status_core crux_mgmt_status_sources crux_mgmt_status_no_security
     management_providers_events management_providers_halves management_providers_clock
     config_service_permissions config_service_values config_service_save config_service_concurrency

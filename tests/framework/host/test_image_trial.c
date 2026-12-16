@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "controller_state.h"
+#include "device_state.h"
 #include "image_state_port.h"
 #include "image_trial.h"
 
@@ -80,7 +80,7 @@ static image_health_inputs_t healthy(void)
     image_health_inputs_t inputs;
 
     memset(&inputs, 0, sizeof inputs);
-    inputs.controller = CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL;
+    inputs.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
     for (int service = 0; service < SERVICE_COUNT; service++) {
         inputs.health[service] = SERVICE_HEALTHY;
     }
@@ -115,14 +115,14 @@ static void test_each_condition_keeps_the_verdict_not_healthy(void)
     image_health_inputs_t inputs;
     image_trial_t trial;
 
-    /* The controller is not operational. */
-    static const crux_framework_controller_state_t states[] = {CRUX_FRAMEWORK_CONTROLLER_STARTING,
-                                                               CRUX_FRAMEWORK_CONTROLLER_DEGRADED,
-                                                               CRUX_FRAMEWORK_CONTROLLER_RECOVERY};
+    /* The device is not operational. */
+    static const crux_framework_device_state_t states[] = {CRUX_FRAMEWORK_DEVICE_STARTING,
+                                                           CRUX_FRAMEWORK_DEVICE_DEGRADED,
+                                                           CRUX_FRAMEWORK_DEVICE_RECOVERY};
     for (size_t i = 0; i < sizeof states / sizeof states[0]; i++) {
         trial = trial_new();
         inputs = healthy();
-        inputs.controller = states[i];
+        inputs.device = states[i];
         CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, 0u));
         CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS * 2u));
     }
@@ -184,7 +184,7 @@ static void test_a_service_that_is_not_a_prerequisite_does_not_count(void)
     image_trial_t trial = trial_new();
     image_health_inputs_t inputs = healthy();
 
-    /* Time is degraded and not a prerequisite; the controller is still operational. */
+    /* Time is degraded and not a prerequisite; the device is still operational. */
     inputs.health[SERVICE_TIME] = SERVICE_DEGRADED;
     CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, 0u));
     CHECK(crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS));
@@ -260,7 +260,7 @@ static void test_a_healthy_verdict_leads_to_confirmation(void)
     CHECK(fake.resets == 0);
 
     /* Confirmed once: later polls, even past the deadline or unhealthy, do nothing more. */
-    inputs.controller = CRUX_FRAMEWORK_CONTROLLER_DEGRADED;
+    inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS * 2u) ==
           IMAGE_TRIAL_CONFIRMED);
     CHECK(fake.confirms == 1);
@@ -274,7 +274,7 @@ static void test_a_verdict_not_healthy_by_the_deadline_requests_a_planned_reset(
     image_health_inputs_t inputs = healthy();
 
     fake_reset(IMAGE_STATE_TEST);
-    inputs.controller = CRUX_FRAMEWORK_CONTROLLER_DEGRADED;
+    inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) ==
           IMAGE_TRIAL_WAITING);
@@ -363,7 +363,7 @@ static void test_a_confirmed_image_or_an_unknown_state_has_no_trial(void)
         image_health_inputs_t inputs = healthy();
 
         fake_reset(states[i]);
-        inputs.controller = CRUX_FRAMEWORK_CONTROLLER_DEGRADED;
+        inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
         CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_NONE);
         CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS * 2u) ==
               IMAGE_TRIAL_NONE);

@@ -44,7 +44,7 @@ west build --sysbuild -b 'mimxrt1060_evk@B//qspi' <app> -d <build> -- \
 
 ## What the build produces
 
-For the controller sample at `1447750` and Zephyr v4.4.2, built with the explicit key argument and a plain MCUboot clone (Verified by build, exit 0, 373 s in the emulated Dev Container):
+For the removed reference sample at `1447750` and Zephyr v4.4.2, built with the explicit key argument and a plain MCUboot clone (Verified by build, exit 0, 373 s in the emulated Dev Container):
 
 | Output | Value |
 | --- | --- |
@@ -78,7 +78,7 @@ python3 <crux>/zephyr/boot/sign_image.py sign --imgtool <workspace>/bootloader/m
 
 ## Checking that the reference composition is untouched
 
-The reference composition configurations of [`scripts/test-time-periodic.sh`](../scripts/test-time-periodic.sh) and [`scripts/test-controller-integration.sh`](../scripts/test-controller-integration.sh) are the guard. At revision `1447750dd3f0` (Zephyr v4.4.2), ten EVKB configurations and two `native_sim` configurations built with exit 0. The `zephyr.bin` SHA-256 and the `firmware_identity` of the EVKB images are in [the evidence record](evidence/boot-composition/wp1a-evidence.md#6-the-m7-baseline) and in [`m7-baseline-1447750.json`](evidence/boot-composition/m7-baseline-1447750.json). Rebuilding two of them at another build path gave identical hashes.
+The reference composition configurations of [`scripts/test-time-periodic.sh`](../scripts/test-time-periodic.sh) and [`scripts/test-integration-probe.sh`](../scripts/test-integration-probe.sh) are the guard. At revision `1447750dd3f0` (Zephyr v4.4.2), ten EVKB configurations and two `native_sim` configurations built with exit 0. The `zephyr.bin` SHA-256 and the `firmware_identity` of the EVKB images are in [the evidence record](evidence/boot-composition/wp1a-evidence.md#6-the-m7-baseline) and in [`m7-baseline-1447750.json`](evidence/boot-composition/m7-baseline-1447750.json). Rebuilding two of them at another build path gave identical hashes.
 
 - **EVKB images:** compare `zephyr.bin` and `image_sha256` with the record. The record holds `crux-firmware-identity-v1`, so compare its `configuration_sha256` with the SHA-256 of your `.config` after `normalised_config` of `scripts/record-build-provenance.py` (the v1 step), not with the v2 field. Its digest also differs from a v2 digest ([Identity](product-composition.md#identity)).
 - **`native_sim` images:** there is no `zephyr.bin`, and `zephyr.exe` differs with the build path. Compare `configuration_sha256` and the result of `scripts/check-time-periodic.py`.

@@ -1,4 +1,4 @@
-#include "controller.h"
+#include "periodic.h"
 
 #include <crux/time_authority.h>
 #include <errno.h>
@@ -21,7 +21,7 @@ int main(void)
     if (status != CRUX_OK) {
         return 1;
     }
-    controller_schedule_t schedule = {.deadline_ms = monotonic_ms(), .period_ms = 100};
+    periodic_schedule_t schedule = {.deadline_ms = monotonic_ms(), .period_ms = 100};
     if (schedule.deadline_ms < 0) {
         return 1;
     }
@@ -48,7 +48,7 @@ int main(void)
                 return 1;
             }
         }
-        controller_reading_t reading = controller_observe(cycle);
+        periodic_reading_t reading = periodic_observe(cycle);
         printf("cycle=%u status=%d valid=%d ", reading.cycle, reading.status,
                reading.status == CRUX_OK);
         if (reading.status == CRUX_OK) {
@@ -59,7 +59,7 @@ int main(void)
         printf("monotonic_ms=%lld lateness_ms=%lld\n", (long long)released,
                (long long)(released - schedule.deadline_ms));
         int64_t finished = monotonic_ms();
-        if (controller_schedule_advance(&schedule, finished) != CRUX_OK) {
+        if (periodic_schedule_advance(&schedule, finished) != CRUX_OK) {
             return 1;
         }
         printf("schedule skipped=%llu\n", (unsigned long long)schedule.skipped);
