@@ -63,6 +63,7 @@ You change Crux itself: a component, a check, the framework or a document.
 - You add a component: [Adding a component](adding-a-component.md), a new Core component under `components/`, from the owner's decision to the pull request.
 - You change a component: its contract under [Use a platform service](#use-a-platform-service).
 - You name something: the [naming registry](naming-registry.md) of family-repository tags.
+- You choose a term, or write a comment, a log line, a Kconfig option, a script or a test: [Terms, names, comments and messages](terms-names-and-messages.md).
 - You take code or a dependency from upstream: the [dependency review procedure](dependency-review.md).
 - You change CI: [Continuous integration](ci.md) and [Zephyr CI shards](ci-zephyr-shards.md).
 - You change static analysis or coding rules: [static analysis of target code](coding-guidelines.md#static-analysis-of-target-code) and the [MISRA C position](coding-guidelines.md#misra-c-position).
@@ -95,6 +96,7 @@ You maintain a repository that consumes Crux: a product repository started from 
 - You add a board page: [section 6 of the documentation guidelines](documentation-guidelines.md#6-onboarding-and-board-pages) says what a product repository links and what it keeps.
 - You write driver code in the product: [Zephyr and driver code in a product repository](coding-guidelines.md#zephyr-and-driver-code-in-a-product-repository), the [driver review checklist](driver-review-checklist.md) and the [contribution guide template](../templates/product/CONTRIBUTING.md).
 - You name a family repository or its tags: the [naming registry](naming-registry.md).
+- You word log lines, Kconfig options or test names in the product: [Terms, names, comments and messages](terms-names-and-messages.md).
 - You start a product on the framework: [Framework](#framework).
 
 ### Skip unless
