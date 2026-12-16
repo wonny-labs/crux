@@ -98,7 +98,7 @@ content rules above, these items are practice, taken from how the tests and the 
 ## 5. Capability and driver changes
 
 A change that adds a capability, a Crux component, a zone entry or a build option. The repository builds one image,
-the base image (decision D8 of the [specification](design/controller-framework-spec.md#9-decision-register)), so a
+the base image (decision D8 of the [specification](design/framework-spec.md#9-decision-register)), so a
 capability is a service of the framework in that image, not a build configuration of its own.
 [adding-a-capability.md](adding-a-capability.md) has the recipe and the mechanical checklist; the points below are what
 a reviewer verifies.

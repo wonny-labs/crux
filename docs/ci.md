@@ -195,7 +195,7 @@ The step keeps `allowEmptyArchive: true`, because most jobs, and every job whose
 | --- | --- | --- |
 | `build/ci/` | The JUnit report and the log of each check ([Entry point](#entry-point)) | Every job |
 | `build/base/spdx/` | The SPDX 2.3 SBOM of the framework base image | Check `base-sbom`, job `framework-base`, full and nightly tiers |
-| `build/zephyr/core-product/spdx/` | The SPDX 2.3 SBOM of the Core product sample board build | Check `product-template`, job `zephyr-controller`, full and nightly tiers |
+| `build/zephyr/core-product/spdx/` | The SPDX 2.3 SBOM of the Core product sample board build | Check `product-template`, job `zephyr-smoke`, full and nightly tiers |
 | `build/zephyr/core-product/spdx3/` | The SPDX 3.0 SBOM of the same build | Check `product-template` |
 | `web/crux-web.cdx.json` | The CycloneDX SBOM of the web client's dependencies | Check `web-client-sbom`, job `web-client`: in the full tier when a changed file matches the `web-ui` scope, in the fast tier when the change touches the `web-ui` component, and in every nightly build |
 

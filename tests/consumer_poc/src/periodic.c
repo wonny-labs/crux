@@ -1,4 +1,4 @@
-/* Policy follows tests/messaging_consumer/scenario/controller.c: skip whole periods, keep phase. */
+/* Policy follows tests/messaging_consumer/scenario/consumer.c: skip whole periods, keep phase. */
 #include "periodic.h"
 
 #include <stddef.h>

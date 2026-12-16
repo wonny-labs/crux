@@ -198,7 +198,7 @@ Verified by build unless stated.
 | --- | --- | --- |
 | Configuration needed beyond the sysbuild options | Two Kconfig fragments and two devicetree overlays (in [trial-inputs/](evidence/boot-update/trial-inputs/)). No source patch. | None |
 | SDRAM clash (B53 to B56) | Solved by configuration: MCUboot `zephyr,sram = &ocram2` (OCRAM2 trimmed to `0x20200000` size `0x7ff00`) and the executable RAM window set explicitly to SDRAM `0x80000000`, 32 MiB. MCUboot RAM ends at `0x20203940`. | Not applicable. MCUboot RAM stays in SDRAM by default (27,904 B from `0x80000000`), which confirms the default that B56 inferred. |
-| Confirm path (B64) | Configured and linked: retained memory node at `0x2027ff00`, 256 B, `zephyr,bootloader-info` in both images, MCUboot share-data with the retention backend. **Not exercised**: the controller sample has no update or confirm code and no Flash driver. Survival of the shared data across the jump needs hardware. | Not applicable |
+| Confirm path (B64) | Configured and linked: retained memory node at `0x2027ff00`, 256 B, `zephyr,bootloader-info` in both images, MCUboot share-data with the retention backend. **Not exercised**: the removed reference sample has no update or confirm code and no Flash driver. Survival of the shared data across the jump needs hardware. | Not applicable |
 | Application link | Linked and loaded at `0x80000000` (vectors `0x80000400`). No section, LOAD segment or symbol other than an absolute Kconfig constant in `0x60000000` to `0x6FFFFFFF`. Indirect references were not checked. | Executes in place from `0x60020000` (vectors `0x60020400`) |
 | MCUboot Flash driver | FlexSPI NOR driver with `XIP_MEM="ITCM"`. Driver code in ITCM, configuration object in NOR. See [Flash writes during XIP](#flash-writes-during-xip). | Same |
 
@@ -256,7 +256,7 @@ the mode ranking is unchanged (Inference).
 
 Stage 4 re-verified the current placement from committed records only. The
 latest `main` CI artefact could not be downloaded, and nothing was rebuilt in
-Stage 4. The Stage 5 trial later rebuilt the controller sample without MCUboot
+Stage 4. The Stage 5 trial later rebuilt the removed reference sample without MCUboot
 as a baseline (last row).
 
 | Composition | Source | Boot header addresses | Highest Flash load end | Label |
@@ -265,7 +265,7 @@ as a baseline (last row).
 | `execution_runtime` (EVKB map) | `docs/evidence/m5-execution/` | Same addresses | `0x6000d148` (53,576 bytes) | Verified by artefact for addresses. Configuration values Not verified. |
 | `portable_execution` (EVKB map) | `docs/evidence/m5-execution/` | Same addresses | `0x60010348` (66,376 bytes) | Verified by artefact for addresses. Configuration values Not verified. |
 | Latest `main` CI EVKB builds (`f67e22a`) | CI artefact | Not read | Not read | Not verified |
-| Controller sample, EVKB (trial tree `1d6ac4f`, Stage 5 baseline rebuild) | Results `baseline/` | FCB `0x60000000`, IVT `0x60001000`, boot data `0x60001020`, DCD `0x60001030`, vectors `0x60002000` | `0x600092a0` (37,536 bytes) | Verified by build. `CONFIG_FLASH_LOAD_OFFSET=0`, `# CONFIG_USE_DT_CODE_PARTITION is not set`, `# CONFIG_BOOTLOADER_MCUBOOT is not set`, `CONFIG_NXP_IMXRT_BOOT_HEADER=y`, `CONFIG_FLASH_LOAD_SIZE=0`. Older than `f57ff22`. |
+| Removed reference sample, EVKB (trial tree `1d6ac4f`, Stage 5 baseline rebuild) | Results `baseline/` | FCB `0x60000000`, IVT `0x60001000`, boot data `0x60001020`, DCD `0x60001030`, vectors `0x60002000` | `0x600092a0` (37,536 bytes) | Verified by build. `CONFIG_FLASH_LOAD_OFFSET=0`, `# CONFIG_USE_DT_CODE_PARTITION is not set`, `# CONFIG_BOOTLOADER_MCUBOOT is not set`, `CONFIG_NXP_IMXRT_BOOT_HEADER=y`, `CONFIG_FLASH_LOAD_SIZE=0`. Older than `f57ff22`. |
 
 The upstream partitions are `mcuboot` `0x000000` to `0x020000`, `image-0`
 `0x020000` to `0x320000`, `image-1` `0x320000` to `0x620000` and `storage`
@@ -582,7 +582,7 @@ what was accepted. Acceptance is an owner decision. It is not an implementation.
 | Stage 1 verification: a second agent re-reads each cited line | Not done as a separate step. Independent review 1 spot-checked 47 rows. See Method. | Method |
 | Evidence locations: `pinned-source-findings.md` and `review-record.md` | The Stage 1 files are `stage1-pinned-source-findings.md` and `stage1-answers.md`. No review record file is in the repository yet. Stage 9 will add it. | [Evidence index](evidence/boot-update/README.md) |
 | Section 1.1 item 5, Stage 7, question 11 and the model and mapping tables: RT1170-EVK removed or deferred (1 November 2026) | Superseded on 2 November 2026. Owner decision: RT1170-EVK Rev A1 is back in scope as item 5, desk and build-only. Hardware verification is deferred to #155. The plan is kept as written with a note at its top. | Plan note, [stage7-rt1170-delta.md](evidence/boot-update/stage7-rt1170-delta.md) |
-| Header: crux-pilot baseline `bb7f425` | Stage 0 read `f67e22a`. `origin/main` then moved to `f57ff22` when #147 merged. Stage 2 read `f57ff22`. Stages 3 and 4 cite `f67e22a`. The Stage 5 and 8 trial builds used `1d6ac4f`, an older ancestor of `f57ff22`, whose controller sample sources and Crux module files differ from `f57ff22`. | Stage 0, Stage 2 section 0, Stage 5 section 1 |
+| Header: crux-pilot baseline `bb7f425` | Stage 0 read `f67e22a`. `origin/main` then moved to `f57ff22` when #147 merged. Stage 2 read `f57ff22`. Stages 3 and 4 cite `f67e22a`. The Stage 5 and 8 trial builds used `1d6ac4f`, an older ancestor of `f57ff22`, whose reference sample sources and Crux module files differ from `f57ff22`. | Stage 0, Stage 2 section 0, Stage 5 section 1 |
 | Evidence locations: `inputs/`, `provenance-mcuboot.json`, `provenance-app.json`, and `reproducibility.txt` and `signing.txt` at the top of `docs/evidence/boot-update/` | The trial inputs, check outputs, hashes, `reproducibility.txt` and `signing.txt` are in `docs/evidence/boot-update/trial-inputs/`. No provenance JSON files exist: `scripts/record-build-provenance.py` was not run (plan section 4). Hashes, revisions and `.config` extracts replace them. | [Stage 5](evidence/boot-update/stage5-trial-builds.md) section 11 |
 | Section 5.2: "Verified by build" reserved for Stages 5 and 8 | Also used in Stage 6, which analyses the Stage 5 outputs. Stage 6 includes a small static disassembly of the archived ELF files made outside the Dev Container. Section 4 asks for such results to be labelled, and Stage 6 labels it. | [Stage 6](evidence/boot-update/stage6-layout-and-write-analysis.md) section 3 |
 | Section 1.3: A2 "Not given", A1 for RT1060 only | On 2 November 2026 the owner extended A1 to RT1170 builds and gave A2 for the SPSDK download. Neither has been used yet. | [Approvals](#approvals) |
@@ -623,7 +623,7 @@ Corrections between stages:
 | Duration of a whole-slot revert erase under bootloader XIP, and watchdog behaviour during the RAM load copy and the erase. The trial MCUboot configures no watchdog (`CONFIG_WATCHDOG` and `BOOT_WATCHDOG_FEED` not set, `BOOT_WATCHDOG_SETUP_AT_BOOT` absent). | Hardware |
 | Cache and MPU state at the bootloader-to-application jump on the Cortex-M7 after a CPU copy into write-back cached SDRAM. Both trial builds have `BOOT_DISABLE_CACHES=y` and `MCUBOOT_CLEANUP_ARM_CORE=y` (Verified by build). `MCUBOOT_CLEANUP_RAM` is not offered (B69). | Hardware |
 | Rejection of an oversized image at the slot boundary | A deliberate oversized build |
-| Configuration values of the current EVKB compositions and the latest `main` CI artefact contents. Partly closed: the controller sample at `1d6ac4f` was rebuilt as the Stage 5 baseline. | CI artefact access or a Dev Container rebuild at the current revision |
+| Configuration values of the current EVKB compositions and the latest `main` CI artefact contents. Partly closed: the removed reference sample at `1d6ac4f` was rebuilt as the Stage 5 baseline. | CI artefact access or a Dev Container rebuild at the current revision |
 | The 65,964-byte standalone image size in the earlier platform readiness record ([Stage 4](evidence/boot-update/stage4.md), item 1) | Identification of its composition |
 | Whole-tree absence of BEE, SD or MMC handling, SEMC initialisation and a non-volatile counter backend in MCUboot | Content search of the pinned tree |
 | That the boot ROM runs the bootloader's DCD, SDRAM state across the bootloader-to-application jump, RAM load copy time | Hardware, outside #141 |

@@ -322,7 +322,7 @@ uint32_t fixture_counter(void)
     return (uint32_t)atomic_get(&counter);
 }
 
-crux_framework_state_t fixture_controller_state(void)
+crux_framework_state_t fixture_device_state(void)
 {
     return crux_app_framework_state(context);
 }

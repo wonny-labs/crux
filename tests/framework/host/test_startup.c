@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The startup sequence of the controller framework: plain C, no Crux or Zephyr include. */
+/* The startup sequence of the framework: plain C, no Crux or Zephyr include. */
 
 #include <stdbool.h>
 #include <stddef.h>

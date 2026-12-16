@@ -1,0 +1,8 @@
+tests:
+  crux.integration_probe.integrated.composition:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - integration_probe
+      - network
+    timeout: 30

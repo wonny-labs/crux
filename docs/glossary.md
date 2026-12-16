@@ -95,7 +95,7 @@ management over HTTPS, the serial command line, time synchronisation over SNTP a
 The framework has two, each with a CI build job named after it, its own row in the `Budget` matrix and in
 `tests/framework/fixture/image/budgets/limits.json`, and a row in the [capabilities](framework/capabilities.md#build-configurations) table:
 
-- `base`: the controller image with every framework service and no application; the image that products build on and testers run.
+- `base`: the image with every framework service and no application; the image that products build on and testers run.
 - `minimal`: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).
 
 `base` is built from `tests/framework/fixture/image/prj.conf` with the fragment `tests/framework/fixture/image/conf/base.conf`, which turns on the framework's symbol,
@@ -116,7 +116,7 @@ also use step ids for the build configurations of that time: S2 is `net` and S3 
 **Stage.** A planning label that earlier records use for phases of the repository's own work. It is not a property of the code, and no current
 document defines it. The board record of the `net` image (`docs/evidence/framework/s2-first-board-run.md`) says "an earlier platform stage", which means a phase
 of Crux. The delivery stages of
-the framework are a different thing, defined in the [specification](framework/design/controller-framework-spec.md#82-delivery-stages).
+the framework are a different thing, defined in the [specification](framework/design/framework-spec.md#82-delivery-stages).
 
 ## Boundary and zones
 
@@ -323,7 +323,7 @@ A human contributor reads [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 **Operator.** The person who runs a board procedure on a bench, under the owner's approval for that task. The
 `net` board-run note uses the word for the person who ran the reviewed driver.
-The [framework specification](framework/design/controller-framework-spec.md#10-terms) uses the word in another sense: a person who uses device management after an Access login.
+The [framework specification](framework/design/framework-spec.md#10-terms) uses the word in another sense: a person who uses device management after an Access login.
 
 **Bench.** The physical setup of a board run: the board, its probe and UART adapter, the Ethernet cable and the
 host peer. "Two runs on one bench" means the same board and the same setup both times.

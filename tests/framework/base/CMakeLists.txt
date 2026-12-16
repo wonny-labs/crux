@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-# The base composition of the controller framework on native_sim, built as a product builds it:
+# The base composition of the framework on native_sim, built as a product builds it:
 # the framework is the Zephyr module of this repository, turned on by CONFIG_CRUX_FRAMEWORK
 # in prj.conf. This file names no source and no include directory of the framework: the one other
 # source is the HTTPS test client shared by the scenarios (tests/framework/common), as in the

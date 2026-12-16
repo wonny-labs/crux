@@ -8,7 +8,7 @@ are the reference when this page and a commit disagree. Terms such as
 
 ## Short version
 
-- Two build configurations are on `main`. `base`: the controller image with every framework service and no
+- Two build configurations are on `main`. `base`: the image with every framework service and no
   application. `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass. Both are
   defined in the [glossary](../glossary.md#framework-and-build-configurations). CI (the GitHub workflows) builds both for the NXP
   RT1060-EVKB Rev B and runs the `native_sim` scenarios of the framework (`tests/framework`); the `Jenkinsfile` at the repository root has a stage for each framework job, and no run of them on a Jenkins server is recorded. CI results change with
@@ -28,7 +28,7 @@ are the reference when this page and a commit disagree. Terms such as
   application exercises it in `native_sim` scenarios only, and no product uses it yet.
 - The application template (`templates/product/`) is a folder that a product team copies once. A copy builds and runs on
   `native_sim` and builds for the board in the nightly checks; it has not run on a board.
-- No readiness level of the [specification](design/controller-framework-spec.md#83-readiness-levels) is declared.
+- No readiness level of the [specification](design/framework-spec.md#83-readiness-levels) is declared.
 - There is no release and no tag.
 
 ## What is built

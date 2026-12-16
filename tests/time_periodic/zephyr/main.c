@@ -1,13 +1,13 @@
-#include "controller.h"
+#include "periodic.h"
 
 #include <crux/time_authority.h>
 #include <zephyr/kernel.h>
 
-K_THREAD_STACK_DEFINE(controller_stack, 4096);
-static struct k_thread controller_thread;
+K_THREAD_STACK_DEFINE(periodic_stack, 4096);
+static struct k_thread periodic_thread;
 static int scenario_result;
 
-static void run_controller(void *a, void *b, void *c)
+static void run_periodic(void *a, void *b, void *c)
 {
     ARG_UNUSED(a);
     ARG_UNUSED(b);
@@ -18,7 +18,7 @@ static void run_controller(void *a, void *b, void *c)
     if (status != CRUX_OK) {
         return;
     }
-    controller_schedule_t schedule = {.deadline_ms = k_uptime_get(), .period_ms = 100};
+    periodic_schedule_t schedule = {.deadline_ms = k_uptime_get(), .period_ms = 100};
     for (uint32_t cycle = 0; cycle < 20; ++cycle) {
         (void)k_sleep(K_TIMEOUT_ABS_MS(schedule.deadline_ms));
         int64_t released = k_uptime_get();
@@ -34,7 +34,7 @@ static void run_controller(void *a, void *b, void *c)
                 return;
             }
         }
-        controller_reading_t reading = controller_observe(cycle);
+        periodic_reading_t reading = periodic_observe(cycle);
         printk("cycle=%u status=%d valid=%d ", reading.cycle, reading.status,
                reading.status == CRUX_OK);
         if (reading.status == CRUX_OK) {
@@ -44,7 +44,7 @@ static void run_controller(void *a, void *b, void *c)
         }
         printk("monotonic_ms=%lld lateness_ms=%lld\n", (long long)released,
                (long long)(released - schedule.deadline_ms));
-        if (controller_schedule_advance(&schedule, k_uptime_get()) != CRUX_OK) {
+        if (periodic_schedule_advance(&schedule, k_uptime_get()) != CRUX_OK) {
             return;
         }
         printk("schedule skipped=%llu\n", (unsigned long long)schedule.skipped);
@@ -54,9 +54,9 @@ static void run_controller(void *a, void *b, void *c)
 
 int main(void)
 {
-    k_tid_t worker = k_thread_create(&controller_thread, controller_stack,
-                                     K_THREAD_STACK_SIZEOF(controller_stack), run_controller, NULL,
-                                     NULL, NULL, 5, 0, K_NO_WAIT);
+    k_tid_t worker =
+        k_thread_create(&periodic_thread, periodic_stack, K_THREAD_STACK_SIZEOF(periodic_stack),
+                        run_periodic, NULL, NULL, NULL, 5, 0, K_NO_WAIT);
     if (k_thread_join(worker, K_SECONDS(10)) != 0) {
         printk("CONTROLLER_FAILED join\n");
         return 1;
@@ -67,7 +67,7 @@ int main(void)
         return 1;
     }
     printk("controller stack_bytes=%zu unused_bytes=%zu priority=5 heap_bytes=%d\n",
-           sizeof(controller_stack), unused, CONFIG_HEAP_MEM_POOL_SIZE);
+           sizeof(periodic_stack), unused, CONFIG_HEAP_MEM_POOL_SIZE);
     printk("CONTROLLER_COMPLETE cycles=20\n");
     return 0;
 }

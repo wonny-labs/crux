@@ -2,11 +2,11 @@
 
 Zephyr images for the RT1060-EVK Rev B that check device input, networking, diagnostics and health together. They
 are test images: nothing here is a sample, and nothing in this repository programs, resets or talks to the board
-(`scripts/test-controller-integration.sh` builds them and runs the `native_sim` checks). The periodic scenario is [`tests/time_periodic`](../../time_periodic/README.md).
+(`scripts/test-integration-probe.sh` builds them and runs the `native_sim` checks). The periodic scenario is [`tests/time_periodic`](../../time_periodic/README.md).
 
 ## Configurations
 
-Each image is selected by a configuration file of this folder, composed in `scripts/test-controller-integration.sh`:
+Each image is selected by a configuration file of this folder, composed in `scripts/test-integration-probe.sh`:
 
 | File | Selects |
 | --- | --- |
@@ -33,7 +33,7 @@ This separate diagnostic composition uses native GPIO for the onboard
 watchdog feed. It adds no Crux public interface. The periodic scenario is a separate application, [`tests/time_periodic`](../../time_periodic/README.md).
 
 From the documented Linux workspace, run
-`scripts/test-controller-integration.sh` for the three
+`scripts/test-integration-probe.sh` for the three
 `native_sim` GPIO/health scenarios, native-client socket controls and EVKB
 health probe/normal/network cross-builds. This command performs no hardware operation. Host checks also exercise the portable readiness/freshness helper.
 
@@ -41,7 +41,7 @@ For a manual build in that environment:
 
 ```sh
 west build -p always -b 'mimxrt1060_evk@B//qspi' \
-  -d build/zephyr/controller-probe-evkb tests/board_images/integration_probe -- \
+  -d build/zephyr/integration-probe-probe-evkb tests/board_images/integration_probe -- \
   -DZEPHYR_EXTRA_MODULES="$PWD" \
   -DEXTRA_CONF_FILE="$PWD/tests/board_images/integration_probe/device_health_probe.conf"
 ```
@@ -91,13 +91,13 @@ entry point. This is a test boundary, not production protocol/security approval.
 readiness, a complete explicit round does. `M3_NET_RESOURCE` reports application ownership and native context, packet and
 buffer availability.
 
-## Integrated controller configuration
+## Integrated probe configuration
 
 The integrated scenario combines SW5 GPIO observations, serialised Time access, bounded IPv4 TCP/UDP exchanges, UART
 diagnostics, service-readiness observations and health supervision of the Time/GPIO and network owners. The network
 window, fault injection and watchdog arming are deliberate test operations; the normal configuration disables test
-Shell commands and leaves watchdog arming and network traffic off at boot. `scripts/test-controller-integration.sh`
-builds `build/zephyr/controller-integrated-{probe,normal}-evkb/` and does not flash, reset or communicate with hardware.
+Shell commands and leaves watchdog arming and network traffic off at boot. `scripts/test-integration-probe.sh`
+builds `build/zephyr/integration-probe-integrated-{probe,normal}-evkb/` and does not flash, reset or communicate with hardware.
 Physical operation requires a separately authorised procedure, verified firmware and the isolated network fixture. The
 qualified integrated build selects the [opt-in native MDIO correction](../../../patches/zephyr/README.md); the
 uncorrected network probe build is not qualified by its results. The integrated board-run record linked above holds

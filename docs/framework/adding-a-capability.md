@@ -44,7 +44,7 @@ Answer these before writing any file. The answers of time synchronisation are in
 5. Is there logic that can be plain C? Put it in its own file in `framework/src` so that a host test can run it.
    (The decision what an answer may do to the clock: `framework/src/time_sync_policy.[ch]`.)
 6. Where does it start, and what happens when it fails? Startup is a table of steps
-   (`framework/src/startup.c`); a failure of a service step is logged and the controller runs without it. (Its own
+   (`framework/src/startup.c`); a failure of a service step is logged and the device runs without it. (Its own
    step after the command line; left out in safe mode; a task watchdog channel of its thread.)
 
 ## 2. The order of work
@@ -173,7 +173,7 @@ if a framework workflow (`framework-*.yml`) uploads an artefact.
 - **`README.md`**: a new service in its "What it provides" list.
 - **`docs/framework/roadmap.md`**: the status of the service, with `not run` on a board until a board record
   shows a board run.
-- **The specification** (`docs/framework/design/controller-framework-spec.md`): the requirement or criterion the service meets.
+- **The specification** (`docs/framework/design/framework-spec.md`): the requirement or criterion the service meets.
 - **What using Crux taught**, when it taught something: in the pull request, label each statement Measured (you ran it
   and name the command), Inferred (read from Crux source, not run) or Open. Results that only CI can produce are written
   as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded.
@@ -207,7 +207,7 @@ Use this at the end. `<NAME>` is the name of the service, short and in capitals.
 - [ ] `framework/CMakeLists.txt` adds the sources inside the condition of the switch and no include path.
 - [ ] The portable logic is in `framework/src` with a host test in `tests/framework/host`; Zephyr calls are in `framework/ports/zephyr`,
       composition calls in `framework/compose`, behind port headers.
-- [ ] The startup step logs its result and the controller runs without the service when it fails.
+- [ ] The startup step logs its result and the device runs without the service when it fails.
 - [ ] `tests/framework/fixture/image/conf/base.conf` (or a board file) turns on what the service needs, with comments naming the Crux revision
       they were read at.
 - [ ] `tests/framework/<name>/` has a `testcase.yaml` with `platform_allow` and `integration_platforms` set to

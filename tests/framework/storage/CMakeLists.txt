@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-# The storage scenario of the controller framework on native_sim: LittleFS on the flash simulator, the
+# The storage scenario of the framework on native_sim: LittleFS on the flash simulator, the
 # size limit of the application data root (criterion 24), the factory reset with a power cut before
 # the erase (criterion 42) and failed logins (criterion 43). The scenario's main() is the application:
 # it passes its own descriptor and writes under its data root through Crux File, as a product would.

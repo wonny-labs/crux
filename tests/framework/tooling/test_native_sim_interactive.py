@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks of the interactive native_sim configuration of the base image.
 
-tests/framework/interactive builds the controller framework with no application for native_sim, as
+tests/framework/interactive builds the framework with no application for native_sim, as
 the base scenario does, and makes it reachable from the host for a person: HTTPS management on the
 host's loopback address through native_sim's offloaded sockets, Crux Logging on the program's
 standard output, and the Crux serial console on a pseudo-terminal through a bridge to the emulated
@@ -78,7 +78,7 @@ class Configuration(unittest.TestCase):
                     "CONFIG_SNTP"):
             self.assertEqual("y", self.values.get(key), key)
 
-    def test_it_supervises_the_controller_as_the_base_image_does(self):
+    def test_it_supervises_the_device_as_the_base_image_does(self):
         # An unmet Kconfig dependency only turns supervision off, so name what it needs.
         for key in ("CONFIG_TASK_WDT", "CONFIG_CRUX_SYSTEM", "CONFIG_CRUX_REBOOT", "CONFIG_REBOOT"):
             self.assertEqual("y", self.values.get(key), key)

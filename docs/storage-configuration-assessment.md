@@ -27,16 +27,16 @@ feasibility work described below, rather than declare the configuration safe.
 ## Verified baseline and evidence limits
 
 Implementation baseline: main `fd9e341ed4c49654a8498198627a84092aad912c`, including
-accepted reference-controller integration from PR #13 (`ce0b40f`). Dependencies:
+accepted reference-sample integration from PR #13 (`ce0b40f`). Dependencies:
 Zephyr `684c9e8f32e4373a21098559f748f06915f950c9`, NXP HAL
 `2c2f28ac333e995d7279777409817c4b4f92c1ec`; SDK 1.0.1/GNU Arm 14.3.0.
 The manifest and native source, not current upstream defaults, govern this assessment.
 
 Earlier records, kept in Git history, established three facts that this assessment reuses: the standalone XIP image
 starts at `0x60000000` and the linker exposes the whole 8 MiB Flash region, so the declared partitions do not fence
-image growth away from a future data area; the controller uses composition-local native Zephyr execution; and the
-periodic and the integrated controller ran on the RT1060-EVKB.
-Those records described the controller integration as unfinished; it is now accepted.
+image growth away from a future data area; the reference sample uses composition-local native Zephyr execution; and the
+periodic and the integrated probe image ran on the RT1060-EVKB.
+Those records described the reference sample integration as unfinished; it is now accepted.
 Those board runs did not qualify Flash writes, persistence or
 concurrent-storage behaviour. Historical Time Pilot
 milestone identifiers are distinct from the current roadmap.
@@ -128,11 +128,11 @@ and [NXP HAL](https://github.com/zephyrproject-rtos/hal_nxp/blob/2c2f28ac333e995
   alone does not repair error propagation or bound a stalled controller.
 
 Separate regions on the same NOR/FlexSPI bus isolate addresses, not execution
-latency. Existing controller work uses a 100 ms loop, 500 ms work freshness,
+latency. Existing periodic work uses a 100 ms loop, 500 ms work freshness,
 16 s network freshness and a 2 s hardware watchdog when explicitly armed.
 IRQ-masked storage can delay timer/UART/Ethernet servicing and health observations;
 an independent watchdog can still reset the processor while Flash remains busy.
-Existing reference-controller measurements and stack margins do not cover any of this workload.
+Existing periodic-scenario measurements and stack margins do not cover any of this workload.
 Do not feed blindly, extend freshness, disable an armed watchdog or claim suspend/
 resume support merely because the NOR data sheet describes it: this driver does
 not implement an application read-while-write scheduling policy.
@@ -205,7 +205,7 @@ upgrade Zephyr or copy vendor code. No LittleFS/backend integration is built her
 | --- | --- | --- |
 | **NVS, separate region** | 16 proposed 4 KiB sectors, one kept empty for GC. Usable capacity is less than 60 KiB before metadata/live-copy constraints. Each record has 8-byte metadata; Settings stores name and value separately, plus index maintenance. Enable `NVS_DATA_CRC` from initial provisioning (4 additional bytes per record); full-value reads are required to check it. | Preferred for a small NOR parameter set: bounded allocation independent of file-volume full/mount/format state, no external module. Not independent of the shared Flash latency or driver defects. Explicitly set `SETTINGS_NVS_SECTOR_COUNT=16`/multiplier 1; the default count is 8, not automatically the entire proposed area. |
 | **ZMS, separate region** | At least two sectors, 32-bit IDs/default ATE format; Settings adds hashed-name/list bookkeeping and collision handling. Supports NOR and overwrite-capable memories; optional data CRC and format choices matter. Default Settings/ZMS uses the whole chosen area unless custom count is selected. | Viable alternative, not ruled out. No RRAM/MRAM or measured capacity/endurance need currently justifies choosing it over NVS. Compare actual live-set and GC write amplification if NVS constraints become material; keep `SETTINGS_ZMS_FORCE_MOUNT` off. |
-| **File-backed Settings on LittleFS** | Appended records, compaction/temp-file/rename and close errors; mount must succeed before Settings access. Shares space, failure, wear and formatting with ordinary files; reserve headroom for compaction, not just current file size. | Suitable only if the shared failure/capacity domain is accepted. Saves a separate raw allocation, but file-full or mount failure would also prevent parameter persistence. A directory is not capacity isolation. Not preferred for this initial controller. |
+| **File-backed Settings on LittleFS** | Appended records, compaction/temp-file/rename and close errors; mount must succeed before Settings access. Shares space, failure, wear and formatting with ordinary files; reserve headroom for compaction, not just current file size. | Suitable only if the shared failure/capacity domain is accepted. Saves a separate raw allocation, but file-full or mount failure would also prevent parameter persistence. A directory is not capacity isolation. Not preferred for this initial composition. |
 
 Sources: pinned [NVS documentation](https://github.com/zephyrproject-rtos/zephyr/blob/684c9e8f32e4373a21098559f748f06915f950c9/doc/services/storage/nvs/nvs.rst),
 [ZMS documentation](https://github.com/zephyrproject-rtos/zephyr/blob/684c9e8f32e4373a21098559f748f06915f950c9/doc/services/storage/zms/zms.rst),
@@ -247,7 +247,7 @@ no alternative is adopted and no broad peripheral investigation is required now.
 | Relocation/cache/bus safety | Inspect final ELF/disassembly/call/data closure, RAM buffers/vectors, interrupts/NMI/DMA and startup/initialisation paths, including error paths and cache reset behaviour. Prove no Flash fetch while unavailable. | Compile-only evidence can support review; physical qualification needs a separately reviewed procedure. |
 | Allocation and boot/download protection | Approve exact areas, zero-offset standalone boot and firmware-growth budget; test oversized image/link and boundary rejection; map all other Flash clients. Establish backup/restore and precise authorised erase ranges. | No partition adoption or first format before recorded human decision. |
 | Bounded later physical feasibility | Identify fitted part/SFDP/status and existing bytes, agree applicable maximum timings, one authorised sacrificial data sector, contents/sentinels, repetitions, operation/abort bounds and recovery image. Test RAM- and Flash-sourced programming, erase/readback, near-boundary rejection and truthful errors. Flash-busy reset handling must be established before deliberate interruption. | Separate explicit board/Flash authority; current task performs none. Unknown data is not permission to erase it. |
-| Controller integration | Initially propose isolated maintenance with network traffic/watchdog arming off. Establish elapsed IRQ-off times, resource use and storage errors before concurrent integration; reassess 100 ms execution/500 ms freshness/2 s watchdog without relaxing them to obtain PASS. Serialise storage ownership without prematurely selecting a new framework/thread model. | Review application health/scheduling changes before adoption. No inherited approval of the reference controller covers storage. |
+| Periodic integration | Initially propose isolated maintenance with network traffic/watchdog arming off. Establish elapsed IRQ-off times, resource use and storage errors before concurrent integration; reassess 100 ms execution/500 ms freshness/2 s watchdog without relaxing them to obtain PASS. Serialise storage ownership without prematurely selecting a new framework/thread model. | Review application health/scheduling changes before adoption. No inherited approval of the reference sample covers storage. |
 | Persistence qualification | #15: mount/CRUD/sync, full/reclamation, reboot, write/mount failures and bounded interrupted-write recovery. #16: defaults/type/range/invalid/missing data, save/load failures, reboot and interrupted-save outcomes with live-vs-persisted semantics. Predeclare dataset, raw/usable capacity, spare room, repetitions and integrity expectations. | Begin dependent implementation only after the affected #14 decisions; general power-loss/long-run/physical-exit claims remain excluded. |
 
 ## Non-destructive verification
@@ -318,6 +318,6 @@ CRC, prior target success, or a clean compile cannot establish safe write-enable
 XIP operation. Checked that firmware LMA/header ownership, the ignored native errors,
 unbounded waits, automatic formatting, Settings fallback-area collision, the missing
 LittleFS module and unknown existing data remain explicit. Recommendations do not
-change the approved backlog, platform API, current controller or historical results.
+change the approved backlog, platform API, current periodic scenario or historical results.
 Independent technical review and the human medium/layout/backend/remediation
 choices remain the delivery gate; Issue #14 stays open.
