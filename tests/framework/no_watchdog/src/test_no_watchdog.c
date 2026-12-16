@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The scenario of the controller framework with no watchdog (criterion 7, second part). One run,
+/* The scenario of the framework with no watchdog (criterion 7, second part). One run,
  * two boots. In the first, the application step, step 12, stalls past its deadline: the supervisor
  * latches the fault, writes the record and, with no armed watchdog, requests a software reset with
  * crux_system_reset(), which restarts the simulated process. The second boot reads the record,
  * which names the step, counts the reset as a fault reset, and, because the build allows operation
- * without a watchdog (D14), the controller is operational. */
+ * without a watchdog (D14), the device is operational. */
 
 #include <stdio.h>
 
@@ -30,7 +30,7 @@ int main(void)
         scenario_say("no watchdog scenario FAILED: the start function");
     }
     if (boot == 2) {
-        /* The controller state follows on the supervisor's next periods. */
+        /* The device state follows on the supervisor's next periods. */
         k_msleep(2000);
         scenario_say("no watchdog scenario done");
     }

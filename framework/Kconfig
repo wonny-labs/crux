@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
-# The controller framework of this repository as a Zephyr module (zephyr/module.yml). One symbol
+# The framework of this repository as a Zephyr module (zephyr/module.yml). One symbol
 # turns it on; each service under it is on by default when the Crux and Zephyr symbols it needs
 # are on, and a product leaves a service out by turning its symbol off. The services do not
 # exclude each other.
 
 menuconfig CRUX_FRAMEWORK
-	bool "Controller framework"
+	bool "Crux framework"
 	depends on CRUX_TIME && CRUX_LOGGING && MULTITHREADING
 	help
-	  Build the controller framework: crux_framework_start() in
+	  Build the framework: crux_framework_start() in
 	  <crux/framework.h>, which a product's main() calls once to start the Crux
 	  services of a device in a defined order, logging each phase through Crux
 	  Logging, and the application interface of specification section 3 (<crux/app.h>), which needs health
@@ -127,7 +127,7 @@ config CRUX_FRAMEWORK_STABLE_PERIOD_S
 	default 300
 	range 1 86400
 	help
-	  The controller must be operational, and the application neither in fault nor
+	  The device state must be operational, and the application neither in fault nor
 	  held, without interruption for this long before the boot counter is cleared.
 
 config CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS
@@ -295,8 +295,8 @@ config CRUX_FRAMEWORK_SERVICE_RELOAD_MS
 config CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG
 	bool "Allow operation without a hardware watchdog (development, bench and native_sim builds)"
 	help
-	  Decision D14. Off, a watchdog that is not armed makes the controller degraded,
-	  and from delivery stage 3 on the application is held. On, the controller is
+	  Decision D14. Off, a watchdog that is not armed makes the device state degraded,
+	  and from delivery stage 3 on the application is held. On, the device state is
 	  operational without the watchdog and the application may start. In either case
 	  a hang that the supervisor sees ends in a software reset, and a hang of the
 	  supervisor itself is not detected, which is why a product build leaves this off.

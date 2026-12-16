@@ -13,7 +13,7 @@ Crux carries a few corrections to Zephyr at the pinned revision `41d10b59730406b
 | `http-header-deadline.patch` | `subsys/net/lib/http/http_server_core.c` | `CONFIG_CRUX_WEB` (deadline `CONFIG_CRUX_WEB_HEADER_DEADLINE_MS`, send timeout `CONFIG_CRUX_WEB_SEND_TIMEOUT_MS`) | `components/web/ports/zephyr/prepare_header_deadline.py` | `tests/native/web_http/test_prepare_header_deadline.py` | [Web contract](../../docs/web-contract.md) |
 | `tcp-isn-fail-closed.patch` | `subsys/net/ip/tcp.c` | none: every image with `CONFIG_NET_NATIVE_TCP` and `CONFIG_NET_TCP_ISN_RFC6528` | `scripts/prepare-tcp-isn.py` | `scripts/test-tcp-isn.sh` (`tests/native/tcp_isn`) | [Below](#default-images-at-the-pin) |
 
-## Reference-controller native MDIO correction
+## Integration probe native MDIO correction
 
 At v4.4.2 the MDIO wait discarded the semaphore timeout result and could return a successful zero read without completion, and an old token gave an early successful read. These are source-level counterexamples; they do not establish the cause of a physical failure. Zephyr v4.5.0 returns `-ETIMEDOUT` on a semaphore timeout and resets the semaphore before each command, so the patch is smaller there: the upstream reset is kept, inside the patch's interrupt lock. Upstream still busy-waits the whole timeout and reports success during initial polling, and a late completion still makes the bus reusable.
 

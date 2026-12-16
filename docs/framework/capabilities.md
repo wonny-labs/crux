@@ -3,7 +3,7 @@
 This page is the reference for how the services of the base image behave: what each does, its policy and settings, and
 its limits.
 It also lists the build configurations and the code to read.
-The base image (`base`) is the controller image with every framework service and no application.
+The base image (`base`) is the image with every framework service and no application.
 
 The base image runs the framework from the Zephyr module, started by `crux_framework_start()` of
 `<crux/framework.h>`, with no application (`tests/framework/fixture/image/src/main.c` passes none). A product does not build `base`: it
@@ -79,13 +79,13 @@ last-fault record in the retained region. The supervisor feeds the watchdog only
 deadline and no Zephyr task watchdog channel of a framework thread has expired. The reset cause is read once at boot
 and cleared.
 
-- Without a watchdog behind `crux-watchdog0`, the watchdog is not armed and the controller reports degraded; a product
+- Without a watchdog behind `crux-watchdog0`, the watchdog is not armed and the device reports degraded; a product
   build does not start an application then.
 - Crux System needs `WATCHDOG`, `HWINFO` and `REBOOT` and no other owner of the native watchdog (`WDT_SHELL`,
   `HWINFO_SHELL`, `TASK_WDT_HW_FALLBACK`); the `base-config` check of CI checks the resolved configuration. The timeout
   is 500 ms to 64000 ms in steps of 500 ms (Crux behaviour, from `system_zephyr.c`).
 - Limits: which reset cause the board reports and whether the retained region survives its resets are board facts
-  that no board check has shown ([specification section 5.6](design/controller-framework-spec.md#56-board-facts) says
+  that no board check has shown ([specification section 5.6](design/framework-spec.md#56-board-facts) says
   what one board has shown). Once armed, the watchdog resets the board whenever the supervisor stops feeding it, so
   a board run of the image needs the owner's approval for that task ([board route](board-bring-up.md)).
 
@@ -120,7 +120,7 @@ exists. After login, `framework/compose/supervision_start.c` adds these commands
 |---|---|---|
 | `status` | Shows the status items | the status read permission |
 | `application stop`, `application start` | Stop the application, or start a stopped or held one | `system.reboot` |
-| `reboot` | Restarts the controller | the permission of Crux Reboot |
+| `reboot` | Restarts the device | the permission of Crux Reboot |
 | `recovery clear`, `recovery exit` | Set the boot counter to zero; leave safe mode and restart | the permission of Crux Reboot |
 | `factory reset` | Removes the application data and settings, erases the accounts and restarts | `access.manage` |
 

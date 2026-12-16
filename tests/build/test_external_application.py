@@ -94,7 +94,7 @@ class ExternalApplicationTest(unittest.TestCase):
             self.run_command([CMAKE, '--build', str(build), '--parallel', '2'])
             output = self.run_command(['ctest', '--test-dir', str(build), '--output-on-failure'])
             for name in ('Parent.Before', 'Parent.After', 'SerialConsumer.c', 'SerialConsumer.cpp',
-                         'SerialConsumer.controller', 'SerialConsumer.controller_stale',
+                         'SerialConsumer.scenario', 'SerialConsumer.scenario_stale',
                          'SerialConsumer.Policy'):
                 self.assertIn(name, output)
 

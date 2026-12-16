@@ -3,7 +3,7 @@
 #define CRUX_FRAMEWORK_TEST_H
 
 /*
- * Fault injection for the native_sim scenarios of the controller framework. It exists only in an
+ * Fault injection for the native_sim scenarios of the framework. It exists only in an
  * image with CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION, which depends on native_sim, so no
  * board image can carry it. A scenario arms the first three before crux_framework_start(),
  * once per boot; the service and channel faults can be armed and changed at any time.

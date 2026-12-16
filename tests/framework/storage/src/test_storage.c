@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The storage scenario of the controller framework on native_sim. One run, three boots, on LittleFS
+/* The storage scenario of the framework on native_sim. One run, three boots, on LittleFS
  * over the flash simulator, whose file on the host keeps the volume across the restarts. main() is
  * the application: it passes its own descriptor and writes under its data root through Crux File,
  * as a product would. Each boot prints what the console harness of testcase.yaml matches, in order:

@@ -364,9 +364,9 @@ pipeline {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-file/crux" } }
                     steps { script { runJob('zephyr-file') } }
                 }
-                stage('zephyr-controller') {
-                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-controller/crux" } }
-                    steps { script { runJob('zephyr-controller') } }
+                stage('zephyr-smoke') {
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-smoke/crux" } }
+                    steps { script { runJob('zephyr-smoke') } }
                 }
                 stage('zephyr-integration') {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/zephyr-integration/crux" } }

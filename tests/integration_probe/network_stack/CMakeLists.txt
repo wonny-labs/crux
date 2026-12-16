@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20.0)
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(crux_integration_probe_network_stack LANGUAGES C)
+target_sources(app PRIVATE src/main.c)
+target_include_directories(app PRIVATE ../../board_images/integration_probe)
+target_compile_options(app PRIVATE -Wall -Wextra -Werror)
