@@ -46,8 +46,7 @@ def script_with_local_binary(binary):
     return "\n".join(lines[:first] + [copy] + lines[last + 1:]) + "\n"
 
 # Fingerprint -> text that the named line must contain. Each is a reviewed generic-api-key finding of
-# the scan of all tracked files, and none is a credential: a board build-folder name, a function name
-# that follows a function named like a secret in a static stack chain, a test board ID, a counter
+# the scan of all tracked files, and none is a credential: a function name that follows a function named like a secret in a static stack chain, a test board ID, a counter
 # name, and the SHA-256 of the public native test password.
 EVIDENCE = "docs/evidence/rt1060-management-image-feasibility/"
 VEHICLE = EVIDENCE + "integrated-vehicle/static-stack-chains-2.json"
@@ -55,7 +54,6 @@ AFTER = EVIDENCE + "trim-rsa-c9/build/after/static-stack-chains.json"
 BASE = EVIDENCE + "trim-rsa-c9/build/base/static-stack-chains.json"
 RULE = ":generic-api-key:"
 ALLOWED = {
-    ".vscode/settings.json" + RULE + "13": '"crux.boardKey"',
     VEHICLE + RULE + "5": '"wc_curve25519_shared_secret_ex"',
     VEHICLE + RULE + "106": '"DeriveMasterSecret"',
     AFTER + RULE + "412": '"DeriveMasterSecret"',
@@ -64,8 +62,6 @@ ALLOWED = {
     BASE + RULE + "990": '"wc_curve25519_shared_secret_ex"',
     "tests/build/test_m5_supervisor_order.py" + RULE + "92": "cap.Supervisor(token,",
     "tests/build/test_m5_supervisor_order.py" + RULE + "119": "cap.Supervisor(token,",
-    "tests/build/test_vscode_workspace.py" + RULE + "52": '"crux.boardKey"',
-    "tests/build/test_vscode_workspace.py" + RULE + "55": '"crux.boardKey"',
     "tests/native/emmc_powercut/run_replay.py" + RULE + "436": "if intact else",
     "tests/zephyr/management_rt1060_compile/bench_first_account_file.py" + RULE + "42":
         "PUBLIC_TEST_PASSWORD_SHA256",

@@ -781,8 +781,9 @@ class DocsTest(unittest.TestCase):
         for text in ("west config build.board", "west config -d build.board", "mimxrt1060_evk@B//qspi",
                      "build/zephyr/current", "west debugserver", "Board: GDB server"):
             self.assertIn(text, section)
-        for old in ("crux.board", "crux.boardKey", "crux.jlinkDevice", "--current"):
-            self.assertNotIn(old, section)
+        # The old settings crux.board, its key and crux.jlinkDevice, and the old per-board link.
+        self.assertNotRegex(section, r"crux\.(board|jlinkDevice)")
+        self.assertNotIn("--current", section)
 
     def test_build_guide_gives_the_linux_host_steps_with_cmake_tools_command_names(self):
         # Command titles from the CMake Tools package.json and package.nls.json (category "CMake").

@@ -537,8 +537,8 @@ class Docs(unittest.TestCase):
         # The board is the developer's west config choice; no tracked setting names it.
         self.assertIn("west config build.board", body)
         self.assertIn("**Framework image: GDB server**", body)
-        for old in ("crux.board", "crux.boardKey", "crux.jlinkDevice"):
-            self.assertNotIn(old, body)
+        # Neither the old setting crux.board, its key nor crux.jlinkDevice.
+        self.assertNotRegex(body, r"crux\.(board|jlinkDevice)")
 
     def test_the_board_page_has_one_table_of_the_build_optimisation(self):
         # Only the board route: this repository has no Host preset and no native_sim application.
