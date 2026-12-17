@@ -7,11 +7,11 @@
 #   scripts/framework/build-board.sh [--board <board>] --clean           delete build/<board folder>, and the current build
 #                                                             link if it points into that folder
 #
-# The VS Code tasks pass the setting crux.board as --board. The board is --board, else the environment variable
+# The VS Code tasks pass no --board. The board is --board, else the environment variable
 # CRUX_BOARD_TARGET (the name that Crux's scripts use), else west's own setting build.board (`west config
 # build.board`), else the default board below. The board folder is the board name with each run of characters other
-# than letters, digits, '_', '.' and '-' replaced by one '_' (Crux's rule for its board key, so crux.boardKey of
-# .vscode/settings.json is this folder name); board_folder() below is the only place that derives it. The folder
+# than letters, digits, '_', '.' and '-' replaced by one '_' (the rule of crux_board_key in scripts/lib/board.sh);
+# board_folder() below is the only place in this script that derives it. The folder
 # follows the spelling given: mimxrt1060_evk@B//qspi and mimxrt1060_evk@B/mimxrt1062/qspi name the same board target
 # but get different folders. west's build.dir-fmt is not used for it: its {board} keeps the '/' of the
 # qualifiers and it has no field for the build configuration. A board folder holds the file .board-build; the script
