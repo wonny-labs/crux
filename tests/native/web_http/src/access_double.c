@@ -50,7 +50,8 @@ crux_web_auth_t web_probe_authenticate(const crux_web_request_head_t *head,
     } else {
         return CRUX_WEB_AUTH_NO_SESSION;
     }
-    /* Enough of the session module's rule to show the header reaches this port on a state-changing request. */
+    /* Enough of the session module's rule to show the header reaches this port on a state-changing
+     * request. */
     if (head->method != CRUX_WEB_GET && head->xsrf_token == NULL) {
         return CRUX_WEB_AUTH_CSRF_REJECTED;
     }

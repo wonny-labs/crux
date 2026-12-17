@@ -1,7 +1,7 @@
 /*
  * The image for tests/ssh/cli/openssh/openssh_test.py: the real entry points, the real CLI, the
- * real access core and the real wolfSSH provider, with the provider's test Access ports. TEST ONLY: the
- * commands below exist in no product, and it is never flashed or run on a board.
+ * real access core and the real wolfSSH provider, with the provider's test Access ports. TEST ONLY:
+ * the commands below exist in no product, and it is never flashed or run on a board.
  */
 #include "cli_port.h"
 #include "crux_access_adapter.h"

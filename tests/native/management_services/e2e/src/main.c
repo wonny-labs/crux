@@ -155,8 +155,8 @@ static bool account_ready(crux_access_session_t owner, const char *user, const c
                                  owner, user, PASSWORD, strlen(PASSWORD)) == CRUX_ACCESS_OK);
 }
 
-/* The command line's account list as the owner, through a buffer as the services image does, which shows
- * the accounts the browser cases need. The serial console is not composed on native_sim. */
+/* The command line's account list as the owner, through a buffer as the services image does, which
+ * shows the accounts the browser cases need. The serial console is not composed on native_sim. */
 static char cli_output[512];
 static size_t cli_used;
 

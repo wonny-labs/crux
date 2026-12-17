@@ -6,10 +6,10 @@
  * out after 30 s.
  *
  * This gives the timer the effect it has on Zephyr's own TCP stack, as the shim of
- * tests/native/web_http/src/socket_shim.c does for the web_http and web_https images, with only its shutdown
- * part: no probe, and no send is changed. Over TLS the server's descriptor is a TLS socket that
- * holds the offloaded one, and the TLS layer calls shutdown again for it, which lands here. Test
- * image only, because a product does not use the offload.
+ * tests/native/web_http/src/socket_shim.c does for the web_http and web_https images, with only its
+ * shutdown part: no probe, and no send is changed. Over TLS the server's descriptor is a TLS socket
+ * that holds the offloaded one, and the TLS layer calls shutdown again for it, which lands here.
+ * Test image only, because a product does not use the offload.
  */
 #include <errno.h>
 #include <zephyr/kernel.h>
