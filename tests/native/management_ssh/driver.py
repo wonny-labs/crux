@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One native_sim image with HTTPS, the command line over SSH and SFTP, from outside (Issue #197).
+"""One native_sim image with HTTPS, the command line over SSH and SFTP, from outside.
 
 OpenSSH `ssh` and `sftp` and `curl` are the clients, and they reach one running image: the services image of
 tests/native/management_services with the wolfSSH provider beside the HTTPS listener, on the Wolf profile's real

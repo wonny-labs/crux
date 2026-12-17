@@ -1,5 +1,5 @@
 /*
- * Provider-neutral PSA Crypto conformance cases (Issue #142). See psa_cases.h.
+ * Provider-neutral PSA Crypto conformance cases. See psa_cases.h.
  *
  * Only <psa/crypto.h> and ISO C are used. Every case releases the key and
  * operations it created, so a failing case does not starve the cases after it.

@@ -1,5 +1,5 @@
-/* A stand-in for the Access core and the session lookup of Issue #186. Access has no Zephyr
- * composition until Issue #242, and the Host suites run enforcement on the real core. The cookie
+/* A stand-in for the Access core and the session lookup. Access has no Zephyr
+ * composition in this image, and the Host suites run enforcement on the real core. The cookie
  * names a session. */
 #include "crux_web_adapter.h"
 #include "web_probe.h"
@@ -50,7 +50,7 @@ crux_web_auth_t web_probe_authenticate(const crux_web_request_head_t *head,
     } else {
         return CRUX_WEB_AUTH_NO_SESSION;
     }
-    /* Enough of #186's rule to show the header reaches this port on a state-changing request. */
+    /* Enough of the session module's rule to show the header reaches this port on a state-changing request. */
     if (head->method != CRUX_WEB_GET && head->xsrf_token == NULL) {
         return CRUX_WEB_AUTH_CSRF_REJECTED;
     }

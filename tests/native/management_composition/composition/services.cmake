@@ -1,5 +1,5 @@
 # The rest of the management services on the native_sim composition, on the same real PSA providers
-# (Issue #242): web sessions, the status and configuration routes, the network settings service and
+# web sessions, the status and configuration routes, the network settings service and
 # its routes, the TLS certificate module, the command line and the file service, each with the
 # provider of its ports. Include it after composition.cmake and call
 # crux_native_management_compose_services() after crux_native_management_compose().

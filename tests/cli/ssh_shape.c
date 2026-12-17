@@ -1,8 +1,8 @@
-/* The transport as the SSH adapter of Issue #193 will build it, and what a client then sees.
+/* The transport as the SSH adapter builds it, and what a client then sees.
  *
- * The provider interface of Issue #205 is not merged, so this holds a small stand-in with its
+ * This holds a small stand-in for the SSH provider interface, with its
  * statuses: a read gives CRUX_ERR_TIMEOUT, CRUX_ERR_NO_DATA at end of input, or CRUX_ERR_IO, and a
- * write can be short. provider_read_bytes and provider_write_bytes are where #193 calls the
+ * write can be short. provider_read_bytes and provider_write_bytes are where the adapter calls the
  * provider, and ssh_read and ssh_write are its mapping, line for line. */
 #include "cli_session_test.h"
 
@@ -106,7 +106,7 @@ static const crux_cli_io_t terminal = {ssh_read, ssh_terminal_write, NULL, true}
 
 static void same_as_serial(void)
 {
-    /* Permitted and rejected commands behave the same as on the serial console, as #193 requires.
+    /* Permitted and rejected commands behave the same as on the serial console.
      */
     static char serial_output[1024];
     const char *const lines[] = {"permitted\n", "refused\n",        "no-such\n",

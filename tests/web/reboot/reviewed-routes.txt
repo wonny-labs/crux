@@ -1,4 +1,4 @@
-# The reboot route suites' public and session-only routes: the session routes of #186 and the session
+# The reboot route suites' public and session-only routes: the session routes and the session
 # suites' test routes, which the shared test fixture links. The reboot routes have a permission as their
 # access class, so they are not listed.
 public POST /api/v1/session

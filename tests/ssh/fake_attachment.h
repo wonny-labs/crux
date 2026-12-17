@@ -1,5 +1,5 @@
 /*
- * A Host double for the attachment that the access adapter of #192 defines, so that CLI and SFTP
+ * A Host double for the attachment that the access adapter defines, so that CLI and SFTP
  * tests can hand a session through crux_ssh_attachment_session() with no access adapter.
  *
  * This double defines crux_ssh_attachment_session(), as components/ssh/access/ does, so a test

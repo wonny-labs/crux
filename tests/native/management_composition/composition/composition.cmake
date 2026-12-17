@@ -1,4 +1,4 @@
-# The management composition on native_sim, on real PSA providers (Issue #242). Include this after
+# The management composition on native_sim, on real PSA providers. Include this after
 # find_package(Zephyr) and call crux_native_management_compose(). Select a profile with
 # EXTRA_CONF_FILE: see tests/native/management_composition/CMakeLists.txt. A later test of the HTTPS
 # listener or a login route composes from here.
@@ -44,7 +44,7 @@ function(crux_native_management_compose)
         "${component}/security_event/src/security_event_fields.c"
         "${component}/security_event/src/security_event_line.c"
         "${component}/security_event/src/security_event_access_port.c"
-        # Configuration, with no save provider: decision C6, until #16.
+        # Configuration, with no save provider.
         "${component}/configuration/src/configuration.c"
         "${component}/configuration/src/configuration_text.c"
         "${component}/configuration/src/configuration_no_provider.c"

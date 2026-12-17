@@ -19,7 +19,7 @@ PAGE = REPO / "docs/boot-composition.md"
 SCRIPT = REPO / "scripts/test-boot-composition.sh"
 ZEPHYR_WORKFLOW = REPO / ".github/workflows/zephyr.yml"
 CI_CHECKS = REPO / "scripts/ci/checks.toml"
-# The files of the argument set and the trial inputs of #141 build A that they were taken from.
+# The files of the argument set and the trial inputs of the crypto-backend trial build A that they were taken from.
 FILES = {
     "mcuboot.conf": "build-a-mcuboot.conf",
     "mcuboot.overlay": "build-a-mcuboot.overlay",
@@ -38,7 +38,7 @@ class BoardFilesTest(unittest.TestCase):
             self.assertTrue((BOARD_DIR / name).is_file(), f"{BOARD_DIR / name} is missing")
 
     def test_the_files_are_the_trial_inputs_the_evidence_built(self):
-        # The #141 trial and the WP1a build used these contents. Changing one needs a new build
+        # The crypto-backend trial and the WP1a build used these contents. Changing one needs a new build
         # result, so a difference must be a deliberate edit of this test as well.
         for name, trial in FILES.items():
             self.assertEqual((TRIAL / trial).read_bytes(), (BOARD_DIR / name).read_bytes(), f"{name} differs from {trial}")
@@ -227,7 +227,7 @@ class BuildCheckWiringTest(unittest.TestCase):
 
     def test_the_documents_say_that_the_composition_script_calls_the_image_check(self):
         # The pages state the current fact, and the fact must hold: a non-comment line of the composition
-        # script runs the image check. The approval date is history and stays in #489, not in the pages.
+        # script runs the image check. The approval date is history and stays out of the pages.
         calls = [l for l in self.code.splitlines()
                  if "tests/target/check_boot_images.sh" in l and not l.lstrip().startswith("#")]
         self.assertTrue(calls, "scripts/test-boot-composition.sh no longer calls check_boot_images.sh")

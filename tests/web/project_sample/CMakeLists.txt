@@ -1,4 +1,4 @@
-# The small example project of Issue #220, in project/, on the real web core and the
+# The small example project, in project/, on the real web core and the
 # fake transport: its folder packaged by the real packager under the strict setting, and its route
 # registered through the public route contract, with no native header. These exist only when Crux
 # builds its own tests.

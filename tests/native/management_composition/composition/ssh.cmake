@@ -1,4 +1,4 @@
-# SSH beside the HTTPS services on the native_sim composition (Issue #197): the wolfSSH provider with the
+# SSH beside the HTTPS services on the native_sim composition: the wolfSSH provider with the
 # command line over SSH and SFTP, selected by CONFIG_CRUX_SSH (zephyr/Kconfig), on the same Access core,
 # credential store and file service. Include it after services.cmake and call
 # crux_native_management_compose_ssh() after crux_native_management_compose_services().

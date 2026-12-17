@@ -1,5 +1,5 @@
 # Standalone Linux Host composition for the provider-neutral PSA Crypto conformance cases
-# (Issue #142). It is not part of the root Crux build and adds no dependency to it.
+# It is not part of the root Crux build and adds no dependency to it.
 #
 #   cmake -S tests/psa_crypto/host -B build/psa-host -G Ninja -DCRUX_PSA_PROVIDER=tf-psa-crypto
 #

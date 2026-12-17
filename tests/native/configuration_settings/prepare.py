@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Prepare only disposable pinned-source copies; reuse #44 and #45 candidates."""
+"""Prepare only disposable pinned-source copies; reuse the NVS startup candidates."""
 import argparse
 import hashlib
 import importlib.util
@@ -19,7 +19,7 @@ def prepare(zephyr, output):
     startup = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(startup)
     startup.prepare(zephyr, output / 'nvs')
-    # Additional D3 review correction: #45 intentionally remains unchanged.
+    # The NVS startup candidate stays unchanged; the late-mount read patch applies on top of it.
     late_patch = Path(__file__).with_name('late-mount-read.patch').resolve()
     subprocess.run(['patch', '--batch', '--forward', '--fuzz=0', '-p1', '-i',
                     str(late_patch)], cwd=output / 'nvs', check=True)

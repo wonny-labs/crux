@@ -73,7 +73,7 @@ static crux_web_result_t on_echo(crux_web_request_t *request, crux_access_sessio
     return crux_web_respond(request, 200, NULL, body, (size_t)length);
 }
 
-/* Sets cookies of the size that #186 will: 256 bits in base64url, for the real-browser run. */
+/* Sets cookies of the size that sessions use: 256 bits in base64url, for the real-browser run. */
 static crux_web_result_t on_browser_cookies(crux_web_request_t *request,
                                             crux_access_session_t session, void *context)
 {

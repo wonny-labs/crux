@@ -1,5 +1,5 @@
 /*
- * The SSH services on the native_sim services composition (Issue #197): the wolfSSH provider with
+ * The SSH services on the native_sim services composition: the wolfSSH provider with
  * the command line over SSH and SFTP, beside the HTTPS listener, on the same Access core,
  * credential store and file service. Test only, as crux_native_management.h states. The host key is
  * held in test form: see ssh_test_host_key_guard.h and docs/ssh-integrated-image.md.

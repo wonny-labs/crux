@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the MCUboot RAM load composition of docs/boot-composition.md (RT1060-EVK Rev B) once for each
 # ECDSA P-256 backend of MCUboot that the pinned revisions offer, and report the size of the bootloader
-# for each: tinycrypt (MCUboot's bundled copy, the default and the #141 trial), Zephyr's Mbed TLS ("Use
+# for each: tinycrypt (MCUboot's bundled copy, the default and the one the trial used), Zephyr's Mbed TLS ("Use
 # mbedTLS") and PSA crypto ("Use PSA crypto"). This is the size comparison that plan decision D9 asks for
 # (docs/plans/secure-boot-development-plan.md); the result and its reading are in
 # docs/plans/mcuboot-crypto-backend-comparison.md. It is a one-off decision input, not a regression check.
