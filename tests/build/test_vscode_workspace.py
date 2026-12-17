@@ -208,12 +208,13 @@ class TasksTest(unittest.TestCase):
             with self.subTest(task=label):
                 task = self.tasks[label]
                 self.assertEqual(task["command"], "bash")
-                self.assertEqual(task["args"], ["-c", f"{check}; exec west debugserver -d {link} -r jlink"])
+                self.assertEqual(task["args"],
+                                 ["-c", f"{check}; exec west debugserver --no-rebuild -d {link} -r jlink"])
                 self.assertIs(task["isBackground"], True)
                 self.assertIs(task["presentation"]["echo"], False)
                 result, calls = self.run_gdb_server(label, ["1366"])
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(calls, [f"west debugserver -d {link} -r jlink"])
+                self.assertEqual(calls, [f"west debugserver --no-rebuild -d {link} -r jlink"])
                 result, calls = self.run_gdb_server(label, ["1d6b"])
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual((result.stdout + result.stderr).splitlines(), [PROBE_MESSAGE])

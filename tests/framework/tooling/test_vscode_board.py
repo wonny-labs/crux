@@ -46,7 +46,8 @@ HIDDEN = ["Framework image: Check probe and build", "Framework image: GDB server
 # Crux's hidden probe check, which the framework entries reuse: one check and one message in .vscode/.
 CRUX_CHECK = "Board: Check probe"
 FLASH = f"exec west flash -d {LINK} -r jlink"
-SERVER = f"exec west debugserver -d {LINK} -r jlink"
+# --no-rebuild: the Debug flow has just built, and Attach must not change the build it attaches to.
+SERVER = f"exec west debugserver --no-rebuild -d {LINK} -r jlink"
 PROFILES = ["Framework image: Debug", "Framework image: Attach"]
 # The J-Link launch and reset sequences of Cortex-Debug's jlink server type (src/jlink.ts), which the profiles keep
 # with the external server type that west debugserver needs (tests/build/test_jlink_board_container.py).

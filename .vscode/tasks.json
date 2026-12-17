@@ -212,7 +212,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> (Getting started, section 7).' >&2; exit 1; }; exec west debugserver -d build/zephyr/current -r jlink"
+        "grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> (Getting started, section 7).' >&2; exit 1; }; exec west debugserver --no-rebuild -d build/zephyr/current -r jlink"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -262,7 +262,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> (Getting started, section 7).' >&2; exit 1; }; exec west debugserver -d build/current -r jlink"
+        "grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> (Getting started, section 7).' >&2; exit 1; }; exec west debugserver --no-rebuild -d build/current -r jlink"
       ],
       "options": {
         "cwd": "${workspaceFolder}"

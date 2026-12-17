@@ -95,7 +95,8 @@ A failed build leaves the link as it was.
 So the profiles debug the image that `build-debug-target.sh` built last, and one set of profiles serves every sample.
 Other builds, such as the `west build` of [tutorial step 14](../tutorial.md#14-flash-hello-crux), do not move the link.
 
-**Board: Debug** and **Board: Attach** first start the hidden task **Board: GDB server**: it checks for the probe, then runs `west debugserver -d build/zephyr/current -r jlink`.
+**Board: Debug** and **Board: Attach** first start the hidden task **Board: GDB server**: it checks for the probe, then runs `west debugserver --no-rebuild -d build/zephyr/current -r jlink`.
+Without `--no-rebuild`, `west debugserver` would first rebuild the build behind the link; with it, the attach profiles leave the build as it is.
 West starts the J-Link GDB Server in the container on port 2331, with the J-Link device that the board's Zephyr files give the build (`MIMXRT1062xxx6A` here), SWD and the speed `auto`.
 The server stops when the debug session ends.
 The profiles connect to it as Cortex-Debug's `external` server type and send the J-Link commands of Cortex-Debug's own `jlink` server type to download and reset.

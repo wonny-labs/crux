@@ -126,7 +126,7 @@ On the command line, the script takes `--board <board target>`; without it, it u
 
 **Framework image: Flash** runs the probe check in its own command.
 **Framework image: Debug** runs it first as Crux's hidden task **Board: Check probe**, before **Framework image: Build**, because a failing `preLaunchTask` stops the session.
-Both profiles then start the hidden task **Framework image: GDB server**, which runs the same check, then `west debugserver -d build/current -r jlink`: west starts the J-Link GDB Server in the container with the J-Link device of the build's board, and the profiles connect to it on port 2331.
+Both profiles then start the hidden task **Framework image: GDB server**, which runs the same check, then `west debugserver --no-rebuild -d build/current -r jlink`, which does not rebuild: west starts the J-Link GDB Server in the container with the J-Link device of the build's board, and the profiles connect to it on port 2331.
 When no J-Link (USB vendor ID `1366`) is visible in the container, the check stops with `No J-Link probe found` and the `usbipd attach` command for Windows with WSL2; [2. Connect the probe](#2-connect-the-probe) has the steps.
 The tasks name no board, and no setting in `.vscode/` does: choose another board once with `west config build.board <board target>`, and return to the default with `west config -d build.board` ([VS Code](../build.md#vs-code)). **Framework image: Build** asks only for the build configuration, and the profiles ask for nothing.
 
