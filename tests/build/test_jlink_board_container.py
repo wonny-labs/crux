@@ -395,7 +395,6 @@ cp "{self.server}/${{url##*/}}" "$out"
 ''')
         self.stub("JLinkExe", "")
         self.stub("JLinkGDBServer", "")
-        self.stub("JLinkGDBServerCLExe", "")
         self.stub("usermod", f'echo "usermod $@" >> "{self.log}"\n')
 
     def tearDown(self):
@@ -469,6 +468,15 @@ cp "{self.server}/${{url##*/}}" "$out"
         calls = self.apt_calls()
         self.assertIn("install -y --no-install-recommends usbutils ./JLink_Linux_V810_x86_64.deb", calls)
         self.assertIn("usermod -aG plugdev vscode", calls)
+
+    def test_the_two_tools_west_runs_are_enough(self):
+        # The debug profiles reach JLinkGDBServer through west debugserver (Zephyr runners/jlink.py),
+        # so a package without JLinkGDBServerCLExe (setUp stubs only JLinkExe and JLinkGDBServer)
+        # installs without a notice.
+        self.package("JLink_Linux_V810_x86_64.deb")
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("JLinkGDBServerCLExe", result.stderr)
 
     def test_named_package_must_be_a_plain_file_name(self):
         self.package("JLink_Linux_V810_x86_64.deb")
