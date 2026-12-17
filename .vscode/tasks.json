@@ -7,10 +7,8 @@
       "command": "bash",
       "args": [
         "-c",
-        "key=$(printf %s \"$1\" | sed -E 's/[^A-Za-z0-9_.-]+/_/g'); [ -n \"$2\" ] && [ \"$2\" = \"$key\" ] || { echo \"Set crux.boardKey to $key in .vscode/settings.json.\" >&2; exit 1; }; app=${3%/}; [ -f \"$app/CMakeLists.txt\" ] || app=$app/zephyr; [ -f \"$app/CMakeLists.txt\" ] || { echo \"No Zephyr application at $3; enter samples/<name>/zephyr.\" >&2; exit 1; }; exec scripts/build-debug-target.sh \"$1\" --app \"$app\"",
+        "app=${1%/}; [ -f \"$app/CMakeLists.txt\" ] || app=$app/zephyr; [ -f \"$app/CMakeLists.txt\" ] || { echo \"No Zephyr application at $1; enter samples/<name>/zephyr.\" >&2; exit 1; }; exec scripts/build-debug-target.sh --app \"$app\"",
         "bash",
-        "${config:crux.board}",
-        "${config:crux.boardKey}",
         "${input:sample}"
       ],
       "options": {
@@ -30,7 +28,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> (Getting started, section 7).' >&2; exit 1; }; exec west flash -d build/zephyr/${config:crux.boardKey}--current -r jlink"
+        "grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> (Getting started, section 7).' >&2; exit 1; }; exec west flash -d build/zephyr/current -r jlink"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -48,10 +46,8 @@
       "type": "process",
       "command": "bash",
       "args": [
-        "-c",
-        "case \"$1\" in ''|.*|*/*) echo 'Set crux.boardKey in .vscode/settings.json.' >&2; exit 1;; esac; rm -rf -- \"build/zephyr/$1\" \"build/zephyr/$1\"--*",
-        "bash",
-        "${config:crux.boardKey}"
+        "scripts/build-debug-target.sh",
+        "--clean"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -129,8 +125,6 @@
       "command": "bash",
       "args": [
         "scripts/framework/build-board.sh",
-        "--board",
-        "${config:crux.board}",
         "${input:configuration}"
       ],
       "options": {
@@ -169,8 +163,6 @@
       "command": "bash",
       "args": [
         "scripts/framework/build-board.sh",
-        "--board",
-        "${config:crux.board}",
         "--clean"
       ],
       "options": {
@@ -214,11 +206,91 @@
       "problemMatcher": []
     },
     {
+      "label": "Board: GDB server",
+      "hide": true,
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "-c",
+        "grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> (Getting started, section 7).' >&2; exit 1; }; exec west debugserver -d build/zephyr/current -r jlink"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "west-debugserver",
+        "pattern": {
+          "regexp": "^never-matches$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "west debugserver: using runner",
+          "endsPattern": "J-Link GDB server running on port"
+        }
+      },
+      "presentation": {
+        "echo": false,
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Board: Build and GDB server",
+      "hide": true,
+      "dependsOn": [
+        "Board: Check probe and build",
+        "Board: GDB server"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
       "label": "Framework image: Check probe and build",
       "hide": true,
       "dependsOn": [
         "Board: Check probe",
         "Framework image: Build"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "Framework image: GDB server",
+      "hide": true,
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "-c",
+        "grep -qsx 1366 /sys/bus/usb/devices/*/idVendor || { echo 'No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> (Getting started, section 7).' >&2; exit 1; }; exec west debugserver -d build/current -r jlink"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "west-debugserver",
+        "pattern": {
+          "regexp": "^never-matches$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "west debugserver: using runner",
+          "endsPattern": "J-Link GDB server running on port"
+        }
+      },
+      "presentation": {
+        "echo": false,
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Framework image: Build and GDB server",
+      "hide": true,
+      "dependsOn": [
+        "Framework image: Check probe and build",
+        "Framework image: GDB server"
       ],
       "dependsOrder": "sequence",
       "problemMatcher": []

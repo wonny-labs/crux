@@ -176,11 +176,15 @@ class BoardContainerConfigTest(unittest.TestCase):
 
 
 class BoardDebugProfilesTest(unittest.TestCase):
-    """The Cortex-Debug profiles: J-Link in the container, or a GDB server on the host."""
+    """The Cortex-Debug profiles: a GDB server that west starts in the container, or one on the host."""
 
-    # The link that scripts/build-debug-target.sh points at the build it made last.
-    # The board comes from crux.boardKey and crux.jlinkDevice in .vscode/settings.json.
-    ELF = "${workspaceFolder}/build/zephyr/${config:crux.boardKey}--current/zephyr/zephyr.elf"
+    # The link that scripts/build-debug-target.sh points at the build it made last, whatever its board.
+    ELF = "${workspaceFolder}/build/zephyr/current/zephyr/zephyr.elf"
+    # Cortex-Debug's J-Link server type runs these to flash and reset (src/jlink.ts, launchCommands
+    # and resetCommands, with genDownloadCommands of src/common.ts); its external server type would
+    # send "monitor reset halt" instead (src/external.ts). A leading '-' marks an MI command.
+    JLINK_LAUNCH = ["monitor halt", "monitor reset", "-target-download", "monitor reset"]
+    JLINK_RESET = ["monitor halt", "monitor reset"]
 
     def setUp(self):
         vscode = REPO / ".vscode"
@@ -199,42 +203,47 @@ class BoardDebugProfilesTest(unittest.TestCase):
         self.assertEqual(host["gdbTarget"], "host.docker.internal:2331")
         self.assertEqual(host["executable"], self.ELF)
         text = json.dumps(host)
-        for forbidden in ("serverpath", "serverArgs", "preLaunchTask", "monitor reset", "overrideAttachCommands"):
+        for forbidden in ("serverpath", "serverArgs", "preLaunchTask", "monitor reset", "overrideAttachCommands",
+                          "${config:"):
             self.assertNotIn(forbidden, text)
 
     def test_no_evkb_qspi_profile_remains(self):
         self.assertFalse([name for name in self.launch if name.startswith("EVKB QSPI")])
         self.assertNotIn("inputs", load(REPO / ".vscode" / "launch.json"))
 
-    def check_jlink(self, profile):
+    def check_container_server(self, profile):
+        # west debugserver starts the J-Link GDB Server in the container over USB, with the J-Link
+        # device of the build (runners.yaml), interface swd and speed auto (Zephyr runners/jlink.py
+        # defaults), on port 2331; Cortex-Debug connects to it as an external server.
         self.assertEqual(profile["type"], "cortex-debug")
-        self.assertEqual(profile["servertype"], "jlink")
-        self.assertEqual(profile["device"], "${config:crux.jlinkDevice}")
-        self.assertEqual(profile["interface"], "swd")
+        self.assertEqual(profile["servertype"], "external")
+        self.assertEqual(profile["gdbTarget"], "localhost:2331")
         self.assertEqual(profile["executable"], self.ELF)
-        args = profile["serverArgs"]
-        self.assertEqual(args[args.index("-speed") + 1], "auto")
+        # The GDB server task is ready when west announces the server; GDB retries until it listens.
+        self.assertEqual(profile["debuggerArgs"], ["-iex", "set tcp auto-retry on"])
+        self.assertFalse({"device", "interface", "serverArgs", "serverpath", "ipAddress"} & profile.keys())
         self.assertNotIn("host.docker.internal", json.dumps(profile))
-        # Cortex-Debug starts the J-Link GDB Server in the container over USB. A gdbTarget or a
-        # J-Link ipAddress would send GDB to a server elsewhere, such as one on the host.
-        self.assertFalse({"gdbTarget", "ipAddress"} & profile.keys())
+        server = json.dumps(self.tasks["Board: GDB server"])
+        for option in ("--speed", "--iface", "--device", "--gdb-port"):
+            self.assertNotIn(option, server)
 
     def test_flash_profile_builds_downloads_and_runs_to_main(self):
         flash = self.launch["Board: Debug"]
-        self.check_jlink(flash)
+        self.check_container_server(flash)
         self.assertEqual(flash["request"], "launch")
         self.assertEqual(flash["runToEntryPoint"], "main")
-        # A hidden task checks that a J-Link is attached, then runs Board: Build.
-        self.assertEqual(flash["preLaunchTask"], "Board: Check probe and build")
+        self.assertEqual(flash["overrideLaunchCommands"], self.JLINK_LAUNCH)
+        self.assertEqual(flash["overrideResetCommands"], self.JLINK_RESET)
+        # Hidden tasks check that a J-Link is attached, run Board: Build, then start the GDB server.
+        self.assertEqual(flash["preLaunchTask"], "Board: Build and GDB server")
 
     def test_board_build_asks_for_the_sample_and_defaults_to_hello_crux(self):
         task = self.tasks["Board: Build"]
         self.assertEqual(task["type"], "process")
         # tests/build/test_vscode_workspace.py runs the command and checks the sample folder it builds.
         self.assertEqual(task["command"], "bash")
-        self.assertIn('scripts/build-debug-target.sh "$1" --app', task["args"][1])
-        self.assertEqual(task["args"][3:5], ["${config:crux.board}", "${config:crux.boardKey}"])
-        self.assertEqual(task["args"][-1], "${input:sample}")
+        self.assertIn('scripts/build-debug-target.sh --app', task["args"][1])
+        self.assertEqual(task["args"][2:], ["bash", "${input:sample}"])
         self.assertEqual(task["options"]["cwd"], "${workspaceFolder}")
         self.assertEqual(task["group"], "build")
         inputs = {i["id"]: i for i in load(REPO / ".vscode" / "tasks.json")["inputs"]}
@@ -255,20 +264,22 @@ class BoardDebugProfilesTest(unittest.TestCase):
         self.assertIn("Board: Debug", tutorial)
         self.assertIn("samples/hello_crux/zephyr", tutorial)
         board = (REPO / "docs" / "boards" / "mimxrt1060_evkb.md").read_text()
-        self.assertIn("build/zephyr/mimxrt1060_evk_B_qspi--current", board)
+        self.assertIn("build/zephyr/current", board)
+        self.assertNotIn("--current", board)
         for profile in self.launch:
             if profile.startswith("Board:"):
                 self.assertIn(profile, board)
 
     def test_attach_profile_neither_resets_nor_downloads(self):
         attach = self.launch["Board: Attach"]
-        self.check_jlink(attach)
+        self.check_container_server(attach)
         self.assertEqual(attach["request"], "attach")
         text = json.dumps(attach)
-        for forbidden in ("runToEntryPoint", "monitor reset", "overrideAttachCommands"):
+        for forbidden in ("runToEntryPoint", "monitor reset", "overrideAttachCommands", "overrideLaunchCommands"):
             self.assertNotIn(forbidden, text)
-        # Its only pre-launch step checks that a J-Link is attached; it builds nothing.
-        self.assertEqual(attach["preLaunchTask"], "Board: Check probe")
+        # Its only pre-launch step checks that a J-Link is attached and starts the GDB server; it
+        # builds nothing.
+        self.assertEqual(attach["preLaunchTask"], "Board: GDB server")
 
     def test_flash_task_flashes_the_last_board_build_with_the_jlink_runner(self):
         # The task flashes the build behind the link that the debug profiles use, so Board: Build

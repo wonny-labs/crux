@@ -3,12 +3,13 @@
 
 The framework's board tasks sit in Crux's .vscode/ next to Crux's own (tests/build/test_vscode_workspace.py), with
 the target first: Framework image: Build, Flash and Clean. Framework image: Build runs scripts/framework/build-board.sh
-for the board of crux.board and one build configuration of tests/framework/fixture/image/. The script builds in
-build/<board folder>/<configuration> and points the link build/current at the folder it has just built, so the
-profiles and Framework image: Flash use the last framework image build, whatever its board. Framework image: Flash
-runs Crux's probe check and west flash in one process, so a missing probe stops it; the two profiles run Crux's
-hidden Board: Check probe first. Nothing here starts VS Code, west, a probe or a board: the script runs with a stub
-west in a temporary folder.
+for one build configuration of tests/framework/fixture/image/; the script takes the board from west config
+build.board, else its default. The script builds in build/<board folder>/<configuration> and points the link
+build/current at the folder it has just built, so the profiles and Framework image: Flash use the last framework
+image build, whatever its board. Framework image: Flash runs Crux's probe check and west flash in one process, so a
+missing probe stops it; the two profiles start the hidden Framework image: GDB server first, which runs the same
+check, then west debugserver for that build. Nothing here starts VS Code, west, a probe or a board: the script runs
+with a stub west in a temporary folder.
 """
 
 import json
@@ -36,20 +37,21 @@ APP = "tests/framework/fixture/image"
 # SoC left out (mimxrt1060_evk@B//qspi), which Zephyr fills in when it resolves the board.
 BOARD = "mimxrt1060_evk@B/mimxrt1062/qspi"
 BOARD_FOLDER = "mimxrt1060_evk_B_mimxrt1062_qspi"
-JLINK_DEVICE = "MIMXRT1062xxx6A"
 LINK = "build/current"
 ELF = f"${{workspaceFolder}}/{LINK}/zephyr/zephyr.elf"
 PREFIX = "Framework image: "
 TASKS = ["Framework image: Build", "Framework image: Flash", "Framework image: Clean"]
-HIDDEN = ["Framework image: Check probe and build"]
+HIDDEN = ["Framework image: Check probe and build", "Framework image: GDB server",
+          "Framework image: Build and GDB server"]
 # Crux's hidden probe check, which the framework entries reuse: one check and one message in .vscode/.
 CRUX_CHECK = "Board: Check probe"
 FLASH = f"exec west flash -d {LINK} -r jlink"
+SERVER = f"exec west debugserver -d {LINK} -r jlink"
 PROFILES = ["Framework image: Debug", "Framework image: Attach"]
-# Crux's board settings, which the framework entries read.
-SETTINGS_BOARD = "mimxrt1060_evk@B//qspi"
-# The board's build folder, which crux.boardKey holds. A constant named like a key fails the secret scan.
-SETTINGS_BOARD_FOLDER = "mimxrt1060_evk_B_qspi"
+# The J-Link launch and reset sequences of Cortex-Debug's jlink server type (src/jlink.ts), which the profiles keep
+# with the external server type that west debugserver needs (tests/build/test_jlink_board_container.py).
+JLINK_LAUNCH = ["monitor halt", "monitor reset", "-target-download", "monitor reset"]
+JLINK_RESET = ["monitor halt", "monitor reset"]
 OLD_NAMES = ["Build firmware", "Board: Build and flash", "Board: Flash and run to main", "Board: Attach (no reset)",
              "crux-controller/build/net", "mimxrt1060_evk_B_qspi--current"]
 GDB = "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb"
@@ -99,23 +101,29 @@ class LaunchProfiles(unittest.TestCase):
         for name, profile in self.by_name.items():
             with self.subTest(name):
                 self.assertEqual("cortex-debug", profile["type"])
-                self.assertEqual("${config:crux.jlinkDevice}", profile["device"])
+                self.assertNotIn("device", profile)
                 self.assertEqual(ELF, profile["executable"])
                 self.assertEqual(GDB, profile["gdbPath"])
                 self.assertEqual("${workspaceFolder}", profile["cwd"])
 
-    def test_the_jlink_profiles_use_swd_and_auto_speed(self):
+    def test_the_profiles_use_the_gdb_server_that_west_starts_for_the_build(self):
+        # west debugserver takes the J-Link device, swd and auto speed from the build (runners.yaml and the jlink
+        # runner's defaults) and serves on port 2331.
         for name in PROFILES:
             profile = self.by_name[name]
-            self.assertEqual("jlink", profile["servertype"])
-            self.assertEqual("swd", profile["interface"])
-            self.assertEqual(["-speed", "auto"], profile["serverArgs"])
+            self.assertEqual("external", profile["servertype"])
+            self.assertEqual("localhost:2331", profile["gdbTarget"])
+            self.assertEqual(["-iex", "set tcp auto-retry on"], profile["debuggerArgs"])
+            for key in ("interface", "serverArgs", "serverpath"):
+                self.assertNotIn(key, profile)
 
     def test_debug_checks_the_probe_builds_then_downloads_and_runs_to_main(self):
         profile = self.by_name["Framework image: Debug"]
         self.assertEqual("launch", profile["request"])
-        self.assertEqual("Framework image: Check probe and build", profile["preLaunchTask"])
+        self.assertEqual("Framework image: Build and GDB server", profile["preLaunchTask"])
         self.assertEqual("main", profile["runToEntryPoint"])
+        self.assertEqual(JLINK_LAUNCH, profile["overrideLaunchCommands"])
+        self.assertEqual(JLINK_RESET, profile["overrideResetCommands"])
 
     def test_the_attach_profile_neither_builds_resets_nor_downloads(self):
         profile = self.by_name["Framework image: Attach"]
@@ -125,10 +133,12 @@ class LaunchProfiles(unittest.TestCase):
 
     def test_attach_checks_the_probe_first_with_crux_s_check(self):
         # A failing preLaunchTask stops the debug session before the GDB server starts.
-        self.assertEqual(CRUX_CHECK, self.by_name["Framework image: Attach"]["preLaunchTask"])
+        self.assertEqual("Framework image: GDB server", self.by_name["Framework image: Attach"]["preLaunchTask"])
+        tasks = {t["label"]: t for t in load(VSCODE / "tasks.json")["tasks"]}
+        self.assertEqual(["-c", f"{crux_probe_check()}; {SERVER}"], tasks["Framework image: GDB server"]["args"])
 
-    def test_the_profiles_ask_nothing_and_read_the_j_link_device_from_the_settings(self):
-        # No inputs: the board, its key and the J-Link device are the settings of Crux's convention.
+    def test_the_profiles_ask_nothing_and_take_the_j_link_device_from_the_build(self):
+        # No inputs and no settings: west debugserver reads the J-Link device from the build.
         self.assertNotIn("inputs", load(VSCODE / "launch.json"))
         self.assertNotIn("${input:", (VSCODE / "launch.json").read_text())
 
@@ -139,26 +149,12 @@ class LaunchProfiles(unittest.TestCase):
 
 
 class Settings(unittest.TestCase):
-    """The board settings of Crux's .vscode/settings.json, which the framework entries read."""
+    """The framework entries read no setting: the board is west's build.board, the J-Link device comes from the build."""
 
-    def test_the_board_the_key_and_the_j_link_device_are_crux_s_settings(self):
-        settings = load(VSCODE / "settings.json")
-        self.assertEqual(SETTINGS_BOARD, settings["crux.board"])
-        self.assertEqual(SETTINGS_BOARD_FOLDER, settings["crux.boardKey"])
-        self.assertEqual(JLINK_DEVICE, settings["crux.jlinkDevice"])
-
-    def test_the_key_is_the_build_folder_of_the_board_under_crux_s_rule(self):
-        # Crux: every run of characters other than letters, digits, '_', '.' and '-' becomes one '_'.
-        key = re.sub(r"[^A-Za-z0-9_.-]+", "_", load(VSCODE / "settings.json")["crux.board"])
-        self.assertEqual(load(VSCODE / "settings.json")["crux.boardKey"], key)
-        # Crux's own default pair gives the same key, so the settings of one repository work in the other.
-        self.assertEqual("mimxrt1060_evk_B_qspi", re.sub(r"[^A-Za-z0-9_.-]+", "_", "mimxrt1060_evk@B//qspi"))
-
-    def test_the_framework_entries_use_only_these_settings_and_the_configuration_prompt(self):
+    def test_the_framework_entries_use_no_setting_and_only_the_configuration_prompt(self):
         text = json.dumps(framework_entries(load(VSCODE / "tasks.json")["tasks"], "label")
                           + framework_entries(load(VSCODE / "launch.json")["configurations"], "name"))
-        for used in re.findall(r"\$\{config:([^}]+)\}", text):
-            self.assertIn(used, load(VSCODE / "settings.json"), used)
+        self.assertEqual([], re.findall(r"\$\{config:[^}]+\}", text))
         self.assertEqual(["${input:configuration}"], sorted(set(re.findall(r"\$\{input:[^}]+\}", text))))
 
 
@@ -183,8 +179,8 @@ class Tasks(unittest.TestCase):
     def test_build_runs_the_board_build_script_for_the_chosen_board_and_configuration(self):
         task = self.tasks["Framework image: Build"]
         self.assertEqual("bash", task["command"])
-        self.assertEqual(["scripts/framework/build-board.sh", "--board", "${config:crux.board}", "${input:configuration}"],
-                         task["args"])
+        # No --board: the script takes the board from CRUX_BOARD_TARGET, west config build.board or its default.
+        self.assertEqual(["scripts/framework/build-board.sh", "${input:configuration}"], task["args"])
         self.assertEqual("build", task["group"])
         self.assertEqual("$gcc", task["problemMatcher"])
 
@@ -222,7 +218,7 @@ class Tasks(unittest.TestCase):
     def test_clean_runs_the_clean_of_the_script_for_the_chosen_board(self):
         task = self.tasks["Framework image: Clean"]
         self.assertEqual("bash", task["command"])
-        self.assertEqual(["scripts/framework/build-board.sh", "--board", "${config:crux.board}", "--clean"], task["args"])
+        self.assertEqual(["scripts/framework/build-board.sh", "--clean"], task["args"])
         self.assertEqual("clean", task["group"])
 
     def test_nothing_flashes_unless_framework_image_flash_is_chosen(self):
@@ -538,6 +534,11 @@ class Docs(unittest.TestCase):
         self.assertIn(f"**{CRUX_CHECK}**", body)
         # The base configuration needs the Mbed TLS group, which the Dev Container does not switch on.
         self.assertRegex(body, r"`base`[^.]*Mbed TLS group")
+        # The board is the developer's west config choice; no tracked setting names it.
+        self.assertIn("west config build.board", body)
+        self.assertIn("**Framework image: GDB server**", body)
+        for old in ("crux.board", "crux.boardKey", "crux.jlinkDevice"):
+            self.assertNotIn(old, body)
 
     def test_the_board_page_has_one_table_of_the_build_optimisation(self):
         # Only the board route: this repository has no Host preset and no native_sim application.
