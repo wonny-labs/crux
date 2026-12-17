@@ -114,8 +114,8 @@ class LaunchProfiles(unittest.TestCase):
             profile = self.by_name[name]
             self.assertEqual("external", profile["servertype"])
             self.assertEqual("localhost:2331", profile["gdbTarget"])
-            self.assertEqual(["-iex", "set tcp auto-retry on"], profile["debuggerArgs"])
-            for key in ("interface", "serverArgs", "serverpath"):
+            # GDB's default tcp auto-retry waits for the server, so no GDB arguments.
+            for key in ("interface", "serverArgs", "serverpath", "debuggerArgs"):
                 self.assertNotIn(key, profile)
 
     def test_debug_checks_the_probe_builds_then_downloads_and_runs_to_main(self):

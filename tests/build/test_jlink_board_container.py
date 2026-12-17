@@ -219,9 +219,10 @@ class BoardDebugProfilesTest(unittest.TestCase):
         self.assertEqual(profile["servertype"], "external")
         self.assertEqual(profile["gdbTarget"], "localhost:2331")
         self.assertEqual(profile["executable"], self.ELF)
-        # The GDB server task is ready when west announces the server; GDB retries until it listens.
-        self.assertEqual(profile["debuggerArgs"], ["-iex", "set tcp auto-retry on"])
-        self.assertFalse({"device", "interface", "serverArgs", "serverpath", "ipAddress"} & profile.keys())
+        # The GDB server task is ready when west announces the server; GDB's default tcp auto-retry
+        # retries the connection until the server listens, so the profile sets no GDB arguments.
+        self.assertFalse({"device", "interface", "serverArgs", "serverpath", "ipAddress", "debuggerArgs"}
+                         & profile.keys())
         self.assertNotIn("host.docker.internal", json.dumps(profile))
         server = json.dumps(self.tasks["Board: GDB server"])
         for option in ("--speed", "--iface", "--device", "--gdb-port"):

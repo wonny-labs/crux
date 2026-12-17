@@ -10,10 +10,6 @@
       "cwd": "${workspaceFolder}",
       "executable": "${workspaceFolder}/build/zephyr/current/zephyr/zephyr.elf",
       "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb",
-      "debuggerArgs": [
-        "-iex",
-        "set tcp auto-retry on"
-      ],
       "overrideLaunchCommands": [
         "monitor halt",
         "monitor reset",
@@ -36,10 +32,6 @@
       "cwd": "${workspaceFolder}",
       "executable": "${workspaceFolder}/build/zephyr/current/zephyr/zephyr.elf",
       "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb",
-      "debuggerArgs": [
-        "-iex",
-        "set tcp auto-retry on"
-      ],
       "overrideResetCommands": [
         "monitor halt",
         "monitor reset"
@@ -90,10 +82,6 @@
       "cwd": "${workspaceFolder}",
       "executable": "${workspaceFolder}/build/current/zephyr/zephyr.elf",
       "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb",
-      "debuggerArgs": [
-        "-iex",
-        "set tcp auto-retry on"
-      ],
       "overrideLaunchCommands": [
         "monitor halt",
         "monitor reset",
@@ -116,10 +104,6 @@
       "cwd": "${workspaceFolder}",
       "executable": "${workspaceFolder}/build/current/zephyr/zephyr.elf",
       "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb",
-      "debuggerArgs": [
-        "-iex",
-        "set tcp auto-retry on"
-      ],
       "overrideResetCommands": [
         "monitor halt",
         "monitor reset"

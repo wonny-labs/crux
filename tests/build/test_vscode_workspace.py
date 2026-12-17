@@ -224,7 +224,7 @@ class TasksTest(unittest.TestCase):
         # A background preLaunchTask needs a background problem matcher whose end pattern tells
         # VS Code that the task is ready (VS Code tasks guide, preLaunchTask FAQ). The end pattern
         # matches west's own line, printed just before the server starts; GDB retries the connection
-        # until the server listens (the profiles set tcp auto-retry).
+        # until the server listens (GDB's tcp auto-retry, on by default, for up to 15 s).
         for label in GDB_SERVERS:
             with self.subTest(task=label):
                 matcher = self.tasks[label]["problemMatcher"]
