@@ -40,6 +40,10 @@
         "-iex",
         "set tcp auto-retry on"
       ],
+      "overrideResetCommands": [
+        "monitor halt",
+        "monitor reset"
+      ],
       "preLaunchTask": "Board: GDB server"
     },
     {
@@ -115,6 +119,10 @@
       "debuggerArgs": [
         "-iex",
         "set tcp auto-retry on"
+      ],
+      "overrideResetCommands": [
+        "monitor halt",
+        "monitor reset"
       ],
       "preLaunchTask": "Framework image: GDB server"
     }

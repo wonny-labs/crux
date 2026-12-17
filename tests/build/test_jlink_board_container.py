@@ -270,13 +270,16 @@ class BoardDebugProfilesTest(unittest.TestCase):
             if profile.startswith("Board:"):
                 self.assertIn(profile, board)
 
-    def test_attach_profile_neither_resets_nor_downloads(self):
+    def test_attach_profile_downloads_nothing_and_resets_only_on_request_as_jlink_does(self):
         attach = self.launch["Board: Attach"]
         self.check_container_server(attach)
         self.assertEqual(attach["request"], "attach")
         text = json.dumps(attach)
-        for forbidden in ("runToEntryPoint", "monitor reset", "overrideAttachCommands", "overrideLaunchCommands"):
+        for forbidden in ("runToEntryPoint", "overrideAttachCommands", "overrideLaunchCommands"):
             self.assertNotIn(forbidden, text)
+        # Attaching sends only "monitor halt" (src/external.ts). The Reset button sends the J-Link
+        # reset, not the external type's "monitor reset halt".
+        self.assertEqual(attach["overrideResetCommands"], self.JLINK_RESET)
         # Its only pre-launch step checks that a J-Link is attached and starts the GDB server; it
         # builds nothing.
         self.assertEqual(attach["preLaunchTask"], "Board: GDB server")

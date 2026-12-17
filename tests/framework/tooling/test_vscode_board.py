@@ -126,11 +126,13 @@ class LaunchProfiles(unittest.TestCase):
         self.assertEqual(JLINK_LAUNCH, profile["overrideLaunchCommands"])
         self.assertEqual(JLINK_RESET, profile["overrideResetCommands"])
 
-    def test_the_attach_profile_neither_builds_resets_nor_downloads(self):
+    def test_the_attach_profile_downloads_nothing_and_resets_only_on_request_as_jlink_does(self):
         profile = self.by_name["Framework image: Attach"]
         self.assertEqual("attach", profile["request"])
-        for key in ("runToEntryPoint", "overrideLaunchCommands", "overrideResetCommands"):
+        for key in ("runToEntryPoint", "overrideLaunchCommands"):
             self.assertNotIn(key, profile)
+        # The Reset button sends the J-Link reset, not the external type's "monitor reset halt".
+        self.assertEqual(JLINK_RESET, profile["overrideResetCommands"])
 
     def test_attach_checks_the_probe_first_with_crux_s_check(self):
         # A failing preLaunchTask stops the debug session before the GDB server starts.
