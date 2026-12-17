@@ -166,18 +166,18 @@ endif # CRUX_SYNC
 endif # CRUX_MODULE
 
 config CRUX_SOCKETS
-	bool "Crux qualified IPv4 client socket profile"
+	bool "Qualified IPv4 client socket profile"
 	depends on CRUX_MODULE && NETWORKING && NET_IPV4 && NET_TCP && NET_UDP
 	depends on POSIX_SYSTEM_INTERFACES && POSIX_NETWORKING && POSIX_DEVICE_IO
 	depends on POSIX_FD_MGMT && POSIX_TIMERS && POSIX_MONOTONIC_CLOCK
 
 
 config CRUX_NETIF
-	bool "Crux primary interface status"
+	bool "Primary interface status"
 	depends on CRUX_MODULE && NETWORKING && NET_IPV4
 
 config CRUX_SERIAL
-	bool "Crux bounded UART Serial"
+	bool "Bounded UART Serial"
 	depends on CRUX_MODULE && MULTITHREADING && SERIAL
 	depends on UART_INTERRUPT_DRIVEN && UART_USE_RUNTIME_CONFIGURE
 	select TIMEOUT_64BIT
@@ -185,7 +185,7 @@ config CRUX_SERIAL
 	  One explicitly dedicated UART, 256-byte RX and TX buffers. Task context only.
 
 config CRUX_CLI
-	bool "Crux command line and serial console"
+	bool "Command line and serial console"
 	depends on CRUX_MODULE && CRUX_SERIAL && CRUX_THREAD
 	help
 	  The command registry and the serial console over Crux Serial. The module links the console
@@ -210,7 +210,7 @@ config CRUX_CLI_TOKENS_MAX
 endif # CRUX_CLI
 
 config CRUX_CLI_CONSOLE
-	bool "Crux serial console start [EXPERIMENTAL]"
+	bool "Serial console start [EXPERIMENTAL]"
 	depends on CRUX_CLI && CRUX_ACCESS
 	help
 	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
@@ -279,19 +279,19 @@ config CRUX_DEVELOPMENT_IMAGE
 	  so in its identifier and in its evidence, and it is never the subject of a production result.
 
 config CRUX_I2C
-	bool "Crux synchronous I2C transfers"
+	bool "Synchronous I2C transfers"
 	depends on CRUX_MODULE && I2C
 	help
 	  Synchronous 7-bit I2C transfers through the composition-selected crux-i2c0 alias.
 
 config CRUX_SPI
-	bool "Crux synchronous SPI transceive"
+	bool "Synchronous SPI transceive"
 	depends on CRUX_MODULE && SPI
 	help
 	  Synchronous full-duplex byte transceive through the composition-selected crux-spi0 alias.
 
 config CRUX_LOGGING
-	bool "Crux completed-text logging"
+	bool "Completed-text logging"
 	depends on CRUX_MODULE
 	help
 	  Qualified native deferred UART backend; configuration is checked explicitly.
@@ -606,7 +606,7 @@ config CRUX_FILE_RELIANCE_EDGE
 # LittleFS on a block device, chosen by the same generic disk facts. A RAM disk is volatile, so it
 # counts on native_sim only, for tests.
 config CRUX_FILE_LITTLEFS_BLK_DEV
-	bool "Crux File provider on LittleFS over a block device"
+	bool "Crux File provider on LittleFS over a block device [EXPERIMENTAL]"
 	depends on CRUX_MODULE && FILE_SYSTEM && FILE_SYSTEM_LITTLEFS && FS_LITTLEFS_BLK_DEV
 	depends on (DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED && DISK_DRIVER_SDMMC) || \
 	           (DT_HAS_ZEPHYR_MMC_DISK_ENABLED && DISK_DRIVER_MMC) || \
