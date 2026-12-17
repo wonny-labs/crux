@@ -1,5 +1,5 @@
 /* Private port of the configuration service. A composition supplies it, and no provider exists
- * until Issue #182 lands, so that a product image links only once one is added. */
+ * in this repository, so that a product image links only once one is added. */
 #ifndef CRUX_CONFIG_SERVICE_PORT_H
 #define CRUX_CONFIG_SERVICE_PORT_H
 
@@ -10,7 +10,7 @@
 #define CRUX_CONFIG_SERVICE_SAVE_WAIT_MS 5000u
 #endif
 
-/* The identifiers of Issue #182, 0x0400 to 0x0403. */
+/* The event identifiers, 0x0400 to 0x0403. */
 typedef enum {
     CRUX_CONFIG_SERVICE_EVENT_UPDATED,
     CRUX_CONFIG_SERVICE_EVENT_REJECTED,

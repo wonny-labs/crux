@@ -1,4 +1,4 @@
-/* The event port of the file service, as a thin translation onto the public emit (Issue #242). It
+/* The event port of the file service, as a thin translation onto the public emit. It
  * holds no state and takes no lock of its own. The subject is the area, which comes from the
  * composition's table. A file name is never recorded, because it is client input. */
 #include "file_service_port.h"
@@ -6,7 +6,7 @@
 #include <crux/security_event.h>
 
 void crux_file_service_port_event(crux_file_service_event_t event, crux_access_session_t session,
-                                  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): port ABI
+                                  /* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): port ABI */
                                   const char *area, const char *name, const char *new_name,
                                   bool storage_limit)
 {

@@ -26,13 +26,13 @@ extern "C" {
 typedef struct crux_ssh_channel crux_ssh_channel_t;
 
 /**
- * What ties a connection to the rest of Crux. Defined by the access adapter of Issue #192. The
+ * What ties a connection to the rest of Crux. Defined by the SSH access adapter. The
  * provider only stores the pointer and hands it back, so this header needs no access control type.
  */
 typedef struct crux_ssh_attachment crux_ssh_attachment_t;
 
 /**
- * The per-session file handle. Defined by the SFTP port of Issue #194. The provider gives it to the
+ * The per-session file handle. Defined by the SSH SFTP port. The provider gives it to the
  * SSH library, which passes it unchanged to every file operation of the session.
  */
 typedef struct crux_ssh_file_handle crux_ssh_file_handle_t;
@@ -67,7 +67,7 @@ typedef struct {
     uint32_t auth_timeout_ms;  /**< A connection not authenticated by then is closed. */
     uint32_t io_timeout_ms;    /**< The longest that read() or write() waits. */
     crux_ssh_key_type_t host_key_type;
-    const uint8_t *host_key; /**< Private key in the form Issue #192 documents. Required. */
+    const uint8_t *host_key; /**< Private key in the form the SSH access adapter documents. Required. */
     size_t host_key_length;
     /** Dotted IPv4 text of the one local address to listen on, or NULL for every IPv4 address.
      * The address must already be on an interface, and a text that is not an IPv4 address makes

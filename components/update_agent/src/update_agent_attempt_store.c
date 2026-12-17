@@ -49,7 +49,7 @@ static uint32_t get_u32(const uint8_t *bytes)
            ((uint32_t)bytes[3] << 24);
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): fields in record order
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): fields in record order */
 void update_attempt_slot_encode(uint32_t copy, uint32_t slot, uint32_t sequence,
                                 const crux_image_attempt_t *attempt,
                                 uint8_t out[UPDATE_ATTEMPT_SLOT_SIZE])
@@ -64,11 +64,11 @@ void update_attempt_slot_encode(uint32_t copy, uint32_t slot, uint32_t sequence,
     put_u32(&out[CRC_OFFSET], update_record_crc32(out, CRC_OFFSET));
 }
 
-// NOLINTBEGIN(bugprone-easily-swappable-parameters): fields in record order
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): fields in record order */
 bool update_attempt_slot_decode(const uint8_t bytes[UPDATE_ATTEMPT_SLOT_SIZE], uint32_t copy,
                                 uint32_t slot, uint32_t *sequence, bool *present,
                                 crux_image_attempt_t *attempt)
-// NOLINTEND(bugprone-easily-swappable-parameters)
+/* NOLINTEND(bugprone-easily-swappable-parameters) */
 {
     crux_image_attempt_t decoded;
     uint32_t inner_sequence = 0;
@@ -100,7 +100,7 @@ static uint32_t area_size(const update_counter_medium_t *medium)
     return size <= medium->page_size ? size : 0u;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a range, then the byte it must hold
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a range, then the byte it must hold */
 static bool uniform(const uint8_t *bytes, uint32_t length, uint8_t value)
 {
     for (uint32_t i = 0; i < length; i++) {
@@ -111,7 +111,7 @@ static bool uniform(const uint8_t *bytes, uint32_t length, uint8_t value)
     return true;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): copy, then slot, as in the record
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): copy, then slot, as in the record */
 static bool read_slot(const update_counter_medium_t *medium, uint32_t length, uint32_t copy,
                       uint32_t slot, slot_info_t *info)
 {
@@ -134,7 +134,7 @@ static bool read_slot(const update_counter_medium_t *medium, uint32_t length, ui
 }
 
 /* Serial number arithmetic: whether @p a is newer than @p b. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the order is the comparison
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the order is the comparison */
 static bool newer(uint32_t a, uint32_t b)
 {
     uint32_t distance = a - b;

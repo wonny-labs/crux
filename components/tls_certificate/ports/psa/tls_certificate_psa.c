@@ -2,7 +2,7 @@
  * The hash, signature and random ports of the TLS certificate module over PSA Crypto. Only this
  * file sees the provider's header. A composition compiles it with the module's src directory.
  *
- * psa_sign_hash is outside the subset that Issue #142 qualified for a consumer: there it ran only
+ * psa_sign_hash is outside the subset that the PSA Crypto qualification covers for a consumer: there it ran only
  * in tests, on both providers. See docs/tls-certificate.md. The key slot goes at once after each
  * signature, because a slot is scarce and on the Mbed profile shared with TLS.
  */

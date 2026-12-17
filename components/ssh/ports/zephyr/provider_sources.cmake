@@ -1,4 +1,4 @@
-# Owned by #192. The wolfSSH provider's sources. crux_ssh_wolf_settings() builds them as Crux-owned code
+# Owned by the SSH access adapter. The wolfSSH provider's sources. crux_ssh_wolf_settings() builds them as Crux-owned code
 # with the wolfSSH settings.
 # The wire checks hold no wolfSSH type, and the Host tests them: tests/ssh/wire.
 set(CRUX_SSH_PROVIDER_SOURCES "${CMAKE_CURRENT_LIST_DIR}/crux_ssh_wolf_provider.c"

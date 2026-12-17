@@ -6,7 +6,7 @@
 # that each session owns, so that no session changes this file to add a source.
 # An image that selects SSH with Kconfig (CONFIG_CRUX_SSH, zephyr/Kconfig) takes the command line and SFTP from
 # CONFIG_CRUX_SSH_CLI and CONFIG_CRUX_SSH_SFTP, which have to be known before the lists below are read. An image
-# that sets the variables itself, as the test images of #192 to #194 do, has no CONFIG_CRUX_SSH and is unchanged.
+# that sets the variables itself, as the SSH test images do, has no CONFIG_CRUX_SSH and is unchanged.
 if(CONFIG_CRUX_SSH_CLI)
     set(CRUX_SSH_CLI_COMMAND_LINE ON)
 endif()
@@ -79,7 +79,7 @@ function(crux_ssh_wolf_settings)
     _crux_ssh_owned_objects(crux_ssh_sftp_port ${CRUX_SSH_SFTP_PORT_SOURCES})
     crux_ssh_wolfssh_client(crux_ssh_sftp_port)
 
-    # The provider, once #192 lists its sources.
+    # The provider, when a composition lists its sources.
     if(CRUX_SSH_PROVIDER_SOURCES)
         _crux_ssh_owned_objects(crux_ssh_wolf_provider ${CRUX_SSH_PROVIDER_SOURCES})
         crux_ssh_wolfssh_client(crux_ssh_wolf_provider)

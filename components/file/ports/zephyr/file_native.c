@@ -226,7 +226,7 @@ crux_file_result_t crux_file_zephyr_bind_root(crux_file_root_t index, const char
     return CRUX_FILE_OK;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in crux/file_zephyr.h
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in crux/file_zephyr.h */
 crux_file_result_t crux_file_zephyr_bind_root_limited(crux_file_root_t index, const char *r,
                                                       uint64_t max_bytes)
 {
