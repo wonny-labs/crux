@@ -67,7 +67,7 @@ typedef struct {
     uint32_t auth_timeout_ms;  /**< A connection not authenticated by then is closed. */
     uint32_t io_timeout_ms;    /**< The longest that read() or write() waits. */
     crux_ssh_key_type_t host_key_type;
-    const uint8_t *host_key; /**< Private key in the form the SSH access adapter documents. Required. */
+    const uint8_t *host_key; /**< Private key as the SSH access adapter documents. Required. */
     size_t host_key_length;
     /** Dotted IPv4 text of the one local address to listen on, or NULL for every IPv4 address.
      * The address must already be on an interface, and a text that is not an IPv4 address makes

@@ -952,7 +952,7 @@ static crux_file_service_result_t check_name(crux_access_session_t session, size
     return CRUX_FILE_SERVICE_ERR_INVALID_ARGUMENT;
 }
 
-/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the accepted contract fixes these signatures */
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes these signatures */
 crux_file_service_result_t crux_file_service_stat(crux_access_session_t session, const char *area,
                                                   const char *name, crux_file_info_t *out)
 /* NOLINTEND(bugprone-easily-swappable-parameters) */
@@ -972,7 +972,7 @@ crux_file_service_result_t crux_file_service_stat(crux_access_session_t session,
     return storage_result(crux_file_stat(config->areas[index].root, name, out), session, index);
 }
 
-/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the accepted contract fixes these signatures */
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes these signatures */
 crux_file_service_result_t crux_file_service_remove(crux_access_session_t session, const char *area,
                                                     const char *name)
 /* NOLINTEND(bugprone-easily-swappable-parameters) */
@@ -1006,7 +1006,7 @@ crux_file_service_result_t crux_file_service_remove(crux_access_session_t sessio
     return storage_result(file_result, session, index);
 }
 
-/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the accepted contract fixes these signatures */
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes these signatures */
 crux_file_service_result_t crux_file_service_rename(crux_access_session_t session, const char *area,
                                                     const char *from, const char *to)
 /* NOLINTEND(bugprone-easily-swappable-parameters) */
@@ -1269,7 +1269,7 @@ static crux_file_result_t transfer_retire(struct crux_file_service_transfer *t, 
     return removed;
 }
 
-/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the accepted contract fixes these signatures */
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes these signatures */
 crux_file_service_result_t crux_file_service_open(crux_access_session_t session, const char *area,
                                                   const char *name, crux_file_service_open_t mode,
                                                   uint64_t declared_size,

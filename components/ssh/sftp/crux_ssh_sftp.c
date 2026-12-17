@@ -165,7 +165,7 @@ static int slot_descriptor(const struct crux_ssh_file_handle *handle, size_t slo
     return (int)(((unsigned)handle->generation << SLOT_BITS) | (unsigned)slot);
 }
 
-/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a descriptor and a count, used only below */
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a descriptor and a count, used here */
 static bool slot_from_descriptor(const struct crux_ssh_file_handle *handle, int descriptor,
                                  size_t capacity, size_t *slot)
 {
@@ -224,8 +224,8 @@ static bool area_rights(const struct crux_ssh_file_handle *handle, const crux_fi
 
 /*
  * Direct use of a hidden area gives what a missing one gives, and a denial event (the
- * "Hiding" gate). The service records it, and it stops at the permission, so the name plays no part. It
- * is for the requests that the port refuses with no other call to the service.
+ * "Hiding" gate). The service records it, and it stops at the permission, so the name plays no
+ * part. It is for the requests that the port refuses with no other call to the service.
  */
 static void report_hidden_area(const struct crux_ssh_file_handle *handle,
                                const crux_file_area_t *area)
