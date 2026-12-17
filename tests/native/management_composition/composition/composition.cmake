@@ -44,7 +44,7 @@ function(crux_native_management_compose)
         "${component}/security_event/src/security_event_fields.c"
         "${component}/security_event/src/security_event_line.c"
         "${component}/security_event/src/security_event_access_port.c"
-        # Configuration, with no save provider.
+        # Configuration, with no save provider (decision C6).
         "${component}/configuration/src/configuration.c"
         "${component}/configuration/src/configuration_text.c"
         "${component}/configuration/src/configuration_no_provider.c"

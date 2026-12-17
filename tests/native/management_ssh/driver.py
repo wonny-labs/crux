@@ -609,7 +609,7 @@ def last_measure(run):
 
 
 def case_resource_use(run, clients):
-    # The deepest key exchange of #192's measurements, so that the stack figure covers it too.
+    # The deepest key exchange of the wolfSSH provider's measurements, so that the stack figure covers it too.
     done, _ = clients.key_run("help", extra=["-o", "KexAlgorithms=ecdh-sha2-nistp256"])
     check(done.returncode == 0, "ssh: a login with the ecdh-sha2-nistp256 key exchange works too")
     time.sleep(3)

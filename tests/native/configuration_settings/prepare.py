@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Prepare only disposable pinned-source copies; reuse the NVS startup candidates."""
+"""Prepare only disposable pinned-source copies; reuse the Settings error and NVS startup candidates."""
 import argparse
 import hashlib
 import importlib.util
