@@ -46,8 +46,9 @@ def script_with_local_binary(binary):
     return "\n".join(lines[:first] + [copy] + lines[last + 1:]) + "\n"
 
 # Fingerprint -> text that the named line must contain. Each is a reviewed generic-api-key finding of
-# the scan of all tracked files, and none is a credential: a function name that follows a function named like a secret in a static stack chain, a test board ID, a counter
-# name, and the SHA-256 of the public native test password.
+# the scan of all tracked files, and none is a credential: a function name after a function named
+# like a secret in a static stack chain, a test board ID, a counter name, and the SHA-256 of the
+# public native test password.
 EVIDENCE = "docs/evidence/rt1060-management-image-feasibility/"
 VEHICLE = EVIDENCE + "integrated-vehicle/static-stack-chains-2.json"
 AFTER = EVIDENCE + "trim-rsa-c9/build/after/static-stack-chains.json"
