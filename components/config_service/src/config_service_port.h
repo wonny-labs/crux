@@ -1,5 +1,6 @@
-/* Private port of the configuration service. A composition supplies it, and no provider exists
- * in this repository, so that a product image links only once one is added. */
+/* Private port of the configuration service. A composition supplies it, such as
+ * crux_config_service_security_events; the core links none, so that a product image links only once
+ * one is added. */
 #ifndef CRUX_CONFIG_SERVICE_PORT_H
 #define CRUX_CONFIG_SERVICE_PORT_H
 

@@ -224,8 +224,9 @@ static bool area_rights(const struct crux_ssh_file_handle *handle, const crux_fi
 
 /*
  * Direct use of a hidden area gives what a missing one gives, and a denial event (the
- * "Hiding" gate). The service records it, and it stops at the permission, so the name plays no
- * part. It is for the requests that the port refuses with no other call to the service.
+ * management gate's Hiding rule). The service records it, and it stops at the permission, so the
+ * name plays no part. It is for the requests that the port refuses with no other call to the
+ * service.
  */
 static void report_hidden_area(const struct crux_ssh_file_handle *handle,
                                const crux_file_area_t *area)

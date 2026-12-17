@@ -11,7 +11,7 @@ typedef enum {
     CRUX_CLI_EVENT_CONSOLE_ERROR  /* cli.console_error */
 } crux_cli_event_type_t;
 
-/* Why, in the terms that the provider maps onto its own result values. */
+/* Why, in terms that the provider maps onto the security event results. */
 typedef enum {
     CRUX_CLI_EVENT_INVALID, /* Input that the rules refused: an unknown name or a malformed line. */
     CRUX_CLI_EVENT_LIMIT,   /* Input past a declared bound: an overlong line or too many tokens. */

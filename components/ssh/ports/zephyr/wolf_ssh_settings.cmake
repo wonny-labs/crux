@@ -79,7 +79,7 @@ function(crux_ssh_wolf_settings)
     _crux_ssh_owned_objects(crux_ssh_sftp_port ${CRUX_SSH_SFTP_PORT_SOURCES})
     crux_ssh_wolfssh_client(crux_ssh_sftp_port)
 
-    # The provider, when a composition lists its sources.
+    # The provider, whose sources provider_sources.cmake lists.
     if(CRUX_SSH_PROVIDER_SOURCES)
         _crux_ssh_owned_objects(crux_ssh_wolf_provider ${CRUX_SSH_PROVIDER_SOURCES})
         crux_ssh_wolfssh_client(crux_ssh_wolf_provider)
