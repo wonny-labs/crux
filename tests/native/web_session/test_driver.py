@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A real client for login and sessions on native_sim, over plain HTTP on loopback.
 
-The image runs the management composition of #242, so crux_access, its PBKDF2 verifier, its session table
+The image runs the management composition, so crux_access, its PBKDF2 verifier, its session table
 and its store are the real ones, on real PSA ports, and the session module and the web adapter are the
 product sources. The entropy is test-only, so nothing here shows a token's strength, and the timings come
 from an emulated container on a loaded machine: none of this is device evidence.

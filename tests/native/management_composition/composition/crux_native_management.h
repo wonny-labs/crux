@@ -24,12 +24,12 @@
 #define CRUX_NATIVE_MANAGEMENT_PARAM_TOKEN "demo.token"
 #define CRUX_NATIVE_MANAGEMENT_PERMISSION_CONFIG_READ "config.read"
 #define CRUX_NATIVE_MANAGEMENT_PERMISSION_CONFIG_WRITE "config.write"
-/* Added only by the services composition of Issue #242, services.cmake. */
+/* Added only by the services composition, services.cmake. */
 #define CRUX_NATIVE_MANAGEMENT_PERMISSION_FILE_READ "file.read"
 #define CRUX_NATIVE_MANAGEMENT_PERMISSION_FILE_WRITE "file.write"
 #define CRUX_NATIVE_MANAGEMENT_PERMISSION_TLS_MANAGE "tls.manage"
 
-/* The first account: the declared test step, until the serial console of #181 is composed. */
+/* The first account: the declared test step, because the serial console is not composed here. */
 #define CRUX_NATIVE_MANAGEMENT_TEST_USER "admin"
 #define CRUX_NATIVE_MANAGEMENT_TEST_PASSWORD "composition test password"
 
@@ -47,7 +47,7 @@ typedef enum {
 
 /*
  * What a test image may give in place of the reference roles, parameter table and versions, so that
- * a browser suite meets the accounts and parameters it was written for (Issue #220). A NULL field,
+ * a browser suite meets the accounts and parameters it was written for. A NULL field,
  * or a zero count, keeps the reference one. The image initialises its parameters in
  * init_parameters, which runs where the reference table is initialised. Test images only, like the
  * rest of this file.

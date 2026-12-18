@@ -70,7 +70,7 @@ SECURITY_HEADERS = {
     "referrer-policy": "no-referrer",
     "cache-control": "no-store",
 }
-# 256 bits in base64url, the size Issue #186 specifies for each.
+# 256 bits in base64url, the size of each session token.
 TOKEN = "A" * 43
 # The value of CRUX_WEB_ERR_FAILED in <crux/web.h>.
 CRUX_WEB_ERR_FAILED = -5
@@ -659,13 +659,13 @@ def three_tricklers_closed_by_header_deadline(first, piece):
 
 
 def case_trickled_headers_closed_by_deadline():
-    """Received bytes restart the inactivity timer but not the header-phase deadline (#268)."""
+    """Received bytes restart the inactivity timer but not the header-phase deadline."""
     prefix = b"GET /api/v1/status HTTP/1.1\r\nHost: padding-so-the-preface-passes\r\nX-Slow: "
     results["trickled_headers"], _ = three_tricklers_closed_by_header_deadline(prefix, b"a")
 
 
 def trickled_body_after_plain_answer(method, path, answer):
-    """A body to a request the server has already answered itself (#529).
+    """A body to a request the server has already answered itself.
 
     No route callback runs, so the request deadline does not apply, and every body byte restarts the
     inactivity timer. The header-phase deadline, kept running from the first byte, must bound it.
@@ -1015,7 +1015,7 @@ def tls_counters():
 
 
 def case_silent_reader_of_plain_answers_does_not_stall_others():
-    """A client that asks only for a path with no resource and never reads (#729).
+    """A client that asks only for a path with no resource and never reads.
 
     The server sends its plain 404 itself, before any route callback, so the adapter's request code never
     sees this client. Once the answers fill the client's window and the server's send buffer, each answer's
@@ -1028,7 +1028,7 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
     counters_before = tls_counters()
     wait_for_settled()
     # Linux doubles SO_RCVBUF into the receive memory limit. At 2048 (limit 4096), a full window of small
-    # segments, once Linux collapses it into one buffer, takes 4352 bytes. The counters in #732 and #759
+    # segments, once Linux collapses it into one buffer, takes 4352 bytes. The TCP counters
     # suggest that Linux then drops a segment inside the window, so the connection can stall before the answers
     # fill the socket. No packet trace was taken, and passing runs also exceeded the memory limit
     # without dropping. 4096 (limit 8192) leaves room, and the window still closes because the reader

@@ -105,7 +105,7 @@ class ReadmeScopeTest(unittest.TestCase):
         self.assertIn("not yet implemented", section)
         self.assertNotRegex(section, r"20\d\d")
 
-    # Review of #704: each path links its own first success, and the test checks the destinations in the tree
+    # Each path links its own first success, and the test checks the destinations in the tree
     # it runs in (file and heading), not a count of links.
     def test_each_path_links_a_distinct_first_success_that_exists(self):
         text = README.read_text(encoding="utf-8")
@@ -125,7 +125,7 @@ class ReadmeScopeTest(unittest.TestCase):
     def test_the_map_links_the_same_entry_destinations_and_they_exist(self):
         docs = ROOT / "docs" / "README.md"
         text = docs.read_text(encoding="utf-8")
-        # The map states today's Linux scope where it first names Linux for a product (review of #704).
+        # The map states today's Linux scope where it first names Linux for a product.
         role = text.split("\n## Application developer\n", 1)[1].split("\n### ", 1)[0]
         self.assertIn("development and tests", role)
         self.assertIn("not yet implemented", role)
@@ -136,7 +136,7 @@ class ReadmeScopeTest(unittest.TestCase):
                 self.assertIn(wanted, targets)
                 self.assertEqual("", unresolved(docs.parent, wanted))
 
-    # First-success verification of #704 (F1): the README's set-up steps must not send a reader into the container
+    # First-success verification: the README's set-up steps must not send a reader into the container
     # past the USB warning. The warning has one home, the normal path of getting-started.md, as the other
     # Reopen-in-Container steps link it (tests/build/test_docs_onboarding.py).
     def test_quick_start_sends_the_reader_to_the_normal_path_and_its_usb_warning(self):
@@ -175,7 +175,7 @@ class ReadmeScopeTest(unittest.TestCase):
         self.assertNotIn("README.md#status-and-limits", section)
         self.assertIn("pin a source revision", section)
 
-    # The map links the three guides split out of the product composition guide in #703.
+    # The map links the three guides split out of the product composition guide.
     def test_the_map_links_the_product_guides_and_they_exist(self):
         docs = ROOT / "docs" / "README.md"
         targets = [t.partition("#")[0] for t in links_of(docs.read_text(encoding="utf-8"))]

@@ -64,7 +64,7 @@ SACRIFICIAL_BYTES = 4096
 
 
 def build_sacrificial(handoff, overwrite=False):
-    """The two first-sector files of the ROM serial downloader check (#309): a blank sector and a sector of
+    """The two first-sector files of the ROM serial downloader check: a blank sector and a sector of
     a repeated pattern. Both are synthetic, one sector long, and are loaded at the base address only."""
     handoff = Path(handoff)
     handoff.mkdir(parents=True, exist_ok=True)

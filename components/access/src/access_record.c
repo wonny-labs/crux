@@ -168,7 +168,7 @@ typedef struct {
     size_t point_size;
 } key_type_t;
 
-/* Only the user key types that the SSH provider offers (#316). A type added here must be offered
+/* Only the user key types that the SSH provider offers. A type added here must be offered
  * there first, or an account holds a key that no login can use. */
 static const key_type_t key_types[] = {
     {"ssh-ed25519", NULL, 32u},

@@ -1,4 +1,4 @@
-# GET and PUT /api/v1/network of Issue #213, on the real Web core, session module, Access core,
+# GET and PUT /api/v1/network, on the real Web core, session module, Access core,
 # Configuration service and network settings service, with the fake Access ports, the fake Configuration
 # store, the fake apply and event ports of tests/network_settings, fake session ports and the fake
 # transport. All of these exist only when Crux builds its own tests. The Configuration service and the

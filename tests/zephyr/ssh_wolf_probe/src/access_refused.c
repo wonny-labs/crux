@@ -1,5 +1,5 @@
 /*
- * The calls that the access entry points of #192 make into crux_access, each refusing. This image
+ * The calls that the access entry points make into crux_access, each refusing. This image
  * is a compile and link check of the settings arrangement, is never run, and has no access core of
  * its own.
  */

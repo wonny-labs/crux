@@ -2,7 +2,7 @@
  * crux_access ports for this test image: TEST ONLY, and declared as such in
  * docs/ssh-wolf-provider.md. The store is RAM, so accounts last one run. Random numbers come from
  * native_sim's test generator. The derivation and the keyed hash are real wolfCrypt, because a
- * client on the host needs a real login path, and neither is the PSA provider that #242 supplies.
+ * client on the host needs a real login path, and neither is the PSA provider of a product image.
  * Events print, so that a test on the host can read them.
  */
 #include "test_support.h"
