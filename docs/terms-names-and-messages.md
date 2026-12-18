@@ -83,6 +83,7 @@ Which of them a kind of code uses is in [Coding guidelines: Logging](coding-guid
 | --- | --- | --- |
 | Give each module one log module name. Register it once with `LOG_MODULE_REGISTER`; the module's other files use `LOG_MODULE_DECLARE`. | Each Zephyr log module needs a unique name, and the name prefixes every line. | Standard: Zephyr [logging](https://docs.zephyrproject.org/latest/services/logging/index.html) |
 | Give each module that uses Crux Logging one tag: its area word in lower case, such as `time` or `cli`. | The tag says where a line comes from, so the text does not need to. | Project-specific workaround; the [logging contract](logging-contract.md) sets the tag characters |
+| When Crux's own code (`framework/`, `components/`) gets a new tag, add it to `CRUX_LOG_SOURCES` in `components/logging/ports/zephyr/logging_zephyr.c`. On Zephyr it then prints as the source `crux.<tag>`. | A Zephyr log source is created at build time, so the port lists Crux's tags. `tests/build/test_logging_sources.py` fails while the list and the tags differ. | Standard mechanism: Zephyr [logging in a module instance](https://docs.zephyrproject.org/latest/services/logging/index.html#logging-in-a-module-instance); the list is a project-specific workaround |
 
 ### Levels
 
