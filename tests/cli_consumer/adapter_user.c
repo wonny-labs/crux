@@ -1,4 +1,4 @@
-/* The shape of the SSH adapter of Issue #193: it links crux_cli_adapter PRIVATE, and this file is
+/* The shape of the SSH adapter: it links crux_cli_adapter PRIVATE, and this file is
  * the only one that sees the transport. */
 #include <crux_cli_adapter.h>
 

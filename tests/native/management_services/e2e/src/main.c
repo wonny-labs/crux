@@ -1,6 +1,6 @@
 /*
- * The services image with a built web example packaged in it, for the browser cases of Issue #220.
- * It starts the composition of Issue #242 with this image's profile: the accounts, roles,
+ * The services image with a built web example packaged in it, for the browser cases.
+ * It starts the composition with this image's profile: the accounts, roles,
  * parameters and status items that the shared browser cases were written for against the mock, so
  * that the same cases run here on the real services. The services, their PSA providers, the routes
  * and the HTTPS listener are those of the services image, unchanged.
@@ -155,8 +155,8 @@ static bool account_ready(crux_access_session_t owner, const char *user, const c
                                  owner, user, PASSWORD, strlen(PASSWORD)) == CRUX_ACCESS_OK);
 }
 
-/* The command line's account list as the owner, through a buffer as #242's image does, which shows
- * the accounts the browser cases need. The serial console is not composed on native_sim. */
+/* The command line's account list as the owner, through a buffer as the services image does, which
+ * shows the accounts the browser cases need. The serial console is not composed on native_sim. */
 static char cli_output[512];
 static size_t cli_used;
 

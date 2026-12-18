@@ -368,7 +368,7 @@ crux_cli_read_t crux_cli_read_hidden(crux_cli_context_t *context, const crux_cli
 int crux_cli_write_terminal(
     crux_cli_line_ends_t *state,
     int (*write)(void *transport, const void *buffer, size_t length, uint32_t timeout_ms),
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): as crux_cli_io_t.
+    /* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): as crux_cli_io_t. */
     void *transport, const void *buffer, size_t length, uint32_t timeout_ms)
 {
     const char *bytes = buffer;

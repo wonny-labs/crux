@@ -271,7 +271,7 @@ static void key_type_cases(void)
     CHECK(crux_access_account_create(admin, other_user, "viewer", PASSWORD, strlen(PASSWORD)) ==
           CRUX_ACCESS_OK);
 
-    /* The accepted types are the ones SSH offers (#316): Ed25519 and ECDSA on P-256. The size bound
+    /* The accepted types are the ones SSH offers: Ed25519 and ECDSA on P-256. The size bound
      * holds the largest of them, P-256 at 104 bytes. */
     const uint8_t ed_key[] = ACCESS_TEST_ED25519_KEY(0x5C);
     CHECK(sizeof(ed_key) <= CRUX_ACCESS_KEY_SIZE_MAX);

@@ -43,7 +43,7 @@ MACRO = re.compile(r"\bCRUX_WEB_ROUTE(_BODY)?\s*\(")
 REDEFINED = re.compile(r"^[ \t]*#[ \t]*(define|undef)[ \t]+(CRUX_WEB_\w*)", re.MULTILINE)
 CONTINUATION = re.compile(r"\\\r?\n")
 PATH_PARAMS_MAX = 4
-# The routes of a packaged web folder (#189) are public and GET, and their set changes with every
+# The routes of a packaged web folder are public and GET, and their set changes with every
 # build of the frontend, so the reviewed list holds one entry for all of them. The packager's checks
 # and its hash list are what a person reviews for the content.
 BUNDLE_ROUTE_PREFIX = "crux_web_asset_route_"

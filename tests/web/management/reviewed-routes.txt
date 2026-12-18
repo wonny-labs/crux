@@ -1,5 +1,5 @@
-# The management suites' public and session-only routes: the session routes of #186, the status and
-# configuration routes of #187, and the session suites' test routes, which the shared test fixture
+# The management suites' public and session-only routes: the session routes, the status and
+# configuration routes, and the session suites' test routes, which the shared test fixture
 # links. The save route has a permission as its access class, so it is not listed.
 public POST /api/v1/session
 session DELETE /api/v1/session

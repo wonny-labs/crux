@@ -5,7 +5,7 @@ target_include_directories(crux_ssh_provider INTERFACE src)
 target_link_libraries(crux_ssh_provider INTERFACE crux::base)
 
 # The checks a provider applies to what a client sends, with no SSH library type, so that the Host tests
-# them (#192). A provider build compiles the same source: see ports/zephyr/provider_sources.cmake.
+# them. A provider build compiles the same source: see ports/zephyr/provider_sources.cmake.
 add_library(crux_ssh_wire STATIC src/crux_ssh_wire.c)
 target_link_libraries(crux_ssh_wire PUBLIC crux_ssh_provider)
 target_compile_options(crux_ssh_wire PRIVATE -Wall -Wextra -Wpedantic -Werror)

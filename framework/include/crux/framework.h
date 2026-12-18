@@ -35,6 +35,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     CRUX_FRAMEWORK_OK = 0,                   /* Startup ran; failed services were reported. */
     CRUX_FRAMEWORK_ERR_ALREADY_STARTED = -1, /* A second call; nothing ran. */
@@ -78,5 +82,9 @@ typedef enum {
     CRUX_FRAMEWORK_HEALTH_DEGRADED, /* running with a reported failure */
     CRUX_FRAMEWORK_HEALTH_FAILED,   /* start failed or stopped */
 } crux_framework_health_t;
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

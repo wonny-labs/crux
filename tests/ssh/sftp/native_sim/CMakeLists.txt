@@ -1,4 +1,4 @@
-# SFTP on native_sim: the wolfSSH provider of #192, the real entry points and access adapter, the real file
+# SFTP on native_sim: the wolfSSH provider, the real entry points and access adapter, the real file
 # service, and File on real FatFs over a RAM disk, for OpenSSH on the host to reach. Test only: the Access
 # ports and the host key are the test ones of tests/zephyr/ssh_provider. scripts/test-ssh-sftp-native.sh
 # drives it, and it refuses to start until the provider exists.

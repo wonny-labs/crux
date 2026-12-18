@@ -1,4 +1,4 @@
-"""The declared TLS profile in the web adapter's source, held by scripts/check-web-boundary.py (Issue #185).
+"""The declared TLS profile in the web adapter's source, held by scripts/check-web-boundary.py.
 
 A Mbed TLS run reads NET_IPPROTO_TLS_1_2 as a minimum and still negotiates TLS 1.3, so losing the listener's
 version or suite list would not show on the wire there. The check reads the source instead.
