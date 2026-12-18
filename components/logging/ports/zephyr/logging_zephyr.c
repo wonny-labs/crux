@@ -8,10 +8,8 @@
 /* Any tag that is not in CRUX_LOG_SOURCES prints under this source as "tag: text". */
 LOG_MODULE_REGISTER(crux_logging, LOG_LEVEL_DBG);
 
-/* Crux's own tags. Each prints as the Zephyr instance source crux.<area>, without the tag in the
- * text. A Zephyr source is a build-time object, so the tags are listed here and looked up at run
- * time. tests/build/test_logging_sources.py keeps this list equal to the tags that framework/ and
- * components/ pass to crux_log_write. */
+/* Crux's own tags, each printed as the instance source crux.<area> (docs/logging-contract.md).
+ * tests/build/test_logging_sources.py keeps the list equal to the tags that Crux writes. */
 #define CRUX_LOG_SOURCES(SOURCE)                                                                   \
     SOURCE("framework", framework)                                                                 \
     SOURCE("time", time)                                                                           \
