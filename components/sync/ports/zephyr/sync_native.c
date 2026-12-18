@@ -81,7 +81,7 @@ crux_status_t crux_mutex_impl_destroy(sync_native_mutex_t *mutex)
 }
 
 /* Keep the public initial/maximum order at the native boundary. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters) */
 crux_status_t crux_semaphore_impl_create(sync_native_semaphore_t *semaphore, uint32_t initial,
                                          uint32_t maximum)
 {

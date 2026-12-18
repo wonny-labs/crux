@@ -30,7 +30,7 @@
 #define CRUX_CLI_ACCOUNT_LIST_MAX 8u
 #endif
 /* The longest value of a configuration string, from the status and configuration proposal, and its
- * longest name. Issue #180 ties these to its own limits when it lands. */
+ * longest name. */
 #ifndef CRUX_CLI_CONFIG_STRING_MAX
 #define CRUX_CLI_CONFIG_STRING_MAX 128u
 #endif

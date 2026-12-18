@@ -397,7 +397,7 @@ static crux_update_result_t check_layout(const crux_update_source_t *source, att
 
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
 /* Copies into @p area the part of [start, start + size) that @p n bytes read at @p offset hold. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a window, then a chunk, in that order
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a window, then a chunk, in that order */
 static void copy_window(uint8_t *area, uint32_t start, uint32_t size, const uint8_t *data,
                         uint32_t offset, uint32_t n)
 {

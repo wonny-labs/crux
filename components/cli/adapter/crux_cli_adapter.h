@@ -2,7 +2,7 @@
  * @file
  * @brief Session entry points for channel adapters. Projects must not include this header.
  *
- * Crux code only: the serial console and the SSH adapter of Issue #193 link crux_cli_adapter
+ * Crux code only: the serial console and the SSH adapter link crux_cli_adapter
  * PRIVATE. Thread context only. The thread and the context belong to the caller, one per session,
  * so blocking one session never affects another. The contract never allocates.
  *

@@ -1,4 +1,4 @@
-# Owned by #194. The Host build and the Zephyr composition both read this list.
+# Owned by the SSH SFTP adapter. The Host build and the Zephyr composition both read this list.
 #
 # A composition sets CRUX_SSH_SFTP_FILE_SERVICE before including this file when its image holds the file
 # service, and that image then links crux_file_service and an access core. Without it SFTP is refused, so

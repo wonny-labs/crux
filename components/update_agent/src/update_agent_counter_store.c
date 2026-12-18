@@ -38,7 +38,7 @@ static uint32_t get_u32(const uint8_t *bytes)
            ((uint32_t)bytes[3] << 24);
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): fields in record order
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): fields in record order */
 void update_counter_record_encode(uint32_t copy, uint32_t slot, uint32_t sequence, uint32_t counter,
                                   uint8_t out[UPDATE_COUNTER_RECORD_SIZE])
 {
@@ -52,10 +52,10 @@ void update_counter_record_encode(uint32_t copy, uint32_t slot, uint32_t sequenc
     put_u32(&out[CRC_OFFSET], update_record_crc32(out, CRC_OFFSET));
 }
 
-// NOLINTBEGIN(bugprone-easily-swappable-parameters): fields in record order
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): fields in record order */
 bool update_counter_record_decode(const uint8_t bytes[UPDATE_COUNTER_RECORD_SIZE], uint32_t copy,
                                   uint32_t slot, uint32_t *sequence, uint32_t *counter)
-// NOLINTEND(bugprone-easily-swappable-parameters)
+/* NOLINTEND(bugprone-easily-swappable-parameters) */
 {
     if (get_u32(&bytes[CRC_OFFSET]) != update_record_crc32(bytes, CRC_OFFSET) ||
         get_u32(&bytes[0]) != UPDATE_COUNTER_RECORD_MAGIC ||
@@ -87,7 +87,7 @@ static bool geometry_ok(const update_counter_medium_t *medium)
     return area_size(medium) <= medium->page_size;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): copy, then slot, as in the record
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): copy, then slot, as in the record */
 bool update_counter_slot_offset(const update_counter_medium_t *medium, uint32_t copy, uint32_t slot,
                                 uint32_t *offset)
 {
@@ -101,7 +101,7 @@ bool update_counter_slot_offset(const update_counter_medium_t *medium, uint32_t 
     return true;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a range, then the byte it must hold
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a range, then the byte it must hold */
 static bool uniform(const uint8_t *bytes, uint32_t length, uint8_t value)
 {
     for (uint32_t i = 0; i < length; i++) {
@@ -112,7 +112,7 @@ static bool uniform(const uint8_t *bytes, uint32_t length, uint8_t value)
     return true;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): copy, then slot, as in the record
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): copy, then slot, as in the record */
 static bool read_slot(const update_counter_medium_t *medium, uint32_t copy, uint32_t slot,
                       slot_info_t *info)
 {
@@ -136,7 +136,7 @@ static bool read_slot(const update_counter_medium_t *medium, uint32_t copy, uint
 }
 
 /* Serial number arithmetic: whether @p a is newer than @p b. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the order is the comparison
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the order is the comparison */
 static bool newer(uint32_t a, uint32_t b)
 {
     uint32_t distance = a - b;
@@ -197,7 +197,7 @@ crux_update_port_counter_result_t update_counter_store_load(const update_counter
     return info.result;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the port fixes copy, then value
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the port fixes copy, then value */
 bool update_counter_store_store(const update_counter_medium_t *medium, uint32_t copy,
                                 uint32_t value)
 {

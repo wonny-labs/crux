@@ -1,4 +1,4 @@
-# Owned by #192.
+# Owned by the SSH access adapter.
 include(sources.cmake)
 add_library(crux_ssh_access STATIC ${CRUX_SSH_ACCESS_SOURCES})
 target_link_libraries(crux_ssh_access PRIVATE crux_ssh_adapter crux_access_adapter)

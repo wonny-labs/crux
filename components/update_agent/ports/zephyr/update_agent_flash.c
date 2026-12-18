@@ -119,7 +119,7 @@ bool crux_update_port_slot_sector_blank(crux_image_slot_t slot, uint32_t sector,
     return ok;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in update_agent_port.h
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in update_agent_port.h */
 bool crux_update_port_slot_write(crux_image_slot_t slot, uint32_t offset, const void *data,
                                  uint32_t length)
 {
@@ -132,7 +132,7 @@ bool crux_update_port_slot_write(crux_image_slot_t slot, uint32_t offset, const 
     return ok;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in update_agent_port.h
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in update_agent_port.h */
 bool crux_update_port_slot_read(crux_image_slot_t slot, uint32_t offset, void *data,
                                 uint32_t length)
 {
@@ -150,7 +150,7 @@ bool crux_update_port_slot_read(crux_image_slot_t slot, uint32_t offset, void *d
  * The running-image read of the security counter check: read only, from the partition that the
  * boot record names as running. Nothing here writes that partition.
  */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in update_agent_port.h
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in update_agent_port.h */
 bool crux_update_port_running_read(uint32_t offset, void *data, uint32_t length)
 {
     crux_image_boot_record_t record;
