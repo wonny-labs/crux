@@ -3,7 +3,7 @@
 
 It runs the functions in CMake's script mode, so it needs no Zephyr. A composition that passes the guard goes
 on to need a target, which script mode lacks, and that is the control: the guard let it through. The services
-composition of Issue #242 adds two refusals, test entropy in a build that is not a declared test image and a
+composition adds two refusals, test entropy in a build that is not a declared test image and a
 test random generator, and its C guard, entropy_guard.h, is compiled with each setting.
 """
 import subprocess

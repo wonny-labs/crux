@@ -31,7 +31,7 @@ void test_key_print_fingerprint(const test_key_t *key);
  * credential store on its PSA ports. format makes a file system on a disk that does not mount. */
 bool test_stored_host_key_load(crux_ssh_key_type_t type, bool format, test_key_t *key);
 
-/* test_sessions.c: stand-ins for the CLI of #193 and the SFTP adapter of #194. */
+/* test_sessions.c: stand-ins for the CLI and the SFTP adapter. */
 void test_sessions_fill(crux_ssh_callbacks_t *callbacks);
 void test_sessions_wait_for_stop(void);
 void test_print_measurements(void);

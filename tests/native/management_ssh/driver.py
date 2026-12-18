@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One native_sim image with HTTPS, the command line over SSH and SFTP, from outside (Issue #197).
+"""One native_sim image with HTTPS, the command line over SSH and SFTP, from outside.
 
 OpenSSH `ssh` and `sftp` and `curl` are the clients, and they reach one running image: the services image of
 tests/native/management_services with the wolfSSH provider beside the HTTPS listener, on the Wolf profile's real
@@ -609,7 +609,7 @@ def last_measure(run):
 
 
 def case_resource_use(run, clients):
-    # The deepest key exchange of #192's measurements, so that the stack figure covers it too.
+    # The deepest key exchange of the wolfSSH provider's measurements, so that the stack figure covers it too.
     done, _ = clients.key_run("help", extra=["-o", "KexAlgorithms=ecdh-sha2-nistp256"])
     check(done.returncode == 0, "ssh: a login with the ecdh-sha2-nistp256 key exchange works too")
     time.sleep(3)

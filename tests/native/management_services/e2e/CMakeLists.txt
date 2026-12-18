@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# The services image of Issue #242 with a built web example packaged in it, for the browser cases of
-# Issue #220. The same composition, providers, routes and HTTPS listener as ../CMakeLists.txt; what
+# The services image with a built web example packaged in it, for the browser cases. The same composition, providers, routes and HTTPS listener as ../CMakeLists.txt; what
 # differs is declared in src/main.c and e2e.conf: the accounts and parameters that the shared browser
 # cases were written for, a shortened idle limit, the default response deadline, and the folder.
 #

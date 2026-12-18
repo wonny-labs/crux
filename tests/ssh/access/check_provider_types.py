@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Issue #192: SSH library types stay in the provider and in the file port.
+"""SSH library types stay in the provider and in the file port.
 
 Provider and port are the only places under components/ that may name wolfSSH or include its headers.
 wolfCrypt is not listed here: the TLS provider and the PSA ports have their own rules. Comments do not

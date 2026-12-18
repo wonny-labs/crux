@@ -1,5 +1,5 @@
 /*
- * The host key guard of the SSH composition (Issue #197). The composition holds the host key in
+ * The host key guard of the SSH composition. The composition holds the host key in
  * test form: the credential store generates it from test entropy, and the provider borrows it from
  * a static buffer that is never wiped, for the life of the process. No product handling of the host
  * key is defined, so this form must never reach a build that is not a declared native_sim test

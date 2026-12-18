@@ -33,7 +33,7 @@ ZEPHYR_PREREQUISITES = {
     "board targets": ZEPHYR_DOCS + "hardware/porting/board_porting.html#board-terminology",
 }
 # The two first-success steps of the tutorial. getting-started.md (the normal path) and build.md link these anchors;
-# README.md and docs/README.md will link them (#704).
+# README.md and docs/README.md link them.
 FIRST_SUCCESS = {
     "linux": "2-run-hello-crux-on-linux",
     "zephyr": "7-run-hello-crux-on-native_sim",

@@ -1,5 +1,5 @@
 /*
- * Runs the real entry points of Issue #193 through the fake provider and its scripted client. The
+ * Runs the real SSH entry points through the fake provider and its scripted client. The
  * fake runs each session on the calling thread, inside channel_request. A shim between the entry
  * points and the fake counts calls and injects what the fake cannot do on its own.
  *

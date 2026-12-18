@@ -24,29 +24,29 @@ add_library(web_cpp_headers OBJECT cpp_headers.cpp)
 target_link_libraries(web_cpp_headers PRIVATE crux_web_adapter crux_web_api)
 target_compile_options(web_cpp_headers PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-# The session module on the real web and Access cores (Issue #186).
+# The session module on the real web and Access cores.
 if(TARGET crux::thread)
     add_subdirectory(session)
 endif()
 
-# The packaged web assets (Issue #189) on the same core and fake transport.
+# The packaged web assets on the same core and fake transport.
 add_subdirectory(assets)
 
-# The small example project of Issue #220: a page and a route of its own, with no native header.
+# The small example project: a page and a route of its own, with no native header.
 add_subdirectory(project_sample)
 
-# The status and configuration routes on the real services (Issue #187).
+# The status and configuration routes on the real services.
 if(TARGET crux::thread AND TARGET crux_config_service_fake_events AND TARGET crux_mgmt_status_core
    AND TARGET crux_mgmt_status_fake_sources)
     add_subdirectory(management)
 endif()
 
-# GET and PUT /api/v1/network over the network settings service (Issue #213).
+# GET and PUT /api/v1/network over the network settings service.
 if(TARGET crux::thread AND TARGET network_settings_test_fixture AND TARGET crux_mgmt_status_api)
     add_subdirectory(network)
 endif()
 
-# GET and POST /api/v1/system/reboot over the reboot service (Issue #214).
+# GET and POST /api/v1/system/reboot over the reboot service.
 if(TARGET crux::thread AND TARGET reboot_test_fixture)
     add_subdirectory(reboot)
 endif()

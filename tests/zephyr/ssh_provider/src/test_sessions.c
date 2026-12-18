@@ -1,5 +1,5 @@
 /*
- * Stand-ins for the CLI of #193 and the SFTP adapter of #194, so that OpenSSH can exercise the
+ * Stand-ins for the CLI and the SFTP adapter, so that OpenSSH can exercise the
  * channel functions, the exit status and the close. TEST ONLY: none of these commands exists in
  * Crux.
  */
