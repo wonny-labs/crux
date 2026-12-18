@@ -144,7 +144,7 @@ class RunStep(unittest.TestCase):
         self.addCleanup(self.fakes.close)
 
     def test_init_then_start_passes_and_the_simulation_stops_at_a_time_limit(self):
-        self.fakes.image(["<inf> crux_logging: framework: step", "<inf> crux_logging: product: init",
+        self.fakes.image(["<inf> crux.framework: step", "<inf> crux_logging: product: init",
                           "<inf> crux_logging: product: start"])
         result = self.fakes.run("run")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
