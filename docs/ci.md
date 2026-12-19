@@ -222,7 +222,7 @@ Sources: [`archiveArtifacts`](https://www.jenkins.io/doc/pipeline/steps/core/) (
 | 6 | Security Scan | No content yet |
 | 7 | Package | No content yet |
 | 8 | Sign | No content yet |
-| 9 | Publish | No content yet |
+| 9 | Publish | Provisional: in a build of `main` with the settings of [Azure Artifacts](#azure-artifacts) set, sends this build's archived JUnit reports and SBOMs to an Azure Artifacts feed as one Universal Package; otherwise not built |
 
 The job stages keep the job ids as their names, for example `Build and Test / zephyr-io`.
 
@@ -246,7 +246,7 @@ The job stages keep the job ids as their names, for example `Build and Test / ze
 | 6 | Security Scan | `off` | No content yet |
 | 7 | Package | `off` | No content yet |
 | 8 | Sign | `off` | No content yet |
-| 9 | Publish | `off` | No content yet |
+| 9 | Publish | `warning` | The artefact process is provisional, so a failed upload must not fail a `main` build yet; without its settings the stage is not built and changes nothing |
 
 Rules:
 
@@ -255,7 +255,7 @@ Rules:
 - A switch other than `blocking`, `warning` or `off`, or a switch for a name that is not a stage, fails the build before any stage runs: the `when` of Checkout, the first stage, checks every switch.
 - An abort or a timeout still stops the build in `warning` mode.
 - The build log ends with every stage's switch.
-- A job stage whose tier selects no check shows as not built (grey) and sets nothing up; the build result stays as it is.
+- A job stage whose tier selects no check shows as not built (grey) and sets nothing up; the build result stays as it is. Publish does the same when it has nothing to do.
 
 To change a switch, edit `stageModes()` and the defaults in [`tests/build/test_jenkins_pipeline.py`](../tests/build/test_jenkins_pipeline.py) in the same change; that test also keeps the table above equal to the file.
 To give a stage content, remove it from `stagesWithoutContent()`, replace its `noContent` step with a call of a repository script, and update the two tables.
@@ -310,6 +310,7 @@ Replace every `example` value with your own. This repository holds no host name,
    | Pull and push the CI image | Username with password | `example-registry` | `CRUX_CI_REGISTRY_CREDENTIALS` |
    | SonarCloud token | Secret text | `example-sonar-token` | `CRUX_SONAR_CREDENTIALS` |
    | Organisation root CA | Secret file | `example-org-ca` | `CRUX_CI_ORG_CA_CREDENTIALS` |
+   | Publish to Azure Artifacts (optional) | Secret text: an Azure DevOps personal access token ([Azure Artifacts](#azure-artifacts)) | `example-azure-artifacts` | `CRUX_AZURE_ARTIFACTS_CREDENTIALS` |
 
    The repository credential of the branch source also checks out the sources. To check out over SSH instead, add the behaviour **Checkout over SSH** with an SSH username with private key credential; the scan still uses the token. These kinds follow the plugin's [user guide](https://github.com/jenkinsci/bitbucket-branch-source-plugin/blob/master/docs/USER_GUIDE.adoc).
 4. **Triggers.** Bitbucket Cloud sends its webhooks from Atlassian's network to `<Jenkins URL>/bitbucket-scmsource-hook/notify`, so that URL must be reachable from the internet, and your firewall may have to allow Bitbucket Cloud's IP addresses ([Manage webhooks](https://support.atlassian.com/bitbucket-cloud/docs/manage-webhooks/)). Jenkins registers the webhooks itself when **Manage hooks** is on in the Bitbucket endpoint of the system configuration; its credential then also needs read and write access to webhooks. When Bitbucket Cloud cannot reach Jenkins, turn on **Scan Multibranch Pipeline Triggers**, **Periodically if not otherwise run** in the job instead ([Multibranch Pipelines](https://www.jenkins.io/doc/book/pipeline/multibranch/)); a build then starts up to one interval after a push. Do not turn on the webhook's **Skip certificate verification**; give Jenkins a publicly trusted certificate.
@@ -317,6 +318,7 @@ Replace every `example` value with your own. This repository holds no host name,
 6. **CA.** Where a proxy re-signs HTTPS, the agent itself must trust your root CA: its operating system trust store for checkout and the pre-check, and the Docker daemon for image pulls. For the CI image, set `CRUX_CI_ORG_CA_CREDENTIALS` ([Organisation CA](#organisation-ca)).
 7. **Registry.** The image's base comes from `mcr.microsoft.com`. Behind a mirror, set `CRUX_PRECHECK_REGISTRY_URL` to it. Setting up the registry for the CI image is your organisation's task; give the pipeline its address in `CRUX_CI_REGISTRY`.
 8. **SonarCloud.** Do the steps in [Before the first analysis](#before-the-first-analysis).
+   **Azure Artifacts** is optional and provisional: leave its variables unset until [Azure Artifacts](#azure-artifacts) is set up.
 9. **Stage switches.** Start with the defaults. Run the pre-check on each agent, then build a branch and a change request before relying on the job. Until SonarCloud is set up, Code Analysis and Quality Gate fail in `warning` mode, so a build whose other stages pass ends `UNSTABLE`, not `SUCCESS`; that result is expected ([Stage switches](#stage-switches)).
 
 ### CI image
@@ -385,6 +387,39 @@ A change request passes `sonar.pullrequest.key`, `.branch` and `.base` from the 
 
 Which subscription plan, gate mode and scope apply are open decisions; see [Limits](#limits).
 
+### Azure Artifacts
+
+Status: provisional. The Publish stage is a mechanism only. What Crux and its products publish, the feeds, package names, versions and who promotes or deletes packages are not decided yet, and Azure Artifacts is not yet set up for this platform. Until the variables below are set, the stage does nothing.
+
+**What it does.** In a build of `main` with every required variable set, the Publish stage takes an agent labelled `azure-cli`, checks the repository out, copies this build's archive ([Archived files](#archived-files)) into `build/publish/archive/` with the `unarchive` step, and runs [`scripts/ci/jenkins/publish-azure-artifacts.sh`](../scripts/ci/jenkins/publish-azure-artifacts.sh) with the commit of the checkout. The script copies the allowed files below into a fresh `build/publish/package/` and sends that folder as one Universal Package with `az artifacts universal publish`.
+
+**What the package holds.** Only these archive paths, unchanged; each is there when the build wrote it:
+
+- `build/ci/*.junit.xml`: the JUnit report of each job;
+- `build/base/spdx/`, `build/zephyr/core-product/spdx/`, `build/zephyr/core-product/spdx3/` and `web/crux-web.cdx.json`: the SBOMs.
+
+The check logs (`build/ci/logs/`), the SonarCloud files (`build/ci/sonar/`) and `build/ci/ci-image.txt` stay in Jenkins, because they can carry agent paths, site URLs and the registry address. An archive with none of the allowed files fails the stage.
+
+**When it does nothing.** A change request build (forks included), a build of another branch, or a build where a required variable is empty marks the stage not built (grey), prints why, and takes no agent; the build result stays as it is. A failure in the stage marks the build `UNSTABLE` ([Stage switches](#stage-switches)). When the variables are set but no agent has the label `azure-cli`, the stage waits in the queue until the 3-hour build timeout aborts the build, so set up the agent before the variables.
+
+**Version.** `<MAJOR.MINOR.PATCH from components/base/include/crux/version.h>-ci.<build number>.g<first 12 hex digits of the commit>`, for example `1.4.2-ci.57.g0123456789ab`. It is unique per build of `main` and names the commit; the package description holds the full commit. A version that exists already cannot be published again, so a re-created `main` job whose build numbers start again fails until the version changes. This scheme is provisional too.
+
+| Environment variable | Effect |
+| --- | --- |
+| `CRUX_AZURE_ARTIFACTS_ORGANIZATION` | Required. The organisation URL, `https://dev.azure.com/<organisation>` |
+| `CRUX_AZURE_ARTIFACTS_PROJECT` | The project of a project-scoped feed. Empty: a feed of the organisation |
+| `CRUX_AZURE_ARTIFACTS_FEED` | Required. The feed name |
+| `CRUX_AZURE_ARTIFACTS_PACKAGE` | Required. The package name: lowercase letters and digits, separated by single dashes, underscores or periods |
+| `CRUX_AZURE_ARTIFACTS_CREDENTIALS` | Required. ID of the secret text credential with the token. The pipeline binds it as `AZURE_DEVOPS_EXT_PAT` only around the publish script, on the agent; it never reaches a job container |
+
+**What Azure DevOps must provide.** Universal Packages exist in Azure DevOps Services only, not in Azure DevOps Server; this section assumes Services.
+
+1. A feed for Crux, its organisation and project, and the package name, once the artefact process is agreed.
+2. An identity with the **Feed Publisher (Contributor)** role on that feed, and a personal access token of it, scoped to that organisation with **Packaging (read and write)** only and a short lifetime, stored as the Jenkins credential above, with an owner who rotates it. Feed Owners can delete packages, and Project Collection Administrators and Azure Artifacts Administrators are Feed Owners of every feed in the project, so keep these roles to few people.
+3. Agents labelled `azure-cli` with the Azure CLI 2.10.1 or later and its `azure-devops` extension 0.14.0 or later installed. On its first publish the CLI downloads a helper tool, ArtifactTool, from a URL that the service returns; allow that download, or install the tool on the agent and set `AZURE_DEVOPS_EXT_ARTIFACTTOOL_OVERRIDE_PATH` in the agent's environment.
+
+Not covered yet: installing pip or npm packages through a feed, signing, promotion to a feed view, firmware images and the long-term record of release evidence.
+
 ### Common errors
 
 | Message or symptom | Cause | Action |
@@ -411,6 +446,11 @@ Which subscription plan, gate mode and scope apply are open decisions; see [Limi
 | `Stage '<stage>' has no content yet, so it cannot be blocking` | A stage without content was switched on | Set it to `off` in `stageModes()` |
 | Build `UNSTABLE` with `Stage '<stage>' is off` | A stage with content is switched off | Set it to `blocking` or `warning` when its checks should run |
 | Every full check runs on a change request | The checkout lacks the target branch, so the change is unknown | Make the branch source fetch the target branch |
+| Publish not built: `Azure Artifacts is not set up (unset: ...)` | Expected until Azure Artifacts is set up for Crux | Set the named variables ([Azure Artifacts](#azure-artifacts)) |
+| `this agent has no Azure CLI (az)` or `lacks the azure-devops extension` | The `azure-cli` agent lacks the tools | Install the Azure CLI and its `azure-devops` extension on the agent |
+| `nothing to publish: build/publish/archive holds no JUnit report or SBOM` | Build and Test was off or archived nothing | Read the Build and Test stages |
+| `GIT_COMMIT is ''` | The checkout returned no commit | Check that the branch source is Git; read the Publish stage log |
+| `the publish to Azure Artifacts failed with exit status <n>` | Wrong feed or project, a token without the permission, or a version that exists already | Read the Azure CLI output above the message |
 
 ### Limits
 
@@ -422,7 +462,10 @@ The Jenkinsfile has not run on a Jenkins server. These points are unverified:
 - how each Jenkins view shows a skipped, `NOT_BUILT` or `UNSTABLE` stage, and whether `catchError` accepts `NOT_BUILT` as a stage result;
 - whether `agent { node { label '' } }` takes any agent, and whether the later stages see the `CRUX_CI_IMAGE` that Prepare CI Image sets;
 - an agent that runs in a container is not supported, because the mount of the stage workspace can hide the checkout (inferred, not tested); the stage workspace and cache mounts have not been tried on a real agent, and their `z` option not on an SELinux host;
-- whether `waitForQualityGate` finds the analysis when the scanner's working directory is `build/sonar-work`.
+- whether `waitForQualityGate` finds the analysis when the scanner's working directory is `build/sonar-work`;
+- the Publish stage: whether `unarchive` with the pattern `**` copies every archived file of the build, whether the map that `checkout scm` returns holds `GIT_COMMIT` for the Bitbucket source, whether `az artifacts universal publish` and its ArtifactTool accept the token from `AZURE_DEVOPS_EXT_PAT` on a Jenkins agent, and what the Azure CLI prints; the script was tested only with a stub `az`, and no Azure Artifacts feed was used.
+
+Each branch and change request build runs its own branch's `Jenkinsfile`, so a branch that changes the `Jenkinsfile` could bind any credential its job can see, the Azure Artifacts token included (inferred, not verified on a server). The check for `main` prevents mistakes, not misuse; a token with the smallest scope and a short lifetime limits the damage.
 
 Other open items:
 
@@ -487,6 +530,15 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 | `webhook` mode with `withSonarQubeEnv` and `waitForQualityGate` | Documented but optional: [Jenkins pipeline pause](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/ci-based-analysis/jenkins/pipeline-pause/); it needs a paid plan and a webhook |
 | New code definition **Previous version** with `sonar.projectVersion` | Documented but optional: [About new code](https://docs.sonarsource.com/sonarqube-cloud/standards/about-new-code/); no organisation default is set |
 | Built-in Sonar way gate | Standard: SonarCloud's default quality gate ([Introduction to quality gates](https://docs.sonarsource.com/sonarqube-cloud/standards/managing-quality-gates/introduction-to-quality-gates/)) |
+| Publish with `az artifacts universal publish`: organisation, feed, package name, version, folder, and `--project` with `--scope project` for a project-scoped feed; Azure DevOps Services only; CLI 2.10.1 and extension 0.14.0 or later | Standard: [Publish Universal Packages](https://learn.microsoft.com/en-us/azure/devops/artifacts/quickstarts/universal-packages), [`az artifacts universal`](https://learn.microsoft.com/en-us/cli/azure/artifacts/universal) |
+| Package name and version rules: lowercase, no build metadata (`+`), SemVer 2.0 | Standard: [Publish Universal Packages](https://learn.microsoft.com/en-us/azure/devops/artifacts/quickstarts/universal-packages), [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). The `-ci.<build>.g<commit>` pre-release form is this project's provisional choice |
+| Token in `AZURE_DEVOPS_EXT_PAT` for a non-interactive CLI | Documented but optional: [Sign in with a personal access token](https://learn.microsoft.com/en-us/azure/devops/cli/log-in-via-pat). Microsoft prefers Microsoft Entra tokens or a service principal over tokens for automation ([Use personal access tokens](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate)); a service principal with this command is not verified, so changing to one is an open decision. The token scope is **Packaging (read and write)** ([OAuth scopes](https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/oauth)) |
+| Feed Publisher (Contributor) to publish; only Feed Owners delete | Standard: [Manage permissions](https://learn.microsoft.com/en-us/azure/devops/artifacts/feeds/feed-permissions) |
+| ArtifactTool downloaded on first use; `AZURE_DEVOPS_EXT_ARTIFACTTOOL_OVERRIDE_PATH` names a local copy | Documented but optional: the CLI extension's source ([`artifacttool_updater.py`](https://github.com/Azure/azure-devops-cli-extension/blob/master/azure-devops/azext_devops/dev/common/artifacttool_updater.py), [`const.py`](https://github.com/Azure/azure-devops-cli-extension/blob/master/azure-devops/azext_devops/dev/common/const.py)); not in the Microsoft Learn pages read |
+| Token bound with `withCredentials` around one single-quoted `sh` step | Standard: [Credentials Binding](https://www.jenkins.io/doc/pipeline/steps/credentials-binding/) (the variable exists only inside the block; single quotes let the shell, not Groovy, expand the secret) |
+| The build's archived files copied with `unarchive`, then an allow-list of JUnit reports and SBOMs copied into the package | Documented but optional: [Pipeline basic steps](https://www.jenkins.io/doc/pipeline/steps/workflow-basic-steps/) names the step without a description; its source copies from the current build and fails when nothing matches ([`ArtifactUnarchiverStepExecution.java`](https://github.com/jenkinsci/workflow-basic-steps-plugin/blob/master/src/main/java/org/jenkinsci/plugins/workflow/steps/ArtifactUnarchiverStepExecution.java)). Rejected: `stash` in each job stage, which the same page advises against for more than a few megabytes, and the Copy Artifact plugin, a new plugin to install. The allow-list is this project's choice |
+| The commit passed with `def scmVars = checkout scm` and `withEnv` | Documented but optional: in a `node` block, `checkout` returns the SCM variables and does not set them in the build's environment ([`SCMStep.java`](https://github.com/jenkinsci/workflow-scm-step-plugin/blob/master/src/main/java/org/jenkinsci/plugins/workflow/steps/scm/SCMStep.java)); the Git plugin lists `GIT_COMMIT` among its variables ([Git plugin](https://plugins.jenkins.io/git/)). Not verified on a server |
+| Publish only from `main`, never from a change request | Project-specific workaround, matching the CI image push. A `node` step inside the stage, after the check, so that an untrusted or unset build never waits for an `azure-cli` agent; the `when` of every stage holds only its switch ([Stage switches](#stage-switches)) |
 
 ### Copies without .github/
 
