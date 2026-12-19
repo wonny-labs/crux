@@ -57,7 +57,7 @@ The [J-Link board route](../board-jlink-usbipd.md) guide gives the steps, lists 
    The J-Link's node was `crw-rw-rw-` owned by `root` before the rule applied, and `crw-rw----` with owner `root` and group `plugdev` after a reattach. The container can open either.
 3. Optional: put `JLink_Linux_<version>_x86_64.deb` in `.devcontainer/jlink/packages/`. The Dev Container build downloads the pinned version by itself ([guide](../board-jlink-usbipd.md#steps)).
 4. VS Code: **Dev Containers: Rebuild and Reopen in Container**.
-5. In the container, from the repository root `/workspace/crux`, where every command below runs: `lsusb -d 1366:` lists the J-Link, `id -nG` includes `plugdev`, and `command -v JLinkExe JLinkGDBServer` finds both tools. The Cortex-Debug profiles also need `JLinkGDBServerCLExe`.
+5. In the container, from the repository root `/workspace/crux`, where every command below runs: `lsusb -d 1366:` lists the J-Link, `id -nG` includes `plugdev`, and `command -v JLinkExe JLinkGDBServer` finds both tools. The debug profiles start `JLinkGDBServer` through `west debugserver`.
 6. Connection check, with the switches and jumpers above: `printf 'exit\n' | JLinkExe -nogui 1 -if swd -speed 100 -device MIMXRT1062xxx6A -autoconnect 1` shows `VTref` of about 3.3 V and `Found Cortex-M7`.
 7. Build and flash the Time sample:
 
@@ -87,20 +87,27 @@ See the [debug build script](../../scripts/build-debug-target.sh) and [physical 
 ### VS Code debug profiles
 
 [`.vscode/launch.json`](../../.vscode/launch.json) has three Cortex-Debug profiles.
-All three debug `build/zephyr/mimxrt1060_evk_B_qspi--current/zephyr/zephyr.elf`.
+All three debug `build/zephyr/current/zephyr/zephyr.elf`.
+This board is the default; to debug another board, choose it with `west config build.board` ([build guide](../build.md#native_sim-and-the-board-in-vs-code)).
 
-After each successful build, `scripts/build-debug-target.sh` points the link `build/zephyr/mimxrt1060_evk_B_qspi--current` at the build directory it has just built, whichever application and options it built, and prints the link's path.
+After each successful build, `scripts/build-debug-target.sh` points the link `build/zephyr/current` at the build directory it has just built, whichever board, application and options it built, and prints the link's path.
 A failed build leaves the link as it was.
 So the profiles debug the image that `build-debug-target.sh` built last, and one set of profiles serves every sample.
 Other builds, such as the `west build` of [tutorial step 14](../tutorial.md#14-flash-hello-crux), do not move the link.
 
+**Board: Debug** and **Board: Attach** first start the hidden task **Board: GDB server**: it checks for the probe, then runs `west debugserver --no-rebuild -d build/zephyr/current -r jlink`.
+Without `--no-rebuild`, `west debugserver` would first rebuild the build behind the link; with it, the attach profiles leave the build as it is.
+West starts the J-Link GDB Server in the container on port 2331, with the J-Link device that the board's Zephyr files give the build (`MIMXRT1062xxx6A` here), SWD and the speed `auto`.
+The server stops when the debug session ends.
+The profiles connect to it as Cortex-Debug's `external` server type and send the J-Link commands of Cortex-Debug's own `jlink` server type to download and reset.
+
 | Profile | What it does |
 | --- | --- |
-| **Board: Debug** | Runs the task **Board: Build**, which asks for the sample directory to debug, relative to the repository. Press Enter to accept `samples/hello_crux/zephyr`, or type another directory, such as `samples/time/shell/zephyr`. The task builds that sample with `--app`; the profile then downloads the image through the J-Link GDB Server in the container, resets the board and stops at `main` |
-| **Board: Attach** | Connects through the J-Link GDB Server in the container to the image already running, without build, reset or download. It cannot stop at `main`, which has already run. Connecting may still halt the target |
+| **Board: Debug** | Runs the task **Board: Build**, which asks for the sample directory to debug, relative to the repository. Press Enter to accept `samples/hello_crux/zephyr`, or type another directory, such as `samples/time/shell/zephyr`. The task builds that sample with `--app`; the profile then starts the GDB server, downloads the image, resets the board and stops at `main` |
+| **Board: Attach** | Starts the GDB server and connects to the image already running, without build, reset or download. It cannot stop at `main`, which has already run. Connecting may still halt the target |
 | **Board: Attach (external)** | Like **Board: Attach**, through a J-Link GDB Server that runs on the host on port 2331 (see [Known limits](#known-limits)) |
 
-The two attach profiles do not build: the image on the board must be the one behind the link. The task **Board: Flash** flashes that image, and **Board: Clean** deletes `build/zephyr/mimxrt1060_evk_B_qspi`, the debug builds beside it and the link ([VS Code tasks](../build.md#vs-code)). VS Code does not remember the last directory typed into the prompt; it offers `samples/hello_crux/zephyr` each time. The settings the J-Link profiles share are listed in the [J-Link board route](../board-jlink-usbipd.md#the-dev-container-and-the-board).
+The two attach profiles do not build: the image on the board must be the one behind the link. The task **Board: Flash** flashes that image, and **Board: Clean** deletes `build/zephyr/mimxrt1060_evk_B_qspi`, the debug builds beside it and the link when it points into them ([VS Code tasks](../build.md#vs-code)). VS Code does not remember the last directory typed into the prompt; it offers `samples/hello_crux/zephyr` each time. The settings the J-Link profiles share are listed in the [J-Link board route](../board-jlink-usbipd.md#the-dev-container-and-the-board).
 
 ### Debug builds of other applications
 

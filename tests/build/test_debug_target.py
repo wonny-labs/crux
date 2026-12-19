@@ -2,7 +2,7 @@
 import json
 import os
 from pathlib import Path
-import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -10,8 +10,15 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 FRAGMENT = REPO / "scripts/debug-optimizations.conf"
 
-# Records its arguments, then makes the ELF that the script expects, or fails when told to.
+# Answers "west config build.board" from FAKE_WEST_BOARD, as west does: the value, or nothing and
+# exit 1 when it is not set. Otherwise records its arguments, then makes the ELF that the script
+# expects, or fails when told to.
 FAKE_WEST = """#!/bin/sh
+if [ "$1" = config ]; then
+    [ -n "${FAKE_WEST_BOARD:-}" ] || exit 1
+    printf '%s\\n' "$FAKE_WEST_BOARD"
+    exit 0
+fi
 printf '%s\\n' "$@" > "$FAKE_WEST_LOG"
 if [ -n "${FAKE_WEST_FAIL:-}" ]; then exit 37; fi
 while [ $# -gt 0 ]; do
@@ -36,8 +43,9 @@ class DebugTargetTests(unittest.TestCase):
                             "samples/boards/nxp/mimxrt1060_evk/sd_card_file"):
             (self.repo / application).mkdir(parents=True)
             (self.repo / application / "CMakeLists.txt").write_text("")
-        (self.repo / "scripts").mkdir()
-        for name in ("build-debug-target.sh", "select-clangd-database.sh", "debug-optimizations.conf"):
+        (self.repo / "scripts/lib").mkdir(parents=True)
+        for name in ("build-debug-target.sh", "select-clangd-database.sh", "debug-optimizations.conf",
+                     "lib/board.sh"):
             (self.repo / "scripts" / name).write_text((REPO / "scripts" / name).read_text())
             (self.repo / "scripts" / name).chmod(0o755)
         subprocess.check_call(["git", "-C", str(self.repo), "init", "-q"])
@@ -49,7 +57,10 @@ class DebugTargetTests(unittest.TestCase):
         self.log = root / "west.log"
 
     def run_script(self, *arguments, **extra_environment):
-        environment = dict(os.environ, CRUX_WORKSPACE=str(self.workspace),
+        # CI jobs set CRUX_BOARD_TARGET; a test sets it, or west's build.board, only when it means to.
+        inherited = {key: value for key, value in os.environ.items()
+                     if key not in ("CRUX_BOARD_TARGET", "FAKE_WEST_BOARD")}
+        environment = dict(inherited, CRUX_WORKSPACE=str(self.workspace),
                            PATH=f"{self.bin}:{os.environ['PATH']}", FAKE_WEST_LOG=str(self.log),
                            **extra_environment)
         return subprocess.run(["bash", str(self.repo / "scripts/build-debug-target.sh"), *arguments],
@@ -105,15 +116,59 @@ class DebugTargetTests(unittest.TestCase):
         self.assertFalse(any("EXTRA_CONF_FILE" in argument for argument in arguments))
 
     def test_rejects_bad_arguments_without_building(self):
-        for arguments in ((), ("--app", "samples/time/shell/zephyr"), ("board", "--unknown"),
-                          ("board", "--app"), ("board", "--app", "samples/missing")):
+        for arguments in (("",), ("board", "--unknown"), ("board", "--app"),
+                          ("board", "--app", "samples/missing"), ("--clean", "board")):
             with self.subTest(arguments=arguments):
                 result = self.run_script(*arguments)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertFalse(self.log.exists())
 
+    def test_rejects_a_board_that_is_not_a_board_target_without_building(self):
+        # The board names a folder below build/zephyr, so it must be board[@revision][/qualifiers],
+        # and not the name of the current build link.
+        for board in (".", "..", "../linux", ".hidden", "a b", "current"):
+            with self.subTest(board=board):
+                result = self.run_script(board)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse(self.log.exists())
+                result = self.run_script(CRUX_BOARD_TARGET=board)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse(self.log.exists())
+
+    def built_board(self):
+        arguments = self.west_arguments()
+        return arguments[arguments.index("-b") + 1], arguments[arguments.index("-d") + 1]
+
+    def test_without_a_board_argument_it_builds_the_board_of_west_config(self):
+        # The developer's own choice: west config build.board (Zephyr, "Setting a Default Board").
+        result = self.run_script("--app", "samples/hello_crux/zephyr",
+                                 FAKE_WEST_BOARD="mimxrt1180_evk/mimxrt1189/cm33")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.built_board(),
+                         ("mimxrt1180_evk/mimxrt1189/cm33", str(self.repo / "build/zephyr"
+                          / "mimxrt1180_evk_mimxrt1189_cm33--samples_hello_crux_zephyr")))
+
+    def test_without_any_board_choice_it_builds_the_default_board(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.built_board(),
+                         ("mimxrt1060_evk@B//qspi", str(self.repo / "build/zephyr/mimxrt1060_evk_B_qspi")))
+
+    def test_crux_board_target_wins_over_west_config(self):
+        # The same order as scripts/framework/build-board.sh, so both sets of VS Code tasks agree.
+        result = self.run_script(CRUX_BOARD_TARGET="mimxrt1170_evk@A/mimxrt1176/cm7",
+                                 FAKE_WEST_BOARD="mimxrt1180_evk/mimxrt1189/cm33")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.built_board()[0], "mimxrt1170_evk@A/mimxrt1176/cm7")
+
+    def test_the_board_argument_wins_over_every_other_choice(self):
+        result = self.run_script("mimxrt1060_evk@B//qspi", CRUX_BOARD_TARGET="mimxrt1170_evk@A/mimxrt1176/cm7",
+                                 FAKE_WEST_BOARD="mimxrt1180_evk/mimxrt1189/cm33")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.built_board()[0], "mimxrt1060_evk@B//qspi")
+
     def current_link(self):
-        return self.repo / "build/zephyr/mimxrt1060_evk_B_qspi--current"
+        return self.repo / "build/zephyr/current"
 
     def test_each_successful_build_points_the_current_link_at_its_directory(self):
         # The VS Code profiles debug the ELF behind this link, so they follow the last build.
@@ -129,8 +184,66 @@ class DebugTargetTests(unittest.TestCase):
         self.assertEqual(os.readlink(link), "mimxrt1060_evk_B_qspi--samples_hello_crux_zephyr")
         self.assertTrue((link / "zephyr/zephyr.elf").is_file())
         self.assertEqual(sorted(path.name for path in link.parent.iterdir()),
-                         ["mimxrt1060_evk_B_qspi", "mimxrt1060_evk_B_qspi--current",
+                         ["current", "mimxrt1060_evk_B_qspi",
                           "mimxrt1060_evk_B_qspi--samples_hello_crux_zephyr"])
+
+        # One link for every board: a build of another board moves it there.
+        result = self.run_script("mimxrt1180_evk/mimxrt1189/cm33")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.readlink(link), "mimxrt1180_evk_mimxrt1189_cm33")
+
+    def make_build_tree(self):
+        zephyr = self.repo / "build/zephyr"
+        for name in ("mimxrt1060_evk_B_qspi", "mimxrt1060_evk_B_qspi--samples_hello_crux_zephyr",
+                     "mimxrt1060_evk_B_qspi--samples_hello_crux_zephyr--og", "networking-evkb",
+                     "mimxrt1060_evk_B_qspi_other", "mimxrt1180_evk_mimxrt1189_cm33"):
+            (zephyr / name / "zephyr").mkdir(parents=True)
+            (zephyr / name / "zephyr/zephyr.elf").write_text("elf")
+        # The link that this script wrote before the board became a west config choice.
+        (zephyr / "mimxrt1060_evk_B_qspi--current").symlink_to("mimxrt1060_evk_B_qspi")
+        for name in ("native_sim/zephyr", "linux/debug", "hello_crux_evkb"):
+            (self.repo / "build" / name).mkdir(parents=True)
+        return zephyr
+
+    def test_clean_removes_only_the_debug_builds_of_the_board_and_the_link_into_them(self):
+        zephyr = self.make_build_tree()
+        self.current_link().symlink_to("mimxrt1060_evk_B_qspi--samples_hello_crux_zephyr")
+        result = self.run_script("mimxrt1060_evk@B//qspi", "--clean")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(p.name for p in zephyr.iterdir()),
+                         ["mimxrt1060_evk_B_qspi_other", "mimxrt1180_evk_mimxrt1189_cm33", "networking-evkb"])
+        for name in ("native_sim/zephyr", "linux/debug", "hello_crux_evkb"):
+            self.assertTrue((self.repo / "build" / name).is_dir(), name)
+        self.assertFalse(self.log.exists())
+        # Nothing left to clean is not an error.
+        self.assertEqual(self.run_script("mimxrt1060_evk@B//qspi", "--clean").returncode, 0)
+
+    def test_clean_keeps_the_link_into_the_builds_of_another_board(self):
+        self.make_build_tree()
+        self.current_link().symlink_to("mimxrt1180_evk_mimxrt1189_cm33")
+        result = self.run_script("--clean", FAKE_WEST_BOARD="mimxrt1060_evk@B//qspi")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.readlink(self.current_link()), "mimxrt1180_evk_mimxrt1189_cm33")
+        self.assertFalse((self.repo / "build/zephyr/mimxrt1060_evk_B_qspi").exists())
+
+    def test_clean_takes_the_board_of_west_config(self):
+        zephyr = self.make_build_tree()
+        result = self.run_script("--clean", FAKE_WEST_BOARD="mimxrt1180_evk/mimxrt1189/cm33")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((zephyr / "mimxrt1180_evk_mimxrt1189_cm33").exists())
+        self.assertTrue((zephyr / "mimxrt1060_evk_B_qspi").is_dir())
+
+    def test_clean_refuses_a_board_that_leaves_its_build_directory_and_removes_nothing(self):
+        for board in (".", "..", "../linux", ".hidden", "a b", "current"):
+            with self.subTest(board=board):
+                self.make_build_tree()
+                self.current_link().symlink_to("mimxrt1060_evk_B_qspi")
+                before = sorted(str(p.relative_to(self.repo)) for p in (self.repo / "build").rglob("*"))
+                result = self.run_script("--clean", FAKE_WEST_BOARD=board)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(sorted(str(p.relative_to(self.repo)) for p in (self.repo / "build").rglob("*")),
+                                 before)
+                shutil.rmtree(self.repo / "build")
 
     def test_a_failed_build_leaves_the_previous_link(self):
         link = self.current_link()
@@ -162,15 +275,12 @@ class DebugTargetTests(unittest.TestCase):
         configurations = [c for c in json.loads((REPO / ".vscode/launch.json").read_text())["configurations"]
                           if c["type"] == "cortex-debug" and not c["name"].startswith("Framework image: ")]
         labels = {task["label"] for task in json.loads((REPO / ".vscode/tasks.json").read_text())["tasks"]}
-        # The profiles name the board through .vscode/settings.json, whose default is this board.
-        settings = json.loads((REPO / ".vscode/settings.json").read_text())
+        # The link has one name for every board, so the profiles name no board.
         self.assertEqual([c["name"] for c in configurations],
                          ["Board: Debug", "Board: Attach", "Board: Attach (external)"])
         for configuration in configurations:
             with self.subTest(profile=configuration["name"]):
-                executable = re.sub(r"\$\{config:([^}]+)\}", lambda match: settings[match.group(1)],
-                                    configuration["executable"])
-                self.assertEqual(executable, expected)
+                self.assertEqual(configuration["executable"], expected)
                 if "preLaunchTask" in configuration:
                     self.assertIn(configuration["preLaunchTask"], labels)
 

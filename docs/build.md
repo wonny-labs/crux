@@ -197,18 +197,24 @@ Debug stops at `main`, because [`.vscode/settings.json`](../.vscode/settings.jso
 CMake Tools does not build them. The tasks in [`.vscode/tasks.json`](../.vscode/tasks.json) (**Terminal > Run Task**) and the profiles in [`.vscode/launch.json`](../.vscode/launch.json) (**Run and Debug**) do. **Board: Build** and **native_sim: Build** ask for the sample folder, relative to the repository, and offer `samples/hello_crux/zephyr`.
 A sample folder such as `samples/time/shell` builds its `zephyr/` application.
 A folder with neither `CMakeLists.txt` nor `zephyr/CMakeLists.txt` stops the task with `No Zephyr application at <path>; enter samples/<name>/zephyr.`
-The board tasks and profiles take the board from [`.vscode/settings.json`](../.vscode/settings.json), read through `${config:...}` ([VS Code configuration variables](https://code.visualstudio.com/docs/reference/variables-reference#_configuration-variables)): `crux.board`, the `-b` target (default `mimxrt1060_evk@B//qspi`); `crux.boardKey`, that target with every run of other characters replaced by `_` (default `mimxrt1060_evk_B_qspi`); and `crux.jlinkDevice`, the J-Link device (default `MIMXRT1062xxx6A`). A board with more than one core names the core: for the MIMXRT1180-EVK CM33 they are `mimxrt1180_evk/mimxrt1189/cm33`, `mimxrt1180_evk_mimxrt1189_cm33` and `MIMXRT1189xxx8_M33`. **Board: Build** stops with `Set crux.boardKey to <key> in .vscode/settings.json.` when the key does not match the board.
+**Choose the board.** The board tasks build `mimxrt1060_evk@B//qspi` unless you choose another board with west, as Zephyr's [Setting a Default Board](https://docs.zephyrproject.org/latest/develop/west/build-flash-debug.html#setting-a-default-board) describes. Run this once in the container; it writes the workspace's own west configuration, not a file of this repository:
+
+~~~sh
+west config build.board mimxrt1180_evk/mimxrt1189/cm33
+~~~
+
+A board with more than one core names the core, as `west build` needs. The choice is also the board of every new `west build` without `-b` in this workspace. To return to the default board, run `west config -d build.board`. The board scripts use `CRUX_BOARD_TARGET` first when it is set, then `build.board`, then their default; they do not read Zephyr's `BOARD` environment variable. No task or profile names the board, and no setting in `.vscode/` does.
 
 | Task | What it does |
 | --- | --- |
-| **Board: Build** | `scripts/build-debug-target.sh <crux.board> --app <sample>`, which points the [current build link](boards/mimxrt1060_evkb.md#vs-code-debug-profiles) `build/zephyr/<crux.boardKey>--current` at that build. For `-Og`, run the script with `--debug-optimizations` ([debug builds](boards/mimxrt1060_evkb.md#debug-builds-of-other-applications)) |
-| **Board: Flash** | Runs the probe check below, then `west flash -d build/zephyr/<crux.boardKey>--current -r jlink` in the same process: flashes the build behind the current build link. Without a probe it stops before `west flash`. Flashing is a physical operation ([J-Link board route](board-jlink-usbipd.md)) |
-| **Board: Clean** | Deletes `build/zephyr/<crux.boardKey>` and `build/zephyr/<crux.boardKey>--*`, the current build link included. Without `crux.boardKey` it deletes nothing |
+| **Board: Build** | `scripts/build-debug-target.sh --app <sample>`, for the board chosen above. The script points the [current build link](boards/mimxrt1060_evkb.md#vs-code-debug-profiles) `build/zephyr/current` at that build, whatever its board. For `-Og`, run the script with `--debug-optimizations` ([debug builds](boards/mimxrt1060_evkb.md#debug-builds-of-other-applications)) |
+| **Board: Flash** | Runs the probe check below, then `west flash -d build/zephyr/current -r jlink` in the same process: flashes the build behind the current build link; west reads its board from the build. Without a probe it stops before `west flash`. Flashing is a physical operation ([J-Link board route](board-jlink-usbipd.md)) |
+| **Board: Clean** | `scripts/build-debug-target.sh --clean`: deletes `build/zephyr/<board>` and `build/zephyr/<board>--*` of the board chosen above, and the current build link when it points into them |
 | **native_sim: Build** | `west build -p auto -b native_sim/native/64 -d build/native_sim <sample> -- -DCONFIG_NO_OPTIMIZATIONS=y`. `build/native_sim` holds the last `native_sim` build; `-p auto` makes it pristine when the sample changes |
 | **native_sim: Run** | `west build -p never -d build/native_sim`, then `build/native_sim/zephyr/zephyr.exe`, with `-uart_stdinout` when `zephyr.exe -h` lists it (samples with a console or shell). With only `-d`, `west build` rebuilds the sample last configured in that folder, read from its CMake cache, so it does not ask for a sample. With `-uart_stdinout` the program's UART is on the task terminal, which takes the UART's input. Without a configured build (no `build/native_sim/CMakeCache.txt`) it prints `Run native_sim: Build first.` and stops |
 | **native_sim: Clean** | Deletes `build/native_sim` |
 
-**Board: Flash** runs the probe check in its own command; **Board: Debug** and **Board: Attach** run it first as the hidden task **Board: Check probe**.
+**Board: Flash** runs the probe check in its own command. **Board: Debug** and **Board: Attach** start the hidden task **Board: GDB server**, which runs the same check, then `west debugserver --no-rebuild -d build/zephyr/current -r jlink`, which does not rebuild; **Board: Debug** runs the check and **Board: Build** first.
 When no J-Link (USB vendor ID `1366`) is visible in the container, the check stops with `No J-Link probe found` and the `usbipd attach` command.
 
 | Build | Optimization |
@@ -219,7 +225,7 @@ When no J-Link (USB vendor ID `1366`) is visible in the container, the check sto
 
 | Profile | What it does |
 | --- | --- |
-| **Board: Debug**, **Board: Attach**, **Board: Attach (external)** | Cortex-Debug with a J-Link ([VS Code debug profiles](boards/mimxrt1060_evkb.md#vs-code-debug-profiles)) |
+| **Board: Debug**, **Board: Attach**, **Board: Attach (external)** | Cortex-Debug with a J-Link GDB Server: the one that `west debugserver` starts for the current build, which gives it the J-Link device of that build's board, or one on the host ([VS Code debug profiles](boards/mimxrt1060_evkb.md#vs-code-debug-profiles)) |
 | **native_sim: Debug** | Runs **native_sim: Build**, then starts `build/native_sim/zephyr/zephyr.exe` under gdb with the C/C++ extension and stops at the sample's `main`. [`.vscode/native_sim_debug.py`](../.vscode/native_sim_debug.py) passes `-uart_stdinout` as **native_sim: Run** does and sets that breakpoint; `"unknownBreakpointHandling": "stop"` reports it as a plain stop. With `"externalConsole": false` the program runs in the integrated terminal ([launch.json reference](https://code.visualstudio.com/docs/cpp/launch-json-reference)), which takes the UART's input |
 
 ## RT1060-EVKB debugging
