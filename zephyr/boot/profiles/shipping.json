@@ -1,0 +1,5 @@
+{
+  "name": "shipping",
+  "status": "not-yet-defined",
+  "description": "Not yet defined. scripts/check-boot-profile.py refuses this profile, so no build can pass it until its rules are agreed and filled in."
+}

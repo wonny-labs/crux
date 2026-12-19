@@ -1,0 +1,33 @@
+{
+  "name": "bench",
+  "status": "defined",
+  "description": "The bench boot profile: no MCUboot serial recovery, USB DFU or firmware loader; no Zephyr shell in MCUboot or the application; signatures checked; the update agent's counter check on; no published or development key; no hardware downgrade prevention. Read by scripts/check-boot-profile.py.",
+  "checks": ["signature-validation", "serial-recovery", "update-counter"],
+  "mcuboot": {
+    "forbidden": {
+      "CONFIG_BOOT_SERIAL_UART": "a serial recovery transport (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_CDC_ACM": "a serial recovery transport (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_MCUBOOT_SERIAL_DIRECT_IMAGE_UPLOAD": "serial recovery uploads to a chosen slot (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_ENTRANCE_GPIO": "a pin enters serial recovery (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_WAIT_FOR_DFU": "MCUboot waits for serial recovery commands at every boot (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_BOOT_MODE": "the retained boot mode enters serial recovery (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_NO_APPLICATION": "MCUboot stays in serial recovery without an application (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_PIN_RESET": "a pin reset enters serial recovery (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_MGMT_ECHO": "a serial recovery management command (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_ENABLE_MGMT_PERUSER": "system-specific serial recovery management commands (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_USB_DFU": "MCUboot writes an image to a slot over USB, outside the normal slot boot path, like serial recovery (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_BOOT_FIRMWARE_LOADER": "MCUboot runs a loader image from the secondary slot on an error or when the boot mode forces it, outside the normal slot boot path, like serial recovery (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_SHELL": "a Zephyr shell in the bootloader, which has no login (Zephyr subsys/shell/Kconfig)",
+      "CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION": "MCUboot's hardware-based downgrade prevention, which a bench build leaves off (MCUboot boot/zephyr/Kconfig)"
+    }
+  },
+  "application": {
+    "forbidden": {
+      "CONFIG_SHELL": "a Zephyr shell, which has no login; use the Crux serial console with its login, CONFIG_CRUX_CLI_CONSOLE (docs/cli-contract.md)"
+    }
+  },
+  "keys": {
+    "published-test-keys": "forbidden",
+    "development-keys": "forbidden"
+  }
+}
