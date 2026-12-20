@@ -6,10 +6,14 @@
 #   scripts/gitlint/check-pr-title.sh "<title>"
 #
 # gitlint checks commit messages only, so the title is checked as a commit message of one line.
-# The skips for Git's own titles (Merge, Revert, fixup!, amend!, squash!) are switched off: a
-# pull request title follows the convention like every commit. The exit status is 0 when the
-# title passes, 1 when it is not one line, 2 on a usage error or when gitlint cannot run, and
-# otherwise gitlint's. GITLINT names the executable (lib.sh).
+# The skips for titles that start with Merge, Revert, fixup!, amend! or squash! are switched off:
+# a pull request title follows the convention like every commit. GITLINT names the executable
+# (lib.sh).
+#
+# Exit status: 0 when the title passes. From this script: 1 when the title is empty or not one
+# line; 2 for a usage error or when gitlint cannot run at the pinned version. From gitlint: 1 to
+# 252, the number of violations (at most 252); 253 usage error; 254 Git error; 255 configuration
+# error. Statuses 1 and 2 are also gitlint's counts for one and two violations, so read the output.
 set -euo pipefail
 
 # shellcheck source=scripts/gitlint/lib.sh

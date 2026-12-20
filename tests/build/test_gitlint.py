@@ -19,7 +19,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "gitlint"
 SCRIPTS = REPO / "scripts" / "gitlint"
 CONFIG = REPO / ".gitlint"
 GITLINT = os.environ.get("GITLINT") or shutil.which("gitlint")
-CO_AUTHOR = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+CO_AUTHOR = "Co-Authored-By: Example Author <author@example.com>"
 
 
 def pinned_version():
@@ -153,6 +153,12 @@ class CommitsTest(GitlintTest):
         self.assertIn(bad[:10], result.stdout + result.stderr)
 
     @needs_gitlint
+    def test_an_empty_range_passes(self):
+        result = self.repo.run("check-commits.sh")
+        self.assertPasses(result)
+        self.assertIn("0 commits", result.stdout)
+
+    @needs_gitlint
     def test_commits_before_the_range_are_not_checked(self):
         self.repo.commit("Update the docs")
         self.repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -168,7 +174,7 @@ class CommitsTest(GitlintTest):
         self.assertFails(self.repo.run("check-commits.sh", f"{base}..{head}"), "CT1")
 
     @needs_gitlint
-    def test_merge_revert_fixup_and_squash_commits_are_skipped(self):
+    def test_merge_revert_fixup_amend_and_squash_commits_are_skipped(self):
         start = self.repo.git("rev-parse", "HEAD")
         self.repo.git("switch", "-q", "-c", "side")
         self.repo.commit("test(thread): cover early wake-up handling")
@@ -178,6 +184,7 @@ class CommitsTest(GitlintTest):
         self.assertEqual(len(self.repo.git("rev-list", "--parents", "-n", "1", "HEAD").split()), 3)
         self.repo.commit('Revert "docs: clarify component ownership"\n\nThis reverts an earlier commit.')
         self.repo.commit("fixup! docs: clarify component ownership")
+        self.repo.commit("amend! docs: clarify component ownership\n\ndocs: clarify the ownership of components")
         self.repo.commit("squash! docs: clarify component ownership")
         result = self.repo.run("check-commits.sh", f"{start}..HEAD")
         self.assertPasses(result)

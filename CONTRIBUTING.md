@@ -130,7 +130,7 @@ Use one of the following types.
 | `chore` | Repository maintenance that fits none of the above |
 | `revert` | Reverting an earlier commit or change |
 
-Write commit messages and pull requests in English. Begin the summary with a concise, lowercase imperative verb. Preserve the usual capitalisation of proper names and acronyms, and omit the final full stop. Aim for fewer than 72 characters, including the type. Describe the change rather than the work undertaken.
+Write commit messages and pull requests in English. Begin the summary with a concise, lowercase imperative verb. Preserve the usual capitalisation of proper names and acronyms, and omit the final full stop. Keep the title to at most 71 characters, including the type; the check enforces this limit. Describe the change rather than the work undertaken.
 
 **Scope policy.** Scopes are optional. Use an existing owning component name when it makes the subject clearer, such as `fix(serial)` or `test(thread)`. Omit scopes for cross-component or repository-wide changes and when they add no value. Do not invent scopes from filenames, issue numbers or incidental implementation details. Introducing new non-component scope conventions or enforcing scopes requires a separate decision.
 
@@ -168,7 +168,7 @@ feat!: change the queue creation contract
 BREAKING CHANGE: Consumers must use the revised queue options.
 ```
 
-**Check your messages.** Before you open or update a pull request, run `scripts/gitlint/check-commits.sh` for the commits of your branch (default range `origin/main..HEAD`) and `scripts/gitlint/check-pr-title.sh "<title>"` for its title. Both apply the rules in [.gitlint](.gitlint) with [gitlint](https://jorisroovers.com/gitlint/), which `scripts/bootstrap.sh` installs. They check the type, the form, the length and the lowercase first letter of the summary, not the imperative mood. The commit check skips merge commits and the revert, `fixup!`, `amend!` and `squash!` commits that Git writes; the title check does not. CI does not run these checks yet.
+**Check your messages.** Before you open or update a pull request, run `scripts/gitlint/check-commits.sh` for the commits of your branch (default range `origin/main..HEAD`) and `scripts/gitlint/check-pr-title.sh "<title>"` for its title. Both apply the rules in [.gitlint](.gitlint) with [gitlint](https://jorisroovers.com/gitlint/), which `scripts/bootstrap.sh` installs. They check the type, the form, the length and the lowercase first letter of the summary, not the imperative mood. The commit check skips merge commits and commits whose title starts with `Revert`, `fixup!`, `amend!` or `squash!`; the title check does not. CI does not run these checks yet.
 
 ## Pull requests and review
 
@@ -178,14 +178,14 @@ A substantive PR must explain **what changed, why it is needed and how it was va
 - **Risks and dependencies:** outstanding uncertainty, follow-up work or changes required for integration.
 - **Validation context:** relevant toolchain, configuration or target details needed to interpret results.
 
-List each check with the revision it ran on and who ran it (CI, a reviewer or you), and name what was not run. Do not describe a CI build or a `native_sim` run as a run on a board.
+List each check with who ran it (CI, a reviewer or you), and name what was not run. Record the revision that each check ran on in a pull request comment, such as the review record. Do not describe a CI build or a `native_sim` run as a run on a board.
 
 **Description layout.** Write the description for a reviewer who has not seen the work:
 
 - The first paragraph says what changes and why.
 - Optional `###` sections follow, such as the plan, design choices, changed protected paths or risks.
 - The checks come last. Put each check that did not run after `Not run:`, and never report it as passed.
-- Leave out session labels, such as the name of a chat or work session: a later reader cannot use them. Leave out commit IDs and dates too, because they go stale when the branch changes. Record the revision that each check ran on in a pull request comment, such as the review record. The approval record for a protected path keeps its time and place, as [AGENTS.md](AGENTS.md#protected-paths) asks.
+- Leave out session labels, such as the name of a chat or work session: a later reader cannot use them. Leave out commit IDs and dates too, because they go stale when the branch changes. The approval record for a protected path keeps its time and place, as [AGENTS.md](AGENTS.md#protected-paths) asks.
 - For an incompatible change, say so in one sentence in the first paragraph, in addition to the `BREAKING CHANGE:` footer of the commit.
 
 A material change gets an independent review by someone who did not write it. The reviewer reads the actual files and checks, not the summary, and records `PASS`, `REVISE` or `ESCALATE` as [AGENTS.md](AGENTS.md#independent-review-and-historical-decisions) defines them. A `PASS` or a green CI result does not grant merge, scope, hardware or release authority: merging a pull request needs the owner's approval.

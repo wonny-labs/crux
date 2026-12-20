@@ -5,9 +5,14 @@
 #
 #   scripts/gitlint/check-commits.sh [RANGE]    # default RANGE: origin/main..HEAD
 #
-# Merge, revert ("Revert ..."), fixup!, amend! and squash! commits are skipped. The exit status is
-# 0 when every commit passes, 2 when gitlint cannot run, and otherwise gitlint's: the number of
-# violations, at most 252. GITLINT names the executable (lib.sh).
+# Merge commits, and commits whose title starts with Revert, fixup!, amend! or squash!, are
+# skipped. An empty range passes. GITLINT names the executable (lib.sh).
+#
+# Exit status: 0 when every commit passes, also for an empty range. From this script: 2 for a
+# usage error or when gitlint cannot run at the pinned version; git's status, 128, when the range
+# names a missing revision, such as origin/main in a clone without that remote branch. From
+# gitlint: 1 to 252, the number of violations (at most 252); 253 usage error; 254 Git error; 255
+# configuration error. Status 2 is also gitlint's count for two violations, so read the output.
 set -euo pipefail
 
 # shellcheck source=scripts/gitlint/lib.sh
