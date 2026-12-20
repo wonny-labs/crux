@@ -168,6 +168,8 @@ feat!: change the queue creation contract
 BREAKING CHANGE: Consumers must use the revised queue options.
 ```
 
+**Check your messages.** Before you open or update a pull request, run `scripts/gitlint/check-commits.sh` for the commits of your branch (default range `origin/main..HEAD`) and `scripts/gitlint/check-pr-title.sh "<title>"` for its title. Both apply the rules in [.gitlint](.gitlint) with [gitlint](https://jorisroovers.com/gitlint/), which `scripts/bootstrap.sh` installs. They check the type, the form, the length and the lowercase first letter of the summary, not the imperative mood. The commit check skips merge commits and the revert, `fixup!`, `amend!` and `squash!` commits that Git writes; the title check does not. CI does not run these checks yet.
+
 ## Pull requests and review
 
 A substantive PR must explain **what changed, why it is needed and how it was validated**. If a relevant check was not run, state why. Include the following details where they matter:
@@ -177,6 +179,14 @@ A substantive PR must explain **what changed, why it is needed and how it was va
 - **Validation context:** relevant toolchain, configuration or target details needed to interpret results.
 
 List each check with the revision it ran on and who ran it (CI, a reviewer or you), and name what was not run. Do not describe a CI build or a `native_sim` run as a run on a board.
+
+**Description layout.** Write the description for a reviewer who has not seen the work:
+
+- The first paragraph says what changes and why.
+- Optional `###` sections follow, such as the plan, design choices, changed protected paths or risks.
+- The checks come last. Put each check that did not run after `Not run:`, and never report it as passed.
+- Leave out session labels, such as the name of a chat or work session: a later reader cannot use them. Leave out commit IDs and dates too, because they go stale when the branch changes. Record the revision that each check ran on in a pull request comment, such as the review record. The approval record for a protected path keeps its time and place, as [AGENTS.md](AGENTS.md#protected-paths) asks.
+- For an incompatible change, say so in one sentence in the first paragraph, in addition to the `BREAKING CHANGE:` footer of the commit.
 
 A material change gets an independent review by someone who did not write it. The reviewer reads the actual files and checks, not the summary, and records `PASS`, `REVISE` or `ESCALATE` as [AGENTS.md](AGENTS.md#independent-review-and-historical-decisions) defines them. A `PASS` or a green CI result does not grant merge, scope, hardware or release authority: merging a pull request needs the owner's approval.
 
