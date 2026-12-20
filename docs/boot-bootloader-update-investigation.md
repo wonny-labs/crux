@@ -275,7 +275,7 @@ All cells of the handoff table are Inference from the rows named.
 | What HAB can verify later | The ROM exposes a HAB API at `0x0020_0300`, so a first stage could authenticate a second stage. The calling convention for RT1060 was not read. | Verified by public vendor document for the entry point (B-63). Use: Inference (B-65) |
 | Key revocation | HAB documents up to four root keys and revocation by fuse. Revocation is permanent. How many of the four RT1060 revoke bits are valid, and whether the last key is protected, is not confirmed. | Verified by public vendor document for the existence (B-24, B-61). Behaviour: Not verified (B-62) |
 | Revocation needs an update path | After a revocation, the old bootloader signed with the revoked key does not boot. The device then needs a bootloader signed under another key, which only an update path or a service recovery delivers. Using revocation without a plan for installing the new bootloader strands units. | Inference from B-62 and B-19 |
-| Version rollback of the bootloader | No ROM-checked version field appears in the IVT, boot data or CSF commands read. HAB offers key revocation, not version-based anti-rollback. The manual's security overview lists "image version control/image revocation (on-chip OTP-based)" as a feature and the pages read do not describe it (B-67). A second-stage downgrade check would be software, with a counter held in fuses or another persistent store. The vendor direct-XIP mode says it has no rollback support. | Inference (B-67, B-68). Counter choice: Not verified |
+| Version rollback of the bootloader | No ROM-checked version field appears in the IVT, boot data or CSF commands read. HAB offers key revocation, not version-based anti-rollback. The manual's security overview lists "image version control/image revocation (on-chip OTP-based)" as a feature and the pages read do not describe it (B-67). The vendor direct-XIP mode says it has no rollback support. | Inference (B-67, B-68) |
 | Closed configuration and recovery | Closed configuration also gates the serial downloader. Recovery then needs the signing keys and a signed flashloader. Key custody must last as long as the service life. | Inference (B-19) |
 | Separate keys | Nordic's design allows a different signing key for each bootloader stage, so a leaked application key does not allow a bootloader replacement. | Verified by public vendor document (A-31) |
 | No ROM protection without fuses | Without fuse programming none of the ROM-side gains exist. The trust level stays that of #141. | Inference |
@@ -344,7 +344,6 @@ owner decides which steps to take.
   acceptable. This sets the risk accepted for D2 to D4.
 - Whether the product board keeps the boot mode pins or a service port
   reachable.
-- The anti-rollback counter for a bootloader, if any, and where it is kept.
 - eMMC boot partition write protection (power-on or permanent), the reset pin
   and its setting, and return handling.
 - The choice of a NOR block protection policy, if the NOR part offers one.

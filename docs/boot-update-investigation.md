@@ -132,7 +132,6 @@ only with `BOOT_VERSION_CMP_USE_BUILD_NUMBER`. Equal versions compare as equal
 | Overwrite-only | Optional. A strictly older secondary image is erased. | Accepted | B22, B23 |
 | Direct-XIP, with or without revert | Not available. The highest valid version boots. | Primary slot stays the candidate | B14, B24 |
 | RAM load, with or without revert | The option can be set but has no effect, because its code is compiled only for swap modes. The highest valid version boots. | Primary slot stays the candidate | B14, B21, B60 |
-| Any mode with hardware rollback protection | A lower security counter than the stored counter is rejected. The Zephyr port has no non-volatile counter backend at the pin. A trusted counter on RT1060 would need fuses. | Accepted | B25, B26 |
 
 Two documentation mismatches were found. The Kconfig help names only major and
 minor, but the code also compares revision (B20). A code comment says `<=`, but
@@ -325,8 +324,7 @@ every boot. Not achieved and to be declared: the boot ROM does not authenticate
 the bootloader, so there is no hardware root of trust. Anyone with Flash or
 debug access can replace the bootloader and its embedded public key. The trial
 builds confirm that MCUboot embeds the development public key and that it
-matches the key hash in each signed image (Stage 8, Verified by build). There is
-no hardware anti-rollback counter. HAB enforcement and BEE are not active.
+matches the key hash in each signed image (Stage 8, Verified by build). HAB enforcement and BEE are not active.
 Source: [stage3-summary.md](evidence/boot-update/stage3-summary.md) section 2.
 
 ## BEE (XIP encryption)
@@ -625,7 +623,7 @@ Corrections between stages:
 | Rejection of an oversized image at the slot boundary | A deliberate oversized build |
 | Configuration values of the current EVKB compositions and the latest `main` CI artefact contents. Partly closed: the removed reference sample at `1d6ac4f` was rebuilt as the Stage 5 baseline. | CI artefact access or a Dev Container rebuild at the current revision |
 | The 65,964-byte standalone image size in the earlier platform readiness record ([Stage 4](evidence/boot-update/stage4.md), item 1) | Identification of its composition |
-| Whole-tree absence of BEE, SD or MMC handling, SEMC initialisation and a non-volatile counter backend in MCUboot | Content search of the pinned tree |
+| Whole-tree absence of BEE, SD or MMC handling, and SEMC initialisation in MCUboot | Content search of the pinned tree |
 | That the boot ROM runs the bootloader's DCD, SDRAM state across the bootloader-to-application jump, RAM load copy time | Hardware, outside #141 |
 | Any revert, recovery or interrupted-update behaviour | Hardware, outside #141 |
 | Which erase size the update path may rely on (4 KiB sector and 64 KiB block in the devicetree and storage assessment, 64 KiB in the LinkServer algorithm). 64 KiB alignment is a Stage 6 recommendation, not a finding. | Stage 6 layout, then a board measurement |
