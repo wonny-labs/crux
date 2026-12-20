@@ -58,7 +58,7 @@ Summary first. "Next" is who runs the next step: **automation** (CI and local ru
 | --- | --- | --- | --- | --- |
 | C1 | Signature verification | L0 for the signing tool; L3 for MCUboot on a target (L1 once a real-MCUboot run exists) | Verified by build (signing tool only) | Board owner |
 | C2 | Boot refusal of bad images | L3 (the tool-level refusals are L0) | Verified by build (tool); the boot refusal is Not verified | Board owner |
-| C3 | Anti-rollback and version policy | L0 for the rule; L3 for bootloader selection; L5 for a hardware counter | Verified by command (Host and `native_sim`, model in place of the bootloader); bootloader selection Not verified | Automation, then the product team |
+| C3 | Anti-rollback and version policy | L0 for the rule; L3 for bootloader selection | Verified by command (Host and `native_sim`, model in place of the bootloader); bootloader selection Not verified | Automation, then the product team |
 | C4 | Test request, confirm and revert | L0 for the logic; L1 for real bootutil; L3 for real flash | Verified by command (models only) | Automation, then the board owner |
 | C5 | Power-cut safety | L2 for ordering; L3 for real NOR; L4 or L5 for eMMC | Verified by command (models only) | Automation, then the board owner |
 | C6 | Recovery path | L3 | Not verified | Board owner; product team for the product |
@@ -93,10 +93,10 @@ Summary first. "Next" is who runs the next step: **automation** (CI and local ru
 
 | Item | Content |
 | --- | --- |
-| Lowest level | **L0** for the application-side rule (strictly newer on major, minor and revision, before any NOR write). **L3** for what the bootloader selects (the highest version, the slot number on equal versions). **L5** for a hardware counter, because it is expected to need a fuse-backed source on a board that may be locked (the [plan](plans/secure-boot-development-plan.md) names that option; other sources are Not verified). |
-| Current state | The rule is decided as a design and adopted as Experimental in the [image-state contract proposal](plans/image-state-contract-proposal.md). The first code (the version compare and outcome functions among others, with a Host test double and a Zephyr provider over bootutil) is on `main`. It is tested on Host and on `native_sim` in CI, with a model in place of the bootloader; see the [image state contract](image-state-contract.md). It has no real-bootloader or board result. RAM load has no bootloader rejection of an older image (**Verified on pinned source**), so the application's check is the only one. The check that the build does not compare build numbers is in [`scripts/check-boot-config.py`](../scripts/check-boot-config.py), called by the composition check. A hardware counter: not started. |
+| Lowest level | **L0** for the application-side rule (strictly newer on major, minor and revision, before any NOR write). **L3** for what the bootloader selects (the highest version, the slot number on equal versions). |
+| Current state | The rule is decided as a design and adopted as Experimental in the [image-state contract proposal](plans/image-state-contract-proposal.md). The first code (the version compare and outcome functions among others, with a Host test double and a Zephyr provider over bootutil) is on `main`. It is tested on Host and on `native_sim` in CI, with a model in place of the bootloader; see the [image state contract](image-state-contract.md). It has no real-bootloader or board result. RAM load has no bootloader rejection of an older image (**Verified on pinned source**), so the application's check is the only one. The check that the build does not compare build numbers is in [`scripts/check-boot-config.py`](../scripts/check-boot-config.py), called by the composition check. |
 | Evidence | [Image-state contract proposal](plans/image-state-contract-proposal.md), [update agent proposal](plans/update-agent-design-proposal.md), [review, section 8](secure-boot-and-update-review.md). |
-| Next step | Automation, for the `blinfo_lookup()` reader (not built) and a board build, each change with its own review. The board owner for selection cases on the EVKB. The product team for a counter: an application-side check only until the product's closed-configuration plan is turned into a fuse plan. |
+| Next step | Automation, for the `blinfo_lookup()` reader (not built) and a board build, each change with its own review. The board owner for selection cases on the EVKB. Anti-rollback is an application-side check only. |
 | Stays unproven at L0 | That the bootloader picks the slot the rule expects, and any resistance to an attacker who can write flash: at T0 and T1 an older signed image can be written in place of a newer one (**Inference**). |
 
 ### C4. Test request, confirm and revert
@@ -147,7 +147,7 @@ Summary first. "Next" is who runs the next step: **automation** (CI and local ru
 | Current state | **Not verified, not started.** No key and no fuse operation is approved, and no fuse operation on the EVKB is recorded. |
 | Evidence | [Plan, section 6](plans/secure-boot-development-plan.md), [HAB status](boot-hab-status.md). |
 | Next step | The product team, after decisions on the fuse plan, key custody and the signing ceremony. Crux contributes the structure checks and the documentation. |
-| Stays unproven | Everything: the ROM's abort to the serial downloader on a failed authentication, which key slots can be revoked (Not verified), a signed flashloader, hardware anti-rollback, debug lockdown. Fuse writes cannot be undone. |
+| Stays unproven | Everything: the ROM's abort to the serial downloader on a failed authentication, which key slots can be revoked (Not verified), a signed flashloader, debug lockdown. Fuse writes cannot be undone. |
 
 ### C9a. eMMC software: slots, flush and the flash API
 
@@ -193,6 +193,6 @@ Summary first. "Next" is who runs the next step: **automation** (CI and local ru
 
 ## 6. What stays for the product team
 
-The product team's final verification covers what only L5 proves: ROM boot of the first stage from the eMMC boot partition, the eMMC provisioning on the product's wiring, HAB in closed configuration with the product's keys and fuses, hardware anti-rollback, power cuts on the product's supply, the product's recovery path and the update over the product's network. The product team's own bring-up checklist lists what to supply and the order to work in; this repository keeps no example checklist.
+The product team's final verification covers what only L5 proves: ROM boot of the first stage from the eMMC boot partition, the eMMC provisioning on the product's wiring, HAB in closed configuration with the product's keys and fuses, power cuts on the product's supply, the product's recovery path and the update over the product's network. The product team's own bring-up checklist lists what to supply and the order to work in; this repository keeps no example checklist.
 
 The earlier text of this page, with its dated status lines, tracking references, open points and drafting method, is in Git history.
