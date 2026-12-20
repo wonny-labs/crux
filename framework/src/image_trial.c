@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "controller_state.h"
+#include "device_state.h"
 #include "image_state_port.h"
 
 /* The device management services of section 4.7. */
@@ -80,7 +80,7 @@ bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health
     /* The application's run is tracked first, so that every poll sees a stop. */
     bool stable = application_stable(trial, inputs, now_ms);
 
-    return stable && inputs->controller == CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL &&
+    return stable && inputs->device == CRUX_FRAMEWORK_DEVICE_OPERATIONAL &&
            prerequisites_healthy(inputs) && management_started(inputs) &&
            inputs->configuration_compatible;
 }

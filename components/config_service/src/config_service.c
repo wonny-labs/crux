@@ -445,12 +445,12 @@ static crux_config_service_result_t apply(size_t index, const crux_config_value_
     return result;
 }
 
-// NOLINTBEGIN(bugprone-easily-swappable-parameters): the accepted contract fixes this signature
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the accepted contract fixes this signature */
 crux_config_service_result_t crux_config_service_update(crux_access_session_t session,
                                                         const char *name, const char *text,
                                                         size_t length,
                                                         crux_config_service_item_t *applied)
-// NOLINTEND(bugprone-easily-swappable-parameters)
+/* NOLINTEND(bugprone-easily-swappable-parameters) */
 {
     if (!started) {
         return CRUX_CONFIG_SERVICE_ERR_NOT_READY;

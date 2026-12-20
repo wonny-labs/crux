@@ -8,7 +8,7 @@
 #ifndef CRUX_WOLFSSH_SETTINGS_H
 #define CRUX_WOLFSSH_SETTINGS_H
 
-/* SFTP reaches files only through the port header myFilesystem.h, owned by Issue #194. */
+/* SFTP reaches files only through the port header myFilesystem.h, owned by the SSH SFTP adapter. */
 #undef NO_FILESYSTEM
 #undef WOLFSSH_SFTP
 #define WOLFSSH_SFTP

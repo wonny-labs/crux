@@ -39,7 +39,7 @@ static int example_temp_sample_fetch(const struct device *dev, enum sensor_chann
 
     ret = i2c_reg_read_byte_dt(&config->i2c, EXAMPLE_TEMP_REG_STATUS, &status);
     if (ret < 0) {
-        LOG_ERR("status read failed: %d", ret);
+        LOG_ERR("status read failed err=%d", ret);
         return ret;
     }
     if ((status & EXAMPLE_TEMP_STATUS_DRDY) == 0) {
@@ -49,7 +49,7 @@ static int example_temp_sample_fetch(const struct device *dev, enum sensor_chann
 
     ret = i2c_burst_read_dt(&config->i2c, EXAMPLE_TEMP_REG_TEMP, raw, sizeof(raw));
     if (ret < 0) {
-        LOG_ERR("temperature read failed: %d", ret);
+        LOG_ERR("temperature read failed err=%d", ret);
         return ret;
     }
     data->sample = (int16_t)sys_get_be16(raw) >> EXAMPLE_TEMP_TEMP_SHIFT;
@@ -92,18 +92,18 @@ static int example_temp_init(const struct device *dev)
 
     ret = i2c_reg_read_byte_dt(&config->i2c, EXAMPLE_TEMP_REG_ID, &id);
     if (ret < 0) {
-        LOG_ERR("identifier read failed: %d", ret);
+        LOG_ERR("identifier read failed err=%d", ret);
         return ret;
     }
     if (id != EXAMPLE_TEMP_ID) {
-        LOG_ERR("unexpected identifier 0x%02x, expected 0x%02x", id, EXAMPLE_TEMP_ID);
+        LOG_ERR("identifier check failed id=0x%02x expected_id=0x%02x", id, EXAMPLE_TEMP_ID);
         return -ENODEV;
     }
 
     ret = i2c_reg_write_byte_dt(&config->i2c, EXAMPLE_TEMP_REG_CONFIG,
                                 EXAMPLE_TEMP_CONFIG_CONTINUOUS);
     if (ret < 0) {
-        LOG_ERR("configuration write failed: %d", ret);
+        LOG_ERR("configuration write failed err=%d", ret);
     }
 
     return ret;

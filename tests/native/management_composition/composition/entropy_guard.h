@@ -1,5 +1,5 @@
 /*
- * The entropy guard of the services composition (Issue #242). Entropy on native_sim is test-only,
+ * The entropy guard of the services composition. Entropy on native_sim is test-only,
  * so test entropy must never reach a build that has not declared itself a native_sim test image,
  * and Zephyr's test random generator must never be the source at all: the PSA provider draws from
  * the entropy driver. services.cmake refuses the same at configuration, and check_cmake_guard.py

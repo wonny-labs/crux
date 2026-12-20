@@ -61,7 +61,7 @@ if(CONFIG_CRUX_FRAMEWORK)
     zephyr_library_link_libraries(crux_framework_api crux::time crux::logging)
 
     if(NOT KERNEL_VERSION_STRING)
-        message(FATAL_ERROR "The controller framework reports the Zephyr version to the status service, "
+        message(FATAL_ERROR "The framework reports the Zephyr version to the status service, "
                             "and the build gave none (KERNEL_VERSION_STRING)")
     endif()
 
@@ -102,7 +102,7 @@ if(CONFIG_CRUX_FRAMEWORK)
             "${crux_framework_root}/framework/src/app_contract.c"
             "${crux_framework_root}/framework/src/app_requests.c"
             "${crux_framework_root}/framework/src/boot_record.c"
-            "${crux_framework_root}/framework/src/controller_state.c"
+            "${crux_framework_root}/framework/src/device_state.c"
             "${crux_framework_root}/framework/src/recovery.c"
             "${crux_framework_root}/framework/src/supervision.c"
             "${crux_framework_root}/framework/ports/zephyr/app_zephyr.c"

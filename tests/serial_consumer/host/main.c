@@ -1,6 +1,6 @@
 // NOLINTNEXTLINE(bugprone-reserved-identifier): feature-test macro, the name is fixed by POSIX
 #define _XOPEN_SOURCE 600
-#include "controller.h"
+#include "consumer.h"
 #include "runtime.h"
 #include "serial_linux.h"
 #include <assert.h>
@@ -44,7 +44,7 @@ int main(void)
     pid_t child = fork();
     assert(child >= 0);
     if (child == 0) {
-#ifdef CONTROLLER
+#ifdef SCENARIO
         peer(master, 8);
 #else
         peer(master, 16);
@@ -52,11 +52,11 @@ int main(void)
         close(master);
         _exit(0);
     }
-#ifdef CONTROLLER
+#ifdef SCENARIO
 #ifdef STALE_ACK
-    assert(serial_controller_run(0, UINT32_C(0x12345678)) == CRUX_ERR_IO);
+    assert(serial_consumer_run(0, UINT32_C(0x12345678)) == CRUX_ERR_IO);
 #else
-    assert(serial_controller_run(0, UINT32_C(0x12345678)) == CRUX_OK);
+    assert(serial_consumer_run(0, UINT32_C(0x12345678)) == CRUX_OK);
 #endif
 #else
     const crux_serial_config_t config = {115200, 8, 1, CRUX_SERIAL_PARITY_NONE};

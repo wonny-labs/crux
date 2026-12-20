@@ -8,7 +8,12 @@
  * of the running image and a fake counter store (counter_store.c). Between two boots the hand
  * model of the bootloader runs (model.c). The emmc configuration runs the same cases with the slots
  * on the eMMC model (write block 512) instead of the flash simulator, except the power cuts, and
- * adds a geometry case. Software evidence only (ADR-0005).
+ * adds a geometry case. The record_flash configuration runs the default cases with the record-slot
+ * provider (CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH) in place of NVS. The emmc_counter_store
+ * configuration keeps the slots, the counter store (its flash-area provider in place of the fake),
+ * the attempt record and a data partition with a file system and settings on the eMMC model, and
+ * adds the cases that erase the settings, format or erase the data partition and check the
+ * counter store. Software evidence only (ADR-0005).
  */
 #include "image_state_port.h"
 #include "suite.h"
@@ -17,11 +22,16 @@
 #include "update_agent_zephyr.h"
 #include "version_vectors.h"
 
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
+#include "emmc_sim.h"
+#endif
+
 #include <bootutil/bootutil_public.h>
 #include <string.h>
 #include <zephyr/drivers/flash.h>
 #include <zephyr/kvss/nvs.h>
 #include <zephyr/storage/flash_map.h>
+#include <zephyr/sys/util.h>
 #include <zephyr/ztest.h>
 
 const crux_update_config_t suite_config = {SUITE_HEADER_SIZE, SUITE_LOAD_ADDRESS};
@@ -84,12 +94,14 @@ static bool record_get(crux_image_attempt_t *attempt)
     return present;
 }
 
+#if !SUITE_RECORD_ON_EMMC /* only the record cut case compares records */
 static bool attempts_equal(const crux_image_attempt_t *a, const crux_image_attempt_t *b)
 {
     return a->slot == b->slot && a->requested == b->requested &&
            crux_image_version_compare(&a->version, &b->version) == 0 &&
            a->version.build == b->version.build;
 }
+#endif
 
 /* Slot 0 holds a confirmed 1.0.0 image and runs; slot 1 and the record partition are erased. */
 static void fresh(void *fixture)
@@ -242,7 +254,16 @@ ZTEST(update_agent_native, test_refusals_leave_the_slot_untouched)
     zassert_equal(boot_record().running_slot, 1, "the standby-signed image does not run");
 }
 
-/* Row U2 on NVS: after a cut at any byte of a store or a clear, the previous or the new record. */
+/*
+ * The cut freezes only the flash simulator (flash_cut.c). With the record on the eMMC model it
+ * would never fire, so the emmc_counter_store configuration leaves this case out; the Host suite
+ * UpdateAgent.attempt_store cuts every write and erase of the record slots.
+ */
+#if !SUITE_RECORD_ON_EMMC
+/*
+ * Row U2 on the record provider (NVS, or record slots in the record_flash configuration): after a
+ * cut at any byte of a store or a clear, the previous or the new record.
+ */
 ZTEST(update_agent_native, test_record_cut_at_every_byte)
 {
     const crux_image_attempt_t first = {1, {1, 1, 0, 7}, false};
@@ -293,7 +314,30 @@ ZTEST(update_agent_native, test_record_cut_at_every_byte)
         }
     }
 }
+#endif /* !SUITE_RECORD_ON_EMMC */
 
+#if defined(CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH)
+/*
+ * The configurations with record slots: writes raw bytes at the start of the erased record
+ * partition, the first record slot of copy 0, padded with zero bytes to the write block (512 on
+ * the eMMC model). They do not decode as a record slot, so that slot reads as damaged beside
+ * erased slots, which the record-slot provider reports as unreadable.
+ */
+static void record_write_raw(const uint8_t *bytes, size_t length)
+{
+    static uint8_t block[512];
+    const struct flash_area *fa = NULL;
+    zassert_ok(flash_area_open(PARTITION_ID(crux_update_record_partition), &fa), "no partition");
+    const size_t align = flash_area_align(fa);
+    zassert_true(align > 0 && align <= sizeof(block), "write block %zu", align);
+    const size_t padded = ROUND_UP(length, align);
+    zassert_true(padded <= sizeof(block), "record of %zu bytes", length);
+    memset(block, 0, sizeof(block));
+    memcpy(block, bytes, length);
+    zassert_ok(flash_area_write(fa, 0, block, padded), "raw write failed");
+    flash_area_close(fa);
+}
+#else
 /*
  * Writes raw bytes under the record provider's one NVS id (1 in update_agent_nvs.c), through a
  * mount of its own.
@@ -315,11 +359,12 @@ static void record_write_raw(const uint8_t *bytes, size_t length)
     zassert_ok(nvs_mount(&fs), "mount failed");
     zassert_equal(nvs_write(&fs, 1u, bytes, length), (ssize_t)length, "raw write failed");
 }
+#endif
 
 /*
- * Row U2 rule 4 and TR5 on NVS: a record that NVS returns but that does not decode, here a stored
- * record with one CRC byte changed, is unreadable rather than absent, so the agent starts with
- * record_lost and still accepts a new attempt.
+ * Row U2 rule 4 and TR5: a record that the provider finds but that does not decode, here a record
+ * with one CRC byte changed (under the NVS id, or raw in a record slot), is unreadable rather than
+ * absent, so the agent starts with record_lost and still accepts a new attempt.
  */
 ZTEST(update_agent_native, test_corrupt_record_sets_record_lost)
 {
@@ -488,6 +533,108 @@ ZTEST(update_agent_native, test_provision_writes_running_counter)
     zassert_equal(crux_update_counter_provision(), CRUX_UPDATE_OK, "provisioning failed");
     zassert_equal(stored_counter(), 1u, "the running counter was not written");
 }
+
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
+/*
+ * The emmc_counter_store configuration: the counter store on its own partition of the eMMC model,
+ * beside the data partition that holds the file system and the settings. A settings erase, a
+ * format or an erase of the whole data partition must leave the stored minimum as it was
+ * (docs/update-agent-contract.md, requirement on a counter store provider). Each case checks it
+ * twice: every byte of the counter partition as a power cut would leave it, and the agent's
+ * refusal of an image below the stored minimum. The stored minimum lies above the running image's
+ * counter (1), so only the store refuses that image: with the store erased the agent falls back to
+ * the running image's counter and accepts it (the last case).
+ */
+#define STORED_MINIMUM 7u
+
+static uint8_t counter_before[COUNTER_PARTITION_SIZE];
+static uint8_t counter_after[COUNTER_PARTITION_SIZE];
+
+static struct emmc_sim_stats emmc_stats(void)
+{
+    struct emmc_sim_stats out;
+    emmc_sim_get_stats(&out);
+    return out;
+}
+
+/* Sets the stored minimum, mounts the data file system and records the counter partition. */
+static void store_minimum_beside_data(void)
+{
+    counter_store_set(COUNTER_STORE_OK, STORED_MINIMUM);
+    data_partition_prepare();
+    data_settings_save();
+    zassert_true(data_settings_present(), "no settings file");
+    counter_partition_read_persistent(counter_before);
+    emmc_sim_reset_stats();
+}
+
+/* An image newer than the running one, with a counter one below the stored minimum. */
+static size_t image_below_minimum(void)
+{
+    return image_build_counter(other, sizeof(other), 1, 1, 0, false, true, STORED_MINIMUM - 1u);
+}
+
+static void expect_counter_store_unchanged(void)
+{
+    counter_partition_read_persistent(counter_after);
+    zassert_mem_equal(counter_after, counter_before, sizeof(counter_before),
+                      "the counter partition changed");
+    zassert_equal(stored_counter(), STORED_MINIMUM, "the stored minimum changed");
+    restart();
+    expect_refusal(other, image_below_minimum(), CRUX_UPDATE_ERR_COUNTER);
+    zassert_equal(counter_store_corrupt_calls(), 0u, "the store read as damaged");
+}
+
+/* The factory reset's settings erase on the data file system. */
+ZTEST(update_agent_native, test_settings_erase_leaves_the_counter_store_unchanged)
+{
+    store_minimum_beside_data();
+    data_settings_erase();
+    zassert_false(data_settings_present(), "the settings file survived the erase");
+    zassert_true(emmc_stats().writes > 0, "the erase wrote nothing to the medium");
+    expect_counter_store_unchanged();
+}
+
+/* A format of the data partition, which the settings lived on. */
+ZTEST(update_agent_native, test_file_system_format_leaves_the_counter_store_unchanged)
+{
+    store_minimum_beside_data();
+    data_partition_unmount();
+    const uint32_t data_before = data_partition_digest();
+    zassert_ok(data_partition_format(), "format failed");
+    zassert_not_equal(data_partition_digest(), data_before, "the format left the data unchanged");
+    data_partition_prepare();
+    zassert_false(data_settings_present(), "the settings file survived the format");
+    expect_counter_store_unchanged();
+}
+
+/* An erase of every byte of the data partition, such as a tool that wipes the product data. */
+ZTEST(update_agent_native, test_data_partition_erase_leaves_the_counter_store_unchanged)
+{
+    store_minimum_beside_data();
+    data_partition_unmount();
+    data_partition_erase();
+    zassert_true(emmc_stats().writes > 0, "the erase wrote nothing to the medium");
+    expect_counter_store_unchanged();
+}
+
+/*
+ * The control of the cases above: an erase of the counter partition itself changes its bytes,
+ * and the agent then falls back to the running image's counter and accepts the image that the
+ * stored minimum refused (a known limit of the store, docs/update-agent-contract.md).
+ */
+ZTEST(update_agent_native, test_counter_partition_erase_is_detected)
+{
+    store_minimum_beside_data();
+    counter_partition_erase();
+    counter_partition_read_persistent(counter_after);
+    zassert_true(memcmp(counter_after, counter_before, sizeof(counter_before)) != 0,
+                 "the counter partition did not change");
+    restart();
+    zassert_equal(begin(other, image_below_minimum()), CRUX_UPDATE_OK,
+                  "the image was refused without a stored minimum");
+}
+#endif /* CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH */
 #endif /* CONFIG_CRUX_UPDATE_AGENT_COUNTER */
 
 #if SUITE_SLOTS_ON_EMMC

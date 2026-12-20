@@ -5,7 +5,7 @@
   "description": "A minimal Angular application against the Crux management API. Crux ships no Angular components.",
   "license": "Apache-2.0",
   "engines": {
-    "node": "24.22.2"
+    "node": "24.24.0"
   },
   "scripts": {
     "build": "ng build --configuration production"

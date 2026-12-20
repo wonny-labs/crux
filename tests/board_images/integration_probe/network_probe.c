@@ -68,7 +68,7 @@ int main(void)
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_MDIO_FAILURE_TRACE
     crux_probe_mdio_trace_observe();
 #endif
-    int result = controller_network_init();
+    int result = probe_network_init();
     printk("M3_NET_INIT result=%d board=192.168.77.2 peer=192.168.77.1\n", result);
     if (result != 0) {
         return 1;
@@ -79,7 +79,7 @@ int main(void)
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_PHY_DIAGNOSTIC
             network_phy_diagnostic_mac(1);
 #endif
-            result = controller_network_round(round);
+            result = probe_network_round(round);
             printk("M3_NET_ROUND trial=%u result=%d monotonic_ms=%lld\n", round, result,
                    (long long)k_uptime_get());
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_PHY_DIAGNOSTIC
@@ -106,7 +106,7 @@ int main(void)
             int64_t queued_at = k_uptime_get();
             unsigned int queued = log_buffered_cnt();
 #endif
-            controller_network_report();
+            probe_network_report();
             report_stack();
 #ifdef CONFIG_CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT
             report_logger(queued_at, queued);

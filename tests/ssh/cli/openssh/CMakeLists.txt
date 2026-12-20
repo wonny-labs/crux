@@ -1,6 +1,6 @@
 # The command line on the real wolfSSH provider, on a real socket, for OpenSSH on the host to reach. TEST
-# ONLY: tests/ssh/cli/test-openssh.sh drives it, and nothing else builds it. It needs the provider of #192
-# and the optional stacks, and it borrows #192's test Access ports and host key generation.
+# ONLY: tests/ssh/cli/test-openssh.sh drives it, and nothing else builds it. It needs the wolfSSH provider
+# and the optional stacks, and it borrows that provider's test Access ports and host key generation.
 cmake_minimum_required(VERSION 3.20.0)
 set(repository "${CMAKE_CURRENT_LIST_DIR}/../../../..")
 list(APPEND EXTRA_CONF_FILE "${repository}/components/ssh/ports/zephyr/wolf-ssh.conf")

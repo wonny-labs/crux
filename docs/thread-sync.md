@@ -404,5 +404,5 @@ worst-case stack headroom, fairness, bounded inversion or stuck-worker recovery.
 
 Historical Issue #24/#25 dependency statements and earlier test totals are retained
 with their original revisions, not asserted as current issue status. This document
-adds no new runtime test result or physical qualification. Historical measurements of the first physical verification of the reference controller
+adds no new runtime test result or physical qualification. Historical measurements of the first physical verification of the reference sample
 and simulated/cross-build evidence do not satisfy a later physical acceptance gate.

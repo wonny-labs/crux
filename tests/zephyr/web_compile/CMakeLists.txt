@@ -9,7 +9,7 @@ target_link_libraries(app PRIVATE crux_web_adapter)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
 crux_web_routes(app SOURCES src/routes.c ZEPHYR_RESOURCES REVIEWED reviewed-routes.txt)
 
-# The session module of #186 and its PSA ports, compiled for the target and not linked: an image also
+# The session module and its PSA ports, compiled for the target and not linked: an image also
 # needs the Access core and its store, which a product composition brings.
 include(${CRUX_ROOT}/components/web/session/sources.cmake)
 # The PSA ports need a PSA provider, which the Mbed TLS profile has.
@@ -27,7 +27,7 @@ target_compile_definitions(crux_web_session_compile PRIVATE
 target_link_libraries(crux_web_session_compile PRIVATE zephyr_interface crux_service_priority_placement)
 target_compile_options(crux_web_session_compile PRIVATE -Wall -Wextra -Werror)
 
-# The provider of the session module's event port (Issue #319), compiled for the target and not linked. It
+# The provider of the session module's event port, compiled for the target and not linked. It
 # is a library of its own, because scripts/test-web.sh counts the objects of crux_web_session_compile.
 add_library(crux_web_session_events_compile OBJECT ${CRUX_WEB_SESSION_EVENTS})
 target_include_directories(crux_web_session_events_compile PRIVATE ${CRUX_WEB_SESSION_DIR}

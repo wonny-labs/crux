@@ -390,7 +390,7 @@ static void credential_events(void)
                          CRUX_SECURITY_EVENT_FAILED, "accounts");
 }
 
-/* Issue #242: the command line's events. The record names the session's user and channel, never
+/* The command line's events. The record names the session's user and channel, never
  * the line, and has no subject. */
 static void cli_events(void)
 {
@@ -450,7 +450,7 @@ static void cli_events(void)
     CHECK(security_event_fake_count_of(CRUX_SECURITY_EVENT_ID_CLI_LINE_REJECTED) == 1u);
 }
 
-/* Issue #242: the file service's events. The subject is the area, never a file name, and the
+/* The file service's events. The subject is the area, never a file name, and the
  * session gives the user and the origin. */
 static void file_events(void)
 {

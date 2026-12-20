@@ -1,4 +1,4 @@
-# Owned by #193. Its tests go here, so it has no need to change tests/ssh/CMakeLists.txt.
+# The tests of the SSH command line go here, so it has no need to change tests/ssh/CMakeLists.txt.
 
 # The entry points of an image with no command line, which is what the callback table links here.
 add_executable(ssh_cli_stub_test stub_test.c)

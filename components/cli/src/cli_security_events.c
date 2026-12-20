@@ -1,4 +1,4 @@
-/* The event port of the command line, as a thin translation onto the public emit (Issue #242). It
+/* The event port of the command line, as a thin translation onto the public emit. It
  * holds no state and takes no lock of its own. The record names the session's user and channel
  * that the CLI gives, and never the line: the port carries none. */
 #include "cli_port.h"

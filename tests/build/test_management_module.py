@@ -256,7 +256,7 @@ class ScriptTest(unittest.TestCase):
 
 # Slice 2: the Configuration service and the status service. Two visible symbols that need Access, and
 # one hidden symbol for the Configuration core that both read: the character rule and, until a provider
-# exists for a target (#16), the no-provider port.
+# exists for a target, the no-provider port.
 SLICE2_VISIBLE = {
     "CRUX_CONFIG_SERVICE": {"CRUX_CONFIGURATION_CORE", "CRUX_SYNC"},
     "CRUX_MGMT_STATUS": {"CRUX_CONFIGURATION_CORE", "CRUX_SYNC", "CRUX_TIME"},

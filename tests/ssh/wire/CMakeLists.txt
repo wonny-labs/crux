@@ -1,4 +1,4 @@
-# Owned by #192: the wire checks of components/ssh/src/crux_ssh_wire.c.
+# The wire checks of components/ssh/src/crux_ssh_wire.c.
 add_executable(ssh_wire_test wire_test.c)
 target_link_libraries(ssh_wire_test PRIVATE crux_ssh_wire)
 target_include_directories(ssh_wire_test PRIVATE ..)
