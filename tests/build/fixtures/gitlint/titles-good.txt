@@ -1,0 +1,16 @@
+# Titles that .gitlint accepts, as a commit title or a pull request title. One per line.
+# The examples of CONTRIBUTING.md, section "Commit messages", come first.
+feat: add a portable queue interface
+fix(serial): reject unsupported UART configurations
+refactor: simplify native provider selection
+test(thread): cover early wake-up handling
+build: pin Zephyr module revisions
+ci: validate portable consumers on Host and Zephyr
+docs: clarify component ownership
+revert: undo unsupported storage configuration
+fix(file): reject impossible transfer counts
+feat!: change the queue creation contract
+# A scope and the breaking-change marker together.
+feat(serial)!: change the queue creation contract
+perf: cache the parsed board configuration
+chore: check commit messages and PR titles with gitlint
