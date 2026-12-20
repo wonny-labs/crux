@@ -324,8 +324,7 @@ every boot. Not achieved and to be declared: the boot ROM does not authenticate
 the bootloader, so there is no hardware root of trust. Anyone with Flash or
 debug access can replace the bootloader and its embedded public key. The trial
 builds confirm that MCUboot embeds the development public key and that it
-matches the key hash in each signed image (Stage 8, Verified by build). Anti-rollback
-is an application-side check only. HAB enforcement and BEE are not active.
+matches the key hash in each signed image (Stage 8, Verified by build). HAB enforcement and BEE are not active.
 Source: [stage3-summary.md](evidence/boot-update/stage3-summary.md) section 2.
 
 ## BEE (XIP encryption)

@@ -180,7 +180,7 @@ Consequences:
 
 - The policy compares with the **running** image, not with the standby one. A candidate that is older than the standby image and newer than the running image is accepted.
 - There is **no force path** in the agent. A reflash of the same version uses a development tool, as M8 does under owner decision 13.
-- The policy is an application-side check. It prevents an installed downgrade through this path only. A device that was set back by a development tool, or by service, compares against whatever runs. Owner decision D4 answers as "application-side check only", and M9 declares the level it reaches.
+- The policy is an application-side check. It prevents an installed downgrade through this path only. A device that was set back by a development tool, or by service, compares against whatever runs. Owner decision D4 answers as "application-side check only until D1", and M9 declares the level it reaches.
 - A persisted "highest confirmed version" floor is a possible addition. It would catch a device that was rolled back outside this path. It is not proposed, because D4 keeps the application-side check as the level until the owner decides on the closed configuration.
 - The vectors (major, minor and revision boundaries, the 16-bit revision, equal, and a build number that differs) are table cases V1 and V2 of the image-state conformance list. The agent adds the checks VP1 to VP4 as cases of its own.
 

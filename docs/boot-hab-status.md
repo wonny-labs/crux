@@ -51,7 +51,7 @@ D1 to D6 are in [section 6 of the plan](plans/secure-boot-development-plan.md#6-
 | Decision | As recorded | What it does not approve |
 | --- | --- | --- |
 | D1 | Products may use the closed security configuration; plan for it in production, keep development and the EVKB open. | Any fuse operation; a date; a board that may be locked. |
-| D4 | Anti-rollback is an application-side check only. | Any fuse operation. |
+| D4 | Anti-rollback is an application-side check only until D1. | Any fuse operation. |
 | D5 | Recovery versus lockdown in production: keep a signed-only recovery path, decided together with D1. | Closing a board or a serial-download policy for a product. |
 | D6 | HAB key algorithm and size, key custody: RSA-3072 or larger, offline keys in an HSM, up to four SRK slots. Which slots are revocable stays Not verified. | Creating or provisioning any key. No key is created or provisioned by this decision. |
 | RSA-2048 probe control | An RSA-2048 throwaway key set is allowed as a control, for the HAB probe step 1 only. The product key class stays D6. | RSA-2048 for any product key; creating any key (that needs its own task approval, plan O1); a fuse operation; a board run; a CST download. |

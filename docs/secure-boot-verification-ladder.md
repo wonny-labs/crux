@@ -58,7 +58,7 @@ Summary first. "Next" is who runs the next step: **automation** (CI and local ru
 | --- | --- | --- | --- | --- |
 | C1 | Signature verification | L0 for the signing tool; L3 for MCUboot on a target (L1 once a real-MCUboot run exists) | Verified by build (signing tool only) | Board owner |
 | C2 | Boot refusal of bad images | L3 (the tool-level refusals are L0) | Verified by build (tool); the boot refusal is Not verified | Board owner |
-| C3 | Anti-rollback and version policy | L0 for the rule; L3 for bootloader selection | Verified by command (Host and `native_sim`, model in place of the bootloader); bootloader selection Not verified | Automation, then the product team |
+| C3 | Anti-rollback and version policy | L0 for the rule; L3 for bootloader selection | Verified by command (Host and `native_sim`, model in place of the bootloader); bootloader selection Not verified | Automation, then the board owner |
 | C4 | Test request, confirm and revert | L0 for the logic; L1 for real bootutil; L3 for real flash | Verified by command (models only) | Automation, then the board owner |
 | C5 | Power-cut safety | L2 for ordering; L3 for real NOR; L4 or L5 for eMMC | Verified by command (models only) | Automation, then the board owner |
 | C6 | Recovery path | L3 | Not verified | Board owner; product team for the product |
@@ -96,7 +96,7 @@ Summary first. "Next" is who runs the next step: **automation** (CI and local ru
 | Lowest level | **L0** for the application-side rule (strictly newer on major, minor and revision, before any NOR write). **L3** for what the bootloader selects (the highest version, the slot number on equal versions). |
 | Current state | The rule is decided as a design and adopted as Experimental in the [image-state contract proposal](plans/image-state-contract-proposal.md). The first code (the version compare and outcome functions among others, with a Host test double and a Zephyr provider over bootutil) is on `main`. It is tested on Host and on `native_sim` in CI, with a model in place of the bootloader; see the [image state contract](image-state-contract.md). It has no real-bootloader or board result. RAM load has no bootloader rejection of an older image (**Verified on pinned source**), so the application's check is the only one. The check that the build does not compare build numbers is in [`scripts/check-boot-config.py`](../scripts/check-boot-config.py), called by the composition check. |
 | Evidence | [Image-state contract proposal](plans/image-state-contract-proposal.md), [update agent proposal](plans/update-agent-design-proposal.md), [review, section 8](secure-boot-and-update-review.md). |
-| Next step | Automation, for the `blinfo_lookup()` reader (not built) and a board build, each change with its own review. The board owner for selection cases on the EVKB. Anti-rollback is an application-side check only. |
+| Next step | Automation, for the `blinfo_lookup()` reader (not built) and a board build, each change with its own review. The board owner for selection cases on the EVKB. |
 | Stays unproven at L0 | That the bootloader picks the slot the rule expects, and any resistance to an attacker who can write flash: at T0 and T1 an older signed image can be written in place of a newer one (**Inference**). |
 
 ### C4. Test request, confirm and revert
