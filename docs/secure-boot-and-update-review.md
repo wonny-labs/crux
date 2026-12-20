@@ -148,7 +148,8 @@ The plan defines trust levels, declared per result and never implied ([plan, sec
 **What it does not protect against** (T0, from the [boot and update investigation](boot-update-investigation.md), **Inference** unless noted):
 
 - Anyone with flash or debug access can replace the bootloader and its embedded key. The ROM does not authenticate the bootloader in open configuration (errors are logged, **Verified by public vendor document**).
-- In every stock mode an older signed image can boot under some condition. RAM load has no bootloader rejection, so the application's own version policy (accepted) is the only check (**Verified on pinned source**).- An unauthenticated update request could still cause NOR writes and erases or mark an image pending. Authentication of requests is required before any network-facing update (accepted); none is built.
+- In every stock mode an older signed image can boot under some condition. RAM load has no bootloader rejection, so the application's own version policy (accepted) is the only check (**Verified on pinned source**).
+- An unauthenticated update request could still cause NOR writes and erases or mark an image pending. Authentication of requests is required before any network-facing update (accepted); none is built.
 - There is no image confidentiality. BEE stays out of M8 (accepted 7 November 2026). MCUboot image encryption is permitted with RAM load but is not built, and protection of its key is open.
 - Interrupted writes by the bootloader on real NOR, bus masters and cache state at the jump are not examined on hardware.
 
