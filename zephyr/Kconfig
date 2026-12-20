@@ -435,8 +435,7 @@ config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
 	  area can forge a record, erase both copies or restore an older image of the partition, and
 	  so lower the floor; erasing both copies lowers it to the running image's counter without
 	  a security event. This store does not meet the contract's requirement that only trusted
-	  code may write the store. RPMB, with the closed security configuration, is the planned
-	  remedy.
+	  code may write the store, and no store that meets it is chosen.
 
 config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT
 	int "Largest unit a torn write may damage on the counter partition, in bytes"
