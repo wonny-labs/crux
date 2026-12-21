@@ -18,8 +18,8 @@
  * does not compile, unless it defines WOLFSSL_ACCEPT_WEAK_ENTROPY. Then wolfCrypt calls
  * sys_rand_get(), which is a general-purpose generator (and on the RT1060-EVKB is not a
  * cryptographic one), and it succeeds whatever the hardware does. A composition in that state would
- * pass the check below and make keys from the wrong source, so the check refuses to compile whatever
- * wolfCrypt accepts. It also refuses one that selects Zephyr's test generator.
+ * pass the check below and make keys from the wrong source, so the check refuses to compile,
+ * whatever wolfCrypt accepts. It also refuses one that selects Zephyr's test generator.
  */
 #if !(defined(CONFIG_ENTROPY_HAS_DRIVER) && DT_HAS_CHOSEN(zephyr_entropy))
 #error                                                                                             \
