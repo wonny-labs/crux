@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The wolfSSH provider against a real OpenSSH client, on native_sim over the native socket offload.
 
 Each case boots the image, because delay state and limits belong to one run. It uses only the standard
@@ -213,8 +214,10 @@ def client_kexinit(strict):
     return body + b"\x00" + bytes(4)
 
 
-def raw_connect():
-    return socket.create_connection((HOST, PORT), timeout=10)
+def raw_connect(source=None):
+    """From another loopback address, where the case names one. A user connects from HOST."""
+    return socket.create_connection((HOST, PORT), timeout=10,
+                                    source_address=None if source is None else (source, 0))
 
 
 def closed_within(connection, seconds):
@@ -263,6 +266,40 @@ class Flood:
         self.thread.join(35.0)
         self.connection.close()
         return None if self.ended is None else self.ended - self.started
+
+
+class Reconnecting:
+    """Clients that never log in. Each address holds four connections, and replaces each one as soon
+    as the server ends or refuses it."""
+
+    def __init__(self, sources):
+        self.running = True
+        self.connections = 0
+        self.lock = threading.Lock()
+        self.threads = [threading.Thread(target=self._run, args=(source,), daemon=True)
+                        for source in sources for _ in range(4)]
+
+    def _run(self, source):
+        while self.running:
+            try:
+                with raw_connect(source) as connection:
+                    with self.lock:
+                        self.connections += 1
+                    while self.running and not closed_within(connection, 0.2):
+                        pass
+            except OSError:
+                time.sleep(0.05)
+
+    def __enter__(self):
+        for thread in self.threads:
+            thread.start()
+        time.sleep(1.0)
+        return self
+
+    def __exit__(self, *_):
+        self.running = False
+        for thread in self.threads:
+            thread.join(15.0)
 
 
 def sftp_packet(kind, body):
@@ -485,6 +522,96 @@ class Cases:
             result = self.client.run("whoami", self.client.key_options("ed25519"))
             check(result.returncode == 0, result.stderr)
             held[1].close()
+
+    def timed_login(self, limit):
+        started = time.monotonic()
+        result = self.client.run("whoami", self.client.key_options("ed25519"))
+        elapsed = time.monotonic() - started
+        check(result.returncode == 0, f"refused after {elapsed:.2f} s: {result.stderr}")
+        check(elapsed < limit, f"a login took {elapsed:.2f} s")
+        return elapsed
+
+    def case_silent_clients_make_room_for_another_address(self):
+        with self.image("connections=4", "auth-ms=60000") as image:
+            held = []
+            for _ in range(4):
+                held.append(raw_connect("127.0.0.2"))
+                read_version(held[-1])
+                time.sleep(0.1)
+            elapsed = self.timed_login(3.0)
+            check(closed_within(held[0], 2.0), "the oldest silent client stayed")
+            for connection in held[1:]:
+                check(not closed_within(connection, 0.3), "more than one client was ended")
+                connection.close()
+            print(f"    with four silent clients at another address, a login took {elapsed:.2f} s")
+            image.process.poll()
+
+    def case_clients_at_one_address_wait_for_half_the_limit(self):
+        with self.image("connections=2", "auth-ms=10000") as image:
+            held = [raw_connect(), raw_connect()]
+            started = time.monotonic()
+            for connection in held:
+                read_version(connection)
+            result = self.client.run("whoami", self.client.key_options("ed25519"))
+            check(time.monotonic() - started < 4.5, "too slow to show the refusal")
+            check(b"too many connections" in result.stderr.lower(), result.stderr)
+            time.sleep(max(0.0, started + 5.5 - time.monotonic()))
+            self.timed_login(3.0)
+            for connection in held:
+                connection.close()
+            image.process.poll()
+
+    def case_reconnecting_clients_do_not_keep_a_user_out(self):
+        # Four slots and no session, so clients at three addresses are as many as the rule covers.
+        for sources in ["127.0.0.2"], ["127.0.0.2", "127.0.0.3", "127.0.0.4"]:
+            with self.image("connections=4", "auth-ms=20000") as image:
+                with Reconnecting(sources) as others:
+                    slowest = max(self.timed_login(3.0) for _ in range(15))
+                print(f"    {others.connections} connections from {len(sources)} addresses: the "
+                      f"slowest of 15 logins took {slowest:.2f} s")
+                image.process.poll()
+
+    def case_new_clients_end_neither_a_session_nor_a_login(self):
+        # A session leaves three slots, so two other addresses are as many as the rule covers.
+        with self.image("connections=4", "auth-ms=20000") as image:
+            key = self.client.key_options("ed25519")
+            check(self.client.run("derive-delay 3000", key).returncode == 0, "derive-delay")
+            mark = image.mark()
+            session = self.client.popen("sleep 9000", key)
+            image.wait_for(r"^ACCESS event type=LOGIN_SUCCESS ", start=mark)
+            time.sleep(0.5)
+            with Reconnecting(["127.0.0.2", "127.0.0.3"]):
+                login = self.client.run("whoami", self.client.password_options())
+                check(login.returncode == 0, f"a slow login was ended: {login.stderr}")
+                check(session.poll() is None, "the session ended early")
+                _, errors = session.communicate(timeout=30)
+                check(session.returncode == 0, f"the session was ended: {errors}")
+
+    def case_ended_clients_leave_nothing_behind(self):
+        with self.image("connections=4", "auth-ms=20000") as image:
+            options = self.client.key_options("ed25519")
+
+            def allocated():
+                mark = image.mark()
+                check(self.client.run("measure", options).returncode == 0, "measure")
+                line = image.wait_for(r"^MEASURE ", start=mark)
+                return int(re.search(r"heap_allocated=(\d+)", line).group(1))
+
+            first = allocated()
+            with Reconnecting(["127.0.0.2", "127.0.0.3", "127.0.0.4"]) as others:
+                for _ in range(15):
+                    self.timed_login(3.0)
+            time.sleep(1.0)
+            second = allocated()
+            print(f"    heap {first} B, and {second} B after {others.connections} connections")
+            check(second == first, f"the heap grew from {first} to {second}")
+            # Every slot still serves a client, and every socket is still there to accept one.
+            held = [raw_connect("127.0.0.2") for _ in range(4)]
+            for connection in held:
+                check(read_version(connection) == b"SSH-2.0-Crux\r\n", "no version line")
+                check(not closed_within(connection, 0.3), "a slot was lost")
+            for connection in held:
+                connection.close()
 
     def case_unauthenticated_time_limit(self):
         with self.image("auth-ms=1500") as image:

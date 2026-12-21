@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """One native_sim image with HTTPS, the command line over SSH and SFTP, from outside.
 
 OpenSSH `ssh` and `sftp` and `curl` are the clients, and they reach one running image: the services image of
@@ -473,17 +474,17 @@ def case_slots_with_both_busy(run, clients):
     check(done.returncode == 0, "SSH logs in again once the slots are free")
 
 
-def silent_connections(port, count):
+def silent_connections(port, count, source="127.0.0.1"):
     connections = []
     for _ in range(count):
-        connection = socket.create_connection(("127.0.0.1", port), timeout=10)
+        connection = socket.create_connection(("127.0.0.1", port), timeout=10, source_address=(source, 0))
         connections.append(connection)
     return connections
 
 
 def case_silent_clients(run, clients):
-    """A client that sends nothing on one listener, against a user of the other."""
-    connections = silent_connections(SSH_PORT, 4)
+    """A client that sends nothing on one listener, against a user of the other and of the same one."""
+    connections = silent_connections(SSH_PORT, 4, source="127.0.0.2")
     try:
         time.sleep(1)
         curl = Curl(clients.directory)
@@ -492,8 +493,9 @@ def case_silent_clients(run, clients):
         elapsed = time.monotonic() - started
         measure("https_login_and_call_with_four_silent_ssh_clients_s", round(elapsed, 2))
         check(ok, "HTTPS works while four silent clients hold every SSH slot")
-        done, _ = clients.key_run("help")
-        check(done.returncode == 255, "and a real SSH user is refused meanwhile: the recorded slot lockout, decision 20")
+        done, seconds = clients.key_run("help")
+        measure("ssh_command_with_four_silent_ssh_clients_s", round(seconds, 2))
+        check(done.returncode == 0, f"and one of them makes room for an SSH user at another address ({seconds:.1f} s)")
     finally:
         for connection in connections:
             connection.close()
