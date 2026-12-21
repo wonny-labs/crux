@@ -199,6 +199,7 @@ static void decode_slot(unsigned state, crux_ssh_admission_slot_t *slot)
     }
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a test helper; a count, then sources
 static unsigned held_by(const crux_ssh_admission_slot_t *slots, size_t count, uint8_t source,
                         uint8_t newcomer)
 {
@@ -301,6 +302,7 @@ static void model_start(model_t *model, size_t sessions)
     }
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a test helper; a source, then a time
 static bool model_connect(model_t *model, uint8_t source, int64_t now)
 {
     const crux_ssh_peer_t peer = IPV4(source);

@@ -23,10 +23,10 @@ extern "C" {
 /** What the provider knows of one slot. The other members mean nothing unless logging_in is true.
  */
 typedef struct {
-    crux_ssh_peer_t peer;
     int64_t accepted_ms;    /**< When the connection was accepted, on the clock of now_ms. */
     bool logging_in;        /**< A connection holds the slot, and it has not logged in. */
     bool checking_password; /**< A callback is checking its password at this moment. */
+    crux_ssh_peer_t peer;
 } crux_ssh_admission_slot_t;
 
 /**
