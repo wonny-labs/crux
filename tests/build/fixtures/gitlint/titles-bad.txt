@@ -1,6 +1,5 @@
 # Titles that .gitlint refuses: the gitlint rule ID that must report it, a space, then the title.
-# A type that is not one of the ten types of CONTRIBUTING.md.
-CT1 style: brace the if statements that the rename touched
+# A type that is not one of the eleven types of CONTRIBUTING.md.
 CT1 feature: add a portable queue interface
 # No type.
 CT1 add a portable queue interface

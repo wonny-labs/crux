@@ -125,6 +125,7 @@ Use one of the following types.
 | `perf` | A performance improvement supported by evidence |
 | `test` | Adding or improving tests without changing product behaviour |
 | `docs` | Documentation-only changes |
+| `style` | Formatting-only changes with no behaviour change, such as whitespace or `clang-format` output |
 | `build` | Build definitions, toolchains and dependency configuration |
 | `ci` | Continuous-integration workflows and related automation |
 | `chore` | Repository maintenance that fits none of the above |

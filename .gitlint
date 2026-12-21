@@ -11,9 +11,9 @@ contrib=contrib-title-conventional-commits
 # A body is optional. CONTRIBUTING.md sets no wrap width for the body.
 ignore=body-is-missing,body-max-line-length
 
-# <type>(<optional scope>)!: <summary>, with one of the ten types of CONTRIBUTING.md.
+# <type>(<optional scope>)!: <summary>, with one of the eleven types of CONTRIBUTING.md.
 [contrib-title-conventional-commits]
-types=feat,fix,refactor,perf,test,docs,build,ci,chore,revert
+types=feat,fix,refactor,perf,test,docs,style,build,ci,chore,revert
 
 # Fewer than 72 characters, the type included.
 [title-max-length]
