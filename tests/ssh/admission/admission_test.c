@@ -82,6 +82,33 @@ static void test_one_address_for_all_waits_for_the_hold_time(void)
     SSH_CHECK(choose(old, 1) == 0u);
 }
 
+/* The hold time protects a source with one login in progress. With two, a client from a source that
+ * has fewer ends the older one at once, here with clients at three other addresses. */
+static void test_two_logins_at_one_address_have_no_hold_time(void)
+{
+    const crux_ssh_admission_slot_t one[SLOTS] = {SILENT(9, 2000), SILENT(1, 3000), SILENT(2, 4000),
+                                                  SILENT(1, 10)};
+    const crux_ssh_admission_slot_t two[SLOTS] = {SILENT(9, 2000), SILENT(9, 1000), SILENT(1, 3000),
+                                                  SILENT(2, 4000)};
+
+    SSH_CHECK(choose(one, 3) == 1u);
+    SSH_CHECK(choose(two, 3) == 0u);
+}
+
+/* Clients at the user's own address that connect again after the user make the user the oldest
+ * there. One client from any other address then ends that login at once. */
+static void test_a_user_who_shares_an_address_has_no_hold_time(void)
+{
+    const crux_ssh_admission_slot_t slots[SLOTS] = {SILENT(9, 2000), SILENT(9, 30), SILENT(9, 20),
+                                                    SILENT(9, 10)};
+    const crux_ssh_admission_slot_t checking[SLOTS] = {CHECKING(9, 2000), SILENT(9, 30),
+                                                       SILENT(9, 20), SILENT(9, 10)};
+
+    SSH_CHECK(choose(slots, 1) == 0u);
+    SSH_CHECK(choose(slots, 9) == SLOTS);
+    SSH_CHECK(choose(checking, 1) == 1u);
+}
+
 static void test_a_logged_in_connection_is_never_chosen(void)
 {
     const crux_ssh_admission_slot_t all[SLOTS] = {LOGGED_IN(1, 90000), LOGGED_IN(1, 90000),
@@ -297,8 +324,8 @@ static bool model_connect(model_t *model, uint8_t source, int64_t now)
     return true;
 }
 
-/* Fewer other sources than slots without a session: a user gets in on the first try at any moment,
- * and keeps the slot through a login of nearly half the limit. */
+/* Fewer other sources than slots without a session: a user with one login in progress gets in on
+ * the first try at any moment, and keeps the slot through a login of nearly half the limit. */
 static void test_fewer_sources_than_slots_never_disturb_a_user(void)
 {
     for (size_t sessions = 0; sessions + 1u < SLOTS; ++sessions) {
@@ -357,6 +384,8 @@ int main(void)
     test_a_busy_source_replaces_only_its_own();
     test_equal_sources_wait_for_the_hold_time();
     test_one_address_for_all_waits_for_the_hold_time();
+    test_two_logins_at_one_address_have_no_hold_time();
+    test_a_user_who_shares_an_address_has_no_hold_time();
     test_a_logged_in_connection_is_never_chosen();
     test_a_password_check_is_chosen_last();
     test_no_slots_refuse();

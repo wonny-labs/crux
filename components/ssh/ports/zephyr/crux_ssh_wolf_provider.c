@@ -1048,6 +1048,10 @@ static connection_t *choose_connection(const crux_ssh_peer_t *peer)
  *
  * Only this thread asks, takes a slot and starts a worker, and start_connection() withdraws what
  * was asked. So a request never reaches the next connection of a slot.
+ *
+ * A request outlasts the wait on purpose. A worker that is busy for longer, as in a slow password
+ * check, still ends the connection if that login fails, so the refused client finds the slot free
+ * when it tries again. Withdrawn, the request could miss a connection that is always being checked.
  */
 static connection_t *make_room(const crux_ssh_peer_t *peer)
 {

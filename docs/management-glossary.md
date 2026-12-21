@@ -62,8 +62,8 @@ The terms of the HTTPS web, SSH command line and SFTP documents, with the one me
 
 | Term | Means |
 | --- | --- |
-| **Pre-auth connection exhaustion** | Silent clients that hold every connection slot until `auth_timeout_ms`: CWE-400, which OpenSSH's `MaxStartups` addresses. Earlier records call it the slot lockout. |
-| **`SSH_DISCONNECT_TOO_MANY_CONNECTIONS`** | Disconnect reason 12 of RFC 4253 §11.1, sent to a connection past `max_connections` |
+| **Pre-auth connection exhaustion** | Clients that hold connection slots without logging in: CWE-400, which OpenSSH's `MaxStartups` addresses. The provider bounds it with [room for a new client](ssh-wolf-provider.md#room-for-a-new-client). Earlier records call it the slot lockout. |
+| **`SSH_DISCONNECT_TOO_MANY_CONNECTIONS`** | Disconnect reason 12 of RFC 4253 §11.1, sent to a connection past `max_connections` when no other makes room for it |
 | **`kex-strict-s-v00@openssh.com`** | The strict key exchange marker that OpenSSH recognises. wolfSSH also offers a bare `kex-strict-s` and `ext-info-s`. |
 | **`SSH_FXP_INIT`**, **`SSH_FX_FAILURE`** (4), **`SSH_FX_NO_SUCH_FILE`** (2) | The SFTP request and status names. The SFTP design writes `INIT`, `FAILURE` and `NO_SUCH_FILE` for them. |
 

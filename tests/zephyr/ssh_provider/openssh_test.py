@@ -269,15 +269,16 @@ class Flood:
 
 
 class Reconnecting:
-    """Clients that never log in. Each address holds four connections, and replaces each one as soon
-    as the server ends or refuses it."""
+    """Six clients that never log in, shared among the addresses. Each connects again as soon as the
+    server ends or refuses its connection. Six keep four slots taken, and leave room in the
+    listener's TCP backlog of four: a full backlog drops a user before the provider sees one."""
 
     def __init__(self, sources):
         self.running = True
         self.connections = 0
         self.lock = threading.Lock()
-        self.threads = [threading.Thread(target=self._run, args=(source,), daemon=True)
-                        for source in sources for _ in range(4)]
+        self.threads = [threading.Thread(target=self._run, args=(sources[i % len(sources)],),
+                                         daemon=True) for i in range(6)]
 
     def _run(self, source):
         while self.running:
@@ -523,12 +524,20 @@ class Cases:
             check(result.returncode == 0, result.stderr)
             held[1].close()
 
-    def timed_login(self, limit):
+    def wait_for_free_slot(self, image, mark):
+        """The client leaves before its session has left the slot, and until then the slot counts as
+        one that a session holds."""
+        image.wait_for(r"^ACCESS event type=LOGOUT ", start=mark)
+        time.sleep(0.3)
+
+    def timed_login(self, image, limit):
+        mark = image.mark()
         started = time.monotonic()
         result = self.client.run("whoami", self.client.key_options("ed25519"))
         elapsed = time.monotonic() - started
         check(result.returncode == 0, f"refused after {elapsed:.2f} s: {result.stderr}")
         check(elapsed < limit, f"a login took {elapsed:.2f} s")
+        self.wait_for_free_slot(image, mark)
         return elapsed
 
     def case_silent_clients_make_room_for_another_address(self):
@@ -538,7 +547,7 @@ class Cases:
                 held.append(raw_connect("127.0.0.2"))
                 read_version(held[-1])
                 time.sleep(0.1)
-            elapsed = self.timed_login(3.0)
+            elapsed = self.timed_login(image, 3.0)
             check(closed_within(held[0], 2.0), "the oldest silent client stayed")
             for connection in held[1:]:
                 check(not closed_within(connection, 0.3), "more than one client was ended")
@@ -556,7 +565,7 @@ class Cases:
             check(time.monotonic() - started < 4.5, "too slow to show the refusal")
             check(b"too many connections" in result.stderr.lower(), result.stderr)
             time.sleep(max(0.0, started + 5.5 - time.monotonic()))
-            self.timed_login(3.0)
+            self.timed_login(image, 3.0)
             for connection in held:
                 connection.close()
             image.process.poll()
@@ -566,7 +575,7 @@ class Cases:
         for sources in ["127.0.0.2"], ["127.0.0.2", "127.0.0.3", "127.0.0.4"]:
             with self.image("connections=4", "auth-ms=20000") as image:
                 with Reconnecting(sources) as others:
-                    slowest = max(self.timed_login(3.0) for _ in range(15))
+                    slowest = max(self.timed_login(image, 3.0) for _ in range(15))
                 print(f"    {others.connections} connections from {len(sources)} addresses: the "
                       f"slowest of 15 logins took {slowest:.2f} s")
                 image.process.poll()
@@ -575,7 +584,9 @@ class Cases:
         # A session leaves three slots, so two other addresses are as many as the rule covers.
         with self.image("connections=4", "auth-ms=20000") as image:
             key = self.client.key_options("ed25519")
+            mark = image.mark()
             check(self.client.run("derive-delay 3000", key).returncode == 0, "derive-delay")
+            self.wait_for_free_slot(image, mark)
             mark = image.mark()
             session = self.client.popen("sleep 9000", key)
             image.wait_for(r"^ACCESS event type=LOGIN_SUCCESS ", start=mark)
@@ -595,12 +606,13 @@ class Cases:
                 mark = image.mark()
                 check(self.client.run("measure", options).returncode == 0, "measure")
                 line = image.wait_for(r"^MEASURE ", start=mark)
+                self.wait_for_free_slot(image, mark)
                 return int(re.search(r"heap_allocated=(\d+)", line).group(1))
 
             first = allocated()
             with Reconnecting(["127.0.0.2", "127.0.0.3", "127.0.0.4"]) as others:
                 for _ in range(15):
-                    self.timed_login(3.0)
+                    self.timed_login(image, 3.0)
             time.sleep(1.0)
             second = allocated()
             print(f"    heap {first} B, and {second} B after {others.connections} connections")
@@ -1041,7 +1053,7 @@ def main():
                         help="the image was built with CRUX_SSH_TEST_STORED_HOST_KEY")
     arguments = parser.parse_args()
     # A hang must end the run and say where it was, since one run stopped silently under emulation.
-    faulthandler.dump_traceback_later(420, exit=True)
+    faulthandler.dump_traceback_later(600, exit=True)
     version = subprocess.run(["ssh", "-V"], capture_output=True, text=True, timeout=60).stderr.strip()
     print(f"Client: {version}")
     failed = []

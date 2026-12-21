@@ -186,7 +186,7 @@ clients are OpenSSH 9.6 `ssh` and `sftp`, and `curl` against the declared test c
 | `case_ports` | The process holds exactly the two declared listening sockets, read from `/proc` |
 | `case_sessions_across_channels` | An account's fourth session ends its oldest, **whichever channel opened it**: a web login ended an SSH shell |
 | `case_slots_with_both_busy` | Four SSH shells, then three web logins, then an eighth session refused, and one shell leaving frees the slot: [below](#session-limits-when-both-listeners-are-busy) |
-| `case_silent_clients` | A silent client on one listener against a user of the other, and on every SSH slot against an SSH user at another address |
+| `case_silent_clients` | A silent client on one listener against a user of the other, and on every SSH slot against an SSH user: refused at the same address, and let in from another |
 | `case_load_on_every_listener` | SFTP transfers, CLI commands and HTTPS calls at once |
 | `case_resource_use` | Heap, stack and socket figures, after an `ecdh-sha2-nistp256` login |
 | `case_restart` | A second process on the same disk: the same host key, the same stored public key, HTTPS works |

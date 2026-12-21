@@ -108,32 +108,34 @@ flowchart TB
 
 - Sources with equal counts compare by age. A connection whose password is being checked goes last among them.
 - The listener only asks. The connection's own worker ends it, and a login that succeeds first keeps the slot. The listener then looks again, for 2 s in all, and refuses the client after that.
+- **While it waits, the listener accepts nobody else**, so one new client can hold up the others for up to 2 s. They wait in the TCP backlog, which has `CRUX_SSH_WOLF_CONNECTIONS_MAX` places. A worker that waits for its client answers within 50 ms, so only a long callback or key operation makes the wait long.
+- **A password check can take longer than 2 s** on a target, where its time is [not measured](access-contract.md#bounds). If it is the connection that was asked to end, the new client is refused after 2 s and the request stays. A login that then succeeds keeps the slot. One that fails ends the connection, and the user has to connect again. The refused client can then find that slot free. Withdrawing the request was rejected: a connection that is always being checked could then keep its slot until `auth_timeout_ms`.
 - A client that is ended sees an ordinary disconnect. No event reports it, as for a refusal.
 - `Ssh.admission` holds the rule on the Host, over every state of up to four slots and against clients that reconnect without a pause. The cases on wolfSSH are in `openssh_test.py`: see [Results](#results).
 
 ### What it gives, and what remains
 
-Count the slots that no session holds, and call that number *n*.
+Count the slots that no session holds, and call that number *n*. A connection keeps its slot for the *hold time*, `auth_timeout_ms / 2` or 15 s by default, only against a client whose source has as many connections as its own. **So the hold time is sure only for a source with one login in progress.**
 
-| Clients that do not log in | A user at another address |
+| Clients that do not log in | What a user gets |
 | --- | --- |
-| At fewer than *n* addresses, silent or reconnecting without a pause | Gets a slot on the first try, and keeps it through the login |
-| At *n* addresses or more | Can be refused until a held connection is `auth_timeout_ms / 2` old, 15 s by default. Then clients that reconnect compete for each slot, so a user may need several tries, and must log in within that same time to be sure of the slot. |
-| At the user's own address, for example behind one address translator | The same as the row above |
+| At fewer than *n* other addresses, silent or reconnecting without a pause | With one login in progress at the user's address: a slot on the first try, kept through the login. With two or more there, a client from an address with fewer can end the oldest of them at once. |
+| At *n* other addresses or more | Can be refused until a held connection reaches the hold time. Then clients that reconnect compete for each slot, so a user may need several tries. One login in progress at the user's address then has the hold time to finish. |
+| At the user's own address, for example behind one address translator | Can be refused until the oldest connection there reaches the hold time. Once in, **the user has no hold time against a client from an address with fewer connections**. If the others connect again after the user, the user is the oldest there, and one such client ends that login at once. |
 
-**This is a bound, not a full defence.** An attacker with enough addresses can still delay a user, or keep one out by winning every slot. Two cases are outside the rule: a flood that fills the listener's TCP backlog, and sessions that hold every slot. Bind the listener to a management network, and allow for the number of users when you set `max_connections`.
+**This is a bound, not a full defence.** An attacker with enough addresses, or one at the user's own address, can still delay a user, keep one out, or end a login in progress. Two cases are outside the rule: a flood that fills the listener's TCP backlog, and sessions that hold every slot. Bind the listener to a management network, and allow for the number of users when you set `max_connections`.
 
 ### Why this rule
 
 | Option | Label | Why, or why not |
 | --- | --- | --- |
-| Count by source, and end a connection of the largest source | Counting by source is *documented but optional*: OpenSSH [`PerSourceMaxStartups` and `PerSourceNetBlockSize`](https://man.openbsd.org/sshd_config), and Dropbear [`MAX_UNAUTH_PER_IP`](https://github.com/mkj/dropbear/blob/master/src/default_options.h). Ending a held connection for it is *project-specific*. | **Chosen.** Both servers refuse the new client, and can afford to with 100 and 30 places by default. With four places and a limit of two for each source, two sources would hold them all and the user would be refused. |
+| Count by source, and end a connection of the largest source | Counting by source is *documented but optional*: OpenSSH [`PerSourceMaxStartups` and `PerSourceNetBlockSize`](https://man.openbsd.org/sshd_config), and Dropbear [`MAX_UNAUTH_PER_IP`](https://github.com/mkj/dropbear/blob/master/src/default_options.h). Ending a held connection for it is *project-specific*. | **Chosen.** Both servers refuse the new client, and have more places to do it with. OpenSSH's `MaxStartups`, `10:30:100` by default, refuses 30% of new clients at random from 10 connections that have not logged in, rising to all of them at 100. Dropbear's `MAX_UNAUTH_CLIENTS` is 30. With four places and a limit of two for each source, two sources would hold them all and the user would be refused. |
 | End the oldest connection for every new client | *Documented but optional*: "Recycling the Oldest Half-Open TCB" in [RFC 4987](https://www.rfc-editor.org/rfc/rfc4987#section-3.4), which calls it not robust when the attack is fast or the backlog small | **Main rejected alternative.** One client that reconnects quickly would end every login in progress. |
 | Refuse past a limit for each source | *Documented but optional*, as above | A limit below `max_connections` also stops one user, or several behind one address, from using free slots. |
 | Reserve a slot | *Project-specific* | Before the login nothing says who may use it, so the attacker takes it too. |
 | Only shorten `auth_timeout_ms` | *Documented but optional*: OpenSSH `LoginGraceTime` | Reconnecting clients take the slots again at once, and a slow login fails. |
 
-Half of `auth_timeout_ms` is a *project-specific* value. It leaves a login time to finish, and needs no second setting.
+Half of `auth_timeout_ms` is a *project-specific* value. It gives a login time to finish where it applies, and needs no second setting.
 
 ## Settings of the provider
 

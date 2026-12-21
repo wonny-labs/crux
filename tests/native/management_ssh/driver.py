@@ -484,6 +484,18 @@ def silent_connections(port, count, source="127.0.0.1"):
 
 def case_silent_clients(run, clients):
     """A client that sends nothing on one listener, against a user of the other and of the same one."""
+    time.sleep(1)  # The session before this case leaves its slot.
+    # At the user's own address, each keeps its slot for half the login limit, 5 s in this image. The user comes
+    # at once, so well within it.
+    connections = silent_connections(SSH_PORT, 4)
+    try:
+        done, seconds = clients.key_run("help")
+        check(done.returncode == 255 and b"too many connections" in done.stderr.lower(),
+              f"four new silent clients at an SSH user's own address have the user refused ({seconds:.1f} s)")
+    finally:
+        for connection in connections:
+            connection.close()
+    time.sleep(1)
     connections = silent_connections(SSH_PORT, 4, source="127.0.0.2")
     try:
         time.sleep(1)
