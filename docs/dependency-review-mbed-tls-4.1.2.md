@@ -1,6 +1,6 @@
 # Dependency review: Mbed TLS 4.1.2 and TF-PSA-Crypto 1.1.2 security releases
 
-Status: **review record, decision defer**, 13 December 2026. Owner: the repository maintainers. For the owner and reviewers
+Status: **review record, decision defer**, 13 December 2026. Owner: the repository owner. For the owner and reviewers
 of Crux's crypto pins, under the [dependency review procedure](dependency-review.md) and
 [ADR-0006](decisions/0006-cryptographic-dependency-policy.md).
 
