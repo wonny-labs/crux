@@ -1,5 +1,5 @@
 /*
- * The command line over SSH (Issue #193). Crux code only: a project never includes this header. The
+ * The command line over SSH. Crux code only: a project never includes this header. The
  * entry points behind the shell and exec callbacks are declared in crux_ssh_callbacks.h. See
  * docs/cli-over-ssh.md.
  */

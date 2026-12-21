@@ -36,7 +36,7 @@ static void report_progress(const crux_cli_console_config_t *config)
     }
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): as crux_cli_io_t.read.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): as crux_cli_io_t.read. */
 static int serial_read(console_transport_t *console, void *buffer, size_t length,
                        uint32_t timeout_ms)
 {
@@ -49,7 +49,7 @@ static int serial_read(console_transport_t *console, void *buffer, size_t length
     return status == CRUX_ERR_TIMEOUT || status == CRUX_ERR_BUSY ? 0 : -1;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int raw_write(void *transport, const void *buffer, size_t length, uint32_t timeout_ms)
 {
     console_transport_t *console = transport;
@@ -63,7 +63,7 @@ static int raw_write(void *transport, const void *buffer, size_t length, uint32_
 }
 
 /* Log text and redraws: the terminal's line ends, and no record of what was written. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int untracked_write(void *transport, const void *buffer, size_t length, uint32_t timeout_ms)
 {
     console_transport_t *console = transport;
@@ -95,7 +95,7 @@ static void track(console_line_t *line, const char *bytes, size_t length)
     }
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int console_write(void *transport, const void *buffer, size_t length, uint32_t timeout_ms)
 {
     console_transport_t *console = transport;
@@ -144,7 +144,7 @@ static int show_logs(console_transport_t *console)
     return result == CRUX_CLI_OK ? 1 : -1;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int console_read(void *transport, void *buffer, size_t length, uint32_t timeout_ms)
 {
     console_transport_t *console = transport;

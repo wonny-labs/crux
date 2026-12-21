@@ -180,7 +180,7 @@ static size_t record_with_key(const uint8_t *good, size_t key_length_at, const u
 static void expect_skips_reported(size_t skipped, const char *account);
 
 /* A store that an earlier revision saved can hold a P-384 or P-521 key, which is no longer a type
- * Access accepts (#316). A record that holds one in an otherwise good shape loads. */
+ * Access accepts. A record that holds one in an otherwise good shape loads. */
 static void legacy_key_type_cases(const uint8_t *good, size_t key_length_at)
 {
     uint8_t blob[CRUX_ACCESS_KEY_SIZE_MAX];
@@ -355,7 +355,7 @@ static void unsupported_key_tolerated_cases(void)
     char longest[65];
     memset(longest, 'a', 64);
     longest[64] = '\0';
-    /* Stored by a revision before #316. */
+    /* A store saved by an earlier revision holds a key type that Access no longer accepts. */
     sizes[0] = ecdsa_blob_of(blobs[0], "ecdsa-sha2-nistp384", 97, "nistp384");
     sizes[1] = ecdsa_blob_of(blobs[1], "ecdsa-sha2-nistp521", 133, "nistp521");
     /* Never accepted, and well formed. */

@@ -11,7 +11,7 @@
 | Status | **Draft. Desk results and build-only trial results.** Stages 0 to 4 and 7 are desk results. Stages 5, 6 and 8 record the A1 trial builds of 2 November 2026 for RT1060-EVKB (cross-compilation only, results archive SHA-256 `8e2e9839eae863b79a42a7a294a97e39f093a83c3f48d0598f9fb582f01cd3ed`). Stage 7 (RT1170-EVK Rev A1) is a desk study only. No RT1170 build was run. No hardware or fuse operation was performed. Nothing in this record is adopted except the owner decisions listed under [Approvals](#approvals) and [Owner decisions needed](#owner-decisions-needed), which include the acceptance of 7 November 2026 for rows 1, 3, 4, 5, 6, 8, 9, 10 and 11. Revised after independent review 1 of PR #151 (verdict REVISE, findings F1 to F15) and independent review 2 (verdict PASS, optional findings N1 to N5). Stages 5, 6 and 8 were added after review 2 and have not had an independent review. |
 | Target | Primary target and the only board for physical validation: RT1060-EVKB Rev B, `mimxrt1060_evk@B/mimxrt1062/qspi`. Secondary, desk and build-only: RT1170-EVK Rev A1, `mimxrt1170_evk@A/mimxrt1176/cm7` (owner decision of 2 November 2026). RT1170 hardware verification is deferred and tracked in [#155](https://github.com/wonny-labs/crux/issues/155). |
 | Pinned upstream | Zephyr `684c9e8f32e4373a21098559f748f06915f950c9` (v4.4.0). MCUboot `ee39e2d694bd827ffd1bebbce2f571a9154e6ec2`. `hal_nxp` `2c2f28ac333e995d7279777409817c4b4f92c1ec`. |
-| crux-pilot read | `f67e22a` (Stages 0, 3 and 4) and `f57ff22` (Stage 2, after #147 merged). The trial builds of Stages 5 and 8 used `1d6ac4f`, an older ancestor of `f57ff22` (see [Stage 5](evidence/boot-update/stage5-trial-builds.md#1-inputs-and-provenance)). |
+| Crux read | `f67e22a` (Stages 0, 3 and 4) and `f57ff22` (Stage 2, after #147 merged). The trial builds of Stages 5 and 8 used `1d6ac4f`, an older ancestor of `f57ff22` (see [Stage 5](evidence/boot-update/stage5-trial-builds.md#1-inputs-and-provenance)). |
 | Plan | [Pre-M8 investigation plan](plans/pre-m8-investigation-plan.md) |
 | Evidence | [docs/evidence/boot-update/](evidence/boot-update/README.md) |
 
@@ -68,7 +68,7 @@ in this summary.
 | Verified on pinned source | Checked at a cited file and line of a pinned revision. Shows what the code allows, not what a board does. |
 | Verified by public vendor document | Stage 3 only. A public vendor page or repository says so. It is the vendor's statement, not a Crux result. Where a document was read only through a summarising fetch, the label says "summarising fetch, not a full read". |
 | Verified by artefact | Stage 4 only. Read from a committed build output, record or map. |
-| Verified in repository | Stage 7 only. Read from a committed crux-pilot document. |
+| Verified in repository | Stage 7 only. Read from a committed Crux document. |
 | Inference | Reasoned from verified lines. |
 | Not verified | Not checked, not accessible or inferred. The reason is given in the evidence file. |
 | Verified by build | Stages 5, 6 and 8. Read directly from the A1 trial outputs (`.config`, devicetree, linker output, map, ELF, signed image, `imgtool` output), with the results archive SHA-256 `8e2e9839eae863b79a42a7a294a97e39f093a83c3f48d0598f9fb582f01cd3ed` as provenance. Shows that an image configures and links, not that it boots. Stage 6 also uses a small static disassembly of the archived ELF files, made outside the Dev Container and labelled as such. |
@@ -82,11 +82,11 @@ recorded in [Corrections to the plan](#corrections-to-the-plan).
 
 | Item | How it was done |
 | --- | --- |
-| Pins | Zephyr and `hal_nxp` from crux-pilot `west.yml` and the pinned Zephyr `west.yml`. MCUboot from the pinned Zephyr `west.yml` lines 337 to 341. |
+| Pins | Zephyr and `hal_nxp` from Crux `west.yml` and the pinned Zephyr `west.yml`. MCUboot from the pinned Zephyr `west.yml` lines 337 to 341. |
 | Upstream source access | The GitHub contents API was refused for the upstream repositories. Files were read as raw files at the pinned commits. Stage 3 also used read-only blobless Git fetches of the pinned commits, made outside the repository, for tree listings. Local copies are not committed. |
 | Limits of absence claims | Stage 1 had no directory listing or code search. A claim that something is absent is limited to the files named in the row. Stage 3 added file-name listings, not content searches. |
 | NXP documents | Documents on `www.nxp.com/docs/` could not be read from the environment. The reference manual, security reference manual and application notes are cited by title only and are Not verified. The EVKB Board User Manual Rev. 0 (Tables 9 and 10 only) was later read by a separate desk study through a summarising fetch, not as a full read. Public NXP repositories (SPSDK, MCUXpresso SDK examples) and public web pages were read on 1 November 2026. |
-| crux-pilot records | Read with `git show` at `origin/main`. The latest `main` CI artefact (run 41351833959) was listed but its download was refused, so it was not read. |
+| Crux records | Read with `git show` at `origin/main`. The latest `main` CI artefact (run 41351833959) was listed but its download was refused, so it was not read. |
 | Stage 1 second check | The plan asks for a second agent to re-read each cited Stage 1 line. No such separate re-check is recorded. Stage 1 itself re-checked the plan Appendix A rows. Independent review 1 of PR #151 spot-checked 47 rows against the pins: 45 matched as worded, and 2 (B63, B68) had correct lines applied to the wrong mode. Both are now corrected. This is partial cover, not the planned full re-check. |
 | Builds, tools, hardware | Stages 0 to 4 and 7: no build was run. Stages 5 and 8: two sysbuild trial builds, their rebuilds and a baseline rebuild, run on 2 November 2026 in a container created from the repository Dev Container image, with MCUboot and `imgtool` 2.4.0 from a pinned clone outside the repository (A1). No NXP tool was downloaded. No licence was accepted. No hardware was used. |
 
@@ -100,7 +100,7 @@ recorded in [Corrections to the plan](#corrections-to-the-plan).
 | 5 Trial builds | [stage5-trial-builds.md](evidence/boot-update/stage5-trial-builds.md), inputs and text outputs in [trial-inputs/](evidence/boot-update/trial-inputs/) |
 | 6 Layout and write analysis | [stage6-layout-and-write-analysis.md](evidence/boot-update/stage6-layout-and-write-analysis.md) |
 | 8 Reproducibility and signing | [stage8-reproducibility-and-signing.md](evidence/boot-update/stage8-reproducibility-and-signing.md) |
-| 7 RT1170-EVK Rev A1 differences | [stage7-rt1170-delta.md](evidence/boot-update/stage7-rt1170-delta.md) (desk only, read at crux-pilot `main` `47da9e5`) |
+| 7 RT1170-EVK Rev A1 differences | [stage7-rt1170-delta.md](evidence/boot-update/stage7-rt1170-delta.md) (desk only, read at Crux `main` `47da9e5`) |
 
 Row identifiers in brackets below (for example B61 or S2-4) point to the
 evidence files. A, B and L rows are in the Stage 1 findings. S2, V and R rows
@@ -132,7 +132,6 @@ only with `BOOT_VERSION_CMP_USE_BUILD_NUMBER`. Equal versions compare as equal
 | Overwrite-only | Optional. A strictly older secondary image is erased. | Accepted | B22, B23 |
 | Direct-XIP, with or without revert | Not available. The highest valid version boots. | Primary slot stays the candidate | B14, B24 |
 | RAM load, with or without revert | The option can be set but has no effect, because its code is compiled only for swap modes. The highest valid version boots. | Primary slot stays the candidate | B14, B21, B60 |
-| Any mode with hardware rollback protection | A lower security counter than the stored counter is rejected. The Zephyr port has no non-volatile counter backend at the pin. A trusted counter on RT1060 would need fuses. | Accepted | B25, B26 |
 
 Two documentation mismatches were found. The Kconfig help names only major and
 minor, but the code also compares revision (B20). A code comment says `<=`, but
@@ -325,8 +324,7 @@ every boot. Not achieved and to be declared: the boot ROM does not authenticate
 the bootloader, so there is no hardware root of trust. Anyone with Flash or
 debug access can replace the bootloader and its embedded public key. The trial
 builds confirm that MCUboot embeds the development public key and that it
-matches the key hash in each signed image (Stage 8, Verified by build). There is
-no hardware anti-rollback counter. HAB enforcement and BEE are not active.
+matches the key hash in each signed image (Stage 8, Verified by build). HAB enforcement and BEE are not active.
 Source: [stage3-summary.md](evidence/boot-update/stage3-summary.md) section 2.
 
 ## BEE (XIP encryption)
@@ -572,7 +570,7 @@ what was accepted. Acceptance is an owner decision. It is not an implementation.
 
 | Plan statement | Correction | Evidence |
 | --- | --- | --- |
-| Stage 3 input row and section 3.2: `requirements-extras.txt` | It is Zephyr's file at the pin (`scripts/requirements-extras.txt` lines 21 to 22, `spsdk >= 3.0.0`). crux-pilot has no such file, and the crux-pilot bootstrap does not install it. | Stage 3 B1 to B3 |
+| Stage 3 input row and section 3.2: `requirements-extras.txt` | It is Zephyr's file at the pin (`scripts/requirements-extras.txt` lines 21 to 22, `spsdk >= 3.0.0`). Crux has no such file, and the Crux bootstrap does not install it. | Stage 3 B1 to B3 |
 | Section 3.2: MCUboot `scripts/requirements.txt` names six entries "and one more entry (seven in total, to be listed in the record)" | The plan is not wrong. It deferred the seventh entry, which is `pytest` (test-only). The full list is `cryptography>=40.0.0`, `intelhex`, `click`, `cbor2`, `setuptools`, `pyyaml`, `pytest`. | Stage 3 B16 as corrected |
 | Appendix A: sysbuild offers nine modes in lines 41 to 139 | Eleven modes, including RAM load with revert and single application RAM load, in lines 41 to 149 | Stage 1 A3 |
 | Appendix A: CMake line ranges for ECDSA tinycrypt | Lines 25 to 37 and 164 to 189. The claim holds. | Stage 1 A6 |
@@ -582,7 +580,7 @@ what was accepted. Acceptance is an owner decision. It is not an implementation.
 | Stage 1 verification: a second agent re-reads each cited line | Not done as a separate step. Independent review 1 spot-checked 47 rows. See Method. | Method |
 | Evidence locations: `pinned-source-findings.md` and `review-record.md` | The Stage 1 files are `stage1-pinned-source-findings.md` and `stage1-answers.md`. No review record file is in the repository yet. Stage 9 will add it. | [Evidence index](evidence/boot-update/README.md) |
 | Section 1.1 item 5, Stage 7, question 11 and the model and mapping tables: RT1170-EVK removed or deferred (1 November 2026) | Superseded on 2 November 2026. Owner decision: RT1170-EVK Rev A1 is back in scope as item 5, desk and build-only. Hardware verification is deferred to #155. The plan is kept as written with a note at its top. | Plan note, [stage7-rt1170-delta.md](evidence/boot-update/stage7-rt1170-delta.md) |
-| Header: crux-pilot baseline `bb7f425` | Stage 0 read `f67e22a`. `origin/main` then moved to `f57ff22` when #147 merged. Stage 2 read `f57ff22`. Stages 3 and 4 cite `f67e22a`. The Stage 5 and 8 trial builds used `1d6ac4f`, an older ancestor of `f57ff22`, whose reference sample sources and Crux module files differ from `f57ff22`. | Stage 0, Stage 2 section 0, Stage 5 section 1 |
+| Header: Crux baseline `bb7f425` | Stage 0 read `f67e22a`. `origin/main` then moved to `f57ff22` when #147 merged. Stage 2 read `f57ff22`. Stages 3 and 4 cite `f67e22a`. The Stage 5 and 8 trial builds used `1d6ac4f`, an older ancestor of `f57ff22`, whose reference sample sources and Crux module files differ from `f57ff22`. | Stage 0, Stage 2 section 0, Stage 5 section 1 |
 | Evidence locations: `inputs/`, `provenance-mcuboot.json`, `provenance-app.json`, and `reproducibility.txt` and `signing.txt` at the top of `docs/evidence/boot-update/` | The trial inputs, check outputs, hashes, `reproducibility.txt` and `signing.txt` are in `docs/evidence/boot-update/trial-inputs/`. No provenance JSON files exist: `scripts/record-build-provenance.py` was not run (plan section 4). Hashes, revisions and `.config` extracts replace them. | [Stage 5](evidence/boot-update/stage5-trial-builds.md) section 11 |
 | Section 5.2: "Verified by build" reserved for Stages 5 and 8 | Also used in Stage 6, which analyses the Stage 5 outputs. Stage 6 includes a small static disassembly of the archived ELF files made outside the Dev Container. Section 4 asks for such results to be labelled, and Stage 6 labels it. | [Stage 6](evidence/boot-update/stage6-layout-and-write-analysis.md) section 3 |
 | Section 1.3: A2 "Not given", A1 for RT1060 only | On 2 November 2026 the owner extended A1 to RT1170 builds and gave A2 for the SPSDK download. Neither has been used yet. | [Approvals](#approvals) |
@@ -625,7 +623,7 @@ Corrections between stages:
 | Rejection of an oversized image at the slot boundary | A deliberate oversized build |
 | Configuration values of the current EVKB compositions and the latest `main` CI artefact contents. Partly closed: the removed reference sample at `1d6ac4f` was rebuilt as the Stage 5 baseline. | CI artefact access or a Dev Container rebuild at the current revision |
 | The 65,964-byte standalone image size in the earlier platform readiness record ([Stage 4](evidence/boot-update/stage4.md), item 1) | Identification of its composition |
-| Whole-tree absence of BEE, SD or MMC handling, SEMC initialisation and a non-volatile counter backend in MCUboot | Content search of the pinned tree |
+| Whole-tree absence of BEE, SD or MMC handling, and SEMC initialisation in MCUboot | Content search of the pinned tree |
 | That the boot ROM runs the bootloader's DCD, SDRAM state across the bootloader-to-application jump, RAM load copy time | Hardware, outside #141 |
 | Any revert, recovery or interrupted-update behaviour | Hardware, outside #141 |
 | Which erase size the update path may rely on (4 KiB sector and 64 KiB block in the devicetree and storage assessment, 64 KiB in the LinkServer algorithm). 64 KiB alignment is a Stage 6 recommendation, not a finding. | Stage 6 layout, then a board measurement |

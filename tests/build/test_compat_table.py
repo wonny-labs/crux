@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/gen-compat-table.py, the compatibility table generator (Refs #301).
+"""Tests of scripts/gen-compat-table.py, the compatibility table generator.
 
 The table is derived from a west manifest and from nothing else. These tests hold that: a golden table
 for an invented manifest, the structure of the table for the repository's own west.yml (no commit is

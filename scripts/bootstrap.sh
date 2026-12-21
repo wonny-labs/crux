@@ -21,8 +21,8 @@
 #           Never run automatically, and refused inside the container
 #
 # The tools step adds the west workspace folders to Git's safe.directory list and installs the
-# pinned CMake, Ninja, clang-format, west and pytest into a Python virtual environment in the
-# cache volume ($CRUX_CACHE_DIR/venv).
+# pinned CMake, Ninja, clang-format, west, pytest and gitlint into a Python virtual environment in
+# the cache volume ($CRUX_CACHE_DIR/venv).
 #
 # A finished step is recorded in $CRUX_CACHE_DIR/bootstrap/ and skipped while its inputs stay the
 # same: the tool pins; west.yml, the west workspace and the SDK; the Host build folder.
@@ -49,7 +49,7 @@ venv=$cache/venv
 host_preset=${CRUX_HOST_PRESET:-host-debug}
 host_build=$repo/build/linux/${host_preset#host-}
 sdk=${ZEPHYR_SDK_INSTALL_DIR:-$cache/sdk/zephyr-sdk-1.0.1}
-tool_pins="cmake==3.28.4 ninja==1.11.1 clang-format==18.1.8 west==1.5.0 pytest==9.0.3"
+tool_pins="cmake==3.28.4 ninja==1.11.1 clang-format==18.1.8 west==1.5.0 pytest==9.0.3 gitlint-core==0.19.1"
 safe_directories="$repo $workspace/zephyr $workspace/modules/hal/cmsis $workspace/modules/hal/cmsis_6 $workspace/modules/hal/nxp"
 force=${CRUX_BOOTSTRAP_FORCE:-}
 heartbeat_seconds=${CRUX_BOOTSTRAP_HEARTBEAT:-30}
@@ -255,7 +255,7 @@ step_zephyr() { "$repo/scripts/bootstrap-zephyr.sh" --install-sdk; }
 # What each step fetches and from where, for its header.
 step_what() {
     case "$1" in
-        tools) printf 'the pinned CMake, Ninja, clang-format, west and pytest from PyPI into %s' "$venv" ;;
+        tools) printf 'the pinned CMake, Ninja, clang-format, west, pytest and gitlint from PyPI into %s' "$venv" ;;
         host) printf 'configure the Linux preset %s in %s; the first run fetches GoogleTest from github.com' \
             "$host_preset" "$host_build" ;;
         zephyr) printf 'the west projects from github.com into %s, Zephyr'"'"'s Python requirements from PyPI, the Zephyr SDK from GitHub Releases into %s' \

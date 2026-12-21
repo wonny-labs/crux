@@ -1,4 +1,4 @@
-"""The FlexSPI write-path closure check (#165) must find a NOR reference reachable from the write path.
+"""The FlexSPI write-path closure check must find a NOR reference reachable from the write path.
 
 The NOR literal in the first fixture is synthetic: the real edge of Stage 6 is a load through the device record
 (`ldr r3, [r0, #4]`), which the device-record check covers, not a pool literal.
@@ -6,7 +6,7 @@ The NOR literal in the first fixture is synthetic: the real edge of Stage 6 is a
 HOST-TESTED ONLY. These rules run the check on small fixtures: `nm` and `objdump -d` text and a tiny ELF
 that the test builds. They show that the check finds the edges it is written to find and passes a
 fixture that has none. They show nothing about a real MCUboot image, and a pass of the check on a real
-image shows the absence of those edges only, not closure of the #22 matrix.
+image shows the absence of those edges only, not full closure.
 """
 import hashlib
 import runpy
@@ -210,7 +210,7 @@ class PinGuardTest(unittest.TestCase):
 
 
 class SilentPassTest(unittest.TestCase):
-    """A parse miss must be a finding, not a pass (review of #165, B1-2 and B1-3)."""
+    """A parse miss must be a finding, not a pass."""
 
     ROOTS = ["flash_flexspi_nor_write"]
 

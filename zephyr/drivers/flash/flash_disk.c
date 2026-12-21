@@ -90,7 +90,7 @@ static int flush(const struct flash_disk_config *config)
     int rc = disk_access_ioctl(config->disk_name, DISK_IOCTL_CTRL_SYNC, NULL);
 
     if (rc != 0) {
-        LOG_ERR("%s: the cache flush failed (%d)", config->disk_name, rc);
+        LOG_ERR("cache flush failed disk=%s err=%d", config->disk_name, rc);
         return -EIO;
     }
     return 0;
@@ -123,7 +123,7 @@ static int flash_disk_read(const struct device *dev, off_t offset, void *out, si
             int read_rc = disk_access_read(config->disk_name, dest, sector, sectors);
 
             if (read_rc != 0) {
-                LOG_ERR("%s: a read command failed at sector %u (%d)", config->disk_name,
+                LOG_ERR("read command failed disk=%s sector=%u err=%d", config->disk_name,
                         (unsigned int)sector, read_rc);
                 rc = -EIO;
                 break;
@@ -136,7 +136,7 @@ static int flash_disk_read(const struct device *dev, off_t offset, void *out, si
             int read_rc = disk_access_read(config->disk_name, data->buffer, sector, sectors);
 
             if (read_rc != 0) {
-                LOG_ERR("%s: a read command failed at sector %u (%d)", config->disk_name,
+                LOG_ERR("read command failed disk=%s sector=%u err=%d", config->disk_name,
                         (unsigned int)sector, read_rc);
                 rc = -EIO;
                 break;
@@ -176,7 +176,7 @@ static int write_sectors(const struct flash_disk_config *config, struct flash_di
                               (uint32_t)(chunk / SECTOR_SIZE));
 
         if (write_rc != 0) {
-            LOG_ERR("%s: a write command failed at offset %lld (%d)", config->disk_name,
+            LOG_ERR("write command failed disk=%s offset_bytes=%lld err=%d", config->disk_name,
                     (long long)offset, write_rc);
             return -EIO;
         }
@@ -272,22 +272,22 @@ static int flash_disk_init(const struct device *dev)
 
     rc = disk_access_init(config->disk_name);
     if (rc != 0) {
-        LOG_ERR("%s: the disk did not initialise (%d)", config->disk_name, rc);
+        LOG_ERR("disk init failed disk=%s err=%d", config->disk_name, rc);
         return rc;
     }
     if (disk_access_ioctl(config->disk_name, DISK_IOCTL_GET_SECTOR_COUNT, &sector_count) != 0 ||
         disk_access_ioctl(config->disk_name, DISK_IOCTL_GET_SECTOR_SIZE, &sector_size) != 0) {
-        LOG_ERR("%s: the disk geometry is not available", config->disk_name);
+        LOG_ERR("disk geometry read failed disk=%s", config->disk_name);
         return -EIO;
     }
     if (sector_size != SECTOR_SIZE || sector_count == 0U) {
-        LOG_ERR("%s: a sector of %u bytes and %u sectors are not supported", config->disk_name,
-                (unsigned int)sector_size, (unsigned int)sector_count);
+        LOG_ERR("disk geometry refused disk=%s sector_size_bytes=%u sector_count=%u",
+                config->disk_name, (unsigned int)sector_size, (unsigned int)sector_count);
         return -ENOTSUP;
     }
     for (size_t i = 0; i < config->partition_count; i++) {
         if (config->partition_ends[i] > (uint64_t)sector_count * SECTOR_SIZE) {
-            LOG_ERR("%s: a partition ends beyond the disk", config->disk_name);
+            LOG_ERR("partition past disk end refused disk=%s", config->disk_name);
             return -EINVAL;
         }
     }

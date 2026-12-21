@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A real client for every management service on native_sim, over HTTPS (Issue #242).
+"""A real client for every management service on native_sim, over HTTPS.
 
 The image composes Access, the credential store, security events, status, configuration, web sessions, the
 network settings service, the TLS certificate module, the command line and the file service on real PSA

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Issue #192: each mutant of the SSH wire checks must fail their suite.
+"""Each mutant of the SSH wire checks must fail their suite.
 
 Every mutant names one text that must occur exactly once in crux_ssh_wire.c, and its replacement. The
 runner first builds the source as it is and expects the suite to pass, then builds each mutant apart and

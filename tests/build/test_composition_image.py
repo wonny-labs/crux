@@ -1,6 +1,6 @@
 """The check on a management image must fail on one that links a fake or the wrong provider.
 
-The services image of Issue #242 adds mutations of its wiring: a missing service, a port from a fake, the
+The services image adds mutations of its wiring: a missing service, a port from a fake, the
 wrong PSA provider, a test random generator, and a route table that differs from what the components define.
 """
 import re

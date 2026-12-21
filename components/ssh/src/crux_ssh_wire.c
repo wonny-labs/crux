@@ -140,7 +140,7 @@ static const uint8_t *request_string(const uint8_t *data, size_t data_length, si
     return reader.position == reader.length ? text : NULL;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the order the header states
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the order the header states */
 bool crux_ssh_wire_exec_command(const uint8_t *data, size_t data_length, size_t command_max,
                                 const uint8_t **command, size_t *command_length)
 {

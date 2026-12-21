@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "consumer.h"
 #include "runtime.h"
 #include <crux/logging.h>
@@ -84,6 +85,52 @@ ZTEST(logging, test_native_copy_filter_and_loss)
     wait_for("messages dropped");
     zassert_false(contains("hidden-record"));
     zassert_false(contains("xxxxxxxx"));
+}
+/* True when one complete line holds first and, after it, second. */
+static bool line_has(const char *first, const char *second)
+{
+    bool found = false;
+    k_mutex_lock(&capture_lock, K_FOREVER);
+    const char *line = capture;
+    const char *end;
+    while (!found && (end = strchr(line, '\n')) != NULL) {
+        const char *start = strstr(line, first);
+        if (start != NULL && start < end) {
+            const char *match = strstr(start, second);
+            found = match != NULL && match < end;
+        }
+        line = end + 1;
+    }
+    k_mutex_unlock(&capture_lock);
+    return found;
+}
+/* Crux's own tags print as their own source, crux.<area>, and the tag is not repeated in the
+ * text. The text is copied before return on this path too. Other tags keep crux_logging. */
+ZTEST(logging, test_crux_tags_print_as_their_own_source)
+{
+    zassert_equal(crux_log_set_level(CRUX_LOG_DEBUG), CRUX_OK);
+    k_thread_suspend(worker);
+    char tag[] = "framework";
+    char text[] = "source-copy 100% %s";
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, tag, text), CRUX_OK);
+    memset(tag, 'y', sizeof(tag) - 1);
+    memset(text, 'y', sizeof(text) - 1);
+    zassert_equal(crux_log_write(CRUX_LOG_WARN, "crux.security", "evt=source-record"), CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_ERROR, "time", "source-error"), CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_DEBUG, "time", "source-debug"), CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, "timer", "not-a-crux-tag"), CRUX_OK);
+    k_thread_resume(worker);
+    wait_for("<inf> crux.framework: source-copy 100% %s");
+    wait_for("<wrn> crux.security: evt=source-record");
+    wait_for("<err> crux.time: source-error");
+    /* A DEBUG line has a function name after the source; it is internal, so check the source. */
+    wait_for("source-debug");
+    zassert_true(line_has("<dbg> crux.time.", "source-debug"));
+    wait_for("<inf> crux_logging: timer: not-a-crux-tag");
+    zassert_false(contains("crux_logging: framework:"));
+    zassert_false(contains("crux_logging: crux.security:"));
+    zassert_false(contains("crux_logging: time:"));
+    zassert_false(contains("yyyyyyyy"));
 }
 ZTEST_SUITE(logging, NULL, setup, NULL, NULL, NULL);
 

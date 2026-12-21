@@ -1,5 +1,5 @@
 /*
- * The wire checks of Issue #192, on the Host: known answers from OpenSSH 9.6, the refused key
+ * The wire checks, on the Host: known answers from OpenSSH 9.6, the refused key
  * types, every truncation and flipped byte of each accepted form, and seeded random mutations held
  * to an oracle written apart from the code under test. Inputs live in buffers of their exact
  * length, so a sanitizer build catches a read past the end.

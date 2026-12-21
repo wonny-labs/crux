@@ -83,7 +83,7 @@ void crux_file_service_port_event(crux_file_service_event_t event, crux_access_s
     }
 }
 
-/* ---- The callbacks that the access adapter of #192 will own ---- */
+/* ---- The callbacks that the access adapter owns ---- */
 
 static crux_ssh_auth_result_t on_password(void *context, const crux_ssh_peer_t *peer,
                                           const char *user, const uint8_t *password, size_t length,
@@ -159,7 +159,7 @@ static int on_exec(void *context, crux_ssh_attachment_t *attachment, crux_ssh_ch
     return 255;
 }
 
-/* As #192 answers it: a query that does not refresh the idle timer. */
+/* As the access adapter answers it: a query that does not refresh the idle timer. */
 static bool on_session_alive(void *context, crux_ssh_attachment_t *attachment)
 {
     (void)context;

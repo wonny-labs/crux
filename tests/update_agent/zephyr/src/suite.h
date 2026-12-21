@@ -13,10 +13,12 @@
 /*
  * 1 when the slots lie on the eMMC model through the crux,flash-disk driver (emmc.overlay, write
  * block 512), 0 when they are native_sim's own partitions on the flash simulator (write block 1).
- * The attempt record stays on the flash simulator in both.
  */
 #define SUITE_SLOTS_ON_EMMC                                                                        \
     DT_NODE_HAS_COMPAT(DT_GPARENT(DT_NODELABEL(slot0_partition)), crux_flash_disk)
+/* 1 when the attempt record lies on the eMMC model too (emmc_counter_store.overlay). */
+#define SUITE_RECORD_ON_EMMC                                                                       \
+    DT_NODE_HAS_COMPAT(DT_GPARENT(DT_NODELABEL(crux_update_record_partition)), crux_flash_disk)
 
 #define SUITE_HEADER_SIZE 0x200u
 #define SUITE_LOAD_ADDRESS 0x80000000u
@@ -49,7 +51,11 @@ size_t image_build_signed(uint8_t *out, size_t capacity, uint8_t major, uint8_t 
                           uint16_t revision, image_signer_t signer, bool counter_entry,
                           uint32_t counter);
 
-/* counter_store.c: the fake counter store, two copies, of the configuration with the check on. */
+/*
+ * The counter store, two copies, of the configurations with the check on: the RAM fake
+ * (counter_store.c), or the flash-area provider on crux_update_counter_partition
+ * (counter_store_flash.c).
+ */
 typedef enum {
     COUNTER_STORE_OK = 0,
     COUNTER_STORE_EMPTY = 1,
@@ -60,9 +66,41 @@ typedef enum {
 void counter_store_set(counter_store_state_t state, uint32_t value);
 /** The state of both copies, and the value when it is OK; MIXED when the copies differ. */
 counter_store_state_t counter_store_get(uint32_t *value);
-/** Store calls, one per copy written. */
+/**
+ * Copies written since counter_store_set(): the fake counts store calls; over the partition, the
+ * copies whose pages changed, because every store writes a new sequence number.
+ */
 size_t counter_store_calls(void);
 size_t counter_store_corrupt_calls(void);
+
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
+#define COUNTER_PARTITION_SIZE DT_REG_SIZE(DT_NODELABEL(crux_update_counter_partition))
+/** The counter partition as the eMMC model would keep it through a power cut. */
+void counter_partition_read_persistent(uint8_t out[COUNTER_PARTITION_SIZE]);
+/** Erases the whole counter partition, as a tool that wipes it would. */
+void counter_partition_erase(void);
+
+/*
+ * data_partition.c: the product's data partition on the eMMC model, beside the counter store, with
+ * LittleFS and the Settings File backend on it.
+ */
+/** Mounts the file system, and formats the partition first when it holds none. */
+void data_partition_prepare(void);
+/** Unmounts the file system when it is mounted. */
+void data_partition_unmount(void);
+/** Formats the partition with LittleFS; the file system must be unmounted. */
+int data_partition_format(void);
+/** Erases the whole partition through its flash area; the file system must be unmounted. */
+void data_partition_erase(void);
+/** FNV-1a over every byte of the partition. */
+uint32_t data_partition_digest(void);
+/** Saves two settings through the settings subsystem; the file system must be mounted. */
+void data_settings_save(void);
+/** Whether the settings file exists. */
+bool data_settings_present(void);
+/** The factory reset's settings erase: the temporary file, then the settings file. */
+void data_settings_erase(void);
+#endif
 /** The public key of the active signing key, as an uncompressed point. */
 void image_public_key(const uint8_t **key, size_t *length);
 /** The public key of the standby signing key, as an uncompressed point. */

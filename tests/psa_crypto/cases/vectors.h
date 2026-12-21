@@ -10,7 +10,7 @@
  *     password/salt/4096/32, both recomputed with hashlib.pbkdf2_hmac.
  * The ECDSA key is a public test key; no private key is stored in this repository.
  *
- * Added on 4 Nov 2026 for the consumers of Issue #142, recomputed the same way (hashlib, hmac,
+ * Added for the consumers of the qualified PSA provider, recomputed the same way (hashlib, hmac,
  * OpenSSL 3.0.13 command line and libcrypto) and not taken from a PSA provider:
  *   - HMAC-SHA-256 with a 32-byte key, the size crux_access_port_hmac takes, over a short input and
  *     an empty one.

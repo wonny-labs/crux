@@ -1243,8 +1243,8 @@ static void case_shell_is_told_about_a_terminal(const crux_ssh_test_client_t *cl
 }
 
 /*
- * The shape of crux_cli_io_t in components/cli/adapter/crux_cli_adapter.h, which arrives with #238
- * and which the SSH adapter of #193 fills from a channel. This case proves that the channel
+ * The shape of crux_cli_io_t in components/cli/adapter/crux_cli_adapter.h,
+ * which the SSH adapter fills from a channel. This case proves that the channel
  * functions can carry it: bytes on success, 0 on timeout, negative when the transport has ended,
  * one byte per read, and echo from the terminal. The timeout argument cannot shorten the provider's
  * io_timeout_ms, so an adapter ignores it.

@@ -1,4 +1,4 @@
-/* The small example project of Issue #220 on the real web core: its page, its assets under the
+/* The small example project on the real web core: its page, its assets under the
  * strict policy, and its own route behind the session lookup. The route's source includes only
  * <crux/web.h>, which tests/build/test_project_sample.py checks. */
 #include "web_test.h"
