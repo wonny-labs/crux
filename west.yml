@@ -76,7 +76,7 @@ manifest:
         - crux-secure-management
     - name: wolfssl
       remote: wolfssl
-      revision: 3c5eead44904df64e6a5a1f4ebdce377d35a849a # v5.9.4-stable
+      revision: e45c9bb894c69176b7c1b8c45aa04fbe258a3370 # v5.9.6-stable
       path: modules/crypto/wolfssl
       groups:
         - crux-secure-management
