@@ -130,7 +130,7 @@ Use one of the following types.
 | `chore` | Repository maintenance that fits none of the above |
 | `revert` | Reverting an earlier commit or change |
 
-Write commit messages and pull requests in English. Begin the summary with a concise, lowercase imperative verb. Preserve the usual capitalisation of proper names and acronyms, and omit the final full stop. Keep the title to at most 71 characters, including the type; the check enforces this limit. Describe the change rather than the work undertaken.
+Write commit messages and pull requests in English. Begin the summary with a concise, lowercase imperative verb. Preserve the usual capitalisation of proper names and acronyms, and omit the final full stop. Keep the title to at most 71 characters, including the type. The commit and title checks below enforce this limit. Describe the change rather than the work undertaken.
 
 **Scope policy.** Scopes are optional. Use an existing owning component name when it makes the subject clearer, such as `fix(serial)` or `test(thread)`. Omit scopes for cross-component or repository-wide changes and when they add no value. Do not invent scopes from filenames, issue numbers or incidental implementation details. Introducing new non-component scope conventions or enforcing scopes requires a separate decision.
 

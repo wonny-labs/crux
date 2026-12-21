@@ -237,6 +237,10 @@ exit "${{FAKE_WEST_COMPLETION_STATUS:-1}}"
         headers = re.findall(r"^== bootstrap \[(\d)/(\d)\] (\w+): (.*)$", result.stdout, re.M)
         self.assertEqual([h[:3] for h in headers], [("1", "3", "tools"), ("2", "3", "host"), ("3", "3", "zephyr")])
         self.assertIn("PyPI", headers[0][3])
+        # The tools header names every pinned tool: gitlint-core installs gitlint.
+        for pin in PINS:
+            tool = pin.split("==")[0].removesuffix("-core")
+            self.assertIn(tool.lower(), headers[0][3].lower())
         self.assertIn("GoogleTest", headers[1][3])
         self.assertIn("github.com", headers[2][3])
         self.assertIn("Zephyr SDK", headers[2][3])
