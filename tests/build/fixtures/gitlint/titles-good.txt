@@ -14,3 +14,4 @@ feat!: change the queue creation contract
 feat(serial)!: change the queue creation contract
 perf: cache the parsed board configuration
 chore: check commit messages and PR titles with gitlint
+style: brace the if statements that the rename touched
