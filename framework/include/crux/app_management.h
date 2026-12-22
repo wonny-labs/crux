@@ -22,6 +22,10 @@
 #include <crux/config_service.h>
 #include <crux/management_status.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /*
  * Register the application's status items, once, inside init. The array and its strings are
  * borrowed for the program's life, and each item follows the rules of <crux/management_status.h>
@@ -39,5 +43,9 @@ crux_app_result_t crux_app_status_register(crux_app_context_t *context,
 crux_app_result_t crux_app_parameters_register(crux_app_context_t *context,
                                                const crux_config_service_entry_t *entries,
                                                size_t count);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

@@ -20,7 +20,7 @@ Run results are in the [SSH validation record](ssh-validation.md). To run it, se
 | --- | --- | --- |
 | `CONFIG_CRUX_SSH`, with `CONFIG_CRUX_SSH_CLI` and `CONFIG_CRUX_SSH_SFTP`, and the sizes of the provider as Kconfig symbols | **Built**, `zephyr/Kconfig`, read by `wolf_ssh_settings.cmake` | The integrated image; Kconfig loads unchanged in a workspace with no wolfSSH |
 | One image with web, sessions, status, configuration, CLI, events, file service, TLS certificate, network settings **and** SSH CLI **and** SFTP | **Built**, `tests/native/management_ssh`, from `management_services` plus `composition/ssh.cmake` | `native_sim`, Wolf profile: [results](#results) |
-| wolfSSH 1.6.0 and wolfSSL 5.9.4 beside the TLS socket backend and wolfPSA, in one image | **Built, unedited** | `native_sim` |
+| wolfSSH 1.6.0 and wolfSSL 5.9.4 beside the TLS socket backend and wolfPSA, in one image | **Built, unedited.** Not built yet with the current pin, [wolfSSL 5.9.6](dependency-review-wolfssl-5.9.6.md) | `native_sim` |
 | Access core and PSA providers | **Real**, shared by both listeners, as in the services image | Image check reads each from its source |
 | Command line and SFTP entry points | **Real**: `crux_ssh_cli.c` and `crux_ssh_sftp.c` on the real CLI core and the real file service on FatFs | `native_sim` |
 | Host key | **Real store, test form.** The credential store generates it from test entropy at the first boot and keeps it on the disk. The provider borrows it from a static buffer that is never wiped. | `native_sim`, [guards](#the-test-image-declaration) |
@@ -362,7 +362,7 @@ Their reasons are in the [record](ssh-validation.md).
 | The sizing of the web defaults against this image | Not done. The figures above show where SSH and the web meet, and do not size the web's client limit, inactivity timer, header capture, deadlines, stack or send timeout. |
 | A port scan from outside | The listeners are read from `/proc`, for the process. A scan of a device's address needs a device. |
 | Time slicing between SSH workers, the web thread and Crux threads | No CPU time is simulated. `CONFIG_TIMESLICING` and `CONFIG_TIMESLICE_SIZE` are as the provider requires. |
-| A browser against this image, and the Preact and Angular examples against it | The one-page folder was fetched with `curl`. No browser was used, and `web/e2e` was not run against this image: it needs Node.js 24.22.2 and Chrome. |
+| A browser against this image, and the Preact and Angular examples against it | The one-page folder was fetched with `curl`. No browser was used, and `web/e2e` was not run against this image: it needs Node.js 24.24.0 and Chrome. |
 | WinSCP, PuTTY, any client but OpenSSH 9.6 | OpenSSH is what the harnesses use |
 | Real TAP networking, IPv6 | The offload reaches the host through loopback |
 | Concurrent large transfers with CPU contention, a full file area, a full arena | Not walked in this image. The arena is walked only on [the provider's image](ssh-wolf-provider.md#resource-use). |

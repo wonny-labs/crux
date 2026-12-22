@@ -259,7 +259,7 @@ def main(argv=None):
     for problem in found:
         print(problem, file=sys.stderr)
     if found:
-        print("check_tls_policy: criterion 39 (SEC7) fails; see docs/framework/design/controller-framework-spec.md "
+        print("check_tls_policy: criterion 39 (SEC7) fails; see docs/framework/design/framework-spec.md "
               "section 6.2", file=sys.stderr)
         return 1
     print(f"check_tls_policy: {args.config} meets the TLS policy; device identity key type "

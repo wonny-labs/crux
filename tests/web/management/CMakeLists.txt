@@ -1,4 +1,4 @@
-# The status and configuration routes of Issue #187, on the real Web core, session module, status service,
+# The status and configuration routes, on the real Web core, session module, status service,
 # configuration service and Access core, with the fake Access ports, the fake Configuration store, fake
 # status sources, fake session ports and the fake transport. All of these exist only when Crux builds its
 # own tests. The configuration service is compiled here, as its own suites do, so that a save waits 50 ms

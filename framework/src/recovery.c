@@ -37,7 +37,7 @@ static void store(void)
 }
 
 /* The parameters keep the order of recovery.h, which callers and its host tests name. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters) */
 void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
                                   uint8_t threshold, recovery_boot_t *out)
 {

@@ -1,4 +1,4 @@
-# Sources of the status and configuration routes (Issue #187), for a composition to compile with the
+# Sources of the status and configuration routes, for a composition to compile with the
 # web core, crux::config_service, crux::mgmt_status, crux::sync and crux::thread. The routes source
 # also goes to crux_web_routes(... SOURCES ...), and its session-only routes are listed in
 # components/web/reviewed-routes.txt.
@@ -10,7 +10,7 @@ set(CRUX_WEB_MANAGEMENT_SOURCES
 set(CRUX_WEB_MANAGEMENT_ROUTES "${CMAKE_CURRENT_LIST_DIR}/web_management_routes.c" CACHE INTERNAL
     "Web management routes")
 
-# Network settings routes (Issue #213): GET and PUT /api/v1/network, for a composition that offers
+# Network settings routes: GET and PUT /api/v1/network, for a composition that offers
 # the network settings service. Compile the sources with crux::network_settings beside the sources
 # above, and name the routes source to crux_web_routes(... SOURCES ...) beside the one above. Both
 # routes have a permission as their access class, so components/web/reviewed-routes.txt does not
@@ -21,7 +21,7 @@ set(CRUX_WEB_MANAGEMENT_NETWORK_SOURCES
 set(CRUX_WEB_MANAGEMENT_NETWORK_ROUTES "${CMAKE_CURRENT_LIST_DIR}/web_management_network.c"
     CACHE INTERNAL "Web management network routes")
 
-# Reboot routes (Issue #214): GET and POST /api/v1/system/reboot, for a composition that includes the
+# Reboot routes: GET and POST /api/v1/system/reboot, for a composition that includes the
 # reboot service. Name this one source to crux_web_routes(... SOURCES ...) and link crux::reboot. A
 # composition that leaves it out has no reboot route. It needs none of the sources above, and both
 # routes have a permission as their access class, so components/web/reviewed-routes.txt does not list

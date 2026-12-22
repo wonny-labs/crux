@@ -30,7 +30,7 @@ which directory holds what; [composition-zone.md](composition-zone.md) explains 
 ### I want to start a product
 
 [templates/product/README.md](../../templates/product/README.md), the application template that a product team copies once, with
-[design/controller-framework.md](design/controller-framework.md) for how a product joins the framework.
+[design/framework.md](design/framework.md) for how a product joins the framework.
 
 ### I want to look up how a capability behaves
 
@@ -79,10 +79,10 @@ The [capabilities](capabilities.md), the [roadmap](roadmap.md), [why a zone](com
 | [release.md](release.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
 | [security.md](security.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
 | [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
-| [design/controller-framework.md](design/controller-framework.md) | Explanation | The framework: what it is, who does what, its services and how a product joins it. |
-| [design/controller-framework-spec.md](design/controller-framework-spec.md) | Reference | The framework's requirements, application interface, operating model, verification and decisions. |
-| [design/controller-framework-platform-gaps.md](design/controller-framework-platform-gaps.md) | Reference | The Crux constraints on the framework, with the Crux change that lifts each one. |
-| [design/controller-framework-threat-model.md](design/controller-framework-threat-model.md) | Reference | The framework's assets, interfaces, threats and Annex I applicability. |
+| [design/framework.md](design/framework.md) | Explanation | The framework: what it is, who does what, its services and how a product joins it. |
+| [design/framework-spec.md](design/framework-spec.md) | Reference | The framework's requirements, application interface, operating model, verification and decisions. |
+| [design/framework-platform-gaps.md](design/framework-platform-gaps.md) | Reference | The Crux constraints on the framework, with the Crux change that lifts each one. |
+| [design/framework-threat-model.md](design/framework-threat-model.md) | Reference | The framework's assets, interfaces, threats and Annex I applicability. |
 
 ### Outside `docs/framework/`
 

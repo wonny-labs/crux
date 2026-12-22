@@ -133,7 +133,7 @@ All rows are Inference from the table above unless stated.
 | `BLINFO_RUNNING_SLOT` | Slot number of the chosen slot | The key the contract needs | Verified on pinned source |
 | `BLINFO_BOOTLOADER_VERSION` | `APP_VERSION` of the MCUboot **build**, as a four-field version | Present only when data sharing is on and the Zephyr version header is available (`mcuboot_config.h`:431-436). A build without a `VERSION` file gives the Zephyr default (not read). | Verified on pinned source. Default value Not verified. |
 | `BLINFO_MAX_APPLICATION_SIZE` and image variants | Largest image the bootloader can load | Not needed by the contract | Verified on pinned source |
-| `BLINFO_SECURITY_COUNTER_IMAGE_n` | Security counter | Only with hardware rollback protection, which the Zephyr port does not have at the pin (#141) | Verified on pinned source |
+| `BLINFO_SECURITY_COUNTER_IMAGE_n` | Security counter | Not needed by the contract | Verified on pinned source |
 
 **Not carried:** whether the running image is confirmed, whether a test was requested, and whether an image was reverted. The record derives the first from the running slot's trailer. The other two need the attempt record.
 
@@ -402,7 +402,7 @@ What the first two levels cannot prove: that the real bootloader behaves like th
 - The MCUboot revision here (`6d3b3d2c`) is newer than the one that #141 used (`ee39e2d`). The rows of #141 that this proposal relies on (B14, B21, B60, B63, B63a, B64) were re-read at the new revision for the functions named above, and the others were not.
 - The PSA specification and TF-M pages were read as search summaries.
 - Multi-image setups and more than two slots are out of scope. mcumgr's source says multi-image does not support RAM load (`Z:.../img_mgmt.c`:236-266, comment at 240).
-- Hardware-backed anti-rollback: the record carries no security counter, because the Zephyr port has no counter backend at the pin. M9 declares the level achieved.
+- Anti-rollback is an application-side check only: the record carries no security counter. M9 declares the level achieved.
 
 ## Open questions
 

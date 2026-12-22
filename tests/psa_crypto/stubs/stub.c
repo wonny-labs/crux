@@ -1,5 +1,5 @@
 /*
- * Test-only stub providers for the PSA Crypto conformance cases (Issue #142).
+ * Test-only stub providers for the PSA Crypto conformance cases.
  *
  * Neither stub is a provider. They exist so the cases can be shown to fail
  * before a real provider is wired in:

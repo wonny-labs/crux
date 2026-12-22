@@ -14,7 +14,7 @@
 # e2e-*:  the Preact and Angular examples built, packaged into tests/native/management_services/e2e
 #         (Preact strict, Angular inline), and driven end to end over HTTPS on that profile (Issue #220):
 #         the image check, server_checks.py with no browser, and the shared and real-server browser cases
-#         in Chrome. They need Node.js 24.22.2 and Chrome (or CRUX_CHROME), and record the mock's run of
+#         in Chrome. They need Node.js 24.24.0 and Chrome (or CRUX_CHROME), and record the mock's run of
 #         the same cases apart. No CI workflow runs them yet.
 # all:    host, mbed and wolf.
 #

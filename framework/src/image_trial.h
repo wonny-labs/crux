@@ -19,7 +19,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "controller_state.h"
+#include "device_state.h"
 
 typedef struct {
     uint64_t deadline_ms;      /* the trial deadline, from the start of the boot (Kconfig) */
@@ -28,7 +28,7 @@ typedef struct {
 
 /* What the verdict reads, at one moment of the boot. */
 typedef struct {
-    crux_framework_controller_state_t controller;
+    crux_framework_device_state_t device;
     uint32_t prerequisites; /* bit per service_id_t: the product's start prerequisites */
     /* The health of each service. The device management services are web management and the
      * command line; one that the build leaves out is SERVICE_ABSENT. */
@@ -57,7 +57,7 @@ bool crux_framework_image_trial_init(image_trial_t *trial, const image_trial_con
 
 /*
  * The health verdict at now_ms. Healthy when all of these hold, not uptime alone:
- * - the controller is operational;
+ * - the device is operational;
  * - every start prerequisite is healthy;
  * - every device management service in the build has started (healthy or degraded);
  * - the application is absent, or has been running without interruption for the stable period; a

@@ -18,7 +18,8 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "bootstrap.sh"
-PINS = ("cmake==3.28.4", "ninja==1.11.1", "clang-format==18.1.8", "west==1.5.0", "pytest==9.0.3")
+PINS = ("cmake==3.28.4", "ninja==1.11.1", "clang-format==18.1.8", "west==1.5.0", "pytest==9.0.3",
+        "gitlint-core==0.19.1")
 
 
 class BootstrapTest(unittest.TestCase):
@@ -236,6 +237,10 @@ exit "${{FAKE_WEST_COMPLETION_STATUS:-1}}"
         headers = re.findall(r"^== bootstrap \[(\d)/(\d)\] (\w+): (.*)$", result.stdout, re.M)
         self.assertEqual([h[:3] for h in headers], [("1", "3", "tools"), ("2", "3", "host"), ("3", "3", "zephyr")])
         self.assertIn("PyPI", headers[0][3])
+        # The tools header names every pinned tool: gitlint-core installs gitlint.
+        for pin in PINS:
+            tool = pin.split("==")[0].removesuffix("-core")
+            self.assertIn(tool.lower(), headers[0][3].lower())
         self.assertIn("GoogleTest", headers[1][3])
         self.assertIn("github.com", headers[2][3])
         self.assertIn("Zephyr SDK", headers[2][3])

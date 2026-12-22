@@ -1,5 +1,5 @@
 /*
- * Every management service on native_sim, on real PSA providers (Issue #242). It starts the
+ * Every management service on native_sim, on real PSA providers. It starts the
  * composition and its services, then runs the cases that have no web route, through each service's
  * public interface with real sessions: the command line, the file service, the TLS certificate,
  * the network settings service, security events and status. Each prints one CASE line. Then the
@@ -279,7 +279,7 @@ int main(void)
         return 1;
     }
 #if defined(CRUX_NATIVE_MANAGEMENT_SSH)
-    /* Issue #197: SSH beside the HTTPS listener. Started before the cases, so that they run with
+    /* SSH beside the HTTPS listener. Started before the cases, so that they run with
      * its listener, threads and sessions present, and any interference shows in them. */
     static const char *const ssh_users[] = {CRUX_NATIVE_MANAGEMENT_TEST_USER, VIEWER};
     if (!crux_native_management_ssh_add_keys(admin, ssh_users, ARRAY_SIZE(ssh_users))) {

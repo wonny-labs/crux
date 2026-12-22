@@ -126,7 +126,7 @@ These figures are estimates. No minimum has been measured.
 
 After the container is created, it runs `scripts/bootstrap.sh` by itself (`postCreateCommand` in `devcontainer.json`). You do not run a set-up command. The set-up prepares the environment and builds nothing; your first build is a step of the [Tutorial](tutorial.md). In order, it:
 
-1. `tools`: adds the west workspace folders to Git's `safe.directory` list and installs the pinned CMake, Ninja, clang-format, west and pytest into a Python environment in the cache volume;
+1. `tools`: adds the west workspace folders to Git's `safe.directory` list and installs the pinned CMake, Ninja, clang-format, west, pytest and gitlint into a Python environment in the cache volume;
 2. `host`: configures the Linux preset `host-debug` (`scripts/bootstrap-host.sh --configure-only`), which fetches GoogleTest once and gives the editor's clangd its compilation database. `scripts/check-host.sh` then builds and tests it;
 3. `zephyr`: creates the west workspace in the parent folder, installs Zephyr's Python requirements and the Zephyr SDK with the `arm-zephyr-eabi` toolchain (`scripts/bootstrap-zephyr.sh --install-sdk`), then writes west's bash Tab completion; a failure there only prints a warning.
 

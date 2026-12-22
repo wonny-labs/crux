@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The application contract of the controller framework (specification sections 3.3, 4.4, 4.5 and
+/* The application contract of the framework (specification sections 3.3, 4.4, 4.5 and
  * 4.8; criteria 5, 10 and 22): registrations, the channel lifecycle and the order of the calls with
  * the clean-up of each failure. Fake entries and a fake channel port record every call in one log,
  * so a test reads the order as text. Plain C, no Crux or Zephyr include. */

@@ -13,7 +13,7 @@ foreach(required WATCHDOG HWINFO REBOOT)
     endif()
 endforeach()
 
-# The reference controller owns both native watchdog and initial reset-cause clear, even without test commands.
+# The integration probe image owns both native watchdog and initial reset-cause clear, even without test commands.
 foreach(owner CRUX_INTEGRATION_PROBE WDT_SHELL HWINFO_SHELL TASK_WDT_HW_FALLBACK)
     if(CONFIG_${owner})
         message(FATAL_ERROR "Crux System conflicts with native owner CONFIG_${owner}")

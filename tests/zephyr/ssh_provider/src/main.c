@@ -1,6 +1,6 @@
 /*
  * The test image. With no arguments it serves SSH for scripts/test-ssh-provider.sh, with the access
- * adapter of #192 on the test ports, and stand-ins for the CLI and SFTP. With "conformance" it runs
+ * adapter on the test ports, and stand-ins for the CLI and SFTP. With "conformance" it runs
  * the cases of tests/ssh on the provider with a scripted client. TEST ONLY. It prints what a test
  * on the host reads, and it is never flashed or run on a board.
  */

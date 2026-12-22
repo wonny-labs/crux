@@ -118,7 +118,7 @@ static const line_t editing[] = {
     BYTES("perm\titted"),          /* TAB is not completion */
     BYTES("perm\x04itted"),        /* Ctrl-D is not end of input */
     BYTES("perm\0itted"),          /* NUL */
-    BYTES("any \"\x9B\""),         /* A byte above 0x7F, echoed raw, as #181 declares */
+    BYTES("any \"\x9B\""),         /* A byte above 0x7F, echoed raw */
     BYTES("\x7f\x7f"),             /* Backspace at the start */
 };
 

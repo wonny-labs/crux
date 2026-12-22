@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* The base image on native_sim for a person at the host (docs/framework/native-sim-interactive.md):
- * main starts the controller framework as the base image does, and a bridge thread connects the
+ * main starts the framework as the base image does, and a bridge thread connects the
  * Crux serial console to a pseudo-terminal of the host.
  *
  * The bridge exists because Crux Serial accepts only an emulated UART on native_sim (the

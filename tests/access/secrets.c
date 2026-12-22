@@ -236,7 +236,7 @@ static void no_event_holds_a_secret(void)
     }
 }
 
-/* What the medium holds is declared under Issue #178, but it must never hold a plain password. */
+/* The medium must never hold a plain password, whatever else it holds. */
 static void no_plain_password_on_the_medium(void)
 {
     const char *const secrets[] = {PASSWORD, NEW_PASSWORD, RESET_PASSWORD};

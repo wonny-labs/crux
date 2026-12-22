@@ -1,4 +1,4 @@
-# Owned by #193. The Host build and the Zephyr composition both read this list.
+# Owned by the SSH CLI adapter. The Host build and the Zephyr composition both read this list.
 #
 # A composition sets CRUX_SSH_CLI_COMMAND_LINE before including this file when its image holds the command
 # line, and that image then links the CLI core, an access core and a provider of the CLI's event port. It

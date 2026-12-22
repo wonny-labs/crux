@@ -1,0 +1,6 @@
+&probe_fault_gpio {
+    status = "okay";
+};
+&probe_button {
+    gpios = <&probe_fault_gpio 0 GPIO_ACTIVE_LOW>;
+};

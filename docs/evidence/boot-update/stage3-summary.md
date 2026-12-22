@@ -15,7 +15,7 @@ Issue: wonny-labs/crux-pilot#141, Stage 3. Desk study, 1 November 2026. Claim nu
 
 - Achievable: MCUboot verifies the application image with a development key on every boot (plan Appendix A, `BOOT_VALIDATE_SLOT0`).
 - The boot ROM does not authenticate the bootloader. A Zephyr-built bootloader has `csf = 0` in its IVT (A1, A2). Even a HAB-signed bootloader is not enforced in open configuration (Not verified for RT1060).
-- Must be declared: no hardware root of trust. Anyone with Flash or debug access can replace the bootloader and its embedded public key. Keys are development keys. No hardware anti-rollback counter exists. HAB enforcement and BEE are not active.
+- Must be declared: no hardware root of trust. Anyone with Flash or debug access can replace the bootloader and its embedded public key. Keys are development keys. Rollback protection is not enabled in the bootloader; anti-rollback is left to the application's own version policy ([Stage 2 matrix](stage2-matrix.md), section 2.4). HAB enforcement and BEE are not active. (Wording changed on 20 December 2026; the declaration is unchanged.)
 
 ## 3. Signing toolchain
 

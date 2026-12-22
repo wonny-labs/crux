@@ -126,13 +126,13 @@ scripts/test-file-emmc-compile.sh
 """),
         ],
     },
-    "zephyr-controller": {
+    "zephyr-smoke": {
         "env": {"CRUX_BOARD_TARGET": "mimxrt1060_evk@B//qspi"},
         "checks": [
             ("zephyr-smoke", "scripts/check-zephyr-smoke.sh"),
             ("execution-candidates", "scripts/test-execution.sh"),
-            ("early-controller", "scripts/test-controller.sh"),
-            ("rt1170-cross-build", "CRUX_BOARD_TARGET=mimxrt1170_evk@A/mimxrt1176/cm7 scripts/test-controller-probe-rt1170.sh"),
+            ("early-time-periodic", "scripts/test-time-periodic.sh"),
+            ("rt1170-cross-build", "CRUX_BOARD_TARGET=mimxrt1170_evk@A/mimxrt1176/cm7 scripts/test-integration-probe-rt1170.sh"),
             ("integrated-smoke", "./scripts/test-integrated-smoke.sh"),
             ("product-template", 'scripts/test-product-template.sh "$CRUX_BOARD_TARGET"'),
             ("networking", """\
@@ -145,7 +145,7 @@ scripts/test-networking.sh
     "zephyr-integration": {
         "env": {"CRUX_BOARD_TARGET": "mimxrt1060_evk@B//qspi"},
         "checks": [
-            ("controller-integration", "scripts/test-controller-integration.sh"),
+            ("integration-probe", "scripts/test-integration-probe.sh"),
             ("reboot-native-sanitizers", "scripts/test-reboot-native.sh"),
             ("time-busy-wait", "scripts/test-time-busy-wait.sh"),
         ],

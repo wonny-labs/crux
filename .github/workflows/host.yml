@@ -73,7 +73,7 @@ jobs:
             build/ci/
             build/linux/sanitize/ctest-junit.xml
             build/linux/sanitize/Testing/Temporary/LastTest.log
-            build/linux/debug/samples/controller/host/controller.log
+            build/linux/debug/tests/time_periodic/host/time-periodic.log
             build/linux/debug/ctest-junit.xml
             build/linux/debug/Testing/Temporary/LastTest.log
             build/thread-only/ctest-junit.xml

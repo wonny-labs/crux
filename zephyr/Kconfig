@@ -8,14 +8,14 @@ menuconfig CRUX_MODULE
 if CRUX_MODULE
 
 config CRUX_TIME
-	bool "Crux Time capability"
+	bool "Time capability"
 	default y if RTC
 	help
 	  Build typed monotonic clock access without requiring RTC hardware.
 	  Realtime uses the native system clock and explicit authority adoption.
 
 config CRUX_TIME_RTC
-	bool "Crux optional native RTC source/storage adapter"
+	bool "Optional native RTC source/storage adapter"
 	depends on CRUX_TIME && RTC
 	default n
 	help
@@ -23,24 +23,24 @@ config CRUX_TIME_RTC
 	  Time init and system realtime never implicitly load or write RTC.
 
 config CRUX_TIME_BUSY_WAIT
-    bool "Crux Time native CPU busy-wait"
-    depends on CRUX_TIME
-    default n
-    help
-      Optional native busy-wait with provider range checks and no Crux locks,
-      allocation or scheduler sleep. Disabled positive waits return NOT_SUPPORTED.
-      ISR support requires provider/target validation. Unsupported enabled timer
-      profiles fail configuration; no common numeric maximum is implied.
+	bool "Time native CPU busy-wait"
+	depends on CRUX_TIME
+	default n
+	help
+	  Optional native busy-wait with provider range checks and no Crux locks,
+	  allocation or scheduler sleep. Disabled positive waits return NOT_SUPPORTED.
+	  ISR support requires provider/target validation. Unsupported enabled timer
+	  profiles fail configuration; no common numeric maximum is implied.
 
 config CRUX_TIME_TESTING
-	bool "Include Crux Time test controls"
+	bool "Include Time test controls"
 	depends on ZTEST && CRUX_TIME
 	default n
 	help
 	  Include private state-reset hooks for Crux Zephyr tests.
 
 config CRUX_THREAD
-	bool "Crux bounded joinable threads"
+	bool "Bounded joinable threads"
 	depends on MULTITHREADING
 	select TIMEOUT_64BIT
 	select CRUX_TIME
@@ -140,7 +140,7 @@ endmenu
 endif # CRUX_THREAD
 
 config CRUX_SYNC
-	bool "Crux mutexes and counting semaphores"
+	bool "Mutexes and counting semaphores"
 	depends on MULTITHREADING
 	select TIMEOUT_64BIT
 	help
@@ -166,327 +166,388 @@ endif # CRUX_SYNC
 endif # CRUX_MODULE
 
 config CRUX_SOCKETS
-    bool "Crux qualified IPv4 client socket profile"
-    depends on CRUX_MODULE && NETWORKING && NET_IPV4 && NET_TCP && NET_UDP
-    depends on POSIX_SYSTEM_INTERFACES && POSIX_NETWORKING && POSIX_DEVICE_IO
-    depends on POSIX_FD_MGMT && POSIX_TIMERS && POSIX_MONOTONIC_CLOCK
+	bool "Qualified IPv4 client socket profile"
+	depends on CRUX_MODULE && NETWORKING && NET_IPV4 && NET_TCP && NET_UDP
+	depends on POSIX_SYSTEM_INTERFACES && POSIX_NETWORKING && POSIX_DEVICE_IO
+	depends on POSIX_FD_MGMT && POSIX_TIMERS && POSIX_MONOTONIC_CLOCK
 
 
 config CRUX_NETIF
-    bool "Crux primary interface status"
-    depends on CRUX_MODULE && NETWORKING && NET_IPV4
+	bool "Primary interface status"
+	depends on CRUX_MODULE && NETWORKING && NET_IPV4
 
 config CRUX_SERIAL
-    bool "Crux bounded UART Serial"
-    depends on CRUX_MODULE && MULTITHREADING && SERIAL
-    depends on UART_INTERRUPT_DRIVEN && UART_USE_RUNTIME_CONFIGURE
-    select TIMEOUT_64BIT
-    help
-      One explicitly dedicated UART, 256-byte RX and TX buffers. Task context only.
+	bool "Bounded UART Serial"
+	depends on CRUX_MODULE && MULTITHREADING && SERIAL
+	depends on UART_INTERRUPT_DRIVEN && UART_USE_RUNTIME_CONFIGURE
+	select TIMEOUT_64BIT
+	help
+	  One explicitly dedicated UART, 256-byte RX and TX buffers. Task context only.
 
 config CRUX_CLI
-    bool "Crux command line and serial console"
-    depends on CRUX_MODULE && CRUX_SERIAL && CRUX_THREAD
-    help
-      The command registry and the serial console over Crux Serial. The module links the console
-      only under CONFIG_CRUX_CLI_CONSOLE, which also needs Access and provides the event port:
-      an image that calls the console's functions without it does not link.
-      Without CRUX_DEVELOPMENT_IMAGE, an image with this has no Zephyr shell.
+	bool "Command line and serial console"
+	depends on CRUX_MODULE && CRUX_SERIAL && CRUX_THREAD
+	help
+	  The command registry and the serial console over Crux Serial. The module links the console
+	  only under CONFIG_CRUX_CLI_CONSOLE, which also needs Access and provides the event port:
+	  an image that calls the console's functions without it does not link.
+	  Without CRUX_DEVELOPMENT_IMAGE, an image with this has no Zephyr shell.
 
 if CRUX_CLI
 
 config CRUX_CLI_LINE_MAX
-    int "Longest input line, in bytes before the line end"
-    default 320
-    range 301 4096
-    help
-      At least `config set <31-byte name> "<128-byte value>"` with every value byte escaped.
+	int "Longest input line, in bytes before the line end"
+	default 320
+	range 301 4096
+	help
+	  At least `config set <31-byte name> "<128-byte value>"` with every value byte escaped.
 
 config CRUX_CLI_TOKENS_MAX
-    int "Most tokens in a line, counting the command's words"
-    default 10
-    range 4 32
+	int "Most tokens in a line, counting the command's words"
+	default 10
+	range 4 32
 
 endif # CRUX_CLI
 
 config CRUX_CLI_CONSOLE
-    bool "Crux serial console start (Experimental)"
-    depends on CRUX_CLI && CRUX_ACCESS
-    help
-      Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
-      release, and the release notes list the change. Off by default, and nothing changes in an
-      image that leaves it off.
+	bool "Serial console start [EXPERIMENTAL]"
+	depends on CRUX_CLI && CRUX_ACCESS
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release, and the release notes list the change. Off by default, and nothing changes in an
+	  image that leaves it off.
 
-      Links the serial console with its login and first-account setup into the image, with the
-      provider of the command line's event port over the security events. The module defines the
-      composition target crux::cli_zephyr for <crux/cli_zephyr.h> (Experimental), which declares
-      crux_cli_serial_start(): a composition interface, not a portable usage target. The console
-      owns the UART that the devicetree alias crux-serial0 names, so no Zephyr console, log
-      backend or shell may use it; only Crux Logging may share it, under
-      CONFIG_CRUX_CLI_CONSOLE_UART_SHARED. The application passes its command tables to crux_cli_init()
-      first. See docs/cli-contract.md.
+	  Links the serial console with its login and first-account setup into the image, with the
+	  provider of the command line's event port over the security events. The module defines the
+	  composition target crux::cli_zephyr for <crux/cli_zephyr.h> (Experimental), which declares
+	  crux_cli_serial_start(): a composition interface, not a portable usage target. The console
+	  owns the UART that the devicetree alias crux-serial0 names, so no Zephyr console, log
+	  backend or shell may use it; only Crux Logging may share it, under
+	  CONFIG_CRUX_CLI_CONSOLE_UART_SHARED. The application passes its command tables to crux_cli_init()
+	  first. See docs/cli-contract.md.
 
 config CRUX_CLI_CONSOLE_BAUD_RATE
-    int "Baud rate of the serial console, 8N1"
-    default 115200
-    range 1200 4000000
-    depends on CRUX_CLI_CONSOLE
-    help
-      Read by crux_cli_serial_start() when it opens the port. Data bits, stop bits and parity are
-      8, 1 and none.
+	int "Baud rate of the serial console, 8N1"
+	default 115200
+	range 1200 4000000
+	depends on CRUX_CLI_CONSOLE
+	help
+	  Read by crux_cli_serial_start() when it opens the port. Data bits, stop bits and parity are
+	  8, 1 and none.
 
 choice CRUX_CLI_CONSOLE_UART
-    prompt "Console and Logging UART (Experimental)"
-    default CRUX_CLI_CONSOLE_UART_DEDICATED
-    depends on CRUX_CLI_CONSOLE
-    help
-      Whether the console has a UART of its own, or shares it with Crux Logging. See
-      docs/cli-contract.md.
+	prompt "Console and Logging UART [EXPERIMENTAL]"
+	default CRUX_CLI_CONSOLE_UART_DEDICATED
+	depends on CRUX_CLI_CONSOLE
+	help
+	  Whether the console has a UART of its own, or shares it with Crux Logging. See
+	  docs/cli-contract.md.
 
 config CRUX_CLI_CONSOLE_UART_DEDICATED
-    bool "Separate UARTs for the console and Logging"
-    help
-      The console owns the UART of crux-serial0 alone, and Logging uses Zephyr's UART backend on
-      the UART that zephyr,log-uart names. No log text appears on the console.
+	bool "Separate UARTs for the console and Logging"
+	help
+	  The console owns the UART of crux-serial0 alone, and Logging uses Zephyr's UART backend on
+	  the UART that zephyr,log-uart names. No log text appears on the console.
 
 config CRUX_CLI_CONSOLE_UART_SHARED
-    bool "One UART for the console and Logging"
-    select CRUX_LOGGING_CONSOLE_BACKEND
-    help
-      Experimental. Needs CONFIG_CRUX_LOGGING and CONFIG_LOG_BACKEND_UART=n, which the build checks.
-      A Crux Logging backend replaces Zephyr's UART backend on the UART of crux-serial0. Until the
-      console's thread starts, while the console has no port open, and after a panic, it writes
-      each message directly. In between it queues finished messages
-      (CONFIG_CRUX_LOGGING_CONSOLE_QUEUE_BYTES, drop new, with a count), and the console prints them
-      only while it waits for input: it clears the input line, writes the log text and redraws the
-      prompt and the typed text, never a password. Log text can therefore appear before login.
+	bool "One UART for the console and Logging"
+	select CRUX_LOGGING_CONSOLE_BACKEND
+	help
+	  Experimental. Needs CONFIG_CRUX_LOGGING and CONFIG_LOG_BACKEND_UART=n, which the build checks.
+	  A Crux Logging backend replaces Zephyr's UART backend on the UART of crux-serial0. Until the
+	  console's thread starts, while the console has no port open, and after a panic, it writes
+	  each message directly. In between it queues finished messages
+	  (CONFIG_CRUX_LOGGING_CONSOLE_QUEUE_BYTES, drop new, with a count), and the console prints them
+	  only while it waits for input: it clears the input line, writes the log text and redraws the
+	  prompt and the typed text, never a password. Log text can therefore appear before login.
 
-      The devicetree current-speed of the crux-serial0 UART must equal
-      CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE (default 115200), and the build refuses another rate,
-      because direct output goes at the devicetree's rate. The rate bounds the log text: an idle
-      console writes about 512 bytes of it per 100 ms wait, which at 115200 is about 3.5 kB/s; a
-      faster sustained rate fills the queue, and the rest is dropped and counted.
+	  The devicetree current-speed of the crux-serial0 UART must equal
+	  CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE (default 115200), and the build refuses another rate,
+	  because direct output goes at the devicetree's rate. The rate bounds the log text: an idle
+	  console writes about 512 bytes of it per 100 ms wait, which at 115200 is about 3.5 kB/s; a
+	  faster sustained rate fills the queue, and the rest is dropped and counted.
 
 endchoice
 config CRUX_DEVELOPMENT_IMAGE
-    bool "Mark this image as a development image"
-    depends on CRUX_MODULE
-    help
-      Opt-in. It allows the Zephyr shell, on its serial backend only, in an image that also has Crux
-      management. No image may have a network shell backend or MCUMGR_GRP_SHELL, with or without
-      this mark. It is also required for SEGGER RTT (USE_SEGGER_RTT or any RTT backend), which the
-      snippets crux-rtt-log and crux-rtt-shell set together with this mark. A development image says
-      so in its identifier and in its evidence, and it is never the subject of a production result.
+	bool "Mark this image as a development image"
+	depends on CRUX_MODULE
+	help
+	  Opt-in. It allows the Zephyr shell, on its serial backend only, in an image that also has Crux
+	  management. No image may have a network shell backend or MCUMGR_GRP_SHELL, with or without
+	  this mark. It is also required for SEGGER RTT (USE_SEGGER_RTT or any RTT backend), which the
+	  snippets crux-rtt-log and crux-rtt-shell set together with this mark. A development image says
+	  so in its identifier and in its evidence, and it is never the subject of a production result.
 
 config CRUX_I2C
-    bool "Crux synchronous I2C transfers"
-    depends on CRUX_MODULE && I2C
-    help
-      Synchronous 7-bit I2C transfers through the composition-selected crux-i2c0 alias.
+	bool "Synchronous I2C transfers"
+	depends on CRUX_MODULE && I2C
+	help
+	  Synchronous 7-bit I2C transfers through the composition-selected crux-i2c0 alias.
 
 config CRUX_SPI
-    bool "Crux synchronous SPI transceive"
-    depends on CRUX_MODULE && SPI
-    help
-      Synchronous full-duplex byte transceive through the composition-selected crux-spi0 alias.
+	bool "Synchronous SPI transceive"
+	depends on CRUX_MODULE && SPI
+	help
+	  Synchronous full-duplex byte transceive through the composition-selected crux-spi0 alias.
 
 config CRUX_LOGGING
-    bool "Crux completed-text logging"
-    depends on CRUX_MODULE
-    help
-      Qualified native deferred UART backend; configuration is checked explicitly.
+	bool "Completed-text logging"
+	depends on CRUX_MODULE
+	help
+	  Qualified native deferred UART backend; configuration is checked explicitly.
 
 config CRUX_LOGGING_CONSOLE_BACKEND
-    bool
-    # Zephyr's formatter, which the backend uses as Zephyr's UART backend does.
-    select LOG_OUTPUT
-    help
-      Selected by CONFIG_CRUX_CLI_CONSOLE_UART_SHARED. Crux Logging builds the backend of a console
-      that shares its UART (components/logging/ports/zephyr/logging_console_backend.c) in place of
-      Zephyr's UART backend. Owned by Logging, so that Logging reads no command line symbol.
+	bool
+	# Zephyr's formatter, which the backend uses as Zephyr's UART backend does.
+	select LOG_OUTPUT
+	help
+	  Selected by CONFIG_CRUX_CLI_CONSOLE_UART_SHARED. Crux Logging builds the backend of a console
+	  that shares its UART (components/logging/ports/zephyr/logging_console_backend.c) in place of
+	  Zephyr's UART backend. Owned by Logging, so that Logging reads no command line symbol.
 
 config CRUX_LOGGING_CONSOLE_QUEUE_BYTES
-    int "Bytes of log text queued for a console that shares its UART"
-    default 2048
-    range 1024 65536
-    depends on CRUX_LOGGING_CONSOLE_BACKEND
-    help
-      Static memory for messages that wait for the console. A message that does not fit is dropped
-      and counted, and the console prints "--- N log messages dropped ---" in its place. When the
-      console's port fails, the backend writes the whole queue directly while the log thread waits:
-      2048 bytes take about 180 ms at 115200 baud.
+	int "Bytes of log text queued for a console that shares its UART"
+	default 2048
+	range 1024 65536
+	depends on CRUX_LOGGING_CONSOLE_BACKEND
+	help
+	  Static memory for messages that wait for the console. A message that does not fit is dropped
+	  and counted, and the console prints "--- N log messages dropped ---" in its place. When the
+	  console's port fails, the backend writes the whole queue directly while the log thread waits:
+	  2048 bytes take about 180 ms at 115200 baud.
 
 config CRUX_GPIO
-    bool "Crux synchronous GPIO line"
-    depends on CRUX_MODULE && GPIO
-    help
-      One statically selected input line using the native GPIO driver.
-      The required crux-gpio0 Devicetree alias is checked by the provider.
+	bool "Crux synchronous GPIO line"
+	depends on CRUX_MODULE && GPIO
+	help
+	  One statically selected input line using the native GPIO driver.
+	  The required crux-gpio0 Devicetree alias is checked by the provider.
 
 config CRUX_SYSTEM
-    bool "Crux System observation, reset and single-owner watchdog"
-    depends on CRUX_MODULE && MULTITHREADING
-    help
-      Explicit native WATCHDOG/HWINFO/REBOOT composition required. No auto-arm,
-      auto-clear, application health assessment, stop or reconfiguration.
+	bool "Crux System observation, reset and single-owner watchdog"
+	depends on CRUX_MODULE && MULTITHREADING
+	help
+	  Explicit native WATCHDOG/HWINFO/REBOOT composition required. No auto-arm,
+	  auto-clear, application health assessment, stop or reconfiguration.
 
 config CRUX_SYSTEM_NATIVE_SIM_WATCHDOG
-    bool "Experimental: simulated Crux System watchdog, native_sim tests only"
-    depends on CRUX_SYSTEM
-    select NATIVE_SIM_REBOOT if BOARD_NATIVE_SIM
-    help
-      Experimental (ADR-0001 Decision 4) and for native_sim tests only; not hardware evidence.
-      Builds a private simulated watchdog device and binds it as the System watchdog, so a
-      native_sim test sees a feed cycle and a missed feed. A missed feed prints one line and
-      restarts the simulated process, which then reads the reset cause SOFTWARE, never WATCHDOG.
-      Selects NATIVE_SIM_REBOOT for that restart. No board dependency is declared on purpose:
-      the component stops the configure step with an error on any board but native_sim, which
-      a hidden symbol could not do. Off by default; no public header, target or function is added.
+	bool "Simulated Crux System watchdog, native_sim tests only [EXPERIMENTAL]"
+	depends on CRUX_SYSTEM
+	select NATIVE_SIM_REBOOT if BOARD_NATIVE_SIM
+	help
+	  Experimental (ADR-0001 Decision 4) and for native_sim tests only; not hardware evidence.
+	  Builds a private simulated watchdog device and binds it as the System watchdog, so a
+	  native_sim test sees a feed cycle and a missed feed. A missed feed prints one line and
+	  restarts the simulated process, which then reads the reset cause SOFTWARE, never WATCHDOG.
+	  Selects NATIVE_SIM_REBOOT for that restart. No board dependency is declared on purpose:
+	  the component stops the configure step with an error on any board but native_sim, which
+	  a hidden symbol could not do. Off by default; no public header, target or function is added.
 
 config CRUX_IMAGE_STATE
-    bool "Experimental: Crux image state contract over MCUboot bootutil"
-    depends on CRUX_MODULE && FLASH_MAP && MCUBOOT_BOOTUTIL_LIB
-    help
-      Experimental (crux/image_state.h). The image state contract with its Zephyr provider: the
-      two slots (slot0_partition and slot1_partition) through MCUboot's bootutil public API. Needs
-      the mcuboot project of the crux-boot west group. No hardware result exists.
+	bool "Crux image state contract over MCUboot bootutil [EXPERIMENTAL]"
+	depends on CRUX_MODULE && FLASH_MAP && MCUBOOT_BOOTUTIL_LIB
+	help
+	  Experimental (crux/image_state.h). The image state contract with its Zephyr provider: the
+	  two slots (slot0_partition and slot1_partition) through MCUboot's bootutil public API. Needs
+	  the mcuboot project of the crux-boot west group. No hardware result exists.
 
 config CRUX_IMAGE_STATE_BLINFO
-    bool "Read the boot data from MCUboot's bootloader information"
-    default y
-    depends on CRUX_IMAGE_STATE && RETENTION_BOOTLOADER_INFO_OUTPUT_FUNCTION
-    help
-      Reads the running slot, the mode and the bootloader version through blinfo_lookup(). Without
-      it, the composition supplies crux_image_port_shared_data_get(), as a native_sim test does.
+	bool "Read the boot data from MCUboot's bootloader information"
+	default y
+	depends on CRUX_IMAGE_STATE && RETENTION_BOOTLOADER_INFO_OUTPUT_FUNCTION
+	help
+	  Reads the running slot, the mode and the bootloader version through blinfo_lookup(). Without
+	  it, the composition supplies crux_image_port_shared_data_get(), as a native_sim test does.
 
 config CRUX_UPDATE_AGENT
-    bool "Experimental: Crux update agent with flash-area, NVS and PSA providers"
-    depends on CRUX_IMAGE_STATE && FLASH_PAGE_LAYOUT && NVS && PSA_CRYPTO
-    help
-      Experimental (crux/update_agent.h). The staging slot through flash areas, the attempt record
-      through NVS on the dedicated partition crux_update_record_partition, and the digest and
-      signature check through PSA Crypto. The composition supplies the public key and the progress
-      hook (components/update_agent/ports/zephyr/update_agent_zephyr.h).
+	bool "Crux update agent with flash-area, attempt record and PSA providers [EXPERIMENTAL]"
+	depends on CRUX_IMAGE_STATE && FLASH_PAGE_LAYOUT && PSA_CRYPTO
+	depends on NVS || FLASH_MAP
+	help
+	  Experimental (crux/update_agent.h). The staging slot through flash areas, the attempt record
+	  on the dedicated partition crux_update_record_partition (CRUX_UPDATE_AGENT_RECORD), and the
+	  digest and signature check through PSA Crypto. The composition supplies the public key and
+	  the progress hook (components/update_agent/ports/zephyr/update_agent_zephyr.h).
+
+choice CRUX_UPDATE_AGENT_RECORD
+	prompt "Attempt record provider"
+	depends on CRUX_UPDATE_AGENT
+	default CRUX_UPDATE_AGENT_RECORD_NVS
+
+config CRUX_UPDATE_AGENT_RECORD_NVS
+	bool "NVS"
+	depends on NVS
+	help
+	  The attempt record through Zephyr NVS on crux_update_record_partition: at least two erase
+	  sectors. NVS refuses a device whose write block is above 32 bytes.
+
+config CRUX_UPDATE_AGENT_RECORD_FLASH
+	bool "Record slots on a flash area [EXPERIMENTAL]"
+	depends on FLASH_MAP
+	depends on $(dt_nodelabel_enabled,crux_update_record_partition)
+	help
+	  Experimental (docs/update-agent-contract.md). The attempt record in two copies of two record
+	  slots on crux_update_record_partition, with the counter store's layout: at least four erase
+	  pages of one size, a record with its own sequence number and CRC-32, read back after every
+	  write. For a device with a write block of up to 512 bytes, such as the eMMC user area through
+	  the crux,flash-disk driver, where NVS cannot run. The partition must start on a native unit
+	  and hold at least four (CRUX_UPDATE_AGENT_RECORD_FLASH_NATIVE_UNIT).
+
+endchoice
+
+config CRUX_UPDATE_AGENT_RECORD_FLASH_NATIVE_UNIT
+	int "Largest unit a torn write may damage on the record partition, in bytes"
+	depends on CRUX_UPDATE_AGENT_RECORD_FLASH
+	default 4096
+	range 512 1048576
+	help
+	  As CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT, for the attempt record partition. The
+	  value for a product's eMMC part is not verified.
 
 config CRUX_UPDATE_AGENT_COUNTER_STORE
-    bool
-    help
-      Selected by a provider of the update agent's security counter store
-      (components/update_agent/src/update_agent_port.h). The provider keeps two independent
-      copies, and its storage must survive a product reset and any erase of product data: it must
-      not share storage with the attempt record, the settings or a file system that a factory
-      reset erases. The composition also supplies the corrupt-store report and calls the
-      provisioning step. CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH selects it; the native_sim test
-      application selects it with a fake store.
+	bool
+	help
+	  Selected by a provider of the update agent's security counter store
+	  (components/update_agent/src/update_agent_port.h). The provider keeps two independent
+	  copies, and its storage must survive a product reset and any erase of product data: it must
+	  not share storage with the attempt record, the settings or a file system that a factory
+	  reset erases. The composition also supplies the corrupt-store report and calls the
+	  provisioning step. CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH selects it; the native_sim test
+	  application selects it with a fake store.
 
 config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
-    bool "Experimental: two-copy security counter store on a dedicated partition"
-    depends on CRUX_UPDATE_AGENT && FLASH_MAP && FLASH_PAGE_LAYOUT
-    depends on $(dt_nodelabel_enabled,crux_update_counter_partition)
-    select CRUX_UPDATE_AGENT_COUNTER_STORE
-    help
-      Experimental (docs/update-agent-contract.md). Keeps the update agent's stored minimum in two
-      copies on the partition crux_update_counter_partition, for example in the eMMC user area
-      through the crux,flash-disk driver: at least four erase pages of one size, each copy in two
-      record slots at the two ends of the partition, a record with its own sequence number and
-      CRC-32, read back after every write. The partition must start on a native unit and hold at
-      least four native units (CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT), and each
-      erase page must be a whole number of native units. Keep the partition out of every file
-      system, settings area and factory-reset erase. The composition still supplies the
-      corrupt-store report (crux_update_port_counter_corrupt()) and calls the provisioning step.
+	bool "Two-copy security counter store on a dedicated partition [EXPERIMENTAL]"
+	depends on CRUX_UPDATE_AGENT && FLASH_MAP && FLASH_PAGE_LAYOUT
+	depends on $(dt_nodelabel_enabled,crux_update_counter_partition)
+	select CRUX_UPDATE_AGENT_COUNTER_STORE
+	help
+	  Experimental (docs/update-agent-contract.md). Keeps the update agent's stored minimum in two
+	  copies on the partition crux_update_counter_partition, for example in the eMMC user area
+	  through the crux,flash-disk driver: at least four erase pages of one size, each copy in two
+	  record slots at the two ends of the partition, a record with its own sequence number and
+	  CRC-32, read back after every write. The partition must start on a native unit and hold at
+	  least four native units (CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT), and each
+	  erase page must be a whole number of native units. Keep the partition out of every file
+	  system, settings area and factory-reset erase. The composition still supplies the
+	  corrupt-store report (crux_update_port_counter_corrupt()) and calls the provisioning step.
 
-      Security limit: the CRC detects damage, not tampering. Anyone who can write the eMMC user
-      area can forge a record, erase both copies or restore an older image of the partition, and
-      so lower the floor; erasing both copies lowers it to the running image's counter without
-      a security event. This store does not meet the contract's requirement that only trusted
-      code may write the store. RPMB, with the closed security configuration, is the planned
-      remedy.
+	  Security limit: the CRC detects damage, not tampering. Anyone who can write the eMMC user
+	  area can forge a record, erase both copies or restore an older image of the partition, and
+	  so lower the floor; erasing both copies lowers it to the running image's counter without
+	  a security event. This store does not meet the contract's requirement that only trusted
+	  code may write the store, and no store that meets it has been chosen.
 
 config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT
-    int "Largest unit a torn write may damage on the counter partition, in bytes"
-    depends on CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
-    default 4096
-    range 512 1048576
-    help
-      The device's native unit: the largest range that one torn write may leave indeterminate
-      (for an eMMC, its native sector; 4096 is the unit the eMMC trailer replay models). The
-      build refuses a partition that does not start on it or holds fewer than four of it, and
-      the store refuses an erase page that is not a whole number of it, so a torn write cannot
-      reach a second slot or the other copy. The value for a product's eMMC part is not
-      verified.
+	int "Largest unit a torn write may damage on the counter partition, in bytes"
+	depends on CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
+	default 4096
+	range 512 1048576
+	help
+	  The device's native unit: the largest range that one torn write may leave indeterminate
+	  (for an eMMC, its native sector; 4096 is the unit the eMMC trailer replay models). The
+	  build refuses a partition that does not start on it or holds fewer than four of it, and
+	  the store refuses an erase page that is not a whole number of it, so a torn write cannot
+	  reach a second slot or the other copy. The value for a product's eMMC part is not
+	  verified.
 
 config CRUX_UPDATE_AGENT_COUNTER
-    bool "Experimental: refuse an image whose security counter is below the stored minimum"
-    depends on CRUX_UPDATE_AGENT && CRUX_UPDATE_AGENT_COUNTER_STORE
-    help
-      Experimental (docs/update-agent-contract.md, gate G8). Before staging, the update agent
-      compares the candidate's signed security counter with the higher of the stored minimum and
-      the running image's verified counter, and refuses a lower one. It raises the stored minimum
-      after a confirmed test boot. Needs a counter store provider (CRUX_UPDATE_AGENT_COUNTER_STORE).
+	bool "Refuse an image whose security counter is below the stored minimum [EXPERIMENTAL]"
+	depends on CRUX_UPDATE_AGENT && CRUX_UPDATE_AGENT_COUNTER_STORE
+	help
+	  Experimental (docs/update-agent-contract.md, gate G8). Before staging, the update agent
+	  compares the candidate's signed security counter with the higher of the stored minimum and
+	  the running image's verified counter, and refuses a lower one. It raises the stored minimum
+	  after a confirmed test boot. Needs a counter store provider (CRUX_UPDATE_AGENT_COUNTER_STORE).
+
+config CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
+	bool "Refuse every update while the counter store has no valid copy [EXPERIMENTAL]"
+	depends on CRUX_UPDATE_AGENT_COUNTER
+	help
+	  Experimental (docs/update-agent-contract.md, gate G8). For a product whose manufacturing
+	  provisions the counter store. When both copies read empty, or no copy is valid and one
+	  fails its integrity check, the update agent refuses every update with COUNTER_IO even when
+	  the running image verifies, still reports a failed integrity check as the security event
+	  update.counter_corrupt, and does not rebuild the store from the running image. Provisioning
+	  also refuses an empty store with COUNTER_IO, because it would rebuild the floor from the
+	  running image with no minimum, unless the image is a manufacturing build
+	  (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING). Outside such a build only the service counter
+	  recovery writes an emptied store, against a minimum from outside the unit. Off by default:
+	  the default falls back to the running image's verified counter.
+
+config CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING
+	bool "Manufacturing build, provisioning may write an empty counter store [EXPERIMENTAL]"
+	depends on CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
+	help
+	  Experimental (docs/update-agent-contract.md, gate G8). For the manufacturing image of a
+	  provisioned product only: crux_update_counter_provision() may then write the running
+	  image's verified counter into an empty store, as the first stored minimum. Never enable it
+	  in an image that ships to the field: there an erased store would be rebuilt from the
+	  running image with no minimum. Every other rule of the provisioned-product option applies
+	  unchanged.
 
 config CRUX_FILE_SIMULATOR
-    bool "Crux File VFS simulator candidate"
-    depends on CRUX_MODULE && BOARD_NATIVE_SIM && FLASH_SIMULATOR && FILE_SYSTEM
-    help
-      Experimental File provider for software-only storage validation.
-      Does not select a target Flash layout, mount or format a volume.
+	bool "Crux File VFS simulator candidate"
+	depends on CRUX_MODULE && BOARD_NATIVE_SIM && FLASH_SIMULATOR && FILE_SYSTEM
+	help
+	  Experimental File provider for software-only storage validation.
+	  Does not select a target Flash layout, mount or format a volume.
 
 config CRUX_FILE_FATFS_SIMULATOR
-    bool "Crux File FatFs simulated-disk simulator candidate"
-    depends on CRUX_MODULE && BOARD_NATIVE_SIM && FAT_FILESYSTEM_ELM && FILE_SYSTEM
-    depends on DISK_DRIVER_RAM || DISK_DRIVER_FLASH
-    depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
-    depends on !FS_FATFS_MOUNT_MKFS
-    help
-      Experimental native simulator composition on a RAM disk, or on a file-backed flash
-      disk whose contents outlive the process; does not mount or format a volume.
+	bool "Crux File FatFs simulated-disk simulator candidate"
+	depends on CRUX_MODULE && BOARD_NATIVE_SIM && FAT_FILESYSTEM_ELM && FILE_SYSTEM
+	depends on DISK_DRIVER_RAM || DISK_DRIVER_FLASH
+	depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
+	depends on !FS_FATFS_MOUNT_MKFS
+	help
+	  Experimental native simulator composition on a RAM disk, or on a file-backed flash
+	  disk whose contents outlive the process; does not mount or format a volume.
 
 # The FatFs providers on a real medium are chosen by generic disk and devicetree facts, never by a SoC
 # or board name: a board that has the disk gets the provider. Board facts (which SD host, which
 # pins, which disk node) belong to the board's devicetree and to boards/<board>.conf and
 # boards/<board>.overlay of the application (docs/porting-to-a-new-board.md).
 config CRUX_FILE_FATFS_SDMMC
-    bool "Crux File FatFs provider on an SD card"
-    depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_SDMMC
-    depends on DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED
-    depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
-    depends on !FS_FATFS_MOUNT_MKFS
-    help
-      Link the File provider into an image whose devicetree has an enabled zephyr,sdmmc-disk
-      node, on any board and any SD host controller that Zephyr's SD stack drives. Off by
-      default. It mounts and formats nothing by itself; the project composition owns mount
-      order and recovery. Accepted is not qualified: the physical evidence is narrow, one
-      RT1060-EVKB and one microSD card on earlier revisions (docs/component-readiness.md, the
-      microSD row), and covers neither the board, the card nor another SD host.
+	bool "Crux File FatFs provider on an SD card"
+	depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_SDMMC
+	depends on DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED
+	depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
+	depends on !FS_FATFS_MOUNT_MKFS
+	help
+	  Link the File provider into an image whose devicetree has an enabled zephyr,sdmmc-disk
+	  node, on any board and any SD host controller that Zephyr's SD stack drives. Off by
+	  default. It mounts and formats nothing by itself; the project composition owns mount
+	  order and recovery. Accepted is not qualified: the physical evidence is narrow, one
+	  RT1060-EVKB and one microSD card on earlier revisions (docs/component-readiness.md, the
+	  microSD row), and covers neither the board, the card nor another SD host.
 
 config CRUX_FILE_FATFS_RAM_DISK
-    bool "Crux File FatFs provider on a RAM disk"
-    depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_RAM
-    depends on DT_HAS_ZEPHYR_RAM_DISK_ENABLED
-    depends on !DISK_DRIVER_SDMMC && !DISK_DRIVER_FLASH && !SDHC
-    depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
-    depends on !FS_FATFS_MOUNT_MKFS
-    depends on !CRUX_FILE_SIMULATOR && !CRUX_FILE_FATFS_SIMULATOR
-    help
-      Link the File provider into an image whose only disk is a RAM disk (an enabled
-      zephyr,ram-disk node), on any board, so that no card can be reached by it and nothing
-      persists across a reset. Off by default. It needs the SD card driver, the SD host
-      controller drivers and the flash disk to be absent: a build that has one is refused here
-      and by the provider's CMake. It mounts and formats nothing by itself; the composition owns
-      the mount, and may format a RAM disk because it is memory. No physical-board result exists
-      for this selection.
+	bool "Crux File FatFs provider on a RAM disk"
+	depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_RAM
+	depends on DT_HAS_ZEPHYR_RAM_DISK_ENABLED
+	depends on !DISK_DRIVER_SDMMC && !DISK_DRIVER_FLASH && !SDHC
+	depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
+	depends on !FS_FATFS_MOUNT_MKFS
+	depends on !CRUX_FILE_SIMULATOR && !CRUX_FILE_FATFS_SIMULATOR
+	help
+	  Link the File provider into an image whose only disk is a RAM disk (an enabled
+	  zephyr,ram-disk node), on any board, so that no card can be reached by it and nothing
+	  persists across a reset. Off by default. It needs the SD card driver, the SD host
+	  controller drivers and the flash disk to be absent: a build that has one is refused here
+	  and by the provider's CMake. It mounts and formats nothing by itself; the composition owns
+	  the mount, and may format a RAM disk because it is memory. No physical-board result exists
+	  for this selection.
 
 config CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
-    bool "Compile-only Crux File FatFs SD card check"
-    depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_SDMMC
-    depends on DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED
-    depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
-    depends on !FS_FATFS_MOUNT_MKFS
-    help
-      Compile the File implementation of CRUX_FILE_FATFS_SDMMC as an object-only check, on any
-      board whose devicetree has an enabled zephyr,sdmmc-disk node. This does not link or
-      select a target File provider, mount media, format media, or enable runtime File
-      operations.
+	bool "Compile-only Crux File FatFs SD card check"
+	depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_SDMMC
+	depends on DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED
+	depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
+	depends on !FS_FATFS_MOUNT_MKFS
+	help
+	  Compile the File implementation of CRUX_FILE_FATFS_SDMMC as an object-only check, on any
+	  board whose devicetree has an enabled zephyr,sdmmc-disk node. This does not link or
+	  select a target File provider, mount media, format media, or enable runtime File
+	  operations.
 
 # Deprecated names of the three selections above. Each keeps an existing prj.conf working: it
 # selects its replacement and DEPRECATED, so Zephyr's Kconfig prints "Deprecated symbol ... is
@@ -494,112 +555,112 @@ config CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
 # through the first tagged Crux release that carries them and are removed in the tagged release
 # after it (docs/file-contract.md#migration-notes).
 config CRUX_FILE_FATFS_RT1060
-    bool "Crux File FatFs provider on an SD card [DEPRECATED]"
-    depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_SDMMC
-    depends on DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED
-    depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
-    depends on !FS_FATFS_MOUNT_MKFS
-    select DEPRECATED
-    select CRUX_FILE_FATFS_SDMMC
-    help
-      Deprecated. Use CONFIG_CRUX_FILE_FATFS_SDMMC instead.
+	bool "Crux File FatFs provider on an SD card [DEPRECATED]"
+	depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_SDMMC
+	depends on DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED
+	depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
+	depends on !FS_FATFS_MOUNT_MKFS
+	select DEPRECATED
+	select CRUX_FILE_FATFS_SDMMC
+	help
+	  Deprecated. Use CONFIG_CRUX_FILE_FATFS_SDMMC instead.
 
 config CRUX_FILE_FATFS_RT1060_RAM_DISK
-    bool "Crux File FatFs provider on a RAM disk [DEPRECATED]"
-    depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_RAM
-    depends on DT_HAS_ZEPHYR_RAM_DISK_ENABLED
-    depends on !DISK_DRIVER_SDMMC && !DISK_DRIVER_FLASH && !SDHC
-    depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
-    depends on !FS_FATFS_MOUNT_MKFS
-    depends on !CRUX_FILE_SIMULATOR && !CRUX_FILE_FATFS_SIMULATOR
-    select DEPRECATED
-    select CRUX_FILE_FATFS_RAM_DISK
-    help
-      Deprecated. Use CONFIG_CRUX_FILE_FATFS_RAM_DISK instead.
+	bool "Crux File FatFs provider on a RAM disk [DEPRECATED]"
+	depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_RAM
+	depends on DT_HAS_ZEPHYR_RAM_DISK_ENABLED
+	depends on !DISK_DRIVER_SDMMC && !DISK_DRIVER_FLASH && !SDHC
+	depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
+	depends on !FS_FATFS_MOUNT_MKFS
+	depends on !CRUX_FILE_SIMULATOR && !CRUX_FILE_FATFS_SIMULATOR
+	select DEPRECATED
+	select CRUX_FILE_FATFS_RAM_DISK
+	help
+	  Deprecated. Use CONFIG_CRUX_FILE_FATFS_RAM_DISK instead.
 
 config CRUX_FILE_FATFS_RT1060_COMPILE_CHECK
-    bool "Compile-only Crux File FatFs SD card check [DEPRECATED]"
-    depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_SDMMC
-    depends on DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED
-    depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
-    depends on !FS_FATFS_MOUNT_MKFS
-    select DEPRECATED
-    select CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
-    help
-      Deprecated. Use CONFIG_CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK instead.
+	bool "Compile-only Crux File FatFs SD card check [DEPRECATED]"
+	depends on CRUX_MODULE && FAT_FILESYSTEM_ELM && FILE_SYSTEM && DISK_DRIVER_SDMMC
+	depends on DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED
+	depends on FS_FATFS_LFN && FS_FATFS_MAX_LFN >= 127 && FS_FATFS_REENTRANT
+	depends on !FS_FATFS_MOUNT_MKFS
+	select DEPRECATED
+	select CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
+	help
+	  Deprecated. Use CONFIG_CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK instead.
 
 config CRUX_FILE_RELIANCE_EDGE
-    bool "Crux File provider on Reliance Edge"
-    depends on CRUX_MODULE && CRUX_FS_RELIANCE_EDGE
-    depends on !CRUX_FILE_SIMULATOR && !CRUX_FILE_FATFS_SIMULATOR
-    depends on !CRUX_FILE_FATFS_SDMMC && !CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
-    depends on !CRUX_FILE_FATFS_RAM_DISK
-    help
-      Link the File provider over the Reliance Edge file system of the Zephyr VFS. It
-      works on any board that has the file system, and names are stored as they are, with no
-      encoding. It mounts and formats nothing by itself; the composition owns the mount, the
-      format and the recovery. The image links GPLv2 source, so it is for testing and is not
-      distributed. No physical-board result exists for this selection.
+	bool "Crux File provider on Reliance Edge"
+	depends on CRUX_MODULE && CRUX_FS_RELIANCE_EDGE
+	depends on !CRUX_FILE_SIMULATOR && !CRUX_FILE_FATFS_SIMULATOR
+	depends on !CRUX_FILE_FATFS_SDMMC && !CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
+	depends on !CRUX_FILE_FATFS_RAM_DISK
+	help
+	  Link the File provider over the Reliance Edge file system of the Zephyr VFS. It
+	  works on any board that has the file system, and names are stored as they are, with no
+	  encoding. It mounts and formats nothing by itself; the composition owns the mount, the
+	  format and the recovery. The image links GPLv2 source, so it is for testing and is not
+	  distributed. No physical-board result exists for this selection.
 
 # LittleFS on a block device, chosen by the same generic disk facts. A RAM disk is volatile, so it
 # counts on native_sim only, for tests.
 config CRUX_FILE_LITTLEFS_BLK_DEV
-    bool "Crux File provider on LittleFS over a block device"
-    depends on CRUX_MODULE && FILE_SYSTEM && FILE_SYSTEM_LITTLEFS && FS_LITTLEFS_BLK_DEV
-    depends on (DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED && DISK_DRIVER_SDMMC) || \
-               (DT_HAS_ZEPHYR_MMC_DISK_ENABLED && DISK_DRIVER_MMC) || \
-               (BOARD_NATIVE_SIM && DT_HAS_ZEPHYR_RAM_DISK_ENABLED && DISK_DRIVER_RAM)
-    depends on !CRUX_FILE_SIMULATOR && !CRUX_FILE_FATFS_SIMULATOR
-    depends on !CRUX_FILE_FATFS_SDMMC && !CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
-    depends on !CRUX_FILE_FATFS_RAM_DISK && !CRUX_FILE_RELIANCE_EDGE
-    help
-      Experimental (ADR-0001 Decision 4): the symbol may change in any release, and the release
-      notes list the change.
+	bool "Crux File provider on LittleFS over a block device [EXPERIMENTAL]"
+	depends on CRUX_MODULE && FILE_SYSTEM && FILE_SYSTEM_LITTLEFS && FS_LITTLEFS_BLK_DEV
+	depends on (DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED && DISK_DRIVER_SDMMC) || \
+	           (DT_HAS_ZEPHYR_MMC_DISK_ENABLED && DISK_DRIVER_MMC) || \
+	           (BOARD_NATIVE_SIM && DT_HAS_ZEPHYR_RAM_DISK_ENABLED && DISK_DRIVER_RAM)
+	depends on !CRUX_FILE_SIMULATOR && !CRUX_FILE_FATFS_SIMULATOR
+	depends on !CRUX_FILE_FATFS_SDMMC && !CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
+	depends on !CRUX_FILE_FATFS_RAM_DISK && !CRUX_FILE_RELIANCE_EDGE
+	help
+	  Experimental (ADR-0001 Decision 4): the symbol may change in any release, and the release
+	  notes list the change.
 
-      Link the File provider into an image whose LittleFS volume is on an SD card or eMMC disk
-      (an enabled zephyr,sdmmc-disk or zephyr,mmc-disk node), on any board. On native_sim a RAM
-      disk (zephyr,ram-disk) is accepted too, for tests. Off by default. Names are stored as they
-      are. It mounts and formats nothing by itself: the composition mounts the volume with
-      FS_MOUNT_FLAG_USE_DISK_ACCESS and FS_MOUNT_FLAG_NO_FORMAT, and never formats on the path of a
-      failed mount, because Zephyr's mount otherwise formats a volume it cannot read. The build
-      refuses FatFs in the same image, and an eMMC disk without CONFIG_CRUX_MMC_CACHE_FLUSH.
-      CONFIG_FS_LITTLEFS_NUM_FILES must cover CONFIG_CRUX_FILE_POOL_SIZE and the files that other
-      code holds open, such as two for a Settings File save, and CONFIG_FILE_SYSTEM_MAX_FILE_NAME
-      must be above 63. No physical-board result exists for this selection. See
-      docs/file-contract.md#littlefs-block-device-mapping.
+	  Link the File provider into an image whose LittleFS volume is on an SD card or eMMC disk
+	  (an enabled zephyr,sdmmc-disk or zephyr,mmc-disk node), on any board. On native_sim a RAM
+	  disk (zephyr,ram-disk) is accepted too, for tests. Off by default. Names are stored as they
+	  are. It mounts and formats nothing by itself: the composition mounts the volume with
+	  FS_MOUNT_FLAG_USE_DISK_ACCESS and FS_MOUNT_FLAG_NO_FORMAT, and never formats on the path of a
+	  failed mount, because Zephyr's mount otherwise formats a volume it cannot read. The build
+	  refuses FatFs in the same image, and an eMMC disk without CONFIG_CRUX_MMC_CACHE_FLUSH.
+	  CONFIG_FS_LITTLEFS_NUM_FILES must cover CONFIG_CRUX_FILE_POOL_SIZE and the files that other
+	  code holds open, such as two for a Settings File save, and CONFIG_FILE_SYSTEM_MAX_FILE_NAME
+	  must be above 63. No physical-board result exists for this selection. See
+	  docs/file-contract.md#littlefs-block-device-mapping.
 
 # LittleFS on a block device reads and writes whole 512-byte sectors, so each cache holds one.
 configdefault FS_LITTLEFS_CACHE_SIZE
-    default 512 if CRUX_FILE_LITTLEFS_BLK_DEV
+	default 512 if CRUX_FILE_LITTLEFS_BLK_DEV
 
 config CRUX_FILE_POOL_SIZE
-    int "Crux File open-handle pool size"
-    depends on CRUX_MODULE
-    range 4 32
-    default 4
-    help
-      How many Crux File handles can be open at once in the image. A full pool makes
-      crux_file_open return CRUX_FILE_ERR_NO_RESOURCES. The value is the public compile
-      definition CRUX_FILE_POOL_SIZE of crux::file. Every user of File in the image shares the
-      pool: the Access credential store takes one handle while it saves or reads a record, and
-      the file service keeps its transfers below this value (CRUX_FILE_SERVICE_TRANSFER_MAX).
-      The file system must hold every handle as well: on FatFs raise CONFIG_FS_FATFS_NUM_FILES
-      to cover this value and any native files of the image, and with Reliance Edge
-      CONFIG_CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT must cover this value plus
-      CONFIG_CRUX_FILE_DIR_POOL_SIZE (the build checks it). The Host build has the CMake cache
-      variable CRUX_FILE_POOL_SIZE with the same default.
+	int "Crux File open-handle pool size"
+	depends on CRUX_MODULE
+	range 4 32
+	default 4
+	help
+	  How many Crux File handles can be open at once in the image. A full pool makes
+	  crux_file_open return CRUX_FILE_ERR_NO_RESOURCES. The value is the public compile
+	  definition CRUX_FILE_POOL_SIZE of crux::file. Every user of File in the image shares the
+	  pool: the Access credential store takes one handle while it saves or reads a record, and
+	  the file service keeps its transfers below this value (CRUX_FILE_SERVICE_TRANSFER_MAX).
+	  The file system must hold every handle as well: on FatFs raise CONFIG_FS_FATFS_NUM_FILES
+	  to cover this value and any native files of the image, and with Reliance Edge
+	  CONFIG_CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT must cover this value plus
+	  CONFIG_CRUX_FILE_DIR_POOL_SIZE (the build checks it). The Host build has the CMake cache
+	  variable CRUX_FILE_POOL_SIZE with the same default.
 
 config CRUX_FILE_DIR_POOL_SIZE
-    int "Crux File listing pool size"
-    depends on CRUX_MODULE
-    range 1 8
-    default 2
-    help
-      How many Crux File listings can be open at once. A full pool makes crux_file_dir_open
-      return CRUX_FILE_ERR_NO_RESOURCES. The value is the compile definition
-      CRUX_FILE_DIR_POOL_SIZE of crux::file. On FatFs CONFIG_FS_FATFS_NUM_DIRS must cover it
-      (the build checks it). The Host build has the CMake cache variable
-      CRUX_FILE_DIR_POOL_SIZE with the same default.
+	int "Crux File listing pool size"
+	depends on CRUX_MODULE
+	range 1 8
+	default 2
+	help
+	  How many Crux File listings can be open at once. A full pool makes crux_file_dir_open
+	  return CRUX_FILE_ERR_NO_RESOURCES. The value is the compile definition
+	  CRUX_FILE_DIR_POOL_SIZE of crux::file. On FatFs CONFIG_FS_FATFS_NUM_DIRS must cover it
+	  (the build checks it). The Host build has the CMake cache variable
+	  CRUX_FILE_DIR_POOL_SIZE with the same default.
 
 # The USDHC HAL (driver IMX_USDHC) invalidates a read target by whole D-cache lines when a transfer
 # completes, while the driver asks for 4-byte alignment only, so with the SD card selections,
@@ -611,196 +672,196 @@ config CRUX_FILE_DIR_POOL_SIZE
 # configuration. With an SD host, the Reliance Edge adapter refuses a REDCONF_BUFFER_ALIGNMENT below
 # this value.
 configdefault SDHC_BUFFER_ALIGNMENT
-    default 32 if IMX_USDHC && (CRUX_FILE_FATFS_SDMMC || CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK || \
-                                CRUX_FILE_RELIANCE_EDGE || CRUX_FILE_LITTLEFS_BLK_DEV)
+	default 32 if IMX_USDHC && (CRUX_FILE_FATFS_SDMMC || CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK || \
+	                            CRUX_FILE_RELIANCE_EDGE || CRUX_FILE_LITTLEFS_BLK_DEV)
 
 # Keeps the FatFs sector window out of the SD layer's bounce path.
 configdefault FS_FATFS_WINDOW_ALIGNMENT
-    default 32 if CRUX_FILE_FATFS_SDMMC || CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
+	default 32 if CRUX_FILE_FATFS_SDMMC || CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
 
 config CRUX_MMC_CACHE_FLUSH
-    bool "Flush the eMMC cache on disk sync (build-local MMC stack correction)"
-    depends on CRUX_MODULE && MMC_STACK
-    default n
-    help
-      Replace subsys/sd/mmc.c in this build with a copy generated from
-      patches/zephyr/mmc-cache-flush.patch. When the stack has turned the eMMC
-      cache on, DISK_IOCTL_CTRL_SYNC sends FLUSH_CACHE and returns an error unless
-      the card completes it. The Zephyr checkout is never edited, and a pinned
-      source that differs from the expected one fails the configuration.
+	bool "Flush the eMMC cache on disk sync (build-local MMC stack correction)"
+	depends on CRUX_MODULE && MMC_STACK
+	default n
+	help
+	  Replace subsys/sd/mmc.c in this build with a copy generated from
+	  patches/zephyr/mmc-cache-flush.patch. When the stack has turned the eMMC
+	  cache on, DISK_IOCTL_CTRL_SYNC sends FLUSH_CACHE and returns an error unless
+	  the card completes it. The Zephyr checkout is never edited, and a pinned
+	  source that differs from the expected one fails the configuration.
 
 config CRUX_CONFIGURATION_SETTINGS_PROVIDER
-    bool
-    help
-      Set by a Settings File selection of Configuration, never directly: the module links
-      configuration_settings.c and the Configuration core with it, stages the corrected Settings
-      File sources, and builds no no-provider port. CRUX_CONFIGURATION_SETTINGS_FILE and
-      CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS select it.
+	bool
+	help
+	  Set by a Settings File selection of Configuration, never directly: the module links
+	  configuration_settings.c and the Configuration core with it, stages the corrected Settings
+	  File sources, and builds no no-provider port. CRUX_CONFIGURATION_SETTINGS_FILE and
+	  CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS select it.
 
 config CRUX_CONFIGURATION_SETTINGS_FILE
-    bool "Crux Configuration on the Settings File backend over Reliance Edge"
-    depends on CRUX_MODULE && CRUX_FS_RELIANCE_EDGE && SETTINGS_FILE
-    select CRUX_CONFIGURATION_SETTINGS_PROVIDER
-    help
-      Link the Configuration component over the Zephyr Settings File backend, on the Reliance
-      Edge file system only. The backend of the pinned Zephyr hides I/O faults, so the build
-      stages corrected copies of three of its sources (patches/zephyr and
-      zephyr/settings_file.cmake). Settings are initialised by the composition, after its
-      layout check: crux_config_zephyr_init lets the backend create the directories of
-      CONFIG_SETTINGS_FILE_PATH, so the composition calls it only after its layout
-      check has found the settings directory. The composition reaches it through the
-      composition target crux::configuration_zephyr and <crux/configuration_zephyr.h>.
-      Set CONFIG_SETTINGS_FILE_PATH under the volume's mount point.
+	bool "Crux Configuration on the Settings File backend over Reliance Edge"
+	depends on CRUX_MODULE && CRUX_FS_RELIANCE_EDGE && SETTINGS_FILE
+	select CRUX_CONFIGURATION_SETTINGS_PROVIDER
+	help
+	  Link the Configuration component over the Zephyr Settings File backend, on the Reliance
+	  Edge file system only. The backend of the pinned Zephyr hides I/O faults, so the build
+	  stages corrected copies of three of its sources (patches/zephyr and
+	  zephyr/settings_file.cmake). Settings are initialised by the composition, after its
+	  layout check: crux_config_zephyr_init lets the backend create the directories of
+	  CONFIG_SETTINGS_FILE_PATH, so the composition calls it only after its layout
+	  check has found the settings directory. The composition reaches it through the
+	  composition target crux::configuration_zephyr and <crux/configuration_zephyr.h>.
+	  Set CONFIG_SETTINGS_FILE_PATH under the volume's mount point.
 
 config CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS
-    bool "Crux Configuration on the Settings File backend over a mounted file system other than FatFs"
-    depends on CRUX_MODULE && SETTINGS_FILE && !CRUX_CONFIGURATION_SETTINGS_FILE
-    select CRUX_CONFIGURATION_SETTINGS_PROVIDER
-    help
-      The same provider and corrected backend as CRUX_CONFIGURATION_SETTINGS_FILE, on the file
-      system that the composition mounts, with no Reliance Edge dependency. It is proven on
-      LittleFS over a block device (FS_LITTLEFS_BLK_DEV) on native_sim. The backend compacts
-      its file by renaming a temporary onto it, so the file system must replace the
-      destination of a rename atomically across a power cut. FatFs does not: its rename
-      removes the destination first and can leave the settings file missing. So the module
-      refuses the build of an image that has both this and FAT_FILESYSTEM_ELM, at CMake and in
-      the provider's source, rather than through a Kconfig dependency, which would only drop
-      the selection with a warning and leave the image without a provider. The composition
-      mounts the volume, never formats it, and calls crux_config_zephyr_init, through
-      crux::configuration_zephyr and <crux/configuration_zephyr.h>, only after its layout
-      check has found the directory of CONFIG_SETTINGS_FILE_PATH. Set that path under the
-      volume's mount point.
+	bool "Crux Configuration on the Settings File backend over a mounted file system other than FatFs"
+	depends on CRUX_MODULE && SETTINGS_FILE && !CRUX_CONFIGURATION_SETTINGS_FILE
+	select CRUX_CONFIGURATION_SETTINGS_PROVIDER
+	help
+	  The same provider and corrected backend as CRUX_CONFIGURATION_SETTINGS_FILE, on the file
+	  system that the composition mounts, with no Reliance Edge dependency. It is proven on
+	  LittleFS over a block device (FS_LITTLEFS_BLK_DEV) on native_sim. The backend compacts
+	  its file by renaming a temporary onto it, so the file system must replace the
+	  destination of a rename atomically across a power cut. FatFs does not: its rename
+	  removes the destination first and can leave the settings file missing. So the module
+	  refuses the build of an image that has both this and FAT_FILESYSTEM_ELM, at CMake and in
+	  the provider's source, rather than through a Kconfig dependency, which would only drop
+	  the selection with a warning and leave the image without a provider. The composition
+	  mounts the volume, never formats it, and calls crux_config_zephyr_init, through
+	  crux::configuration_zephyr and <crux/configuration_zephyr.h>, only after its layout
+	  check has found the directory of CONFIG_SETTINGS_FILE_PATH. Set that path under the
+	  volume's mount point.
 
 menuconfig CRUX_WEB
-    bool "Crux web server adapter"
-    depends on CRUX_MODULE && NETWORKING
-    select HTTP_SERVER
-    select HTTP_SERVER_CAPTURE_HEADERS
-    select HTTP_SERVER_RESOURCE_WILDCARD
-    select HTTP_SERVER_COMPLETE_STATUS_PHRASES
-    select NET_CONTEXT_SNDTIMEO if NET_NATIVE
-    help
-      The private adapter over the Zephyr HTTP server, for routes defined with crux/web.h. HTTPS
-      only, unless a native_sim test asks otherwise. A composition starts it, and provides the
-      Access core. The module defines the composition target crux::web_zephyr for
-      <crux/web_zephyr.h> (Experimental), which declares crux_web_start(): a composition
-      interface, not a portable usage target, and a native-free consumer is rejected if it links
-      it. See docs/web-contract.md.
+	bool "Crux web server adapter"
+	depends on CRUX_MODULE && NETWORKING
+	select HTTP_SERVER
+	select HTTP_SERVER_CAPTURE_HEADERS
+	select HTTP_SERVER_RESOURCE_WILDCARD
+	select HTTP_SERVER_COMPLETE_STATUS_PHRASES
+	select NET_CONTEXT_SNDTIMEO if NET_NATIVE
+	help
+	  The private adapter over the Zephyr HTTP server, for routes defined with crux/web.h. HTTPS
+	  only, unless a native_sim test asks otherwise. A composition starts it, and provides the
+	  Access core. The module defines the composition target crux::web_zephyr for
+	  <crux/web_zephyr.h> (Experimental), which declares crux_web_start(): a composition
+	  interface, not a portable usage target, and a native-free consumer is rejected if it links
+	  it. See docs/web-contract.md.
 
 if CRUX_WEB
 
 config CRUX_WEB_PORT
-    int "Port of the web service, or 0 for an ephemeral one"
-    default 443
-    range 0 65535
+	int "Port of the web service, or 0 for an ephemeral one"
+	default 443
+	range 0 65535
 
 config CRUX_WEB_BIND_ADDRESS
-    string "The one address the web service listens on, or empty for every address"
-    default ""
-    help
-      Dotted IPv4 text of a local address (or IPv6 text, with IPv6 enabled), which must already be
-      on an interface when the service starts. Empty keeps the Zephyr server's default: every
-      address, and IPv6 as well when it is enabled. The RT1060-EVKB bench image sets the bench
-      address (D10 of docs/rt1060-management-image-feasibility.md). The Zephyr server falls back to
-      every address for a text that is not an address of an enabled family, so crux_web_start()
-      returns CRUX_WEB_ERR_FAILED for such a text and the server does not start. The plain HTTP test
-      build takes it too, so that tests/native/web_http can check both.
+	string "The one address the web service listens on, or empty for every address"
+	default ""
+	help
+	  Dotted IPv4 text of a local address (or IPv6 text, with IPv6 enabled), which must already be
+	  on an interface when the service starts. Empty keeps the Zephyr server's default: every
+	  address, and IPv6 as well when it is enabled. The RT1060-EVKB bench image sets the bench
+	  address (D10 of docs/rt1060-management-image-feasibility.md). The Zephyr server falls back to
+	  every address for a text that is not an address of an enabled family, so crux_web_start()
+	  returns CRUX_WEB_ERR_FAILED for such a text and the server does not start. The plain HTTP test
+	  build takes it too, so that tests/native/web_http can check both.
 
 config CRUX_WEB_BACKLOG
-    int "Connections the listening socket queues"
-    default 4
-    range 1 32
+	int "Connections the listening socket queues"
+	default 4
+	range 1 32
 
 config CRUX_WEB_TLS_SEC_TAG
-    int "TLS security tag of the service's credentials"
-    default 1
-    depends on !CRUX_WEB_PLAIN_HTTP_FOR_TESTS
+	int "TLS security tag of the service's credentials"
+	default 1
+	depends on !CRUX_WEB_PLAIN_HTTP_FOR_TESTS
 
 config CRUX_WEB_BODY_BUFFER
-    int "Bytes of request body held per client"
-    default 1024
-    range 64 16384
+	int "Bytes of request body held per client"
+	default 1024
+	range 64 16384
 
 config CRUX_WEB_SEND_TIMEOUT_MS
-    int "Longest wait of one socket send, on the server thread"
-    default 250
-    range 10 60000
-    help
-      A small response is about twenty sends in one callback, and each can wait this long while the
-      server thread serves nobody else. A stall past the inactivity timer also closes other clients.
-      The web adapter's build-local server patch (patches/zephyr/http-header-deadline.patch) sets it
-      on every accepted socket, so it also bounds the plain answers that the server sends itself,
-      such as its 404, to a client that never reads them (Issue #729).
+	int "Longest wait of one socket send, on the server thread"
+	default 250
+	range 10 60000
+	help
+	  A small response is about twenty sends in one callback, and each can wait this long while the
+	  server thread serves nobody else. A stall past the inactivity timer also closes other clients.
+	  The web adapter's build-local server patch (patches/zephyr/http-header-deadline.patch) sets it
+	  on every accepted socket, so it also bounds the plain answers that the server sends itself,
+	  such as its 404, to a client that never reads them (Issue #729).
 
 config CRUX_WEB_RESPONSE_PIECE
-    int "Bytes of a response body passed to the server at a time"
-    default 1024
-    range 64 65536
+	int "Bytes of a response body passed to the server at a time"
+	default 1024
+	range 64 65536
 
 config CRUX_WEB_RESPONSE_DEADLINE_MS
-    int "Longest time one response may keep the server thread"
-    default 3000
-    range 10 600000
+	int "Longest time one response may keep the server thread"
+	default 3000
+	range 10 600000
 
 config CRUX_WEB_REQUEST_DEADLINE_MS
-    int "Whole-request deadline, from the headers to the last body byte"
-    default 5000
-    range 10 600000
-    help
-      Every received byte restarts the server's inactivity timer, so that timer does not bound a
-      client that trickles a body. A composition passes this in crux_web_config_t.
+	int "Whole-request deadline, from the headers to the last body byte"
+	default 5000
+	range 10 600000
+	help
+	  Every received byte restarts the server's inactivity timer, so that timer does not bound a
+	  client that trickles a body. A composition passes this in crux_web_config_t.
 
 config CRUX_WEB_HEADER_DEADLINE_MS
-    int "Longest time from a request's first byte to the end of its headers or self-answered body"
-    default 10000
-    range 100 600000
-    help
-      Every received byte restarts the Zephyr server's inactivity timer, and headers run no
-      callback, so without this a client that trickles an incomplete request head holds a client
-      slot for as long as the parser accepts headers. The web adapter builds the server with a
-      build-local patch (patches/zephyr/http-header-deadline.patch) that closes such a client this
-      long after the request's first byte, whatever it sends meanwhile. The same deadline covers
-      any request that the server has answered itself while its body is pending, for example with
-      a plain 404 or 405, because that body runs no callback (Issue #529). A client idle between
-      requests stays under the inactivity timer, and the body of a request that reaches a route
-      under CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
-      inactivity timeout of 10 s (Issue #268). A client that reconnects holds a slot for up to this
-      long per connection. A client that never reads the server's answers is bounded by
-      CONFIG_CRUX_WEB_SEND_TIMEOUT_MS per answer (Issue #729).
+	int "Longest time from a request's first byte to the end of its headers or self-answered body"
+	default 10000
+	range 100 600000
+	help
+	  Every received byte restarts the Zephyr server's inactivity timer, and headers run no
+	  callback, so without this a client that trickles an incomplete request head holds a client
+	  slot for as long as the parser accepts headers. The web adapter builds the server with a
+	  build-local patch (patches/zephyr/http-header-deadline.patch) that closes such a client this
+	  long after the request's first byte, whatever it sends meanwhile. The same deadline covers
+	  any request that the server has answered itself while its body is pending, for example with
+	  a plain 404 or 405, because that body runs no callback (Issue #529). A client idle between
+	  requests stays under the inactivity timer, and the body of a request that reaches a route
+	  under CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
+	  inactivity timeout of 10 s (Issue #268). A client that reconnects holds a slot for up to this
+	  long per connection. A client that never reads the server's answers is bounded by
+	  CONFIG_CRUX_WEB_SEND_TIMEOUT_MS per answer (Issue #729).
 
 config CRUX_WEB_PLAIN_HTTP_FOR_TESTS
-    bool "Plain HTTP on loopback, for tests of the adapter only"
-    depends on BOARD_NATIVE_SIM
-    help
-      The design excludes plain HTTP. This exists so the adapter can run on native_sim before the
-      TLS profiles of Issue #185 do, and no other board can select it.
+	bool "Plain HTTP on loopback, for tests of the adapter only"
+	depends on BOARD_NATIVE_SIM
+	help
+	  The design excludes plain HTTP. This exists so the adapter can run on native_sim before the
+	  TLS profiles of Issue #185 do, and no other board can select it.
 
 endif # CRUX_WEB
 
 # The locks that the Mbed profile's PSA core needs once Access, the credential store and TLS threads
 # share it. Zephyr's module offers no option for them at the pinned revision, so the module provides them.
 config CRUX_PSA_THREADING
-    bool "Locks for TF-PSA-Crypto's core on Zephyr kernel objects (Experimental)"
-    depends on CRUX_MODULE && MULTITHREADING && PSA_CRYPTO_PROVIDER_MBEDTLS
-    help
-      Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
-      release, and the release notes list the change. Off by default, and no behaviour changes in an
-      image that leaves it off, including every image on the Wolf profile (the symbol depends on the
-      Mbed provider, and nothing selects or implies it). The module also defines
-      CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE as a string whose default applies only when this option
-      is on. In an image without the Mbed TLS module that symbol has no prompt and no active
-      default, so it is not written to .config, and nothing reads it.
+	bool "Locks for TF-PSA-Crypto's core on Zephyr kernel objects [EXPERIMENTAL]"
+	depends on CRUX_MODULE && MULTITHREADING && PSA_CRYPTO_PROVIDER_MBEDTLS
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release, and the release notes list the change. Off by default, and no behaviour changes in an
+	  image that leaves it off, including every image on the Wolf profile (the symbol depends on the
+	  Mbed provider, and nothing selects or implies it). The module also defines
+	  CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE as a string whose default applies only when this option
+	  is on. In an image without the Mbed TLS module that symbol has no prompt and no active
+	  default, so it is not written to .config, and nothing reads it.
 
-      Turns on MBEDTLS_THREADING_C and MBEDTLS_THREADING_ALT in TF-PSA-Crypto's user configuration
-      and builds the locks of the core on k_mutex and k_condvar. They are registered at POST_KERNEL
-      priority 0, before the module's own PSA start, so the core is locked before anything uses it.
-      CONFIG_CRUX_ACCESS refuses an Mbed profile image without them (or without a lock provider of
-      the product's own, set through CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE). The option sets that
-      file name to the module's own header, so a product that sets another file keeps its own locks
-      and leaves this option off; setting both is refused at configuration.
+	  Turns on MBEDTLS_THREADING_C and MBEDTLS_THREADING_ALT in TF-PSA-Crypto's user configuration
+	  and builds the locks of the core on k_mutex and k_condvar. They are registered at POST_KERNEL
+	  priority 0, before the module's own PSA start, so the core is locked before anything uses it.
+	  CONFIG_CRUX_ACCESS refuses an Mbed profile image without them (or without a lock provider of
+	  the product's own, set through CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE). The option sets that
+	  file name to the module's own header, so a product that sets another file keeps its own locks
+	  and leaves this option off; setting both is refused at configuration.
 
-      The locks show no absence of a race: no case exercises a concurrent use of the core
-      (docs/psa-crypto-qualification.md).
+	  The locks show no absence of a race: no case exercises a concurrent use of the core
+	  (docs/psa-crypto-qualification.md).
 
 # The Mbed TLS module defines this symbol, and it is not in the default workspace (the crux-secure-management group is
 # off by default). Without a type here, the definition below would be an untyped symbol there, which kconfig.py rejects
@@ -808,8 +869,8 @@ config CRUX_PSA_THREADING
 # defines untyped. With the Mbed TLS module the two definitions agree on the type. The symbol then exists, empty, in an
 # image without that module, and nothing reads it there: CONFIG_CRUX_PSA_THREADING depends on the Mbed provider.
 config TF_PSA_CRYPTO_USER_CONFIG_FILE
-    string
-    default "crux_tf_psa_user_config.h" if CRUX_PSA_THREADING
+	string
+	default "crux_tf_psa_user_config.h" if CRUX_PSA_THREADING
 
 # ADR-0004 phase 0. The management service cores, built by the module so that an application outside
 # this repository enables them with Kconfig and ZEPHYR_EXTRA_MODULES, and does not compile Crux's source
@@ -818,350 +879,350 @@ config TF_PSA_CRYPTO_USER_CONFIG_FILE
 # events call Access), so one visible symbol builds the three. The service symbols select Thread, Sync
 # and Time themselves (ADR-0004 C6), so that a product's configuration names service symbols only.
 config CRUX_ACCESS
-    bool "Crux Access with its credential store and security events (Experimental)"
-    depends on CRUX_MODULE && MULTITHREADING
-    select CRUX_CREDENTIAL
-    select CRUX_SECURITY_EVENT
-    select CRUX_THREAD
-    select CRUX_SYNC
-    select CRUX_TIME
-    help
-      Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
-      release, and the release notes list the change. Off by default, and nothing changes in an image that leaves it off.
+	bool "Crux Access with its credential store and security events [EXPERIMENTAL]"
+	depends on CRUX_MODULE && MULTITHREADING
+	select CRUX_CREDENTIAL
+	select CRUX_SECURITY_EVENT
+	select CRUX_THREAD
+	select CRUX_SYNC
+	select CRUX_TIME
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release, and the release notes list the change. Off by default, and nothing changes in an image that leaves it off.
 
-      Builds the Access core with its PSA Crypto and Time ports, the credential store with its Access
-      store port, PSA ports and device ID, and the security events with their drain thread and the
-      provider of Access's event port, and registers the three with the Zephyr link. It starts
-      nothing: the application writes the start sequence (docs/management-in-a-product.md). It links
-      the portable targets crux::access, crux::credential_store and crux::security_event for their
-      public headers (Experimental).
+	  Builds the Access core with its PSA Crypto and Time ports, the credential store with its Access
+	  store port, PSA ports and device ID, and the security events with their drain thread and the
+	  provider of Access's event port, and registers the three with the Zephyr link. It starts
+	  nothing: the application writes the start sequence (docs/management-in-a-product.md). It links
+	  the portable targets crux::access, crux::credential_store and crux::security_event for their
+	  public headers (Experimental).
 
-      The image needs the Mbed profile of PSA Crypto (CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS, with the
-      locks of CONFIG_CRUX_PSA_THREADING, and the algorithms of profile-psa.conf), a Crux File
-      provider for the store's two roots, Crux Logging for the events, and CONFIG_HWINFO for the
-      device ID. The configuration refuses a missing profile, locks, File
-      provider, Logging or HWINFO by name; a missing algorithm is not checked and fails at run time. No SSH provider and
-      no other PSA profile is part of this symbol.
+	  The image needs the Mbed profile of PSA Crypto (CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS, with the
+	  locks of CONFIG_CRUX_PSA_THREADING, and the algorithms of profile-psa.conf), a Crux File
+	  provider for the store's two roots, Crux Logging for the events, and CONFIG_HWINFO for the
+	  device ID. The configuration refuses a missing profile, locks, File
+	  provider, Logging or HWINFO by name; a missing algorithm is not checked and fails at run time. No SSH provider and
+	  no other PSA profile is part of this symbol.
 
 config CRUX_CREDENTIAL
-    bool
-    depends on CRUX_MODULE
-    help
-      Experimental. The credential store of CONFIG_CRUX_ACCESS, selected by it. It has no prompt
-      because the store cannot be linked without Access and the security events.
+	bool
+	depends on CRUX_MODULE
+	help
+	  Experimental. The credential store of CONFIG_CRUX_ACCESS, selected by it. It has no prompt
+	  because the store cannot be linked without Access and the security events.
 
 config CRUX_SECURITY_EVENT
-    bool
-    depends on CRUX_MODULE
-    help
-      Experimental. The security events of CONFIG_CRUX_ACCESS, selected by it. It has no prompt
-      because the events cannot be linked without Access and the credential store.
+	bool
+	depends on CRUX_MODULE
+	help
+	  Experimental. The security events of CONFIG_CRUX_ACCESS, selected by it. It has no prompt
+	  because the events cannot be linked without Access and the credential store.
 
 # ADR-0004 phase 0, slice 2: the Configuration service and the status service. Each needs Access and so
 # selects nothing of it. Each selects the Crux symbols that it links itself (ADR-0004 C6): both use Sync,
 # and the status service also reads Time.
 config CRUX_CONFIG_SERVICE
-    bool "Crux Configuration service (Experimental)"
-    depends on CRUX_MODULE && CRUX_ACCESS
-    select CRUX_CONFIGURATION_CORE
-    select CRUX_SYNC
-    help
-      Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
-      release, and the release notes list the change. Off by default, and nothing changes in an image
-      that leaves it off.
+	bool "Crux Configuration service [EXPERIMENTAL]"
+	depends on CRUX_MODULE && CRUX_ACCESS
+	select CRUX_CONFIGURATION_CORE
+	select CRUX_SYNC
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release, and the release notes list the change. Off by default, and nothing changes in an image
+	  that leaves it off.
 
-      Builds the Configuration service core and the provider of its event port over the security
-      events, and the Configuration core beneath it. It starts nothing: the application lists its
-      parameters and calls crux_config_service_start(). The module defines the portable target
-      crux::config_service for <crux/config_service.h> (Experimental).
-      Without a Settings File selection of Configuration there is no save provider, a save returns
-      CRUX_CONFIG_SERVICE_ERR_STORE with CRUX_CONFIG_ERR_NOT_SUPPORTED in the report's failed_result
-      (the "no provider" port of components/configuration), and the service still reads and updates
-      parameters in memory.
+	  Builds the Configuration service core and the provider of its event port over the security
+	  events, and the Configuration core beneath it. It starts nothing: the application lists its
+	  parameters and calls crux_config_service_start(). The module defines the portable target
+	  crux::config_service for <crux/config_service.h> (Experimental).
+	  Without a Settings File selection of Configuration there is no save provider, a save returns
+	  CRUX_CONFIG_SERVICE_ERR_STORE with CRUX_CONFIG_ERR_NOT_SUPPORTED in the report's failed_result
+	  (the "no provider" port of components/configuration), and the service still reads and updates
+	  parameters in memory.
 
 config CRUX_MGMT_STATUS
-    bool "Crux status service (Experimental)"
-    depends on CRUX_MODULE && CRUX_ACCESS
-    select CRUX_CONFIGURATION_CORE
-    select CRUX_SYNC
-    select CRUX_TIME
-    help
-      Experimental tier (ADR-0001 Decision 4): may change in any release, and the release notes list
-      the change. Off by default, and nothing changes in an image that leaves it off.
+	bool "Crux status service [EXPERIMENTAL]"
+	depends on CRUX_MODULE && CRUX_ACCESS
+	select CRUX_CONFIGURATION_CORE
+	select CRUX_SYNC
+	select CRUX_TIME
+	help
+	  Experimental tier (ADR-0001 Decision 4): may change in any release, and the release notes list
+	  the change. Off by default, and nothing changes in an image that leaves it off.
 
-      Builds the status service core and the sources of its items: System, Time, the network
-      interface, the credential store and the security events. It needs Crux System and Crux Netif,
-      and the configuration refuses an image without them by name. It starts nothing: the application
-      calls crux_mgmt_status_start(). The module defines the portable target crux::mgmt_status for
-      <crux/management_status.h> (Experimental).
+	  Builds the status service core and the sources of its items: System, Time, the network
+	  interface, the credential store and the security events. It needs Crux System and Crux Netif,
+	  and the configuration refuses an image without them by name. It starts nothing: the application
+	  calls crux_mgmt_status_start(). The module defines the portable target crux::mgmt_status for
+	  <crux/management_status.h> (Experimental).
 
 config CRUX_CONFIGURATION_CORE
-    bool
-    depends on CRUX_MODULE
-    help
-      Experimental. The Configuration core of CONFIG_CRUX_CONFIG_SERVICE, CONFIG_CRUX_MGMT_STATUS and
-      CONFIG_CRUX_REBOOT, selected by them, with no prompt. With a Settings File selection
-      (CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER) it is that selection's copy that is linked, and this builds nothing. Either way the module defines the
-      portable target crux::configuration for <crux/configuration.h>.
+	bool
+	depends on CRUX_MODULE
+	help
+	  Experimental. The Configuration core of CONFIG_CRUX_CONFIG_SERVICE, CONFIG_CRUX_MGMT_STATUS and
+	  CONFIG_CRUX_REBOOT, selected by them, with no prompt. With a Settings File selection
+	  (CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER) it is that selection's copy that is linked, and this builds nothing. Either way the module defines the
+	  portable target crux::configuration for <crux/configuration.h>.
 
 # ADR-0004 phase 0, slice 3: network settings, the TLS certificate module, the file service and reboot. Each
 # needs Access, and the network settings service also needs the Configuration service. Each selects the
 # Crux symbols that it links (ADR-0004 C6).
 config CRUX_NETWORK_SETTINGS
-    bool "Crux network settings service (Experimental)"
-    depends on CRUX_MODULE && CRUX_ACCESS && CRUX_CONFIG_SERVICE
-    select CRUX_THREAD
-    select CRUX_SYNC
-    help
-      Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
-      release, and the release notes list the change. Off by default, and nothing changes in an image
-      that leaves it off.
+	bool "Crux network settings service [EXPERIMENTAL]"
+	depends on CRUX_MODULE && CRUX_ACCESS && CRUX_CONFIG_SERVICE
+	select CRUX_THREAD
+	select CRUX_SYNC
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release, and the release notes list the change. Off by default, and nothing changes in an image
+	  that leaves it off.
 
-      Builds the network settings service core, its check and the provider of its event port. The
-      apply port is the application's (ADR-0004 C3): an application that applies settings to an
-      interface implements crux_network_settings_port_apply() and crux_network_settings_port_running()
-      declared in <crux/network_settings_apply_port.h> (Experimental), and an image without them does
-      not link, unless CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY is set. It starts nothing and builds no
-      serial command. The module defines the portable target crux::network_settings for
-      <crux/network_settings.h> (Experimental).
+	  Builds the network settings service core, its check and the provider of its event port. The
+	  apply port is the application's (ADR-0004 C3): an application that applies settings to an
+	  interface implements crux_network_settings_port_apply() and crux_network_settings_port_running()
+	  declared in <crux/network_settings_apply_port.h> (Experimental), and an image without them does
+	  not link, unless CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY is set. It starts nothing and builds no
+	  serial command. The module defines the portable target crux::network_settings for
+	  <crux/network_settings.h> (Experimental).
 
 config CRUX_NETWORK_SETTINGS_NO_APPLY
-    bool "Network settings apply port that applies nothing (Experimental)"
-    depends on CRUX_NETWORK_SETTINGS
-    help
-      Experimental. Builds the no-op apply port of components/network_settings: it reports that it
-      applied nothing, so the boot report reads applied false and source default, and it reports no
-      running values, so GET shows none. For native_sim and for an
-      image whose application applies nothing. Do not set it in an image that implements the apply port
-      itself: the two would define the same symbols twice.
+	bool "Network settings apply port that applies nothing [EXPERIMENTAL]"
+	depends on CRUX_NETWORK_SETTINGS
+	help
+	  Experimental. Builds the no-op apply port of components/network_settings: it reports that it
+	  applied nothing, so the boot report reads applied false and source default, and it reports no
+	  running values, so GET shows none. For native_sim and for an
+	  image whose application applies nothing. Do not set it in an image that implements the apply port
+	  itself: the two would define the same symbols twice.
 
 config CRUX_TLS_CERTIFICATE
-    bool "Crux TLS certificate module (Experimental)"
-    depends on CRUX_MODULE && CRUX_ACCESS
-    select CRUX_SYNC
-    help
-      Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
-      release, and the release notes list the change. Off by default, and nothing changes in an image
-      that leaves it off.
+	bool "Crux TLS certificate module [EXPERIMENTAL]"
+	depends on CRUX_MODULE && CRUX_ACCESS
+	select CRUX_SYNC
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release, and the release notes list the change. Off by default, and nothing changes in an image
+	  that leaves it off.
 
-      Builds the TLS certificate module, its X.509 encoder, its PSA Crypto ports and the provider of its
-      event port. It keeps the certificate and the device key in the credential store of CONFIG_CRUX_ACCESS.
-      It registers nothing with Zephyr's TLS credentials: the application takes the material and calls
-      tls_credential_add itself (ADR-0004 C4), so the key's bytes pass through application code. It
-      starts nothing: the application starts the module. It defines the portable target
-      crux::tls_certificate for <crux/tls_certificate.h> and <crux/tls_certificate_start.h>, the
-      header that carries the key (Experimental).
+	  Builds the TLS certificate module, its X.509 encoder, its PSA Crypto ports and the provider of its
+	  event port. It keeps the certificate and the device key in the credential store of CONFIG_CRUX_ACCESS.
+	  It registers nothing with Zephyr's TLS credentials: the application takes the material and calls
+	  tls_credential_add itself (ADR-0004 C4), so the key's bytes pass through application code. It
+	  starts nothing: the application starts the module. It defines the portable target
+	  crux::tls_certificate for <crux/tls_certificate.h> and <crux/tls_certificate_start.h>, the
+	  header that carries the key (Experimental).
 
 config CRUX_FILE_SERVICE
-    bool "Crux file service (Experimental)"
-    depends on CRUX_MODULE && CRUX_ACCESS
-    select CRUX_SYNC
-    help
-      Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
-      release, and the release notes list the change. Off by default, and nothing changes in an image
-      that leaves it off.
+	bool "Crux file service [EXPERIMENTAL]"
+	depends on CRUX_MODULE && CRUX_ACCESS
+	select CRUX_SYNC
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release, and the release notes list the change. Off by default, and nothing changes in an image
+	  that leaves it off.
 
-      Builds the file service core and the provider of its event port. It reaches files through the Crux
-      File provider that CONFIG_CRUX_ACCESS already needs. It starts nothing: the application declares its
-      areas and calls crux_file_service_start(). The module defines the portable target
-      crux::file_service for <crux/file_service.h> (Experimental).
+	  Builds the file service core and the provider of its event port. It reaches files through the Crux
+	  File provider that CONFIG_CRUX_ACCESS already needs. It starts nothing: the application declares its
+	  areas and calls crux_file_service_start(). The module defines the portable target
+	  crux::file_service for <crux/file_service.h> (Experimental).
 
 config CRUX_REBOOT
-    bool "Crux reboot service (Experimental)"
-    depends on CRUX_MODULE && CRUX_ACCESS
-    select CRUX_CONFIGURATION_CORE
-    select CRUX_THREAD
-    select CRUX_SYNC
-    help
-      Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
-      release, and the release notes list the change. Off by default, and nothing changes in an image
-      that leaves it off.
+	bool "Crux reboot service [EXPERIMENTAL]"
+	depends on CRUX_MODULE && CRUX_ACCESS
+	select CRUX_CONFIGURATION_CORE
+	select CRUX_THREAD
+	select CRUX_SYNC
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release, and the release notes list the change. Off by default, and nothing changes in an image
+	  that leaves it off.
 
-      Builds the reboot service core, its sleep on Crux Sync, its reset over crux_system_reset() and the
-      providers of its event port. It needs Crux System (CONFIG_CRUX_SYSTEM), and the configuration
-      refuses an image without it by name. The restart policy is the application's: crux_reboot_start()
-      refuses a configuration that states none. It starts nothing. The module defines the portable
-      target crux::reboot for <crux/reboot.h> (Experimental).
+	  Builds the reboot service core, its sleep on Crux Sync, its reset over crux_system_reset() and the
+	  providers of its event port. It needs Crux System (CONFIG_CRUX_SYSTEM), and the configuration
+	  refuses an image without it by name. The restart policy is the application's: crux_reboot_start()
+	  refuses a configuration that states none. It starts nothing. The module defines the portable
+	  target crux::reboot for <crux/reboot.h> (Experimental).
 
 # ADR-0004 phase 0, slice 4: the web session and web management cores. The routes stay the application's:
 # it names the route sources it wants to crux_web_routes(), as before. Each selects the Crux symbols that it
 # links (ADR-0004 C6).
 config CRUX_WEB_SESSION
-    bool "Crux web sessions (Experimental)"
-    depends on CRUX_MODULE && CRUX_ACCESS && CRUX_WEB
-    select CRUX_THREAD
-    select CRUX_SYNC
-    help
-      Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
-      release, and the release notes list the change. Off by default, and nothing changes in an image
-      that leaves it off.
+	bool "Crux web sessions [EXPERIMENTAL]"
+	depends on CRUX_MODULE && CRUX_ACCESS && CRUX_WEB
+	select CRUX_THREAD
+	select CRUX_SYNC
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release, and the release notes list the change. Off by default, and nothing changes in an image
+	  that leaves it off.
 
-      Builds login, sessions and request forgery protection, with the password verification port over
-      PSA Crypto. The login and logout routes are not built here: the application names
-      CRUX_WEB_SESSION_ROUTES of components/web/session/sources.cmake to crux_web_routes(), so a route
-      that is not named is not in the table. It starts nothing: the application calls
-      crux_web_session_init() and starts the worker. The module defines the portable target
-      crux::web_session for <crux/web_session.h> (Experimental), ordinary service API and not a
-      composition interface.
+	  Builds login, sessions and request forgery protection, with the password verification port over
+	  PSA Crypto. The login and logout routes are not built here: the application names
+	  CRUX_WEB_SESSION_ROUTES of components/web/session/sources.cmake to crux_web_routes(), so a route
+	  that is not named is not in the table. It starts nothing: the application calls
+	  crux_web_session_init() and starts the worker. The module defines the portable target
+	  crux::web_session for <crux/web_session.h> (Experimental), ordinary service API and not a
+	  composition interface.
 
 config CRUX_WEB_MANAGEMENT
-    bool "Crux web management (Experimental)"
-    depends on CRUX_MODULE && CRUX_ACCESS && CRUX_WEB_SESSION && CRUX_CONFIG_SERVICE && CRUX_MGMT_STATUS
-    select CRUX_THREAD
-    select CRUX_SYNC
-    help
-      Experimental tier (ADR-0001 Decision 4): may change in any release, and the release notes list the
-      change. Off by default, and nothing changes in an image that leaves it off.
+	bool "Crux web management [EXPERIMENTAL]"
+	depends on CRUX_MODULE && CRUX_ACCESS && CRUX_WEB_SESSION && CRUX_CONFIG_SERVICE && CRUX_MGMT_STATUS
+	select CRUX_THREAD
+	select CRUX_SYNC
+	help
+	  Experimental tier (ADR-0001 Decision 4): may change in any release, and the release notes list the
+	  change. Off by default, and nothing changes in an image that leaves it off.
 
-      Builds the JSON of the status and configuration routes and the save worker, and, with
-      CONFIG_CRUX_NETWORK_SETTINGS, the JSON of the network routes. The routes are not built here: the
-      application names the CRUX_WEB_MANAGEMENT_*_ROUTES sources that it wants to crux_web_routes(). It
-      starts nothing. The module defines the portable target crux::web_management for
-      <crux/web_management.h> (Experimental), ordinary service API and not a composition interface.
+	  Builds the JSON of the status and configuration routes and the save worker, and, with
+	  CONFIG_CRUX_NETWORK_SETTINGS, the JSON of the network routes. The routes are not built here: the
+	  application names the CRUX_WEB_MANAGEMENT_*_ROUTES sources that it wants to crux_web_routes(). It
+	  starts nothing. The module defines the portable target crux::web_management for
+	  <crux/web_management.h> (Experimental), ordinary service API and not a composition interface.
 
 menuconfig CRUX_SSH
-    bool "Crux SSH management service on the wolfSSH provider"
-    depends on CRUX_MODULE && NETWORKING && NET_IPV4 && NET_SOCKETS && MULTITHREADING
-    depends on WOLFSSH
-    help
-      Selects the wolfSSH provider behind the private provider interface, with the access adapter, and
-      optionally the command line over SSH and SFTP. SSH has no public header and no crux:: target: a
-      composition starts the provider itself, and provides the Access core, a host key, and the CLI
-      core and file service that the two options below name. Only the Wolf profile can carry it: wolfSSH
-      needs wolfSSL, and a build with CONFIG_MBEDTLS is refused at configuration. Without the
-      crux-secure-management west group there is no wolfSSH, and the symbol cannot be set. The access
-      adapter reports its two security events through the event core, so an image with this symbol must
-      also link the security event core, or it does not link. CONFIG_CRUX_ACCESS builds it, and this
-      symbol does not select it. See docs/ssh-wolf-provider.md and docs/ssh-integrated-image.md.
+	bool "Crux SSH management service on the wolfSSH provider"
+	depends on CRUX_MODULE && NETWORKING && NET_IPV4 && NET_SOCKETS && MULTITHREADING
+	depends on WOLFSSH
+	help
+	  Selects the wolfSSH provider behind the private provider interface, with the access adapter, and
+	  optionally the command line over SSH and SFTP. SSH has no public header and no crux:: target: a
+	  composition starts the provider itself, and provides the Access core, a host key, and the CLI
+	  core and file service that the two options below name. Only the Wolf profile can carry it: wolfSSH
+	  needs wolfSSL, and a build with CONFIG_MBEDTLS is refused at configuration. Without the
+	  crux-secure-management west group there is no wolfSSH, and the symbol cannot be set. The access
+	  adapter reports its two security events through the event core, so an image with this symbol must
+	  also link the security event core, or it does not link. CONFIG_CRUX_ACCESS builds it, and this
+	  symbol does not select it. See docs/ssh-wolf-provider.md and docs/ssh-integrated-image.md.
 
 if CRUX_SSH
 
 config CRUX_SSH_CLI
-    bool "Command line over SSH, shell and exec"
-    default y
-    help
-      Links the real CLI entry points. The composition then also links the CLI core and a provider of
-      its event port, and calls crux_ssh_cli_set_provider(). Without this every shell and exec
-      request is refused with exit status 255.
+	bool "Command line over SSH, shell and exec"
+	default y
+	help
+	  Links the real CLI entry points. The composition then also links the CLI core and a provider of
+	  its event port, and calls crux_ssh_cli_set_provider(). Without this every shell and exec
+	  request is refused with exit status 255.
 
 config CRUX_SSH_SFTP
-    bool "SFTP, on the file service"
-    default y
-    help
-      Links the real SFTP entry points and the wolfSSH file port. The composition then also links the
-      file service. Without this every SFTP request is refused.
+	bool "SFTP, on the file service"
+	default y
+	help
+	  Links the real SFTP entry points and the wolfSSH file port. The composition then also links the
+	  file service. Without this every SFTP request is refused.
 
 config CRUX_SSH_PORT
-    int "Port of the SSH service, or 0 for an ephemeral one"
-    default 22
-    range 0 65535
-    help
-      Like the four symbols below it, this is read by the composition's own start code, which fills
-      crux_ssh_config_t. The module's CMake does not apply it.
+	int "Port of the SSH service, or 0 for an ephemeral one"
+	default 22
+	range 0 65535
+	help
+	  Like the four symbols below it, this is read by the composition's own start code, which fills
+	  crux_ssh_config_t. The module's CMake does not apply it.
 
 config CRUX_SSH_BIND_ADDRESS
-    string "The one IPv4 address the SSH service listens on, or empty for every address"
-    default ""
-    help
-      Dotted IPv4 text of a local address, which must already be on an interface when the service
-      starts. Empty means every IPv4 address. Read by the composition's own start code, which
-      passes it as crux_ssh_config_t.bind_address, NULL for an empty setting: the provider itself
-      refuses an empty text, and any other text that is not an IPv4 address, so that a mistyped
-      address never widens the listener. The RT1060-EVKB bench image sets the bench address (D10 of
-      docs/rt1060-management-image-feasibility.md).
+	string "The one IPv4 address the SSH service listens on, or empty for every address"
+	default ""
+	help
+	  Dotted IPv4 text of a local address, which must already be on an interface when the service
+	  starts. Empty means every IPv4 address. Read by the composition's own start code, which
+	  passes it as crux_ssh_config_t.bind_address, NULL for an empty setting: the provider itself
+	  refuses an empty text, and any other text that is not an IPv4 address, so that a mistyped
+	  address never widens the listener. The RT1060-EVKB bench image sets the bench address (D10 of
+	  docs/rt1060-management-image-feasibility.md).
 
 config CRUX_SSH_MAX_CONNECTIONS
-    int "Connections at once, authenticated or not"
-    default 4
-    range 1 4
-    help
-      Each has a worker thread and a static stack. The provider's compile-time bound is 4.
+	int "Connections at once, authenticated or not"
+	default 4
+	range 1 4
+	help
+	  Each has a worker thread and a static stack. The provider's compile-time bound is 4.
 
 config CRUX_SSH_MAX_AUTH_ATTEMPTS
-    int "Failed attempts on one connection before it is closed"
-    default 3
-    range 1 255
+	int "Failed attempts on one connection before it is closed"
+	default 3
+	range 1 255
 
 config CRUX_SSH_AUTH_TIMEOUT_MS
-    int "Time to log in, from accept"
-    default 30000
-    range 100 600000
+	int "Time to log in, from accept"
+	default 30000
+	range 100 600000
 
 config CRUX_SSH_IO_TIMEOUT_MS
-    int "Longest that one read or write of a session waits"
-    default 200
-    range 10 60000
+	int "Longest that one read or write of a session waits"
+	default 200
+	range 10 60000
 
 config CRUX_SSH_WORKER_STACK_BYTES
-    int "Stack of each connection's worker thread"
-    default 16384
-    range 4096 65536
-    help
-      Not measured on a target: see docs/ssh-wolf-provider.md#resource-use and
-      docs/ssh-integrated-image.md.
+	int "Stack of each connection's worker thread"
+	default 16384
+	range 4096 65536
+	help
+	  Not measured on a target: see docs/ssh-wolf-provider.md#resource-use and
+	  docs/ssh-integrated-image.md.
 
 config CRUX_SSH_LISTENER_STACK_BYTES
-    int "Stack of the listener thread"
-    default 4096
-    range 2048 32768
+	int "Stack of the listener thread"
+	default 4096
+	range 2048 32768
 
 config CRUX_SSH_WORKER_PRIORITY
-    int "Zephyr priority of every connection's worker thread, or -1 for the lowest application one"
-    default -1
-    range -1 NUM_PREEMPT_PRIORITIES
-    help
-      ADR-0002 P3. -1, the default, keeps today's K_LOWEST_APPLICATION_THREAD_PRIO, which is
-      NUM_PREEMPT_PRIORITIES - 1 and so follows that setting. Otherwise a preemptive priority, 0 to
-      NUM_PREEMPT_PRIORITIES - 1: the provider refuses the idle priority at compilation. The workers
-      share this priority and a time slice. Read by crux_ssh_wolf_settings(). See
-      docs/thread-sync.md#priority-map-of-crux-threads.
+	int "Zephyr priority of every connection's worker thread, or -1 for the lowest application one"
+	default -1
+	range -1 NUM_PREEMPT_PRIORITIES
+	help
+	  ADR-0002 P3. -1, the default, keeps today's K_LOWEST_APPLICATION_THREAD_PRIO, which is
+	  NUM_PREEMPT_PRIORITIES - 1 and so follows that setting. Otherwise a preemptive priority, 0 to
+	  NUM_PREEMPT_PRIORITIES - 1: the provider refuses the idle priority at compilation. The workers
+	  share this priority and a time slice. Read by crux_ssh_wolf_settings(). See
+	  docs/thread-sync.md#priority-map-of-crux-threads.
 
 config CRUX_SSH_LISTENER_PRIORITY
-    int "Zephyr priority of the listener thread, or -1 for the lowest application one"
-    default -1
-    range -1 NUM_PREEMPT_PRIORITIES
-    help
-      As CRUX_SSH_WORKER_PRIORITY, for the thread that accepts connections and starts their workers.
+	int "Zephyr priority of the listener thread, or -1 for the lowest application one"
+	default -1
+	range -1 NUM_PREEMPT_PRIORITIES
+	help
+	  As CRUX_SSH_WORKER_PRIORITY, for the thread that accepts connections and starts their workers.
 
 config CRUX_SSH_STACK_REPORT
-    bool "Name the SSH threads and keep the lowest unused stack of the workers that ended"
-    depends on THREAD_NAME && THREAD_STACK_INFO && INIT_STACKS
-    help
-      A measurement aid for an image that reads stack use on a target: the listener and each worker
-      get a name ("ssh_listener", "ssh_worker"), and a worker that ends records how much of its
-      stack it never touched, so that crux_ssh_wolf_worker_stack_ended() still has the figure after
-      the thread is gone and its slot is used again. Costs a few dozen bytes and one stack scan when
-      a worker ends. Off by default, and every other image is unchanged.
+	bool "Name the SSH threads and keep the lowest unused stack of the workers that ended"
+	depends on THREAD_NAME && THREAD_STACK_INFO && INIT_STACKS
+	help
+	  A measurement aid for an image that reads stack use on a target: the listener and each worker
+	  get a name ("ssh_listener", "ssh_worker"), and a worker that ends records how much of its
+	  stack it never touched, so that crux_ssh_wolf_worker_stack_ended() still has the figure after
+	  the thread is gone and its slot is used again. Costs a few dozen bytes and one stack scan when
+	  a worker ends. Off by default, and every other image is unchanged.
 
 config CRUX_SSH_WINDOW_BYTES
-    int "Channel window, which decides the heap of a logged-in session"
-    default 16384
-    range 4096 131072
+	int "Channel window, which decides the heap of a logged-in session"
+	default 16384
+	range 4096 131072
 
 endif # CRUX_SSH
 
 # The two cookies and the X-Crux-Request of the attempt poll fit, with room for what else a device's
 # address may carry. Sized in docs/web-contract.md, and each is checked when the adapter compiles.
 configdefault HTTP_SERVER_VERSION_2
-    default n if CRUX_WEB
+	default n if CRUX_WEB
 
 configdefault HTTP_SERVER_MAX_HEADER_LEN
-    default 512 if CRUX_WEB
+	default 512 if CRUX_WEB
 
 configdefault HTTP_SERVER_CAPTURE_HEADER_COUNT
-    default 7 if CRUX_WEB
+	default 7 if CRUX_WEB
 
 configdefault HTTP_SERVER_CAPTURE_HEADER_BUFFER_SIZE
-    default 1024 if CRUX_WEB
+	default 1024 if CRUX_WEB
 
 configdefault HTTP_SERVER_STACK_SIZE
-    default 4096 if CRUX_WEB
+	default 4096 if CRUX_WEB
 
 # The server thread runs each TLS handshake inside accept, so a client that sends nothing stops every
 # client for this long. Proposed from native_sim in docs/https-composition.md, until RT1060 evidence.
 # It also bounds every outbound TLS connect in an image with CRUX_WEB.
 configdefault NET_SOCKETS_TLS_CONNECT_TIMEOUT
-    default 2000 if CRUX_WEB
+	default 2000 if CRUX_WEB
 
 
 rsource "fs/reliance_edge/Kconfig"

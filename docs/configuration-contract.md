@@ -109,7 +109,7 @@ crux_config_result_t crux_config_save(const crux_config_param_t *parameter);
   This bound is an approved initial test profile, not a measured product requirement.
 - Application owns cross-parameter validation and coherent runtime snapshots.
   A successful update changes accepted configuration only; it does not
-  apply changes to running controller services. Caller serialises the object,
+  apply changes to running device services. Caller serialises the object,
   its validator context and conflicting key accesses. Task context only; no
   ISR use, bounded latency, cancellation or internal worker thread is promised.
 
@@ -186,15 +186,15 @@ Load keeps the existing rules. A record whose length is under 4, or whose text w
 
 `crux_config_save` and `crux_config_load` call the private port directly, so an image that uses Configuration with no provider would fail to link. A composition without the Settings File provider links `crux_configuration_no_provider` to fix this. Both port functions return `CRUX_CONFIG_ERR_NOT_SUPPORTED`, which `crux_config_load` and `crux_config_save` pass on, and each parameter keeps its default from init. The application treats that as running on defaults. It is objects, so a final link always takes it, and a second provider is a duplicate symbol.
 
-## Application-owned controller example
+## Application-owned periodic example
 
-A separate optional Host reference-controller scenario uses the actual portable
-controller core with two application descriptors: `diagnostics_enabled` BOOL
+A separate optional Host periodic scenario uses the actual portable
+periodic core with two application descriptors: `diagnostics_enabled` BOOL
 (default false) and `report_every_cycles` U32 (default 5; validator 1–100).
 These are qualification choices for reporting policy, not new production defaults.
 The application captures accepted configuration at its chosen cycle boundary;
 updating/loading parameters alone does not change that captured runtime snapshot.
-The example does not alter accepted controller health and network probe schedules, watchdog policy or evidence.
+The example does not alter accepted integration probe health and network schedules, watchdog policy or evidence.
 
 
 ## Result convention

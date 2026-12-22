@@ -1,6 +1,6 @@
 /*
  * A TLS server socket over the native socket offload, for tls_probe_client.py to drive from the
- * host. It proves the socket only: the HTTPS listener and its conformance stay with Issue #185.
+ * host. It proves the socket only: the HTTPS listener and its conformance are tested elsewhere.
  *
  * One thread serves every connection, as Zephyr's HTTP server does, and one poll set holds an
  * eventfd, the listeners and the clients, which is what that server would ask of this socket.

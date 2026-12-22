@@ -91,7 +91,7 @@ Its result is in the `base` job of each CI run.
 ## Limits
 
 - **Supervision without a watchdog.** The image has no watchdog and no retained region on `native_sim`, so after
-  startup it logs `controller state=degraded`. The boot counter lives in RAM for one run of the program: a fresh
+  startup it logs `device state=degraded`. The boot counter lives in RAM for one run of the program: a fresh
   start begins at 0. A restart from inside the program (such as `reboot`, `recovery exit` or a fault that the
   supervisor sees) begins at 1 and logs `boot class=fault`, because the operator reset marker also needs the
   retained region. The counter never reaches the threshold of 3, so safe mode cannot be reached by hand. No check

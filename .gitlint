@@ -1,0 +1,24 @@
+# Commit message rules of CONTRIBUTING.md, section "Commit messages", for gitlint 0.19.1
+# (https://jorisroovers.com/gitlint/). Run scripts/gitlint/check-commits.sh for the commits of a
+# branch and scripts/gitlint/check-pr-title.sh for a pull request title.
+#
+# Merge, revert ("Revert ..."), fixup!, amend! and squash! commits are skipped: gitlint's defaults.
+# gitlint's other default rules stay on, such as no trailing full stop in the title and a blank
+# line between the title and the body.
+
+[general]
+contrib=contrib-title-conventional-commits
+# A body is optional. CONTRIBUTING.md sets no wrap width for the body.
+ignore=body-is-missing,body-max-line-length
+
+# <type>(<optional scope>)!: <summary>, with one of the eleven types of CONTRIBUTING.md.
+[contrib-title-conventional-commits]
+types=feat,fix,refactor,perf,test,docs,style,build,ci,chore,revert
+
+# Fewer than 72 characters, the type included.
+[title-max-length]
+line-length=71
+
+# The summary begins with a lowercase letter. gitlint searches the title, so the pattern is anchored.
+[title-match-regex]
+regex=^[a-z]+(\([^)]+\))?!?: [a-z]

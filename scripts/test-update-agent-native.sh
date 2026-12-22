@@ -5,7 +5,9 @@
 # record, and power cuts across a whole attempt. A second configuration repeats them with the
 # security counter check and adds its cases. A third runs the same cases with the slots on the eMMC
 # model at a write block of 512 (no power cuts there, which reach only the flash simulator) and a
-# geometry case. Software evidence only: no board, no bootloader
+# geometry case. Another keeps the counter store, the attempt record and a data partition on the
+# eMMC model as well, and checks that a settings erase, a format or an erase of the data partition
+# leaves the counter store unchanged. Software evidence only: no board, no bootloader
 # binary, no power fixture. The test images are signed with keys that the suite generates at run
 # time; no key is read or stored.
 #
@@ -60,11 +62,15 @@ with open(sys.argv[2], "w") as summary:
         for c in s.get("testcases", []):
             summary.write(f"{s['name']} {c.get('identifier')} {c.get('status')}\n")
 # The counter configuration adds five cases to the default seven. The emmc configuration leaves out
-# the power-cut case and adds the 512-byte geometry case.
+# the power-cut case and adds the 512-byte geometry case. The emmc_counter_store configuration also
+# leaves out the record cut case, adds the five counter cases and four cases of the counter store
+# beside the data partition.
 expected = {
     "crux.update_agent.native.tf_psa_crypto": 7,
     "crux.update_agent.native.tf_psa_crypto.counter": 12,
     "crux.update_agent.native.tf_psa_crypto.emmc": 7,
+    "crux.update_agent.native.tf_psa_crypto.record_flash": 7,
+    "crux.update_agent.native.tf_psa_crypto.emmc_counter_store": 15,
 }
 found = {s["name"].rsplit("/", 1)[-1]: s for s in suites}
 if len(suites) != len(expected) or set(found) != set(expected):

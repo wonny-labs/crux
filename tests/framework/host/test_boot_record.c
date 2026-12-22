@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The retained region, the reset classification, the boot counter and safe mode of the controller
+/* The retained region, the reset classification, the boot counter and safe mode of the device
  * framework (specification sections 5.1 and 5.2; criteria 10 and 18): plain C, no Crux or Zephyr
  * include. */
 

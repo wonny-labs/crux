@@ -1,6 +1,6 @@
 /*
  * The wolfSSH SFTP server on Linux, over the real port and the real file service, for OpenSSH to
- * talk to. It stands in for the provider of #192, with no claim about what that provider does:
+ * talk to. It stands in for the wolfSSH provider, with no claim about what that provider does:
  * every key is accepted, and the user name picks an account of a fake Access core. See
  * CMakeLists.txt.
  *
