@@ -129,51 +129,63 @@ static bool management_role_count_fits(const management_policy_t *policy)
     return policy->role_count <= ROLES_MAX;
 }
 
-/* The most permissions of one role in an image with SFTP, the file permissions included. */
-#define SFTP_ROLE_PERMISSIONS_MAX 16u
+/* The most permissions of one role, those that the image adds included. */
+#define ROLE_PERMISSIONS_MAX 16u
 
-/* With SFTP, each role's permissions followed by the file permissions it gains. */
-static const char *sftp_role_permissions[ROLES_MAX][SFTP_ROLE_PERMISSIONS_MAX];
+/* The whole list of each role that gains a permission. */
+static const char *role_permissions[ROLES_MAX][ROLE_PERMISSIONS_MAX];
 
 /* The file permissions of the SFTP area (ssh_port.h), by what a role may already do: a role that
  * manages accounts reads and writes, a role that reads the status reads, and any other role gets
  * none, as in Crux's reference composition (docs/native-management-services.md: the viewer reads,
  * the guest does not see the area). */
-static const char *const file_read_write[] = {SSH_PORT_PERMISSION_FILE_READ,
-                                              SSH_PORT_PERMISSION_FILE_WRITE};
+static const management_grant_t file_grants[] = {
+    {MANAGEMENT_PERMISSION_STATUS_READ, SSH_PORT_PERMISSION_FILE_READ},
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, SSH_PORT_PERMISSION_FILE_READ},
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, SSH_PORT_PERMISSION_FILE_WRITE},
+};
 
-/* Give one role its file permissions. A role whose list does not fit keeps its own list, without
- * file permissions, and the log says so; Access never sees a duplicate (access.c refuses one). */
-static void add_file_permissions(size_t index, const management_role_t *role)
+#define FILE_GRANTS (sizeof file_grants / sizeof file_grants[0])
+
+/* Give one role every permission that the image adds: those of the SFTP area and those of the
+ * configuration. This is the one place that adds to a role, because a list always starts from the
+ * policy's role, so a second place would drop what the first one added. A role whose list does not
+ * fit keeps its own list, and the log says so; Access never sees a duplicate (access.c refuses
+ * one). */
+static void add_permissions(size_t index, const management_role_t *role,
+                            const management_port_config_t *config)
 {
-    size_t added = 0u;
+    const char *added[FILE_GRANTS + MANAGEMENT_PORT_GRANTS_MAX];
+    size_t added_count = 0u;
     size_t count = 0u;
     char text[CRUX_LOG_TEXT_MAX];
 
-    if (crux_framework_mgmt_role_holds(role, MANAGEMENT_PERMISSION_ACCESS_MANAGE)) {
-        added = 2u;
-    } else if (crux_framework_mgmt_role_holds(role, MANAGEMENT_PERMISSION_STATUS_READ)) {
-        added = 1u;
+    if (config->sftp_area) {
+        added_count = crux_framework_mgmt_grants_for(role, file_grants, FILE_GRANTS, added);
     }
-    if (added == 0u) {
+    added_count += crux_framework_mgmt_grants_for(role, config->grants, config->grant_count,
+                                                  &added[added_count]);
+    if (added_count == 0u) {
         return;
     }
-    if (!crux_framework_mgmt_role_with(role, file_read_write, added, sftp_role_permissions[index],
-                                       SFTP_ROLE_PERMISSIONS_MAX, &count)) {
-        (void)snprintf(text, sizeof text, "sftp: role %s has too many permissions, no file access",
+    if (!crux_framework_mgmt_role_with(role, added, added_count, role_permissions[index],
+                                       ROLE_PERMISSIONS_MAX, &count)) {
+        (void)snprintf(text, sizeof text, "role %s has too many permissions: none added",
                        role->name);
         note(CRUX_LOG_ERROR, text);
         return;
     }
-    access_roles[index].permissions = sftp_role_permissions[index];
+    access_roles[index].permissions = role_permissions[index];
     access_roles[index].permission_count = count;
 }
 
 /* Copy the policy into the Crux type, member by member. The strings are the product's, borrowed
- * for the program's life, and the arrays are static for the same reason. With SFTP the roles gain
- * their file permissions. */
-static void copy_policy(const management_policy_t *policy, bool with_files)
+ * for the program's life, and the arrays are static for the same reason. Each role gains the
+ * permissions that the image adds. */
+static void copy_policy(const management_port_config_t *config)
 {
+    const management_policy_t *policy = config->policy;
+
     for (size_t index = 0; index < policy->role_count; index++) {
         const management_role_t *role = &policy->roles[index];
 
@@ -182,9 +194,7 @@ static void copy_policy(const management_policy_t *policy, bool with_files)
             .permissions = role->permissions,
             .permission_count = role->permission_count,
         };
-        if (with_files) {
-            add_file_permissions(index, role);
-        }
+        add_permissions(index, role, config);
     }
     access_policy = (crux_access_policy_t){
         .roles = access_roles,
@@ -320,6 +330,7 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
     }
     if (config == NULL || !crux_framework_mgmt_policy_valid(config->policy) ||
         !management_role_count_fits(config->policy) ||
+        config->grant_count > MANAGEMENT_PORT_GRANTS_MAX ||
         !crux_framework_mgmt_version_valid(config->platform_version) ||
         !crux_framework_mgmt_version_valid(config->project_version)) {
         return MANAGEMENT_PORT_ERR_INVALID_ARGUMENT;
@@ -382,7 +393,7 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
         CRUX_CREDENTIAL_OK) {
         return failed("credential store");
     }
-    copy_policy(config->policy, sftp_area);
+    copy_policy(config);
     if (crux_access_init(&access_policy) != CRUX_ACCESS_OK) {
         return failed("access");
     }

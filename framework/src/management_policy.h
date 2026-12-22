@@ -130,6 +130,21 @@ bool crux_framework_mgmt_policy_valid(const management_policy_t *policy);
 /* True when the role's list names the permission exactly. A null role or permission is false. */
 bool crux_framework_mgmt_role_holds(const management_role_t *role, const char *permission);
 
+/* A permission that an image adds to every role that holds another one. */
+typedef struct {
+    const char *holding;
+    const char *added;
+} management_grant_t;
+
+/*
+ * Write into added the permission of each grant whose holding permission the role holds, in the
+ * order of the grants, and return how many. added has room for grant_count entries. A permission
+ * can come twice; crux_framework_mgmt_role_with() then lists it once. Zero for a null argument.
+ */
+size_t crux_framework_mgmt_grants_for(const management_role_t *role,
+                                      const management_grant_t *grants, size_t grant_count,
+                                      const char **added);
+
 /*
  * Write into list the role's permissions, followed by each of the added permissions that the role
  * does not hold and that does not come earlier in added. The strings are borrowed, not copied.

@@ -240,29 +240,36 @@ class Policy(unittest.TestCase):
 
     def test_file_access_follows_what_a_role_may_already_do(self):
         code = c_code(read("framework/compose/access_start.c"))
-        grant = code[code.index("file_read_write[] = {"):]
-        grant = grant[:grant.index("};")]
-        self.assertLess(grant.index("SSH_PORT_PERMISSION_FILE_READ"),
-                        grant.index("SSH_PORT_PERMISSION_FILE_WRITE"))
-        add = function_body(code, "static void add_file_permissions(")
-        # The rule reads the role's permissions through the plain-C policy (host tests
-        # a_role_holds_... and a_role_list_gains_...), not its name: access.manage reads and
-        # writes, status.read reads, any other role gets nothing.
-        manage = add.index("crux_framework_mgmt_role_holds(role, MANAGEMENT_PERMISSION_ACCESS_MANAGE)")
-        status = add.index("crux_framework_mgmt_role_holds(role, MANAGEMENT_PERMISSION_STATUS_READ)")
-        self.assertLess(manage, status)
-        self.assertIn("added = 2u", add[manage:status])
-        self.assertIn("added = 1u", add[status:])
-        self.assertIn("if (added == 0u)", add)
-        self.assertIn("crux_framework_mgmt_role_with(role, file_read_write, added,", add)
+        table = code[code.index("file_grants[] = {"):]
+        table = table[:table.index("};")]
+        # access.manage reads and writes, status.read reads, any other role gets nothing. The rule
+        # reads the role's permissions through the plain-C policy (host tests
+        # a_role_is_granted_... and a_role_list_gains_...), not its name.
+        self.assertEqual(
+            {("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "SSH_PORT_PERMISSION_FILE_READ"),
+             ("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "SSH_PORT_PERMISSION_FILE_WRITE"),
+             ("MANAGEMENT_PERMISSION_STATUS_READ", "SSH_PORT_PERMISSION_FILE_READ")},
+            set(re.findall(r"\{\s*(\w+)\s*,\s*(\w+)\s*\}", table)))
         self.assertNotIn("strcmp(", code)
-        # A role that does not fit loses only its file access; the core part still starts.
-        copy = function_body(code, "static void copy_policy(")
-        self.assertIn("if (with_files)", copy)
+
+    def test_one_function_builds_the_whole_list_of_a_role(self):
+        # A second function that started again from the policy's role would drop what the first one
+        # added, so every group of permissions joins one list, and the list is made once.
+        code = c_code(read("framework/compose/access_start.c"))
+        self.assertEqual(1, code.count("crux_framework_mgmt_role_with("))
+        self.assertEqual(1, code.count(".permissions = role_permissions["))
+        build = function_body(code, "static void add_permissions(")
+        self.assertRegex(build, r"if \(config->sftp_area\) \{\s*"
+                                r"added_count = crux_framework_mgmt_grants_for\(role, file_grants,")
+        self.assertIn("crux_framework_mgmt_grants_for(role, config->grants, config->grant_count,",
+                      build)
+        self.assertIn("crux_framework_mgmt_role_with(role, added, added_count,", build)
+        # A role that does not fit loses only what the image adds; the core part still starts.
+        self.assertIn("if (added_count == 0u)", build)
         core = function_body(code, "management_port_status_t crux_framework_mgmt_port_core_start(")
-        self.assertIn("    copy_policy(config->policy, sftp_area);", core)
-        self.assertLess(core.index("copy_policy(config->policy, sftp_area)"),
-                        core.index("crux_access_init("))
+        self.assertIn("    copy_policy(config);", core)
+        self.assertLess(core.index("copy_policy(config)"), core.index("crux_access_init("))
+        self.assertIn("config->grant_count > MANAGEMENT_PORT_GRANTS_MAX", core)
         self.assertNotIn("sftp permissions", core)
 
 
