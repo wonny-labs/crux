@@ -12,7 +12,6 @@ A pass shows that the signed output is well formed and carries keys and signatur
 size. It verifies no signature and says nothing about what a boot ROM accepts.
 """
 import contextlib
-import hashlib
 import importlib.util
 import io
 import os
@@ -537,16 +536,58 @@ class StandInSigning(unittest.TestCase):
         self.assertEqual(["      InstallSRK_SourceIndex: 0"],
                          [line for line in default.splitlines() if "InstallSRK_SourceIndex" in line])
 
-    # SHA-256 of the config that make_config wrote for zephyr_image() before --unlock-srk-revocation existed.
-    CONFIG_WITHOUT_UNLOCK = {"nor": "4a4093c3e62fa2d17ae5fcd11c6373827d723e3fcb7edff118181508f613cbdb",
-                             "emmc": "814be96fbed4942acb626e38102e100ed534df04595c7ca9ca09b166c7faefc4"}
+    # The whole config for zephyr_image(), as make_config wrote it before --unlock-srk-revocation existed. Only
+    # the four addresses differ between the media.
+    CONFIG_WITHOUT_UNLOCK = """\
+options:
+  flags: 8
+  startAddress: {start}
+  ivtOffset: {ivt}
+  initialLoadSize: {load}
+  entryPointAddress: {entry}
+  family: mimxrt1060
+  signatureTimestamp: 01/01/2026 00:00:00
+  DCDFilePath: dcd.bin
+inputImageFile: payload.bin
+output_format: bin
+sections:
+  - Header:
+      Header_Version: '4.2'
+      Header_HashAlgorithm: sha256
+      Header_Engine: ANY
+      Header_EngineConfiguration: 0
+      Header_CertificateFormat: x509
+      Header_SignatureFormat: CMS
+  - InstallSRK:
+      InstallSRK_Table: srk_table.bin
+      InstallSRK_SourceIndex: 0
+  - InstallCSFK:
+      InstallCSFK_File: csfk_cert.pem
+      InstallCSFK_CertificateFormat: x509
+  - AuthenticateCSF:
+      AuthenticateCSF_EngineConfiguration: 0
+      AuthenticateCSF_CertificateFormat: x509
+      AuthenticateCSF_SignatureFormat: CMS
+      Signer: type=file;file_path=csf_key.pem
+  - InstallKey:
+      InstallKey_File: img_cert.pem
+      InstallKey_VerificationIndex: 0
+      InstallKey_TargetIndex: 2
+  - AuthenticateData:
+      AuthenticateData_VerificationIndex: 2
+      AuthenticateData_Engine: ANY
+      AuthenticateData_EngineConfiguration: 0
+      Signer: type=file;file_path=img_key.pem
+"""
+    CONFIG_ADDRESSES = {
+        "nor": {"start": "0x60000000", "ivt": "0x1000", "load": "0x2000", "entry": "0x60002000"},
+        "emmc": {"start": "0x20210000", "ivt": "0x400", "load": "0x1000", "entry": "0x20212000"},
+    }
 
     def test_without_the_unlock_option_the_config_is_unchanged(self):
-        for medium, expected in self.CONFIG_WITHOUT_UNLOCK.items():
+        for medium, addresses in self.CONFIG_ADDRESSES.items():
             with self.subTest(medium=medium):
-                config = self.exported(medium=medium)["config"]
-                self.assertNotIn("Unlock", config)
-                self.assertEqual(expected, hashlib.sha256(config.encode()).hexdigest())
+                self.assertEqual(self.CONFIG_WITHOUT_UNLOCK.format(**addresses), self.exported(medium=medium)["config"])
 
     def test_the_unlock_option_adds_one_last_unlock_of_srk_revocation_only(self):
         for medium in ("nor", "emmc"):
@@ -564,6 +605,24 @@ class StandInSigning(unittest.TestCase):
                 self.assertEqual(2, code)
                 self.assertIn("usage:", err)
                 self.assertFalse(self.output.exists())
+
+    def test_an_abbreviated_option_is_a_usage_error(self):
+        """Only the whole name asks for the Unlock command, so --unlock or a slip such as --u does not."""
+        for option in ("--u", "--unlock", "--unlock-srk"):
+            with self.subTest(option=option):
+                code, err = self.sign(lambda argv, cwd: self.fail("ran"), extra=(option,))
+                self.assertEqual(2, code)
+                self.assertIn(f"unrecognized arguments: {option}", err)
+                self.assertFalse(self.output.exists())
+
+    def test_the_other_commands_take_no_abbreviated_option(self):
+        for argv in (["keys", "--out", str(self.work / "new-keys"), "--key-size", "3072"],
+                     ["inspect", str(self.output), "--medium", "nor", "--key", "3072"]):
+            with self.subTest(argv=argv[:2]):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(2, tool.main(argv))
+                self.assertIn("usage:", err.getvalue())
 
     def test_an_srk_index_selects_that_srk_and_the_keys_it_issued(self):
         fake_key_set(self.keys, indices=(0, 1, 2, 3))

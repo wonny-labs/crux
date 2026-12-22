@@ -228,7 +228,8 @@ class RefusedBeforeCryptography(FailLine):
 
     def test_an_unknown_csf_command_is_refused(self):
         image = set_command_tag(signed_shape(), "nor", 3, 0xCC)  # 0xCC: a Write Data command in HAB
-        self.assert_fails(self.run(image), "unexpected CSF command 0xcc")
+        self.assert_fails(self.run(image), "unexpected CSF command 0xcc at CSF offset 0x28; only Install Key and "
+                                           "Authenticate Data are accepted")
 
     def test_commands_out_of_the_srk_csfk_csf_order_are_refused(self):
         image = set_command_tag(signed_shape(), "nor", 2, 0xBE)  # an Install Key where the CSF is authenticated
@@ -407,14 +408,18 @@ class UnlockCommand(FailLine):
 
     def test_a_second_unlock_is_refused_with_the_flag(self):
         self.assert_fails(self.run(image_with_unlock(SRK_REVOCATION * 2), extra=REVOCATION),
-                          "Authenticate Data, Unlock, Unlock")
+                          "in this order: found Install Key, Install Key, Authenticate Data, Install Key, "
+                          "Authenticate Data, Unlock, Unlock; do not release")
         self.assert_fails(self.run(image_with_unlock(SRK_REVOCATION + unlock(features=4)), extra=REVOCATION),
                           "has the feature word 0x4")
 
     def test_an_unlock_before_the_last_command_is_refused_with_the_flag(self):
         for position in range(5):
             with self.subTest(position=position):
-                self.assert_fails(self.run(image_with_unlock(position=position), extra=REVOCATION), "order")
+                names = ["Install Key", "Install Key", "Authenticate Data", "Install Key", "Authenticate Data"]
+                names.insert(position, "Unlock")
+                self.assert_fails(self.run(image_with_unlock(position=position), extra=REVOCATION),
+                                  f"in this order: found {', '.join(names)}; do not release")
 
     def test_the_other_checks_stay_in_force_with_the_flag(self):
         image = image_with_unlock()
@@ -423,9 +428,18 @@ class UnlockCommand(FailLine):
         self.assert_fails(self.run(set_command_byte(image, "nor", 0, FIELD3, 1), extra=REVOCATION),
                           "Install SRK selects SRK 1, not the expected SRK 0")
         self.assert_fails(self.run(set_command_tag(image, "nor", 3, 0xCC), extra=REVOCATION),
-                          "unexpected CSF command 0xcc")
+                          "unexpected CSF command 0xcc at CSF offset 0x28; only Install Key, Authenticate Data and the "
+                          "SRK-revocation Unlock are accepted")
         self.assert_fails(self.run(set_command_byte(image, "nor", 4, FIELD1, 3), extra=REVOCATION),
                           "is not an image Authenticate Data with blocks")
+
+    def test_an_abbreviated_flag_is_a_usage_error(self):
+        for option in ("--u", "--unlock", "--unlock-srk"):
+            with self.subTest(option=option):
+                code, out, err = self.run(image_with_unlock(), extra=(option,))
+                self.assertEqual(2, code, err)
+                self.assertIn(f"unrecognized arguments: {option}", err)
+                self.assertEqual("", out)
 
     def test_the_flag_takes_no_engine_or_feature(self):
         for extra in (("--unlock-srk-revocation=SCS",), ("--unlock-srk-revocation", "SCS")):

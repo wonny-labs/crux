@@ -200,8 +200,10 @@ def read_image(data, medium, unlock_srk_revocation=False):
             offset += size
             continue
         if command not in (INSTALL_KEY, AUTHENTICATE):
-            raise Refused(f"unexpected CSF command {_hex(command)} at CSF offset {_hex(offset)}; only Install "
-                          "Key and Authenticate Data are accepted")
+            accepted = ("Install Key, Authenticate Data and the SRK-revocation Unlock" if unlock_srk_revocation
+                        else "Install Key and Authenticate Data")
+            raise Refused(f"unexpected CSF command {_hex(command)} at CSF offset {_hex(offset)}; only {accepted} "
+                          "are accepted")
         if size < 12 or (command == INSTALL_KEY and size != 12) or (command == AUTHENTICATE and (size - 12) % 8):
             raise Refused(f"CSF command {_hex(command)} at CSF offset {_hex(offset)} has length {size}")
         first, second, third, fourth, location = struct.unpack_from(">4BI", csf, offset + 4)
@@ -508,7 +510,8 @@ def _srk_hash(text):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="hab_verify_image.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="hab_verify_image.py", description=__doc__.splitlines()[0],
+                                     allow_abbrev=False)
     parser.add_argument("image", help="the HAB-signed device image, as the signing step wrote it")
     parser.add_argument("--medium", required=True, choices=sorted(MEDIA), help="the boot medium of the image")
     parser.add_argument("--srk-hash", required=True, type=_srk_hash,

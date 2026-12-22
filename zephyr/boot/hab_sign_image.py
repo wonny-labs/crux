@@ -803,13 +803,16 @@ def command_inspect(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="hab_sign_image.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="hab_sign_image.py", description=__doc__.splitlines()[0],
+                                     allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
     sizes = {"type": int, "choices": KEY_SIZES, "required": True, "help": "RSA key size of the set in bits"}
-    keys = sub.add_parser("keys", help="create a throwaway HAB key set outside every repository")
+    # A subparser does not take allow_abbrev from its parent.
+    keys = sub.add_parser("keys", allow_abbrev=False,
+                          help="create a throwaway HAB key set outside every repository")
     keys.add_argument("-o", "--output", required=True, help="an empty or new folder outside every Git work tree")
     keys.add_argument("--key-size", **sizes)
-    sign = sub.add_parser("sign", help="HAB-sign an unsigned Zephyr MCUboot image")
+    sign = sub.add_parser("sign", allow_abbrev=False, help="HAB-sign an unsigned Zephyr MCUboot image")
     sign.add_argument("image")
     sign.add_argument("--medium", required=True, choices=sorted(LAYOUTS))
     sign.add_argument("--keys", required=True, help="a folder written by the keys command")
@@ -827,7 +830,8 @@ def main(argv=None):
     sign.add_argument("--unlock-srk-revocation", action="store_true",
                       help="add the CSF Unlock command for SRK revocation; for a dedicated revocation image only, "
                            "never for a release image")
-    inspect = sub.add_parser("inspect", help="read the key and signature sizes in the CSF of a signed image")
+    inspect = sub.add_parser("inspect", allow_abbrev=False,
+                             help="read the key and signature sizes in the CSF of a signed image")
     inspect.add_argument("image")
     inspect.add_argument("--medium", required=True, choices=sorted(LAYOUTS))
     inspect.add_argument("--key-size", **sizes)
