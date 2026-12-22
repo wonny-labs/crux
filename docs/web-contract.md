@@ -100,6 +100,23 @@ The route scan reads the named sources, not preprocessed output.
 
 The session is passed by value and is zero on a public route; every `crux_access` call refuses zero.
 
+### Where the server listens
+
+`crux_web_start()` takes the listen address from `bind_address`, the optional last member of `crux_web_config_t`. It is for an address that is known only at run time, such as one that a user saved.
+
+| `bind_address` | The server listens on | If the text is not an address of an enabled family |
+| --- | --- | --- |
+| `NULL`, also when an initialiser leaves it out | `CONFIG_CRUX_WEB_BIND_ADDRESS`; every address if that is empty | `CRUX_WEB_ERR_FAILED` |
+| A local address as text: dotted IPv4, or IPv6 with `CONFIG_NET_IPV6` | That address | `CRUX_WEB_ERR_INVALID_ARGUMENT`, also for an empty text |
+
+- After a refusal the server does not listen at all. Zephyr's server alone would listen on every address for such a text.
+- `0.0.0.0` and `::` are addresses, and mean every address of their family.
+- The start copies the text, so it need not outlive the call. The first successful start fixes the address: a later start with another one returns `CRUX_WEB_ERR_FAILED`.
+- The address must be on an interface when the server listens. If it is not, Zephyr's server thread logs the error and tries again, and `crux_web_start()` has already returned `CRUX_WEB_OK`.
+- The address does not change the certificate. A client that uses an address which the certificate does not name gets a name error.
+
+`tests/web/bind.c` tests the choice on Host, and `tests/native/web_http` the refusals on Zephyr's server.
+
 **Sizes.** A copied response body is at most 4 KiB, `CRUX_WEB_RESPONSE_MAX`, in one buffer shared by all clients, because a response is sent before another callback runs.
 A request body is at most `CRUX_WEB_BODY_BUFFER`, 1 KiB, per client, and 512 bytes on a route unless `CRUX_WEB_ROUTE_BODY` says otherwise.
 A status document over 4 KiB is answered `503 not_ready` ([management APIs](web-management-apis.md)).

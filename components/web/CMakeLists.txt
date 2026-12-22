@@ -1,4 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
 set(CRUX_WEB_SOURCES
+    src/web_bind.c
     src/web_core.c
     src/web_response.c
     src/web_route.c

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #ifndef CRUX_WEB_ZEPHYR_H
 #define CRUX_WEB_ZEPHYR_H
 
@@ -39,16 +40,18 @@ extern "C" {
  *
  * @param config The settings. The core copies the structure, so it need not outlive the call, but
  *        the pointer crux_web_config_t.authenticate_context holds is borrowed for the program's
- *        life.
+ *        life. The text of crux_web_config_t.bind_address is copied.
  * @retval CRUX_WEB_OK Zephyr's server was told to start. The listener may not be open yet.
- * @retval CRUX_WEB_ERR_INVALID_ARGUMENT @p config is NULL.
+ * @retval CRUX_WEB_ERR_INVALID_ARGUMENT @p config is NULL, or its bind_address is not NULL and
+ *         not an address of an enabled family. The server does not start.
  * @retval CRUX_WEB_ERR_FAILED The service is already started: an earlier call succeeded, or
  *         another call is running. This call then changes nothing, and requests in progress go
  *         on. Otherwise the route table is malformed
  *         or changed by a macro between the build's scan and the compiler, the C library's
- *         fnmatch() does not behave as the server needs, CONFIG_CRUX_WEB_BIND_ADDRESS is set to a
- *         text that is not an address of an enabled family (the server would listen on every
- *         address instead), or http_server_start() of Zephyr returned an error.
+ *         fnmatch() does not behave as the server needs, bind_address is NULL and
+ *         CONFIG_CRUX_WEB_BIND_ADDRESS is set to a text that is not an address of an enabled family
+ *         (the server would listen on every address instead), the address is another one than that
+ *         of an earlier successful start, or http_server_start() of Zephyr returned an error.
  */
 crux_web_result_t crux_web_start(const crux_web_config_t *config);
 

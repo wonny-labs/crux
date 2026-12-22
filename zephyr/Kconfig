@@ -778,8 +778,10 @@ config CRUX_WEB_BIND_ADDRESS
 	  address, and IPv6 as well when it is enabled. The RT1060-EVKB bench image sets the bench
 	  address (D10 of docs/rt1060-management-image-feasibility.md). The Zephyr server falls back to
 	  every address for a text that is not an address of an enabled family, so crux_web_start()
-	  returns CRUX_WEB_ERR_FAILED for such a text and the server does not start. The plain HTTP test
-	  build takes it too, so that tests/native/web_http can check both.
+	  returns CRUX_WEB_ERR_FAILED for such a text and the server does not start. A composition
+	  that knows the address only at run time gives it in crux_web_config_t.bind_address, which
+	  replaces this one. The plain HTTP test build takes it too, so that tests/native/web_http
+	  can check both.
 
 config CRUX_WEB_BACKLOG
 	int "Connections the listening socket queues"
