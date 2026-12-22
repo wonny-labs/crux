@@ -17,6 +17,7 @@ enum { ZERO_UPDATE = 1u, KEY_UPDATE = 5u, FLAG_UPDATE = 6u };
 static size_t calls;
 static size_t inject_after;  /* 1 is after the first try_update. 0 is never. */
 static size_t inject_before; /* 1 is before the first try_update. 0 is never. */
+static size_t mark_before;   /* Another session changes its own parameter before this one. */
 static bool cut_after_inject;
 /* The store refuses this key, from the update of this number until the next foreign save. */
 static const char *failing_key;
@@ -48,6 +49,13 @@ __wrap_crux_config_service_try_update(const char *name, const crux_config_value_
         /* The fault that failed this service's save is over. */
         config_fault_write_fail_key(NULL, CRUX_CONFIG_OK);
         foreign_save();
+    }
+    if (calls == mark_before) {
+        crux_config_service_item_t item;
+
+        config_fault_write_fail_key(NULL, CRUX_CONFIG_OK);
+        CHECK(crux_config_service_update(s_saver, NET_CFG_LIMIT, "6", 1, &item) ==
+              CRUX_CONFIG_SERVICE_OK);
     }
     if (calls >= refuse_from && calls <= refuse_to && strcmp(name, refuse_key) == 0) {
         config_fault_write_fail_key(NULL, CRUX_CONFIG_OK);
@@ -157,9 +165,55 @@ static void after_a_failed_flag(void)
           net_same(&values_after_inject, &net_set_b));
 }
 
+/* The flag is taken back first, so that a save between the two updates cannot complete the set. */
+static void between_the_flag_and_the_zero(void)
+{
+    run_after_a_failure(CRUX_NETWORK_SETTINGS_KEY_USE_SAVED, FLAG_UPDATE, FLAG_UPDATE + 2u);
+    CHECK(reason_after_inject == CRUX_NETWORK_BOOT_DISABLED);
+}
+
+/* The zero of the first phase is in the store, or the save has not touched it: a refusal in memory
+ * at each update leaves nothing that boots but the untouched old set. */
+static void a_refused_update(const char *key, size_t number, size_t writes)
+{
+    crux_network_settings_t values;
+    crux_network_boot_reason_t reason;
+
+    start_on(&net_set_a, true);
+    refuse_key = key;
+    refuse_from = number;
+    refuse_to = number;
+    save_of_b_fails();
+    CHECK(config_fault_write_log_count() == writes);
+    reason = net_reboot_decision(&values);
+    if (writes == 0u) {
+        CHECK(reason == CRUX_NETWORK_BOOT_SAVED && net_same(&values, &net_set_a));
+    } else {
+        CHECK(reason != CRUX_NETWORK_BOOT_SAVED);
+    }
+    save_of_b_works();
+}
+
+static void a_refused_zero_writes_nothing(void)
+{
+    a_refused_update(CRUX_NETWORK_SETTINGS_KEY_CHECK, ZERO_UPDATE, 0u);
+}
+
+/* The new key never reached the memory, and the store holds zero, so no other save is made. */
+static void a_refused_new_key_needs_no_other_save(void)
+{
+    a_refused_update(CRUX_NETWORK_SETTINGS_KEY_CHECK, KEY_UPDATE, 4u);
+}
+
+/* The new key is in the store and the old flag is true, so the zero is written over it. */
+static void a_refused_flag_ends_with_the_zero(void)
+{
+    a_refused_update(CRUX_NETWORK_SETTINGS_KEY_USE_SAVED, FLAG_UPDATE, 6u);
+}
+
 /* The key write fails, and then the zero cannot be put in memory, where the new check key is still
- * marked. The service must make no save that would write it: not at the end of the failed save, and
- * not in the next one. */
+ * marked. The service must make no save that would write it: not at the end of the failed save, not
+ * in the next one, and not in a recovery. */
 static void no_save_without_the_zero_key(void)
 {
     crux_network_settings_t values;
@@ -176,9 +230,34 @@ static void no_save_without_the_zero_key(void)
     save_of_b_fails();
     CHECK(config_fault_write_log_count() == 5u);
     CHECK(net_reboot_decision(&values) != CRUX_NETWORK_BOOT_SAVED);
+    CHECK(crux_network_settings_recover(s_both) == CRUX_NETWORK_ERR_STORE);
+    CHECK(config_fault_write_log_count() == 5u);
+    CHECK(net_reboot_decision(&values) != CRUX_NETWORK_BOOT_SAVED);
     failing_key = NULL;
     refuse_to = 0u;
     save_of_b_works();
+}
+
+/* The save that stores the zero after a failure is a save of every mark, as the other ones are. */
+static void the_zero_is_saved_with_another_mark(void)
+{
+    static const char *const order[3] = {NET_CFG_LIMIT, CRUX_NETWORK_SETTINGS_KEY_CHECK,
+                                         CRUX_NETWORK_SETTINGS_KEY_USE_SAVED};
+    crux_network_settings_t values;
+    uint8_t bytes[8] = {0};
+
+    start_on(&net_set_a, true);
+    failing_key = CRUX_NETWORK_SETTINGS_KEY_USE_SAVED;
+    failing_from = FLAG_UPDATE;
+    mark_before = FLAG_UPDATE + 1u;
+    save_of_b_fails();
+    /* The six writes of the save, the last of them failed, and three more. */
+    CHECK(config_fault_write_log_count() == 9u);
+    for (size_t index = 0; index < 3u; ++index) {
+        CHECK(strcmp(config_fault_write_log_key(6u + index), order[index]) == 0);
+    }
+    CHECK(config_fault_bytes(NET_CFG_LIMIT, bytes, sizeof(bytes)) != 0u && bytes[4] == 6u);
+    CHECK(net_reboot_decision(&values) == CRUX_NETWORK_BOOT_DISABLED);
 }
 
 #define CASES(saved, after)                                                                        \
@@ -220,6 +299,11 @@ int main(void)
     REGISTER_ALL(old);
     net_run_case("foreign save right after a failed check key", after_a_failed_check_key);
     net_run_case("foreign save right after a failed flag", after_a_failed_flag);
+    net_run_case("foreign save between the flag and the zero", between_the_flag_and_the_zero);
+    net_run_case("a refused zero writes nothing", a_refused_zero_writes_nothing);
+    net_run_case("a refused new key needs no other save", a_refused_new_key_needs_no_other_save);
+    net_run_case("a refused flag ends with the zero", a_refused_flag_ends_with_the_zero);
     net_run_case("no save without the zero key", no_save_without_the_zero_key);
+    net_run_case("the zero is saved with another mark", the_zero_is_saved_with_another_mark);
     return net_finish("network_settings_foreign_save");
 }

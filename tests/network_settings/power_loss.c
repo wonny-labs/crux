@@ -474,6 +474,44 @@ static void a_set_that_failed_at_one_write_never_boots(void)
     }
 }
 
+/* The recovery command had stored the flag false, and the write that sets it true again fails. The
+ * store then takes `after` writes. The failed save must not store the flag true. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the signature of in_child()
+static void a_failed_flag_on_a_recovered_store(size_t after, size_t reversed, bool lands)
+{
+    crux_network_settings_t values = {0};
+    crux_network_boot_reason_t reason;
+
+    reversed_table = reversed != 0u;
+    prepare(SAVED_A_RECOVERED);
+    faulty_write = FLAG_WRITE;
+    faulty_write_lands = lands;
+    writes_after_fault = after;
+    a_save_with_a_fault();
+    reason = net_reboot_decision(&values);
+    if (!lands || after >= 2u) {
+        CHECK(reason == CRUX_NETWORK_BOOT_DISABLED);
+    } else {
+        /* The flag was stored true, and one of the two writes that undo it followed. */
+        CHECK(reason != CRUX_NETWORK_BOOT_SAVED);
+    }
+}
+
+static void a_failed_flag_stays_false_after_a_recovery(void)
+{
+    static const size_t after[4] = {0u, 1u, 2u, ALWAYS};
+
+    for (size_t reversed = 0; reversed < 2u; ++reversed) {
+        for (size_t index = 0; index < 4u; ++index) {
+            in_child(a_failed_flag_on_a_recovered_store, after[index], reversed, false);
+            /* With none of the writes that undo it, the document says what remains. */
+            if (after[index] != 0u) {
+                in_child(a_failed_flag_on_a_recovered_store, after[index], reversed, true);
+            }
+        }
+    }
+}
+
 int main(void)
 {
     REGISTER_ALL(EMPTY);
@@ -492,6 +530,8 @@ int main(void)
     net_run_case("a foreign save after each failed save", a_foreign_save_after_each_failed_save);
     net_run_case("a set that failed at one write never boots",
                  a_set_that_failed_at_one_write_never_boots);
+    net_run_case("a failed flag stays false after a recovery",
+                 a_failed_flag_stays_false_after_a_recovery);
     net_run_case("a torn record never boots", a_torn_record_never_boots);
     net_run_case("no mix of two stored sets boots", no_mix_of_two_stored_sets_boots);
     return net_finish("network_settings_power_loss");

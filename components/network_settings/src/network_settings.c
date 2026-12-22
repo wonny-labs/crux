@@ -529,9 +529,10 @@ static crux_network_failure_t save_marks(void)
     }
 }
 
-/* Updates the named parameters in memory, then saves. A failed update stops before any save. */
+/* Updates the named parameters in memory, then saves. A failed update stops before any save, and
+ * `*updated` is set only once every update is in memory. */
 static crux_network_failure_t phase(const size_t *indexes, const uint32_t *numbers, size_t count,
-                                    bool flag)
+                                    bool flag, bool *updated)
 {
     for (size_t position = 0; position < count; ++position) {
         crux_config_service_result_t result =
@@ -541,12 +542,18 @@ static crux_network_failure_t phase(const size_t *indexes, const uint32_t *numbe
             return failure_of_update(result);
         }
     }
+    *updated = true;
     return save_marks();
 }
 
-/* `key_used` tells the caller of a failed save whether the new check key was given to the
- * Configuration service, so that the store may hold it. */
-static crux_network_failure_t save_set(const crux_network_settings_t *set, bool *key_used)
+/* What a save has put in the Configuration service's memory, and so perhaps in the store. A failed
+ * save has to take it back. */
+typedef struct {
+    bool key;  /* The check key of the new set. */
+    bool flag; /* The flag, set to true. */
+} save_progress_t;
+
+static crux_network_failure_t save_set(const crux_network_settings_t *set, save_progress_t *used)
 {
     const size_t values_at[3] = {P_ADDRESS, P_PREFIX, P_GATEWAY};
     const uint32_t values[3] = {set->address, set->prefix_length, set->gateway};
@@ -555,40 +562,46 @@ static crux_network_failure_t save_set(const crux_network_settings_t *set, bool 
     const uint32_t check[1] = {crux_network_settings_check_key(set)};
     const size_t flag_at[1] = {P_FLAG};
     const uint32_t flag_number[1] = {0u};
+    bool ignored = false; /* The zero and the values need no undoing: they never boot. */
     crux_network_failure_t failure;
 
-    *key_used = false;
-    failure = phase(check_at, no_check, 1u, false);
+    *used = (save_progress_t){false, false};
+    failure = phase(check_at, no_check, 1u, false, &ignored);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
         return failure;
     }
-    failure = phase(values_at, values, 3u, false);
+    failure = phase(values_at, values, 3u, false, &ignored);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
         return failure;
     }
-    *key_used = true;
-    failure = phase(check_at, check, 1u, false);
+    failure = phase(check_at, check, 1u, false, &used->key);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
         return failure;
     }
-    return phase(flag_at, flag_number, 1u, true);
+    return phase(flag_at, flag_number, 1u, true, &used->flag);
 }
 
-/* Makes the set of a failed save one that cannot boot: a check key of zero, which no set has.
+/* Makes the set of a failed save one that cannot boot: the flag false, if the save had set it, and
+ * a check key of zero, which no set has.
  *
  * In memory first, because the failed save left marks that a later save of any session would write,
- * among them the new check key, which would complete the set that the display calls failed.
+ * and they would complete the set that the display calls failed. The flag goes first, so that such
+ * a save between the two updates stores it false.
  *
- * Then in the store, when the new check key was used. The store may hold it already: a failed write
- * may have landed, or another session's save may have written the mark before the zero replaced it.
- * A save that failed before it used the key writes nothing here: the store holds the zero already,
- * or the old set, which may still be whole. No save is made either when the zero is not in memory:
- * it would write the new key.
+ * Then in the store, which may hold the new values already: a failed write may have landed, or
+ * another session's save may have written the marks before they were taken back. No save is made
+ * when the zero is not in memory, because it would write the new check key.
+ *
+ * A save that failed before it used the check key needs none of this. The store holds the zero of
+ * the first phase, or the old set, which may still be whole, and no mark completes a set.
  *
  * Best effort. If the store refuses the zero too, the mark stays for the next save. */
-static void invalidate_failed_set(bool key_used)
+static void invalidate_failed_set(const save_progress_t *used)
 {
-    if (update_parameter(P_CHECK, 0u, false) == CRUX_CONFIG_SERVICE_OK && key_used) {
+    if (used->flag) {
+        (void)update_parameter(P_FLAG, 0u, false);
+    }
+    if (used->key && update_parameter(P_CHECK, 0u, false) == CRUX_CONFIG_SERVICE_OK) {
         (void)save_marks();
     }
 }
@@ -598,7 +611,7 @@ bool crux_network_settings_work_once(void)
     crux_network_settings_t set;
     crux_access_session_t session;
     crux_network_failure_t failure;
-    bool key_used;
+    save_progress_t used;
 
     if (!svc.started || crux_mutex_lock(op_lock, CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS) != CRUX_OK) {
         return false;
@@ -617,10 +630,10 @@ bool crux_network_settings_work_once(void)
     session = svc.session;
     unlock_state();
 
-    failure = save_set(&set, &key_used);
+    failure = save_set(&set, &used);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
         /* Before the failure is published, so that it is not told while the set can still boot. */
-        invalidate_failed_set(key_used);
+        invalidate_failed_set(&used);
     }
 
     /* Nothing else ends a running save, so the state is still this thread's. A server-thread call
@@ -724,11 +737,11 @@ crux_network_result_t crux_network_settings_recover(crux_access_session_t sessio
     /* Only the flag, and after a failed save also a check key of zero, which the failed save tried
      * to leave and may not have. The values stay stored and are not used until a save sets the flag
      * again. Without the zero, the check key that a failed save left marked would be written first,
-     * and a power loss after it would make the failed set bootable. */
-    if (failed_before) {
-        (void)update_parameter(P_CHECK, 0u, false);
+     * and a power loss after it would make the failed set bootable. So nothing is saved then. */
+    updated = failed_before ? update_parameter(P_CHECK, 0u, false) : CRUX_CONFIG_SERVICE_OK;
+    if (updated == CRUX_CONFIG_SERVICE_OK) {
+        updated = update_parameter(P_FLAG, 0u, false);
     }
-    updated = update_parameter(P_FLAG, 0u, false);
     failure = updated == CRUX_CONFIG_SERVICE_OK ? save_marks() : failure_of_update(updated);
     while (!lock_state(CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS)) {
     }
