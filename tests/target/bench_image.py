@@ -38,7 +38,7 @@ PINNED = {
     'cmsis_6': '30a859f44ef8ab4dc8f84b03ed586fd16ccf9d74',
     'hal_nxp': '7554bc0f6f6c284972eba7b2c17b16fbb9cc0ad0',
     'fatfs': 'f4ead3bf4a6dab3a07d7b5f5315795c073db568d',
-    'wolfssl': '3c5eead44904df64e6a5a1f4ebdce377d35a849a',
+    'wolfssl': 'e45c9bb894c69176b7c1b8c45aa04fbe258a3370',
     'wolfssh': '8221e4ee48c93da6cea3325a91de2ecc00ae5f56',
     'wolfpsa': '55ae0ec58cd2ef4c528f44e8466095550c16ca8a',
     'mbedtls': '098e120afb51877ed814bdc04443890ae12e0642',

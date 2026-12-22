@@ -18,7 +18,7 @@ The table describes the provider's own test image, `tests/zephyr/ssh_provider`. 
 
 | Part | State | Where |
 | --- | --- | --- |
-| SSH protocol, key exchange, ciphers, signatures | **Real.** wolfSSH v1.6.0 and wolfSSL v5.9.4 at their pins, unedited | `modules/crypto/` |
+| SSH protocol, key exchange, ciphers, signatures | **Real.** wolfSSH v1.6.0 and wolfSSL v5.9.6 at their pins, unedited | `modules/crypto/` |
 | Provider behind the private interface | **Real** | `components/ssh/ports/zephyr/crux_ssh_wolf_provider.c` |
 | Checks on names, keys, requests and the host key's public form | **Real**, one source for the Host tests and the provider | `components/ssh/src/crux_ssh_wire.c` |
 | Access adapter and attachment | **Real**, on the real `crux_access` core | `components/ssh/access/crux_ssh_access.c` |
