@@ -347,7 +347,7 @@ The table itself stays portable, so a Host test passes it to `crux_cli_init()`. 
 | Rule | Reason |
 | --- | --- |
 | Add the record file to the target `app` with `target_sources(app PRIVATE ...)`, or to a library that a Zephyr module declares | Zephyr links only those whole. It chooses them before an application's `CMakeLists.txt` continues, so a library that the application declares comes too late, with `zephyr_library_named()` too, and the linker drops its record without a message |
-| An id has 1 to 24 characters of `[a-z0-9_]`, written as itself and not as a macro | The id names a symbol, so a second record with the same id does not link |
+| An id has 1 to 24 characters of `[a-z0-9_]`, written as itself and not as a macro | The id names a symbol, so the image has room for one record of an id. The linker or the check refuses a second one |
 | An id starts with `crux_` exactly when the source is under `components/` or `framework/` of Crux | The place of the source decides, because a naming rule alone cannot stop a product. A generated `crux_` record is refused, so Crux checks its record files in |
 | Give the record a Kconfig option, for example `CONFIG_PUMP_CLI`, with `default y` and `depends on CRUX_CLI_CONSOLE` | The option leaves the commands out and keeps the module |
 
@@ -355,7 +355,9 @@ The composition reads the records with `crux_cli_zephyr_modules()` and passes th
 
 ### The command list
 
-Each build of an image with the console prints its commands and stores them in `build/zephyr/crux_cli_commands.tsv`. The file has a header line and one line for each command, with tabs between the columns, in ASCII with LF line ends. The built-in commands come first, then Crux's modules, then the others, each group sorted by id.
+The build of an image with the console prints its commands and stores them in `build/zephyr/crux_cli_commands.tsv`. The check that does this is part of the final link on a board, and it runs again when a library, an argument of the check or its script changes. A build that changes none of them does not print the list again, and the file stays. On `native_sim` the check runs in every build.
+
+The file has a header line and one line for each command, with tabs between the columns, in ASCII with LF line ends. The built-in commands come first, then Crux's modules, then the others, each group sorted by id.
 
 | Column | Content |
 | --- | --- |
@@ -369,10 +371,12 @@ Each build of an image with the console prints its commands and stores them in `
 
 ### What the build refuses
 
-`scripts/check-cli-commands.py` reads the linked image, and a refused image leaves no list. The message names the module and the command.
+`scripts/check-cli-commands.py` reads the linked image. A refused image fails the build, also when it is repeated, and leaves no list. Its ELF file stays in the build folder, so do not take it from there after a failed build. The message names the module and the command.
 
-- Everything that `crux_cli_check()` refuses. `tests/cli/command_vectors.txt` keeps the two rule sets equal.
+- Everything that `crux_cli_check()` refuses, in the built-in commands too. `tests/cli/command_vectors.txt` keeps the two rule sets equal.
+- A permission that is not printable ASCII, because the list could not show it. This rule is the build's own: `crux_cli_check()` takes any byte in a permission.
 - A malformed id, and an id that breaks the `crux_` rule.
+- One id from two objects of the image. The message names both source files. The linker stops such a pair only when it links both objects.
 - A lost record: one in a library that the link reads or that the build declares as a Zephyr library, and that the image lacks. A record that is compiled into any other library is accepted and not listed, because such a library is no part of the image.
 - A record in a file that is compiled with link-time optimisation, which hides it from the check.
 - An image without debug information, which the check reads the table layout from.

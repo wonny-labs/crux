@@ -7,8 +7,8 @@
  * @brief Start of the serial console, with its first-account setup, on a Zephyr UART, and the
  * records that collect the command tables of an image's modules. A composition interface.
  *
- * Status: Experimental (ADR-0001 decision 4). No image uses it yet, and a change is listed in the
- * release notes.
+ * Status: Experimental (ADR-0001 decision 4). framework/compose starts the console of its images
+ * with it, and a change is listed in the release notes.
  *
  * This is a composition interface, not a portable one (ADR-0004 phase 1b, rules of
  * docs/composition-interfaces.md). crux_cli_serial_start() binds the Crux console to the UART that
@@ -73,9 +73,10 @@ typedef struct {
  * library that the application declares comes too late, with zephyr_library_named() too. The build
  * check refuses a record that is lost that way.
  *
- * It defines crux_cli_module_<id> with external linkage in both languages, so a second record with
- * the same id does not link. In C++, declare the table extern "C" if a C source defines it, and use
- * a C++ library that has <type_traits>, which Zephyr's minimal one has not.
+ * It defines crux_cli_module_<id> with external linkage in both languages, so the linker or the
+ * build check refuses a second record with the same id. In C++, declare the table extern "C" if a C
+ * source defines it, and use a C++ library that has <type_traits>, which Zephyr's minimal one has
+ * not.
  *
  * @param id 1 to 24 characters of [a-z0-9_], not quoted. An id that starts with crux_ is reserved
  *        for the modules of Crux.
@@ -101,8 +102,9 @@ typedef struct {
 #endif
 
 /**
- * The records that the image links, in link order, which is by id. Any thread, any time: they are
- * constant for the program's life.
+ * The records that the image links, in link order, by section name; do not rely on it being the
+ * order of the ids. Sort if the order matters. Any thread, any time: they are constant for the
+ * program's life.
  *
  * @param[out] count Number of records.
  * @return The first record, never NULL when *count is above zero. NULL if @p count is NULL.
