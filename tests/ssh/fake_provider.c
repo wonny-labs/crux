@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "fake_provider.h"
 
 #include "crux_ssh_wire.h"
@@ -363,6 +364,11 @@ static bool client_connect(const crux_ssh_peer_t *peer, int *id)
 {
     connection_t *connection;
 
+    /* A defect: the first connection makes room for a new client, although it has logged in. */
+    if (has_fault(CRUX_SSH_FAKE_FAULT_NEW_CLIENT_ENDS_A_SESSION) && fake.started &&
+        active_connections() >= fake.config.max_connections) {
+        end_connection(&fake.connections[0]);
+    }
     if (!fake.started || fake.connection_records == FAKE_CONNECTION_RECORDS ||
         (active_connections() >= fake.config.max_connections &&
          !has_fault(CRUX_SSH_FAKE_FAULT_NO_CONNECTION_LIMIT))) {
