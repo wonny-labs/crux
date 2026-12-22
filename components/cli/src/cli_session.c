@@ -74,7 +74,8 @@ static void say_usage(crux_cli_call_t *call, const crux_cli_command_t *command)
 static void finish_command(crux_cli_call_t *call, const crux_cli_command_t *command,
                            crux_cli_result_t result)
 {
-    if (result == CRUX_CLI_ERR_OUTPUT) {
+    /* A handler may have ignored that a write or a prompt told it to stop. */
+    if (result == CRUX_CLI_ERR_OUTPUT || call->session_lost || call->output_failed) {
         /* The session being over is the better account, if that is why it stopped. */
         call->output_failed = call->output_failed || !call->session_lost;
         call->exit_status = CRUX_CLI_EXIT_FAILED;
@@ -322,6 +323,10 @@ crux_cli_result_t crux_cli_write(crux_cli_call_t *call, const void *data, size_t
     if (call == NULL || (data == NULL && length > 0)) {
         return CRUX_CLI_ERR_INVALID_ARGUMENT;
     }
+    /* The end was found before, and one is enough: each query of an ended session is an event. */
+    if (call->session_lost || call->output_failed) {
+        return CRUX_CLI_ERR_OUTPUT;
+    }
     /* Two writes are two attempts, so a command with many short ones stops with its session too. */
     if (length > 0 && crux_cli_session_over(call->session)) {
         call->session_lost = true;
@@ -348,6 +353,9 @@ crux_cli_result_t crux_cli_read_secret(crux_cli_call_t *call, const char *prompt
     }
     if (call->exec) {
         return CRUX_CLI_ERR_USAGE;
+    }
+    if (call->session_lost || call->output_failed) {
+        return CRUX_CLI_ERR_OUTPUT;
     }
     if (prompt != NULL && crux_cli_write(call, prompt, strlen(prompt)) != CRUX_CLI_OK) {
         return CRUX_CLI_ERR_OUTPUT;

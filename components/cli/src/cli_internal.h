@@ -13,10 +13,6 @@
 #ifndef CRUX_CLI_WRITE_TIMEOUT_MS
 #define CRUX_CLI_WRITE_TIMEOUT_MS 1000u
 #endif
-/* A stream with no line end or timeout still has its session checked this often. */
-#ifndef CRUX_CLI_SESSION_CHECK_BYTES
-#define CRUX_CLI_SESSION_CHECK_BYTES 256u
-#endif
 /* Without a session, a write gets this many timed-out attempts before the transport counts as
  * failed. */
 #ifndef CRUX_CLI_WRITE_ATTEMPTS_NO_SESSION

@@ -48,7 +48,7 @@ sequenceDiagram
         loop each byte, each line, each command
             R->>W: read or write, waiting up to io_timeout_ms
             W-->>R: bytes, a timeout or an end
-            R->>X: touch on a line, session check on a timeout
+            R->>X: touch on a line, session check after any other read and between writes
         end
         R-->>A: result or exit status
         A->>W: close: EOF to the client
@@ -100,7 +100,7 @@ This is the table in [the command line contract](cli-contract.md#what-the-ssh-ad
 | Client reads slowly, a few bytes at a time | Its worker, in `write` | The end of the output, or a session limit, seen before the next attempt | `Ssh.cli_real_access`, `Cli.permissions` |
 | Another client during either | Nothing of the first | It runs to its end | `Ssh.cli_concurrency`, `a_slow_client_holds_only_itself` |
 
-The session is checked before each further `write` attempt, whether the last one took bytes or timed out: see [output and the session](cli-contract.md#output-and-the-session). One attempt waits at most `io_timeout_ms`. Output needs no buffer of its own here, because each `crux_cli_write` passes through to the channel and waits on that connection alone. `native_sim` also shows the slot being freed after the provider has drained, for a next client.
+The session is checked before each further `write` attempt, whether the last one took bytes or timed out: see [output and the session](cli-contract.md#output-and-the-session). Each `read` and `write` of the channel waits at most `io_timeout_ms`. A terminal's line end is two writes, CR and LF, so that attempt waits at most twice as long. The contract page counts the waits that can follow the end of a session. Output needs no buffer of its own here, because each `crux_cli_write` passes through to the channel and waits on that connection alone. `native_sim` also shows the slot being freed after the provider has drained, for a next client.
 
 ## Why the Zephyr shell is not reachable
 
