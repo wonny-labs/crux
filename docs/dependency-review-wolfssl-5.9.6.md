@@ -46,8 +46,8 @@ are those of 5.9.4 unless 5.9.6 is named.
 
 | CVE | What it needs | What Crux has | Applies |
 | --- | --- | --- | --- |
-| CVE-2026-118098, Medium: timing of AES table lookups | Software AES with the default table core, on a target where memory timing depends on the data | wolfPSA turns on `WOLFSSL_AES_CONSTANT_TIME` (wolfPSA `zephyr/Kconfig:64-65`), whose default is `WOLFSSL_AES_TOUCH_LINES`. The advisory names that core as not affected. Every management image selects wolfPSA (`wolf.conf:9-10`), and SSH, HTTPS and PSA share one wolfCrypt. The resolved 5.9.4 `.config` files of the RT1060 management images show it, for example `docs/evidence/rt1060-management-image-feasibility/integrated-vehicle/config.txt:277-278` (`CONFIG_WOLFSSL_AES_CONSTANT_TIME=y`, `CONFIG_WOLFSSL_AES_TOUCH_LINES=y`). Five test images use wolfSSL without wolfPSA and without the constant-time option, so they use the table core: `tests/zephyr/ssh_provider` in its default build, `tests/zephyr/ssh_wolf_probe`, `tests/ssh/cli/openssh` and `tests/ssh/sftp/native_sim`, which add only `wolf-ssh.conf` (a recorded SSH provider build: `docs/evidence/rt1060-management-image-feasibility/ssh-provider-baseline/config.txt:240`), and `tests/zephyr/web_compile` with `wolfssl.conf`, the RT1060 HTTPS build of `scripts/test-web.sh target wolfssl`, which loads no wolfPSA (`scripts/test-web.sh:170-181`). They hold test keys only. The stored-host-key variant of `ssh_provider` adds a PSA provider (`stored-host-key.conf:4-5`) and was not checked | yes, in these test images; no in the management images |
-| CVE-2026-150192, High: a peer key stays after `wolfSSL_clear()` | One session object reused for a second handshake that verifies a peer certificate | The socket patch calls `wolfSSL_clear()` only to reset a session, but each accepted connection gets a new object (`ztls_accept_ctx`), and Crux verifies no client certificate: `components/web/ports/zephyr/web_http_server.c:112-128` sets the version and the cipher suite only, and no component sets `ZSOCK_TLS_PEER_VERIFY`. With no level set, the patched backend gives a server `WOLFSSL_VERIFY_NONE` (wolfSSL/osp `zephyr/4.4/zephyr-tls-4.4.1.patch` at `8c32b060`, patch lines 2488-2497). No Crux component is a TLS client. The one client is a test, `tests/native/management_composition/src/main.c:451-459`, and it verifies its peer | no |
+| CVE-2026-118098, Medium: timing of AES table lookups | Software AES with the default table core, on a target where memory timing depends on the data | wolfPSA turns on `WOLFSSL_AES_CONSTANT_TIME` (wolfPSA `zephyr/Kconfig:64-65`), whose default is `WOLFSSL_AES_TOUCH_LINES`. The advisory names that core as not affected. Every management image selects wolfPSA (`wolf.conf:9-10`), and SSH, HTTPS and PSA share one wolfCrypt. The resolved 5.9.4 `.config` files of the RT1060 management images show it, for example `docs/evidence/rt1060-management-image-feasibility/integrated-vehicle/config.txt:277-278` (`CONFIG_WOLFSSL_AES_CONSTANT_TIME=y`, `CONFIG_WOLFSSL_AES_TOUCH_LINES=y`). Five test images use wolfSSL without wolfPSA and without the constant-time option, so they use the table core: `tests/zephyr/ssh_provider` in its default build, `tests/zephyr/ssh_wolf_probe`, `tests/ssh/cli/openssh` and `tests/ssh/sftp/native_sim`, which add only `wolf-ssh.conf` (a recorded SSH provider build: `docs/evidence/rt1060-management-image-feasibility/ssh-provider-baseline/config.txt:240`), and `tests/zephyr/web_compile` with `wolfssl.conf`, the RT1060 HTTPS build of `scripts/test-web.sh target wolfssl`, which loads no wolfPSA (`scripts/test-web.sh:182-191`, module list at line 188). They hold test keys only. The stored-host-key variant of `ssh_provider` adds a PSA provider (`stored-host-key.conf:4-5`) and was not checked | yes, in these test images; no in the management images |
+| CVE-2026-150192, High: a peer key stays after `wolfSSL_clear()` | One session object reused for a second handshake that verifies a peer certificate | The socket patch calls `wolfSSL_clear()` only to reset a session, but each accepted connection gets a new object (`ztls_accept_ctx`), and Crux verifies no client certificate: `components/web/ports/zephyr/web_http_server.c:112-128` sets the version and the cipher suite only, and no component sets `ZSOCK_TLS_PEER_VERIFY`. With no level set, the patched backend gives a server `WOLFSSL_VERIFY_NONE` (wolfSSL/osp `zephyr/4.4/zephyr-tls-4.4.1.patch` at `8c32b060`, patch lines 2488-2497). No Crux component is a TLS client. The one client in a wolfSSL image is a test, `tests/native/management_composition/src/main.c:451-459`, and it verifies its peer | no |
 | CVE-2026-154343, Medium: session ticket state stays after `wolfSSL_clear()` | The same reuse on a server that requires client certificates | Session tickets are on by default (`zephyr/Kconfig:407-410`). The rest is as in the row above: a new object for each connection, and no client certificates. The advisory says that Zephyr TLS sockets are believed affected, so a product that requires client certificates needs 5.9.6 | no |
 | CVE-2026-154342, Low: client certificate state on resumption | A server that relies on client certificates | None required, as above | no |
 | CVE-2026-150191, High | `OPENSSL_EXTRA` and a direct call to `wolfSSL_X509_verify_cert()` | Only `OPENSSL_EXTRA_X509_SMALL` (`user_settings.h:251-252`). Neither Crux nor the socket patch calls it | no |
@@ -122,7 +122,7 @@ Later commits change only this document.
 | 2 | `scripts/test-psa-crypto.sh zephyr` | Pass. Twister: 131 of 131 executed cases passed, 7 skipped as declared. Entropy: 3 of 3 |
 | 3 | `scripts/test-psa-crypto.sh target` | Pass. Compile only, `mimxrt1060_evk@B//qspi` |
 | 4 | `scripts/test-wolf-entropy.sh all` | Pass |
-| 5 | `scripts/test-ssh-provider.sh` | Pass. 35 PASS lines and 0 FAIL, 8 times, and the Mbed-profile control fails at configuration, as it should |
+| 5 | `scripts/test-ssh-provider.sh` | Pass. 35 PASS lines and 0 FAIL in total, over 8 runs that each end with "All cases passed.", and the Mbed-profile control fails at configuration, as it should |
 | 6 | `scripts/test-ssh-sftp-native.sh` | Pass. 28 cases, 0 failures |
 | 7 | `scripts/test-ssh-sftp-openssh.sh` | Pass. 28 cases, 0 failures |
 | 8 | `scripts/test-ssh-wolf-settings.sh` | Pass. Compiled, not flashed |
@@ -134,13 +134,18 @@ Later commits change only this document.
 
 Steps 1 to 11 have no failure. The workspace checkouts and tags were the same before and after the runs.
 
-**First exception.** The repository owner decided in chat on 22 December 2026 (01:58 UTC) that the PR may merge without
-a passing `scripts/test-web.sh https wolfssl`, if the review, the full CI and all other Linux tests pass. Crux pins Zephyr v4.5.0, while wolfSSL's TLS socket patch exists for Zephyr 4.4 only
-([wolfSSL/osp#370](https://github.com/wolfSSL/osp/pull/370) is the open 4.5 work), so this test builds a patched v4.4.2
-tree, where it fails for reasons that do not depend on the wolfSSL version. Remaining risk: wolfSSL HTTPS has not run
-with 5.9.6. [Issue #815](https://github.com/wonny-labs/crux/issues/815) tracks running it on v4.5.0 once a patch exists.
+**First exception (project-specific decision by the repository owner).** The owner decided in chat on 22 December 2026
+(01:58 UTC) that the PR may merge without a passing `scripts/test-web.sh https wolfssl`, if the review, the full CI and
+all other Linux tests pass. Crux pins Zephyr v4.5.0, while wolfSSL has no TLS socket patch for Zephyr 4.5 yet (its
+newest is for 4.4; [wolfSSL/osp#370](https://github.com/wolfSSL/osp/pull/370) is the open 4.5 work), so this test
+builds a patched v4.4.2 tree. There it stops at configuration, because `tests/native/web_https/nsos_rdhup.cmake`
+accepts only the `nsos_adapt.c` of v4.5.0 (see
+[`patches/zephyr/README.md`](../patches/zephyr/README.md#wolfssl-tls-socket-backend)). This does not depend on the
+wolfSSL version. Remaining risk: wolfSSL HTTPS has not run with 5.9.6.
+[Issue #815](https://github.com/wonny-labs/crux/issues/815) tracks running it on v4.5.0 once a patch exists.
 
-**Second exception: `scripts/test-ssh-integrated.sh` (step 12).** The script's own controls pass. Then
+**Second exception (project-specific decision by the repository owner): `scripts/test-ssh-integrated.sh`, step 12.**
+The script's own controls pass. Then
 `scripts/prepare-wolf-tls-zephyr.sh` applies wolfSSL's `zephyr-tls-4.4.1.patch` to an archive of the workspace Zephyr
 v4.5.0, and 18 hunks are rejected (11 of 71 in `subsys/net/lib/sockets/sockets_tls.c`, 2 of 5 in
 `subsys/net/lib/sockets/Kconfig`, and one each in five other files). The same 18 hunks are rejected on `main`
