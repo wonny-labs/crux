@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The Zephyr composition of SSH. Call crux_ssh_wolf_settings() after find_package(Zephyr).
 #
 # It applies what wolfSSH needs from wolfCrypt to every translation unit, so that wolfSSL, the TLS socket
@@ -25,6 +26,15 @@ include("${CRUX_SSH_DIR}/access/sources.cmake")
 include("${CRUX_SSH_DIR}/cli/sources.cmake")
 include("${CRUX_SSH_DIR}/sftp/sources.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/provider_sources.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/composition.cmake")
+# An image that selects SSH with Kconfig gets the public start (<crux/ssh_zephyr.h>), which reads the host key
+# itself, so crux_ssh_wolf_settings() builds the host key source with it. A composition written before the start
+# existed still adds CRUX_SSH_HOST_KEY_SOURCES to its application: the list is empty here, so that the source is
+# not built twice. An image without CONFIG_CRUX_SSH, such as the provider suite, keeps the list as it was.
+if(CONFIG_CRUX_SSH)
+    set(CRUX_SSH_START_HOST_KEY_SOURCES ${CRUX_SSH_HOST_KEY_SOURCES})
+    set(CRUX_SSH_HOST_KEY_SOURCES "")
+endif()
 
 # For a Crux library that includes wolfSSH headers, such as the provider. The module gives its definitions
 # only to the app target, and wolfssh/settings.h reads the Crux settings only under WOLFSSH_ZEPHYR, so
@@ -45,6 +55,10 @@ function(_crux_ssh_owned_objects target)
 endfunction()
 
 function(crux_ssh_wolf_settings)
+    # Once per image: the module calls it for an image that selects SSH, and a composition may call it too.
+    if(TARGET crux_ssh_entries)
+        return()
+    endif()
     if(NOT TARGET wolfSSL)
         message(FATAL_ERROR "The wolfSSH provider needs the crux-secure-management west group and "
                             "CONFIG_WOLFSSL=y")
@@ -110,6 +124,22 @@ function(crux_ssh_wolf_settings)
     endif()
 
     if(CONFIG_CRUX_SSH)
+        # The public start (<crux/ssh_zephyr.h>): the server, its settings from Kconfig and the host key from the
+        # credential store. The application links crux::ssh_zephyr for the header, which the composition target
+        # gives, and the store, Access and the security event core, which the image already has.
+        crux_ssh_zephyr_composition()
+        _crux_ssh_owned_objects(crux_ssh_start
+            "${CRUX_SSH_DIR}/src/crux_ssh_server.c"
+            "${CRUX_SSH_WOLF_SETTINGS_DIR}/crux_ssh_zephyr.c"
+            ${CRUX_SSH_START_HOST_KEY_SOURCES})
+        target_include_directories(crux_ssh_start PRIVATE
+            "${CRUX_SSH_DIR}/src" "${CRUX_SSH_DIR}/access" "${CRUX_SSH_DIR}/cli" "${CRUX_SSH_WOLF_SETTINGS_DIR}"
+            "${CRUX_SSH_WOLF_SETTINGS_DIR}/include"
+            "${CRUX_REPOSITORY_DIR}/components/base/include"
+            "${CRUX_REPOSITORY_DIR}/components/file/include"
+            ${CRUX_SSH_HOST_KEY_INCLUDES})
+        target_link_libraries(app PRIVATE crux::ssh_zephyr)
+
         # The wolfSSH module adds its sources to `app`. They are upstream code at a pin, and unedited, so they
         # keep their own warnings: an application that builds `app` with -Werror still builds, and Crux's own
         # sources, which are built apart above, keep their -Werror.

@@ -226,6 +226,12 @@ static crux_status_t fake_start(const crux_ssh_config_t *config, const crux_ssh_
         return CRUX_ERR_INVALID_STATE;
     }
     fake.config = *config;
+    if (!has_fault(CRUX_SSH_FAKE_FAULT_START_BORROWS_HOST_KEY)) {
+        /* The fake signs nothing, so its own copy of the key is empty, and it keeps no pointer to
+         * the caller's. */
+        fake.config.host_key = NULL;
+        fake.config.host_key_length = 0;
+    }
     fake.callbacks = *given;
     fake.borrowed_callbacks = given;
     fake.connection_records = 0;
@@ -360,6 +366,21 @@ static const crux_ssh_provider_t provider = {
 
 /* ---- Client ---- */
 
+/* A defect: the key exchange of each connection signs with the caller's buffer, which the caller
+ * may have wiped since start() returned. A key of zero bytes cannot sign. */
+static bool borrowed_host_key_wiped(void)
+{
+    if (!has_fault(CRUX_SSH_FAKE_FAULT_START_BORROWS_HOST_KEY) || fake.config.host_key == NULL) {
+        return false;
+    }
+    for (size_t i = 0; i < fake.config.host_key_length; ++i) {
+        if (fake.config.host_key[i] != 0u) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool client_connect(const crux_ssh_peer_t *peer, int *id)
 {
     connection_t *connection;
@@ -369,7 +390,8 @@ static bool client_connect(const crux_ssh_peer_t *peer, int *id)
         active_connections() >= fake.config.max_connections) {
         end_connection(&fake.connections[0]);
     }
-    if (!fake.started || fake.connection_records == FAKE_CONNECTION_RECORDS ||
+    if (!fake.started || borrowed_host_key_wiped() ||
+        fake.connection_records == FAKE_CONNECTION_RECORDS ||
         (active_connections() >= fake.config.max_connections &&
          !has_fault(CRUX_SSH_FAKE_FAULT_NO_CONNECTION_LIMIT))) {
         return false;

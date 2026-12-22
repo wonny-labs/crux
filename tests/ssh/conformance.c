@@ -470,6 +470,30 @@ static void case_start_copies_its_arguments(const crux_ssh_test_client_t *client
     CHECK(client->is_connected(connection));
 }
 
+/* The caller wipes its copy of the host key once start() returns, and the server still serves:
+ * the provider holds its own copy (crux_ssh_server.c relies on this). */
+static void case_start_copies_the_host_key(const crux_ssh_test_client_t *client)
+{
+    uint8_t host_key[128];
+    crux_ssh_config_t config = valid_config(client);
+    crux_ssh_callbacks_t callbacks = all_callbacks();
+    int connection;
+
+    CHECK(client->host_key_length <= sizeof(host_key));
+    if (client->host_key_length > sizeof(host_key)) {
+        return;
+    }
+    memcpy(host_key, client->host_key, client->host_key_length);
+    config.host_key = host_key;
+    state.client = client;
+    CHECK(client->provider->start(&config, &callbacks) == CRUX_OK);
+    memset(host_key, 0, sizeof(host_key));
+
+    connection = session_connection(client, &client->peer_a);
+    CHECK(count_events(EVENT_PASSWORD) == 1);
+    CHECK(client->is_connected(connection));
+}
+
 /* ---- Passwords ---- */
 
 static void case_password_accept_attaches(const crux_ssh_test_client_t *client)
@@ -1965,6 +1989,7 @@ const crux_ssh_conformance_case_t crux_ssh_conformance_cases[] = {
     CASE(start_rejects_bad_arguments),
     CASE(start_and_stop_lifecycle),
     CASE(start_copies_its_arguments),
+    CASE(start_copies_the_host_key),
     CASE(password_accept_attaches),
     CASE(password_denied_keeps_trying),
     CASE(unknown_result_denies),

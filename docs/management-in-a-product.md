@@ -48,7 +48,7 @@ What is **not built**, and so is the product's work or an open decision:
 
 | Item | State | Where it is tracked |
 | --- | --- | --- |
-| **Host key holding.** The provider borrows the key's bytes until `stop()`. | The test images keep it in a static buffer that is never wiped. A product must define how to hold and wipe it. There is no command to replace the key or to print its fingerprint. | [wolfSSH provider](ssh-wolf-provider.md) decision 24, [integrated image](ssh-integrated-image.md#the-test-image-declaration) |
+| **Host key holding.** `crux_ssh_start()` (`<crux/ssh_zephyr.h>`, Experimental) loads the key from the credential store, hands it to the provider, which keeps its own copy, and wipes its buffer before it returns; the provider wipes its copy at `crux_ssh_stop()`. | The product never holds the private key. `crux_ssh_host_key_fingerprint()` gives the public fingerprint to print. There is no command to replace the key. | [Composition interface](composition-interfaces.md#the-ssh-start), [wolfSSH provider](ssh-wolf-provider.md) decision 24 |
 | **First account.** | The test images provision it in code. The serial `!setup` loop runs on Host, and on `native_sim` in the test fixture `tests/native/cli_console` and in the framework's interactive image (scenario `crux.framework.native_sim.interactive`). **A product creates its first account in that serial setup step, from a password a person types, with nothing in the image.** The RT1060-EVKB bench image instead embeds a password from a file as plaintext, a test form accepted under its bench declaration only. | [Command line contract](cli-contract.md), [bench first account](rt1060-bench-first-account.md#what-a-product-does-instead) |
 | **User key registration.** | No command or web route registers an SSH user key. **A product registers keys itself** with `crux_access_account_add_key`: [how](#registering-a-user-key). Only test code calls it today. | [Issue #318](https://github.com/wonny-labs/crux/issues/318) |
 | **Certificate registration.** | No `native_sim` composition registers the device certificate with the listener, and no web route exists for it. The product's adapter registers the material with `tls_credential_add` ([ADR-0004](decisions/0004-product-composition-of-management-services.md), C4); this may be revisited before the certificate step. The RT1060 bench image and the [Mbed management image](rt1060-mbed-management-image.md) do this in code that has not run on a board. | [TLS certificate](tls-certificate.md#what-is-built-faked-and-untested) ("Registration with Zephyr's TLS credentials") |
@@ -102,9 +102,8 @@ target_link_libraries(app PRIVATE crux::web)
 crux_web_assets(app FOLDER ${CMAKE_SOURCE_DIR}/frontend/dist STYLE strict)
 crux_web_routes(app SOURCES ${route_sources} ZEPHYR_RESOURCES REVIEWED ${CMAKE_SOURCE_DIR}/reviewed-routes.txt)
 
-# SSH, Wolf profile only (CONFIG_CRUX_SSH=y). It builds the entry points, the file port and the provider.
-include(${CRUX_DIR}/components/ssh/ports/zephyr/wolf_ssh_settings.cmake)
-crux_ssh_wolf_settings()
+# SSH, Wolf profile only (CONFIG_CRUX_SSH=y). The module builds the server; start code calls crux_ssh_start().
+target_link_libraries(app PRIVATE crux::ssh_zephyr)
 ```
 
 ```kconfig
@@ -179,15 +178,15 @@ The web and SSH symbols are in [`zephyr/Kconfig`](../zephyr/Kconfig), and so are
 | `CRUX_CLI_CONSOLE_PRIORITY` | 6 | Priority of the console thread (ADR-0002 P3). It also runs the password verification of a login | Module |
 | `CRUX_CLI_CONSOLE_UART` | `CRUX_CLI_CONSOLE_UART_DEDICATED` | `CRUX_CLI_CONSOLE_UART_SHARED` puts the console and Crux Logging on one UART; it needs `CRUX_LOGGING` and `LOG_BACKEND_UART=n` ([shared mode](cli-contract.md#console-and-logging-on-one-uart)) | Module |
 | `CRUX_LOGGING_CONSOLE_QUEUE_BYTES` | 2048 | Log text queued for the console in the shared mode (Logging's symbol, which the shared mode turns on); a message that does not fit is dropped and counted | Module |
-| `CRUX_SSH` | off | The wolfSSH provider and the access adapter. Needs wolfSSH, IPv4 and sockets, and **refuses the Mbed profile**. Its adapter also needs the security event core at link time: `CRUX_ACCESS` selects it, and `CRUX_SSH` does not. A dependency that is not met only warns in Zephyr, so the symbol silently becomes `n`: check it in your CMake. | Module |
+| `CRUX_SSH` | off | The wolfSSH provider, the access adapter and the start of `<crux/ssh_zephyr.h>`, which a product reaches by linking `crux::ssh_zephyr` (Experimental). Needs wolfSSH, IPv4 and sockets, and **refuses the Mbed profile**. Its adapter also needs the security event core at link time: `CRUX_ACCESS` selects it, and `CRUX_SSH` does not. A dependency that is not met only warns in Zephyr, so the symbol silently becomes `n`: check it in your CMake. | Module |
 | `CRUX_SSH_CLI` | on, with SSH | The real shell and `exec` entry points. Off: every shell and `exec` is refused with status 255. | Module |
 | `CRUX_SSH_SFTP` | on, with SSH | The real SFTP entry points. Off: every SFTP request is refused. | Module |
-| `CRUX_SSH_PORT` | 22 | Listening port, or 0 | Composition, in `crux_ssh_config_t` |
-| `CRUX_SSH_BIND_ADDRESS` | empty | The one IPv4 address to listen on, empty for every address | Composition, in `crux_ssh_config_t.bind_address` (NULL for empty: the provider refuses an empty text) |
-| `CRUX_SSH_MAX_CONNECTIONS` | 4, range 1 to 4 | Connections at once, authenticated or not. Each has a worker thread and a static stack. | Composition |
-| `CRUX_SSH_MAX_AUTH_ATTEMPTS` | 3 | Failed attempts on one connection | Composition |
-| `CRUX_SSH_AUTH_TIMEOUT_MS` | 30000 | Time to log in, from accept | Composition |
-| `CRUX_SSH_IO_TIMEOUT_MS` | 200 | Longest that one read or write of a session waits | Composition |
+| `CRUX_SSH_PORT` | 22 | Listening port, or 0 | `crux_ssh_start()` |
+| `CRUX_SSH_BIND_ADDRESS` | empty | The one IPv4 address to listen on, empty for every address | `crux_ssh_start()` (NULL for empty: the provider refuses an empty text) |
+| `CRUX_SSH_MAX_CONNECTIONS` | 4, range 1 to 4 | Connections at once, authenticated or not. Each has a worker thread and a static stack. | `crux_ssh_start()` |
+| `CRUX_SSH_MAX_AUTH_ATTEMPTS` | 3 | Failed attempts on one connection | `crux_ssh_start()` |
+| `CRUX_SSH_AUTH_TIMEOUT_MS` | 30000 | Time to log in, from accept | `crux_ssh_start()` |
+| `CRUX_SSH_IO_TIMEOUT_MS` | 200 | Longest that one read or write of a session waits | `crux_ssh_start()` |
 | `CRUX_SSH_WORKER_STACK_BYTES`, `_LISTENER_STACK_BYTES`, `_WINDOW_BYTES` | 16384, 4096, 16384 | Provider sizes. The worker stack is **not measured on a target**. | Module |
 
 With `CRUX_ACCESS` set, `CRUX_SYNC_MUTEX_COUNT` defaults to 24 instead of 8 and `CRUX_THREAD_COUNT` to 8 instead of 4, the values of the `native_sim` services image: the management services take one or more mutexes and a worker thread each (the event drain, network settings, reboot, web session and web management are five of the eight threads, and the serial console thread of `CRUX_CLI_CONSOLE` is a sixth), and a product's configuration then need not name them (ADR-0004 C6). With `CRUX_WEB_SESSION` or `CRUX_CLI_CONSOLE` set, `CRUX_THREAD_STACK_BYTES` defaults to 8192 instead of 4096, because the login worker, and the console thread, which verifies a login with the same derivation, derive a password on their stacks and every in-repo image that runs it sets 8192; it is the stack of every Crux worker of that image. **8192 equals the tested images and is not a measured stack high-water mark: nobody has measured it on a target.** The Crux Thread API has no stack measurement, so a product should measure its own with Zephyr's (`CONFIG_THREAD_STACK_INFO` and `CONFIG_INIT_STACKS`) under its own load, including a login. `CRUX_SYNC_SEMAPHORE_COUNT` stays at 8, and all the services together use 7 of them. An image that leaves `CRUX_ACCESS` off keeps 8, 4 and 4096, as before.
