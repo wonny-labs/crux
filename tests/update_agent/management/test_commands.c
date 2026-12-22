@@ -447,6 +447,7 @@ static void an_area_the_session_may_not_see_is_refused_by_the_file_service(void)
     CHECK(strcmp(cli_fake_access.last_permission, "images.read") == 0);
     CHECK(transfer_opens == 0u && file_reads == 0u);
     CHECK(crux_file_fake_calls(CRUX_FILE_FAKE_READ) == reads);
+    CHECK(file_events == 0u);
     expect_slot_and_record_untouched();
     /* Two records in all: Access's denial and this one. */
     expect_open_refusal_recorded();
@@ -466,14 +467,16 @@ static void an_area_the_session_may_only_write_is_refused_the_same_way(void)
     expect_open_refusal_recorded();
 }
 
-/* Row 0: no such file; row 1: no such area; row 2: a name the File service refuses. */
+/* Row 0: no such file; row 1: no such area; row 2: a name the File service refuses, which the
+ * File service also records itself. */
 static const struct {
     const char *line;
     const char *answer;
+    unsigned file_records;
 } open_refusals[] = {
-    {"update apply images missing.img", "refused: no such file, or the area may not be read"},
-    {"update apply nowhere " IMAGE_FILE, "refused: no such file, or the area may not be read"},
-    {"update apply images ../" IMAGE_FILE, "refused: not a valid area or file name"},
+    {"update apply images missing.img", "refused: no such file, or the area may not be read", 0u},
+    {"update apply nowhere " IMAGE_FILE, "refused: no such file, or the area may not be read", 0u},
+    {"update apply images ../" IMAGE_FILE, "refused: not a valid area or file name", 1u},
 };
 static size_t open_refusal_row;
 
@@ -483,9 +486,11 @@ static void a_file_that_cannot_be_opened_is_refused_and_recorded(void)
     grant_operator();
     put_image(1, 1, 0);
     unsigned denials = cli_fake_access.check_denials;
+    unsigned file_records = file_events;
     CHECK(run(open_refusals[open_refusal_row].line) == 1);
     CHECK(said(open_refusals[open_refusal_row].answer));
     CHECK(cli_fake_access.check_denials == denials); /* No Access record. */
+    CHECK(file_events - file_records == open_refusals[open_refusal_row].file_records);
     CHECK(transfer_opens == 0u);
     expect_slot_and_record_untouched();
     expect_open_refusal_recorded();
