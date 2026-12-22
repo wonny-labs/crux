@@ -17,7 +17,7 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 | [C4](#c4-configuration-saving-needs-a-power-cut-safe-file-system) | A LittleFS File provider with Configuration saving on it | Resolved | 1 | Framework completion stage (criteria 12 and 24); Framework Complete |
 | [C5](#c5-settings-file-sources-under-a-crux-tests-path) | Settings File sources outside Crux's `tests/` | Resolved | 1 | Framework completion stage (criterion 32); Framework Complete |
 | [C6](#c6-console-and-logging-uart) | A shared console and Logging UART | Resolved | 2 | None; a build option |
-| [C7](#c7-ssh-and-tls-profiles) | Access on the Wolf profile; an SSH composition interface; two TLS stacks | Crux change needed; planned in Crux (`crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`, Experimental, [ADR-0004](../../decisions/0004-product-composition-of-management-services.md#the-owners-decisions) C8); deferred by Crux | 2; 3; — | Product Ready of a product that selects SSH or the Wolf profile |
+| [C7](#c7-ssh-and-tls-profiles) | Access on the Wolf profile; an SSH composition interface; two TLS stacks | Crux change needed; planned in Crux (`crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`, Experimental, [ADR-0033](../../decisions/0033-ssh-start-as-a-composition-interface.md)); deferred by Crux | 2; 3; — | Product Ready of a product that selects SSH or the Wolf profile |
 | [C8](#c8-crux-service-threads-and-supervision) | A progress hook in Crux service threads | Resolved | 1 | Framework completion stage (criterion 33); Framework Complete |
 | [C9](#c9-access-and-an-unusable-store) | A credential store erase; an erase that keeps the device identity; a TLS certificate start setting that requires an existing device identity | Resolved; Resolved; Resolved | 2 | Framework completion stage (criterion 42) for the erase and for keeping the device identity; Product readiness stage (RDY4) for requiring it at boot |
 | [C10](#c10-image-state) | An image state provider for the update path | Resolved | 2 | Product readiness stage (RDY3) |
@@ -214,7 +214,7 @@ Crux refuses every form of it:
 - Evidence: the Wolf profile needs a Zephyr patch for its TLS socket backend, whose application in a product is open in Crux (Crux `docs/management-in-a-product.md:59`); at the pin, whose Zephyr is v4.5.0, the wolfSSL line stays on Zephyr v4.4.2 until a patch for Zephyr 4.5 exists (Crux `patches/zephyr/README.md`).
 - Evidence: wolfSSL and wolfSSH are available under GPL-3.0-or-later or a commercial licence ([dependencies](../dependencies.md), group `crux-secure-management`), and this repository is Apache-2.0.
 - Crux change: Crux Access on the Wolf profile, needed for the Wolf HTTPS profile and for SSH. State: Crux change needed. Priority 2.
-- Crux change: an SSH composition interface. State: deferred by Crux. Priority 3.
+- Crux change: an SSH composition interface. State: planned in Crux: `crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`, Experimental ([ADR-0033](../../decisions/0033-ssh-start-as-a-composition-interface.md)). Priority 3.
 - Crux change: two TLS stacks in one image. State: deferred by Crux.
 - Interim state: no SSH and no Wolf profile. Replacement criterion: none.
 

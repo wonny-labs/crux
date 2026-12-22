@@ -298,6 +298,7 @@ The SSH server does not look up names. It is Zephyr's source, so it stays, and a
 | `Ssh.FakeProvider` | What the fake promises to other tests: a buffer of at least 1 KiB, a failed `send` reported, and key blobs of real size |
 | `Ssh.AttachmentDouble` | `crux_ssh_attachment_session()` on the Host double. A test links the double or the table, not both, because each brings a definition of it. |
 | `Ssh.CallbackTable` | Every member of the shared table is the named entry point, and a provider accepts it |
+| `Ssh.server` | The start and stop behind `<crux/ssh_zephyr.h>` (`src/crux_ssh_server.c`) on the fake provider: each result of the start, the stop and the fingerprint read, and the host key buffer wiped on every path once the provider holds its own copy |
 | `Ssh.cli_stub`, `Ssh.sftp_stub` | The refusing entry points of an image with no command line or no SFTP fail closed |
 | `Ssh.access_adapter`, `Ssh.host_key` | The access mapping on the real `crux_access` core, and the host key's way from the credential store, with fake ports. Both also read the reports that the adapter makes to its event port. |
 | `Ssh.security_events` | The real provider of the event port on the recording fake of the event contract |
