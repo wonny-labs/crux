@@ -167,9 +167,10 @@ typedef struct {
                        crux_ssh_file_handle_t *handle);
 
     /**
-     * Polled each time SFTP has waited io_timeout_ms with no request, because SFTP has no session
-     * callback of its own to notice an expired session. False ends the connection, with sftp_close
-     * and connection_closed as usual. It must not wait on storage or derivation.
+     * Polled every io_timeout_ms while SFTP runs, whatever the client sends or does not read,
+     * because SFTP has no session callback of its own to notice an expired session. A request in
+     * progress finishes first. False ends the connection, with sftp_close and connection_closed as
+     * usual. It must not wait on storage or derivation, and it must not count as user activity.
      */
     bool (*session_alive)(void *context, crux_ssh_attachment_t *attachment);
 
@@ -220,9 +221,10 @@ typedef struct {
     crux_status_t (*stop)(void);
 
     /**
-     * Reads what has arrived, waiting up to io_timeout_ms for at least one byte. A slow or idle
-     * client holds only this thread. The wait is fixed for the server, and a caller cannot shorten
-     * it. *transferred is 0 after any failure, if it is not NULL.
+     * Reads what has arrived, waiting up to io_timeout_ms for at least one byte. Other messages of
+     * the client, such as a key exchange, do not extend the wait. A slow or idle client holds only
+     * this thread. The wait is fixed for the server, and a caller cannot shorten it. *transferred
+     * is 0 after any failure, if it is not NULL.
      *
      * @retval CRUX_OK *transferred is from 1 to length.
      * @retval CRUX_ERR_INVALID_ARGUMENT A pointer is NULL or length is zero.

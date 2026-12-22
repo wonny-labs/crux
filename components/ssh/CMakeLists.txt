@@ -18,6 +18,12 @@ target_link_libraries(crux_ssh_admission PUBLIC crux_ssh_provider)
 target_compile_options(crux_ssh_admission PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_compile_features(crux_ssh_admission PRIVATE c_std_17)
 
+# How long a provider's loop waits for a client, apart from the provider for the same reason.
+add_library(crux_ssh_wait STATIC src/crux_ssh_wait.c)
+target_link_libraries(crux_ssh_wait PUBLIC crux_ssh_provider)
+target_compile_options(crux_ssh_wait PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_compile_features(crux_ssh_wait PRIVATE c_std_17)
+
 add_library(crux_ssh_adapter INTERFACE)
 target_include_directories(crux_ssh_adapter INTERFACE adapter)
 target_link_libraries(crux_ssh_adapter INTERFACE crux_ssh_provider crux_access_api)

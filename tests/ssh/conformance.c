@@ -68,6 +68,7 @@ typedef struct {
     bool withhold_attachment;
     bool sftp_withhold_handle;
     bool session_alive_result;
+    int session_over_attachment; /* This attachment's session is over. Zero names none. */
 } crux_state_t;
 
 static crux_state_t state;
@@ -123,6 +124,16 @@ static const event_t *find_event(event_kind_t kind)
         }
     }
     return NULL;
+}
+
+static bool has_event_of(event_kind_t kind, int attachment_id)
+{
+    for (size_t i = 0; i < state.event_count; ++i) {
+        if (state.events[i].kind == kind && state.events[i].attachment_id == attachment_id) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static crux_ssh_attachment_t *new_attachment(void)
@@ -277,7 +288,8 @@ static bool on_session_alive(void *context, crux_ssh_attachment_t *attachment)
 {
     (void)context;
     record(EVENT_SESSION_ALIVE, attachment);
-    return state.session_alive_result;
+    return state.session_alive_result &&
+           (attachment == NULL || attachment->id != state.session_over_attachment);
 }
 
 static void on_connection_closed(void *context, crux_ssh_attachment_t *attachment)
@@ -1928,16 +1940,15 @@ static void case_session_alive_belongs_to_its_connection(const crux_ssh_test_cli
     CHECK(client->channel_request(first, "subsystem", "sftp", 4));
     CHECK(client->channel_request(second, "subsystem", "sftp", 4));
 
-    /* The poll names the connection that waited, and its answer ends that connection alone. */
-    state.session_alive_result = false;
+    /* The poll names its connection, and the answer ends that connection alone. A provider may poll
+     * the first connection too meanwhile, and gets another answer for it. */
+    state.session_over_attachment = 2;
     client->pass_read_timeout(second);
-    event = last_event(EVENT_SESSION_ALIVE);
-    CHECK(event != NULL && event->attachment_id == 2);
+    CHECK(has_event_of(EVENT_SESSION_ALIVE, 2));
     CHECK(!client->is_connected(second));
     CHECK(client->is_connected(first));
     CHECK(client->file_handle(first) == &state.handles[0]);
 
-    state.session_alive_result = true;
     client->pass_read_timeout(first);
     event = last_event(EVENT_SESSION_ALIVE);
     CHECK(event != NULL && event->attachment_id == 1);
