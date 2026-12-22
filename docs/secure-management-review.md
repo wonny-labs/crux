@@ -217,7 +217,7 @@ The parts are those of [what you get](management-in-a-product.md#what-you-get-an
 | SFTP | Real on `native_sim` with OpenSSH 9.6. Two recorded WinSCP 6.7 runs. |
 | Example frontends | Mock in CI. Chrome over HTTPS on `native_sim`. |
 | Account commands | **Host only** (`tests/cli`). No `native_sim` or SSH run of them is recorded. |
-| Module commands | `native_sim`: the framework scenario `crux.framework.native_sim.commands` passed at `a11c6ec6`. The module image of `tests/native/cli_console/modules` last ran at `9259bf72`, before the further account commands, and not since. |
+| Module commands | `native_sim`: the framework scenario `crux.framework.native_sim.commands` and the module image of `tests/native/cli_console/modules` passed at `72e24056`. |
 | Update commands | **Host only.** No Zephyr build, `native_sim` run or SSH session covers them ([readiness](component-readiness.md#readiness-table)). |
 | Security event file store | Host (`SecurityEventStore.*`). `native_sim` on LittleFS over a RAM disk: `scripts/test-security-event-store.sh`, 4 of 4 cases at `51af2972`. No power cut and no board. |
 | SSH and SFTP started by the framework | `native_sim`, `tests/framework/ssh` with OpenSSH 9.6: 8 of 8 checks at `72e24056`; the scenario covers the start order, the host key fingerprint, a password login that runs `help`, and an SFTP upload, listing and download. A factory reset that stops SSH and removes the SFTP files passed 18 of 18 checks at `72e24056`, in a scratch copy of the scenario that is not in the repository. The refusal of a reset while the application has not stopped has run in Host tests only (`tests/framework/host`). No recorded run builds the application template's `wolf_ssh` variant. |
