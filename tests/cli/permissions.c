@@ -1,5 +1,7 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Access classes, forced password change, help, handler results and the output path, against the
- * scripted access control. */
+ * scripted access control. The account and key commands are in accounts.c. */
+#include "account_suites.h"
 #include "cli_session_test.h"
 
 #define BOTH (CRUX_CLI_CHANNEL_SERIAL | CRUX_CLI_CHANNEL_SSH)
@@ -746,5 +748,6 @@ int main(void)
     logout_command();
     passwd_command();
     account_list_command();
+    cli_accounts_suite();
     return cli_test_finish("cli permissions");
 }

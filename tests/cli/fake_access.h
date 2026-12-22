@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* A scripted crux_access for the CLI's Host tests, so that each row of a result table can be chosen
  * directly. The suites in login_real.c run the same tables on the real core. A test composition: it
  * defines the Access functions the CLI calls, so it can never link beside a real core. */
@@ -28,6 +29,11 @@ typedef struct {
     crux_access_result_t change_result;
     uint32_t change_retry_after_ms;
     crux_access_result_t list_result;
+    crux_access_result_t create_result;
+    crux_access_result_t remove_result;
+    crux_access_result_t role_result;
+    crux_access_result_t key_add_result;
+    crux_access_result_t key_remove_result;
     bool must_change;
     /* The permissions the session holds. */
     const char *grants[CLI_FAKE_ACCESS_GRANTS_MAX];
@@ -46,6 +52,11 @@ typedef struct {
     unsigned permitted_calls;
     unsigned change_calls;
     unsigned list_calls;
+    unsigned create_calls;
+    unsigned remove_calls;
+    unsigned role_calls;
+    unsigned key_add_calls;
+    unsigned key_remove_calls;
     unsigned logout_calls;
     char last_user[CLI_FAKE_ACCESS_TEXT_MAX];
     char last_password[CLI_FAKE_ACCESS_TEXT_MAX];
@@ -54,6 +65,8 @@ typedef struct {
     size_t last_current_length;
     char last_role[CLI_FAKE_ACCESS_TEXT_MAX];
     char last_permission[CLI_FAKE_ACCESS_TEXT_MAX];
+    uint8_t last_key[CLI_FAKE_ACCESS_TEXT_MAX];
+    size_t last_key_length;
     crux_access_origin_t last_origin;
     crux_access_session_t last_session;
     crux_access_session_t last_logout;

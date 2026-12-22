@@ -1,7 +1,10 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The console and the registry on the real crux_access core, with its fake ports and a fake store:
  * every row of the login and setup tables, login delay, forced password change, permission denial,
- * expiry and a lost lock. Linked with --wrap=crux_mutex_lock. */
+ * expiry and a lost lock. Linked with --wrap=crux_mutex_lock. The account and key commands are in
+ * accounts_real.c. */
 #include "access_test.h"
+#include "account_suites.h"
 #include "cli_console.h"
 #include "fake_events.h"
 #include "fake_transport.h"
@@ -642,5 +645,6 @@ int main(void)
     session_expiry();
     lost_lock();
     secrets_stay_out();
+    cli_accounts_real_suite();
     return access_test_finish("cli login on the real core");
 }

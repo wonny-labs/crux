@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Test compositions. They exist only when Crux builds its own tests, and no public target or provider
 # setting can select them. Each instrumented core adds the test reset hook, and the provider of each
 # fake is chosen at link: a scripted access control, or the real core on its own fake ports.
@@ -29,6 +30,9 @@ foreach(suite IN ITEMS parser registry rejection permissions login ssh_shape fuz
     add_test(NAME Cli.${suite} COMMAND cli_${suite})
     set_tests_properties(Cli.${suite} PROPERTIES TIMEOUT 120)
 endforeach()
+# The account and key commands run inside the permissions suite, so that scripts/test-cli.sh builds
+# them with its existing target list.
+target_sources(cli_permissions PRIVATE accounts.c)
 
 # The serial cycle over a scripted crux_serial. The pause is wrapped, so that a test can read it.
 add_executable(cli_console console.c fake_serial.c ../../components/cli/console/cli_console_serial.c)
@@ -67,8 +71,9 @@ target_compile_options(cli_console_pty PRIVATE ${CRUX_CLI_TEST_WARNINGS} -UNDEBU
 add_test(NAME Cli.console_pty COMMAND cli_console_pty)
 set_tests_properties(Cli.console_pty PROPERTIES TIMEOUT 60)
 
-# On the real core, with its fake ports and a fake store.
-add_executable(cli_login_real login_real.c)
+# On the real core, with its fake ports and a fake store. The account and key commands run in the
+# same executable, for the reason above.
+add_executable(cli_login_real login_real.c accounts_real.c)
 target_link_libraries(cli_login_real PRIVATE cli_test_core crux_access_test_composition)
 target_compile_options(cli_login_real PRIVATE ${CRUX_CLI_TEST_WARNINGS} -UNDEBUG)
 target_compile_definitions(cli_login_real PRIVATE _POSIX_C_SOURCE=200809L)
