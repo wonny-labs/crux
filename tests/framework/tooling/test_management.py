@@ -867,8 +867,8 @@ class ManagementSources(unittest.TestCase):
         web = c_code(self.SOURCE)
         sequence = access[access.index("management_port_status_t crux_framework_mgmt_port_start("):]
         for call, signature in (
-                ("crux_framework_web_certificate_start();",
-                 "void crux_framework_web_certificate_start(void)"),
+                ("crux_framework_web_certificate_start(config->require_existing_identity);",
+                 "void crux_framework_web_certificate_start(bool require_existing_identity)"),
                 ("crux_framework_web_start(config);",
                  "management_port_status_t crux_framework_web_start(")):
             self.assertEqual(1, sequence.count(call), call)

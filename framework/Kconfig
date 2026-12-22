@@ -45,6 +45,19 @@ config CRUX_FRAMEWORK_MANAGEMENT
 	  The key and certificate are made at the first start unless
 	  CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY is set.
 
+config CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
+	bool "Refuse a boot without the device identity"
+	depends on CRUX_FRAMEWORK_MANAGEMENT && CRUX_FRAMEWORK_SUPERVISION
+	help
+	  Start the TLS certificate with Crux's require_existing_identity, for a product whose
+	  device identity (the TLS key and certificate) is made while the device is prepared
+	  (specification section 5.5). A volume without the identity is refused: Crux writes
+	  nothing to the credential store, web management stays off, the status item
+	  device.certificate reads "identity missing", and the boot enters safe mode, with the log
+	  line "device identity missing: safe mode for this boot". The recovery is device
+	  preparation again. Off, Crux makes a missing key and a self-signed certificate at the
+	  first start, as in a development image.
+
 config CRUX_FRAMEWORK_CLI_SERIAL
 	bool "Serial command line"
 	default y

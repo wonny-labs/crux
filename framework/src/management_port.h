@@ -103,6 +103,10 @@ typedef struct {
      * borrowed for the program's life, or NULL with a count of zero. */
     const void *parameters;
     size_t parameter_count;
+    /* With web management: start the TLS certificate with Crux's require_existing_identity, so a
+     * missing key or certificate is refused and nothing is written (specification section 5.5).
+     * False makes a missing identity, as Crux does by default. */
+    bool require_existing_identity;
 } management_port_config_t;
 
 /* Start HTTPS management, or refuse and leave it off. Returns once, never serves a half start. It
@@ -136,9 +140,14 @@ crux_framework_mgmt_port_services_start(const management_port_config_t *config);
 
 /* What happened to the TLS certificate in the core part, as the status service shows it: "not
  * started", "stored", "made at boot" (Crux made the key and a self-signed certificate in this boot,
- * specification section 5.5) or "refused". It copies a value, does not block and touches no
+ * specification section 5.5), "refused", or "identity missing" (require_existing_identity was set
+ * and the key or the certificate is not stored). It copies a value, does not block and touches no
  * storage, as a status item source must. */
 void crux_framework_mgmt_port_certificate(char *text, size_t size);
+
+/* True when the core part's TLS certificate start refused a missing device identity, which happens
+ * only with require_existing_identity; the caller then enters safe mode for this boot. */
+bool crux_framework_mgmt_port_identity_missing(void);
 
 /*
  * The data part of a factory reset (specification section 5.3), after a successful core part, on

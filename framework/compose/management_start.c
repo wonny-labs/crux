@@ -57,6 +57,7 @@ typedef enum {
     CERTIFICATE_STORED,
     CERTIFICATE_MADE_AT_BOOT,
     CERTIFICATE_REFUSED,
+    CERTIFICATE_IDENTITY_MISSING,
 } certificate_state_t;
 
 static atomic_int certificate_state = CERTIFICATE_NOT_STARTED;
@@ -115,7 +116,7 @@ static int tls_credentials_register(void)
  * borrowed by Crux for the program's life, so they are static. The clock is not trusted before
  * time synchronisation, so the module's default start of validity applies, and the validity is
  * the module's default too. */
-static void set_certificate_options(const uint8_t octets[4])
+static void set_certificate_options(const uint8_t octets[4], bool require_existing_identity)
 {
     memcpy(certificate_ipv4[0], octets, 4u);
     certificate_options = (crux_tls_certificate_options_t){
@@ -129,6 +130,7 @@ static void set_certificate_options(const uint8_t octets[4])
             },
         .not_before_s = CRUX_TLS_CERTIFICATE_DEFAULT_NOT_BEFORE_S,
         .validity_days = 0u,
+        .require_existing_identity = require_existing_identity,
     };
 }
 
@@ -137,20 +139,24 @@ bool crux_framework_web_check(void)
     return crux_framework_mgmt_address_parse(CONFIG_CRUX_WEB_BIND_ADDRESS, bind_octets);
 }
 
-void crux_framework_web_certificate_start(void)
+void crux_framework_web_certificate_start(bool require_existing_identity)
 {
     /* The device key is made inside this call, from the hardware random source, when the store
      * holds none, so the deadline of the storage step covers a key generation unless the image
      * requires an existing identity (C9). A refusal, such as a stored certificate of another key,
-     * turns only web management off. */
+     * turns only web management off. With require_existing_identity, Crux refuses a missing key or
+     * certificate with CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY and writes nothing; the framework then
+     * enters safe mode (specification section 5.5). */
     crux_tls_certificate_start_t how = CRUX_TLS_CERTIFICATE_STARTED;
     char text[CRUX_LOG_TEXT_MAX];
 
-    set_certificate_options(bind_octets);
+    set_certificate_options(bind_octets, require_existing_identity);
     const crux_tls_certificate_result_t certificate =
         crux_tls_certificate_start(&certificate_options, &how);
     if (certificate != CRUX_TLS_CERTIFICATE_OK) {
-        atomic_store(&certificate_state, CERTIFICATE_REFUSED);
+        atomic_store(&certificate_state, certificate == CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY
+                                             ? CERTIFICATE_IDENTITY_MISSING
+                                             : CERTIFICATE_REFUSED);
         (void)snprintf(text, sizeof text,
                        "tls certificate start refused result=%d: web management stays off",
                        (int)certificate);
@@ -164,7 +170,8 @@ void crux_framework_web_certificate_start(void)
 
 void crux_framework_mgmt_port_certificate(char *text, size_t size)
 {
-    static const char *const names[] = {"not started", "stored", "made at boot", "refused"};
+    static const char *const names[] = {"not started", "stored", "made at boot", "refused",
+                                        "identity missing"};
     const int state = atomic_load(&certificate_state);
 
     if (text != NULL && size > 0u) {
@@ -172,6 +179,11 @@ void crux_framework_mgmt_port_certificate(char *text, size_t size)
                        state >= 0 && (size_t)state < sizeof names / sizeof names[0] ? names[state]
                                                                                     : "unknown");
     }
+}
+
+bool crux_framework_mgmt_port_identity_missing(void)
+{
+    return atomic_load(&certificate_state) == CERTIFICATE_IDENTITY_MISSING;
 }
 
 management_port_status_t crux_framework_web_start(const management_port_config_t *config)

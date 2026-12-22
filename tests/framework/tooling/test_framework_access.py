@@ -210,5 +210,77 @@ class ParameterWithdrawal(unittest.TestCase):
                       "parameter as missing", read("tests/framework/application/testcase.yaml"))
 
 
+IDENTITY_SCENARIO = "tests/framework/identity_required"
+
+
+class RequireExistingIdentity(unittest.TestCase):
+    """Gap C9 and specification section 5.5: with the framework option
+    CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY, the TLS certificate start runs with Crux's
+    require_existing_identity, so a volume without the device identity is refused, nothing is
+    written to the credential store, and the boot enters safe mode. Without the option the start
+    makes a missing identity, as before."""
+
+    def test_the_option_needs_web_management_and_supervision_and_is_off_by_default(self):
+        entry = kconfig_entry("CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY")
+        self.assertIn("bool ", entry)
+        # Zephyr's Kconfig tips ("Redundant defaults"): a bool symbol is off without a default.
+        self.assertNotRegex(entry, re.compile(r"^\s*default\b", re.MULTILINE))
+        needed = depends(entry)
+        self.assertRegex(needed, r"\bCRUX_FRAMEWORK_MANAGEMENT\b")
+        self.assertRegex(needed, r"\bCRUX_FRAMEWORK_SUPERVISION\b")
+
+    def test_the_port_carries_the_option_and_reports_a_missing_identity(self):
+        code = c_code(read("framework/src/management_port.h"))
+        config = code[code.index("typedef struct {", code.index("management_port_thread_t")):]
+        config = config[:config.index("} management_port_config_t;")]
+        self.assertRegex(config, r"\bbool require_existing_identity;")
+        self.assertRegex(code, r"bool\s+crux_framework_mgmt_port_identity_missing\(void\);")
+
+    def test_the_zone_passes_the_option_to_crux_and_names_no_framework_symbol(self):
+        web = c_code(read("framework/compose/management_start.c"))
+        self.assertIn(".require_existing_identity = require_existing_identity", web)
+        self.assertIn("CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY", web)
+        self.assertIn('"identity missing"', web)
+        self.assertRegex(web, r"bool crux_framework_mgmt_port_identity_missing\(void\)")
+        self.assertNotIn("CONFIG_CRUX_FRAMEWORK", web)
+        access = c_code(read("framework/compose/access_start.c"))
+        self.assertIn("crux_framework_web_certificate_start(config->require_existing_identity)", access)
+
+    def test_the_framework_sets_the_option_and_enters_safe_mode_before_the_event(self):
+        code = c_code(read("framework/src/framework.c"))
+        config = code[code.index("static management_port_config_t management_config"):]
+        config = config[:config.index("\n}\n")]
+        self.assertRegex(config, r"#ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY\s*"
+                                 r"config\.require_existing_identity = true;")
+        phase = code[code.index("static int phase_storage_and_access"):]
+        phase = phase[:phase.index("\n}\n")]
+        missing = phase.index("crux_framework_mgmt_port_identity_missing()")
+        self.assertLess(missing, phase.index("atomic_store(&fw.safe_mode, true)"))
+        self.assertLess(phase.index("atomic_store(&fw.safe_mode, true)"),
+                        phase.index("FRAMEWORK_EVENT_SAFE_MODE"))
+        self.assertIn('"device identity missing: safe mode for this boot"', phase)
+
+    def test_the_scenario_turns_the_option_on_with_web_management(self):
+        values = conf_values(f"{IDENTITY_SCENARIO}/prj.conf")
+        for key in ("CONFIG_CRUX_FRAMEWORK", "CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY",
+                    "CONFIG_CRUX_TLS_CERTIFICATE", "CONFIG_CRUX_WEB_MANAGEMENT",
+                    "CONFIG_CRUX_CLI_CONSOLE"):
+            self.assertEqual("y", values.get(key), key)
+        cmake = read(f"{IDENTITY_SCENARIO}/CMakeLists.txt")
+        self.assertIn("NOT CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY", cmake)
+        self.assertIn("crux.framework.native_sim.identity_required",
+                      read(f"{IDENTITY_SCENARIO}/testcase.yaml"))
+
+    def test_the_scenario_shows_the_refusal_an_empty_store_and_safe_mode(self):
+        code = c_code(read(f"{IDENTITY_SCENARIO}/src/test_identity_required.c"))
+        for text in ('"device identity missing: safe mode for this boot"',
+                     "CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY", "require_existing_identity",
+                     "CRUX_CREDENTIAL_STATE_EMPTY", "crux_credential_store_get_info(",
+                     "crux_tls_certificate_fingerprint(", "CRUX_TLS_CERTIFICATE_ERR_NOT_READY",
+                     '"https management started"', "device.safe_mode", "identity missing",
+                     '"!setup"'):
+            self.assertIn(text, code)
+
+
 if __name__ == "__main__":
     unittest.main()

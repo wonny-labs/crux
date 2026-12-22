@@ -977,6 +977,9 @@ static management_port_config_t management_config(void)
     config.app_root_max_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES;
     config.parameters = crux_framework_contract_parameters(&fw.app, &config.parameter_count);
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
+    config.require_existing_identity = true;
+#endif
 #ifdef SERVICE_PROGRESS_ON
     config.thread_started = management_thread_started;
 #endif
@@ -1026,6 +1029,14 @@ static int phase_storage_and_access(void)
 
     set_health(SERVICE_STORAGE, health);
     set_health(SERVICE_ACCESS, health);
+#ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
+    /* A prepared volume without the device identity: safe mode for this boot, before the
+     * application's init (specification section 5.5). The retained region is not written here. */
+    if (core_started && crux_framework_mgmt_port_identity_missing()) {
+        atomic_store(&fw.safe_mode, true);
+        say(CRUX_LOG_ERROR, "device identity missing: safe mode for this boot");
+    }
+#endif
     if (core_started && atomic_load(&fw.safe_mode)) {
         /* The events run from the core part on, so the boot's safe-mode entry is recorded here. */
         const crux_security_event_t event = {
