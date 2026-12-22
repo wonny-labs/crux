@@ -283,7 +283,7 @@ open name (`components/file/src/file.c`, `crux_file_open_at` and `crux_file_remo
 - A reader that holds a stale file open after `FILES` was lowered makes the removal of that file fail, so every line that
   needs it removed fails until the reader closes it.
 
-In both cases every line that needs the held file, or needs a rotation, fails until the reader closes the file: the line
+In each case, every line that needs the held file, or needs a rotation, fails until the reader closes the file: the line
 is missing from the files, `sink_errors` rises, and the log line is still written. The next line after the close is
 stored. The store does not work around the reader. Creating the next file while the oldest cannot be removed would break
 the bound. Stepping past a held current file would keep the bound, but a reader that holds each new file in turn could
