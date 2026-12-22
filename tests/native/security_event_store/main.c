@@ -32,6 +32,7 @@ static struct fs_mount_t mount = {
 /* Logging is not in this image: the drain's log writes are counted here. */
 static atomic_t log_lines;
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the stubbed library signature.
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
 {
     (void)level;
