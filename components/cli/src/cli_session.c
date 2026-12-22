@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "cli_internal.h"
 
 #include <string.h>
@@ -193,6 +194,10 @@ static void dispatch(crux_cli_call_t *call, size_t length, bool too_long)
     size_t args = count - words;
     if (args < command->min_args || args > command->max_args) {
         say_usage(call, command);
+        return;
+    }
+    if (!crux_cli_registry_guard_allows(command)) {
+        finish_command(call, command, CRUX_CLI_ERR_NOT_READY);
         return;
     }
     finish_command(call, command,

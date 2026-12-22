@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Test compositions. They exist only when Crux builds its own tests, and no public target or provider
 # setting can select them. Each instrumented core adds the test reset hook, and the provider of each
 # fake is chosen at link: a scripted access control, or the real core on its own fake ports.
@@ -22,7 +23,7 @@ add_library(cli_test_scripted STATIC fake_access.c cli_session_test.c)
 target_link_libraries(cli_test_scripted PUBLIC cli_test_core)
 target_compile_options(cli_test_scripted PRIVATE ${CRUX_CLI_TEST_WARNINGS})
 
-foreach(suite IN ITEMS parser registry rejection permissions login ssh_shape fuzz)
+foreach(suite IN ITEMS parser registry module guard rejection permissions login ssh_shape fuzz)
     add_executable(cli_${suite} ${suite}.c)
     target_link_libraries(cli_${suite} PRIVATE cli_test_scripted)
     target_compile_options(cli_${suite} PRIVATE ${CRUX_CLI_TEST_WARNINGS} -UNDEBUG)
