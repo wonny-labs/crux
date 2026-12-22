@@ -242,6 +242,17 @@ static void cancel_cases(void)
     CHECK_INT(0, medium_op_find(MEDIUM_OP_SLOT_WRITE, 0));
     CHECK_INT(CRUX_IMAGE_SLOT_EMPTY, medium_slot_state(1));
 
+    CASE("TR16: a cancel during the header write invalidates the slot once the magic is written");
+    setup(SETUP_IDLE);
+    cancel_phase = CRUX_UPDATE_STATE_STAGED;
+    medium_set_progress_hook(cancel_hook);
+    CHECK_INT(CRUX_UPDATE_ERR_CANCELLED, crux_update_begin(&source));
+    CHECK_INT(CRUX_UPDATE_STATE_FAILED, state_now());
+    CHECK(medium_op_find(MEDIUM_OP_SLOT_WRITE, 0) != 0); /* the magic was written */
+    CHECK_INT(CRUX_IMAGE_SLOT_EMPTY, medium_slot_state(1));
+    CHECK(!status_now().slot_staged);
+    CHECK_INT(0, medium_op_find(MEDIUM_OP_CONTRACT_WRITE, UINT32_MAX));
+
     CASE("TR16: a cancel during the read-back invalidates the staged slot");
     setup(SETUP_IDLE);
     cancel_phase = CRUX_UPDATE_STATE_VERIFIED;
