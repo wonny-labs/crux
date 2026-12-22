@@ -116,7 +116,7 @@ class Permissions(unittest.TestCase):
     def test_only_an_image_with_an_application_record_gives_them(self):
         config = body(c_code(read("framework/src/framework.c")),
                       "static management_port_config_t management_config(void)")
-        self.assertRegex(config, r"if \(crux_framework_cli_port_application_commands\(\)\) \{\s*"
+        self.assertRegex(config, r"if \(crux_framework_cli_port_app_commands\(\)\) \{\s*"
                                  r"config\.grants = application_grants;")
 
 

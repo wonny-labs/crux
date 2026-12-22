@@ -98,7 +98,7 @@ static const cli_modules_port_t modules_port = {
     .app_commands_ssh = APP_COMMANDS_SSH,
 };
 
-bool crux_framework_cli_port_application_commands(void)
+bool crux_framework_cli_port_app_commands(void)
 {
     return crux_framework_cli_modules_have_app(&modules_port);
 }

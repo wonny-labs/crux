@@ -105,6 +105,15 @@ class PortAndZone(unittest.TestCase):
             relative = path.relative_to(ROOT).as_posix()
             if relative.startswith(("build/", "framework/compose/")):
                 continue
+            # Approved behaviour change (module commands, specification section 3.2): a product
+            # module states its command record with CRUX_CLI_MODULE() of <crux/cli_zephyr.h>, so
+            # the commands scenario links the target for its record. No source of it starts a console.
+            if relative == "tests/framework/application/CMakeLists.txt":
+                for source in sorted((path.parent / "src").glob("*.[ch]")):
+                    code = code_of(source.read_text())
+                    self.assertNotIn("crux_cli_serial_start", code, source.name)
+                    self.assertEqual(source.name == "pump_record.c", "crux/cli_zephyr.h" in code, source.name)
+                continue
             with self.subTest(path=relative):
                 self.assertNotIn("crux::cli_zephyr", path.read_text())
 

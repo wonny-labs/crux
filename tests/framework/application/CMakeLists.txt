@@ -4,6 +4,9 @@
 # ../fixture with its own main(), prj.conf and descriptor, built with the framework as a Zephyr module,
 # as a product builds it (criterion 4). This file names no source or include directory of the
 # framework; the fixture reaches it through <crux/app.h>, <crux/app_management.h> and the Kconfig symbols only.
+#
+# CRUX_APPLICATION_SCENARIO=commands builds the commands scenario in its place, with the same
+# prj.conf: a product module that adds commands to the command line (testcase.yaml).
 
 cmake_minimum_required(VERSION 3.20.0)
 list(APPEND DTS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../common")
@@ -20,15 +23,28 @@ if(NOT CONFIG_CRUX_FRAMEWORK_SUPERVISION OR NOT CONFIG_CRUX_FRAMEWORK_REBOOT
                         "injection and the simulated watchdog")
 endif()
 
-target_sources(app PRIVATE src/test_application.c ../fixture/fixture.c ../common/scenario.c
-    ../common/retained_env.c ../common/https.c)
+target_sources(app PRIVATE ../fixture/fixture.c ../common/scenario.c ../common/retained_env.c)
 target_include_directories(app PRIVATE ../common ../fixture)
 target_link_libraries(app PRIVATE crux::framework crux::access crux::file crux::configuration
-    crux::logging crux::tls_certificate)
-# Test-only: Crux's TLS certificate start resolves to __wrap_crux_tls_certificate_start in
-# src/test_application.c, which refuses it in boot 11 and calls Crux's start in the other boots. GNU
-# ld's --wrap, as Zephyr's own native-based tests use it (tests/bsim/bluetooth/host/iso/frag).
-target_link_options(app PUBLIC -Wl,--wrap=crux_tls_certificate_start)
+    crux::logging)
+if(CRUX_APPLICATION_SCENARIO STREQUAL "commands")
+    if(NOT CONFIG_CRUX_FRAMEWORK_CLI_SERIAL OR NOT CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD EQUAL 1)
+        message(FATAL_ERROR "The commands scenario needs the serial command line and safe mode after one fault")
+    endif()
+    # The record of the pump module is in the target app itself: Zephyr links app whole, and it does
+    # not link whole a library that an application makes, so a record there would be lost.
+    target_sources(app PRIVATE src/test_commands.c src/pump.c src/pump_record.c)
+    target_link_libraries(app PRIVATE crux::cli crux::cli_zephyr)
+elseif(NOT CRUX_APPLICATION_SCENARIO)
+    target_sources(app PRIVATE src/test_application.c ../common/https.c)
+    target_link_libraries(app PRIVATE crux::tls_certificate)
+    # Test-only: Crux's TLS certificate start resolves to __wrap_crux_tls_certificate_start in
+    # src/test_application.c, which refuses it in boot 11 and calls Crux's start in the other boots. GNU
+    # ld's --wrap, as Zephyr's own native-based tests use it (tests/bsim/bluetooth/host/iso/frag).
+    target_link_options(app PUBLIC -Wl,--wrap=crux_tls_certificate_start)
+else()
+    message(FATAL_ERROR "Unknown CRUX_APPLICATION_SCENARIO: ${CRUX_APPLICATION_SCENARIO}")
+endif()
 # Test-only: the session creation of Crux Access for channel adapters, which no product reaches,
 # so that the test can make an account of the read-only role. Crux offers no command or route for
 # a second account. PRIVATE to this test image; Crux checks only its public targets for this header.

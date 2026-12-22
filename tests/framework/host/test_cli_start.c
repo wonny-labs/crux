@@ -167,7 +167,7 @@ int main(void)
 #endif
 
     /* Asked before the start, when the roles get their permissions. */
-    CHECK(crux_framework_cli_port_application_commands());
+    CHECK(crux_framework_cli_port_app_commands());
     CHECK(strcmp(calls, "") == 0);
 
     CHECK(crux_framework_cli_port_start(&config) == CLI_PORT_OK);

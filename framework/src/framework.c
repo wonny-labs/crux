@@ -1004,7 +1004,7 @@ static management_port_config_t management_config(void)
     config.parameters = crux_framework_contract_parameters(&fw.app, &config.parameter_count);
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
-    if (crux_framework_cli_port_application_commands()) {
+    if (crux_framework_cli_port_app_commands()) {
         config.grants = application_grants;
         config.grant_count = sizeof application_grants / sizeof application_grants[0];
     }
