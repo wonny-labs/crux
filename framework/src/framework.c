@@ -1050,10 +1050,19 @@ static int phase_storage_and_access(void)
     set_health(SERVICE_ACCESS, health);
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     /* A prepared volume without the device identity: safe mode for this boot, before the
-     * application's init (specification section 5.5). The retained region is not written here. */
-    if (core_started && crux_framework_mgmt_port_identity_absent()) {
+     * application's init (specification section 5.5). A core part that did not finish, such as an
+     * unusable credential store, never checked the identity, so its presence is not established
+     * and the boot fails closed the same way. The retained region is not written here. */
+    const char *identity = NULL;
+
+    if (!core_started) {
+        identity = "device identity not established: safe mode for this boot";
+    } else if (crux_framework_mgmt_port_identity_absent()) {
+        identity = "device identity missing: safe mode for this boot";
+    }
+    if (identity != NULL) {
         atomic_store(&fw.safe_mode, true);
-        say(CRUX_LOG_ERROR, "device identity missing: safe mode for this boot");
+        say(CRUX_LOG_ERROR, identity);
     }
 #endif
     if (core_started && atomic_load(&fw.safe_mode)) {
@@ -1088,10 +1097,12 @@ static int phase_management(void)
         status == MANAGEMENT_PORT_OK || status == MANAGEMENT_PORT_ERR_TLS_CERTIFICATE;
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
     /* The table that the configuration service now holds, for a withdrawal after a release (gap
-     * C20). A release before the table is given waits until it is; the supervisor then retries
-     * the withdrawal once per period, also while the configuration service is busy, until it
-     * succeeds. */
-    if (management_services_started && config.parameters != NULL && config.parameter_count > 0u) {
+     * C20). The service holds it once it started, also when a later step of the services part
+     * refused, so the port says so apart from the part's result. A release before the table is
+     * given waits until it is; the supervisor then retries the withdrawal once per period, also
+     * while the configuration service is busy, until it succeeds. */
+    if (crux_framework_mgmt_port_config_started() && config.parameters != NULL &&
+        config.parameter_count > 0u) {
         given_parameters = config.parameters;
         given_parameter_count = config.parameter_count;
         atomic_store(&parameters_given, true);

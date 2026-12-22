@@ -184,4 +184,10 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void);
 management_port_status_t crux_framework_mgmt_port_withdraw(const void *parameters,
                                                            size_t parameter_count);
 
+/* True once the services part has started the configuration service with the parameter table of
+ * its configuration, also when a later step of that part refused: the service then holds the table,
+ * and a withdrawal after a release needs it. It reads a value and never blocks, so any thread may
+ * call it. */
+bool crux_framework_mgmt_port_config_started(void);
+
 #endif

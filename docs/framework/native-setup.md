@@ -120,11 +120,11 @@ ordinary Twister usage and was not run for this page.
 A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 14 of 14 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 48 of 48 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 16 of 16 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 52 of 52 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 14 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 16 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
@@ -133,13 +133,13 @@ which needs the run-test requirements installed above.
 | `base` | `crux.framework.native_sim.base` |
 | `application` | `crux.framework.native_sim.application` |
 | `application_held` | `crux.framework.native_sim.application_held` |
-| `identity_required` | `crux.framework.native_sim.identity_required` |
+| `identity_required` | `crux.framework.native_sim.identity_required`, `.identity_required.store_unusable` |
 | `interactive` | `crux.framework.native_sim.interactive` |
 | `link_down` | `crux.framework.native_sim.link_down` |
 | `management_listener` | `crux.framework.native_sim.management_listener` |
 | `no_watchdog` | `crux.framework.native_sim.no_watchdog` |
 | `recovery` | `crux.framework.native_sim.recovery` |
-| `serial_only` | `crux.framework.native_sim.serial_only` |
+| `serial_only` | `crux.framework.native_sim.serial_only`, `.serial_only.status_refused` |
 | `storage` | `crux.framework.native_sim.storage` |
 | `storage_port` | `crux.framework.native_sim.storage_port.no_format`, `.store_root_refused` |
 | `time_sync` | `crux.framework.native_sim.time_sync` |

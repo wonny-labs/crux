@@ -8,3 +8,10 @@ common:
 tests:
   crux.framework.native_sim.serial_only:
     timeout: 300
+  # The status service refuses after the configuration service took the application's parameter;
+  # the application's start then fails, and the framework withdraws the parameter.
+  crux.framework.native_sim.serial_only.status_refused:
+    timeout: 300
+    extra_args:
+      - CRUX_SERIAL_ONLY_SCENARIO=status_refused
+      - CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG=y

@@ -201,6 +201,39 @@ class ParameterWithdrawal(unittest.TestCase):
         work = work[:work.index("\n}\n")]
         self.assertIn("withdraw_released_parameters()", work)
 
+    def test_the_port_reports_that_the_configuration_service_holds_the_table(self):
+        # A later step of the services part can refuse after the configuration service took the
+        # table, so the aggregate result of the part cannot say whether a withdrawal is needed.
+        code = c_code(read("framework/src/management_port.h"))
+        self.assertRegex(code, r"bool\s+crux_framework_mgmt_port_config_started\(void\);")
+        zone = c_code(read("framework/compose/access_start.c"))
+        body = zone[zone.index("bool crux_framework_mgmt_port_config_started(void)"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("atomic_load(&configuration_started)", body)
+
+    def test_the_framework_keeps_the_table_whenever_the_configuration_service_took_it(self):
+        code = c_code(read("framework/src/framework.c"))
+        phase = code[code.index("static int phase_management"):]
+        phase = phase[:phase.index("\n}\n")]
+        given = phase.index("atomic_store(&parameters_given, true)")
+        condition = phase[phase.rindex("if (", 0, given):given]
+        self.assertIn("crux_framework_mgmt_port_config_started()", condition)
+        self.assertNotIn("management_services_started", condition)
+
+    def test_the_status_refused_scenario_withdraws_after_a_failed_start(self):
+        cmake = cmake_code(read(f"{SCENARIO}/CMakeLists.txt"))
+        self.assertIn("src/test_status_refused.c", cmake)
+        self.assertIn("-Wl,--wrap=crux_mgmt_status_start", cmake)
+        harness = read(f"{SCENARIO}/testcase.yaml")
+        self.assertIn("crux.framework.native_sim.serial_only.status_refused", harness)
+        self.assertIn("CRUX_SERIAL_ONLY_SCENARIO=status_refused", harness)
+        self.assertIn("CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG=y", harness)
+        code = c_code(read(f"{SCENARIO}/src/test_status_refused.c"))
+        for text in ("__wrap_crux_mgmt_status_start(", "crux_app_parameters_register(",
+                     "crux_config_service_try_read(", "CRUX_CONFIG_SERVICE_ERR_NOT_FOUND",
+                     '"phase device services failed"', '"application parameters withdrawn"'):
+            self.assertIn(text, code)
+
     def test_the_application_scenario_reads_the_released_parameter_as_missing(self):
         source = read("tests/framework/application/src/test_application.c")
         self.assertIn('crux_config_service_try_read("fixture.period"', source)
@@ -259,6 +292,32 @@ class RequireExistingIdentity(unittest.TestCase):
         self.assertLess(phase.index("atomic_store(&fw.safe_mode, true)"),
                         phase.index("FRAMEWORK_EVENT_SAFE_MODE"))
         self.assertIn('"device identity missing: safe mode for this boot"', phase)
+
+    def test_a_core_part_that_did_not_finish_also_enters_safe_mode(self):
+        # Fail closed: without a finished core part (an unusable credential store, for example) the
+        # identity was never checked, so the boot cannot treat it as present.
+        code = c_code(read("framework/src/framework.c"))
+        phase = code[code.index("static int phase_storage_and_access"):]
+        phase = phase[:phase.index("\n}\n")]
+        guard = phase.index("#ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY")
+        block = phase[guard:phase.index("#endif", guard)]
+        self.assertRegex(block, r"if \(!core_started\)")
+        self.assertIn('"device identity not established: safe mode for this boot"', block)
+        self.assertLess(block.index("!core_started"), block.index("atomic_store(&fw.safe_mode, true)"))
+        self.assertLess(guard, phase.index("application_present()"))
+
+    def test_the_store_unusable_scenario_holds_the_application(self):
+        cmake = cmake_code(read(f"{IDENTITY_SCENARIO}/CMakeLists.txt"))
+        self.assertIn("src/test_store_unusable.c", cmake)
+        self.assertIn("-Wl,--wrap=crux_credential_start", cmake)
+        harness = read(f"{IDENTITY_SCENARIO}/testcase.yaml")
+        self.assertIn("crux.framework.native_sim.identity_required.store_unusable", harness)
+        self.assertIn("CRUX_IDENTITY_SCENARIO=store_unusable", harness)
+        code = c_code(read(f"{IDENTITY_SCENARIO}/src/test_store_unusable.c"))
+        for text in ("__wrap_crux_credential_start(", "CRUX_CREDENTIAL_ERR_UNUSABLE",
+                     '"device identity not established: safe mode for this boot"',
+                     '"application held: safe mode"', '"management start refused at credential store"'):
+            self.assertIn(text, code)
 
     def test_the_scenario_turns_the_option_on_with_web_management(self):
         values = conf_values(f"{IDENTITY_SCENARIO}/prj.conf")
