@@ -45,8 +45,13 @@ tidy="${CLANG_TIDY:-clang-tidy-18}"
 native_board='native_sim/native/64'
 # shellcheck source=lib/board.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/board.sh"
+# shellcheck source=lib/zephyr-tree-modules.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/zephyr-tree-modules.sh"
 target_board="$(crux_board_target 'mimxrt1060_evk@B//qspi')"
 zephyr_revision=dccb09599635bdff17633fa7e9dab014b91dce90
+# v4.4.1, whose files the patch was made against: git apply --3way needs them.
+zephyr_patch_base=1f6485eca25431b5ff27ce9a754218c9e559bbbb
+zephyr_url=https://github.com/zephyrproject-rtos/zephyr
 # As in scripts/test-ssh-wolf-settings.sh. See patches/zephyr/README.md.
 patch_url=https://raw.githubusercontent.com/wolfSSL/osp/8c32b060ac6017b1291a6da0875a48637bfb682d/zephyr/4.4/zephyr-tls-4.4.1.patch
 patch_sha256=3d1cc0307bbeea5f000698bca5be717f73fdb8c47e90083b003336364e8fdbda
@@ -145,6 +150,7 @@ run_https() { # profile
     printf 'native_sim result over TLS, %s profile, not device evidence: %s\n' "$short" "$output/https-$short-results.json"
 }
 
+# A depth-1 workspace lacks v4.4.2 and v4.4.1, so the copy fetches them into its own objects.
 prepare_patched_zephyr() {
     local tree="$output/zephyr-wolf" patch="$output/zephyr-tls-4.4.1.patch"
     if [[ ! -d "$tree/.git" ]]; then
@@ -153,6 +159,8 @@ prepare_patched_zephyr() {
         fi
         printf '%s  %s\n' "$patch_sha256" "$patch" | sha256sum --check --quiet
         git clone -q --shared --no-checkout "$workspace/zephyr" "$tree"
+        crux_git_fetch_missing "$tree" "$zephyr_url" "$zephyr_revision" || fail "Zephyr v4.4.2 is not available"
+        crux_git_fetch_missing "$tree" "$zephyr_url" "$zephyr_patch_base" || fail "Zephyr v4.4.1 is not available"
         git -C "$tree" config core.sparseCheckout true
         git -C "$tree" config core.sparseCheckoutCone false
         printf '/*\n!/doc/\n!/tests/\n!/samples/\n' > "$tree/.git/info/sparse-checkout"
@@ -171,7 +179,12 @@ run_target() { # profile
     if [[ "$selected" == wolfssl ]]; then
         prepare_patched_zephyr
         tree="$patched_zephyr"
-        list="$list;$modules/crypto/wolfssl"
+        # The patched v4.4.2 copy builds with the HAL modules that its own west.yml pins.
+        list="$(crux_tree_hal_modules "$workspace" "$tree" "$output/zephyr-wolf-modules")" ||
+            fail "the HAL modules of $tree/west.yml are not available"
+        list="$list;$repo;$modules/crypto/wolfssl"
+        # The image builds the v4.4.2 server core with the header deadline. See patches/zephyr/README.md.
+        ZEPHYR_BASE="$tree" python3 "$repo/tests/native/web_http/test_prepare_header_deadline.py"
         tls_symbol=wolfSSL_accept
     else
         list="$list;$modules/crypto/mbedtls;$modules/crypto/tf-psa-crypto"
