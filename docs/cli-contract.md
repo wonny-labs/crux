@@ -36,7 +36,7 @@ Owner: `components/cli`.
 | Console compositions | `CONFIG_CRUX_CLI_CONSOLE` in `tests/native/cli_console`, the framework's `native_sim` images and `templates/product/app/prj.conf`. `crux_access` needs a composition that lists the PSA ports. |
 | LPUART3 wiring | Compile only (`tests/zephyr/cli_serial_compile`). **Never flashed, and not evidence of a console.** |
 | `status`, `config *`, `device fingerprint` | Not built. They register in a command table when added. |
-| Network recovery command | `crux_network_settings_cli_commands()`: [below](#registering-the-network-recovery-command) |
+| Network commands `network recover`, `network show`, `network set` | `crux_network_settings_cli_commands()`: [below](#registering-the-network-recovery-command) |
 | Physical serial login | Not done. Hardware was not approved. |
 
 ## Structure
@@ -289,18 +289,16 @@ The emit needs no session and does not wait on storage. Nothing else in `compone
 
 ## Registering the network recovery command
 
-The command is `crux_network_settings_cli_commands()` of `<crux/network_settings_cli.h>`: a two-word, serial-only permission command with its own context.
-`NetworkSettings.cli` tests it through the real registry, and `tests/cli/registry.c` tests the shape. It is this entry:
+The table is `crux_network_settings_cli_commands()` of `<crux/network_settings_cli.h>`. It holds three two-word permission commands. Their output and refusals are in the [network settings contract](network-settings-service.md#commands).
+`NetworkSettings.cli` tests them through the real registry, and `tests/cli/registry.c` tests the shape of the recovery command.
 
-```c
-static const crux_cli_command_t commands[] = {
-    CRUX_CLI_COMMAND("network recover", "ignore the saved address at the next boot",
-                     CRUX_CLI_PERMISSION(CRUX_NETWORK_SETTINGS_PERMISSION_WRITE), 0, 0,
-                     CRUX_CLI_CHANNEL_SERIAL, recover, NULL),
-};
-```
+| Command | Permission | Channels | Arguments |
+| --- | --- | --- | --- |
+| `network recover` | `network.write` | Serial only | None |
+| `network show` | `network.read` | Serial and SSH | None |
+| `network set` | `network.write` | Serial and SSH | `<address>/<prefix length> [<gateway>]` |
 
-It needs a session and its permission, so it cannot run before login. It does not exist on SSH, in any form.
+Each needs a session and its permission, so none can run before login. `network recover` does not exist on SSH, in any form.
 A forced password change holds it back, and its failed save reaches the user as one fixed line.
 A command that needs its own wording for a failed save prints it and returns `CRUX_CLI_OK`.
 
