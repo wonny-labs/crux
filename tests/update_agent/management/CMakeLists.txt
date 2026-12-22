@@ -2,10 +2,10 @@
 # The update commands (components/update_agent/management) on the real command line registry with
 # the scripted access control of the command line suites, the real File service over the File fake,
 # and the update agent over the Host fakes of this directory's parent. Built twice: over the default
-# core, and over the core with the security counter check, which adds the counter refusals. The
-# suite wraps the File service's open, read and close and Access's check at link time, which needs
-# the GNU linker's --wrap, as the network settings suites do. All of these exist only when Crux
-# builds its own tests.
+# core, and over the core built with CRUX_UPDATE_AGENT_COUNTER, which adds the cases of that build.
+# The suite wraps the File service's open, read and close and Access's check at link time, which
+# needs the GNU linker's --wrap, as the network settings suites do. All of these exist only when
+# Crux builds its own tests.
 if(NOT (TARGET cli_test_scripted AND TARGET crux_file_service_api AND TARGET crux_file_fake))
     return()
 endif()

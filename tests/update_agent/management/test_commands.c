@@ -10,8 +10,8 @@
  * agent's two reads. Access's check is wrapped too, so that a case can refuse the commands' own
  * check after the registry's check has passed.
  *
- * Built twice: over the default core, and over the core with the security counter check
- * (UPDATE_COMMANDS_COUNTER), which adds the counter cases.
+ * Built twice: over the default core, and over the core built with CRUX_UPDATE_AGENT_COUNTER
+ * (UPDATE_COMMANDS_COUNTER), which adds the cases of that build.
  */
 #include "../../support/child_exit/child_exit.h"
 #include "cli_session_test.h"
@@ -23,6 +23,7 @@
 #include <crux/file_service.h>
 #include <crux/update_agent.h>
 #include <crux/update_agent_cli.h>
+#include <crux_access_adapter.h>
 #include <fake_file.h>
 
 #include <errno.h>
@@ -81,7 +82,9 @@ static unsigned file_reads;     /* Reads of a transfer. */
 static bool flip_after_check;   /* Invert one byte of every read once the slot is erased. */
 static bool fail_after_check;   /* Fail every read once the slot is erased. */
 static bool slot_erased;
-static unsigned deny_check_call; /* Refuse the n-th Access check from now; 0: never. */
+static unsigned deny_check_call;           /* Refuse the n-th Access check from now; 0: never. */
+static unsigned end_session_at_check_call; /* End the session at the n-th check; 0: never. */
+static void end_the_session(void);
 
 crux_file_service_result_t __wrap_crux_file_service_open(crux_access_session_t session,
                                                          const char *area, const char *name,
@@ -98,10 +101,18 @@ crux_file_service_result_t __wrap_crux_file_service_open(crux_access_session_t s
     return result;
 }
 
+/* Set by a case: another session acknowledges the outcome when the apply closes its file, that
+ * is after the agent's call has returned and before the command reports. */
+static bool acknowledge_at_close;
+
 crux_file_service_result_t __wrap_crux_file_service_close(crux_file_service_transfer_t **transfer)
 {
     if (transfer != NULL && *transfer != NULL) {
         --transfers_open;
+    }
+    if (acknowledge_at_close) {
+        acknowledge_at_close = false;
+        CHECK(crux_update_acknowledge() == CRUX_UPDATE_OK);
     }
     return __real_crux_file_service_close(transfer);
 }
@@ -130,15 +141,49 @@ crux_access_result_t __wrap_crux_access_check(crux_access_session_t session, con
         cli_fake_access.check_denials += 1;
         return CRUX_ACCESS_ERR_DENIED;
     }
+    if (end_session_at_check_call != 0u && --end_session_at_check_call == 0u) {
+        end_the_session();
+    }
     return __real_crux_access_check(session, permission);
 }
 // NOLINTEND(bugprone-reserved-identifier)
+
+/* ---- the session's origin, which the command line's fake Access does not provide --------------
+ */
+
+/* Set when a case ends the session: its user, origin and checks then answer SESSION_INVALID. */
+static bool session_ended;
+
+/* Origin SSH, with the session's value as a 4-byte address, so that a record shows its session. */
+crux_access_result_t crux_access_session_origin(crux_access_session_t session, uint8_t *channel,
+                                                uint8_t source[16], uint8_t *source_length)
+{
+    if (session_ended || session.value == 0u) {
+        return CRUX_ACCESS_ERR_SESSION_INVALID;
+    }
+    memset(source, 0, 16u);
+    for (unsigned i = 0; i < 4u; ++i) {
+        source[i] = (uint8_t)(session.value >> (8u * i));
+    }
+    *channel = (uint8_t)CRUX_ACCESS_CHANNEL_SSH;
+    *source_length = 4u;
+    return CRUX_ACCESS_OK;
+}
+
+/* Ends the session of every command: Access then refuses it everywhere, as after a logout. */
+static void end_the_session(void)
+{
+    session_ended = true;
+    cli_fake_access.user_result = CRUX_ACCESS_ERR_SESSION_INVALID;
+    cli_fake_access.check_result = CRUX_ACCESS_ERR_SESSION_INVALID;
+}
 
 /* ---- the recording event port ---------------------------------------------------------------- */
 
 typedef struct {
     crux_update_management_event_t event;
-    crux_access_session_t session;
+    crux_access_session_t session; /* From the actor's address; zero when it names nobody. */
+    char user[CRUX_ACCESS_NAME_SIZE];
     crux_update_result_t reason;
     char source[16];
 } recorded_t;
@@ -147,15 +192,24 @@ static recorded_t recorded[16];
 static unsigned recorded_count;
 
 void crux_update_management_port_event(crux_update_management_event_t event,
-                                       crux_access_session_t session, crux_update_result_t reason,
-                                       const char *source)
+                                       const crux_update_management_actor_t *actor,
+                                       crux_update_result_t reason, const char *area)
 {
     if (recorded_count < sizeof(recorded) / sizeof(recorded[0])) {
         recorded_t *r = &recorded[recorded_count];
+        memset(r, 0, sizeof(*r));
         r->event = event;
-        r->session = session;
+        if (actor != NULL && actor->channel == (uint8_t)CRUX_ACCESS_CHANNEL_SSH &&
+            actor->address_length == 4u) {
+            for (unsigned i = 0; i < 4u; ++i) {
+                r->session.value |= (uint32_t)actor->address[i] << (8u * i);
+            }
+        }
+        if (actor != NULL) {
+            (void)snprintf(r->user, sizeof(r->user), "%s", actor->user);
+        }
         r->reason = reason;
-        (void)snprintf(r->source, sizeof(r->source), "%s", source != NULL ? source : "");
+        (void)snprintf(r->source, sizeof(r->source), "%s", area != NULL ? area : "");
     }
     ++recorded_count;
 }
@@ -215,6 +269,9 @@ static void start_everything(bool start_agent)
     fail_after_check = false;
     slot_erased = false;
     deny_check_call = 0;
+    end_session_at_check_call = 0;
+    session_ended = false;
+    acknowledge_at_close = false;
     recorded_count = 0;
 }
 
@@ -368,6 +425,16 @@ static void the_commands_check_the_permission_themselves(void)
     CHECK(recorded_count == 0u);
 }
 
+/* The one update record of a file that could not be opened: refused, reason source, named. */
+static void expect_open_refusal_recorded(void)
+{
+    CHECK(recorded_count == 1u);
+    CHECK(recorded[0].event == CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED);
+    CHECK(recorded[0].reason == CRUX_UPDATE_ERR_SOURCE);
+    CHECK(strcmp(recorded[0].user, "alice") == 0);
+    CHECK(recorded[0].source[0] == '\0'); /* No area or file name for a refusal. */
+}
+
 static void an_area_the_session_may_not_see_is_refused_by_the_file_service(void)
 {
     start_everything(true);
@@ -381,7 +448,8 @@ static void an_area_the_session_may_not_see_is_refused_by_the_file_service(void)
     CHECK(transfer_opens == 0u && file_reads == 0u);
     CHECK(crux_file_fake_calls(CRUX_FILE_FAKE_READ) == reads);
     expect_slot_and_record_untouched();
-    CHECK(recorded_count == 0u);
+    /* Two records in all: Access's denial and this one. */
+    expect_open_refusal_recorded();
 }
 
 static void an_area_the_session_may_only_write_is_refused_the_same_way(void)
@@ -395,21 +463,46 @@ static void an_area_the_session_may_only_write_is_refused_the_same_way(void)
     CHECK(cli_fake_access.check_denials == 1u);
     CHECK(transfer_opens == 0u && file_reads == 0u);
     expect_slot_and_record_untouched();
-    CHECK(recorded_count == 0u);
+    expect_open_refusal_recorded();
 }
 
-static void a_missing_file_or_area_is_refused(void)
+/* Row 0: no such file; row 1: no such area; row 2: a name the File service refuses. */
+static const struct {
+    const char *line;
+    const char *answer;
+} open_refusals[] = {
+    {"update apply images missing.img", "refused: no such file, or the area may not be read"},
+    {"update apply nowhere " IMAGE_FILE, "refused: no such file, or the area may not be read"},
+    {"update apply images ../" IMAGE_FILE, "refused: not a valid area or file name"},
+};
+static size_t open_refusal_row;
+
+static void a_file_that_cannot_be_opened_is_refused_and_recorded(void)
 {
     start_everything(true);
     grant_operator();
-    CHECK(run("update apply images missing.img") == 1);
-    CHECK(said("refused: no such file, or the area may not be read"));
-    CHECK(run("update apply nowhere " IMAGE_FILE) == 1);
-    CHECK(said("refused: no such file, or the area may not be read"));
-    CHECK(run("update apply images ../" IMAGE_FILE) == 1);
-    CHECK(said("refused: not a valid area or file name"));
+    put_image(1, 1, 0);
+    unsigned denials = cli_fake_access.check_denials;
+    CHECK(run(open_refusals[open_refusal_row].line) == 1);
+    CHECK(said(open_refusals[open_refusal_row].answer));
+    CHECK(cli_fake_access.check_denials == denials); /* No Access record. */
     CHECK(transfer_opens == 0u);
     expect_slot_and_record_untouched();
+    expect_open_refusal_recorded();
+}
+
+static void a_session_that_ends_before_the_open_is_still_named(void)
+{
+    start_everything(true);
+    grant_operator();
+    put_image(1, 1, 0);
+    /* The registry's check and the command's own pass; the File service's open sees the end. */
+    end_session_at_check_call = 3u;
+    CHECK(run("update apply images " IMAGE_FILE) == 1);
+    CHECK(session_ended);
+    CHECK(transfer_opens == 0u && file_reads == 0u);
+    expect_slot_and_record_untouched();
+    expect_open_refusal_recorded();
 }
 
 /* ---- criterion 4 -------------------------------------------------------------------------------
@@ -420,6 +513,10 @@ typedef struct {
     crux_update_result_t reason;
     const char *message;
 } refusal_t;
+
+/* The words of every refusal that has no words of its own. */
+#define TEXT_OTHER_REFUSAL "refused: the update agent refused the image"
+#define TEXT_OTHER_FAILURE "failed: the update agent stopped the attempt"
 
 /* Applies the file as it is and checks a refusal: its own words, nothing written, one event. */
 static void expect_refusal(const refusal_t *row)
@@ -449,20 +546,21 @@ static const refusal_t refusals[] = {
     {"hash", CRUX_UPDATE_ERR_HASH, "refused: the image hash does not match"},
     {"signature", CRUX_UPDATE_ERR_SIGNATURE,
      "refused: the signature is missing or not from a trusted key"},
-    {"counter", CRUX_UPDATE_ERR_COUNTER, "refused: the security counter is below the minimum"},
-    {"counter store", CRUX_UPDATE_ERR_COUNTER_IO,
-     "refused: the stored security counter could not be read"},
+    {"optional check", CRUX_UPDATE_ERR_COUNTER, TEXT_OTHER_REFUSAL},
+    {"optional check store", CRUX_UPDATE_ERR_COUNTER_IO, TEXT_OTHER_REFUSAL},
     {"on trial", CRUX_UPDATE_ERR_NOT_CONFIRMED,
      "refused: the running image is on trial, confirm it first"},
     {"busy", CRUX_UPDATE_ERR_BUSY,
      "busy: an update command is running, or a test boot is already requested"},
 };
 
+/* Each refusal that has words of its own has different words; the others share one text. */
 static void each_refusal_has_its_own_words(void)
 {
     for (size_t i = 0; i < sizeof(refusals) / sizeof(refusals[0]); ++i) {
         for (size_t j = i + 1u; j < sizeof(refusals) / sizeof(refusals[0]); ++j) {
-            CHECK(strcmp(refusals[i].message, refusals[j].message) != 0);
+            CHECK(strcmp(refusals[i].message, refusals[j].message) != 0 ||
+                  strcmp(refusals[i].message, TEXT_OTHER_REFUSAL) == 0);
         }
     }
 }
@@ -514,7 +612,7 @@ static void refused_by_its_check(void)
     case 7:
         medium_counter_set(MEDIUM_COUNTER_OK, 5u);
         CHECK(crux_update_start(&medium_config) == CRUX_UPDATE_OK);
-        put_image(1, 1, 0); /* Its counter is 1. */
+        put_image(1, 1, 0);
         break;
     default:
         medium_counter_set(MEDIUM_COUNTER_IO, 0u);
@@ -662,6 +760,150 @@ static void a_file_that_cannot_be_read_while_checking_is_refused(void)
     expect_all_transfers_closed();
 }
 
+/* ---- refused or failed: decided by what happened in this call ---------------------------------
+ */
+
+/* A failed attempt: the attempt record cannot be stored, so the state is FAILED. */
+static void to_failed(void)
+{
+    start_everything(true);
+    grant_operator();
+    put_image(1, 1, 0);
+    medium_record_fail_next_store(true);
+    CHECK(run("update apply images " IMAGE_FILE) == 1);
+    CHECK(status_now().state == CRUX_UPDATE_STATE_FAILED);
+    recorded_count = 0;
+}
+
+/* Row 0 fails the first read of the check; row 1 a read inside its front-to-back pass. */
+static unsigned check_read_skip;
+
+static void a_check_refusal_after_a_failed_attempt_is_a_refusal(void)
+{
+    to_failed();
+    unsigned reads = file_reads;
+    crux_file_fake_fail(CRUX_FILE_FAKE_READ, check_read_skip, CRUX_FILE_ERR_IO);
+    CHECK(run("update apply images " IMAGE_FILE) == 1);
+    CHECK(file_reads - reads == check_read_skip + 1u);
+    CHECK(said("refused: the file could not be read"));
+    CHECK(!said("failed:"));
+    CHECK(status_now().state == CRUX_UPDATE_STATE_FAILED); /* A refusal changes nothing. */
+    CHECK(recorded_count == 1u);
+    CHECK(recorded[0].event == CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED);
+    CHECK(recorded[0].reason == CRUX_UPDATE_ERR_SOURCE);
+    expect_all_transfers_closed();
+}
+
+static void a_failure_stays_a_failure_when_another_session_acknowledges_it(void)
+{
+    start_everything(true);
+    grant_operator();
+    put_image(1, 1, 0);
+    fail_after_check = true;
+    medium_set_progress_hook(note_erase);
+    acknowledge_at_close = true;
+    CHECK(run("update apply images " IMAGE_FILE) == 1);
+    CHECK(!acknowledge_at_close);
+    CHECK(status_now().state == CRUX_UPDATE_STATE_IDLE); /* The other session's acknowledge. */
+    CHECK(said("failed: the file could not be read while staging"));
+    CHECK(recorded_count == 1u);
+    CHECK(recorded[0].event == CRUX_UPDATE_MANAGEMENT_EVENT_FAILED);
+    CHECK(recorded[0].reason == CRUX_UPDATE_ERR_SOURCE);
+    expect_all_transfers_closed();
+}
+
+#if defined(UPDATE_COMMANDS_COUNTER)
+static void a_store_refusal_after_a_failed_attempt_is_a_refusal(void)
+{
+    to_failed();
+    medium_counter_set(MEDIUM_COUNTER_IO, 0u);
+    CHECK(run("update apply images " IMAGE_FILE) == 1);
+    CHECK(said(TEXT_OTHER_REFUSAL));
+    CHECK(!said("failed:"));
+    CHECK(status_now().state == CRUX_UPDATE_STATE_FAILED);
+    CHECK(recorded_count == 1u);
+    CHECK(recorded[0].event == CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED);
+    CHECK(recorded[0].reason == CRUX_UPDATE_ERR_COUNTER_IO);
+    expect_all_transfers_closed();
+}
+
+static void a_store_failure_stays_a_failure_when_another_session_acknowledges_it(void)
+{
+    start_everything(false);
+    grant_operator();
+    medium_counter_set(MEDIUM_COUNTER_EMPTY, 0u);
+    CHECK(crux_update_start(&medium_config) == CRUX_UPDATE_OK);
+    put_image(1, 1, 0);
+    medium_counter_fail_next_store(true);
+    acknowledge_at_close = true;
+    CHECK(run("update apply images " IMAGE_FILE) == 1);
+    CHECK(!acknowledge_at_close);
+    CHECK(status_now().state == CRUX_UPDATE_STATE_IDLE);
+    CHECK(said(TEXT_OTHER_FAILURE));
+    expect_slot_and_record_untouched();
+    CHECK(run("update status") == 0);
+    CHECK(!said("counter") && !said("minimum"));
+    CHECK(recorded_count == 1u);
+    CHECK(recorded[0].event == CRUX_UPDATE_MANAGEMENT_EVENT_FAILED);
+    CHECK(recorded[0].reason == CRUX_UPDATE_ERR_COUNTER_IO);
+    expect_all_transfers_closed();
+}
+#endif
+
+/* ---- criterion 8: a session that ends during an apply is still named --------------------------
+ */
+
+static crux_update_state_t end_in_phase;
+
+static void end_the_session_in_phase(crux_update_state_t phase, uint32_t done, uint32_t total)
+{
+    (void)done;
+    (void)total;
+    if (phase == end_in_phase && !session_ended) {
+        end_the_session();
+    }
+}
+
+static void expect_named_record(crux_update_management_event_t event, crux_update_result_t reason)
+{
+    CHECK(recorded_count == 1u);
+    CHECK(recorded[0].event == event);
+    CHECK(recorded[0].reason == reason);
+    CHECK(strcmp(recorded[0].user, "alice") == 0);
+    CHECK(recorded[0].session.value == CLI_FAKE_ACCESS_SESSION.value);
+}
+
+static void a_session_that_ends_during_the_write_is_still_named(void)
+{
+    start_everything(true);
+    grant_operator();
+    put_image(1, 1, 0);
+    end_in_phase = CRUX_UPDATE_STATE_BODY_WRITTEN;
+    medium_set_progress_hook(end_the_session_in_phase);
+    CHECK(run("update apply images " IMAGE_FILE) == 1);
+    CHECK(session_ended);
+    /* The File service refuses the reads of an ended session, so the attempt fails. */
+    CHECK(said("failed: the file could not be read while staging"));
+    CHECK(status_now().state == CRUX_UPDATE_STATE_FAILED);
+    expect_named_record(CRUX_UPDATE_MANAGEMENT_EVENT_FAILED, CRUX_UPDATE_ERR_SOURCE);
+    expect_all_transfers_closed();
+}
+
+static void a_session_that_ends_during_the_read_back_is_still_named(void)
+{
+    start_everything(true);
+    grant_operator();
+    put_image(1, 1, 0);
+    end_in_phase = CRUX_UPDATE_STATE_VERIFIED;
+    medium_set_progress_hook(end_the_session_in_phase);
+    CHECK(run("update apply images " IMAGE_FILE) == 0);
+    CHECK(session_ended);
+    CHECK(status_now().state == CRUX_UPDATE_STATE_WAITING_RESET);
+    expect_named_record(CRUX_UPDATE_MANAGEMENT_EVENT_REQUESTED, CRUX_UPDATE_OK);
+    CHECK(strcmp(recorded[0].source, "images") == 0);
+    expect_all_transfers_closed();
+}
+
 /* ---- criterion 6: a second session during an attempt ------------------------------------------
  */
 
@@ -749,7 +991,9 @@ static void a_second_session_reads_the_status_and_cancels(void)
     CHECK(said("busy: an update command is running, or a test boot is already requested"));
     CHECK(transfers_open == 1); /* Only the first session's file is open now. */
     CHECK(run("update cancel") == 0);
-    CHECK(said("cancel requested"));
+    /* The agent may already be past its last cancel point, so the answer promises nothing. */
+    CHECK(said("cancel requested: check 'update status' for the result\n"));
+    CHECK(!said("stops before the test boot"));
 
     set_flag(&released);
     CHECK(pthread_join(thread, NULL) == 0);
@@ -904,7 +1148,15 @@ int main(void)
              an_area_the_session_may_not_see_is_refused_by_the_file_service);
     run_case("an area the session may only write is refused the same way",
              an_area_the_session_may_only_write_is_refused_the_same_way);
-    run_case("a missing file or area is refused", a_missing_file_or_area_is_refused);
+    for (open_refusal_row = 0; open_refusal_row < 3u; ++open_refusal_row) {
+        char name[96];
+        (void)snprintf(name, sizeof(name),
+                       "a file that cannot be opened is refused and recorded: %s",
+                       open_refusals[open_refusal_row].line);
+        run_case(name, a_file_that_cannot_be_opened_is_refused_and_recorded);
+    }
+    run_case("a session that ends before the open is still named",
+             a_session_that_ends_before_the_open_is_still_named);
     run_case("each refusal has its own words", each_refusal_has_its_own_words);
 #if defined(UPDATE_COMMANDS_COUNTER)
     const size_t check_rows = 9u;
@@ -926,6 +1178,24 @@ int main(void)
              a_file_that_cannot_be_read_while_staging_fails_the_attempt);
     run_case("a file that cannot be read while checking is refused",
              a_file_that_cannot_be_read_while_checking_is_refused);
+    check_read_skip = 0u;
+    run_case("a check refusal after a failed attempt is a refusal",
+             a_check_refusal_after_a_failed_attempt_is_a_refusal);
+    check_read_skip = 6u;
+    run_case("a check refusal inside the check pass after a failed attempt is a refusal",
+             a_check_refusal_after_a_failed_attempt_is_a_refusal);
+    run_case("a failure stays a failure when another session acknowledges it",
+             a_failure_stays_a_failure_when_another_session_acknowledges_it);
+#if defined(UPDATE_COMMANDS_COUNTER)
+    run_case("a store refusal after a failed attempt is a refusal",
+             a_store_refusal_after_a_failed_attempt_is_a_refusal);
+    run_case("a store failure stays a failure when another session acknowledges it",
+             a_store_failure_stays_a_failure_when_another_session_acknowledges_it);
+#endif
+    run_case("a session that ends during the write is still named",
+             a_session_that_ends_during_the_write_is_still_named);
+    run_case("a session that ends during the read-back is still named",
+             a_session_that_ends_during_the_read_back_is_still_named);
     run_case("a second session reads the status and cancels",
              a_second_session_reads_the_status_and_cancels);
     run_case("cancel with nothing running is refused", cancel_with_nothing_running_is_refused);

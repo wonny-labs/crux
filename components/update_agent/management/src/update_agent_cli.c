@@ -35,10 +35,28 @@ static bool allowed(crux_cli_call_t *call, const char *permission)
     return crux_access_check(crux_cli_session(call), permission) == CRUX_ACCESS_OK;
 }
 
+/*
+ * Copies who runs the command from its session, right after the permission check and before the
+ * file or the agent is used, so that a session that ends while the command runs still leaves a
+ * named record. A session that has already ended leaves it empty.
+ */
+static void actor_of(crux_cli_call_t *call, crux_update_management_actor_t *actor)
+{
+    crux_access_session_t session = crux_cli_session(call);
+    memset(actor, 0, sizeof(*actor));
+    if (crux_access_session_origin(session, &actor->channel, actor->address,
+                                   &actor->address_length) != CRUX_ACCESS_OK) {
+        actor->channel = 0;
+        actor->address_length = 0;
+    }
+    if (crux_access_session_user(session, actor->user, sizeof(actor->user)) != CRUX_ACCESS_OK) {
+        actor->user[0] = '\0';
+    }
+}
+
 /* ---- update apply ---------------------------------------------------------------------------- */
 
-/* The words of a refusal or failure of crux_update_begin(). @p failed: the state after it is
- * FAILED, so the attempt had passed its checks. */
+/* The words of a refusal or failure of crux_update_begin(). @p failed: after_checks(). */
 static const char *begin_text(crux_update_result_t result, bool failed)
 {
     switch (result) {
@@ -67,11 +85,6 @@ static const char *begin_text(crux_update_result_t result, bool failed)
         return "refused: the image hash does not match\n";
     case CRUX_UPDATE_ERR_SIGNATURE:
         return "refused: the signature is missing or not from a trusted key\n";
-    case CRUX_UPDATE_ERR_COUNTER:
-        return "refused: the security counter is below the minimum\n";
-    case CRUX_UPDATE_ERR_COUNTER_IO:
-        return failed ? "failed: the security counter minimum could not be stored\n"
-                      : "refused: the stored security counter could not be read\n";
     case CRUX_UPDATE_ERR_RECORD:
         return "failed: the attempt record could not be stored\n";
     case CRUX_UPDATE_ERR_ERASE:
@@ -84,16 +97,33 @@ static const char *begin_text(crux_update_result_t result, bool failed)
         return "failed: the test boot could not be requested\n";
     case CRUX_UPDATE_ERR_CANCELLED:
         return "cancelled: the attempt stopped before the test boot\n";
-    case CRUX_UPDATE_OK:
-    case CRUX_UPDATE_ERR_INVALID_ARGUMENT:
-    case CRUX_UPDATE_ERR_IO:
     default:
-        return "failed: the update agent refused the request\n";
+        return failed ? "failed: the update agent stopped the attempt\n"
+                      : "refused: the update agent refused the image\n";
+    }
+}
+
+/*
+ * Whether a source or store error of crux_update_begin() came after every check passed. It is
+ * decided by what the file source saw in this call, never by the agent's state afterwards, which
+ * may have been FAILED before the call or changed by another session since. A source error is a
+ * failure when a read of the write pass failed. A store error is a failure when the check pass read
+ * the whole file, because before that the agent refuses before it reads the file at all.
+ */
+static bool after_checks(crux_update_result_t result, const update_file_source_t *file)
+{
+    switch (result) {
+    case CRUX_UPDATE_ERR_SOURCE:
+        return update_file_source_write_failed(file);
+    case CRUX_UPDATE_ERR_COUNTER_IO:
+        return update_file_source_checked(file);
+    default:
+        return false;
     }
 }
 
 /* A refusal leaves the slot and the record as they were; a failure came after the checks. Source
- * and counter store errors can be either, so the state after the call decides. */
+ * and store errors can be either, as after_checks() decides. */
 static crux_update_management_event_t begin_event(crux_update_result_t result, bool failed)
 {
     switch (result) {
@@ -142,35 +172,30 @@ static crux_cli_result_t apply(crux_cli_call_t *call, size_t argc, const char *c
 {
     (void)argc;
     (void)context;
-    crux_access_session_t session = crux_cli_session(call);
     if (!allowed(call, CRUX_UPDATE_PERMISSION_INSTALL)) {
         return CRUX_CLI_ERR_DENIED;
     }
+    crux_update_management_actor_t actor;
+    actor_of(call, &actor);
     update_file_source_t state;
     crux_update_source_t source;
     crux_file_service_result_t opened =
-        update_file_source_open(&state, session, argv[0], argv[1], &source);
+        update_file_source_open(&state, crux_cli_session(call), argv[0], argv[1], &source);
     if (opened != CRUX_FILE_SERVICE_OK) {
+        /* Every refused open is recorded here. The File service records only a denied
+         * permission, through Access, so that refusal leaves two records. */
+        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, &actor,
+                                          CRUX_UPDATE_ERR_SOURCE, NULL);
         const char *text = open_text(opened);
-        if (text == NULL) {
-            return CRUX_CLI_ERR_DENIED;
-        }
-        /* Access and the File service record their own refusals of the session. */
-        if (opened != CRUX_FILE_SERVICE_ERR_NOT_FOUND && opened != CRUX_FILE_SERVICE_ERR_DENIED) {
-            crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, session,
-                                              CRUX_UPDATE_ERR_SOURCE, NULL);
-        }
-        return fail(call, text);
+        return text == NULL ? CRUX_CLI_ERR_DENIED : fail(call, text);
     }
     crux_update_result_t result = crux_update_begin(&source);
     update_file_source_close(&state);
 
-    crux_update_status_t status;
-    bool failed = crux_update_status_get(&status) == CRUX_UPDATE_OK &&
-                  status.state == CRUX_UPDATE_STATE_FAILED;
+    bool failed = after_checks(result, &state);
     crux_update_management_event_t event = begin_event(result, failed);
     crux_update_management_port_event(
-        event, session, result, event == CRUX_UPDATE_MANAGEMENT_EVENT_REQUESTED ? argv[0] : NULL);
+        event, &actor, result, event == CRUX_UPDATE_MANAGEMENT_EVENT_REQUESTED ? argv[0] : NULL);
     if (result == CRUX_UPDATE_OK) {
         return say(call, "image checked and staged: a restart boots the image on trial, then run "
                          "'update confirm'\n");
@@ -192,13 +217,13 @@ static const char *state_name(crux_update_state_t state)
 static const char *result_name(crux_update_result_t result)
 {
     static const char *const names[] = {
-        "ok",      "invalid argument", "not ready",    "busy",    "not confirmed", "state",
-        "source",  "format",           "load address", "length",  "too large",     "not newer",
-        "hash",    "signature",        "record",       "erase",   "write",         "verify",
-        "request", "cancelled",        "io",           "counter", "counter io",
+        "ok",      "invalid argument", "not ready",    "busy",   "not confirmed", "state",
+        "source",  "format",           "load address", "length", "too large",     "not newer",
+        "hash",    "signature",        "record",       "erase",  "write",         "verify",
+        "request", "cancelled",        "io",
     };
     size_t index = (size_t)(-(int)result);
-    return result <= 0 && index < sizeof(names) / sizeof(names[0]) ? names[index] : "unknown";
+    return result <= 0 && index < sizeof(names) / sizeof(names[0]) ? names[index] : "other";
 }
 
 static const char *outcome_name(crux_image_outcome_t outcome)
@@ -259,12 +284,6 @@ static crux_cli_result_t status(crux_cli_call_t *call, size_t argc, const char *
         result =
             say(call, "note: a staged image remains; the bootloader erases it at the restart\n");
     }
-    if (result == CRUX_CLI_OK && s.stored_minimum_reset) {
-        result = say(call, "note: the stored security counter minimum was reset at this boot\n");
-    }
-    if (result == CRUX_CLI_OK && s.stored_minimum_behind) {
-        result = say(call, "note: the stored security counter minimum is not yet written\n");
-    }
     return result;
 }
 
@@ -276,18 +295,19 @@ static crux_cli_result_t confirm(crux_cli_call_t *call, size_t argc, const char 
     (void)argc;
     (void)argv;
     (void)context;
-    crux_access_session_t session = crux_cli_session(call);
     if (!allowed(call, CRUX_UPDATE_PERMISSION_INSTALL)) {
         return CRUX_CLI_ERR_DENIED;
     }
+    crux_update_management_actor_t actor;
+    actor_of(call, &actor);
     crux_update_result_t result = crux_update_confirm();
     switch (result) {
     case CRUX_UPDATE_OK:
-        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_CONFIRMED, session, result,
+        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_CONFIRMED, &actor, result,
                                           NULL);
         return say(call, "running image confirmed\n");
     case CRUX_UPDATE_ERR_IO:
-        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_FAILED, session, result,
+        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_FAILED, &actor, result,
                                           NULL);
         return fail(call, "failed: the confirmation could not be written, run the command again\n");
     case CRUX_UPDATE_ERR_STATE:
@@ -333,15 +353,17 @@ static crux_cli_result_t cancel(crux_cli_call_t *call, size_t argc, const char *
     (void)argc;
     (void)argv;
     (void)context;
-    crux_access_session_t session = crux_cli_session(call);
     if (!allowed(call, CRUX_UPDATE_PERMISSION_INSTALL)) {
         return CRUX_CLI_ERR_DENIED;
     }
+    crux_update_management_actor_t actor;
+    actor_of(call, &actor);
     switch (crux_update_cancel()) {
     case CRUX_UPDATE_OK:
-        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_CANCELLED, session,
+        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_CANCELLED, &actor,
                                           CRUX_UPDATE_OK, NULL);
-        return say(call, "cancel requested: the attempt stops before the test boot\n");
+        /* The agent stops only if it has not yet passed its last cancel point. */
+        return say(call, "cancel requested: check 'update status' for the result\n");
     case CRUX_UPDATE_ERR_STATE:
         return fail(call, "refused: no attempt is running\n");
     case CRUX_UPDATE_ERR_NOT_READY:
@@ -368,7 +390,7 @@ static const crux_cli_command_t commands[] = {
     CRUX_CLI_COMMAND("update acknowledge", "clear the reported outcome of the last update",
                      CRUX_CLI_PERMISSION(CRUX_UPDATE_PERMISSION_INSTALL), 0, 0, UPDATE_CHANNELS,
                      acknowledge, NULL),
-    CRUX_CLI_COMMAND("update cancel", "stop a running update before its test boot",
+    CRUX_CLI_COMMAND("update cancel", "ask a running update to stop before its test boot",
                      CRUX_CLI_PERMISSION(CRUX_UPDATE_PERMISSION_INSTALL), 0, 0, UPDATE_CHANNELS,
                      cancel, NULL),
 };
