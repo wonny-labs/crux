@@ -139,7 +139,7 @@ Half of `auth_timeout_ms` is a *project-specific* value. It gives a login time t
 
 ## Waiting for a client
 
-A worker waits in `read`, in `write` and between SFTP requests. **Each wait ends on the clock, whatever the client sends or does not read.** The rule is in [`crux_ssh_wait.c`](../components/ssh/src/crux_ssh_wait.c), which names no SSH library type, so the Host tests it: `Ssh.wait`. On wolfSSH, cases of `scripts/test-ssh-provider.sh` add the following. `write_timeout_during_flood` and `sftp_ends_between_requests` have not run yet.
+A worker waits in `read`, in `write` and between SFTP requests. **Each wait ends on the clock, whatever the client sends or does not read.** The rule is in [`crux_ssh_wait.c`](../components/ssh/src/crux_ssh_wait.c), which names no SSH library type, so the Host tests it: `Ssh.wait`. On wolfSSH, cases of `scripts/test-ssh-provider.sh` add the following. All 57 cases of the script passed on Linux at `3c22d93a`.
 
 | Case | What it shows |
 | --- | --- |

@@ -65,7 +65,7 @@ Read from `crux_ssh_wolf_provider.c` as merged in #265 (`af4c9e6`), and run thro
 | `max_connections` | The image uses 4 | `CRUX_SSH_SFTP_SESSIONS_MAX` is 4, and a composition keeps it at least as large |
 | `CRUX_SSH_SFTP_FILE_SERVICE` | The composition sets it before including `wolf_ssh_settings.cmake` | Without it SFTP is refused, and #192's own image, with its stand-ins, is unaffected: its `sftp_reaches_the_stand_in` and `repository_stand_ins_refuse` still pass with this branch merged |
 
-> Note, 22 December 2026: the rule for `session_alive` has changed since. The current one is in [How this fits the wolfSSH provider](sftp-design.md#how-this-fits-the-wolfssh-provider). The case `limits_hold_whatever_the_client_does` for it has no recorded run yet.
+> Note, 22 December 2026: the rule for `session_alive` has changed since. The current one is in [How this fits the wolfSSH provider](sftp-design.md#how-this-fits-the-wolfssh-provider). The case `limits_hold_whatever_the_client_does` for it passed on Linux at `5d113305`, through `scripts/test-ssh-sftp-native.sh` and `scripts/test-ssh-sftp-openssh.sh`.
 
 #### Simulation figures
 
