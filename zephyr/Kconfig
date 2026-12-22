@@ -897,12 +897,14 @@ config CRUX_ACCESS
 	  the portable targets crux::access, crux::credential_store and crux::security_event for their
 	  public headers (Experimental).
 
-	  The image needs the Mbed profile of PSA Crypto (CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS, with the
-	  locks of CONFIG_CRUX_PSA_THREADING, and the algorithms of profile-psa.conf), a Crux File
-	  provider for the store's two roots, Crux Logging for the events, and CONFIG_HWINFO for the
-	  device ID. The configuration refuses a missing profile, locks, File
-	  provider, Logging or HWINFO by name; a missing algorithm is not checked and fails at run time. No SSH provider and
-	  no other PSA profile is part of this symbol.
+	  The image needs a PSA Crypto provider of one of the two profiles, with locks for concurrent
+	  callers and the algorithms of profile-psa.conf: on the Mbed profile,
+	  CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS with the locks of CONFIG_CRUX_PSA_THREADING; on the other
+	  profile, the provider and lock that docs/management-in-a-product.md names. It also needs a
+	  Crux File provider for the store's two roots, Crux Logging for the events, and CONFIG_HWINFO
+	  for the device ID. The configuration refuses another provider, missing locks, File provider,
+	  Logging or HWINFO by name; a missing algorithm is not checked and fails at run time. No SSH
+	  provider is part of this symbol.
 
 config CRUX_CREDENTIAL
 	bool
