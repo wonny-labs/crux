@@ -87,8 +87,12 @@ ssh_port_status_t crux_framework_ssh_port_start(void)
 #endif
     const crux_status_t status = crux_ssh_start();
 
-    if (status == CRUX_ERR_NO_DATA || status == CRUX_ERR_NOT_READY) {
+    /* <crux/ssh_zephyr.h>: no host key from the store, or Access not initialised. */
+    if (status == CRUX_ERR_NO_DATA) {
         return refused("host key", (int)status, SSH_PORT_ERR_HOST_KEY);
+    }
+    if (status == CRUX_ERR_NOT_READY) {
+        return refused("access", (int)status, SSH_PORT_ERR_SERVER);
     }
     if (status != CRUX_OK) {
         return refused("server", (int)status, SSH_PORT_ERR_SERVER);
