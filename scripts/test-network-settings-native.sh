@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # The Zephyr apply port of the network settings service on native_sim/native/64
 # (tests/network_settings/zephyr): the boot's defaults on the default interface, the saved set that
-# the boot after a `network set` applies in their place, a repeated apply, no running values without
-# an address, and refused arguments. Software evidence only: the interface is the loopback one, so no
+# the boot after a `network set` applies in their place, a repeated apply, a link-local address, a
+# failed add and a netmask set elsewhere followed by the fallback, no running values without an
+# address, and refused arguments. Software evidence only: the interface is the loopback one, so no
 # address reaches another host, and nothing runs on a board.
 #
 #   scripts/test-network-settings-native.sh
@@ -32,7 +33,7 @@ mkdir -p "$(dirname "$out")"
 python3 - "$out/twister.json" <<'PY'
 import json, sys
 suites = json.load(open(sys.argv[1]))["testsuites"]
-expected = 5
+expected = 8
 names = [s["name"].rsplit("/", 1)[-1] for s in suites]
 if names != ["crux.network_settings.apply_zephyr"]:
     sys.exit(f"expected the one configuration crux.network_settings.apply_zephyr, got {names}")

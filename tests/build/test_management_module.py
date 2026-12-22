@@ -437,6 +437,7 @@ class Slice3CMakeTest(unittest.TestCase):
         block = kconfig_blocks()["CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR"]
         self.assertRegex(block, r"depends on [^\n]*!CRUX_NETWORK_SETTINGS_NO_APPLY\b")
         self.assertRegex(block, r"depends on [^\n]*\bNET_NATIVE_IPV4\b")
+        self.assertRegex(block, r"depends on [^\n]*!NET_IPV4_AUTO\b")
 
     def test_reboot_is_refused_without_system(self):
         text = MODULE_CMAKE.read_text()

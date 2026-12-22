@@ -1000,12 +1000,14 @@ config CRUX_NETWORK_SETTINGS_NO_APPLY
 config CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR
 	bool "Network settings apply port on the default Zephyr interface [EXPERIMENTAL]"
 	depends on CRUX_NETWORK_SETTINGS && NET_NATIVE_IPV4 && !CRUX_NETWORK_SETTINGS_NO_APPLY
+	depends on !NET_IPV4_AUTO
 	help
 	  Experimental. Builds Crux's implementation of the apply port of
 	  <crux/network_settings_apply_port.h> on the default interface (net_if_get_default()): at boot
-	  it stops DHCPv4 if the image has it, removes every IPv4 address that is not link-local, adds
-	  the decided address as a manual address with its netmask, and sets or clears the gateway. It
-	  reads the running values from the same interface. Set at most one of this symbol,
+	  it stops DHCPv4 if the image has it, removes every IPv4 address, adds the decided address as
+	  a manual address with its netmask, and sets or clears the gateway. It reads the running
+	  values from the same interface. IPv4 autoconfiguration would add a second address beside
+	  the settings, so the two cannot be set together. Set at most one of this symbol,
 	  CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY and an application's own port: two definitions of one
 	  symbol do not link. See docs/network-settings-service.md.
 
