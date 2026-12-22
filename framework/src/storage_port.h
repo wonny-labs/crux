@@ -117,9 +117,11 @@ storage_port_status_t crux_framework_storage_port_files_bind(void);
  * calls, not with Crux File, so they see every entry of any type and any name; a Crux File listing
  * shows only regular files whose names it can decode. They bind nothing, create nothing and need no
  * File root to be bound. relative is a path below that directory, with "/" between names, and ""
- * for the directory itself. The file systems that Zephyr mounts have no symbolic links, so no path
- * leads out of the directory through a link. They keep their state in static storage and are not
- * reentrant: the factory reset, on the reboot thread, is their only caller.
+ * for the directory itself. The file systems that Crux File supports have no symbolic links, so no
+ * path leads out of the directory through a link. No File handle may write to either directory
+ * once the reset has started: the framework refuses the reset while the application runs, and
+ * stops SSH first. They keep their state in static storage and are not reentrant: the factory
+ * reset, on the reboot thread, is their only caller.
  *
  * first_entry: the first entry of the directory at relative, "." and ".." left out. It writes the
  * entry's name into name (capacity bytes) and whether it is a directory, or sets *end when the

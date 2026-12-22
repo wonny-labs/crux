@@ -195,6 +195,27 @@ class Zone(unittest.TestCase):
         self.assertIn("const management_port_status_t result = factory_reset();", planned)
         self.assertEqual(1, code.count("crux_framework_mgmt_port_factory_reset()"))
 
+    def test_a_factory_reset_removes_nothing_while_the_application_runs(self):
+        # A stop that returned an error leaves the contract in APP_RUNNING, and the supervisor's
+        # latch does not end the application's threads at once: the reset refuses before SSH stops
+        # and before anything is removed or erased (the decision: test_app_requests.c).
+        code = c_code(read("framework/src/framework.c"))
+        reset = function_body(code, "static management_port_status_t factory_reset(void)")
+        gate = reset.index("crux_framework_requests_quiet_for_reset(")
+        self.assertFalse(guarded(reset, gate, "CONFIG_CRUX_FRAMEWORK_SSH"))
+        self.assertIn("crux_framework_contract_state(&fw.app) == APP_RUNNING", reset[gate:gate + 120])
+        self.assertIn("application_present()", reset[:gate])
+        refused = reset.index("return MANAGEMENT_PORT_ERR_STEP_FAILED;", gate)
+        self.assertLess(refused, reset.index("crux_framework_ssh_port_stop()"))
+        self.assertLess(refused, reset.index("crux_framework_mgmt_port_factory_reset()"))
+        # The planned stop and the supervisor's reaction to a failed one stay as they were.
+        planned = function_body(code, "void crux_framework_control_planned_reset(void)")
+        self.assertLess(planned.index("crux_framework_app_port_call(REQUEST_PLANNED_STOP);"),
+                        planned.index("factory_reset();"))
+        self.assertIn('"failed, repeat it"', planned)
+        stop = function_body(code, "static void run_stop(app_stop_reason_t reason)")
+        self.assertIn("crux_framework_supv_port_latch(BOOT_FAULT_STOP, CALL_STOP);", stop)
+
     def test_a_factory_reset_removes_the_transferred_files_before_the_account_erase(self):
         code = c_code(read("framework/compose/access_start.c"))
         reset = function_body(code,
@@ -392,9 +413,36 @@ class Scenario(unittest.TestCase):
         arguments = call.group(1)
         self.assertLess(arguments.index('"BatchMode=no"'), arguments.index('"-b"'))
 
+    def test_the_driver_lists_the_area_so_the_long_name_path_runs(self):
+        # A listing makes the server build each entry's long name, which reads the local time
+        # (wolfSSH WLOCALTIME, localtime_r): the path that the C library must declare.
+        driver = read(f"{SCENARIO}/run_ssh.py")
+        self.assertIn('f"ls -l /{AREA}"', driver)
+        self.assertIn("lists the area", driver)
+
+    def test_the_readme_names_the_west_groups_that_the_scenario_needs(self):
+        readme = read(f"{SCENARIO}/README.md")
+        for group in ("crux-secure-management", "crux-framework-test"):
+            self.assertIn(group, readme, group)
+
     def test_the_repository_says_that_no_ci_job_runs_the_scenario(self):
         for path in (f"{SCENARIO}/CMakeLists.txt", f"{SCENARIO}/run_ssh.py"):
             self.assertIn("No CI job runs this scenario", read(path), path)
+
+
+class WolfsshBuild(unittest.TestCase):
+    """wolfSSH calls strtok_r and localtime_r, which the C library declares only with a POSIX feature
+    macro under Zephyr's strict C standard. Undeclared, they return int: on native_sim/64 a pointer
+    is cut to 32 bits."""
+
+    def test_the_wolfssh_sources_get_the_posix_macro_and_fail_on_an_implicit_declaration(self):
+        cmake = read("components/ssh/ports/zephyr/wolf_ssh_settings.cmake")
+        start = cmake.index("set_source_files_properties(${wolfssh_sources}")
+        call = cmake[start:cmake.index(")", cmake.index("COMPILE_DEFINITIONS", start)) + 1]
+        self.assertIn("-Werror=implicit-function-declaration", call)
+        self.assertIn("_POSIX_C_SOURCE=200809L", call)
+        # After -Wno-error, so that the one warning stays an error.
+        self.assertLess(call.index("-Wno-error"), call.index("-Werror=implicit-function-declaration"))
 
 
 class Template(unittest.TestCase):

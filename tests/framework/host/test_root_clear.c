@@ -242,6 +242,10 @@ static void a_refused_removal_fails_the_reset(void)
     (void)fake_add("old/other", false);
     CHECK(!crux_framework_root_reset(FAKE_ROOT));
     CHECK(fake_find("old/locked") != NULL && fake_find("old") != NULL);
+    /* Once the file system lets the entry go, a repeated reset finishes the partial one. */
+    stuck->refused = false;
+    CHECK(crux_framework_root_reset(FAKE_ROOT));
+    CHECK(fake_count() == 0u && !fake.root_removed);
 
     fake_reset();
     stuck = fake_add("empty", true);
@@ -288,6 +292,9 @@ static void exactly_the_bound_of_entries_is_removed(void)
     }
     CHECK(!crux_framework_root_reset(FAKE_ROOT));
     CHECK(fake.removed == ROOT_CLEAR_ENTRIES_MAX && fake_count() == 1u);
+    /* The operator repeats the reset, on the state the first one left. */
+    CHECK(crux_framework_root_reset(FAKE_ROOT));
+    CHECK(fake_count() == 0u && !fake.root_removed && !fake.outside);
 }
 
 static void a_directory_that_keeps_refilling_fails_at_the_bound(void)
