@@ -48,6 +48,14 @@ target_include_directories(crux_framework_management_policy_test PRIVATE ../../.
 target_compile_options(crux_framework_management_policy_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME management_policy COMMAND crux_framework_management_policy_test)
 
+# The removal of a root's files at a factory reset, against a fake Crux File in the test: only the
+# public header <crux/file.h> of this repository is needed.
+add_executable(crux_framework_root_clear_test test_root_clear.c ../../../framework/src/root_clear.c)
+target_include_directories(crux_framework_root_clear_test PRIVATE ../../../framework/src
+    ../../../components/file/include)
+target_compile_options(crux_framework_root_clear_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME root_clear COMMAND crux_framework_root_clear_test)
+
 # The retained region, the reset classification, the boot counter and safe mode of the framework's
 # health supervision: ISO C only. The glue that reads the reset cause and the retained region is not
 # built on the host.

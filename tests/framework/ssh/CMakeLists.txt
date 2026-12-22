@@ -4,7 +4,8 @@
 # (CONFIG_CRUX_FRAMEWORK_SSH). Built as a product builds it: the framework is the Zephyr module of this
 # repository, turned on in prj.conf, and wolf.conf adds the Wolf profile. run_ssh.py drives the image
 # with the OpenSSH client of the host. This file names no source and no include directory of the
-# framework.
+# framework. No CI job runs this scenario: it has no testcase.yaml, and the CI job that runs Twister
+# over tests/framework builds with the Mbed modules only. Run it by hand on Linux (run_ssh.py).
 
 cmake_minimum_required(VERSION 3.20.0)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
@@ -20,6 +21,6 @@ if(CONFIG_MBEDTLS OR CONFIG_CRUX_FRAMEWORK_MANAGEMENT)
     message(FATAL_ERROR "The SSH scenario runs on the Wolf profile with web management off")
 endif()
 
-target_sources(app PRIVATE src/main.c)
+target_sources(app PRIVATE src/test_ssh.c)
 target_link_libraries(app PRIVATE crux::framework)
 crux_framework_image()

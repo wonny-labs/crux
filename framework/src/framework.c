@@ -1037,6 +1037,12 @@ static void storage_tick(void)
 }
 #endif
 
+#if defined(CONFIG_CRUX_FRAMEWORK_SSH) && defined(CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY)
+/* True when this boot found the required device identity missing or not established: the SSH step
+ * then starts nothing, because its first start would save a host key in the credential store. */
+static bool identity_refused;
+#endif
+
 static int phase_storage_and_access(void)
 {
     const management_port_config_t config = management_config();
@@ -1064,6 +1070,9 @@ static int phase_storage_and_access(void)
     }
     if (identity != NULL) {
         atomic_store(&fw.safe_mode, true);
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+        identity_refused = true;
+#endif
         say(CRUX_LOG_ERROR, identity);
     }
 #endif
@@ -1157,16 +1166,24 @@ static int phase_command_line(void)
 /* The phase results when what SSH needs did not start. */
 #define PHASE_SSH_NO_ACCESS (-100)
 #define PHASE_SSH_NO_REGISTRY (-101)
+#define PHASE_SSH_NO_IDENTITY (-102)
 
 /* The SSH server, after the serial command line: the command line over SSH needs the registry that
  * the command line step fills, and the server needs Access and the configuration and status
- * services. It is a management path, so it also starts in safe mode. A refusal leaves the device
- * without SSH and changes nothing else; SSH has no health entry of its own. */
+ * services. It is a management path, so it also starts in safe mode, except when a required device
+ * identity is missing: that boot writes nothing to the credential store
+ * (CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY). A refusal leaves the device without SSH and
+ * changes nothing else; SSH has no health entry of its own. */
 static int phase_ssh(void)
 {
     if (!management_services_started) {
         return PHASE_SSH_NO_ACCESS;
     }
+#ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
+    if (identity_refused) {
+        return PHASE_SSH_NO_IDENTITY;
+    }
+#endif
 #ifdef CONFIG_CRUX_SSH_CLI
     if (!crux_framework_cli_port_registry_ready()) {
         return PHASE_SSH_NO_REGISTRY;
@@ -1436,6 +1453,22 @@ void crux_framework_control_restart_ended(void)
     }
 }
 
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
+/* The factory reset on the reboot thread. With SSH the server stops first, which ends every SSH
+ * and SFTP session, so that no session writes a file or a setting while the reset removes it; a
+ * server that does not stop fails the reset before anything is removed. */
+static management_port_status_t factory_reset(void)
+{
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+    if (crux_framework_ssh_port_stop() != SSH_PORT_OK) {
+        say(CRUX_LOG_ERROR, "factory reset: ssh did not stop, nothing was removed");
+        return MANAGEMENT_PORT_ERR_STEP_FAILED;
+    }
+#endif
+    return crux_framework_mgmt_port_factory_reset();
+}
+#endif
+
 void crux_framework_control_planned_reset(void)
 {
     /* The gate closes before the request is posted. The application thread then decides whether
@@ -1452,7 +1485,7 @@ void crux_framework_control_planned_reset(void)
      * until a reset. */
     if (atomic_exchange(&factory_reset_requested, false)) {
         char text[CRUX_LOG_TEXT_MAX];
-        const management_port_status_t result = crux_framework_mgmt_port_factory_reset();
+        const management_port_status_t result = factory_reset();
 
         (void)snprintf(text, sizeof text, "factory reset %s result=%d",
                        result == MANAGEMENT_PORT_OK ? "done" : "failed, repeat it", (int)result);

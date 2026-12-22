@@ -17,6 +17,7 @@
 #include <crux/ssh_zephyr.h>
 #include <crux/status.h>
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
 
@@ -53,12 +54,24 @@ static const crux_file_root_t reserved_roots[] = {STORAGE_PORT_STORE_ROOT_A,
                                                   STORAGE_PORT_STORE_ROOT_B};
 #endif
 
-static bool started;
+/* The start runs on the start thread and the stop on the reboot thread, so the state is atomic. A
+ * stop that finds the start in progress refuses rather than wait for it. */
+enum {
+    SSH_STATE_IDLE,     /* Never started. */
+    SSH_STATE_STARTING, /* The start is running. */
+    SSH_STATE_RUNNING,  /* The server serves. */
+    SSH_STATE_REFUSED,  /* The start refused; no server runs. */
+    SSH_STATE_CLOSED,   /* Stopped, or stopped before any start; no start follows. */
+};
 
-static ssh_port_status_t refused(const char *step, int result, ssh_port_status_t status)
+static atomic_int state = SSH_STATE_IDLE;
+
+/* The port status first, so that no two neighbouring parameters convert into each other. */
+static ssh_port_status_t refused(ssh_port_status_t status, const char *step, int result)
 {
     char text[CRUX_LOG_TEXT_MAX];
 
+    atomic_store(&state, SSH_STATE_REFUSED);
     (void)snprintf(text, sizeof text, "ssh start refused at %s result=%d", step, result);
     (void)crux_log_write(CRUX_LOG_ERROR, LOG_TAG, text);
     return status;
@@ -66,10 +79,11 @@ static ssh_port_status_t refused(const char *step, int result, ssh_port_status_t
 
 ssh_port_status_t crux_framework_ssh_port_start(void)
 {
-    if (started) {
+    int idle = SSH_STATE_IDLE;
+
+    if (!atomic_compare_exchange_strong(&state, &idle, SSH_STATE_STARTING)) {
         return SSH_PORT_ERR_ALREADY_STARTED;
     }
-    started = true;
 
 #ifdef CONFIG_CRUX_SSH_SFTP
     static const crux_file_service_config_t files = {
@@ -82,20 +96,20 @@ ssh_port_status_t crux_framework_ssh_port_start(void)
     const crux_file_service_result_t service = crux_file_service_start(&files);
 
     if (service != CRUX_FILE_SERVICE_OK) {
-        return refused("file service", (int)service, SSH_PORT_ERR_FILE_SERVICE);
+        return refused(SSH_PORT_ERR_FILE_SERVICE, "file service", (int)service);
     }
 #endif
     const crux_status_t status = crux_ssh_start();
 
     /* <crux/ssh_zephyr.h>: no host key from the store, or Access not initialised. */
     if (status == CRUX_ERR_NO_DATA) {
-        return refused("host key", (int)status, SSH_PORT_ERR_HOST_KEY);
+        return refused(SSH_PORT_ERR_HOST_KEY, "host key", (int)status);
     }
     if (status == CRUX_ERR_NOT_READY) {
-        return refused("access", (int)status, SSH_PORT_ERR_SERVER);
+        return refused(SSH_PORT_ERR_SERVER, "access", (int)status);
     }
     if (status != CRUX_OK) {
-        return refused("server", (int)status, SSH_PORT_ERR_SERVER);
+        return refused(SSH_PORT_ERR_SERVER, "server", (int)status);
     }
 
     /* The fingerprint is public: an operator compares it with what the SSH client shows at the
@@ -109,5 +123,52 @@ ssh_port_status_t crux_framework_ssh_port_start(void)
     (void)snprintf(text, sizeof text, "ssh started on port %d host key %s", CONFIG_CRUX_SSH_PORT,
                    fingerprint);
     (void)crux_log_write(CRUX_LOG_INFO, LOG_TAG, text);
+    atomic_store(&state, SSH_STATE_RUNNING);
     return SSH_PORT_OK;
+}
+
+/*
+ * crux_ssh_stop() ends every connection and logs each session out of Access before it returns
+ * (<crux/ssh_zephyr.h>). It takes no timeout: the wolfSSH provider joins its threads without one,
+ * and each SSH thread checks for the stop at every poll tick and ends its waits at
+ * CONFIG_CRUX_SSH_IO_TIMEOUT_MS, so it returns once each session leaves the command or File service
+ * call that it is in. No SSH thread waits for the reboot thread: Crux Reboot holds no lock while
+ * its policy runs. A stop that never returns is a hang of the reboot thread, which its watchdog
+ * channel ends with a reset; the factory reset then reports nothing, and the operator repeats it.
+ */
+ssh_port_status_t crux_framework_ssh_port_stop(void)
+{
+    for (;;) {
+        int seen = atomic_load(&state);
+
+        switch (seen) {
+        case SSH_STATE_IDLE:
+        case SSH_STATE_REFUSED:
+            /* No server runs; closing first keeps a later start from starting one. */
+            if (atomic_compare_exchange_strong(&state, &seen, SSH_STATE_CLOSED)) {
+                return SSH_PORT_OK;
+            }
+            break;
+        case SSH_STATE_STARTING:
+            (void)crux_log_write(CRUX_LOG_ERROR, LOG_TAG, "ssh stop refused: ssh is starting");
+            return SSH_PORT_ERR_STOP;
+        case SSH_STATE_RUNNING: {
+            const crux_status_t status = crux_ssh_stop();
+
+            if (status != CRUX_OK) {
+                char text[CRUX_LOG_TEXT_MAX];
+
+                (void)snprintf(text, sizeof text, "ssh stop refused result=%d", (int)status);
+                (void)crux_log_write(CRUX_LOG_ERROR, LOG_TAG, text);
+                return SSH_PORT_ERR_STOP;
+            }
+            atomic_store(&state, SSH_STATE_CLOSED);
+            (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, "ssh stopped: every session ended");
+            return SSH_PORT_OK;
+        }
+        case SSH_STATE_CLOSED:
+        default:
+            return SSH_PORT_OK;
+        }
+    }
 }

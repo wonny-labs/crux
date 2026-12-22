@@ -28,6 +28,7 @@
 
 #include "../src/framework_events.h"
 #include "../src/management_port.h"
+#include "../src/root_clear.h"
 #include "../src/ssh_port.h"
 #include "../src/storage_port.h"
 
@@ -72,6 +73,8 @@ static bool core_done;
 static bool services_started;
 /* True when the image serves SFTP (management_port.h, sftp_area); set by the core part. */
 static bool sftp_area;
+/* True once the SFTP area's root is bound; a factory reset binds it if the core part could not. */
+static bool sftp_bound;
 /* True once the configuration service has started, which a withdrawal needs, also when a later step
  * of the services part refused. Written on the start thread before any release can be seen; read on
  * the start, application and supervisor threads. */
@@ -132,32 +135,44 @@ static bool management_role_count_fits(const management_policy_t *policy)
 /* With SFTP, each role's permissions followed by the file permissions it gains. */
 static const char *sftp_role_permissions[ROLES_MAX][SFTP_ROLE_PERMISSIONS_MAX];
 
-/* The file permissions of the SFTP area (ssh_port.h): a role that manages accounts (the
- * administrator) reads and writes, and every other role (the read-only role) reads. Returns the
- * role's new count, or 0 when the role's list does not fit. */
-static size_t add_file_permissions(size_t index, const management_role_t *role)
-{
-    const bool manages = crux_framework_mgmt_role_manages(role);
-    const size_t added = manages ? 2u : 1u;
-    const char **list = sftp_role_permissions[index];
+/* The file permissions of the SFTP area (ssh_port.h), by what a role may already do: a role that
+ * manages accounts reads and writes, a role that reads the status reads, and any other role gets
+ * none, as in Crux's reference composition (docs/native-management-services.md: the viewer reads,
+ * the guest does not see the area). */
+static const char *const file_read_write[] = {SSH_PORT_PERMISSION_FILE_READ,
+                                              SSH_PORT_PERMISSION_FILE_WRITE};
 
-    if (role->permission_count + added > SFTP_ROLE_PERMISSIONS_MAX) {
-        return 0u;
+/* Give one role its file permissions. A role whose list does not fit keeps its own list, without
+ * file permissions, and the log says so; Access never sees a duplicate (access.c refuses one). */
+static void add_file_permissions(size_t index, const management_role_t *role)
+{
+    size_t added = 0u;
+    size_t count = 0u;
+    char text[CRUX_LOG_TEXT_MAX];
+
+    if (crux_framework_mgmt_role_holds(role, MANAGEMENT_PERMISSION_ACCESS_MANAGE)) {
+        added = 2u;
+    } else if (crux_framework_mgmt_role_holds(role, MANAGEMENT_PERMISSION_STATUS_READ)) {
+        added = 1u;
     }
-    for (size_t at = 0; at < role->permission_count; at++) {
-        list[at] = role->permissions[at];
+    if (added == 0u) {
+        return;
     }
-    list[role->permission_count] = SSH_PORT_PERMISSION_FILE_READ;
-    if (manages) {
-        list[role->permission_count + 1u] = SSH_PORT_PERMISSION_FILE_WRITE;
+    if (!crux_framework_mgmt_role_with(role, file_read_write, added, sftp_role_permissions[index],
+                                       SFTP_ROLE_PERMISSIONS_MAX, &count)) {
+        (void)snprintf(text, sizeof text, "sftp: role %s has too many permissions, no file access",
+                       role->name);
+        note(CRUX_LOG_ERROR, text);
+        return;
     }
-    return role->permission_count + added;
+    access_roles[index].permissions = sftp_role_permissions[index];
+    access_roles[index].permission_count = count;
 }
 
 /* Copy the policy into the Crux type, member by member. The strings are the product's, borrowed
  * for the program's life, and the arrays are static for the same reason. With SFTP the roles gain
- * the file permissions; false when a role's list does not fit. */
-static bool copy_policy(const management_policy_t *policy, bool sftp_area)
+ * their file permissions. */
+static void copy_policy(const management_policy_t *policy, bool with_files)
 {
     for (size_t index = 0; index < policy->role_count; index++) {
         const management_role_t *role = &policy->roles[index];
@@ -167,14 +182,8 @@ static bool copy_policy(const management_policy_t *policy, bool sftp_area)
             .permissions = role->permissions,
             .permission_count = role->permission_count,
         };
-        if (sftp_area) {
-            const size_t count = add_file_permissions(index, role);
-
-            if (count == 0u) {
-                return false;
-            }
-            access_roles[index].permissions = sftp_role_permissions[index];
-            access_roles[index].permission_count = count;
+        if (with_files) {
+            add_file_permissions(index, role);
         }
     }
     access_policy = (crux_access_policy_t){
@@ -194,43 +203,21 @@ static management_port_status_t failed_storage(const char *step)
     return MANAGEMENT_PORT_ERR_STORAGE;
 }
 
-/* The most files that one factory reset removes from one root; a bound that keeps the loop finite if
- * a removal keeps failing silently. */
-#define FACTORY_RESET_FILES_MAX 1024u
-
-/* Remove every file of a root: the application data root, or the SFTP area's. Crux File lists only
- * regular files, and offers no directory call, so the root is flat. The listing is closed before
- * each removal. A root that this image never bound counts as empty. */
-static bool remove_root_files(crux_file_root_t root)
+/* The application data root: a root that this image never bound counts as empty, as before. At most
+ * ROOT_CLEAR_FILES_MAX files go from each root (root_clear.h). */
+static bool app_files_removed(void)
 {
-    /* crux_file_dir_read() needs at least 64 bytes for a name. */
-    char name[64];
-    crux_file_info_t info;
+    return crux_framework_root_clear(STORAGE_PORT_APP_ROOT) != ROOT_CLEAR_FAILED;
+}
 
-    for (size_t count = 0u; count < FACTORY_RESET_FILES_MAX; count++) {
-        crux_file_dir_t *dir = NULL;
-        bool end = false;
-        crux_file_result_t result = crux_file_dir_open(root, &dir);
-
-        if (result == CRUX_FILE_ERR_NOT_READY || result == CRUX_FILE_ERR_INVALID_ARGUMENT) {
-            return true; /* the root is not bound in this image */
-        }
-        if (result != CRUX_FILE_OK) {
-            return false;
-        }
-        result = crux_file_dir_read(dir, name, sizeof name, &info, &end);
-        (void)crux_file_dir_close(&dir);
-        if (result != CRUX_FILE_OK) {
-            return false;
-        }
-        if (end) {
-            return true;
-        }
-        if (crux_file_remove_at(root, name) != CRUX_FILE_OK) {
-            return false;
-        }
+/* The SFTP area's root. An unbound root can still hold files from an earlier boot, so it is bound
+ * now when the core part could not bind it, and stays a failure when that fails too. */
+static bool sftp_files_removed(void)
+{
+    if (!sftp_bound) {
+        sftp_bound = crux_framework_storage_port_files_bind() == STORAGE_PORT_OK;
     }
-    return false;
+    return sftp_bound && crux_framework_root_clear(STORAGE_PORT_FILES_ROOT) == ROOT_CLEAR_EMPTY;
 }
 
 #ifdef CONFIG_SETTINGS_FILE
@@ -248,12 +235,14 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
     if (!core_done) {
         return MANAGEMENT_PORT_ERR_NOT_READY;
     }
-    if (!remove_root_files(STORAGE_PORT_APP_ROOT)) {
+    /* In an image with SSH the framework has stopped the server before this call, so no SFTP
+     * session holds or writes a file here (framework.c, factory_reset()). */
+    if (!app_files_removed()) {
         note(CRUX_LOG_ERROR, "factory reset: the application data could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;
     }
     /* The files that operators transferred by SFTP go with the application data. */
-    if (sftp_area && !remove_root_files(STORAGE_PORT_FILES_ROOT)) {
+    if (sftp_area && !sftp_files_removed()) {
         note(CRUX_LOG_ERROR, "factory reset: the SFTP files could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;
     }
@@ -366,10 +355,11 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
         return failed_storage("application data root");
     }
     /* The root of the SFTP area, which the SSH step gives to the File service. A failure here turns
-     * only SFTP off: the File service then refuses the unbound root, and the SSH step fails. */
+     * only SFTP off: the File service then marks the area not ready, and SSH starts without it. */
     sftp_area = config->sftp_area;
-    if (sftp_area && crux_framework_storage_port_files_bind() != STORAGE_PORT_OK) {
-        note(CRUX_LOG_ERROR, "sftp root not bound: ssh will not start");
+    sftp_bound = sftp_area && crux_framework_storage_port_files_bind() == STORAGE_PORT_OK;
+    if (sftp_area && !sftp_bound) {
+        note(CRUX_LOG_ERROR, "sftp root not bound: sftp is not available");
     }
 #ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER
     /* With a Settings File selection, configuration saving, once the volume is mounted and its
@@ -392,9 +382,7 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
         CRUX_CREDENTIAL_OK) {
         return failed("credential store");
     }
-    if (!copy_policy(config->policy, sftp_area)) {
-        return failed("sftp permissions");
-    }
+    copy_policy(config->policy, sftp_area);
     if (crux_access_init(&access_policy) != CRUX_ACCESS_OK) {
         return failed("access");
     }

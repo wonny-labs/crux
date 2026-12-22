@@ -164,18 +164,62 @@ static bool role_holds_manage(const management_role_t *role)
     return false;
 }
 
-bool crux_framework_mgmt_role_manages(const management_role_t *role)
+bool crux_framework_mgmt_role_holds(const management_role_t *role, const char *permission)
 {
-    if (role == NULL || role->permissions == NULL) {
+    if (role == NULL || role->permissions == NULL || permission == NULL) {
         return false;
     }
     for (size_t index = 0; index < role->permission_count; index++) {
-        if (role->permissions[index] != NULL &&
-            text_equal(role->permissions[index], MANAGEMENT_PERMISSION_ACCESS_MANAGE)) {
+        if (role->permissions[index] != NULL && text_equal(role->permissions[index], permission)) {
             return true;
         }
     }
     return false;
+}
+
+static bool named_earlier(const char *const *names, size_t before, const char *name)
+{
+    for (size_t index = 0; index < before; index++) {
+        if (names[index] != NULL && text_equal(names[index], name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool crux_framework_mgmt_role_with(const management_role_t *role, const char *const *added,
+                                   size_t added_count, const char **list, size_t capacity,
+                                   size_t *count)
+{
+    if (role == NULL || added == NULL || list == NULL || count == NULL ||
+        (role->permission_count > 0u && role->permissions == NULL) ||
+        role->permission_count > capacity) {
+        return false;
+    }
+    size_t total = role->permission_count;
+
+    for (size_t index = 0; index < added_count; index++) {
+        if (added[index] == NULL || crux_framework_mgmt_role_holds(role, added[index]) ||
+            named_earlier(added, index, added[index])) {
+            continue;
+        }
+        if (total == capacity) {
+            return false;
+        }
+        total++;
+    }
+    total = 0u;
+    for (size_t index = 0; index < role->permission_count; index++) {
+        list[total++] = role->permissions[index];
+    }
+    for (size_t index = 0; index < added_count; index++) {
+        if (added[index] != NULL && !crux_framework_mgmt_role_holds(role, added[index]) &&
+            !named_earlier(added, index, added[index])) {
+            list[total++] = added[index];
+        }
+    }
+    *count = total;
+    return true;
 }
 
 bool crux_framework_mgmt_policy_valid(const management_policy_t *candidate)

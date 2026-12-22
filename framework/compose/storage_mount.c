@@ -239,8 +239,8 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full)
     return STORAGE_PORT_OK;
 }
 
-#if defined(CONFIG_CRUX_FRAMEWORK_SSH) && defined(CONFIG_CRUX_SSH_SFTP)
-/* The directory of the SFTP area. Not "files", which crux_framework_storage_port_bind() uses. */
+/* The directory of the SFTP area. Not "files", which crux_framework_storage_port_bind() uses. It is
+ * built with Access, as its one caller is: the Access start binds it only in an image with SFTP. */
 #define SFTP_DIRECTORY "sftp"
 
 storage_port_status_t crux_framework_storage_port_files_bind(void)
@@ -262,5 +262,4 @@ storage_port_status_t crux_framework_storage_port_files_bind(void)
         return STORAGE_PORT_ERR_BIND;
     }
 }
-#endif
 #endif /* CONFIG_CRUX_FRAMEWORK_ACCESS */

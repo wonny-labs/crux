@@ -110,9 +110,11 @@ typedef struct {
     bool require_existing_identity;
     /* True: the image serves SFTP (ssh_port.h). The core part also binds the root of the SFTP area
      * (crux_framework_storage_port_files_bind()), whose failure turns only SFTP off; Access gives
-     * the administrator role SSH_PORT_PERMISSION_FILE_READ and SSH_PORT_PERMISSION_FILE_WRITE and
-     * the read-only role SSH_PORT_PERMISSION_FILE_READ; and a factory reset removes the area's
-     * files with the application data. */
+     * each role that holds MANAGEMENT_PERMISSION_ACCESS_MANAGE SSH_PORT_PERMISSION_FILE_READ and
+     * SSH_PORT_PERMISSION_FILE_WRITE, each other role that holds MANAGEMENT_PERMISSION_STATUS_READ
+     * SSH_PORT_PERMISSION_FILE_READ, and no other role either; a role whose list would grow past
+     * the Access start's limit keeps its own list, and the log says so. A factory reset removes the
+     * area's files with the application data, and fails when the area's root cannot be bound. */
     bool sftp_area;
 } management_port_config_t;
 

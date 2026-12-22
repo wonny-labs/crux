@@ -276,8 +276,7 @@ class NativeSimScenario(unittest.TestCase):
         policy = code_of(read("framework/src/management_policy.c"))
         block = re.search(r"administrator_permissions\[\]\s*=\s*\{(.*?)\};", policy, flags=re.DOTALL)
         self.assertIsNotNone(block)
-        held = {names[symbol]
-                for symbol in re.findall(r"\bMANAGEMENT_PERMISSION_[A-Z_]+", block.group(1))}
+        held = {names[symbol] for symbol in re.findall(r"[A-Z_]+", block.group(1))}
         for name, access, path in self.framework_command_entries():
             with self.subTest(command=name, path=path):
                 if access == "CRUX_CLI_SESSION_ONLY":
@@ -293,9 +292,7 @@ class NativeSimScenario(unittest.TestCase):
         policy = code_of(read("framework/src/management_policy.c"))
         block = re.search(rf"{array}\[\]\s*=\s*\{{(.*?)\}};", policy, flags=re.DOTALL)
         self.assertIsNotNone(block, array)
-        # The permission symbols only: a role's list may hold an #if line (the SFTP permissions).
-        return {names[symbol]
-                for symbol in re.findall(r"\bMANAGEMENT_PERMISSION_[A-Z_]+", block.group(1))}
+        return {names[symbol] for symbol in re.findall(r"[A-Z_]+", block.group(1))}
 
     def test_the_reader_list_is_what_the_read_only_role_may_run(self):
         # Criterion 34 (permission part): the reader's expected help is Crux's session-only built-in

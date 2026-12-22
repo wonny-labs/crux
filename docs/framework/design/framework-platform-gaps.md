@@ -17,7 +17,7 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 | [C4](#c4-configuration-saving-needs-a-power-cut-safe-file-system) | A LittleFS File provider with Configuration saving on it | Resolved | 1 | Framework completion stage (criteria 12 and 24); Framework Complete |
 | [C5](#c5-settings-file-sources-under-a-crux-tests-path) | Settings File sources outside Crux's `tests/` | Resolved | 1 | Framework completion stage (criterion 32); Framework Complete |
 | [C6](#c6-console-and-logging-uart) | A shared console and Logging UART | Resolved | 2 | None; a build option |
-| [C7](#c7-ssh-and-tls-profiles) | Access on the Wolf profile; an SSH composition interface; two TLS stacks | Crux `main`; planned in Crux (`crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`, Experimental, [ADR-0033](../../decisions/0033-ssh-start-as-a-composition-interface.md)); deferred by Crux | 2; 3; — | Product Ready of a product that selects SSH or the Wolf profile |
+| [C7](#c7-ssh-and-tls-profiles) | Access on the Wolf profile; an SSH composition interface; two TLS stacks | Crux `main`; Crux `main` (`crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`, Experimental, [ADR-0033](../../decisions/0033-ssh-start-as-a-composition-interface.md)); deferred by Crux | 2; 3; — | Product Ready of a product that selects SSH or the Wolf profile |
 | [C8](#c8-crux-service-threads-and-supervision) | A progress hook in Crux service threads | Resolved | 1 | Framework completion stage (criterion 33); Framework Complete |
 | [C9](#c9-access-and-an-unusable-store) | A credential store erase; an erase that keeps the device identity; a TLS certificate start setting that requires an existing device identity | Resolved; Resolved; Resolved | 2 | Framework completion stage (criterion 42) for the erase and for keeping the device identity; Product readiness stage (RDY4) for requiring it at boot |
 | [C10](#c10-image-state) | An image state provider for the update path | Resolved | 2 | Product readiness stage (RDY3) |
@@ -48,7 +48,7 @@ The pin has Zephyr v4.5.0 and therefore no Wolf profile until a patch for Zephyr
 |---|---|---|---|---|
 | Web management | Crux Access, web server on the selected TLS profile (`<crux/web_zephyr.h>`), configuration and status services, a packaged page, the reboot routes (`CONFIG_CRUX_REBOOT`) | HTTPS web UI: status, parameters, reboot | Mbed TLS profile only; no further account ([C21](#c21-creating-a-further-account)) | Also the Wolf profile ([C7](#c7-ssh-and-tls-profiles)) |
 | Serial command line | Crux console, `crux_cli_serial_start()` in `<crux/cli_zephyr.h>` | Command line with first-account setup (`!setup`); Access closes provisioning after the first save | On a second UART ([C6](#c6-console-and-logging-uart)) | Separate or shared UART as a build option |
-| SSH command line and SFTP | Crux SSH and Crux File service | Command line and file transfer over SSH | None (C7) | A build option with the Wolf profile and a Crux SSH composition interface |
+| SSH command line and SFTP | Crux SSH and Crux File service | Command line and file transfer over SSH | `CONFIG_CRUX_FRAMEWORK_SSH` on the Wolf profile, without web management (C7) | Web management in the same image |
 | Health supervision | Crux System (reset cause, one hardware watchdog activation, `crux_system_reset()`), Zephyr task watchdog | [Specification section 4](framework-spec.md#4-operating-model) | Each started Crux service thread supervised by progress; Zephyr's threads indirectly ([C8](#c8-crux-service-threads-and-supervision)) | Unchanged |
 | Time | Crux Time (monotonic clock, time authority), Zephyr SNTP | Wall time for logs, records and status; every timing decision uses the monotonic clock | Available | Unchanged |
 | Logging | Crux Logging (UART logger) | Framework log modules; the application uses Crux Logging directly | Available | Unchanged |
@@ -214,9 +214,9 @@ Crux refuses every form of it:
 - Evidence: the Wolf profile needs a Zephyr patch for its TLS socket backend, whose application in a product is open in Crux (Crux `docs/management-in-a-product.md:59`); at the pin, whose Zephyr is v4.5.0, the wolfSSL line stays on Zephyr v4.4.2 until a patch for Zephyr 4.5 exists (Crux `patches/zephyr/README.md`).
 - Evidence: wolfSSL and wolfSSH are available under GPL-3.0-or-later or a commercial licence ([dependencies](../dependencies.md), group `crux-secure-management`), and this repository is Apache-2.0.
 - Crux change: Crux Access on the Wolf profile, needed for the Wolf HTTPS profile and for SSH. State: Crux `main`. Priority 2.
-- Crux change: an SSH composition interface. State: planned in Crux: `crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`, Experimental ([ADR-0033](../../decisions/0033-ssh-start-as-a-composition-interface.md)). Priority 3.
+- Crux change: an SSH composition interface. State: Crux `main`: `crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`, Experimental ([ADR-0033](../../decisions/0033-ssh-start-as-a-composition-interface.md)). Priority 3.
 - Crux change: two TLS stacks in one image. State: deferred by Crux.
-- Interim state: no SSH and no Wolf profile. Replacement criterion: none.
+- Interim state: an image on the Wolf profile has SSH and SFTP (`CONFIG_CRUX_FRAMEWORK_SSH`) and no web management; an image with web management has no SSH. Replacement criterion: Crux supports HTTPS on the Wolf profile or two TLS stacks in one image.
 
 ## Update
 

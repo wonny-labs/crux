@@ -13,6 +13,9 @@ line and prints READY. This driver then checks, on native_sim only:
 Usage: run_ssh.py BUILD_DIRECTORY (the directory of a west build of this scenario). It uses only the
 standard library and the OpenSSH tools, through the client of tests/zephyr/ssh_provider/openssh_test.py.
 Exit status 0 means every check passed.
+
+No CI job runs this scenario. It has no testcase.yaml, and the CI job that runs Twister over
+tests/framework builds with the Mbed modules only. Run it by hand on Linux.
 """
 import importlib.util
 import os
@@ -57,7 +60,11 @@ def sftp(client, batch, directory):
     client.answers.write_text(PASSWORD + "\n")
     environment = dict(os.environ, SSH_ASKPASS=str(client.askpass), SSH_ASKPASS_REQUIRE="force",
                        DISPLAY=":0")
-    command = ["sftp", "-F", "/dev/null", "-P", str(PORT), "-b", str(batch_file),
+    # sftp -b is meant for a login without a password (sftp(1)), and it passes BatchMode=yes to
+    # ssh, which then asks for none. ssh keeps the first value of an option, so BatchMode=no comes
+    # before -b.
+    command = ["sftp", "-F", "/dev/null", "-P", str(PORT), "-o", "BatchMode=no", "-b",
+               str(batch_file),
                "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                "-o", "ConnectTimeout=20", "-o", "PreferredAuthentications=password",
                "-o", "PubkeyAuthentication=no", f"{USER}@127.0.0.1"]

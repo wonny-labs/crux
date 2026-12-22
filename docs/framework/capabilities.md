@@ -106,7 +106,8 @@ disk, so nothing persists across a reset.
   no framework, no external URL and no inline script or style.
 - The first account is made on the serial command line. Configuration is not saved, because the FatFs RAM disk has no
   save provider (gap C4); an image with a Settings File selection saves it (gap C22). There is no
-  reboot, network or file route on the web, and no SSH.
+  reboot, network or file route on the web. SSH and SFTP are in images on the Wolf profile only
+  (`CONFIG_CRUX_FRAMEWORK_SSH`), which have no web management.
 - The resolved configuration offers TLS 1.2 and TLS 1.3 with ECDHE and authenticated encryption only; the
   `base-tls-policy` check of CI checks it (criterion 39).
 - No fragment of this repository names a Crux Thread, Sync or Queue symbol; the Crux services select them.
