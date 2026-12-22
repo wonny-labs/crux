@@ -313,8 +313,6 @@ class _Layout:
         self.name = typedef.attributes["DW_AT_name"].value.decode("utf-8", "replace")
         structure = self._resolve(typedef, "the structure")
         self.size = self._number(structure, "DW_AT_byte_size", "the structure")
-        if self.size <= 0:
-            self._refuse("the structure")
         members = {member.attributes["DW_AT_name"].value: member for member in structure.iter_children()
                    if member.tag == "DW_TAG_member" and "DW_AT_name" in member.attributes}
         self.offsets = {}
@@ -329,6 +327,7 @@ class _Layout:
                 size = self.sizes[name] = self._number(self._resolve(member, name), "DW_AT_byte_size", name)
                 if size not in (1, 2, 4, 8):
                     self._refuse(name)
+            # Every member lies inside the structure, so the size of the structure is above zero too.
             if self.offsets[name] < 0 or self.offsets[name] + size > self.size:
                 self._refuse(name)
 

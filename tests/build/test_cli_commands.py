@@ -536,7 +536,7 @@ class LinkedImages(unittest.TestCase):
             '{"big", big_commands, 0x7fffffff};'))
         project.compile("big", source)
         project.image(whole=["big"])
-        self.refused(project, "module big: .*0x")
+        self.refused(project, r"module big: the image has no \d{11} bytes at 0x")
 
     def test_a_permission_that_the_list_cannot_show_is_refused_in_an_image(self):
         project = self.project()
