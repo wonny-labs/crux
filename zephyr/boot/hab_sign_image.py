@@ -4,6 +4,7 @@
 
   keys -o <folder> --key-size {2048,3072}
   sign <image> --medium {nor,emmc} --keys <folder> --key-size {2048,3072} -o <output> [--max-size <bytes>]
+       [--srk-hash <64 hex digits>] [--csf-signer <signer>] [--img-signer <signer>]
   inspect <signed> --medium {nor,emmc} --key-size {2048,3072} [--layout image|container]
 
 docs/boot-hab-signing.md is the procedure. keys and sign call `nxpcrypto` and `nxpimage` of the SPSDK
@@ -27,19 +28,29 @@ payload, DCD, entry and prefix against the input (a byte comparison, not a signa
 must be outside every Git work tree, because the signed image holds certificates. An existing key
 folder must have mode 700, and the CSF and IMG key files must hold a PEM private key.
 
+Last, sign runs zephyr/boot/hab_verify_image.py on the signed image and writes it only if that check
+passes: the SRK table hash, the certificate chain and both CMS signatures. The expected SRK hash is
+--srk-hash, else the hash of the key set's own SRK table. --csf-signer and --img-signer take an SPSDK
+signer string (`type=<provider>;<name>=<value>...`) of a signature provider installed in the SPSDK
+environment in place of that role's key file; the key file is then neither needed nor checked before
+signing, and --srk-hash is required. A signer string of the `file` types is refused: key files come
+from --keys.
+
 inspect reads the CSF of a signed image: the RSA size of each SRK in the SRK table, of the CSFK and IMG
 certificates, the length of each CMS signature, and the address ranges of the image signature. It
 fails when a size differs from --key-size.
 
-None of this verifies a signature or says what a boot ROM accepts. Records say "structure verified
-offline", never "authenticated" or "secure".
+inspect verifies no signature. Nothing here says what a boot ROM accepts. Records say "structure
+verified offline", never "authenticated" or "secure".
 
 Exit status: 0 done, 1 refused or inconsistent, 2 a usage error, an unreadable file, a missing tool or a
-tool that did not finish in time. The standard library only.
+tool that did not finish in time. The standard library only, except the check after signing, which needs
+the `cryptography` package of the SPSDK environment.
 """
 import argparse
 import hashlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 import re
@@ -52,6 +63,13 @@ import tempfile
 REPO = Path(__file__).resolve().parents[2]
 REQUIREMENTS = REPO / "tests/target/hab-requirements.txt"
 CHECKER = REPO / "tests/target/check_hab_structure.py"
+VERIFIER = Path(__file__).resolve().parent / "hab_verify_image.py"
+# An SPSDK signer string as spsdk/utils/service_provider.py (3.14.1) splits it: `;` between parameters,
+# the first `=` between name and value, no quoting. Quotes, backslashes and control characters are
+# refused so that the string stays one YAML scalar.
+SIGNER = re.compile(r'type=([A-Za-z0-9_.-]+)(?:;[A-Za-z_][A-Za-z0-9_]*=[^;"\\\x00-\x1f\x7f]*)*')
+# The SPSDK signature providers that sign with a key file (spsdk/crypto/signature_provider.py, 3.14.1).
+FILE_SIGNER_TYPES = ("file", "interactive_file")
 FAMILY = "mimxrt1060"
 KEY_SIZES = (2048, 3072)
 # The IVT offset and the size of the header area before the payload, as the SPSDK device data gives
@@ -385,8 +403,12 @@ def _covered(blocks, low, high):
     return position >= high
 
 
-def make_config(parts, medium, has_dcd):
-    """The `nxpimage hab export` config. It names the key set's copies in the work folder only."""
+def make_config(parts, medium, has_dcd, signers=None):
+    """The `nxpimage hab export` config. It names the key set's copies in the work folder only, and the
+    signer strings in signers ({"csf": ..., "img": ...}) in place of the key file copy of that role."""
+    signers = signers or {}
+    csf_signer = json.dumps(signers["csf"]) if "csf" in signers else f"type=file;file_path={CSF_KEY}"
+    img_signer = json.dumps(signers["img"]) if "img" in signers else f"type=file;file_path={IMG_KEY}"
     layout = LAYOUTS[medium]
     lines = [
         "options:",
@@ -421,7 +443,7 @@ def make_config(parts, medium, has_dcd):
         "      AuthenticateCSF_EngineConfiguration: 0",
         "      AuthenticateCSF_CertificateFormat: x509",
         "      AuthenticateCSF_SignatureFormat: CMS",
-        f"      Signer: type=file;file_path={CSF_KEY}",
+        f"      Signer: {csf_signer}",
         "  - InstallKey:",
         f"      InstallKey_File: {IMG_CERT}",
         "      InstallKey_VerificationIndex: 0",
@@ -430,7 +452,7 @@ def make_config(parts, medium, has_dcd):
         "      AuthenticateData_VerificationIndex: 2",
         "      AuthenticateData_Engine: ANY",
         "      AuthenticateData_EngineConfiguration: 0",
-        f"      Signer: type=file;file_path={IMG_KEY}",
+        f"      Signer: {img_signer}",
     ]
     return "\n".join(lines) + "\n"
 
@@ -440,6 +462,43 @@ def _load_checker():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _load_verifier():
+    spec = importlib.util.spec_from_file_location("hab_verify_image_for_signing", VERIFIER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def independent_check(device, medium, srk_hash):
+    """None when zephyr/boot/hab_verify_image.py passes the signed device image for srk_hash, else why not.
+    A missing `cryptography` package raises FileNotFoundError, a missing tool."""
+    verifier = _load_verifier()
+    try:
+        verifier.verify(device, medium, srk_hash)
+    except verifier.Refused as error:
+        return str(error)
+    except verifier.ToolMissing as error:
+        raise FileNotFoundError(str(error)) from error
+    return None
+
+
+def signer_string(text):
+    """An SPSDK signer string of a signature provider, for --csf-signer and --img-signer."""
+    found = SIGNER.fullmatch(text)
+    if not found:
+        raise argparse.ArgumentTypeError("give an SPSDK signer string `type=<provider>;<name>=<value>...` without "
+                                         "quotes, backslashes or control characters")
+    if found.group(1) in FILE_SIGNER_TYPES:
+        raise argparse.ArgumentTypeError(f"type={found.group(1)} signs with a key file; give key files with --keys")
+    return text
+
+
+def srk_hash_value(text):
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", text):
+        raise argparse.ArgumentTypeError("give the SRK hash as 64 hexadecimal digits (SHA-256)")
+    return bytes.fromhex(text)
 
 
 def verify_signed(device, parts, medium, key_size):
@@ -549,10 +608,14 @@ def first_error(output):
 
 def _sign_copies(work, image, args, shown):
     """Check the key set's copies in work, sign with them, and return (device image, parts), or None
-    after printing why it refused. `shown` maps each copy's name to its path in the key folder."""
+    after printing why it refused. `shown` maps each copy's name to its path in the key folder. A role
+    with a signer string in args has no key copy, and its key is not checked before signing."""
+    signers = _signers(args)
+    pairs = [(key, certificate) for role, key, certificate in (("csf", CSF_KEY, CSFK_CERT), ("img", IMG_KEY, IMG_CERT))
+             if role not in signers]
     # The key files are read only to see a PEM private-key header; their text is never printed.
-    unreadable = [shown[copy] for copy in (CSF_KEY, IMG_KEY)
-                  if not PEM_PRIVATE_KEY.search((work / copy).read_text(errors="replace"))]
+    unreadable = [shown[key] for key, _ in pairs
+                  if not PEM_PRIVATE_KEY.search((work / key).read_text(errors="replace"))]
     if unreadable:
         print(f"refused: {', '.join(unreadable)} holds no PEM private key; use the files that the keys "
               "command wrote", file=sys.stderr)
@@ -566,7 +629,7 @@ def _sign_copies(work, image, args, shown):
         print(f"refused: {error}", file=sys.stderr)
         return None
     nxpcrypto = _tool("nxpcrypto")
-    for key, certificate in ((CSF_KEY, CSFK_CERT), (IMG_KEY, IMG_CERT)):
+    for key, certificate in pairs:
         code, out = _run([nxpcrypto, "key", "verify", "-k1", str(work / key), "-k2", str(work / certificate)])
         if code == KEYS_DIFFER:
             print(f"refused: {shown[key]} does not match {shown[certificate]} ({first_error(out)}); use a key set "
@@ -581,7 +644,7 @@ def _sign_copies(work, image, args, shown):
     (work / "payload.bin").write_bytes(parts["payload"])
     if parts["dcd"]:
         (work / "dcd.bin").write_bytes(parts["dcd"])
-    (work / "config.yaml").write_text(make_config(parts, args.medium, bool(parts["dcd"])))
+    (work / "config.yaml").write_text(make_config(parts, args.medium, bool(parts["dcd"]), signers))
     code, out = _run([nxpimage, "hab", "export", "-c", "config.yaml", "-o", "container.bin"], cwd=work)
     if code:
         print(f"nxpimage hab export failed:\n{out[-1500:]}", file=sys.stderr)
@@ -593,24 +656,47 @@ def _sign_copies(work, image, args, shown):
     return parts["prefix"] + (work / "container.bin").read_bytes(), parts
 
 
+def _signers(args):
+    """The signer string of each role that has one: {"csf": ..., "img": ...}."""
+    return {role: text for role, text in (("csf", args.csf_signer), ("img", args.img_signer)) if text}
+
+
 def command_sign(args):
     output = Path(args.output).resolve()
     keys = Path(args.keys).resolve()
+    signers = _signers(args)
+    if signers and args.srk_hash is None:
+        print("error: --csf-signer and --img-signer need --srk-hash, the expected SRK hash from the fuse record "
+              "(docs/boot-hab-signing.md)", file=sys.stderr)
+        return 2
     if _refuse_in_work_tree(output, "the signed image") or _refuse_in_work_tree(keys, "the key folder"):
         return 1
     name = f"rsa{args.key_size}"
-    # Each file of the key set and the name of its copy in the work folder.
+    # Each file of the key set and the name of its copy in the work folder; a role with a signer string
+    # needs no key file.
     key_set = [(keys / "srk_table.bin", SRK_TABLE),
                (keys / "crts" / f"CSF0_0_{name}_cert.pem", CSFK_CERT),
                (keys / "keys" / f"CSF0_0_{name}_key.pem", CSF_KEY),
                (keys / "crts" / f"IMG0_0_{name}_cert.pem", IMG_CERT),
                (keys / "keys" / f"IMG0_0_{name}_key.pem", IMG_KEY)]
+    key_set = [(source, copy) for source, copy in key_set
+               if not (copy == CSF_KEY and "csf" in signers or copy == IMG_KEY and "img" in signers)]
     missing = [str(source.relative_to(keys)) for source, _ in key_set if not source.is_file()]
     if missing:
         print(f"refused: {keys} holds no RSA-{args.key_size} key set made by the keys command (missing "
               f"{', '.join(missing)})", file=sys.stderr)
         return 1
     image = Path(args.image).read_bytes()
+    srk_hash, source = args.srk_hash, "the given SRK hash"
+    if srk_hash is None:
+        table, verifier = (keys / "srk_table.bin").read_bytes(), _load_verifier()
+        try:
+            _, length, _ = _header(table, 0, "SRK table")
+            srk_hash = verifier.srk_table_hash(table[4:length])
+        except (SigningError, verifier.Refused) as error:
+            print(f"refused: the SRK table of {keys} cannot be read: {error}", file=sys.stderr)
+            return 1
+        source = "the SRK hash of the key set"
     # mkdtemp makes the folder with mode 700; the context removes it, and the key copies, on every exit.
     with tempfile.TemporaryDirectory(prefix="crux-hab-sign-") as folder:
         work = Path(folder)
@@ -623,6 +709,12 @@ def command_sign(args):
     problems = verify_signed(device, parts, args.medium, args.key_size)
     if args.max_size is not None and len(device) > args.max_size:
         problems.append(f"the signed image is {len(device)} bytes, over --max-size {args.max_size}")
+    if not problems:
+        # SPSDK signs with a key that does not match its certificate without an error, so the signatures
+        # are checked independently before the image is written.
+        refusal = independent_check(device, args.medium, srk_hash)
+        if refusal:
+            problems.append(f"the independent signature check failed: {refusal}")
     for problem in problems:
         print(f"signed image refused: {problem}", file=sys.stderr)
     if problems:
@@ -630,8 +722,9 @@ def command_sign(args):
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(device)
     print(f"{output}: {len(device)} bytes, sha256 {hashlib.sha256(device).hexdigest()}")
-    print(f"HAB-signed for {args.medium} with a throwaway RSA-{args.key_size} set; the image has a well-formed "
-          "CSF and the structure is verified offline. No signature was verified.")
+    print(f"HAB-signed for {args.medium} with an RSA-{args.key_size} set; the image has a well-formed CSF, the "
+          f"structure is verified offline, and the signatures verify against {source} "
+          f"{srk_hash.hex()} (hab_verify_image.py).")
     return 0
 
 
@@ -668,6 +761,12 @@ def main(argv=None):
     sign.add_argument("--key-size", **sizes)
     sign.add_argument("-o", "--output", required=True, help="the signed image, outside every Git work tree")
     sign.add_argument("--max-size", type=lambda text: int(text, 0), help="refuse a signed image larger than this")
+    sign.add_argument("--srk-hash", type=srk_hash_value,
+                      help="the expected SRK hash for the check after signing, from the fuse record (64 hex digits)")
+    sign.add_argument("--csf-signer", type=signer_string,
+                      help="an SPSDK signer string of a signature provider for the CSF key (needs --srk-hash)")
+    sign.add_argument("--img-signer", type=signer_string,
+                      help="an SPSDK signer string of a signature provider for the IMG key (needs --srk-hash)")
     inspect = sub.add_parser("inspect", help="read the key and signature sizes in the CSF of a signed image")
     inspect.add_argument("image")
     inspect.add_argument("--medium", required=True, choices=sorted(LAYOUTS))

@@ -81,7 +81,8 @@ class StandInProviderSigning(unittest.TestCase):
                 raise self.verdict
             return "stand-in pass"
 
-        return types.SimpleNamespace(verify=verify, Refused=verifier.Refused, ToolMissing=verifier.ToolMissing)
+        return types.SimpleNamespace(verify=verify, srk_table_hash=verifier.srk_table_hash, Refused=verifier.Refused,
+                                     ToolMissing=verifier.ToolMissing)
 
     def stand_in(self, argv, cwd=None):
         """Each SPSDK command succeeds; export writes a container, parse reads it."""
