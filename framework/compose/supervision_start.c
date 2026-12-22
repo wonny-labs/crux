@@ -49,7 +49,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI
 #include "../src/framework_control.h"
 #include "../src/management_policy.h"
 #include "supervision_start.h"
@@ -246,7 +246,7 @@ int crux_framework_compose_reboot_start(void)
 }
 #endif
 
-#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI
 /* status: one JSON object per line for each item that the session may read, as the web API shows
  * them (crux_mgmt_status_entry_json()). */
 static crux_cli_result_t status_command(crux_cli_call_t *call, size_t argc, const char *const *argv,

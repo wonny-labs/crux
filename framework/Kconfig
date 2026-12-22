@@ -83,6 +83,27 @@ config CRUX_FRAMEWORK_CLI_SERIAL
 	  its UART: no Zephyr
 	  console, log backend or shell may use it. SSH is CRUX_FRAMEWORK_SSH.
 
+config CRUX_FRAMEWORK_CLI_MODULES_MAX
+	int "Most modules whose commands join the command line"
+	default 16
+	range 1 64
+	depends on CRUX_FRAMEWORK_CLI_SERIAL
+	help
+	  Each module registers its command table at build time with one record
+	  (CRUX_CLI_MODULE() of <crux/cli_zephyr.h>), and the command line step collects the
+	  records of the image, the framework's own included. The build fails on an image with
+	  more records than this.
+
+config CRUX_FRAMEWORK_APP_COMMANDS_SSH
+	bool "Let product commands run over SSH"
+	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_CLI
+	help
+	  Off, the build fails when a command of a product's module has the SSH channel in an
+	  image that has the command line over SSH, so a product command is reachable over a
+	  network only by the product's explicit choice. On, a product command may declare the SSH
+	  channel; it still needs a login and its permission, app.read or app.write. The
+	  commands of Crux and of the framework are not affected.
+
 config CRUX_FRAMEWORK_SSH
 	bool "SSH command line and SFTP"
 	default y
@@ -184,6 +205,17 @@ config CRUX_FRAMEWORK_REBOOT
 	  policy check just before the reset writes the operator reset marker and the
 	  next boot is not counted as a fault reset. The serial command line gains
 	  reboot, recovery clear and recovery exit, which need system.reboot.
+
+config CRUX_FRAMEWORK_SUPERVISION_CLI
+	bool "Commands of the framework on the command line"
+	default y
+	depends on CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_CLI_SERIAL
+	help
+	  The commands status, application stop and application start and, with
+	  CRUX_FRAMEWORK_REBOOT, reboot, recovery clear, recovery exit and factory reset. Off,
+	  the image has none of them, and the services behind them still run: such an image has
+	  no factory reset and no operator stop of the application, and its command line gives
+	  no restart and no way out of safe mode.
 
 if CRUX_FRAMEWORK_SUPERVISION
 

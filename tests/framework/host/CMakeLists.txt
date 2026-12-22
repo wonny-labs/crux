@@ -95,7 +95,7 @@ add_test(NAME reboot_policy COMMAND crux_framework_reboot_policy_test)
 # of the application's calls with the clean-up of each failure. ISO C only; the framework thread,
 # the task watchdog and the composition that carry it out are not built on the host.
 add_executable(crux_framework_app_contract_test test_app_contract.c ../../../framework/src/app_contract.c
-    ../../../framework/src/device_state.c)
+    ../../../framework/src/app_commands.c ../../../framework/src/device_state.c)
 target_include_directories(crux_framework_app_contract_test PRIVATE ../../../framework/src)
 target_compile_options(crux_framework_app_contract_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME app_contract COMMAND crux_framework_app_contract_test)
@@ -105,6 +105,25 @@ add_executable(crux_framework_app_requests_test test_app_requests.c ../../../fra
 target_include_directories(crux_framework_app_requests_test PRIVATE ../../../framework/src)
 target_compile_options(crux_framework_app_requests_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME app_requests COMMAND crux_framework_app_requests_test)
+
+# The guard of the application's commands: the decision only, ISO C only. The command line that asks it
+# and the atomics that it reads are not built on the host.
+add_executable(crux_framework_app_commands_test test_app_commands.c ../../../framework/src/app_commands.c)
+target_include_directories(crux_framework_app_commands_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_app_commands_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME app_commands COMMAND crux_framework_app_commands_test)
+
+# The choice of the command modules that join the command line, against a fake check of the Crux
+# registry: the public headers of this repository only.
+add_executable(crux_framework_cli_modules_test test_cli_modules.c ../../../framework/src/cli_modules.c)
+target_include_directories(crux_framework_cli_modules_test PRIVATE ../../../framework/src
+    ../../../framework/include ../../../components/cli/include ../../../components/access/include
+    ../../../components/config_service/include ../../../components/configuration/include
+    ../../../components/mgmt_status/include ../../../components/system/include
+    ../../../components/base/include)
+target_compile_definitions(crux_framework_cli_modules_test PRIVATE CONFIG_CRUX_FRAMEWORK_CLI_MODULES_MAX=4)
+target_compile_options(crux_framework_cli_modules_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME cli_modules COMMAND crux_framework_cli_modules_test)
 
 # The health verdict and the trial deadline of a test image (criterion 25, delivery stage 4), against
 # a fake image state port in the test. ISO C only; no image builds image_trial.c yet, because the

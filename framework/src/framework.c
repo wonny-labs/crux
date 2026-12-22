@@ -103,6 +103,7 @@
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
 #include <crux/system.h>
 
+#include "app_commands.h"
 #include "app_contract.h"
 #include "app_port.h"
 #include "app_requests.h"
@@ -559,6 +560,8 @@ static void supervisor_tick(uint64_t now_ms)
  * may still run and overwrite outputs until the reset (section 3.3). */
 static void supervisor_latched(void)
 {
+    /* First, so that the guard refuses every command of the application from here on. */
+    crux_framework_contract_latch_fault(&fw.app);
     if (crux_framework_contract_safe_state(&fw.app)) {
         say(CRUX_LOG_WARN, "application safe state requested by the supervisor");
     }
@@ -1144,7 +1147,7 @@ static int phase_command_line(void)
     /* The first account gets the role of the management policy that manages accounts. */
     cli_port_config_t config = {.setup_role = MANAGEMENT_ROLE_ADMINISTRATOR};
 
-#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI
     config.framework_commands = true;
 #endif
 #ifdef SERVICE_PROGRESS_ON
@@ -1431,6 +1434,14 @@ framework_control_t crux_framework_control_app_stop(void)
 framework_control_t crux_framework_control_app_start(void)
 {
     return control(APP_REQUEST_START);
+}
+
+bool crux_framework_control_app_command(app_command_access_t access)
+{
+    const app_command_conditions_t now =
+        crux_framework_contract_conditions(&fw.app, atomic_load(&fw.safe_mode));
+
+    return crux_framework_app_command_allowed(access, &now);
 }
 
 bool crux_framework_control_may_restart(void)

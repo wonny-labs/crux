@@ -80,6 +80,12 @@ if(CONFIG_CRUX_FRAMEWORK)
         zephyr_library_link_libraries(crux_framework_compose crux::security_event)
     endif()
 
+    # The choice of the command modules, over the public command table of Crux (<crux/cli.h>).
+    if(CONFIG_CRUX_FRAMEWORK_CLI_SERIAL)
+        zephyr_library_sources("${crux_framework_root}/framework/src/cli_modules.c")
+        zephyr_library_link_libraries(crux::cli)
+    endif()
+
     if(CONFIG_CRUX_FRAMEWORK_TIME_SYNC)
         zephyr_library_sources(
             "${crux_framework_root}/framework/src/time_sync.c"
@@ -102,6 +108,7 @@ if(CONFIG_CRUX_FRAMEWORK)
     # identity).
     if(CONFIG_CRUX_FRAMEWORK_SUPERVISION)
         zephyr_library_sources(
+            "${crux_framework_root}/framework/src/app_commands.c"
             "${crux_framework_root}/framework/src/app_contract.c"
             "${crux_framework_root}/framework/src/app_requests.c"
             "${crux_framework_root}/framework/src/boot_record.c"
