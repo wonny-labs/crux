@@ -270,6 +270,13 @@ class Documentation(unittest.TestCase):
         block = re.search(r"(?m)^config CRUX_ACCESS\n((?:[ \t]+.*\n|\n)*)", kconfig).group(1)
         self.assertIn("CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE", block)
 
+    def test_the_access_help_names_what_the_other_profile_refuses(self):
+        kconfig = (REPO / "zephyr/Kconfig").read_text()
+        block = re.search(r"(?m)^config CRUX_ACCESS\n((?:[ \t]+.*\n|\n)*)", kconfig).group(1)
+        text = " ".join(block.split())
+        for refused in ("a settings file of the product", "an external build of the library", "a single-threaded build"):
+            self.assertIn(refused, text)
+
     def test_the_guide_states_what_the_wolf_lock_covers_and_how_it_is_checked(self):
         guide = (REPO / "docs/management-in-a-product.md").read_text()
         step = next(line for line in guide.splitlines() if line.startswith("3. **Set the Kconfig symbols.**"))
