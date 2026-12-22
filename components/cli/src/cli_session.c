@@ -322,6 +322,11 @@ crux_cli_result_t crux_cli_write(crux_cli_call_t *call, const void *data, size_t
     if (call == NULL || (data == NULL && length > 0)) {
         return CRUX_CLI_ERR_INVALID_ARGUMENT;
     }
+    /* Two writes are two attempts, so a command with many short ones stops with its session too. */
+    if (length > 0 && crux_cli_session_over(call->session)) {
+        call->session_lost = true;
+        return CRUX_CLI_ERR_OUTPUT;
+    }
     if (crux_cli_send(call->io, call->session, data, length) != CRUX_CLI_OK) {
         call->output_failed = true;
         return CRUX_CLI_ERR_OUTPUT;

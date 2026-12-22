@@ -187,6 +187,21 @@ static void logout_stays_with_the_connection(void)
     CHECK(crux_access_session_user(session, name, sizeof(name)) == CRUX_ACCESS_OK);
 }
 
+static void a_command_that_ends_its_own_session(void)
+{
+    /* Its one answer still goes out whole, in a terminal too, where a line end is a write of its
+     * own. The session stops at the next line. */
+    crux_access_session_t admin = begin();
+    CHECK(crux_access_account_create(admin, "second", "administrator", PASSWORD,
+                                     strlen(PASSWORD)) == CRUX_ACCESS_OK);
+    crux_access_session_t second = access_test_session("second", PASSWORD, &access_test_ssh);
+    ssh_cli_result_t result = run_shell(second, "account remove second\rany\r", true);
+    CHECK_TEXT(result.text, "> account remove second\r\naccount removed\r\n"
+                            "> any\r\nsession ended\r\n");
+    CHECK(result.status == 1);
+    CHECK(handler_runs == 0);
+}
+
 static void a_forced_change(void)
 {
     crux_access_session_t admin = begin();
@@ -253,6 +268,7 @@ static void limits_end_a_session(void)
     begin();
     crux_access_session_t session = user_session();
     int connection = -1;
+    uint64_t step = 0;
     ssh_cli_shim.on_read_timeout = advance_half_idle;
     CHECK(ssh_cli_connect(session, &connection));
     CHECK(ssh_cli_shell(connection, false));
@@ -286,6 +302,36 @@ static void limits_end_a_session(void)
     CHECK(result.status == 1);
     CHECK(handler_runs == 1);
 
+    /* A client that takes a byte at a time, each well inside the idle limit. Taking output is no
+     * activity, so the limit ends the command after the second byte. */
+    begin();
+    session = user_session();
+    ssh_cli_shim.write_limit = 1;
+    ssh_cli_shim.on_write = advance_half_idle;
+    CHECK(ssh_cli_connect(session, &connection));
+    CHECK(ssh_cli_exec(connection, "any", 3));
+    result = ssh_cli_result(connection);
+    CHECK_TEXT(result.text, "ra");
+    CHECK(result.status == 1);
+
+    /* The absolute limit ends one that types on while it reads: the line refreshed the idle time.
+     */
+    begin();
+    session = user_session();
+    step = (uint64_t)policy()->session_idle_limit_s * 500u;
+    for (uint64_t passed = step; passed < (uint64_t)policy()->session_absolute_limit_s * 1000u;
+         passed += step) {
+        CHECK(crux_access_touch(session) == CRUX_ACCESS_OK);
+        access_fake_clock_advance(step);
+    }
+    ssh_cli_shim.write_limit = 1;
+    ssh_cli_shim.on_write = advance_half_idle;
+    CHECK(ssh_cli_connect(session, &connection));
+    CHECK(ssh_cli_exec(connection, "any", 3));
+    result = ssh_cli_result(connection);
+    CHECK_TEXT(result.text, "r");
+    CHECK(result.status == 1);
+
     /* An exec on a session that has already expired runs nothing, and says so. */
     begin();
     session = user_session();
@@ -299,7 +345,7 @@ static void limits_end_a_session(void)
     /* After the absolute limit too, and activity does not extend it. */
     begin();
     session = user_session();
-    uint64_t step = (uint64_t)policy()->session_idle_limit_s * 500u;
+    step = (uint64_t)policy()->session_idle_limit_s * 500u;
     for (uint64_t passed = 0; passed < (uint64_t)policy()->session_absolute_limit_s * 1000u;
          passed += step) {
         CHECK(crux_access_touch(session) == CRUX_ACCESS_OK);
@@ -324,6 +370,7 @@ int main(void)
     permissions_as_on_serial();
     the_attachment_decides_the_session();
     logout_stays_with_the_connection();
+    a_command_that_ends_its_own_session();
     a_forced_change();
     limits_end_a_session();
     return access_test_finish("cli over the fake SSH provider, on the real access core");

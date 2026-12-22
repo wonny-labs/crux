@@ -72,8 +72,11 @@ static crux_cli_result_t run_secret(crux_cli_call_t *call, size_t argc, const ch
     return secret_result;
 }
 
-/* A handler that writes a large body. */
+/* A handler that writes a large body: in one write, or in writes of this many bytes, where it
+ * leaves at the first that fails. */
 static char large_body[4096];
+static size_t large_write_length;
+static crux_cli_result_t large_result;
 
 static crux_cli_result_t run_large(crux_cli_call_t *call, size_t argc, const char *const *argv,
                                    void *context)
@@ -81,7 +84,12 @@ static crux_cli_result_t run_large(crux_cli_call_t *call, size_t argc, const cha
     (void)argc;
     (void)argv;
     (void)context;
-    return crux_cli_write(call, large_body, sizeof(large_body));
+    large_result = CRUX_CLI_OK;
+    for (size_t sent = 0; large_result == CRUX_CLI_OK && sent < sizeof(large_body);
+         sent += large_write_length) {
+        large_result = crux_cli_write(call, large_body + sent, large_write_length);
+    }
+    return large_result;
 }
 
 static const crux_cli_command_t table[] = {
@@ -113,6 +121,7 @@ static void begin(void)
     secret_result = CRUX_CLI_OK;
     secret_length = 0;
     secret_in_line = false;
+    large_write_length = sizeof(large_body);
 }
 
 static void access_classes(void)
@@ -542,6 +551,82 @@ static void output_path(void)
     cli_test_fake.write_failed = true;
     crux_cli_call_t *no_call = NULL;
     CHECK(crux_cli_write(no_call, NULL, 0) == CRUX_CLI_ERR_INVALID_ARGUMENT);
+}
+
+/* The session ends inside the third write that takes bytes. */
+static void expire_session_in_the_third_write(void *context)
+{
+    unsigned *writes = context;
+    *writes += 1;
+    if (*writes == 3u) {
+        expire_session(NULL);
+    }
+}
+
+static void output_ends_with_the_session(void)
+{
+    int status = -1;
+    unsigned writes = 0;
+
+    /* A client that takes a few bytes at a time: the write ends with the session, and not with the
+     * end of the data. */
+    begin();
+    cli_test_fake.write_limit = 7;
+    cli_test_fake.on_write = expire_session_in_the_third_write;
+    cli_test_fake.hook_context = &writes;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(status == 1);
+    CHECK(cli_test_fake.output_length == 21u);
+    CHECK(cli_test_fake.write_calls == 3u);
+
+    /* The same when timeouts lie between the bytes. */
+    begin();
+    writes = 0;
+    cli_test_fake.write_limit = 7;
+    cli_test_fake.write_timeouts = 2;
+    cli_test_fake.on_write = expire_session_in_the_third_write;
+    cli_test_fake.hook_context = &writes;
+    CHECK(cli_test_session("large\n", false, CRUX_ACCESS_CHANNEL_SSH) == CRUX_CLI_ERR_OUTPUT);
+    /* The prompt was the first write. */
+    CHECK_TEXT(cli_test_output(), "> LLLLLLLLLLLLLL");
+
+    /* A body of line ends is no exception. */
+    begin();
+    writes = 0;
+    memset(large_body, '\n', sizeof(large_body));
+    cli_test_fake.write_limit = 1;
+    cli_test_fake.on_write = expire_session_in_the_third_write;
+    cli_test_fake.hook_context = &writes;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(cli_test_fake.write_calls <= 4u);
+    memset(large_body, 'L', sizeof(large_body));
+
+    /* A command with many short writes, and a client that takes each at once. Nothing is wrong
+     * with the transport, so the session says why it stops. */
+    begin();
+    writes = 0;
+    large_write_length = 4;
+    cli_test_fake.on_write = expire_session_in_the_third_write;
+    cli_test_fake.hook_context = &writes;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_ERR_DENIED);
+    CHECK(large_result == CRUX_CLI_ERR_OUTPUT);
+    CHECK(status == 1);
+    CHECK_TEXT(cli_test_output(), "LLLLLLLLLLLLsession ended\n");
+
+    /* A slow client whose session lasts gets everything, and its reading is no user activity: only
+     * the command's own line refreshed the idle time. */
+    begin();
+    cli_test_fake.write_limit = 1;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(status == 0);
+    CHECK(cli_test_fake.output_length == sizeof(large_body));
+    CHECK(cli_fake_access.touch_calls == 1);
+    begin();
+    large_write_length = 4;
+    cli_test_fake.write_limit = 1;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(cli_test_fake.output_length == sizeof(large_body));
+    CHECK(cli_fake_access.touch_calls == 1);
 }
 
 static void session_end_while_reading(void)
@@ -1173,6 +1258,7 @@ int main(void)
     exec_refuses_interactive();
     secret_prompts();
     output_path();
+    output_ends_with_the_session();
     session_end_while_reading();
     logout_command();
     passwd_command();

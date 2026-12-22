@@ -119,7 +119,14 @@ crux_cli_read_t crux_cli_read_line(crux_cli_context_t *context, const crux_cli_i
 crux_cli_read_t crux_cli_read_hidden(crux_cli_context_t *context, const crux_cli_io_t *io,
                                      crux_access_session_t session, char *buffer, size_t capacity,
                                      size_t *length);
-/* A zero session bounds a stuck write by CRUX_CLI_WRITE_ATTEMPTS_NO_SESSION. */
+/* True once access control no longer knows the session. The question is no user activity, so it
+ * does not refresh the idle time. A zero session is never over. */
+bool crux_cli_session_over(crux_access_session_t session);
+/* Sends everything, however little the client takes at a time. Before each further attempt the
+ * session is checked, whether the last one took bytes or timed out, so the write goes on for at
+ * most two attempts after the session has ended. A zero session bounds a stuck write by
+ * CRUX_CLI_WRITE_ATTEMPTS_NO_SESSION attempts in a row that took nothing. The session is not
+ * checked before the first attempt, so the fixed words about an ended session still go out. */
 crux_cli_result_t crux_cli_send(const crux_cli_io_t *io, crux_access_session_t session,
                                 const void *data, size_t length);
 crux_cli_result_t crux_cli_send_text(const crux_cli_io_t *io, crux_access_session_t session,

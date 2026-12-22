@@ -137,5 +137,8 @@ int cli_fake_write(void *transport, const void *buffer, size_t length, uint32_t 
     memcpy(fake->output + fake->output_length, buffer, count);
     fake->output_length += count;
     fake->output[fake->output_length] = '\0';
+    if (fake->on_write != NULL) {
+        fake->on_write(fake->hook_context);
+    }
     return (int)count;
 }

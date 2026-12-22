@@ -30,6 +30,7 @@ typedef struct {
     /* Run on each timeout, seen from the fake or injected, from inside the read or write. */
     ssh_cli_hook_t on_read_timeout;
     ssh_cli_hook_t on_write_timeout;
+    ssh_cli_hook_t on_write; /* Run after a write that took bytes, from inside it. */
     void *hook_context;
 
     unsigned read_calls;
