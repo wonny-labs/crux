@@ -120,6 +120,7 @@ TARGETS = (
      "components/ssh/ports/zephyr/provider_sources.cmake, tests/native/management_composition/composition/ssh.cmake"),
     ("docs/ssh-wolf-provider.md", "anchor", "resource-use",
      "tests/native/management_composition/composition/crux_native_management_ssh.h"),
+    ("docs/ssh-wolf-provider.md", "anchor", "room-for-a-new-client", "components/ssh/src/crux_ssh_admission.h"),
     ("docs/ssh-wolf-provider.md", "anchor", "wire-checks", "components/ssh/src/crux_ssh_wire.h"),
     ("tests/suites.md", "anchor", "test-coverage",
      "scripts/coverage-host.sh, scripts/coverage-summary.py, tests/framework/host/CMakeLists.txt, "

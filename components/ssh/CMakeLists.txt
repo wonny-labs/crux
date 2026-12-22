@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Private to Crux: no public header and no crux:: target. A channel adapter links these targets PRIVATE,
 # so that their include directories never reach a consumer. scripts/check-ssh-boundaries.py checks that.
 add_library(crux_ssh_provider INTERFACE)
@@ -10,6 +11,12 @@ add_library(crux_ssh_wire STATIC src/crux_ssh_wire.c)
 target_link_libraries(crux_ssh_wire PUBLIC crux_ssh_provider)
 target_compile_options(crux_ssh_wire PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_compile_features(crux_ssh_wire PRIVATE c_std_17)
+
+# Which connection makes room for a new client, apart from the provider for the same reason.
+add_library(crux_ssh_admission STATIC src/crux_ssh_admission.c)
+target_link_libraries(crux_ssh_admission PUBLIC crux_ssh_provider)
+target_compile_options(crux_ssh_admission PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_compile_features(crux_ssh_admission PRIVATE c_std_17)
 
 add_library(crux_ssh_adapter INTERFACE)
 target_include_directories(crux_ssh_adapter INTERFACE adapter)
