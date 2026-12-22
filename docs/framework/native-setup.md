@@ -120,11 +120,11 @@ ordinary Twister usage and was not run for this page.
 A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 12 of 12 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 40 of 40 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 14 of 14 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 48 of 48 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 12 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 14 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
@@ -133,11 +133,13 @@ which needs the run-test requirements installed above.
 | `base` | `crux.framework.native_sim.base` |
 | `application` | `crux.framework.native_sim.application` |
 | `application_held` | `crux.framework.native_sim.application_held` |
+| `identity_required` | `crux.framework.native_sim.identity_required` |
 | `interactive` | `crux.framework.native_sim.interactive` |
 | `link_down` | `crux.framework.native_sim.link_down` |
 | `management_listener` | `crux.framework.native_sim.management_listener` |
 | `no_watchdog` | `crux.framework.native_sim.no_watchdog` |
 | `recovery` | `crux.framework.native_sim.recovery` |
+| `serial_only` | `crux.framework.native_sim.serial_only` |
 | `storage` | `crux.framework.native_sim.storage` |
 | `storage_port` | `crux.framework.native_sim.storage_port.no_format`, `.store_root_refused` |
 | `time_sync` | `crux.framework.native_sim.time_sync` |

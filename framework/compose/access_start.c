@@ -33,6 +33,10 @@
 #ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
 #include "web_start.h"
 #endif
+#ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER
+/* Configuration saving on the mounted volume (gap C22): a composition interface of Crux. */
+#include <crux/configuration_zephyr.h>
+#endif
 
 #include <crux/access.h>
 #include <crux/config_service.h>
@@ -225,8 +229,8 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
     return MANAGEMENT_PORT_OK;
 }
 
-management_port_status_t crux_framework_mgmt_port_parameters_withdraw(const void *parameters,
-                                                                      size_t parameter_count)
+management_port_status_t crux_framework_mgmt_port_withdraw(const void *parameters,
+                                                           size_t parameter_count)
 {
     const crux_config_service_entry_t *entries = parameters;
     management_port_status_t status = MANAGEMENT_PORT_OK;
@@ -306,6 +310,20 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
         crux_framework_storage_port_app_bind(config->app_root_max_bytes) != STORAGE_PORT_OK) {
         return failed_storage("application data root");
     }
+#ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER
+    /* With a Settings File selection, configuration saving, once the volume is mounted and its
+     * roots are bound, before the application's init loads a parameter and before the
+     * configuration service starts (Crux <crux/configuration_zephyr.h>). A failure leaves only
+     * saving off: loads and saves then answer CRUX_CONFIG_ERR_NOT_READY, and the rest starts. */
+    const crux_config_result_t saving = crux_config_zephyr_init();
+
+    if (saving != CRUX_CONFIG_OK) {
+        char text[CRUX_LOG_TEXT_MAX];
+
+        (void)snprintf(text, sizeof text, "configuration saving not ready result=%d", (int)saving);
+        note(CRUX_LOG_ERROR, text);
+    }
+#endif
 
     /* 2. The credential store, then Access with the product's roles. A store that is unusable
      * ends here: nothing after it could keep a key or an account. */

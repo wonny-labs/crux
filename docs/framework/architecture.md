@@ -194,10 +194,11 @@ framework applies them.
   | Time | `crux::time`, `<crux/time.h>`, `<crux/status.h>`; `<crux/time_authority.h>`, which `crux::time` provides | `tests/framework/fixture/image/src/composition.c` (`minimal`), the startup step of `framework/src/startup.c`; `framework/src/time_sync.c`, the one file that calls the Time authority |
   | Logging | `crux::logging`, `<crux/logging.h>` | the framework library and its zones |
   | Network interface | `crux::netif` | the health of the network service (`framework/CMakeLists.txt`) |
-  | File | `crux::file`, `<crux/file.h>`; `crux::file_zephyr` and `<crux/file_zephyr.h>` in the composition zone only | `framework/compose/storage_mount.c`, `framework/compose/management_start.c` |
+  | File | `crux::file`, `<crux/file.h>`; `crux::file_zephyr` and `<crux/file_zephyr.h>` in the composition zone only | `framework/compose/storage_mount.c`, `framework/compose/access_start.c` |
   | System, Reboot | `crux::system`, `<crux/system.h>`, `crux::reboot` | the supervision adapters and `framework/compose/supervision_start.c` |
-  | Access, credential store, security events | `crux::access`, `crux::credential_store`, `crux::security_event`, `<crux/access.h>`, `<crux/credential_store.h>`, `<crux/security_event.h>`; `crux::credential_store_zephyr` in the composition zone only | `framework/compose/management_start.c` |
-  | Configuration service, status service | `crux::config_service`, `crux::mgmt_status` | `framework/compose/management_start.c`, `framework/compose/supervision_start.c` |
+  | Access, credential store, security events | `crux::access`, `crux::credential_store`, `crux::security_event`, `<crux/access.h>`, `<crux/credential_store.h>`, `<crux/security_event.h>`; `crux::credential_store_zephyr` in the composition zone only | `framework/compose/access_start.c` |
+  | Configuration service, status service | `crux::config_service`, `crux::mgmt_status` | `framework/compose/access_start.c`, `framework/compose/supervision_start.c` |
+  | Configuration saving | `crux::configuration_zephyr` and `<crux/configuration_zephyr.h>` in the composition zone only, with a Settings File selection | `framework/compose/access_start.c` |
   | TLS certificate | `crux::tls_certificate`, `<crux/tls_certificate_start.h>` | `framework/compose/management_start.c`, the one file that takes the key material |
   | Web server, sessions, management | `crux::web`, `crux::web_session`, `crux::web_management`; `crux::web_zephyr` and `<crux/web_zephyr.h>` in the composition zone only | `framework/compose/management_start.c`; the route sources are Crux's own, named in `framework/management/management.cmake` |
   | Command line | `crux::cli`, `<crux/cli.h>`; `crux::cli_zephyr` in the composition zone only | `framework/compose/cli_start.c` |

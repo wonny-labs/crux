@@ -417,11 +417,12 @@ static atomic_flag withdrawing = ATOMIC_FLAG_INIT;
 static void withdraw_released_parameters(void)
 {
     if (!atomic_load(&parameters_given) || atomic_load(&parameters_withdrawn) ||
-        crux_framework_contract_items_available(&fw.app) || atomic_flag_test_and_set(&withdrawing)) {
+        crux_framework_contract_items_available(&fw.app) ||
+        atomic_flag_test_and_set(&withdrawing)) {
         return;
     }
     const management_port_status_t status =
-        crux_framework_mgmt_port_parameters_withdraw(given_parameters, given_parameter_count);
+        crux_framework_mgmt_port_withdraw(given_parameters, given_parameter_count);
 
     if (status == MANAGEMENT_PORT_OK) {
         atomic_store(&parameters_withdrawn, true);
@@ -1032,7 +1033,7 @@ static int phase_storage_and_access(void)
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     /* A prepared volume without the device identity: safe mode for this boot, before the
      * application's init (specification section 5.5). The retained region is not written here. */
-    if (core_started && crux_framework_mgmt_port_identity_missing()) {
+    if (core_started && crux_framework_mgmt_port_identity_absent()) {
         atomic_store(&fw.safe_mode, true);
         say(CRUX_LOG_ERROR, "device identity missing: safe mode for this boot");
     }

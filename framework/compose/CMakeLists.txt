@@ -20,6 +20,12 @@ if(CONFIG_CRUX_FRAMEWORK_ACCESS)
     target_link_libraries(crux_framework_compose PRIVATE crux::access crux::credential_store
         crux::security_event crux::config_service crux::mgmt_status crux::system crux::time
         crux::logging crux::file crux::credential_store_zephyr)
+    # Configuration saving (gap C22): crux::configuration_zephyr, the composition interface that
+    # makes the Settings File provider ready, exists only with a Settings File selection, which
+    # selects CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER. It is linked here and nowhere else.
+    if(CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER)
+        target_link_libraries(crux_framework_compose PRIVATE crux::configuration_zephyr)
+    endif()
 endif()
 
 # Web management: the TLS certificate, sessions, web management and the HTTPS listener, which the

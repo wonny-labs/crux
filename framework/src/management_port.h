@@ -147,7 +147,7 @@ void crux_framework_mgmt_port_certificate(char *text, size_t size);
 
 /* True when the core part's TLS certificate start refused a missing device identity, which happens
  * only with require_existing_identity; the caller then enters safe mode for this boot. */
-bool crux_framework_mgmt_port_identity_missing(void);
+bool crux_framework_mgmt_port_identity_absent(void);
 
 /*
  * The data part of a factory reset (specification section 5.3), after a successful core part, on
@@ -174,7 +174,7 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void);
  * it again later), MANAGEMENT_PORT_ERR_INVALID_ARGUMENT for a missing table, or
  * MANAGEMENT_PORT_ERR_STEP_FAILED when the service refused an entry for another reason.
  */
-management_port_status_t crux_framework_mgmt_port_parameters_withdraw(const void *parameters,
-                                                                      size_t parameter_count);
+management_port_status_t crux_framework_mgmt_port_withdraw(const void *parameters,
+                                                           size_t parameter_count);
 
 #endif

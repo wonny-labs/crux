@@ -23,7 +23,7 @@ bool crux_framework_web_check(void);
 
 /* Start the TLS certificate module once Access has started (step 3), with Crux's
  * require_existing_identity as given. A refusal is kept and turns only web management off; a
- * refused missing identity is also reported by crux_framework_mgmt_port_identity_missing(). */
+ * refused missing identity is also reported by crux_framework_mgmt_port_identity_absent(). */
 void crux_framework_web_certificate_start(bool require_existing_identity);
 
 /* Register the TLS material and start sessions, web management and the listener (steps 5 to 7),

@@ -175,12 +175,12 @@ class ParameterWithdrawal(unittest.TestCase):
 
     def test_the_port_declares_the_withdrawal(self):
         code = c_code(read("framework/src/management_port.h"))
-        self.assertRegex(code, r"management_port_status_t\s+crux_framework_mgmt_port_parameters_withdraw"
+        self.assertRegex(code, r"management_port_status_t\s+crux_framework_mgmt_port_withdraw"
                                r"\(\s*const void \*parameters,\s*size_t parameter_count\s*\);")
 
     def test_the_zone_disables_each_parameter_and_keeps_a_busy_one_pending(self):
         code = c_code(read("framework/compose/access_start.c"))
-        body = code[code.index("crux_framework_mgmt_port_parameters_withdraw("):]
+        body = code[code.index("crux_framework_mgmt_port_withdraw("):]
         body = body[:body.index("\n}\n")]
         self.assertIn("crux_config_service_disable(", body)
         self.assertIn("CRUX_CONFIG_SERVICE_ERR_NOT_FOUND", body)
@@ -190,7 +190,7 @@ class ParameterWithdrawal(unittest.TestCase):
 
     def test_the_framework_withdraws_after_a_release_and_retries_on_its_tick(self):
         code = c_code(read("framework/src/framework.c"))
-        self.assertIn("crux_framework_mgmt_port_parameters_withdraw(", code)
+        self.assertIn("crux_framework_mgmt_port_withdraw(", code)
         withdraw = code[code.index("static void withdraw_released_parameters"):]
         withdraw = withdraw[:withdraw.index("\n}\n")]
         self.assertIn("crux_framework_contract_items_available(", withdraw)
@@ -234,14 +234,14 @@ class RequireExistingIdentity(unittest.TestCase):
         config = code[code.index("typedef struct {", code.index("management_port_thread_t")):]
         config = config[:config.index("} management_port_config_t;")]
         self.assertRegex(config, r"\bbool require_existing_identity;")
-        self.assertRegex(code, r"bool\s+crux_framework_mgmt_port_identity_missing\(void\);")
+        self.assertRegex(code, r"bool\s+crux_framework_mgmt_port_identity_absent\(void\);")
 
     def test_the_zone_passes_the_option_to_crux_and_names_no_framework_symbol(self):
         web = c_code(read("framework/compose/management_start.c"))
         self.assertIn(".require_existing_identity = require_existing_identity", web)
         self.assertIn("CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY", web)
         self.assertIn('"identity missing"', web)
-        self.assertRegex(web, r"bool crux_framework_mgmt_port_identity_missing\(void\)")
+        self.assertRegex(web, r"bool crux_framework_mgmt_port_identity_absent\(void\)")
         self.assertNotIn("CONFIG_CRUX_FRAMEWORK", web)
         access = c_code(read("framework/compose/access_start.c"))
         self.assertIn("crux_framework_web_certificate_start(config->require_existing_identity)", access)
@@ -254,7 +254,7 @@ class RequireExistingIdentity(unittest.TestCase):
                                  r"config\.require_existing_identity = true;")
         phase = code[code.index("static int phase_storage_and_access"):]
         phase = phase[:phase.index("\n}\n")]
-        missing = phase.index("crux_framework_mgmt_port_identity_missing()")
+        missing = phase.index("crux_framework_mgmt_port_identity_absent()")
         self.assertLess(missing, phase.index("atomic_store(&fw.safe_mode, true)"))
         self.assertLess(phase.index("atomic_store(&fw.safe_mode, true)"),
                         phase.index("FRAMEWORK_EVENT_SAFE_MODE"))
@@ -280,6 +280,63 @@ class RequireExistingIdentity(unittest.TestCase):
                      '"https management started"', "device.safe_mode", "identity missing",
                      '"!setup"'):
             self.assertIn(text, code)
+
+
+STORAGE_SCENARIO = "tests/framework/storage"
+
+
+class ConfigurationSaving(unittest.TestCase):
+    """Gap C22: with a Settings File selection of Crux Configuration, the composition zone calls
+    crux_config_zephyr_init() from <crux/configuration_zephyr.h> after the volume is mounted and its
+    roots are bound, before the application's init loads a parameter and before the configuration
+    service starts. FatFs images have no Settings File selection and keep the interim state of C4."""
+
+    def test_the_zone_initialises_saving_only_with_a_settings_file_selection(self):
+        code = c_code(read("framework/compose/access_start.c"))
+        include = code.index("#include <crux/configuration_zephyr.h>")
+        guard = code.rfind("#ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER", 0, include)
+        self.assertGreater(guard, code.rfind("#endif", 0, include))
+        core = code[code.index("management_port_status_t crux_framework_mgmt_port_core_start("):]
+        core = core[:core.index("\n}\n")]
+        init = core.index("crux_config_zephyr_init()")
+        self.assertGreater(init, core.index("crux_framework_storage_port_store_bind()"))
+        self.assertGreater(init, core.index("crux_framework_storage_port_app_bind("))
+        self.assertLess(init, core.index("crux_credential_start("))
+        guard = core.rfind("#ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER", 0, init)
+        self.assertGreater(guard, core.rfind("#endif", 0, init))
+
+    def test_the_zone_links_the_composition_target_only_with_a_settings_file_selection(self):
+        compose = cmake_code(read("framework/compose/CMakeLists.txt"))
+        block = re.search(r"if\(CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER\)(.*?)endif\(\)", compose,
+                          re.DOTALL)
+        self.assertIsNotNone(block)
+        self.assertIn("crux::configuration_zephyr", block.group(1))
+        self.assertEqual(1, compose.count("crux::configuration_zephyr"))
+
+    def test_the_boundary_allows_the_header_and_nothing_of_ssh(self):
+        text = read("scripts/framework/check_boundary.py")
+        allowed = text[text.index("COMPOSITION_CRUX_HEADERS = frozenset("):]
+        allowed = allowed[:allowed.index(")\n")]
+        self.assertIn('"crux/configuration_zephyr.h"', allowed)
+        self.assertNotIn("ssh_zephyr.h", allowed)
+
+    def test_the_storage_scenario_saves_a_parameter_and_reads_it_after_a_restart(self):
+        values = conf_values(f"{STORAGE_SCENARIO}/prj.conf")
+        self.assertEqual("y", values.get("CONFIG_CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS"))
+        self.assertEqual("y", values.get("CONFIG_SETTINGS_FILE"))
+        code = c_code(read(f"{STORAGE_SCENARIO}/src/test_storage.c"))
+        for text in ("crux_config_service_update(", "crux_config_service_save(",
+                     "crux_app_parameters_register(", "crux_config_load(", "CRUX_CONFIG_OK",
+                     "CRUX_CONFIG_DEFAULT_MISSING", "sys_reboot(SYS_REBOOT_COLD)", "boot_4()"):
+            self.assertIn(text, code)
+        harness = read(f"{STORAGE_SCENARIO}/testcase.yaml")
+        lines = [line.strip().strip('"') for line in re.findall(r'^\s*- "(.*)"$', harness, re.M)]
+        expected = ["storage scenario: parameter saved before a restart", "storage scenario boot 4",
+                    "storage scenario: the saved parameter kept its value after the restart",
+                    "storage scenario done"]
+        positions = [lines.index(line) for line in expected]
+        self.assertEqual(sorted(positions), positions)
+        self.assertEqual(len(lines) - 1, positions[-1])
 
 
 if __name__ == "__main__":

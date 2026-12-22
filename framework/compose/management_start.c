@@ -181,7 +181,7 @@ void crux_framework_mgmt_port_certificate(char *text, size_t size)
     }
 }
 
-bool crux_framework_mgmt_port_identity_missing(void)
+bool crux_framework_mgmt_port_identity_absent(void)
 {
     return atomic_load(&certificate_state) == CERTIFICATE_IDENTITY_MISSING;
 }

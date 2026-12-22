@@ -575,7 +575,9 @@ class ManagementBuildFiles(unittest.TestCase):
                     # supervision, where Crux defines the target.
                     "crux::service_priority_zephyr",
                     # The factory reset: Crux File for the data root and the erase.
-                    "crux::file", "crux::credential_store_zephyr"}
+                    "crux::file", "crux::credential_store_zephyr",
+                    # Configuration saving (gap C22), with a Settings File selection only.
+                    "crux::configuration_zephyr"}
         self.assertEqual(expected, names)
 
     def test_the_zone_keeps_the_application_warnings_on_the_management_source(self):
@@ -792,6 +794,9 @@ class ManagementSources(unittest.TestCase):
         # The key of a parameter that the framework withdraws from the configuration service (gap
         # C20), from the public header that crux::config_service passes on.
         "<crux/configuration.h>",
+        # Configuration saving with a Settings File selection (gap C22): the composition interface
+        # that makes the provider ready.
+        "<crux/configuration_zephyr.h>",
         '"../src/management_port.h"', '"../src/storage_port.h"', "<crux/access.h>",
         "<crux/config_service.h>", "<crux/credential_store.h>", "<crux/logging.h>",
         # The factory reset (specification section 5.3): Crux File for the data root, the erase
@@ -1021,10 +1026,13 @@ class ManagementSources(unittest.TestCase):
         # The composition list later grew by crux/cli_zephyr.h, for the serial command line of the
         # base image, in its own reviewed boundary change, and by crux/service_priority_zephyr.h, for
         # the supervision of the Crux service threads, and crux/credential_store_zephyr.h, for the
-        # factory reset, in the boundary change of delivery stage 4. This pin follows them.
+        # factory reset, in the boundary change of delivery stage 4, and by
+        # crux/configuration_zephyr.h, for configuration saving (gap C22), in its own reviewed
+        # boundary change. This pin follows them.
         self.assertEqual(frozenset({"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
                                     "crux/service_priority_zephyr.h",
-                                    "crux/credential_store_zephyr.h"}),
+                                    "crux/credential_store_zephyr.h",
+                                    "crux/configuration_zephyr.h"}),
                          check_boundary.COMPOSITION_CRUX_HEADERS)
         self.assertEqual(
             frozenset({"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"}),

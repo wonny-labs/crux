@@ -434,7 +434,7 @@ Comparable mechanisms: U-Boot's boot count limit (`CONFIG_BOOTCOUNT_LIMIT`, `boo
 | One mount, never format | The composition mounts the volume once with the keep policy and binds the roots; no service mounts on its own; the framework never formats, so a blank or foreign medium does not mount and its data stays untouched | D11 |
 | Configuration saving | Crux's Settings File provider for any power-cut-safe file system (`CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS`) on the LittleFS volume of Crux's LittleFS File provider (`CRUX_FILE_LITTLEFS_BLK_DEV`, at the pin, [C4](framework-platform-gaps.md#c4-configuration-saving-needs-a-power-cut-safe-file-system)) | Established mechanism |
 
-Known deviation from D11 (project-specific workaround; no external source), accepted until device preparation exists: the management start mounts with the policy that formats a volume that does not mount (`STORAGE_PORT_FORMAT_ON_FAILED_MOUNT`, `framework/compose/management_start.c`), so a blank or damaged volume is formatted; the keep policy replaces it together with device preparation (section 5.5).
+Known deviation from D11 (project-specific workaround; no external source), accepted until device preparation exists: the Access start mounts with the policy that formats a volume that does not mount (`STORAGE_PORT_FORMAT_ON_FAILED_MOUNT`, `framework/compose/access_start.c`), so a blank or damaged volume is formatted; the keep policy replaces it together with device preparation (section 5.5).
 
 For each product medium, these rules hold:
 
@@ -905,7 +905,7 @@ Product Ready adds, per product on its board:
 ### 8.5 Interim states
 
 Each interim state stays in force until the framework adopts its Crux change, not when the change reaches the pin; the [platform gaps](framework-platform-gaps.md) describe each state and its replacement criterion. The Framework completion stage ends every interim state that this table does not accept for Framework Complete (section 8.2).
-The interim state of C17 waits for a Crux change that the framework has asked Crux for, and that of C22 waits for the framework to adopt a Crux change that is at the pin: the Framework completion stage may be merged while they are in force, and Framework Complete is not declared while any of them is in force. The framework has adopted the Crux change of C20, so its interim state has ended.
+The interim state of C17 waits for a Crux change that the framework has asked Crux for: the Framework completion stage may be merged while it is in force, and Framework Complete is not declared while it is in force. The framework has adopted the Crux changes of C20 and C22, so their interim states have ended; an image without a Settings File selection still has the C4 interim state.
 
 | Interim state | Gap | Accepted for Framework Complete |
 |---|---|---|
@@ -917,7 +917,6 @@ The interim state of C17 waits for a Crux change that the framework has asked Cr
 | Security events reach the log only | [C17](framework-platform-gaps.md#c17-security-event-persistence) | No |
 | Web management has no request rate limit | [C18](framework-platform-gaps.md#c18-request-rate-limit) | Yes; criterion 45 belongs to Product Ready (project-specific workaround; no external source) |
 | Nothing enforces the image security counter | [C16](framework-platform-gaps.md#c16-security-counter) | Yes; anti-rollback belongs to Product Ready |
-| Configuration saving is not initialised, because the framework does not yet use the Settings File provider start that Crux publishes at the pin (the C4 interim state stays for saving) | [C22](framework-platform-gaps.md#c22-settings-file-initialisation-not-public) | No |
 
 ## 9. Decision register
 
