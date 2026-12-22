@@ -180,7 +180,7 @@ What a slow or silent client can do within these bounds:
 | Trickles a body to a route | Closed on the first chunk after the request deadline, with nothing sent and no handler. The deadline returns `-ECONNABORTED`, because `-EAGAIN` would not close. |
 | Sends part of a body, then silence | Closed by the inactivity timer. Until then the route is held and others get the plain `409`. **Anyone who can reach the port can do this, login included**, so network login can be kept busy by repeating it. The serial console is not affected. |
 | Disconnects mid-request | The route is free at once, and the body is cleared |
-| Trickles headers, or a body after the server's own answer, sent or timed out | Closed at the [header deadline](#trickled-headers-the-header-phase-deadline); a client that reconnects holds a slot for up to that long per connection |
+| Trickles headers, or a body after the server's own answer, sent or timed out | Closed at the [header deadline](#trickled-headers-the-header-phase-deadline); a client that reconnects holds a slot for up to that long per connection, or [later after an answer that timed out](#a-body-after-the-servers-own-answer) |
 | Never reads the server's own answer | Holds the server thread for at most [one send timeout per answer](#a-client-that-never-reads-the-servers-own-answer) |
 | Holds idle keep-alive connections in all slots | Each holds its slot for one inactivity period; another client waits |
 | Runs a slow handler | A handler stalls every client for as long as it runs; an overrun of `handler_limit_ms` is counted |
@@ -245,7 +245,7 @@ The web adapter's build therefore applies `patches/zephyr/http-header-deadline.p
 
 - From a request's first byte until its headers are complete, received bytes do not extend the client's time. It is closed `CONFIG_CRUX_WEB_HEADER_DEADLINE_MS` after that byte, 10 s by default.
 - A client idle between requests keeps the inactivity timer, and the deadline starts again with each request on a kept connection.
-- **A client that reconnects still holds a slot for up to the deadline per connection**, so three clients in a loop can keep the interface busy, at the cost of a TCP connection, and over TLS a handshake, per period.
+- **A client that reconnects still holds a slot for up to the deadline per connection**, or [later after an answer that timed out](#a-body-after-the-servers-own-answer), plus any time that other clients hold the server thread. So three clients in a loop can keep the interface busy, at the cost of a TCP connection, and over TLS a handshake, per period.
 
 Rejected: declaring the limit only, and raising the client limit, which only raises the number of clients needed and costs RAM per client.
 

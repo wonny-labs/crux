@@ -1108,15 +1108,44 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
     check(filled_at is not None, f"the answers never filled the socket, so this shows nothing: {measured}")
 
 
+def send_and_time_out(client, *parts):
+    """Send `parts`, each of which the server answers itself, and wait until each answer's send has timed out.
+
+    So the server has read every part on this connection, and the connection was open until then. A later part
+    goes out while the server still waits in the answer to the one before, so it is read as soon as that ends.
+    """
+    wanted = stats()["real_eagain"] + len(parts)
+    for index, part in enumerate(parts):
+        if index:
+            time.sleep(0.5 * SEND_TIMEOUT_S)
+        client.send(part)
+    limit = time.monotonic() + len(parts) * PLAIN_ANSWER_STALL_BOUND_S
+    while stats()["real_eagain"] < wanted:
+        check(time.monotonic() < limit, f"the server did not try to answer every part: {parts}")
+
+
+def server_has_closed(port):
+    """Whether the server has closed its socket for the client on `port`, seen in two reads of Linux's tables."""
+    for _ in range(2):
+        queues = tcp_queues(PORT, port)
+        check(queues is not None, "this case needs /proc/net/tcp")
+        if queues["state"] == "ESTABLISHED":
+            return False
+        time.sleep(0.01)
+    return True
+
+
 def closed_after_a_timed_out_plain_answer(head, piece):
     """A client whose plain 404 timed out, which then sends `head` and trickles `piece`. It never reads.
 
     No route callback runs for anything sent after the 404, so only the header-phase deadline bounds the client's
-    slot. Returns the measurements.
+    slot. The close is read from the server's own socket, so neither a failed nor a slow send of this client
+    counts as one. Returns the measurements.
     """
     interval = INACTIVITY_S / 3.0
     request = encode("GET", "/x")
-    reader = Client(rcvbuf=4096, timeout=1.0, segment=SMALL_SEGMENT)
+    reader = Client(rcvbuf=4096, timeout=5.0, segment=SMALL_SEGMENT)
+    port = reader.sock.getsockname()[1]
     try:
         # A route sets the server's send buffer, so that few answers fill it whatever the host's defaults are.
         check(reader.request("GET", f"/probe/send-buffer/{SMALLEST_SEND_BUFFER}").status == 200, "arming")
@@ -1125,34 +1154,40 @@ def closed_after_a_timed_out_plain_answer(head, piece):
         limit = time.monotonic() + 45.0
         # One request at a time: the statistics come back only after the server has handled it. Near the end each
         # answer waits a send timeout before the offload finds room for it, so this takes about 15 s.
-        while stats()["real_eagain"] == before and time.monotonic() < limit:
+        while stats()["real_eagain"] == before:
+            check(time.monotonic() < limit, f"no answer timed out, so this shows nothing: {requests} requests")
             reader.send(request)
             requests += 1
             time.sleep(0.005)
-        check(stats()["real_eagain"] > before, f"no answer timed out, so this shows nothing: {requests} requests")
+        # The deadline of this connection runs from here.
         started = time.monotonic()
+        # The server must still read and answer the first piece, so a close before the trickle fails here.
+        send_and_time_out(reader, *([head] if head else []), piece)
+        pieces = 1
+        next_piece = time.monotonic() + interval
         closed_after = None
-        pieces = 0
-        if head:
-            before = stats()["real_eagain"]
-            reader.send(head)
-            while stats()["real_eagain"] == before and time.monotonic() - started < PLAIN_ANSWER_STALL_BOUND_S:
-                time.sleep(0.005)
-            check(stats()["real_eagain"] > before, "the answer to this request did not time out")
         while closed_after is None and time.monotonic() - started < 4 * INACTIVITY_S:
-            time.sleep(interval)
-            try:
-                reader.send(piece)
-                pieces += 1
-            except OSError:
+            if server_has_closed(port):
                 closed_after = time.monotonic() - started
+            elif time.monotonic() >= next_piece:
+                try:
+                    reader.send(piece)
+                    pieces += 1
+                except ConnectionError:
+                    # Closed since the last look, which the next one shows.
+                    pass
+                next_piece = time.monotonic() + interval
+            else:
+                time.sleep(0.02)
     finally:
         reader.reset()
         wait_for_settled()
     check(closed_after is not None, f"still open {4 * INACTIVITY_S} s and {pieces} pieces after the timed-out answer")
-    # The first piece after the close draws the reset, and the next one sees it.
-    bound = HEADER_DEADLINE_S + PLAIN_ANSWER_STALL_BOUND_S + 2 * interval
-    check(closed_after <= bound, f"closed after {closed_after:.2f} s, the bound is {bound} s")
+    # The image's clock stands still while the host's send blocks, so the deadline starts on a clock that is up to
+    # one send timeout behind and then catches up. The close comes that much earlier on this clock.
+    earliest = HEADER_DEADLINE_S - SEND_TIMEOUT_S - 0.5
+    latest = HEADER_DEADLINE_S + PLAIN_ANSWER_STALL_BOUND_S
+    check(earliest <= closed_after <= latest, f"closed after {closed_after:.2f} s, not in {earliest} to {latest} s")
     return {"requests_to_fill": requests, "pieces_sent": pieces, "closed_after_s": round(closed_after, 2),
             "header_deadline_s": HEADER_DEADLINE_S}
 
