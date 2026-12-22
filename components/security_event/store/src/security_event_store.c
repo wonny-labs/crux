@@ -84,6 +84,7 @@ static bool number_of(const char *name, uint32_t *number)
 }
 
 /* Numbers compare across the wrap, as sequence numbers do. */
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the order is the comparison. */
 static bool number_before(uint32_t left, uint32_t right)
 {
     return (int32_t)(left - right) < 0;

@@ -184,6 +184,7 @@ static bool medium_ready(void)
  * file it holds at this moment is refused and read on the next try. */
 static char event_file[CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES + 1];
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): test helper, (name, text) in fixed order
 static bool event_file_holds(const char *name, const char *text)
 {
     crux_file_t *file = NULL;
