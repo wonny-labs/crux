@@ -7,8 +7,8 @@
  * section 3.2): status items, which the framework adds to the Crux status service, and one
  * parameter table, which it adds to the Crux configuration service. They take the Crux types as
  * they are; the framework wraps neither service. Both are made inside init, which runs before the
- * two services start (startup steps 5 to 7), and only in a build with web management
- * (CONFIG_CRUX_FRAMEWORK_MANAGEMENT).
+ * two services start (startup steps 5 to 7), and only in a build with the framework's Access service
+ * (CONFIG_CRUX_FRAMEWORK_ACCESS), with or without web management.
  *
  * After a fault the registrations are released: each status item then answers CRUX_ERR_NOT_READY.
  * A parameter stays in the configuration service, because the framework does not call

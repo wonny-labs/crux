@@ -10,19 +10,28 @@ add_library(crux_framework_compose STATIC storage_mount.c)
 target_link_libraries(crux_framework_compose PRIVATE zephyr_interface crux::file_zephyr)
 target_compile_options(crux_framework_compose PRIVATE -Wall -Wextra -Werror)
 
-# Web management: the start sequence of HTTPS management. The source is built only when Crux's web
-# management symbol is on, so that a build without web management compiles the storage source
-# alone. The libraries are Crux's public
-# usage targets and give the public headers; the one composition interface of the web start,
-# crux::web_zephyr, is linked here and nowhere else, as crux::file_zephyr is. The route sources are
-# not here: they belong to the target `app` (framework/management/management.cmake). The service
-# libraries themselves are selected by Kconfig and appended to the Zephyr link by Crux.
-if(CONFIG_CRUX_WEB_MANAGEMENT)
+# Access: the start of the security events, the credential store, Crux Access and the configuration
+# and status services, with or without web management. The libraries are Crux's public usage targets
+# and give the public headers; crux::credential_store_zephyr, the composition interface of the
+# factory reset, is linked here and nowhere else. The service libraries themselves are selected by
+# Kconfig and appended to the Zephyr link by Crux.
+if(CONFIG_CRUX_FRAMEWORK_ACCESS)
+    target_sources(crux_framework_compose PRIVATE access_start.c)
+    target_link_libraries(crux_framework_compose PRIVATE crux::access crux::credential_store
+        crux::security_event crux::config_service crux::mgmt_status crux::system crux::time
+        crux::logging crux::file crux::credential_store_zephyr)
+endif()
+
+# Web management: the TLS certificate, sessions, web management and the HTTPS listener, which the
+# Access start calls (web_start.h). The source is built only with the framework's web management
+# symbol, so that an image without it has no TLS certificate, web server or listener. The one
+# composition interface of the web start, crux::web_zephyr, is linked here and nowhere else, as
+# crux::file_zephyr is. The route sources are not here: they belong to the target `app`
+# (framework/management/management.cmake).
+if(CONFIG_CRUX_FRAMEWORK_MANAGEMENT)
     target_sources(crux_framework_compose PRIVATE management_start.c)
-    target_link_libraries(crux_framework_compose PRIVATE crux::web_zephyr crux::web_session crux::web_management
-        crux::access crux::credential_store crux::security_event crux::config_service
-        crux::mgmt_status crux::tls_certificate crux::system crux::time crux::logging
-        crux::file crux::credential_store_zephyr)
+    target_link_libraries(crux_framework_compose PRIVATE crux::web_zephyr crux::web_session
+        crux::web_management crux::tls_certificate crux::logging)
 endif()
 
 # The serial command line: the start of the Crux serial console, with its first-account setup, on the

@@ -109,10 +109,10 @@ storage_port_status_t crux_framework_storage_port_bind(void)
     }
 }
 
-#ifdef CONFIG_CRUX_WEB_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
 /*
- * Web management only: the two directories of the credential store. This part is compiled only
- * when the web management symbol of Crux is on.
+ * Access only: the two directories of the credential store and the application data root. This
+ * part is compiled only when the framework's Access symbol is on, with or without web management.
  */
 
 /* The two directories of the credential store of management, one for each of its slots. */
@@ -238,4 +238,4 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full)
     *full = used + unit > app_max_bytes;
     return STORAGE_PORT_OK;
 }
-#endif /* CONFIG_CRUX_WEB_MANAGEMENT */
+#endif /* CONFIG_CRUX_FRAMEWORK_ACCESS */

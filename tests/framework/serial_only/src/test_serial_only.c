@@ -200,13 +200,18 @@ ZTEST(serial_only, test_05_the_first_account_logs_in_and_reads_the_status)
     console_type(FIRST_PASSWORD);
     console_expect("> ", false);
     console_type("status");
-    console_take_until("\n> ", listing, sizeof listing, false);
-    zassert_not_null(strstr(listing, "{\"name\":\"device.state\",\"status\":\"ok\""), "%s",
-                     listing);
-    zassert_not_null(strstr(listing, "{\"name\":\"device.safe_mode\",\"status\":\"ok\",\"type\":"
-                                     "\"bool\",\"value\":false}"),
-                     "%s", listing);
-    zassert_is_null(strstr(listing, "\"device.certificate\""), "%s", listing);
+    /* No watchdog behind the alias, as in the base scenario, so the device is degraded. */
+    console_expect("{\"name\":\"device.state\",\"status\":\"ok\",\"type\":\"text\","
+                   "\"value\":\"degraded\"}",
+                   false);
+    console_expect("{\"name\":\"device.safe_mode\",\"status\":\"ok\",\"type\":\"bool\","
+                   "\"value\":false}",
+                   false);
+    /* The rest of the listing, up to the prompt: the certificate item, which comes last in an image
+     * with web management, is absent. */
+    console_take_until("> ", listing, sizeof listing, false);
+    zassert_not_null(strstr(listing, "device.health.command-line"), "%s", listing);
+    zassert_is_null(strstr(listing, "device.certificate"), "%s", listing);
     console_type("logout");
     console_expect("login: ", false);
 }

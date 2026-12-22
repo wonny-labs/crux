@@ -113,6 +113,10 @@ class PortAndZone(unittest.TestCase):
         self.assertIn('#include "cli_port.h"', code)
         table = code[code.index("static const startup_step_t steps[]"):]
         table = table[:table.index("\n};")]
+        # The table as an image with web management builds it: without web management the services
+        # step is named "device services" (#elif branch, test_framework_access.py).
+        table = re.sub(r"#elif defined\(CONFIG_CRUX_FRAMEWORK_ACCESS\).*?(?=#endif)", "", table,
+                       flags=re.DOTALL)
         names = re.findall(r'\{\{"([^"]+)",', table)
         # Health supervision adds the supervisor (step 2) after the clock and the application step
         # (step 12) at the end; the command line stays after web management. Changed with the

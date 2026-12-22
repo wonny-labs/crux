@@ -163,9 +163,51 @@ class SerialOnlyScenario(unittest.TestCase):
         code = c_code(read(f"{SCENARIO}/src/test_serial_only.c"))
         for text in ('"!setup"', '"account created"', '"setup not available"', '"login failed"',
                      '"phase device services ok"', '"phase command line ok"', '"status"',
-                     '"device.certificate"', '"https management started"',
+                     'device.certificate', '"https management started"',
                      '"startup done phases=6 failed=0"'):
             self.assertIn(text, code)
+
+
+class ParameterWithdrawal(unittest.TestCase):
+    """Gap C20: when the framework releases the application's registrations, it withdraws the
+    application's parameters from the configuration service (crux_config_service_disable()). The
+    table stays borrowed for the program's life, because the service keeps pointing at it."""
+
+    def test_the_port_declares_the_withdrawal(self):
+        code = c_code(read("framework/src/management_port.h"))
+        self.assertRegex(code, r"management_port_status_t\s+crux_framework_mgmt_port_parameters_withdraw"
+                               r"\(\s*const void \*parameters,\s*size_t parameter_count\s*\);")
+
+    def test_the_zone_disables_each_parameter_and_keeps_a_busy_one_pending(self):
+        code = c_code(read("framework/compose/access_start.c"))
+        body = code[code.index("crux_framework_mgmt_port_parameters_withdraw("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("crux_config_service_disable(", body)
+        self.assertIn("CRUX_CONFIG_SERVICE_ERR_NOT_FOUND", body)
+        self.assertIn("CRUX_CONFIG_SERVICE_ERR_BUSY", body)
+        self.assertIn("MANAGEMENT_PORT_ERR_NOT_READY", body)
+        self.assertNotRegex(body, r"\bfree\(|memset\(")
+
+    def test_the_framework_withdraws_after_a_release_and_retries_on_its_tick(self):
+        code = c_code(read("framework/src/framework.c"))
+        self.assertIn("crux_framework_mgmt_port_parameters_withdraw(", code)
+        withdraw = code[code.index("static void withdraw_released_parameters"):]
+        withdraw = withdraw[:withdraw.index("\n}\n")]
+        self.assertIn("crux_framework_contract_items_available(", withdraw)
+        tick = code[code.index("static void supervisor_tick"):]
+        tick = tick[:tick.index("\n}\n")]
+        self.assertIn("withdraw_released_parameters()", tick)
+        work = code[code.index("static void application_work"):]
+        work = work[:work.index("\n}\n")]
+        self.assertIn("withdraw_released_parameters()", work)
+
+    def test_the_application_scenario_reads_the_released_parameter_as_missing(self):
+        source = read("tests/framework/application/src/test_application.c")
+        self.assertIn('crux_config_service_try_read("fixture.period"', source)
+        self.assertIn("CRUX_CONFIG_SERVICE_ERR_NOT_FOUND", source)
+        self.assertIn("status != 404", source)
+        self.assertIn("application scenario: the configuration service answers the released "
+                      "parameter as missing", read("tests/framework/application/testcase.yaml"))
 
 
 if __name__ == "__main__":

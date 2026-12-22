@@ -62,7 +62,7 @@
 
 #include "startup.h"
 
-#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
 #include "framework_events.h"
 #include "management_policy.h"
 #include "management_port.h"
@@ -74,10 +74,10 @@
 /* The versions that the status service reports come from the build (framework/CMakeLists.txt), and
  * a build without them stops here, because the port refuses a start without a valid text. */
 #ifndef CRUX_FRAMEWORK_PLATFORM_VERSION
-#error "web management needs CRUX_FRAMEWORK_PLATFORM_VERSION from framework/CMakeLists.txt"
+#error "the status service needs CRUX_FRAMEWORK_PLATFORM_VERSION from framework/CMakeLists.txt"
 #endif
 #ifndef CRUX_FRAMEWORK_PROJECT_VERSION
-#error "web management needs CRUX_FRAMEWORK_PROJECT_VERSION from framework/CMakeLists.txt"
+#error "the status service needs CRUX_FRAMEWORK_PROJECT_VERSION from framework/CMakeLists.txt"
 #endif
 #endif
 
@@ -106,7 +106,7 @@
 #include "supervision_compose.h"
 #include "supervisor_port.h"
 
-#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
 #include <crux/app_management.h>
 #endif
 
@@ -157,8 +157,8 @@ _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
 
 /* The framework's own task watchdog channels, seven at most: the time synchronisation thread, the
  * reboot thread, the storage worker and one per Crux service thread that the framework starts (gap
- * C8: the security event drain and the two web workers with management, the console with the
- * command line). The application's requirements share the rest of the table (section 4.4,
+ * C8: the security event drain with Access, the two web workers with web management, the console
+ * with the command line). The application's requirements share the rest of the table (section 4.4,
  * "Capacity"). The Crux service channels are reserved whether or not their thread starts, so the
  * application's capacity does not depend on the boot. */
 #ifdef CONFIG_CRUX_FRAMEWORK_TIME_SYNC
@@ -171,9 +171,13 @@ _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
 #else
 #define CHANNELS_REBOOT 0u
 #endif
-#if defined(CONFIG_CRUX_FRAMEWORK_MANAGEMENT) && defined(CONFIG_CRUX_THREAD)
+#if defined(CONFIG_CRUX_FRAMEWORK_ACCESS) && defined(CONFIG_CRUX_THREAD)
 #define SERVICE_PROGRESS_ON 1
+#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
 #define CHANNELS_CRUX_MANAGEMENT 3u
+#else
+#define CHANNELS_CRUX_MANAGEMENT 1u
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
 #define CHANNELS_CRUX_CONSOLE 1u
 #else
@@ -183,8 +187,8 @@ _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
 #define CHANNELS_CRUX_MANAGEMENT 0u
 #define CHANNELS_CRUX_CONSOLE 0u
 #endif
-/* The storage worker, with management (gap C15). */
-#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
+/* The storage worker, with Access (gap C15). */
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
 #define CHANNELS_STORAGE 1u
 #else
 #define CHANNELS_STORAGE 0u
@@ -894,7 +898,7 @@ static void console_started(void)
 #endif
 #endif
 
-#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
 /* True once the services part started the configuration and status services, with or without web
  * management: the command line needs them and Access, and it is the operator's path to recover a
  * refused TLS certificate (section 4.1). */
@@ -1008,7 +1012,9 @@ static int phase_management(void)
 
     set_health(SERVICE_CONFIGURATION, health);
     set_health(SERVICE_STATUS, health);
+#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     set_health(SERVICE_WEB, status == MANAGEMENT_PORT_OK ? SERVICE_HEALTHY : SERVICE_FAILED);
+#endif
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
     if (management_services_started) {
@@ -1064,14 +1070,18 @@ static const startup_step_t steps[] = {
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
     {{"supervisor", phase_supervisor, false}, 0u, NULL},
 #endif
-#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
     {{"storage access", phase_storage_and_access, false}, DEADLINE_MANAGEMENT_MS, NULL},
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
     {{"app init", phase_application_init, false}, DEADLINE_INIT_MS, SKIP_WITHOUT_APPLICATION},
 #endif
+    /* The services part: configuration and status, then with web management the listener. Without
+     * it the step has the name of what it starts. */
 #ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     {{"web management", phase_management, false}, DEADLINE_MANAGEMENT_MS, NULL},
+#elif defined(CONFIG_CRUX_FRAMEWORK_ACCESS)
+    {{"device services", phase_management, false}, DEADLINE_MANAGEMENT_MS, NULL},
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
     {{"command line", phase_command_line, false}, DEADLINE_COMMAND_LINE_MS, NULL},
@@ -1307,7 +1317,7 @@ void crux_framework_control_planned_reset(void)
     if (application_present() && crux_framework_requests_plan_reset(&fw.requests)) {
         crux_framework_app_port_call(REQUEST_PLANNED_STOP);
     }
-#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
     /* A factory reset runs here, with no application thread left to write its data root, and
      * before the marker: a power cut during it leaves no marker, and the operator repeats it. Its
      * time counts against the reboot thread's channel, whose reload covers a Crux Reboot call. The
@@ -1413,7 +1423,7 @@ void crux_app_report_fault(crux_app_context_t *context)
     }
 }
 
-#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
 crux_app_result_t crux_app_status_register(crux_app_context_t *context,
                                            const crux_mgmt_status_item_t *items, size_t count)
 {

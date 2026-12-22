@@ -368,7 +368,10 @@ class ManagementNotBuilt(unittest.TestCase):
         # Changed with the application interface (specification section 3.2): the application registers
         # its status items and its parameter table with the Crux types, through the public header
         # framework/include/crux/app_management.h.
+        # Changed with the start of Access without web management (gap C7): the zone's start is split
+        # into access_start.c and the web part management_start.c, joined by web_start.h.
         allowed = {"tests/framework/fixture/image/src/composition.c", "framework/compose/management_start.c",
+                   "framework/compose/access_start.c", "framework/compose/web_start.h",
                    "framework/src/framework.c", "framework/compose/supervision_start.c",
                    "framework/include/crux/app_management.h"}
         paths = [p for tree in ("tests/framework/fixture/image", "framework")
@@ -539,11 +542,18 @@ class ManagementBuildFiles(unittest.TestCase):
         self.assertIn("crux::web_zephyr", self.compose_text())
         self.assertIn("crux::system", self.compose_text())
 
+    # Changed with the start of Access without web management (gap C7): the web part is built under
+    # the framework's web management symbol, which needs Crux's, and the Access part under the
+    # framework's Access symbol, which web management needs.
     def test_the_zone_gets_the_management_source_only_when_the_web_management_symbol_is_on(self):
         text = self.compose_text()
         self.assertRegex(
             text,
-            r"if\(CONFIG_CRUX_WEB_MANAGEMENT\)\s*target_sources\(crux_framework_compose PRIVATE management_start\.c\)",
+            r"if\(CONFIG_CRUX_FRAMEWORK_MANAGEMENT\)\s*target_sources\(crux_framework_compose PRIVATE management_start\.c\)",
+        )
+        self.assertRegex(
+            text,
+            r"if\(CONFIG_CRUX_FRAMEWORK_ACCESS\)\s*target_sources\(crux_framework_compose PRIVATE access_start\.c\)",
         )
         self.assertNotIn("CONFIG_CRUX_CONTROLLER_MANAGEMENT", text)
         # The first line still builds the storage source for every step that has a zone.
@@ -726,13 +736,15 @@ class ManagementStorage(unittest.TestCase):
             self.assertIn(needle, code, needle)
 
     def test_the_store_binding_is_compiled_only_with_the_web_management_symbol_so_other_steps_are_unchanged(self):
-        # The file image compiles this file too. Everything that management added to it is behind the Crux
-        # symbol that the management fragment sets, and the helper that the file code uses is the one it had.
+        # The file image compiles this file too. Everything that management added to it is behind the
+        # framework's Access symbol (changed with the start of Access without web management, gap
+        # C7: it was Crux's web management symbol), and the helper that the file code uses is the one
+        # it had.
         code = c_code(self.SOURCE)
-        guarded = code[code.index("#ifdef CONFIG_CRUX_WEB_MANAGEMENT"):]
+        guarded = code[code.index("#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS"):]
         self.assertIn("crux_framework_storage_port_store_bind(void)", guarded)
         self.assertIn("directory_path(", guarded)
-        before = code[: code.index("#ifdef CONFIG_CRUX_WEB_MANAGEMENT")]
+        before = code[: code.index("#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS")]
         self.assertNotIn("directory_path", before)
         self.assertNotIn("crux_framework_storage_port_store_bind", before)
         self.assertNotIn("STORE_DIRECTORY", before)
@@ -750,7 +762,8 @@ class ManagementStorage(unittest.TestCase):
         self.assertIn("there is no unbind", text)
 
     def test_the_composition_documents_that_an_unusable_credential_store_ends_the_start(self):
-        text = " ".join((ROOT / "framework" / "compose" / "management_start.c").read_text().replace("*", " ").split())
+        # The credential store starts in the Access part of the zone (gap C7).
+        text = " ".join((ROOT / "framework" / "compose" / "access_start.c").read_text().replace("*", " ").split())
         self.assertIn("CRUX_CREDENTIAL_ERR_UNUSABLE", text)
         self.assertIn("fine on a RAM disk", text)
         self.assertIn("revisited for a persistent medium", text)
@@ -762,12 +775,20 @@ class ManagementStorage(unittest.TestCase):
 
 
 class ManagementSources(unittest.TestCase):
-    """The composition source of the zone. It runs the start sequence of management_port.h with the
-    public Crux headers, the two composition interfaces the zone may name, and one Zephyr header on
-    the zone's list. The checks read text; nothing here compiles or runs it."""
+    """The composition sources of the zone. They run the start sequence of management_port.h with the
+    public Crux headers, the composition interfaces the zone may name, and the Zephyr headers on the
+    zone's list. The checks read text; nothing here compiles or runs it.
+
+    Changed with the start of Access without web management (gap C7): the sequence is split into the
+    Access part (access_start.c), which implements the port, and the web part (management_start.c,
+    declared in web_start.h), which the Access part calls at two places when the image has web
+    management. The checks read the sequence as it runs: the Access part with the two web calls
+    replaced by the bodies they run."""
 
     SOURCE = ROOT / "framework" / "compose" / "management_start.c"
+    ACCESS = ROOT / "framework" / "compose" / "access_start.c"
     ALLOWED = {
+        '"web_start.h"',
         '"../src/management_port.h"', '"../src/storage_port.h"', "<crux/access.h>",
         "<crux/config_service.h>", "<crux/credential_store.h>", "<crux/logging.h>",
         # The factory reset (specification section 5.3): Crux File for the data root, the erase
@@ -784,7 +805,22 @@ class ManagementSources(unittest.TestCase):
     }
 
     def code(self):
-        return c_code(self.SOURCE)
+        """Both parts of the zone's start, the Access part first."""
+        return c_code(self.ACCESS) + "\n" + c_code(self.SOURCE)
+
+    def includes(self):
+        return includes(self.ACCESS) + includes(self.SOURCE)
+
+    @staticmethod
+    def function(code, signature):
+        """The text of one function of code, from its signature to its closing brace."""
+        start = code.index(signature)
+        depth = 0
+        for index in range(code.index("{", start), len(code)):
+            depth += {"{": 1, "}": -1}.get(code[index], 0)
+            if depth == 0:
+                return code[start:index + 1]
+        raise AssertionError(f"no end of {signature}")
 
     def test_the_certificate_names_crux_and_the_scenarios_ask_for_that_name(self):
         # Behaviour change (owner decision of 2 December 2026): the certificate's common name and
@@ -801,14 +837,14 @@ class ManagementSources(unittest.TestCase):
                 self.assertNotIn('"crux-controller"', path.read_text())
 
     def test_the_source_includes_only_what_the_zone_may(self):
-        for include in includes(self.SOURCE):
+        for include in self.includes():
             self.assertIn(include, self.ALLOWED, include)
         for needed in ("<crux/web_zephyr.h>", "<zephyr/net/tls_credentials.h>",
                        '"../src/management_port.h"'):
-            self.assertIn(needed, includes(self.SOURCE), needed)
+            self.assertIn(needed, self.includes(), needed)
 
     def test_the_source_includes_no_private_or_frozen_header(self):
-        for include in includes(self.SOURCE):
+        for include in self.includes():
             for banned in ("adapter", "session_internal", "web_session.h\"", "crux/thread.h",
                            "crux/sync.h", "crux/queue.h", "crux/serial.h", "psa/", "mbedtls",
                            "zephyr/kernel.h", "zephyr/sys/printk.h"):
@@ -817,11 +853,24 @@ class ManagementSources(unittest.TestCase):
     def test_the_source_implements_the_port_and_is_gated_on_the_crux_symbol_by_its_build_file(self):
         code = self.code()
         self.assertRegex(code, r"management_port_status_t crux_framework_mgmt_port_start\(const management_port_config_t \*config\)")
-        self.assertNotIn("CONFIG_CRUX_FRAMEWORK", code)
+        # The web part names no framework symbol; the Access part names only web management, to
+        # reach the web part (gap C7).
+        self.assertNotIn("CONFIG_CRUX_FRAMEWORK", c_code(self.SOURCE))
+        self.assertEqual({"CONFIG_CRUX_FRAMEWORK_MANAGEMENT"},
+                         set(re.findall(r"CONFIG_CRUX_FRAMEWORK_\w+", c_code(self.ACCESS))))
 
     def body(self):
-        code = self.code()
-        return code[code.index("management_port_status_t crux_framework_mgmt_port_start("):]
+        access = c_code(self.ACCESS)
+        web = c_code(self.SOURCE)
+        sequence = access[access.index("management_port_status_t crux_framework_mgmt_port_start("):]
+        for call, signature in (
+                ("crux_framework_web_certificate_start();",
+                 "void crux_framework_web_certificate_start(void)"),
+                ("crux_framework_web_start(config);",
+                 "management_port_status_t crux_framework_web_start(")):
+            self.assertEqual(1, sequence.count(call), call)
+            sequence = sequence.replace(call, self.function(web, signature))
+        return sequence
 
     def positions(self, needles):
         body = self.body()
@@ -843,8 +892,7 @@ class ManagementSources(unittest.TestCase):
         self.assertEqual(sorted(found), found)
 
     def test_the_credential_registration_takes_the_material_before_it_adds_it(self):
-        code = self.code()
-        helper = code[code.index("static int tls_credentials_register"):code.index("management_port_status_t crux_framework_mgmt_port_start(")]
+        helper = self.function(c_code(self.SOURCE), "static int tls_credentials_register")
         self.assertLess(helper.index("crux_tls_certificate_material_take("), helper.index("tls_credential_add("))
 
     def test_the_web_start_is_the_last_call_of_the_sequence(self):
@@ -940,9 +988,10 @@ class ManagementSources(unittest.TestCase):
         self.assertLess(code.index("MANAGEMENT_PORT_ERR_INVALID_ARGUMENT"), code.index("started = true;"))
 
     def test_the_header_comment_no_longer_says_that_nothing_in_the_file_has_run(self):
-        text = " ".join(self.SOURCE.read_text().replace("*", " ").split())
-        self.assertNotIn("Nothing in this file has run", text)
-        self.assertIn("built in CI for the board and run on native_sim; never run on a board", text)
+        for path in (self.ACCESS, self.SOURCE):
+            text = " ".join(path.read_text().replace("*", " ").split())
+            self.assertNotIn("Nothing in this file has run", text)
+            self.assertIn("built in CI for the board and run on native_sim; never run on a board", text)
 
     def test_the_source_reports_through_crux_logging_and_never_logs_a_secret(self):
         code = self.code()
