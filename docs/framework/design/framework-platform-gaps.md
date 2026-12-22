@@ -40,7 +40,7 @@ The framework uses the LittleFS File provider of C4 for files, the credential st
 The framework does not use the shared UART of C6, so its interim state holds.
 The framework sets the `require_existing_identity` setting of C9 only with the option `CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`, which is off by default, so the C9 interim state holds for every image without it.
 The Crux change of C10 is at the pin and the framework has not adopted it, so its interim state holds. The framework has adopted the Crux changes of C20 and C22, so their interim states have ended.
-The pin has Zephyr v4.5.0 and therefore no Wolf profile until a patch for Zephyr 4.5 exists ([C7](#c7-ssh-and-tls-profiles)).
+The pin has Zephyr v4.5.0 and therefore no HTTPS on the Wolf profile until a patch for Zephyr 4.5 exists; SSH uses plain sockets and does not need that patch ([C7](#c7-ssh-and-tls-profiles)).
 
 ## Service mapping
 
@@ -206,12 +206,10 @@ Crux refuses every form of it:
 
 ### C7. SSH and TLS profiles
 
-- Evidence: `CONFIG_CRUX_ACCESS` stops the build without `CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS` (`framework/CMakeLists.txt:205-207`; `framework/Kconfig:732-756`; Crux `docs/management-in-a-product.md:155`).
-  So Crux Access, and every management service that depends on it (serial console, configuration service, status service, web sessions, web management, TLS certificate, reboot, File service and network settings), needs the Mbed profile of PSA Crypto, and an image on the Wolf profile, which SSH needs, has none of them through the module.
-- Crux `main`: `CONFIG_CRUX_ACCESS` also takes wolfPSA, with `CONFIG_WOLFPSA_THREAD_SAFE` on a multi-threaded wolfCrypt from the wolfSSL module's Kconfig settings, and refuses any other provider by name (`zephyr/access_psa_profile.cmake`; Crux `docs/management-in-a-product.md`, step 3). It builds and runs on `native_sim` only in a workspace with the wolf projects; no default workflow runs it.
-- Evidence: Crux SSH has a private provider interface only, with no public header and no `crux::` target, so a composition outside Crux needs a Crux composition interface.
-- Evidence: `CONFIG_CRUX_SSH` needs the Wolf profile, and Crux refuses it together with the Mbed TLS module, because two TLS stacks are not a supported image (`framework/CMakeLists.txt:293-297`).
-- Evidence: the Wolf profile needs a Zephyr patch for its TLS socket backend, whose application in a product is open in Crux (Crux `docs/management-in-a-product.md:59`); at the pin, whose Zephyr is v4.5.0, the wolfSSL line stays on Zephyr v4.4.2 until a patch for Zephyr 4.5 exists (Crux `patches/zephyr/README.md`).
+- Evidence: Crux Access, and every management service that depends on it (serial console, configuration service, status service, web sessions, web management, TLS certificate, reboot, File service and network settings), takes the Mbed profile of PSA Crypto or wolfPSA, with `CONFIG_WOLFPSA_THREAD_SAFE` on a multi-threaded wolfCrypt from the wolfSSL module's Kconfig settings, and refuses any other provider by name (`zephyr/access_psa_profile.cmake`; Crux `docs/management-in-a-product.md`, step 3). The Wolf profile builds and runs on `native_sim` only in a workspace with the wolf projects; no default workflow runs it.
+- Evidence: a composition outside Crux starts Crux SSH through the composition interface `<crux/ssh_zephyr.h>` (`crux::ssh_zephyr`); the provider interface stays private.
+- Evidence: `CONFIG_CRUX_SSH` needs the Wolf profile, and Crux refuses it together with the Mbed TLS module, because two TLS stacks are not a supported image (`zephyr/CMakeLists.txt`, the `CONFIG_CRUX_SSH` block).
+- Evidence: HTTPS on the Wolf profile needs a Zephyr patch for its TLS socket backend, whose application in a product is open in Crux (Crux `docs/management-in-a-product.md:59`); at the pin, whose Zephyr is v4.5.0, the wolfSSL line stays on Zephyr v4.4.2 until a patch for Zephyr 4.5 exists (Crux `patches/zephyr/README.md`). SSH uses plain sockets and does not need that patch.
 - Evidence: wolfSSL and wolfSSH are available under GPL-3.0-or-later or a commercial licence ([dependencies](../dependencies.md), group `crux-secure-management`), and this repository is Apache-2.0.
 - Crux change: Crux Access on the Wolf profile, needed for the Wolf HTTPS profile and for SSH. State: Crux `main`. Priority 2.
 - Crux change: an SSH composition interface. State: Crux `main`: `crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`, Experimental ([ADR-0033](../../decisions/0033-ssh-start-as-a-composition-interface.md)). Priority 3.

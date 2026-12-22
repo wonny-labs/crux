@@ -10,9 +10,9 @@
  *
  * crux_framework_ssh_port_start() runs once, from thread context, after the services part started
  * Access, the configuration and status services and, with the command line over SSH, after the
- * serial command line passed its tables to the Crux registry (cli_port.h). With SFTP it first starts
- * the File service with the area "files" on STORAGE_PORT_FILES_ROOT; then it starts the SSH server
- * and logs its port and the public fingerprint of the host key.
+ * serial command line passed its tables to the Crux registry (cli_port.h). With SFTP it first
+ * starts the File service with the area "files" on STORAGE_PORT_FILES_ROOT; then it starts the SSH
+ * server and logs its port and the public fingerprint of the host key.
  *
  * crux_framework_ssh_port_stop() runs on the reboot thread, at a factory reset, before any file is
  * removed: it stops the server, which ends every SSH and SFTP session first, and no start follows

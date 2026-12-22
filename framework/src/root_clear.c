@@ -1,41 +1,78 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 #include "root_clear.h"
-
-#include <crux/file.h>
+#include "storage_port.h"
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
-root_clear_result_t crux_framework_root_clear(crux_file_root_t root)
+/* Static, not on the reboot thread's stack: the walk holds a path and a name of up to
+ * ROOT_CLEAR_PATH_MAX bytes each. */
+static char path[ROOT_CLEAR_PATH_MAX];
+static char name[ROOT_CLEAR_PATH_MAX];
+
+/* A name that stays inside the directory it was listed in. */
+static bool name_stays_inside(const char *entry)
 {
-    /* crux_file_dir_read() needs at least 64 bytes for a name. */
-    char name[64];
-    crux_file_info_t info;
+    return entry[0] != '\0' && strcmp(entry, ".") != 0 && strcmp(entry, "..") != 0 &&
+           strchr(entry, '/') == NULL;
+}
 
-    /* One listing per removal and one more, which must find the root empty: ROOT_CLEAR_FILES_MAX
-     * removals take ROOT_CLEAR_FILES_MAX + 1 listings. */
-    for (size_t removed = 0u;; removed++) {
-        crux_file_dir_t *dir = NULL;
-        bool end = false;
-        crux_file_result_t result = crux_file_dir_open(root, &dir);
+/* Back from path to its parent directory: the length of the parent's path. */
+static size_t parent_of(size_t length)
+{
+    while (length > 0u && path[length - 1u] != '/') {
+        length--;
+    }
+    length = length > 0u ? length - 1u : 0u;
+    path[length] = '\0';
+    return length;
+}
 
-        if (result == CRUX_FILE_ERR_NOT_READY || result == CRUX_FILE_ERR_INVALID_ARGUMENT) {
-            return ROOT_CLEAR_UNBOUND;
+bool crux_framework_root_reset(int root)
+{
+    size_t length = 0u;
+    size_t removed = 0u;
+
+    path[0] = '\0';
+    for (;;) {
+        _Bool directory = false;
+        _Bool end = false;
+        const storage_port_status_t listed = crux_framework_storage_port_first_entry(
+            root, path, name, sizeof name, &directory, &end);
+
+        if (listed == STORAGE_PORT_ERR_ABSENT && length == 0u) {
+            return true; /* nothing to remove, and nothing is created */
         }
-        if (result != CRUX_FILE_OK) {
-            return ROOT_CLEAR_FAILED;
+        if (listed != STORAGE_PORT_OK) {
+            return false;
         }
-        result = crux_file_dir_read(dir, name, sizeof name, &info, &end);
-        (void)crux_file_dir_close(&dir);
-        if (result != CRUX_FILE_OK) {
-            return ROOT_CLEAR_FAILED;
+        if (end && length == 0u) {
+            return true; /* the root's directory lists empty: the only success */
         }
-        if (end) {
-            return ROOT_CLEAR_EMPTY;
+        if (!end) {
+            const size_t added = strlen(name);
+
+            if (!name_stays_inside(name) ||
+                length + (length > 0u ? 1u : 0u) + added >= sizeof path) {
+                return false;
+            }
+            if (length > 0u) {
+                path[length++] = '/';
+            }
+            memcpy(&path[length], name, added + 1u);
+            length += added;
+            if (directory) {
+                continue; /* empty it first */
+            }
         }
-        if (removed == ROOT_CLEAR_FILES_MAX || crux_file_remove_at(root, name) != CRUX_FILE_OK) {
-            return ROOT_CLEAR_FAILED;
+        /* A file, or a subdirectory that now lists empty. */
+        if (removed == ROOT_CLEAR_ENTRIES_MAX ||
+            crux_framework_storage_port_remove_entry(root, path) != STORAGE_PORT_OK) {
+            return false;
         }
+        removed++;
+        length = parent_of(length);
     }
 }

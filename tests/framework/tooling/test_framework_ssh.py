@@ -176,8 +176,8 @@ class Zone(unittest.TestCase):
         self.assertLess(bind, core.index("crux_credential_start("))
         # The Access part names no framework symbol but web management (test_management.py): the
         # framework says through the port whether the image serves SFTP.
-        self.assertIn("sftp_bound = sftp_area && crux_framework_storage_port_files_bind() == "
-                      "STORAGE_PORT_OK", core)
+        self.assertIn("if (sftp_area && crux_framework_storage_port_files_bind() != "
+                      "STORAGE_PORT_OK)", core)
         self.assertIn('"sftp root not bound: sftp is not available"', read(
             "framework/compose/access_start.c"))
 
@@ -199,16 +199,42 @@ class Zone(unittest.TestCase):
         code = c_code(read("framework/compose/access_start.c"))
         reset = function_body(code,
                               "management_port_status_t crux_framework_mgmt_port_factory_reset(")
-        files = reset.index("sftp_area && !sftp_files_removed()")
+        # Both roots in every image with Access, not only in an image with SFTP: an earlier image on
+        # the same volume can have left files (the host test test_root_clear.c runs the rule).
+        app = reset.index("!crux_framework_root_reset(STORAGE_PORT_APP_ROOT)")
+        files = reset.index("!crux_framework_root_reset(STORAGE_PORT_FILES_ROOT)")
+        self.assertLess(app, files)
         self.assertLess(files, reset.index("crux_credential_erase_accounts()"))
-        # An unbound SFTP root is bound now, and a root that is still unbound fails the reset.
-        sftp = function_body(code, "static bool sftp_files_removed(")
-        self.assertIn("if (!sftp_bound)", sftp)
-        self.assertIn("crux_framework_storage_port_files_bind()", sftp)
-        self.assertIn("== ROOT_CLEAR_EMPTY", sftp)
+        self.assertFalse(guarded(reset, files, "CONFIG_CRUX_SSH_SFTP"))
+        self.assertNotIn("sftp_area", reset)
         # The removal itself is the portable root_clear.c, tested on the host (test_root_clear.c).
         self.assertNotIn("crux_file_remove_at(", code)
         self.assertIn('"../src/root_clear.h"', code)
+        # The port lists and removes with the file system's own calls, which see every entry of any
+        # type and name; a Crux File listing hides directories and names it cannot decode. It binds
+        # and creates nothing, and checks the mount point before it takes -ENOENT for an absent
+        # directory.
+        storage = c_code(read("framework/compose/storage_mount.c"))
+        first = function_body(storage, "storage_port_status_t crux_framework_storage_port_first_entry(")
+        self.assertIn("fs_opendir(&reset_listing, reset_path)", first)
+        self.assertIn("fs_readdir(&reset_listing, &reset_entry)", first)
+        self.assertIn("fs_closedir(&reset_listing)", first)
+        mounted = first.index("fs_stat(volume()->mnt_point, &reset_entry)")
+        self.assertLess(mounted, first.index("return STORAGE_PORT_ERR_ABSENT;"))
+        removal = function_body(storage, "storage_port_status_t crux_framework_storage_port_remove_entry(")
+        self.assertIn("fs_unlink(reset_path)", removal)
+        self.assertIn("relative[0] == '\\0'", removal)
+        path = function_body(storage, "static int reset_path_of(")
+        self.assertIn("APP_DIRECTORY", path)
+        self.assertIn("SFTP_DIRECTORY", path)
+        for body in (first, removal, path):
+            self.assertNotIn("mkdir", body)
+            self.assertNotIn("make_directory", body)
+            self.assertNotIn("crux_file_", body)
+        self.assertNotIn("reset_bind", storage)
+        # The reset's buffers are static, not on the reboot thread's small stack.
+        self.assertIn("static struct fs_dirent reset_entry;", storage)
+        self.assertIn("static struct fs_dir_t reset_listing;", storage)
 
     def test_the_removal_is_built_with_access_and_tested_on_the_host(self):
         framework = cmake_code(read("framework/CMakeLists.txt"))
@@ -217,7 +243,8 @@ class Zone(unittest.TestCase):
         sources = [block for block in blocks if "management_policy.c" in block]
         self.assertEqual(1, len(sources))
         self.assertIn("framework/src/root_clear.c", sources[0])
-        self.assertIn("crux::file", sources[0])
+        # root_clear.c uses the storage port only, not Crux File.
+        self.assertNotIn("<crux/file.h>", read("framework/src/root_clear.c"))
         host = cmake_code(read("tests/framework/host/CMakeLists.txt"))
         self.assertIn("add_test(NAME root_clear COMMAND crux_framework_root_clear_test)", host)
 

@@ -416,7 +416,7 @@ static const crux_cli_command_t commands[] = {
                      CRUX_CLI_PERMISSION(CRUX_REBOOT_PERMISSION), 0u, 0u, CRUX_CLI_CHANNEL_SERIAL,
                      recovery_exit_command, NULL),
     CRUX_CLI_COMMAND("factory reset",
-                     "Remove the application data and settings, erase the accounts and restart",
+                     "Remove application data, SFTP files and settings, erase accounts, restart",
                      CRUX_CLI_PERMISSION(MANAGEMENT_PERMISSION_ACCESS_MANAGE), 0u, 0u,
                      CRUX_CLI_CHANNEL_SERIAL, factory_reset_command, NULL),
 #endif
