@@ -462,6 +462,7 @@ console, or service access, undoes it.
 | `NetworkSettings.power_loss` | 77 | The table above, again with the table in the opposite order, a failed save at each key followed by the recovery cut after any write, a failed save at each key followed by another session's `config.save`, a failure at the first value that leaves the old set whole whatever the table's order, a torn record in each key at each length, and the 14 mixes of two stored sets |
 | `NetworkSettings.foreign_save` | 20 | A foreign `config.save` after each update, with and without a cut |
 | `NetworkSettings.busy` | 3 | A short hold waited out, a long hold failing the save with nothing half done, and a server thread that never waits |
+| `NetworkSettings.progress` | 4 | On a Zephyr-like build, the worker's progress reports during a wait and before each of its three saves, and none from another thread that saves |
 | `NetworkSettings.concurrency` | 1 | Three requesters, two readers and the worker, with consistent states and one event for each accepted request |
 | `NetworkSettings.lock_faults` | 2 | The state's lock, and the worker's lock, failing to come in time |
 | `NetworkSettings.no_provider` | 1 | The target's behaviour above |

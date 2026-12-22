@@ -56,6 +56,9 @@ target_link_libraries(network_settings_progress PRIVATE crux_network_settings_ap
     crux::sync crux::thread crux::configuration Threads::Threads)
 target_compile_options(network_settings_progress PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
 add_test(NAME NetworkSettings.progress COMMAND network_settings_progress)
+# scripts/test-network-settings.sh runs every NetworkSettings suite and builds the targets that it
+# names, of which this is none: the busy suite brings it.
+add_dependencies(network_settings_busy network_settings_progress)
 set_tests_properties(NetworkSettings.progress PROPERTIES TIMEOUT 60)
 
 # On the no-provider port, as a composition selects it while no Configuration provider exists.
