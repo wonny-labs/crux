@@ -119,7 +119,7 @@ Without `--config` it refuses too, because it cannot check the key. Only the CI 
 
 ## Confirmed slot image
 
-MCUboot in RAM load with revert erases a selected slot whose trailer magic is not good (`boot_select_or_erase`, `boot/bootutil/src/loader.c` 2287-2298 at the pinned MCUboot). MCUboot documents this: signed images for this mode need a trailer, otherwise MCUboot tries to revert them (`docs/design.md`, "Revert mechanism in direct-xip and ram-load mode"). An image written to a slot without a trailer, at the factory or on the bench, is therefore erased at its first boot. `make_emmc_boot_image.py confirm` pads the signed application image to the slot and writes a confirmed trailer for the 512-byte write block:
+MCUboot in RAM load with revert erases a selected slot whose trailer magic is not good (`boot_select_or_erase`, `boot/bootutil/src/loader.c` 2287-2298 at the pinned MCUboot). MCUboot documents this: signed images for this mode need a trailer, otherwise MCUboot tries to revert them (`docs/design.md`, "Revert mechanism in direct-xip and ram-load mode"). An image written to a slot without a trailer, at the factory or on the bench, is therefore erased at its first boot. A bootloader built with `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE` leaves it in the slot, but does not start it either ([decision D3](boot-emmc-backend-prototype.md#decisions)); the reference composition does not set that option. `make_emmc_boot_image.py confirm` pads the signed application image to the slot and writes a confirmed trailer for the 512-byte write block:
 
 | Slot offset | Content | Source at the pinned MCUboot |
 | --- | --- | --- |

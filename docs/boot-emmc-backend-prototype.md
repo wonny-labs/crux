@@ -1,8 +1,8 @@
 # eMMC backend prototype: a flash-API driver over the MMC disk
 
-> **Status:** Prototype, merged (#435) and off by default. D1 to D9 adopted as recommended on 2026-12-04 (see [Decisions](#decisions)); D6 and D9 wait for a board measurement. The adoption is no eMMC support claim.
+> **Status:** Prototype, merged (#435) and off by default. D1 to D9 adopted as recommended on 2026-12-04, and a third choice for D3 later (see [Decisions](#decisions)); D6 and D9 wait for a board measurement. The adoption is no eMMC support claim.
 > **Verified:** By `native_sim` run against the eMMC simulator (a model): the driver cases in four profiles, the build guard tests, and the power-cut replay over the driver's real write trace (P1 to P6); commands and results are in this page.
-> **Not verified:** Any eMMC device or board; MCUboot running on top of the driver; the stack peak and boot time of an RT1060 bootloader with the driver (its static size is measured by build only, see D5); the device's timeouts; the five prepared mutants (not run).
+> **Not verified:** Any eMMC device or board; MCUboot running on top of the driver, with or without `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`; the stack peak and boot time of an RT1060 bootloader with the driver (its static size is measured by build only, see D5); the device's timeouts; the five prepared mutants (not run).
 > **Read this first / then:** [boot overview](boot-overview.md), then the [eMMC boot and update feasibility](boot-emmc-investigation.md) record and the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md), then "What it is", "What was not done" and "Decisions".
 
 | Field | Value |
@@ -31,6 +31,7 @@ What it does, each point a result of the trailer replay's models and tested agai
 | Reads have no alignment restriction. An aligned read goes straight into the destination in commands of at most 128 sectors, any other through a bounce buffer of 8 sectors | The flash API says so, and loading a whole image should not be a copy | `test_read_has_no_alignment_restrictions`, `test_direct_reads_are_limited_and_the_tail_goes_through_the_buffer`, `test_buffered_reads_move_a_bounce_buffer_at_a_time`, `test_access_succeeds_up_to_the_last_byte_of_the_device` |
 | Partitions must start and end on a page, checked at build time, and must end inside the disk, checked when the device starts (a failed init leaves the device refusing all access). A write from a NULL source or of length 0 is refused, and the cursor of a call is 64 bits wide whatever `off_t` is | So that no erase of one slot reaches the next, and no caller bug turns a write into an erase | `test_build_guards.py`, `tests/native/emmc_flash_disk_init`, `test_a_write_of_nothing_or_from_no_buffer_is_refused` |
 | `CONFIG_CRUX_FLASH_DISK_READ_ONLY` refuses write and erase with `-ENOTSUP` | A bootloader that only reads slots needs no flush. **Plain RAM load is not read only at the pinned MCUboot:** it scrambles a slot that holds an invalid image or one that cannot be loaded (`boot_validate_slot`, `boot_remove_image_from_flash`), through erases whose results it ignores, so a read-only device keeps such a slot and validates it again on every boot (see D3) | `test_read_only_driver_refuses_write_and_erase` |
+| `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`, for a bootloader image only, refuses erase with `-ENOTSUP` and one warning, and changes no byte. Read and write work as before, and the device still reports explicit erase | It keeps the images in place: MCUboot skips a slot that it cannot start, and only the update agent erases a slot. D3 gives the costs and the two conditions | `test_a_refused_erase_leaves_every_byte_of_the_slot`, `test_a_block_that_holds_data_is_overwritten_without_an_erase`, `test_build_guards.py` |
 | The driver requires the MMC disk driver, and the build refuses a writing driver without `CONFIG_CRUX_MMC_CACHE_FLUSH=y` | Without that build-local correction a disk sync does not flush the eMMC cache, and no other disk driver is known to flush on a sync. Nothing checks that `disk-name` names the MMC disk | `test_build_guards.py` |
 
 ## Results
@@ -53,6 +54,10 @@ v4.4.2 (`dccb09599635bdff17633fa7e9dab014b91dce90`). The commands are in [How to
   failure injection). Five more were prepared (no alignment check, a wrapping range check, an ignored read error, an
   ignored flush failure, an unchecked erase alignment) and **were not run**, because the free disk of the Mac fell
   under the margin for more local builds. The cases added after the review were not run against mutants.
+
+The first two points describe the revision before `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`. The option adds two driver
+cases, a fifth profile and three build guard cases. `scripts/test-emmc-flash-disk.sh` holds the counts that the
+current revision must give, and CI checks them.
 
 Every result is an observation of the simulator and of the models of the trailer record. None is evidence about an
 eMMC device.
@@ -80,6 +85,9 @@ eMMC device.
 CRA requirements, and reflect that). Place: the secure boot session chat, relayed to the core session; no clock time
 was recorded. The "Owner decision" column says what each adoption means now.
 
+**Later owner decision on D3:** adopt the third choice, a bootloader whose driver refuses erase. The pull request that
+adds `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE` records the approval.
+
 The label says whether the recommendation is *standard*, *documented but optional* or a *project-specific
 workaround*, or that it is *not verified*. Zephyr sources are at v4.4.2 and MCUboot sources at
 `725d63c9d5bc1bb572d802e7a768daf504186daf` (2.5.0, the revision pinned when this review was written). The CRA column names the Annex I Part I point that a decision supports,
@@ -89,13 +97,48 @@ from the unofficial text: an engineering mapping, not a legal conclusion.
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Where the driver lives | The Crux Zephyr module (as here), Zephyr upstream, or out of tree | **Keep it in the Crux module.** It depends on a build-local correction of the MMC stack (`CONFIG_CRUX_MMC_CACHE_FLUSH`), which upstream does not have, and the module already holds the file system adapter that depends on the same correction. | *Documented but optional.* Zephyr `doc/develop/modules.rst` documents how a module adds Kconfig, CMake and roots through `zephyr/module.yml`. The same page asks that code written only for Zephyr go into the Zephyr tree, for modules in Zephyr's default manifest, which this module is not. | None directly | Adopted as recommended |
 | D2 | Upstreaming | Propose the driver and the flush correction to Zephyr, or keep both | **Not now.** Propose them only after the correction is accepted upstream and a test on a real eMMC exists. The driver is small, so a later proposal is cheap. | *Project-specific workaround.* Zephyr `doc/develop/modules.rst` points code written only for Zephyr at the Zephyr tree. Keeping it here deviates from that until the correction it depends on is upstream. | None directly | Adopted as recommended |
-| D3 | Read only or full | Read-only (plain RAM load, no revert), or full (test, confirm, revert) | **Full, with the read-only build kept.** #141 ranks RAM load with revert first because it provides revert, which needs `copy_done` writes and a whole-slot scramble. Both builds share the driver, so the choice is a Kconfig symbol of the product. **The read-only build has a cost:** plain RAM load also scrambles a slot with an invalid image or one that cannot be loaded (`loader.c` `boot_validate_slot`, `ram_load.c` `boot_remove_image_from_flash`), ignoring the result, so on a read-only device such a slot stays and is read and validated on every boot. | *Documented but optional.* MCUboot `docs/design.md`, "Revert mechanism in direct-xip and ram-load mode", and `boot/zephyr/Kconfig` `BOOT_RAM_LOAD_REVERT`: revert in RAM load is an option that needs a trailer in the signed image. | (2)(c) security updates and (2)(h) availability: revert returns to the last confirmed image after a failed update | Adopted as recommended |
+| D3 | Read only or full | Read-only (plain RAM load, no revert), full (test, confirm, revert), or full without erase in the bootloader (`CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`) | **Full without erase for a product's bootloader, full for the image with the update agent, and the read-only build kept.** #141 ranks RAM load with revert first because it provides revert, which needs `copy_done` writes and a whole-slot scramble. All builds share the driver, so the choice is a Kconfig symbol of the product. **The read-only build has a cost:** plain RAM load also scrambles a slot with an invalid image or one that cannot be loaded (`loader.c` `boot_validate_slot`, `ram_load.c` `boot_remove_image_from_flash`), ignoring the result, so on a read-only device such a slot stays and is read and validated on every boot. See [the bootloader without erase](#d3-the-bootloader-without-erase) for the third choice. | *Documented but optional.* MCUboot `docs/design.md`, "Revert mechanism in direct-xip and ram-load mode", and `boot/zephyr/Kconfig` `BOOT_RAM_LOAD_REVERT`: revert in RAM load is an option that needs a trailer in the signed image. The bootloader without erase: *project-specific workaround*. | (2)(c) security updates and (2)(h) availability: revert returns to the last confirmed image after a failed update | Adopted as recommended; the bootloader without erase adopted later |
 | D4 | Slot layout and `BOOT_MAX_ALIGN` | A write block and `BOOT_MAX_ALIGN` of 512 (a 2560-byte trailer, no swap mode), 4096 (a 20480-byte trailer, each field in its own native unit, no swap mode), or reliable write (not in the pinned stack). Note that 4096 puts three 4 KiB buffers on the bootloader's stack (the trailer record) | **512 now, with slots on 8 MiB multiples outside any file system volume**, and a page size to be measured (see D6). The trailer record shows that 512 keeps safety in its models and can cancel an unacknowledged step under a native-unit tear, and that 4096 isolates the fields. **Blocking for the `--pad` flow:** the pinned `imgtool` limits the alignment to 32, so it cannot sign a padded image whose trailer matches a `BOOT_MAX_ALIGN` of 512 or 4096. M8 test images signed with `--pad` (owner decision 13 of the update investigation) would need a signing step that does not exist, or the application-driven request of M9 would be used on eMMC instead. | *Project-specific workaround.* MCUboot `docs/design.md`, "Image trailer", pads each trailer field to `BOOT_MAX_ALIGN` and encodes any value other than 8 in the magic, so 512 fits the documented layout. Emulating flash with a 512-byte write block on eMMC is Crux's choice. The `imgtool` limit of 32 was not checked again here. Slots at non-zero offsets: *documented but optional*, Zephyr `dts/bindings/mtd/fixed-partitions.yaml` (v4.5.0) gives each partition's `reg` as an offset from the parent memory. The 8 MiB boundary: *project-specific workaround*; a match with the eMMC erase or write-protect group sizes is not verified (the JEDEC eMMC standard was not read). | None directly | Adopted. Slots at 8 MiB and 16 MiB, 3 MiB each, the first 8 MiB reserved. The values are provisional until the product's eMMC inputs of plan decision D8 arrive; see the [boot path](boot-emmc-boot-path.md#slots) |
 | D5 | Bootloader size and RAM budget | Measure before committing, or commit first | **Measure first.** #141 measured 51,760 B for MCUboot with RAM load and revert on NOR. The SD/MMC stack, the SD host controller driver and this driver add an amount that no source here shows. A build-only RT1060 sysbuild of MCUboot with the driver and the correction would give it, and needs the SDK and the HAL. A page of 4096 makes `BOOT_MAX_IMG_SECTORS` at least 2048 for an 8 MiB slot, which is bootloader RAM too. | *Not verified.* No external source was checked for the order of measuring and committing. MCUboot `boot/zephyr/Kconfig` `BOOT_MAX_IMG_SECTORS` says that fewer sectors use less memory. | None directly | Adopted. Measured by build only: see the [MCUboot size record](evidence/boot-emmc/mcuboot-size/README.md) |
 | D6 | The page size, which sets how many erase calls and flushes a slot erase costs | 4096 (as the tests use), 512 KiB, 4 MiB | **Measure on a board, then choose; expect a larger page.** MCUboot erases a slot one page at a time, and every call here flushes once, so an 8 MiB slot is 2048 calls at 4096 and 16 at 512 KiB. A larger page also means that the first chunk of an erase, which is flushed first, is the first 4 KiB of the page and not the whole page, which is still enough because the image header is in it. A page must be a multiple of the native unit, and the slot boundaries a multiple of the page. | *Documented but optional.* Zephyr `include/zephyr/drivers/flash.h` lets a driver report its page sizes (`struct flash_pages_layout`) and describes erase emulated by filling with the erase value on a device without explicit erase. Which size suits an eMMC part is not verified. | None directly | Adopted: decide after a board measurement, which needs its own approval |
 | D7 | Flush policy | A flush after every call (as here), or only after calls that touch a trailer and every erase | **After every call.** The cheaper policy needs the driver to know where each slot's trailer is, which a flash driver does not, and the replay shows it is safe only on a device that drains in order. | *Project-specific workaround.* Zephyr `include/zephyr/drivers/disk.h` defines `DISK_IOCTL_CTRL_SYNC` as a commit of cached writes, and the flash API has no flush, so the driver issues one per call. That MCUboot relies on a returned write being durable comes from the trailer record, not from an MCUboot document. | (2)(f) integrity: an acknowledged write is on the medium, so a power cut does not leave a trailer that disagrees with the image | Adopted as recommended |
 | D8 | The `dts_root` setting added to `zephyr/module.yml` | Keep it, or let each application add the root | **Keep it.** It makes the binding visible to every image that builds the module, and a module with no node of this compatible is unaffected. | *Standard.* Zephyr `doc/develop/modules.rst`, "Build settings", lists `dts_root`, and `doc/build/dts/bindings-intro.rst`, "Where bindings are located", searches `dts/bindings` of a module that sets it. | None directly | Adopted as recommended |
 | D9 | Timeouts | Leave the stack's constant, or change the build-local correction to read the device's values | **Leave it for the prototype**, and decide after a device is measured. The device's values are only worth reading if the constant turns out to be wrong for a real part. | *Documented but optional.* Zephyr `subsys/sd/Kconfig` `SD_DATA_TIMEOUT` (default 10000 ms) is the stack's documented setting. Whether it suits a real part is not verified. | None directly | Adopted: decide after a board measurement, which needs its own approval |
+
+### D3: the bootloader without erase
+
+`CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE=y` in the MCUboot image keeps the images in place. MCUboot in RAM load skips a slot
+that it cannot start and goes on to the other one, and only the update agent erases a slot. Revert still works: an
+image that was tried and not confirmed has `copy_done` set and `image_ok` unset, and MCUboot refuses it on these two
+flags. The read-only build cannot do this, because it also refuses the write of `copy_done`.
+
+**Costs:**
+
+- An image that failed its trial stays in its slot until the next update replaces it.
+- A slot that MCUboot refuses is checked again at every boot. An image whose signature is wrong is loaded and
+  validated each time, which costs boot time. Each refused erase writes one warning to the log.
+- After a failed load MCUboot logs that it removes the image, although nothing is erased.
+
+**Conditions:**
+
+1. **Asserts are off in the whole bootloader image** (`NDEBUG`). In RAM load with revert, bootutil asserts that the
+   erase of a refused slot succeeded (`boot_select_or_erase`), so with asserts on the boot would stop there. The driver
+   does not compile with `CONFIG_BOOT_RAM_LOAD_REVERT=y` and without `NDEBUG`. No Kconfig symbol says whether `NDEBUG`
+   is defined, so the compiler checks it. On NXP parts Zephyr's HAL module defines it when `CONFIG_ASSERT=n`.
+2. **The device still reports explicit erase**, and MCUboot is built for such devices
+   (`MCUBOOT_STORAGE_WITH_ERASE`, the default). Otherwise bootutil overwrites the slot by writes instead of erasing it.
+   The driver always selects `FLASH_HAS_EXPLICIT_ERASE`, and Kconfig refuses an MCUboot without that support.
+
+Kconfig also refuses the option outside a bootloader (`IS_BOOTLOADER`), together with the update agent, and together
+with the read-only build. It cannot tell the modes of MCUboot apart: do not set the option for swap, overwrite or
+serial recovery, which have to erase.
+
+**Label:** *project-specific workaround*. MCUboot documents the erase as its normal behaviour (`docs/design.md`,
+"Revert mechanism in direct-xip and ram-load mode"), and its `boot/zephyr/Kconfig` has no option to skip it; the
+nearest one, `MCUBOOT_STORAGE_MINIMAL_SCRAMBLE`, still removes the header and the trailer. Read at `725d63c9` and, for
+the Kconfig and `loader.c`, at the pinned `d7a6b3d9`. Rejected alternatives: a patch to MCUboot, which Crux would have
+to carry at each update, and an erase that reports success without erasing, which would break the flash API and hide
+the refusal.
 
 ## How to run the tests
 
@@ -106,8 +149,9 @@ west build -b native_sim/native/64 tests/native/emmc_flash_disk
 ./build/zephyr/zephyr.exe
 ```
 
-Repeat with `-- -DCONFIG_CRUX_EMMC_SIM_CACHE_KB=0`, `-- -DCONFIG_CRUX_FLASH_DISK_READ_ONLY=y` and
-`-- -DCONFIG_CRUX_FLASH_DISK_FLUSH_CONTROL=y`. `tests/native/emmc_flash_disk/testcase.yaml` names the four profiles
+Repeat with `-- -DCONFIG_CRUX_EMMC_SIM_CACHE_KB=0`, `-- -DCONFIG_CRUX_FLASH_DISK_READ_ONLY=y`,
+`-- -DCONFIG_IS_BOOTLOADER=y -DCONFIG_CRUX_FLASH_DISK_REFUSE_ERASE=y` and
+`-- -DCONFIG_CRUX_FLASH_DISK_FLUSH_CONTROL=y`. `tests/native/emmc_flash_disk/testcase.yaml` names the five profiles
 for Twister. For the replay, build `tests/native/emmc_flash_replay` twice, the second time with
 `-DCONFIG_CRUX_FLASH_DISK_FLUSH_CONTROL=y`, and run:
 
