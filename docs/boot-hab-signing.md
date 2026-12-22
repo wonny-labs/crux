@@ -88,10 +88,12 @@ No provider for a real signing service is part of this repository. The only prov
 
 ### Sign a dedicated revocation image
 
-Software that is to revoke an SRK needs SRK revocation left unlocked by the boot ROM. In the vendor's public sources, the CSF Unlock command does this: it keeps a named feature from being locked when the ROM exits. `--unlock-srk-revocation` adds that command for SRK revocation:
+By the vendor's public sources, software that is to revoke an SRK needs SRK revocation left unlocked by the boot ROM. For the RT1060 this is Not verified ([evidence B-62](evidence/boot-bootloader-update/b-nxp-rom-fuses-hab.md#4-question-4-hab-consequences-of-an-updatable-bootloader)). The CSF Unlock command keeps a named feature from being locked when the ROM exits (SPSDK 3.14.1, `spsdk/data/jsonschemas/sch_hab.yaml`). `--unlock-srk-revocation` adds that command for SRK revocation.
+
+The input, `<revocation image>.bin`, is the unsigned image of separate software that is built only for the revocation, in the same NOR or eMMC layout. It is never the MCUboot image of [step 3](#3-sign-the-image):
 
 ```sh
-python3 zephyr/boot/hab_sign_image.py sign zephyr.bin --medium nor --keys "$KEYS/rsa3072" --key-size 3072 \
+python3 zephyr/boot/hab_sign_image.py sign "<revocation image>.bin" --medium nor --keys "$KEYS/rsa3072" --key-size 3072 \
     --unlock-srk-revocation -o "$OUT/revocation.nor.rsa3072.bin"
 python3 zephyr/boot/hab_verify_image.py "$OUT/revocation.nor.rsa3072.bin" --medium nor --unlock-srk-revocation \
     --srk-hash <64 hexadecimal digits>
@@ -100,9 +102,9 @@ python3 zephyr/boot/hab_verify_image.py "$OUT/revocation.nor.rsa3072.bin" --medi
 Expected: the signing tool says that the image is a dedicated revocation image, and the check prints one line that starts with `PASS:` and says "a revocation image and not a release image". [Step 5](#5-verify-the-signature-independently) says where the SRK hash comes from.
 
 - **Use it only for a dedicated revocation image, never for a release MCUboot image.** Revocation is permanent, and by those sources an image with this command leaves it unlocked for the software that runs after the ROM, on each boot. A release image needs no such access, so it must not carry the command.
-- The option takes no value. It unlocks SRK revocation in the fuse controller (OCOTP) and nothing else, and no option asks for another engine or feature.
+- The option takes no value and works only with its full name. It unlocks SRK revocation in the fuse controller (OCOTP) and nothing else, and no option asks for another engine or feature.
 - Without the option the tool writes no Unlock command, and its check after signing refuses one.
-- The two kinds of image cannot stand in for each other. Without `--unlock-srk-revocation` the check of step 5 refuses every Unlock command. With it, the check requires exactly this one command and refuses an image without it. The fuse record check of step 6 has no such option and refuses a revocation image; pass the SRK hash of the record to the command above instead.
+- The checks of steps 5 and 6 do not accept one kind of image as the other. Without `--unlock-srk-revocation` the check of step 5 refuses every Unlock command. With it, the check requires exactly this one command and refuses an image without it. The fuse record check of step 6 has no such option and refuses a revocation image; pass the SRK hash of the record to the command above instead.
 - `inspect` and the structure checker of step 4 do not report an Unlock command.
 
 **Not verified on hardware:** what the boot ROM does with this command. No board ran such an image. The encoding comes from public sources, which the [HAB status page](boot-hab-status.md#offline-signing-step) lists. This page gives no steps for the revocation itself, which is a fuse operation and needs its own approval.

@@ -161,6 +161,13 @@ These statements are cited from the records above and carry their labels there.
 | Refused: an SRK hash of the other set; an image signed with the other set; an IMG key that does not match the IMG certificate (SPSDK signs this without an error); a CSF key that does not match the CSFK certificate; an IMG or a CSFK certificate and key from the other set; one changed byte in the payload, the DCD, a CSF command or a CMS signature; an image without a CSF or with the csf pointer zeroed; an image cut inside its CSF; an RSA-1024 IMG certificate signed by the SRK (written into the CSF record, because SPSDK 3.14.1 refuses to sign with RSA-1024); a CSFK certificate with an unknown signature algorithm; an SRK whose exponent is 1. The last two give one `FAIL:` line. A CSF with a second Install Key and Authenticate Data pair, or with the IMG key installed from another slot, is refused before any signature check (standard-library test). | Verified by command, on synthetic images only |
 | Whether the boot ROM computes the SRK hash, the signed CSF region and the block digest as SPSDK does, and which certificate fields, SRK revocation bits and engine settings it checks. The sources for this are not public. | Not verified |
 
+**What the Unlock tests showed** (the same test file, run by the `hab-signing` CI job with SPSDK 3.14.1 on Linux, 22 December 2026, [run 51130329818](https://github.com/wonny-labs/crux/actions/runs/51130329818)):
+
+| Observation | Label |
+| --- | --- |
+| With `--unlock-srk-revocation`, SPSDK writes the Unlock as the last CSF command, with the bytes `B2 00 08 21 00 00 00 02`, for NOR and eMMC. These images pass the check with the option and fail without it; the release images fail with it. | Verified by command, on synthetic images only |
+| Refused with the option, in validly signed NOR images: an Unlock for another engine, for another or an additional feature with a UID, and a second Unlock. | Verified by command, on synthetic images only |
+
 ## How to run the checker
 
 ```sh
