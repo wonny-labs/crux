@@ -385,6 +385,7 @@ static void only_the_untouched_old_set_boots(size_t failing)
 
 /* After a failed save, the recovery command: whichever write failed, and wherever the power is cut
  * during the recovery, the failed set never boots. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a test helper
 static void recovery_after_a_failed_save(size_t failing, size_t cut, bool last_write_lands)
 {
     prepare(SAVED_A);

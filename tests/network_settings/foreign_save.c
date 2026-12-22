@@ -174,6 +174,7 @@ static void between_the_flag_and_the_zero(void)
 
 /* The zero of the first phase is in the store, or the save has not touched it: a refusal in memory
  * at each update leaves nothing that boots but the untouched old set. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a test helper
 static void a_refused_update(const char *key, size_t number, size_t writes)
 {
     crux_network_settings_t values;
