@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Checks of the framework's start of Access without web management.
+
+The framework symbol CRUX_FRAMEWORK_ACCESS of framework/Kconfig starts the storage mount, the
+credential store, Access, the security events and the configuration and status services, through
+framework/compose/access_start.c. Web management (CRUX_FRAMEWORK_MANAGEMENT, framework/compose/
+management_start.c) and the serial command line (CRUX_FRAMEWORK_CLI_SERIAL) depend on it, so an
+image can log in on the serial command line with web management off. The native_sim scenario
+tests/framework/serial_only shows that image.
+"""
+
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCENARIO = "tests/framework/serial_only"
+
+
+def read(path):
+    return (ROOT / path).read_text()
+
+
+def c_code(text):
+    """C text without its comments."""
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.DOTALL)
+    return re.sub(r"//[^\n]*", " ", text)
+
+
+def cmake_code(text):
+    """CMake text without its line comments."""
+    return re.sub(r"#[^\n]*", " ", text)
+
+
+def kconfig_entry(name):
+    text = read("framework/Kconfig")
+    match = re.search(rf"^config {name}\n(.*?)(?=^\S)", text, flags=re.DOTALL | re.MULTILINE)
+    assert match, f"framework/Kconfig has no config {name}"
+    return match.group(1)
+
+
+def depends(entry):
+    return " ".join(re.findall(r"^\s*depends on (.*)$", entry, flags=re.MULTILINE))
+
+
+def conf_values(path):
+    values = {}
+    for line in read(path).splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            values[key] = value
+    return values
+
+
+class Kconfig(unittest.TestCase):
+    def test_access_is_a_service_of_its_own_on_by_default(self):
+        entry = kconfig_entry("CRUX_FRAMEWORK_ACCESS")
+        self.assertIn("bool ", entry)
+        self.assertIn("default y", entry)
+        needed = depends(entry)
+        for symbol in ("CRUX_ACCESS", "CRUX_CONFIG_SERVICE", "CRUX_MGMT_STATUS", "CRUX_SYSTEM",
+                       "FILE_SYSTEM"):
+            self.assertRegex(needed, rf"\b{symbol}\b", symbol)
+
+    def test_access_needs_nothing_of_tls_or_the_web(self):
+        needed = depends(kconfig_entry("CRUX_FRAMEWORK_ACCESS"))
+        for symbol in ("CRUX_TLS_CERTIFICATE", "CRUX_WEB", "CRUX_WEB_SESSION", "CRUX_WEB_MANAGEMENT",
+                       "TLS_CREDENTIALS", "CRUX_FRAMEWORK_MANAGEMENT"):
+            self.assertNotRegex(needed, rf"\b{symbol}\b", symbol)
+
+    def test_web_management_depends_on_access_and_not_the_reverse(self):
+        needed = depends(kconfig_entry("CRUX_FRAMEWORK_MANAGEMENT"))
+        self.assertRegex(needed, r"\bCRUX_FRAMEWORK_ACCESS\b")
+        for symbol in ("CRUX_TLS_CERTIFICATE", "CRUX_WEB_SESSION", "CRUX_WEB_MANAGEMENT",
+                       "TLS_CREDENTIALS"):
+            self.assertRegex(needed, rf"\b{symbol}\b", symbol)
+
+    def test_the_command_line_needs_access_and_not_web_management(self):
+        needed = depends(kconfig_entry("CRUX_FRAMEWORK_CLI_SERIAL"))
+        self.assertRegex(needed, r"\bCRUX_FRAMEWORK_ACCESS\b")
+        self.assertRegex(needed, r"\bCRUX_CLI_CONSOLE\b")
+        self.assertNotRegex(needed, r"\bCRUX_FRAMEWORK_MANAGEMENT\b")
+
+    def test_reboot_needs_access_and_not_web_management(self):
+        needed = depends(kconfig_entry("CRUX_FRAMEWORK_REBOOT"))
+        self.assertRegex(needed, r"\bCRUX_FRAMEWORK_ACCESS\b")
+        self.assertNotRegex(needed, r"\bCRUX_FRAMEWORK_MANAGEMENT\b")
+
+
+class Zone(unittest.TestCase):
+    def test_the_zone_builds_access_and_web_under_their_own_symbols(self):
+        compose = cmake_code(read("framework/compose/CMakeLists.txt"))
+        access = re.search(r"if\(CONFIG_CRUX_FRAMEWORK_ACCESS\)(.*?)endif\(\)", compose, re.DOTALL)
+        web = re.search(r"if\(CONFIG_CRUX_FRAMEWORK_MANAGEMENT\)(.*?)endif\(\)", compose, re.DOTALL)
+        self.assertIsNotNone(access)
+        self.assertIsNotNone(web)
+        self.assertIn("access_start.c", access.group(1))
+        self.assertNotIn("management_start.c", access.group(1))
+        self.assertIn("management_start.c", web.group(1))
+        for target in ("crux::web_zephyr", "crux::web_session", "crux::web_management",
+                       "crux::tls_certificate"):
+            self.assertNotIn(target, access.group(1), target)
+            self.assertIn(target, web.group(1), target)
+
+    def test_the_access_start_names_no_web_or_tls_header(self):
+        code = c_code(read("framework/compose/access_start.c"))
+        for name in re.findall(r"#\s*include\s*[<\"]([^>\"]+)[>\"]", code):
+            self.assertNotRegex(name, r"crux/(web|tls_certificate)|tls_credentials", name)
+        self.assertIn("management_port_status_t crux_framework_mgmt_port_core_start(", code)
+        self.assertRegex(code, r"management_port_status_t\s+crux_framework_mgmt_port_services_start\(")
+
+    def test_the_access_start_reaches_web_management_only_under_its_symbol(self):
+        code = c_code(read("framework/compose/access_start.c"))
+        calls = list(re.finditer(r"\bcrux_framework_web_[a-z_]+\(", code))
+        self.assertTrue(calls)
+        for call in calls:
+            guard = code.rfind("#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT", 0, call.start())
+            end = code.rfind("#endif", 0, call.start())
+            self.assertGreater(guard, end, call.group(0))
+
+    def test_the_storage_roots_follow_the_access_symbol(self):
+        code = c_code(read("framework/compose/storage_mount.c"))
+        self.assertIn("#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS", code)
+        self.assertNotIn("CONFIG_CRUX_WEB_MANAGEMENT", code)
+
+
+class Start(unittest.TestCase):
+    def test_the_step_table_names_device_services_when_web_management_is_off(self):
+        code = c_code(read("framework/src/framework.c"))
+        table = code[code.index("static const startup_step_t steps[]"):]
+        table = table[:table.index("\n};")]
+        self.assertRegex(table, r'#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT\s*\{\{"web management",')
+        self.assertRegex(table, r'#elif defined\(CONFIG_CRUX_FRAMEWORK_ACCESS\)\s*'
+                                r'\{\{"device services",')
+
+    def test_the_framework_reports_web_health_only_with_web_management(self):
+        code = c_code(read("framework/src/framework.c"))
+        phase = code[code.index("static int phase_management"):]
+        phase = phase[:phase.index("\n}\n")]
+        position = phase.index("SERVICE_WEB")
+        self.assertGreater(phase.rfind("#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT", 0, position),
+                           phase.rfind("#endif", 0, position))
+
+
+class SerialOnlyScenario(unittest.TestCase):
+    def test_the_scenario_turns_web_management_off_and_the_console_on(self):
+        values = conf_values(f"{SCENARIO}/prj.conf")
+        for key in ("CONFIG_CRUX_FRAMEWORK", "CONFIG_CRUX_ACCESS", "CONFIG_CRUX_CONFIG_SERVICE",
+                    "CONFIG_CRUX_MGMT_STATUS", "CONFIG_CRUX_CLI_CONSOLE"):
+            self.assertEqual("y", values.get(key), key)
+        for key in ("CONFIG_CRUX_TLS_CERTIFICATE", "CONFIG_CRUX_WEB", "CONFIG_CRUX_WEB_SESSION",
+                    "CONFIG_CRUX_WEB_MANAGEMENT", "CONFIG_TLS_CREDENTIALS"):
+            self.assertNotEqual("y", values.get(key), key)
+
+    def test_the_build_refuses_web_management_and_requires_access_and_the_console(self):
+        cmake = read(f"{SCENARIO}/CMakeLists.txt")
+        self.assertIn("NOT CONFIG_CRUX_FRAMEWORK_ACCESS", cmake)
+        self.assertIn("NOT CONFIG_CRUX_FRAMEWORK_CLI_SERIAL", cmake)
+        self.assertIn("CONFIG_CRUX_FRAMEWORK_MANAGEMENT", cmake)
+
+    def test_the_scenario_sets_up_the_first_account_and_logs_in(self):
+        code = c_code(read(f"{SCENARIO}/src/test_serial_only.c"))
+        for text in ('"!setup"', '"account created"', '"setup not available"', '"login failed"',
+                     '"phase device services ok"', '"phase command line ok"', '"status"',
+                     '"device.certificate"', '"https management started"',
+                     '"startup done phases=6 failed=0"'):
+            self.assertIn(text, code)
+
+
+if __name__ == "__main__":
+    unittest.main()

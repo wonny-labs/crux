@@ -56,8 +56,11 @@ class Kconfig(unittest.TestCase):
         self.assertIn("bool ", entry)
         self.assertIn("default y", entry)
         self.assertRegex(entry, r"depends on .*CRUX_CLI_CONSOLE")
-        # The console logs in against Access, which web management starts.
-        self.assertRegex(entry, r"depends on .*CRUX_FRAMEWORK_MANAGEMENT")
+        # Approved behaviour change (gap C7, work package of 22 December 2026): the console logs in
+        # against Access, which the framework's Access service starts with or without web
+        # management, so the console depends on that service and no longer on web management.
+        self.assertRegex(entry, r"depends on .*CRUX_FRAMEWORK_ACCESS")
+        self.assertNotRegex(entry, r"depends on .*CRUX_FRAMEWORK_MANAGEMENT")
 
     def test_the_service_sits_inside_the_framework_menu(self):
         text = read("framework/Kconfig")
