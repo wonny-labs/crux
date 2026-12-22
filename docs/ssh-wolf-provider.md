@@ -137,6 +137,28 @@ Count the slots that no session holds, and call that number *n*. A connection ke
 
 Half of `auth_timeout_ms` is a *project-specific* value. It gives a login time to finish where it applies, and needs no second setting.
 
+## Waiting for a client
+
+A worker waits in `read`, in `write` and between SFTP requests. **Each wait ends on the clock, whatever the client sends or does not read.** The rule is in [`crux_ssh_wait.c`](../components/ssh/src/crux_ssh_wait.c), which names no SSH library type, so the Host tests it: `Ssh.wait`. On wolfSSH, cases of `scripts/test-ssh-provider.sh` add the following. `write_timeout_during_flood` and `sftp_ends_between_requests` have not run yet.
+
+| Case | What it shows |
+| --- | --- |
+| `read_timeout_during_flood`, `write_timeout_during_flood` | The call returns `CRUX_ERR_TIMEOUT` while messages keep coming. The receive budget and the deadline give this together, so neither case shows the deadline rule on its own: `Ssh.wait` does. |
+| `sftp_ends_between_requests` | SFTP ends with its session while requests keep coming. This does show the rule. |
+
+| Wait | Ends |
+| --- | --- |
+| `read` | With the client's bytes or its EOF, else after `io_timeout_ms` |
+| `write` | With bytes that the client's window took, else after `io_timeout_ms` |
+| SFTP | The worker asks `session_alive` every `io_timeout_ms`, and the connection ends on false |
+
+To each time, add the step in progress: one wolfSSH call, which takes about 16 KiB from the client at most, because the budget is tested before each receive, and for SFTP one file operation. How long a command goes on after its session is in [the CLI contract](cli-contract.md#output-and-the-session).
+
+- **Progress of a write is bytes accepted, and nothing else.** A window adjustment or a part of a key exchange makes the worker try again at once, within the same deadline. So a slow client gets its whole output over several writes, and a normal key exchange ends no connection, because a timeout leaves the channel usable.
+- **SFTP asks on the clock, also while requests arrive.** A live transfer goes on: each file request refreshes the session's idle time.
+
+**Label:** comparing the limit with the clock in every pass of the loop is *documented but optional*: OpenSSH does it for `ChannelTimeout` ([`channel_handler()`](https://github.com/openssh/openssh-portable/blob/V_10_0_P1/channels.c)). [RFC 4254 section 5.2](https://www.rfc-editor.org/rfc/rfc4254#section-5.2) has a sender wait for the window and sets no time limit. What counts as activity is *project-specific*: traffic on a channel moves OpenSSH's limit, in both directions. In Crux only user activity does, through `crux_access_touch` ([`crux_access_adapter.h`](../components/access/adapter/crux_access_adapter.h)), and it never moves the absolute limit.
+
 ## Settings of the provider
 
 | Setting | Default | Note |
@@ -342,7 +364,7 @@ Their reasons and the effect of changing them are in the [record](ssh-validation
 | 4 | `sftp_open` runs as soon as the request is granted, before the client's `SSH_FXP_INIT` |
 | 5 | Refusal past the limit is the version line and a plain `SSH_MSG_DISCONNECT` with reason 12, in one non-blocking send from the listener, and the socket stays half closed for 500 ms, for at most two refusals at a time. A composition counts three more sockets: those two, and a new client that waits for room. |
 | 6 | A logged-in connection with no session polls `session_alive` every 30 s |
-| 7 | Only a finished SFTP request resets the SFTP idle timer, and `SSH_MSG_IGNORE` does not, by the loop's construction and with no test of its own |
+| 7 | SFTP asks `session_alive` every `io_timeout_ms`, whatever the client sends: see [Waiting for a client](#waiting-for-a-client) |
 | 8 | An IPv4-mapped IPv6 address is that IPv4 source for the delay key |
 | 9 | The attachment is taken before the login, and a full pool is a denial with no verification |
 | 10 | IPv4 listener only. The address and delay code handle IPv6, tested on the Host only. |
@@ -427,4 +449,4 @@ The rules hold for any entry point on this provider, including the command line 
 | SFTP | `sftp_open` runs before `SSH_FXP_INIT`. The handle is set with `wolfSSH_SetFilesystemHandle`, and `wolfSSH_SFTP_free` runs before `sftp_close`, so that closing what a client left open happens with the handle still valid. |
 | SFTP | Measure transfers against the 16 KiB window and packet, and change `CRUX_SSH_WOLF_WINDOW_BYTES` if needed. No case of this image reached the `WS_WINDOW_FULL` branch of `serve_sftp`; whether SFTP transfers reach it is argued in [the SFTP design](sftp-design.md#how-this-fits-the-provider-of-192), and no counter shows it. |
 | SFTP | A receive hands back after 16 KiB with `WS_WANT_READ` while data waits, so a loop must go round again and not treat it as idle. The send wait of decision 18 applies at the end of a session only. |
-| SFTP | `session_alive` is polled each `io_timeout_ms` with no request, and only an SFTP request resets that. |
+| SFTP | `session_alive` is polled every `io_timeout_ms`, also during a transfer. A request in progress finishes first. |

@@ -9,6 +9,7 @@
  */
 #include "crux_ssh_wolf_provider.h"
 #include "crux_ssh_admission.h"
+#include "crux_ssh_wait.h"
 #include "crux_ssh_wire.h"
 
 #include <zephyr/kernel.h>
@@ -558,16 +559,17 @@ static int channel_request(WOLFSSH_CHANNEL *channel, const byte *type, word32 ty
 
 /* ---- Channel functions, on the worker during a session callback. ---- */
 
-static crux_status_t wait_for_room_or_data(const connection_t *connection, int64_t deadline,
-                                           bool for_write)
+/* One step of a wait for the client, by the rule of crux_ssh_wait.c. False once the deadline has
+ * passed, whatever the client has sent since. */
+static bool keep_waiting(const connection_t *connection, int64_t deadline, bool client_sent,
+                         bool for_write)
 {
-    int64_t remaining = deadline - k_uptime_get();
+    int32_t wait_ms = crux_ssh_wait_next(deadline, k_uptime_get(), client_sent, WOLF_TICK_MS);
 
-    if (remaining <= 0) {
-        return CRUX_ERR_TIMEOUT;
+    if (wait_ms > 0) {
+        wait_socket(connection, for_write, wait_ms);
     }
-    wait_socket(connection, for_write, (int32_t)MIN(remaining, WOLF_TICK_MS));
-    return CRUX_OK;
+    return wait_ms != CRUX_SSH_WAIT_OVER;
 }
 
 static crux_status_t channel_state(const crux_ssh_channel_t *channel)
@@ -601,6 +603,7 @@ static crux_status_t channel_read(crux_ssh_channel_t *channel, void *buffer, siz
     deadline = k_uptime_get() + server.config.io_timeout_ms;
     while (true) {
         crux_status_t status = channel_state(channel);
+        bool client_sent = false;
         int result;
         int error;
 
@@ -625,17 +628,14 @@ static crux_status_t channel_read(crux_ssh_channel_t *channel, void *buffer, siz
              */
             result = wolfSSH_worker(connection->ssh, NULL);
             error = wolfSSH_get_error(connection->ssh);
-            if (worker_made_progress(result)) {
-                continue;
-            }
+            client_sent = worker_made_progress(result);
         }
-        if (error != WS_WANT_READ && error != WS_WANT_WRITE) {
+        if (!client_sent && error != WS_WANT_READ && error != WS_WANT_WRITE) {
             connection->transport_failed = true;
             return CRUX_ERR_IO;
         }
-        status = wait_for_room_or_data(connection, deadline, error == WS_WANT_WRITE);
-        if (status != CRUX_OK) {
-            return status;
+        if (!keep_waiting(connection, deadline, client_sent, error == WS_WANT_WRITE)) {
+            return CRUX_ERR_TIMEOUT;
         }
     }
 }
@@ -656,6 +656,7 @@ static crux_status_t channel_write(crux_ssh_channel_t *channel, const void *buff
     deadline = k_uptime_get() + server.config.io_timeout_ms;
     while (true) {
         crux_status_t status = channel_state(channel);
+        bool client_sent = false;
         int result;
         int error;
 
@@ -682,18 +683,17 @@ static crux_status_t channel_write(crux_ssh_channel_t *channel, const void *buff
                 connection->transport_failed = true;
                 return CRUX_ERR_IO;
             }
-            if (worker_made_progress(result)) {
-                continue;
-            }
+            /* Not progress of this write, which only the bytes it sends are. */
+            client_sent = worker_made_progress(result);
         }
-        if (result != WS_WANT_WRITE && error != WS_WANT_READ && error != WS_WANT_WRITE) {
+        if (!client_sent && result != WS_WANT_WRITE && error != WS_WANT_READ &&
+            error != WS_WANT_WRITE) {
             connection->transport_failed = true;
             return CRUX_ERR_IO;
         }
-        status = wait_for_room_or_data(connection, deadline,
-                                       result == WS_WANT_WRITE || error == WS_WANT_WRITE);
-        if (status != CRUX_OK) {
-            return status;
+        if (!keep_waiting(connection, deadline, client_sent,
+                          result == WS_WANT_WRITE || error == WS_WANT_WRITE)) {
+            return CRUX_ERR_TIMEOUT;
         }
     }
 }
@@ -712,15 +712,18 @@ static crux_status_t channel_close(crux_ssh_channel_t *channel)
 
 /* ---- One connection, on its worker. ---- */
 
+static bool session_is_alive(connection_t *connection)
+{
+    connection->last_poll = k_uptime_get();
+    return server.callbacks.session_alive(server.callbacks.context, connection->attachment);
+}
+
 static bool close_requested_by_poll(connection_t *connection, int64_t period_ms)
 {
-    int64_t now = k_uptime_get();
-
-    if (connection->attachment == NULL || now - connection->last_poll < period_ms) {
+    if (connection->attachment == NULL || k_uptime_get() - connection->last_poll < period_ms) {
         return false;
     }
-    connection->last_poll = now;
-    return !server.callbacks.session_alive(server.callbacks.context, connection->attachment);
+    return !session_is_alive(connection);
 }
 
 static bool open_sftp(connection_t *connection)
@@ -808,39 +811,40 @@ static bool run_handshake(connection_t *connection)
     }
 }
 
+/*
+ * The session is asked for every io_timeout_ms on the clock, whatever the client does meanwhile:
+ * nothing, requests without a pause, or messages while a reply waits for its window. A transfer
+ * goes on for as long as the answer is yes.
+ */
 static void serve_sftp(connection_t *connection)
 {
     connection->last_poll = k_uptime_get();
     while (!is_stopping()) {
         int result = wolfSSH_SFTP_read(connection->ssh);
         int error = wolfSSH_get_error(connection->ssh);
+        bool client_sent = result >= 0 && error != WS_WANT_READ && error != WS_WANT_WRITE;
 
-        if (result >= 0 && error != WS_WANT_READ && error != WS_WANT_WRITE) {
-            connection->last_poll = k_uptime_get();
-            continue;
-        }
-        if (error == WS_WINDOW_FULL || error == WS_REKEYING || result == WS_REKEYING) {
+        if (!client_sent &&
+            (error == WS_WINDOW_FULL || error == WS_REKEYING || result == WS_REKEYING)) {
             /* A reply is waiting on the client, and SFTP does not read while it waits. */
             result = wolfSSH_worker(connection->ssh, NULL);
             error = wolfSSH_get_error(connection->ssh);
             if (result == WS_CHANNEL_CLOSED) {
                 return;
             }
-            if (worker_made_progress(result)) {
-                continue;
-            }
+            client_sent = worker_made_progress(result);
             if (error == WS_WINDOW_FULL || error == WS_REKEYING) {
-                wait_socket(connection, false, WOLF_TICK_MS);
-                continue;
+                error = WS_WANT_READ; /* Only the client's next message can change that. */
             }
         }
-        if (error != WS_WANT_READ && error != WS_WANT_WRITE) {
+        if (!client_sent && error != WS_WANT_READ && error != WS_WANT_WRITE) {
             return; /* The client closed the channel or left, or the session failed. */
         }
-        if (close_requested_by_poll(connection, (int64_t)server.config.io_timeout_ms)) {
+        if (!keep_waiting(connection, connection->last_poll + server.config.io_timeout_ms,
+                          client_sent, error == WS_WANT_WRITE) &&
+            !session_is_alive(connection)) {
             return;
         }
-        wait_socket(connection, error == WS_WANT_WRITE, WOLF_TICK_MS);
     }
 }
 
