@@ -2,8 +2,8 @@
 /*
  * RT1060-EVKB bench image of the integrated management composition (HTTPS web, the command line
  * over SSH and SFTP), under the bench declaration of bench_declaration.json. The test forms in it
- * (an SSH host key generated on the bench, no time source) are accepted only under that declaration.
- * The static address is the M5 image's, and the listeners answer on it only. See
+ * (an SSH host key generated on the bench, no time source) are accepted only under that
+ * declaration. The static address is the M5 image's, and the listeners answer on it only. See
  * docs/rt1060-management-image-feasibility.md.
  *
  * THIS IMAGE REFUSES TO START. Rows C2 to C9 are not done, the first account (D3) has no
