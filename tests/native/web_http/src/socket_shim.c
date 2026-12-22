@@ -54,6 +54,7 @@ struct nsos_socket_start {
 };
 
 static bool fail_armed;
+static unsigned fail_sends;
 static unsigned fail_skip;
 static int shrink_size;
 static unsigned eagain_count;
@@ -76,8 +77,9 @@ int __wrap_z_impl_zsock_shutdown(int sock, int how)
 }
 
 /* Counts one send. A piece (one sendmsg() of a response, from Zephyr v4.5.0) may be made to fail
- * with -EAGAIN; a header block flushed with sendto() is counted but never failed. Returns false
- * when it failed the send. */
+ * with -EAGAIN; a header block flushed with sendto() is counted but not failed that way. A run of
+ * sends of any kind, the server's own plain answers included, fails after web_probe_fail_sends().
+ * Returns false when it failed the send. */
 static bool send_enter(int sock, bool piece)
 {
     const struct nsos_socket_start *socket = zvfs_get_fd_obj(sock, NULL, EBADF);
@@ -88,6 +90,12 @@ static bool send_enter(int sock, bool piece)
     }
     if (send_depth == 0u) {
         ++outer_sends;
+        if (fail_sends != 0u) {
+            --fail_sends;
+            ++eagain_count;
+            errno = EAGAIN;
+            return false;
+        }
         if (fail_armed && piece) {
             if (fail_skip == 0u) {
                 fail_armed = false;
@@ -143,6 +151,11 @@ void web_probe_fail_send_after(unsigned skip)
 {
     fail_skip = skip;
     fail_armed = true;
+}
+
+void web_probe_fail_sends(unsigned count)
+{
+    fail_sends = count;
 }
 
 void web_probe_set_next_send_buffer(int size)
