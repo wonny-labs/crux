@@ -102,6 +102,19 @@ class IndependentVerification(unittest.TestCase):
                           "--key-size", "3072", "-o", str(output), "--srk-index", "1"]) != 0:
                 raise AssertionError(f"signing the {medium} image with SRK 1 of the release set failed")
             cls.signed[medium, "release-srk1"] = output.read_bytes()
+            # The same release set and input, as a dedicated revocation image with the Unlock command.
+            output = cls.work / f"{medium}-revocation.signed.bin"
+            if tool.main(["sign", str(source), "--medium", medium, "--keys", str(cls.work / "release"),
+                          "--key-size", "3072", "-o", str(output), "--unlock-srk-revocation"]) != 0:
+                raise AssertionError(f"signing the {medium} revocation image failed")
+            cls.signed[medium, "revocation"] = output.read_bytes()
+            # The same revocation image, signed with the second SRK.
+            output = cls.work / f"{medium}-revocation-srk1.signed.bin"
+            if tool.main(["sign", str(source), "--medium", medium, "--keys", str(cls.work / "release"),
+                          "--key-size", "3072", "-o", str(output), "--srk-index", "1",
+                          "--unlock-srk-revocation"]) != 0:
+                raise AssertionError(f"signing the {medium} revocation image with SRK 1 failed")
+            cls.signed[medium, "revocation-srk1"] = output.read_bytes()
 
     @classmethod
     def rot_hash(cls, name):
@@ -116,11 +129,12 @@ class IndependentVerification(unittest.TestCase):
             raise AssertionError(f"nxpcrypto rot calculate-hash failed:\n{out[-1500:]}")
         return output.read_bytes().hex()
 
-    def forged(self, medium, replace):
+    def forged(self, medium, replace, sections=""):
         """An image that `nxpimage hab export` signs from the release set with some files replaced.
 
         replace maps a file name of the signing tool's work folder (tool.CSF_KEY and so on) to the file
-        that takes its place. No key check runs before the export, unlike in the signing tool.
+        that takes its place. No key check runs before the export, unlike in the signing tool. sections is
+        config text for more CSF commands after those of the signing tool.
         """
         work = Path(tempfile.mkdtemp(prefix="forge-", dir=self.work))
         keys = self.work / "release"
@@ -133,7 +147,7 @@ class IndependentVerification(unittest.TestCase):
         parts = tool.split_image(self.inputs[medium], medium)
         (work / "payload.bin").write_bytes(parts["payload"])
         (work / "dcd.bin").write_bytes(parts["dcd"])
-        (work / "config.yaml").write_text(tool.make_config(parts, medium, True))
+        (work / "config.yaml").write_text(tool.make_config(parts, medium, True) + sections)
         code, out = tool._run([shutil.which("nxpimage"), "hab", "export", "-c", "config.yaml", "-o", "container.bin"],
                               cwd=work)
         self.assertEqual(0, code, out[-1500:])
@@ -217,6 +231,76 @@ class IndependentVerification(unittest.TestCase):
         changed = bytearray(image)
         changed[offset + 6] = 0  # the source index of Install SRK
         self.assert_fails(self.verify(bytes(changed), "nor"), "not signed by SRK 0")
+
+    # --- the Unlock command of a revocation image ---
+
+    def test_a_revocation_image_ends_its_csf_with_the_srk_revocation_unlock(self):
+        """The bytes that the pinned SPSDK writes: Unlock 0xB2, length 8, engine OCOTP 0x21, feature word 2."""
+        for medium in MEDIA:
+            with self.subTest(medium=medium):
+                image = self.signed[medium, "revocation"]
+                found = commands(image, medium)
+                self.assertEqual([0xBE, 0xBE, 0xCA, 0xBE, 0xCA, 0xB2], [tag for _, tag, _ in found])
+                offset, _, length = found[-1]
+                self.assertEqual("b200082100000002", image[offset:offset + length].hex())
+                self.assertEqual([0xBE, 0xBE, 0xCA, 0xBE, 0xCA],
+                                 [tag for _, tag, _ in commands(self.signed[medium, "release"], medium)])
+
+    def test_a_revocation_image_passes_only_with_the_option(self):
+        for medium in MEDIA:
+            with self.subTest(medium=medium):
+                image = self.signed[medium, "revocation"]
+                code, out, err = self.verify(image, medium, extra=("--unlock-srk-revocation",))
+                self.assertEqual(0, code, err)
+                self.assertTrue(out.startswith("PASS: "), out)
+                self.assertIn("a revocation image and not a release image", out)
+                self.assert_fails(self.verify(image, medium), "an Unlock command at CSF offset")
+
+    def test_a_release_image_fails_with_the_option(self):
+        for medium in MEDIA:
+            with self.subTest(medium=medium):
+                self.assert_fails(self.verify(self.signed[medium, "release"], medium,
+                                              extra=("--unlock-srk-revocation",)), "holds no Unlock command")
+
+    def test_a_revocation_image_with_its_unlock_cut_off_is_refused(self):
+        """The CSF signature covers the Unlock, so shortening the CSF does not make a release image."""
+        for medium in MEDIA:
+            with self.subTest(medium=medium):
+                image = bytearray(self.signed[medium, "revocation"])
+                header = csf_offset(bytes(image), medium)
+                length = struct.unpack_from(">H", image, header + 1)[0]
+                struct.pack_into(">H", image, header + 1, length - 8)
+                self.assert_fails(self.verify(bytes(image), medium), "CSF signature does not verify")
+
+    def test_other_unlock_commands_that_spsdk_writes_are_refused_with_the_option(self):
+        """Validly signed images with other Unlock commands, which the signing tool cannot make."""
+        revoke = "  - Unlock:\n      Unlock_Engine: OCOTP\n      Unlock_Features: SRK REVOKE\n"
+        uid = "      Unlock_UID: '0x1, 0x23, 0x45, 0x67'\n"
+        cases = [("another engine", "  - Unlock:\n      Unlock_Engine: CAAM\n      Unlock_Features: MID\n",
+                  "unlocks engine 0x1d, not OCOTP"),
+                 ("another feature with a UID",
+                  "  - Unlock:\n      Unlock_Engine: OCOTP\n      Unlock_Features: SCS\n" + uid, "has length 16, not 8"),
+                 ("an additional feature with a UID", "  - Unlock:\n      Unlock_Engine: OCOTP\n"
+                  "      Unlock_Features: ['JTAG', 'SRK REVOKE']\n" + uid, "has length 16, not 8"),
+                 ("two Unlock commands", revoke + revoke, "Authenticate Data, Unlock, Unlock")]
+        for name, sections, phrase in cases:
+            with self.subTest(case=name):
+                image = self.forged("nor", {}, sections)
+                self.assert_fails(self.verify(image, "nor", extra=("--unlock-srk-revocation",)), phrase)
+                self.assert_fails(self.verify(image, "nor"), "an Unlock command at CSF offset")
+
+    def test_a_revocation_image_signed_with_srk_1_passes_with_both_options_only(self):
+        for medium in MEDIA:
+            image = self.signed[medium, "revocation-srk1"]
+            with self.subTest(medium=medium):
+                code, out, err = self.verify(image, medium, extra=("--srk-index", "1", "--unlock-srk-revocation"))
+                self.assertEqual(0, code, err)
+                self.assertIn("SRK 1", out)
+                self.assertIn("revocation image", out)
+                self.assert_fails(self.verify(image, medium, extra=("--unlock-srk-revocation",)),
+                                  "Install SRK selects SRK 1, not the expected SRK 0")
+                self.assert_fails(self.verify(image, medium, extra=("--srk-index", "1")),
+                                  "an Unlock command at CSF offset")
 
     # --- wrong root of trust ---
 

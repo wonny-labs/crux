@@ -221,6 +221,17 @@ class VerifyAgainstRecord(unittest.TestCase):
         self.assertNotIn("Install SRK selects", err)
         self.assertIn(code, (1, 2), err)
 
+    def test_an_image_with_an_unlock_command_fails_and_no_option_accepts_it(self):
+        """The record check is for release images. The Unlock takes the place of the last command, whose length
+        leaves room for it, so the CSF stays readable up to it."""
+        record = self.record_for(shared.srk_table(3072))
+        image = bytearray(self.image.read_bytes())
+        csf = struct.unpack_from("<I", image, shared.IVT["nor"] + 24)[0] - shared.START["nor"]
+        image[csf + 4 + 4 * 12:csf + 4 + 4 * 12 + 8] = bytes.fromhex("b200082100000002")
+        self.image.write_bytes(image)
+        self.assert_fails(self.verify(record), "an Unlock command at CSF offset")
+        self.assertEqual(2, self.verify(record, "--unlock-srk-revocation")[0])
+
     def test_an_srk_index_beyond_the_recorded_count_fails(self):
         record = self.record_for(shared.srk_table(3072, count=2))
         self.assert_fails(self.verify(record, "--srk-index", "2"), "the record holds 2 SRKs")
