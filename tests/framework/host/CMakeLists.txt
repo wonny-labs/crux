@@ -146,6 +146,18 @@ target_compile_definitions(crux_framework_cli_start_ssh_test PRIVATE CONFIG_CRUX
 target_compile_definitions(crux_framework_cli_start_ssh_commands_test PRIVATE CONFIG_CRUX_SSH_CLI=1
     CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH=1)
 
+# The framework's part of the network settings, over Crux's own address rules and against a fake
+# settings service.
+add_executable(crux_framework_network_settings_start_test test_network_settings_start.c
+    ../../../framework/src/network_settings_start.c ../../../framework/src/management_policy.c
+    ../../../components/network_settings/src/network_settings_check.c)
+target_include_directories(crux_framework_network_settings_start_test PRIVATE ../../../framework/src
+    ../../../components/network_settings/include ../../../components/access/include
+    ../../../components/config_service/include ../../../components/configuration/include
+    ../../../components/logging/include ../../../components/base/include)
+target_compile_options(crux_framework_network_settings_start_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME network_settings_start COMMAND crux_framework_network_settings_start_test)
+
 # The health verdict and the trial deadline of a test image (criterion 25, delivery stage 4), against
 # a fake image state port in the test. ISO C only; no image builds image_trial.c yet, because the
 # framework does not use Crux's Zephyr image state provider (gap C10).

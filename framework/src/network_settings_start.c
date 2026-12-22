@@ -1,0 +1,186 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+#include "network_settings_start.h"
+
+#include <crux/logging.h>
+
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define LOG_TAG "network"
+
+const management_grant_t crux_framework_network_grants[NETWORK_SETTINGS_GRANTS] = {
+    {MANAGEMENT_PERMISSION_STATUS_READ, CRUX_NETWORK_SETTINGS_PERMISSION_READ},
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_NETWORK_SETTINGS_PERMISSION_READ},
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_NETWORK_SETTINGS_PERMISSION_WRITE},
+};
+
+/* Written on the start function's thread; the supervisor reads the health on its own thread and
+ * Crux Reboot asks for the worker on the framework's reboot thread. */
+static atomic_int health;
+static atomic_bool worker_runs;
+
+static char listen_address[CRUX_NETWORK_SETTINGS_IPV4_TEXT_SIZE]; /* empty: none applied */
+
+static void say(crux_log_level_t level, const char *text)
+{
+    (void)crux_log_write(level, LOG_TAG, text);
+}
+
+static bool parse(const char *text, uint32_t *value)
+{
+    return crux_network_settings_parse_ipv4(text, strlen(text), value);
+}
+
+bool crux_framework_network_defaults(const network_defaults_t *texts,
+                                     crux_network_settings_t *settings)
+{
+    crux_network_settings_t found = {.has_gateway = texts->gateway[0] != '\0'};
+    uint32_t mask = 0u;
+
+    if (!parse(texts->address, &found.address) || !parse(texts->netmask, &mask) ||
+        (found.has_gateway && !parse(texts->gateway, &found.gateway))) {
+        return false;
+    }
+    while (found.prefix_length < 32u && (mask & (UINT32_C(1) << 31)) != 0u) {
+        mask <<= 1;
+        found.prefix_length++;
+    }
+    if (mask != 0u) {
+        return false; /* a mask with a gap has no prefix length */
+    }
+    *settings = found;
+    return true;
+}
+
+/* Why saved settings did not run, or NULL when the boot did what it was asked for. */
+static const char *fallback(crux_network_boot_reason_t reason)
+{
+    switch (reason) {
+    case CRUX_NETWORK_BOOT_SAVED:
+    case CRUX_NETWORK_BOOT_NOT_STORED:
+    case CRUX_NETWORK_BOOT_DISABLED:
+        return NULL;
+    case CRUX_NETWORK_BOOT_NOT_SUPPORTED:
+        return "no storage";
+    case CRUX_NETWORK_BOOT_STORE_ERROR:
+        return "not readable";
+    case CRUX_NETWORK_BOOT_RECORD_INVALID:
+        return "damaged";
+    case CRUX_NETWORK_BOOT_INCOMPLETE:
+        return "incomplete";
+    case CRUX_NETWORK_BOOT_VALUES_INVALID:
+        return "not usable";
+    case CRUX_NETWORK_BOOT_CHECK_MISMATCH:
+        return "mixed from two saves";
+    case CRUX_NETWORK_BOOT_APPLY_FAILED:
+        return "refused by the interface";
+    default:
+        return "not used";
+    }
+}
+
+void crux_framework_network_boot(const network_defaults_t *texts)
+{
+    crux_network_settings_config_t config;
+    crux_network_boot_report_t report;
+    char text[CRUX_LOG_TEXT_MAX];
+    char address[CRUX_NETWORK_SETTINGS_IPV4_TEXT_SIZE];
+
+    listen_address[0] = '\0';
+    atomic_store(&worker_runs, false);
+    if (!crux_framework_network_defaults(texts, &config.defaults) ||
+        crux_network_settings_boot(&config, &report) != CRUX_NETWORK_OK) {
+        atomic_store(&health, (int)SERVICE_FAILED);
+        say(CRUX_LOG_ERROR, "network settings off: CONFIG_NET_CONFIG_MY_IPV4_ADDR, _NETMASK and "
+                            "_GW are no usable default");
+        return;
+    }
+    if (!report.applied) {
+        atomic_store(&health, (int)SERVICE_FAILED);
+        say(CRUX_LOG_ERROR, "no address applied: no default network interface, or it refused");
+        return;
+    }
+    crux_network_settings_format_ipv4(report.values.address, address);
+    (void)memcpy(listen_address, address, sizeof listen_address);
+
+    const char *const why = fallback(report.reason);
+    const unsigned int prefix_length = (unsigned int)report.values.prefix_length;
+
+    if (why != NULL) {
+        atomic_store(&health, (int)SERVICE_DEGRADED);
+        (void)snprintf(text, sizeof text,
+                       "default address %s/%u applied: the saved settings are %s; network set "
+                       "replaces them",
+                       address, prefix_length, why);
+        say(CRUX_LOG_WARN, text);
+        return;
+    }
+    atomic_store(&health, (int)SERVICE_HEALTHY);
+    (void)snprintf(text, sizeof text, "%s address %s/%u applied%s",
+                   report.reason == CRUX_NETWORK_BOOT_SAVED ? "saved" : "default", address,
+                   prefix_length,
+                   report.reason == CRUX_NETWORK_BOOT_NOT_STORED ? ": nothing saved"
+                   : report.reason == CRUX_NETWORK_BOOT_DISABLED ? ": asked for by network recover"
+                                                                 : "");
+    say(CRUX_LOG_INFO, text);
+}
+
+service_health_t crux_framework_network_health(void)
+{
+    return (service_health_t)atomic_load(&health);
+}
+
+const char *crux_framework_network_listen_address(void)
+{
+    return listen_address[0] != '\0' ? listen_address : NULL;
+}
+
+bool crux_framework_network_table(const crux_config_service_entry_t *application, size_t count,
+                                  const crux_config_service_entry_t **table, size_t *table_count)
+{
+    static crux_config_service_entry_t entries[CRUX_CONFIG_SERVICE_MAX];
+    size_t own = 0u;
+    const crux_config_service_entry_t *service = crux_network_settings_entries(&own);
+
+    if (count > NETWORK_SETTINGS_TABLE_ROOM || own != CRUX_NETWORK_SETTINGS_ENTRY_COUNT) {
+        return false;
+    }
+    if (count > 0u) {
+        (void)memcpy(entries, application, count * sizeof entries[0]);
+    }
+    (void)memcpy(&entries[count], service, own * sizeof entries[0]);
+    *table = entries;
+    *table_count = count + own;
+    return true;
+}
+
+bool crux_framework_network_start(void)
+{
+    char text[CRUX_LOG_TEXT_MAX];
+    crux_network_result_t result = crux_network_settings_start();
+
+    if (result == CRUX_NETWORK_OK) {
+        result = crux_network_settings_start_worker();
+    }
+    if (result == CRUX_NETWORK_OK) {
+        atomic_store(&worker_runs, true);
+        return true;
+    }
+    if (atomic_load(&health) == (int)SERVICE_HEALTHY) {
+        atomic_store(&health, (int)SERVICE_DEGRADED);
+    }
+    (void)snprintf(text, sizeof text,
+                   "network settings service not started result=%d: the address cannot be changed",
+                   (int)result);
+    say(CRUX_LOG_ERROR, text);
+    return false;
+}
+
+bool crux_framework_network_save_pending(void *context)
+{
+    (void)context;
+    return atomic_load(&worker_runs) && crux_network_settings_save_pending();
+}

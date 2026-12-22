@@ -1,0 +1,323 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The framework's part of the network settings (framework/src/network_settings_start.h): the
+ * defaults of the build, the state after each result of the boot, the configuration table, the
+ * permissions, the start of the service and the wait before a restart. The address rules are Crux's
+ * own (components/network_settings/src/network_settings_check.c); the service, Logging and the
+ * interface behind it are fakes. */
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "network_settings_start.h"
+
+#include <crux/logging.h>
+
+static int failures;
+static int checks;
+
+#define CHECK(condition)                                                                           \
+    do {                                                                                           \
+        checks++;                                                                                  \
+        if (!(condition)) {                                                                        \
+            failures++;                                                                            \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition);                            \
+        }                                                                                          \
+    } while (0)
+
+/* --- the fake service --- */
+
+static struct {
+    crux_network_result_t boot_result;
+    crux_network_boot_report_t report;
+    crux_network_settings_t defaults; /* what the last boot call was given */
+    int boots;
+    crux_network_result_t start_result;
+    crux_network_result_t worker_result;
+    int workers;
+    bool pending;
+    crux_log_level_t level;
+    int lines;
+    char line[CRUX_LOG_TEXT_MAX + 1];
+} fake;
+
+crux_network_result_t crux_network_settings_boot(const crux_network_settings_config_t *config,
+                                                 crux_network_boot_report_t *report)
+{
+    fake.boots++;
+    fake.defaults = config->defaults;
+    if (!crux_network_settings_validate(&config->defaults, NULL)) {
+        return CRUX_NETWORK_ERR_INVALID_ARGUMENT;
+    }
+    *report = fake.report;
+    return fake.boot_result;
+}
+
+static const crux_config_service_entry_t service_entries[CRUX_NETWORK_SETTINGS_ENTRY_COUNT] = {
+    {.read_permission = "a"}, {.read_permission = "b"}, {.read_permission = "c"},
+    {.read_permission = "d"}, {.read_permission = "e"},
+};
+
+const crux_config_service_entry_t *crux_network_settings_entries(size_t *count)
+{
+    *count = CRUX_NETWORK_SETTINGS_ENTRY_COUNT;
+    return service_entries;
+}
+
+crux_network_result_t crux_network_settings_start(void)
+{
+    return fake.start_result;
+}
+
+crux_network_result_t crux_network_settings_start_worker(void)
+{
+    fake.workers++;
+    return fake.worker_result;
+}
+
+bool crux_network_settings_save_pending(void)
+{
+    return fake.pending;
+}
+
+crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
+{
+    CHECK(strlen(tag) <= CRUX_LOG_TAG_MAX && strlen(text) <= CRUX_LOG_TEXT_MAX);
+    fake.level = level;
+    fake.lines++;
+    (void)snprintf(fake.line, sizeof fake.line, "%s", text);
+    return CRUX_OK;
+}
+
+static const network_defaults_t defaults = {"192.0.2.1", "255.255.255.0", "192.0.2.254"};
+
+static void boot(crux_network_boot_reason_t reason, bool applied, const char *address)
+{
+    memset(&fake, 0, sizeof fake);
+    fake.report.source =
+        reason == CRUX_NETWORK_BOOT_SAVED ? CRUX_NETWORK_SOURCE_SAVED : CRUX_NETWORK_SOURCE_DEFAULT;
+    fake.report.reason = reason;
+    fake.report.applied = applied;
+    CHECK(crux_network_settings_parse_ipv4(address, strlen(address), &fake.report.values.address));
+    fake.report.values.prefix_length = 24u;
+    crux_framework_network_boot(&defaults);
+    CHECK(fake.boots == 1 && fake.lines == 1);
+}
+
+static bool logged(const char *part)
+{
+    return strstr(fake.line, part) != NULL;
+}
+
+/* --- the tests --- */
+
+static void test_the_defaults_come_from_the_texts_of_the_build(void)
+{
+    crux_network_settings_t settings;
+
+    CHECK(crux_framework_network_defaults(&defaults, &settings));
+    CHECK(settings.address == 0xC0000201u && settings.prefix_length == 24u);
+    CHECK(settings.has_gateway && settings.gateway == 0xC00002FEu);
+
+    static const struct {
+        const char *netmask;
+        uint32_t prefix_length;
+    } masks[] = {{"255.255.255.252", 30u},
+                 {"255.255.254.0", 23u},
+                 {"128.0.0.0", 1u},
+                 {"255.255.255.255", 32u},
+                 {"0.0.0.0", 0u}};
+
+    for (size_t index = 0u; index < sizeof masks / sizeof masks[0]; index++) {
+        const network_defaults_t texts = {"192.0.2.1", masks[index].netmask, ""};
+
+        CHECK(crux_framework_network_defaults(&texts, &settings));
+        CHECK(settings.prefix_length == masks[index].prefix_length);
+        CHECK(!settings.has_gateway && settings.gateway == 0u);
+    }
+}
+
+static void test_a_text_that_is_no_address_or_mask_is_refused(void)
+{
+    static const network_defaults_t wrong[] = {
+        {"", "255.255.255.0", ""},
+        {"192.0.2.300", "255.255.255.0", ""},
+        {"192.0.2.1", "", ""},
+        {"192.0.2.1", "255.0.255.0", ""},
+        {"192.0.2.1", "0.255.255.255", ""},
+        {"192.0.2.1", "255.255.255.0", "router"},
+    };
+    crux_network_settings_t settings;
+
+    for (size_t index = 0u; index < sizeof wrong / sizeof wrong[0]; index++) {
+        CHECK(!crux_framework_network_defaults(&wrong[index], &settings));
+        /* The boot then applies nothing and says so: the device keeps what the interface has. */
+        memset(&fake, 0, sizeof fake);
+        crux_framework_network_boot(&wrong[index]);
+        CHECK(fake.boots == 0 && fake.lines == 1 && fake.level == CRUX_LOG_ERROR);
+        CHECK(logged("CONFIG_NET_CONFIG_MY_IPV4"));
+        CHECK(crux_framework_network_health() == SERVICE_FAILED);
+        CHECK(crux_framework_network_listen_address() == NULL);
+    }
+    /* Read as addresses, and refused by the service's own rules. */
+    const network_defaults_t loopback = {"127.0.0.1", "255.0.0.0", ""};
+
+    memset(&fake, 0, sizeof fake);
+    crux_framework_network_boot(&loopback);
+    CHECK(fake.boots == 1 && fake.level == CRUX_LOG_ERROR && logged("CONFIG_NET_CONFIG_MY_IPV4"));
+    CHECK(crux_framework_network_health() == SERVICE_FAILED);
+    CHECK(crux_framework_network_listen_address() == NULL);
+}
+
+static void test_the_address_that_was_asked_for_is_healthy(void)
+{
+    boot(CRUX_NETWORK_BOOT_SAVED, true, "192.0.2.77");
+    CHECK(fake.defaults.address == 0xC0000201u);
+    CHECK(fake.level == CRUX_LOG_INFO && logged("saved address 192.0.2.77/24"));
+    CHECK(crux_framework_network_health() == SERVICE_HEALTHY);
+    CHECK(strcmp(crux_framework_network_listen_address(), "192.0.2.77") == 0);
+
+    boot(CRUX_NETWORK_BOOT_NOT_STORED, true, "192.0.2.1");
+    CHECK(fake.level == CRUX_LOG_INFO && logged("default address 192.0.2.1/24"));
+    CHECK(logged("nothing saved"));
+    CHECK(crux_framework_network_health() == SERVICE_HEALTHY);
+    CHECK(strcmp(crux_framework_network_listen_address(), "192.0.2.1") == 0);
+
+    /* An operator asked for the default with network recover. */
+    boot(CRUX_NETWORK_BOOT_DISABLED, true, "192.0.2.1");
+    CHECK(fake.level == CRUX_LOG_INFO && logged("network recover"));
+    CHECK(crux_framework_network_health() == SERVICE_HEALTHY);
+}
+
+static void test_saved_settings_that_cannot_be_used_leave_the_default_and_a_way_back(void)
+{
+    static const struct {
+        crux_network_boot_reason_t reason;
+        const char *word;
+    } fallbacks[] = {
+        {CRUX_NETWORK_BOOT_NOT_SUPPORTED, "no storage"},
+        {CRUX_NETWORK_BOOT_STORE_ERROR, "not readable"},
+        {CRUX_NETWORK_BOOT_RECORD_INVALID, "damaged"},
+        {CRUX_NETWORK_BOOT_INCOMPLETE, "incomplete"},
+        {CRUX_NETWORK_BOOT_VALUES_INVALID, "not usable"},
+        {CRUX_NETWORK_BOOT_CHECK_MISMATCH, "mixed"},
+        {CRUX_NETWORK_BOOT_APPLY_FAILED, "refused by the interface"},
+    };
+
+    for (size_t index = 0u; index < sizeof fallbacks / sizeof fallbacks[0]; index++) {
+        boot(fallbacks[index].reason, true, "192.0.2.1");
+        CHECK(fake.level == CRUX_LOG_WARN && logged(fallbacks[index].word));
+        CHECK(logged("default address 192.0.2.1/24") && logged("network set"));
+        CHECK(crux_framework_network_health() == SERVICE_DEGRADED);
+        /* The listener follows the address that runs, not the saved one. */
+        CHECK(strcmp(crux_framework_network_listen_address(), "192.0.2.1") == 0);
+    }
+}
+
+static void test_an_interface_that_takes_no_address_is_a_failure(void)
+{
+    /* Whatever was saved: without a default interface the port refuses the defaults too. */
+    boot(CRUX_NETWORK_BOOT_NOT_STORED, false, "192.0.2.1");
+    CHECK(fake.level == CRUX_LOG_ERROR && logged("no address applied"));
+    CHECK(crux_framework_network_health() == SERVICE_FAILED);
+    CHECK(crux_framework_network_listen_address() == NULL);
+    boot(CRUX_NETWORK_BOOT_APPLY_FAILED, false, "192.0.2.1");
+    CHECK(crux_framework_network_health() == SERVICE_FAILED);
+}
+
+static void test_the_table_holds_the_applications_entries_and_then_the_five(void)
+{
+    static const crux_config_service_entry_t application[CRUX_CONFIG_SERVICE_MAX] = {
+        {.read_permission = "x"}, {.read_permission = "y"}};
+    const crux_config_service_entry_t *table = NULL;
+    size_t count = 0u;
+
+    CHECK(crux_framework_network_table(application, 2u, &table, &count) && count == 7u);
+    CHECK(strcmp(table[0].read_permission, "x") == 0 && strcmp(table[1].read_permission, "y") == 0);
+    CHECK(memcmp(&table[2], service_entries, sizeof service_entries) == 0);
+    CHECK(crux_framework_network_table(NULL, 0u, &table, &count) && count == 5u);
+    CHECK(memcmp(table, service_entries, sizeof service_entries) == 0);
+
+    CHECK(NETWORK_SETTINGS_TABLE_ROOM == 27u);
+    CHECK(crux_framework_network_table(application, 27u, &table, &count) && count == 32u);
+    CHECK(!crux_framework_network_table(application, 28u, &table, &count));
+}
+
+static void test_the_roles_get_the_two_permissions_and_never_the_private_one(void)
+{
+    const management_policy_t *policy = crux_framework_mgmt_policy_get();
+    const char *added[NETWORK_SETTINGS_GRANTS];
+    const char *list[16];
+
+    for (size_t index = 0u; index < policy->role_count; index++) {
+        const management_role_t *role = &policy->roles[index];
+        const bool administrator = strcmp(role->name, MANAGEMENT_ROLE_ADMINISTRATOR) == 0;
+        size_t count = 0u;
+        bool reads = false;
+        bool writes = false;
+
+        CHECK(crux_framework_mgmt_role_with(
+            role, added,
+            crux_framework_mgmt_grants_for(role, crux_framework_network_grants,
+                                           NETWORK_SETTINGS_GRANTS, added),
+            list, 16u, &count));
+        for (size_t entry = 0u; entry < count; entry++) {
+            CHECK(strcmp(list[entry], CRUX_NETWORK_SETTINGS_PERMISSION_PRIVATE) != 0);
+            reads = reads || strcmp(list[entry], CRUX_NETWORK_SETTINGS_PERMISSION_READ) == 0;
+            writes = writes || strcmp(list[entry], CRUX_NETWORK_SETTINGS_PERMISSION_WRITE) == 0;
+        }
+        CHECK(reads);
+        CHECK(writes == administrator);
+    }
+}
+
+static void test_the_service_starts_and_a_restart_waits_for_its_save(void)
+{
+    boot(CRUX_NETWORK_BOOT_SAVED, true, "192.0.2.77");
+    fake.pending = true;
+    CHECK(!crux_framework_network_save_pending(NULL)); /* no worker yet: nothing to wait for */
+    CHECK(crux_framework_network_start());
+    CHECK(fake.workers == 1);
+    CHECK(crux_framework_network_health() == SERVICE_HEALTHY);
+    CHECK(crux_framework_network_save_pending(NULL));
+    fake.pending = false;
+    CHECK(!crux_framework_network_save_pending(NULL));
+}
+
+static void test_a_service_that_does_not_start_degrades_and_never_blocks_a_restart(void)
+{
+    for (int part = 0; part < 2; part++) {
+        boot(CRUX_NETWORK_BOOT_SAVED, true, "192.0.2.77");
+        fake.start_result = part == 0 ? CRUX_NETWORK_ERR_NOT_READY : CRUX_NETWORK_OK;
+        fake.worker_result = CRUX_NETWORK_ERR_NOT_READY;
+        fake.pending = true;
+        CHECK(!crux_framework_network_start());
+        CHECK(fake.workers == part);
+        CHECK(fake.level == CRUX_LOG_ERROR && logged("not started"));
+        CHECK(crux_framework_network_health() == SERVICE_DEGRADED);
+        CHECK(!crux_framework_network_save_pending(NULL));
+    }
+    /* A failure stays a failure. */
+    boot(CRUX_NETWORK_BOOT_NOT_STORED, false, "192.0.2.1");
+    fake.start_result = CRUX_NETWORK_ERR_NOT_READY;
+    CHECK(!crux_framework_network_start());
+    CHECK(crux_framework_network_health() == SERVICE_FAILED);
+}
+
+int main(void)
+{
+    test_the_defaults_come_from_the_texts_of_the_build();
+    test_a_text_that_is_no_address_or_mask_is_refused();
+    test_the_address_that_was_asked_for_is_healthy();
+    test_saved_settings_that_cannot_be_used_leave_the_default_and_a_way_back();
+    test_an_interface_that_takes_no_address_is_a_failure();
+    test_the_table_holds_the_applications_entries_and_then_the_five();
+    test_the_roles_get_the_two_permissions_and_never_the_private_one();
+    test_the_service_starts_and_a_restart_waits_for_its_save();
+    test_a_service_that_does_not_start_degrades_and_never_blocks_a_restart();
+    printf("network_settings_start: %d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+}
