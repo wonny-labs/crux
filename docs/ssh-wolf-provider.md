@@ -139,7 +139,12 @@ Half of `auth_timeout_ms` is a *project-specific* value. It gives a login time t
 
 ## Waiting for a client
 
-A worker waits in `read`, in `write` and between SFTP requests. **Each wait ends on the clock, whatever the client sends or does not read.** The rule is in [`crux_ssh_wait.c`](../components/ssh/src/crux_ssh_wait.c), which names no SSH library type, so the Host tests it: `Ssh.wait`. On wolfSSH, `read_timeout_during_flood`, `write_timeout_during_flood` and `sftp_ends_between_requests` of `scripts/test-ssh-provider.sh` check it.
+A worker waits in `read`, in `write` and between SFTP requests. **Each wait ends on the clock, whatever the client sends or does not read.** The rule is in [`crux_ssh_wait.c`](../components/ssh/src/crux_ssh_wait.c), which names no SSH library type, so the Host tests it: `Ssh.wait`. On wolfSSH, cases of `scripts/test-ssh-provider.sh` add the following. `write_timeout_during_flood` and `sftp_ends_between_requests` have not run yet.
+
+| Case | What it shows |
+| --- | --- |
+| `read_timeout_during_flood`, `write_timeout_during_flood` | The call returns `CRUX_ERR_TIMEOUT` while messages keep coming. The receive budget and the deadline give this together, so neither case shows the deadline rule on its own: `Ssh.wait` does. |
+| `sftp_ends_between_requests` | SFTP ends with its session while requests keep coming. This does show the rule. |
 
 | Wait | Ends |
 | --- | --- |
@@ -147,7 +152,7 @@ A worker waits in `read`, in `write` and between SFTP requests. **Each wait ends
 | `write` | With bytes that the client's window took, else after `io_timeout_ms` |
 | SFTP | The worker asks `session_alive` every `io_timeout_ms`, and the connection ends on false |
 
-To each time, add the step in progress: one wolfSSH call, which takes at most 16 KiB from the client, and for SFTP one file operation. How long a command goes on after its session is in [the CLI contract](cli-contract.md#output-and-the-session).
+To each time, add the step in progress: one wolfSSH call, which takes about 16 KiB from the client at most, because the budget is tested before each receive, and for SFTP one file operation. How long a command goes on after its session is in [the CLI contract](cli-contract.md#output-and-the-session).
 
 - **Progress of a write is bytes accepted, and nothing else.** A window adjustment or a part of a key exchange makes the worker try again at once, within the same deadline. So a slow client gets its whole output over several writes, and a normal key exchange ends no connection, because a timeout leaves the channel usable.
 - **SFTP asks on the clock, also while requests arrive.** A live transfer goes on: each file request refreshes the session's idle time.

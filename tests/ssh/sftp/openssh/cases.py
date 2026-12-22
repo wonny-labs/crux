@@ -1153,12 +1153,13 @@ def limits_hold_whatever_the_client_does(config, idle_limit):
     expect_true(time.monotonic() > start + idle_limit - 1, "the session ended before its idle limit")
     wire.finish()
 
-    # A client that asks for more than OpenSSH's window of 2 MiB holds, and stops reading.
+    # A client that asks for more than OpenSSH's window of 2 MiB holds, and stops reading. Each request
+    # is activity until the window is full, so the wait has room for a slow host to fill it.
     wire = Wire(config, "vera")
     handle = expect_handle(wire.open("/data/limits.bin", FXF_READ))
     requests = [wire.send(SSH_FXP_READ, wire.text(handle) + struct.pack(">QI", 0, BLOCK))
                 for _ in range(128)]
-    time.sleep(idle_limit + 2)
+    time.sleep(idle_limit + 15)
     try:
         for request in requests:
             wire.receive(request)

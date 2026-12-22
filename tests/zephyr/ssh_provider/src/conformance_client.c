@@ -1289,7 +1289,8 @@ static void flood_connection_closed(void *context, crux_ssh_attachment_t *attach
 
 /* SSH_MSG_IGNORE after login. Without a limit on what one receive call takes, the read never
  * returns to its deadline while the client keeps sending. A write waits for a window that never
- * opens, and must return in the same way. */
+ * opens, and must return in the same way. The receive budget and the deadline give this together:
+ * tests/ssh/wait holds the rule for the deadline alone. */
 static unsigned check_timeout_during_flood(const char *name, bool writes)
 {
     static uint8_t message[FLOOD_PAYLOAD_BYTES + 16u];
