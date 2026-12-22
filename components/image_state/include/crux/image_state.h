@@ -21,7 +21,8 @@
  * and not requested. It then erases the slot or leaves it as it is, which depends on how the
  * bootloader is built. The contract holds in both cases: the running image is the other one, and
  * the next update erases the slot. So a staged image can still be there after a reset, and it may
- * be one that failed the update agent's checks. Only the update agent may request an image.
+ * be one that failed the update agent's checks. A composition must let only the update agent
+ * request an image. The contract does not enforce this rule: see crux_image_request_test().
  *
  * "Reverted" is an outcome, not a slot state. crux_image_outcome() derives it from the boot record
  * and an attempt record that the update agent keeps. The contract stores nothing.
@@ -199,6 +200,10 @@ CRUX_IMAGE_NODISCARD crux_image_result_t crux_image_slot_get(crux_image_slot_t s
  * stale confirmed trailer, which the bootloader would treat as confirmed without a trial). The
  * running image's version is read from its header on the medium, not from the boot record.
  *
+ * It accepts every STAGED image that meets these conditions, also one that the bootloader refused
+ * and left in the slot. It does not know whether the image passed the update agent's checks. That
+ * only the update agent calls it is a rule for the composition.
+ *
  * It then writes the request as the bootloader's library does (the magic, then the swap information
  * where that library writes it, never the confirm flag) and returns success only after the writes
  * returned success. For RAM load with revert, MCUboot's library writes the magic alone. It does
@@ -246,8 +251,9 @@ int crux_image_version_compare(const crux_image_version_t *a, const crux_image_v
  *
  * Known limit: a power cut after `requested` was set and before the request writes landed reports
  * REVERTED for an image that never ran, when the bootloader erases the slot that it refuses. The
- * error is on the safe side: the agent retries. When the bootloader leaves the slot, it still reads
- * STAGED and the result is NOT_BOOTED.
+ * error is on the safe side: the agent retries. When the bootloader leaves the slot: if no byte of
+ * the request landed, the kept slot reads STAGED and the result is NOT_BOOTED. After a torn magic
+ * it reads INVALID and the result is still REVERTED.
  *
  * @param record  The boot record of this boot.
  * @param attempt The attempt record, or NULL.

@@ -1,7 +1,7 @@
 # eMMC backend prototype: a flash-API driver over the MMC disk
 
 > **Status:** Prototype, merged (#435) and off by default. D1 to D9 adopted as recommended on 2026-12-04, and a third choice for D3 later (see [Decisions](#decisions)); D6 and D9 wait for a board measurement. The adoption is no eMMC support claim.
-> **Verified:** By `native_sim` run against the eMMC simulator (a model): the driver cases in four profiles, the build guard tests, and the power-cut replay over the driver's real write trace (P1 to P6); commands and results are in this page.
+> **Verified:** By `native_sim` run against the eMMC simulator (a model): the driver cases in five profiles, the build guard tests, and the power-cut replay over the driver's real write trace (P1 to P6); commands and results are in this page.
 > **Not verified:** Any eMMC device or board; MCUboot running on top of the driver, with or without `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`; the stack peak and boot time of an RT1060 bootloader with the driver (its static size is measured by build only, see D5); the device's timeouts; the five prepared mutants (not run).
 > **Read this first / then:** [boot overview](boot-overview.md), then the [eMMC boot and update feasibility](boot-emmc-investigation.md) record and the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md), then "What it is", "What was not done" and "Decisions".
 
@@ -36,14 +36,14 @@ What it does, each point a result of the trailer replay's models and tested agai
 
 ## Results
 
-Software only, on `native_sim/native/64` in a native arm64 container with `ZEPHYR_TOOLCHAIN_VARIANT=host`, Zephyr
-v4.4.2 (`dccb09599635bdff17633fa7e9dab014b91dce90`). The commands are in [How to run the tests](#how-to-run-the-tests).
+Software only, on `native_sim/native/64` with `ZEPHYR_TOOLCHAIN_VARIANT=host`. The driver cases ran in CI on Zephyr
+v4.5.0, the revision that `west.yml` pins. The replay and the mutants ran in a native arm64 container on Zephyr v4.4.2
+(`dccb09599635bdff17633fa7e9dab014b91dce90`). The commands are in [How to run the tests](#how-to-run-the-tests).
 
-- `tests/native/emmc_flash_disk`: the driver against the simulator in four profiles (cached, no cache, read only,
-  and a control without the flush): 22 cases; 20 run in the cached profile and 2 skip (the other profiles skip the cases they do not apply to).
-  `tests/native/emmc_flash_disk_init` holds the case of a partition beyond the disk, and `test_build_guards.py` six
-  cases (four refusals with seven subcases, and two accepted configurations; the defaults case configures and does
-  not build).
+- `tests/native/emmc_flash_disk`: the driver against the simulator in five profiles (cached, no cache, read only,
+  refuse erase, and a control without the flush): 24 cases; 21 run in the cached profile and 3 skip (the other
+  profiles skip the cases they do not apply to). `tests/native/emmc_flash_disk_init` holds the case of a partition
+  beyond the disk, and `test_build_guards.py` checks that the build stops for each unsafe configuration.
 - `tests/native/emmc_flash_replay`: the update steps of RAM load with revert (a test request or a `--pad` image,
   then confirm or revert) run through the flash map and the driver, with the simulator's trace read back.
   The driver's disk writes and flushes equal, event for event, the write path that the trailer record models, and
@@ -54,10 +54,6 @@ v4.4.2 (`dccb09599635bdff17633fa7e9dab014b91dce90`). The commands are in [How to
   failure injection). Five more were prepared (no alignment check, a wrapping range check, an ignored read error, an
   ignored flush failure, an unchecked erase alignment) and **were not run**, because the free disk of the Mac fell
   under the margin for more local builds. The cases added after the review were not run against mutants.
-
-The first two points describe the revision before `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`. The option adds two driver
-cases, a fifth profile and three build guard cases. `scripts/test-emmc-flash-disk.sh` holds the counts that the
-current revision must give, and CI checks them.
 
 Every result is an observation of the simulator and of the models of the trailer record. None is evidence about an
 eMMC device.
@@ -114,24 +110,30 @@ flags. The read-only build cannot do this, because it also refuses the write of 
 
 **Costs:**
 
-- An image that failed its trial stays in its slot until the next update replaces it.
-- A slot that MCUboot refuses is checked again at every boot. An image whose signature is wrong is loaded and
-  validated each time, which costs boot time. Each refused erase writes one warning to the log.
+- An image that failed its trial stays in its slot until the next update replaces it. Until then only its two trailer
+  flags, read again at each boot, keep it from starting; an erased slot cannot start at all.
+- A slot that MCUboot refuses is checked again at every boot, and each refused erase writes one warning to the log. A
+  trial image whose signature is wrong is loaded once, and after that refused on its flags. A confirmed image that no
+  longer validates, or any invalid image without revert, is loaded and validated at every boot, which costs boot time.
 - After a failed load MCUboot logs that it removes the image, although nothing is erased.
 
 **Conditions:**
 
 1. **Asserts are off in the whole bootloader image** (`NDEBUG`). In RAM load with revert, bootutil asserts that the
    erase of a refused slot succeeded (`boot_select_or_erase`), so with asserts on the boot would stop there. The driver
-   does not compile with `CONFIG_BOOT_RAM_LOAD_REVERT=y` and without `NDEBUG`. No Kconfig symbol says whether `NDEBUG`
-   is defined, so the compiler checks it. On NXP parts Zephyr's HAL module defines it when `CONFIG_ASSERT=n`.
+   does not compile with `CONFIG_BOOT_RAM_LOAD_REVERT=y`, or with `CONFIG_BOOT_DIRECT_XIP_REVERT=y`, which runs the
+   same code, and without `NDEBUG`. No Kconfig symbol says whether `NDEBUG` is defined, so the compiler checks it. That
+   check sees only the flags with which the driver itself is compiled, so define `NDEBUG` for the whole image and not
+   for single files. On NXP parts Zephyr's HAL module does so when `CONFIG_ASSERT=n`.
 2. **The device still reports explicit erase**, and MCUboot is built for such devices
    (`MCUBOOT_STORAGE_WITH_ERASE`, the default). Otherwise bootutil overwrites the slot by writes instead of erasing it.
-   The driver always selects `FLASH_HAS_EXPLICIT_ERASE`, and Kconfig refuses an MCUboot without that support.
+   The driver always selects `FLASH_HAS_EXPLICIT_ERASE`, and the build stops for an MCUboot without that support.
 
-Kconfig also refuses the option outside a bootloader (`IS_BOOTLOADER`), together with the update agent, and together
-with the read-only build. It cannot tell the modes of MCUboot apart: do not set the option for swap, overwrite or
-serial recovery, which have to erase.
+The build also stops when the option is set outside a bootloader (`IS_BOOTLOADER`), together with the update agent, or
+together with the read-only build. These are errors in the driver's CMake file and not Kconfig dependencies, because
+Zephyr only warns about an unmet dependency (`check_assigned_sym_values()` in `scripts/kconfig/kconfig.py`, v4.5.0) and
+would go on with a driver that erases. The build does not check the mode of MCUboot: do not set the option for swap,
+overwrite or serial recovery, which have to erase.
 
 **Label:** *project-specific workaround*. MCUboot documents the erase as its normal behaviour (`docs/design.md`,
 "Revert mechanism in direct-xip and ram-load mode"), and its `boot/zephyr/Kconfig` has no option to skip it; the
@@ -142,7 +144,7 @@ the refusal.
 
 ## How to run the tests
 
-The tests need `native_sim` and a Zephyr tree at the revision that `west.yml` pins. The results above ran on v4.4.2; a run on the pinned revision is not recorded on this page. In a west workspace with the module discovered:
+The tests need `native_sim` and a Zephyr tree at the revision that `west.yml` pins. The driver cases above ran at that revision; the replay and the mutants ran on v4.4.2, and a run of them on the pinned revision is not recorded on this page. In a west workspace with the module discovered:
 
 ```sh
 west build -b native_sim/native/64 tests/native/emmc_flash_disk
