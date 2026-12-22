@@ -72,6 +72,18 @@ counter_store_state_t counter_store_get(uint32_t *value);
  */
 size_t counter_store_calls(void);
 size_t counter_store_corrupt_calls(void);
+/** The recovered flag of the last corrupt-store report since counter_store_set(). */
+bool counter_store_corrupt_recovered(void);
+
+#if defined(CONFIG_UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE)
+/*
+ * imgtool_image.c: the image that imgtool signed at build time (imgtool_image.py), version 1.2.0
+ * with the protected security counter IMGTOOL_IMAGE_COUNTER (CMakeLists.txt), and its public key.
+ */
+void imgtool_image(const uint8_t **image, size_t *size);
+/** The public key of the image's throwaway signing key, as an uncompressed point. */
+void imgtool_public_key(const uint8_t **key, size_t *length);
+#endif
 
 #if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
 #define COUNTER_PARTITION_SIZE DT_REG_SIZE(DT_NODELABEL(crux_update_counter_partition))
@@ -113,7 +125,8 @@ typedef enum {
     COMPOSITION_STANDBY_PRESENT = 0, /**< the standby public key */
     COMPOSITION_STANDBY_ABSENT = 1,  /**< false: the composition has no standby key */
     COMPOSITION_STANDBY_BROKEN = 2,  /**< true, with a length one byte short */
-    COMPOSITION_STANDBY_INVALID = 3  /**< true, 65 bytes that are not a point on the curve */
+    COMPOSITION_STANDBY_INVALID = 3, /**< true, 65 bytes that are not a point on the curve */
+    COMPOSITION_STANDBY_IMGTOOL = 4  /**< the key of the imgtool-signed image, where it is built */
 } composition_standby_t;
 void composition_set_standby(composition_standby_t mode);
 size_t composition_progress_calls(void);

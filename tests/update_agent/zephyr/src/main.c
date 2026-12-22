@@ -13,7 +13,9 @@
  * configuration keeps the slots, the counter store (its flash-area provider in place of the fake),
  * the attempt record and a data partition with a file system and settings on the eMMC model, and
  * adds the cases that erase the settings, format or erase the data partition and check the
- * counter store. Software evidence only (ADR-0005).
+ * counter store. The all_options configuration adds the provisioned-product option, whose empty or
+ * damaged store refuses every update, and an image that imgtool signed at build time.
+ * Software evidence only (ADR-0005).
  */
 #include "image_state_port.h"
 #include "suite.h"
@@ -505,6 +507,9 @@ ZTEST(update_agent_native, test_running_image_verified_before_raise)
     zassert_equal(counter_store_calls(), 0u, "an unverified counter was stored");
     zassert_equal(counter_store_corrupt_calls(), 1u, "the corrupt store was not reported");
 
+#if !defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
+    /* With the provisioned-product option a verified running image does not rebuild a damaged
+     * store: test_provisioned_damaged_store_refuses_and_reports checks that instead. */
     fresh(NULL);
     counter_store_set(COUNTER_STORE_CORRUPT, 0u);
     restart();
@@ -523,8 +528,10 @@ ZTEST(update_agent_native, test_running_image_verified_before_raise)
     zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK,
                   "a running image signed by the standby key was not verified");
     zassert_equal(stored_counter(), 1u, "the standby-signed running counter was not restored");
+#endif /* !CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED */
 }
 
+#if !defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
 /* Provisioning writes the confirmed running image's verified counter to an empty store. */
 ZTEST(update_agent_native, test_provision_writes_running_counter)
 {
@@ -533,6 +540,85 @@ ZTEST(update_agent_native, test_provision_writes_running_counter)
     zassert_equal(crux_update_counter_provision(), CRUX_UPDATE_OK, "provisioning failed");
     zassert_equal(stored_counter(), 1u, "the running counter was not written");
 }
+#else
+/*
+ * The provisioned-product option (CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED), with the store on
+ * the eMMC model: a store whose two copies read empty refuses every update with COUNTER_IO, though
+ * the running image verifies, and writes nothing. Provisioning, in a build that is not a
+ * manufacturing build, refuses it too. An empty store is no damage, so nothing is reported.
+ */
+ZTEST(update_agent_native, test_provisioned_empty_store_refuses_every_update)
+{
+    uint32_t value = 0;
+    counter_store_set(COUNTER_STORE_EMPTY, 0u);
+    restart();
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_calls(), 0u, "the empty store was rebuilt");
+    zassert_equal(counter_store_corrupt_calls(), 0u, "an empty store was reported as damaged");
+
+    zassert_equal(crux_update_counter_provision(), CRUX_UPDATE_ERR_COUNTER_IO,
+                  "provisioning wrote an empty store outside a manufacturing build");
+    zassert_equal(counter_store_calls(), 0u, "provisioning wrote the store");
+
+    reboot();
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_get(&value), COUNTER_STORE_EMPTY, "the store is no longer empty");
+}
+
+/*
+ * A store with no valid copy and a copy that fails its integrity check: every update is refused
+ * with COUNTER_IO, the store is not rebuilt from the verified running image, and the composition's
+ * security event hook (update.counter_corrupt) reports it once per boot, as not recovered.
+ */
+ZTEST(update_agent_native, test_provisioned_damaged_store_refuses_and_reports)
+{
+    counter_store_set(COUNTER_STORE_CORRUPT, 0u);
+    restart();
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_calls(), 0u, "the damaged store was rebuilt");
+    zassert_equal(counter_store_corrupt_calls(), 1u, "the damaged store was not reported");
+    zassert_false(counter_store_corrupt_recovered(), "reported as recovered");
+
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_corrupt_calls(), 1u, "reported twice in one boot");
+    reboot();
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_corrupt_calls(), 2u, "not reported again after the reboot");
+}
+#endif /* CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED */
+
+#if defined(CONFIG_UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE)
+/*
+ * An image that MCUboot's imgtool signed at build time (imgtool_image.py) with security counter
+ * IMGTOOL_IMAGE_COUNTER, version 1.2.0 and a throwaway key, which the composition offers as its
+ * standby key here. Over a provisioned store whose minimum lies above that counter, the agent
+ * refuses it; over the store as fresh() provisions it (1), it stages the image, the image boots on
+ * trial, and the confirm raises the stored minimum to the image's counter.
+ */
+ZTEST(update_agent_native, test_imgtool_signed_image_over_a_provisioned_store)
+{
+    const uint8_t *image = NULL;
+    size_t size = 0;
+    imgtool_image(&image, &size);
+    composition_set_standby(COMPOSITION_STANDBY_IMGTOOL);
+
+    counter_store_set(COUNTER_STORE_OK, IMGTOOL_IMAGE_COUNTER + 1u);
+    restart();
+    expect_refusal(image, size, CRUX_UPDATE_ERR_COUNTER);
+    zassert_equal(stored_counter(), IMGTOOL_IMAGE_COUNTER + 1u, "a refusal changed the store");
+
+    counter_store_set(COUNTER_STORE_OK, 1u);
+    restart();
+    zassert_equal(begin(image, size), CRUX_UPDATE_OK, "the imgtool-signed image was refused");
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "not TESTING");
+    zassert_equal(boot_record().running_slot, 1, "the imgtool-signed image does not run");
+    zassert_equal(boot_record().running_version.minor, 2, "another image runs");
+    zassert_equal(stored_counter(), 1u, "raised while on trial");
+    zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
+    zassert_equal(stored_counter(), IMGTOOL_IMAGE_COUNTER, "not raised to the imgtool counter");
+}
+#endif /* CONFIG_UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE */
 
 #if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
 /*
@@ -621,7 +707,8 @@ ZTEST(update_agent_native, test_data_partition_erase_leaves_the_counter_store_un
 /*
  * The control of the cases above: an erase of the counter partition itself changes its bytes,
  * and the agent then falls back to the running image's counter and accepts the image that the
- * stored minimum refused (a known limit of the store, docs/update-agent-contract.md).
+ * stored minimum refused (a known limit of the store, docs/update-agent-contract.md). With the
+ * provisioned-product option the emptied store refuses that image and every other.
  */
 ZTEST(update_agent_native, test_counter_partition_erase_is_detected)
 {
@@ -631,8 +718,13 @@ ZTEST(update_agent_native, test_counter_partition_erase_is_detected)
     zassert_true(memcmp(counter_after, counter_before, sizeof(counter_before)) != 0,
                  "the counter partition did not change");
     restart();
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
+    expect_refusal(other, image_below_minimum(), CRUX_UPDATE_ERR_COUNTER_IO);
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+#else
     zassert_equal(begin(other, image_below_minimum()), CRUX_UPDATE_OK,
                   "the image was refused without a stored minimum");
+#endif
 }
 #endif /* CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH */
 #endif /* CONFIG_CRUX_UPDATE_AGENT_COUNTER */
