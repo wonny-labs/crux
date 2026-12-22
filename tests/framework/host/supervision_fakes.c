@@ -15,7 +15,6 @@
 #include <crux/cli.h>
 #include <crux/logging.h>
 #include <crux/management_status.h>
-#include <crux/security_event.h>
 
 crux_access_session_t crux_cli_session(const crux_cli_call_t *call)
 {
@@ -29,11 +28,6 @@ crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char
     (void)tag;
     (void)text;
     return CRUX_OK;
-}
-
-void crux_security_event_emit(const crux_security_event_t *event)
-{
-    (void)event;
 }
 
 crux_status_t crux_mgmt_status_next(crux_access_session_t session, size_t *cursor,

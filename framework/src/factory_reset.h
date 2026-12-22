@@ -13,7 +13,8 @@
  * joins one that waits, belongs to the next restart that the thread carries out, and the mark is
  * set, used and withdrawn on one thread, in that order. A request that Crux Reboot refuses never
  * sets the mark, and one that cannot be asked in time, because a restart is being carried out, is
- * taken back: when in doubt nothing is erased, and the operator is told.
+ * taken back: when in doubt this request erases nothing, and the operator is told. A factory reset
+ * that was accepted before it goes on.
  *
  * Label: project-specific, on the documented rule of Crux Reboot that a composition can call
  * crux_reboot_work_once() on a thread of its own.

@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "factory_reset.h"
+#include "framework_events.h"
 #include "network_settings_start.h"
 #include "reboot_policy.h"
 #include "reboot_port.h"
@@ -44,7 +45,22 @@ static struct {
     crux_cli_result_t write;
     char output[256];
     crux_reboot_config_t reboot;
+    int events;
+    crux_security_event_t event;
 } fake;
+
+void crux_security_event_emit(const crux_security_event_t *event)
+{
+    fake.events++;
+    fake.event = *event;
+}
+
+/* One record for the command, with its outcome. */
+static bool recorded(crux_security_event_result_t result)
+{
+    return fake.events == 1 && fake.event.id == FRAMEWORK_EVENT_FACTORY_RESET &&
+           fake.event.result == result;
+}
 
 crux_reboot_result_t crux_reboot_request(crux_access_session_t session,
                                          char reason[CRUX_REBOOT_REASON_SIZE])
@@ -130,6 +146,7 @@ static void test_an_accepted_factory_reset_says_so(void)
     CHECK(strcmp(fake.output, "restart requested\n") == 0);
     /* The thread of the command must not ask for the restart itself (factory_reset.h). */
     CHECK(fake.requests == 0);
+    CHECK(recorded(CRUX_SECURITY_EVENT_OK));
 }
 
 static void test_a_lost_answer_fails_the_command(void)
@@ -137,27 +154,40 @@ static void test_a_lost_answer_fails_the_command(void)
     reset(CRUX_REBOOT_OK, CRUX_CLI_ERR_OUTPUT);
     CHECK(run("factory reset") == CRUX_CLI_ERR_OUTPUT);
     CHECK(fake.factory_resets == 1);
+    CHECK(recorded(CRUX_SECURITY_EVENT_OK));
 }
 
 static void test_a_refused_factory_reset_never_answers_that_a_restart_follows(void)
 {
-    static const crux_reboot_result_t refusals[] = {
-        CRUX_REBOOT_ERR_REFUSED, CRUX_REBOOT_ERR_BUSY, CRUX_REBOOT_ERR_DENIED,
-        CRUX_REBOOT_ERR_SESSION_INVALID, CRUX_REBOOT_ERR_NOT_READY};
+    static const struct {
+        crux_reboot_result_t result;
+        crux_security_event_result_t recorded;
+    } refusals[] = {
+        {CRUX_REBOOT_ERR_REFUSED, CRUX_SECURITY_EVENT_DENIED},
+        {CRUX_REBOOT_ERR_BUSY, CRUX_SECURITY_EVENT_BUSY},
+        {CRUX_REBOOT_ERR_DENIED, CRUX_SECURITY_EVENT_DENIED},
+        {CRUX_REBOOT_ERR_SESSION_INVALID, CRUX_SECURITY_EVENT_DENIED},
+        {CRUX_REBOOT_ERR_NOT_READY, CRUX_SECURITY_EVENT_FAILED},
+    };
 
     for (size_t index = 0u; index < sizeof refusals / sizeof refusals[0]; index++) {
-        reset(refusals[index], CRUX_CLI_OK);
+        reset(refusals[index].result, CRUX_CLI_OK);
         CHECK(run("factory reset") != CRUX_CLI_OK);
         CHECK(strstr(fake.output, "restart requested") == NULL);
+        CHECK(recorded(refusals[index].recorded));
     }
 }
 
-static void test_a_factory_reset_that_is_not_taken_says_that_nothing_is_erased(void)
+/* An earlier factory reset can be erasing at this moment, so the answer speaks of this request. */
+static void test_a_factory_reset_that_is_not_taken_speaks_of_that_request_only(void)
 {
     reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
     fake.taken = false;
     CHECK(run("factory reset") == CRUX_CLI_ERR_FAILED);
-    CHECK(strstr(fake.output, "Nothing is erased") != NULL);
+    CHECK(strstr(fake.output, "This request erases nothing") != NULL);
+    CHECK(strstr(fake.output, "a factory reset accepted before it still runs") != NULL);
+    CHECK(strstr(fake.output, "othing is erased") == NULL);
+    CHECK(recorded(CRUX_SECURITY_EVENT_BUSY));
     CHECK(strstr(fake.output, "restart requested") == NULL);
 }
 
@@ -165,7 +195,7 @@ static void test_a_plain_restart_asks_for_no_factory_reset(void)
 {
     reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
     CHECK(run("reboot") == CRUX_CLI_OK && run("recovery exit") == CRUX_CLI_OK);
-    CHECK(fake.requests == 2 && fake.factory_resets == 0);
+    CHECK(fake.requests == 2 && fake.factory_resets == 0 && fake.events == 0);
 }
 
 static void test_a_restart_waits_for_a_save_of_the_network_settings(void)
@@ -182,7 +212,7 @@ int main(void)
     test_an_accepted_factory_reset_says_so();
     test_a_lost_answer_fails_the_command();
     test_a_refused_factory_reset_never_answers_that_a_restart_follows();
-    test_a_factory_reset_that_is_not_taken_says_that_nothing_is_erased();
+    test_a_factory_reset_that_is_not_taken_speaks_of_that_request_only();
     test_a_plain_restart_asks_for_no_factory_reset();
     test_a_restart_waits_for_a_save_of_the_network_settings();
     printf("supervision_commands: %d checks, %d failures\n", checks, failures);

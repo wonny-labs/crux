@@ -67,7 +67,7 @@ void crux_framework_factory_reset_serve(const factory_reset_port_t *port)
         marked = marked || accepted;
         port->answered();
     } else {
-        /* The operator was told that nothing is erased, so the restart is an ordinary one. */
+        /* The operator was told that this request erases nothing, so it sets no mark. */
         atomic_store(&slot.state, SLOT_FREE);
     }
 }

@@ -25,6 +25,7 @@
 
 #include <crux/cli.h>
 #include <crux/reboot.h>
+#include <crux/security_event.h>
 
 /* Crux's private ports of the service. */
 #include "../../../components/reboot/src/reboot_port.h"
@@ -119,6 +120,16 @@ static bool command_accepted(void)
     return typist.result == CRUX_CLI_OK && strcmp(typist.output, "restart requested\n") == 0;
 }
 
+/* The answer to a request that was not taken. It speaks of that request only: a factory reset that
+ * was accepted before it may be erasing at this moment. */
+static bool told_that_this_request_erases_nothing(void)
+{
+    return strstr(typist.output, "This request erases nothing") != NULL &&
+           strstr(typist.output, "a factory reset accepted before it still runs") != NULL &&
+           strstr(typist.output, "Nothing is erased") == NULL &&
+           strstr(typist.output, "nothing is erased") == NULL;
+}
+
 static void let_the_time_pass(void)
 {
     (void)pthread_mutex_lock(&guard);
@@ -150,7 +161,15 @@ static struct {
     void (*at_last_check)(void);
     void (*after_the_end)(void);
     void (*at_the_request)(void);
+    int accepted_events;
+    int busy_events;
 } device;
+
+void crux_security_event_emit(const crux_security_event_t *event)
+{
+    device.accepted_events += event->result == CRUX_SECURITY_EVENT_OK ? 1 : 0;
+    device.busy_events += event->result == CRUX_SECURITY_EVENT_BUSY ? 1 : 0;
+}
 
 static void once(void (**what)(void))
 {
@@ -456,14 +475,14 @@ static void test_a_joined_restart_that_ends_withdraws_the_factory_reset(void)
     CHECK(device.erased == 0 && device.resets == 1);
 }
 
-/* The operator is told that nothing is erased, so nothing may be erased later. */
+/* The operator is told that this request erases nothing, so it may erase nothing later. */
 static void test_a_request_that_is_not_taken_in_time_is_taken_back(void)
 {
     reset();
     type("factory reset");
     let_the_time_pass();
     CHECK(!command_accepted());
-    CHECK(strstr(typist.output, "Nothing is erased") != NULL);
+    CHECK(told_that_this_request_erases_nothing());
     pass();
     CHECK(device.erased == 0 && device.resets == 0);
     type("factory reset");
@@ -476,7 +495,7 @@ static void give_up(void)
 {
     let_the_time_pass();
     CHECK(!command_accepted());
-    CHECK(strstr(typist.output, "Nothing is erased") != NULL);
+    CHECK(told_that_this_request_erases_nothing());
 }
 
 /* The time is over between Crux Reboot's answer and the reboot thread's: the restart that was
@@ -492,6 +511,32 @@ static void test_a_request_given_up_during_the_answer_erases_nothing(void)
     pass();
     CHECK(command_accepted());
     CHECK(device.erased == 1 && device.resets == 2);
+}
+
+static void type_factory_reset_until_the_time_is_over(void)
+{
+    CHECK(command_accepted()); /* the first request, before the second one is typed */
+    type("factory reset");
+    give_up();
+}
+
+/* The policy is also asked when the first request is made, so wait for the check after it. */
+static void type_it_again_at_the_last_check(void)
+{
+    device.at_last_check = type_factory_reset_until_the_time_is_over;
+}
+
+/* The operator types it again while the accepted one is on its way to its reset. */
+static void test_a_repeated_request_does_not_deny_the_factory_reset_that_runs(void)
+{
+    reset();
+    type("factory reset");
+    device.at_the_request = type_it_again_at_the_last_check;
+    pass();
+    CHECK(device.erased == 1 && device.erased_before_reset == 0 && device.resets == 1);
+    CHECK(device.accepted_events == 1 && device.busy_events == 1);
+    pass(); /* the reset returned: the request that was taken back left nothing */
+    CHECK(device.erased == 1 && device.resets == 1);
 }
 
 static void test_a_second_request_does_not_replace_one_that_waits(void)
@@ -522,6 +567,7 @@ int main(void)
     test_a_joined_restart_that_ends_withdraws_the_factory_reset();
     test_a_request_that_is_not_taken_in_time_is_taken_back();
     test_a_request_given_up_during_the_answer_erases_nothing();
+    test_a_repeated_request_does_not_deny_the_factory_reset_that_runs();
     test_a_second_request_does_not_replace_one_that_waits();
     printf("factory_reset: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

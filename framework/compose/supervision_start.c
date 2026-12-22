@@ -336,10 +336,33 @@ static crux_cli_result_t reboot_command(crux_cli_call_t *call, size_t argc, cons
     return request_restart(call);
 }
 
+/* The outcome of a request, as Crux Reboot's own events have it: a refusal of the policy is DENIED.
+ */
+static crux_security_event_result_t event_result(crux_reboot_result_t result)
+{
+    switch (result) {
+    case CRUX_REBOOT_OK:
+        return CRUX_SECURITY_EVENT_OK;
+    case CRUX_REBOOT_ERR_BUSY:
+        return CRUX_SECURITY_EVENT_BUSY;
+    case CRUX_REBOOT_ERR_REFUSED:
+    case CRUX_REBOOT_ERR_DENIED:
+    case CRUX_REBOOT_ERR_SESSION_INVALID:
+        return CRUX_SECURITY_EVENT_DENIED;
+    default:
+        return CRUX_SECURITY_EVENT_FAILED;
+    }
+}
+
 /* factory reset: have the reboot thread ask Crux Reboot for it in the session's name (specification
  * section 5.3, factory_reset.h). An accepted one goes on when the answer does not reach the
  * console, because the restart then happens. The command needs access.manage, so a session without
- * it never sees it, and no serial command without a login erases anything. */
+ * it never sees it, and no serial command without a login erases anything.
+ *
+ * A request that is not taken erases nothing, but one that was accepted before it can be erasing at
+ * that moment, so the answer speaks of this request only. The event carries the outcome, so it
+ * follows the answer; Crux Reboot's delay (1 s) and its wait for the events come before the
+ * restart. */
 static crux_cli_result_t factory_reset_command(crux_cli_call_t *call, size_t argc,
                                                const char *const *argv, void *context)
 {
@@ -347,20 +370,25 @@ static crux_cli_result_t factory_reset_command(crux_cli_call_t *call, size_t arg
     (void)argv;
     (void)context;
     (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, "factory reset requested by an operator");
-    const crux_security_event_t event = {
-        .id = (crux_security_event_id_t)FRAMEWORK_EVENT_FACTORY_RESET,
-        .result = CRUX_SECURITY_EVENT_OK,
-        .channel = 1u, /* serial */
-    };
-    crux_security_event_emit(&event);
     char reason[CRUX_REBOOT_REASON_SIZE] = "";
     crux_reboot_result_t result = CRUX_REBOOT_ERR_BUSY;
 
-    if (!crux_framework_factory_reset_ask(crux_framework_reboot_port_factory_reset(),
-                                          crux_cli_session(call), &result, reason)) {
-        (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, "factory reset not taken, nothing is erased");
-        (void)write_text(call, "factory reset refused: a restart is under way or startup has "
-                               "not ended. Nothing is erased; repeat it afterwards\n");
+    const bool taken = crux_framework_factory_reset_ask(crux_framework_reboot_port_factory_reset(),
+                                                        crux_cli_session(call), &result, reason);
+    const crux_security_event_t event = {
+        .id = (crux_security_event_id_t)FRAMEWORK_EVENT_FACTORY_RESET,
+        .result = taken ? event_result(result) : CRUX_SECURITY_EVENT_BUSY,
+        .channel = 1u, /* serial */
+    };
+
+    crux_security_event_emit(&event);
+    if (!taken) {
+        (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG,
+                             "factory reset not taken, this request erases nothing");
+        (void)write_text(call,
+                         "factory reset not taken: a restart is under way or startup has not "
+                         "ended. This request erases nothing; a factory reset accepted before "
+                         "it still runs\n");
         return CRUX_CLI_ERR_FAILED;
     }
     return restart_reply(call, result, reason);
