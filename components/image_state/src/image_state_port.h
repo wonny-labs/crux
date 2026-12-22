@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Private seam between the image state core and its medium. Not a public header: it is not under
  * include/, no usage target exports it, and only a provider and the core include it.
@@ -73,7 +74,7 @@ crux_image_result_t crux_image_port_write_image_ok(crux_image_slot_t slot);
 /**
  * Derives a slot's state from its header and trailer, by the slot-state table of the contract.
  * Pure. Returns CRUX_IMAGE_OK, or CRUX_IMAGE_ERR_BOOT_STATE for a running slot that the contract
- * does not support: no valid header, a magic that is not good (under revert the bootloader erases
+ * does not support: no valid header, a magic that is not good (under revert the bootloader refuses
  * such a slot, so it cannot be running), an image_ok flag outside set and unset, or, while image_ok
  * is unset, a copy_done flag outside set and unset. @p state is then
  * CRUX_IMAGE_SLOT_EMPTY for a missing header and CRUX_IMAGE_SLOT_INVALID otherwise.

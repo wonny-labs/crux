@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # The prototype flash-API driver over the MMC disk (zephyr/drivers/flash/flash_disk.c) on
-# native_sim/native/64 against the eMMC simulator: the four driver profiles and the init case
+# native_sim/native/64 against the eMMC simulator: the five driver profiles and the init case
 # (tests/native/emmc_flash_disk, tests/native/emmc_flash_disk_init), the build guards, and the
 # trailer replay of the update steps through the driver (tests/native/emmc_flash_replay).
 # Software evidence only: results are about the simulator and the models of
@@ -36,10 +37,11 @@ import json
 import sys
 
 expected = {  # configuration: (passed, skipped)
-    'crux.emmc.flash_disk.cached': (20, 2),
-    'crux.emmc.flash_disk.nocache': (18, 4),
-    'crux.emmc.flash_disk.read_only': (11, 11),
-    'crux.emmc.flash_disk.flush_control': (18, 4),
+    'crux.emmc.flash_disk.cached': (21, 3),
+    'crux.emmc.flash_disk.nocache': (19, 5),
+    'crux.emmc.flash_disk.read_only': (11, 13),
+    'crux.emmc.flash_disk.refuse_erase': (18, 6),
+    'crux.emmc.flash_disk.flush_control': (19, 5),
     'crux.emmc.flash_disk.init_partition_beyond_disk': (1, 0),
 }
 suites = json.load(open(sys.argv[1]))['testsuites']
@@ -62,7 +64,7 @@ PY
 # The build refuses what the driver cannot make safe. The test skips itself without cmake or
 # ninja, so a skip fails here.
 python3 "$repo/tests/native/emmc_flash_disk/test_build_guards.py" -v 2>&1 | tee "$out/build_guards.log"
-grep -Eq '^Ran 6 tests in ' "$out/build_guards.log"
+grep -Eq '^Ran 10 tests in ' "$out/build_guards.log"
 grep -Eq '^OK$' "$out/build_guards.log"
 
 # The replay harness without a build, then the replay over the driver and the control without
