@@ -14,10 +14,11 @@ newer tag.
 - **One requirement for other images:** a product image that uses wolfSSL without wolfPSA sets
   `CONFIG_WOLFSSL_AES_CONSTANT_TIME=y`. 5.9.6 does not change that default. Five test images do not set it and use the
   table core with test keys: see CVE-2026-118098 in section 2.
-- **The Linux builds and runs of section 5 have to pass before the merge.** All of them ran once with the new pin, at
-  `0e1d68db`, and six commands failed, as section 5 shows. The PSA `host`, `zephyr` and `target` runs passed at
-  `d1ac9d7b`, with the UBSan pin at 0. Results at later heads are in
-  [PR #812](https://github.com/wonny-labs/crux/pull/812). One exception to this condition is recorded in section 5.
+- **Linux results at `b3a1934b`.** Steps 1 to 11 of section 5 pass at this head, which includes
+  [PR #814](https://github.com/wonny-labs/crux/pull/814) (merged). `scripts/test-web.sh https wolfssl` was not run, and
+  `scripts/test-ssh-integrated.sh` fails, on `main` as well. The owner accepted both as exceptions for this merge only
+  (section 5). Neither wolfSSL HTTPS nor the combined SSH, SFTP and HTTPS image is claimed as supported until
+  [#815](https://github.com/wonny-labs/crux/issues/815) closes.
 
 **Labels.** **Verified** means read on 21 or 22 December 2026 in the cited file: wolfSSL paths are in the 5.9.4 or 5.9.6
 source at the pins of section 1, the others in this repository. **Inference** is the author's reading. **Not verified**
@@ -106,37 +107,55 @@ decoupling patch touches no file that changed here, and Crux does not use it.
 wolfSSL versions: 45 cases, 0 failed, and the 2 declared deviations. wolfCrypt, wolfSSH and Crux's SFTP port compiled
 against both with the settings of the OpenSSH proof server. Neither is the supported Linux run.
 
-**Must pass on Linux before the merge**, in a workspace with the group `crux-secure-management`. The result column is
-the Linux run of every command at `0e1d68db`, on Ubuntu 24.04, and the rerun of the PSA commands at `d1ac9d7b`, both
-recorded with their environment and causes in [PR #812](https://github.com/wonny-labs/crux/pull/812). Results at later
-heads are recorded there too.
+**Linux run at `b3a1934b`**, the merge of `main` `e7e7cd27` (which holds #814) into this branch. It ran in a fresh
+worktree with a fresh `build/` folder, on Ubuntu 24.04.5 x86_64 in a cloud container that follows the Dev Container
+set-up, with an unprivileged user, a workspace with the group `crux-secure-management`, Zephyr v4.5.0 (`41d10b59`),
+Zephyr SDK 1.0.1 and no board. The workspace modules matched `west.yml`: wolfSSL `e45c9bb`, wolfSSH `8221e4ee`, wolfPSA
+`55ae0ec5`, Mbed TLS `c43f34b9` and TF-PSA-Crypto `765af96a`. Full results, with times, are in the
+[results comment](https://github.com/wonny-labs/crux/pull/812#issuecomment-7940161915) on
+[PR #812](https://github.com/wonny-labs/crux/pull/812). Each command ran from the worktree root. No code was edited.
+Later commits change only this document.
 
-| Command | Zephyr | Result |
+| Step | Command | Result |
 | --- | --- | --- |
-| `scripts/test-psa-crypto.sh host` | none | At `0e1d68db`: fail, only on the old UBSan count of 4 (see below), and every conformance result passes. At `d1ac9d7b`, with the pin at 0: pass |
-| `scripts/test-psa-crypto.sh zephyr`, then `target` | v4.5.0, from `west.yml` | Pass at `0e1d68db` and at `d1ac9d7b` |
-| `scripts/test-wolf-entropy.sh all` | v4.5.0 | Pass |
-| `scripts/test-ssh-provider.sh` | v4.5.0 | Fail at the last control, the Mbed-profile build, which Zephyr v4.5.0 no longer selects. Every conformance and OpenSSH case before it passes |
-| `scripts/test-ssh-sftp-native.sh` | v4.5.0 | Pass |
-| `scripts/test-ssh-sftp-openssh.sh` | none | Pass |
-| `scripts/test-ssh-wolf-settings.sh`, then `scripts/test-ssh-sftp-compile.sh` | v4.4.2 with the socket patch | Both fail: the target build stops in devicetree |
-| `scripts/test-web.sh https wolfssl`, then `target wolfssl` | v4.4.2 with the socket patch | Both fail: the HTTPS image does not configure, and the target build stops in devicetree |
+| 1 | `scripts/test-psa-crypto.sh host` | Pass. 45 cases and 0 failed on each of four builds. "wolfSSL UBSan reports, as pinned: 0" |
+| 2 | `scripts/test-psa-crypto.sh zephyr` | Pass. Twister: 131 of 131 executed cases passed, 7 skipped as declared. Entropy: 3 of 3 |
+| 3 | `scripts/test-psa-crypto.sh target` | Pass. Compile only, `mimxrt1060_evk@B//qspi` |
+| 4 | `scripts/test-wolf-entropy.sh all` | Pass |
+| 5 | `scripts/test-ssh-provider.sh` | Pass. 35 PASS lines and 0 FAIL, 8 times, and the Mbed-profile control fails at configuration, as it should |
+| 6 | `scripts/test-ssh-sftp-native.sh` | Pass. 28 cases, 0 failures |
+| 7 | `scripts/test-ssh-sftp-openssh.sh` | Pass. 28 cases, 0 failures |
+| 8 | `scripts/test-ssh-wolf-settings.sh` | Pass. Compiled, not flashed |
+| 9 | `scripts/test-ssh-wolf-settings.sh --native --controls` | Pass |
+| 10 | `scripts/test-ssh-sftp-compile.sh` | Pass. Compiled, not linked, for the target and `native_sim/native/64` |
+| 11 | `scripts/test-web.sh target wolfssl` | Pass. Compiled for `mimxrt1060_evk@B//qspi`, not flashed |
+| 12 | `scripts/test-ssh-integrated.sh` | **Fail**, also on `main` `e7e7cd27`. Accepted as an exception, second exception below |
+| n/a | `scripts/test-web.sh https wolfssl` | **Not run**, under the first exception below |
 
-**One exception.** The repository owner decided in chat on 22 December 2026 (01:58 UTC) that the PR may merge without a
-passing `scripts/test-web.sh https wolfssl`, if the review, the full CI and all other Linux tests pass. Only that one
-command is excepted. Crux pins Zephyr v4.5.0, while wolfSSL's TLS socket patch exists for Zephyr 4.4 only
+Steps 1 to 11 have no failure. The workspace checkouts and tags were the same before and after the runs.
+
+**First exception.** The repository owner decided in chat on 22 December 2026 (01:58 UTC) that the PR may merge without
+a passing `scripts/test-web.sh https wolfssl`, if the review, the full CI and all other Linux tests pass. Crux pins Zephyr v4.5.0, while wolfSSL's TLS socket patch exists for Zephyr 4.4 only
 ([wolfSSL/osp#370](https://github.com/wolfSSL/osp/pull/370) is the open 4.5 work), so this test builds a patched v4.4.2
 tree, where it fails for reasons that do not depend on the wolfSSL version. Remaining risk: wolfSSL HTTPS has not run
 with 5.9.6. [Issue #815](https://github.com/wonny-labs/crux/issues/815) tracks running it on v4.5.0 once a patch exists.
 
-Only the `host` failure comes from this pin move. The causes of the other failures also occur on `main` with 5.9.4 and do
-not depend on the wolfSSL version. On `main`, `scripts/test-ssh-provider.sh` fails earlier, because 5.9.4 does not link
-on Zephyr v4.5.0.
+**Second exception: `scripts/test-ssh-integrated.sh` (step 12).** The script's own controls pass. Then
+`scripts/prepare-wolf-tls-zephyr.sh` applies wolfSSL's `zephyr-tls-4.4.1.patch` to an archive of the workspace Zephyr
+v4.5.0, and 18 hunks are rejected (11 of 71 in `subsys/net/lib/sockets/sockets_tls.c`, 2 of 5 in
+`subsys/net/lib/sockets/Kconfig`, and one each in five other files). The same 18 hunks are rejected on `main`
+`e7e7cd27`, with exit 1, so the failure is not new on this branch and does not depend on the wolfSSL version. [Issue
+#815](https://github.com/wonny-labs/crux/issues/815) lists "`scripts/test-ssh-integrated.sh` builds and runs" as an
+acceptance criterion. The first exception did not name this command. Asked whether this failure is also accepted, the
+repository owner decided in chat on 22 December 2026 (06:56 UTC) to accept it as an exception and finish the remaining
+work. Limits: it covers this merge only, the test is not recorded as passed, and neither wolfSSL HTTPS nor the combined
+SSH, SFTP and HTTPS image is claimed as supported until #815 closes. Remaining risk: that combined image has not been
+built or run with 5.9.6.
 
 `scripts/test-psa-crypto.sh` pins the two deviations and the number of UBSan reports inside wolfSSL. 5.9.4 gave four.
-The `host` run at `0e1d68db` gave none, with the same case results, and failed only on that pin. The pin is now 0, with
-the owner's approval of 22 December 2026 for this protected script. At `d1ac9d7b`, with the pin at 0, `host`, `zephyr`
-and `target` passed, and `host` printed "wolfSSL UBSan reports, as pinned: 0". The
+With 5.9.6 and the old pin, `host` gave none, with the same case results, and failed only on that pin. The pin is now 0,
+with the owner's approval of 22 December 2026 for this protected script. At `b3a1934b`, `host` prints "wolfSSL UBSan
+reports, as pinned: 0". An earlier
 [rerun comment](https://github.com/wonny-labs/crux/pull/812#issuecomment-7932694331) also shows that the wolfSSL objects
 of the sanitizer build carry UBSan checks. Why the four reports are gone:
 
@@ -149,9 +168,9 @@ of the sanitizer build carry UBSan checks. Why the four reports are gone:
   64-bit `GMULT` path is no longer built (**Inference**: the commit, 5.9.6 `settings.h` and wolfPSA 5.9.4
   `user_settings.h` were read; the path compiled on Linux was not checked).
 
-**Cannot run at this revision.** `scripts/test-ssh-integrated.sh all`, the one image with SSH, SFTP and HTTPS, stops
-before it builds: it takes Zephyr v4.5.0 from `west.yml`, and the socket patch does not apply there. The pin move does not
-cause this and does not solve it.
+**Not established by these runs.** No board was used: every run is Host, `native_sim` or compile only. In step 1 the
+proxy refused the TF-PSA-Crypto archive download, so that source came from the west checkout at the pinned commit. The
+script's "archive ok" line compares that tree, and the archive's download SHA-256 was not checked.
 
 ## 6. Record
 
