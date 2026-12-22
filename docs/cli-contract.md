@@ -39,7 +39,7 @@ Owner: `components/cli`.
 | Module commands registered at build time, the command list and its check | Built, Experimental. [Below](#registering-module-commands-at-build-time) |
 | LPUART3 wiring | Compile only (`tests/zephyr/cli_serial_compile`). **Never flashed, and not evidence of a console.** |
 | `status`, `config *`, `device fingerprint` | Not built. They register in a command table when added. |
-| Network commands `network recover`, `network show`, `network set` | `crux_network_settings_cli_commands()`: [below](#registering-the-network-recovery-command) |
+| Network commands `network recover`, `network show`, `network set` | The module record `crux_network_settings`: [below](#registering-the-network-recovery-command) |
 | Physical serial login | Not done. Hardware was not approved. |
 
 ## Structure
@@ -419,7 +419,7 @@ set_property(GLOBAL APPEND PROPERTY CRUX_CLI_COMMANDS_ARGUMENTS
 
 ## Registering the network recovery command
 
-The table is `crux_network_settings_cli_commands()` of `<crux/network_settings_cli.h>`. It holds three two-word permission commands. Their output and refusals are in the [network settings contract](network-settings-service.md#commands).
+`CONFIG_CRUX_NETWORK_SETTINGS_CLI` (on by default with the service and a console) puts the commands in the image as the module record `crux_network_settings`. A composition that passes its table to `crux_cli_init()` itself takes `crux_network_settings_cli_commands()` of `<crux/network_settings_cli.h>` and sets the symbol to `n`, because the registry refuses a command that is there twice. The table holds three two-word permission commands. Their output and refusals are in the [network settings contract](network-settings-service.md#commands).
 `NetworkSettings.cli` tests them through the real registry, and `tests/cli/registry.c` tests the shape of the recovery command.
 
 | Command | Permission | Channels | Arguments |

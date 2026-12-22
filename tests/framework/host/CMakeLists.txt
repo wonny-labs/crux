@@ -146,6 +146,68 @@ target_compile_definitions(crux_framework_cli_start_ssh_test PRIVATE CONFIG_CRUX
 target_compile_definitions(crux_framework_cli_start_ssh_commands_test PRIVATE CONFIG_CRUX_SSH_CLI=1
     CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH=1)
 
+# The framework's part of the network settings, over Crux's own address rules and against a fake
+# settings service.
+add_executable(crux_framework_network_settings_start_test test_network_settings_start.c
+    ../../../framework/src/network_settings_start.c ../../../framework/src/management_policy.c
+    ../../../components/network_settings/src/network_settings_check.c)
+target_include_directories(crux_framework_network_settings_start_test PRIVATE ../../../framework/src
+    ../../../components/network_settings/include ../../../components/access/include
+    ../../../components/config_service/include ../../../components/configuration/include
+    ../../../components/logging/include ../../../components/base/include)
+target_compile_options(crux_framework_network_settings_start_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME network_settings_start COMMAND crux_framework_network_settings_start_test)
+
+# The framework's commands that ask for a restart, against fakes of Crux Reboot and the command line.
+# The factory reset from the command to the reset: the same commands with Crux's own reboot service, the
+# pass of the reboot thread and a second thread that types, with a fake lock and fake reboot ports.
+add_executable(crux_framework_supervision_commands_test test_supervision_commands.c supervision_fakes.c
+    ../../../framework/compose/supervision_start.c)
+add_executable(crux_framework_factory_reset_test test_factory_reset.c supervision_fakes.c
+    ../../config_service/fake_lock.c
+    ../../../framework/compose/supervision_start.c ../../../framework/src/factory_reset.c
+    ../../../framework/src/reboot_policy.c ../../../components/configuration/src/configuration_text.c
+    ../../../components/reboot/src/reboot.c)
+foreach(target crux_framework_supervision_commands_test crux_framework_factory_reset_test)
+    target_include_directories(${target} PRIVATE ../../../framework/src
+        ../../../framework/compose ../../../components/access/include ../../../components/base/include
+        ../../../components/cli/include ../../../components/config_service/include
+        ../../../components/configuration/include ../../../components/logging/include
+        ../../../components/mgmt_status/include ../../../components/network_settings/include
+        ../../../components/reboot/include ../../../components/security_event/include
+        ../../../components/system/include)
+    target_compile_definitions(${target} PRIVATE
+        CONFIG_CRUX_FRAMEWORK_REBOOT=1 CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI=1
+        CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS=1 CONFIG_CRUX_FRAMEWORK_APP_STATUS_ITEMS=8)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endforeach()
+target_include_directories(crux_framework_factory_reset_test PRIVATE ../../../components/reboot/src
+    ../../../components/sync/include ../../../components/thread/include
+    ../../../components/time/include)
+target_link_libraries(crux_framework_factory_reset_test PRIVATE Threads::Threads)
+add_test(NAME supervision_commands COMMAND crux_framework_supervision_commands_test)
+add_test(NAME factory_reset COMMAND crux_framework_factory_reset_test)
+
+# The end of saving before a factory reset, over Crux's own configuration service with a fake lock and
+# record store. The withdrawal of a parameter is one-way, so each scenario is a run of its own.
+add_executable(crux_framework_configuration_close_test test_configuration_close.c
+    ../../config_service/fake_lock.c
+    ../../../framework/src/configuration_close.c
+    ../../../components/config_service/src/config_service.c
+    ../../../components/configuration/src/configuration.c ../../../components/configuration/src/configuration_text.c
+    ../../../components/time/src/time_types.c)
+target_include_directories(crux_framework_configuration_close_test PRIVATE ../../../framework/src
+    ../../../components/config_service/src ../../../components/configuration/src ../../config_service
+    ../../../components/access/include ../../../components/base/include
+    ../../../components/config_service/include ../../../components/configuration/include
+    ../../../components/logging/include ../../../components/sync/include
+    ../../../components/thread/include ../../../components/time/include)
+target_compile_options(crux_framework_configuration_close_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+foreach(scenario RANGE 11)
+    add_test(NAME configuration_close_${scenario}
+        COMMAND crux_framework_configuration_close_test ${scenario})
+endforeach()
+
 # The health verdict and the trial deadline of a test image (criterion 25, delivery stage 4), against
 # a fake image state port in the test. ISO C only; no image builds image_trial.c yet, because the
 # framework does not use Crux's Zephyr image state provider (gap C10).

@@ -19,8 +19,9 @@ are the reference when this page and a commit disagree. Terms such as
   over HTTPS on the Mbed TLS profile (Crux Access, the credential store, the status and configuration services and
   a packaged page), the serial command line with its first-account setup, time synchronisation and health
   supervision (watchdog, boot counter, safe mode, retained last-fault record), with the serial commands for reboot,
-  recovery and factory reset behind a login, and no application. The network settings service and web routes for
-  files and reboot are not built, and each has a recorded reason. The SSH command line and SFTP are built only in an
+  recovery and factory reset behind a login, and no application. Web routes for files, reboot and
+  the network address are not built, and each has a recorded reason. The network settings service is composed, but the
+  base image does not have it, because nothing can be saved on its RAM disk. The SSH command line and SFTP are built only in an
   image on the Wolf profile (`CONFIG_CRUX_FRAMEWORK_SSH`), which has no web management.
 - The application interface (descriptor, channels, status items, parameters, data root, operator stop and start) is
   in the module at the lowest stability tier, where [ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md#decisions)
@@ -118,7 +119,7 @@ public way.
 | Access control | Composed in `base` through `<crux/access.h>`. In `base`, the first account is set up over the serial command line; a second setup is refused. | A board run; the console's `account` commands create further accounts, with Host tests only, and no web route does (gap C21). |
 | Credential store | Composed in `base` through `<crux/credential_store.h>`; the factory reset erases the accounts through `<crux/credential_store_zephyr.h>`. Its licence is Apache-2.0. | Storage on the product medium; on the board images it is on FatFs (gap C4). |
 | Configuration service | Composed in `base` through `<crux/config_service.h>`; parameters are shown and changed through web management. With a Settings File selection the framework makes Crux's save provider ready, and the `native_sim` storage scenario saves a parameter on LittleFS and reads it after a restart (gap C22). | Saving on the board: the FatFs images have no save provider, so nothing is persistent there (gap C4). |
-| Network settings service | Not composed: the framework starts neither the service nor its worker. | Applying changed settings needs an apply port of the framework and the save provider (specification section 8.2, later items). |
+| Network settings service | Composed under `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`, with the commands `network show`, `network set` and `network recover`, in an image with a Settings File selection ([network address](capabilities.md#network-address)); the base image has none. The `native_sim` scenario `network_settings` is written for it. | The first run of that scenario; a board run, and a board image that saves its configuration (gap C4). |
 | Reboot on request | The `base` image has the serial commands `reboot`, `recovery clear`, `recovery exit` and `factory reset`, each behind an Access login and a permission, through Crux Reboot (`framework/compose/supervision_start.c`). A missed watchdog feed ends in the watchdog's own reset. | A web route for reboot is not built. |
 
 Out of scope: GPIO, I2C and SPI, direct use of Crux Thread, Sync, Queue and Serial, Reliance Edge, and any

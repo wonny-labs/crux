@@ -216,6 +216,28 @@ config CRUX_FRAMEWORK_REBOOT
 	  serial command line gains reboot, recovery clear and recovery exit, which need
 	  system.reboot, and factory reset, which needs access.manage.
 
+config CRUX_FRAMEWORK_NETWORK_SETTINGS
+	bool "Network settings: the address that an operator saves"
+	default y
+	depends on CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_ACCESS
+	depends on CRUX_NETWORK_SETTINGS && !CRUX_NETWORK_SETTINGS_NO_APPLY
+	depends on CRUX_CONFIGURATION_SETTINGS_PROVIDER
+	depends on NET_CONFIG_SETTINGS && NET_NATIVE_IPV4 && !NET_IPV4_AUTO && !NET_DHCPV4
+	select CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR
+	help
+	  Start Crux's network settings service. The default address is the one of
+	  CONFIG_NET_CONFIG_MY_IPV4_ADDR, _NETMASK and _GW. Before the application's init the
+	  framework applies the settings that an operator saved, or the default when none are
+	  saved or they cannot be used, to the default interface, and HTTPS management listens on
+	  the applied address. With CONFIG_CRUX_NETWORK_SETTINGS_CLI the command line has network
+	  show, network set and network recover; a change applies at the next restart, which
+	  waits for its save. A role with status.read shows the settings, one with access.manage
+	  also changes them. The five parameters take five of the 32 places of the configuration
+	  table. The certificate of HTTPS management names the default address only, so a client
+	  reports another name after a change. CONFIG_CRUX_SSH_BIND_ADDRESS must be empty and
+	  CONFIG_CRUX_WEB_BIND_ADDRESS must be the default address: the build refuses anything
+	  else. An application that applies network settings itself turns this off.
+
 config CRUX_FRAMEWORK_SUPERVISION_CLI
 	bool "Commands of the framework on the command line"
 	default y
@@ -424,12 +446,15 @@ config CRUX_FRAMEWORK_SERVICE_RELOAD_MS
 	depends on CRUX_FRAMEWORK_ACCESS
 	help
 	  Each Crux service thread that the framework starts (the security event drain,
-	  the web session and web management workers with web management, and the console) has its own task
+	  the web session and web management workers with web management, the network settings
+	  worker with network settings, and the console) has its own task
 	  watchdog channel, fed from Crux's progress function (gap C8), in an image with
 	  CRUX_THREAD; when Crux refuses the function, no channel is added. A thread
 	  reports at least about once a second when idle, and at the end of each piece
 	  of work, so the period must exceed the longest work of one pass, such as a
-	  password derivation or a save to storage. A factory reset runs on the
+	  password derivation or a save to storage. A save waits up to 5 s for
+	  another one and then writes; the network settings worker reports before
+	  each of its four saves. A factory reset runs on the
 	  framework's reboot thread, under that thread's channel, not under this one.
 	  A starting value, not measured.
 
@@ -453,13 +478,14 @@ config CRUX_FRAMEWORK_FAULT_INJECTION
 
 endif # CRUX_FRAMEWORK_SUPERVISION
 
-# The framework's own task watchdog channels, seven at most (three framework threads: time
-# synchronisation, reboot and storage worker; and up to four Crux service threads, gap C8), and the
+# The framework's own task watchdog channels, eight at most (three framework threads: time
+# synchronisation, reboot and storage worker; and up to five Crux service threads, gap C8), and the
 # application's share of the table (specification section 4.4, "Capacity").
 # The module's Kconfig comes before Zephyr's subsys/Kconfig, so this default precedes Zephyr's 5; a
 # product that sets the value itself keeps it, and the framework's build refuses a value below its
 # own channels.
 configdefault TASK_WDT_CHANNELS
+	default 13 if CRUX_FRAMEWORK_NETWORK_SETTINGS
 	default 12 if CRUX_FRAMEWORK_SUPERVISION
 
 # The options of time synchronisation.

@@ -1,6 +1,6 @@
 # Network settings service
 
-Status: Host results, and the routes run over HTTPS on `native_sim` in [the services image](native-management-services.md) with a no-op apply port. The optional Zephyr apply port has a `native_sim` loopback suite. Nothing here has run on a board, and nothing has applied an address to a physical interface. Host and `native_sim` results are interim
+Status: Host results, and the routes run over HTTPS on `native_sim` in [the services image](native-management-services.md) with a no-op apply port. The optional Zephyr apply port has a `native_sim` loopback suite. The framework composes the service with that port, and its scenario `tests/framework/network_settings` covers a change, a restart and a recovery on the loopback interface ([behaviour](framework/capabilities.md#network-address)). Nothing here has run on a board, and nothing has applied an address to a physical interface. Host and `native_sim` results are interim
 results, and physical evidence stays tracked apart. Decisions W5 to W8 and W14 of [the frontend foundation
 design](plans/web-frontend-foundation-design.md#network-settings) and [the owner's approval on #183](https://github.com/wonny-labs/crux/issues/183#issuecomment-6637976084)
 are the basis.
@@ -25,8 +25,8 @@ The routes are in `components/web/management/web_management_network.c` and are d
 | Commands `network show` and `network set`, on serial and SSH | **Built** | Host, the same way |
 | The mock and the TypeScript client | **Changed, small** | Node.js unit tests, including the shared vectors |
 | Apply port: Host fake, and a no-op provider for a composition that applies nothing | **Built** | The fake is used by every other suite. The no-op is linked by `tests/network_settings/no_apply.c`, which shows that its boot report reads not applied. |
-| Apply port on Zephyr, over `net_if`, selected by `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` | **Built, optional** | A `native_sim` suite on the loopback interface (`tests/network_settings/zephyr`). No image of the repository selects the symbol, so the module path is checked by `tests/build` only. |
-| A composition that serves the routes, links the service or owns the table | **Not in #213.** [The services image](native-management-services.md) of #242 does, with a no-op apply port. | `native_sim` |
+| Apply port on Zephyr, over `net_if`, selected by `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` | **Built, optional** | A `native_sim` suite on the loopback interface (`tests/network_settings/zephyr`). The framework selects it with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`. |
+| A composition that serves the routes, links the service or owns the table | **Not in #213.** [The services image](native-management-services.md) of #242 does, with a no-op apply port, and so does the framework, without the routes and with the Zephyr port. | `native_sim` |
 | `native_sim` | **Not run by #213.** Run later in [the services image](native-management-services.md): the read, and a change that answers `501 not_supported` because nothing can be saved. | `native_sim` |
 | RT1060 compile | **Not run.** | |
 | Saving on the target | Only with the Settings File provider: [Saving on the target](#saving-on-the-target) | |
@@ -395,7 +395,8 @@ the worker ran leaves the event with no origin and no user, as the configuration
 | **Saved values apply at any later reset**, a power cut included, and not only after the reboot that the user meant | `GET` and the network screen show the difference. An unintended reset can still apply a wrong address. |
 | A composition with no serial console | It needs another recovery path, or service access |
 | Nothing is applied live, and DHCP is not offered | W7 and W8 |
-| An address change can invalidate a certificate that names the old address | #190 states how the certificate model behaves |
+| An address change can invalidate a certificate that names the old address | #190 states how the certificate model behaves. In the framework the certificate keeps the default address. |
+| A listener bound to a fixed address does not follow a change | Leave `CONFIG_CRUX_SSH_BIND_ADDRESS` empty, and give the applied address to `crux_web_start()` in `bind_address` ([listen address](web-contract.md#where-the-server-listens)). The framework does both, and its build refuses another value. |
 | The records are overwritten in place | A save cut in the middle uses the defaults and not the old set |
 | A save writes six records, the check key twice | One write more than the set has records, for each change. The wear on the target's flash was not measured. |
 | A network save also saves other marks, and a session's `config.save` also writes this service's marks | The Configuration service's design. The order of the phases covers the second. The first persists other sessions' pending changes without `config.save` and without a `config.saved` event, and clears their `unsaved` markers: [Another session's save](#another-sessions-save) |
@@ -429,7 +430,7 @@ A target saves only with the Settings File provider of Configuration. Its tier, 
 | A provider of the apply port: `crux_network_settings_port_apply` and `_port_running`. On Zephyr, `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` builds Crux's port on the default interface ([below](#the-zephyr-apply-port)). `crux_network_settings_no_apply` for a composition that applies nothing: it returns false for every apply, so the boot report reads `applied` false, `source` default and, when saved values exist, reason `APPLY_FAILED`, and `GET` shows no running values. Exactly one of the three: the product's own port, the Zephyr port or the no-op port. | The public `<crux/network_settings_apply_port.h>` (the product defines both functions), and the private `network_settings_port.h` for the event port |
 | A provider of the event port: `crux_network_settings_security_events` | The same |
 | `network.read` and `network.write` in the roles that may see and change the address, and no role with `network.private` | The product's policy |
-| `crux_cli_init()` with `crux_network_settings_cli_commands()`, on a serial console, and on SSH for `network show` and `network set` | `crux/network_settings_cli.h` |
+| The commands. `CONFIG_CRUX_NETWORK_SETTINGS_CLI`, on by default with a console, puts them in the image as the module record `crux_network_settings`; a composition that passes the module records to `crux_cli_init()` has them. One that passes `crux_network_settings_cli_commands()` itself sets the symbol to `n`, because the registry refuses a command that is there twice. | [Command line contract](cli-contract.md#registering-module-commands-at-build-time), `crux/network_settings_cli.h` |
 | Compile `CRUX_WEB_MANAGEMENT_NETWORK_SOURCES` with the management sources, and name `CRUX_WEB_MANAGEMENT_NETWORK_ROUTES` to `crux_web_routes(... SOURCES ...)` | `components/web/management/sources.cmake` |
 | Link `crux::network_settings`, `crux::config_service`, `crux::sync` and `crux::thread` | The composition |
 
@@ -501,6 +502,7 @@ console, or service access, undoes it.
 | `NetworkSettings.power_loss` | 92 | The table above, again with the table in the opposite order, one failed write on a store that then works, with and without its record stored, a failed flag on a recovered store in both table orders, a failed save at each write followed by the recovery cut after any write, a failed save at each write followed by another session's `config.save`, the check key written before and after the values whatever the table's order, a cut after each write between two sets whose mixture has the old check key, a torn record in each key at each length, and the 14 mixes of two stored sets |
 | `NetworkSettings.foreign_save` | 32 | A foreign `config.save` after each update, with and without a cut; one at each step between a failed check key or flag and the zero check key; a refused update of the zero, the new key and the flag; no save, no retry and no recovery that writes while the zero cannot be updated; another session's mark saved with the zero |
 | `NetworkSettings.busy` | 3 | A short hold waited out, a long hold failing the save with nothing half done, and a server thread that never waits |
+| `NetworkSettings.progress` | 4 | On a Zephyr-like build, the worker's progress reports during a wait and before each of its four saves, and none from another thread that saves |
 | `NetworkSettings.concurrency` | 1 | Three requesters, two readers and the worker, with consistent states and one event for each accepted request |
 | `NetworkSettings.lock_faults` | 2 | The state's lock, and the worker's lock, failing to come in time |
 | `NetworkSettings.no_provider` | 1 | The target's behaviour above |
@@ -648,16 +650,12 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 
 ## What is not verified
 
-- A composition on `native_sim` that runs `network set`, restarts and applies the saved set through the Zephyr port: the
-  Host suites show the commands and the boot's decision, and the `native_sim` suite shows the port, each on
-  its own.
 - Conflict detection and DHCPv4 with the Zephyr port, and an address held by a connection at the moment of a boot.
 - Two failure paths of the Zephyr port: no default interface, and a clean-up removal that itself fails after a netmask
   failure. Neither can be produced with real Zephyr state on `native_sim`.
-- An image that selects `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` through the module, the port on a physical interface,
-  and a board.
+- The port on a physical interface, and a board.
 - The worker's stack and time, the handlers' time on the server thread, and how long a save takes on a target.
 - Safari, and a browser against the real routes: the Preact screen was not run against them.
-- A real Configuration provider. Every power loss here is the fake provider's.
+- A power loss on a real Configuration provider. Every power loss here is the fake provider's.
 - `host-sanitize` with clang: the local clang has no sanitizer runtime, so the local sanitizer run is on GCC.
-- `network show` and `network set` in a Zephyr image.
+- The commands over SSH in a Zephyr image.

@@ -559,6 +559,36 @@ static void test_a_stop_error_is_a_hang(void)
     CHECK(strcmp(trace, "stop safe") == 0);
 }
 
+/* One batch can hold a planned stop and a fault report. After a stop that returned an error the
+ * second one is not run: a stop that then succeeded would end the running state, and with it the
+ * reason why a factory reset refuses (specification section 5.3). */
+static void test_no_stop_follows_a_stop_error(void)
+{
+    app_contract_t contract;
+
+    reset(&contract, 4u);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    crux_framework_contract_report_fault(&contract);
+    app.stop_result = -1;
+    trace_clear();
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_PLANNED_RESET) == APP_STOP_HANG);
+    app.stop_result = 0;
+    CHECK(crux_framework_contract_take_fault(&contract));
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_FAULT) == APP_STOP_NOT_NOW);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_NOT_NOW);
+    CHECK(strcmp(trace, "stop") == 0);
+    CHECK(crux_framework_contract_state(&contract) == APP_RUNNING);
+
+    /* A fault that the supervisor latched elsewhere is no stop error: the planned stop still runs.
+     */
+    reset(&contract, 4u);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    crux_framework_contract_latch_fault(&contract);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_PLANNED_RESET) == APP_STOPPED_OK);
+}
+
 static void test_the_supervisor_calls_safe_state_only_after_init(void)
 {
     app_contract_t contract;
@@ -683,6 +713,7 @@ int main(void)
     test_safe_mode_holds_without_init();
     test_a_reported_fault_stops_and_releases();
     test_a_stop_error_is_a_hang();
+    test_no_stop_follows_a_stop_error();
     test_the_supervisor_calls_safe_state_only_after_init();
     test_the_tables_stay_until_released();
     test_commands_follow_init_start_and_an_operator_stop();

@@ -152,7 +152,7 @@ not transfer join ownership or extend resource lifetime.
 
 ## Priority map of Crux threads
 
-Decision P3 of [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) gives every thread that Crux itself creates on Zephyr its own priority setting, so that a product can place Crux's threads in its one priority map ([coexistence rule 1](choosing-an-api.md#coexistence-in-one-image)). Each default is the priority that the thread has today, so an image that sets none of them is unchanged. Thread's API, its three classes and their 4/5/6 mapping do not change: Thread is frozen.
+Decision P3 of [ADR-0002](decisions/0002-platform-direction-zephyr-execution-crux-services.md) gives every thread that Crux itself creates on Zephyr its own priority setting, so that a product can place Crux's threads in its one priority map ([coexistence rule 1](choosing-an-api.md#coexistence-in-one-image)). Each default is the priority that the thread has today, so an image that sets none of them is unchanged. The one exception is the network settings worker in an image where the framework starts it, whose default is the framework's [device management band](framework/design/framework-spec.md#74-priority-bands-reference-configuration). Thread's API, its three classes and their 4/5/6 mapping do not change: Thread is frozen.
 
 **Threads that Crux creates on Zephyr:**
 
@@ -160,7 +160,7 @@ Decision P3 of [ADR-0002](decisions/0002-platform-direction-zephyr-execution-cru
 | --- | --- | --- | --- | --- |
 | Security event drain | `crux_security_event_start()` | 6, a `LOW` Crux Thread worker | `CONFIG_CRUX_SECURITY_EVENT_DRAIN_PRIORITY` | 6 |
 | Reboot service worker | `crux_reboot_start_worker()` | 6, `LOW` | `CONFIG_CRUX_REBOOT_WORKER_PRIORITY` | 6 |
-| Network settings service worker | `crux_network_settings_start_worker()` | 6, `LOW` | `CONFIG_CRUX_NETWORK_SETTINGS_WORKER_PRIORITY` | 6 |
+| Network settings service worker | `crux_network_settings_start_worker()` | 6, `LOW` | `CONFIG_CRUX_NETWORK_SETTINGS_WORKER_PRIORITY` | 6; 11 with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS` |
 | Web session login worker | `crux_web_session_start_worker()` | 6, `LOW` | `CONFIG_CRUX_WEB_SESSION_WORKER_PRIORITY` | 6 |
 | Web management save worker | `crux_web_management_start_worker()` | 6, `LOW` | `CONFIG_CRUX_WEB_MANAGEMENT_WORKER_PRIORITY` | 6 |
 | Serial console thread | `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (phase 1b, Experimental) | 6, `LOW` | `CONFIG_CRUX_CLI_CONSOLE_PRIORITY` | 6 |
@@ -195,7 +195,7 @@ CONFIG_CRUX_SSH_WORKER_PRIORITY=13
 
 The numbers are an illustration, not a measured recommendation. The web session worker at 11 still preempts the HTTP server thread at 14, as it does at its default.
 
-**Stability.** These are Kconfig symbols, which are interface under rule 5 of [ADR-0001 Decision 4](decisions/0001-application-boundary-and-api-stability.md#42-change-rules). No Zephyr image outside `tests/` starts the services they place: the security event drain, the network settings worker and the two web workers are started only by images under `tests/native` and `tests/zephyr`, and no Zephyr image starts the reboot worker or the serial console thread at all. By [Decision 4.1](decisions/0001-application-boundary-and-api-stability.md#41-tiers) they therefore start as Experimental. `components/service_priority` is private, except the progress hook of the same six threads, a composition interface ([the service thread progress](composition-interfaces.md#the-service-thread-progress)).
+**Stability.** These are Kconfig symbols, which are interface under rule 5 of [ADR-0001 Decision 4](decisions/0001-application-boundary-and-api-stability.md#42-change-rules). Their tier is Experimental ([Decision 4.1](decisions/0001-application-boundary-and-api-stability.md#41-tiers)). Images under `tests/native`, `tests/zephyr` and `tests/framework` start the services that they place. Outside `tests/`, the sample `samples/boards/nxp/mimxrt1060_evk/web_management` starts the security event drain, the reboot worker, the network settings worker and the two web workers, and the [product template](../templates/product/README.md) starts the drain, the two web workers and the serial console thread. The framework starts no reboot worker: it carries out a restart on a thread of its own. `components/service_priority` is private, except the progress hook of the same six threads, a composition interface ([the service thread progress](composition-interfaces.md#the-service-thread-progress)).
 
 **Evidence.** `tests/service_priority/zephyr` reads the priorities back with `k_thread_priority_get()` on `native_sim`, from a `LOW` Crux Thread worker that places itself as a service worker does, at the defaults and with every worker moved (0 to 14). It also checks that the class mapping stays 4/5/6. The services and the SSH provider are not started there, as they need their whole composition and SSH needs wolfSSH, so `tests/service_priority/check_placement.py` checks statically which entry calls which identifier, the defaults, the SSH provider's two priorities and that no service creates a thread outside this table. Nothing has been measured on a target.
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 get_filename_component(CRUX_WEB_COMPONENT_DIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 get_filename_component(CRUX_ROOT_DIR "${CRUX_WEB_COMPONENT_DIR}/../.." ABSOLUTE)
 
@@ -10,6 +11,7 @@ target_compile_definitions(crux_web_api INTERFACE CRUX_WEB_BODY_BUFFER=${CONFIG_
 target_compile_options(crux_web_api INTERFACE ${TOOLCHAIN_C_FLAGS})
 
 add_library(crux_web_zephyr STATIC
+    "${CRUX_WEB_COMPONENT_DIR}/src/web_bind.c"
     "${CRUX_WEB_COMPONENT_DIR}/src/web_core.c"
     "${CRUX_WEB_COMPONENT_DIR}/src/web_response.c"
     "${CRUX_WEB_COMPONENT_DIR}/src/web_route.c"

@@ -26,6 +26,7 @@
  * where a damaged store would then leave device management off until someone repairs it.
  */
 
+#include "../src/configuration_close.h"
 #include "../src/framework_events.h"
 #include "../src/management_port.h"
 #include "../src/root_clear.h"
@@ -70,12 +71,18 @@
 static bool started;
 static bool core_done;
 static bool services_started;
+/* True when Crux refused to make the settings store ready, once per boot: no save writes then. */
+static bool saving_never_ready;
 /* True when the image serves SFTP (management_port.h, sftp_area); set by the core part. */
 static bool sftp_area;
 /* True once the configuration service has started, which a withdrawal needs, also when a later step
  * of the services part refused. Written on the start thread before any release can be seen; read on
  * the start, application and supervisor threads. */
 static atomic_bool configuration_started;
+/* The table that it started with, borrowed for the program's life. Written before
+ * configuration_started is set, and read only after it was seen set. */
+static const crux_config_service_entry_t *service_table;
+static size_t service_table_count;
 
 static crux_access_role_t access_roles[ROLES_MAX];
 static crux_access_policy_t access_policy;
@@ -226,6 +233,13 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
     if (!core_done) {
         return MANAGEMENT_PORT_ERR_NOT_READY;
     }
+    /* A console or HTTPS session is still open, and the network settings worker runs: from here on
+     * no save of theirs writes, so the settings file stays removed. */
+    if (atomic_load(&configuration_started) &&
+        !crux_framework_configuration_close(service_table, service_table_count,
+                                            !saving_never_ready)) {
+        return MANAGEMENT_PORT_ERR_STEP_FAILED;
+    }
     /* In an image with SSH the framework has stopped the server before this call, so no SFTP
      * session holds or writes a file here (framework.c, factory_reset()). Both directories are
      * emptied with the file system's own calls in every image with Access, also when this image did
@@ -367,7 +381,8 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
      * saving off: loads and saves then answer CRUX_CONFIG_ERR_NOT_READY, and the rest starts. */
     const crux_config_result_t saving = crux_config_zephyr_init();
 
-    if (saving != CRUX_CONFIG_OK) {
+    saving_never_ready = saving != CRUX_CONFIG_OK;
+    if (saving_never_ready) {
         char text[CRUX_LOG_TEXT_MAX];
 
         (void)snprintf(text, sizeof text, "configuration saving not ready result=%d", (int)saving);
@@ -422,9 +437,9 @@ crux_framework_mgmt_port_services_start(const management_port_config_t *config)
      * copy that the boot diagnostic owner gives (gap C2), or, without one, a read here that never
      * clears the flags. It is set before the initialiser that holds it, because the members of an
      * initialiser are not evaluated in a fixed order. */
-    if (crux_config_service_start((const crux_config_service_entry_t *)config->parameters,
-                                  config->parameters != NULL ? config->parameter_count : 0u) !=
-        CRUX_CONFIG_SERVICE_OK) {
+    service_table = config->parameters;
+    service_table_count = service_table != NULL ? config->parameter_count : 0u;
+    if (crux_config_service_start(service_table, service_table_count) != CRUX_CONFIG_SERVICE_OK) {
         return failed("configuration service");
     }
     atomic_store(&configuration_started, true);

@@ -198,7 +198,7 @@ get an answer at once, which `Reboot.concurrency` shows from inside each of the 
 | Constant | Value | Why | Measured |
 | --- | --- | --- | --- |
 | `CRUX_REBOOT_DELAY_MS` | 1,000 | The answer of the request has to leave the device, on a server that answers one request at a time | No |
-| `CRUX_REBOOT_SETTLE_WAIT_MS` | 15,000 | Longer than one Configuration save, which waits up to 5 s for its own lock and then writes. A network save is up to three of those in a row, so a slow one can be cut: it then stops the reset. | No |
+| `CRUX_REBOOT_SETTLE_WAIT_MS` | 15,000 | Longer than one Configuration save, which waits up to 5 s for its own lock and then writes. A network save is four of those in a row, and a failed one can add a fifth, so a slow one can be cut: it then stops the reset. | No |
 | `CRUX_REBOOT_POLL_MS` | 50 | A save ends in milliseconds, and a poll is a few lock reads | No |
 | `CRUX_REBOOT_LOCK_WAIT_MS` | 20 | The longest a server-thread call waits for the state's lock, which is held only to copy. The same as the other management routes. | No |
 | `CRUX_REBOOT_WORKER_WAIT_MS` | 1,000 | The worker's wait for its signal. A request also signals, so this is only a missed-signal bound. | No |

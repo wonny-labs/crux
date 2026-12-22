@@ -69,6 +69,7 @@ if(CONFIG_CRUX_FRAMEWORK)
 
     if(CONFIG_CRUX_FRAMEWORK_ACCESS)
         zephyr_library_sources(
+            "${crux_framework_root}/framework/src/configuration_close.c"
             "${crux_framework_root}/framework/src/management_policy.c"
             "${crux_framework_root}/framework/src/root_clear.c"
             "${crux_framework_root}/framework/src/service_progress.c")
@@ -153,6 +154,13 @@ if(CONFIG_CRUX_FRAMEWORK)
                 endif()
             endforeach()
         endforeach()
+        # The network settings service: the portable rules, and what the image must not set.
+        if(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)
+            include("${crux_framework_root}/framework/cmake/network_settings.cmake")
+            crux_framework_network_settings_check()
+            zephyr_library_sources("${crux_framework_root}/framework/src/network_settings_start.c")
+            zephyr_library_link_libraries(crux::network_settings)
+        endif()
         find_package(Git QUIET)
         set(crux_framework_commit "unknown")
         if(GIT_FOUND)
@@ -180,6 +188,7 @@ if(CONFIG_CRUX_FRAMEWORK)
             CRUX_FRAMEWORK_IMAGE_ID_TEXT="${crux_framework_commit}-${crux_framework_application_commit}-${crux_framework_config_hash}")
         if(CONFIG_CRUX_FRAMEWORK_REBOOT)
             zephyr_library_sources(
+                "${crux_framework_root}/framework/src/factory_reset.c"
                 "${crux_framework_root}/framework/src/reboot_policy.c"
                 "${crux_framework_root}/framework/ports/zephyr/reboot_zephyr.c")
             zephyr_library_link_libraries(crux::reboot)

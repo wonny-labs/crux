@@ -283,12 +283,13 @@ app_run_t crux_framework_contract_start(app_contract_t *contract,
 
 app_stop_t crux_framework_contract_stop(app_contract_t *contract, app_stop_reason_t reason)
 {
-    if (contract == NULL || state_of(contract) != APP_RUNNING) {
+    if (contract == NULL || state_of(contract) != APP_RUNNING || contract->stop_failed) {
         return APP_STOP_NOT_NOW;
     }
     /* First: the state stays running while stop runs, and no command may write from here on. */
     atomic_store(&contract->stopping, true);
     if (contract->entries.stop(contract->entries.argument, reason) != 0) {
+        contract->stop_failed = true;
         crux_framework_contract_latch_fault(contract);
         return APP_STOP_HANG;
     }

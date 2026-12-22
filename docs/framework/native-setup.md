@@ -120,11 +120,11 @@ ordinary Twister usage and was not run for this page.
 A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 18 of 18 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 55 of 55 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 19 of 19 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 56 of 56 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 18 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 19 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
@@ -137,6 +137,7 @@ which needs the run-test requirements installed above.
 | `interactive` | `crux.framework.native_sim.interactive` |
 | `link_down` | `crux.framework.native_sim.link_down` |
 | `management_listener` | `crux.framework.native_sim.management_listener` |
+| `network_settings` | `crux.framework.native_sim.network_settings` |
 | `no_watchdog` | `crux.framework.native_sim.no_watchdog` |
 | `recovery` | `crux.framework.native_sim.recovery` |
 | `serial_only` | `crux.framework.native_sim.serial_only`, `.serial_only.status_refused` |
@@ -187,9 +188,10 @@ CMake 3.20 or newer, Ninja and a C compiler; the virtual environment above provi
 
 The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_policy`, `startup`, `management_policy`,
 `root_clear`, `boot_record`, `recovery`, `supervision`, `device_state`, `reboot_policy`, `app_contract`, `app_requests`,
-`app_commands`, `cli_modules`, `cli_start` (three tests), `image_trial` and `service_progress`, and the two corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus` and
-`crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 20 and ends with
-`100% tests passed, 0 tests failed out of 20`.
+`app_commands`, `cli_modules`, `cli_start` (three tests), `network_settings_start`, `supervision_commands`,
+`configuration_close` (twelve tests), `factory_reset`, `image_trial` and `service_progress`, and the two corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus` and
+`crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 35 and ends with
+`100% tests passed, 0 tests failed out of 35`.
 
 ## Run the tooling tests and the boundary check
 

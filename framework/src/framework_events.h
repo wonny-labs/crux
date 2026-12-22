@@ -10,7 +10,9 @@
  * Plain integers, so a source of the portable core needs no Crux type to name them.
  */
 
-/* An authorised operator requested a factory reset (section 5.3). */
+/* An authorised operator requested a factory reset (section 5.3). The result says whether the
+ * request was accepted. A request typed during a restart that resets the device before the answer
+ * erases nothing and leaves no event. */
 #define FRAMEWORK_EVENT_FACTORY_RESET 0x8000u
 /* The boot entered safe mode (section 5.2). */
 #define FRAMEWORK_EVENT_SAFE_MODE 0x8001u

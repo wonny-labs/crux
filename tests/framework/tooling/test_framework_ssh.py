@@ -192,7 +192,8 @@ class Zone(unittest.TestCase):
         failed = reset.index("return MANAGEMENT_PORT_ERR_STEP_FAILED;", stop)
         self.assertLess(failed, reset.index("crux_framework_mgmt_port_factory_reset()"))
         planned = function_body(code, "void crux_framework_control_planned_reset(void)")
-        self.assertIn("const management_port_status_t result = factory_reset();", planned)
+        self.assertIn("say_factory_reset(factory_reset());", planned)
+        self.assertIn("if (crux_framework_factory_reset_take()) {", planned)
         self.assertEqual(1, code.count("crux_framework_mgmt_port_factory_reset()"))
 
     def test_a_factory_reset_removes_nothing_while_the_application_runs(self):
@@ -211,8 +212,9 @@ class Zone(unittest.TestCase):
         # The planned stop and the supervisor's reaction to a failed one stay as they were.
         planned = function_body(code, "void crux_framework_control_planned_reset(void)")
         self.assertLess(planned.index("crux_framework_app_port_call(REQUEST_PLANNED_STOP);"),
-                        planned.index("factory_reset();"))
-        self.assertIn('"failed, repeat it"', planned)
+                        planned.index("say_factory_reset(factory_reset());"))
+        report = function_body(code, "static void say_factory_reset(management_port_status_t result)")
+        self.assertIn('"failed, repeat it"', report)
         stop = function_body(code, "static void run_stop(app_stop_reason_t reason)")
         self.assertIn("crux_framework_supv_port_latch(BOOT_FAULT_STOP, CALL_STOP);", stop)
 

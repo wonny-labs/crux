@@ -1,7 +1,10 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The network commands, as one command table. They add no rule of their own: the registry hides
  * each from a session without its permission, and the service checks that permission again,
  * validates the values with the rules of PUT /api/v1/network and decides whether a save can start.
  */
+#include "network_settings_commands.h"
+
 #include <crux/network_settings.h>
 #include <crux/network_settings_cli.h>
 
@@ -260,7 +263,7 @@ static crux_cli_result_t set(crux_cli_call_t *call, size_t argc, const char *con
     }
 }
 
-static const crux_cli_command_t commands[] = {
+const crux_cli_command_t crux_network_settings_commands[NETWORK_SETTINGS_COMMAND_COUNT] = {
     CRUX_CLI_COMMAND("network recover", "ignore the saved address at the next boot",
                      CRUX_CLI_PERMISSION(CRUX_NETWORK_SETTINGS_PERMISSION_WRITE), 0, 0,
                      CRUX_CLI_CHANNEL_SERIAL, recover, NULL),
@@ -275,7 +278,7 @@ static const crux_cli_command_t commands[] = {
 const crux_cli_command_t *crux_network_settings_cli_commands(size_t *count)
 {
     if (count != NULL) {
-        *count = sizeof(commands) / sizeof(commands[0]);
+        *count = NETWORK_SETTINGS_COMMAND_COUNT;
     }
-    return commands;
+    return crux_network_settings_commands;
 }

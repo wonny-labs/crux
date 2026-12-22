@@ -430,11 +430,26 @@ class Documents(unittest.TestCase):
         text = words(HEADER)
         self.assertIn("ADR-0004 section 3 puts the first account at step 7", text)
 
-    def test_the_thread_docs_count_six_workers_and_say_no_image_starts_the_console(self):
+    def test_the_thread_docs_count_six_workers_and_say_which_images_start_the_console(self):
         text = " ".join((ROOT / "docs/thread-sync.md").read_text().split())
         self.assertIn("one of the six worker sources", text)
         self.assertNotIn("one of the five worker sources", text)
-        self.assertIn("no Zephyr image starts the reboot worker or the serial console thread", text)
+        self.assertIn("starts the drain, the two web workers and the serial console thread", text)
+        self.assertIn("The framework starts no reboot worker", text)
+        self.assertIn("starts the security event drain, the reboot worker, the network settings worker and the two "
+                      "web workers", text)
+        # The statements against the tree.
+        images = {path.relative_to(ROOT).as_posix() for folder in ("samples", "templates")
+                  for path in (ROOT / folder).rglob("*.conf")
+                  if re.search(r"^CONFIG_CRUX_CLI_CONSOLE=y$", path.read_text(), re.MULTILINE)}
+        self.assertEqual({"templates/product/app/prj.conf", "templates/product/app/prj_wolf_ssh.conf"}, images)
+        sample = (ROOT / "samples/boards/nxp/mimxrt1060_evk/web_management/src/composition.c").read_text()
+        for start in ("crux_security_event_start()", "crux_reboot_start_worker()",
+                      "crux_network_settings_start_worker()", "crux_web_session_start_worker()",
+                      "crux_web_management_start_worker()"):
+            self.assertIn(start, sample)
+        for path in (ROOT / "framework").rglob("*.c"):
+            self.assertNotIn("crux_reboot_start_worker(", path.read_text(), path)
 
     def test_every_text_about_the_default_stack_names_the_console_symbol(self):
         for doc in ("docs/thread-sync.md", "docs/management-in-a-product.md"):
