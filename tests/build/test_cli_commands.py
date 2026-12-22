@@ -39,6 +39,7 @@ READ = 'CRUX_CLI_PERMISSION("app.read")'
 WRITE = 'CRUX_CLI_PERMISSION("app.write")'
 PRODUCT_RULES = ("--application-permission", "app.read", "--application-permission", "app.write")
 
+
 def builtin_names():
     """The built-in commands that the source declares, in its order. An image here has the default token limit,
     with which every one of them is compiled."""
@@ -239,10 +240,7 @@ class CommandList(unittest.TestCase):
         lines = self.render(True).split("\n")
         self.assertEqual(lines[0], "module\tcommand\taccess\tpermission\tchannels\tflags\tmin_args\tmax_args")
         self.assertEqual(lines[1:], [
-            "-\thelp\tsession\t-\tserial,ssh\t-\t0\t0",
-            "-\tlogout\tsession\t-\tserial,ssh\t-\t0\t0",
-            "-\tpasswd\tsession\t-\tserial,ssh\t-\t0\t0",
-            "-\taccount list\tsession\t-\tserial,ssh\t-\t0\t0",
+            *(f"-\t{name}\tsession\t-\tserial,ssh\t-\t0\t0" for name in BUILTINS),
             "crux_net\tnet\tsession\t-\tserial\tforced-change-ok\t0\t0",
             "crux_web\tweb show\tpermission\tweb.read\tserial,ssh\t-\t1\t2",
             "alpha\tb\tsession\t-\tserial\tinteractive\t0\t0",

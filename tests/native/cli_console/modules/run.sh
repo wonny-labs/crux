@@ -41,17 +41,24 @@ build_image() { # name, value of CRUX_TEST_CLI_MODULES, value of CONFIG_PUMP_CLI
         "$profile" "-DCRUX_TEST_CLI_MODULES=$2" "-DCONFIG_PUMP_CLI=$3") > "$out/$1-build.log" 2>&1
 }
 
+# The names of the built-in commands, in the order of the source.
+builtins="$(sed -n '/^const crux_cli_command_t crux_cli_builtin_commands\[\] = {$/,/^};$/s/^ *CRUX_CLI_COMMAND("\([^"]*\)",.*/\1/p' \
+    "$repo/components/cli/src/cli_commands.c")"
+[[ "$builtins" == help* ]] || fail 'cannot read the built-in commands of cli_commands.c'
+
 accept() { # name, value of CRUX_TEST_CLI_MODULES, value of CONFIG_PUMP_CLI, expected lines after the built-ins
     build_image "$1" "$2" "$3" || { tail -40 "$out/$1-build.log" >&2; fail "the image '$1' failed to build"; }
-    {
-        printf 'module\tcommand\taccess\tpermission\tchannels\tflags\tmin_args\tmax_args\n'
-        printf -- '-\thelp\tsession\t-\tserial\tforced-change-ok\t0\t2\n'
-        printf -- '-\tlogout\tsession\t-\tserial\tforced-change-ok\t0\t0\n'
-        printf -- '-\tpasswd\tsession\t-\tserial\tinteractive,forced-change-ok\t0\t0\n'
-        printf -- '-\taccount list\tpermission\taccess.manage\tserial\t-\t0\t0\n'
-        printf '%b' "$4"
-    } > "$out/$1-expected.tsv"
-    cmp "$out/$1-expected.tsv" "$list" || fail "the list of the image '$1' differs from the expected one"
+    grep -v $'^-\t' "$list" > "$out/$1-list.tsv" || true
+    printf 'module\tcommand\taccess\tpermission\tchannels\tflags\tmin_args\tmax_args\n%b' "$4" > "$out/$1-expected.tsv"
+    cmp "$out/$1-expected.tsv" "$out/$1-list.tsv" || fail "the list of the image '$1' differs from the expected one"
+    [[ "$(sed -n $'s/^-\t\\([^\t]*\\)\t.*/\\1/p' "$list")" == "$builtins" ]] ||
+        fail "the list of the image '$1' has other built-in commands than the source"
+    for line in $'-\thelp\tsession\t-\tserial\tforced-change-ok\t0\t2' \
+        $'-\tlogout\tsession\t-\tserial\tforced-change-ok\t0\t0' \
+        $'-\tpasswd\tsession\t-\tserial\tinteractive,forced-change-ok\t0\t0' \
+        $'-\taccount list\tpermission\taccess.manage\tserial\t-\t0\t0'; do
+        grep -qxF -- "$line" "$list" || fail "the list of the image '$1' does not have: $line"
+    done
     while IFS= read -r line; do
         grep -qxF -- "$line" "$out/$1-build.log" || fail "the build log of '$1' does not show: $line"
     done < "$list"
