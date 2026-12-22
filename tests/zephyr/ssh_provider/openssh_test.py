@@ -319,8 +319,10 @@ class Reconnecting:
             thread.join(15.0)
 
     def __exit__(self, kind, *_):
+        # Count before the clients stop, so connections that complete during shutdown are not counted.
+        with self.lock:
+            during = self.connections - self.at_start
         self._stop()
-        during = self.connections - self.at_start
         if kind is None and during < self.minimum:
             raise AssertionError(f"the competing clients connected {during} times while the case "
                                  f"ran, fewer than {self.minimum}")
@@ -597,8 +599,7 @@ class Cases:
         # Four slots and no session, so clients at three addresses are as many as the rule covers.
         for sources in ["127.0.0.2"], ["127.0.0.2", "127.0.0.3", "127.0.0.4"]:
             with self.image("connections=4", "auth-ms=20000") as image:
-                # A low bound: the 15 logins take over 9 s, and a refused client connects again
-                # within about 0.7 s.
+                # A low bound: 15 logins took about 7 s on Linux, with over 200 connections.
                 with Reconnecting(sources, minimum=15) as others:
                     slowest = max(self.timed_login(image, 3.0) for _ in range(15))
                 print(f"    {others.connections} connections from {len(sources)} addresses: the "
@@ -675,13 +676,13 @@ class Cases:
                   .returncode == 0, "derive-delay")
             self.wait_for_free_slot(image, mark)
             mark = image.mark()
-            started = time.monotonic()
             slow = self.client.popen("whoami", self.client.password_options(), answers=(WRONG,))
             image.wait_for(r"^ACCESS derive ", 20.0, mark)
             seen = time.monotonic()
-            # Over half the limit old, so a client from another address may end it once its check
-            # ends, which is 0.9 s to 1.6 s after that client connects.
-            time.sleep(max(0.0, max(started + 1.0, seen + 0.3) - time.monotonic()))
+            # The server accepts the slow client before it prints the derive line, so that client
+            # is at least 0.9 s old after this wait, over half the limit. A client from another
+            # address may then end it once its check ends.
+            time.sleep(max(0.0, seen + 0.9 - time.monotonic()))
             connection = raw_connect("127.0.0.2")
             accepted = time.monotonic()
             read_version(connection)
