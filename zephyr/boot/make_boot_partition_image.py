@@ -11,13 +11,15 @@ with --secondary-sector. make writes the primary copy at byte 0 and the secondar
 sector that the primary copy's secondary image table names, with zeros between them. It refuses:
 
 - a copy without an IVT at 0x400 or without a CSF pointer (not signed);
+- a copy whose IVT boot data pointer is not its self pointer + 32, because the length is read from there;
 - a copy whose boot data length is not its own length, or not a whole number of 512-byte sectors,
   because the boot ROM copies the whole boot data length and one signed file must hold one copy only;
 - a primary copy without the table, or a first sector below ceil(primary boot data length / 512);
 - a copy that does not fit the partition size, which is the eMMC part's boot partition size;
 - with --bench, a pair of byte-identical copies, because bench results must name the copy that ran.
 
-extract reads the table and the two boot data lengths and writes each copy, for
+extract reads the table and the two boot data lengths and writes each copy, with the same checks and
+also refusing a first sector inside the primary copy or one path for both copies, for
 tests/target/check_hab_structure.py and hab_verify_image.py. Neither command signs, verifies a signature
 or says what a boot ROM accepts. Nothing is written to a device.
 
@@ -46,7 +48,7 @@ _image = _load_image_tool()
 SECTOR = _image.SECTOR
 IVT_OFFSET, IVT_TAG = _image.IVT_OFFSET, _image.IVT_TAG
 TABLE_OFFSET, TABLE, TAG = _image.SECONDARY_TABLE_OFFSET, _image.SECONDARY_TABLE, _image.SECONDARY_TAG
-CSF_POINTER = IVT_OFFSET + 24
+BOOT_DATA_POINTER, SELF_POINTER, CSF_POINTER = IVT_OFFSET + 16, IVT_OFFSET + 20, IVT_OFFSET + 24
 BOOT_DATA_LENGTH = _image.BOOT_DATA_OFFSET + 4
 
 
@@ -55,8 +57,17 @@ class BootPartitionError(Exception):
 
 
 def _boot_data_length(data, where):
+    """The boot data length, after checking that the IVT points to the boot data right after it.
+
+    The ROM reads the length where the IVT's boot data pointer says; this tool reads a fixed offset,
+    so it refuses a copy whose pointer names another place instead of reading the wrong length.
+    """
     if len(data) < BOOT_DATA_LENGTH + 4 or data[IVT_OFFSET] != IVT_TAG:
         raise BootPartitionError(f"{where}: no IVT at 0x{IVT_OFFSET:x}")
+    pointer, self_pointer = struct.unpack_from("<II", data, BOOT_DATA_POINTER)
+    if pointer != self_pointer + _image.IVT_SIZE:
+        raise BootPartitionError(f"{where}: the boot data pointer 0x{pointer:x} is not right after the IVT at "
+                                 f"0x{self_pointer + _image.IVT_SIZE:x}")
     return struct.unpack_from("<I", data, BOOT_DATA_LENGTH)[0]
 
 
@@ -104,6 +115,9 @@ def extract(image):
     """The (primary, secondary) copies of a boot-partition image."""
     primary = image[:_boot_data_length(image, "the primary copy")]
     sector = first_sector(image)
+    if sector * SECTOR < len(primary):
+        raise BootPartitionError(f"the secondary copy's first sector {sector} is inside the primary copy, which "
+                                 f"ends at byte {len(primary)}")
     rest = image[sector * SECTOR:]
     secondary = rest[:_boot_data_length(rest, "the secondary copy")]
     for data, where in ((primary, "the primary copy"), (secondary, "the secondary copy")):
@@ -129,6 +143,9 @@ def main(argv=None):
         args = parser.parse_args(argv)
     except SystemExit as stop:
         return stop.code if isinstance(stop.code, int) else 2
+    if args.command == "extract" and Path(args.primary).resolve() == Path(args.secondary).resolve():
+        print(f"error: --primary and --secondary name the same file {args.primary}", file=sys.stderr)
+        return 2
     try:
         if args.command == "make":
             primary, secondary = Path(args.primary).read_bytes(), Path(args.secondary).read_bytes()

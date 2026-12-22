@@ -379,7 +379,7 @@ def main(argv=None):
     make.add_argument("--secondary-sector", type=lambda text: int(text, 0),
                       help="write the secondary image table at 0x200, naming this first 512-byte sector of the "
                            "secondary copy (see make_boot_partition_image.py)")
-    layout =sub.add_parser("layout", help="check the RAM layout and the slot trailer alignment of the two images")
+    layout = sub.add_parser("layout", help="check the RAM layout and the slot trailer alignment of the two images")
     layout.add_argument("--mcuboot-config", required=True)
     layout.add_argument("--app-config", required=True)
     layout.add_argument("--image", help="the eMMC image, to check that it fits the bootloader RAM")

@@ -25,6 +25,8 @@ CHECKER = REPO / "tests/target/check_hab_structure.py"
 SECTOR = 512
 TABLE = 0x200
 TAG = 0x00112233
+BOOT_DATA_POINTER = 0x410
+SELF_POINTER = 0x414
 BOOT_DATA_LENGTH = 0x424
 CSF_POINTER = 0x418
 
@@ -103,6 +105,19 @@ class AssembleTest(ToolCase):
         struct.pack_into("<I", shorter, BOOT_DATA_LENGTH, len(shorter) - SECTOR)
         self.assertIn("boot data length", self.refused(signed_copy(), bytes(shorter), 0x10000))
 
+    def test_a_length_that_is_not_whole_sectors_is_refused(self):
+        uneven = bytearray(signed_copy(marker=1) + bytes(100))
+        struct.pack_into("<I", uneven, BOOT_DATA_LENGTH, len(uneven))
+        self.assertIn("whole number", self.refused(signed_copy(), bytes(uneven), 0x10000))
+
+    def test_a_boot_data_pointer_that_is_not_right_after_the_ivt_is_refused(self):
+        # The ROM reads the length where the pointer says; the tool must not read another place.
+        moved = bytearray(signed_copy(marker=1))
+        self_pointer = struct.unpack_from("<I", moved, SELF_POINTER)[0]
+        struct.pack_into("<I", moved, BOOT_DATA_POINTER, self_pointer + 0x40)
+        self.assertIn("boot data pointer", self.refused(signed_copy(), bytes(moved), 0x10000))
+        self.assertIn("boot data pointer", self.refused(bytes(moved), signed_copy(marker=1), 0x10000))
+
     def test_a_primary_without_the_table_tag_is_refused(self):
         self.assertIn("table", self.refused(signed_copy(tag=0), signed_copy(marker=1), 0x10000))
         self.assertIn("table", self.refused(signed_copy(first_sector=None), signed_copy(marker=1), 0x10000))
@@ -139,6 +154,20 @@ class ExtractTest(ToolCase):
         with self.assertRaises(self.tool.BootPartitionError):
             self.tool.extract(image[:-SECTOR])
 
+    def test_a_table_sector_inside_the_primary_copy_is_refused(self):
+        image = signed_copy(first_sector=1) + bytes(0x40 * SECTOR)
+        with self.assertRaises(self.tool.BootPartitionError) as caught:
+            self.tool.extract(image)
+        self.assertIn("inside the primary copy", str(caught.exception))
+
+    def test_a_boot_data_pointer_that_is_not_right_after_the_ivt_is_refused(self):
+        image = bytearray(self.tool.assemble(signed_copy(), signed_copy(marker=1), 0x10000))
+        self_pointer = struct.unpack_from("<I", image, 0x40 * SECTOR + SELF_POINTER)[0]
+        struct.pack_into("<I", image, 0x40 * SECTOR + BOOT_DATA_POINTER, self_pointer + 0x40)
+        with self.assertRaises(self.tool.BootPartitionError) as caught:
+            self.tool.extract(bytes(image))
+        self.assertIn("boot data pointer", str(caught.exception))
+
 
 class CommandLineTest(ToolCase):
     def run_main(self, argv):
@@ -173,6 +202,17 @@ class CommandLineTest(ToolCase):
             self.assertEqual(1, code, text)
             self.assertIn("identical", text)
             self.assertFalse(output.exists())
+
+    def test_extract_with_one_path_for_both_copies_is_a_usage_error_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            primary, secondary, output = self.files(tmp, signed_copy(), signed_copy(marker=1))
+            output.write_bytes(self.tool.assemble(signed_copy(), signed_copy(marker=1), 0x10000))
+            same = Path(tmp, "copy.bin")
+            code, text = self.run_main(["extract", str(output), "--primary", str(same),
+                                        "--secondary", str(Path(tmp, ".", "copy.bin"))])
+            self.assertEqual(2, code, text)
+            self.assertIn("same file", text)
+            self.assertFalse(same.exists())
 
     def test_an_unreadable_file_is_a_usage_error(self):
         code, _ = self.run_main(["make", "/nonexistent/a", "/nonexistent/b", "--partition-size", "0x10000",
